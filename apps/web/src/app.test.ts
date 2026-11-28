@@ -10345,8 +10345,7 @@ describe('a free channel shows only its own numbers, and the upgrade screen (cre
     expect(
       [...container.querySelectorAll('.upgrade-prices-note')].map((note) => note.textContent),
     ).toEqual([
-      'Prices are for this one channel*. Checkout opens on Stripe, and tax may apply. Manage or cancel your subscription in Settings.',
-      '* This is changing soon: $7 a month or $70 a year will cover up to 4 channels for one person.',
+      'Prices are for every block of 4 channels. Checkout sells 1 block, and you add more in Settings. Checkout opens on Stripe, and tax may apply. Manage or cancel your subscription in Settings.',
     ])
     const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {})
     vi.mocked(track).mockClear()

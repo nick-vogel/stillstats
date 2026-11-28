@@ -1395,6 +1395,33 @@ describe('seam 1: the homepage', () => {
     expect(textOf(paid)).not.toContain('\u2014')
   })
 
+  // stillstats#25: Pro is sold in blocks of 4 channels (ADR 0024), so the Pro card states its price
+  // per block, and the footnote that announced the change is gone now the change has landed. A
+  // draft for Nick's approval on the epic's PR.
+  test('the Pro card states the price for every block of 4 channels, with no footnote, no change notice and no em-dash', async ({
+    web,
+  }) => {
+    const pricing = await homepageSection(web, 'pricing')
+    const paid =
+      /<article\b[^>]*\baria-labelledby="plan-paid"[^>]*>[\s\S]*?<\/article>/.exec(pricing)?.[0] ??
+      ''
+    const text = textOf(paid)
+
+    expect({
+      perBlock: /\$7 a month or \$70 a year,? for every block of 4 channels/.test(text),
+      perChannel: /for each channel/.test(text),
+      changingSoon: /changing soon/i.test(text),
+      footnote: text.includes('*'),
+      emDash: text.includes('\u2014'),
+    }).toEqual({
+      perBlock: true,
+      perChannel: false,
+      changingSoon: false,
+      footnote: false,
+      emDash: false,
+    })
+  })
+
   test('the principles summary links /principles', async ({ web }) => {
     const principles = await homepageSection(web, 'principles')
 
@@ -1466,6 +1493,60 @@ describe('seam 1: the homepage', () => {
     expect(sentences[at - 1]).toMatch(/^Your impressions and click-through rate show beside/)
     expect(sentences.findIndex((sentence) => / history starts /.test(sentence))).toBeGreaterThan(at)
     expect(answer).not.toContain('\u2014')
+  })
+
+  // stillstats#25: the Pro answer states the price per block of 4 channels (ADR 0024), with no
+  // footnote now the change it announced has landed. A draft for Nick's approval on the epic's PR.
+  test("the FAQ's Pro answer states the price for every block of 4 channels, with no footnote", async ({
+    web,
+  }) => {
+    const footer = elementOf(homepageOf((await servedSite(web)).pages), 'footer')
+    const [answer = ''] = [...footer.matchAll(/<details>([\s\S]*?)<\/details>/g)]
+      .map(([, details = '']) => textOf(details))
+      .filter((details) => /Stillstats Pro/.test(details))
+
+    expect(answer).toMatch(/\bIt costs \$7 a month or \$70 a year for every block of 4 channels\./)
+    expect({
+      perChannel: /for each channel/.test(answer),
+      changingSoon: /changing soon/i.test(answer),
+      footnote: answer.includes('*'),
+    }).toEqual({ perChannel: false, changingSoon: false, footnote: false })
+  })
+
+  // stillstats#25: one answer explains blocks, from ADR 0024 and CONTEXT.md: Checkout sells 1
+  // block, which fills its slots in connection order; the owner picks and unpicks in Settings;
+  // Settings adds a block at once with a prorated charge, and removes one at the period end, the
+  // newest picks leaving by default; and a channel that leaves its block keeps its history for the
+  // 30 days to its purge date. The facts, not the sentences, which wait on Nick's approval on the
+  // epic's PR.
+  test('the FAQ explains picking channels, adding and removing a block, and what happens to a channel that leaves its block, with no em-dash', async ({
+    web,
+  }) => {
+    const footer = elementOf(homepageOf((await servedSite(web)).pages), 'footer')
+    const answers = [...footer.matchAll(/<details>([\s\S]*?)<\/details>/g)]
+      .map(([, details = '']) => textOf(details))
+      .filter((details) => /^How do blocks of Pro work\?/.test(details))
+
+    expect(answers).toHaveLength(1)
+    const [answer = ''] = answers
+    const facts = [
+      /Checkout[^.]*\b1 block\b/,
+      /\border you connected them\b/,
+      /\bSettings\b[^.]*\bchoose\b[^.]*\bPro\b/,
+      /\bfree its slot\b/,
+      /\bevery slot is in use stays free\b/,
+      /"Add a block"[^.]*\bat once\b/,
+      /\bprorated charge is on your next invoice\b/,
+      /"Remove a block"[^.]*\bend of the period you paid for\b/,
+      /\bpicked most recently by default\b/,
+      /\bcancel your subscription from "Manage subscription"/,
+      /\bleaves its block turns free\b/,
+      /\breadable for 30 days\b/,
+      /\bpicking it for Pro again before then keeps it\b/,
+    ]
+
+    expect(facts.filter((fact) => !fact.test(answer))).toEqual([])
+    expect(textOf(footer)).not.toContain('\u2014')
   })
 })
 
@@ -2033,23 +2114,30 @@ describe('seam 1: the privacy policy and the terms', () => {
   })
 
   // creator-analytics#790: the terms state Pro's terms before the first paid sale. The
-  // facts come from ADR 0022 (the price, the per-channel owner-only subscription, cancellation at
-  // the end of the period, the refund on a deletion, Managed Payments, the failed payment, the kept
-  // price, no trial), not from the copy, which waits on Nick's approval. The refund on a deletion
-  // is the unused share of the latest invoice's amount paid (#784, `subscription-cancellation.ts`),
-  // so a payment Stripe credit covered, as a switch between monthly and yearly can leave, refunds
-  // less or nothing, and the deletion item says so.
+  // facts come from ADR 0022 (the price, cancellation at the end of the period, the refund on a
+  // deletion, Managed Payments, the failed payment, the kept price, no trial) and, since
+  // stillstats#25, ADR 0024 (the price per block of 4 channels, the user's own subscription, the
+  // picks among the channels the user owns, a block added at once with a prorated charge and
+  // removed at the period end, and a disconnect or a revocation that frees the channel's slot and
+  // cancels and refunds nothing), not from the copy, which waits on Nick's approval. The refund on
+  // a deletion is the unused share of the latest invoice's amount paid (#784,
+  // `subscription-cancellation.ts`), so a payment Stripe credit covered, as a switch between
+  // monthly and yearly can leave, refunds less or nothing, and the deletion item says so.
   test("the terms' Price section names Pro's price, period, cancellation, refund rule and merchant of record", async ({
     web,
   }) => {
     const section = sectionOf(elementOf(await pageAt(web, '/terms'), 'main'), 'Price')
     const text = textOf(section)
     const [deletion = ''] = itemsMatching(section, /delete your account/)
+    const disconnects = itemsMatching(section, /disconnect/)
     const facts = [
       /\$7 a month/,
       /\$70 a year/,
-      /one channel/,
-      /owner/,
+      /\bfor every block of 4 channels\b/,
+      /\bbelongs to the person who buys it\b/,
+      /\bpick\b[^.]*\bchannels you own\b/,
+      /\bat once\b[^.]*\bprorated\b/,
+      /\bremoved block\b[^.]*\bend of the paid period\b/,
       /renews/,
       /end of the (?:paid )?period/,
       /disconnect/,
@@ -2074,6 +2162,25 @@ describe('seam 1: the privacy policy and the terms', () => {
     ).toEqual([])
     expect(deletion).toMatch(/credit is not refunded/)
     expect(deletion).toMatch(/can be nothing/)
+    expect(disconnects).toHaveLength(1)
+    const [disconnect = ''] = disconnects
+    expect({
+      revoke: affirms(disconnect, /revoke/),
+      freesItsSlot: affirms(disconnect, /\bfrees its slot\b/),
+      cancelDenied: denies(disconnect, /\bcancel/),
+      refundDenied: denies(disconnect, /\brefund/),
+      deletion: /delete your account/.test(disconnect),
+    }).toEqual({
+      revoke: true,
+      freesItsSlot: true,
+      cancelDenied: true,
+      refundDenied: true,
+      deletion: false,
+    })
+    expect(
+      [/\bone channel\b/, /for each channel/, /changing soon/i].filter((stale) => stale.test(text)),
+    ).toEqual([])
+    expect(text).not.toContain('\u2014')
   })
 
   test('the terms link the YouTube Terms of Service', async ({ web }) => {
