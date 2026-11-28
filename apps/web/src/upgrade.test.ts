@@ -3,10 +3,12 @@ import { describe, expect, test } from 'vitest'
 import {
   comparisonLineOf,
   moneyOf,
+  planTexts,
   pricingOf,
   readyLineOf,
   startLinesOf,
   upgradeFeatures,
+  upgradeText,
   upgradeViewedEvent,
 } from './upgrade.ts'
 
@@ -194,5 +196,46 @@ describe("the upgrade screen's feature cards", () => {
     const strings = upgradeFeatures.flatMap((feature) => [feature.title, ...feature.lines])
 
     expect(strings.filter((text) => text.includes('\u2014'))).toEqual([])
+  })
+})
+
+// stillstats#25: Pro is sold in blocks of 4 channels (ADR 0024), so the line under the pricing
+// cards says the prices are per block. A draft for Nick's word for word approval on the epic's PR.
+describe("the upgrade screen's price copy", () => {
+  /** The slots each block of Pro holds, as `slotsPerBlock` in `@creator-analytics/entitlements`. */
+  const slotsPerBlock = 4
+
+  /** Every string the upgrade screen's copy holds, its functions called with sample values. */
+  function copyStrings(): string[] {
+    const texts = Object.values(upgradeText).map((text) =>
+      typeof text === 'function' ? (text as (...args: unknown[]) => string)(7, 3) : text,
+    )
+    const plans = [
+      planTexts.monthly.name,
+      planTexts.monthly.period,
+      planTexts.monthly.detail,
+      planTexts.annual.name,
+      planTexts.annual.period,
+      planTexts.annual.badge('$14'),
+      planTexts.annual.detail('$5.83'),
+    ]
+    return [...texts, ...plans]
+  }
+
+  test('the line under the pricing cards says the prices are for every block of 4 channels', () => {
+    expect(upgradeText.pricesNote).toBe(
+      'Prices are for every block of 4 channels. Checkout sells 1 block, and you add more in Settings. Checkout opens on Stripe, and tax may apply. Manage or cancel your subscription in Settings.',
+    )
+    const sizes = [...upgradeText.pricesNote.matchAll(/\bblock of (\d+) channels\b/g)].map(
+      ([, size]) => Number(size),
+    )
+    expect(sizes).toEqual([slotsPerBlock])
+  })
+
+  test('no string prices one channel, announces a change or holds an em-dash, and the change note is gone', () => {
+    expect(
+      copyStrings().filter((text) => /this one channel|changing soon|\u2014/i.test(text)),
+    ).toEqual([])
+    expect(Object.keys(upgradeText)).not.toContain('pricesChangeNote')
   })
 })

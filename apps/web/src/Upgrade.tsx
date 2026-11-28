@@ -122,7 +122,6 @@ function PricingCards({
         </li>
       </ul>
       <p className="upgrade-prices-note">{upgradeText.pricesNote}</p>
-      <p className="upgrade-prices-note">{upgradeText.pricesChangeNote}</p>
     </>
   )
 }
