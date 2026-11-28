@@ -24,6 +24,7 @@
 
 ## Approach decisions
 - The end path of `record_user_subscription` dates every pick that was Pro just before the end. When the stored row was paid, the end overwrites a stored purge date. When it was not, for example unpaid then canceled, the end keeps the earlier date. The fix goes in a new migration that redefines the function, the way `0043_fill_on_block_added.sql` did, and leaves the applied 0045 untouched. A disconnect stays a plain membership delete with no function. The end path is where the harm lands, and every other capacity gain already clears `pro_ends` for the picks it turns Pro.
+- Remediation round 1 (2026-11-28) applied finding 1's guard change alone, `WHERE pro_ends.purge_after IS NULL OR was_paid`, in `0046_end_replaces_stale_purge_dates.sql`, which redefines `record_user_subscription` from 0045's body with `CREATE OR REPLACE`, as 0045 did. Its snapshot is 0045's with new ids, since it changes no table. Finding 2's `CASE` line is LOW and was deferred, so its fix needs its own migration (0047) that redefines the function from 0046's body; 0046 is committed and must stay untouched.
 
 ## Confirmed Issues
 ### 1. A pick that a disconnect turns Pro keeps an old purge date, and a later subscription end keeps it, so its history is purged with no 30-day window — MEDIUM
@@ -242,3 +243,24 @@ The branch adds or changes 51 test files. Copied into a scratch worktree at `913
 
 ## Verdict
 Not ready as-is. The gate is finding 1, with finding 2 in the same migration, since together they fix one SQL statement. Once those land, the branch is ready to open, and findings 3 to 9 can follow as tickets or in the same round. No prior pre-PR review of the whole branch exists, so there is no prior closure to count.
+
+## Remediation — 2026-11-28
+Scope: CRITICAL, HIGH and MEDIUM, the default. Finding 1 is the only one in scope; findings 2 to 9 are LOW and deferred to Nick.
+
+| Finding | Commit | Proof | Comments added | Verify verdict |
+| --- | --- | --- | --- | --- |
+| 1 (MEDIUM) | `bf6886f3` stillstats#17 pre-PR review 1 finding 1: A subscription end keeps the old purge date of a pick a disconnect turned Pro again | red→green: `repro/end-path-purge-dates.case.ts` test 1 (red at `584a46c7`, green after), ported as `packages/database/test/subscriptions.test.ts` "an end gives a pick that a disconnect turned Pro again its own purge date, replacing the grant end's" (red before the migration, green after); `pnpm exec vitest run packages/database` 240 of 240 and `pnpm exec vitest run apps/api` 1128 of 1128 pass; `pnpm typecheck` and `pnpm lint` exit 0 | 26, all in the migration's SQL: 9 header lines stating why the guard widens (a stale `pro_ends` row on a Pro pick is reachable and inert until the end), as 0043 and 0045 head theirs, and 17 copied verbatim from 0045's function body, which the redefinition repeats | proved by execution: a one-line guard in the end branch, red before and green after in the real runner, with every Must preserve suite green (`subscriptions`, `block-removals`, `pro-grants`, `pro-picks`, `user-subscriptions-migration`). Audit of the line: a first row and a redelivered end over a canceled row leave `was_paid` false, so they keep the first date; `past_due` then an end overwrites, as intended; `ends_written` can now count an overwrite with the same date, which only happens when `was_paid` and so `row_changed` already answer `recorded` |
+| 2 (LOW) | — deferred | repro test 2 still red after `bf6886f3`, as expected | — | deferred: LOW tail. Needs migration 0047 (see Approach decisions) |
+| 3 (LOW) | — deferred | — | — | deferred: LOW tail; the copy is Nick's to approve |
+| 4 (LOW) | — deferred | — | — | deferred: LOW tail |
+| 5 (LOW) | — deferred | — | — | deferred: LOW tail |
+| 6 (LOW) | — deferred | — | — | deferred: LOW tail |
+| 7 (LOW) | — deferred | — | — | deferred: LOW tail |
+| 8 (LOW) | — deferred | — | — | deferred: LOW tail |
+| 9 (LOW, comment hygiene) | — deferred | — | — | deferred: LOW tail |
+
+### Known regressions, deferred
+- None. No verify agent ran, and the round introduced no open item.
+
+### Rework briefs
+- None. No rework pass was needed.
