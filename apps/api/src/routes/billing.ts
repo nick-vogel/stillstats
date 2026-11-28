@@ -296,6 +296,10 @@ export function billingRoute(
     if (blocks === undefined) return c.json({ error: 'invalid_blocks' } satisfies ErrorAnswer, 400)
     const block = await database.asUser(c.get('user').id, blockSubscriptionOf)
     if (!block) return refuse(c, 'not_subscribed')
+    // Refused from the stored removal, not Stripe's: an add after Stripe made the cut but before
+    // its event is recorded would record the raise past that event, which then reads as stale and
+    // leaves the removal stored for good.
+    if (block.removalPending) return refuse(c, 'removal_pending')
     // Outside the transaction, as the Checkout's.
     const added = await billing.addBlock({ subscriptionId: block.subscription, blocks })
     if (added.kind !== 'added') return refuse(c, added.kind)

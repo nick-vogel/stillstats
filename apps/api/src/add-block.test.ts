@@ -436,6 +436,36 @@ describe('seam 1: an add and a pending block removal (stillstats#23)', () => {
     expect((await entitlementsOf(browser)).canAddBlock).toBe(false)
   })
 
+  test("an add after Stripe made the cut but before the cut's event is recorded is refused with removal_pending, and Stripe is asked nothing, so the event still clears the removal", async ({
+    web,
+    worker,
+  }) => {
+    const api = await startApi(web, { billing: testBilling })
+    const { browser, userId, stripe, schedule } = await removingOwner(web, worker, api)
+    stripe.enterNextPhase(schedule)
+    const requestsBefore = stripe.requests.length
+
+    // One block more than Stripe holds after the cut, so the count alone would pass.
+    const added = await addBlock(browser, { blocks: 2 })
+
+    expect(added.status).toBe(409)
+    expect(await added.json()).toEqual({ refusal: 'removal_pending' } satisfies RefusalAnswer)
+    expect(stripe.requests.slice(requestsBefore)).toEqual([])
+    const cut = await deliverStripeEvent(
+      api,
+      subscriptionUpdatedEvent({
+        userId,
+        quantity: 1,
+        price: keptPrice,
+        periodEnd: new Date('2027-01-17T12:00:00.000Z'),
+        schedule,
+      }),
+    )
+    expect(cut.status).toBe(200)
+    const after = await entitlementsOf(browser)
+    expect([after.blocks, after.canAddBlock]).toEqual([1, true])
+  })
+
   test('an add after the cut, whose schedule the webhook failed to release, releases the finished schedule first, then raises', async ({
     web,
     worker,
