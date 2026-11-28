@@ -18,8 +18,8 @@ import {
   webDatabase,
   workerDatabase,
 } from '../src/scopes.ts'
-// Loads the Vitest ProvidedContext augmentation that types inject('databaseUrls').
-import type {} from './database-urls.ts'
+// Also loads the Vitest ProvidedContext augmentation that types inject('workerDatabaseUrls').
+import type { DatabaseUrls } from './database-urls.ts'
 
 export { channelRowCounts } from './channel-rows.ts'
 export { readFeedbackMessages } from './feedback-rows.ts'
@@ -40,7 +40,15 @@ export {
 } from './pro.ts'
 export { seedChannel, seedUser } from './seed.ts'
 
-export const databaseUrls = () => inject('databaseUrls')
+/** The connections to the database of the Vitest worker with this VITEST_POOL_ID. */
+export function databaseUrlsOf(poolId: number): DatabaseUrls {
+  const urls = inject('workerDatabaseUrls')[poolId - 1]
+  if (!urls) throw new Error(`No test database for the Vitest worker ${poolId}`)
+  return urls
+}
+
+/** The connections to this worker's own database, which no test in another worker touches. */
+export const databaseUrls = () => databaseUrlsOf(Number(process.env.VITEST_POOL_ID))
 
 /** The jobs of one queue, as the test's transaction sees them, oldest first. */
 export type FindJobs = (name: JobName) => Promise<JobWithMetadata<Record<string, string>>[]>

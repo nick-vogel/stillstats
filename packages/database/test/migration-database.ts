@@ -10,7 +10,7 @@ import { forceRowLevelSecurity } from '../src/migrate.ts'
 import { databaseUrls } from './harness.ts'
 
 // Staging and production run a migration on a database that the release before left with
-// row-level security forced on every table, which the shared test database never is mid-migration.
+// row-level security forced on every table, which a worker's test database never is mid-migration.
 // A database of its own in the same server builds that state, so a test migrates it on and reads
 // the product's answer.
 
@@ -22,7 +22,7 @@ export const noJobs: JobQueue = {
 
 /**
  * The migrations folder up to `lastTag`, as the release that ended with it shipped it, or the
- * whole folder without one. The roles are the server's, which the shared test database's migration
+ * whole folder without one. The roles are the server's, which the test databases' migration
  * already created, so each CREATE ROLE here creates only a role the server lacks.
  */
 function migrationsThrough(lastTag?: string): string {
@@ -73,7 +73,7 @@ export interface MigrationDatabase {
 
 /**
  * A database of its own, migrated through `lastTag`, or through every migration without one, as a
- * test whose setup has to commit uses it: its rows never reach the shared test database.
+ * test whose setup has to commit uses it: its rows never reach a worker's test database.
  */
 export async function migrationDatabase(
   name: string,
