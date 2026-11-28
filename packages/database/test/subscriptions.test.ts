@@ -18,6 +18,7 @@ import {
   recordUserSubscription,
   scheduleRemoval,
   unpickChannel,
+  withPicksUncounted,
 } from './pro.ts'
 import { seedChannel, seedUser } from './seed.ts'
 
@@ -136,6 +137,20 @@ function purgeOf(channelId: string) {
       .from(proEnds)
       .where(eq(proEnds.channelId, channelId))
       .then(([row]) => row?.purgeAfter ?? null)
+}
+
+/** The channels the owner holds a pick of, sorted by ID. */
+function pickedIdsOf(web: WebDatabase) {
+  return web.asUser(ownerId, async (scope) =>
+    (
+      await scope.sql
+        .select({ channelId: proPicks.channelId })
+        .from(proPicks)
+        .where(eq(proPicks.userId, ownerId))
+    )
+      .map(({ channelId }) => channelId)
+      .sort(),
+  )
 }
 
 const purgeAfter = new Date('2027-01-16T12:00:00.000Z')
@@ -754,6 +769,28 @@ describe("a block of Pro covers 4 of the user's channels (stillstats#20)", () =>
     expect(await web.asUser(ownerId, purgeOf(channelId))).toEqual(purgeAfter)
   })
 
+  test('a return on fewer blocks than the picks the end kept unpicks the newest beyond its slots, and they keep their purge date', async ({
+    web,
+    worker,
+  }) => {
+    const ids = await ownedChannels(web, worker, 6)
+    await web.asAnonymous(record(ownerId, { ...completed, quantity: 2 }))
+    await web.asAnonymous(
+      record(ownerId, { ...created, status: 'unpaid', purgeAfter, eventCreated: later(1) }),
+    )
+    expect(await pickedIdsOf(web)).toEqual([...ids].sort())
+
+    await web.asAnonymous(
+      record(ownerId, { ...created, status: 'active', quantity: 1, eventCreated: later(2) }),
+    )
+
+    expect(await proStates(web, ids)).toEqual([true, true, true, true, false, false])
+    expect(await pickedIdsOf(web)).toEqual(ids.slice(0, 4).sort())
+    expect(
+      await web.asUser(ownerId, (scope) => Promise.all(ids.map((id) => purgeOf(id)(scope)))),
+    ).toEqual([null, null, null, null, purgeAfter, purgeAfter])
+  })
+
   test('a disconnect frees its slot at once, before the deletion removes the pick', async ({
     web,
     worker,
@@ -871,7 +908,7 @@ describe('a block added while paid fills its new slots at once (stillstats#22)',
     expect(await proStates(web, ids)).toEqual([true, true, true, true])
   })
 
-  test('picks a cut left outside the capacity count again on a raise, and the raise picks nothing more', async ({
+  test('a raise picks again, oldest connection first, the channels a cut took out of the capacity', async ({
     web,
     worker,
   }) => {
@@ -1009,7 +1046,7 @@ describe('a block removed at the period end, recorded when Stripe cuts the quant
     expect(await pending(web)).toEqual([{ schedule: 'sub_sched_test', quantity: 1 }])
   })
 
-  test('a cut with no channel chosen, as one made outside Stillstats, gives the newest picks outside the capacity the purge date, and keeps them picked', async ({
+  test('a cut with no channel chosen, as one made outside Stillstats, gives the newest picks outside the capacity the purge date, and unpicks them', async ({
     web,
     worker,
   }) => {
@@ -1021,10 +1058,10 @@ describe('a block removed at the period end, recorded when Stripe cuts the quant
     expect(turnedPro).toEqual([])
     expect(await proStates(web, ids)).toEqual([true, true, true, true, false, false])
     expect(await purges(web, ids)).toEqual([null, null, null, null, cutPurge, cutPurge])
-    expect(await picked(web)).toHaveLength(6)
+    expect(await pickedIdsOf(web)).toEqual(ids.slice(0, 4).sort())
   })
 
-  test('a channel picked after the confirm is the newest pick, and the cut gives it the purge date if the slots left cannot hold it', async ({
+  test('a channel picked after the confirm is the newest pick, and the cut gives it the purge date and unpicks it if the slots left cannot hold it', async ({
     web,
     worker,
     clock,
@@ -1041,7 +1078,7 @@ describe('a block removed at the period end, recorded when Stripe cuts the quant
 
     expect(await proStates(web, ids)).toEqual([false, false, false, true, true, true, true])
     expect(await purges(web, ids)).toEqual([cutPurge, cutPurge, cutPurge, null, null, null, null])
-    expect(await picked(web)).toHaveLength(5)
+    expect(await pickedIdsOf(web)).toEqual(ids.slice(3).sort())
   })
 
   test('a cut whose remaining slots hold every pick writes no purge date', async ({
@@ -1219,6 +1256,22 @@ describe('the granted slots come first in the capacity a subscription counts (st
     ])
   })
 
+  test('an end while a grant holds slots unpicks the paid picks beyond them, and they keep the purge date', async ({
+    web,
+    worker,
+    clock,
+  }) => {
+    clock.set(later(-1))
+    const ids = await ownedChannels(web, worker, 8)
+    await grant(web)
+    await web.asAnonymous(record(ownerId, completed))
+
+    await web.asAnonymous(record(ownerId, { ...ended, eventCreated: later(1) }))
+
+    expect(await pickedIdsOf(web)).toEqual(ids.slice(0, 4).sort())
+    expect(await purges(web, ids.slice(4))).toEqual(ids.slice(4).map(() => purgeAfter))
+  })
+
   test("an end gives a pick that a disconnect turned Pro again its own purge date, replacing the grant end's", async ({
     web,
     worker,
@@ -1226,10 +1279,12 @@ describe('the granted slots come first in the capacity a subscription counts (st
   }) => {
     clock.set(later(-1))
     const ids = await ownedChannels(web, worker, 8)
-    const { grantId } = await grant(web)
-    await web.asAnonymous(record(ownerId, completed))
+    const { grantId } = await grant(web, 2)
     const grantEndPurge = new Date('2026-12-01T12:00:00.000Z')
     await web.asAdmin('grants-admin', (scope) => endGrant(scope, grantId ?? '', grantEndPurge))
+    await withPicksUncounted(worker, [ids[4] ?? ''], () =>
+      web.asAnonymous(record(ownerId, completed)),
+    )
     const [first = '', ...rest] = ids
     await web.asUser(ownerId, (scope) =>
       scope.sql.delete(memberships).where(eq(memberships.channelId, first)),
@@ -1253,11 +1308,14 @@ describe('the granted slots come first in the capacity a subscription counts (st
   }) => {
     clock.set(later(-1))
     const ids = await ownedChannels(web, worker, 8)
-    const { grantId } = await grant(web)
-    await web.asAnonymous(record(ownerId, completed))
+    const { grantId } = await grant(web, 2)
     const grantEndPurge = new Date('2026-12-01T12:00:00.000Z')
     await web.asAdmin('grants-admin', (scope) => endGrant(scope, grantId ?? '', grantEndPurge))
+    await withPicksUncounted(worker, ids.slice(4), () =>
+      web.asAnonymous(record(ownerId, completed)),
+    )
     expect(await proStates(web, ids)).toEqual([true, true, true, true, false, false, false, false])
+    expect(await pickedIdsOf(web)).toEqual([...ids].sort())
 
     await web.asAnonymous(record(ownerId, { ...ended, quantity: 2, eventCreated: later(5) }))
 

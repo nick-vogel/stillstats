@@ -14,7 +14,7 @@ import {
   type WebDatabase,
   type WorkerDatabase,
 } from '@creator-analytics/database'
-import { grantBlocks, test } from '@creator-analytics/database/testing'
+import { endGrant, grantBlocks, test } from '@creator-analytics/database/testing'
 import { eq } from 'drizzle-orm'
 import { describe, expect } from 'vitest'
 import type { Browser } from '../test/browser.ts'
@@ -298,6 +298,43 @@ describe('seam 1: a user with a Pro grant and no subscription picks into the gra
       paid,
       paid,
       paid,
+      paid,
+    ])
+  })
+
+  test('after a grant ends with a paid block left, the channels it took out read unpicked, and taking a Pro channel out frees its slot to pick one of them back', async ({
+    web,
+    worker,
+    clock,
+  }) => {
+    clock.set(now)
+    const api = await startApi(web, { billing: testBilling })
+    const { browser, userId, owned } = await pickerWithChannels(web, worker, api, 6)
+    await subscribe(api, userId)
+    const { grantId } = await grantBlocks(web, { email: picker.email, blocks: 1 })
+    await web.asAdmin('grants-admin', (scope) =>
+      endGrant(scope, grantId ?? '', new Date(purgeDate)),
+    )
+    const [first = '', , , , , sixth = ''] = owned
+    const takenOut = { tier: 'free', picked: false, purgeDate }
+    expect(picksOf(await entitlementsOf(browser), owned.slice(4))).toEqual([takenOut, takenOut])
+
+    const unpicked = await unpick(browser, first)
+    const unpickedAnswer = (await unpicked.json()) as EntitlementsAnswer
+    const picked = await pick(browser, sixth)
+
+    expect(unpicked.status).toBe(200)
+    expect(unpickedAnswer.slotsInUse).toBe(3)
+    expect(picksOf(unpickedAnswer, owned.slice(4))).toEqual([takenOut, takenOut])
+    expect(picked.status).toBe(200)
+    const answer = (await picked.json()) as EntitlementsAnswer
+    expect(answer.slotsInUse).toBe(4)
+    expect(picksOf(answer, owned)).toEqual([
+      { tier: 'free', picked: false, purgeDate },
+      paid,
+      paid,
+      paid,
+      takenOut,
       paid,
     ])
   })

@@ -197,7 +197,7 @@ describe('the admin routes of the Pro grants (stillstats#24)', () => {
     expect(tiersOf(answer, ids)).toEqual(ids.map(() => paid))
   })
 
-  test("the removal answers the list without the grant, and the creator's newest picks read free with the purge date 30 days on", async ({
+  test("the removal answers the list without the grant, and the creator's newest picks read free and unpicked with the purge date 30 days on", async ({
     web,
     worker,
     clock,
@@ -216,7 +216,7 @@ describe('the admin routes of the Pro grants (stillstats#24)', () => {
     const removed = await remove(admin, newest?.id ?? '')
 
     expect(removed).toEqual({ status: 200, body: first.body })
-    const leftOut = { tier: 'free', picked: true, purgeDate: '2026-12-28T12:00:00.000Z' }
+    const leftOut = { tier: 'free', picked: false, purgeDate: '2026-12-28T12:00:00.000Z' }
     expect(tiersOf(await entitlementsOf(browser), ids)).toEqual([
       paid,
       paid,

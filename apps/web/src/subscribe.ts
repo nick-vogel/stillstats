@@ -229,7 +229,7 @@ export interface ProSection {
  * draws as it did before Pro, and for a user with nothing in it, who may neither subscribe nor
  * manage and holds no block, such as a member who owns none of their channels. The blocks the user
  * holds are the paid ones and the granted ones (`totalBlocksOf`). While the user holds a block,
- * each owned channel gets its control: unpick for a picked one, pick for any other, which the API
+ * each owned channel gets its control: unpick for a Pro one, pick for any other, which the API
  * refuses while every slot is in use.
  */
 export function proSectionOf(answer: EntitlementsAnswer | null): ProSection | null {
@@ -251,13 +251,13 @@ export function proSectionOf(answer: EntitlementsAnswer | null): ProSection | nu
     answer.channels
       .filter(({ owner }) => owner)
       .map(({ channelId, tier, picked, purgeDate, leavesAt }) => {
-        const control: PickControl | null = total === 0 ? null : picked ? 'unpick' : 'pick'
+        const control: PickControl | null = total === 0 ? null : tier === 'paid' ? 'unpick' : 'pick'
         const channel = {
           tier,
           picked,
           purgeDate,
           control,
-          slotsFull: slotsFull && tier === 'free' && !picked,
+          slotsFull: slotsFull && tier === 'free',
           leavesAt,
         }
         return [channelId, channel]

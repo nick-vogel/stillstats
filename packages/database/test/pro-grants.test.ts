@@ -12,7 +12,7 @@ import {
 } from '../src/schema.ts'
 import type { Scoped, ScopeKind, WebDatabase, WorkerDatabase } from '../src/scopes.ts'
 import { test } from './harness.ts'
-import { endGrant, grantBlocks, recordUserSubscription } from './pro.ts'
+import { endGrant, grantBlocks, pickChannel, recordUserSubscription, unpickChannel } from './pro.ts'
 import { seedUser } from './seed.ts'
 
 // stillstats#24: a Pro grant gives a user blocks without a purchase, through create_pro_grant in
@@ -89,6 +89,17 @@ function purgesOf(web: WebDatabase, ids: string[]) {
     }
     return purges
   })
+}
+
+/** The channels the user holds a pick of, sorted by ID. */
+async function pickedIdsOf(web: WebDatabase) {
+  const rows = await web.asUser(userId, (scope) =>
+    scope.sql
+      .select({ channelId: proPicks.channelId })
+      .from(proPicks)
+      .where(eq(proPicks.userId, userId)),
+  )
+  return rows.map(({ channelId }) => channelId).sort()
 }
 
 function listOf(web: WebDatabase) {
@@ -175,6 +186,26 @@ describe('create_pro_grant, the admin scope gives a user blocks of Pro (stillsta
     expect(answer.turnedPro).toEqual(ids.slice(0, 4))
     expect(await proStatesOf(web, ids)).toEqual([true, true, true, true, false])
     expect(await purgesOf(web, ids.slice(0, 4))).toEqual([null, null, null, null])
+  })
+
+  test('a grant to a user whose stored picks outnumber its slots unpicks the newest beyond them, and they keep their purge date', async ({
+    web,
+    worker,
+    clock,
+  }) => {
+    clock.set(connected(100))
+    const ids = await ownedChannels(web, worker, 6)
+    await subscribe(web, { quantity: 2 })
+    const purgeAfter = new Date(connected(150).getTime() + 30 * dayMs)
+    await subscribe(web, { quantity: 2, status: 'canceled', purgeAfter, at: connected(150) })
+    expect(await pickedIdsOf(web)).toEqual([...ids].sort())
+    clock.set(connected(200))
+
+    const answer = await grantBlocks(web, { email, blocks: 1 })
+
+    expect(answer.turnedPro).toEqual(ids.slice(0, 4))
+    expect(await pickedIdsOf(web)).toEqual(ids.slice(0, 4).sort())
+    expect(await purgesOf(web, ids)).toEqual([null, null, null, null, purgeAfter, purgeAfter])
   })
 
   test('the email is compared lower-cased', async ({ web, worker }) => {
@@ -299,6 +330,49 @@ describe('end_pro_grant, a removal or the end date takes the newest picks out (s
     )
     expect(ended).toEqual([{ endedAt: connected(300) }, { endedAt: connected(300) }])
     expect(await listOf(web)).toEqual([])
+  })
+
+  test('an end that leaves capacity unpicks the picks it takes out, so an unpick then frees its slot for the pick the owner chooses', async ({
+    web,
+    worker,
+    clock,
+  }) => {
+    clock.set(connected(100))
+    const ids = await ownedChannels(web, worker, 6)
+    await subscribe(web)
+    clock.set(connected(200))
+    const { grantId } = await grantBlocks(web, { email, blocks: 1 })
+    const purgeAfter = new Date(connected(300).getTime() + 30 * dayMs)
+    await web.asAdmin('grants-admin', (scope) => endGrant(scope, grantId ?? '', purgeAfter))
+    expect(await pickedIdsOf(web)).toEqual(ids.slice(0, 4).sort())
+
+    const unpicked = await web.asUser(userId, (scope) =>
+      unpickChannel(scope, ids[0] ?? '', purgeAfter),
+    )
+    const picked = await web.asUser(userId, (scope) => pickChannel(scope, ids[5] ?? ''))
+
+    expect(unpicked).toEqual({ outcome: 'unpicked', turnedPro: [] })
+    expect(picked).toEqual({ outcome: 'picked', turnedPro: [ids[5]] })
+    expect(await proStatesOf(web, ids)).toEqual([false, true, true, true, false, true])
+    expect(await purgesOf(web, ids)).toEqual([purgeAfter, null, null, null, purgeAfter, null])
+  })
+
+  test('the end of the last grant of a user with no paid block keeps every pick, so a later block takes them back', async ({
+    web,
+    worker,
+    clock,
+  }) => {
+    clock.set(connected(100))
+    const ids = await ownedChannels(web, worker, 5)
+    const { grantId } = await grantBlocks(web, { email, blocks: 1 })
+    await web.asUser(userId, (scope) => unpickChannel(scope, ids[0] ?? '', connected(100_000)))
+    await web.asUser(userId, (scope) => pickChannel(scope, ids[4] ?? ''))
+    await web.asAdmin('grants-admin', (scope) => endGrant(scope, grantId ?? '', connected(100_000)))
+    expect(await pickedIdsOf(web)).toEqual(ids.slice(1).sort())
+
+    await subscribe(web, { at: connected(200) })
+
+    expect(await proStatesOf(web, ids)).toEqual([false, true, true, true, true])
   })
 
   test('the newest picks leave first whichever block picked them: a grant before a subscription keeps the oldest 4 when it ends', async ({

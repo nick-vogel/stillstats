@@ -4,7 +4,13 @@ import { describe, expect } from 'vitest'
 import { channels, memberships, proEnds, proPicks } from '../src/schema.ts'
 import type { Scoped, ScopeKind, WebDatabase, WorkerDatabase } from '../src/scopes.ts'
 import { test } from './harness.ts'
-import { grantBlocks, pickChannel, recordUserSubscription, unpickChannel } from './pro.ts'
+import {
+  grantBlocks,
+  pickChannel,
+  recordUserSubscription,
+  unpickChannel,
+  withPicksUncounted,
+} from './pro.ts'
 import { seedUser } from './seed.ts'
 
 const ownerId = 'picks-owner'
@@ -387,20 +393,21 @@ describe("unpick_pro_channel, the owner's unpick, which starts the channel's 30 
   }) => {
     const ids = await ownedChannels(web, worker, 5)
     await subscribe(web, { quantity: 2 })
-    // A cut to one block, as a removed block makes: the fifth pick stays, beyond the capacity.
-    await web.asAnonymous((scope) =>
-      recordUserSubscription(scope, {
-        userId: ownerId,
-        customer: 'cus_picks',
-        subscription: 'sub_picks',
-        plan: 'monthly',
-        status: 'active',
-        periodEnd: null,
-        quantity: 1,
-        eventCreated: connected(150),
-      }),
-    )
     const fifth = ids[4] ?? ''
+    await withPicksUncounted(worker, [fifth], () =>
+      web.asAnonymous((scope) =>
+        recordUserSubscription(scope, {
+          userId: ownerId,
+          customer: 'cus_picks',
+          subscription: 'sub_picks',
+          plan: 'monthly',
+          status: 'active',
+          periodEnd: null,
+          quantity: 1,
+          eventCreated: connected(150),
+        }),
+      ),
+    )
 
     const answer = await web.asUser(ownerId, (scope) =>
       unpickChannel(scope, ids[0] ?? '', new Date(connected(200).getTime() + 30 * dayMs)),

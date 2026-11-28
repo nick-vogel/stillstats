@@ -222,6 +222,18 @@ describe("each owned channel's pick control in the Pro section (stillstats#21)",
     expect(freeSlotSection?.channels.get('c-5')).toMatchObject({ slotsFull: false })
   })
 
+  test('gives a Free channel pick, and says it stays free while every slot is in use, even with a pick of it kept', () => {
+    const full = Array.from({ length: 4 }, (_, n) => ({
+      channelId: `c-${n + 1}`,
+      tier: 'paid' as const,
+    }))
+    const section = proSectionOf(
+      answerOf({ slotsInUse: 4 }, ...full, { channelId: 'c-5', tier: 'free', picked: true }),
+    )
+
+    expect(section?.channels.get('c-5')).toMatchObject({ control: 'pick', slotsFull: true })
+  })
+
   test("carries a channel's purge date", () => {
     const purgeDate = '2026-12-26T12:00:00.000Z'
     const section = proSectionOf(answerOf({}, { channelId: 'c-1', tier: 'free', purgeDate }))

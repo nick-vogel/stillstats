@@ -119,6 +119,32 @@ export async function subscribeOwner(
   })
 }
 
+/**
+ * Runs `work` with the channels' owner memberships held as a member's, so no function it calls
+ * counts or unpicks their picks, then gives them back to their owner: the one way to seed a pick
+ * ranked outside a capacity above 0, which no function leaves since 0048.
+ */
+export async function withPicksUncounted<T>(
+  worker: WorkerDatabase,
+  channelIds: string[],
+  work: () => Promise<T>,
+): Promise<T> {
+  const holdAs = async (role: 'owner' | 'member') => {
+    for (const channelId of channelIds) {
+      await worker.forChannel(channelId, (scope) =>
+        scope.sql
+          .update(memberships)
+          .set({ role: role as 'owner' })
+          .where(eq(memberships.channelId, channelId)),
+      )
+    }
+  }
+  await holdAs('member')
+  const done = await work()
+  await holdAs('owner')
+  return done
+}
+
 /** What pick_pro_channel or unpick_pro_channel answered, and the channels that turned Pro. */
 export interface PickAnswer {
   outcome: string
