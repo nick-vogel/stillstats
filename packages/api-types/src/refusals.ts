@@ -14,6 +14,7 @@ export type Refusal =
   | 'blocks_changed'
   | 'last_block'
   | 'removal_pending'
+  | 'cancellation_pending'
   | 'picks_changed'
   | 'no_removal'
 
@@ -86,6 +87,7 @@ export type ConsentLandingRefusal =
       | 'blocks_changed'
       | 'last_block'
       | 'removal_pending'
+      | 'cancellation_pending'
       | 'picks_changed'
       | 'no_removal'
     >

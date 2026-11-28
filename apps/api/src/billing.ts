@@ -99,8 +99,9 @@ export interface Billing {
   /**
    * What one block less of the subscription means, read from Stripe (stillstats#23): the blocks
    * after it, and the end of the paid period, when it takes effect. `last_block` for a
-   * subscription of one block, which the Customer Portal cancels instead, and `removal_pending`
-   * while a schedule other than a finished removal of Stillstats' is attached.
+   * subscription of one block, which the Customer Portal cancels instead, `removal_pending`
+   * while a schedule other than a finished removal of Stillstats' is attached, and
+   * `cancellation_pending` while the subscription is set to cancel.
    */
   previewRemoval(removal: { subscriptionId: string }): Promise<RemovalPreview | RemovalRefusal>
   /**
@@ -198,7 +199,10 @@ export interface LeftSchedule {
 }
 
 /** Why Stripe's subscription takes no block removal now. */
-export type RemovalRefusal = { kind: 'last_block' } | { kind: 'removal_pending' }
+export type RemovalRefusal =
+  | { kind: 'last_block' }
+  | { kind: 'removal_pending' }
+  | { kind: 'cancellation_pending' }
 
 /** What one more block costs, as `Billing.previewBlock` reads it from Stripe. */
 export interface BlockPreview {
@@ -314,6 +318,9 @@ export function createBilling({
       // docs.stripe.com/api/subscriptions/object, read 2026-11-27: the ID of the schedule attached
       // to the subscription, or null.
       schedule: typeof schedule === 'string' ? schedule : (schedule?.id ?? null),
+      // The same object, and stripe-node 23.1.0's types at 2026-10-28.endive: whether it is set to
+      // cancel at the end of the period, as the Customer Portal's cancel sets it, or at a date.
+      cancelling: subscription.cancel_at_period_end || subscription.cancel_at !== null,
     }
   }
 
@@ -359,6 +366,10 @@ export function createBilling({
       return { kind: 'removal_pending' } as const
     }
     if (block.quantity <= 1) return { kind: 'last_block' } as const
+    // docs.stripe.com/api/subscription_schedules/create, read 2026-11-27: a schedule made from the
+    // subscription is "set to auto-renew", and the docs say nothing of a pending cancellation, so
+    // a subscription set to cancel takes no removal, whose schedule could renew it.
+    if (block.cancelling) return { kind: 'cancellation_pending' } as const
     return { kind: 'block', block } as const
   }
 

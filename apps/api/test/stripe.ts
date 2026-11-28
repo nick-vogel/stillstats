@@ -432,6 +432,8 @@ export interface SeededSubscriptionFields {
   quantity?: number
   /** The end of the item's paid period, the one the subscription events carry unless given. */
   periodEnd?: Date
+  /** Whether it is set to cancel at the period end, as the Portal's cancel sets it: false unless given. */
+  cancelAtPeriodEnd?: boolean
 }
 
 /**
@@ -448,6 +450,7 @@ export function seedStripeSubscription(
     price = testBilling.prices.monthly,
     quantity = 1,
     periodEnd = new Date('2026-12-17T12:00:00.000Z'),
+    cancelAtPeriodEnd = false,
   }: SeededSubscriptionFields,
 ): void {
   stripe.addSubscription({
@@ -460,5 +463,6 @@ export function seedStripeSubscription(
     itemId: `si_${subscription}`,
     price,
     quantity,
+    cancelAtPeriodEnd,
   })
 }

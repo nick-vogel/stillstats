@@ -149,6 +149,7 @@ export const removalRefusalTexts = {
   picks_changed: 'Your Pro channels changed since you chose. Remove a block again to choose again.',
   blocks_changed: 'Your blocks changed since you chose. Remove a block again.',
   removal_pending: 'A block is already set to end. Keep it first to remove another.',
+  cancellation_pending: 'Your subscription is already set to cancel at the end of this period.',
   last_block: lastBlockText,
   no_removal: 'No block is set to end.',
 } as const

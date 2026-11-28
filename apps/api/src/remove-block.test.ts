@@ -60,7 +60,7 @@ async function subscribedOwner(
   web: WebDatabase,
   worker: WorkerDatabase,
   api: StartedApi,
-  { count = 6, blocks = 2 } = {},
+  { count = 6, blocks = 2, cancelling = false } = {},
 ) {
   const browser = await signIn(api, owner)
   const owned: string[] = []
@@ -76,11 +76,23 @@ async function subscribedOwner(
   const userId = await userIdOf(web, owner.email)
   const stripe = fakeStripeOf(api)
   stripe.addPrice({ id: keptPrice, unitAmount: 600, interval: 'month' })
-  seedStripeSubscription(stripe, { userId, price: keptPrice, periodEnd, quantity: blocks })
+  seedStripeSubscription(stripe, {
+    userId,
+    price: keptPrice,
+    periodEnd,
+    quantity: blocks,
+    cancelAtPeriodEnd: cancelling,
+  })
   expect((await deliverStripeEvent(api, subscriptionCheckoutEvent({ userId }))).status).toBe(200)
   const updated = await deliverStripeEvent(
     api,
-    subscriptionUpdatedEvent({ userId, quantity: blocks, price: keptPrice, periodEnd }),
+    subscriptionUpdatedEvent({
+      userId,
+      quantity: blocks,
+      price: keptPrice,
+      periodEnd,
+      cancelAtPeriodEnd: cancelling,
+    }),
   )
   expect(updated.status).toBe(200)
   return { browser, userId, owned, stripe }
@@ -462,6 +474,29 @@ describe('seam 1: what a block removal refuses (stillstats#23)', () => {
     expect(await confirmed.json()).toEqual({ refusal: 'last_block' } satisfies RefusalAnswer)
     expect(stripe.requests.slice(asked)).toEqual([])
     expect(await entitlementsOf(browser)).toMatchObject({ canRemoveBlock: false, canManage: true })
+  })
+
+  test('a subscription set to cancel at the period end in the Customer Portal is refused with cancellation_pending, and no schedule is made', async ({
+    web,
+    worker,
+  }) => {
+    const api = await startApi(web, { billing: testBilling })
+    const { browser, owned, stripe } = await subscribedOwner(web, worker, api, {
+      cancelling: true,
+    })
+
+    const previewed = await preview(browser)
+    const confirmed = await confirm(browser, { blocks: 1, leaving: [owned[5], owned[4]] })
+
+    expect([previewed.status, confirmed.status]).toEqual([409, 409])
+    expect(await previewed.json()).toEqual({
+      refusal: 'cancellation_pending',
+    } satisfies RefusalAnswer)
+    expect(await confirmed.json()).toEqual({
+      refusal: 'cancellation_pending',
+    } satisfies RefusalAnswer)
+    expect(stripe.scheduleRequests).toEqual([])
+    expect((await entitlementsOf(browser)).removal).toBeNull()
   })
 
   test('a second removal while one is pending is refused with removal_pending', async ({

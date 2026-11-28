@@ -155,6 +155,11 @@ export interface FakeSubscription {
   price?: string
   /** Its one item's quantity, the number of blocks: 1 unless given. */
   quantity?: number
+  /**
+   * Whether it is set to cancel at the end of its paid period, as the Customer Portal's cancel
+   * sets it, which also sets `cancel_at` to that end: false unless given.
+   */
+  cancelAtPeriodEnd?: boolean
 }
 
 export interface FakePrice {
@@ -185,6 +190,7 @@ interface HeldSubscription {
   itemId: string
   price: string | null
   quantity: number
+  cancelAtPeriodEnd: boolean
   /** The ID of the schedule attached to it; null for none. */
   schedule: string | null
 }
@@ -388,6 +394,8 @@ export async function startFakeStripe(): Promise<FakeStripe> {
       object: 'subscription',
       customer: subscription.customer,
       status: subscription.status,
+      cancel_at_period_end: subscription.cancelAtPeriodEnd,
+      cancel_at: subscription.cancelAtPeriodEnd ? subscription.periodEnd : null,
       canceled_at: subscription.canceledAt,
       ended_at: subscription.endedAt,
       latest_invoice: subscription.invoiceId,
@@ -908,6 +916,7 @@ export async function startFakeStripe(): Promise<FakeStripe> {
       itemId = `si_${id}`,
       price,
       quantity = 1,
+      cancelAtPeriodEnd = false,
     }) {
       const invoiceId = nextId('in')
       const paymentIntent = amountPaid > 0 ? nextId('pi') : null
@@ -931,6 +940,7 @@ export async function startFakeStripe(): Promise<FakeStripe> {
         itemId,
         price: price ?? null,
         quantity,
+        cancelAtPeriodEnd,
         schedule: null,
       })
       return { paymentIntent }

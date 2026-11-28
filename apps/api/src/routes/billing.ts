@@ -185,7 +185,8 @@ async function entitlementsAnswerOf(
  * DELETE /api/me/block-removal: "Keep the block", which releases the schedule and clears the
  * pending removal (409 `no_removal` with none); one already released is cleared as it is. The
  * last block is refused 409 `last_block`, and cancels in the Customer Portal; a second removal,
- * or an add, while one is pending 409 `removal_pending`. Each answers the entitlements answer but
+ * or an add, while one is pending 409 `removal_pending`; a removal of a subscription set to cancel
+ * in the Portal 409 `cancellation_pending`. Each answers the entitlements answer but
  * the GET.
  * PUT /api/channels/:channelId/pro-pick: the owner picks the channel for one of their Pro slots;
  * 409 `no_free_slot` without a free slot of a live paid subscription, so a swap takes another
