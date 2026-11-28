@@ -1099,6 +1099,24 @@ describe('a block removed at the period end, recorded when Stripe cuts the quant
     expect(await purges(web, ids)).toEqual(ids.map(() => purgeAfter))
   })
 
+  // Stripe does not deliver in order, so the deletion that follows a cut can arrive first, carrying
+  // the lower quantity, and the cut's own event is then older than the row (stillstats#17 pre-PR
+  // review 1, finding 2).
+  test('an end that carries fewer blocks than the stored row, ahead of the cut it follows, gives every pick that was Pro the purge date', async ({
+    web,
+    worker,
+  }) => {
+    const ids = await ownedChannels(web, worker, 8)
+    await web.asAnonymous(subscribed(2))
+    expect(await proStates(web, ids)).toEqual(ids.map(() => true))
+
+    await web.asAnonymous(record(ownerId, { ...ended, quantity: 1, eventCreated: later(3) }))
+    const overtaken = await web.asAnonymous(cut(1))
+
+    expect(overtaken).toEqual({ outcome: 'unchanged', turnedPro: [] })
+    expect(await purges(web, ids)).toEqual(ids.map(() => purgeAfter))
+  })
+
   test('a renewal at the same quantity keeps the removal pending', async ({ web, worker }) => {
     const ids = await ownedChannels(web, worker, 6)
     await web.asAnonymous(subscribed(2))
@@ -1223,6 +1241,29 @@ describe('the granted slots come first in the capacity a subscription counts (st
     expect(await purges(web, rest)).toEqual([
       ...rest.slice(0, 4).map(() => purgeAfter),
       ...rest.slice(4).map(() => grantEndPurge),
+    ])
+  })
+
+  // An end can carry more blocks than the stored row when a raise's own record failed and its
+  // event arrives after the deletion (stillstats#17 pre-PR review 2, finding 1).
+  test('an end that carries more blocks than the stored row keeps the purge date of each pick that was already free', async ({
+    web,
+    worker,
+    clock,
+  }) => {
+    clock.set(later(-1))
+    const ids = await ownedChannels(web, worker, 8)
+    const { grantId } = await grant(web)
+    await web.asAnonymous(record(ownerId, completed))
+    const grantEndPurge = new Date('2026-12-01T12:00:00.000Z')
+    await web.asAdmin('grants-admin', (scope) => endGrant(scope, grantId ?? '', grantEndPurge))
+    expect(await proStates(web, ids)).toEqual([true, true, true, true, false, false, false, false])
+
+    await web.asAnonymous(record(ownerId, { ...ended, quantity: 2, eventCreated: later(5) }))
+
+    expect(await purges(web, ids)).toEqual([
+      ...ids.slice(0, 4).map(() => purgeAfter),
+      ...ids.slice(4).map(() => grantEndPurge),
     ])
   })
 

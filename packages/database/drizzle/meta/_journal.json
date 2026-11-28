@@ -330,6 +330,13 @@
       "when": 1795898043528,
       "tag": "0046_end_replaces_stale_purge_dates",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1795902574176,
+      "tag": "0047_end_replaces_only_pro_purge_dates",
+      "breakpoints": true
     }
   ]
 }
