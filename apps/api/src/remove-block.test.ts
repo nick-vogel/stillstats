@@ -12,7 +12,7 @@ import type {
 } from '@creator-analytics/api-types'
 import { memberships, type WebDatabase, type WorkerDatabase } from '@creator-analytics/database'
 import { test } from '@creator-analytics/database/testing'
-import type { FakeStripe } from '@creator-analytics/fake-stripe'
+import type { FakeScheduleRequest, FakeStripe } from '@creator-analytics/fake-stripe'
 import { eq } from 'drizzle-orm'
 import { describe, expect } from 'vitest'
 import type { Browser } from '../test/browser.ts'
@@ -132,6 +132,49 @@ function cutEvent(userId: string, schedule: string | null, blocks = 1) {
     periodEnd: nextPeriodEnd,
     schedule,
   })
+}
+
+/**
+ * The test's database, with a control that runs `interpose` before the first user scope opened
+ * after Stripe accepts a schedule request of `action`: the record that follows Stripe's answer.
+ * An `interpose` that throws fails that record, as a lost connection or a restart between Stripe's
+ * answer and the record would; the scope then never opens.
+ */
+function interposedDatabase(web: WebDatabase) {
+  let armed: {
+    stripe: FakeStripe
+    action: FakeScheduleRequest['action']
+    from: number
+    interpose: () => Promise<void>
+  } | null = null
+  const database: WebDatabase = {
+    async asUser(userId, work) {
+      const due = armed
+      if (
+        due?.stripe.scheduleRequests.slice(due.from).some(({ action }) => action === due.action)
+      ) {
+        armed = null
+        await due.interpose()
+      }
+      return web.asUser(userId, work)
+    },
+    asAnonymous: (work) => web.asAnonymous(work),
+    asAdmin: (userId, work) => web.asAdmin(userId, work),
+  }
+  return {
+    database,
+    beforeRecordAfter(
+      stripe: FakeStripe,
+      action: FakeScheduleRequest['action'],
+      interpose: () => Promise<void>,
+    ) {
+      armed = { stripe, action, from: stripe.scheduleRequests.length, interpose }
+    },
+  }
+}
+
+async function lostRecord(): Promise<void> {
+  throw new Error('The test lost the record after Stripe answered')
 }
 
 /** The removal's schedule, the one Stripe holds attached to the subscription. */
@@ -343,6 +386,31 @@ describe('seam 1: the owner removes a block at the period end (stillstats#23)', 
     expect(answer.channels.every(({ leavesAt }) => leavesAt === null)).toBe(true)
     expect(renewed.status).toBe(200)
     expect(tiersOf(await entitlementsOf(browser), owned)).toEqual(owned.map(() => 'paid'))
+  })
+
+  test('a "Keep the block" whose record was lost after Stripe released the schedule is retried: the retry releases nothing and clears the removal and its channels', async ({
+    web,
+    worker,
+  }) => {
+    const interposed = interposedDatabase(web)
+    const api = await startApi(interposed.database, { billing: testBilling })
+    const { browser, owned, stripe } = await subscribedOwner(web, worker, api)
+    await confirm(browser, { blocks: 1, leaving: [owned[5], owned[4]] })
+    interposed.beforeRecordAfter(stripe, 'release', lostRecord)
+
+    const lost = await keep(browser)
+    const retried = await keep(browser)
+
+    expect([lost.status, retried.status]).toEqual([500, 200])
+    expect(scheduleCallsOf(stripe).filter(({ action }) => action === 'release')).toHaveLength(1)
+    const answer = (await retried.json()) as EntitlementsAnswer
+    expect(answer).toMatchObject({
+      blocks: 2,
+      removal: null,
+      canAddBlock: true,
+      canRemoveBlock: true,
+    })
+    expect(answer.channels.every(({ leavesAt }) => leavesAt === null)).toBe(true)
   })
 
   test('a removal made again after "Keep the block" makes a new schedule under new keys', async ({

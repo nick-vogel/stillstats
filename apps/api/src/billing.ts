@@ -117,7 +117,11 @@ export interface Billing {
     | { kind: 'blocks_changed' }
     | RemovalRefusal
   >
-  /** Releases the schedule of a pending removal ("Keep the block"): the quantity stays. */
+  /**
+   * Releases the schedule of a pending removal ("Keep the block"): the quantity stays. A schedule
+   * already released or ended is left as it is, so a keep retried after its record was lost
+   * clears the record.
+   */
   keepBlock(removal: { scheduleId: string }): Promise<void>
   /**
    * Releases the schedule once its cut has landed: it carries Stillstats' marker, is active, and
@@ -547,7 +551,13 @@ export function createBilling({
       return { kind: 'scheduled', schedule: created.id, periodEnd: block.periodEnd }
     },
     async keepBlock({ scheduleId }) {
-      await stripe.subscriptionSchedules.release(scheduleId)
+      // docs.stripe.com/api/subscription_schedules/release, read 2026-11-27: a release is allowed
+      // while the schedule is `not_started` or `active`. One already released, by a keep whose
+      // record was then lost, or ended, is kept as it is, so the retry clears the record.
+      const schedule = await stripe.subscriptionSchedules.retrieve(scheduleId)
+      if (schedule.status === 'not_started' || schedule.status === 'active') {
+        await stripe.subscriptionSchedules.release(scheduleId)
+      }
     },
     releaseFinishedRemoval,
     readPrices(report) {
