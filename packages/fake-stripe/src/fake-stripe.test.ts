@@ -788,7 +788,7 @@ describe('a block removed through a subscription schedule in the fake Stripe ser
     ).toMatchObject({ status: 'active' })
   })
 
-  test('failed schedule calls answer their status and record nothing, all of them or the one named, until they end', async () => {
+  test('failed schedule calls answer their status and record nothing, all of them or those named, until they end', async () => {
     const { stripe, client } = await seededAtTwo()
     stripe.failSchedules(500)
 
@@ -809,5 +809,16 @@ describe('a block removed through a subscription schedule in the fake Stripe ser
     stripe.failSchedules(null)
     const again = await client.subscriptionSchedules.create({ from_subscription: 'sub_fake' })
     expect((await client.subscriptionSchedules.update(again.id, {})).id).toBe(again.id)
+
+    stripe.failSchedules(409, 'update', 'release')
+    await expect(client.subscriptionSchedules.update(again.id, {})).rejects.toMatchObject({
+      statusCode: 409,
+      message: 'The fake Stripe server failed this update',
+    })
+    await expect(client.subscriptionSchedules.release(again.id)).rejects.toMatchObject({
+      statusCode: 409,
+      message: 'The fake Stripe server failed this release',
+    })
+    expect((await client.subscriptionSchedules.retrieve(again.id)).status).toBe('active')
   })
 })

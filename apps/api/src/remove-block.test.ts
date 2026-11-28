@@ -177,6 +177,15 @@ async function lostRecord(): Promise<void> {
   throw new Error('The test lost the record after Stripe answered')
 }
 
+/** What the API reported: each report's message, the schedule it names, and its error's message. */
+function reportsOf(api: StartedApi) {
+  return api.reporter.reports.map(({ message, context, error }) => ({
+    message,
+    ...(context?.schedule !== undefined && { schedule: context.schedule }),
+    error: error instanceof Error ? error.message : error,
+  }))
+}
+
 /** The removal's schedule, the one Stripe holds attached to the subscription. */
 function scheduleOf(stripe: FakeStripe): string {
   const created = stripe.scheduleRequests.find(({ action }) => action === 'create')
@@ -602,6 +611,32 @@ describe('seam 1: what a block removal refuses (stillstats#23)', () => {
 
     expect(response.status).toBe(500)
     expect(scheduleCallsOf(stripe).map(({ action }) => action)).toEqual(['create', 'release'])
+    expect(reportsOf(api)).toEqual([
+      { message: 'The API failed a request', error: 'The fake Stripe server failed this update' },
+    ])
+    expect((await entitlementsOf(browser)).removal).toBeNull()
+  })
+
+  test("a release that fails after the phases' update failed answers the update's failure, and reports the schedule it left attached", async ({
+    web,
+    worker,
+  }) => {
+    const api = await startApi(web, { billing: testBilling })
+    const { browser, owned, stripe } = await subscribedOwner(web, worker, api)
+    stripe.failSchedules(500, 'update', 'release')
+
+    const response = await confirm(browser, { blocks: 1, leaving: [owned[5], owned[4]] })
+
+    expect(response.status).toBe(500)
+    expect(scheduleCallsOf(stripe).map(({ action }) => action)).toEqual(['create'])
+    expect(reportsOf(api)).toEqual([
+      {
+        message: 'A block removal left its subscription schedule attached',
+        schedule: expect.stringMatching(/^sub_sched/),
+        error: 'The fake Stripe server failed this release',
+      },
+      { message: 'The API failed a request', error: 'The fake Stripe server failed this update' },
+    ])
     expect((await entitlementsOf(browser)).removal).toBeNull()
   })
 

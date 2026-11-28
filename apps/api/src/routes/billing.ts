@@ -25,6 +25,7 @@ import {
 } from '@creator-analytics/entitlements'
 import type { Context, Hono } from 'hono'
 import type { ApiDependencies } from '../app.ts'
+import type { LeftSchedule } from '../billing.ts'
 import { channelIdOf, refuse, type SignedIn } from '../signed-in.ts'
 import { subscriptionSnapshotOf } from '../stripe-events.ts'
 
@@ -195,8 +196,17 @@ async function entitlementsAnswerOf(
  */
 export function billingRoute(
   signedIn: Hono<SignedIn>,
-  { billing, database }: Pick<ApiDependencies, 'billing' | 'database'>,
+  { billing, database, reporter }: Pick<ApiDependencies, 'billing' | 'database' | 'reporter'>,
 ): void {
+  // A schedule a failed release left attached blocks the Portal's cancel until someone releases
+  // it in Stripe's dashboard; this report is the only place that names it.
+  const reportLeft = ({ schedule, error }: LeftSchedule) =>
+    reporter.report({
+      message: 'A block removal left its subscription schedule attached',
+      context: { schedule },
+      error,
+    })
+
   signedIn.get('/me/entitlements', async (c) => {
     const answer = await database.asUser(c.get('user').id, (tx) =>
       entitlementsAnswerOf(tx, billing),
@@ -330,10 +340,10 @@ export function billingRoute(
     }
     // Outside the transaction, as the Checkout's. Stripe's change cannot roll back with a
     // transaction, so the record after it never refuses a channel.
-    const scheduled = await billing.removeBlock({
-      subscriptionId: removal.subscription,
-      blocks: requested.blocks,
-    })
+    const scheduled = await billing.removeBlock(
+      { subscriptionId: removal.subscription, blocks: requested.blocks },
+      reportLeft,
+    )
     if (scheduled.kind !== 'scheduled') return refuse(c, scheduled.kind)
     const answer = await database.asUser(userId, async (tx) => {
       await scheduleBlockRemoval(tx, {

@@ -107,12 +107,16 @@ export interface Billing {
    * Cuts the subscription's quantity to `blocks` at the end of the paid period, with no
    * proration, through a subscription schedule, and answers the schedule and the period end.
    * Refused as the preview is, and `blocks_changed` for a count other than one less than Stripe
-   * holds, which makes no schedule.
+   * holds, which makes no schedule. A failure after the schedule is made releases it and throws
+   * the failure; a release that fails too calls `reportLeft` with the schedule left attached.
    */
-  removeBlock(removal: {
-    subscriptionId: string
-    blocks: number
-  }): Promise<
+  removeBlock(
+    removal: {
+      subscriptionId: string
+      blocks: number
+    },
+    reportLeft: (left: LeftSchedule) => void,
+  ): Promise<
     | { kind: 'scheduled'; schedule: string; periodEnd: Date }
     | { kind: 'blocks_changed' }
     | RemovalRefusal
@@ -172,6 +176,16 @@ export interface RemovalPreview {
   /** The end of the current paid period, when the removal takes effect. */
   periodEnd: Date
   plan: Plan
+}
+
+/**
+ * A block removal's schedule a failed release left attached to its subscription, which no marker
+ * lets Stillstats find again, so only a report names it.
+ */
+export interface LeftSchedule {
+  schedule: string
+  /** The release's failure. */
+  error: unknown
 }
 
 /** Why Stripe's subscription takes no block removal now. */
@@ -498,7 +512,7 @@ export function createBilling({
         plan: block.plan,
       }
     },
-    async removeBlock({ subscriptionId, blocks }) {
+    async removeBlock({ subscriptionId, blocks }, reportLeft) {
       const removable = await removableBlockOf(subscriptionId)
       if (removable.kind !== 'block') return removable
       const { block } = removable
@@ -544,8 +558,14 @@ export function createBilling({
           { idempotencyKey: `remove-block-phases-${confirm}` },
         )
       } catch (error) {
-        // A schedule left with its one phase would block the Portal's cancel and change nothing.
-        await stripe.subscriptionSchedules.release(created.id).catch(() => undefined)
+        // A schedule left with its one phase would block the Portal's cancel and change nothing,
+        // and carries no marker, so a failed release is reported with its ID, and the first
+        // failure is the one thrown.
+        await stripe.subscriptionSchedules
+          .release(created.id)
+          .catch((releaseError: unknown) =>
+            reportLeft({ schedule: created.id, error: releaseError }),
+          )
         throw error
       }
       return { kind: 'scheduled', schedule: created.id, periodEnd: block.periodEnd }

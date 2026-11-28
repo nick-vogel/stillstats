@@ -83,9 +83,9 @@ export interface FakeStripe {
   failUpdates(status: number | null): void
   /**
    * Every later subscription schedule request answers this HTTP status with a Stripe error, or
-   * only those of the action named; null ends it.
+   * only those of the actions named, whose message names the action; null ends it.
    */
-  failSchedules(status: number | null, action?: FakeScheduleAction): void
+  failSchedules(status: number | null, ...actions: FakeScheduleAction[]): void
   /**
    * A test control for a schedule's phase transition, which Stripe makes at the period end: the
    * schedule's next phase becomes its current one, and its subscription's item takes that phase's
@@ -338,7 +338,7 @@ export async function startFakeStripe(): Promise<FakeStripe> {
   let checkoutFailure: number | null = null
   let refundFailure: number | null = null
   let updateFailure: number | null = null
-  let scheduleFailure: { status: number; action: FakeScheduleAction | null } | null = null
+  let scheduleFailure: { status: number; actions: FakeScheduleAction[] } | null = null
   let configurationFailure: number | null = null
   let outage: number | null = null
   let latency: number | null = null
@@ -558,9 +558,13 @@ export async function startFakeStripe(): Promise<FakeStripe> {
     const body = req.method === 'POST' ? await formBody(req) : new URLSearchParams()
     if (
       scheduleFailure !== null &&
-      (scheduleFailure.action === null || scheduleFailure.action === action)
+      (scheduleFailure.actions.length === 0 || scheduleFailure.actions.includes(action))
     ) {
-      return stripeError(res, scheduleFailure.status, 'The fake Stripe server failed this call')
+      return stripeError(
+        res,
+        scheduleFailure.status,
+        `The fake Stripe server failed this ${action}`,
+      )
     }
     if (action === 'create') {
       const subscriptionId = body.get('from_subscription') ?? ''
@@ -960,8 +964,8 @@ export async function startFakeStripe(): Promise<FakeStripe> {
     failUpdates(status) {
       updateFailure = status
     },
-    failSchedules(status, action) {
-      scheduleFailure = status === null ? null : { status, action: action ?? null }
+    failSchedules(status, ...actions) {
+      scheduleFailure = status === null ? null : { status, actions }
     },
     enterNextPhase(scheduleId) {
       const schedule = schedules.get(scheduleId)
