@@ -54,13 +54,25 @@ export async function ownerOf(worker: WorkerDatabase, channelId: string): Promis
  * that status, or, for an owner with none, ends a new one, so the channel is picked; either gives
  * every picked channel the purge date when one is given, as an end event does. The first new
  * subscription is `sub_` and the channel's ID, a later one for the same channel adds `_again`.
- * Each event is created at the scope's clock, or just after the newest one the row holds.
+ * Each event is created at the scope's clock, or just after the newest one the row holds. The
+ * new subscription pays for `quantity` blocks, 1 unless given, and ends its paid period at
+ * `periodEnd`, none unless given.
  */
 export async function subscribeOwner(
   web: WebDatabase,
   worker: WorkerDatabase,
   channelId: string,
-  { status = 'active', purgeAfter = null }: { status?: string; purgeAfter?: Date | null } = {},
+  {
+    status = 'active',
+    purgeAfter = null,
+    quantity = 1,
+    periodEnd = null,
+  }: {
+    status?: string
+    purgeAfter?: Date | null
+    quantity?: number
+    periodEnd?: Date | null
+  } = {},
 ): Promise<void> {
   const userId = await ownerOf(worker, channelId)
   const [stored] = await web.asUser(userId, (scope) =>
@@ -78,7 +90,7 @@ export async function subscribeOwner(
       userId,
       customer: `cus_${userId}`,
       plan: 'monthly',
-      periodEnd: null,
+      periodEnd,
       eventCreated: new Date(Math.max(scope.now.getTime(), newest)),
     } as const
     const storedPaid = stored !== undefined && paidStatuses.has(stored.status)
@@ -100,7 +112,7 @@ export async function subscribeOwner(
     }
     let subscription = `sub_${channelId}`
     while (subscription === stored?.subscription) subscription = `${subscription}_again`
-    await recordUserSubscription(scope, { ...event, subscription, status: 'active' })
+    await recordUserSubscription(scope, { ...event, subscription, status: 'active', quantity })
     if (status !== 'active') {
       await recordUserSubscription(scope, { ...event, subscription, status, purgeAfter })
     }
@@ -186,4 +198,35 @@ export async function endGrant(
   const [row] = rows
   if (!row?.outcome) throw new Error('end_pro_grant answered no outcome')
   return row.outcome
+}
+
+/**
+ * The scope user records a block removal Stripe has scheduled, through schedule_block_removal:
+ * the schedule's ID, the blocks after the cut, and the channels the owner chose to leave then.
+ */
+export async function scheduleRemoval(
+  scope: Scoped<'user'>,
+  { schedule, blocks, leaving }: { schedule: string; blocks: number; leaving: string[] },
+): Promise<string> {
+  const { rows } = await scope.sql.execute<{ outcome: string }>(
+    sql`select outcome from schedule_block_removal(${schedule}, ${blocks}::integer, ${`{${leaving.join(',')}}`}::uuid[])`,
+  )
+  const [row] = rows
+  if (!row?.outcome) throw new Error('schedule_block_removal answered no outcome')
+  return row.outcome
+}
+
+/**
+ * The scope user clears their pending block removal, through cancel_block_removal, which answers
+ * the schedule it held, null for none.
+ */
+export async function cancelRemoval(
+  scope: Scoped<'user'>,
+): Promise<{ outcome: string; schedule: string | null }> {
+  const { rows } = await scope.sql.execute<{ outcome: string; schedule: string | null }>(
+    sql`select outcome, schedule from cancel_block_removal()`,
+  )
+  const [row] = rows
+  if (!row?.outcome) throw new Error('cancel_block_removal answered no outcome')
+  return { outcome: row.outcome, schedule: row.schedule }
 }

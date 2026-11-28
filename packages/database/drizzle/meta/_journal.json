@@ -316,6 +316,13 @@
       "when": 1795834846374,
       "tag": "0044_pro_grants",
       "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1795837769909,
+      "tag": "0045_block_removal",
+      "breakpoints": true
     }
   ]
 }

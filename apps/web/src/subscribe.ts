@@ -1,8 +1,10 @@
 import type {
   BillingPlan,
   BlockPreviewAnswer,
+  BlockRemovalPreviewAnswer,
   EntitlementGrant,
   EntitlementsAnswer,
+  PendingRemoval,
   Tier,
 } from '@creator-analytics/api-types'
 import type { ProductEvent } from './landing.ts'
@@ -73,6 +75,97 @@ export function blockAddedEvent(blocks: number): ProductEvent {
   return { name: 'block_added', blocks }
 }
 
+// Drafted for stillstats#23, for Nick's word-for-word approval: the action that removes a block at
+// the end of the paid period, the chooser's line and each chosen channel's date, its two buttons,
+// the toast, the line of a pending removal and its undo with the toast of it, the note on the
+// Customer Portal while one is pending, the line beside "Manage subscription" for the last block,
+// and the alerts of a refused removal. No em-dash.
+/** The action that removes one block of Pro at the end of the paid period. */
+export const removeBlockText = 'Remove a block'
+
+/** The date of an ISO 8601 day, in the locale, as the purge date reads. */
+function dayOf(iso: string, locale?: string): string {
+  return longDateOf(iso.slice(0, 10), locale)
+}
+
+/**
+ * The chooser's line: the Pro slots the user holds once the removal takes effect, paid and
+ * granted, and when, and while the slots left cannot hold every Pro channel, how many to choose.
+ */
+export function removalLineOf(
+  preview: BlockRemovalPreviewAnswer,
+  totalBlocks: number,
+  locale?: string,
+): string {
+  const slots = (totalBlocks - 1) * slotsPerBlock
+  const drop = `Your Pro slots drop to ${slots} on ${dayOf(preview.periodEnd, locale)}.`
+  if (preview.leave === 0) return drop
+  const channels =
+    preview.leave === 1 ? 'channel that loses' : `${preview.leave} channels that lose`
+  return `${drop} Choose the ${channels} Pro then.`
+}
+
+/** The line beside a channel that loses Pro with the removal: the day it does. */
+export function losesProTextOf(date: string, locale?: string): string {
+  return `Loses Pro on ${dayOf(date, locale)}.`
+}
+
+/** The chooser's confirm, which removes the block, and its cancel, which changes nothing. */
+export const confirmRemovalText = 'Remove the block'
+export const cancelRemovalText = 'Cancel'
+
+/** The toast once the removal is confirmed: the day the block ends on. */
+export function blockRemovedTextOf(periodEnd: string, locale?: string): string {
+  return `Your block ends on ${dayOf(periodEnd, locale)}. Until then, nothing changes.`
+}
+
+/**
+ * The Pro section's line while a removal is pending: when one block ends, and the Pro slots the
+ * user then holds, paid and granted.
+ */
+export function pendingRemovalTextOf(
+  removal: PendingRemoval,
+  totalBlocks: number,
+  locale?: string,
+): string {
+  const ends =
+    removal.endsAt === null ? 'at the end of this period' : `on ${dayOf(removal.endsAt, locale)}`
+  return `1 block ends ${ends}. You then have ${(totalBlocks - 1) * slotsPerBlock} Pro slots.`
+}
+
+/** The undo of a pending removal, and its toast. */
+export const keepBlockText = 'Keep the block'
+export const blockKeptText = 'Your block stays.'
+
+/** The note while a removal is pending, when the Customer Portal cannot cancel or switch plans. */
+export const portalWaitsText =
+  'To cancel or change your plan in the Customer Portal, keep the block or wait until it ends.'
+
+/** The line beside "Manage subscription" for the last block, which Stillstats does not remove. */
+export const lastBlockText = 'To stop Pro, cancel your subscription in the Customer Portal.'
+
+/** The alerts of a removal the API refused. */
+export const removalRefusalTexts = {
+  picks_changed: 'Your Pro channels changed since you chose. Remove a block again to choose again.',
+  blocks_changed: 'Your blocks changed since you chose. Remove a block again.',
+  removal_pending: 'A block is already set to end. Keep it first to remove another.',
+  last_block: lastBlockText,
+  no_removal: 'No block is set to end.',
+} as const
+
+/** The channels the chooser checks first: the newest Pro picks, as many as must leave. */
+export function defaultLeavingOf(preview: BlockRemovalPreviewAnswer): string[] {
+  return preview.channels.slice(0, preview.leave)
+}
+
+/**
+ * The event a removal the API accepted sends: the user's paid blocks once it takes effect, and no
+ * channel, user or amount.
+ */
+export function blockRemovedEvent(blocks: number): ProductEvent {
+  return { name: 'block_removed', blocks }
+}
+
 /** The control under an owned channel that picks it for a Pro slot, or takes it out of its one. */
 export type PickControl = 'pick' | 'unpick'
 
@@ -88,6 +181,8 @@ export interface ProChannel {
   control: PickControl | null
   /** Whether it stays free because every slot is in use, which the screen says under it. */
   slotsFull: boolean
+  /** The day it loses Pro with a pending block removal, ISO 8601; else null. */
+  leavesAt: string | null
 }
 
 /**
@@ -109,6 +204,15 @@ export interface ProSection {
   canManage: boolean
   /** Whether the user may add a block to their live paid subscription, "Add a block". */
   canAddBlock: boolean
+  /** Whether the user may remove a block at the period end, "Remove a block" (stillstats#23). */
+  canRemoveBlock: boolean
+  /** The user's pending block removal, its line and "Keep the block"; null for none. */
+  removal: PendingRemoval | null
+  /**
+   * Whether the user's subscription is down to its last block, which the Customer Portal cancels:
+   * the line on it shows beside "Manage subscription".
+   */
+  lastBlock: boolean
   /** The blocks of the user's live paid subscription, 4 slots each; 0 without one. */
   blocks: number
   /** The Pro grants the user holds, the oldest first, each a line under the slots. */
@@ -128,14 +232,23 @@ export interface ProSection {
  */
 export function proSectionOf(answer: EntitlementsAnswer | null): ProSection | null {
   if (!answer?.paidTierOffered) return null
-  const { canSubscribe, canManage, canAddBlock, blocks, grants, slotsInUse } = answer
+  const {
+    canSubscribe,
+    canManage,
+    canAddBlock,
+    canRemoveBlock,
+    removal,
+    blocks,
+    grants,
+    slotsInUse,
+  } = answer
   const total = totalBlocksOf(answer)
   if (!canSubscribe && !canManage && total === 0) return null
   const slotsFull = total > 0 && slotsInUse >= total * slotsPerBlock
   const channels = new Map(
     answer.channels
       .filter(({ owner }) => owner)
-      .map(({ channelId, tier, picked, purgeDate }) => {
+      .map(({ channelId, tier, picked, purgeDate, leavesAt }) => {
         const control: PickControl | null = total === 0 ? null : picked ? 'unpick' : 'pick'
         const channel = {
           tier,
@@ -143,9 +256,21 @@ export function proSectionOf(answer: EntitlementsAnswer | null): ProSection | nu
           purgeDate,
           control,
           slotsFull: slotsFull && tier === 'free' && !picked,
+          leavesAt,
         }
         return [channelId, channel]
       }),
   )
-  return { canSubscribe, canManage, canAddBlock, blocks, grants, slotsInUse, channels }
+  return {
+    canSubscribe,
+    canManage,
+    canAddBlock,
+    canRemoveBlock,
+    removal,
+    lastBlock: canManage && blocks === 1,
+    blocks,
+    grants,
+    slotsInUse,
+    channels,
+  }
 }

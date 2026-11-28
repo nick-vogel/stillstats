@@ -99,6 +99,7 @@ import {
   fakeCheckoutUrl,
   fakeDoneAt,
   fakeGoogleUrl,
+  fakePeriodEnd,
   fakePortalUrl,
   fakePrices,
   fakePurgeDate,
@@ -166,8 +167,19 @@ import {
   addBlockQuestionOf,
   addBlockText,
   blockAddedTextOf,
+  blockKeptText,
+  blockRemovedTextOf,
   blocksChangedText,
+  cancelRemovalText,
+  confirmRemovalText,
+  keepBlockText,
+  lastBlockText,
+  losesProTextOf,
   manageSubscriptionText,
+  pendingRemovalTextOf,
+  portalWaitsText,
+  removalRefusalTexts,
+  removeBlockText,
   subscribeTexts,
 } from './subscribe.ts'
 import {
@@ -228,6 +240,8 @@ function entitlementsOf(
     canSubscribe: false,
     canManage: false,
     canAddBlock: false,
+    canRemoveBlock: false,
+    removal: null,
     blocks: 0,
     grants: [],
     slotsInUse: 0,
@@ -238,6 +252,7 @@ function entitlementsOf(
       purgeDate: null,
       canSubscribe: false,
       canManage: false,
+      leavesAt: null,
       ...channel,
     })),
   }
@@ -7748,8 +7763,10 @@ describe("the Settings screen's Pro section (creator-analytics#780, stillstats#2
 
     expect(tierLinesIn(container)).toEqual([channelTierTexts.paid, channelTierTexts.free, null])
     const section = proSectionIn(container)
+    // One paid block: the last, which the Customer Portal cancels (stillstats#23).
     expect([...(section?.querySelectorAll('p') ?? [])].map((p) => p.textContent)).toEqual([
       '1 of 4 slots in use',
+      lastBlockText,
     ])
     expect(subscribeButtons(container)).toEqual([])
     expect(
@@ -7979,6 +7996,8 @@ describe("a Pro grant in the Settings screen's Pro section (stillstats#24)", () 
       '1 of 16 slots in use',
       grantedBlocksTextOf(1, grantEnd),
       '2 blocks granted',
+      // One paid block: the last, which the Customer Portal cancels (stillstats#23).
+      lastBlockText,
     ])
     expect(grantedBlocksTextOf(1, grantEnd, 'en-GB')).toBe(
       '1 block granted, ends on 1 December 2026',
@@ -8132,6 +8151,199 @@ describe('"Add a block" in the Pro section (stillstats#22)', () => {
     expect(
       api.requests.filter(({ path }) => path === '/api/me/entitlements').length,
     ).toBeGreaterThan(1)
+  })
+})
+
+describe('"Remove a block" in the Pro section (stillstats#23)', () => {
+  // Six channels, each Pro, on 2 blocks: one block less leaves 4 slots, so 2 must leave.
+  const owned: ListedChannel[] = [1, 2, 3, 4, 5, 6].map((n) => ({
+    ...fakeChannel,
+    id: `c-${n}`,
+    youtubeChannelId: `UC-sample-${n}`,
+    title: `Sample channel ${n}`,
+    handle: null,
+  }))
+
+  function owner({ blocks = 2 } = {}) {
+    const api = installFakeApi()
+    api.channels = owned
+    api.entitlements = entitlementsOf(
+      {
+        canManage: true,
+        canAddBlock: true,
+        canRemoveBlock: blocks >= 2,
+        blocks,
+        slotsInUse: owned.length,
+      },
+      ...owned.map(({ id }) => ({ channelId: id, tier: 'paid' as const })),
+    )
+    return api
+  }
+
+  const removalRequests = (api: FakeApi) =>
+    api.requests
+      .filter(({ path }) => path === '/api/me/block-removal')
+      .map(({ method, body }) => ({ method, body }))
+
+  /** The chooser's rows: each channel's name, whether it is checked, and its line, if any. */
+  const chooserIn = (container: HTMLElement) =>
+    [...container.querySelectorAll('.block-removal-channel')].map((row) => ({
+      name: row.querySelector('label')?.textContent,
+      checked: row.querySelector<HTMLInputElement>('input')?.checked,
+      line: row.querySelector('.channel-pro-note')?.textContent ?? null,
+    }))
+
+  const checkboxOf = (container: HTMLElement, name: string) => {
+    const row = [...container.querySelectorAll('.block-removal-channel')].find(
+      (each) => each.querySelector('label')?.textContent === name,
+    )
+    const input = row?.querySelector<HTMLInputElement>('input')
+    if (!input) throw new Error(`No checkbox for ${name}`)
+    return input
+  }
+
+  const proSectionLinesIn = (container: HTMLElement) =>
+    [
+      ...([...container.querySelectorAll('section')]
+        .find((section) => section.querySelector('h2')?.textContent === proHeading)
+        ?.querySelectorAll(':scope > p') ?? []),
+    ].map((line) => line.textContent)
+
+  const channelNotesIn = (container: HTMLElement) =>
+    [...container.querySelectorAll('.channel')].map(
+      (channel) => channel.querySelector('.channel-pro-note')?.textContent ?? null,
+    )
+
+  test('an owner of 2 blocks sees "Remove a block"; an owner of 1 sees none, and the line on cancelling in the Customer Portal beside "Manage subscription"', async () => {
+    owner()
+    const two = await render('settings')
+    const removeButtons = buttonsNamed(two.container, removeBlockText).length
+    const twoLines = proSectionLinesIn(two.container)
+    two.unmount()
+    rendered = null
+
+    owner({ blocks: 1 })
+    const { container } = await render('settings')
+
+    expect(removeButtons).toBe(1)
+    expect(twoLines).not.toContain(lastBlockText)
+    expect(buttonsNamed(container, removeBlockText)).toEqual([])
+    expect(buttonsNamed(container, manageSubscriptionText)).toHaveLength(1)
+    expect(proSectionLinesIn(container)).toContain(lastBlockText)
+  })
+
+  test('the chooser opens with the two newest picks checked, each with the day it loses Pro', async () => {
+    const api = owner()
+    const { container } = await render('settings')
+    vi.mocked(track).mockClear()
+
+    await click(buttonNamed(container, removeBlockText))
+
+    const loses = losesProTextOf(fakePeriodEnd)
+    expect(removalRequests(api)).toEqual([{ method: 'GET', body: undefined }])
+    expect(chooserIn(container)).toEqual([
+      { name: 'Sample channel 6', checked: true, line: loses },
+      { name: 'Sample channel 5', checked: true, line: loses },
+      { name: 'Sample channel 4', checked: false, line: null },
+      { name: 'Sample channel 3', checked: false, line: null },
+      { name: 'Sample channel 2', checked: false, line: null },
+      { name: 'Sample channel 1', checked: false, line: null },
+    ])
+    expect(buttonNamed(container, confirmRemovalText).disabled).toBe(false)
+    expect(vi.mocked(track).mock.calls).toEqual([])
+  })
+
+  test("a changed choice is posted on the confirm, which sends block_removed with the blocks after it, raises the toast, and shows the pending removal and each leaving channel's day", async () => {
+    const api = owner()
+    const { container } = await render('settings')
+    await click(buttonNamed(container, removeBlockText))
+    vi.mocked(track).mockClear()
+
+    await click(checkboxOf(container, 'Sample channel 5'))
+    await click(checkboxOf(container, 'Sample channel 1'))
+    await click(buttonNamed(container, confirmRemovalText))
+
+    expect(removalRequests(api).at(-1)).toEqual({
+      method: 'POST',
+      body: { blocks: 1, leaving: ['c-6', 'c-1'] },
+    })
+    expect(vi.mocked(track).mock.calls).toEqual([[{ name: 'block_removed', blocks: 1 }]])
+    expect(toastText()).toBe(blockRemovedTextOf(fakePeriodEnd))
+    expect(chooserIn(container)).toEqual([])
+    expect(proSectionLinesIn(container)).toEqual(
+      expect.arrayContaining([
+        pendingRemovalTextOf({ blocks: 1, endsAt: fakePeriodEnd }, 2),
+        portalWaitsText,
+      ]),
+    )
+    expect(buttonsNamed(container, addBlockText)).toEqual([])
+    expect(buttonsNamed(container, removeBlockText)).toEqual([])
+    const loses = losesProTextOf(fakePeriodEnd)
+    expect(channelNotesIn(container)).toEqual([loses, null, null, null, null, loses])
+    expect(alertOf(container)).toBeNull()
+  })
+
+  test('a choice of the wrong count keeps the confirm disabled', async () => {
+    owner()
+    const { container } = await render('settings')
+    await click(buttonNamed(container, removeBlockText))
+
+    await click(checkboxOf(container, 'Sample channel 5'))
+
+    expect(buttonNamed(container, confirmRemovalText).disabled).toBe(true)
+    await click(checkboxOf(container, 'Sample channel 4'))
+    await click(checkboxOf(container, 'Sample channel 3'))
+    expect(buttonNamed(container, confirmRemovalText).disabled).toBe(true)
+  })
+
+  test('a cancel closes the chooser, posts nothing and sends nothing', async () => {
+    const api = owner()
+    const { container } = await render('settings')
+    await click(buttonNamed(container, removeBlockText))
+    vi.mocked(track).mockClear()
+
+    await click(buttonNamed(container, cancelRemovalText))
+
+    expect(chooserIn(container)).toEqual([])
+    expect(removalRequests(api).map(({ method }) => method)).toEqual(['GET'])
+    expect(vi.mocked(track).mock.calls).toEqual([])
+    expect(buttonsNamed(container, removeBlockText)).toHaveLength(1)
+  })
+
+  test('a picks_changed refusal shows why in the alert, sends nothing, and redraws from a fresh read', async () => {
+    const api = owner()
+    const { container } = await render('settings')
+    await click(buttonNamed(container, removeBlockText))
+    api.failNext('POST /api/me/block-removal', { status: 409, body: { refusal: 'picks_changed' } })
+    const reads = api.requests.filter(({ path }) => path === '/api/me/entitlements').length
+    vi.mocked(track).mockClear()
+
+    await click(buttonNamed(container, confirmRemovalText))
+
+    expect(alertOf(container)).toBe(removalRefusalTexts.picks_changed)
+    expect(vi.mocked(track).mock.calls).toEqual([])
+    expect(
+      api.requests.filter(({ path }) => path === '/api/me/entitlements').length,
+    ).toBeGreaterThan(reads)
+    expect(chooserIn(container)).toEqual([])
+  })
+
+  test('"Keep the block" deletes the pending removal, redraws Settings, raises a toast and sends nothing', async () => {
+    const api = owner()
+    const { container } = await render('settings')
+    await click(buttonNamed(container, removeBlockText))
+    await click(buttonNamed(container, confirmRemovalText))
+    vi.mocked(track).mockClear()
+
+    await click(buttonNamed(container, keepBlockText))
+
+    expect(removalRequests(api).at(-1)).toEqual({ method: 'DELETE', body: undefined })
+    expect(toastText()).toBe(blockKeptText)
+    expect(vi.mocked(track).mock.calls).toEqual([])
+    expect(buttonsNamed(container, keepBlockText)).toEqual([])
+    expect(buttonsNamed(container, removeBlockText)).toHaveLength(1)
+    expect(buttonsNamed(container, addBlockText)).toHaveLength(1)
+    expect(channelNotesIn(container)).toEqual(owned.map(() => null))
   })
 })
 

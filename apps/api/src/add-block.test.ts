@@ -388,3 +388,83 @@ describe('seam 1: who may add a block (stillstats#22)', () => {
     expect((await entitlementsOf(browser)).canAddBlock).toBe(false)
   })
 })
+
+describe('seam 1: an add and a pending block removal (stillstats#23)', () => {
+  /** The owner on 2 blocks, with a removal of one confirmed, as remove-block.test.ts makes it. */
+  async function removingOwner(web: WebDatabase, worker: WorkerDatabase, api: StartedApi) {
+    const subscribed = await subscribedOwner(web, worker, api)
+    const { browser, userId, stripe, owned } = subscribed
+    stripe.addSubscription({
+      id: 'sub_test_stillstats',
+      customer: 'cus_test_stillstats',
+      periodStart: new Date(periodEnd.getTime() - 30 * 86_400_000),
+      periodEnd,
+      amountPaid: 1200,
+      metadata: { stillstats_user_id: userId },
+      itemId: 'si_sub_test_stillstats',
+      price: keptPrice,
+      quantity: 2,
+    })
+    await deliverStripeEvent(
+      api,
+      subscriptionUpdatedEvent({ userId, quantity: 2, price: keptPrice, periodEnd }),
+    )
+    // Five Pro channels on 2 blocks: the newest leaves.
+    const removed = await browser.postJson('/api/me/block-removal', {
+      blocks: 1,
+      leaving: [owned[4]],
+    })
+    expect(removed.status).toBe(200)
+    const schedule = stripe.scheduleRequests.find(({ action }) => action === 'update')?.schedule
+    if (!schedule) throw new Error('The removal made no schedule')
+    return { ...subscribed, schedule }
+  }
+
+  test('an add while a removal is pending is refused with removal_pending, and Stripe updates no subscription, since its next phase would overwrite the raise', async ({
+    web,
+    worker,
+  }) => {
+    const api = await startApi(web, { billing: testBilling })
+    const { browser, stripe } = await removingOwner(web, worker, api)
+
+    const previewed = await preview(browser)
+    const added = await addBlock(browser, { blocks: 3 })
+
+    expect([previewed.status, added.status]).toEqual([409, 409])
+    expect(await added.json()).toEqual({ refusal: 'removal_pending' } satisfies RefusalAnswer)
+    expect(stripe.subscriptionUpdates).toEqual([])
+    expect((await entitlementsOf(browser)).canAddBlock).toBe(false)
+  })
+
+  test('an add after the cut, whose schedule the webhook failed to release, releases the finished schedule first, then raises', async ({
+    web,
+    worker,
+  }) => {
+    const api = await startApi(web, { billing: testBilling })
+    const { browser, userId, stripe, schedule } = await removingOwner(web, worker, api)
+    stripe.enterNextPhase(schedule)
+    stripe.failSchedules(500, 'release')
+    const cut = await deliverStripeEvent(
+      api,
+      subscriptionUpdatedEvent({
+        userId,
+        quantity: 1,
+        price: keptPrice,
+        periodEnd: new Date('2027-01-17T12:00:00.000Z'),
+        schedule,
+      }),
+    )
+    stripe.failSchedules(null)
+
+    const added = await addBlock(browser, { blocks: 2 })
+
+    expect([cut.status, added.status]).toEqual([500, 200])
+    const release = stripe.requests.findIndex(({ path }) => path.endsWith('/release'))
+    const update = stripe.requests.findIndex(
+      ({ method, path }) => method === 'POST' && path === '/v1/subscriptions/sub_test_stillstats',
+    )
+    expect(release).toBeGreaterThan(-1)
+    expect(update).toBeGreaterThan(release)
+    expect((await entitlementsOf(browser)).blocks).toBe(2)
+  })
+})

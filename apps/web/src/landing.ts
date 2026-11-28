@@ -73,6 +73,11 @@ export type ProductEvent =
   | { name: 'pro_channel_selected'; blocks: number }
   /** A block of Pro the API added: the user's blocks after it, and no channel, user or amount. */
   | { name: 'block_added'; blocks: number }
+  /**
+   * A block removal the API accepted (stillstats#23): the user's paid blocks once it takes effect,
+   * and no channel, user or amount.
+   */
+  | { name: 'block_removed'; blocks: number }
   | { name: 'upgrade_screen_viewed' }
   | { name: 'upgrade_link_clicked'; source: Exclude<UpgradeLinkSource, 'homepage'> }
   | { name: 'upgrade_prompt_dismissed' }

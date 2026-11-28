@@ -13,6 +13,7 @@ import type { SupportSettings } from '../support.ts'
 import { recordTip } from '../tips.ts'
 
 type EventDependencies = Pick<ApiDependencies, 'database' | 'reporter' | 'eventRelay'>
+type Billing = NonNullable<ApiDependencies['billing']>
 
 export const stripeEventsPath = '/api/stripe/events'
 
@@ -78,10 +79,14 @@ async function receiveTip(
  * in another tab, records nothing and reports the same way, since Stripe charges for it. An event
  * whose write turns the user's subscription paid sends the history download of each channel it
  * turned Pro in the same transaction (`recordSubscription`), so Pro's impressions and CTR do not
- * wait for the next daily run.
+ * wait for the next daily run. An event whose subscription carries a schedule, once its write has
+ * committed, has the schedule released when it is a block removal of Stillstats' whose cut has
+ * landed (stillstats#23), so the Customer Portal can cancel and switch plans again; a failed
+ * release throws, so the 500 makes Stripe deliver again, and the write then changes nothing.
  */
 async function receiveSubscription(
   event: Stripe.Event,
+  billing: Billing,
   { database, reporter }: EventDependencies,
 ): Promise<void> {
   const subscribed = subscriptionEventOf(event)
@@ -111,6 +116,7 @@ async function receiveSubscription(
       context: { stripeObject: subscribed.stripeObject },
     })
   }
+  if (subscribed.schedule !== null) await billing.releaseFinishedRemoval(subscribed.schedule)
 }
 
 /**
@@ -170,7 +176,7 @@ export function stripeEventsRoute(
     if (!read.ok) return c.body(null, 400)
     if (support) await receiveTip(read.event, support, dependencies)
     if (billing) {
-      await receiveSubscription(read.event, dependencies)
+      await receiveSubscription(read.event, billing, dependencies)
       await receiveSubscriptionPayment(read.event, dependencies)
     }
     return c.body(null, 200)

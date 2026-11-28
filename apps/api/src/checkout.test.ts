@@ -288,13 +288,21 @@ describe("seam 1: what the web app reads of the user's Pro and each channel", ()
     const { browser, channelId } = await ownedChannel(api)
     const memberBrowser = await signIn(api, member)
     await addMember(web, worker, channelId, member.email)
-    const free = { channelId, tier: 'free', purgeDate: null, canManage: false } as const
+    const free = {
+      channelId,
+      tier: 'free',
+      purgeDate: null,
+      canManage: false,
+      leavesAt: null,
+    } as const
 
     expect(await entitlementsOf(browser)).toEqual({
       paidTierOffered: true,
       canSubscribe: true,
       canManage: false,
       canAddBlock: false,
+      canRemoveBlock: false,
+      removal: null,
       ...freeAnswer,
       channels: [{ ...free, owner: true, picked: false, canSubscribe: true }],
     })
@@ -303,6 +311,8 @@ describe("seam 1: what the web app reads of the user's Pro and each channel", ()
       canSubscribe: false,
       canManage: false,
       canAddBlock: false,
+      canRemoveBlock: false,
+      removal: null,
       ...freeAnswer,
       channels: [{ ...free, owner: false, picked: false, canSubscribe: false }],
     })
@@ -320,6 +330,8 @@ describe("seam 1: what the web app reads of the user's Pro and each channel", ()
       canSubscribe: false,
       canManage: true,
       canAddBlock: true,
+      canRemoveBlock: false,
+      removal: null,
       blocks: 1,
       grants: [],
       slotsInUse: 1,
@@ -332,6 +344,7 @@ describe("seam 1: what the web app reads of the user's Pro and each channel", ()
           purgeDate: null,
           canSubscribe: false,
           canManage: true,
+          leavesAt: null,
         },
       ],
     })
@@ -354,6 +367,8 @@ describe("seam 1: what the web app reads of the user's Pro and each channel", ()
       canSubscribe: true,
       canManage: false,
       canAddBlock: false,
+      canRemoveBlock: false,
+      removal: null,
       ...freeAnswer,
       channels: [
         {
@@ -364,6 +379,7 @@ describe("seam 1: what the web app reads of the user's Pro and each channel", ()
           purgeDate: purgeDate.toISOString(),
           canSubscribe: true,
           canManage: false,
+          leavesAt: null,
         },
       ],
     })
@@ -378,6 +394,8 @@ describe("seam 1: what the web app reads of the user's Pro and each channel", ()
       canSubscribe: false,
       canManage: false,
       canAddBlock: false,
+      canRemoveBlock: false,
+      removal: null,
       ...freeAnswer,
       channels: [
         {
@@ -388,6 +406,7 @@ describe("seam 1: what the web app reads of the user's Pro and each channel", ()
           purgeDate: null,
           canSubscribe: false,
           canManage: false,
+          leavesAt: null,
         },
       ],
     })

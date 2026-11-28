@@ -9,9 +9,10 @@ import type { AddressInfo } from 'node:net'
  * `POST /v1/billing_portal/sessions` with a Customer Portal session whose URL is on this server;
  * the Customer Portal configurations' list, creation and update; a seeded subscription's reads,
  * its quantity update, the preview of its next invoice, its immediate cancellation, and refunds of
- * its latest invoice's payment; a seeded price's read; and 400 to any route it does not serve. A
- * change made in the Portal reaches the API only through Stripe's webhook, so a test builds that
- * event itself; the update it serves is the one a block of Pro sends (stillstats#22).
+ * its latest invoice's payment; a subscription schedule made from it, its update, read and release
+ * (stillstats#23); a seeded price's read; and 400 to any route it does not serve. A change made in
+ * the Portal, or a schedule's next phase, reaches the API only through Stripe's webhook, so a test
+ * builds that event itself; the update it serves is the one a block of Pro sends (stillstats#22).
  *
  * It checks none of Stripe's own rules for a session, a configuration, an update or a
  * cancellation, prorates nothing of its own (a preview answers the proration a test seeds, and an
@@ -50,6 +51,11 @@ export interface FakeStripe {
   /** The form body of every refund it accepted. */
   readonly refunds: URLSearchParams[]
   /**
+   * Every subscription schedule creation, update and release it accepted, in the order they
+   * arrived: the schedule's ID (null for a creation), the form body and the idempotency key.
+   */
+  readonly scheduleRequests: FakeScheduleRequest[]
+  /**
    * Seeds a subscription with its latest invoice and, when that took a payment, its PaymentIntent,
    * whose id it answers, or null for an invoice that took nothing.
    */
@@ -76,6 +82,17 @@ export interface FakeStripe {
   /** Every later subscription update answers this HTTP status with a Stripe error; null ends it. */
   failUpdates(status: number | null): void
   /**
+   * Every later subscription schedule request answers this HTTP status with a Stripe error, or
+   * only those of the action named; null ends it.
+   */
+  failSchedules(status: number | null, action?: FakeScheduleAction): void
+  /**
+   * A test control for a schedule's phase transition, which Stripe makes at the period end: the
+   * schedule's next phase becomes its current one, and its subscription's item takes that phase's
+   * quantity and period. It sends no event, so the test delivers the subscription's update itself.
+   */
+  enterNextPhase(scheduleId: string): void
+  /**
    * Every later Customer Portal configuration request, a list, a creation or an update, answers
    * this HTTP status with a Stripe error; null ends it.
    */
@@ -93,6 +110,17 @@ export interface FakeStripe {
 export interface FakeStripeRequest {
   method: string
   path: string
+  idempotencyKey: string | null
+}
+
+/** What a subscription schedule request does: `retrieve` is its read. */
+export type FakeScheduleAction = 'create' | 'update' | 'retrieve' | 'release'
+
+export interface FakeScheduleRequest {
+  action: Exclude<FakeScheduleAction, 'retrieve'>
+  /** The schedule's ID; null for a creation. */
+  schedule: string | null
+  params: URLSearchParams
   idempotencyKey: string | null
 }
 
@@ -157,6 +185,29 @@ interface HeldSubscription {
   itemId: string
   price: string | null
   quantity: number
+  /** The ID of the schedule attached to it; null for none. */
+  schedule: string | null
+}
+
+interface HeldPhase {
+  start: number
+  end: number
+  items: { price: string | null; quantity: number }[]
+  prorationBehavior: string | null
+}
+
+interface HeldSchedule {
+  id: string
+  customer: string
+  subscription: string
+  status: 'active' | 'released'
+  releasedSubscription: string | null
+  phases: HeldPhase[]
+  /** The index in `phases` of the current one. */
+  current: number
+  endBehavior: string
+  metadata: Record<string, string>
+  created: number
 }
 
 interface HeldPortalConfiguration {
@@ -214,6 +265,52 @@ function expands(params: URLSearchParams, field: string): boolean {
 
 const seconds = (date: Date) => Math.floor(date.getTime() / 1000)
 
+/** The time `count` calendar months or years after `start`, as a phase's `duration` runs. */
+function after(start: number, interval: string, count: number): number {
+  const date = new Date(start * 1000)
+  if (interval === 'year') date.setUTCFullYear(date.getUTCFullYear() + count)
+  else if (interval === 'month') date.setUTCMonth(date.getUTCMonth() + count)
+  else if (interval === 'week') date.setUTCDate(date.getUTCDate() + 7 * count)
+  else date.setUTCDate(date.getUTCDate() + count)
+  return seconds(date)
+}
+
+/**
+ * The `phases[n]` of a schedule update's form body, as Stripe reads them: each phase's
+ * `start_date`, then `end_date`, else `duration` from the start, which is the end of the phase
+ * before it when unset, its `items` and its `proration_behavior`.
+ */
+function phasesOf(params: URLSearchParams, firstStart: number): HeldPhase[] | null {
+  const indexes = new Set<number>()
+  for (const [key] of params) {
+    const index = /^phases\[(\d+)\]/.exec(key)?.[1]
+    if (index !== undefined) indexes.add(Number(index))
+  }
+  if (indexes.size === 0) return null
+  const phases: HeldPhase[] = []
+  for (const index of [...indexes].sort((a, b) => a - b)) {
+    const field = (name: string) => params.get(`phases[${index}]${name}`)
+    const start = Number(field('[start_date]') ?? phases.at(-1)?.end ?? firstStart)
+    const endDate = field('[end_date]')
+    const interval = field('[duration][interval]') ?? 'month'
+    const count = Number(field('[duration][interval_count]') ?? 1)
+    const items: HeldPhase['items'] = []
+    for (let item = 0; field(`[items][${item}][price]`) !== null; item++) {
+      items.push({
+        price: field(`[items][${item}][price]`),
+        quantity: Number(field(`[items][${item}][quantity]`) ?? 1),
+      })
+    }
+    phases.push({
+      start,
+      end: endDate !== null ? Number(endDate) : after(start, interval, count),
+      items,
+      prorationBehavior: field('[proration_behavior]'),
+    })
+  }
+  return phases
+}
+
 export async function startFakeStripe(): Promise<FakeStripe> {
   const requests: FakeStripeRequest[] = []
   const checkoutSessions: URLSearchParams[] = []
@@ -232,6 +329,8 @@ export async function startFakeStripe(): Promise<FakeStripe> {
   const pendingProrations = new Map<string, { amount: number; start: number }[]>()
   const heldConfigurations: HeldPortalConfiguration[] = []
   const refunds: URLSearchParams[] = []
+  const scheduleRequests: FakeScheduleRequest[] = []
+  const schedules = new Map<string, HeldSchedule>()
   const subscriptions = new Map<string, HeldSubscription>()
   const invoices = new Map<string, HeldInvoice>()
   const heldRefunds: HeldRefund[] = []
@@ -239,6 +338,7 @@ export async function startFakeStripe(): Promise<FakeStripe> {
   let checkoutFailure: number | null = null
   let refundFailure: number | null = null
   let updateFailure: number | null = null
+  let scheduleFailure: { status: number; action: FakeScheduleAction | null } | null = null
   let configurationFailure: number | null = null
   let outage: number | null = null
   let latency: number | null = null
@@ -292,6 +392,7 @@ export async function startFakeStripe(): Promise<FakeStripe> {
       ended_at: subscription.endedAt,
       latest_invoice: subscription.invoiceId,
       metadata: subscription.metadata,
+      schedule: subscription.schedule,
       items: {
         object: 'list',
         data: [
@@ -415,6 +516,110 @@ export async function startFakeStripe(): Promise<FakeStripe> {
         url: '/v1/invoices/upcoming/lines',
       },
     })
+  }
+
+  function scheduleObject(schedule: HeldSchedule) {
+    const phase = schedule.phases[schedule.current]
+    return {
+      id: schedule.id,
+      object: 'subscription_schedule',
+      created: schedule.created,
+      customer: schedule.customer,
+      status: schedule.status,
+      subscription: schedule.status === 'released' ? null : schedule.subscription,
+      released_subscription: schedule.releasedSubscription,
+      end_behavior: schedule.endBehavior,
+      metadata: schedule.metadata,
+      current_phase:
+        schedule.status === 'active' && phase
+          ? { start_date: phase.start, end_date: phase.end }
+          : null,
+      phases: schedule.phases.map((each) => ({
+        start_date: each.start,
+        end_date: each.end,
+        items: each.items.map(({ price, quantity }) => ({ price, quantity })),
+        proration_behavior: each.prorationBehavior ?? 'create_prorations',
+      })),
+    }
+  }
+
+  // docs.stripe.com/api/subscription_schedules, read 2026-11-27: a schedule made with
+  // `from_subscription` alone takes the subscription's item and current period as its one phase,
+  // and a subscription holds one schedule at a time. An update replaces the phases it names, its
+  // `end_behavior` and its metadata; a release detaches it and leaves the subscription in place.
+  // It checks none of Stripe's other rules for the phases.
+  async function scheduleRoute(
+    req: IncomingMessage,
+    res: ServerResponse,
+    scheduleId: string | null,
+    action: FakeScheduleAction,
+    idempotencyKey: string | null,
+  ) {
+    const body = req.method === 'POST' ? await formBody(req) : new URLSearchParams()
+    if (
+      scheduleFailure !== null &&
+      (scheduleFailure.action === null || scheduleFailure.action === action)
+    ) {
+      return stripeError(res, scheduleFailure.status, 'The fake Stripe server failed this call')
+    }
+    if (action === 'create') {
+      const subscriptionId = body.get('from_subscription') ?? ''
+      const subscription = subscriptions.get(subscriptionId)
+      if (!subscription) return stripeError(res, 400, `No such subscription: '${subscriptionId}'`)
+      if (subscription.schedule !== null) {
+        return stripeError(
+          res,
+          400,
+          `The subscription ${subscriptionId} is already attached to a schedule`,
+        )
+      }
+      const schedule: HeldSchedule = {
+        id: nextId('sub_sched'),
+        customer: subscription.customer,
+        subscription: subscription.id,
+        status: 'active',
+        releasedSubscription: null,
+        phases: [
+          {
+            start: subscription.periodStart,
+            end: subscription.periodEnd,
+            items: [{ price: subscription.price, quantity: subscription.quantity }],
+            prorationBehavior: null,
+          },
+        ],
+        current: 0,
+        endBehavior: 'release',
+        metadata: metadataOf(body),
+        created: seconds(now ?? new Date()),
+      }
+      schedules.set(schedule.id, schedule)
+      subscription.schedule = schedule.id
+      scheduleRequests.push({ action, schedule: null, params: body, idempotencyKey })
+      return json(res, 200, scheduleObject(schedule))
+    }
+    const schedule = schedules.get(scheduleId ?? '')
+    if (!schedule) return stripeError(res, 404, `No such subscription schedule: '${scheduleId}'`)
+    if (action === 'retrieve') return json(res, 200, scheduleObject(schedule))
+    if (schedule.status === 'released') {
+      return stripeError(res, 400, `The subscription schedule ${schedule.id} is released`)
+    }
+    if (action === 'release') {
+      schedule.status = 'released'
+      schedule.releasedSubscription = schedule.subscription
+      const subscription = subscriptions.get(schedule.subscription)
+      if (subscription) subscription.schedule = null
+    } else {
+      const phases = phasesOf(body, schedule.phases[schedule.current]?.start ?? 0)
+      if (phases) {
+        schedule.phases = phases
+        schedule.current = 0
+      }
+      const endBehavior = body.get('end_behavior')
+      if (endBehavior !== null) schedule.endBehavior = endBehavior
+      schedule.metadata = { ...schedule.metadata, ...metadataOf(body) }
+    }
+    scheduleRequests.push({ action, schedule: schedule.id, params: body, idempotencyKey })
+    json(res, 200, scheduleObject(schedule))
   }
 
   function portalConfigurationObject(configuration: HeldPortalConfiguration) {
@@ -597,6 +802,20 @@ export async function startFakeStripe(): Promise<FakeStripe> {
     if (configurationPath) {
       return portalConfigurationRoute(req, res, url, configurationPath[1] ?? null)
     }
+    if (route === 'POST /v1/subscription_schedules') {
+      return scheduleRoute(req, res, null, 'create', idempotencyKey)
+    }
+    const schedulePath = /^\/v1\/subscription_schedules\/([^/]+)(\/release)?$/.exec(url.pathname)
+    if (schedulePath?.[1] && (req.method === 'GET' || req.method === 'POST')) {
+      const action = schedulePath[2]
+        ? req.method === 'POST'
+          ? 'release'
+          : null
+        : req.method === 'GET'
+          ? 'retrieve'
+          : 'update'
+      if (action) return scheduleRoute(req, res, schedulePath[1], action, idempotencyKey)
+    }
     if (route === 'POST /v1/refunds') return createRefund(req, res)
     if (route === 'GET /v1/refunds') {
       const paymentIntent = url.searchParams.get('payment_intent')
@@ -669,6 +888,7 @@ export async function startFakeStripe(): Promise<FakeStripe> {
     invoicePreviews,
     cancellations,
     refunds,
+    scheduleRequests,
     addSubscription({
       id,
       customer,
@@ -707,6 +927,7 @@ export async function startFakeStripe(): Promise<FakeStripe> {
         itemId,
         price: price ?? null,
         quantity,
+        schedule: null,
       })
       return { paymentIntent }
     },
@@ -738,6 +959,22 @@ export async function startFakeStripe(): Promise<FakeStripe> {
     },
     failUpdates(status) {
       updateFailure = status
+    },
+    failSchedules(status, action) {
+      scheduleFailure = status === null ? null : { status, action: action ?? null }
+    },
+    enterNextPhase(scheduleId) {
+      const schedule = schedules.get(scheduleId)
+      const next = schedule?.phases[schedule.current + 1]
+      if (schedule?.status !== 'active' || !next) {
+        throw new Error(`The fake Stripe server holds no next phase of ${scheduleId}`)
+      }
+      schedule.current += 1
+      const subscription = subscriptions.get(schedule.subscription)
+      if (!subscription) throw new Error(`The schedule ${scheduleId} has no subscription`)
+      subscription.quantity = next.items[0]?.quantity ?? subscription.quantity
+      subscription.periodStart = next.start
+      subscription.periodEnd = next.end
     },
     failPortalConfigurations(status) {
       configurationFailure = status

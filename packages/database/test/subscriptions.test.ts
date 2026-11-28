@@ -11,7 +11,13 @@ import {
 } from '../src/schema.ts'
 import type { Scoped, ScopeKind, WebDatabase, WorkerDatabase } from '../src/scopes.ts'
 import { test } from './harness.ts'
-import { grantBlocks, recordUserSubscription, unpickChannel } from './pro.ts'
+import {
+  grantBlocks,
+  pickChannel,
+  recordUserSubscription,
+  scheduleRemoval,
+  unpickChannel,
+} from './pro.ts'
 import { seedChannel, seedUser } from './seed.ts'
 
 interface Recorded {
@@ -906,6 +912,225 @@ describe('a block added while paid fills its new slots at once (stillstats#22)',
     expect({ outcome, turnedPro }).toEqual({ outcome: 'recorded', turnedPro: [] })
     expect(await web.asUser(ownerId, purgeOf(first))).toEqual(purgeAfter)
     expect(await proStates(web, ids)).toEqual([false, true, true, true])
+  })
+})
+
+describe('a block removed at the period end, recorded when Stripe cuts the quantity (stillstats#23)', () => {
+  /** The user's owned channels, connected in the order given, out of order of their ids. */
+  async function ownedChannels(web: WebDatabase, worker: WorkerDatabase, count: number) {
+    const ids: string[] = []
+    for (let n = count; n > 0; n--) {
+      ids.unshift(await ownedChannel(web, worker, ownerId, connected(n)))
+    }
+    return ids
+  }
+
+  const proStates = (web: WebDatabase, ids: string[]) =>
+    web.asUser(ownerId, async (scope) => {
+      const states: boolean[] = []
+      for (const id of ids) states.push((await proStateOf(id)(scope)) ?? false)
+      return states
+    })
+
+  const purges = (web: WebDatabase, ids: string[]) =>
+    web.asUser(ownerId, (scope) => Promise.all(ids.map((id) => purgeOf(id)(scope))))
+
+  const picked = (web: WebDatabase) =>
+    web.asUser(ownerId, (scope) =>
+      scope.sql
+        .select({ channelId: proPicks.channelId, leaves: proPicks.leavesWithRemoval })
+        .from(proPicks)
+        .where(eq(proPicks.userId, ownerId)),
+    )
+
+  const pending = (web: WebDatabase) =>
+    web.asUser(ownerId, (scope) =>
+      scope.sql
+        .select({
+          schedule: userSubscriptions.removalScheduleId,
+          quantity: userSubscriptions.removalQuantity,
+        })
+        .from(userSubscriptions),
+    )
+
+  // The cut lands at the period end the stored row holds, and the 30 days run from it.
+  const cutPurge = new Date(periodEnd.getTime() + 30 * 24 * hour)
+  const nextPeriodEnd = new Date('2027-01-17T12:00:00.000Z')
+
+  /** The owner subscribes to `blocks` blocks with the period end, which fills their slots. */
+  const subscribed = (blocks: number) =>
+    recordTurn(ownerId, { ...created, status: 'active', quantity: blocks })
+
+  /** Stripe's event of the phase transition: the next period at `blocks` blocks. */
+  const cut = (blocks: number, minutes = 2) =>
+    recordTurn(ownerId, {
+      ...created,
+      status: 'active',
+      quantity: blocks,
+      periodEnd: nextPeriodEnd,
+      eventCreated: later(minutes),
+    })
+
+  const removal = (leaving: string[]) => (scope: Scoped<'user'>) =>
+    scheduleRemoval(scope, { schedule: 'sub_sched_test', blocks: 1, leaving })
+
+  test('the chosen channels leave at the cut: unpicked, free, their purge date 30 days after the period end; the rest stay paid, and the pending removal clears', async ({
+    web,
+    worker,
+  }) => {
+    const ids = await ownedChannels(web, worker, 6)
+    await web.asAnonymous(subscribed(2))
+    await web.asUser(ownerId, removal([ids[1] ?? '', ids[5] ?? '']))
+
+    const { outcome, turnedPro } = await web.asAnonymous(cut(1))
+
+    expect({ outcome, turnedPro }).toEqual({ outcome: 'recorded', turnedPro: [] })
+    expect(await proStates(web, ids)).toEqual([true, false, true, true, true, false])
+    expect(await purges(web, ids)).toEqual([null, cutPurge, null, null, null, cutPurge])
+    expect((await picked(web)).map(({ channelId }) => channelId).sort()).toEqual(
+      [ids[0], ids[2], ids[3], ids[4]].sort(),
+    )
+    expect((await picked(web)).every(({ leaves }) => !leaves)).toBe(true)
+    expect(await pending(web)).toEqual([{ schedule: null, quantity: null }])
+    expect(await web.asUser(ownerId, readSubscriptions)).toMatchObject([{ quantity: 1 }])
+  })
+
+  test('the blocks stay usable until the cut: a pending removal changes no channel', async ({
+    web,
+    worker,
+  }) => {
+    const ids = await ownedChannels(web, worker, 6)
+    await web.asAnonymous(subscribed(2))
+
+    await web.asUser(ownerId, removal([ids[1] ?? '', ids[5] ?? '']))
+
+    expect(await proStates(web, ids)).toEqual(ids.map(() => true))
+    expect(await pending(web)).toEqual([{ schedule: 'sub_sched_test', quantity: 1 }])
+  })
+
+  test('a cut with no channel chosen, as one made outside Stillstats, gives the newest picks outside the capacity the purge date, and keeps them picked', async ({
+    web,
+    worker,
+  }) => {
+    const ids = await ownedChannels(web, worker, 6)
+    await web.asAnonymous(subscribed(2))
+
+    const { turnedPro } = await web.asAnonymous(cut(1))
+
+    expect(turnedPro).toEqual([])
+    expect(await proStates(web, ids)).toEqual([true, true, true, true, false, false])
+    expect(await purges(web, ids)).toEqual([null, null, null, null, cutPurge, cutPurge])
+    expect(await picked(web)).toHaveLength(6)
+  })
+
+  test('a channel picked after the confirm is the newest pick, and the cut gives it the purge date if the slots left cannot hold it', async ({
+    web,
+    worker,
+    clock,
+  }) => {
+    clock.set(later(-1))
+    const ids = await ownedChannels(web, worker, 7)
+    await web.asAnonymous(subscribed(2))
+    await web.asUser(ownerId, (scope) => unpickChannel(scope, ids[0] ?? '', purgeAfter))
+    await web.asUser(ownerId, removal([ids[1] ?? '', ids[2] ?? '']))
+    clock.set(later(1))
+    await web.asUser(ownerId, (scope) => pickChannel(scope, ids[0] ?? ''))
+
+    await web.asAnonymous(cut(1))
+
+    expect(await proStates(web, ids)).toEqual([false, false, false, true, true, true, true])
+    expect(await purges(web, ids)).toEqual([cutPurge, cutPurge, cutPurge, null, null, null, null])
+    expect(await picked(web)).toHaveLength(5)
+  })
+
+  test('a cut whose remaining slots hold every pick writes no purge date', async ({
+    web,
+    worker,
+  }) => {
+    const ids = await ownedChannels(web, worker, 3)
+    await web.asAnonymous(subscribed(2))
+
+    await web.asAnonymous(cut(1))
+
+    expect(await proStates(web, ids)).toEqual([true, true, true])
+    expect(await purges(web, ids)).toEqual([null, null, null])
+  })
+
+  test('an older event at the lower quantity cuts nothing, and the removal stays pending', async ({
+    web,
+    worker,
+  }) => {
+    const ids = await ownedChannels(web, worker, 6)
+    await web.asAnonymous(
+      recordTurn(ownerId, { ...created, status: 'active', quantity: 2, eventCreated: later(3) }),
+    )
+    await web.asUser(ownerId, removal([ids[1] ?? '', ids[5] ?? '']))
+
+    await web.asAnonymous(cut(1))
+
+    expect(await proStates(web, ids)).toEqual(ids.map(() => true))
+    expect(await purges(web, ids)).toEqual(ids.map(() => null))
+    expect(await pending(web)).toEqual([{ schedule: 'sub_sched_test', quantity: 1 }])
+  })
+
+  test('a repeated delivery of the cut changes nothing', async ({ web, worker }) => {
+    const ids = await ownedChannels(web, worker, 6)
+    await web.asAnonymous(subscribed(2))
+    await web.asUser(ownerId, removal([ids[1] ?? '', ids[5] ?? '']))
+    await web.asAnonymous(cut(1))
+
+    const again = await web.asAnonymous(cut(1))
+
+    expect(again).toEqual({ outcome: 'unchanged', turnedPro: [] })
+    expect(await proStates(web, ids)).toEqual([true, false, true, true, true, false])
+    expect(await purges(web, ids)).toEqual([null, cutPurge, null, null, null, cutPurge])
+  })
+
+  test('an end while a removal is pending clears it and its marks', async ({ web, worker }) => {
+    const ids = await ownedChannels(web, worker, 6)
+    await web.asAnonymous(subscribed(2))
+    await web.asUser(ownerId, removal([ids[1] ?? '', ids[5] ?? '']))
+
+    await web.asAnonymous(record(ownerId, { ...ended, quantity: 2, eventCreated: later(2) }))
+
+    expect(await pending(web)).toEqual([{ schedule: null, quantity: null }])
+    expect((await picked(web)).some(({ leaves }) => leaves)).toBe(false)
+    expect(await purges(web, ids)).toEqual(ids.map(() => purgeAfter))
+  })
+
+  test('a renewal at the same quantity keeps the removal pending', async ({ web, worker }) => {
+    const ids = await ownedChannels(web, worker, 6)
+    await web.asAnonymous(subscribed(2))
+    await web.asUser(ownerId, removal([ids[1] ?? '']))
+
+    await web.asAnonymous(cut(2))
+
+    expect(await pending(web)).toEqual([{ schedule: 'sub_sched_test', quantity: 1 }])
+    expect((await picked(web)).filter(({ leaves }) => leaves)).toEqual([
+      { channelId: ids[1], leaves: true },
+    ])
+  })
+
+  test('a granted user keeps the granted slots at the cut: only the picks past the granted and the remaining paid ones get the purge date', async ({
+    web,
+    worker,
+    clock,
+  }) => {
+    clock.set(later(-1))
+    const ids = await ownedChannels(web, worker, 12)
+    await grantBlocks(web, { email: `${ownerId}@example.com`, blocks: 1 })
+    await web.asAnonymous(subscribed(2))
+
+    await web.asAnonymous(cut(1))
+
+    expect(await proStates(web, ids)).toEqual([
+      ...ids.slice(0, 8).map(() => true),
+      ...ids.slice(8).map(() => false),
+    ])
+    expect(await purges(web, ids)).toEqual([
+      ...ids.slice(0, 8).map(() => null),
+      ...ids.slice(8).map(() => cutPurge),
+    ])
   })
 })
 

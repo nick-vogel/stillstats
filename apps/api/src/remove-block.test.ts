@@ -1,0 +1,553 @@
+// Limits: the removal runs on the fake Stripe server, which holds a schedule's phases and moves to
+// the next one only when a test tells it, and checks none of Stripe's rules for a schedule. These
+// tests show what the API asks Stripe for and what it records when the phase transition's event
+// arrives, not that Managed Payments accepts the schedule, bills the lower quantity at renewal
+// with no proration, or sends that event: the spike (stillstats#18) showed the renewal invoice in
+// the sandbox, and the walk of Pro on production (stillstats#26) covers the rest. They run in one
+// test transaction, so they cannot show two deliveries landing at once on two connections.
+import type {
+  BlockRemovalPreviewAnswer,
+  EntitlementsAnswer,
+  RefusalAnswer,
+} from '@creator-analytics/api-types'
+import { memberships, type WebDatabase, type WorkerDatabase } from '@creator-analytics/database'
+import { test } from '@creator-analytics/database/testing'
+import type { FakeStripe } from '@creator-analytics/fake-stripe'
+import { eq } from 'drizzle-orm'
+import { describe, expect } from 'vitest'
+import type { Browser } from '../test/browser.ts'
+import { channelsOf, connect, signIn, userIdOf } from '../test/flows.ts'
+import { type StartedApi, startApi } from '../test/start-api.ts'
+import {
+  deliverStripeEvent,
+  seedStripeSubscription,
+  subscriptionCheckoutEvent,
+  subscriptionUpdatedEvent,
+  testBilling,
+} from '../test/stripe.ts'
+
+// Emails no other test file signs in with.
+const owner = { sub: '977729', email: 'removal-owner@example.com', name: 'A Removing Owner' }
+const member = { sub: '978729', email: 'removal-member@example.com', name: 'A Removal Member' }
+
+const keptPrice = 'price_test_removal_kept'
+const periodEnd = new Date('2026-12-17T12:00:00.000Z')
+// One calendar month on, as the schedule's phase of one month runs.
+const nextPeriodEnd = new Date('2027-01-17T12:00:00.000Z')
+const purgeDate = new Date(periodEnd.getTime() + 30 * 24 * 60 * 60 * 1000).toISOString()
+
+function fakeStripeOf(api: StartedApi): FakeStripe {
+  if (!api.fakeStripe) throw new Error('The test API started with Pro unset')
+  return api.fakeStripe
+}
+
+async function connectChannel(api: StartedApi, browser: Browser, youtubeChannelId: string) {
+  const before = new Set((await channelsOf(browser)).channels.map(({ id }) => id))
+  api.google.pickChannel(youtubeChannelId)
+  await connect(browser)
+  const added = (await channelsOf(browser)).channels.find(({ id }) => !before.has(id))
+  if (!added) throw new Error('The connect flow connected no channel')
+  return added.id
+}
+
+/**
+ * The owner's `count` channels, connected in order, on a subscription of `blocks` blocks at the
+ * kept price, as the Checkout and the subscription's update record it and Stripe holds it. Every
+ * channel is picked while the slots hold it.
+ */
+async function subscribedOwner(
+  web: WebDatabase,
+  worker: WorkerDatabase,
+  api: StartedApi,
+  { count = 6, blocks = 2 } = {},
+) {
+  const browser = await signIn(api, owner)
+  const owned: string[] = []
+  for (let n = 1; n <= count; n++) owned.push(await connectChannel(api, browser, `UC-rm-${n}`))
+  for (const [n, channelId] of owned.entries()) {
+    await worker.forChannel(channelId, (tx) =>
+      tx.sql
+        .update(memberships)
+        .set({ createdAt: new Date(Date.UTC(2026, 10, 1, 12, n)) })
+        .where(eq(memberships.channelId, channelId)),
+    )
+  }
+  const userId = await userIdOf(web, owner.email)
+  const stripe = fakeStripeOf(api)
+  stripe.addPrice({ id: keptPrice, unitAmount: 600, interval: 'month' })
+  seedStripeSubscription(stripe, { userId, price: keptPrice, periodEnd, quantity: blocks })
+  expect((await deliverStripeEvent(api, subscriptionCheckoutEvent({ userId }))).status).toBe(200)
+  const updated = await deliverStripeEvent(
+    api,
+    subscriptionUpdatedEvent({ userId, quantity: blocks, price: keptPrice, periodEnd }),
+  )
+  expect(updated.status).toBe(200)
+  return { browser, userId, owned, stripe }
+}
+
+function preview(browser: Browser): Promise<Response> {
+  return browser.fetch('/api/me/block-removal')
+}
+
+function confirm(browser: Browser, body: unknown): Promise<Response> {
+  return browser.postJson('/api/me/block-removal', body)
+}
+
+function keep(browser: Browser): Promise<Response> {
+  return browser.fetch('/api/me/block-removal', { method: 'DELETE' })
+}
+
+async function entitlementsOf(browser: Browser): Promise<EntitlementsAnswer> {
+  const response = await browser.fetch('/api/me/entitlements')
+  expect(response.status).toBe(200)
+  return (await response.json()) as EntitlementsAnswer
+}
+
+function channelOf(answer: EntitlementsAnswer, id: string) {
+  const channel = answer.channels.find(({ channelId }) => channelId === id)
+  if (!channel) throw new Error(`The answer holds no channel ${id}`)
+  return channel
+}
+
+function tiersOf(answer: EntitlementsAnswer, ids: string[]) {
+  return ids.map((id) => channelOf(answer, id).tier)
+}
+
+/** The schedule requests Stripe received, as each action, schedule and form body. */
+function scheduleCallsOf(stripe: FakeStripe) {
+  return stripe.scheduleRequests.map(({ action, schedule, params, idempotencyKey }) => ({
+    action,
+    schedule,
+    params: Object.fromEntries(params),
+    idempotencyKey,
+  }))
+}
+
+/** Stripe's event of the phase transition at `blocks` blocks, the schedule still attached. */
+function cutEvent(userId: string, schedule: string | null, blocks = 1) {
+  return subscriptionUpdatedEvent({
+    userId,
+    quantity: blocks,
+    price: keptPrice,
+    periodEnd: nextPeriodEnd,
+    schedule,
+  })
+}
+
+/** The removal's schedule, the one Stripe holds attached to the subscription. */
+function scheduleOf(stripe: FakeStripe): string {
+  const created = stripe.scheduleRequests.find(({ action }) => action === 'create')
+  const update = stripe.scheduleRequests.find(({ action }) => action === 'update')
+  const id = update?.schedule ?? created?.schedule
+  if (!id) throw new Error('Stripe holds no schedule')
+  return id
+}
+
+describe('seam 1: the owner previews one block less (stillstats#23)', () => {
+  test('the preview answers one block less, the period end read from Stripe, and the two channels the slots left cannot hold, the newest picks first', async ({
+    web,
+    worker,
+  }) => {
+    const api = await startApi(web, { billing: testBilling })
+    const { browser, owned, stripe } = await subscribedOwner(web, worker, api)
+
+    const response = await preview(browser)
+
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({
+      blocks: 1,
+      periodEnd: periodEnd.toISOString(),
+      leave: 2,
+      channels: [...owned].reverse(),
+    } satisfies BlockRemovalPreviewAnswer)
+    expect(stripe.scheduleRequests).toEqual([])
+  })
+
+  test('a removal whose remaining slots hold every Pro channel answers leave 0, and the confirm needs no choice', async ({
+    web,
+    worker,
+  }) => {
+    const api = await startApi(web, { billing: testBilling })
+    const { browser } = await subscribedOwner(web, worker, api, { count: 3 })
+
+    const previewed = (await (await preview(browser)).json()) as BlockRemovalPreviewAnswer
+    const confirmed = await confirm(browser, { blocks: 1, leaving: [] })
+
+    expect(previewed.leave).toBe(0)
+    expect(confirmed.status).toBe(200)
+  })
+})
+
+describe('seam 1: the owner removes a block at the period end (stillstats#23)', () => {
+  test('the confirm makes a schedule from the subscription, then sets phase 0 at 2 blocks and phase 1 at 1 with no proration, each under its own key, and updates no subscription and makes no invoice', async ({
+    web,
+    worker,
+  }) => {
+    const api = await startApi(web, { billing: testBilling })
+    const { browser, owned, stripe } = await subscribedOwner(web, worker, api)
+
+    const response = await confirm(browser, { blocks: 1, leaving: [owned[5], owned[4]] })
+
+    expect(response.status).toBe(200)
+    const schedule = scheduleOf(stripe)
+    const periodStart = periodEnd.getTime() / 1000 - 30 * 24 * 60 * 60
+    expect(scheduleCallsOf(stripe)).toEqual([
+      {
+        action: 'create',
+        schedule: null,
+        params: { from_subscription: 'sub_test_stillstats' },
+        idempotencyKey: expect.stringMatching(/^remove-block-[0-9a-f-]{36}$/),
+      },
+      {
+        action: 'update',
+        schedule,
+        params: {
+          'metadata[stillstats_block_removal]': 'true',
+          end_behavior: 'release',
+          proration_behavior: 'none',
+          'phases[0][start_date]': String(periodStart),
+          'phases[0][end_date]': String(periodEnd.getTime() / 1000),
+          'phases[0][items][0][price]': keptPrice,
+          'phases[0][items][0][quantity]': '2',
+          'phases[1][items][0][price]': keptPrice,
+          'phases[1][items][0][quantity]': '1',
+          'phases[1][duration][interval]': 'month',
+          'phases[1][proration_behavior]': 'none',
+        },
+        idempotencyKey: expect.stringMatching(/^remove-block-phases-[0-9a-f-]{36}$/),
+      },
+    ])
+    const [create, update] = scheduleCallsOf(stripe)
+    expect(update?.idempotencyKey).toBe(
+      create?.idempotencyKey?.replace('remove-block-', 'remove-block-phases-'),
+    )
+    expect(stripe.subscriptionUpdates).toEqual([])
+    expect(
+      stripe.requests.filter(
+        ({ method, path }) => method === 'POST' && path.startsWith('/v1/invoices'),
+      ),
+    ).toEqual([])
+  })
+
+  test('until the period end the blocks stay usable: every channel stays paid, the removal and the chosen channels show with their end date, and no add or second removal is offered', async ({
+    web,
+    worker,
+  }) => {
+    const api = await startApi(web, { billing: testBilling })
+    const { browser, owned } = await subscribedOwner(web, worker, api)
+    // Not the default choice, which is the two newest picks.
+    const chosen = [owned[0] ?? '', owned[2] ?? '']
+
+    const response = await confirm(browser, { blocks: 1, leaving: chosen })
+    const answer = (await response.json()) as EntitlementsAnswer
+
+    expect(answer).toEqual(await entitlementsOf(browser))
+    expect(answer).toMatchObject({
+      blocks: 2,
+      removal: { blocks: 1, endsAt: periodEnd.toISOString() },
+      canAddBlock: false,
+      canRemoveBlock: false,
+      canManage: true,
+    })
+    expect(tiersOf(answer, owned)).toEqual(owned.map(() => 'paid'))
+    expect(owned.map((id) => channelOf(answer, id).leavesAt)).toEqual([
+      periodEnd.toISOString(),
+      null,
+      periodEnd.toISOString(),
+      null,
+      null,
+      null,
+    ])
+  })
+
+  test('at the phase transition the chosen channels turn free and unpicked, with their purge date 30 days after the period end, the rest stay paid, and Stripe releases the finished schedule', async ({
+    web,
+    worker,
+  }) => {
+    const api = await startApi(web, { billing: testBilling })
+    const { browser, userId, owned, stripe } = await subscribedOwner(web, worker, api)
+    const chosen = [owned[0] ?? '', owned[2] ?? '']
+    await confirm(browser, { blocks: 1, leaving: chosen })
+    const schedule = scheduleOf(stripe)
+    stripe.enterNextPhase(schedule)
+
+    const delivered = await deliverStripeEvent(api, cutEvent(userId, schedule))
+    const answer = await entitlementsOf(browser)
+
+    expect(delivered.status).toBe(200)
+    expect(answer).toMatchObject({ blocks: 1, removal: null, canAddBlock: true })
+    expect(tiersOf(answer, owned)).toEqual(['free', 'paid', 'free', 'paid', 'paid', 'paid'])
+    expect(chosen.map((id) => channelOf(answer, id))).toMatchObject([
+      { picked: false, purgeDate, leavesAt: null },
+      { picked: false, purgeDate, leavesAt: null },
+    ])
+    expect(scheduleCallsOf(stripe).at(-1)).toMatchObject({ action: 'release', schedule })
+
+    const again = await deliverStripeEvent(api, cutEvent(userId, schedule))
+    expect(again.status).toBe(200)
+    expect(await entitlementsOf(browser)).toEqual(answer)
+    expect(scheduleCallsOf(stripe).filter(({ action }) => action === 'release')).toHaveLength(1)
+  })
+
+  test('a release that fails answers 500 with the cut recorded, and the redelivery releases the schedule', async ({
+    web,
+    worker,
+  }) => {
+    const api = await startApi(web, { billing: testBilling })
+    const { browser, userId, owned, stripe } = await subscribedOwner(web, worker, api)
+    await confirm(browser, { blocks: 1, leaving: [owned[5], owned[4]] })
+    const schedule = scheduleOf(stripe)
+    stripe.enterNextPhase(schedule)
+    stripe.failSchedules(500, 'release')
+
+    const failed = await deliverStripeEvent(api, cutEvent(userId, schedule))
+    stripe.failSchedules(null)
+    const redelivered = await deliverStripeEvent(api, cutEvent(userId, schedule))
+
+    expect([failed.status, redelivered.status]).toEqual([500, 200])
+    expect(scheduleCallsOf(stripe).at(-1)).toMatchObject({ action: 'release', schedule })
+    expect(tiersOf(await entitlementsOf(browser), owned)).toEqual([
+      'paid',
+      'paid',
+      'paid',
+      'paid',
+      'free',
+      'free',
+    ])
+  })
+
+  test('"Keep the block" releases the schedule and clears the removal and its channels, and a renewal at 2 blocks afterwards changes nothing', async ({
+    web,
+    worker,
+  }) => {
+    const api = await startApi(web, { billing: testBilling })
+    const { browser, userId, owned, stripe } = await subscribedOwner(web, worker, api)
+    await confirm(browser, { blocks: 1, leaving: [owned[5], owned[4]] })
+    const schedule = scheduleOf(stripe)
+
+    const response = await keep(browser)
+    const answer = (await response.json()) as EntitlementsAnswer
+    const renewed = await deliverStripeEvent(
+      api,
+      subscriptionUpdatedEvent({ userId, quantity: 2, price: keptPrice, periodEnd: nextPeriodEnd }),
+    )
+
+    expect(response.status).toBe(200)
+    expect(scheduleCallsOf(stripe).at(-1)).toMatchObject({ action: 'release', schedule })
+    expect(answer).toMatchObject({
+      blocks: 2,
+      removal: null,
+      canAddBlock: true,
+      canRemoveBlock: true,
+    })
+    expect(answer.channels.every(({ leavesAt }) => leavesAt === null)).toBe(true)
+    expect(renewed.status).toBe(200)
+    expect(tiersOf(await entitlementsOf(browser), owned)).toEqual(owned.map(() => 'paid'))
+  })
+
+  test('a removal made again after "Keep the block" makes a new schedule under new keys', async ({
+    web,
+    worker,
+  }) => {
+    const api = await startApi(web, { billing: testBilling })
+    const { browser, owned, stripe } = await subscribedOwner(web, worker, api)
+    await confirm(browser, { blocks: 1, leaving: [owned[5], owned[4]] })
+    await keep(browser)
+
+    const again = await confirm(browser, { blocks: 1, leaving: [owned[5], owned[4]] })
+
+    expect(again.status).toBe(200)
+    const creates = scheduleCallsOf(stripe).filter(({ action }) => action === 'create')
+    expect(creates).toHaveLength(2)
+    expect(new Set(creates.map(({ idempotencyKey }) => idempotencyKey)).size).toBe(2)
+    expect((await entitlementsOf(browser)).removal).toMatchObject({ blocks: 1 })
+  })
+})
+
+describe('seam 1: what a block removal refuses (stillstats#23)', () => {
+  test('a subscription of one block is refused with last_block, Stripe is asked nothing, and the Customer Portal stays the way to cancel', async ({
+    web,
+    worker,
+  }) => {
+    const api = await startApi(web, { billing: testBilling })
+    const { browser, owned, stripe } = await subscribedOwner(web, worker, api, {
+      count: 2,
+      blocks: 1,
+    })
+    const asked = stripe.requests.length
+
+    const previewed = await preview(browser)
+    const confirmed = await confirm(browser, { blocks: 1, leaving: [owned[1]] })
+
+    expect([previewed.status, confirmed.status]).toEqual([409, 409])
+    expect(await previewed.json()).toEqual({ refusal: 'last_block' } satisfies RefusalAnswer)
+    expect(await confirmed.json()).toEqual({ refusal: 'last_block' } satisfies RefusalAnswer)
+    expect(stripe.requests.slice(asked)).toEqual([])
+    expect(await entitlementsOf(browser)).toMatchObject({ canRemoveBlock: false, canManage: true })
+  })
+
+  test('a second removal while one is pending is refused with removal_pending', async ({
+    web,
+    worker,
+  }) => {
+    const api = await startApi(web, { billing: testBilling })
+    const { browser, owned, stripe } = await subscribedOwner(web, worker, api)
+    await confirm(browser, { blocks: 1, leaving: [owned[5], owned[4]] })
+
+    const previewed = await preview(browser)
+    const again = await confirm(browser, { blocks: 1, leaving: [owned[5], owned[4]] })
+
+    expect([previewed.status, again.status]).toEqual([409, 409])
+    expect(await again.json()).toEqual({ refusal: 'removal_pending' } satisfies RefusalAnswer)
+    expect(scheduleCallsOf(stripe).filter(({ action }) => action === 'create')).toHaveLength(1)
+  })
+
+  test('a stale block count is refused with blocks_changed, and no schedule is made', async ({
+    web,
+    worker,
+  }) => {
+    const api = await startApi(web, { billing: testBilling })
+    const { browser, owned, stripe } = await subscribedOwner(web, worker, api)
+
+    const response = await confirm(browser, { blocks: 2, leaving: [owned[5], owned[4]] })
+
+    expect(response.status).toBe(409)
+    expect(await response.json()).toEqual({ refusal: 'blocks_changed' } satisfies RefusalAnswer)
+    expect(stripe.scheduleRequests).toEqual([])
+    expect((await entitlementsOf(browser)).removal).toBeNull()
+  })
+
+  test.for([
+    ['too few channels', (owned: string[]) => [owned[7], owned[6], owned[5]]],
+    ['too many channels', (owned: string[]) => owned.slice(3, 8)],
+    ['a free channel', (owned: string[]) => [owned[7], owned[6], owned[5], owned[8]]],
+    [
+      'a channel the user does not own',
+      (owned: string[]) => [owned[7], owned[6], owned[5], '00000000-0000-4000-8000-000000000001'],
+    ],
+  ] as const)(
+    'a choice of %s is refused with picks_changed, and no schedule is made',
+    async ([, leavingOf], { web, worker }) => {
+      const api = await startApi(web, { billing: testBilling })
+      // Nine channels on 2 blocks: eight Pro, so 4 must leave, and a ninth free.
+      const { browser, owned, stripe } = await subscribedOwner(web, worker, api, { count: 9 })
+      const previewed = (await (await preview(browser)).json()) as BlockRemovalPreviewAnswer
+
+      const response = await confirm(browser, { blocks: 1, leaving: leavingOf(owned) })
+
+      expect(previewed.leave).toBe(4)
+      expect(response.status).toBe(409)
+      expect(await response.json()).toEqual({ refusal: 'picks_changed' } satisfies RefusalAnswer)
+      expect(stripe.scheduleRequests).toEqual([])
+    },
+  )
+
+  test('a member who holds no subscription is refused with not_subscribed, and Stripe is asked nothing', async ({
+    web,
+    worker,
+  }) => {
+    const api = await startApi(web, { billing: testBilling })
+    const { owned, stripe } = await subscribedOwner(web, worker, api)
+    const memberBrowser = await signIn(api, member)
+    const memberId = await userIdOf(web, member.email)
+    await worker.forChannel(owned[0] ?? '', (scope) =>
+      scope.sql
+        .insert(memberships)
+        .values({ channelId: owned[0] ?? '', userId: memberId, role: 'member' as 'owner' }),
+    )
+    const asked = stripe.requests.length
+
+    const previewed = await preview(memberBrowser)
+    const confirmed = await confirm(memberBrowser, { blocks: 1, leaving: [] })
+    const kept = await keep(memberBrowser)
+
+    expect([previewed.status, confirmed.status, kept.status]).toEqual([409, 409, 409])
+    expect(await confirmed.json()).toEqual({ refusal: 'not_subscribed' } satisfies RefusalAnswer)
+    expect(await kept.json()).toEqual({ refusal: 'no_removal' } satisfies RefusalAnswer)
+    expect(stripe.requests.slice(asked)).toEqual([])
+  })
+
+  test.for([
+    [{}],
+    [{ blocks: 1 }],
+    [{ blocks: 0, leaving: [] }],
+    [{ blocks: 1, leaving: 'x' }],
+    [{ blocks: 1, leaving: ['not-a-channel'] }],
+    [null],
+  ])('a body of %j is refused with invalid_removal', async ([body], { web, worker }) => {
+    const api = await startApi(web, { billing: testBilling })
+    const { browser, stripe } = await subscribedOwner(web, worker, api)
+
+    const response = await confirm(browser, body)
+
+    expect(response.status).toBe(400)
+    expect(await response.json()).toEqual({ error: 'invalid_removal' })
+    expect(stripe.scheduleRequests).toEqual([])
+  })
+
+  test('a channel named twice is refused with invalid_removal', async ({ web, worker }) => {
+    const api = await startApi(web, { billing: testBilling })
+    const { browser, owned } = await subscribedOwner(web, worker, api)
+
+    const response = await confirm(browser, { blocks: 1, leaving: [owned[5], owned[5]] })
+
+    expect(response.status).toBe(400)
+  })
+
+  test('"Keep the block" with no removal pending is refused with no_removal', async ({
+    web,
+    worker,
+  }) => {
+    const api = await startApi(web, { billing: testBilling })
+    const { browser, stripe } = await subscribedOwner(web, worker, api)
+
+    const response = await keep(browser)
+
+    expect(response.status).toBe(409)
+    expect(await response.json()).toEqual({ refusal: 'no_removal' } satisfies RefusalAnswer)
+    expect(stripe.scheduleRequests).toEqual([])
+  })
+
+  test('a Stripe failure on the schedule answers 500 and records nothing', async ({
+    web,
+    worker,
+  }) => {
+    const api = await startApi(web, { billing: testBilling })
+    const { browser, owned, stripe } = await subscribedOwner(web, worker, api)
+    stripe.failSchedules(500)
+
+    const response = await confirm(browser, { blocks: 1, leaving: [owned[5], owned[4]] })
+
+    expect(response.status).toBe(500)
+    expect(await entitlementsOf(browser)).toMatchObject({ removal: null, canRemoveBlock: true })
+  })
+
+  test("a failure on the phases' update releases the schedule it made, answers 500 and records nothing", async ({
+    web,
+    worker,
+  }) => {
+    const api = await startApi(web, { billing: testBilling })
+    const { browser, owned, stripe } = await subscribedOwner(web, worker, api)
+    stripe.failSchedules(500, 'update')
+
+    const response = await confirm(browser, { blocks: 1, leaving: [owned[5], owned[4]] })
+
+    expect(response.status).toBe(500)
+    expect(scheduleCallsOf(stripe).map(({ action }) => action)).toEqual(['create', 'release'])
+    expect((await entitlementsOf(browser)).removal).toBeNull()
+  })
+
+  test('with Pro unset, all three routes answer 404 as an unknown route does', async ({ web }) => {
+    const api = await startApi(web)
+    const browser = await signIn(api, owner)
+
+    const statuses = [
+      (await preview(browser)).status,
+      (await confirm(browser, { blocks: 1, leaving: [] })).status,
+      (await keep(browser)).status,
+    ]
+
+    expect(statuses).toEqual([404, 404, 404])
+    expect(await entitlementsOf(browser)).toMatchObject({ canRemoveBlock: false, removal: null })
+  })
+})

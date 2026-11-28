@@ -1059,6 +1059,8 @@ export async function startStubApi(
         canSubscribe: paidTierOffered,
         canManage: false,
         canAddBlock: false,
+        canRemoveBlock: false,
+        removal: null,
         blocks: 0,
         grants: [],
         slotsInUse: 0,
@@ -1070,6 +1072,7 @@ export async function startStubApi(
           purgeDate: null,
           canSubscribe: paidTierOffered,
           canManage: false,
+          leavesAt: null,
         })),
       } satisfies EntitlementsAnswer)
     }

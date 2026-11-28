@@ -12,6 +12,10 @@ export type Refusal =
   | 'not_subscribed'
   | 'no_free_slot'
   | 'blocks_changed'
+  | 'last_block'
+  | 'removal_pending'
+  | 'picks_changed'
+  | 'no_removal'
 
 export interface RefusalAnswer {
   refusal: Refusal
@@ -45,6 +49,7 @@ export type ErrorCode =
   | 'invalid_reply_address'
   | 'invalid_plan'
   | 'invalid_blocks'
+  | 'invalid_removal'
   | 'invalid_figure'
   | 'revenue_figure'
   | 'invalid_grant'
@@ -79,4 +84,8 @@ export type ConsentLandingRefusal =
       | 'not_subscribed'
       | 'no_free_slot'
       | 'blocks_changed'
+      | 'last_block'
+      | 'removal_pending'
+      | 'picks_changed'
+      | 'no_removal'
     >

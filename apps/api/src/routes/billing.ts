@@ -1,21 +1,25 @@
 import {
   type BlockAddAnswer,
   type BlockPreviewAnswer,
+  type BlockRemovalPreviewAnswer,
   billingPlans,
   type CheckoutStartAnswer,
   type EntitlementsAnswer,
   type ErrorAnswer,
   type PortalStartAnswer,
 } from '@creator-analytics/api-types'
-import type { Scoped } from '@creator-analytics/database'
+import { isInternalId, type Scoped } from '@creator-analytics/database'
 import {
+  blockRemovalOf,
   blockSubscriptionOf,
+  cancelBlockRemoval,
   entitlementOf,
   heldChannelsOf,
   pickProChannel,
   portalCustomerOf,
   proAccountOf,
   recordSubscription,
+  scheduleBlockRemoval,
   stripeCustomerOf,
   unpickProChannel,
 } from '@creator-analytics/entitlements'
@@ -37,6 +41,26 @@ async function requestedBlocks(request: Request) {
   const blocks =
     typeof body === 'object' && body !== null && 'blocks' in body ? body.blocks : undefined
   return typeof blocks === 'number' && Number.isInteger(blocks) && blocks >= 1 ? blocks : undefined
+}
+
+/**
+ * The removal a confirm names: a positive integer `blocks`, and `leaving`, an array of distinct
+ * channel IDs; undefined for any other body.
+ */
+async function requestedRemoval(request: Request) {
+  const body: unknown = await request.json().catch(() => null)
+  if (typeof body !== 'object' || body === null) return undefined
+  const { blocks, leaving } = body as { blocks?: unknown; leaving?: unknown }
+  if (typeof blocks !== 'number' || !Number.isInteger(blocks) || blocks < 1) return undefined
+  if (!Array.isArray(leaving)) return undefined
+  const ids = leaving.filter((id): id is string => typeof id === 'string' && isInternalId(id))
+  if (ids.length !== leaving.length || new Set(ids).size !== ids.length) return undefined
+  return { blocks, leaving: ids }
+}
+
+/** Whether `chosen` is exactly the count of Pro picks that must leave, each one of them. */
+function choiceHolds(chosen: string[], proPicks: string[], leave: number) {
+  return chosen.length === leave && chosen.every((id) => proPicks.includes(id))
 }
 
 type Checked<T> =
@@ -87,7 +111,11 @@ async function entitlementsAnswerOf(
   const canSubscribe =
     billing !== undefined && account.ownedChannels.length > 0 && !account.subscribed
   const canManage = billing !== undefined && account.subscribed
-  const canAddBlock = billing !== undefined && (await blockSubscriptionOf(tx)) !== null
+  const block = await blockSubscriptionOf(tx)
+  const canAddBlock = billing !== undefined && block !== null && !block.removalPending
+  const canRemoveBlock =
+    billing !== undefined && block !== null && block.quantity >= 2 && !block.removalPending
+  const endsAt = account.removal?.endsAt?.toISOString() ?? null
   const channels: EntitlementsAnswer['channels'] = []
   for (const { channelId, owner } of await heldChannelsOf(tx)) {
     const { tier, purgeDate } = await entitlementOf(tx, channelId)
@@ -100,6 +128,11 @@ async function entitlementsAnswerOf(
       purgeDate: purgeDate?.toISOString() ?? null,
       canSubscribe: canSubscribe && owner && tier === 'free',
       canManage: canManage && owner && tier === 'paid',
+      leavesAt:
+        account.removal &&
+        account.ownedChannels.some((each) => each.channelId === channelId && each.leaving)
+          ? endsAt
+          : null,
     })
   }
   return {
@@ -107,6 +140,8 @@ async function entitlementsAnswerOf(
     canSubscribe,
     canManage,
     canAddBlock,
+    canRemoveBlock,
+    removal: account.removal && { blocks: account.removal.blocks, endsAt },
     blocks: account.blocks,
     grants: account.grants.map(({ blocks, endsAt }) => ({
       blocks,
@@ -138,6 +173,16 @@ async function entitlementsAnswerOf(
  * than one more than Stripe holds. Both are only for the user's own live paid subscription: a
  * member of a paid channel holds none, and a user without one is refused 409 `not_subscribed`
  * and subscribes through Checkout instead (stillstats#22).
+ * GET /api/me/block-removal: what one block less means (stillstats#23): the blocks after it, the end
+ * of the paid period, read from Stripe, when it takes effect, the user's Pro channels, the newest
+ * picks first, and how many of them the slots left cannot hold. POST /api/me/block-removal
+ * `{ blocks, leaving }`: cuts the subscription to that count at the period end, with no proration,
+ * through a Stripe subscription schedule, and records the pending removal and the channels that
+ * leave then, which must be exactly `leave` of the Pro channels (409 `picks_changed`); the blocks
+ * stay usable until the cut. DELETE /api/me/block-removal: "Keep the block", which releases the
+ * schedule and clears the pending removal (409 `no_removal` with none). The last block is refused
+ * 409 `last_block`, and cancels in the Customer Portal; a second removal, or an add, while one is
+ * pending 409 `removal_pending`. Each answers the entitlements answer but the GET.
  * PUT /api/channels/:channelId/pro-pick: the owner picks the channel for one of their Pro slots;
  * 409 `no_free_slot` without a free slot of a live paid subscription, so a swap takes another
  * channel out first.
@@ -218,6 +263,7 @@ export function billingRoute(
     if (!billing) return c.json({ error: 'not_found' } satisfies ErrorAnswer, 404)
     const block = await database.asUser(c.get('user').id, blockSubscriptionOf)
     if (!block) return refuse(c, 'not_subscribed')
+    if (block.removalPending) return refuse(c, 'removal_pending')
     // Outside the transaction, as the Checkout's.
     const preview = await billing.previewBlock({ subscriptionId: block.subscription })
     return c.json({
@@ -237,7 +283,7 @@ export function billingRoute(
     if (!block) return refuse(c, 'not_subscribed')
     // Outside the transaction, as the Checkout's.
     const added = await billing.addBlock({ subscriptionId: block.subscription, blocks })
-    if (added.kind === 'blocks_changed') return refuse(c, 'blocks_changed')
+    if (added.kind !== 'added') return refuse(c, added.kind)
     // Stripe's answer, recorded now through the webhook's own write and its own reading of the
     // subscription, so the raise, the fill of the new slots and each newly Pro channel's history
     // download land before the answer. Stamped at the API's clock floored to the whole second,
@@ -251,6 +297,67 @@ export function billingRoute(
       return fields
     })
     return c.json({ blocks: recorded.quantity ?? blocks } satisfies BlockAddAnswer)
+  })
+
+  signedIn.get('/me/block-removal', async (c) => {
+    if (!billing) return c.json({ error: 'not_found' } satisfies ErrorAnswer, 404)
+    const removal = await database.asUser(c.get('user').id, blockRemovalOf)
+    if (!removal) return refuse(c, 'not_subscribed')
+    if (removal.schedule !== null) return refuse(c, 'removal_pending')
+    if (removal.quantity <= 1) return refuse(c, 'last_block')
+    // Outside the transaction, as the Checkout's.
+    const preview = await billing.previewRemoval({ subscriptionId: removal.subscription })
+    if (preview.kind !== 'preview') return refuse(c, preview.kind)
+    return c.json({
+      blocks: preview.blocks,
+      periodEnd: preview.periodEnd.toISOString(),
+      leave: removal.leave,
+      channels: removal.proPicks,
+    } satisfies BlockRemovalPreviewAnswer)
+  })
+
+  signedIn.post('/me/block-removal', async (c) => {
+    if (!billing) return c.json({ error: 'not_found' } satisfies ErrorAnswer, 404)
+    const requested = await requestedRemoval(c.req.raw)
+    if (!requested) return c.json({ error: 'invalid_removal' } satisfies ErrorAnswer, 400)
+    const userId = c.get('user').id
+    const removal = await database.asUser(userId, blockRemovalOf)
+    if (!removal) return refuse(c, 'not_subscribed')
+    if (removal.schedule !== null) return refuse(c, 'removal_pending')
+    if (removal.quantity <= 1) return refuse(c, 'last_block')
+    if (!choiceHolds(requested.leaving, removal.proPicks, removal.leave)) {
+      return refuse(c, 'picks_changed')
+    }
+    // Outside the transaction, as the Checkout's. Stripe's change cannot roll back with a
+    // transaction, so the record after it never refuses a channel.
+    const scheduled = await billing.removeBlock({
+      subscriptionId: removal.subscription,
+      blocks: requested.blocks,
+    })
+    if (scheduled.kind !== 'scheduled') return refuse(c, scheduled.kind)
+    const answer = await database.asUser(userId, async (tx) => {
+      await scheduleBlockRemoval(tx, {
+        schedule: scheduled.schedule,
+        blocks: requested.blocks,
+        leaving: requested.leaving,
+      })
+      return entitlementsAnswerOf(tx, billing)
+    })
+    return c.json(answer satisfies EntitlementsAnswer)
+  })
+
+  signedIn.delete('/me/block-removal', async (c) => {
+    if (!billing) return c.json({ error: 'not_found' } satisfies ErrorAnswer, 404)
+    const userId = c.get('user').id
+    const removal = await database.asUser(userId, blockRemovalOf)
+    if (removal?.schedule == null) return refuse(c, 'no_removal')
+    // Outside the transaction, as the Checkout's.
+    await billing.keepBlock({ scheduleId: removal.schedule })
+    const answer = await database.asUser(userId, async (tx) => {
+      await cancelBlockRemoval(tx)
+      return entitlementsAnswerOf(tx, billing)
+    })
+    return c.json(answer satisfies EntitlementsAnswer)
   })
 
   signedIn.put('/channels/:channelId/pro-pick', (c) => changePick(c, pickProChannel))

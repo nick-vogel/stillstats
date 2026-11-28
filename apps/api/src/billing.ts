@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import type { PlanPrice } from '@creator-analytics/api-types'
 import type { Plan } from '@creator-analytics/entitlements'
 import Stripe from 'stripe'
@@ -90,7 +91,40 @@ export interface Billing {
   addBlock(block: {
     subscriptionId: string
     blocks: number
-  }): Promise<{ kind: 'added'; subscription: Stripe.Subscription } | { kind: 'blocks_changed' }>
+  }): Promise<
+    | { kind: 'added'; subscription: Stripe.Subscription }
+    | { kind: 'blocks_changed' }
+    | { kind: 'removal_pending' }
+  >
+  /**
+   * What one block less of the subscription means, read from Stripe (stillstats#23): the blocks
+   * after it, and the end of the paid period, when it takes effect. `last_block` for a
+   * subscription of one block, which the Customer Portal cancels instead, and `removal_pending`
+   * while a schedule other than a finished removal of Stillstats' is attached.
+   */
+  previewRemoval(removal: { subscriptionId: string }): Promise<RemovalPreview | RemovalRefusal>
+  /**
+   * Cuts the subscription's quantity to `blocks` at the end of the paid period, with no
+   * proration, through a subscription schedule, and answers the schedule and the period end.
+   * Refused as the preview is, and `blocks_changed` for a count other than one less than Stripe
+   * holds, which makes no schedule.
+   */
+  removeBlock(removal: {
+    subscriptionId: string
+    blocks: number
+  }): Promise<
+    | { kind: 'scheduled'; schedule: string; periodEnd: Date }
+    | { kind: 'blocks_changed' }
+    | RemovalRefusal
+  >
+  /** Releases the schedule of a pending removal ("Keep the block"): the quantity stays. */
+  keepBlock(removal: { scheduleId: string }): Promise<void>
+  /**
+   * Releases the schedule once its cut has landed: it carries Stillstats' marker, is active, and
+   * its last phase has started. Answers whether it released it; false for any other schedule, one
+   * already released or completed included.
+   */
+  releaseFinishedRemoval(scheduleId: string): Promise<boolean>
   /**
    * The amount and currency of the two prices Checkout sells, read from Stripe once for the
    * process and kept. Calls that arrive together share one read. It never rejects: a read that
@@ -119,6 +153,25 @@ export const channelMetadataKey = 'stillstats_channel_id'
  * process that starts finds and updates it rather than creating another (stillstats#22).
  */
 export const portalMetadataKey = 'stillstats_portal'
+
+/**
+ * The metadata that marks a subscription schedule as a block removal of Stillstats', so the API
+ * releases only its own once the cut has landed (stillstats#23).
+ */
+export const removalMetadataKey = 'stillstats_block_removal'
+
+/** What one block less means, as `Billing.previewRemoval` reads it from Stripe. */
+export interface RemovalPreview {
+  kind: 'preview'
+  /** The number of blocks after the removal. */
+  blocks: number
+  /** The end of the current paid period, when the removal takes effect. */
+  periodEnd: Date
+  plan: Plan
+}
+
+/** Why Stripe's subscription takes no block removal now. */
+export type RemovalRefusal = { kind: 'last_block' } | { kind: 'removal_pending' }
 
 /** What one more block costs, as `Billing.previewBlock` reads it from Stripe. */
 export interface BlockPreview {
@@ -223,13 +276,53 @@ export function createBilling({
         `The price of subscription ${subscriptionId} bills neither monthly nor yearly`,
       )
     }
+    const { schedule } = subscription
     return {
       itemId: item.id,
       quantity: item.quantity ?? 1,
       plan,
+      priceId: price.id,
       price: { amount: price.unit_amount, currency: price.currency },
       periodEnd: new Date(item.current_period_end * 1000),
+      // docs.stripe.com/api/subscriptions/object, read 2026-11-27: the ID of the schedule attached
+      // to the subscription, or null.
+      schedule: typeof schedule === 'string' ? schedule : (schedule?.id ?? null),
     }
+  }
+
+  // docs.stripe.com/api/subscription_schedules/object and /release, read 2026-11-27: a release
+  // "will stop scheduling of its phases, but leave any existing subscription in place", while the
+  // schedule is `not_started` or `active`. With `end_behavior=release` a removal's schedule stays
+  // attached through the whole of its last phase, in which the Customer Portal can neither cancel
+  // nor switch plans (#18), so Stillstats releases it once that phase has started. The marker is
+  // on the schedule's own metadata, set by the phases' update, so a schedule Stillstats did not
+  // make, or one whose phases are not set yet, is never released here.
+  async function releaseFinishedRemoval(scheduleId: string): Promise<boolean> {
+    const schedule = await stripe.subscriptionSchedules.retrieve(scheduleId)
+    const last = schedule.phases.at(-1)
+    if (
+      schedule.metadata?.[removalMetadataKey] !== 'true' ||
+      schedule.status !== 'active' ||
+      !last ||
+      schedule.current_phase?.start_date !== last.start_date
+    ) {
+      return false
+    }
+    await stripe.subscriptionSchedules.release(scheduleId)
+    return true
+  }
+
+  /**
+   * The subscription's block as a removal reads it, or why it takes none: one block, or a
+   * schedule attached that is not a finished removal of Stillstats', which is released first.
+   */
+  async function removableBlockOf(subscriptionId: string) {
+    const block = await blockOf(subscriptionId)
+    if (block.schedule !== null && !(await releaseFinishedRemoval(block.schedule))) {
+      return { kind: 'removal_pending' } as const
+    }
+    if (block.quantity <= 1) return { kind: 'last_block' } as const
+    return { kind: 'block', block } as const
   }
 
   /**
@@ -364,6 +457,13 @@ export function createBilling({
     },
     async addBlock({ subscriptionId, blocks }) {
       const block = await blockOf(subscriptionId)
+      // docs.stripe.com/billing/subscriptions/subscription-schedules, "Subscription updates when a
+      // schedule is attached", read 2026-11-27: a direct update "might be overwritten by the
+      // subscription schedule when the next phase is entered", so no block is added while a
+      // removal is pending. A finished one is released first.
+      if (block.schedule !== null && !(await releaseFinishedRemoval(block.schedule))) {
+        return { kind: 'removal_pending' }
+      }
       if (blocks !== block.quantity + 1) return { kind: 'blocks_changed' }
       // docs.stripe.com/api/subscriptions/update, read 2026-11-27, and the #18 spike: the item's
       // quantity with `create_prorations` makes no invoice and puts the proration on the next one.
@@ -383,6 +483,73 @@ export function createBilling({
       )
       return { kind: 'added', subscription }
     },
+    async previewRemoval({ subscriptionId }) {
+      const removable = await removableBlockOf(subscriptionId)
+      if (removable.kind !== 'block') return removable
+      const { block } = removable
+      return {
+        kind: 'preview',
+        blocks: block.quantity - 1,
+        periodEnd: block.periodEnd,
+        plan: block.plan,
+      }
+    },
+    async removeBlock({ subscriptionId, blocks }) {
+      const removable = await removableBlockOf(subscriptionId)
+      if (removable.kind !== 'block') return removable
+      const { block } = removable
+      if (blocks !== block.quantity - 1) return { kind: 'blocks_changed' }
+      // docs.stripe.com/api/subscription_schedules/create and /update, read 2026-11-27, and the
+      // #18 spike (comment 2): `from_subscription` takes no other parameter, so the schedule is
+      // made from it alone, then updated with phase 0 copied back at the current quantity and
+      // phase 1 at one block less, with `proration_behavior=none`; the renewal invoice then bills
+      // the lower quantity with no proration line. Phase 1 lasts one period of the plan, and
+      // `end_behavior=release` leaves the subscription running after it. The phases set no
+      // metadata, so the subscription keeps `stillstats_user_id` ("Use phase metadata", same
+      // docs). Each call carries a key made for this confirm, so stripe-node's retry of it is
+      // answered from Stripe's first, and a removal made again after "Keep the block" in the same
+      // period is never answered from the first one's. A second confirm is refused by the pending
+      // check, and by Stripe, which attaches one schedule to a subscription.
+      const confirm = randomUUID()
+      const created = await stripe.subscriptionSchedules.create(
+        { from_subscription: subscriptionId },
+        { idempotencyKey: `remove-block-${confirm}` },
+      )
+      const [current] = created.phases
+      try {
+        if (!current) throw new Error(`Stripe's schedule ${created.id} carries no phase`)
+        await stripe.subscriptionSchedules.update(
+          created.id,
+          {
+            metadata: { [removalMetadataKey]: 'true' },
+            end_behavior: 'release',
+            proration_behavior: 'none',
+            phases: [
+              {
+                start_date: current.start_date,
+                end_date: current.end_date,
+                items: [{ price: block.priceId, quantity: block.quantity }],
+              },
+              {
+                items: [{ price: block.priceId, quantity: blocks }],
+                duration: { interval: block.plan === 'annual' ? 'year' : 'month' },
+                proration_behavior: 'none',
+              },
+            ],
+          },
+          { idempotencyKey: `remove-block-phases-${confirm}` },
+        )
+      } catch (error) {
+        // A schedule left with its one phase would block the Portal's cancel and change nothing.
+        await stripe.subscriptionSchedules.release(created.id).catch(() => undefined)
+        throw error
+      }
+      return { kind: 'scheduled', schedule: created.id, periodEnd: block.periodEnd }
+    },
+    async keepBlock({ scheduleId }) {
+      await stripe.subscriptionSchedules.release(scheduleId)
+    },
+    releaseFinishedRemoval,
     readPrices(report) {
       if (failedAt !== null && now().getTime() - failedAt < priceFailureMs) {
         return Promise.resolve(null)
