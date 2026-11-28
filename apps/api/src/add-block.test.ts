@@ -390,10 +390,10 @@ describe('seam 1: who may add a block (stillstats#22)', () => {
 })
 
 describe('seam 1: an add and a pending block removal (stillstats#23)', () => {
-  /** The owner on 2 blocks, with a removal of one confirmed, as remove-block.test.ts makes it. */
-  async function removingOwner(web: WebDatabase, worker: WorkerDatabase, api: StartedApi) {
+  /** The owner's five channels on 2 blocks, as Stripe holds them and its event records them. */
+  async function twoBlockOwner(web: WebDatabase, worker: WorkerDatabase, api: StartedApi) {
     const subscribed = await subscribedOwner(web, worker, api)
-    const { browser, userId, stripe, owned } = subscribed
+    const { userId, stripe } = subscribed
     stripe.addSubscription({
       id: 'sub_test_stillstats',
       customer: 'cus_test_stillstats',
@@ -409,6 +409,13 @@ describe('seam 1: an add and a pending block removal (stillstats#23)', () => {
       api,
       subscriptionUpdatedEvent({ userId, quantity: 2, price: keptPrice, periodEnd }),
     )
+    return subscribed
+  }
+
+  /** The owner on 2 blocks, with a removal of one confirmed, as remove-block.test.ts makes it. */
+  async function removingOwner(web: WebDatabase, worker: WorkerDatabase, api: StartedApi) {
+    const subscribed = await twoBlockOwner(web, worker, api)
+    const { browser, stripe, owned } = subscribed
     // Five Pro channels on 2 blocks: the newest leaves.
     const removed = await browser.postJson('/api/me/block-removal', {
       blocks: 1,
@@ -434,6 +441,28 @@ describe('seam 1: an add and a pending block removal (stillstats#23)', () => {
     expect(await added.json()).toEqual({ refusal: 'removal_pending' } satisfies RefusalAnswer)
     expect(stripe.subscriptionUpdates).toEqual([])
     expect((await entitlementsOf(browser)).canAddBlock).toBe(false)
+  })
+
+  test('an add while Stripe holds a schedule Stillstats has no record of, as a removal whose phases and release both failed leaves, is refused with removal_pending, and Stripe updates no subscription', async ({
+    web,
+    worker,
+  }) => {
+    const api = await startApi(web, { billing: testBilling })
+    const { browser, stripe, owned } = await twoBlockOwner(web, worker, api)
+    stripe.failSchedules(500, 'update', 'release')
+    const removed = await browser.postJson('/api/me/block-removal', {
+      blocks: 1,
+      leaving: [owned[4]],
+    })
+    stripe.failSchedules(null)
+    expect(removed.status).toBe(500)
+    expect((await entitlementsOf(browser)).removal).toBeNull()
+
+    const added = await addBlock(browser, { blocks: 3 })
+
+    expect(added.status).toBe(409)
+    expect(await added.json()).toEqual({ refusal: 'removal_pending' } satisfies RefusalAnswer)
+    expect(stripe.subscriptionUpdates).toEqual([])
   })
 
   test("an add after Stripe made the cut but before the cut's event is recorded is refused with removal_pending, and Stripe is asked nothing, so the event still clears the removal", async ({
