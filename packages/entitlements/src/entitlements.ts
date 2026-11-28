@@ -218,7 +218,8 @@ export interface ProAccount {
   subscribed: boolean
   /**
    * Each channel the user owns, the oldest connection first, whether they picked it, and whether
-   * they chose it to leave with a pending block removal.
+   * it loses Pro with a pending block removal: the owner chose it to leave, or it is Pro now and
+   * ranks outside the slots left after the cut, as a pick made after the confirm can.
    */
   ownedChannels: { channelId: string; picked: boolean; leaving: boolean }[]
   /**
@@ -257,6 +258,11 @@ export async function proAccountOf(tx: Scoped<'user'>): Promise<ProAccount> {
     .where(eq(memberships.role, 'owner'))
     .orderBy(asc(memberships.createdAt), asc(memberships.channelId))
   const picks = owned.filter(({ pickedAt }) => pickedAt !== null).length
+  const removalBlocks = blocks > 0 ? (subscription?.removalQuantity ?? null) : null
+  const losing =
+    removalBlocks === null
+      ? new Set<string>()
+      : await losingAtCut(tx, blocks + granted, granted + removalBlocks)
   return {
     blocks,
     grants,
@@ -265,13 +271,42 @@ export async function proAccountOf(tx: Scoped<'user'>): Promise<ProAccount> {
     ownedChannels: owned.map(({ channelId, pickedAt, leaving }) => ({
       channelId,
       picked: pickedAt !== null,
-      leaving: leaving === true,
+      leaving: leaving === true || losing.has(channelId),
     })),
     removal:
-      subscription?.removalQuantity != null && blocks > 0
-        ? { blocks: subscription.removalQuantity, endsAt: subscription.periodEnd }
+      removalBlocks !== null
+        ? { blocks: removalBlocks, endsAt: subscription?.periodEnd ?? null }
         : null,
   }
+}
+
+/**
+ * The scope user's picks that lose Pro at a block removal's cut, as record_user_subscription's cut
+ * (migration 0045) drops them: of the picks Pro now, inside `blocksNow` blocks of slots by
+ * pro_state's order (picked, then connected, then the channel's ID), each marked to leave, and
+ * each other that ranks outside `blocksAfter` blocks of slots once the marked ones are unpicked.
+ */
+async function losingAtCut(
+  tx: Scoped<'user'>,
+  blocksNow: number,
+  blocksAfter: number,
+): Promise<Set<string>> {
+  // Both policies admit the scope user's own rows: their memberships, and their own picks.
+  const ranked = await tx.sql
+    .select({ channelId: proPicks.channelId, marked: proPicks.leavesWithRemoval })
+    .from(proPicks)
+    .innerJoin(
+      memberships,
+      and(eq(memberships.channelId, proPicks.channelId), eq(memberships.userId, proPicks.userId)),
+    )
+    .where(eq(memberships.role, 'owner'))
+    .orderBy(asc(proPicks.pickedAt), asc(memberships.createdAt), asc(proPicks.channelId))
+  const pro = ranked.slice(0, blocksNow * slotsPerBlock)
+  const kept = pro.filter(({ marked }) => !marked)
+  return new Set([
+    ...pro.filter(({ marked }) => marked).map(({ channelId }) => channelId),
+    ...kept.slice(blocksAfter * slotsPerBlock).map(({ channelId }) => channelId),
+  ])
 }
 
 /** What a block removal starts from: the scope user's paid subscription and their Pro picks. */

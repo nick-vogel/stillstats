@@ -354,6 +354,38 @@ describe('seam 1: the owner removes a block at the period end (stillstats#23)', 
     expect(scheduleCallsOf(stripe).filter(({ action }) => action === 'release')).toHaveLength(1)
   })
 
+  test('a channel picked while a removal is pending that the slots left cannot hold shows the date it loses Pro, and loses it at the cut', async ({
+    web,
+    worker,
+  }) => {
+    const api = await startApi(web, { billing: testBilling })
+    // Five Pro channels on 2 blocks: one must leave, and the oldest is chosen.
+    const { browser, userId, owned, stripe } = await subscribedOwner(web, worker, api, {
+      count: 5,
+    })
+    await confirm(browser, { blocks: 1, leaving: [owned[0]] })
+    const picked = await connectChannel(api, browser, 'UC-rm-6')
+    const all = [...owned, picked]
+
+    const pending = await entitlementsOf(browser)
+
+    expect(channelOf(pending, picked)).toMatchObject({ tier: 'paid', picked: true })
+    expect(all.map((id) => channelOf(pending, id).leavesAt)).toEqual([
+      periodEnd.toISOString(),
+      null,
+      null,
+      null,
+      null,
+      periodEnd.toISOString(),
+    ])
+    const schedule = scheduleOf(stripe)
+    stripe.enterNextPhase(schedule)
+    expect((await deliverStripeEvent(api, cutEvent(userId, schedule))).status).toBe(200)
+    expect(tiersOf(await entitlementsOf(browser), all)).toEqual(
+      all.map((id) => (channelOf(pending, id).leavesAt === null ? 'paid' : 'free')),
+    )
+  })
+
   test('a release that fails answers 500 with the cut recorded, and the redelivery releases the schedule', async ({
     web,
     worker,

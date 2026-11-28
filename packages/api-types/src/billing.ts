@@ -43,7 +43,8 @@ export interface ChannelEntitlement {
   canManage: boolean
   /**
    * When the channel loses Pro with the user's pending block removal, ISO 8601: the end of the paid
-   * period, for a channel they chose to leave then (stillstats#23); null for any other.
+   * period, for a channel they chose to leave then, or a Pro channel the slots left cannot hold,
+   * such as one picked after the removal (stillstats#23); null for any other.
    */
   leavesAt: string | null
 }
