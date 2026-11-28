@@ -395,3 +395,28 @@ Base-checkout test execution (`git worktree add` at `9136cc2a`) was not re-run b
 
 ## Verdict
 Not ready to open as-is. Gate before opening the PR: **Finding 1 (MEDIUM)** and **Finding 2 (MEDIUM)**, both proved by execution against the live code paths (`repro/disconnect-stale-entitlements.case.ts` and `repro/over-capacity-picks.case.ts`). Findings 3 to 6 are LOW and can ship as follow-up tickets (or alongside Findings 1 and 2). Once Findings 1 and 2 are remediated and re-verified, the branch is ready to open the PR.
+
+## Remediation — 2026-11-28
+Scope: CRITICAL, HIGH and MEDIUM (findings 1 and 2). LOW findings 3 to 6 are deliberately deferred, unfixed, for Nick to triage.
+
+| Finding | Commit | Proof | Comments added | Verify verdict |
+| --- | --- | --- | --- | --- |
+| 1 (MEDIUM) | `ad5a80a7` stillstats#17 pre-PR review 4 finding 1: A Disconnect in Settings re-reads Pro and closes an open block-removal chooser | red→green: `pnpm exec vitest run apps/web/src/app.test.ts -t "a Disconnect in the Pro section"` (3 new tests, the repro ported into `app.test.ts`, including the failed-refresh fallback) | 0 | proved by execution (MEDIUM, not a shared core) |
+| 2 (MEDIUM) | `05ab4cf4` stillstats#17 pre-PR review 4 finding 2: A shrinking capacity unpicks the picks outside it, and a Free channel's control is always pick | red→green: `pnpm exec vitest run packages/database/test/pro-grants.test.ts packages/database/test/subscriptions.test.ts packages/database/test/pro-picks.test.ts apps/api/src/pro-picks.test.ts apps/api/src/admin-grants.test.ts apps/web/src/settings.test.ts` (8 database/API cases and 1 web case red with 0048 left out of the journal, green with it; the repro ported into `apps/api/src/pro-picks.test.ts` and `pro-grants.test.ts`). Mutation checks in a scratch worktree: dropping the `capacity_after > 0` gate, either half of the end path's `pro_before` guard, or the end-with-grant unpick each turns a test red | 0 in code; the migration carries a 12-line header (why), and one copied 0047 comment rewritten to match the new cut rule; test helpers carry doc lines like their neighbours | fixed (1 `pr-review-finder` agent, 0 introduced defects) |
+
+The new test "the end of the last grant of a user with no paid block keeps every pick, so a later block takes them back" passes without 0048. It pins the capacity-0 Must preserve line (the `> 0` gate mutant turns it red), and is not a red-before proof, as commit `05ab4cf4`'s message implies. The `sessionNumber` guard in finding 1's refresh mirrors `alertOnFailure` and the brief. It has no observable effect today, because signing in again reloads the page, so no test pins it.
+
+### Known regressions, deferred
+- None introduced. The verify pass noted these behaviour changes, which follow from the brief's invariant, and they are not defects. They are filed as proposals in `.epic-loop/stage2/proposals.md`:
+  - A return, or a grant, while a grant holds slots now fills by connection order rather than taking back the paid picks the end unpicked. This narrows ADR 0024's "a return keeps the channels picked before it" to users with no grant.
+  - A grant end during a pending removal can leave free slots the owner did not choose once the cut also removes the marked picks.
+  - Unpick's turn of a pick outside the capacity is now reachable only through the seeded tests.
+
+### Rework briefs
+- None: no half-fix or introduced defect was reported, so no rework pass ran.
+
+## Approach decisions (round 4 remediation)
+- Finding 1: `disconnect()` closes `removalPreview` and re-reads entitlements after the channel list. A failed re-read is dropped quietly (precedent `readSupport().then(setSupport, () => {})`), and the answer is dropped when the session changed (precedent `alertOnFailure`). The fake API's disconnect drops the channel from its entitlements and recounts the slots.
+- Finding 2: the invariant "while capacity is above 0, every counting pick sits inside it" is enforced at every site where capacity changes, not only the three the brief listed. The brief's three were `end_pro_grant` with `capacity_after > 0`, the turn to paid or raise, and the cut. 0048 adds two more: `create_pro_grant`, when the kept picks outnumber the new capacity, and the end path when `granted_slots > 0`. The latter is placed after the `pro_before`-guarded insert, which is unchanged. Each site uses one shape, a `DELETE FROM pro_picks` of ranks above the capacity, with the functions' existing rank, mirroring the cut's delete of the chosen picks. Purge dates stay on `pro_ends`. With capacity 0 every pick stays.
+- Finding 2 web: `proSectionOf` derives the pick control and `slotsFull` from `tier`, never from `picked`.
+- Proofs that need a pick outside a capacity above 0 (the end path's `pro_before` guard, and unpick's promotion path) seed it through `withPicksUncounted` in `packages/database/test/pro.ts`. The helper holds the channels' memberships as a member's across the capacity drop. The test role cannot insert `pro_picks` rows directly.
