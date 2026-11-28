@@ -22,6 +22,7 @@ import {
   deliverStripeEvent,
   seedStripeSubscription,
   subscriptionCheckoutEvent,
+  subscriptionDeletedEvent,
   subscriptionUpdatedEvent,
   testBilling,
 } from '../test/stripe.ts'
@@ -636,6 +637,103 @@ describe('seam 1: what a block removal refuses (stillstats#23)', () => {
         error: 'The fake Stripe server failed this release',
       },
       { message: 'The API failed a request', error: 'The fake Stripe server failed this update' },
+    ])
+    expect((await entitlementsOf(browser)).removal).toBeNull()
+  })
+
+  test("a record lost after Stripe made the schedule releases it and answers the record's failure, and the removal can be made again", async ({
+    web,
+    worker,
+  }) => {
+    const interposed = interposedDatabase(web)
+    const api = await startApi(interposed.database, { billing: testBilling })
+    const { browser, owned, stripe } = await subscribedOwner(web, worker, api)
+    interposed.beforeRecordAfter(stripe, 'update', lostRecord)
+
+    const lost = await confirm(browser, { blocks: 1, leaving: [owned[0], owned[2]] })
+
+    expect(lost.status).toBe(500)
+    const schedule = scheduleOf(stripe)
+    expect(scheduleCallsOf(stripe).map(({ action }) => action)).toEqual([
+      'create',
+      'update',
+      'release',
+    ])
+    expect(scheduleCallsOf(stripe).at(-1)).toMatchObject({ action: 'release', schedule })
+    expect(reportsOf(api)).toEqual([
+      {
+        message: 'The API failed a request',
+        error: 'The test lost the record after Stripe answered',
+      },
+    ])
+    expect((await entitlementsOf(browser)).removal).toBeNull()
+
+    const again = await confirm(browser, { blocks: 1, leaving: [owned[0], owned[2]] })
+
+    expect(again.status).toBe(200)
+    const answer = (await again.json()) as EntitlementsAnswer
+    expect(answer.removal).toMatchObject({ blocks: 1 })
+    expect(owned.map((id) => channelOf(answer, id).leavesAt !== null)).toEqual([
+      true,
+      false,
+      true,
+      false,
+      false,
+      false,
+    ])
+  })
+
+  test('a subscription that ended while Stripe made the schedule is refused with not_subscribed, and the schedule is released', async ({
+    web,
+    worker,
+  }) => {
+    const interposed = interposedDatabase(web)
+    const api = await startApi(interposed.database, { billing: testBilling })
+    const { browser, userId, owned, stripe } = await subscribedOwner(web, worker, api)
+    interposed.beforeRecordAfter(stripe, 'update', async () => {
+      const ended = await deliverStripeEvent(
+        api,
+        subscriptionDeletedEvent({ userId, quantity: 2, price: keptPrice, endedAt: new Date() }),
+      )
+      expect(ended.status).toBe(200)
+    })
+
+    const response = await confirm(browser, { blocks: 1, leaving: [owned[5], owned[4]] })
+
+    expect(response.status).toBe(409)
+    expect(await response.json()).toEqual({ refusal: 'not_subscribed' } satisfies RefusalAnswer)
+    expect(scheduleCallsOf(stripe).at(-1)).toMatchObject({
+      action: 'release',
+      schedule: scheduleOf(stripe),
+    })
+    expect((await entitlementsOf(browser)).removal).toBeNull()
+  })
+
+  test("a release that fails after the record was lost answers the record's failure, and reports the schedule it left attached", async ({
+    web,
+    worker,
+  }) => {
+    const interposed = interposedDatabase(web)
+    const api = await startApi(interposed.database, { billing: testBilling })
+    const { browser, owned, stripe } = await subscribedOwner(web, worker, api)
+    interposed.beforeRecordAfter(stripe, 'update', async () => {
+      stripe.failSchedules(500, 'release')
+      await lostRecord()
+    })
+
+    const response = await confirm(browser, { blocks: 1, leaving: [owned[5], owned[4]] })
+
+    expect(response.status).toBe(500)
+    expect(reportsOf(api)).toEqual([
+      {
+        message: 'A block removal left its subscription schedule attached',
+        schedule: scheduleOf(stripe),
+        error: 'The fake Stripe server failed this release',
+      },
+      {
+        message: 'The API failed a request',
+        error: 'The test lost the record after Stripe answered',
+      },
     ])
     expect((await entitlementsOf(browser)).removal).toBeNull()
   })

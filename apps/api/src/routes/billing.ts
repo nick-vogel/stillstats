@@ -180,10 +180,13 @@ async function entitlementsAnswerOf(
  * `{ blocks, leaving }`: cuts the subscription to that count at the period end, with no proration,
  * through a Stripe subscription schedule, and records the pending removal and the channels that
  * leave then, which must be exactly `leave` of the Pro channels (409 `picks_changed`); the blocks
- * stay usable until the cut. DELETE /api/me/block-removal: "Keep the block", which releases the
- * schedule and clears the pending removal (409 `no_removal` with none). The last block is refused
- * 409 `last_block`, and cancels in the Customer Portal; a second removal, or an add, while one is
- * pending 409 `removal_pending`. Each answers the entitlements answer but the GET.
+ * stay usable until the cut. A record that fails after Stripe made the schedule, or that finds
+ * the subscription no longer paid (409 `not_subscribed`), releases the schedule.
+ * DELETE /api/me/block-removal: "Keep the block", which releases the schedule and clears the
+ * pending removal (409 `no_removal` with none); one already released is cleared as it is. The
+ * last block is refused 409 `last_block`, and cancels in the Customer Portal; a second removal,
+ * or an add, while one is pending 409 `removal_pending`. Each answers the entitlements answer but
+ * the GET.
  * PUT /api/channels/:channelId/pro-pick: the owner picks the channel for one of their Pro slots;
  * 409 `no_free_slot` without a free slot of a live paid subscription, so a swap takes another
  * channel out first.
@@ -345,14 +348,28 @@ export function billingRoute(
       reportLeft,
     )
     if (scheduled.kind !== 'scheduled') return refuse(c, scheduled.kind)
-    const answer = await database.asUser(userId, async (tx) => {
-      await scheduleBlockRemoval(tx, {
-        schedule: scheduled.schedule,
-        blocks: requested.blocks,
-        leaving: requested.leaving,
+    // A record that fails, or finds the subscription no longer paid, releases the schedule just
+    // made, so none is left that Settings neither shows nor can undo, whose cut would then drop
+    // the newest picks rather than the chosen ones. The record's failure is the one thrown.
+    const abandon = () => billing.abandonRemoval({ scheduleId: scheduled.schedule }, reportLeft)
+    let answer: EntitlementsAnswer | null
+    try {
+      answer = await database.asUser(userId, async (tx) => {
+        const recorded = await scheduleBlockRemoval(tx, {
+          schedule: scheduled.schedule,
+          blocks: requested.blocks,
+          leaving: requested.leaving,
+        })
+        return recorded ? entitlementsAnswerOf(tx, billing) : null
       })
-      return entitlementsAnswerOf(tx, billing)
-    })
+    } catch (error) {
+      await abandon()
+      throw error
+    }
+    if (!answer) {
+      await abandon()
+      return refuse(c, 'not_subscribed')
+    }
     return c.json(answer satisfies EntitlementsAnswer)
   })
 

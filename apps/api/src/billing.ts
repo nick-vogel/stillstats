@@ -128,6 +128,15 @@ export interface Billing {
    */
   keepBlock(removal: { scheduleId: string }): Promise<void>
   /**
+   * Releases a removal's schedule that Stillstats made but could not record, as `keepBlock`
+   * does, so none is left that Settings neither shows nor can undo. It never rejects: a release
+   * that fails calls `reportLeft` with the schedule left attached.
+   */
+  abandonRemoval(
+    removal: { scheduleId: string },
+    reportLeft: (left: LeftSchedule) => void,
+  ): Promise<void>
+  /**
    * Releases the schedule once its cut has landed: it carries Stillstats' marker, is active, and
    * its last phase has started. Answers whether it released it; false for any other schedule, one
    * already released or completed included.
@@ -328,6 +337,16 @@ export function createBilling({
     }
     await stripe.subscriptionSchedules.release(scheduleId)
     return true
+  }
+
+  // docs.stripe.com/api/subscription_schedules/release, read 2026-11-27: a release is allowed
+  // while the schedule is `not_started` or `active`. One already released, by a keep whose record
+  // was then lost, or ended, is kept as it is, so the retry clears the record.
+  async function releaseRemoval(scheduleId: string): Promise<void> {
+    const schedule = await stripe.subscriptionSchedules.retrieve(scheduleId)
+    if (schedule.status === 'not_started' || schedule.status === 'active') {
+      await stripe.subscriptionSchedules.release(scheduleId)
+    }
   }
 
   /**
@@ -570,14 +589,11 @@ export function createBilling({
       }
       return { kind: 'scheduled', schedule: created.id, periodEnd: block.periodEnd }
     },
-    async keepBlock({ scheduleId }) {
-      // docs.stripe.com/api/subscription_schedules/release, read 2026-11-27: a release is allowed
-      // while the schedule is `not_started` or `active`. One already released, by a keep whose
-      // record was then lost, or ended, is kept as it is, so the retry clears the record.
-      const schedule = await stripe.subscriptionSchedules.retrieve(scheduleId)
-      if (schedule.status === 'not_started' || schedule.status === 'active') {
-        await stripe.subscriptionSchedules.release(scheduleId)
-      }
+    keepBlock: ({ scheduleId }) => releaseRemoval(scheduleId),
+    async abandonRemoval({ scheduleId }, reportLeft) {
+      await releaseRemoval(scheduleId).catch((error: unknown) =>
+        reportLeft({ schedule: scheduleId, error }),
+      )
     },
     releaseFinishedRemoval,
     readPrices(report) {
