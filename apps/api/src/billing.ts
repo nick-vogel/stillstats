@@ -125,9 +125,10 @@ export interface Billing {
   /**
    * Releases the schedule of a pending removal ("Keep the block"): the quantity stays. A schedule
    * already released or ended is left as it is, so a keep retried after its record was lost
-   * clears the record.
+   * clears the record. Answers `block_ended`, releasing nothing, once the schedule's last phase
+   * has started: Stripe has cut the quantity, and the cut's event records the chosen channels.
    */
-  keepBlock(removal: { scheduleId: string }): Promise<void>
+  keepBlock(removal: { scheduleId: string }): Promise<'kept' | 'block_ended'>
   /**
    * Releases a removal's schedule that Stillstats made but could not record, as `keepBlock`
    * does, so none is left that Settings neither shows nor can undo. It never rejects: a release
@@ -331,17 +332,19 @@ export function createBilling({
   // nor switch plans (#18), so Stillstats releases it once that phase has started. The marker is
   // on the schedule's own metadata, set by the phases' update, so a schedule Stillstats did not
   // make, or one whose phases are not set yet, is never released here.
+  function isFinishedRemoval(schedule: Stripe.SubscriptionSchedule): boolean {
+    const last = schedule.phases.at(-1)
+    return (
+      schedule.metadata?.[removalMetadataKey] === 'true' &&
+      schedule.status === 'active' &&
+      last !== undefined &&
+      schedule.current_phase?.start_date === last.start_date
+    )
+  }
+
   async function releaseFinishedRemoval(scheduleId: string): Promise<boolean> {
     const schedule = await stripe.subscriptionSchedules.retrieve(scheduleId)
-    const last = schedule.phases.at(-1)
-    if (
-      schedule.metadata?.[removalMetadataKey] !== 'true' ||
-      schedule.status !== 'active' ||
-      !last ||
-      schedule.current_phase?.start_date !== last.start_date
-    ) {
-      return false
-    }
+    if (!isFinishedRemoval(schedule)) return false
     await stripe.subscriptionSchedules.release(scheduleId)
     return true
   }
@@ -354,6 +357,18 @@ export function createBilling({
     if (schedule.status === 'not_started' || schedule.status === 'active') {
       await stripe.subscriptionSchedules.release(scheduleId)
     }
+  }
+
+  // A removal's schedule stays `active` through its last phase, so a release would still succeed
+  // after Stripe cut the quantity, and the cut's event, recorded later, would find no chosen
+  // channel and drop the newest picks instead.
+  async function keepBlock(scheduleId: string): Promise<'kept' | 'block_ended'> {
+    const schedule = await stripe.subscriptionSchedules.retrieve(scheduleId)
+    if (isFinishedRemoval(schedule)) return 'block_ended'
+    if (schedule.status === 'not_started' || schedule.status === 'active') {
+      await stripe.subscriptionSchedules.release(scheduleId)
+    }
+    return 'kept'
   }
 
   /**
@@ -600,7 +615,7 @@ export function createBilling({
       }
       return { kind: 'scheduled', schedule: created.id, periodEnd: block.periodEnd }
     },
-    keepBlock: ({ scheduleId }) => releaseRemoval(scheduleId),
+    keepBlock: ({ scheduleId }) => keepBlock(scheduleId),
     async abandonRemoval({ scheduleId }, reportLeft) {
       await releaseRemoval(scheduleId).catch((error: unknown) =>
         reportLeft({ schedule: scheduleId, error }),

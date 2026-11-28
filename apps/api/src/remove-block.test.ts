@@ -467,6 +467,35 @@ describe('seam 1: the owner removes a block at the period end (stillstats#23)', 
     expect(answer.channels.every(({ leavesAt }) => leavesAt === null)).toBe(true)
   })
 
+  test('"Keep the block" after Stripe entered the cut but before its event is recorded is refused with block_ended and releases nothing, and the event then drops the chosen channels', async ({
+    web,
+    worker,
+  }) => {
+    const api = await startApi(web, { billing: testBilling })
+    const { browser, userId, owned, stripe } = await subscribedOwner(web, worker, api)
+    const chosen = [owned[0] ?? '', owned[2] ?? '']
+    await confirm(browser, { blocks: 1, leaving: chosen })
+    const schedule = scheduleOf(stripe)
+    stripe.enterNextPhase(schedule)
+
+    const response = await keep(browser)
+
+    expect(response.status).toBe(409)
+    expect(await response.json()).toEqual({ refusal: 'block_ended' } satisfies RefusalAnswer)
+    expect(scheduleCallsOf(stripe).filter(({ action }) => action === 'release')).toEqual([])
+    expect((await entitlementsOf(browser)).removal).not.toBeNull()
+
+    expect((await deliverStripeEvent(api, cutEvent(userId, schedule))).status).toBe(200)
+    expect(tiersOf(await entitlementsOf(browser), owned)).toEqual([
+      'free',
+      'paid',
+      'free',
+      'paid',
+      'paid',
+      'paid',
+    ])
+  })
+
   test('a removal made again after "Keep the block" makes a new schedule under new keys', async ({
     web,
     worker,

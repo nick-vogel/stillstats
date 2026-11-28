@@ -152,6 +152,7 @@ export const removalRefusalTexts = {
   cancellation_pending: 'Your subscription is already set to cancel at the end of this period.',
   last_block: lastBlockText,
   no_removal: 'No block is set to end.',
+  block_ended: 'This block has already ended. Your Pro channels change in a moment.',
 } as const
 
 /** The channels the chooser checks first: the newest Pro picks, as many as must leave. */

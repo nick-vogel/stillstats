@@ -17,6 +17,7 @@ export type Refusal =
   | 'cancellation_pending'
   | 'picks_changed'
   | 'no_removal'
+  | 'block_ended'
 
 export interface RefusalAnswer {
   refusal: Refusal
@@ -90,4 +91,5 @@ export type ConsentLandingRefusal =
       | 'cancellation_pending'
       | 'picks_changed'
       | 'no_removal'
+      | 'block_ended'
     >

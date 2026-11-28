@@ -183,7 +183,8 @@ async function entitlementsAnswerOf(
  * stay usable until the cut. A record that fails after Stripe made the schedule, or that finds
  * the subscription no longer paid (409 `not_subscribed`), releases the schedule.
  * DELETE /api/me/block-removal: "Keep the block", which releases the schedule and clears the
- * pending removal (409 `no_removal` with none); one already released is cleared as it is. The
+ * pending removal (409 `no_removal` with none); one already released is cleared as it is, and
+ * one whose cut Stripe has made, before its event is recorded, is refused 409 `block_ended`. The
  * last block is refused 409 `last_block`, and cancels in the Customer Portal; a second removal,
  * or an add, while one is pending 409 `removal_pending`; a removal of a subscription set to cancel
  * in the Portal 409 `cancellation_pending`. Each answers the entitlements answer but
@@ -380,7 +381,9 @@ export function billingRoute(
     const removal = await database.asUser(userId, blockRemovalOf)
     if (removal?.schedule == null) return refuse(c, 'no_removal')
     // Outside the transaction, as the Checkout's.
-    await billing.keepBlock({ scheduleId: removal.schedule })
+    if ((await billing.keepBlock({ scheduleId: removal.schedule })) === 'block_ended') {
+      return refuse(c, 'block_ended')
+    }
     const answer = await database.asUser(userId, async (tx) => {
       await cancelBlockRemoval(tx)
       return entitlementsAnswerOf(tx, billing)
