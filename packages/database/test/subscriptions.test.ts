@@ -12,6 +12,7 @@ import {
 import type { Scoped, ScopeKind, WebDatabase, WorkerDatabase } from '../src/scopes.ts'
 import { test } from './harness.ts'
 import {
+  endGrant,
   grantBlocks,
   pickChannel,
   recordUserSubscription,
@@ -1197,6 +1198,31 @@ describe('the granted slots come first in the capacity a subscription counts (st
       null,
       null,
       ...ids.slice(4).map(() => purgeAfter),
+    ])
+  })
+
+  test("an end gives a pick that a disconnect turned Pro again its own purge date, replacing the grant end's", async ({
+    web,
+    worker,
+    clock,
+  }) => {
+    clock.set(later(-1))
+    const ids = await ownedChannels(web, worker, 8)
+    const { grantId } = await grant(web)
+    await web.asAnonymous(record(ownerId, completed))
+    const grantEndPurge = new Date('2026-12-01T12:00:00.000Z')
+    await web.asAdmin('grants-admin', (scope) => endGrant(scope, grantId ?? '', grantEndPurge))
+    const [first = '', ...rest] = ids
+    await web.asUser(ownerId, (scope) =>
+      scope.sql.delete(memberships).where(eq(memberships.channelId, first)),
+    )
+    expect(await proStates(web, rest)).toEqual([true, true, true, true, false, false, false])
+
+    await web.asAnonymous(record(ownerId, { ...ended, eventCreated: later(5) }))
+
+    expect(await purges(web, rest)).toEqual([
+      ...rest.slice(0, 4).map(() => purgeAfter),
+      ...rest.slice(4).map(() => grantEndPurge),
     ])
   })
 
