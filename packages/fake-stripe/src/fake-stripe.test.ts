@@ -756,9 +756,10 @@ describe('a block removed through a subscription schedule in the fake Stripe ser
     })
   })
 
-  test('a release detaches the schedule and keeps the subscription; a second release and an update of it are refused', async () => {
+  test("a release detaches the schedule at the clock's time and keeps the subscription; a second release and an update of it are refused", async () => {
     const { stripe, client } = await seededAtTwo()
     const { created } = await scheduledCut(client)
+    stripe.setNow(periodEnd)
 
     const released = await client.subscriptionSchedules.release(
       created.id,
@@ -768,7 +769,11 @@ describe('a block removed through a subscription schedule in the fake Stripe ser
       },
     )
 
-    expect(released).toMatchObject({ status: 'released', released_subscription: 'sub_fake' })
+    expect(released).toMatchObject({
+      status: 'released',
+      released_subscription: 'sub_fake',
+      released_at: seconds(periodEnd),
+    })
     const subscription = await client.subscriptions.retrieve('sub_fake')
     expect(subscription.schedule).toBeNull()
     expect(subscription.status).toBe('active')

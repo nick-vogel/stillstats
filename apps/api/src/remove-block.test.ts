@@ -450,6 +450,8 @@ describe('seam 1: the owner removes a block at the period end (stillstats#23)', 
     const api = await startApi(interposed.database, { billing: testBilling })
     const { browser, owned, stripe } = await subscribedOwner(web, worker, api)
     await confirm(browser, { blocks: 1, leaving: [owned[5], owned[4]] })
+    // A day before the period end, so the release falls before the cut's phase.
+    stripe.setNow(new Date(periodEnd.getTime() - 24 * 60 * 60 * 1000))
     interposed.beforeRecordAfter(stripe, 'release', lostRecord)
 
     const lost = await keep(browser)
@@ -486,6 +488,50 @@ describe('seam 1: the owner removes a block at the period end (stillstats#23)', 
     expect((await entitlementsOf(browser)).removal).not.toBeNull()
 
     expect((await deliverStripeEvent(api, cutEvent(userId, schedule))).status).toBe(200)
+    expect(tiersOf(await entitlementsOf(browser), owned)).toEqual([
+      'free',
+      'paid',
+      'free',
+      'paid',
+      'paid',
+      'paid',
+    ])
+  })
+
+  test('"Keep the block" after Stripe entered the cut and a stale event released the schedule is refused with block_ended, and the cut\'s event then drops the chosen channels', async ({
+    web,
+    worker,
+  }) => {
+    const api = await startApi(web, { billing: testBilling })
+    const { browser, userId, owned, stripe } = await subscribedOwner(web, worker, api)
+    const chosen = [owned[0] ?? '', owned[2] ?? '']
+    await confirm(browser, { blocks: 1, leaving: chosen })
+    const schedule = scheduleOf(stripe)
+    stripe.enterNextPhase(schedule)
+    stripe.setNow(new Date(periodEnd.getTime() + 60 * 60 * 1000))
+    // Stripe's retry of an event sent before the removal was recorded: it records nothing, and
+    // its schedule is released.
+    const stale = await deliverStripeEvent(
+      api,
+      subscriptionUpdatedEvent({
+        userId,
+        quantity: 2,
+        price: keptPrice,
+        periodEnd,
+        schedule,
+        created: new Date(Date.now() - 60 * 60 * 1000),
+      }),
+    )
+    expect(stale.status).toBe(200)
+    expect(scheduleCallsOf(stripe).at(-1)).toMatchObject({ action: 'release', schedule })
+
+    const response = await keep(browser)
+
+    expect(response.status).toBe(409)
+    expect(await response.json()).toEqual({ refusal: 'block_ended' } satisfies RefusalAnswer)
+    expect((await entitlementsOf(browser)).removal).not.toBeNull()
+
+    expect((await deliverStripeEvent(api, cutEvent(userId, null))).status).toBe(200)
     expect(tiersOf(await entitlementsOf(browser), owned)).toEqual([
       'free',
       'paid',

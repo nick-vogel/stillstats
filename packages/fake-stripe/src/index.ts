@@ -73,7 +73,7 @@ export interface FakeStripe {
     metadata: Record<string, string>
     active?: boolean
   }): string
-  /** The clock a cancellation is stamped with: system time until a test sets it. */
+  /** The clock a cancellation and a schedule's release are stamped with: system time until a test sets it. */
   setNow(now: Date): void
   /** Every later Checkout Session request answers this HTTP status with a Stripe error. */
   failCheckout(status: number): void
@@ -208,6 +208,7 @@ interface HeldSchedule {
   subscription: string
   status: 'active' | 'released'
   releasedSubscription: string | null
+  releasedAt: number | null
   phases: HeldPhase[]
   /** The index in `phases` of the current one. */
   current: number
@@ -536,6 +537,7 @@ export async function startFakeStripe(): Promise<FakeStripe> {
       status: schedule.status,
       subscription: schedule.status === 'released' ? null : schedule.subscription,
       released_subscription: schedule.releasedSubscription,
+      released_at: schedule.releasedAt,
       end_behavior: schedule.endBehavior,
       metadata: schedule.metadata,
       current_phase:
@@ -591,6 +593,7 @@ export async function startFakeStripe(): Promise<FakeStripe> {
         subscription: subscription.id,
         status: 'active',
         releasedSubscription: null,
+        releasedAt: null,
         phases: [
           {
             start: subscription.periodStart,
@@ -618,6 +621,7 @@ export async function startFakeStripe(): Promise<FakeStripe> {
     if (action === 'release') {
       schedule.status = 'released'
       schedule.releasedSubscription = schedule.subscription
+      schedule.releasedAt = seconds(now ?? new Date())
       const subscription = subscriptions.get(schedule.subscription)
       if (subscription) subscription.schedule = null
     } else {
