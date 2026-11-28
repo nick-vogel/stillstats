@@ -598,3 +598,232 @@ describe('Customer Portal configurations in the fake Stripe server (stillstats#2
     expect((await client.billingPortal.configurations.list()).data).toEqual([])
   })
 })
+
+describe('a block removed through a subscription schedule in the fake Stripe server (stillstats#23)', () => {
+  // One calendar month after the period end, 2026-12-01, as a phase of `duration[interval]=month` runs.
+  const nextPeriodEnd = Date.UTC(2027, 0, 1) / 1000
+
+  async function seededAtTwo() {
+    const { stripe, client } = await started()
+    stripe.addPrice({ id: 'price_test_block', unitAmount: 900 })
+    stripe.addSubscription({
+      id: 'sub_fake',
+      customer: 'cus_fake',
+      periodStart,
+      periodEnd,
+      amountPaid: 1800,
+      price: 'price_test_block',
+      quantity: 2,
+      metadata: { stillstats_user_id: 'fake-stripe-removal-user' },
+    })
+    return { stripe, client }
+  }
+
+  /** The two calls a removal sends, as the #18 spike sent them. */
+  async function scheduledCut(client: Stripe) {
+    const created = await client.subscriptionSchedules.create(
+      { from_subscription: 'sub_fake' },
+      { idempotencyKey: 'remove-block-1' },
+    )
+    const updated = await client.subscriptionSchedules.update(
+      created.id,
+      {
+        metadata: { stillstats_block_removal: 'true' },
+        end_behavior: 'release',
+        proration_behavior: 'none',
+        phases: [
+          {
+            start_date: seconds(periodStart),
+            end_date: seconds(periodEnd),
+            items: [{ price: 'price_test_block', quantity: 2 }],
+          },
+          {
+            items: [{ price: 'price_test_block', quantity: 1 }],
+            duration: { interval: 'month' },
+            proration_behavior: 'none',
+          },
+        ],
+      },
+      { idempotencyKey: 'remove-block-phases-1' },
+    )
+    return { created, updated }
+  }
+
+  const seconds = (date: Date) => date.getTime() / 1000
+
+  test('a schedule from a subscription copies its period and item as phase 0, active, and attaches to it', async () => {
+    const { client } = await seededAtTwo()
+
+    const created = await client.subscriptionSchedules.create({ from_subscription: 'sub_fake' })
+
+    expect(created).toMatchObject({
+      object: 'subscription_schedule',
+      status: 'active',
+      subscription: 'sub_fake',
+      end_behavior: 'release',
+      current_phase: { start_date: seconds(periodStart), end_date: seconds(periodEnd) },
+      phases: [
+        {
+          start_date: seconds(periodStart),
+          end_date: seconds(periodEnd),
+          items: [{ price: 'price_test_block', quantity: 2 }],
+        },
+      ],
+    })
+    expect(created.id).toMatch(/^sub_sched_/)
+    expect((await client.subscriptions.retrieve('sub_fake')).schedule).toBe(created.id)
+    expect(await client.subscriptionSchedules.retrieve(created.id)).toMatchObject({
+      id: created.id,
+      status: 'active',
+    })
+  })
+
+  test('an update stores the two phases, the metadata and the end behaviour, and each call is recorded with its key', async () => {
+    const { stripe, client } = await seededAtTwo()
+
+    const { created, updated } = await scheduledCut(client)
+
+    expect(updated).toMatchObject({
+      id: created.id,
+      metadata: { stillstats_block_removal: 'true' },
+      end_behavior: 'release',
+      current_phase: { start_date: seconds(periodStart), end_date: seconds(periodEnd) },
+      phases: [
+        {
+          start_date: seconds(periodStart),
+          end_date: seconds(periodEnd),
+          items: [{ price: 'price_test_block', quantity: 2 }],
+        },
+        {
+          start_date: seconds(periodEnd),
+          end_date: nextPeriodEnd,
+          items: [{ price: 'price_test_block', quantity: 1 }],
+          proration_behavior: 'none',
+        },
+      ],
+    })
+    expect(
+      stripe.scheduleRequests.map(({ action, schedule, params, idempotencyKey }) => [
+        action,
+        schedule,
+        Object.fromEntries(params),
+        idempotencyKey,
+      ]),
+    ).toEqual([
+      ['create', null, { from_subscription: 'sub_fake' }, 'remove-block-1'],
+      [
+        'update',
+        created.id,
+        expect.objectContaining({
+          'phases[1][items][0][quantity]': '1',
+          'phases[1][proration_behavior]': 'none',
+          proration_behavior: 'none',
+        }),
+        'remove-block-phases-1',
+      ],
+    ])
+    expect(
+      (await client.subscriptions.retrieve('sub_fake')).items.data.map(({ quantity }) => quantity),
+    ).toEqual([2])
+  })
+
+  test('a second schedule on the same subscription is refused, as is one on a subscription it does not hold', async () => {
+    const { client } = await seededAtTwo()
+    await client.subscriptionSchedules.create({ from_subscription: 'sub_fake' })
+
+    await expect(
+      client.subscriptionSchedules.create({ from_subscription: 'sub_fake' }),
+    ).rejects.toMatchObject({ statusCode: 400 })
+    await expect(
+      client.subscriptionSchedules.create({ from_subscription: 'sub_other' }),
+    ).rejects.toMatchObject({ statusCode: 400 })
+  })
+
+  test("entering the next phase gives the subscription that phase's quantity and period", async () => {
+    const { stripe, client } = await seededAtTwo()
+    const { created } = await scheduledCut(client)
+
+    stripe.enterNextPhase(created.id)
+
+    const subscription = await client.subscriptions.retrieve('sub_fake')
+    expect(subscription.items.data).toMatchObject([
+      { quantity: 1, current_period_start: seconds(periodEnd), current_period_end: nextPeriodEnd },
+    ])
+    expect(subscription.schedule).toBe(created.id)
+    expect((await client.subscriptionSchedules.retrieve(created.id)).current_phase).toEqual({
+      start_date: seconds(periodEnd),
+      end_date: nextPeriodEnd,
+    })
+  })
+
+  test("a release detaches the schedule at the clock's time and keeps the subscription; a second release and an update of it are refused", async () => {
+    const { stripe, client } = await seededAtTwo()
+    const { created } = await scheduledCut(client)
+    stripe.setNow(periodEnd)
+
+    const released = await client.subscriptionSchedules.release(
+      created.id,
+      {},
+      {
+        idempotencyKey: 'keep-block-1',
+      },
+    )
+
+    expect(released).toMatchObject({
+      status: 'released',
+      released_subscription: 'sub_fake',
+      released_at: seconds(periodEnd),
+    })
+    const subscription = await client.subscriptions.retrieve('sub_fake')
+    expect(subscription.schedule).toBeNull()
+    expect(subscription.status).toBe('active')
+    expect(stripe.scheduleRequests.at(-1)).toMatchObject({
+      action: 'release',
+      schedule: created.id,
+      idempotencyKey: 'keep-block-1',
+    })
+    await expect(client.subscriptionSchedules.release(created.id)).rejects.toMatchObject({
+      statusCode: 400,
+    })
+    await expect(
+      client.subscriptionSchedules.update(created.id, { end_behavior: 'release' }),
+    ).rejects.toMatchObject({ statusCode: 400 })
+    expect(
+      await client.subscriptionSchedules.create({ from_subscription: 'sub_fake' }),
+    ).toMatchObject({ status: 'active' })
+  })
+
+  test('failed schedule calls answer their status and record nothing, all of them or those named, until they end', async () => {
+    const { stripe, client } = await seededAtTwo()
+    stripe.failSchedules(500)
+
+    await expect(
+      client.subscriptionSchedules.create({ from_subscription: 'sub_fake' }),
+    ).rejects.toMatchObject({ statusCode: 500 })
+    expect(stripe.scheduleRequests).toEqual([])
+    expect((await client.subscriptions.retrieve('sub_fake')).schedule).toBeNull()
+
+    stripe.failSchedules(402, 'update')
+    const created = await client.subscriptionSchedules.create({ from_subscription: 'sub_fake' })
+    await expect(
+      client.subscriptionSchedules.update(created.id, { end_behavior: 'release' }),
+    ).rejects.toMatchObject({ statusCode: 402 })
+    expect((await client.subscriptionSchedules.release(created.id)).status).toBe('released')
+    expect(stripe.scheduleRequests.map(({ action }) => action)).toEqual(['create', 'release'])
+
+    stripe.failSchedules(null)
+    const again = await client.subscriptionSchedules.create({ from_subscription: 'sub_fake' })
+    expect((await client.subscriptionSchedules.update(again.id, {})).id).toBe(again.id)
+
+    stripe.failSchedules(409, 'update', 'release')
+    await expect(client.subscriptionSchedules.update(again.id, {})).rejects.toMatchObject({
+      statusCode: 409,
+      message: 'The fake Stripe server failed this update',
+    })
+    await expect(client.subscriptionSchedules.release(again.id)).rejects.toMatchObject({
+      statusCode: 409,
+      message: 'The fake Stripe server failed this release',
+    })
+    expect((await client.subscriptionSchedules.retrieve(again.id)).status).toBe('active')
+  })
+})

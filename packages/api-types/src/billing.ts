@@ -41,6 +41,23 @@ export interface ChannelEntitlement {
   canSubscribe: boolean
   /** Whether the user may open the Customer Portal from it: they own it, it is paid, and they may manage. */
   canManage: boolean
+  /**
+   * When the channel loses Pro with the user's pending block removal, ISO 8601: the end of the paid
+   * period, for a channel they chose to leave then, or a Pro channel the slots left cannot hold,
+   * such as one picked after the removal (stillstats#23); null for any other.
+   */
+  leavesAt: string | null
+}
+
+/** A block removal pending at the end of the paid period, as Settings shows it (stillstats#23). */
+export interface PendingRemoval {
+  /** The number of paid blocks after the removal takes effect. */
+  blocks: number
+  /**
+   * When it takes effect, the end of the paid period, ISO 8601; null until Stripe's event carrying
+   * the period lands.
+   */
+  endsAt: string | null
 }
 
 /** One Pro grant the user holds, as Settings shows it. */
@@ -71,6 +88,17 @@ export interface EntitlementsAnswer {
    * Checkout instead (`canSubscribe`).
    */
   canAddBlock: boolean
+  /**
+   * Whether the user may remove a block from Settings at the period end (stillstats#23): Pro is
+   * offered, they hold a live paid subscription of their own of 2 or more blocks, and no removal is
+   * pending. The last block is cancelled in the Customer Portal instead.
+   */
+  canRemoveBlock: boolean
+  /**
+   * The user's pending block removal, or null for none. While one is pending neither an add nor a
+   * second removal is offered, and the Customer Portal cannot cancel or switch plans.
+   */
+  removal: PendingRemoval | null
   /** The blocks of the user's live paid subscription, each 4 channel slots; 0 without one. */
   blocks: number
   /**
@@ -110,4 +138,28 @@ export interface BlockAddRequest {
 /** POST /api/me/blocks: the user's blocks after the add, usable at once. */
 export interface BlockAddAnswer {
   blocks: number
+}
+
+/**
+ * GET /api/me/block-removal: what one block less means, read before the confirm (stillstats#23).
+ * The removal takes effect at the end of the paid period, read from Stripe, with no proration.
+ */
+export interface BlockRemovalPreviewAnswer {
+  /** The number of blocks after the removal, the count the confirm sends back. */
+  blocks: number
+  /** The end of the paid period, ISO 8601, when the block ends and the chosen channels lose Pro. */
+  periodEnd: string
+  /** How many of the Pro channels the slots left cannot hold, which the user chooses: 0 for none. */
+  leave: number
+  /** The user's Pro channels, the newest picks first: the first `leave` are the default choice. */
+  channels: string[]
+}
+
+/**
+ * POST /api/me/block-removal: the block count the preview answered, and the `leave` Pro channels
+ * the user chose to lose Pro at the period end. It answers the entitlements answer.
+ */
+export interface BlockRemovalRequest {
+  blocks: number
+  leaving: string[]
 }

@@ -11,6 +11,7 @@ const ownedFree: ChannelEntitlement = {
   purgeDate: null,
   canSubscribe: true,
   canManage: false,
+  leavesAt: null,
 }
 
 /** The user may subscribe: Pro offered, a channel of their own, and no live subscription. */
@@ -19,6 +20,8 @@ const free: EntitlementsAnswer = {
   canSubscribe: true,
   canManage: false,
   canAddBlock: false,
+  canRemoveBlock: false,
+  removal: null,
   blocks: 0,
   grants: [],
   slotsInUse: 0,
@@ -31,6 +34,8 @@ const subscribed: EntitlementsAnswer = {
   canSubscribe: false,
   canManage: true,
   canAddBlock: true,
+  canRemoveBlock: false,
+  removal: null,
   blocks: 1,
   grants: [],
   slotsInUse: 1,

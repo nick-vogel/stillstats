@@ -25,6 +25,7 @@ export { channelRowCounts } from './channel-rows.ts'
 export { readFeedbackMessages } from './feedback-rows.ts'
 export { fixtureNotes } from './fixtures.ts'
 export {
+  cancelRemoval,
   endGrant,
   type GrantAnswer,
   grantBlocks,
@@ -33,6 +34,7 @@ export {
   pickChannel,
   type RecordedEvent,
   recordUserSubscription,
+  scheduleRemoval,
   subscribeOwner,
   unpickChannel,
 } from './pro.ts'

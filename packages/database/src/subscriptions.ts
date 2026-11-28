@@ -1,5 +1,6 @@
 import { type SQL, type SQLWrapper, sql } from 'drizzle-orm'
 import {
+  boolean,
   check,
   index,
   integer,
@@ -78,6 +79,12 @@ function proPickPolicy(table: string, command: 'select' | 'update' | 'all', cond
  * The Stripe customer stays after the subscription ends, so a return buys as the same customer.
  * The plan and the period end stay null until the event that carries them lands, since Stripe
  * orders none of its events. It holds no email, name, card or amount.
+ *
+ * A block removal pending at the period end (stillstats#23) is the Stripe subscription schedule
+ * that cuts the quantity then, and the quantity after the cut. Stripe keeps `quantity` until the
+ * schedule's next phase, so the blocks stay usable until then; the owner sets and clears it
+ * through schedule_block_removal and cancel_block_removal (migration 0045), as `app_pro_pick` in
+ * the user scope, and record_user_subscription clears it on any change of quantity or an end.
  */
 export const userSubscriptions = pgTable(
   'user_subscriptions',
@@ -98,15 +105,24 @@ export const userSubscriptions = pgTable(
      * unordered: an older one of the same subscription only fills a null plan or period end.
      */
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
+    /** The Stripe schedule of a pending block removal; null with none pending. */
+    removalScheduleId: text('removal_schedule_id'),
+    /** The number of blocks after a pending removal takes effect; null with none pending. */
+    removalQuantity: integer('removal_quantity'),
   },
   (t) => [
     planCheck('user_subscriptions_plan', t.plan),
     check('user_subscriptions_quantity', sql`${t.quantity} >= 1`),
+    check(
+      'user_subscriptions_removal',
+      sql`(${t.removalScheduleId} is null and ${t.removalQuantity} is null) or (${t.removalScheduleId} is not null and ${t.removalQuantity} >= 1)`,
+    ),
     webPolicy('user_subscriptions', 'select', isScopeUser(t.userId)),
     billingPolicy('user_subscriptions'),
     proStatePolicy('user_subscriptions'),
     // The pick and the unpick lock the user's own row, which FOR UPDATE takes through an update
-    // policy; neither updates it.
+    // policy, and neither updates it; a block removal's schedule and cancel write its two removal
+    // columns.
     proPickPolicy('user_subscriptions', 'select', isScopeUser(t.userId)),
     proPickPolicy('user_subscriptions', 'update', isScopeUser(t.userId)),
     // A grant's creation and end read the paid blocks and lock the row in the same order; neither
@@ -173,6 +189,12 @@ export const proPicks = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     pickedAt: timestamp('picked_at', { withTimezone: true }).notNull(),
+    /**
+     * Whether the owner chose the pick to leave with a pending block removal (stillstats#23): at
+     * the cut, record_user_subscription unpicks it, with its purge date 30 days after the period
+     * end. A pick that goes takes its mark with it.
+     */
+    leavesWithRemoval: boolean('leaves_with_removal').notNull().default(false),
   },
   (t) => [
     primaryKey({ name: 'pro_picks_pkey', columns: [t.channelId] }),

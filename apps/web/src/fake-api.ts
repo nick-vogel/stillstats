@@ -13,6 +13,7 @@ import {
   adminFeedbackPageSize,
   adminGrantMaxBlocks,
   type BlockPreviewAnswer,
+  type BlockRemovalPreviewAnswer,
   type ChannelSummaryAnswer,
   type City,
   type ClientSettingsAnswer,
@@ -517,7 +518,13 @@ export interface FakeApi {
    * `fakePurgeDate`. Both answer the changed entitlements. The block preview, `GET /api/me/block-preview`, answers
    * `fakeBlockPreviewOf` one block more while `canAddBlock`, and 409 `not_subscribed` otherwise;
    * an add, `POST /api/me/blocks`, of one block more raises `blocks` and answers it, and of any
-   * other count answers 409 `blocks_changed`.
+   * other count answers 409 `blocks_changed`. The removal preview, `GET /api/me/block-removal`,
+   * answers `fakeBlockRemovalOf` the answer while `canRemoveBlock`, and 409 `last_block` for one
+   * paid block, `removal_pending` while one is pending, `not_subscribed` otherwise; a removal,
+   * `POST`, of one block less with exactly `leave` of the Pro channels pends it until
+   * `fakePeriodEnd`, marks those channels and answers the changed entitlements, with 409
+   * `blocks_changed` or `picks_changed` otherwise; its undo, `DELETE`, clears it, or answers 409
+   * `no_removal` with none (stillstats#23).
    */
   entitlements: EntitlementsAnswer
   /**
@@ -607,6 +614,77 @@ function blockAnswerOf(api: FakeApi, { method, path, body }: FakeRequest): Answe
   }
   api.entitlements = { ...entitlements, blocks: next }
   return { status: 200, body: { blocks: next } }
+}
+
+/** The end of the paid period the fake API's block removal takes effect at. */
+export const fakePeriodEnd = '2026-12-17T12:00:00.000Z'
+
+/**
+ * What the fake API's removal preview answers for the entitlements: one block less at
+ * `fakePeriodEnd`, the picked owned channels the newest first, as the answer lists the oldest
+ * first, and how many of them the slots left of the paid and granted blocks cannot hold.
+ */
+export function fakeBlockRemovalOf(entitlements: EntitlementsAnswer): BlockRemovalPreviewAnswer {
+  const granted = entitlements.grants.reduce((total, grant) => total + grant.blocks, 0)
+  const channels = entitlements.channels
+    .filter(({ owner, picked, tier }) => owner && picked && tier === 'paid')
+    .map(({ channelId }) => channelId)
+    .reverse()
+  const slotsLeft = (entitlements.blocks - 1 + granted) * 4
+  return {
+    blocks: entitlements.blocks - 1,
+    periodEnd: fakePeriodEnd,
+    leave: Math.max(0, channels.length - slotsLeft),
+    channels,
+  }
+}
+
+/** The block removal routes' answer, or undefined for any other route. */
+function blockRemovalAnswerOf(
+  api: FakeApi,
+  { method, path, body }: FakeRequest,
+): Answer | undefined {
+  if (path !== '/api/me/block-removal') return undefined
+  const entitlements = api.entitlements
+  if (method === 'DELETE') {
+    if (!entitlements.removal) return { status: 409, body: { refusal: 'no_removal' } }
+    api.entitlements = {
+      ...entitlements,
+      removal: null,
+      canAddBlock: true,
+      canRemoveBlock: entitlements.blocks >= 2,
+      channels: entitlements.channels.map((each) => ({ ...each, leavesAt: null })),
+    }
+    return { status: 200, body: api.entitlements }
+  }
+  if (method !== 'GET' && method !== 'POST') return undefined
+  if (!entitlements.canRemoveBlock) {
+    const refusal = entitlements.removal
+      ? 'removal_pending'
+      : entitlements.blocks === 1
+        ? 'last_block'
+        : 'not_subscribed'
+    return { status: 409, body: { refusal } }
+  }
+  const preview = fakeBlockRemovalOf(entitlements)
+  if (method === 'GET') return { status: 200, body: preview }
+  const { blocks, leaving } = (body ?? {}) as { blocks?: unknown; leaving?: unknown }
+  if (blocks !== preview.blocks) return { status: 409, body: { refusal: 'blocks_changed' } }
+  const chosen = Array.isArray(leaving) ? (leaving as string[]) : []
+  if (chosen.length !== preview.leave || chosen.some((id) => !preview.channels.includes(id))) {
+    return { status: 409, body: { refusal: 'picks_changed' } }
+  }
+  api.entitlements = {
+    ...entitlements,
+    removal: { blocks: preview.blocks, endsAt: fakePeriodEnd },
+    canAddBlock: false,
+    canRemoveBlock: false,
+    channels: entitlements.channels.map((each) => ({
+      ...each,
+      leavesAt: chosen.includes(each.channelId) ? fakePeriodEnd : null,
+    })),
+  }
+  return { status: 200, body: api.entitlements }
 }
 
 /** The purge date the fake API's unpick gives the channel it takes out of Pro. */
@@ -764,6 +842,8 @@ function answerOf(api: FakeApi, { method, path, query, body }: FakeRequest): Ans
   if (pickAnswer) return pickAnswer
   const blockAnswer = blockAnswerOf(api, { method, path, query, body })
   if (blockAnswer) return blockAnswer
+  const removalAnswer = blockRemovalAnswerOf(api, { method, path, query, body })
+  if (removalAnswer) return removalAnswer
   if (route === 'PUT /api/me/preferences') {
     api.preferences = { ...api.preferences, ...(body as Preferences) }
     return ok(api.preferences)
@@ -919,6 +999,8 @@ export function installFakeApi(preferences: Preferences = {}): FakeApi {
       canSubscribe: false,
       canManage: false,
       canAddBlock: false,
+      canRemoveBlock: false,
+      removal: null,
       blocks: 0,
       grants: [],
       slotsInUse: 0,
@@ -931,6 +1013,7 @@ export function installFakeApi(preferences: Preferences = {}): FakeApi {
           purgeDate: null,
           canSubscribe: false,
           canManage: false,
+          leavesAt: null,
         },
       ],
     },

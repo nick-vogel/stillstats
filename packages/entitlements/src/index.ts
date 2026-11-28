@@ -1,6 +1,9 @@
 export {
+  type BlockRemoval,
   type BlockSubscription,
+  blockRemovalOf,
   blockSubscriptionOf,
+  cancelBlockRemoval,
   clearPurgeDate,
   createProGrant,
   type Entitlement,
@@ -29,6 +32,7 @@ export {
   removeProGrant,
   requestAccountCancellation,
   type SubscriptionFields,
+  scheduleBlockRemoval,
   slotsPerBlock,
   stripeCustomerOf,
   type Tier,

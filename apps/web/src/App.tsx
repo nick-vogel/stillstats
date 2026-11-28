@@ -3,6 +3,7 @@ import type {
   BillingPlan,
   BlockAddAnswer,
   BlockPreviewAnswer,
+  BlockRemovalPreviewAnswer,
   ChannelsAnswer,
   CheckoutStartAnswer,
   ClientSettingsAnswer,
@@ -88,10 +89,14 @@ import {
   addBlockQuestionOf,
   blockAddedEvent,
   blockAddedTextOf,
+  blockKeptText,
+  blockRemovedEvent,
+  blockRemovedTextOf,
   blocksChangedText,
   checkoutStartedEvent,
   portalOpenedEvent,
   proSectionOf,
+  removalRefusalTexts,
   totalBlocksOf,
 } from './subscribe.ts'
 import {
@@ -231,6 +236,45 @@ async function postBlock(blocks: number): Promise<BlockAddAnswer | RefusalAnswer
 const addBlockAlert = 'add-block'
 
 /**
+ * What one block less means, read by the API from Stripe and the user's picks, or the refusal of
+ * one that takes no removal now (stillstats#23).
+ */
+async function readBlockRemoval(): Promise<BlockRemovalPreviewAnswer | RefusalAnswer> {
+  const response = await fetch('/api/me/block-removal')
+  if (response.status === 409) return (await response.json()) as RefusalAnswer
+  assertAnswered(response)
+  return (await response.json()) as BlockRemovalPreviewAnswer
+}
+
+/**
+ * Removes a block at the period end, by the count the preview answered, with the channels the user
+ * chose to leave then, and answers the changed entitlements or the API's refusal.
+ */
+async function postBlockRemoval(
+  blocks: number,
+  leaving: string[],
+): Promise<EntitlementsAnswer | RefusalAnswer> {
+  const response = await fetch('/api/me/block-removal', {
+    ...jsonPost,
+    body: JSON.stringify({ blocks, leaving }),
+  })
+  if (response.status === 409) return (await response.json()) as RefusalAnswer
+  assertAnswered(response)
+  return (await response.json()) as EntitlementsAnswer
+}
+
+/** Undoes the pending block removal, and answers the changed entitlements or the refusal. */
+async function deleteBlockRemoval(): Promise<EntitlementsAnswer | RefusalAnswer> {
+  const response = await fetch('/api/me/block-removal', { method: 'DELETE' })
+  if (response.status === 409) return (await response.json()) as RefusalAnswer
+  assertAnswered(response)
+  return (await response.json()) as EntitlementsAnswer
+}
+
+/** What `Alert.from` names a failed removal of a block, or its undo, by. */
+const removeBlockAlert = 'remove-block'
+
+/**
  * Picks the channel for one of the user's Pro slots, or with DELETE takes it out, and answers the
  * changed entitlements, or the refusal of a pick with no free slot, which the alert explains.
  */
@@ -335,6 +379,8 @@ export function App({
   // Null until the API answers, and after a failed read, which shows no alert, as support's: no
   // subscribe action shows until it lands.
   const [entitlements, setEntitlements] = useState<EntitlementsAnswer | null>(null)
+  // The preview of a block removal whose chooser is open in Settings; null with it closed.
+  const [removalPreview, setRemovalPreview] = useState<BlockRemovalPreviewAnswer | null>(null)
   // Whether the first read of the preferences has landed or failed. Not `saved`, which a change
   // made before the read sets, while the server's switches are still unknown.
   const [preferencesRead, setPreferencesRead] = useState(false)
@@ -642,6 +688,55 @@ export function App({
     showSuccess(blockAddedTextOf(totalBlocksOf(answer)))
   }
 
+  /** Reads what one block less means and opens its chooser; a refusal shows why in the alert. */
+  async function removeBlock() {
+    const showError = alertOnFailure(removeBlockAlert)
+    const preview = await readBlockRemoval()
+    if ('refusal' in preview) {
+      showError(refusalMessageOf(preview, 'Pro', removalRefusalTexts))
+      return
+    }
+    clearAlertFrom(removeBlockAlert)
+    setRemovalPreview(preview)
+  }
+
+  /**
+   * Removes the block with the channels the user chose, then closes the chooser, redraws Settings
+   * from the answer, raises a toast and sends `block_removed` with the paid blocks once it takes
+   * effect. A refusal shows why in the alert, closes the chooser, redraws from a fresh read and
+   * sends nothing.
+   */
+  async function confirmRemoval(leaving: string[]) {
+    const preview = removalPreview
+    if (!preview) return
+    const showError = alertOnFailure(removeBlockAlert)
+    const answer = await postBlockRemoval(preview.blocks, leaving)
+    setRemovalPreview(null)
+    if ('refusal' in answer) {
+      showError(refusalMessageOf(answer, 'Pro', removalRefusalTexts))
+      setEntitlements(await readEntitlements())
+      return
+    }
+    clearAlertFrom(removeBlockAlert)
+    setEntitlements(answer)
+    track(blockRemovedEvent(preview.blocks))
+    showSuccess(blockRemovedTextOf(preview.periodEnd))
+  }
+
+  /** Undoes the pending removal, redraws Settings from the answer and raises a toast; no event. */
+  async function keepBlock() {
+    const showError = alertOnFailure(removeBlockAlert)
+    const answer = await deleteBlockRemoval()
+    if ('refusal' in answer) {
+      showError(refusalMessageOf(answer, 'Pro', removalRefusalTexts))
+      setEntitlements(await readEntitlements())
+      return
+    }
+    clearAlertFrom(removeBlockAlert)
+    setEntitlements(answer)
+    showSuccess(blockKeptText)
+  }
+
   async function deleteYourself() {
     track({ name: 'delete_user_clicked' })
     if (!window.confirm(deleteUserWarning)) return
@@ -881,6 +976,13 @@ export function App({
                       onSubscribe={(plan) => start(() => startCheckout(plan))}
                       onManage={() => start(openPortal)}
                       onAddBlock={() => start(addBlock, addBlockAlert)}
+                      removal={removalPreview}
+                      onRemoveBlock={() => start(removeBlock, removeBlockAlert)}
+                      onConfirmRemoval={(leaving) =>
+                        start(() => confirmRemoval(leaving), removeBlockAlert)
+                      }
+                      onCancelRemoval={() => setRemovalPreview(null)}
+                      onKeepBlock={() => start(keepBlock, removeBlockAlert)}
                       onPick={(channelId) =>
                         start(() => pickChannel(channelId), proPickAlertOf(channelId))
                       }

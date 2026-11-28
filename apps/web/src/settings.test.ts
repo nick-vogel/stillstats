@@ -25,8 +25,22 @@ import {
   addBlockText,
   blockAddedEvent,
   blockAddedTextOf,
+  blockKeptText,
+  blockRemovedEvent,
+  blockRemovedTextOf,
   blocksChangedText,
+  cancelRemovalText,
+  confirmRemovalText,
+  defaultLeavingOf,
+  keepBlockText,
+  lastBlockText,
+  losesProTextOf,
+  pendingRemovalTextOf,
+  portalWaitsText,
   proSectionOf,
+  removalLineOf,
+  removalRefusalTexts,
+  removeBlockText,
   totalBlocksOf,
 } from './subscribe.ts'
 
@@ -147,6 +161,8 @@ describe("each owned channel's pick control in the Pro section (stillstats#21)",
       canSubscribe: false,
       canManage: true,
       canAddBlock: true,
+      canRemoveBlock: false,
+      removal: null,
       blocks: 1,
       grants: [],
       slotsInUse: 1,
@@ -157,6 +173,7 @@ describe("each owned channel's pick control in the Pro section (stillstats#21)",
         purgeDate: null,
         canSubscribe: false,
         canManage: false,
+        leavesAt: null,
         ...channel,
       })),
     }
@@ -231,6 +248,8 @@ describe('the Pro section carries whether the user may add a block (stillstats#2
       canSubscribe: false,
       canManage: true,
       canAddBlock,
+      canRemoveBlock: false,
+      removal: null,
       blocks: 1,
       grants: [],
       slotsInUse: 1,
@@ -288,6 +307,8 @@ describe('a Pro grant in the Pro section (stillstats#24)', () => {
       canSubscribe: true,
       canManage: false,
       canAddBlock: false,
+      canRemoveBlock: false,
+      removal: null,
       blocks: 0,
       grants,
       slotsInUse,
@@ -297,6 +318,7 @@ describe('a Pro grant in the Pro section (stillstats#24)', () => {
         purgeDate: null,
         canSubscribe: channel.tier === 'free',
         canManage: false,
+        leavesAt: null,
         ...channel,
       })),
     }
@@ -383,6 +405,106 @@ describe('a Pro grant in the Pro section (stillstats#24)', () => {
     const strings = [
       grantedBlocksTextOf(1, '2026-12-01T00:00:00.000Z'),
       grantedBlocksTextOf(3, null),
+    ]
+    expect(strings.filter((text) => text.includes('\u2014'))).toEqual([])
+  })
+})
+
+describe('a block removal in the Pro section (stillstats#23)', () => {
+  const answer: EntitlementsAnswer = {
+    paidTierOffered: true,
+    canSubscribe: false,
+    canManage: true,
+    canAddBlock: false,
+    canRemoveBlock: false,
+    removal: { blocks: 1, endsAt: '2026-12-17T12:00:00.000Z' },
+    blocks: 2,
+    grants: [],
+    slotsInUse: 2,
+    channels: [
+      {
+        channelId: 'c-1',
+        tier: 'paid',
+        owner: true,
+        picked: true,
+        purgeDate: null,
+        canSubscribe: false,
+        canManage: true,
+        leavesAt: '2026-12-17T12:00:00.000Z',
+      },
+    ],
+  }
+
+  test("the section carries the pending removal, whether a block may be removed, and each channel's day it loses Pro", () => {
+    const section = proSectionOf(answer)
+
+    expect(section).toMatchObject({
+      canRemoveBlock: false,
+      removal: { blocks: 1, endsAt: '2026-12-17T12:00:00.000Z' },
+      lastBlock: false,
+    })
+    expect(section?.channels.get('c-1')?.leavesAt).toBe('2026-12-17T12:00:00.000Z')
+    expect(proSectionOf({ ...answer, canRemoveBlock: true, removal: null })?.canRemoveBlock).toBe(
+      true,
+    )
+  })
+
+  test('the last block is the one block of a live subscription', () => {
+    expect(proSectionOf({ ...answer, blocks: 1, removal: null })?.lastBlock).toBe(true)
+    expect(proSectionOf({ ...answer, blocks: 1, canManage: false })?.lastBlock).toBe(false)
+  })
+
+  const preview = {
+    blocks: 1,
+    periodEnd: '2026-12-17T12:00:00.000Z',
+    leave: 2,
+    channels: ['c-6', 'c-5', 'c-4', 'c-3', 'c-2', 'c-1'],
+  }
+
+  test('the default choice is the first `leave` channels of the preview, the newest picks', () => {
+    expect(defaultLeavingOf(preview)).toEqual(['c-6', 'c-5'])
+    expect(defaultLeavingOf({ ...preview, leave: 0 })).toEqual([])
+  })
+
+  test("the chooser's line names the slots left, paid and granted, their day, and how many channels to choose", () => {
+    expect(removalLineOf(preview, 2, 'en-US')).toBe(
+      'Your Pro slots drop to 4 on December 17, 2026. Choose the 2 channels that lose Pro then.',
+    )
+    expect(removalLineOf({ ...preview, leave: 1 }, 3, 'en-US')).toBe(
+      'Your Pro slots drop to 8 on December 17, 2026. Choose the channel that loses Pro then.',
+    )
+    expect(removalLineOf({ ...preview, leave: 0 }, 2, 'en-US')).toBe(
+      'Your Pro slots drop to 4 on December 17, 2026.',
+    )
+  })
+
+  test('the pending line names the day the block ends and the slots then', () => {
+    expect(pendingRemovalTextOf({ blocks: 1, endsAt: preview.periodEnd }, 2, 'en-US')).toBe(
+      '1 block ends on December 17, 2026. You then have 4 Pro slots.',
+    )
+    expect(pendingRemovalTextOf({ blocks: 1, endsAt: null }, 3)).toBe(
+      '1 block ends at the end of this period. You then have 8 Pro slots.',
+    )
+  })
+
+  test('the event is block_removed with the blocks after it, and no channel, user or amount', () => {
+    expect(blockRemovedEvent(1)).toEqual({ name: 'block_removed', blocks: 1 })
+  })
+
+  test('no string of it carries an em-dash', () => {
+    const strings = [
+      removeBlockText,
+      removalLineOf(preview, 2, 'en-US'),
+      losesProTextOf(preview.periodEnd, 'en-US'),
+      confirmRemovalText,
+      cancelRemovalText,
+      blockRemovedTextOf(preview.periodEnd, 'en-US'),
+      pendingRemovalTextOf({ blocks: 1, endsAt: preview.periodEnd }, 2, 'en-US'),
+      keepBlockText,
+      blockKeptText,
+      portalWaitsText,
+      lastBlockText,
+      ...Object.values(removalRefusalTexts),
     ]
     expect(strings.filter((text) => text.includes('\u2014'))).toEqual([])
   })

@@ -242,6 +242,34 @@
   gap: 0.75rem;
 }
 
+/* The chooser "Remove a block" opens in the Pro section (stillstats#23): its line, one row for each
+   Pro channel, its checkbox, name and the day it loses Pro, then the two buttons. */
+.block-removal,
+.block-removal-channels {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.block-removal-channels {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.block-removal-channel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+}
+
+.block-removal-channel input[type="checkbox"] {
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
 /* Within .app, so it keeps the measure and the gutter. */
 .app-header:not([hidden]) {
   display: flex;

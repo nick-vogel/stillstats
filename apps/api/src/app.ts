@@ -326,7 +326,7 @@ export function createApi({
   })
   preferencesRoute(signedIn, { database, appVersions })
   supportRoute(signedIn, { support, reporter, database })
-  billingRoute(signedIn, { billing, database })
+  billingRoute(signedIn, { billing, database, reporter })
   upgradeRoute(signedIn, { billing, database, gateway, reporter })
   feedbackRoute(signedIn, { database, feedbackNotifier })
   signedIn.get('/channels', async (c) => {

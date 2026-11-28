@@ -181,6 +181,8 @@ export interface SubscriptionCreatedFields extends SubscriberFields {
   periodEnd?: Date
   customer?: string
   subscription?: string
+  /** The ID of the subscription schedule attached to it, none unless given (stillstats#23). */
+  schedule?: string | null
   /** When Stripe created the event, now unless given. */
   created?: Date
 }
@@ -202,6 +204,7 @@ function subscriptionObjectOf(
     periodEnd = new Date('2026-12-17T12:00:00.000Z'),
     customer = 'cus_test_stillstats',
     subscription = 'sub_test_stillstats',
+    schedule = null,
     withoutItems = false,
   }: SubscriptionCreatedFields,
   extra: Record<string, unknown> = {},
@@ -236,6 +239,7 @@ function subscriptionObjectOf(
     customer,
     status,
     metadata: subscriberMetadataOf({ userId, channelId }),
+    schedule,
     ...extra,
     items: {
       object: 'list',
@@ -428,6 +432,8 @@ export interface SeededSubscriptionFields {
   quantity?: number
   /** The end of the item's paid period, the one the subscription events carry unless given. */
   periodEnd?: Date
+  /** Whether it is set to cancel at the period end, as the Portal's cancel sets it: false unless given. */
+  cancelAtPeriodEnd?: boolean
 }
 
 /**
@@ -444,6 +450,7 @@ export function seedStripeSubscription(
     price = testBilling.prices.monthly,
     quantity = 1,
     periodEnd = new Date('2026-12-17T12:00:00.000Z'),
+    cancelAtPeriodEnd = false,
   }: SeededSubscriptionFields,
 ): void {
   stripe.addSubscription({
@@ -456,5 +463,6 @@ export function seedStripeSubscription(
     itemId: `si_${subscription}`,
     price,
     quantity,
+    cancelAtPeriodEnd,
   })
 }

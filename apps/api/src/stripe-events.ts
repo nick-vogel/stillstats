@@ -77,6 +77,13 @@ export type SubscriptionEvent =
        * replacing one records no plan until its Checkout lands.
        */
       unexpectedInterval: boolean
+      /**
+       * The ID of the subscription schedule attached to the subscription, which a created or an
+       * updated subscription carries (docs.stripe.com/api/subscriptions/object, read 2026-11-27);
+       * null for none, and for a Checkout or a deletion. The webhook releases a block removal's
+       * schedule once its cut has landed (stillstats#23).
+       */
+      schedule: string | null
     }
 
 /** The ID of an object Stripe sends as its ID or expanded. */
@@ -249,6 +256,7 @@ export function subscriptionEventOf(event: Stripe.Event): SubscriptionEvent {
         eventCreated: dateOf(event.created),
       },
       unexpectedInterval: false,
+      schedule: null,
     }
   }
   let subscription: Stripe.Subscription
@@ -274,6 +282,8 @@ export function subscriptionEventOf(event: Stripe.Event): SubscriptionEvent {
     stripeObject: read.fields.subscription,
     fields: { ...read.fields, eventCreated: dateOf(event.created) },
     unexpectedInterval: read.unexpectedInterval,
+    schedule:
+      event.type === 'customer.subscription.deleted' ? null : idOf(subscription.schedule ?? null),
   }
 }
 

@@ -11,7 +11,7 @@ import {
   type subscriptionPlans,
   userSubscriptions,
 } from '@creator-analytics/database'
-import { and, asc, eq, notInArray, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, notInArray, sql } from 'drizzle-orm'
 
 export type Tier = 'free' | 'paid'
 
@@ -144,6 +144,9 @@ async function ownSubscriptionOf(tx: Scoped<'user'>) {
       subscription: userSubscriptions.stripeSubscriptionId,
       status: userSubscriptions.status,
       quantity: userSubscriptions.quantity,
+      periodEnd: userSubscriptions.currentPeriodEnd,
+      removalSchedule: userSubscriptions.removalScheduleId,
+      removalQuantity: userSubscriptions.removalQuantity,
     })
     .from(userSubscriptions)
   return subscription
@@ -174,6 +177,8 @@ export interface BlockSubscription {
   subscription: string
   /** The number of blocks the stored row holds. */
   quantity: number
+  /** Whether a block removal is pending at the period end (stillstats#23). */
+  removalPending: boolean
 }
 
 /**
@@ -184,7 +189,11 @@ export interface BlockSubscription {
 export async function blockSubscriptionOf(tx: Scoped<'user'>): Promise<BlockSubscription | null> {
   const subscription = await ownSubscriptionOf(tx)
   if (!subscription || !paidStatuses.has(subscription.status)) return null
-  return { subscription: subscription.subscription, quantity: subscription.quantity }
+  return {
+    subscription: subscription.subscription,
+    quantity: subscription.quantity,
+    removalPending: subscription.removalSchedule !== null,
+  }
 }
 
 /** One Pro grant the scope user holds: blocks given without a purchase, and when it ends. */
@@ -207,8 +216,17 @@ export interface ProAccount {
   slotsInUse: number
   /** Whether the user holds a live subscription, which a second Checkout would bill twice. */
   subscribed: boolean
-  /** Each channel the user owns, the oldest connection first, and whether they picked it. */
-  ownedChannels: { channelId: string; picked: boolean }[]
+  /**
+   * Each channel the user owns, the oldest connection first, whether they picked it, and whether
+   * it loses Pro with a pending block removal: the owner chose it to leave, or it is Pro now and
+   * ranks outside the slots left after the cut, as a pick made after the confirm can.
+   */
+  ownedChannels: { channelId: string; picked: boolean; leaving: boolean }[]
+  /**
+   * The user's pending block removal (stillstats#23): the blocks after it, and the end of the paid
+   * period, when it takes effect, null until Stripe's event carrying it lands. Null with none.
+   */
+  removal: { blocks: number; endsAt: Date | null } | null
 }
 
 /**
@@ -227,7 +245,11 @@ export async function proAccountOf(tx: Scoped<'user'>): Promise<ProAccount> {
   const granted = grants.reduce((sum, grant) => sum + grant.blocks, 0)
   // Both policies admit the scope user's own rows: their memberships, and their own picks.
   const owned = await tx.sql
-    .select({ channelId: memberships.channelId, pickedAt: proPicks.pickedAt })
+    .select({
+      channelId: memberships.channelId,
+      pickedAt: proPicks.pickedAt,
+      leaving: proPicks.leavesWithRemoval,
+    })
     .from(memberships)
     .leftJoin(
       proPicks,
@@ -236,16 +258,140 @@ export async function proAccountOf(tx: Scoped<'user'>): Promise<ProAccount> {
     .where(eq(memberships.role, 'owner'))
     .orderBy(asc(memberships.createdAt), asc(memberships.channelId))
   const picks = owned.filter(({ pickedAt }) => pickedAt !== null).length
+  const removalBlocks = blocks > 0 ? (subscription?.removalQuantity ?? null) : null
+  const losing =
+    removalBlocks === null
+      ? new Set<string>()
+      : await losingAtCut(tx, blocks + granted, granted + removalBlocks)
   return {
     blocks,
     grants,
     slotsInUse: Math.min(picks, (blocks + granted) * slotsPerBlock),
     subscribed: subscription !== undefined && !endedStatuses.includes(subscription.status),
-    ownedChannels: owned.map(({ channelId, pickedAt }) => ({
+    ownedChannels: owned.map(({ channelId, pickedAt, leaving }) => ({
       channelId,
       picked: pickedAt !== null,
+      leaving: leaving === true || losing.has(channelId),
     })),
+    removal:
+      removalBlocks !== null
+        ? { blocks: removalBlocks, endsAt: subscription?.periodEnd ?? null }
+        : null,
   }
+}
+
+/**
+ * The scope user's picks that lose Pro at a block removal's cut, as record_user_subscription's cut
+ * (migration 0045) drops them: of the picks Pro now, inside `blocksNow` blocks of slots by
+ * pro_state's order (picked, then connected, then the channel's ID), each marked to leave, and
+ * each other that ranks outside `blocksAfter` blocks of slots once the marked ones are unpicked.
+ */
+async function losingAtCut(
+  tx: Scoped<'user'>,
+  blocksNow: number,
+  blocksAfter: number,
+): Promise<Set<string>> {
+  // Both policies admit the scope user's own rows: their memberships, and their own picks.
+  const ranked = await tx.sql
+    .select({ channelId: proPicks.channelId, marked: proPicks.leavesWithRemoval })
+    .from(proPicks)
+    .innerJoin(
+      memberships,
+      and(eq(memberships.channelId, proPicks.channelId), eq(memberships.userId, proPicks.userId)),
+    )
+    .where(eq(memberships.role, 'owner'))
+    .orderBy(asc(proPicks.pickedAt), asc(memberships.createdAt), asc(proPicks.channelId))
+  const pro = ranked.slice(0, blocksNow * slotsPerBlock)
+  const kept = pro.filter(({ marked }) => !marked)
+  return new Set([
+    ...pro.filter(({ marked }) => marked).map(({ channelId }) => channelId),
+    ...kept.slice(blocksAfter * slotsPerBlock).map(({ channelId }) => channelId),
+  ])
+}
+
+/** What a block removal starts from: the scope user's paid subscription and their Pro picks. */
+export interface BlockRemoval {
+  /** Stripe's subscription ID. */
+  subscription: string
+  /** The number of blocks the stored row holds. */
+  quantity: number
+  /** The schedule of the pending removal; null with none pending. */
+  schedule: string | null
+  /**
+   * The user's picks that are Pro now, the newest first, by pro_state's own order of picks
+   * (picked, then connected, then the channel's ID) reversed: the first `leave` are the default
+   * choice of the channels that leave.
+   */
+  proPicks: string[]
+  /** How many Pro picks the slots left after one block less cannot hold: 0 for none. */
+  leave: number
+}
+
+/**
+ * The scope user's block removal while their subscription is paid; else null, and a user without
+ * one has no block to remove. Their grants count in the slots left, as pro_state counts them.
+ */
+export async function blockRemovalOf(tx: Scoped<'user'>): Promise<BlockRemoval | null> {
+  const subscription = await ownSubscriptionOf(tx)
+  if (!subscription || !paidStatuses.has(subscription.status)) return null
+  const granted = await tx.sql
+    .select({ blocks: proGrants.blocks })
+    .from(proGrants)
+    .then((rows) => rows.reduce((sum, { blocks }) => sum + blocks, 0))
+  // The memberships policy admits the scope user's own alone, so the join keeps their own picks.
+  const picks = await tx.sql
+    .select({ channelId: proPicks.channelId })
+    .from(proPicks)
+    .innerJoin(
+      memberships,
+      and(eq(memberships.channelId, proPicks.channelId), eq(memberships.userId, proPicks.userId)),
+    )
+    .where(eq(memberships.role, 'owner'))
+    .orderBy(desc(proPicks.pickedAt), desc(memberships.createdAt), desc(proPicks.channelId))
+  const pro: string[] = []
+  for (const { channelId } of picks) if (await isPro(tx, channelId)) pro.push(channelId)
+  const slotsLeft = (granted + subscription.quantity - 1) * slotsPerBlock
+  return {
+    subscription: subscription.subscription,
+    quantity: subscription.quantity,
+    schedule: subscription.removalSchedule,
+    proPicks: pro,
+    leave: Math.max(0, pro.length - slotsLeft),
+  }
+}
+
+/**
+ * Records the block removal Stripe has scheduled, through the schedule_block_removal function
+ * (migration 0045): its schedule, the blocks after the cut, and the channels that leave then,
+ * marked on their picks. Stripe's change cannot roll back with the transaction, so it never
+ * refuses a channel: one no longer the user's counting pick is skipped, and the cut's rank rule
+ * covers it. False for a user with no paid subscription, which records nothing.
+ */
+export async function scheduleBlockRemoval(
+  tx: Scoped<'user'>,
+  { schedule, blocks, leaving }: { schedule: string; blocks: number; leaving: string[] },
+): Promise<boolean> {
+  const result = await tx.sql.execute<{ outcome: 'scheduled' | 'not_subscribed' }>(
+    sql`select outcome from schedule_block_removal(${schedule}, ${blocks}::integer, ${`{${leaving.join(',')}}`}::uuid[])`,
+  )
+  const [answer] = result.rows
+  if (!answer?.outcome) throw new Error('schedule_block_removal answered no outcome')
+  return answer.outcome === 'scheduled'
+}
+
+/**
+ * Clears the scope user's pending block removal once its schedule is released, through the
+ * cancel_block_removal function (migration 0045), and answers the schedule it held; null for none
+ * pending.
+ */
+export async function cancelBlockRemoval(tx: Scoped<'user'>): Promise<string | null> {
+  const result = await tx.sql.execute<{
+    outcome: 'cancelled' | 'unchanged'
+    schedule: string | null
+  }>(sql`select outcome, schedule from cancel_block_removal()`)
+  const [answer] = result.rows
+  if (!answer?.outcome) throw new Error('cancel_block_removal answered no outcome')
+  return answer.outcome === 'cancelled' ? answer.schedule : null
 }
 
 /** Why the owner's pick of a channel was refused; an unpick is never `no_free_slot`. */
