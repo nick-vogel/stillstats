@@ -620,6 +620,7 @@ export function App({
   async function disconnect(channelId: string) {
     track({ name: 'disconnect_channel_clicked' })
     if (!window.confirm(disconnectWarning)) return
+    const started = sessionNumber.current
     const answer = await disconnectChannel(channelId).catch((reason: unknown) => {
       if (disconnected.current.has(channelId)) return null
       throw reason
@@ -630,6 +631,13 @@ export function App({
       showSuccess(answer.text, answer.asksToAct)
     }
     setChannels(await readChannels())
+    setRemovalPreview(null)
+    await readEntitlements().then(
+      (next) => {
+        if (sessionNumber.current === started) setEntitlements(next)
+      },
+      () => {},
+    )
     // Any failure that passed the set check before the add has written its alert by now.
     clearAlertFrom(disconnectAlertOf(channelId))
   }

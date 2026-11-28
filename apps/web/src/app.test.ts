@@ -145,6 +145,7 @@ import {
   preferencesResetNotice,
   proHeading,
   proPurgeTextOf,
+  proSlotsTextOf,
   slotsFullText,
   themeLabel,
   themeOptions,
@@ -8344,6 +8345,73 @@ describe('"Remove a block" in the Pro section (stillstats#23)', () => {
     expect(buttonsNamed(container, removeBlockText)).toHaveLength(1)
     expect(buttonsNamed(container, addBlockText)).toHaveLength(1)
     expect(channelNotesIn(container)).toEqual(owned.map(() => null))
+  })
+})
+
+describe('a Disconnect in the Pro section (stillstats#17)', () => {
+  const owned: ListedChannel[] = [1, 2, 3, 4, 5].map((n) => ({
+    ...fakeChannel,
+    id: `c-${n}`,
+    youtubeChannelId: `UC-sample-${n}`,
+    title: `Sample channel ${n}`,
+    handle: null,
+  }))
+
+  function owner() {
+    const api = installFakeApi()
+    api.channels = owned
+    api.entitlements = entitlementsOf(
+      { canManage: true, canAddBlock: true, canRemoveBlock: true, blocks: 2, slotsInUse: 5 },
+      ...owned.map(({ id }) => ({ channelId: id, tier: 'paid' as const })),
+    )
+    return api
+  }
+
+  const proSectionLinesIn = (container: HTMLElement) =>
+    [
+      ...([...container.querySelectorAll('section')]
+        .find((section) => section.querySelector('h2')?.textContent === proHeading)
+        ?.querySelectorAll(':scope > p') ?? []),
+    ].map((line) => line.textContent)
+
+  test('a disconnected Pro channel frees its slot in the Pro section', async () => {
+    owner()
+    const { container } = await render('settings')
+    expect(proSectionLinesIn(container)).toContain(proSlotsTextOf(5, 2))
+
+    await click(buttonsNamed(container, 'Disconnect')[0] as HTMLButtonElement)
+
+    expect(buttonsNamed(container, 'Disconnect')).toHaveLength(4)
+    expect(proSectionLinesIn(container)).toContain(proSlotsTextOf(4, 2))
+  })
+
+  test('a Disconnect closes an open block-removal chooser', async () => {
+    owner()
+    const { container } = await render('settings')
+    await click(buttonNamed(container, removeBlockText))
+    expect(container.querySelector('.block-removal')).not.toBeNull()
+
+    await click(buttonsNamed(container, 'Disconnect')[0] as HTMLButtonElement)
+
+    expect(container.querySelector('.block-removal')).toBeNull()
+    expect(buttonsNamed(container, removeBlockText)).toHaveLength(1)
+  })
+
+  test("a failed Pro read after a Disconnect raises no alert and keeps the Disconnect's toast", async () => {
+    const api = owner()
+    const { container } = await render('settings')
+    const reads = api.requests.filter(({ path }) => path === '/api/me/entitlements').length
+
+    api.failNext('GET /api/me/entitlements')
+    await click(buttonsNamed(container, 'Disconnect')[0] as HTMLButtonElement)
+
+    expect(api.requests.filter(({ path }) => path === '/api/me/entitlements')).toHaveLength(
+      reads + 1,
+    )
+    expect(buttonsNamed(container, 'Disconnect')).toHaveLength(4)
+    expect(alertOf(container)).toBeNull()
+    expect(toastText()).toBe('The channel is disconnected. Its data is deleted within 24 hours.')
+    expect(proSectionLinesIn(container)).toContain(proSlotsTextOf(5, 2))
   })
 })
 

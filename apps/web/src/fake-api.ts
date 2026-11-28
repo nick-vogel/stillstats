@@ -864,6 +864,13 @@ function answerOf(api: FakeApi, { method, path, query, body }: FakeRequest): Ans
   const disconnected = api.channels.find(({ id }) => path === `/api/channels/${id}/disconnect`)
   if (method === 'POST' && disconnected) {
     api.channels = api.channels.filter((channel) => channel !== disconnected)
+    const kept = api.entitlements.channels.filter(({ channelId }) => channelId !== disconnected.id)
+    api.entitlements = {
+      ...api.entitlements,
+      canSubscribe: api.entitlements.canSubscribe && kept.some(({ owner }) => owner),
+      slotsInUse: kept.filter(({ owner, tier }) => owner && tier === 'paid').length,
+      channels: kept,
+    }
     return ok({ revokedAtGoogle: true })
   }
   const channelPath = `/api/channels/${fakeChannel.id}`
