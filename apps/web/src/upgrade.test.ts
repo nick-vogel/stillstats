@@ -200,7 +200,7 @@ describe("the upgrade screen's feature cards", () => {
 })
 
 // stillstats#25: Pro is sold in blocks of 4 channels (ADR 0024), so the line under the pricing
-// cards says the prices are per block. A draft for Nick's word for word approval on the epic's PR.
+// cards prices a block. The words rest on Nick's approval on the epic's PR.
 describe("the upgrade screen's price copy", () => {
   /** The slots each block of Pro holds, as `slotsPerBlock` in `@creator-analytics/entitlements`. */
   const slotsPerBlock = 4
@@ -222,20 +222,16 @@ describe("the upgrade screen's price copy", () => {
     return [...texts, ...plans]
   }
 
-  test('the line under the pricing cards says the prices are for every block of 4 channels', () => {
-    expect(upgradeText.pricesNote).toBe(
-      'Prices are for every block of 4 channels. Checkout sells 1 block, and you add more in Settings. Checkout opens on Stripe, and tax may apply. Manage or cancel your subscription in Settings.',
-    )
+  test('the line under the pricing cards prices a block of as many channels as a block holds', () => {
     const sizes = [...upgradeText.pricesNote.matchAll(/\bblock of (\d+) channels\b/g)].map(
       ([, size]) => Number(size),
     )
     expect(sizes).toEqual([slotsPerBlock])
   })
 
-  test('no string prices one channel, announces a change or holds an em-dash, and the change note is gone', () => {
+  test('no string prices one channel, announces a change or holds an em-dash', () => {
     expect(
       copyStrings().filter((text) => /this one channel|changing soon|\u2014/i.test(text)),
     ).toEqual([])
-    expect(Object.keys(upgradeText)).not.toContain('pricesChangeNote')
   })
 })

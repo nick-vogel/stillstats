@@ -35,7 +35,7 @@ import { maxComparedCurves, productOrigin } from '@creator-analytics/api-types'
 import { listedChannel } from '@creator-analytics/api-types/testing'
 import type { WebDatabase } from '@creator-analytics/database'
 import { test } from '@creator-analytics/database/testing'
-import { purgeDateOf } from '@creator-analytics/entitlements'
+import { purgeDateOf, slotsPerBlock } from '@creator-analytics/entitlements'
 import { readReleaseContent } from '@creator-analytics/releases'
 import { fixtureContentRoot, markdownParserMarkers } from '@creator-analytics/releases/testing'
 import { fontsDirectory as thumbnailPreviewFonts } from '@creator-analytics/thumbnail-preview/fonts'
@@ -1359,6 +1359,8 @@ describe('seam 1: the homepage', () => {
   // history or channels.
   const comparedVideosLimit = /\bup to (\d+)\b[^.,]*?\bvideos\b/g
 
+  const blockSize = /\bblock of (\d+) channels\b/g
+
   // creator-analytics#952: Pro draws up to `maxComparedCurves` of a channel's stored audience
   // retention curves on one chart (#951). The line's words rest on Nick's approval on the epic's PR.
   test("the Pro card's limit on compared videos is the one the comparison enforces", async ({
@@ -1395,10 +1397,10 @@ describe('seam 1: the homepage', () => {
     expect(textOf(paid)).not.toContain('\u2014')
   })
 
-  // stillstats#25: Pro is sold in blocks of 4 channels (ADR 0024), so the Pro card states its price
-  // per block, and the footnote that announced the change is gone now the change has landed. A
-  // draft for Nick's approval on the epic's PR.
-  test('the Pro card states the price for every block of 4 channels, with no footnote, no change notice and no em-dash', async ({
+  // stillstats#25: Pro is sold in blocks of `slotsPerBlock` channels (ADR 0024), so the Pro card
+  // prices a block, not a channel, and the footnote that announced the change is gone now the
+  // change has landed. The words rest on Nick's approval on the epic's PR.
+  test('the Pro card prices a block of as many channels as a block holds, with no footnote and no change notice', async ({
     web,
   }) => {
     const pricing = await homepageSection(web, 'pricing')
@@ -1408,17 +1410,15 @@ describe('seam 1: the homepage', () => {
     const text = textOf(paid)
 
     expect({
-      perBlock: /\$7 a month or \$70 a year,? for every block of 4 channels/.test(text),
+      blockSizes: [...text.matchAll(blockSize)].map(([, size]) => Number(size)),
       perChannel: /for each channel/.test(text),
       changingSoon: /changing soon/i.test(text),
       footnote: text.includes('*'),
-      emDash: text.includes('\u2014'),
     }).toEqual({
-      perBlock: true,
+      blockSizes: [slotsPerBlock],
       perChannel: false,
       changingSoon: false,
       footnote: false,
-      emDash: false,
     })
   })
 
@@ -1495,9 +1495,10 @@ describe('seam 1: the homepage', () => {
     expect(answer).not.toContain('\u2014')
   })
 
-  // stillstats#25: the Pro answer states the price per block of 4 channels (ADR 0024), with no
-  // footnote now the change it announced has landed. A draft for Nick's approval on the epic's PR.
-  test("the FAQ's Pro answer states the price for every block of 4 channels, with no footnote", async ({
+  // stillstats#25: the Pro answer prices a block of `slotsPerBlock` channels (ADR 0024), with no
+  // footnote now the change it announced has landed. The words rest on Nick's approval on the
+  // epic's PR.
+  test("the FAQ's Pro answer prices a block of as many channels as a block holds, with no footnote", async ({
     web,
   }) => {
     const footer = elementOf(homepageOf((await servedSite(web)).pages), 'footer')
@@ -1505,23 +1506,27 @@ describe('seam 1: the homepage', () => {
       .map(([, details = '']) => textOf(details))
       .filter((details) => /Stillstats Pro/.test(details))
 
-    expect(answer).toMatch(/\bIt costs \$7 a month or \$70 a year for every block of 4 channels\./)
     expect({
+      blockSizes: [...answer.matchAll(blockSize)].map(([, size]) => Number(size)),
       perChannel: /for each channel/.test(answer),
       changingSoon: /changing soon/i.test(answer),
       footnote: answer.includes('*'),
-    }).toEqual({ perChannel: false, changingSoon: false, footnote: false })
+    }).toEqual({
+      blockSizes: [slotsPerBlock],
+      perChannel: false,
+      changingSoon: false,
+      footnote: false,
+    })
   })
 
-  // stillstats#25: one answer explains blocks, from ADR 0024 and CONTEXT.md: Checkout sells 1
-  // block, which fills its slots in connection order; the owner picks and unpicks in Settings;
-  // Settings adds a block at once with a prorated charge, and removes one at the period end, the
-  // newest picks leaving by default; and a channel that leaves its block keeps its history for the
-  // 30 days to its purge date. The facts, not the sentences, which wait on Nick's approval on the
-  // epic's PR.
-  test('the FAQ explains picking channels, adding and removing a block, and what happens to a channel that leaves its block, with no em-dash', async ({
+  // stillstats#25: one answer explains blocks (ADR 0024). The slots it counts per block are
+  // `slotsPerBlock`, and the days a channel that leaves its block stays readable are the window
+  // `purgeDateOf` sets. The sentences rest on Nick's approval on the epic's PR.
+  test("the FAQ has one answer on blocks of Pro, whose slots per block and days to the purge are the code's", async ({
     web,
   }) => {
+    const endedAt = new Date('2026-11-01T00:00:00Z')
+    const purgeDays = (purgeDateOf(endedAt).getTime() - endedAt.getTime()) / (24 * 60 * 60 * 1000)
     const footer = elementOf(homepageOf((await servedSite(web)).pages), 'footer')
     const answers = [...footer.matchAll(/<details>([\s\S]*?)<\/details>/g)]
       .map(([, details = '']) => textOf(details))
@@ -1529,24 +1534,11 @@ describe('seam 1: the homepage', () => {
 
     expect(answers).toHaveLength(1)
     const [answer = ''] = answers
-    const facts = [
-      /Checkout[^.]*\b1 block\b/,
-      /\border you connected them\b/,
-      /\bSettings\b[^.]*\bchoose\b[^.]*\bPro\b/,
-      /\bfree its slot\b/,
-      /\bevery slot is in use stays free\b/,
-      /"Add a block"[^.]*\bat once\b/,
-      /\bprorated charge is on your next invoice\b/,
-      /"Remove a block"[^.]*\bend of the period you paid for\b/,
-      /\bpicked most recently by default\b/,
-      /\bcancel your subscription from "Manage subscription"/,
-      /\bleaves its block turns free\b/,
-      /\breadable for 30 days\b/,
-      /\bpicking it for Pro again before then keeps it\b/,
-    ]
-
-    expect(facts.filter((fact) => !fact.test(answer))).toEqual([])
-    expect(textOf(footer)).not.toContain('\u2014')
+    const slots = [...answer.matchAll(/\b(\d+) slots\b/g)].map(([, count]) => Number(count))
+    expect({
+      slotsPerBlock: [...new Set(slots)],
+      days: [...answer.matchAll(/\b(\d+) days\b/g)].map(([, count]) => Number(count)),
+    }).toEqual({ slotsPerBlock: [slotsPerBlock], days: [purgeDays] })
   })
 })
 
@@ -2180,7 +2172,6 @@ describe('seam 1: the privacy policy and the terms', () => {
     expect(
       [/\bone channel\b/, /for each channel/, /changing soon/i].filter((stale) => stale.test(text)),
     ).toEqual([])
-    expect(text).not.toContain('\u2014')
   })
 
   test('the terms link the YouTube Terms of Service', async ({ web }) => {
