@@ -1,3 +1,4 @@
+import type { RefusalAnswer } from './refusals.ts'
 import type { PlanPrice } from './upgrade.ts'
 
 /** Pro's two plans: $7 a month and $70 a year (ADR 0022). */
@@ -114,8 +115,8 @@ export interface EntitlementsAnswer {
 
 /**
  * GET /api/me/block-preview: what one more block costs, read from Stripe before the confirm. The
- * price is the subscription's own (ADR 0022 keeps it on a rise), and the prorated charge for the
- * rest of the paid period goes on the next invoice, with no charge now.
+ * price is the subscription's own (ADR 0022 keeps it on a rise), and the confirm charges the
+ * prorated amount for the rest of the paid period at once, before tax, which Stripe adds on top.
  */
 export interface BlockPreviewAnswer {
   /** The number of blocks after the add, the count the confirm sends back. */
@@ -124,15 +125,34 @@ export interface BlockPreviewAnswer {
   plan: BillingPlan
   /** The price of one block for each period. */
   price: PlanPrice
-  /** The prorated charge for the new block's rest of the current period, on the next invoice. */
+  /** The prorated charge for the new block's rest of the current period, before tax. */
   prorated: PlanPrice
-  /** The end of the current paid period, ISO 8601, when the next invoice comes. */
+  /**
+   * The time the charge is prorated from, in Unix seconds, which the confirm sends back so Stripe
+   * charges what the preview showed.
+   */
+  prorationDate: number
+  /** The end of the current paid period, ISO 8601. */
   periodEnd: string
 }
 
-/** POST /api/me/blocks: the block count the preview answered, which the add raises the quantity to. */
+/**
+ * POST /api/me/blocks: the block count and the proration date the preview answered. The add
+ * raises the quantity to that count and charges the proration from that date.
+ */
 export interface BlockAddRequest {
   blocks: number
+  prorationDate: number
+}
+
+/**
+ * POST /api/me/blocks, 402: the charge needs the customer to authenticate the payment, such as 3D
+ * Secure. No block is added yet: the user pays on the invoice's hosted page at `url`, and the block
+ * arrives once Stripe applies the add.
+ */
+export interface PaymentActionRequiredAnswer extends RefusalAnswer {
+  refusal: 'payment_action_required'
+  url: string
 }
 
 /** POST /api/me/blocks: the user's blocks after the add, usable at once. */

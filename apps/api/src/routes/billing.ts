@@ -6,6 +6,7 @@ import {
   type CheckoutStartAnswer,
   type EntitlementsAnswer,
   type ErrorAnswer,
+  type PaymentActionRequiredAnswer,
   type PortalStartAnswer,
 } from '@creator-analytics/api-types'
 import { isInternalId, type Scoped } from '@creator-analytics/database'
@@ -36,12 +37,17 @@ async function requestedPlan(request: Request) {
   return billingPlans.find((each) => each === plan)
 }
 
-/** The block count an add names, or undefined for a body with no positive integer `blocks`. */
-async function requestedBlocks(request: Request) {
+/**
+ * The add a confirm names: a positive integer `blocks` and an integer `prorationDate`, the
+ * preview's; undefined for any other body.
+ */
+async function requestedAdd(request: Request) {
   const body: unknown = await request.json().catch(() => null)
-  const blocks =
-    typeof body === 'object' && body !== null && 'blocks' in body ? body.blocks : undefined
-  return typeof blocks === 'number' && Number.isInteger(blocks) && blocks >= 1 ? blocks : undefined
+  if (typeof body !== 'object' || body === null) return undefined
+  const { blocks, prorationDate } = body as { blocks?: unknown; prorationDate?: unknown }
+  if (typeof blocks !== 'number' || !Number.isInteger(blocks) || blocks < 1) return undefined
+  if (typeof prorationDate !== 'number' || !Number.isInteger(prorationDate)) return undefined
+  return { blocks, prorationDate }
 }
 
 /**
@@ -167,13 +173,18 @@ async function entitlementsAnswerOf(
  * kept for a tab opened before the deploy. Each checks the user holds and owns the channel, as it
  * did, then does what the user's route does.
  * GET /api/me/block-preview: what one more block costs, read from Stripe: the subscription's own
- * price, and the prorated charge for the rest of the paid period, on the next invoice.
- * POST /api/me/blocks `{ blocks }`: raises the user's subscription to the block count the preview
- * answered, with its proration on the next invoice, and records Stripe's answer at once, so the
- * new slots fill and count before it answers `{ blocks }`. 409 `blocks_changed` for a count other
- * than one more than Stripe holds. Both are only for the user's own live paid subscription: a
- * member of a paid channel holds none, and a user without one is refused 409 `not_subscribed`
- * and subscribes through Checkout instead (stillstats#22).
+ * price, the prorated charge for the rest of the paid period, before tax, and the proration date.
+ * POST /api/me/blocks `{ blocks, prorationDate }`: raises the user's subscription to the block
+ * count the preview answered and charges the card at once, prorated from the preview's date
+ * (stillstats#17), and once Stripe has applied the raise records its answer at once, so the new
+ * slots fill and count before it answers `{ blocks }`. A charge that does not go through records
+ * nothing: 402 `payment_declined` for a declined card, whose invoice is voided, and 402
+ * `payment_action_required` with the invoice's hosted page as `url` for a payment the user must
+ * authenticate, whose raise the webhook records once they pay. 409 `blocks_changed` for a count
+ * other than one more than Stripe holds, and 409 `preview_expired` for a proration date after now
+ * or before the paid period. Both are only for the user's own live paid subscription: a member of
+ * a paid channel holds none, and a user without one is refused 409 `not_subscribed` and
+ * subscribes through Checkout instead (stillstats#22).
  * GET /api/me/block-removal: what one block less means (stillstats#23): the blocks after it, the end
  * of the paid period, read from Stripe, when it takes effect, the user's Pro channels, the newest
  * picks first, and how many of them the slots left cannot hold. POST /api/me/block-removal
@@ -286,14 +297,15 @@ export function billingRoute(
       plan: preview.plan,
       price: preview.price,
       prorated: preview.prorated,
+      prorationDate: preview.prorationDate,
       periodEnd: preview.periodEnd.toISOString(),
     } satisfies BlockPreviewAnswer)
   })
 
   signedIn.post('/me/blocks', async (c) => {
     if (!billing) return c.json({ error: 'not_found' } satisfies ErrorAnswer, 404)
-    const blocks = await requestedBlocks(c.req.raw)
-    if (blocks === undefined) return c.json({ error: 'invalid_blocks' } satisfies ErrorAnswer, 400)
+    const requested = await requestedAdd(c.req.raw)
+    if (!requested) return c.json({ error: 'invalid_blocks' } satisfies ErrorAnswer, 400)
     const block = await database.asUser(c.get('user').id, blockSubscriptionOf)
     if (!block) return refuse(c, 'not_subscribed')
     // Refused from the stored removal, not Stripe's: an add after Stripe made the cut but before
@@ -301,7 +313,11 @@ export function billingRoute(
     // leaves the removal stored for good.
     if (block.removalPending) return refuse(c, 'removal_pending')
     // Outside the transaction, as the Checkout's.
-    const added = await billing.addBlock({ subscriptionId: block.subscription, blocks })
+    const added = await billing.addBlock({ subscriptionId: block.subscription, ...requested })
+    if (added.kind === 'payment_action_required') {
+      const { kind: refusal, url } = added
+      return c.json({ refusal, url } satisfies PaymentActionRequiredAnswer, 402)
+    }
     if (added.kind !== 'added') return refuse(c, added.kind)
     // Stripe's answer, recorded now through the webhook's own write and its own reading of the
     // subscription, so the raise, the fill of the new slots and each newly Pro channel's history
@@ -315,7 +331,7 @@ export function billingRoute(
       await recordSubscription(tx, fields)
       return fields
     })
-    return c.json({ blocks: recorded.quantity ?? blocks } satisfies BlockAddAnswer)
+    return c.json({ blocks: recorded.quantity ?? requested.blocks } satisfies BlockAddAnswer)
   })
 
   signedIn.get('/me/block-removal', async (c) => {

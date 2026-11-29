@@ -177,8 +177,10 @@ import {
   lastBlockText,
   losesProTextOf,
   manageSubscriptionText,
+  paymentDeclinedText,
   pendingRemovalTextOf,
   portalWaitsText,
+  previewExpiredText,
   removalRefusalTexts,
   removeBlockText,
   subscribeTexts,
@@ -8081,7 +8083,7 @@ describe('"Add a block" in the Pro section (stillstats#22)', () => {
     expect(buttonsNamed(container, subscribeTexts.monthly)).toHaveLength(1)
   })
 
-  test("a click asks first with the preview's price and charge, posts the previewed count, sends block_added with it, and the slots line reads the new capacity", async () => {
+  test("a click asks first with the preview's price and charge, posts the previewed count and proration date, sends block_added with it, and the slots line reads the new capacity", async () => {
     const asked: string[] = []
     vi.stubGlobal('confirm', (message: string) => {
       asked.push(message)
@@ -8097,7 +8099,11 @@ describe('"Add a block" in the Pro section (stillstats#22)', () => {
     expect(asked).toEqual([addBlockQuestionOf(fakeBlockPreviewOf(2))])
     expect(blockRequests(api)).toEqual([
       { method: 'GET', path: '/api/me/block-preview', body: undefined },
-      { method: 'POST', path: '/api/me/blocks', body: { blocks: 2 } },
+      {
+        method: 'POST',
+        path: '/api/me/blocks',
+        body: { blocks: 2, prorationDate: fakeBlockPreviewOf(2).prorationDate },
+      },
     ])
     expect(vi.mocked(track).mock.calls).toEqual([[{ name: 'block_added', blocks: 2 }]])
     expect(slotLinesIn(container)).toBe('1 of 8 slots in use')
@@ -8137,21 +8143,54 @@ describe('"Add a block" in the Pro section (stillstats#22)', () => {
     expect(slotLinesIn(container)).toBe('1 of 4 slots in use')
   })
 
-  test('a blocks_changed refusal shows why in the alert, sends nothing, and redraws the blocks', async () => {
+  test.for([
+    [409, 'blocks_changed', blocksChangedText],
+    [409, 'preview_expired', previewExpiredText],
+    [402, 'payment_declined', paymentDeclinedText],
+  ] as const)(
+    'a %i %s refusal shows why in the alert, raises no toast, sends nothing, and redraws the old capacity',
+    async ([status, refusal, text]) => {
+      vi.stubGlobal('confirm', () => true)
+      const api = subscribedOwner()
+      const { container } = await render('settings')
+      api.failNext('POST /api/me/blocks', { status, body: { refusal } })
+      vi.mocked(track).mockClear()
+
+      await click(buttonNamed(container, addBlockText))
+      await settle()
+
+      expect(alertOf(container)).toBe(text)
+      expect(toastText()).toBeNull()
+      expect(vi.mocked(track).mock.calls).toEqual([])
+      expect(slotLinesIn(container)).toBe('1 of 4 slots in use')
+      expect(
+        api.requests.filter(({ path }) => path === '/api/me/entitlements').length,
+      ).toBeGreaterThan(1)
+    },
+  )
+
+  test("a charge the bank asks the user to authenticate goes to the invoice's page on Stripe, and sends nothing", async () => {
     vi.stubGlobal('confirm', () => true)
     const api = subscribedOwner()
     const { container } = await render('settings')
-    api.failNext('POST /api/me/blocks', { status: 409, body: { refusal: 'blocks_changed' } })
+    const invoicePage = 'https://invoice.stripe.com/i/acct_test/test_fake'
+    api.failNext('POST /api/me/blocks', {
+      status: 402,
+      body: { refusal: 'payment_action_required', url: invoicePage },
+    })
     vi.mocked(track).mockClear()
+    const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {})
+    try {
+      await click(buttonNamed(container, addBlockText))
+      await settle()
 
-    await click(buttonNamed(container, addBlockText))
-    await settle()
-
-    expect(alertOf(container)).toBe(blocksChangedText)
-    expect(vi.mocked(track).mock.calls).toEqual([])
-    expect(
-      api.requests.filter(({ path }) => path === '/api/me/entitlements').length,
-    ).toBeGreaterThan(1)
+      expect(assign.mock.calls).toEqual([[invoicePage]])
+      expect(vi.mocked(track).mock.calls).toEqual([])
+      expect(toastText()).toBeNull()
+      expect(alertOf(container)).toBeNull()
+    } finally {
+      assign.mockRestore()
+    }
   })
 })
 

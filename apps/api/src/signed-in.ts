@@ -48,6 +48,14 @@ const refusalStatus: Record<Refusal, ContentfulStatusCode> = {
   picks_changed: 409,
   no_removal: 409,
   block_ended: 409,
+  // An add confirms the charge its preview showed, prorated from the preview's time: one from the
+  // future, which would charge less than the block's time, or from before the paid period, which
+  // Stripe refuses, takes a new preview.
+  preview_expired: 409,
+  // An add charges the card at once (stillstats#17): a decline adds no block, and a payment that
+  // needs 3D Secure adds it only once the user pays on Stripe's page.
+  payment_declined: 402,
+  payment_action_required: 402,
 }
 
 export function refuse(c: Context, refusal: Refusal): Response {

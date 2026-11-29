@@ -49,13 +49,16 @@ const periodNames: Record<BillingPlan, string> = { monthly: 'month', annual: 'ye
 
 /**
  * The question an add asks before it charges: the new block's price for each period, and the
- * prorated charge for the rest of this one, which the next invoice carries.
+ * prorated charge for the rest of this one, which the card pays at once, before the tax Stripe
+ * adds on top as the merchant of record.
  */
 export function addBlockQuestionOf(preview: BlockPreviewAnswer, locale?: string): string {
   const price = moneyOf(preview.price.amount, preview.price.currency, locale)
   const prorated = moneyOf(preview.prorated.amount, preview.prorated.currency, locale)
-  const next = longDateOf(preview.periodEnd.slice(0, 10), locale)
-  return `Add a block of 4 more Pro slots for ${price} a ${periodNames[preview.plan]}? Your next invoice, on ${next}, also charges ${prorated} for the rest of this ${periodNames[preview.plan]}.`
+  const end = longDateOf(preview.periodEnd.slice(0, 10), locale)
+  const period = periodNames[preview.plan]
+  // Drafted for stillstats#17 copy review.
+  return `Add a block of 4 more Pro slots for ${price} a ${period}? Your card is charged ${prorated} now, plus any tax, for the rest of this ${period}, until ${end}.`
 }
 
 /** The toast once the block is added: the slots the user's paid and granted blocks now hold. */
@@ -66,6 +69,16 @@ export function blockAddedTextOf(blocks: number): string {
 /** The alert of an add the API refused because the blocks changed since the preview. */
 export const blocksChangedText =
   'Your blocks changed since that price was shown. Add a block again to see the new price.'
+
+// Drafted for stillstats#17 copy review.
+/** The alert of an add the API refused because its preview's price is no longer the charge. */
+export const previewExpiredText =
+  'That price is out of date. Add a block again to see the new price.'
+
+// Drafted for stillstats#17 copy review.
+/** The alert of an add whose card was declined, which added no block and charged nothing. */
+export const paymentDeclinedText =
+  'Your card was declined. No block was added and nothing was charged. To use another card, open Manage subscription, then add the block again.'
 
 /**
  * The event an add the API accepted sends: the user's blocks after it, and no channel, user or

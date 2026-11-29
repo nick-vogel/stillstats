@@ -517,8 +517,9 @@ export interface FakeApi {
    * answers 409 `no_free_slot` while none is; an unpick, `DELETE`, makes it free and unpicked with
    * `fakePurgeDate`. Both answer the changed entitlements. The block preview, `GET /api/me/block-preview`, answers
    * `fakeBlockPreviewOf` one block more while `canAddBlock`, and 409 `not_subscribed` otherwise;
-   * an add, `POST /api/me/blocks`, of one block more raises `blocks` and answers it, and of any
-   * other count answers 409 `blocks_changed`. The removal preview, `GET /api/me/block-removal`,
+   * an add, `POST /api/me/blocks`, of one block more at the preview's proration date raises
+   * `blocks` and answers it, of any other count answers 409 `blocks_changed`, and of any other
+   * proration date 400 `invalid_blocks`. The removal preview, `GET /api/me/block-removal`,
    * answers `fakeBlockRemovalOf` the answer while `canRemoveBlock`, and 409 `last_block` for one
    * paid block, `removal_pending` while one is pending, `not_subscribed` otherwise; a removal,
    * `POST`, of one block less with exactly `leave` of the Pro channels pends it until
@@ -589,7 +590,7 @@ export const fakePortalUrl = 'https://billing.stripe.com/p/session/test_fake'
 
 /**
  * What the fake API's block preview answers for the count after the add: $7 a month, and $3.50
- * for the rest of the period, on the invoice of 2026-12-17.
+ * charged now for the rest of the period, prorated from 2026-12-02, to 2026-12-17.
  */
 export function fakeBlockPreviewOf(blocks: number): BlockPreviewAnswer {
   return {
@@ -597,6 +598,7 @@ export function fakeBlockPreviewOf(blocks: number): BlockPreviewAnswer {
     plan: 'monthly',
     price: { amount: 700, currency: 'usd' },
     prorated: { amount: 350, currency: 'usd' },
+    prorationDate: Date.UTC(2026, 11, 2, 12) / 1000,
     periodEnd: '2026-12-17T12:00:00.000Z',
   }
 }
@@ -608,10 +610,13 @@ function blockAnswerOf(api: FakeApi, { method, path, body }: FakeRequest): Answe
   const entitlements = api.entitlements
   if (!entitlements.canAddBlock) return { status: 409, body: { refusal: 'not_subscribed' } }
   const next = entitlements.blocks + 1
-  if (method === 'GET') return { status: 200, body: fakeBlockPreviewOf(next) }
-  if ((body as { blocks?: unknown } | null)?.blocks !== next) {
-    return { status: 409, body: { refusal: 'blocks_changed' } }
+  const previewed = fakeBlockPreviewOf(next)
+  if (method === 'GET') return { status: 200, body: previewed }
+  const requested = body as { blocks?: unknown; prorationDate?: unknown } | null
+  if (requested?.prorationDate !== previewed.prorationDate) {
+    return { status: 400, body: { error: 'invalid_blocks' } }
   }
+  if (requested.blocks !== next) return { status: 409, body: { refusal: 'blocks_changed' } }
   api.entitlements = { ...entitlements, blocks: next }
   return { status: 200, body: { blocks: next } }
 }

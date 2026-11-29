@@ -36,6 +36,7 @@ export {
   type CheckoutStartAnswer,
   type EntitlementGrant,
   type EntitlementsAnswer,
+  type PaymentActionRequiredAnswer,
   type PendingRemoval,
   type PortalStartAnswer,
   type Tier,

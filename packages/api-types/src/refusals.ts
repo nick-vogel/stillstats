@@ -18,6 +18,9 @@ export type Refusal =
   | 'picks_changed'
   | 'no_removal'
   | 'block_ended'
+  | 'preview_expired'
+  | 'payment_declined'
+  | 'payment_action_required'
 
 export interface RefusalAnswer {
   refusal: Refusal
@@ -92,4 +95,7 @@ export type ConsentLandingRefusal =
       | 'picks_changed'
       | 'no_removal'
       | 'block_ended'
+      | 'preview_expired'
+      | 'payment_declined'
+      | 'payment_action_required'
     >

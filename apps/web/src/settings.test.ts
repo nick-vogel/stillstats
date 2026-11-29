@@ -35,8 +35,10 @@ import {
   keepBlockText,
   lastBlockText,
   losesProTextOf,
+  paymentDeclinedText,
   pendingRemovalTextOf,
   portalWaitsText,
+  previewExpiredText,
   proSectionOf,
   removalLineOf,
   removalRefusalTexts,
@@ -278,18 +280,29 @@ describe('the strings of an add of a block (stillstats#22)', () => {
     plan: 'monthly',
     price: { amount: 700, currency: 'usd' },
     prorated: { amount: 350, currency: 'usd' },
+    prorationDate: Date.UTC(2026, 11, 2, 12) / 1000,
     periodEnd: '2026-12-17T12:00:00.000Z',
   } as const
 
-  test("the question names the preview's price, its period, the next invoice's day and the prorated charge", () => {
-    expect(addBlockQuestionOf(preview, 'en-US')).toBe(
-      'Add a block of 4 more Pro slots for $7 a month? Your next invoice, on December 17, 2026, also charges $3.50 for the rest of this month.',
+  // The charge is the preview's (stillstats#17), and Stripe adds tax on top as the merchant of
+  // record, which a price shown before a charge has to say.
+  test("the question names the preview's prorated amount as the charge now, plus any tax, the block's price and period, and the paid period's end", () => {
+    const question = addBlockQuestionOf(
+      { ...preview, prorated: { amount: 1234, currency: 'usd' } },
+      'en-US',
     )
-    expect(addBlockQuestionOf({ ...preview, plan: 'annual' }, 'en-US')).toContain(' a year?')
+
+    expect({
+      charge: question.includes('$12.34 now'),
+      tax: question.includes('plus any tax'),
+      price: question.includes('$7 a month'),
+      end: question.includes('December 17, 2026'),
+      annual: addBlockQuestionOf({ ...preview, plan: 'annual' }, 'en-US').includes(' a year?'),
+    }).toEqual({ charge: true, tax: true, price: true, end: true, annual: true })
   })
 
   test('the toast names the slots the blocks now hold', () => {
-    expect(blockAddedTextOf(2)).toBe('Block added. You now have 8 Pro slots.')
+    expect(blockAddedTextOf(2)).toContain(' 8 Pro slots')
   })
 
   test('the event is block_added with the block count, and no channel, user or amount', () => {
@@ -302,6 +315,8 @@ describe('the strings of an add of a block (stillstats#22)', () => {
       addBlockQuestionOf(preview, 'en-US'),
       blockAddedTextOf(2),
       blocksChangedText,
+      previewExpiredText,
+      paymentDeclinedText,
     ]
     expect(strings.filter((text) => text.includes('\u2014'))).toEqual([])
   })

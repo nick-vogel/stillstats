@@ -638,6 +638,21 @@ describe('a block charged at once in the fake Stripe server (stillstats#17)', ()
     })
   })
 
+  test('failed voids answer their status and leave the invoice and its pending update, until they end', async () => {
+    const { stripe, client } = await seededWithItem()
+    stripe.setCard('sub_fake', 'declines')
+    const invoice = invoiceOf(await addAtOnce(client))
+    stripe.failVoids(500)
+
+    await expect(client.invoices.voidInvoice(invoice.id)).rejects.toMatchObject({
+      statusCode: 500,
+    })
+    expect((await client.invoices.retrieve(invoice.id)).status).toBe('open')
+    expect((await client.subscriptions.retrieve('sub_fake')).pending_update).not.toBeNull()
+    stripe.failVoids(null)
+    expect((await client.invoices.voidInvoice(invoice.id)).status).toBe('void')
+  })
+
   test("the invoices of a subscription list the newest first, each with its lines, and only that subscription's", async () => {
     const { stripe, client } = await seededWithItem()
     stripe.addSubscription({

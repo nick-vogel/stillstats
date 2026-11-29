@@ -2,6 +2,7 @@ import highlights from 'virtual:highlights'
 import type {
   BillingPlan,
   BlockAddAnswer,
+  BlockAddRequest,
   BlockPreviewAnswer,
   BlockRemovalPreviewAnswer,
   ChannelsAnswer,
@@ -13,6 +14,7 @@ import type {
   EntitlementsAnswer,
   ListedChannel,
   MeAnswer,
+  PaymentActionRequiredAnswer,
   PortalStartAnswer,
   Preferences,
   PreferencesAnswer,
@@ -94,7 +96,9 @@ import {
   blockRemovedTextOf,
   blocksChangedText,
   checkoutStartedEvent,
+  paymentDeclinedText,
   portalOpenedEvent,
+  previewExpiredText,
   proSectionOf,
   removalRefusalTexts,
   totalBlocksOf,
@@ -224,10 +228,22 @@ async function readBlockPreview(): Promise<BlockPreviewAnswer | RefusalAnswer> {
   return (await response.json()) as BlockPreviewAnswer
 }
 
-/** Adds the block the preview priced, by the count it answered, or answers the API's refusal. */
-async function postBlock(blocks: number): Promise<BlockAddAnswer | RefusalAnswer> {
-  const response = await fetch('/api/me/blocks', { ...jsonPost, body: JSON.stringify({ blocks }) })
-  if (response.status === 409) return (await response.json()) as RefusalAnswer
+/**
+ * Adds the block the preview priced, by the count and the proration date it answered, so the card
+ * is charged what the preview showed, or answers the API's refusal: 409 for a stale preview, 402
+ * for a charge that did not go through.
+ */
+async function postBlock({
+  blocks,
+  prorationDate,
+}: BlockPreviewAnswer): Promise<BlockAddAnswer | RefusalAnswer | PaymentActionRequiredAnswer> {
+  const response = await fetch('/api/me/blocks', {
+    ...jsonPost,
+    body: JSON.stringify({ blocks, prorationDate } satisfies BlockAddRequest),
+  })
+  if (response.status === 409 || response.status === 402) {
+    return (await response.json()) as RefusalAnswer | PaymentActionRequiredAnswer
+  }
   assertAnswered(response)
   return (await response.json()) as BlockAddAnswer
 }
@@ -671,18 +687,28 @@ export function App({
   /**
    * Adds a block once the user confirms the price and the prorated charge Stripe gave, then
    * redraws Settings with the new slots, raises a toast and sends `block_added` with the blocks
-   * after it. A cancel, or a refusal, which the alert explains, sends nothing.
+   * after it. A payment the bank asks the user to authenticate goes to Stripe's page for it, as
+   * Checkout does, and the block arrives once they pay. A cancel, or a refusal, which the alert
+   * explains, a declined card's included, sends nothing.
    */
   async function addBlock() {
     const showError = alertOnFailure(addBlockAlert)
-    const refusalTexts = { blocks_changed: blocksChangedText }
+    const refusalTexts = {
+      blocks_changed: blocksChangedText,
+      preview_expired: previewExpiredText,
+      payment_declined: paymentDeclinedText,
+    }
     const preview = await readBlockPreview()
     if ('refusal' in preview) {
       showError(refusalMessageOf(preview, 'Pro', refusalTexts))
       return
     }
     if (!window.confirm(addBlockQuestionOf(preview))) return
-    const added = await postBlock(preview.blocks)
+    const added = await postBlock(preview)
+    if ('url' in added) {
+      window.location.assign(added.url)
+      return
+    }
     if ('refusal' in added) {
       showError(refusalMessageOf(added, 'Pro', refusalTexts))
       setEntitlements(await readEntitlements())

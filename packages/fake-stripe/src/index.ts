@@ -88,6 +88,8 @@ export interface FakeStripe {
   failRefunds(status: number | null): void
   /** Every later subscription update answers this HTTP status with a Stripe error; null ends it. */
   failUpdates(status: number | null): void
+  /** Every later void of an invoice answers this HTTP status with a Stripe error; null ends it. */
+  failVoids(status: number | null): void
   /**
    * Every later subscription schedule request answers this HTTP status with a Stripe error, or
    * only those of the actions named, whose message names the action; null ends it.
@@ -418,6 +420,7 @@ export async function startFakeStripe(): Promise<FakeStripe> {
   let checkoutFailure: number | null = null
   let refundFailure: number | null = null
   let updateFailure: number | null = null
+  let voidFailure: number | null = null
   let scheduleFailure: { status: number; actions: FakeScheduleAction[] } | null = null
   let configurationFailure: number | null = null
   let outage: number | null = null
@@ -921,6 +924,9 @@ export async function startFakeStripe(): Promise<FakeStripe> {
   // update.
   async function voidInvoice(invoiceId: string, req: IncomingMessage, res: ServerResponse) {
     await formBody(req)
+    if (voidFailure !== null) {
+      return stripeError(res, voidFailure, 'The fake Stripe server failed this void')
+    }
     const invoice = invoices.get(invoiceId)
     if (!invoice) return stripeError(res, 404, `No such invoice: '${invoiceId}'`)
     if (invoice.status !== 'open') {
@@ -1203,6 +1209,9 @@ export async function startFakeStripe(): Promise<FakeStripe> {
     },
     failUpdates(status) {
       updateFailure = status
+    },
+    failVoids(status) {
+      voidFailure = status
     },
     failSchedules(status, ...actions) {
       scheduleFailure = status === null ? null : { status, actions }

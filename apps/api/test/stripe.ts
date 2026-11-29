@@ -256,6 +256,11 @@ export function subscriptionCreatedEvent(fields: SubscriptionCreatedFields): str
 export interface SubscriptionUpdatedFields extends SubscriptionCreatedFields {
   /** Whether it cancels at the end of its paid period, false unless given. */
   cancelAtPeriodEnd?: boolean
+  /**
+   * The quantity of a pending update its item waits on, which Stripe applies once the update's
+   * invoice is paid (docs.stripe.com/billing/subscriptions/pending-updates): none unless given.
+   */
+  pendingQuantity?: number
 }
 
 /**
@@ -264,11 +269,22 @@ export interface SubscriptionUpdatedFields extends SubscriptionCreatedFields {
  */
 export function subscriptionUpdatedEvent({
   cancelAtPeriodEnd = false,
+  pendingQuantity,
   ...fields
 }: SubscriptionUpdatedFields): string {
+  const subscription = fields.subscription ?? 'sub_test_stillstats'
+  const pendingUpdate = pendingQuantity && {
+    expires_at: secondsOf(new Date()) + 23 * 60 * 60,
+    subscription_items: [
+      { id: `si_${subscription}`, object: 'subscription_item', quantity: pendingQuantity },
+    ],
+  }
   return eventOf(
     'customer.subscription.updated',
-    subscriptionObjectOf(fields, { cancel_at_period_end: cancelAtPeriodEnd }),
+    subscriptionObjectOf(fields, {
+      cancel_at_period_end: cancelAtPeriodEnd,
+      pending_update: pendingUpdate ?? null,
+    }),
     fields.created,
   )
 }

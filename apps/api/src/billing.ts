@@ -78,23 +78,32 @@ export interface Billing {
   openPortal(portal: { customerId: string }): Promise<string>
   /**
    * What one more block of the subscription costs, read from Stripe: the price of its item, which
-   * it keeps on a rise (ADR 0022), and the preview of its next invoice at one block more, whose
-   * proration lines are the charge for the rest of the paid period.
+   * it keeps on a rise (ADR 0022), and the preview of its next invoice at one block more from now,
+   * the proration date, whose proration lines from that date are the charge for the rest of the
+   * paid period.
    */
   previewBlock(block: { subscriptionId: string }): Promise<BlockPreview>
   /**
-   * Raises the subscription's quantity to `blocks`, its proration on the next invoice and no
-   * invoice now, under an idempotency key that names this add, and answers Stripe's subscription.
-   * A `blocks` other than one more than Stripe holds answers `blocks_changed` and updates nothing,
-   * so a second click or a stale tab never buys a block nobody previewed.
+   * Raises the subscription's quantity to `blocks` and charges the proration from the preview's
+   * `prorationDate` at once, under an idempotency key that names this add, and answers Stripe's
+   * subscription. The raise applies only once the charge is paid: a declined card voids the
+   * invoice, which discards the raise, and answers `payment_declined`; a payment that needs the
+   * customer to authenticate keeps the invoice and answers its hosted page, `payment_action_required`.
+   * A `blocks` other than one more than Stripe holds answers `blocks_changed`, and a proration date
+   * after now or before the paid period `preview_expired`; neither updates anything, so a second
+   * click or a stale tab never buys a block nobody previewed.
    */
   addBlock(block: {
     subscriptionId: string
     blocks: number
+    prorationDate: number
   }): Promise<
     | { kind: 'added'; subscription: Stripe.Subscription }
     | { kind: 'blocks_changed' }
     | { kind: 'removal_pending' }
+    | { kind: 'preview_expired' }
+    | { kind: 'payment_declined' }
+    | { kind: 'payment_action_required'; url: string }
   >
   /**
    * What one block less of the subscription means, read from Stripe (stillstats#23): the blocks
@@ -214,8 +223,10 @@ export interface BlockPreview {
   plan: Plan
   /** The item's own price of one block for each period. */
   price: PlanPrice
-  /** The sum of the preview's proration lines of this add, on the next invoice. */
+  /** The sum of the preview's proration lines of this add, which the add charges, before tax. */
   prorated: PlanPrice
+  /** The time the preview prorates from, in Unix seconds, which the add charges from. */
+  prorationDate: number
   /** The end of the current paid period. */
   periodEnd: Date
 }
@@ -316,6 +327,7 @@ export function createBilling({
       plan,
       priceId: price.id,
       price: { amount: price.unit_amount, currency: price.currency },
+      periodStart: item.current_period_start,
       periodEnd: new Date(item.current_period_end * 1000),
       // docs.stripe.com/api/subscriptions/object, read 2026-11-27: the ID of the schedule attached
       // to the subscription, or null.
@@ -400,6 +412,48 @@ export function createBilling({
     // a subscription set to cancel takes no removal, whose schedule could renew it.
     if (block.cancelling) return { kind: 'cancellation_pending' } as const
     return { kind: 'block', block } as const
+  }
+
+  /**
+   * What became of an add Stripe holds as a pending update, read from its invoice now rather than
+   * from the update's answer, which a retried key replays as it was. docs.stripe.com/billing/
+   * subscriptions/pending-updates and /overview, "Payment statuses", read 2026-11-28: a pending
+   * update "doesn't always mean that the payment failed", so the invoice's PaymentIntent says why:
+   * `requires_payment_method` for a card error such as a decline, `requires_action` for a payment
+   * the customer must authenticate. A decline voids the invoice at once, since "To cancel a
+   * pending update, you need to void the invoice the update created", so it is never paid later
+   * for a block the user was told was not added; a void that fails throws, and Stripe voids the
+   * invoice itself once the update expires, within 23 hours. One that needs action keeps the
+   * invoice, which the user pays on its hosted page, and the webhook records the raise once Stripe
+   * applies it. Any other payment state throws, and voids nothing.
+   */
+  async function pendingAddOf(subscription: Stripe.Subscription) {
+    const { latest_invoice: latest } = subscription
+    const invoiceId = typeof latest === 'string' ? latest : latest?.id
+    if (!invoiceId) {
+      throw new Error(`Stripe's pending update of ${subscription.id} names no invoice`)
+    }
+    const invoice = await stripe.invoices.retrieve(invoiceId, { expand: ['payments'] })
+    if (invoice.status === 'void') return { kind: 'payment_declined' } as const
+    const payment = invoice.payments?.data.find(
+      ({ payment }) => payment.type === 'payment_intent' && payment.payment_intent,
+    )?.payment.payment_intent
+    const paymentIntentId = typeof payment === 'string' ? payment : payment?.id
+    if (!paymentIntentId) {
+      throw new Error(`The invoice ${invoiceId} of a pending add names no PaymentIntent`)
+    }
+    const { status } = await stripe.paymentIntents.retrieve(paymentIntentId)
+    if (status === 'requires_action') {
+      if (!invoice.hosted_invoice_url) {
+        throw new Error(`The invoice ${invoiceId} that needs action has no hosted page`)
+      }
+      return { kind: 'payment_action_required', url: invoice.hosted_invoice_url } as const
+    }
+    if (status === 'requires_payment_method') {
+      await stripe.invoices.voidInvoice(invoiceId)
+      return { kind: 'payment_declined' } as const
+    }
+    throw new Error(`The invoice ${invoiceId} of a pending add has a PaymentIntent ${status}`)
   }
 
   /**
@@ -503,11 +557,15 @@ export function createBilling({
       // docs.stripe.com/api/invoices/create_preview, read 2026-11-27, and the #18 spike: the
       // preview of the next invoice with the item at one block more and `create_prorations`
       // carries the proration lines the raise would make, which Stripe names as the lines whose
-      // `parent.subscription_item_details.proration` is true. `GET /v1/invoices/upcoming` is gone
-      // at 2026-10-28.endive. The preview also shows every pending invoice item, an earlier add's
-      // proration in this period among them, so only the lines whose period starts at the
-      // preview's own `proration_date` are this add's (docs.stripe.com/billing/subscriptions/
-      // prorations, "Preview a proration", read 2026-11-27).
+      // `parent.subscription_item_details.proration` is true, and the add's `always_invoice`
+      // invoices those lines at once. `GET /v1/invoices/upcoming` is gone at 2026-10-28.endive.
+      // The preview also shows every pending invoice item, which the add's invoice leaves out
+      // ("Existing pending invoice items", docs.stripe.com/billing/subscriptions/pending-updates,
+      // read 2026-11-28), so only the lines whose period starts at the preview's own
+      // `proration_date` are this add's (docs.stripe.com/billing/subscriptions/prorations,
+      // "Preview a proration", read 2026-11-27). The add sends the same date back, "To ensure that
+      // the actual proration is calculated exactly the same as the previewed proration"
+      // (create_preview, read 2026-11-28).
       const prorationDate = Math.floor(now().getTime() / 1000)
       const preview = await stripe.invoices.createPreview({
         subscription: subscriptionId,
@@ -529,10 +587,11 @@ export function createBilling({
         plan: block.plan,
         price: block.price,
         prorated: { amount: prorated, currency: preview.currency },
+        prorationDate,
         periodEnd: block.periodEnd,
       }
     },
-    async addBlock({ subscriptionId, blocks }) {
+    async addBlock({ subscriptionId, blocks, prorationDate }) {
       const block = await blockOf(subscriptionId)
       // docs.stripe.com/billing/subscriptions/subscription-schedules, "Subscription updates when a
       // schedule is attached", read 2026-11-27: a direct update "might be overwritten by the
@@ -542,23 +601,30 @@ export function createBilling({
         return { kind: 'removal_pending' }
       }
       if (blocks !== block.quantity + 1) return { kind: 'blocks_changed' }
-      // docs.stripe.com/api/subscriptions/update, read 2026-11-27, and the #18 spike: the item's
-      // quantity with `create_prorations` makes no invoice and puts the proration on the next one.
-      // Managed Payments allowed an immediate charge in the sandbox; no charge now is Stillstats'
-      // choice for a block. Inside one paid period the quantity rises only through Stillstats, so
-      // the subscription, the period's end and the count name one add, and a retry of it, a
-      // network retry of stripe-node's included, is answered from Stripe's first.
+      if (prorationDate > Math.floor(now().getTime() / 1000) || prorationDate < block.periodStart) {
+        return { kind: 'preview_expired' }
+      }
+      // docs.stripe.com/api/subscriptions/update, read 2026-11-28: "If you want to charge for an
+      // upgrade immediately, pass proration_behavior as always_invoice", and with
+      // `pending_if_incomplete` "If payment fails, Stripe creates a pending update, which applies
+      // only if the payment eventually succeeds". Managed Payments allows `payment_behavior` on an
+      // update (its changelog, 2026-02-09), and allowed an immediate charge in the #18 spike. A
+      // charge on the next invoice instead would give an annual plan's block months for free. The
+      // subscription, the preview's proration date and the count name one confirm, so a retry of
+      // it, a network retry of stripe-node's included, is answered from Stripe's first, and an add
+      // again after a decline, from a new preview, is a new attempt.
       const subscription = await stripe.subscriptions.update(
         subscriptionId,
         {
           items: [{ id: block.itemId, quantity: blocks }],
-          proration_behavior: 'create_prorations',
+          proration_behavior: 'always_invoice',
+          proration_date: prorationDate,
+          payment_behavior: 'pending_if_incomplete',
         },
-        {
-          idempotencyKey: `add-block-${subscriptionId}-${block.periodEnd.getTime() / 1000}-${blocks}`,
-        },
+        { idempotencyKey: `add-block-${subscriptionId}-${prorationDate}-${blocks}` },
       )
-      return { kind: 'added', subscription }
+      if (subscription.pending_update === null) return { kind: 'added', subscription }
+      return pendingAddOf(subscription)
     },
     async previewRemoval({ subscriptionId }) {
       const removable = await removableBlockOf(subscriptionId)
