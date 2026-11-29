@@ -33,6 +33,34 @@ describe("the history's partial range", () => {
     expect(historyPartialOf(range.slice(2), history)).toBeNull()
   })
 
+  // stillstats#17: a return to Pro stores no day the channel was Free, so a range across the Free
+  // days holds a gap after the history start, which its totals leave out.
+  const gapped = [
+    day('2026-10-03', { impressions: 100, ctr: 0.05 }),
+    day('2026-10-04'),
+    day('2026-10-05'),
+    day('2026-10-06', { impressions: 40, ctr: 0.1 }),
+    day('2026-10-07'),
+  ]
+  const gappedHistory = { ...history, newestDay: '2026-10-06' }
+
+  test('a range with days the history does not hold between days it holds is labelled with the days it holds of all of them', () => {
+    expect([
+      historyPartialOf(gapped, gappedHistory),
+      historyPartialOf(gapped.slice(1), gappedHistory),
+    ]).toEqual(['2 of 5 days', '1 of 4 days'])
+  })
+
+  test('a range whose only unheld days come after the newest day the history holds has no label', () => {
+    expect(historyPartialOf(gapped.slice(3), gappedHistory)).toBeNull()
+  })
+
+  test('the note on a range with a gap gives no history start when the range starts after it', () => {
+    expect(historyNoteOf(gapped, gappedHistory, 'en-GB')).toBe(
+      'In this range, impressions and click-through rate run to 6 October 2026.',
+    )
+  })
+
   test("the note gives the history start only when the range starts before it, and always the range's newest held day", () => {
     expect([
       historyNoteOf(range, history, 'en-GB'),
