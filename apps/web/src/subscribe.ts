@@ -88,6 +88,16 @@ export function blockAddedEvent(blocks: number): ProductEvent {
   return { name: 'block_added', blocks }
 }
 
+/** The event a declined add sends: the blocks it tried to reach. */
+export function blockAddDeclinedEvent(blocks: number): ProductEvent {
+  return { name: 'block_add_declined', blocks }
+}
+
+/** The event an add whose charge the bank asks to authenticate sends: the blocks it tried to reach. */
+export function blockAddNeedsAuthenticationEvent(blocks: number): ProductEvent {
+  return { name: 'block_add_needs_authentication', blocks }
+}
+
 // Drafted for stillstats#23, for Nick's word-for-word approval: the action that removes a block at
 // the end of the paid period, the chooser's line and each chosen channel's date, its two buttons,
 // the toast, the line of a pending removal and its undo with the toast of it, the note on the

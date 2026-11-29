@@ -8146,7 +8146,6 @@ describe('"Add a block" in the Pro section (stillstats#22)', () => {
   test.for([
     [409, 'blocks_changed', blocksChangedText],
     [409, 'preview_expired', previewExpiredText],
-    [402, 'payment_declined', paymentDeclinedText],
   ] as const)(
     'a %i %s refusal shows why in the alert, raises no toast, sends nothing, and redraws the old capacity',
     async ([status, refusal, text]) => {
@@ -8169,7 +8168,26 @@ describe('"Add a block" in the Pro section (stillstats#22)', () => {
     },
   )
 
-  test("a charge the bank asks the user to authenticate goes to the invoice's page on Stripe, and sends nothing", async () => {
+  test('a declined card shows why in the alert, raises no toast, sends block_add_declined with the block count it tried to reach, and redraws the old capacity', async () => {
+    vi.stubGlobal('confirm', () => true)
+    const api = subscribedOwner()
+    const { container } = await render('settings')
+    api.failNext('POST /api/me/blocks', { status: 402, body: { refusal: 'payment_declined' } })
+    vi.mocked(track).mockClear()
+
+    await click(buttonNamed(container, addBlockText))
+    await settle()
+
+    expect(alertOf(container)).toBe(paymentDeclinedText)
+    expect(toastText()).toBeNull()
+    expect(vi.mocked(track).mock.calls).toEqual([[{ name: 'block_add_declined', blocks: 2 }]])
+    expect(slotLinesIn(container)).toBe('1 of 4 slots in use')
+    expect(
+      api.requests.filter(({ path }) => path === '/api/me/entitlements').length,
+    ).toBeGreaterThan(1)
+  })
+
+  test("a charge the bank asks the user to authenticate sends block_add_needs_authentication with the block count it tried to reach, then goes to the invoice's page on Stripe", async () => {
     vi.stubGlobal('confirm', () => true)
     const api = subscribedOwner()
     const { container } = await render('settings')
@@ -8185,7 +8203,13 @@ describe('"Add a block" in the Pro section (stillstats#22)', () => {
       await settle()
 
       expect(assign.mock.calls).toEqual([[invoicePage]])
-      expect(vi.mocked(track).mock.calls).toEqual([])
+      expect(vi.mocked(track).mock.calls).toEqual([
+        [{ name: 'block_add_needs_authentication', blocks: 2 }],
+      ])
+      // Sent before the page leaves, so the redirect does not drop it.
+      expect(vi.mocked(track).mock.invocationCallOrder[0]).toBeLessThan(
+        assign.mock.invocationCallOrder[0] ?? 0,
+      )
       expect(toastText()).toBeNull()
       expect(alertOf(container)).toBeNull()
     } finally {

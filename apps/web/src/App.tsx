@@ -89,8 +89,10 @@ import {
 } from './settings.ts'
 import {
   addBlockQuestionOf,
+  blockAddDeclinedEvent,
   blockAddedEvent,
   blockAddedTextOf,
+  blockAddNeedsAuthenticationEvent,
   blockKeptText,
   blockRemovedEvent,
   blockRemovedTextOf,
@@ -687,9 +689,10 @@ export function App({
   /**
    * Adds a block once the user confirms the price and the prorated charge Stripe gave, then
    * redraws Settings with the new slots, raises a toast and sends `block_added` with the blocks
-   * after it. A payment the bank asks the user to authenticate goes to Stripe's page for it, as
-   * Checkout does, and the block arrives once they pay. A cancel, or a refusal, which the alert
-   * explains, a declined card's included, sends nothing.
+   * after it. A payment the bank asks the user to authenticate sends
+   * `block_add_needs_authentication` and goes to Stripe's page for it, as Checkout does, and the
+   * block arrives once they pay. A declined card sends `block_add_declined`; both carry the blocks
+   * the add tried to reach. A cancel, or any other refusal, which the alert explains, sends nothing.
    */
   async function addBlock() {
     const showError = alertOnFailure(addBlockAlert)
@@ -706,10 +709,12 @@ export function App({
     if (!window.confirm(addBlockQuestionOf(preview))) return
     const added = await postBlock(preview)
     if ('url' in added) {
+      track(blockAddNeedsAuthenticationEvent(preview.blocks))
       window.location.assign(added.url)
       return
     }
     if ('refusal' in added) {
+      if (added.refusal === 'payment_declined') track(blockAddDeclinedEvent(preview.blocks))
       showError(refusalMessageOf(added, 'Pro', refusalTexts))
       setEntitlements(await readEntitlements())
       return

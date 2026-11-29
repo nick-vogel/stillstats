@@ -74,6 +74,16 @@ export type ProductEvent =
   /** A block of Pro the API added: the user's blocks after it, and no channel, user or amount. */
   | { name: 'block_added'; blocks: number }
   /**
+   * An add the API refused because the card was declined, which voided its invoice: the blocks the
+   * user tried to reach, and no channel, user or amount.
+   */
+  | { name: 'block_add_declined'; blocks: number }
+  /**
+   * An add whose charge the bank asks the user to authenticate, sent before the page goes to
+   * Stripe's invoice page: the blocks the user tried to reach, and no channel, user or amount.
+   */
+  | { name: 'block_add_needs_authentication'; blocks: number }
+  /**
    * A block removal the API accepted (stillstats#23): the user's paid blocks once it takes effect,
    * and no channel, user or amount.
    */

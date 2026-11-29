@@ -23,8 +23,10 @@ import {
 import {
   addBlockQuestionOf,
   addBlockText,
+  blockAddDeclinedEvent,
   blockAddedEvent,
   blockAddedTextOf,
+  blockAddNeedsAuthenticationEvent,
   blockKeptText,
   blockRemovedEvent,
   blockRemovedTextOf,
@@ -307,6 +309,17 @@ describe('the strings of an add of a block (stillstats#22)', () => {
 
   test('the event is block_added with the block count, and no channel, user or amount', () => {
     expect(blockAddedEvent(3)).toEqual({ name: 'block_added', blocks: 3 })
+  })
+
+  test('a declined add sends block_add_declined with the block count it tried to reach, and no channel, user or amount', () => {
+    expect(blockAddDeclinedEvent(3)).toEqual({ name: 'block_add_declined', blocks: 3 })
+  })
+
+  test('an add the bank asks to authenticate sends block_add_needs_authentication with the block count it tried to reach, and no channel, user or amount', () => {
+    expect(blockAddNeedsAuthenticationEvent(3)).toEqual({
+      name: 'block_add_needs_authentication',
+      blocks: 3,
+    })
   })
 
   test('no string of it carries an em-dash', () => {
