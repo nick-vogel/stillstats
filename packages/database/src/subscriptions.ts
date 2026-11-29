@@ -9,10 +9,12 @@ import {
   primaryKey,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core'
 import {
   billingRole,
+  freePeriodRole,
   inScope,
   isScopeChannel,
   isScopeUser,
@@ -287,7 +289,8 @@ export const subscriptions = channelOwned(
  * grant's end or removal, through end_pro_grant (migration 0044), sets the purge date of each pick
  * that falls out of the capacity, and a grant's fill deletes the row of each it turns Pro. The history
  * purge's channel scope clears the purge date once it has deleted the channel's history (#789),
- * and keeps the end.
+ * and keeps the end. Each insert, new end and delete also writes the channel's `freePeriods`,
+ * through the record_free_period trigger (migration 0049).
  */
 export const proEnds = channelOwned(
   'pro_ends',
@@ -304,6 +307,45 @@ export const proEnds = channelOwned(
       // A grant's end gives the picks that fall out of the capacity their purge date, and its
       // creation deletes the row of each pick it turns Pro again.
       proGrantPolicy('pro_ends', 'all'),
+    ],
+  },
+)
+
+/**
+ * Each time a channel was Free after being Pro (stillstats#17): when it left Pro, and when it
+ * returned, null while it is still Free. A return to Pro stores no reach report of a Pacific day
+ * any part of which falls inside one (`downloadReachHistory`), so a channel taken out of its Block
+ * and picked again gains no history of the days between, and a channel with none, never Pro or
+ * Pro since its connection, stores every report Google still holds.
+ *
+ * Only the record_free_period trigger on pro_ends writes it (migration 0049), as
+ * `app_free_period`, since every leave of Pro writes the channel's pro_ends row and every return
+ * deletes it, in whichever scope the change runs. A leave opens a period at the row's `ended_at`,
+ * unless one is open; a return closes it at the scope's clock, the time of the turn, which a pick
+ * kept through an end and turned Pro again by a payment or a grant never carries. The history
+ * purge's clearing of the purge date touches neither. Each write deletes the channel's periods
+ * that closed more than 60 days before, since Google holds a report 60 days. The channel scope
+ * reads its own channel's periods, as the members' user scopes may; no code of either writes one.
+ * They cascade from the channel, so a channel connected again after its deletion has none.
+ */
+export const freePeriods = channelOwned(
+  'free_periods',
+  {
+    leftAt: timestamp('left_at', { withTimezone: true }).notNull(),
+    /** When the channel turned Pro again; null while it is Free. */
+    returnedAt: timestamp('returned_at', { withTimezone: true }),
+  },
+  {
+    extraConfig: (t) => [
+      uniqueIndex('free_periods_open_idx').on(t.channelId).where(sql`${t.returnedAt} is null`),
+      check('free_periods_returned', sql`${t.returnedAt} >= ${t.leftAt}`),
+      // Every row, in every scope and in none: pro_ends is written in each scope a Pro change runs
+      // in, and only record_free_period runs as the role.
+      pgPolicy('free_periods_free_period', {
+        to: freePeriodRole,
+        using: sql`true`,
+        withCheck: sql`true`,
+      }),
     ],
   },
 )

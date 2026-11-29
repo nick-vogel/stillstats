@@ -2,6 +2,7 @@ export {
   billingRole,
   claimRole,
   feedbackCountRole,
+  freePeriodRole,
   migrationRole,
   proGrantRole,
   proPickRole,
@@ -36,6 +37,7 @@ export {
 export { retentionCurveReads, retentionCurves } from './retention-curves.ts'
 export { sponsorReportFigureChoices } from './sponsor-report.ts'
 export {
+  freePeriods,
   proEnds,
   proGrants,
   proPicks,

@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto'
+import { pacificDayOf } from '@creator-analytics/api-types'
 import {
+  freePeriods,
   reachHistory,
   reachHistoryDays,
   reportingJobs,
@@ -15,7 +17,7 @@ import type {
   ReachRow,
   YouTubeGateway,
 } from '@creator-analytics/youtube-gateway'
-import { and, eq, max } from 'drizzle-orm'
+import { and, eq, isNotNull, max } from 'drizzle-orm'
 
 export interface ReachHistoryOptions {
   gateway: Pick<YouTubeGateway, 'listReachReports' | 'downloadReachReport'>
@@ -72,6 +74,25 @@ async function storeReport(
 }
 
 /**
+ * Whether the channel was Free on any part of a Pacific day, the day a report covers, between a
+ * leave of Pro and its return (`freePeriods`). Both ends' days count, so swapping channels through
+ * a slot within a day, or twice a day, still leaves each one a Free day. A period still open is
+ * not counted: the channel is Pro now, so its pro_ends row was kept through a turn to Pro, which
+ * purgeDueOf treats as inert too (migration 0046), and counting it would refuse every new day of a
+ * Pro channel.
+ */
+async function freeDayOf(tx: Scoped<'channel'>, channelId: string) {
+  const periods = await tx.sql
+    .select({ leftAt: freePeriods.leftAt, returnedAt: freePeriods.returnedAt })
+    .from(freePeriods)
+    .where(and(eq(freePeriods.channelId, channelId), isNotNull(freePeriods.returnedAt)))
+  const days = periods.flatMap(({ leftAt, returnedAt }) =>
+    returnedAt === null ? [] : [{ first: pacificDayOf(leftAt), last: pacificDayOf(returnedAt) }],
+  )
+  return (day: string) => days.some(({ first, last }) => first <= day && day <= last)
+}
+
+/**
  * Queues the channel's job again, to start Google's wait after the 429 that just ended the run: the
  * wait runs from the scope's clock read now, since `tx.now` is the run's start and a run can spend
  * a minute downloading first. The job is the next run of `rateLimitedDownload`, or of a new
@@ -112,9 +133,13 @@ async function queueAgainAfterRateLimit(
 /**
  * A paid channel's daily download: every report of its reporting job created since the newest one
  * stored and not yet stored, or, with none stored, every one Google still holds, each stored in
- * creation order. A free channel, or one with no stored job, downloads nothing. A failed list or
- * download ends the run there, so the newest stored report stays where the next run resumes. A
- * report whose file the gateway cannot read is skipped, and the run goes on to the next one.
+ * creation order, except a report of a day the channel was Free after being Pro (`freeDayOf`),
+ * which is neither downloaded nor stored. A return to Pro so fills no day it was Free, and a late
+ * report or a correction of a day it was Pro still stores. A channel never Free after Pro stores
+ * every report Google holds. A free channel, or one with no stored job, downloads nothing. A
+ * failed list or download ends the run there, so the newest stored report stays where the next
+ * run resumes. A report whose file the gateway cannot read is skipped, and the run goes on to the
+ * next one.
  *
  * A list or a download Google answers with a 429 also ends the run, and queues the channel's job
  * again (`queueAgainAfterRateLimit`), which resumes there: `rateLimitedDownload` is the id of the
@@ -163,6 +188,7 @@ export function downloadReachHistory({ gateway, reporter }: ReachHistoryOptions)
     )
     const storedAlready = (report: ReachReport) =>
       report.createdAt.getTime() === cursor?.getTime() && storedAtCursor.has(report.day)
+    const wasFree = await freeDayOf(tx, channelId)
 
     const listed = await gateway.listReachReports(
       tx,
@@ -174,7 +200,8 @@ export function downloadReachHistory({ gateway, reporter }: ReachHistoryOptions)
     let rateLimited: RateLimit | undefined
     if (!listed.ok && listed.refusal === 'rate_limited') rateLimited = listed
     else if (!listed.ok) failure = listed.refusal
-    for (const report of listed.ok ? listed.reports.filter((r) => !storedAlready(r)) : []) {
+    const due = listed.ok ? listed.reports.filter((r) => !storedAlready(r) && !wasFree(r.day)) : []
+    for (const report of due) {
       const downloaded = await gateway.downloadReachReport(tx, channelId, report)
       if (downloaded.ok) {
         await storeReport(tx, channelId, report, downloaded.rows)

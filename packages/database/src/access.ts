@@ -40,6 +40,12 @@ export const proPickRole = pgRole('app_pro_pick')
 // pro_ends rows, which neither scope reads or writes as app_web or app_worker.
 export const proGrantRole = pgRole('app_pro_grant')
 
+// Owns the record_free_period trigger function and nothing else, and no login role is a member of
+// it. Every leave and return of Pro writes a pro_ends row, in whichever scope and definer role the
+// change runs, and the trigger writes the channel's free_periods beside it, which no scope writes
+// itself.
+export const freePeriodRole = pgRole('app_free_period')
+
 export type SettingName = 'app.scope' | 'app.user_id' | 'app.channel_id' | 'app.now'
 
 // A setting never set reads as null, but one set by an earlier transaction on the same connection

@@ -344,6 +344,13 @@
       "when": 1795908308254,
       "tag": "0048_unpick_over_capacity_picks",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1795914753063,
+      "tag": "0049_free_periods",
+      "breakpoints": true
     }
   ]
 }

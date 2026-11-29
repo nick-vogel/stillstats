@@ -409,8 +409,9 @@ type PickOutcome = 'picked' | 'unpicked' | 'unchanged' | PickRefusal
  * function (migration 0042): only its owner may, and only into a free slot of a live paid
  * subscription, so swapping a channel in takes another out first. A pick that turns the channel
  * Pro clears its purge date, so a pick before it keeps the history, and sends its history
- * download now; after the purge, the download starts again from the reports YouTube still holds,
- * as a return does. A channel already picked answers unchanged.
+ * download now, which stores no day the channel was Free (`freePeriods`); after the purge, the
+ * download starts again from the reports YouTube still holds, as a return does, and stores only
+ * the days the channel was Pro. A channel already picked answers unchanged.
  */
 export async function pickProChannel(tx: Scoped<'user'>, channelId: string): Promise<PickAnswer> {
   const result = await tx.sql.execute<{ outcome: PickOutcome; turned_pro: string[] }>(
@@ -558,8 +559,8 @@ const subscribedSlotSeconds = 10 * 60
  * no fixed order (docs.stripe.com/webhooks, "Event ordering", read 2026-11-22). Each job is
  * throttled to one per channel in each `subscribedSlotSeconds` slot, under its own purpose, so the
  * roster's daily slot for the channel neither blocks it nor is taken by it. The job resumes from
- * the newest stored report, as the roster's does, so a return before the purge date fills only
- * the gap.
+ * the newest stored report, as the roster's does, and stores no day the channel was Free
+ * (`freePeriods`), so a return before the purge date leaves the gap empty.
  */
 export async function recordSubscription(
   tx: Scoped<'anonymous'>,

@@ -17,7 +17,12 @@ import {
   type WorkerDatabase,
 } from '@creator-analytics/database'
 import { type FindJobs, subscribeOwner, type TestClock } from '@creator-analytics/database/testing'
-import { pickProChannel, purgeDateOf, unpickProChannel } from '@creator-analytics/entitlements'
+import {
+  createProGrant,
+  pickProChannel,
+  purgeDateOf,
+  unpickProChannel,
+} from '@creator-analytics/entitlements'
 import type { FakeGoogle, FakeReachRow } from '@creator-analytics/fake-google'
 import { asc, sql } from 'drizzle-orm'
 import { describe, expect } from 'vitest'
@@ -231,100 +236,6 @@ describe('seam 2: the daily download of a paid channel reach history', () => {
 
     expect(google.reportDownloads.slice(before)).toEqual([tied])
     expect(await storedDays(worker, channelId)).toEqual(['2026-11-14', '2026-11-15'])
-  })
-
-  test('a channel that subscribes again on day 20 after its subscription ended downloads every day it missed, and its history has no hole', async ({
-    web,
-    worker,
-    clock,
-    google,
-    keys,
-    handlers,
-  }) => {
-    const dayMs = 24 * 60 * 60 * 1000
-    const day0 = new Date('2026-10-20T12:00:00.000Z')
-    const dayAt = (n: number) => new Date(day0.getTime() + n * dayMs)
-    const dateOf = (n: number) => dayAt(n).toISOString().slice(0, 10)
-    // The report of the UTC date `n` days after day 0, created at 10:00 UTC the day after it.
-    const addReport = (n: number) =>
-      addDay(google, 'UC-reach-return', dateOf(n), `${dateOf(n + 1)}T10:00:00Z`)
-    // The channel's purge date is on its pro_ends row, which a turn to paid deletes.
-    const setSubscription = ({ status, purgeAfter }: { status: string; purgeAfter: Date | null }) =>
-      subscribeOwner(web, worker, channelId, { status, purgeAfter })
-    const runAt = async (n: number) => {
-      clock.set(dayAt(n))
-      google.setNow(dayAt(n))
-      await handlers.ensureReportingJob(worker, { channelId })
-    }
-
-    clock.set(day0)
-    google.setNow(day0)
-    const channelId = await connectedChannel(web, google, keys, 'reach-return', 'UC-reach-return')
-    await subscribe(web, worker, channelId)
-    for (const n of [-3, -2, -1]) addReport(n)
-    await runAt(0)
-    // The `deleted` webhook ends the subscription on day 0.
-    await setSubscription({ status: 'canceled', purgeAfter: purgeDateOf(day0) })
-
-    // The reports YouTube creates while the channel is ended, on days 1 to 19.
-    const gap: string[] = []
-    for (let n = 0; n < 9; n++) gap.push(addReport(n))
-    const beforeEnded = google.reportDownloads.length
-    await runAt(10)
-    expect(google.reportDownloads.length).toBe(beforeEnded)
-    for (let n = 9; n < 19; n++) gap.push(addReport(n))
-
-    // A return before the purge date: record_subscription makes it paid and clears the date.
-    await setSubscription({ status: 'active', purgeAfter: null })
-    await runAt(20)
-
-    expect(google.reportDownloads.slice(beforeEnded)).toEqual(gap)
-    expect(await storedDays(worker, channelId)).toEqual(
-      Array.from({ length: 22 }, (_, i) => dateOf(i - 3)),
-    )
-  })
-
-  test('a channel its owner picks again after its purge downloads every report YouTube still holds at once (stillstats#21)', async ({
-    web,
-    worker,
-    clock,
-    google,
-    keys,
-    handlers,
-    findJobs,
-  }) => {
-    const dayMs = 24 * 60 * 60 * 1000
-    const day0 = new Date('2026-10-20T12:00:00.000Z')
-    const dayAt = (n: number) => new Date(day0.getTime() + n * dayMs)
-    const dateOf = (n: number) => dayAt(n).toISOString().slice(0, 10)
-    const addReport = (n: number) =>
-      addDay(google, 'UC-reach-repick', dateOf(n), `${dateOf(n + 1)}T10:00:00Z`)
-    const userId = 'reach-repick'
-
-    clock.set(day0)
-    google.setNow(day0)
-    const channelId = await connectedChannel(web, google, keys, userId, 'UC-reach-repick')
-    await subscribe(web, worker, channelId)
-    for (const n of [-3, -2, -1]) addReport(n)
-    await handlers.ensureReportingJob(worker, { channelId })
-    // The owner takes the channel out of their block on day 0, and its 30 days run out.
-    await web.asUser(userId, (tx) => unpickProChannel(tx, channelId))
-    for (let n = 0; n < 39; n++) addReport(n)
-    clock.set(dayAt(31))
-    await handlers.historyPurge(worker, { channelId })
-    const purged = await storedDays(worker, channelId)
-
-    clock.set(dayAt(40))
-    google.setNow(dayAt(40))
-    const picked = await web.asUser(userId, (tx) => pickProChannel(tx, channelId))
-    const ran = await runQueuedJobs({ findJobs, clock, google, handlers, worker })
-
-    expect(purged).toEqual([])
-    expect(picked).toEqual({ ok: true, changed: true })
-    expect(ran.map((job) => job.data)).toEqual([{ channelId }])
-    expect(await storedDays(worker, channelId)).toEqual(
-      Array.from({ length: 42 }, (_, i) => dateOf(i - 3)),
-    )
   })
 
   test("a correction replaces its day's rows, and a correction holding no row empties the day", async ({
@@ -588,7 +499,6 @@ describe('seam 2: the daily download of a paid channel reach history', () => {
     google.setNow(today)
     const channelId = await connectedChannel(web, google, keys, 'reach-skips', 'UC-reach-skips')
     await subscribe(web, worker, channelId)
-    const dayMs = 24 * 60 * 60 * 1000
     const hoursBefore = (hours: number) =>
       new Date(clock.now().getTime() - hours * 60 * 60 * 1000).toISOString()
     const errorReportsAfterRun = async (ms: number, refusedDay: string, readDay: string) => {
@@ -629,7 +539,6 @@ describe('seam 2: the daily download of a paid channel reach history', () => {
       await handlers.ensureReportingJob(worker, { channelId })
       return reporter.reports.length
     }
-    const dayMs = 24 * 60 * 60 * 1000
 
     const counts = [
       await errorReportsAfterRun(0),
@@ -644,6 +553,241 @@ describe('seam 2: the daily download of a paid channel reach history', () => {
         context: { channelId },
       },
     ])
+  })
+})
+
+const dayMs = 24 * 60 * 60 * 1000
+// Noon UTC, so each day `n` after it falls on the Pacific day of its own UTC date, the day a report
+// covers and the day a Free period is counted in.
+const day0 = new Date('2026-10-20T12:00:00.000Z')
+const dayAt = (n: number) => new Date(day0.getTime() + n * dayMs)
+const dateOf = (n: number) => dayAt(n).toISOString().slice(0, 10)
+/** The days `from` to `to` after day 0, both included. */
+const daysFrom = (from: number, to: number) =>
+  Array.from({ length: to - from + 1 }, (_, i) => from + i)
+
+/**
+ * Adds the fake's report of day `n`, created at 10:00 UTC on day `createdOn`, the day after it
+ * unless given, with the rows given or `addDay`'s.
+ */
+function reportsOf(google: FakeGoogle, youtubeChannelId: string) {
+  return (n: number, createdOn = n + 1, rows?: FakeReachRow[]) =>
+    addDay(google, youtubeChannelId, dateOf(n), `${dateOf(createdOn)}T10:00:00Z`, rows)
+}
+
+describe('seam 2: a channel that returns to Pro stores no report of a day it was Free (stillstats#17)', () => {
+  test('a channel that subscribes again on day 20 after its subscription ended on day 0 stores none of days 0 to 20, and stores the days after its return', async ({
+    web,
+    worker,
+    clock,
+    google,
+    keys,
+    handlers,
+  }) => {
+    const report = reportsOf(google, 'UC-reach-return')
+    const at = (n: number) => {
+      clock.set(dayAt(n))
+      google.setNow(dayAt(n))
+    }
+    at(0)
+    const channelId = await connectedChannel(web, google, keys, 'reach-return', 'UC-reach-return')
+    const run = () => handlers.ensureReportingJob(worker, { channelId })
+    await subscribe(web, worker, channelId)
+    for (const n of daysFrom(-3, -1)) report(n)
+    await run()
+    // The `deleted` webhook ends the subscription on day 0, and the pick stays.
+    await subscribeOwner(web, worker, channelId, {
+      status: 'canceled',
+      purgeAfter: purgeDateOf(day0),
+    })
+    for (const n of daysFrom(0, 19)) report(n)
+
+    // A return before the purge date: the turn to paid makes the kept pick Pro again.
+    at(20)
+    await subscribeOwner(web, worker, channelId, { status: 'active' })
+    await run()
+    report(20)
+    report(21)
+    at(22)
+    await run()
+
+    expect(await storedDays(worker, channelId)).toEqual([...daysFrom(-3, -1), 21].map(dateOf))
+  })
+
+  test('a report created while the channel was Free still stores for a day it was Pro, and no report of a day it was Free stores, a correction created after its return included', async ({
+    web,
+    worker,
+    clock,
+    google,
+    keys,
+    handlers,
+  }) => {
+    const report = reportsOf(google, 'UC-reach-late')
+    const userId = 'reach-late'
+    const at = (n: number) => {
+      clock.set(dayAt(n))
+      google.setNow(dayAt(n))
+    }
+    at(0)
+    const channelId = await connectedChannel(web, google, keys, userId, 'UC-reach-late')
+    const run = () => handlers.ensureReportingJob(worker, { channelId })
+    await subscribe(web, worker, channelId)
+    report(-2)
+    report(-1)
+    await run()
+    await web.asUser(userId, (tx) => unpickProChannel(tx, channelId))
+    // Google corrects day -1, a Pro day, on day 3, and delivers day 2, a Free day, the same day.
+    report(-1, 3, [{ videoId: 'v1', trafficSourceType: 5, impressions: 300, ctr: 0.05 }])
+    report(2)
+
+    at(10)
+    await web.asUser(userId, (tx) => pickProChannel(tx, channelId))
+    await run()
+    // Google corrects day 5, a Free day, on day 12, after the return.
+    report(5, 12)
+    report(11)
+    at(13)
+    await run()
+
+    expect(await storedDays(worker, channelId)).toEqual([-2, -1, 11].map(dateOf))
+    expect(
+      (await storedRows(worker, channelId))
+        .filter((row) => row.day === dateOf(-1))
+        .map((row) => row.impressions),
+    ).toEqual([300])
+  })
+
+  test('a channel its owner picks again on day 40, after its purge, stores the days it was Pro that YouTube still holds and none of the days it was Free', async ({
+    web,
+    worker,
+    clock,
+    google,
+    keys,
+    handlers,
+    findJobs,
+  }) => {
+    const report = reportsOf(google, 'UC-reach-repick')
+    const userId = 'reach-repick'
+
+    clock.set(day0)
+    google.setNow(day0)
+    const channelId = await connectedChannel(web, google, keys, userId, 'UC-reach-repick')
+    await subscribe(web, worker, channelId)
+    for (const n of daysFrom(-3, -1)) report(n)
+    await handlers.ensureReportingJob(worker, { channelId })
+    // The owner takes the channel out of their block on day 0, and its 30 days run out.
+    await web.asUser(userId, (tx) => unpickProChannel(tx, channelId))
+    for (const n of daysFrom(0, 38)) report(n)
+    clock.set(dayAt(31))
+    await handlers.historyPurge(worker, { channelId })
+    const purged = await storedDays(worker, channelId)
+
+    clock.set(dayAt(40))
+    google.setNow(dayAt(40))
+    const picked = await web.asUser(userId, (tx) => pickProChannel(tx, channelId))
+    const ran = await runQueuedJobs({ findJobs, clock, google, handlers, worker })
+
+    expect(purged).toEqual([])
+    expect(picked).toEqual({ ok: true, changed: true })
+    expect(ran.map((job) => job.data)).toEqual([{ channelId }])
+    expect(await storedDays(worker, channelId)).toEqual(daysFrom(-3, -1).map(dateOf))
+  })
+
+  test('a channel taken out of Pro twice within 60 days stores none of the days of either Free period when it returns the second time', async ({
+    web,
+    worker,
+    clock,
+    google,
+    keys,
+    handlers,
+  }) => {
+    const report = reportsOf(google, 'UC-reach-swaps')
+    const userId = 'reach-swaps'
+    const at = (n: number) => {
+      clock.set(dayAt(n))
+      google.setNow(dayAt(n))
+    }
+    at(0)
+    const channelId = await connectedChannel(web, google, keys, userId, 'UC-reach-swaps')
+    await subscribe(web, worker, channelId)
+    for (const n of daysFrom(-3, -1)) report(n)
+    await handlers.ensureReportingJob(worker, { channelId })
+
+    // Out on day 0, in on day 10, out on day 20, in on day 30. No download runs between, so the
+    // second return lists every report since day -1's, the first Free period's days among them.
+    await web.asUser(userId, (tx) => unpickProChannel(tx, channelId))
+    at(10)
+    await web.asUser(userId, (tx) => pickProChannel(tx, channelId))
+    at(20)
+    await web.asUser(userId, (tx) => unpickProChannel(tx, channelId))
+    for (const n of daysFrom(0, 28)) report(n)
+    // Google corrects day 5, in the first Free period, on day 25.
+    report(5, 25)
+    at(30)
+    await web.asUser(userId, (tx) => pickProChannel(tx, channelId))
+    await handlers.ensureReportingJob(worker, { channelId })
+
+    expect(await storedDays(worker, channelId)).toEqual(
+      [...daysFrom(-3, -1), ...daysFrom(11, 19)].map(dateOf),
+    )
+  })
+
+  test('a pick kept through the end of Pro that a grant turns Pro again on day 20 stores none of days 0 to 20: its return is the grant, not the pick', async ({
+    web,
+    worker,
+    clock,
+    google,
+    keys,
+    handlers,
+    findJobs,
+  }) => {
+    const report = reportsOf(google, 'UC-reach-granted')
+    const userId = 'reach-granted'
+
+    clock.set(day0)
+    google.setNow(day0)
+    const channelId = await connectedChannel(web, google, keys, userId, 'UC-reach-granted')
+    await subscribe(web, worker, channelId)
+    for (const n of daysFrom(-3, -1)) report(n)
+    await handlers.ensureReportingJob(worker, { channelId })
+    await subscribeOwner(web, worker, channelId, {
+      status: 'canceled',
+      purgeAfter: purgeDateOf(day0),
+    })
+    for (const n of daysFrom(0, 18)) report(n)
+
+    clock.set(dayAt(20))
+    google.setNow(dayAt(20))
+    const granted = await web.asAdmin('reach-admin', (tx) =>
+      createProGrant(tx, { email: `${userId}@example.com`, blocks: 1, endsAt: null }),
+    )
+    const ran = await runQueuedJobs({ findJobs, clock, google, handlers, worker })
+
+    expect(granted).toMatchObject({ ok: true })
+    expect(ran.map((job) => job.data)).toEqual([{ channelId }])
+    expect(await storedDays(worker, channelId)).toEqual(daysFrom(-3, -1).map(dateOf))
+  })
+
+  test("a channel connected Free on day 0 whose first Pro starts on day 40 stores every report YouTube still holds: a first Pro keeps Google's whole window", async ({
+    web,
+    worker,
+    clock,
+    google,
+    keys,
+    handlers,
+  }) => {
+    const report = reportsOf(google, 'UC-reach-first')
+
+    clock.set(day0)
+    google.setNow(day0)
+    const channelId = await connectedChannel(web, google, keys, 'reach-first', 'UC-reach-first')
+    for (const n of daysFrom(-3, 38)) report(n)
+    clock.set(dayAt(40))
+    google.setNow(dayAt(40))
+    await subscribe(web, worker, channelId)
+    await handlers.ensureReportingJob(worker, { channelId })
+
+    expect(await storedDays(worker, channelId)).toEqual(daysFrom(-3, 38).map(dateOf))
   })
 })
 

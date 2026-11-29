@@ -78,6 +78,10 @@ _Avoid_: Grant (alone), access grant, comp
 The day a channel's stored history is deleted: 30 days after the channel stopped being Pro, because its Subscription ended, because its Pro grant ended or was removed, or later because it left its Block. Until then the history stays readable and shows the purge date, and picking the channel again for a live Block before it keeps the history and clears the date.
 _Avoid_: Expiry, deletion date
 
+**Free period**:
+A time a channel was Free after being Pro: from the moment it left Pro, because its Subscription or Pro grant ended or it left its Block, to the moment it returned. A return to Pro stores no reach report of a Pacific day any part of which falls inside one, so the history has a gap there. A channel that was never Pro has none, so its first Pro stores every report Google still holds.
+_Avoid_: Lapse, gap (the days the history lacks, not the period)
+
 **Tip**:
 A one-time payment of an amount the creator chooses, to support Stillstats. It gives no Entitlement and does not count toward Pro.
 _Avoid_: Donation, contribution, supporter
@@ -148,7 +152,7 @@ The latest day whose numbers Google has processed for a channel: `lastProcessedD
 _Avoid_: Freshness (when the API read the numbers from Google, a different thing)
 
 **History start**:
-The first day a channel's stored history holds. A calendar window, lifetime or a window after publish that starts before it is partial: it carries the "N of M days" label and a note that gives this day.
+The first day a channel's stored history holds. A calendar window, lifetime or a window after publish that starts before it is partial: it carries the "N of M days" label and a note that gives this day. A channel summary range with a gap after it, the days of a Free period, carries the label too.
 _Avoid_: Backfill, first day (unqualified)
 
 **Since publish**:
