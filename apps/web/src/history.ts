@@ -67,13 +67,31 @@ export function ctrTextOf(ctr: number | null, locale?: string): string {
   }).format(ctr)
 }
 
+/** Whether the range starts before the history start, the first day the history holds. */
+function startsBeforeHistory(daily: ChartDay[], history: ChannelHistory): boolean {
+  const first = daily[0]
+  return first !== undefined && history.firstDay > first.day
+}
+
+/**
+ * Whether the history lacks a day of the range between the history start and the newest day it
+ * holds in the range: a day a return to Pro never stored, since the channel was Free on it
+ * (stillstats#17), or a day whose report Google never delivered. Days after the newest held one
+ * are the days not delivered yet, which the note names instead.
+ */
+function gapInside(daily: ChartDay[], history: ChannelHistory): boolean {
+  const from = daily.findIndex((day) => day.day >= history.firstDay)
+  const to = daily.findLastIndex((day) => impressionsOf(day) !== null)
+  return from !== -1 && daily.slice(from, to + 1).some((day) => impressionsOf(day) === null)
+}
+
 /**
  * The history's partial label, "12 of 28 days": the days of `daily` the history holds of all of
- * them, when the range starts before the history start. Null when the history covers the range.
+ * them, when the range starts before the history start or holds a gap after it. Null when the
+ * history covers the range up to the newest day it holds.
  */
 export function historyPartialOf(daily: ChartDay[], history: ChannelHistory): string | null {
-  const first = daily[0]
-  if (!first || history.firstDay <= first.day) return null
+  if (!startsBeforeHistory(daily, history) && !gapInside(daily, history)) return null
   const held = daily.filter((day) => impressionsOf(day) !== null).length
   return `${held} of ${dayCountOf(daily.length)}`
 }
@@ -89,7 +107,7 @@ export function historyNoteOf(daily: ChartDay[], history: ChannelHistory, locale
     rangeNewest === undefined
       ? `Impressions and click-through rate are stored up to ${longDateOf(history.newestDay, locale)}.`
       : `In this range, impressions and click-through rate run to ${longDateOf(rangeNewest, locale)}.`
-  if (historyPartialOf(daily, history) === null) return newest
+  if (!startsBeforeHistory(daily, history)) return newest
   return `${newest} The history starts on ${longDateOf(history.firstDay, locale)}.`
 }
 

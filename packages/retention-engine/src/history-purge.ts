@@ -38,8 +38,9 @@ export async function enqueueHistoryPurges(tx: Scoped<'system'>): Promise<void> 
  * not paid loses every reach_history, reach_history_days, retention_curves and
  * retention_curve_reads row, and its purge date is cleared, in one transaction. With its days gone
  * the history start goes too, and a later subscription's first download lists every report Google
- * still holds, as a first subscription does; with its reads gone, its curve refresh backfills
- * every video again. The channel, its connection, its reporting job and its subscription row stay.
+ * still holds, as a first subscription does, and stores only the days the channel was Pro; with
+ * its reads gone, its curve refresh backfills every video again. The channel, its connection, its
+ * reporting job, its subscription row, when it stopped being Pro and its Free periods stay.
  * Any other channel is left as it is.
  */
 export async function purgeEndedHistory(

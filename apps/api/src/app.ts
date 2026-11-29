@@ -13,6 +13,7 @@ import type {
   MeAnswer,
 } from '@creator-analytics/api-types'
 import type { WebDatabase } from '@creator-analytics/database'
+import { fillFreeSlot, requestAccountCancellation } from '@creator-analytics/entitlements'
 import type { EventRelay } from '@creator-analytics/event-relay'
 import type { Logger, Reporter } from '@creator-analytics/reporter'
 import {
@@ -36,7 +37,7 @@ import type { FeedbackNotifier } from './feedback-notice.ts'
 import { requestTiming } from './request-timing.ts'
 import { requestTrace } from './request-trace.ts'
 import type { SecurityEventReader } from './risc.ts'
-import { adminFeedbackRoute } from './routes/admin-feedback.ts'
+import { adminRoute } from './routes/admin.ts'
 import { audienceRoute } from './routes/audience.ts'
 import { billingRoute } from './routes/billing.ts'
 import { channelSummaryRoute } from './routes/channel-summary.ts'
@@ -298,7 +299,7 @@ export function createApi({
   clientSettingsRoute(app, { clientSettings })
   // Before the signed-in routes too, as their check would answer a signed-out visitor 401: every
   // path under /api/admin answers 404 to anyone not on the allowlist, as an unknown route does.
-  adminFeedbackRoute(app, { auth, database, adminUserIds })
+  adminRoute(app, { auth, database, adminUserIds })
 
   const signedIn = new Hono<SignedIn>()
   signedIn.use(async (c, next) => {
@@ -312,18 +313,20 @@ export function createApi({
     return c.json({ email, name, createdAt: createdAt.toISOString() } satisfies MeAnswer)
   })
   // One transaction, as with a disconnect, for every channel the user held. Deleting the user
-  // deletes its sessions, so the sign-out only clears the cookies.
+  // deletes its sessions, so the sign-out only clears the cookies. The user's live subscription is
+  // pended for its cancellation and refund first, since deleting the user deletes its row (ADR 0024).
   signedIn.delete('/me', async (c) => {
-    const { revokedAtGoogle } = await database.asUser(c.get('user').id, (tx) =>
-      accounts.deleteUser(tx),
-    )
+    const { revokedAtGoogle } = await database.asUser(c.get('user').id, async (tx) => {
+      await requestAccountCancellation(tx)
+      return accounts.deleteUser(tx)
+    })
     const { headers } = await auth.api.signOut({ headers: c.req.raw.headers, returnHeaders: true })
     for (const cookie of headers.getSetCookie()) c.header('set-cookie', cookie, { append: true })
     return c.json({ revokedAtGoogle } satisfies DeleteMeAnswer)
   })
   preferencesRoute(signedIn, { database, appVersions })
   supportRoute(signedIn, { support, reporter, database })
-  billingRoute(signedIn, { billing, database })
+  billingRoute(signedIn, { billing, database, reporter })
   upgradeRoute(signedIn, { billing, database, gateway, reporter })
   feedbackRoute(signedIn, { database, feedbackNotifier })
   signedIn.get('/channels', async (c) => {
@@ -394,7 +397,9 @@ export function createApi({
   })
   // The three calls share one transaction, so the channel, its owner membership and its
   // connection appear together or not at all, and a revenue consent changes the connection only
-  // when the grant reads the channel it began for.
+  // when the grant reads the channel it began for. A channel the claim created fills a free Pro
+  // slot of its owner in the same transaction, and stays free when every slot is in use, so the
+  // bill never grows without the creator's action; the claim already sent its history download.
   signedIn.get(connectCallbackRoute, async (c) => {
     const landing = await database.asUser(c.get('user').id, async (tx) => {
       const consent = await vault.completeConsent(tx, c.req.query())
@@ -420,6 +425,7 @@ export function createApi({
           : refusedLanding(intent, given.refusal)
       }
       const claimed = await accounts.claimChannel(tx, identified.grant)
+      if (claimed.ok && claimed.created) await fillFreeSlot(tx, claimed.channelId)
       return claimed.ok
         ? connectedLanding(intent.landing, claimed.channelId)
         : refusedLanding(intent, claimed.refusal)

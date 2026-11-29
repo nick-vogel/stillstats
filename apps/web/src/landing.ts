@@ -69,6 +69,25 @@ export type ProductEvent =
   | { name: 'feedback_sent'; type: FeedbackType }
   | { name: 'checkout_started'; plan: BillingPlan }
   | { name: 'customer_portal_opened' }
+  /** A pick of a Pro channel the API accepted: the user's blocks, and no channel or figure. */
+  | { name: 'pro_channel_selected'; blocks: number }
+  /** A block of Pro the API added: the user's blocks after it, and no channel, user or amount. */
+  | { name: 'block_added'; blocks: number }
+  /**
+   * An add the API refused because the card was declined, which voided its invoice: the blocks the
+   * user tried to reach, and no channel, user or amount.
+   */
+  | { name: 'block_add_declined'; blocks: number }
+  /**
+   * An add whose charge the bank asks the user to authenticate, sent before the page goes to
+   * Stripe's invoice page: the blocks the user tried to reach, and no channel, user or amount.
+   */
+  | { name: 'block_add_needs_authentication'; blocks: number }
+  /**
+   * A block removal the API accepted (stillstats#23): the user's paid blocks once it takes effect,
+   * and no channel, user or amount.
+   */
+  | { name: 'block_removed'; blocks: number }
   | { name: 'upgrade_screen_viewed' }
   | { name: 'upgrade_link_clicked'; source: Exclude<UpgradeLinkSource, 'homepage'> }
   | { name: 'upgrade_prompt_dismissed' }

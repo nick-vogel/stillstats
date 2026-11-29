@@ -6,16 +6,25 @@ import type { AddressInfo } from 'node:net'
  * Stripe's API at the HTTP level, for every test that would otherwise call Stripe, as the real
  * stripe-node client calls it: point the client's `host`, `port` and `protocol` here. It answers
  * `POST /v1/checkout/sessions` with a Checkout Session whose URL is on this server;
- * `POST /v1/billing_portal/sessions` with a Customer Portal session whose URL is on this server; a
- * seeded subscription's reads, its immediate cancellation, and refunds of its latest invoice's
- * payment; a seeded price's read; and 400 to any route it does not serve. A change made in the Portal reaches the API only
- * through Stripe's webhook, so the fake serves no update of a subscription: a test builds that
- * event itself.
+ * `POST /v1/billing_portal/sessions` with a Customer Portal session whose URL is on this server;
+ * the Customer Portal configurations' list, creation and update; a seeded subscription's reads,
+ * its quantity update, the preview of its next invoice, its immediate cancellation, the list of its
+ * invoices, an invoice's read and void, a PaymentIntent's read, and refunds of an invoice's
+ * payment; a subscription schedule made from it, its update, read and release (stillstats#23); a
+ * seeded price's read; and 400 to any route it does not serve. A change made in the Portal, a
+ * schedule's next phase, or a payment on an invoice's hosted page, reaches the API only through
+ * Stripe's webhook, so a test builds that event itself; the update it serves is the one a block of
+ * Pro sends (stillstats#22, stillstats#17).
  *
- * It checks none of Stripe's own rules for a session or a cancellation, prorates nothing, and
- * refuses a refund only over its payment's unrefunded remainder, so it cannot prove Stripe accepts
- * what the client sends, or that Managed Payments takes it. The walk of Pro on
- * production (creator-analytics#791) covers those.
+ * It checks none of Stripe's own rules for a session, a configuration, an update or a
+ * cancellation, and prorates nothing of its own: a preview answers the proration a test seeds; a
+ * change of quantity with `create_prorations` leaves that amount pending for the next preview, as
+ * Stripe leaves a pending proration invoice item; and one with `always_invoice` invoices it at once
+ * and charges the card the test set (`setCard`), with `pending_if_incomplete` keeping the quantity
+ * as a pending update until a void of the invoice discards it. It refuses a refund only over its
+ * payment's unrefunded remainder, so it cannot prove Stripe accepts what the client sends, that
+ * Managed Payments takes it, the tax Stripe adds to an invoice, or what a real card or bank does.
+ * The walk of Pro on production (creator-analytics#791) covers those.
  */
 export interface FakeStripe {
   readonly origin: string
@@ -28,23 +37,75 @@ export interface FakeStripe {
   readonly checkoutSessions: URLSearchParams[]
   /** The form body of every Customer Portal session request, in the order they arrived. */
   readonly portalSessions: URLSearchParams[]
+  /**
+   * The form body of every Customer Portal configuration it created or updated, in the order they
+   * arrived, with the ID of the one updated, or null for a creation.
+   */
+  readonly portalConfigurations: { configuration: string | null; params: URLSearchParams }[]
+  /** The parameters and idempotency key of every subscription update it accepted. */
+  readonly subscriptionUpdates: {
+    subscription: string
+    params: URLSearchParams
+    idempotencyKey: string | null
+  }[]
+  /** The form body of every invoice preview request it answered. */
+  readonly invoicePreviews: URLSearchParams[]
   /** The parameters of every cancellation it accepted. */
   readonly cancellations: { subscription: string; params: URLSearchParams }[]
   /** The form body of every refund it accepted. */
   readonly refunds: URLSearchParams[]
   /**
-   * Seeds a subscription with its latest invoice and, when that took a payment, its PaymentIntent,
-   * whose id it answers, or null for an invoice that took nothing.
+   * Every subscription schedule creation, update and release it accepted, in the order they
+   * arrived: the schedule's ID (null for a creation), the form body and the idempotency key.
+   */
+  readonly scheduleRequests: FakeScheduleRequest[]
+  /**
+   * Seeds a subscription with its latest invoice, which bills its period in one line of the
+   * amount paid, and, when that took a payment, its PaymentIntent, whose id it answers, or null
+   * for an invoice that took nothing.
    */
   addSubscription(subscription: FakeSubscription): { paymentIntent: string | null }
   /** Seeds a price, which `GET /v1/prices/:id` reads back; a price it does not hold answers 404. */
   addPrice(price: FakePrice): void
-  /** The clock a cancellation is stamped with: system time until a test sets it. */
+  /**
+   * The amount, in the currency's smallest unit, of the proration line a preview of the
+   * subscription's next invoice answers for the change it previews, and of the proration an
+   * accepted change of quantity leaves pending or invoices at once: 0 until a test sets it.
+   */
+  setProration(subscriptionId: string, amount: number): void
+  /** How the card of the subscription's customer answers a charge: `pays` until a test sets it. */
+  setCard(subscriptionId: string, card: FakeCard): void
+  /** Seeds a Customer Portal configuration, active unless given, and answers its ID. */
+  addPortalConfiguration(configuration: {
+    metadata: Record<string, string>
+    active?: boolean
+  }): string
+  /** The clock a cancellation and a schedule's release are stamped with: system time until a test sets it. */
   setNow(now: Date): void
   /** Every later Checkout Session request answers this HTTP status with a Stripe error. */
   failCheckout(status: number): void
   /** Every later refund request answers this HTTP status with a Stripe error; null ends it. */
   failRefunds(status: number | null): void
+  /** Every later subscription update answers this HTTP status with a Stripe error; null ends it. */
+  failUpdates(status: number | null): void
+  /** Every later void of an invoice answers this HTTP status with a Stripe error; null ends it. */
+  failVoids(status: number | null): void
+  /**
+   * Every later subscription schedule request answers this HTTP status with a Stripe error, or
+   * only those of the actions named, whose message names the action; null ends it.
+   */
+  failSchedules(status: number | null, ...actions: FakeScheduleAction[]): void
+  /**
+   * A test control for a schedule's phase transition, which Stripe makes at the period end: the
+   * schedule's next phase becomes its current one, and its subscription's item takes that phase's
+   * quantity and period. It sends no event, so the test delivers the subscription's update itself.
+   */
+  enterNextPhase(scheduleId: string): void
+  /**
+   * Every later Customer Portal configuration request, a list, a creation or an update, answers
+   * this HTTP status with a Stripe error; null ends it.
+   */
+  failPortalConfigurations(status: number | null): void
   /** Every later request answers this HTTP status with a Stripe error, an outage; null ends it. */
   failAll(status: number | null): void
   /**
@@ -55,9 +116,27 @@ export interface FakeStripe {
   close(): Promise<void>
 }
 
+/**
+ * A card as a charge finds it: one that pays, one its bank declines, whose PaymentIntent then
+ * requires a payment method, and one that needs 3D Secure, whose PaymentIntent requires action
+ * (docs.stripe.com/billing/subscriptions/overview, "Payment statuses", read 2026-11-28).
+ */
+export type FakeCard = 'pays' | 'declines' | 'needs_authentication'
+
 export interface FakeStripeRequest {
   method: string
   path: string
+  idempotencyKey: string | null
+}
+
+/** What a subscription schedule request does: `retrieve` is its read. */
+export type FakeScheduleAction = 'create' | 'update' | 'retrieve' | 'release'
+
+export interface FakeScheduleRequest {
+  action: Exclude<FakeScheduleAction, 'retrieve'>
+  /** The schedule's ID; null for a creation. */
+  schedule: string | null
+  params: URLSearchParams
   idempotencyKey: string | null
 }
 
@@ -81,6 +160,22 @@ export interface FakeSubscription {
   canceledAt?: Date
   /** When it ended, for one seeded as already ended; null unless given. */
   endedAt?: Date
+  /** Its metadata, none unless given. */
+  metadata?: Record<string, string>
+  /** Its one item's ID, `si_` and its own ID unless given. */
+  itemId?: string
+  /**
+   * The ID of its one item's price, which the test seeded with `addPrice` and the item reads back
+   * whole; none unless given, an item with no price.
+   */
+  price?: string
+  /** Its one item's quantity, the number of blocks: 1 unless given. */
+  quantity?: number
+  /**
+   * Whether it is set to cancel at the end of its paid period, as the Customer Portal's cancel
+   * sets it, which also sets `cancel_at` to that end: false unless given.
+   */
+  cancelAtPeriodEnd?: boolean
 }
 
 export interface FakePrice {
@@ -94,6 +189,8 @@ export interface FakePrice {
   currency?: string
   /** `month` unless given. */
   interval?: 'month' | 'year'
+  /** The product it prices, `prod_fake_stillstats` unless given. */
+  product?: string
 }
 
 interface HeldSubscription {
@@ -105,14 +202,62 @@ interface HeldSubscription {
   periodStart: number
   periodEnd: number
   invoiceId: string
+  metadata: Record<string, string>
+  itemId: string
+  price: string | null
+  quantity: number
+  cancelAtPeriodEnd: boolean
+  /** The ID of the schedule attached to it; null for none. */
+  schedule: string | null
+  /** The quantity a failed payment of an update holds back, and its invoice; null for none. */
+  pendingUpdate: { quantity: number; invoice: string; expiresAt: number } | null
+}
+
+interface HeldPhase {
+  start: number
+  end: number
+  items: { price: string | null; quantity: number }[]
+  prorationBehavior: string | null
+}
+
+interface HeldSchedule {
+  id: string
+  customer: string
+  subscription: string
+  status: 'active' | 'released'
+  releasedSubscription: string | null
+  releasedAt: number | null
+  phases: HeldPhase[]
+  /** The index in `phases` of the current one. */
+  current: number
+  endBehavior: string
+  metadata: Record<string, string>
+  created: number
+}
+
+interface HeldPortalConfiguration {
+  id: string
+  active: boolean
+  metadata: Record<string, string>
+  created: number
+}
+
+interface HeldLine {
+  amount: number
+  proration: boolean
+  start: number
+  end: number
 }
 
 interface HeldInvoice {
   id: string
-  status: 'paid' | 'open'
+  subscription: string
+  status: 'paid' | 'open' | 'void'
   amountPaid: number
   currency: string
   paymentIntent: string | null
+  lines: HeldLine[]
+  created: number
 }
 
 interface HeldRefund {
@@ -155,18 +300,129 @@ function expands(params: URLSearchParams, field: string): boolean {
 
 const seconds = (date: Date) => Math.floor(date.getTime() / 1000)
 
+// docs.stripe.com/api/invoice-line-item/object, read 2026-11-27 at 2026-10-28.endive: a line names
+// its subscription item under `parent.subscription_item_details`, whose `proration` is true for a
+// proration, and its price by ID under `pricing.price_details`.
+function lineObject(
+  id: string,
+  { amount, proration, start, end }: HeldLine,
+  {
+    currency,
+    quantity,
+    subscription,
+    itemId,
+    price,
+  }: {
+    currency: string
+    quantity: number
+    subscription: string
+    itemId: string
+    price: Required<FakePrice> | undefined
+  },
+) {
+  return {
+    id,
+    object: 'line_item',
+    amount,
+    currency,
+    quantity,
+    period: { start, end },
+    parent: {
+      type: 'subscription_item_details',
+      invoice_item_details: null,
+      subscription_item_details: {
+        invoice_item: null,
+        proration,
+        proration_details: null,
+        subscription,
+        subscription_item: itemId,
+      },
+    },
+    pricing: {
+      type: 'price_details',
+      price_details: { price: price?.id ?? null, product: price?.product ?? null },
+    },
+  }
+}
+
+/** The time `count` calendar months or years after `start`, as a phase's `duration` runs. */
+function after(start: number, interval: string, count: number): number {
+  const date = new Date(start * 1000)
+  if (interval === 'year') date.setUTCFullYear(date.getUTCFullYear() + count)
+  else if (interval === 'month') date.setUTCMonth(date.getUTCMonth() + count)
+  else if (interval === 'week') date.setUTCDate(date.getUTCDate() + 7 * count)
+  else date.setUTCDate(date.getUTCDate() + count)
+  return seconds(date)
+}
+
+/**
+ * The `phases[n]` of a schedule update's form body, as Stripe reads them: each phase's
+ * `start_date`, then `end_date`, else `duration` from the start, which is the end of the phase
+ * before it when unset, its `items` and its `proration_behavior`.
+ */
+function phasesOf(params: URLSearchParams, firstStart: number): HeldPhase[] | null {
+  const indexes = new Set<number>()
+  for (const [key] of params) {
+    const index = /^phases\[(\d+)\]/.exec(key)?.[1]
+    if (index !== undefined) indexes.add(Number(index))
+  }
+  if (indexes.size === 0) return null
+  const phases: HeldPhase[] = []
+  for (const index of [...indexes].sort((a, b) => a - b)) {
+    const field = (name: string) => params.get(`phases[${index}]${name}`)
+    const start = Number(field('[start_date]') ?? phases.at(-1)?.end ?? firstStart)
+    const endDate = field('[end_date]')
+    const interval = field('[duration][interval]') ?? 'month'
+    const count = Number(field('[duration][interval_count]') ?? 1)
+    const items: HeldPhase['items'] = []
+    for (let item = 0; field(`[items][${item}][price]`) !== null; item++) {
+      items.push({
+        price: field(`[items][${item}][price]`),
+        quantity: Number(field(`[items][${item}][quantity]`) ?? 1),
+      })
+    }
+    phases.push({
+      start,
+      end: endDate !== null ? Number(endDate) : after(start, interval, count),
+      items,
+      prorationBehavior: field('[proration_behavior]'),
+    })
+  }
+  return phases
+}
+
 export async function startFakeStripe(): Promise<FakeStripe> {
   const requests: FakeStripeRequest[] = []
   const checkoutSessions: URLSearchParams[] = []
   const portalSessions: URLSearchParams[] = []
   const cancellations: { subscription: string; params: URLSearchParams }[] = []
+  const portalConfigurations: { configuration: string | null; params: URLSearchParams }[] = []
+  const subscriptionUpdates: {
+    subscription: string
+    params: URLSearchParams
+    idempotencyKey: string | null
+  }[] = []
+  const invoicePreviews: URLSearchParams[] = []
+  const prorations = new Map<string, number>()
+  // The proration invoice items each accepted change of quantity left pending, by subscription:
+  // their amount and the start of the period they prorate, the update's `proration_date` or now.
+  const pendingProrations = new Map<string, { amount: number; start: number }[]>()
+  const heldConfigurations: HeldPortalConfiguration[] = []
   const refunds: URLSearchParams[] = []
+  const scheduleRequests: FakeScheduleRequest[] = []
+  const schedules = new Map<string, HeldSchedule>()
   const subscriptions = new Map<string, HeldSubscription>()
   const invoices = new Map<string, HeldInvoice>()
+  const paymentIntents = new Map<string, { status: string }>()
+  const cards = new Map<string, FakeCard>()
   const heldRefunds: HeldRefund[] = []
   const prices = new Map<string, Required<FakePrice>>()
   let checkoutFailure: number | null = null
   let refundFailure: number | null = null
+  let updateFailure: number | null = null
+  let voidFailure: number | null = null
+  let scheduleFailure: { status: number; actions: FakeScheduleAction[] } | null = null
+  let configurationFailure: number | null = null
   let outage: number | null = null
   let latency: number | null = null
   let now: Date | null = null
@@ -208,36 +464,404 @@ export async function startFakeStripe(): Promise<FakeStripe> {
     })
   }
 
-  function subscriptionObject(subscription: HeldSubscription) {
+  // docs.stripe.com/billing/subscriptions/pending-updates, read 2026-11-28: a pending update
+  // carries the items it would change, and expires at the period end or 23 hours on, whichever
+  // comes first. `latest_invoice` is the invoice's ID unless the request expands it.
+  function subscriptionObject(
+    subscription: HeldSubscription,
+    params: URLSearchParams = new URLSearchParams(),
+  ) {
+    const price = subscription.price === null ? undefined : prices.get(subscription.price)
+    const latest = invoices.get(subscription.invoiceId)
+    const expandsLatest =
+      expands(params, 'latest_invoice') || expands(params, 'latest_invoice.payments')
+    const pending = subscription.pendingUpdate
     return {
       id: subscription.id,
       object: 'subscription',
       customer: subscription.customer,
       status: subscription.status,
+      cancel_at_period_end: subscription.cancelAtPeriodEnd,
+      cancel_at: subscription.cancelAtPeriodEnd ? subscription.periodEnd : null,
       canceled_at: subscription.canceledAt,
       ended_at: subscription.endedAt,
-      latest_invoice: subscription.invoiceId,
+      latest_invoice:
+        expandsLatest && latest
+          ? invoiceObject(latest, expands(params, 'latest_invoice.payments'))
+          : subscription.invoiceId,
+      pending_update: pending && {
+        expires_at: pending.expiresAt,
+        subscription_items: [
+          { id: subscription.itemId, object: 'subscription_item', quantity: pending.quantity },
+        ],
+      },
+      metadata: subscription.metadata,
+      schedule: subscription.schedule,
       items: {
         object: 'list',
         data: [
           {
-            id: `si_${subscription.id}`,
+            id: subscription.itemId,
             object: 'subscription_item',
+            quantity: subscription.quantity,
             current_period_start: subscription.periodStart,
             current_period_end: subscription.periodEnd,
+            ...(price && { price: priceObject(price) }),
           },
         ],
       },
     }
   }
 
+  // The update a block of Pro sends: `items[0][id]` and `items[0][quantity]`, with whatever
+  // `proration_behavior` it names, which it records. A change of quantity under `always_invoice`
+  // invoices the seeded proration at once, from its `proration_date` or now, and charges the card;
+  // under any other behaviour but `none` it leaves that proration pending.
+  async function updateSubscription(
+    subscription: HeldSubscription,
+    req: IncomingMessage,
+    res: ServerResponse,
+    idempotencyKey: string | null,
+  ) {
+    const body = await formBody(req)
+    if (updateFailure !== null) {
+      return stripeError(res, updateFailure, 'The fake Stripe server failed this update')
+    }
+    const itemId = body.get('items[0][id]')
+    const quantity = body.get('items[0][quantity]')
+    if (itemId !== null && itemId !== subscription.itemId) {
+      return stripeError(res, 400, `No such subscription item: '${itemId}'`)
+    }
+    if (quantity !== null && Number(quantity) !== subscription.quantity) {
+      const behavior = body.get('proration_behavior')
+      const start = Number(body.get('proration_date') ?? seconds(now ?? new Date()))
+      const amount = prorations.get(subscription.id) ?? 0
+      if (behavior === 'always_invoice') {
+        const paid = invoiceAtOnce(subscription, {
+          amount,
+          proration: true,
+          start,
+          end: subscription.periodEnd,
+        })
+        if (!paid && body.get('payment_behavior') === 'pending_if_incomplete') {
+          const created = seconds(now ?? new Date())
+          subscription.pendingUpdate = {
+            quantity: Number(quantity),
+            invoice: subscription.invoiceId,
+            expiresAt: Math.min(subscription.periodEnd, created + 23 * 60 * 60),
+          }
+        } else {
+          subscription.quantity = Number(quantity)
+        }
+      } else {
+        if (behavior !== 'none') {
+          pendingProrations.set(subscription.id, [
+            ...(pendingProrations.get(subscription.id) ?? []),
+            { amount, start },
+          ])
+        }
+        subscription.quantity = Number(quantity)
+      }
+    }
+    subscriptionUpdates.push({ subscription: subscription.id, params: body, idempotencyKey })
+    json(res, 200, subscriptionObject(subscription, body))
+  }
+
+  /**
+   * Finalizes an invoice of the one line for the subscription now, names it the latest, and
+   * charges the card the test set; answers whether it paid.
+   */
+  function invoiceAtOnce(subscription: HeldSubscription, line: HeldLine): boolean {
+    const card = cards.get(subscription.id) ?? 'pays'
+    const price = subscription.price === null ? undefined : prices.get(subscription.price)
+    const paymentIntent = nextId('pi')
+    paymentIntents.set(paymentIntent, {
+      status:
+        card === 'pays'
+          ? 'succeeded'
+          : card === 'declines'
+            ? 'requires_payment_method'
+            : 'requires_action',
+    })
+    const invoice: HeldInvoice = {
+      id: nextId('in'),
+      subscription: subscription.id,
+      status: card === 'pays' ? 'paid' : 'open',
+      amountPaid: card === 'pays' ? line.amount : 0,
+      currency: price?.currency ?? 'usd',
+      paymentIntent,
+      lines: [line],
+      created: seconds(now ?? new Date()),
+    }
+    invoices.set(invoice.id, invoice)
+    subscription.invoiceId = invoice.id
+    return card === 'pays'
+  }
+
+  // docs.stripe.com/api/invoices/create_preview and the invoice line item object, read 2026-11-27
+  // at 2026-10-28.endive: a line is a proration when `parent.subscription_item_details.proration`
+  // is true, which Stripe names the way to find the prorations a preview shows; a preview also
+  // shows every pending invoice item. It answers a proration line for each pending proration,
+  // from its own start, one proration line of the seeded amount from the preview's
+  // `subscription_details[proration_date]`, or now, and one line for the next period at the
+  // previewed quantity times the item's price. A proration line runs to the period's end.
+  async function previewInvoice(req: IncomingMessage, res: ServerResponse) {
+    const body = await formBody(req)
+    const subscriptionId = body.get('subscription') ?? ''
+    const subscription = subscriptions.get(subscriptionId)
+    if (!subscription) return stripeError(res, 404, `No such subscription: '${subscriptionId}'`)
+    invoicePreviews.push(body)
+    const price = subscription.price === null ? undefined : prices.get(subscription.price)
+    const quantity = Number(
+      body.get('subscription_details[items][0][quantity]') ?? subscription.quantity,
+    )
+    const currency = price?.currency ?? 'usd'
+    const context = {
+      currency,
+      quantity,
+      subscription: subscription.id,
+      itemId: subscription.itemId,
+      price,
+    }
+    const line = (
+      id: string,
+      amount: number,
+      proration: boolean,
+      period: { start: number; end: number },
+    ) => lineObject(id, { amount, proration, ...period }, context)
+    const proration = prorations.get(subscription.id) ?? 0
+    const next = quantity * (price?.unitAmount ?? 0)
+    const end = subscription.periodEnd
+    const pending = (pendingProrations.get(subscription.id) ?? []).map(({ amount, start }) =>
+      line(nextId('il'), amount, true, { start, end }),
+    )
+    const previewedStart = Number(
+      body.get('subscription_details[proration_date]') ?? seconds(now ?? new Date()),
+    )
+    const lines = [
+      ...pending,
+      line(nextId('il'), proration, true, { start: previewedStart, end }),
+      line(nextId('il'), next, false, { start: end, end: end + (end - subscription.periodStart) }),
+    ]
+    json(res, 200, {
+      id: `upcoming_${nextId('in')}`,
+      object: 'invoice',
+      currency,
+      customer: subscription.customer,
+      status: 'draft',
+      total: lines.reduce((sum, { amount }) => sum + amount, 0),
+      lines: {
+        object: 'list',
+        data: lines,
+        has_more: false,
+        url: '/v1/invoices/upcoming/lines',
+      },
+    })
+  }
+
+  function scheduleObject(schedule: HeldSchedule) {
+    const phase = schedule.phases[schedule.current]
+    return {
+      id: schedule.id,
+      object: 'subscription_schedule',
+      created: schedule.created,
+      customer: schedule.customer,
+      status: schedule.status,
+      subscription: schedule.status === 'released' ? null : schedule.subscription,
+      released_subscription: schedule.releasedSubscription,
+      released_at: schedule.releasedAt,
+      end_behavior: schedule.endBehavior,
+      metadata: schedule.metadata,
+      current_phase:
+        schedule.status === 'active' && phase
+          ? { start_date: phase.start, end_date: phase.end }
+          : null,
+      phases: schedule.phases.map((each) => ({
+        start_date: each.start,
+        end_date: each.end,
+        items: each.items.map(({ price, quantity }) => ({ price, quantity })),
+        proration_behavior: each.prorationBehavior ?? 'create_prorations',
+      })),
+    }
+  }
+
+  // docs.stripe.com/api/subscription_schedules, read 2026-11-27: a schedule made with
+  // `from_subscription` alone takes the subscription's item and current period as its one phase,
+  // and a subscription holds one schedule at a time. An update replaces the phases it names, its
+  // `end_behavior` and its metadata; a release detaches it and leaves the subscription in place.
+  // It checks none of Stripe's other rules for the phases.
+  async function scheduleRoute(
+    req: IncomingMessage,
+    res: ServerResponse,
+    scheduleId: string | null,
+    action: FakeScheduleAction,
+    idempotencyKey: string | null,
+  ) {
+    const body = req.method === 'POST' ? await formBody(req) : new URLSearchParams()
+    if (
+      scheduleFailure !== null &&
+      (scheduleFailure.actions.length === 0 || scheduleFailure.actions.includes(action))
+    ) {
+      return stripeError(
+        res,
+        scheduleFailure.status,
+        `The fake Stripe server failed this ${action}`,
+      )
+    }
+    if (action === 'create') {
+      const subscriptionId = body.get('from_subscription') ?? ''
+      const subscription = subscriptions.get(subscriptionId)
+      if (!subscription) return stripeError(res, 400, `No such subscription: '${subscriptionId}'`)
+      if (subscription.schedule !== null) {
+        return stripeError(
+          res,
+          400,
+          `The subscription ${subscriptionId} is already attached to a schedule`,
+        )
+      }
+      const schedule: HeldSchedule = {
+        id: nextId('sub_sched'),
+        customer: subscription.customer,
+        subscription: subscription.id,
+        status: 'active',
+        releasedSubscription: null,
+        releasedAt: null,
+        phases: [
+          {
+            start: subscription.periodStart,
+            end: subscription.periodEnd,
+            items: [{ price: subscription.price, quantity: subscription.quantity }],
+            prorationBehavior: null,
+          },
+        ],
+        current: 0,
+        endBehavior: 'release',
+        metadata: metadataOf(body),
+        created: seconds(now ?? new Date()),
+      }
+      schedules.set(schedule.id, schedule)
+      subscription.schedule = schedule.id
+      scheduleRequests.push({ action, schedule: null, params: body, idempotencyKey })
+      return json(res, 200, scheduleObject(schedule))
+    }
+    const schedule = schedules.get(scheduleId ?? '')
+    if (!schedule) return stripeError(res, 404, `No such subscription schedule: '${scheduleId}'`)
+    if (action === 'retrieve') return json(res, 200, scheduleObject(schedule))
+    if (schedule.status === 'released') {
+      return stripeError(res, 400, `The subscription schedule ${schedule.id} is released`)
+    }
+    if (action === 'release') {
+      schedule.status = 'released'
+      schedule.releasedSubscription = schedule.subscription
+      schedule.releasedAt = seconds(now ?? new Date())
+      const subscription = subscriptions.get(schedule.subscription)
+      if (subscription) subscription.schedule = null
+    } else {
+      const phases = phasesOf(body, schedule.phases[schedule.current]?.start ?? 0)
+      if (phases) {
+        schedule.phases = phases
+        schedule.current = 0
+      }
+      const endBehavior = body.get('end_behavior')
+      if (endBehavior !== null) schedule.endBehavior = endBehavior
+      schedule.metadata = { ...schedule.metadata, ...metadataOf(body) }
+    }
+    scheduleRequests.push({ action, schedule: schedule.id, params: body, idempotencyKey })
+    json(res, 200, scheduleObject(schedule))
+  }
+
+  function portalConfigurationObject(configuration: HeldPortalConfiguration) {
+    return {
+      id: configuration.id,
+      object: 'billing_portal.configuration',
+      active: configuration.active,
+      is_default: false,
+      livemode: false,
+      created: configuration.created,
+      metadata: configuration.metadata,
+    }
+  }
+
+  async function portalConfigurationRoute(
+    req: IncomingMessage,
+    res: ServerResponse,
+    url: URL,
+    configurationId: string | null,
+  ) {
+    const body = req.method === 'POST' ? await formBody(req) : new URLSearchParams()
+    if (configurationFailure !== null) {
+      return stripeError(res, configurationFailure, 'The fake Stripe server failed this call')
+    }
+    if (req.method === 'GET' && configurationId === null) {
+      const active = url.searchParams.get('active')
+      const data = heldConfigurations.filter(
+        (held) => active === null || String(held.active) === active,
+      )
+      return json(res, 200, {
+        object: 'list',
+        data: data.map(portalConfigurationObject),
+        has_more: false,
+        url: '/v1/billing_portal/configurations',
+      })
+    }
+    if (req.method !== 'POST') {
+      return stripeError(res, 400, `The fake Stripe server does not serve ${req.method} here`)
+    }
+    let configuration: HeldPortalConfiguration
+    if (configurationId === null) {
+      configuration = {
+        id: nextId('bpc'),
+        active: true,
+        metadata: {},
+        created: seconds(now ?? new Date()),
+      }
+      heldConfigurations.push(configuration)
+    } else {
+      const held = heldConfigurations.find(({ id }) => id === configurationId)
+      if (!held) return stripeError(res, 404, `No such configuration: '${configurationId}'`)
+      configuration = held
+    }
+    configuration.metadata = { ...configuration.metadata, ...metadataOf(body) }
+    if (body.has('active')) configuration.active = body.get('active') === 'true'
+    portalConfigurations.push({ configuration: configurationId, params: body })
+    json(res, 200, portalConfigurationObject(configuration))
+  }
+
+  // docs.stripe.com/api/invoices/object, read 2026-11-28: an invoice carries its lines, the URL of
+  // its hosted page, and its subscription under `parent.subscription_details`.
   function invoiceObject(invoice: HeldInvoice, withPayments: boolean) {
+    const subscription = subscriptions.get(invoice.subscription)
+    const price =
+      subscription?.price === null || subscription?.price === undefined
+        ? undefined
+        : prices.get(subscription.price)
+    const context = {
+      currency: invoice.currency,
+      quantity: subscription?.quantity ?? 1,
+      subscription: invoice.subscription,
+      itemId: subscription?.itemId ?? '',
+      price,
+    }
     return {
       id: invoice.id,
       object: 'invoice',
       status: invoice.status,
       amount_paid: invoice.amountPaid,
       currency: invoice.currency,
+      created: invoice.created,
+      hosted_invoice_url: `${origin}/i/${invoice.id}`,
+      parent: {
+        type: 'subscription_details',
+        subscription_details: { subscription: invoice.subscription },
+      },
+      lines: {
+        object: 'list',
+        data: invoice.lines.map((line, index) =>
+          lineObject(`il_${invoice.id}_${index}`, line, context),
+        ),
+        has_more: false,
+        url: `/v1/invoices/${invoice.id}/lines`,
+      },
       ...(withPayments && {
         payments: {
           object: 'list',
@@ -245,7 +869,7 @@ export async function startFakeStripe(): Promise<FakeStripe> {
             ? [
                 {
                   object: 'invoice_payment',
-                  status: 'paid',
+                  status: invoice.status === 'paid' ? 'paid' : 'open',
                   amount_paid: invoice.amountPaid,
                   currency: invoice.currency,
                   payment: { type: 'payment_intent', payment_intent: invoice.paymentIntent },
@@ -269,7 +893,7 @@ export async function startFakeStripe(): Promise<FakeStripe> {
       currency: price.currency,
       custom_unit_amount: null,
       livemode: false,
-      product: 'prod_fake_stillstats',
+      product: price.product,
       recurring: {
         interval: price.interval,
         interval_count: 1,
@@ -293,6 +917,28 @@ export async function startFakeStripe(): Promise<FakeStripe> {
       metadata: refund.metadata,
       status: 'succeeded',
     }
+  }
+
+  // docs.stripe.com/api/invoices/void and /billing/subscriptions/pending-updates, read 2026-11-28:
+  // only an open invoice can be voided, and a void of a pending update's invoice discards the
+  // update.
+  async function voidInvoice(invoiceId: string, req: IncomingMessage, res: ServerResponse) {
+    await formBody(req)
+    if (voidFailure !== null) {
+      return stripeError(res, voidFailure, 'The fake Stripe server failed this void')
+    }
+    const invoice = invoices.get(invoiceId)
+    if (!invoice) return stripeError(res, 404, `No such invoice: '${invoiceId}'`)
+    if (invoice.status !== 'open') {
+      return stripeError(res, 400, `The invoice ${invoiceId} is ${invoice.status}, not open`)
+    }
+    invoice.status = 'void'
+    const paymentIntent = invoice.paymentIntent && paymentIntents.get(invoice.paymentIntent)
+    if (paymentIntent) paymentIntent.status = 'canceled'
+    for (const subscription of subscriptions.values()) {
+      if (subscription.pendingUpdate?.invoice === invoiceId) subscription.pendingUpdate = null
+    }
+    json(res, 200, invoiceObject(invoice, false))
   }
 
   function cancelSubscription(subscription: HeldSubscription, url: URL, res: ServerResponse) {
@@ -338,10 +984,36 @@ export async function startFakeStripe(): Promise<FakeStripe> {
     json(res, 200, refundObject(refund))
   }
 
-  async function route(req: IncomingMessage, res: ServerResponse, url: URL) {
+  async function route(
+    req: IncomingMessage,
+    res: ServerResponse,
+    url: URL,
+    idempotencyKey: string | null,
+  ) {
     const route = `${req.method} ${url.pathname}`
     if (route === 'POST /v1/checkout/sessions') return createCheckoutSession(req, res)
     if (route === 'POST /v1/billing_portal/sessions') return createPortalSession(req, res)
+    if (route === 'POST /v1/invoices/create_preview') return previewInvoice(req, res)
+    const configurationPath = /^\/v1\/billing_portal\/configurations(?:\/([^/]+))?$/.exec(
+      url.pathname,
+    )
+    if (configurationPath) {
+      return portalConfigurationRoute(req, res, url, configurationPath[1] ?? null)
+    }
+    if (route === 'POST /v1/subscription_schedules') {
+      return scheduleRoute(req, res, null, 'create', idempotencyKey)
+    }
+    const schedulePath = /^\/v1\/subscription_schedules\/([^/]+)(\/release)?$/.exec(url.pathname)
+    if (schedulePath?.[1] && (req.method === 'GET' || req.method === 'POST')) {
+      const action = schedulePath[2]
+        ? req.method === 'POST'
+          ? 'release'
+          : null
+        : req.method === 'GET'
+          ? 'retrieve'
+          : 'update'
+      if (action) return scheduleRoute(req, res, schedulePath[1], action, idempotencyKey)
+    }
     if (route === 'POST /v1/refunds') return createRefund(req, res)
     if (route === 'GET /v1/refunds') {
       const paymentIntent = url.searchParams.get('payment_intent')
@@ -354,11 +1026,14 @@ export async function startFakeStripe(): Promise<FakeStripe> {
       })
     }
     const subscriptionId = /^\/v1\/subscriptions\/([^/]+)$/.exec(url.pathname)?.[1]
-    if (subscriptionId && (req.method === 'GET' || req.method === 'DELETE')) {
+    if (subscriptionId && ['GET', 'POST', 'DELETE'].includes(req.method ?? '')) {
       const subscription = subscriptions.get(subscriptionId)
       if (!subscription) return stripeError(res, 404, `No such subscription: '${subscriptionId}'`)
       if (req.method === 'DELETE') return cancelSubscription(subscription, url, res)
-      return json(res, 200, subscriptionObject(subscription))
+      if (req.method === 'POST') {
+        return updateSubscription(subscription, req, res, idempotencyKey)
+      }
+      return json(res, 200, subscriptionObject(subscription, url.searchParams))
     }
     const priceId = /^\/v1\/prices\/([^/]+)$/.exec(url.pathname)?.[1]
     if (priceId && req.method === 'GET') {
@@ -366,23 +1041,51 @@ export async function startFakeStripe(): Promise<FakeStripe> {
       if (!price) return stripeError(res, 404, `No such price: '${priceId}'`)
       return json(res, 200, priceObject(price))
     }
-    const invoiceId = /^\/v1\/invoices\/([^/]+)$/.exec(url.pathname)?.[1]
+    if (route === 'GET /v1/invoices') {
+      const subscriptionId = url.searchParams.get('subscription')
+      // Newest first, as Stripe lists them (docs.stripe.com/api/invoices/list, read 2026-11-28);
+      // the Map keeps them in the order they were made, which breaks a tie of one second.
+      const data = [...invoices.values()]
+        .filter((invoice) => subscriptionId === null || invoice.subscription === subscriptionId)
+        .reverse()
+        .sort((a, b) => b.created - a.created)
+      return json(res, 200, {
+        object: 'list',
+        data: data.map((invoice) => invoiceObject(invoice, false)),
+        has_more: false,
+        url: '/v1/invoices',
+      })
+    }
+    const invoicePath = /^\/v1\/invoices\/([^/]+)(\/void)?$/.exec(url.pathname)
+    const invoiceId = invoicePath?.[1]
+    if (invoiceId && req.method === 'POST' && invoicePath?.[2]) {
+      return voidInvoice(invoiceId, req, res)
+    }
     if (invoiceId && req.method === 'GET') {
       const invoice = invoices.get(invoiceId)
       if (!invoice) return stripeError(res, 404, `No such invoice: '${invoiceId}'`)
       return json(res, 200, invoiceObject(invoice, expands(url.searchParams, 'payments')))
+    }
+    const paymentIntentId = /^\/v1\/payment_intents\/([^/]+)$/.exec(url.pathname)?.[1]
+    if (paymentIntentId && req.method === 'GET') {
+      const paymentIntent = paymentIntents.get(paymentIntentId)
+      if (!paymentIntent) {
+        return stripeError(res, 404, `No such payment_intent: '${paymentIntentId}'`)
+      }
+      return json(res, 200, {
+        id: paymentIntentId,
+        object: 'payment_intent',
+        status: paymentIntent.status,
+      })
     }
     stripeError(res, 400, `The fake Stripe server does not serve ${route}`)
   }
 
   const server = createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://fake')
-    const idempotencyKey = req.headers['idempotency-key']
-    requests.push({
-      method: req.method ?? '',
-      path: url.pathname,
-      idempotencyKey: typeof idempotencyKey === 'string' ? idempotencyKey : null,
-    })
+    const header = req.headers['idempotency-key']
+    const idempotencyKey = typeof header === 'string' ? header : null
+    requests.push({ method: req.method ?? '', path: url.pathname, idempotencyKey })
     const handled = (async () => {
       if (latency !== null) {
         // Unref'd, so a test that ends while an answer is held never waits on it.
@@ -390,7 +1093,7 @@ export async function startFakeStripe(): Promise<FakeStripe> {
         if (res.destroyed) return
       }
       if (outage !== null) return stripeError(res, outage, 'The fake Stripe server is down')
-      return route(req, res, url)
+      return route(req, res, url, idempotencyKey)
     })()
     handled.catch((error: unknown) => {
       json(res, 500, { error: { type: 'api_error', message: String(error) } })
@@ -409,8 +1112,12 @@ export async function startFakeStripe(): Promise<FakeStripe> {
     requests,
     checkoutSessions,
     portalSessions,
+    portalConfigurations,
+    subscriptionUpdates,
+    invoicePreviews,
     cancellations,
     refunds,
+    scheduleRequests,
     addSubscription({
       id,
       customer,
@@ -422,15 +1129,35 @@ export async function startFakeStripe(): Promise<FakeStripe> {
       invoicePaid = true,
       canceledAt,
       endedAt,
+      metadata = {},
+      itemId = `si_${id}`,
+      price,
+      quantity = 1,
+      cancelAtPeriodEnd = false,
     }) {
       const invoiceId = nextId('in')
       const paymentIntent = amountPaid > 0 ? nextId('pi') : null
+      if (paymentIntent) {
+        paymentIntents.set(paymentIntent, {
+          status: invoicePaid ? 'succeeded' : 'requires_payment_method',
+        })
+      }
       invoices.set(invoiceId, {
         id: invoiceId,
+        subscription: id,
         status: invoicePaid ? 'paid' : 'open',
         amountPaid,
         currency,
         paymentIntent,
+        lines: [
+          {
+            amount: amountPaid,
+            proration: false,
+            start: seconds(periodStart),
+            end: seconds(periodEnd),
+          },
+        ],
+        created: seconds(periodStart),
       })
       subscriptions.set(id, {
         id,
@@ -441,11 +1168,35 @@ export async function startFakeStripe(): Promise<FakeStripe> {
         periodStart: seconds(periodStart),
         periodEnd: seconds(periodEnd),
         invoiceId,
+        metadata,
+        itemId,
+        price: price ?? null,
+        quantity,
+        cancelAtPeriodEnd,
+        schedule: null,
+        pendingUpdate: null,
       })
       return { paymentIntent }
     },
-    addPrice({ id, unitAmount, currency = 'usd', interval = 'month' }) {
-      prices.set(id, { id, unitAmount, currency, interval })
+    addPrice({
+      id,
+      unitAmount,
+      currency = 'usd',
+      interval = 'month',
+      product = 'prod_fake_stillstats',
+    }) {
+      prices.set(id, { id, unitAmount, currency, interval, product })
+    },
+    setProration(subscriptionId, amount) {
+      prorations.set(subscriptionId, amount)
+    },
+    setCard(subscriptionId, card) {
+      cards.set(subscriptionId, card)
+    },
+    addPortalConfiguration({ metadata, active = true }) {
+      const id = nextId('bpc')
+      heldConfigurations.push({ id, active, metadata, created: seconds(now ?? new Date()) })
+      return id
     },
     setNow(date) {
       now = date
@@ -455,6 +1206,31 @@ export async function startFakeStripe(): Promise<FakeStripe> {
     },
     failRefunds(status) {
       refundFailure = status
+    },
+    failUpdates(status) {
+      updateFailure = status
+    },
+    failVoids(status) {
+      voidFailure = status
+    },
+    failSchedules(status, ...actions) {
+      scheduleFailure = status === null ? null : { status, actions }
+    },
+    enterNextPhase(scheduleId) {
+      const schedule = schedules.get(scheduleId)
+      const next = schedule?.phases[schedule.current + 1]
+      if (schedule?.status !== 'active' || !next) {
+        throw new Error(`The fake Stripe server holds no next phase of ${scheduleId}`)
+      }
+      schedule.current += 1
+      const subscription = subscriptions.get(schedule.subscription)
+      if (!subscription) throw new Error(`The schedule ${scheduleId} has no subscription`)
+      subscription.quantity = next.items[0]?.quantity ?? subscription.quantity
+      subscription.periodStart = next.start
+      subscription.periodEnd = next.end
+    },
+    failPortalConfigurations(status) {
+      configurationFailure = status
     },
     failAll(status) {
       outage = status

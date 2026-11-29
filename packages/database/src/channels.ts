@@ -1,6 +1,26 @@
 import { sql } from 'drizzle-orm'
-import { index, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
-import { claimPolicy, isScopeUser, userChannelIds, webPolicy, workerPolicy } from './access.ts'
+import {
+  index,
+  pgPolicy,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from 'drizzle-orm/pg-core'
+import {
+  billingRole,
+  claimPolicy,
+  inScope,
+  isScopeUser,
+  proGrantPolicy,
+  proPickRole,
+  proStateRole,
+  userChannelIds,
+  webPolicy,
+  workerPolicy,
+} from './access.ts'
 import { users } from './auth.ts'
 
 export function channelIdColumn() {
@@ -47,5 +67,28 @@ export const memberships = pgTable(
     webPolicy('memberships', 'delete', isScopeUser(t.userId), 'memberships_web_delete'),
     workerPolicy('memberships', t.channelId),
     claimPolicy('memberships'),
+    // Only record_user_subscription runs as app_billing: a turn to paid fills the user's free
+    // slots with their owned channels in the order they were connected.
+    pgPolicy('memberships_billing', {
+      for: 'select',
+      to: billingRole,
+      using: inScope('anonymous'),
+    }),
+    // Only pro_state runs as app_pro_state: a pick counts while its user still owns its channel.
+    pgPolicy('memberships_pro_state', {
+      for: 'select',
+      to: proStateRole,
+      using: sql`(${inScope('user')} or ${inScope('channel')})`,
+    }),
+    // Only pick_pro_channel and unpick_pro_channel run as app_pro_pick: a pick or an unpick
+    // checks the scope user holds and owns the channel.
+    pgPolicy('memberships_pro_pick', {
+      for: 'select',
+      to: proPickRole,
+      using: inScope('user', isScopeUser(t.userId)),
+    }),
+    // Only the Pro grant functions run as app_pro_grant: a grant's creation fills the user's free
+    // slots with their owned channels, and its end counts the picks that still own their channel.
+    proGrantPolicy('memberships', 'select'),
   ],
 )

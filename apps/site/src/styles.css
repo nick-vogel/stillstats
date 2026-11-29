@@ -389,13 +389,6 @@ a.button {
   margin: 1.5rem 0 0;
 }
 
-/* The Pro card's note on the coming price for 4 channels, under its list. */
-.plan-note {
-  margin: 1.25rem 0 0;
-  color: var(--ink-soft);
-  font-size: 0.9375rem;
-}
-
 .refusals {
   margin: 2rem 0;
   font-size: 1.1875rem;

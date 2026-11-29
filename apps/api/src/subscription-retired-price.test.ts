@@ -4,10 +4,17 @@
 // The staging sandbox's subscription on the archived annual price (creator-analytics#813) is that
 // case on a real Stripe account.
 import { randomUUID } from 'node:crypto'
-import { subscriptionPayments, subscriptions, type WebDatabase } from '@creator-analytics/database'
+import {
+  proEnds,
+  proPicks,
+  userSubscriptionPayments,
+  userSubscriptions,
+  type WebDatabase,
+} from '@creator-analytics/database'
 import { test } from '@creator-analytics/database/testing'
 import { entitlementOf } from '@creator-analytics/entitlements'
 import { type FakeOpenPanel, startFakeOpenPanel } from '@creator-analytics/event-relay/testing'
+import { eq } from 'drizzle-orm'
 import { describe, expect } from 'vitest'
 import { channelsOf, connect, signIn, userIdOf } from '../test/flows.ts'
 import { type StartedApi, startApi } from '../test/start-api.ts'
@@ -72,19 +79,23 @@ function storedSubscription(web: WebDatabase, ownerId: string) {
   return web.asUser(ownerId, (scope) =>
     scope.sql
       .select({
-        subscription: subscriptions.stripeSubscriptionId,
-        plan: subscriptions.plan,
-        status: subscriptions.status,
-        periodEnd: subscriptions.currentPeriodEnd,
-        purgeAfter: subscriptions.purgeAfter,
+        subscription: userSubscriptions.stripeSubscriptionId,
+        plan: userSubscriptions.plan,
+        status: userSubscriptions.status,
+        periodEnd: userSubscriptions.currentPeriodEnd,
+        purgeAfter: proEnds.purgeAfter,
       })
-      .from(subscriptions),
+      .from(userSubscriptions)
+      .leftJoin(proPicks, eq(proPicks.userId, userSubscriptions.userId))
+      .leftJoin(proEnds, eq(proEnds.channelId, proPicks.channelId)),
   )
 }
 
 function storedPayments(web: WebDatabase, ownerId: string) {
   return web.asUser(ownerId, (scope) =>
-    scope.sql.select({ invoice: subscriptionPayments.stripeInvoiceId }).from(subscriptionPayments),
+    scope.sql
+      .select({ invoice: userSubscriptionPayments.stripeInvoiceId })
+      .from(userSubscriptionPayments),
   )
 }
 

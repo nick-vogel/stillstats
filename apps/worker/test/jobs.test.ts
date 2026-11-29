@@ -10,18 +10,27 @@ import {
   feedbackMessages,
   type JobData,
   jobNames,
+  proEnds,
   reachHistory,
   readCache,
   securityEvents,
-  subscriptions,
 } from '@creator-analytics/database'
 import {
   readFeedbackMessages,
+  recordUserSubscription,
+  scheduleRemoval,
   seedChannel,
   seedUser,
+  subscribeOwner,
   test,
 } from '@creator-analytics/database/testing'
-import { purgeDateOf } from '@creator-analytics/entitlements'
+import {
+  createProGrant,
+  entitlementOf,
+  purgeDateOf,
+  removeProGrant,
+  requestAccountCancellation,
+} from '@creator-analytics/entitlements'
 import { startFakeStripe } from '@creator-analytics/fake-stripe'
 import { type Reporter, recordingReporter } from '@creator-analytics/reporter'
 import {
@@ -89,7 +98,7 @@ describe('seam 2: the job worker', () => {
     expect(reporter.reports).toEqual([])
   })
 
-  test("a paid channel's deletion runs through every queue's handler, and cancels and refunds its subscription", async ({
+  test("a paid owner's account deletion runs through every queue's handler, and cancels and refunds the subscription", async ({
     web,
     worker,
     clock,
@@ -99,22 +108,21 @@ describe('seam 2: the job worker', () => {
     onTestFinished(() => stripe.close())
     const periodStart = new Date('2026-11-01T00:00:00.000Z')
     const channelId = await seedChannel(web, worker, 'jobs-paid-owner')
-    await worker.forChannel(channelId, (tx) =>
-      tx.sql
-        .update(subscriptions)
-        .set({ status: 'active' })
-        .where(eq(subscriptions.channelId, channelId)),
-    )
+    await subscribeOwner(web, worker, channelId)
     stripe.addSubscription({
       id: `sub_${channelId}`,
-      customer: `cus_${channelId}`,
+      customer: 'cus_jobs-paid-owner',
       periodStart,
       periodEnd: new Date(periodStart.getTime() + 30 * 24 * 60 * 60 * 1000),
       amountPaid: 700,
     })
     clock.set(new Date(periodStart.getTime() + 10 * 24 * 60 * 60 * 1000))
     stripe.setNow(clock.now())
-    await worker.forChannel(channelId, (tx) => requestDeletion(tx, channelId, 'user_deletion'))
+    // What DELETE /me does in its user scope, before it deletes the user row.
+    await web.asUser('jobs-paid-owner', async (tx) => {
+      await requestAccountCancellation(tx)
+      await requestDeletion(tx, channelId, 'user_deletion')
+    })
     const reporter = recordingReporter()
     const canceller = createStripeCanceller({
       secretKey: 'sk_test_stillstats',
@@ -271,12 +279,13 @@ describe('seam 2: the job worker', () => {
     // Each channel's subscription ends when it is seeded: the first on day 0, the second on day 10.
     const endedAt = new Date('2026-11-02T12:00:00.000Z')
     const endNow = (channelId: string) =>
-      worker.forChannel(channelId, (scope) =>
-        scope.sql
-          .update(subscriptions)
-          .set({ purgeAfter: purgeDateOf(scope.now) })
-          .where(eq(subscriptions.channelId, channelId)),
-      )
+      worker.forChannel(channelId, (scope) => {
+        const ended = { endedAt: scope.now, purgeAfter: purgeDateOf(scope.now) }
+        return scope.sql
+          .insert(proEnds)
+          .values({ channelId, ...ended })
+          .onConflictDoUpdate({ target: proEnds.channelId, set: ended })
+      })
     clock.set(endedAt)
     const due = await seedChannel(web, worker, 'purge-job-owner-a')
     await endNow(due)
@@ -303,6 +312,145 @@ describe('seam 2: the job worker', () => {
       ),
     )
     expect(held).toEqual([[], [{ videoId: 'fixture' }]])
+  })
+
+  test('a grant reaching its end date: the proGrantEnd job takes the newest picks out in the system scope, and the history purge deletes their history 30 days on (stillstats#24)', async ({
+    web,
+    worker,
+    clock,
+    findJobs,
+  }) => {
+    const day = (n: number) => new Date(Date.UTC(2026, 11, 1 + n, 12))
+    const ownerId = 'grant-end-owner'
+    clock.set(day(0))
+    const ids: string[] = []
+    for (let n = 0; n < 6; n++) ids.push(await seedChannel(web, worker, ownerId))
+    // The seeds' fill picked the first 4, and the subscription covers them.
+    await subscribeOwner(web, worker, ids[0] ?? '')
+    clock.advance(60_000)
+    const granted = await web.asAdmin('grant-end-admin', (scope) =>
+      createProGrant(scope, { email: `${ownerId}@example.com`, blocks: 1, endsAt: day(10) }),
+    )
+    expect(granted).toEqual({ ok: true, grantId: expect.any(String) })
+    const tiers = () =>
+      Promise.all(ids.map((id) => worker.forChannel(id, (scope) => entitlementOf(scope, id))))
+    expect((await tiers()).map(({ tier }) => tier)).toEqual(ids.map(() => 'paid'))
+    const handlers = handlersWith()
+
+    clock.set(day(10))
+    const [job] = await findJobs('proGrantEnd')
+    expect(job?.startAfter).toEqual(day(10))
+    await handlers.proGrantEnd(worker, job?.data ?? {})
+    const ended = await tiers()
+    await handlers.proGrantEnd(worker, job?.data ?? {})
+
+    const paid = { tier: 'paid', purgeDate: null }
+    const left = { tier: 'free', purgeDate: day(40) }
+    expect(ended).toEqual([paid, paid, paid, paid, left, left])
+    expect(await tiers()).toEqual(ended)
+
+    clock.set(day(41))
+    await handlers.historyPurgeRoster(worker, {})
+    for (const purge of await findJobs('historyPurge')) {
+      await handlers.historyPurge(worker, purge.data)
+    }
+    const held = await Promise.all(
+      ids.map((channelId) =>
+        worker.forChannel(channelId, (scope) =>
+          scope.sql.select({ videoId: reachHistory.videoId }).from(reachHistory),
+        ),
+      ),
+    )
+    const kept = [{ videoId: 'fixture' }]
+    expect(held).toEqual([kept, kept, kept, kept, [], []])
+  })
+
+  test('a channel that left with a block: the history purge keeps its history until 30 days after the period end, then deletes it and keeps the rest (stillstats#23)', async ({
+    web,
+    worker,
+    clock,
+    findJobs,
+  }) => {
+    const day = (n: number) => new Date(Date.UTC(2026, 11, 1 + n, 12))
+    const ownerId = 'removal-purge-owner'
+    clock.set(day(-1))
+    const ids: string[] = []
+    for (let n = 0; n < 5; n++) ids.push(await seedChannel(web, worker, ownerId))
+    // Two blocks, whose paid period ends on day 0, cover all five.
+    await subscribeOwner(web, worker, ids[0] ?? '', { quantity: 2, periodEnd: day(0) })
+    // The owner removes a block, and chooses the second channel to leave with it.
+    await web.asUser(ownerId, (scope) =>
+      scheduleRemoval(scope, { schedule: 'sub_sched_purge', blocks: 1, leaving: [ids[1] ?? ''] }),
+    )
+    const tiers = () =>
+      Promise.all(ids.map((id) => worker.forChannel(id, (scope) => entitlementOf(scope, id))))
+    expect((await tiers()).map(({ tier }) => tier)).toEqual(ids.map(() => 'paid'))
+    // Stripe's event of the cut at the period end.
+    clock.set(day(0))
+    await web.asAnonymous((scope) =>
+      recordUserSubscription(scope, {
+        userId: ownerId,
+        customer: `cus_${ownerId}`,
+        subscription: `sub_${ids[0]}`,
+        plan: 'monthly',
+        status: 'active',
+        periodEnd: day(30),
+        quantity: 1,
+        eventCreated: day(0),
+      }),
+    )
+    const paid = { tier: 'paid', purgeDate: null }
+    expect(await tiers()).toEqual([paid, { tier: 'free', purgeDate: day(30) }, paid, paid, paid])
+    const handlers = handlersWith()
+    const purgeOn = async (n: number) => {
+      clock.set(day(n))
+      await handlers.historyPurgeRoster(worker, {})
+      for (const purge of await findJobs('historyPurge')) {
+        await handlers.historyPurge(worker, purge.data)
+      }
+      return Promise.all(
+        ids.map((channelId) =>
+          worker.forChannel(channelId, (scope) =>
+            scope.sql.select({ videoId: reachHistory.videoId }).from(reachHistory),
+          ),
+        ),
+      )
+    }
+    const kept = [{ videoId: 'fixture' }]
+
+    expect(await purgeOn(29)).toEqual([kept, kept, kept, kept, kept])
+    expect(await purgeOn(31)).toEqual([kept, [], kept, kept, kept])
+  })
+
+  test("a removed grant's proGrantEnd job, run at its end date, ends nothing and moves no purge date (stillstats#24)", async ({
+    web,
+    worker,
+    clock,
+    findJobs,
+  }) => {
+    const day = (n: number) => new Date(Date.UTC(2026, 11, 1 + n, 12))
+    const ownerId = 'grant-removed-owner'
+    clock.set(day(0))
+    const channelId = await seedChannel(web, worker, ownerId)
+    clock.advance(60_000)
+    const granted = await web.asAdmin('grant-end-admin', (scope) =>
+      createProGrant(scope, { email: `${ownerId}@example.com`, blocks: 1, endsAt: day(10) }),
+    )
+    clock.set(day(2))
+    if (!granted.ok) throw new Error('The grant was not made')
+    const removed = await web.asAdmin('grant-end-admin', (scope) =>
+      removeProGrant(scope, granted.grantId),
+    )
+    expect(removed).toBe(true)
+
+    clock.set(day(10))
+    const handlers = handlersWith()
+    for (const job of await findJobs('proGrantEnd')) await handlers.proGrantEnd(worker, job.data)
+
+    expect(await worker.forChannel(channelId, (scope) => entitlementOf(scope, channelId))).toEqual({
+      tier: 'free',
+      purgeDate: day(32),
+    })
   })
 
   // pg-boss retries a job whose work callback rejects. This observes the rejection, not the retry:
