@@ -35,7 +35,7 @@ import { maxComparedCurves, productOrigin } from '@creator-analytics/api-types'
 import { listedChannel } from '@creator-analytics/api-types/testing'
 import type { WebDatabase } from '@creator-analytics/database'
 import { test } from '@creator-analytics/database/testing'
-import { purgeDateOf } from '@creator-analytics/entitlements'
+import { purgeDateOf, slotsPerBlock } from '@creator-analytics/entitlements'
 import { readReleaseContent } from '@creator-analytics/releases'
 import { fixtureContentRoot, markdownParserMarkers } from '@creator-analytics/releases/testing'
 import { fontsDirectory as thumbnailPreviewFonts } from '@creator-analytics/thumbnail-preview/fonts'
@@ -1359,6 +1359,8 @@ describe('seam 1: the homepage', () => {
   // history or channels.
   const comparedVideosLimit = /\bup to (\d+)\b[^.,]*?\bvideos\b/g
 
+  const blockSize = /\bblock of (\d+) channels\b/g
+
   // creator-analytics#952: Pro draws up to `maxComparedCurves` of a channel's stored audience
   // retention curves on one chart (#951). The line's words rest on Nick's approval on the epic's PR.
   test("the Pro card's limit on compared videos is the one the comparison enforces", async ({
@@ -1393,6 +1395,31 @@ describe('seam 1: the homepage', () => {
       'Your video list sorted by click-through rate or impressions, for all traffic sources or just one, without videos under a minimum number of impressions',
     ])
     expect(textOf(paid)).not.toContain('\u2014')
+  })
+
+  // stillstats#25: Pro is sold in blocks of `slotsPerBlock` channels (ADR 0024), so the Pro card
+  // prices a block, not a channel, and the footnote that announced the change is gone now the
+  // change has landed. The words rest on Nick's approval on the epic's PR.
+  test('the Pro card prices a block of as many channels as a block holds, with no footnote and no change notice', async ({
+    web,
+  }) => {
+    const pricing = await homepageSection(web, 'pricing')
+    const paid =
+      /<article\b[^>]*\baria-labelledby="plan-paid"[^>]*>[\s\S]*?<\/article>/.exec(pricing)?.[0] ??
+      ''
+    const text = textOf(paid)
+
+    expect({
+      blockSizes: [...text.matchAll(blockSize)].map(([, size]) => Number(size)),
+      perChannel: /for each channel/.test(text),
+      changingSoon: /changing soon/i.test(text),
+      footnote: text.includes('*'),
+    }).toEqual({
+      blockSizes: [slotsPerBlock],
+      perChannel: false,
+      changingSoon: false,
+      footnote: false,
+    })
   })
 
   test('the principles summary links /principles', async ({ web }) => {
@@ -1466,6 +1493,52 @@ describe('seam 1: the homepage', () => {
     expect(sentences[at - 1]).toMatch(/^Your impressions and click-through rate show beside/)
     expect(sentences.findIndex((sentence) => / history starts /.test(sentence))).toBeGreaterThan(at)
     expect(answer).not.toContain('\u2014')
+  })
+
+  // stillstats#25: the Pro answer prices a block of `slotsPerBlock` channels (ADR 0024), with no
+  // footnote now the change it announced has landed. The words rest on Nick's approval on the
+  // epic's PR.
+  test("the FAQ's Pro answer prices a block of as many channels as a block holds, with no footnote", async ({
+    web,
+  }) => {
+    const footer = elementOf(homepageOf((await servedSite(web)).pages), 'footer')
+    const [answer = ''] = [...footer.matchAll(/<details>([\s\S]*?)<\/details>/g)]
+      .map(([, details = '']) => textOf(details))
+      .filter((details) => /Stillstats Pro/.test(details))
+
+    expect({
+      blockSizes: [...answer.matchAll(blockSize)].map(([, size]) => Number(size)),
+      perChannel: /for each channel/.test(answer),
+      changingSoon: /changing soon/i.test(answer),
+      footnote: answer.includes('*'),
+    }).toEqual({
+      blockSizes: [slotsPerBlock],
+      perChannel: false,
+      changingSoon: false,
+      footnote: false,
+    })
+  })
+
+  // stillstats#25: one answer explains blocks (ADR 0024). The slots it counts per block are
+  // `slotsPerBlock`, and the days a channel that leaves its block stays readable are the window
+  // `purgeDateOf` sets. The sentences rest on Nick's approval on the epic's PR.
+  test("the FAQ has one answer on blocks of Pro, whose slots per block and days to the purge are the code's", async ({
+    web,
+  }) => {
+    const endedAt = new Date('2026-11-01T00:00:00Z')
+    const purgeDays = (purgeDateOf(endedAt).getTime() - endedAt.getTime()) / (24 * 60 * 60 * 1000)
+    const footer = elementOf(homepageOf((await servedSite(web)).pages), 'footer')
+    const answers = [...footer.matchAll(/<details>([\s\S]*?)<\/details>/g)]
+      .map(([, details = '']) => textOf(details))
+      .filter((details) => /^How do blocks of Pro work\?/.test(details))
+
+    expect(answers).toHaveLength(1)
+    const [answer = ''] = answers
+    const slots = [...answer.matchAll(/\b(\d+) slots\b/g)].map(([, count]) => Number(count))
+    expect({
+      slotsPerBlock: [...new Set(slots)],
+      days: [...answer.matchAll(/\b(\d+) days\b/g)].map(([, count]) => Number(count)),
+    }).toEqual({ slotsPerBlock: [slotsPerBlock], days: [purgeDays] })
   })
 })
 
@@ -1914,11 +1987,16 @@ describe('seam 1: the privacy policy and the terms', () => {
 
   // creator-analytics#790: the history stays while the subscription is active and until the purge
   // date `purgeDateOf` sets after the subscription ends at its period's end (#787, #789), a return
-  // before then keeps it and fills the gap (#789), a video deleted on YouTube loses its history at
-  // the next daily check while a private or unlisted one keeps it (#786), and a deletion cancels and
-  // refunds the subscription and keeps the Stripe subscription ID only until Stripe accepts (#784).
-  // The audience retention curves share each of those windows (#950): the history purge, the
-  // deleted video check and the channel cascade delete them with the history.
+  // before then keeps it (#789), and since stillstats#17 a return stores no report of a day the
+  // channel was Free (`downloadReachHistory`, migration 0049), so the days YouTube still holds are
+  // never filled in. A video deleted on YouTube loses its history at the next daily check while a
+  // private or unlisted one keeps it (#786). A disconnect or a revocation frees the channel's slot
+  // and cancels nothing (ADR 0024). The subscription and its payments are the user's, and cascade
+  // only from the user (migration 0041). An account deletion cancels the subscription, refunds the
+  // unused share of the current period's payment and keeps the Stripe subscription ID only until
+  // Stripe accepts (#784, stillstats#17, `subscription-cancellation.ts`). The audience retention
+  // curves share each of those windows (#950): the history purge, the deleted video check and the
+  // channel cascade delete them with the history.
   test("the privacy policy's retention section names the history's purge window, the deleted video rule and what a deletion does to a subscription", async ({
     web,
   }) => {
@@ -1936,11 +2014,12 @@ describe('seam 1: the privacy policy and the terms', () => {
         new RegExp(`\\b${days} days\\b`),
         /purge date[^.]*\bdeletes\b/,
         /subscribe again[^.]*\bkeeps\b/,
-        /missing days/,
         /audience retention curves/,
+        /record of (?:your|the) subscription[^.]*\buntil you delete your account\b/,
       ].filter((fact) => !affirms(history, fact)),
     ).toEqual([])
     expect(history).toMatch(/not when you (?:press|click) Cancel/)
+    expect(denies(history, /\breports YouTube still holds\b/)).toBe(true)
     expect(
       [
         /deleted on YouTube[^.]*next daily check/,
@@ -1954,45 +2033,62 @@ describe('seam 1: the privacy policy and the terms', () => {
         /disconnect/,
         /revoke/,
         /delete your account/,
-        /cancel/,
-        /refund of the unused share of its latest payment/,
+        /\bfrees the channel's slot\b/,
+        /delete your account[^.]*\bcancels\b/,
+        /refund of the unused share of your payment for the current period/,
         /Stripe subscription ID only until\b[^.]*\baccepted/,
         /audience retention curves/,
       ].filter((fact) => !affirms(deletion, fact)),
     ).toEqual([])
+    expect(deletion).not.toMatch(/latest payment/)
   })
 
   // creator-analytics#790: a paid channel's daily run downloads its reach reports (#783), and the
-  // deleted video check asks YouTube which of the history's videos still exist (#786).
-  test("the privacy policy's accesses section says a paid channel's reach reports are downloaded each day, and which of its videos still exist is asked once a day", async ({
+  // deleted video check asks YouTube which of the history's videos still exist (#786). Since
+  // stillstats#17 (`downloadReachHistory`, migration 0049) only a channel with no time on Free
+  // since its connection gets every report YouTube still holds, and a return to Pro stores no
+  // report of a day the channel was Free.
+  test("the privacy policy's accesses section says a paid channel's reach reports are downloaded each day, every report YouTube holds only on its first time on Pro, none of its Free days on a return, and which of its videos still exist is asked once a day", async ({
     web,
   }) => {
     const section = sectionOf(await privacyMain(web), 'What Stillstats accesses')
     const [item = ''] = itemsMatching(section, /Stillstats Pro/)
-    const facts = [/downloads/, /reach reports?/, /each day/, /once a day[^.]*still exist/]
+    const facts = [
+      /downloads/,
+      /reach reports?/,
+      /each day/,
+      /first time[^.]*\bevery report YouTube still holds\b/,
+      /returns to Stillstats Pro/,
+      /once a day[^.]*still exist/,
+    ]
 
     expect(facts.filter((fact) => !affirms(item, fact))).toEqual([])
+    expect(denies(item, /\breports? of the days\b[^.]*\bon Stillstats Pro\b/)).toBe(true)
     expect(item).not.toMatch(/checks once a day/)
   })
 
-  // creator-analytics#790: a disconnect and an account deletion each delete a channel, which
-  // cancels its subscription and refunds the unused share of the latest invoice's amount paid
-  // (#784, `subscription-cancellation.ts`), not of the period's price.
-  test("the privacy policy's deleting section says Disconnect and Delete your account cancel a paid channel's subscription with a refund of the unused share of its latest payment", async ({
+  // creator-analytics#790, ADR 0024: a disconnect frees the channel's slot and cancels and refunds
+  // nothing, and an account deletion cancels the user's subscription and refunds the unused share
+  // of the amount paid on the invoice that charged the current period (#784, stillstats#17,
+  // `subscription-cancellation.ts`), not of the period's price.
+  test("the privacy policy's deleting section says Disconnect frees a Pro channel's slot and cancels nothing, and Delete your account cancels the subscription with a refund of the unused share of the current period's payment", async ({
     web,
   }) => {
     const section = sectionOf(await privacyMain(web), 'Deleting your data and revoking access')
-    const items = ['Disconnect a channel', 'Delete your account'].map(
+    const [disconnect = '', deletion = ''] = ['Disconnect a channel', 'Delete your account'].map(
       (action) => itemsMatching(section, new RegExp(`^${action}\\.`))[0] ?? '',
     )
 
+    expect({
+      freesItsSlot: affirms(disconnect, /\bfrees its slot\b/),
+      cancelDenied: denies(disconnect, /\bcancel/),
+      refundDenied: denies(disconnect, /\brefund/),
+    }).toEqual({ freesItsSlot: true, cancelDenied: true, refundDenied: true })
     expect(
-      items.map((item) =>
-        [/cancel/, /refunds the unused share of its latest payment/].filter(
-          (fact) => !affirms(item, fact),
-        ),
+      [/\bcancels\b/, /refunds the unused share of your payment for the current period/].filter(
+        (fact) => !affirms(deletion, fact),
       ),
-    ).toEqual([[], []])
+    ).toEqual([])
   })
 
   // creator-analytics#790: a Pro channel keeps analytics as history, so the cache item can no
@@ -2033,23 +2129,32 @@ describe('seam 1: the privacy policy and the terms', () => {
   })
 
   // creator-analytics#790: the terms state Pro's terms before the first paid sale. The
-  // facts come from ADR 0022 (the price, the per-channel owner-only subscription, cancellation at
-  // the end of the period, the refund on a deletion, Managed Payments, the failed payment, the kept
-  // price, no trial), not from the copy, which waits on Nick's approval. The refund on a deletion
-  // is the unused share of the latest invoice's amount paid (#784, `subscription-cancellation.ts`),
-  // so a payment Stripe credit covered, as a switch between monthly and yearly can leave, refunds
-  // less or nothing, and the deletion item says so.
+  // facts come from ADR 0022 (the price, cancellation at the end of the period, the refund on a
+  // deletion, Managed Payments, the failed payment, the kept price, no trial) and, since
+  // stillstats#25, ADR 0024 (the price per block of 4 channels, the user's own subscription, the
+  // picks among the channels the user owns, a block added at once with a prorated charge, which
+  // is charged at once (stillstats#17), and removed at the period end, and a disconnect or a revocation that frees the channel's slot and
+  // cancels and refunds nothing), not from the copy, which waits on Nick's approval. The refund on
+  // a deletion is the unused share of the amount paid on the invoice that charged the current
+  // period (#784, stillstats#17, `subscription-cancellation.ts`), so a block's own charge at its add
+  // is not refunded, and a payment Stripe credit covered, as a switch between monthly and yearly
+  // can leave, refunds less or nothing, and the deletion item says both.
   test("the terms' Price section names Pro's price, period, cancellation, refund rule and merchant of record", async ({
     web,
   }) => {
     const section = sectionOf(elementOf(await pageAt(web, '/terms'), 'main'), 'Price')
     const text = textOf(section)
     const [deletion = ''] = itemsMatching(section, /delete your account/)
+    const disconnects = itemsMatching(section, /disconnect/)
     const facts = [
       /\$7 a month/,
       /\$70 a year/,
-      /one channel/,
-      /owner/,
+      /\bfor every block of 4 channels\b/,
+      /\bbelongs to the person who buys it\b/,
+      /\bpick\b[^.]*\bchannels you own\b/,
+      /\bat once\b[^.]*\bprorated\b/,
+      /\bcharged at once\b/,
+      /\bremoved block\b[^.]*\bend of the paid period\b/,
       /renews/,
       /end of the (?:paid )?period/,
       /disconnect/,
@@ -2068,12 +2173,31 @@ describe('seam 1: the privacy policy and the terms', () => {
     expect(
       [
         /cancelled at once/,
-        /refund the unused share of your latest payment/,
+        /refund the unused share of your payment for the current period/,
         /monthly and yearly/,
       ].filter((fact) => !affirms(deletion, fact)),
     ).toEqual([])
     expect(deletion).toMatch(/credit is not refunded/)
+    expect(deletion).toMatch(/\bblock added\b[^.]*\bnot refunded\b/)
     expect(deletion).toMatch(/can be nothing/)
+    expect(disconnects).toHaveLength(1)
+    const [disconnect = ''] = disconnects
+    expect({
+      revoke: affirms(disconnect, /revoke/),
+      freesItsSlot: affirms(disconnect, /\bfrees its slot\b/),
+      cancelDenied: denies(disconnect, /\bcancel/),
+      refundDenied: denies(disconnect, /\brefund/),
+      deletion: /delete your account/.test(disconnect),
+    }).toEqual({
+      revoke: true,
+      freesItsSlot: true,
+      cancelDenied: true,
+      refundDenied: true,
+      deletion: false,
+    })
+    expect(
+      [/\bone channel\b/, /for each channel/, /changing soon/i].filter((stale) => stale.test(text)),
+    ).toEqual([])
   })
 
   test('the terms link the YouTube Terms of Service', async ({ web }) => {

@@ -1,5 +1,6 @@
 import {
   type BillingPlan,
+  type BlockRemovalPreviewAnswer,
   billingPlans,
   currencyOf,
   type ListedChannel,
@@ -9,6 +10,7 @@ import {
 import { useEffect, useMemo, useRef } from 'react'
 import { signOutItem } from './account-menu.ts'
 import { track } from './analytics.ts'
+import { BlockRemoval } from './BlockRemoval.tsx'
 import { channelTitleOf } from './channel-picker.ts'
 import { ListSelect } from './ListSelect.tsx'
 import { LoadingStatus, Placeholder } from './Placeholder.tsx'
@@ -20,21 +22,41 @@ import {
   accountHeading,
   channelsHeading,
   channelsLoadingTextOf,
+  channelTierTexts,
   consentGivenTextOf,
   currencyChangedEvent,
   currencyLabel,
   currencyOptionsOf,
+  grantedBlocksTextOf,
   noChannelText,
+  pickChannelText,
+  proHeading,
+  proPurgeTextOf,
+  proSlotsTextOf,
   resetPreferencesButton,
   rpmSourcesHint,
   rpmSourcesLabel,
   rpmSourcesToggledEvent,
   settingsHeading,
   settingsOpenedEvent,
+  slotsFullText,
   themeLabel,
   themeOptions,
+  unpickChannelText,
 } from './settings.ts'
-import { manageSubscriptionText, subscribeTexts } from './subscribe.ts'
+import {
+  addBlockText,
+  keepBlockText,
+  lastBlockText,
+  losesProTextOf,
+  manageSubscriptionText,
+  type ProSection,
+  pendingRemovalTextOf,
+  portalWaitsText,
+  removeBlockText,
+  subscribeTexts,
+  totalBlocksOf,
+} from './subscribe.ts'
 import {
   supportHeading,
   supportLinkText,
@@ -44,11 +66,19 @@ import {
 } from './support.ts'
 
 /**
- * The creator's channels, each by its name on YouTube, the Support section when the support answer
- * has a link, and account: disconnect and revenue consent for each channel, and a subscribe action
- * for each plan for a channel the user may subscribe, or the Customer Portal's for a channel they
- * may manage, then the currency revenue shows in, the
- * theme, the RPM switch, connect, reset of the preferences, sign-out and delete. While the channels
+ * The creator's channels, each by its name on YouTube, with disconnect and revenue consent, and
+ * under each one the user owns whether it is Pro or Free while there is a Pro section, and while
+ * the user holds a block its purge date while it has one, that it stays Free while every slot is
+ * in use, and its pick or unpick control; the Pro
+ * section, with the slots in use once the user holds a block, paid or granted, and under them a line
+ * for each grant, a subscribe action for each plan
+ * while they may subscribe, "Add a block" while they may add one, "Remove a block" while they may
+ * remove one, which opens its chooser in place (`BlockRemoval`), and the Customer Portal's while
+ * they may manage, with the line on cancelling there beside it for the last block; while a block
+ * removal is pending, its line, "Keep the block" and the note on the Portal, and under each
+ * channel that leaves with it the day it loses Pro (stillstats#23); the Support section
+ * when the support answer has a link; and account: the currency revenue shows in, the theme, the
+ * RPM switch, connect, reset of the preferences, sign-out and delete. While the channels
  * are read, their place holds a placeholder, until the read fails. A change of currency saves the
  * preference and sends `currency_changed`; a change of the RPM switch saves its preference and
  * sends `rpm_sources_toggled`, with no toast, as the switch shows its own state. A change of theme
@@ -60,13 +90,20 @@ export function Settings({
   channelsFailed,
   supportLink,
   supportThanks,
-  subscribable,
-  manageable,
+  pro,
   theme,
   onDisconnect,
   onGiveRevenueConsent,
   onSubscribe,
   onManage,
+  onAddBlock,
+  removal,
+  onRemoveBlock,
+  onConfirmRemoval,
+  onCancelRemoval,
+  onKeepBlock,
+  onPick,
+  onUnpick,
   onConnect,
   onResetPreferences,
   onSignOut,
@@ -79,16 +116,30 @@ export function Settings({
   supportLink: string | null
   /** Stripe returned here after a Tip: the line shows whatever the support answer holds. */
   supportThanks: boolean
-  /** The channels the user may start a Checkout for: their own, free, with Pro offered. */
-  subscribable: ReadonlySet<string>
-  /** The channels the user may open the Customer Portal for: their own, paid. */
-  manageable: ReadonlySet<string>
+  /** The user's Pro, or null for no Pro section (`proSectionOf`). */
+  pro: ProSection | null
   /** The theme the page draws, which App applies. */
   theme: Theme
   onDisconnect: (channelId: string) => void
   onGiveRevenueConsent: (channelId: string) => void
-  onSubscribe: (channelId: string, plan: BillingPlan) => void
-  onManage: (channelId: string) => void
+  onSubscribe: (plan: BillingPlan) => void
+  onManage: () => void
+  /** Adds a block to the user's subscription, once the user confirms its price. */
+  onAddBlock: () => void
+  /** The preview of a block removal whose chooser is open; null with it closed. */
+  removal: BlockRemovalPreviewAnswer | null
+  /** Reads what one block less means, and opens the chooser. */
+  onRemoveBlock: () => void
+  /** Removes the block at the period end, with the channels the user chose to leave then. */
+  onConfirmRemoval: (leaving: string[]) => void
+  /** Closes the chooser, and changes nothing. */
+  onCancelRemoval: () => void
+  /** Undoes the pending block removal. */
+  onKeepBlock: () => void
+  /** Picks the channel for one of the user's Pro slots. */
+  onPick: (channelId: string) => void
+  /** Takes the channel out of its Pro slot, once the user confirms. */
+  onUnpick: (channelId: string) => void
   onConnect: () => void
   onResetPreferences: () => void
   onSignOut: () => void
@@ -100,6 +151,11 @@ export function Settings({
   const { saved, save } = usePreferences()
   // Named in the browser's language.
   const currencyOptions = useMemo(() => currencyOptionsOf(), [])
+  const totalBlocks = pro ? totalBlocksOf(pro) : 0
+  const titleOf = (channelId: string) => {
+    const channel = channels?.find(({ id }) => id === channelId)
+    return channel ? channelTitleOf(channel) : channelId
+  }
 
   function changeCurrency(currency: RevenueCurrency) {
     if (currency === currencyOf(saved)) return
@@ -144,52 +200,108 @@ export function Settings({
           <p>{noChannelText}</p>
         ) : (
           <ul className="channels">
-            {channels.map((channel) => (
-              <li className="channel" key={channel.id}>
-                <div className="channel-head">
-                  <a
-                    className="channel-name"
-                    href={`https://www.youtube.com/channel/${channel.youtubeChannelId}`}
-                  >
-                    {channelTitleOf(channel)}
-                  </a>
-                  <QuietButton onClick={() => onDisconnect(channel.id)}>Disconnect</QuietButton>
-                </div>
-                {channel.revenueConsentedAt ? (
-                  <p className="channel-consent">
-                    {consentGivenTextOf(channel.revenueConsentedAt)}
-                  </p>
-                ) : (
-                  <QuietButton onClick={() => onGiveRevenueConsent(channel.id)}>
-                    Give revenue consent
-                  </QuietButton>
-                )}
-                {subscribable.has(channel.id) && (
-                  <div className="app-actions">
-                    {billingPlans.map((plan) => (
-                      <button
-                        className="button"
-                        type="button"
-                        key={plan}
-                        onClick={() => onSubscribe(channel.id, plan)}
-                      >
-                        {subscribeTexts[plan]}
-                      </button>
-                    ))}
+            {channels.map((channel) => {
+              const owned = pro?.channels.get(channel.id)
+              return (
+                <li className="channel" key={channel.id}>
+                  <div className="channel-head">
+                    <a
+                      className="channel-name"
+                      href={`https://www.youtube.com/channel/${channel.youtubeChannelId}`}
+                    >
+                      {channelTitleOf(channel)}
+                    </a>
+                    <QuietButton onClick={() => onDisconnect(channel.id)}>Disconnect</QuietButton>
                   </div>
-                )}
-                {manageable.has(channel.id) && (
-                  <div className="app-actions">
-                    <button className="button" type="button" onClick={() => onManage(channel.id)}>
-                      {manageSubscriptionText}
-                    </button>
-                  </div>
-                )}
-              </li>
-            ))}
+                  {channel.revenueConsentedAt ? (
+                    <p className="channel-consent">
+                      {consentGivenTextOf(channel.revenueConsentedAt)}
+                    </p>
+                  ) : (
+                    <QuietButton onClick={() => onGiveRevenueConsent(channel.id)}>
+                      Give revenue consent
+                    </QuietButton>
+                  )}
+                  {owned && <p className="channel-tier">{channelTierTexts[owned.tier]}</p>}
+                  {/* Without a block, only subscribing again keeps the history, not a pick. */}
+                  {totalBlocks > 0 && owned?.tier === 'free' && owned.purgeDate && (
+                    <p className="channel-pro-note">{proPurgeTextOf(owned.purgeDate)}</p>
+                  )}
+                  {owned?.slotsFull && <p className="channel-pro-note">{slotsFullText}</p>}
+                  {owned?.leavesAt && (
+                    <p className="channel-pro-note">{losesProTextOf(owned.leavesAt)}</p>
+                  )}
+                  {owned?.control === 'pick' && (
+                    <QuietButton onClick={() => onPick(channel.id)}>{pickChannelText}</QuietButton>
+                  )}
+                  {owned?.control === 'unpick' && (
+                    <QuietButton onClick={() => onUnpick(channel.id)}>
+                      {unpickChannelText}
+                    </QuietButton>
+                  )}
+                </li>
+              )
+            })}
           </ul>
         )}
       </section>
+      {pro && (
+        <section className="settings-section">
+          <h2>{proHeading}</h2>
+          {totalBlocks > 0 && <p>{proSlotsTextOf(pro.slotsInUse, totalBlocks)}</p>}
+          {pro.grants.map((grant, place) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: a grant carries no ID here, and the list changes only as a whole, with a new answer.
+            <p key={place}>{grantedBlocksTextOf(grant.blocks, grant.endsAt)}</p>
+          ))}
+          {pro.removal && (
+            <>
+              <p>{pendingRemovalTextOf(pro.removal, totalBlocks)}</p>
+              <div className="app-actions">
+                <QuietButton onClick={onKeepBlock}>{keepBlockText}</QuietButton>
+              </div>
+            </>
+          )}
+          {(pro.canSubscribe || pro.canManage || pro.canAddBlock || pro.canRemoveBlock) && (
+            <div className="app-actions">
+              {pro.canSubscribe &&
+                billingPlans.map((plan) => (
+                  <button
+                    className="button"
+                    type="button"
+                    key={plan}
+                    onClick={() => onSubscribe(plan)}
+                  >
+                    {subscribeTexts[plan]}
+                  </button>
+                ))}
+              {pro.canAddBlock && (
+                <button className="button" type="button" onClick={onAddBlock}>
+                  {addBlockText}
+                </button>
+              )}
+              {pro.canRemoveBlock && removal === null && (
+                <QuietButton onClick={onRemoveBlock}>{removeBlockText}</QuietButton>
+              )}
+              {pro.canManage && (
+                <button className="button" type="button" onClick={onManage}>
+                  {manageSubscriptionText}
+                </button>
+              )}
+            </div>
+          )}
+          {pro.lastBlock && <p>{lastBlockText}</p>}
+          {pro.removal && <p>{portalWaitsText}</p>}
+          {removal && pro.canRemoveBlock && (
+            <BlockRemoval
+              preview={removal}
+              totalBlocks={totalBlocks}
+              titleOf={titleOf}
+              onConfirm={onConfirmRemoval}
+              onCancel={onCancelRemoval}
+            />
+          )}
+        </section>
+      )}
       {supportLink !== null && (
         <section className="settings-section">
           <h2>{supportHeading}</h2>

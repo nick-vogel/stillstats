@@ -2,7 +2,11 @@ export {
   billingRole,
   claimRole,
   feedbackCountRole,
+  freePeriodRole,
   migrationRole,
+  proGrantRole,
+  proPickRole,
+  proStateRole,
   rosterRole,
   webRole,
   workerRole,
@@ -23,6 +27,7 @@ export { feedbackMessages } from './feedback.ts'
 export { preferences } from './preferences.ts'
 export { reachHistory, reachHistoryDays } from './reach-history.ts'
 export {
+  accountCancellations,
   type DeletionReason,
   deletionLog,
   deletionReasons,
@@ -31,6 +36,16 @@ export {
 } from './retention.ts'
 export { retentionCurveReads, retentionCurves } from './retention-curves.ts'
 export { sponsorReportFigureChoices } from './sponsor-report.ts'
-export { subscriptionPayments, subscriptionPlans, subscriptions } from './subscriptions.ts'
+export {
+  freePeriods,
+  proEnds,
+  proGrants,
+  proPicks,
+  subscriptionPayments,
+  subscriptionPlans,
+  subscriptions,
+  userSubscriptionPayments,
+  userSubscriptions,
+} from './subscriptions.ts'
 export { tips } from './tips.ts'
 export { quotaUsage, readCache, reportingJobs } from './youtube-gateway.ts'

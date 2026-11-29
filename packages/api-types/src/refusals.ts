@@ -10,6 +10,17 @@ export type Refusal =
   | 'not_owner'
   | 'already_subscribed'
   | 'not_subscribed'
+  | 'no_free_slot'
+  | 'blocks_changed'
+  | 'last_block'
+  | 'removal_pending'
+  | 'cancellation_pending'
+  | 'picks_changed'
+  | 'no_removal'
+  | 'block_ended'
+  | 'preview_expired'
+  | 'payment_declined'
+  | 'payment_action_required'
 
 export interface RefusalAnswer {
   refusal: Refusal
@@ -42,8 +53,12 @@ export type ErrorCode =
   | 'invalid_app_version'
   | 'invalid_reply_address'
   | 'invalid_plan'
+  | 'invalid_blocks'
+  | 'invalid_removal'
   | 'invalid_figure'
   | 'revenue_figure'
+  | 'invalid_grant'
+  | 'unknown_email'
 
 export interface ErrorAnswer {
   error: ErrorCode
@@ -72,4 +87,15 @@ export type ConsentLandingRefusal =
       | 'not_owner'
       | 'already_subscribed'
       | 'not_subscribed'
+      | 'no_free_slot'
+      | 'blocks_changed'
+      | 'last_block'
+      | 'removal_pending'
+      | 'cancellation_pending'
+      | 'picks_changed'
+      | 'no_removal'
+      | 'block_ended'
+      | 'preview_expired'
+      | 'payment_declined'
+      | 'payment_action_required'
     >

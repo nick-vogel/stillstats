@@ -281,6 +281,76 @@
       "when": 1795439515662,
       "tag": "0039_subscription_turned_paid",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1795819643513,
+      "tag": "0040_pro_ends",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1795823778301,
+      "tag": "0041_user_subscriptions",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1795828799294,
+      "tag": "0042_pro_picks_by_owner",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1795831996474,
+      "tag": "0043_fill_on_block_added",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1795834846374,
+      "tag": "0044_pro_grants",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1795837769909,
+      "tag": "0045_block_removal",
+      "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1795898043528,
+      "tag": "0046_end_replaces_stale_purge_dates",
+      "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1795902574176,
+      "tag": "0047_end_replaces_only_pro_purge_dates",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1795908308254,
+      "tag": "0048_unpick_over_capacity_picks",
+      "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1795914753063,
+      "tag": "0049_free_periods",
+      "breakpoints": true
     }
   ]
 }

@@ -4,11 +4,16 @@
 import { CSPProvider } from '@base-ui/react/csp-provider'
 import {
   type AdminFeedbackMessage,
+  type AdminGrant,
+  type AdminGrantRequest,
   type AgeGroup,
   type AudienceAnswer,
   type AudienceRetentionPoint,
   type AudienceWindow,
   adminFeedbackPageSize,
+  adminGrantMaxBlocks,
+  type BlockPreviewAnswer,
+  type BlockRemovalPreviewAnswer,
   type ChannelSummaryAnswer,
   type City,
   type ClientSettingsAnswer,
@@ -504,9 +509,23 @@ export interface FakeApi {
    */
   support: SupportAnswer
   /**
-   * The entitlements answer: Pro not offered, each channel free, and none the creator may
-   * subscribe or manage, unless set, as with Pro not configured. A Checkout for any
-   * channel answers `fakeCheckoutUrl`, and a Customer Portal `fakePortalUrl`.
+   * The entitlements answer: Pro not offered, no blocks, each channel the creator's own and free,
+   * and nothing they may subscribe or manage, unless set, as with Pro not configured. The user's
+   * Checkout, `POST /api/me/checkout`, answers `fakeCheckoutUrl`, and their Customer Portal,
+   * `POST /api/me/portal`, `fakePortalUrl`. A pick, `PUT /api/channels/:channelId/pro-pick`, makes
+   * an owned channel paid and picked while a slot of the paid or granted blocks is free and
+   * answers 409 `no_free_slot` while none is; an unpick, `DELETE`, makes it free and unpicked with
+   * `fakePurgeDate`. Both answer the changed entitlements. The block preview, `GET /api/me/block-preview`, answers
+   * `fakeBlockPreviewOf` one block more while `canAddBlock`, and 409 `not_subscribed` otherwise;
+   * an add, `POST /api/me/blocks`, of one block more at the preview's proration date raises
+   * `blocks` and answers it, of any other count answers 409 `blocks_changed`, and of any other
+   * proration date 400 `invalid_blocks`. The removal preview, `GET /api/me/block-removal`,
+   * answers `fakeBlockRemovalOf` the answer while `canRemoveBlock`, and 409 `last_block` for one
+   * paid block, `removal_pending` while one is pending, `not_subscribed` otherwise; a removal,
+   * `POST`, of one block less with exactly `leave` of the Pro channels pends it until
+   * `fakePeriodEnd`, marks those channels and answers the changed entitlements, with 409
+   * `blocks_changed` or `picks_changed` otherwise; its undo, `DELETE`, clears it, or answers 409
+   * `no_removal` with none (stillstats#23).
    */
   entitlements: EntitlementsAnswer
   /**
@@ -525,6 +544,17 @@ export interface FakeApi {
    * earlier time, else takes `fakeDoneAt`, and a clear empties it, as the server does.
    */
   adminFeedback?: AdminFeedbackMessage[]
+  /**
+   * The Pro grants the Grants tab's routes answer, newest first, for a creator on the allowlist
+   * (stillstats#24): unset, every grant route answers 404, as it does for anyone not on it. A grant
+   * posted to an email of `adminGrantUsers` goes first, made at `fakeGrantCreatedAt`; a body that
+   * breaks a rule, an end day not after `fakeGrantToday` among them, answers 400 `invalid_grant`,
+   * and any other email 404 `unknown_email`. A removal of an unknown grant answers 404 `not_found`.
+   * Each change answers the whole list, with every grant's `grantedBlocks` summed again.
+   */
+  adminGrants?: AdminGrant[]
+  /** The users a grant may go to, by email, each with their paid blocks: none unless set. */
+  adminGrantUsers?: Record<string, number>
   /**
    * Whether the summary, the list, a video's detail and Audience answer from the API's cache:
    * false, as a read from Google, unless set.
@@ -555,15 +585,145 @@ export const fakePrices: UpgradeAnswer['prices'] = {
 /** Where the fake API's Checkout sends the creator. */
 export const fakeCheckoutUrl = 'https://checkout.stripe.com/c/pay/cs_test_fake'
 
-const checkoutPattern = /^\/api\/channels\/[^/]+\/checkout$/
-
 /** Where the fake API's Customer Portal sends the creator. */
 export const fakePortalUrl = 'https://billing.stripe.com/p/session/test_fake'
 
+/**
+ * What the fake API's block preview answers for the count after the add: $7 a month, and $3.50
+ * charged now for the rest of the period, prorated from 2026-12-02, to 2026-12-17.
+ */
+export function fakeBlockPreviewOf(blocks: number): BlockPreviewAnswer {
+  return {
+    blocks,
+    plan: 'monthly',
+    price: { amount: 700, currency: 'usd' },
+    prorated: { amount: 350, currency: 'usd' },
+    prorationDate: Date.UTC(2026, 11, 2, 12) / 1000,
+    periodEnd: '2026-12-17T12:00:00.000Z',
+  }
+}
+
+/** The block routes' answer, or undefined for any other route. */
+function blockAnswerOf(api: FakeApi, { method, path, body }: FakeRequest): Answer | undefined {
+  const route = `${method} ${path}`
+  if (route !== 'GET /api/me/block-preview' && route !== 'POST /api/me/blocks') return undefined
+  const entitlements = api.entitlements
+  if (!entitlements.canAddBlock) return { status: 409, body: { refusal: 'not_subscribed' } }
+  const next = entitlements.blocks + 1
+  const previewed = fakeBlockPreviewOf(next)
+  if (method === 'GET') return { status: 200, body: previewed }
+  const requested = body as { blocks?: unknown; prorationDate?: unknown } | null
+  if (requested?.prorationDate !== previewed.prorationDate) {
+    return { status: 400, body: { error: 'invalid_blocks' } }
+  }
+  if (requested.blocks !== next) return { status: 409, body: { refusal: 'blocks_changed' } }
+  api.entitlements = { ...entitlements, blocks: next }
+  return { status: 200, body: { blocks: next } }
+}
+
+/** The end of the paid period the fake API's block removal takes effect at. */
+export const fakePeriodEnd = '2026-12-17T12:00:00.000Z'
+
+/**
+ * What the fake API's removal preview answers for the entitlements: one block less at
+ * `fakePeriodEnd`, the picked owned channels the newest first, as the answer lists the oldest
+ * first, and how many of them the slots left of the paid and granted blocks cannot hold.
+ */
+export function fakeBlockRemovalOf(entitlements: EntitlementsAnswer): BlockRemovalPreviewAnswer {
+  const granted = entitlements.grants.reduce((total, grant) => total + grant.blocks, 0)
+  const channels = entitlements.channels
+    .filter(({ owner, picked, tier }) => owner && picked && tier === 'paid')
+    .map(({ channelId }) => channelId)
+    .reverse()
+  const slotsLeft = (entitlements.blocks - 1 + granted) * 4
+  return {
+    blocks: entitlements.blocks - 1,
+    periodEnd: fakePeriodEnd,
+    leave: Math.max(0, channels.length - slotsLeft),
+    channels,
+  }
+}
+
+/** The block removal routes' answer, or undefined for any other route. */
+function blockRemovalAnswerOf(
+  api: FakeApi,
+  { method, path, body }: FakeRequest,
+): Answer | undefined {
+  if (path !== '/api/me/block-removal') return undefined
+  const entitlements = api.entitlements
+  if (method === 'DELETE') {
+    if (!entitlements.removal) return { status: 409, body: { refusal: 'no_removal' } }
+    api.entitlements = {
+      ...entitlements,
+      removal: null,
+      canAddBlock: true,
+      canRemoveBlock: entitlements.blocks >= 2,
+      channels: entitlements.channels.map((each) => ({ ...each, leavesAt: null })),
+    }
+    return { status: 200, body: api.entitlements }
+  }
+  if (method !== 'GET' && method !== 'POST') return undefined
+  if (!entitlements.canRemoveBlock) {
+    const refusal = entitlements.removal
+      ? 'removal_pending'
+      : entitlements.blocks === 1
+        ? 'last_block'
+        : 'not_subscribed'
+    return { status: 409, body: { refusal } }
+  }
+  const preview = fakeBlockRemovalOf(entitlements)
+  if (method === 'GET') return { status: 200, body: preview }
+  const { blocks, leaving } = (body ?? {}) as { blocks?: unknown; leaving?: unknown }
+  if (blocks !== preview.blocks) return { status: 409, body: { refusal: 'blocks_changed' } }
+  const chosen = Array.isArray(leaving) ? (leaving as string[]) : []
+  if (chosen.length !== preview.leave || chosen.some((id) => !preview.channels.includes(id))) {
+    return { status: 409, body: { refusal: 'picks_changed' } }
+  }
+  api.entitlements = {
+    ...entitlements,
+    removal: { blocks: preview.blocks, endsAt: fakePeriodEnd },
+    canAddBlock: false,
+    canRemoveBlock: false,
+    channels: entitlements.channels.map((each) => ({
+      ...each,
+      leavesAt: chosen.includes(each.channelId) ? fakePeriodEnd : null,
+    })),
+  }
+  return { status: 200, body: api.entitlements }
+}
+
+/** The purge date the fake API's unpick gives the channel it takes out of Pro. */
+export const fakePurgeDate = '2026-12-26T12:00:00.000Z'
+
+const proPickPattern = /^\/api\/channels\/([^/]+)\/pro-pick$/
+
+/** The pick routes' answer, or undefined for any other route. */
+function proPickAnswerOf(api: FakeApi, { method, path }: FakeRequest): Answer | undefined {
+  const channelId = proPickPattern.exec(path)?.[1]
+  if (!channelId || (method !== 'PUT' && method !== 'DELETE')) return undefined
+  const entitlements = api.entitlements
+  const channel = entitlements.channels.find((each) => each.channelId === channelId)
+  if (!channel) return { status: 404, body: { refusal: 'not_connected' } }
+  if (!channel.owner) return { status: 403, body: { refusal: 'not_owner' } }
+  const pick = method === 'PUT'
+  if (channel.picked === pick) return { status: 200, body: entitlements }
+  const granted = entitlements.grants.reduce((total, grant) => total + grant.blocks, 0)
+  if (pick && entitlements.slotsInUse >= (entitlements.blocks + granted) * 4) {
+    return { status: 409, body: { refusal: 'no_free_slot' } }
+  }
+  const changed = pick
+    ? { ...channel, tier: 'paid' as const, picked: true, purgeDate: null }
+    : { ...channel, tier: 'free' as const, picked: false, purgeDate: fakePurgeDate }
+  api.entitlements = {
+    ...entitlements,
+    slotsInUse: entitlements.slotsInUse + (pick ? 1 : -1),
+    channels: entitlements.channels.map((each) => (each === channel ? changed : each)),
+  }
+  return { status: 200, body: api.entitlements }
+}
+
 /** The Google page the fake API answers a sign-in or a connect with. */
 export const fakeGoogleUrl = 'https://accounts.google.com/o/oauth2/v2/auth?client_id=fake'
-
-const portalPattern = /^\/api\/channels\/[^/]+\/portal$/
 
 /** The time the fake API's admin routes set as a message's "Done" time. */
 export const fakeDoneAt = '2026-11-15T13:00:00.000Z'
@@ -598,6 +758,76 @@ function adminAnswerOf(api: FakeApi, { method, path, query }: FakeRequest): Answ
   return undefined
 }
 
+/** The day the fake API's grant routes take as today, in UTC. */
+export const fakeGrantToday = '2026-11-27'
+
+/** The time the fake API's grant routes give a new grant. */
+export const fakeGrantCreatedAt = '2026-11-27T12:00:00.000Z'
+
+const grantRoutePattern = /^\/api\/admin\/grants\/([^/]+)$/
+
+/** Whether a grant's body keeps every rule the API checks. */
+function isValidGrant(body: unknown): body is AdminGrantRequest {
+  const { email, blocks, endsOn } = (body ?? {}) as Partial<Record<string, unknown>>
+  return (
+    typeof email === 'string' &&
+    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) &&
+    Number.isInteger(blocks) &&
+    (blocks as number) >= 1 &&
+    (blocks as number) <= adminGrantMaxBlocks &&
+    (endsOn === null ||
+      (typeof endsOn === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(endsOn) && endsOn > fakeGrantToday))
+  )
+}
+
+/** The grants with each one's `grantedBlocks` the sum of its user's grants, as the API answers. */
+function summedGrantsOf(grants: AdminGrant[]): AdminGrant[] {
+  return grants.map((grant) => ({
+    ...grant,
+    grantedBlocks: grants
+      .filter(({ email }) => email === grant.email)
+      .reduce((total, { blocks }) => total + blocks, 0),
+  }))
+}
+
+/** The grant routes' answer, or undefined for any other route. */
+function adminGrantsAnswerOf(
+  api: FakeApi,
+  { method, path, body }: FakeRequest,
+): Answer | undefined {
+  const grants = api.adminGrants
+  if (!grants) return undefined
+  const changed = (after: AdminGrant[], status = 200): Answer => {
+    api.adminGrants = summedGrantsOf(after)
+    return { status, body: { grants: api.adminGrants } }
+  }
+  if (path === '/api/admin/grants' && method === 'GET') return { status: 200, body: { grants } }
+  if (path === '/api/admin/grants' && method === 'POST') {
+    if (!isValidGrant(body)) return { status: 400, body: { error: 'invalid_grant' } }
+    const paidBlocks = api.adminGrantUsers?.[body.email]
+    if (paidBlocks === undefined) return { status: 404, body: { error: 'unknown_email' } }
+    const grant: AdminGrant = {
+      // The request's place among every request the app made, so no two grants share an ID.
+      id: `00000000-0000-4000-8000-${String(api.requests.length).padStart(12, '0')}`,
+      email: body.email,
+      blocks: body.blocks,
+      endsAt: body.endsOn === null ? null : `${body.endsOn}T00:00:00.000Z`,
+      createdAt: fakeGrantCreatedAt,
+      paidBlocks,
+      grantedBlocks: body.blocks,
+    }
+    return changed([grant, ...grants], 201)
+  }
+  const id = grantRoutePattern.exec(path)?.[1]
+  if (id !== undefined && method === 'DELETE') {
+    if (!grants.some((grant) => grant.id === id)) {
+      return { status: 404, body: { error: 'not_found' } }
+    }
+    return changed(grants.filter((grant) => grant.id !== id))
+  }
+  return undefined
+}
+
 function answerOf(api: FakeApi, { method, path, query, body }: FakeRequest): Answer {
   const route = `${method} ${path}`
   const ok = (answer: unknown): Answer => ({ status: 200, body: answer })
@@ -611,8 +841,14 @@ function answerOf(api: FakeApi, { method, path, query, body }: FakeRequest): Ans
     return ok(dismissed ? { ...api.support, prompt: false } : api.support)
   }
   if (route === 'GET /api/me/entitlements') return ok(api.entitlements)
-  if (method === 'POST' && checkoutPattern.test(path)) return ok({ url: fakeCheckoutUrl })
-  if (method === 'POST' && portalPattern.test(path)) return ok({ url: fakePortalUrl })
+  if (route === 'POST /api/me/checkout') return ok({ url: fakeCheckoutUrl })
+  if (route === 'POST /api/me/portal') return ok({ url: fakePortalUrl })
+  const pickAnswer = proPickAnswerOf(api, { method, path, query, body })
+  if (pickAnswer) return pickAnswer
+  const blockAnswer = blockAnswerOf(api, { method, path, query, body })
+  if (blockAnswer) return blockAnswer
+  const removalAnswer = blockRemovalAnswerOf(api, { method, path, query, body })
+  if (removalAnswer) return removalAnswer
   if (route === 'PUT /api/me/preferences') {
     api.preferences = { ...api.preferences, ...(body as Preferences) }
     return ok(api.preferences)
@@ -628,9 +864,18 @@ function answerOf(api: FakeApi, { method, path, query, body }: FakeRequest): Ans
   if (route === 'POST /api/feedback') return { status: 201, body: null }
   const admin = adminAnswerOf(api, { method, path, query, body })
   if (admin) return admin
+  const adminGrants = adminGrantsAnswerOf(api, { method, path, query, body })
+  if (adminGrants) return adminGrants
   const disconnected = api.channels.find(({ id }) => path === `/api/channels/${id}/disconnect`)
   if (method === 'POST' && disconnected) {
     api.channels = api.channels.filter((channel) => channel !== disconnected)
+    const kept = api.entitlements.channels.filter(({ channelId }) => channelId !== disconnected.id)
+    api.entitlements = {
+      ...api.entitlements,
+      canSubscribe: api.entitlements.canSubscribe && kept.some(({ owner }) => owner),
+      slotsInUse: kept.filter(({ owner, tier }) => owner && tier === 'paid').length,
+      channels: kept,
+    }
     return ok({ revokedAtGoogle: true })
   }
   const channelPath = `/api/channels/${fakeChannel.id}`
@@ -763,8 +1008,25 @@ export function installFakeApi(preferences: Preferences = {}): FakeApi {
     support: { link: null, prompt: false },
     entitlements: {
       paidTierOffered: false,
+      canSubscribe: false,
+      canManage: false,
+      canAddBlock: false,
+      canRemoveBlock: false,
+      removal: null,
+      blocks: 0,
+      grants: [],
+      slotsInUse: 0,
       channels: [
-        { channelId: fakeChannel.id, tier: 'free', canSubscribe: false, canManage: false },
+        {
+          channelId: fakeChannel.id,
+          tier: 'free',
+          owner: true,
+          picked: false,
+          purgeDate: null,
+          canSubscribe: false,
+          canManage: false,
+          leavesAt: null,
+        },
       ],
     },
     clientSettings: {

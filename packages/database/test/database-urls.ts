@@ -11,6 +11,7 @@ export interface DatabaseUrls {
 
 declare module 'vitest' {
   interface ProvidedContext {
-    databaseUrls: DatabaseUrls
+    /** One worker's database per entry, the worker with VITEST_POOL_ID n at index n - 1. */
+    workerDatabaseUrls: DatabaseUrls[]
   }
 }

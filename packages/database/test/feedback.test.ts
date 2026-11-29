@@ -4,6 +4,7 @@ import { describe, expect } from 'vitest'
 import { setting } from '../src/access.ts'
 import { feedbackCountToday } from '../src/feedback.ts'
 import {
+  accountCancellations,
   accounts,
   activityDays,
   consentStates,
@@ -22,6 +23,7 @@ import {
 import type { Scoped, ScopeKind, WebDatabase } from '../src/scopes.ts'
 import { readFeedbackMessages } from './feedback-rows.ts'
 import { test } from './harness.ts'
+import { grantBlocks } from './pro.ts'
 import { seedChannel, seedUser } from './seed.ts'
 
 function messageOf(userId: string, createdAt: Date) {
@@ -431,6 +433,12 @@ describe('the admin scope (creator-analytics#583)', () => {
         endedMemberships: 0,
         requestedAt: scope.now,
       })
+      // The seeded channel's owner holds the seed's subscription, which is theirs to pend.
+      await scope.sql.insert(accountCancellations).values({
+        id: randomUUID(),
+        stripeSubscriptionId: `sub_seed_${channelId}`,
+        createdAt: scope.now,
+      })
     })
     await web.asAnonymous((scope) =>
       scope.sql
@@ -453,12 +461,19 @@ describe('the admin scope (creator-analytics#583)', () => {
       })
     })
     await sendMessage(web, userId)
+    // A grant to a user with no channel, so it turns none of the seeded channel's Pro again.
+    const grantee = 'feedback-grantee'
+    await seedUser(web, grantee)
+    await grantBlocks(web, { email: `${grantee}@example.com`, blocks: 1 })
+    // A channel's subscription payments are the release before blocks' rows, which nothing writes
+    // any more (stillstats#20).
     const tables = (await web.asAnonymous(publicTables)).filter(
-      (table) => table !== 'feedback_messages',
+      (table) => !['feedback_messages', 'subscription_payments'].includes(table),
     )
     const counts = (scope: Scoped<ScopeKind>) => rowCountsOf(scope, tables)
     const seen = [
       await web.asUser(userId, counts),
+      await web.asUser(grantee, counts),
       await web.asAnonymous(counts),
       await worker.forChannel(channelId, counts),
       await worker.asSystem(counts),

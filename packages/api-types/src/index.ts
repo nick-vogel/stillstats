@@ -4,6 +4,12 @@ export {
   type AdminFeedbackMessage,
   adminFeedbackPageSize,
 } from './admin-feedback.ts'
+export {
+  type AdminGrant,
+  type AdminGrantRequest,
+  type AdminGrantsAnswer,
+  adminGrantMaxBlocks,
+} from './admin-grants.ts'
 export type {
   AgeGroup,
   AudienceAnswer,
@@ -19,11 +25,19 @@ export type {
 } from './audience.ts'
 export {
   type BillingPlan,
+  type BlockAddAnswer,
+  type BlockAddRequest,
+  type BlockPreviewAnswer,
+  type BlockRemovalPreviewAnswer,
+  type BlockRemovalRequest,
   billingPlans,
   type ChannelEntitlement,
   type CheckoutRequest,
   type CheckoutStartAnswer,
+  type EntitlementGrant,
   type EntitlementsAnswer,
+  type PaymentActionRequiredAnswer,
+  type PendingRemoval,
   type PortalStartAnswer,
   type Tier,
 } from './billing.ts'
