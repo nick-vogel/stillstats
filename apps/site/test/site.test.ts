@@ -1987,11 +1987,15 @@ describe('seam 1: the privacy policy and the terms', () => {
 
   // creator-analytics#790: the history stays while the subscription is active and until the purge
   // date `purgeDateOf` sets after the subscription ends at its period's end (#787, #789), a return
-  // before then keeps it and fills the gap (#789), a video deleted on YouTube loses its history at
-  // the next daily check while a private or unlisted one keeps it (#786), and a deletion cancels and
-  // refunds the subscription and keeps the Stripe subscription ID only until Stripe accepts (#784).
-  // The audience retention curves share each of those windows (#950): the history purge, the
-  // deleted video check and the channel cascade delete them with the history.
+  // before then keeps it (#789), and since stillstats#17 a return stores no report of a day the
+  // channel was Free (`downloadReachHistory`, migration 0049), so the days YouTube still holds are
+  // never filled in. A video deleted on YouTube loses its history at the next daily check while a
+  // private or unlisted one keeps it (#786). A disconnect or a revocation frees the channel's slot
+  // and cancels nothing (ADR 0024), and an account deletion cancels the subscription, refunds the
+  // unused share of the current period's payment and keeps the Stripe subscription ID only until
+  // Stripe accepts (#784, stillstats#17, `subscription-cancellation.ts`). The audience retention
+  // curves share each of those windows (#950): the history purge, the deleted video check and the
+  // channel cascade delete them with the history.
   test("the privacy policy's retention section names the history's purge window, the deleted video rule and what a deletion does to a subscription", async ({
     web,
   }) => {
@@ -2009,11 +2013,11 @@ describe('seam 1: the privacy policy and the terms', () => {
         new RegExp(`\\b${days} days\\b`),
         /purge date[^.]*\bdeletes\b/,
         /subscribe again[^.]*\bkeeps\b/,
-        /missing days/,
         /audience retention curves/,
       ].filter((fact) => !affirms(history, fact)),
     ).toEqual([])
     expect(history).toMatch(/not when you (?:press|click) Cancel/)
+    expect(denies(history, /\breports YouTube still holds\b/)).toBe(true)
     expect(
       [
         /deleted on YouTube[^.]*next daily check/,
@@ -2027,12 +2031,14 @@ describe('seam 1: the privacy policy and the terms', () => {
         /disconnect/,
         /revoke/,
         /delete your account/,
-        /cancel/,
-        /refund of the unused share of its latest payment/,
+        /\bfrees the channel's slot\b/,
+        /delete your account[^.]*\bcancels\b/,
+        /refund of the unused share of your payment for the current period/,
         /Stripe subscription ID only until\b[^.]*\baccepted/,
         /audience retention curves/,
       ].filter((fact) => !affirms(deletion, fact)),
     ).toEqual([])
+    expect(deletion).not.toMatch(/latest payment/)
   })
 
   // creator-analytics#790: a paid channel's daily run downloads its reach reports (#783), and the
@@ -2048,24 +2054,28 @@ describe('seam 1: the privacy policy and the terms', () => {
     expect(item).not.toMatch(/checks once a day/)
   })
 
-  // creator-analytics#790: a disconnect and an account deletion each delete a channel, which
-  // cancels its subscription and refunds the unused share of the latest invoice's amount paid
-  // (#784, `subscription-cancellation.ts`), not of the period's price.
-  test("the privacy policy's deleting section says Disconnect and Delete your account cancel a paid channel's subscription with a refund of the unused share of its latest payment", async ({
+  // creator-analytics#790, ADR 0024: a disconnect frees the channel's slot and cancels and refunds
+  // nothing, and an account deletion cancels the user's subscription and refunds the unused share
+  // of the amount paid on the invoice that charged the current period (#784, stillstats#17,
+  // `subscription-cancellation.ts`), not of the period's price.
+  test("the privacy policy's deleting section says Disconnect frees a Pro channel's slot and cancels nothing, and Delete your account cancels the subscription with a refund of the unused share of the current period's payment", async ({
     web,
   }) => {
     const section = sectionOf(await privacyMain(web), 'Deleting your data and revoking access')
-    const items = ['Disconnect a channel', 'Delete your account'].map(
+    const [disconnect = '', deletion = ''] = ['Disconnect a channel', 'Delete your account'].map(
       (action) => itemsMatching(section, new RegExp(`^${action}\\.`))[0] ?? '',
     )
 
+    expect({
+      freesItsSlot: affirms(disconnect, /\bfrees its slot\b/),
+      cancelDenied: denies(disconnect, /\bcancel/),
+      refundDenied: denies(disconnect, /\brefund/),
+    }).toEqual({ freesItsSlot: true, cancelDenied: true, refundDenied: true })
     expect(
-      items.map((item) =>
-        [/cancel/, /refunds the unused share of its latest payment/].filter(
-          (fact) => !affirms(item, fact),
-        ),
+      [/\bcancels\b/, /refunds the unused share of your payment for the current period/].filter(
+        (fact) => !affirms(deletion, fact),
       ),
-    ).toEqual([[], []])
+    ).toEqual([])
   })
 
   // creator-analytics#790: a Pro channel keeps analytics as history, so the cache item can no

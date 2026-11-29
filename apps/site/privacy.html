@@ -377,13 +377,13 @@
           click-through rate as history, for as long as the next item says.
         </li>
         <li>
-          <!-- Approved word for word in creator-analytics#936. -->
           A Stillstats Pro channel's reach history and its audience retention curves are kept while
           its subscription is active. The subscription ends at the end of its paid period, not when
           you press Cancel. Both then stay readable for 30 days, until the purge date, and
           Stillstats downloads no new days and reads no new curves. On the purge date, Stillstats
-          deletes them. If you subscribe again before then, Stillstats keeps both and fills in the
-          history's missing days from the reports YouTube still holds.
+          deletes them. If you subscribe again before then, Stillstats keeps both. When a channel
+          returns to Stillstats Pro, its history has no days from the time it was not on Stillstats
+          Pro, and Stillstats does not download those days from the reports YouTube still holds.
           The record of the subscription and of its payments stays while the channel is connected.
         </li>
         <li>
@@ -415,13 +415,14 @@
           days.
         </li>
         <li>
-          <!-- Approved word for word in creator-analytics#936. -->
-          When you disconnect a paid channel, revoke access at Google or delete your account, its
-          reach history, its audience retention curves and the record of its subscription and of its
-          payments go with the channel's other data, on the windows above. Stillstats also cancels the channel's subscription with Stripe at once,
-          with a refund of the unused share of its latest payment, as the Terms of Service set out,
-          and keeps the Stripe subscription ID only until Stripe has accepted the cancellation and
-          the refund.
+          When you disconnect a Stillstats Pro channel, revoke access at Google or delete your
+          account, its reach history and its audience retention curves go with the channel's other
+          data, on the windows above. A disconnect or a revocation frees the channel's slot, and
+          nothing is cancelled. When you delete your account, the record of your subscription and of
+          its payments goes with it, and Stillstats also cancels your subscription with Stripe at
+          once, with a refund of the unused share of your payment for the current period, as the
+          Terms of Service set out. It keeps the Stripe subscription ID only until Stripe has
+          accepted the cancellation and the refund.
         </li>
         <li>
           Revoking access at Google deletes the channel's data, not your account. To delete your
@@ -440,14 +441,14 @@
         <li>
           <strong>Disconnect a channel.</strong> Stillstats revokes its access at Google and deletes
           the channel's data.
-          For a paid channel, it also cancels the subscription at once and refunds the unused share
-          of its latest payment, as the Terms of Service set out.
+          For a Stillstats Pro channel, that frees its slot. Nothing is cancelled and nothing is
+          refunded, since your subscription also pays for your other channels.
         </li>
         <li>
           <strong>Delete your account.</strong> Stillstats disconnects every channel and deletes your
           account, your sessions and your sign-in tokens.
-          For each paid channel it deletes, it also cancels the subscription at once and refunds the
-          unused share of its latest payment, as the Terms of Service set out.
+          If you subscribe to Stillstats Pro, it also cancels your subscription at once and refunds
+          the unused share of your payment for the current period, as the Terms of Service set out.
         </li>
       </ul>
       <p>
