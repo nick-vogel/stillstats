@@ -2112,9 +2112,10 @@ describe('seam 1: the privacy policy and the terms', () => {
   // picks among the channels the user owns, a block added at once with a prorated charge and
   // removed at the period end, and a disconnect or a revocation that frees the channel's slot and
   // cancels and refunds nothing), not from the copy, which waits on Nick's approval. The refund on
-  // a deletion is the unused share of the latest invoice's amount paid (#784,
-  // `subscription-cancellation.ts`), so a payment Stripe credit covered, as a switch between
-  // monthly and yearly can leave, refunds less or nothing, and the deletion item says so.
+  // a deletion is the unused share of the amount paid on the invoice that charged the current
+  // period (#784, stillstats#17, `subscription-cancellation.ts`), so a block's own charge at its add
+  // is not refunded, and a payment Stripe credit covered, as a switch between monthly and yearly
+  // can leave, refunds less or nothing, and the deletion item says both.
   test("the terms' Price section names Pro's price, period, cancellation, refund rule and merchant of record", async ({
     web,
   }) => {
@@ -2148,11 +2149,12 @@ describe('seam 1: the privacy policy and the terms', () => {
     expect(
       [
         /cancelled at once/,
-        /refund the unused share of your latest payment/,
+        /refund the unused share of your payment for the current period/,
         /monthly and yearly/,
       ].filter((fact) => !affirms(deletion, fact)),
     ).toEqual([])
     expect(deletion).toMatch(/credit is not refunded/)
+    expect(deletion).toMatch(/\bblock added\b[^.]*\bnot refunded\b/)
     expect(deletion).toMatch(/can be nothing/)
     expect(disconnects).toHaveLength(1)
     const [disconnect = ''] = disconnects

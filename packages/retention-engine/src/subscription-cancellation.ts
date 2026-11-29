@@ -48,8 +48,8 @@ const cancellationMetadataKey = 'stillstats_cancellation_id'
 /**
  * Stripe's rules here are from docs.stripe.com, checked 2026-11-17. Cancelling with `prorate` and
  * `invoice_now` false ends the subscription at once with no proration credit, which would only
- * land on the customer's credit balance; the cash return is a separate refund against the latest
- * invoice's PaymentIntent. Under Adaptive Pricing the invoice and its PaymentIntent are in the
+ * land on the customer's credit balance; the cash return is a separate refund against the
+ * PaymentIntent of the invoice that charged the current period. Under Adaptive Pricing the invoice and its PaymentIntent are in the
  * price's currency, and Stripe refunds that amount in the currency the customer paid at the
  * original rate, so the refund names no currency. Under Managed Payments Link tells the customer
  * of the refund, and the refund includes the tax they paid.
@@ -81,11 +81,7 @@ export function createStripeCanceller({
           { idempotencyKey: `cancel-${cancellationId}` },
         )
       }
-      const invoiceId =
-        typeof subscription.latest_invoice === 'string'
-          ? subscription.latest_invoice
-          : subscription.latest_invoice?.id
-      if (!invoiceId) return
+      const invoiceId = await periodInvoiceOf(subscription)
       const invoice = await stripe.invoices.retrieve(invoiceId, { expand: ['payments'] })
       if (invoice.status !== 'paid' || invoice.amount_paid <= 0) return
 
@@ -118,6 +114,35 @@ export function createStripeCanceller({
         { idempotencyKey: `refund-${cancellationId}` },
       )
     },
+  }
+
+  /**
+   * The invoice that charged the subscription's current period: the newest of its invoices with a
+   * line of the item that is no proration and starts at the item's `current_period_start`, the
+   * first payment, a renewal, or a plan switch that started a new period. Not `latest_invoice`,
+   * which after a block added at once (stillstats#17) is that add's invoice of its proration
+   * alone. docs.stripe.com/api/invoices/list, read 2026-11-28: a subscription's invoices list
+   * "sorted by creation date, with the most recently created invoices appearing first", up to 100
+   * a page, more than one period's adds hold; /api/invoices/create_preview names
+   * `parent.subscription_item_details.proration` the mark of a proration line. A subscription
+   * whose invoices hold no such line throws, so the cancellation stays pending and its alarm names
+   * it.
+   */
+  async function periodInvoiceOf(subscription: Stripe.Subscription): Promise<string> {
+    const item = subscription.items.data[0]
+    if (!item) throw new Error(`The subscription ${subscription.id} has no item`)
+    const invoices = await stripe.invoices.list({ subscription: subscription.id, limit: 100 })
+    const charged = invoices.data.find((invoice) =>
+      invoice.lines.data.some(
+        (line) =>
+          line.parent?.subscription_item_details?.proration === false &&
+          line.period.start === item.current_period_start,
+      ),
+    )
+    if (!charged) {
+      throw new Error(`No invoice of ${subscription.id} charged its current period`)
+    }
+    return charged.id
   }
 }
 

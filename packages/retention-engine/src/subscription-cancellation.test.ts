@@ -26,6 +26,7 @@ import {
 import { requestAccountCancellation } from '@creator-analytics/entitlements'
 import { type FakeStripe, startFakeStripe } from '@creator-analytics/fake-stripe'
 import { type RecordingReporter, recordingReporter } from '@creator-analytics/reporter'
+import Stripe from 'stripe'
 import { describe, expect } from 'vitest'
 import {
   accountCancellationJobData,
@@ -444,7 +445,38 @@ describe('the Stripe canceller', () => {
     expect(stripe.refunds).toEqual([])
   })
 
-  test('a subscription whose latest invoice is unpaid is canceled and nothing is refunded, though the invoice took a partial payment', async ({
+  test("a block added and charged at once in the period leaves the refund the unused share of the period's own charge, against its payment, not the add's invoice", async ({
+    stripe,
+    canceller,
+  }) => {
+    const { paymentIntent } = stripe.addSubscription({
+      id: 'sub_added',
+      customer: 'cus_added',
+      periodStart,
+      periodEnd,
+      amountPaid: 700,
+    })
+    // The add five days in, which Stillstats charges at once: its invoice is the latest.
+    const fiveDaysIn = new Date(periodStart.getTime() + 5 * dayMs)
+    const { host, port, protocol } = stripe
+    const client = new Stripe('sk_test_stillstats', { host, port, protocol, maxNetworkRetries: 0 })
+    stripe.setProration('sub_added', 580)
+    stripe.setNow(fiveDaysIn)
+    await client.subscriptions.update('sub_added', {
+      items: [{ id: 'si_sub_added', quantity: 2 }],
+      proration_behavior: 'always_invoice',
+      proration_date: fiveDaysIn.getTime() / 1000,
+    })
+    stripe.setNow(tenDaysIn)
+
+    await canceller.cancelAndRefund('sub_added', { cancellationId: randomUUID() })
+
+    expect(stripe.refunds.map((body) => Object.fromEntries(body))).toEqual([
+      expect.objectContaining({ payment_intent: paymentIntent, amount: unusedTwentyDays }),
+    ])
+  })
+
+  test("a subscription whose current period's invoice is unpaid is canceled and nothing is refunded, though the invoice took a partial payment", async ({
     stripe,
     canceller,
   }) => {

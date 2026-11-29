@@ -125,7 +125,8 @@ async function receiveSubscription(
  * amount before tax as `__revenue` and its currency, and no user, channel, customer or
  * subscription ID, user agent or IP, as a tip does. An invoice whose subscription names no
  * Stillstats user or channel, or one of a user that no longer exists, records and sends nothing:
- * an account deletion cancels its subscription and refunds the unused part of its latest invoice.
+ * an account deletion cancels its subscription and refunds the unused part of the invoice that
+ * charged its current period.
  * An OpenPanel failure is the relay's report and never changes the answer.
  */
 async function receiveSubscriptionPayment(
