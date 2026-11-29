@@ -2109,8 +2109,8 @@ describe('seam 1: the privacy policy and the terms', () => {
   // facts come from ADR 0022 (the price, cancellation at the end of the period, the refund on a
   // deletion, Managed Payments, the failed payment, the kept price, no trial) and, since
   // stillstats#25, ADR 0024 (the price per block of 4 channels, the user's own subscription, the
-  // picks among the channels the user owns, a block added at once with a prorated charge and
-  // removed at the period end, and a disconnect or a revocation that frees the channel's slot and
+  // picks among the channels the user owns, a block added at once with a prorated charge, which
+  // is charged at once (stillstats#17), and removed at the period end, and a disconnect or a revocation that frees the channel's slot and
   // cancels and refunds nothing), not from the copy, which waits on Nick's approval. The refund on
   // a deletion is the unused share of the amount paid on the invoice that charged the current
   // period (#784, stillstats#17, `subscription-cancellation.ts`), so a block's own charge at its add
@@ -2130,6 +2130,7 @@ describe('seam 1: the privacy policy and the terms', () => {
       /\bbelongs to the person who buys it\b/,
       /\bpick\b[^.]*\bchannels you own\b/,
       /\bat once\b[^.]*\bprorated\b/,
+      /\bcharged at once\b/,
       /\bremoved block\b[^.]*\bend of the paid period\b/,
       /renews/,
       /end of the (?:paid )?period/,
