@@ -200,11 +200,31 @@
           holds no numbers.
         </li>
         <li>
-          For a channel that has subscribed to Stillstats Pro, its subscription: the Stripe customer
-          ID and subscription ID, the plan, the subscription's status, the end of the paid period
-          and, once the subscription ends, the purge date of its history.
+          <!-- This item and the next four approved word for word in stillstats#66. -->
+          If you subscribe to Stillstats Pro, your subscription: the Stripe customer ID and
+          subscription ID, the plan, the subscription's status, the number of blocks it pays for,
+          the end of the paid period and, while the removal of a block waits for the end of the paid
+          period, the Stripe ID of the removal and the number of blocks after it.
           It also holds the Stripe invoice ID of each payment, so that each payment counts once in
           the product analytics described below. It holds no email, name, card or amount.
+        </li>
+        <li>
+          For each channel you pick for Stillstats Pro, when you picked it, and whether it leaves
+          with a block you removed.
+        </li>
+        <li>
+          For each channel that was on Stillstats Pro and is not now, when it stopped being on
+          Stillstats Pro and the purge date of its history.
+        </li>
+        <li>
+          For each channel that was on Stillstats Pro, each time since then that it was not on
+          Stillstats Pro: when it left and when it returned, so that Stillstats downloads no reach
+          report of those days.
+        </li>
+        <li>
+          If we give your account Stillstats Pro at no charge, the grant: its number of blocks, when
+          we made it and its end date, if it has one. A grant is not a subscription, so Stripe holds
+          nothing of it.
         </li>
         <li>
           The analytics results Stillstats shows you, and your channel's name and handle, for a
@@ -239,9 +259,12 @@
         marketing.
       </p>
       <p>
-        No person reads your data unless you ask us to, for example in a support request, or unless
-        it is necessary for security, such as investigating a bug or abuse, or to comply with the
-        law.
+        <!-- Approved word for word in stillstats#66. -->
+        No person reads your data unless you ask us to, for example in a support request, unless it
+        is necessary for security, such as investigating a bug or abuse, unless it is necessary to
+        comply with the law, or unless we give your account Stillstats Pro at no charge. To make or
+        remove that grant, we find your account by its email address, and we see that email address
+        and how many blocks your subscription pays for.
       </p>
 
       <h2>How Stillstats shares your data</h2>
@@ -295,11 +318,13 @@
       </p>
       <p>
         Stillstats Pro goes through Stripe too. Subscribing opens Stripe Checkout, and managing or
-        cancelling a subscription opens the Stripe Customer Portal, each Stripe's own page. When you
-        open Checkout, Stripe receives the channel's Stillstats ID, an opaque code that holds no
-        name, email address or YouTube channel ID, so that Stillstats knows which channel the
-        subscription is for, the plan you chose, and, for a channel that subscribed before, its
-        earlier Stripe customer.
+        cancelling a subscription opens the Stripe Customer Portal, each Stripe's own page.
+        <!-- The next two sentences approved word for word in stillstats#66. -->
+        When you open Checkout, Stripe receives your Stillstats account ID, an opaque code that
+        holds no name or email address, so that Stillstats knows whose subscription it is, the plan
+        you chose, and, if you subscribed before, your earlier Stripe customer. When you add or
+        remove a block in Settings, Stillstats sends Stripe the new number of blocks, and nothing
+        about your channels.
         Stripe sells Stillstats Pro as the merchant of record, through Stripe Managed Payments, so
         Stripe also receives what you type on its pages, and it keeps its own records of your
         payments under its own obligations. Stillstats loads no Stripe script, and it stores only
@@ -321,9 +346,10 @@
         an account ID or an email address. If you click "Support Stillstats" and leave
         a tip, that tip event carries the amount and currency, and no account ID. Stillstats sends
         it when Stripe confirms the tip, so it carries no IP address or user agent.
-        If your channel is on Stillstats Pro, each payment of its subscription sends a payment
-        event, which carries the amount before tax and the currency, and no account ID or channel
-        ID.
+        <!-- The next sentence approved word for word in stillstats#66. -->
+        If you subscribe to Stillstats Pro, each payment of your subscription, a block's prorated
+        charge included, sends a payment event, which carries the amount before tax and the
+        currency, and no account ID or channel ID.
         Stillstats sends it when Stripe confirms the payment, so it carries no IP address or user
         agent either. Every other event carries your browser's IP address and user agent, like any
         web request, which OpenPanel uses to tell visits apart and to estimate your country.
@@ -380,14 +406,24 @@
           click-through rate as history, for as long as the next item says.
         </li>
         <li>
-          A Stillstats Pro channel's reach history and its audience retention curves are kept while
-          its subscription is active. The subscription ends at the end of its paid period, not when
-          you press Cancel. Both then stay readable for 30 days, until the purge date, and
-          Stillstats downloads no new days and reads no new curves. On the purge date, Stillstats
-          deletes them. If you subscribe again before then, Stillstats keeps both. When a channel
-          returns to Stillstats Pro, its history has no days from the time it was not on Stillstats
-          Pro, and Stillstats does not download those days from the reports YouTube still holds.
-          The record of your subscription and of its payments stays until you delete your account.
+          <!-- This item and the next approved word for word in stillstats#66. -->
+          A channel's reach history and its audience retention curves are kept while the channel is
+          on Stillstats Pro. A channel stops being on Stillstats Pro when your subscription ends,
+          when you take the channel out of its slot, when it leaves with a block you removed, or
+          when a grant that holds it ends or we remove it. Your subscription and a removed block end
+          at the end of the paid period, not when you press Cancel or "Remove a block". The history
+          and the curves then stay readable for 30 days, until the purge date, and Stillstats
+          downloads no new days and reads no new curves. On the purge date, Stillstats deletes them.
+          If you subscribe again or pick the channel again before then, Stillstats keeps both. When
+          a channel returns to Stillstats Pro, its history has no days from the time it was not on
+          Stillstats Pro, and Stillstats does not download those days from the reports YouTube still
+          holds. The record of your subscription and of its payments stays until you delete your
+          account.
+        </li>
+        <li>
+          Your picks, and each channel's record of when it stopped being on Stillstats Pro and of the
+          times it was not, stay no longer than the channel stays connected. A grant stays until its
+          end date, until we remove it, or until you delete your account.
         </li>
         <li>
           <!-- Approved word for word in creator-analytics#936. -->
@@ -418,11 +454,13 @@
           days.
         </li>
         <li>
+          <!-- The first and third sentences approved word for word in stillstats#66. -->
           When you disconnect a Stillstats Pro channel, revoke access at Google or delete your
-          account, its reach history and its audience retention curves go with the channel's other
-          data, on the windows above. A disconnect or a revocation frees the channel's slot, and
-          nothing is cancelled. When you delete your account, the record of your subscription and of
-          its payments goes with it, and Stillstats also cancels your subscription with Stripe at
+          account, its reach history, its audience retention curves and its other Stillstats Pro
+          records go with the channel's other data, on the windows above. A disconnect or a
+          revocation frees the channel's slot, and nothing is cancelled. When you delete your
+          account, the record of your subscription, of its payments and of any grant goes with it,
+          and Stillstats also cancels your subscription with Stripe at
           once, with a refund of the unused share of your payment for the current period, as the
           Terms of Service set out. It keeps the Stripe subscription ID only until Stripe has
           accepted the cancellation and the refund.

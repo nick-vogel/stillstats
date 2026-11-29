@@ -1726,9 +1726,10 @@ describe('seam 1: the privacy policy and the terms', () => {
     }).toEqual({ opensLink: true, evenWithoutPaying: true, claimsTipOnly: false })
   })
 
-  // creator-analytics#790: Checkout and the Customer Portal are Stripe's own pages, opened by a
-  // redirect that carries the channel's ID and, for a returning channel, its earlier Stripe customer
-  // (#780, #787), and Stripe sells Pro as the merchant of record (ADR 0022).
+  // creator-analytics#790: Checkout and the Customer Portal are Stripe's own pages, and Stripe
+  // sells Pro as the merchant of record (ADR 0022). Since ADR 0024 the Subscription is the user's,
+  // so the session carries the user's ID and, for a returning user, their earlier Stripe customer
+  // (`startCheckout`), never a channel's, and a block's add or removal changes the quantity alone.
   test("the privacy policy's sharing section names Stripe for Pro, what Checkout receives and Stripe as the merchant of record", async ({
     web,
   }) => {
@@ -1737,13 +1738,16 @@ describe('seam 1: the privacy policy and the terms', () => {
       /Stillstats Pro/,
       /Checkout/,
       /Customer Portal/,
-      /channel's Stillstats ID/,
-      /earlier Stripe customer/,
+      /open Checkout, Stripe receives your Stillstats account ID/,
+      /your earlier Stripe customer/,
+      /block[^.]*\bnew number of blocks\b/,
       /\bStripe\b[^,.]*\bmerchant of record/,
       /Managed Payments/,
     ]
 
     expect(facts.filter((fact) => !affirms(text, fact))).toEqual([])
+    expect(text).not.toMatch(/channel's Stillstats ID/)
+    expect(denies(text, /about your channels/)).toBe(true)
   })
 
   // creator-analytics#794: the site's tool page sends the thumbnail preview tool's events, so the
@@ -1925,11 +1929,12 @@ describe('seam 1: the privacy policy and the terms', () => {
   }
 
   // creator-analytics#790: Pro stores a reach history at the grain `reach_history` holds
-  // (#783: video, day and traffic source type, and the days in `reach_history_days`), and a
-  // subscription row that holds the Stripe IDs, plan, status, period end and purge date and no
-  // email, name, card or amount (#780, #787), with the Stripe invoice ID of each payment that
-  // `subscription_payments` holds (creator-analytics#5). The facts, not the sentences, which wait
-  // on Nick's approval.
+  // (#783: video, day and traffic source type, and the days in `reach_history_days`), and the
+  // user's `user_subscriptions` row holds the Stripe IDs, plan, status, quantity, period end and a
+  // pending removal's schedule and quantity, and no email, name, card or amount (migrations 0041,
+  // 0045), with the Stripe invoice ID of each payment that `user_subscription_payments` holds. The
+  // purge date is the channel's now (`pro_ends`), so the subscription item no longer names it. The
+  // facts, not the sentences, which rest on Nick's approval on stillstats#66.
   test("the privacy policy's storage section names a paid channel's reach history at its grain, and the subscription with what it never holds", async ({
     web,
   }) => {
@@ -1953,11 +1958,13 @@ describe('seam 1: the privacy policy and the terms', () => {
         /subscription ID/,
         /\bplan\b/,
         /status/,
+        /number of blocks it pays for/,
         /end of the paid period/,
-        /purge date/,
+        /removal of a block[^.]*\bStripe ID of the removal\b[^.]*\bnumber of blocks after it\b/,
         /invoice ID of each payment/,
       ].filter((fact) => !affirms(subscription, fact)),
     ).toEqual([])
+    expect(subscription).not.toMatch(/purge date/)
     expect(
       [/\bemail\b/, /\bname\b/, /\bcard\b/, /\bamount\b/].filter(
         (fact) => !denies(subscription, fact),
@@ -1985,9 +1992,48 @@ describe('seam 1: the privacy policy and the terms', () => {
     ).toEqual([])
   })
 
-  // creator-analytics#790: the history stays while the subscription is active and until the purge
-  // date `purgeDateOf` sets after the subscription ends at its period's end (#787, #789), a return
-  // before then keeps it (#789), and since stillstats#17 a return stores no report of a day the
+  // stillstats#66, ADR 0024: blocks store four records the subscription item does not name. A
+  // pick holds its channel, its owner, when it was picked and whether it leaves with a removed
+  // block (`pro_picks`, migrations 0041, 0045). A channel off Pro holds when it left and its purge
+  // date (`pro_ends`, 0040). A channel holds each time it was Free after Pro, its leave and its
+  // return, so a return stores no report of those days (`free_periods`, 0049). A grant holds its
+  // user, its blocks, when it was made and its end date, and nothing at Stripe (`pro_grants`,
+  // 0044). The facts, not the sentences, which rest on Nick's approval on stillstats#66.
+  test("the privacy policy's storage section names the picks, each channel's end of Pro and its purge date, the times a channel was off Pro, and a Pro grant", async ({
+    web,
+  }) => {
+    const section = sectionOf(await privacyMain(web), 'What Stillstats stores')
+    const [pick = ''] = itemsMatching(section, /you pick for Stillstats Pro/)
+    const [end = ''] = itemsMatching(section, /stopped being on Stillstats Pro/)
+    const [freePeriod = ''] = itemsMatching(section, /when it left and when it returned/)
+    const [grant = ''] = itemsMatching(section, /\bthe grant\b/)
+
+    // Each item names a channel or an account by what it is not ("is not now", "not on", "no
+    // charge"), which `affirms` reads as a negation, so those facts are plain matches.
+    expect({
+      pick: [/when you picked it/, /leaves with a block you removed/].filter(
+        (fact) => !affirms(pick, fact),
+      ),
+      end: [
+        /is not now, when it stopped being on Stillstats Pro and the purge date of its history/,
+      ].filter((fact) => !fact.test(end)),
+      freePeriod: [
+        /each time since then that it was not on Stillstats Pro/,
+        /when it returned/,
+      ].filter((fact) => !fact.test(freePeriod)),
+      grant: [/at no charge/, /number of blocks/, /when we made it/, /end date/].filter(
+        (fact) => !fact.test(grant),
+      ),
+    }).toEqual({ pick: [], end: [], freePeriod: [], grant: [] })
+    expect(denies(freePeriod, /reach report of those days/)).toBe(true)
+    expect(grant).toMatch(/\bStripe holds nothing\b/)
+  })
+
+  // creator-analytics#790: the history stays while the channel is Pro and until the purge date
+  // `purgeDateOf` sets after it leaves Pro: its subscription ends at its period's end (#787, #789),
+  // or since ADR 0024 it is unpicked, leaves with a removed block at the period's end, or its grant
+  // ends or is removed (stillstats#66). A return before then, a new subscription or a new pick,
+  // keeps it (#789), and since stillstats#17 a return stores no report of a day the
   // channel was Free (`downloadReachHistory`, migration 0049), so the days YouTube still holds are
   // never filled in. A video deleted on YouTube loses its history at the next daily check while a
   // private or unlisted one keeps it (#786). A disconnect or a revocation frees the channel's slot
@@ -1996,7 +2042,9 @@ describe('seam 1: the privacy policy and the terms', () => {
   // unused share of the current period's payment and keeps the Stripe subscription ID only until
   // Stripe accepts (#784, stillstats#17, `subscription-cancellation.ts`). The audience retention
   // curves share each of those windows (#950): the history purge, the deleted video check and the
-  // channel cascade delete them with the history.
+  // channel cascade delete them with the history. The picks, `pro_ends` and `free_periods` cascade
+  // from the channel, and a grant from its user, or it goes at its end date or on its removal
+  // (migrations 0040, 0041, 0044, 0049).
   test("the privacy policy's retention section names the history's purge window, the deleted video rule and what a deletion does to a subscription", async ({
     web,
   }) => {
@@ -2006,19 +2054,34 @@ describe('seam 1: the privacy policy and the terms', () => {
     const [history = ''] = itemsMatching(section, /reach history/i)
     const [deletedVideo = ''] = itemsMatching(section, /deleted on YouTube/)
     const [deletion = ''] = itemsMatching(section, /subscription ID/)
+    const [proRecords = ''] = itemsMatching(section, /^Your picks/)
 
     expect(
       [
-        /subscription is active/,
+        /kept while the channel is on Stillstats Pro/,
+        /subscription ends/,
+        /out of its slot/,
+        /leaves with a block you removed/,
+        /grant[^.]*\bends or we remove it\b/,
         /end of (?:its|the) paid period/,
         new RegExp(`\\b${days} days\\b`),
         /purge date[^.]*\bdeletes\b/,
         /subscribe again[^.]*\bkeeps\b/,
+        /pick the channel again[^.]*\bkeeps\b/,
         /audience retention curves/,
         /record of (?:your|the) subscription[^.]*\buntil you delete your account\b/,
       ].filter((fact) => !affirms(history, fact)),
     ).toEqual([])
-    expect(history).toMatch(/not when you (?:press|click) Cancel/)
+    expect(history).toMatch(/not when you (?:press|click) Cancel or "Remove a block"/)
+    expect(history).not.toMatch(/subscription is active/)
+    // "No longer than" is an upper bound, not a negation, so it is a plain match.
+    expect(proRecords).toMatch(/picks[^.]*\bno longer than the channel stays connected\b/)
+    expect(
+      affirms(
+        proRecords,
+        /grant stays until its end date, until we remove it, or until you delete your account/,
+      ),
+    ).toBe(true)
     expect(denies(history, /\breports YouTube still holds\b/)).toBe(true)
     expect(
       [
@@ -2034,6 +2097,8 @@ describe('seam 1: the privacy policy and the terms', () => {
         /revoke/,
         /delete your account/,
         /\bfrees the channel's slot\b/,
+        /other Stillstats Pro records go with the channel's other data/,
+        /record of your subscription, of its payments and of any grant goes with it/,
         /delete your account[^.]*\bcancels\b/,
         /refund of the unused share of your payment for the current period/,
         /Stripe subscription ID only until\b[^.]*\baccepted/,
