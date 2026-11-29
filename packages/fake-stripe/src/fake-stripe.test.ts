@@ -520,6 +520,157 @@ describe('a block added to a seeded subscription in the fake Stripe server (stil
   })
 })
 
+describe('a block charged at once in the fake Stripe server (stillstats#17)', () => {
+  const periodEndSeconds = periodEnd.getTime() / 1000
+  const prorationDate = periodEndSeconds - 10 * 86_400
+
+  async function seededWithItem() {
+    const { stripe, client } = await started()
+    stripe.addPrice({ id: 'price_test_block', unitAmount: 900 })
+    stripe.addSubscription({
+      id: 'sub_fake',
+      customer: 'cus_fake',
+      periodStart,
+      periodEnd,
+      amountPaid: 900,
+      itemId: 'si_fake',
+      price: 'price_test_block',
+    })
+    stripe.setProration('sub_fake', 300)
+    return { stripe, client }
+  }
+
+  /** The add of one block as Stillstats sends it: charged at once, pending if the payment fails. */
+  function addAtOnce(client: Stripe) {
+    return client.subscriptions.update('sub_fake', {
+      items: [{ id: 'si_fake', quantity: 2 }],
+      proration_behavior: 'always_invoice',
+      proration_date: prorationDate,
+      payment_behavior: 'pending_if_incomplete',
+      expand: ['latest_invoice.payments'],
+    })
+  }
+
+  function invoiceOf(subscription: Stripe.Subscription): Stripe.Invoice {
+    if (typeof subscription.latest_invoice !== 'object' || subscription.latest_invoice === null) {
+      throw new Error('The update answered no expanded latest invoice')
+    }
+    return subscription.latest_invoice
+  }
+
+  async function paymentIntentOf(client: Stripe, invoice: Stripe.Invoice) {
+    const payment = invoice.payments?.data[0]?.payment.payment_intent
+    return client.paymentIntents.retrieve(
+      typeof payment === 'string' ? payment : String(payment?.id),
+    )
+  }
+
+  test('an always_invoice raise on a card that pays makes a paid invoice of the proration from its proration date, names it the latest invoice, applies the quantity, and leaves no proration pending', async () => {
+    const { client } = await seededWithItem()
+
+    const updated = await addAtOnce(client)
+    const invoice = invoiceOf(updated)
+    const preview = await client.invoices.createPreview({
+      subscription: 'sub_fake',
+      subscription_details: { items: [{ id: 'si_fake', quantity: 3 }] },
+    })
+
+    expect(updated.pending_update).toBeNull()
+    expect(updated.items.data.map(({ quantity }) => quantity)).toEqual([2])
+    expect(invoice).toMatchObject({ status: 'paid', amount_paid: 300 })
+    expect(
+      invoice.lines.data.map(({ amount, period, parent }) => ({
+        amount,
+        period,
+        proration: parent?.subscription_item_details?.proration,
+      })),
+    ).toEqual([
+      { amount: 300, period: { start: prorationDate, end: periodEndSeconds }, proration: true },
+    ])
+    expect((await paymentIntentOf(client, invoice)).status).toBe('succeeded')
+    expect(
+      preview.lines.data.filter((line) => line.parent?.subscription_item_details?.proration),
+    ).toHaveLength(1)
+  })
+
+  test('a card that declines leaves the quantity, answers a pending update of it and an open invoice whose PaymentIntent requires a payment method', async () => {
+    const { stripe, client } = await seededWithItem()
+    stripe.setCard('sub_fake', 'declines')
+
+    const updated = await addAtOnce(client)
+    const invoice = invoiceOf(updated)
+
+    expect(updated.items.data.map(({ quantity }) => quantity)).toEqual([1])
+    expect(updated.pending_update?.subscription_items?.map(({ quantity }) => quantity)).toEqual([2])
+    expect(invoice).toMatchObject({ status: 'open', amount_paid: 0 })
+    expect((await paymentIntentOf(client, invoice)).status).toBe('requires_payment_method')
+    expect(
+      (await client.subscriptions.retrieve('sub_fake')).items.data.map(({ quantity }) => quantity),
+    ).toEqual([1])
+  })
+
+  test("a card that needs authentication answers a pending update, an open invoice whose PaymentIntent requires action, and the invoice's hosted page", async () => {
+    const { stripe, client } = await seededWithItem()
+    stripe.setCard('sub_fake', 'needs_authentication')
+
+    const updated = await addAtOnce(client)
+    const invoice = invoiceOf(updated)
+
+    expect(updated.pending_update).not.toBeNull()
+    expect(invoice.status).toBe('open')
+    expect(invoice.hosted_invoice_url).toBe(`${stripe.origin}/i/${invoice.id}`)
+    expect((await paymentIntentOf(client, invoice)).status).toBe('requires_action')
+  })
+
+  test('a voided invoice of a pending update discards the update, and a second void is refused', async () => {
+    const { stripe, client } = await seededWithItem()
+    stripe.setCard('sub_fake', 'declines')
+    const invoice = invoiceOf(await addAtOnce(client))
+
+    const voided = await client.invoices.voidInvoice(invoice.id)
+    const after = await client.subscriptions.retrieve('sub_fake')
+
+    expect(voided.status).toBe('void')
+    expect(after.pending_update).toBeNull()
+    expect(after.items.data.map(({ quantity }) => quantity)).toEqual([1])
+    await expect(client.invoices.voidInvoice(invoice.id)).rejects.toMatchObject({
+      statusCode: 400,
+    })
+  })
+
+  test("the invoices of a subscription list the newest first, each with its lines, and only that subscription's", async () => {
+    const { stripe, client } = await seededWithItem()
+    stripe.addSubscription({
+      id: 'sub_other',
+      customer: 'cus_other',
+      periodStart,
+      periodEnd,
+      amountPaid: 500,
+    })
+    stripe.setNow(new Date(prorationDate * 1000))
+    await addAtOnce(client)
+
+    const listed = await client.invoices.list({ subscription: 'sub_fake', limit: 100 })
+
+    expect(
+      listed.data.map(({ amount_paid, lines }) => ({
+        amount_paid,
+        lines: lines.data.map(({ amount, period, parent }) => ({
+          amount,
+          start: period.start,
+          proration: parent?.subscription_item_details?.proration,
+        })),
+      })),
+    ).toEqual([
+      { amount_paid: 300, lines: [{ amount: 300, start: prorationDate, proration: true }] },
+      {
+        amount_paid: 900,
+        lines: [{ amount: 900, start: periodStart.getTime() / 1000, proration: false }],
+      },
+    ])
+  })
+})
+
 describe('Customer Portal configurations in the fake Stripe server (stillstats#22)', () => {
   test('a configuration created is listed with its metadata, updated in place, and each body recorded', async () => {
     const { stripe, client } = await started()
