@@ -62,6 +62,7 @@
 import type {
   AdminFeedbackMessage,
   ChannelEntitlement,
+  EntitlementsAnswer,
   ListedChannel,
   Preferences,
   StoredRetentionCurve,
@@ -92,13 +93,16 @@ import { formatFilterOptions, formatLabel } from './controls-bar.ts'
 import { customRangeText, prefillOf } from './custom-range.ts'
 import {
   type FakeApi,
+  fakeBlockPreviewOf,
   fakeBounds,
   fakeChannel,
   fakeCheckoutUrl,
   fakeDoneAt,
   fakeGoogleUrl,
+  fakePeriodEnd,
   fakePortalUrl,
   fakePrices,
+  fakePurgeDate,
   fakeVideo,
   installFakeApi,
   type RenderedApp,
@@ -133,10 +137,20 @@ import {
   startScreenTiming,
 } from './screen-timing.ts'
 import {
+  channelTierTexts,
   currencySavedNotice,
+  grantedBlocksTextOf,
+  noFreeSlotText,
+  pickChannelText,
   preferencesResetNotice,
+  proHeading,
+  proPurgeTextOf,
+  proSlotsTextOf,
+  slotsFullText,
   themeLabel,
   themeOptions,
+  unpickChannelText,
+  unpickWarning,
 } from './settings.ts'
 import { settingsName } from './settings-name.ts'
 import {
@@ -150,7 +164,27 @@ import {
   videosLinkText,
   whatsNewLinkText,
 } from './sidebar.ts'
-import { manageSubscriptionText, subscribeTexts } from './subscribe.ts'
+import {
+  addBlockQuestionOf,
+  addBlockText,
+  blockAddedTextOf,
+  blockKeptText,
+  blockRemovedTextOf,
+  blocksChangedText,
+  cancelRemovalText,
+  confirmRemovalText,
+  keepBlockText,
+  lastBlockText,
+  losesProTextOf,
+  manageSubscriptionText,
+  paymentDeclinedText,
+  pendingRemovalTextOf,
+  portalWaitsText,
+  previewExpiredText,
+  removalRefusalTexts,
+  removeBlockText,
+  subscribeTexts,
+} from './subscribe.ts'
 import {
   hideSupportLabel,
   hideSupportText,
@@ -194,6 +228,41 @@ vi.mock('./analytics.ts', () => ({ track: vi.fn() }))
 vi.mock('./youtube-player.ts', () => import('./fake-youtube-player.ts'))
 
 const savePreferences = 'PUT /api/me/preferences'
+
+/**
+ * An entitlements answer with Pro offered and the user's fields as given, else no blocks and
+ * nothing to subscribe or manage. Each channel is the user's own, picked when it is paid, with no
+ * purge date and nothing to subscribe or manage, unless given.
+ */
+function entitlementsOf(
+  user: Partial<Omit<EntitlementsAnswer, 'channels'>>,
+  ...channels: (Pick<ChannelEntitlement, 'channelId' | 'tier'> & Partial<ChannelEntitlement>)[]
+): EntitlementsAnswer {
+  return {
+    paidTierOffered: true,
+    canSubscribe: false,
+    canManage: false,
+    canAddBlock: false,
+    canRemoveBlock: false,
+    removal: null,
+    blocks: 0,
+    grants: [],
+    slotsInUse: 0,
+    ...user,
+    channels: channels.map((channel) => ({
+      owner: true,
+      picked: channel.tier === 'paid',
+      purgeDate: null,
+      canSubscribe: false,
+      canManage: false,
+      leavesAt: null,
+      ...channel,
+    })),
+  }
+}
+
+/** The user's live subscription of one block, its slot taken by the channel. */
+const subscribedToOneBlock = { canManage: true, blocks: 1, slotsInUse: 1 }
 
 /**
  * The toasts' landmark, which Base UI portals to the document's body, outside the app's container,
@@ -3479,10 +3548,11 @@ describe('the history filters leaving the controls row with focus in one', () =>
    */
   async function readingAfterAnAnswerWithHistory() {
     const api = installFakeApi()
-    api.entitlements = {
-      paidTierOffered: true,
-      channels: [{ channelId: fakeChannel.id, tier: 'paid', canSubscribe: false, canManage: true }],
-    }
+    api.entitlements = entitlementsOf(subscribedToOneBlock, {
+      channelId: fakeChannel.id,
+      tier: 'paid',
+      canManage: true,
+    })
     api.listHistory = { firstDay: '2026-10-03', newestDay: '2026-10-04' }
     await render()
     rendered?.unmount()
@@ -3494,10 +3564,11 @@ describe('the history filters leaving the controls row with focus in one', () =>
 
   async function renderProWithMinimumField(search?: string) {
     const api = installFakeApi()
-    api.entitlements = {
-      paidTierOffered: true,
-      channels: [{ channelId: fakeChannel.id, tier: 'paid', canSubscribe: false, canManage: true }],
-    }
+    api.entitlements = entitlementsOf(subscribedToOneBlock, {
+      channelId: fakeChannel.id,
+      tier: 'paid',
+      canManage: true,
+    })
     api.listHistory = { firstDay: '2026-10-03', newestDay: '2026-10-04' }
     const { container } = await render(search)
     const minimum = minimumFieldIn(container)
@@ -7664,47 +7735,74 @@ describe("the Settings screen's Support section", () => {
   })
 })
 
-describe("the Settings screen's subscribe action (creator-analytics#780)", () => {
+describe("the Settings screen's Pro section (creator-analytics#780, stillstats#20)", () => {
   const subscribeButtons = (container: HTMLElement) =>
     [subscribeTexts.monthly, subscribeTexts.annual].flatMap((name) => buttonsNamed(container, name))
 
-  test('shows a button for each plan on a channel the entitlements answer lets the creator subscribe', async () => {
+  const memberChannel: ListedChannel = { ...fakeChannel, id: 'c-3', title: 'A channel of others' }
+
+  /** The line under each channel on Settings that says whether it is Pro, or null for none. */
+  const tierLinesIn = (container: HTMLElement) =>
+    [...container.querySelectorAll('.channel')].map(
+      (channel) => channel.querySelector('.channel-tier')?.textContent ?? null,
+    )
+
+  /** The Pro section, found by its heading, or null with none on view. */
+  const proSectionIn = (container: HTMLElement) =>
+    [...container.querySelectorAll('section')].find(
+      (section) => section.querySelector('h2')?.textContent === proHeading,
+    ) ?? null
+
+  test('shows Pro or Free under each channel the user owns and nothing under one they do not, and the slots in use of their blocks', async () => {
     const api = installFakeApi()
-    api.entitlements = {
-      paidTierOffered: true,
-      channels: [{ channelId: fakeChannel.id, tier: 'free', canSubscribe: true, canManage: false }],
-    }
+    api.channels = [fakeChannel, anotherChannel, memberChannel]
+    api.entitlements = entitlementsOf(
+      subscribedToOneBlock,
+      { channelId: fakeChannel.id, tier: 'paid', canManage: true },
+      { channelId: anotherChannel.id, tier: 'free' },
+      { channelId: memberChannel.id, tier: 'free', owner: false },
+    )
+    const { container } = await render('settings')
+
+    expect(tierLinesIn(container)).toEqual([channelTierTexts.paid, channelTierTexts.free, null])
+    const section = proSectionIn(container)
+    // One paid block: the last, which the Customer Portal cancels (stillstats#23).
+    expect([...(section?.querySelectorAll('p') ?? [])].map((p) => p.textContent)).toEqual([
+      '1 of 4 slots in use',
+      lastBlockText,
+    ])
+    expect(subscribeButtons(container)).toEqual([])
+    expect(
+      [...(section?.querySelectorAll('button') ?? [])].map(({ textContent }) => textContent),
+    ).toEqual([manageSubscriptionText])
+  })
+
+  test('shows one button for each plan, and no slots, while the user may subscribe', async () => {
+    const api = installFakeApi()
+    api.channels = [fakeChannel, anotherChannel]
+    api.entitlements = entitlementsOf(
+      { canSubscribe: true },
+      { channelId: fakeChannel.id, tier: 'free', canSubscribe: true },
+      { channelId: anotherChannel.id, tier: 'free', canSubscribe: true },
+    )
     const { container } = await render('settings')
 
     expect(subscribeButtons(container).map((each) => each.textContent)).toEqual([
       subscribeTexts.monthly,
       subscribeTexts.annual,
     ])
-  })
-
-  test('shows none on a channel the creator may not subscribe, such as one they do not own', async () => {
-    const api = installFakeApi()
-    api.entitlements = {
-      paidTierOffered: true,
-      channels: [
-        { channelId: fakeChannel.id, tier: 'free', canSubscribe: false, canManage: false },
-      ],
-    }
-    const { container } = await render('settings')
-
-    expect(subscribeButtons(container)).toEqual([])
+    expect(proSectionIn(container)?.querySelectorAll('p')).toHaveLength(0)
+    expect(buttonsNamed(container, manageSubscriptionText)).toEqual([])
   })
 
   test.for(['monthly', 'annual'] as const)(
-    'a click on %s sends checkout_started with the plan alone, and goes to the Checkout the API answers',
+    "a click on %s sends checkout_started with the plan alone, and goes to the user's Checkout the API answers",
     async (plan) => {
       const api = installFakeApi()
-      api.entitlements = {
-        paidTierOffered: true,
-        channels: [
-          { channelId: fakeChannel.id, tier: 'free', canSubscribe: true, canManage: false },
-        ],
-      }
+      api.entitlements = entitlementsOf(
+        { canSubscribe: true },
+        { channelId: fakeChannel.id, tier: 'free', canSubscribe: true },
+      )
       const { container } = await render('settings')
       const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {})
       vi.mocked(track).mockClear()
@@ -7717,13 +7815,667 @@ describe("the Settings screen's subscribe action (creator-analytics#780)", () =>
           api.requests
             .filter(({ method }) => method === 'POST')
             .map(({ path, body }) => ({ path, body })),
-        ).toEqual([{ path: `/api/channels/${fakeChannel.id}/checkout`, body: { plan } }])
+        ).toEqual([{ path: '/api/me/checkout', body: { plan } }])
         expect(assign.mock.calls).toEqual([[fakeCheckoutUrl]])
       } finally {
         assign.mockRestore()
       }
     },
   )
+
+  describe('the pick of each owned channel (stillstats#21)', () => {
+    const fullBlock = { ...subscribedToOneBlock, slotsInUse: 4 }
+    const fourPicked = ['c-4', 'c-5', 'c-6', 'c-7'].map((channelId) => ({
+      channelId,
+      tier: 'paid' as const,
+    }))
+
+    /** The lines under each channel on view, by the channel's name. */
+    const channelLinesIn = (container: HTMLElement) =>
+      [...container.querySelectorAll('.channel')].map((channel) =>
+        [...channel.querySelectorAll('p')].map((line) => line.textContent),
+      )
+
+    const pickRequests = (api: FakeApi) =>
+      api.requests
+        .filter(({ path }) => path.endsWith('/pro-pick'))
+        .map(({ method, path }) => `${method} ${path}`)
+
+    test("a click on a free channel's pick sends PUT to its route and pro_channel_selected with the block count, and the channel shows Pro", async () => {
+      const api = installFakeApi()
+      api.channels = [fakeChannel, anotherChannel]
+      api.entitlements = entitlementsOf(
+        subscribedToOneBlock,
+        { channelId: fakeChannel.id, tier: 'paid' },
+        { channelId: anotherChannel.id, tier: 'free' },
+      )
+      const { container } = await render('settings')
+      vi.mocked(track).mockClear()
+
+      await click(buttonNamed(container, pickChannelText))
+
+      expect(pickRequests(api)).toEqual([`PUT /api/channels/${anotherChannel.id}/pro-pick`])
+      expect(vi.mocked(track).mock.calls).toEqual([[{ name: 'pro_channel_selected', blocks: 1 }]])
+      expect(tierLinesIn(container)).toEqual([channelTierTexts.paid, channelTierTexts.paid])
+      expect(buttonsNamed(container, unpickChannelText)).toHaveLength(2)
+      expect(alertOf(container)).toBeNull()
+    })
+
+    test('a pick with every slot in use says the channel stays free, and a click shows why the API refused it and sends no event', async () => {
+      const api = installFakeApi()
+      api.channels = [fakeChannel]
+      api.entitlements = entitlementsOf(
+        fullBlock,
+        { channelId: fakeChannel.id, tier: 'free' },
+        ...fourPicked,
+      )
+      const { container } = await render('settings')
+      vi.mocked(track).mockClear()
+
+      const lines = channelLinesIn(container)
+      await click(buttonNamed(container, pickChannelText))
+
+      expect(lines).toEqual([[channelTierTexts.free, slotsFullText]])
+      expect(pickRequests(api)).toEqual([`PUT /api/channels/${fakeChannel.id}/pro-pick`])
+      expect(alertOf(container)).toBe(noFreeSlotText)
+      expect(vi.mocked(track).mock.calls).toEqual([])
+      expect(tierLinesIn(container)).toEqual([channelTierTexts.free])
+    })
+
+    test('an unpick asks first, sends DELETE, and the channel then shows Free and its purge date', async () => {
+      const asked: string[] = []
+      vi.stubGlobal('confirm', (message: string) => {
+        asked.push(message)
+        return true
+      })
+      const api = installFakeApi()
+      api.channels = [fakeChannel]
+      api.entitlements = entitlementsOf(subscribedToOneBlock, {
+        channelId: fakeChannel.id,
+        tier: 'paid',
+      })
+      const { container } = await render('settings')
+      vi.mocked(track).mockClear()
+
+      await click(buttonNamed(container, unpickChannelText))
+
+      expect(asked).toEqual([unpickWarning])
+      expect(pickRequests(api)).toEqual([`DELETE /api/channels/${fakeChannel.id}/pro-pick`])
+      expect(channelLinesIn(container)).toEqual([
+        [channelTierTexts.free, proPurgeTextOf(fakePurgeDate)],
+      ])
+      expect(buttonsNamed(container, pickChannelText)).toHaveLength(1)
+      expect(vi.mocked(track).mock.calls).toEqual([])
+    })
+
+    test('an unpick the creator cancels sends nothing', async () => {
+      vi.stubGlobal('confirm', () => false)
+      const api = installFakeApi()
+      api.channels = [fakeChannel]
+      api.entitlements = entitlementsOf(subscribedToOneBlock, {
+        channelId: fakeChannel.id,
+        tier: 'paid',
+      })
+      const { container } = await render('settings')
+
+      await click(buttonNamed(container, unpickChannelText))
+
+      expect(pickRequests(api)).toEqual([])
+      expect(tierLinesIn(container)).toEqual([channelTierTexts.paid])
+    })
+
+    test("a member's channel, and every channel of a user without a block, shows no pick control", async () => {
+      const api = installFakeApi()
+      api.channels = [fakeChannel, memberChannel]
+      api.entitlements = entitlementsOf(
+        subscribedToOneBlock,
+        { channelId: fakeChannel.id, tier: 'paid' },
+        { channelId: memberChannel.id, tier: 'free', owner: false },
+      )
+      const member = await render('settings')
+      const controls = (container: HTMLElement) =>
+        [...container.querySelectorAll('.channel')].map((channel) =>
+          [...channel.querySelectorAll('button')]
+            .map(({ textContent }) => textContent)
+            .filter((text) => text === pickChannelText || text === unpickChannelText),
+        )
+      const memberControls = controls(member.container)
+      member.unmount()
+      rendered = null
+
+      const unsubscribed = installFakeApi()
+      unsubscribed.channels = [fakeChannel]
+      unsubscribed.entitlements = entitlementsOf(
+        { canSubscribe: true },
+        { channelId: fakeChannel.id, tier: 'free', canSubscribe: true },
+      )
+      const { container } = await render('settings')
+
+      expect(memberControls).toEqual([[unpickChannelText], []])
+      expect(controls(container)).toEqual([[]])
+    })
+
+    test('a channel whose subscription ended shows Free and no line about a pick, since only subscribing again keeps its history', async () => {
+      const api = installFakeApi()
+      api.channels = [fakeChannel]
+      api.entitlements = entitlementsOf(
+        { canSubscribe: true },
+        { channelId: fakeChannel.id, tier: 'free', purgeDate: fakePurgeDate, canSubscribe: true },
+      )
+      const { container } = await render('settings')
+
+      expect(channelLinesIn(container)).toEqual([[channelTierTexts.free]])
+      expect(buttonsNamed(container, subscribeTexts.monthly)).toHaveLength(1)
+    })
+  })
+})
+
+describe("a Pro grant in the Settings screen's Pro section (stillstats#24)", () => {
+  const grantEnd = '2026-12-01T00:00:00.000Z'
+
+  /** The lines of the Pro section, found by its heading. */
+  const proLinesIn = (container: HTMLElement) =>
+    [
+      ...([...container.querySelectorAll('section')]
+        .find((section) => section.querySelector('h2')?.textContent === proHeading)
+        ?.querySelectorAll('p') ?? []),
+    ].map((line) => line.textContent)
+
+  test('a subscribed user with grants sees the slots of the paid and granted blocks, then one line for each grant', async () => {
+    const api = installFakeApi()
+    api.entitlements = entitlementsOf(
+      {
+        ...subscribedToOneBlock,
+        grants: [
+          { blocks: 1, endsAt: grantEnd },
+          { blocks: 2, endsAt: null },
+        ],
+      },
+      { channelId: fakeChannel.id, tier: 'paid', canManage: true },
+    )
+    const { container } = await render('settings')
+
+    expect(proLinesIn(container)).toEqual([
+      '1 of 16 slots in use',
+      grantedBlocksTextOf(1, grantEnd),
+      '2 blocks granted',
+      // One paid block: the last, which the Customer Portal cancels (stillstats#23).
+      lastBlockText,
+    ])
+    expect(grantedBlocksTextOf(1, grantEnd, 'en-GB')).toBe(
+      '1 block granted, ends on 1 December 2026',
+    )
+  })
+
+  test('a user with a grant and no subscription sees its slots and line, picks a channel into it, and the pick sends pro_channel_selected with the granted blocks', async () => {
+    const api = installFakeApi()
+    api.channels = [fakeChannel]
+    api.entitlements = entitlementsOf(
+      { canSubscribe: true, grants: [{ blocks: 1, endsAt: null }] },
+      { channelId: fakeChannel.id, tier: 'free', canSubscribe: true },
+    )
+    const { container } = await render('settings')
+    vi.mocked(track).mockClear()
+
+    expect(proLinesIn(container)).toEqual(['0 of 4 slots in use', '1 block granted'])
+
+    await click(buttonNamed(container, pickChannelText))
+
+    expect(alertOf(container)).toBeNull()
+    expect(vi.mocked(track).mock.calls).toEqual([[{ name: 'pro_channel_selected', blocks: 1 }]])
+    expect(proLinesIn(container)).toEqual(['1 of 4 slots in use', '1 block granted'])
+    expect(buttonsNamed(container, unpickChannelText)).toHaveLength(1)
+  })
+
+  test("a channel taken out of a grant's slot shows its purge date, as one taken out of a paid slot does", async () => {
+    const api = installFakeApi()
+    api.channels = [fakeChannel]
+    api.entitlements = entitlementsOf(
+      { grants: [{ blocks: 1, endsAt: grantEnd }], slotsInUse: 1 },
+      { channelId: fakeChannel.id, tier: 'paid' },
+    )
+    const { container } = await render('settings')
+
+    await click(buttonNamed(container, unpickChannelText))
+
+    expect(
+      [...container.querySelectorAll('.channel .channel-pro-note')].map((line) => line.textContent),
+    ).toEqual([proPurgeTextOf(fakePurgeDate)])
+  })
+})
+
+describe('"Add a block" in the Pro section (stillstats#22)', () => {
+  const canAdd = { ...subscribedToOneBlock, canAddBlock: true }
+
+  const blockRequests = (api: FakeApi) =>
+    api.requests
+      .filter(({ path }) => path === '/api/me/block-preview' || path === '/api/me/blocks')
+      .map(({ method, path, body }) => ({ method, path, body }))
+
+  const slotLinesIn = (container: HTMLElement) =>
+    [...container.querySelectorAll('section')]
+      .find((section) => section.querySelector('h2')?.textContent === proHeading)
+      ?.querySelector('p')?.textContent
+
+  function subscribedOwner() {
+    const api = installFakeApi()
+    api.channels = [fakeChannel]
+    api.entitlements = entitlementsOf(canAdd, { channelId: fakeChannel.id, tier: 'paid' })
+    return api
+  }
+
+  test('a subscribed owner sees "Add a block", and a user without a live paid subscription sees the subscribe buttons instead', async () => {
+    subscribedOwner()
+    const owner = await render('settings')
+    const ownerButtons = buttonsNamed(owner.container, addBlockText).length
+    owner.unmount()
+    rendered = null
+
+    const unsubscribed = installFakeApi()
+    unsubscribed.entitlements = entitlementsOf(
+      { canSubscribe: true },
+      { channelId: fakeChannel.id, tier: 'free', canSubscribe: true },
+    )
+    const { container } = await render('settings')
+
+    expect(ownerButtons).toBe(1)
+    expect(buttonsNamed(container, addBlockText)).toEqual([])
+    expect(buttonsNamed(container, subscribeTexts.monthly)).toHaveLength(1)
+  })
+
+  test("a click asks first with the preview's price and charge, posts the previewed count and proration date, sends block_added with it, and the slots line reads the new capacity", async () => {
+    const asked: string[] = []
+    vi.stubGlobal('confirm', (message: string) => {
+      asked.push(message)
+      return true
+    })
+    const api = subscribedOwner()
+    const { container } = await render('settings')
+    vi.mocked(track).mockClear()
+
+    await click(buttonNamed(container, addBlockText))
+    await settle()
+
+    expect(asked).toEqual([addBlockQuestionOf(fakeBlockPreviewOf(2))])
+    expect(blockRequests(api)).toEqual([
+      { method: 'GET', path: '/api/me/block-preview', body: undefined },
+      {
+        method: 'POST',
+        path: '/api/me/blocks',
+        body: { blocks: 2, prorationDate: fakeBlockPreviewOf(2).prorationDate },
+      },
+    ])
+    expect(vi.mocked(track).mock.calls).toEqual([[{ name: 'block_added', blocks: 2 }]])
+    expect(slotLinesIn(container)).toBe('1 of 8 slots in use')
+    expect(toastText()).toBe(blockAddedTextOf(2))
+    expect(alertOf(container)).toBeNull()
+  })
+
+  test('an add by a user who also holds a grant toasts the slots of the paid and granted blocks, and sends block_added with the paid ones', async () => {
+    vi.stubGlobal('confirm', () => true)
+    const api = installFakeApi()
+    api.channels = [fakeChannel]
+    api.entitlements = entitlementsOf(
+      { ...canAdd, grants: [{ blocks: 2, endsAt: null }] },
+      { channelId: fakeChannel.id, tier: 'paid' },
+    )
+    const { container } = await render('settings')
+    vi.mocked(track).mockClear()
+
+    await click(buttonNamed(container, addBlockText))
+    await settle()
+
+    expect(vi.mocked(track).mock.calls).toEqual([[{ name: 'block_added', blocks: 2 }]])
+    expect(slotLinesIn(container)).toBe('1 of 16 slots in use')
+    expect(toastText()).toBe('Block added. You now have 16 Pro slots.')
+  })
+
+  test('a cancelled confirm posts nothing and sends nothing', async () => {
+    vi.stubGlobal('confirm', () => false)
+    const api = subscribedOwner()
+    const { container } = await render('settings')
+    vi.mocked(track).mockClear()
+
+    await click(buttonNamed(container, addBlockText))
+
+    expect(blockRequests(api).map(({ method }) => method)).toEqual(['GET'])
+    expect(vi.mocked(track).mock.calls).toEqual([])
+    expect(slotLinesIn(container)).toBe('1 of 4 slots in use')
+  })
+
+  test.for([
+    [409, 'blocks_changed', blocksChangedText],
+    [409, 'preview_expired', previewExpiredText],
+  ] as const)(
+    'a %i %s refusal shows why in the alert, raises no toast, sends nothing, and redraws the old capacity',
+    async ([status, refusal, text]) => {
+      vi.stubGlobal('confirm', () => true)
+      const api = subscribedOwner()
+      const { container } = await render('settings')
+      api.failNext('POST /api/me/blocks', { status, body: { refusal } })
+      vi.mocked(track).mockClear()
+
+      await click(buttonNamed(container, addBlockText))
+      await settle()
+
+      expect(alertOf(container)).toBe(text)
+      expect(toastText()).toBeNull()
+      expect(vi.mocked(track).mock.calls).toEqual([])
+      expect(slotLinesIn(container)).toBe('1 of 4 slots in use')
+      expect(
+        api.requests.filter(({ path }) => path === '/api/me/entitlements').length,
+      ).toBeGreaterThan(1)
+    },
+  )
+
+  test('a declined card shows why in the alert, raises no toast, sends block_add_declined with the block count it tried to reach, and redraws the old capacity', async () => {
+    vi.stubGlobal('confirm', () => true)
+    const api = subscribedOwner()
+    const { container } = await render('settings')
+    api.failNext('POST /api/me/blocks', { status: 402, body: { refusal: 'payment_declined' } })
+    vi.mocked(track).mockClear()
+
+    await click(buttonNamed(container, addBlockText))
+    await settle()
+
+    expect(alertOf(container)).toBe(paymentDeclinedText)
+    expect(toastText()).toBeNull()
+    expect(vi.mocked(track).mock.calls).toEqual([[{ name: 'block_add_declined', blocks: 2 }]])
+    expect(slotLinesIn(container)).toBe('1 of 4 slots in use')
+    expect(
+      api.requests.filter(({ path }) => path === '/api/me/entitlements').length,
+    ).toBeGreaterThan(1)
+  })
+
+  test("a charge the bank asks the user to authenticate sends block_add_needs_authentication with the block count it tried to reach, then goes to the invoice's page on Stripe", async () => {
+    vi.stubGlobal('confirm', () => true)
+    const api = subscribedOwner()
+    const { container } = await render('settings')
+    const invoicePage = 'https://invoice.stripe.com/i/acct_test/test_fake'
+    api.failNext('POST /api/me/blocks', {
+      status: 402,
+      body: { refusal: 'payment_action_required', url: invoicePage },
+    })
+    vi.mocked(track).mockClear()
+    const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {})
+    try {
+      await click(buttonNamed(container, addBlockText))
+      await settle()
+
+      expect(assign.mock.calls).toEqual([[invoicePage]])
+      expect(vi.mocked(track).mock.calls).toEqual([
+        [{ name: 'block_add_needs_authentication', blocks: 2 }],
+      ])
+      // Sent before the page leaves, so the redirect does not drop it.
+      expect(vi.mocked(track).mock.invocationCallOrder[0]).toBeLessThan(
+        assign.mock.invocationCallOrder[0] ?? 0,
+      )
+      expect(toastText()).toBeNull()
+      expect(alertOf(container)).toBeNull()
+    } finally {
+      assign.mockRestore()
+    }
+  })
+})
+
+describe('"Remove a block" in the Pro section (stillstats#23)', () => {
+  // Six channels, each Pro, on 2 blocks: one block less leaves 4 slots, so 2 must leave.
+  const owned: ListedChannel[] = [1, 2, 3, 4, 5, 6].map((n) => ({
+    ...fakeChannel,
+    id: `c-${n}`,
+    youtubeChannelId: `UC-sample-${n}`,
+    title: `Sample channel ${n}`,
+    handle: null,
+  }))
+
+  function owner({ blocks = 2 } = {}) {
+    const api = installFakeApi()
+    api.channels = owned
+    api.entitlements = entitlementsOf(
+      {
+        canManage: true,
+        canAddBlock: true,
+        canRemoveBlock: blocks >= 2,
+        blocks,
+        slotsInUse: owned.length,
+      },
+      ...owned.map(({ id }) => ({ channelId: id, tier: 'paid' as const })),
+    )
+    return api
+  }
+
+  const removalRequests = (api: FakeApi) =>
+    api.requests
+      .filter(({ path }) => path === '/api/me/block-removal')
+      .map(({ method, body }) => ({ method, body }))
+
+  /** The chooser's rows: each channel's name, whether it is checked, and its line, if any. */
+  const chooserIn = (container: HTMLElement) =>
+    [...container.querySelectorAll('.block-removal-channel')].map((row) => ({
+      name: row.querySelector('label')?.textContent,
+      checked: row.querySelector<HTMLInputElement>('input')?.checked,
+      line: row.querySelector('.channel-pro-note')?.textContent ?? null,
+    }))
+
+  const checkboxOf = (container: HTMLElement, name: string) => {
+    const row = [...container.querySelectorAll('.block-removal-channel')].find(
+      (each) => each.querySelector('label')?.textContent === name,
+    )
+    const input = row?.querySelector<HTMLInputElement>('input')
+    if (!input) throw new Error(`No checkbox for ${name}`)
+    return input
+  }
+
+  const proSectionLinesIn = (container: HTMLElement) =>
+    [
+      ...([...container.querySelectorAll('section')]
+        .find((section) => section.querySelector('h2')?.textContent === proHeading)
+        ?.querySelectorAll(':scope > p') ?? []),
+    ].map((line) => line.textContent)
+
+  const channelNotesIn = (container: HTMLElement) =>
+    [...container.querySelectorAll('.channel')].map(
+      (channel) => channel.querySelector('.channel-pro-note')?.textContent ?? null,
+    )
+
+  test('an owner of 2 blocks sees "Remove a block"; an owner of 1 sees none, and the line on cancelling in the Customer Portal beside "Manage subscription"', async () => {
+    owner()
+    const two = await render('settings')
+    const removeButtons = buttonsNamed(two.container, removeBlockText).length
+    const twoLines = proSectionLinesIn(two.container)
+    two.unmount()
+    rendered = null
+
+    owner({ blocks: 1 })
+    const { container } = await render('settings')
+
+    expect(removeButtons).toBe(1)
+    expect(twoLines).not.toContain(lastBlockText)
+    expect(buttonsNamed(container, removeBlockText)).toEqual([])
+    expect(buttonsNamed(container, manageSubscriptionText)).toHaveLength(1)
+    expect(proSectionLinesIn(container)).toContain(lastBlockText)
+  })
+
+  test('the chooser opens with the two newest picks checked, each with the day it loses Pro', async () => {
+    const api = owner()
+    const { container } = await render('settings')
+    vi.mocked(track).mockClear()
+
+    await click(buttonNamed(container, removeBlockText))
+
+    const loses = losesProTextOf(fakePeriodEnd)
+    expect(removalRequests(api)).toEqual([{ method: 'GET', body: undefined }])
+    expect(chooserIn(container)).toEqual([
+      { name: 'Sample channel 6', checked: true, line: loses },
+      { name: 'Sample channel 5', checked: true, line: loses },
+      { name: 'Sample channel 4', checked: false, line: null },
+      { name: 'Sample channel 3', checked: false, line: null },
+      { name: 'Sample channel 2', checked: false, line: null },
+      { name: 'Sample channel 1', checked: false, line: null },
+    ])
+    expect(buttonNamed(container, confirmRemovalText).disabled).toBe(false)
+    expect(vi.mocked(track).mock.calls).toEqual([])
+  })
+
+  test("a changed choice is posted on the confirm, which sends block_removed with the blocks after it, raises the toast, and shows the pending removal and each leaving channel's day", async () => {
+    const api = owner()
+    const { container } = await render('settings')
+    await click(buttonNamed(container, removeBlockText))
+    vi.mocked(track).mockClear()
+
+    await click(checkboxOf(container, 'Sample channel 5'))
+    await click(checkboxOf(container, 'Sample channel 1'))
+    await click(buttonNamed(container, confirmRemovalText))
+
+    expect(removalRequests(api).at(-1)).toEqual({
+      method: 'POST',
+      body: { blocks: 1, leaving: ['c-6', 'c-1'] },
+    })
+    expect(vi.mocked(track).mock.calls).toEqual([[{ name: 'block_removed', blocks: 1 }]])
+    expect(toastText()).toBe(blockRemovedTextOf(fakePeriodEnd))
+    expect(chooserIn(container)).toEqual([])
+    expect(proSectionLinesIn(container)).toEqual(
+      expect.arrayContaining([
+        pendingRemovalTextOf({ blocks: 1, endsAt: fakePeriodEnd }, 2),
+        portalWaitsText,
+      ]),
+    )
+    expect(buttonsNamed(container, addBlockText)).toEqual([])
+    expect(buttonsNamed(container, removeBlockText)).toEqual([])
+    const loses = losesProTextOf(fakePeriodEnd)
+    expect(channelNotesIn(container)).toEqual([loses, null, null, null, null, loses])
+    expect(alertOf(container)).toBeNull()
+  })
+
+  test('a choice of the wrong count keeps the confirm disabled', async () => {
+    owner()
+    const { container } = await render('settings')
+    await click(buttonNamed(container, removeBlockText))
+
+    await click(checkboxOf(container, 'Sample channel 5'))
+
+    expect(buttonNamed(container, confirmRemovalText).disabled).toBe(true)
+    await click(checkboxOf(container, 'Sample channel 4'))
+    await click(checkboxOf(container, 'Sample channel 3'))
+    expect(buttonNamed(container, confirmRemovalText).disabled).toBe(true)
+  })
+
+  test('a cancel closes the chooser, posts nothing and sends nothing', async () => {
+    const api = owner()
+    const { container } = await render('settings')
+    await click(buttonNamed(container, removeBlockText))
+    vi.mocked(track).mockClear()
+
+    await click(buttonNamed(container, cancelRemovalText))
+
+    expect(chooserIn(container)).toEqual([])
+    expect(removalRequests(api).map(({ method }) => method)).toEqual(['GET'])
+    expect(vi.mocked(track).mock.calls).toEqual([])
+    expect(buttonsNamed(container, removeBlockText)).toHaveLength(1)
+  })
+
+  test('a picks_changed refusal shows why in the alert, sends nothing, and redraws from a fresh read', async () => {
+    const api = owner()
+    const { container } = await render('settings')
+    await click(buttonNamed(container, removeBlockText))
+    api.failNext('POST /api/me/block-removal', { status: 409, body: { refusal: 'picks_changed' } })
+    const reads = api.requests.filter(({ path }) => path === '/api/me/entitlements').length
+    vi.mocked(track).mockClear()
+
+    await click(buttonNamed(container, confirmRemovalText))
+
+    expect(alertOf(container)).toBe(removalRefusalTexts.picks_changed)
+    expect(vi.mocked(track).mock.calls).toEqual([])
+    expect(
+      api.requests.filter(({ path }) => path === '/api/me/entitlements').length,
+    ).toBeGreaterThan(reads)
+    expect(chooserIn(container)).toEqual([])
+  })
+
+  test('"Keep the block" deletes the pending removal, redraws Settings, raises a toast and sends nothing', async () => {
+    const api = owner()
+    const { container } = await render('settings')
+    await click(buttonNamed(container, removeBlockText))
+    await click(buttonNamed(container, confirmRemovalText))
+    vi.mocked(track).mockClear()
+
+    await click(buttonNamed(container, keepBlockText))
+
+    expect(removalRequests(api).at(-1)).toEqual({ method: 'DELETE', body: undefined })
+    expect(toastText()).toBe(blockKeptText)
+    expect(vi.mocked(track).mock.calls).toEqual([])
+    expect(buttonsNamed(container, keepBlockText)).toEqual([])
+    expect(buttonsNamed(container, removeBlockText)).toHaveLength(1)
+    expect(buttonsNamed(container, addBlockText)).toHaveLength(1)
+    expect(channelNotesIn(container)).toEqual(owned.map(() => null))
+  })
+})
+
+describe('a Disconnect in the Pro section (stillstats#17)', () => {
+  const owned: ListedChannel[] = [1, 2, 3, 4, 5].map((n) => ({
+    ...fakeChannel,
+    id: `c-${n}`,
+    youtubeChannelId: `UC-sample-${n}`,
+    title: `Sample channel ${n}`,
+    handle: null,
+  }))
+
+  function owner() {
+    const api = installFakeApi()
+    api.channels = owned
+    api.entitlements = entitlementsOf(
+      { canManage: true, canAddBlock: true, canRemoveBlock: true, blocks: 2, slotsInUse: 5 },
+      ...owned.map(({ id }) => ({ channelId: id, tier: 'paid' as const })),
+    )
+    return api
+  }
+
+  const proSectionLinesIn = (container: HTMLElement) =>
+    [
+      ...([...container.querySelectorAll('section')]
+        .find((section) => section.querySelector('h2')?.textContent === proHeading)
+        ?.querySelectorAll(':scope > p') ?? []),
+    ].map((line) => line.textContent)
+
+  test('a disconnected Pro channel frees its slot in the Pro section', async () => {
+    owner()
+    const { container } = await render('settings')
+    expect(proSectionLinesIn(container)).toContain(proSlotsTextOf(5, 2))
+
+    await click(buttonsNamed(container, 'Disconnect')[0] as HTMLButtonElement)
+
+    expect(buttonsNamed(container, 'Disconnect')).toHaveLength(4)
+    expect(proSectionLinesIn(container)).toContain(proSlotsTextOf(4, 2))
+  })
+
+  test('a Disconnect closes an open block-removal chooser', async () => {
+    owner()
+    const { container } = await render('settings')
+    await click(buttonNamed(container, removeBlockText))
+    expect(container.querySelector('.block-removal')).not.toBeNull()
+
+    await click(buttonsNamed(container, 'Disconnect')[0] as HTMLButtonElement)
+
+    expect(container.querySelector('.block-removal')).toBeNull()
+    expect(buttonsNamed(container, removeBlockText)).toHaveLength(1)
+  })
+
+  test("a failed Pro read after a Disconnect raises no alert and keeps the Disconnect's toast", async () => {
+    const api = owner()
+    const { container } = await render('settings')
+    const reads = api.requests.filter(({ path }) => path === '/api/me/entitlements').length
+
+    api.failNext('GET /api/me/entitlements')
+    await click(buttonsNamed(container, 'Disconnect')[0] as HTMLButtonElement)
+
+    expect(api.requests.filter(({ path }) => path === '/api/me/entitlements')).toHaveLength(
+      reads + 1,
+    )
+    expect(buttonsNamed(container, 'Disconnect')).toHaveLength(4)
+    expect(alertOf(container)).toBeNull()
+    expect(toastText()).toBe('The channel is disconnected. Its data is deleted within 24 hours.')
+    expect(proSectionLinesIn(container)).toContain(proSlotsTextOf(5, 2))
+  })
 })
 
 describe("the sidebar's support item", () => {
@@ -8026,17 +8778,11 @@ describe("the sidebar's Upgrade item (creator-analytics#907)", () => {
     paidTierOffered = true,
   ) {
     const tier = channel.tier ?? 'free'
-    api.entitlements = {
-      paidTierOffered,
-      channels: [
-        {
-          channelId: fakeChannel.id,
-          tier,
-          canSubscribe: channel.canSubscribe ?? (paidTierOffered && tier === 'free'),
-          canManage: false,
-        },
-      ],
-    }
+    const canSubscribe = channel.canSubscribe ?? (paidTierOffered && tier === 'free')
+    api.entitlements = entitlementsOf(
+      { paidTierOffered, canSubscribe },
+      { channelId: fakeChannel.id, tier, canSubscribe },
+    )
   }
 
   /** The item's link and its hide button in `within`, or undefined for each that is absent. */
@@ -8098,13 +8844,11 @@ describe("the sidebar's Upgrade item (creator-analytics#907)", () => {
   test('follows the channel on view: shown on the free channel the creator owns, absent on the one they do not', async () => {
     const api = installFakeApi()
     api.channels = [fakeChannel, anotherChannel]
-    api.entitlements = {
-      paidTierOffered: true,
-      channels: [
-        { channelId: fakeChannel.id, tier: 'free', canSubscribe: true, canManage: false },
-        { channelId: anotherChannel.id, tier: 'free', canSubscribe: false, canManage: false },
-      ],
-    }
+    api.entitlements = entitlementsOf(
+      { canSubscribe: true },
+      { channelId: fakeChannel.id, tier: 'free', canSubscribe: true },
+      { channelId: anotherChannel.id, tier: 'free', owner: false },
+    )
     const owned = await render(`?channel=${fakeChannel.id}`)
     expect(upgradeItemIn(sidebarIn(owned.container)).link).toBeDefined()
     owned.unmount()
@@ -9476,17 +10220,11 @@ describe('a free channel shows only its own numbers, and the upgrade screen (cre
   /** A free channel on a product that offers Pro, seen by its owner or another member. */
   function freeApi(who: Who): FakeApi {
     const api = installFakeApi()
-    api.entitlements = {
-      paidTierOffered: true,
-      channels: [
-        {
-          channelId: fakeChannel.id,
-          tier: 'free',
-          canSubscribe: who === 'owner',
-          canManage: false,
-        },
-      ],
-    }
+    const owner = who === 'owner'
+    api.entitlements = entitlementsOf(
+      { canSubscribe: owner },
+      { channelId: fakeChannel.id, tier: 'free', owner, canSubscribe: owner },
+    )
     api.summaryDays = api.days
     api.trafficSources = [{ type: 'YT_SEARCH', engagedViews: 50, views: 60 }]
     api.upgrade = {
@@ -9504,12 +10242,10 @@ describe('a free channel shows only its own numbers, and the upgrade screen (cre
   /** The paid channel of the same product, whose answers carry its history. */
   function paidApi(): FakeApi {
     const api = installFakeApi()
-    api.entitlements = {
-      paidTierOffered: true,
-      channels: [
-        { channelId: fakeChannel.id, tier: 'paid', canSubscribe: false, canManage: false },
-      ],
-    }
+    api.entitlements = entitlementsOf(
+      { blocks: 1, slotsInUse: 1 },
+      { channelId: fakeChannel.id, tier: 'paid' },
+    )
     const ends = { firstDay: '2026-10-03', newestDay: '2026-10-04' }
     api.summaryDays = api.days.map((day) => ({ ...day, impressions: 100, ctr: 0.05 }))
     api.summaryHistory = { impressions: 200, ctr: 0.05, ...ends }
@@ -9655,8 +10391,8 @@ describe('a free channel shows only its own numbers, and the upgrade screen (cre
 
   // creator-analytics#913: the approved copy, word for word, creator-analytics#945's drafted
   // Repackaging view card, and creator-analytics#952's Retention comparison card, held to its place.
-  test('the owner\'s "Upgrade" item opens the upgrade screen with its approved copy, the feature cards with the channel\'s own count, the two pricing cards at the configured prices, and a subscribe button sends checkout_started and goes to Checkout', async () => {
-    freeApi('owner')
+  test("the owner's \"Upgrade\" item opens the upgrade screen with its approved copy, the feature cards with the channel's own count, the two pricing cards at the configured prices, and a subscribe button sends checkout_started and goes to the user's Checkout", async () => {
+    const api = freeApi('owner')
     const { container } = await render('?window=last90')
     const [action] = upgradeLinksIn(container)
     if (!action) throw new Error('No "Upgrade" item')
@@ -9739,16 +10475,18 @@ describe('a free channel shows only its own numbers, and the upgrade screen (cre
     ])
     expect(
       [...container.querySelectorAll('.upgrade-prices-note')].map((note) => note.textContent),
-    ).toEqual([
-      'Prices are for this one channel*. Checkout opens on Stripe, and tax may apply. Manage or cancel your subscription in Settings.',
-      '* This is changing soon: $7 a month or $70 a year will cover up to 4 channels for one person.',
-    ])
+    ).toEqual([upgradeText.pricesNote])
     const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {})
     vi.mocked(track).mockClear()
     try {
       await click(buttonNamed(container, subscribeTexts.annual))
 
       expect(vi.mocked(track).mock.calls).toEqual([[{ name: 'checkout_started', plan: 'annual' }]])
+      expect(
+        api.requests
+          .filter(({ method }) => method === 'POST')
+          .map(({ path, body }) => ({ path, body })),
+      ).toEqual([{ path: '/api/me/checkout', body: { plan: 'annual' } }])
       expect(assign.mock.calls).toEqual([[fakeCheckoutUrl]])
     } finally {
       assign.mockRestore()
@@ -9909,17 +10647,17 @@ describe('an ended channel and the Customer Portal (creator-analytics#787)', () 
   /** A channel whose subscription has ended, its history still stored, seen by its owner or not. */
   function endedApi(who: Who): FakeApi {
     const api = installFakeApi()
-    api.entitlements = {
-      paidTierOffered: true,
-      channels: [
-        {
-          channelId: fakeChannel.id,
-          tier: 'free',
-          canSubscribe: who === 'owner',
-          canManage: false,
-        },
-      ],
-    }
+    const owner = who === 'owner'
+    api.entitlements = entitlementsOf(
+      { canSubscribe: owner },
+      {
+        channelId: fakeChannel.id,
+        tier: 'free',
+        owner,
+        purgeDate: '2026-12-17',
+        canSubscribe: owner,
+      },
+    )
     api.summaryDays = api.days.map((day) => ({ ...day, impressions: 100, ctr: 0.05 }))
     api.summaryHistory = {
       impressions: 200,
@@ -9934,17 +10672,14 @@ describe('an ended channel and the Customer Portal (creator-analytics#787)', () 
   /** A paid channel, seen by its owner, who may manage it, or by another member, who may not. */
   function paidApi(who: Who): FakeApi {
     const api = installFakeApi()
-    api.entitlements = {
-      paidTierOffered: true,
-      channels: [
-        {
+    const owner = who === 'owner'
+    api.entitlements = owner
+      ? entitlementsOf(subscribedToOneBlock, {
           channelId: fakeChannel.id,
           tier: 'paid',
-          canSubscribe: false,
-          canManage: who === 'owner',
-        },
-      ],
-    }
+          canManage: true,
+        })
+      : entitlementsOf({}, { channelId: fakeChannel.id, tier: 'paid', owner, picked: false })
     return api
   }
 
@@ -10026,7 +10761,7 @@ describe('an ended channel and the Customer Portal (creator-analytics#787)', () 
     expect(container.textContent).not.toContain('Your subscription has ended')
   })
 
-  test('the owner of a paid channel sees "Manage subscription" on Settings, whose click sends customer_portal_opened with no property and goes to the Portal the API answered', async () => {
+  test('the owner of a paid channel sees "Manage subscription" on Settings, whose click sends customer_portal_opened with no property and goes to the user\'s Portal the API answered', async () => {
     const api = paidApi('owner')
     const { container } = await render('settings')
     const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {})
@@ -10039,7 +10774,7 @@ describe('an ended channel and the Customer Portal (creator-analytics#787)', () 
       expect(vi.mocked(track).mock.calls).toEqual([[{ name: 'customer_portal_opened' }]])
       expect(
         api.requests.filter(({ method }) => method === 'POST').map(({ path }) => path),
-      ).toEqual([`/api/channels/${fakeChannel.id}/portal`])
+      ).toEqual(['/api/me/portal'])
       expect(assign.mock.calls).toEqual([[fakePortalUrl]])
     } finally {
       assign.mockRestore()
@@ -10049,7 +10784,7 @@ describe('an ended channel and the Customer Portal (creator-analytics#787)', () 
   test('a refused Portal sends no event and goes nowhere', async () => {
     const api = paidApi('owner')
     const { container } = await render('settings')
-    api.failNext(`POST /api/channels/${fakeChannel.id}/portal`)
+    api.failNext('POST /api/me/portal')
     const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {})
     vi.mocked(track).mockClear()
 

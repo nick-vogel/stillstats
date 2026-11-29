@@ -5,16 +5,28 @@
 // time slots run on the database's own clock, not the pinned one.
 import {
   channels,
+  proEnds,
   reachHistory,
   reachHistoryDays,
   retentionCurveReads,
   retentionCurves,
   type Scoped,
   subscriptions,
+  type WebDatabase,
   type WorkerDatabase,
 } from '@creator-analytics/database'
-import { test as databaseTest, seedChannel } from '@creator-analytics/database/testing'
-import { purgeDateOf } from '@creator-analytics/entitlements'
+import {
+  test as databaseTest,
+  seedChannel,
+  subscribeOwner,
+  type TestClock,
+} from '@creator-analytics/database/testing'
+import {
+  entitlementOf,
+  pickProChannel,
+  purgeDateOf,
+  unpickProChannel,
+} from '@creator-analytics/entitlements'
 import { eq } from 'drizzle-orm'
 import { describe, expect } from 'vitest'
 import { enqueueHistoryPurges, historyPurgeJobData, purgeEndedHistory } from './history-purge.ts'
@@ -24,19 +36,26 @@ const dayMs = 24 * 60 * 60 * 1000
 const endedAt = new Date('2026-11-02T12:00:00.000Z')
 const dayAfterEnd = (days: number) => new Date(endedAt.getTime() + days * dayMs)
 
-/** Ends the channel's subscription at `endedAt`, as the `deleted` webhook leaves it. */
-async function endSubscription(worker: WorkerDatabase, channelId: string): Promise<void> {
-  await worker.forChannel(channelId, (scope) =>
-    scope.sql
-      .update(subscriptions)
-      .set({ status: 'canceled', purgeAfter: purgeDateOf(endedAt) })
-      .where(eq(subscriptions.channelId, channelId)),
-  )
+/** Sets the channel's purge date, 30 days after it stopped being Pro, as an end event does. */
+function setPurgeDate(scope: Scoped<'channel'>, channelId: string, ended: Date) {
+  const values = { endedAt: ended, purgeAfter: purgeDateOf(ended) }
+  return scope.sql
+    .insert(proEnds)
+    .values({ channelId, ...values })
+    .onConflictDoUpdate({ target: proEnds.channelId, set: values })
 }
 
 /**
- * The channel's history, its days, its retention curves, their reads and its subscription row,
- * read in the channel's scope.
+ * Ends the channel's Pro at `endedAt`, as the `deleted` webhook leaves it: the seeded owner's
+ * subscription is already canceled, so the channel's purge date is what the end adds.
+ */
+async function endSubscription(worker: WorkerDatabase, channelId: string): Promise<void> {
+  await worker.forChannel(channelId, (scope) => setPurgeDate(scope, channelId, endedAt))
+}
+
+/**
+ * The channel's history, its days, its retention curves, their reads and its subscription row of
+ * the release before blocks, which the seed still writes, read in the channel's scope.
  */
 async function stored(scope: Scoped<'channel'>, channelId: string) {
   const history = await scope.sql
@@ -60,9 +79,10 @@ async function stored(scope: Scoped<'channel'>, channelId: string) {
       status: subscriptions.status,
       customer: subscriptions.stripeCustomerId,
       subscription: subscriptions.stripeSubscriptionId,
-      purgeAfter: subscriptions.purgeAfter,
+      purgeAfter: proEnds.purgeAfter,
     })
     .from(subscriptions)
+    .leftJoin(proEnds, eq(proEnds.channelId, subscriptions.channelId))
     .where(eq(subscriptions.channelId, channelId))
   return { history, days, curves, curveReads, subscription }
 }
@@ -138,19 +158,9 @@ describe('seam 2: the history purge', () => {
     await endSubscription(worker, due)
     clock.set(dayAfterEnd(20))
     const ahead = await seedChannel(web, worker, 'purge-user-b')
-    await worker.forChannel(ahead, (scope) =>
-      scope.sql
-        .update(subscriptions)
-        .set({ purgeAfter: purgeDateOf(scope.now) })
-        .where(eq(subscriptions.channelId, ahead)),
-    )
+    await worker.forChannel(ahead, (scope) => setPurgeDate(scope, ahead, scope.now))
     const paid = await seedChannel(web, worker, 'purge-user-c')
-    await worker.forChannel(paid, (scope) =>
-      scope.sql
-        .update(subscriptions)
-        .set({ status: 'active' })
-        .where(eq(subscriptions.channelId, paid)),
-    )
+    await subscribeOwner(web, worker, paid)
     const neverEnded = await seedChannel(web, worker, 'purge-user-d')
     const before = await Promise.all(
       [ahead, paid, neverEnded].map((id) => worker.forChannel(id, (scope) => stored(scope, id))),
@@ -218,5 +228,79 @@ describe('seam 2: the history purge', () => {
     await worker.asSystem(enqueueHistoryPurges)
 
     expect((await findJobs('historyPurge')).map((job) => job.data)).toEqual([{ channelId }])
+  })
+})
+
+describe('seam 2: the history purge of a channel its owner took out of their block (stillstats#21)', () => {
+  const owner = 'purge-picker'
+
+  /** A Pro channel of the owner's, its history stored, taken out of the block at `endedAt`. */
+  async function unpickedChannel(web: WebDatabase, worker: WorkerDatabase, clock: TestClock) {
+    clock.set(endedAt)
+    const channelId = await seedChannel(web, worker, owner)
+    await subscribeOwner(web, worker, channelId)
+    const unpicked = await web.asUser(owner, (scope) => unpickProChannel(scope, channelId))
+    expect(unpicked).toEqual({ ok: true, changed: true })
+    return channelId
+  }
+
+  const historyOf = (worker: WorkerDatabase, channelId: string) =>
+    worker.forChannel(channelId, async (scope) => (await stored(scope, channelId)).history)
+
+  test('on day 29 after the unpick the channel keeps its history, and on day 31 the purge deletes it', async ({
+    web,
+    worker,
+    clock,
+  }) => {
+    const channelId = await unpickedChannel(web, worker, clock)
+
+    clock.set(dayAfterEnd(29))
+    await purge(worker, channelId)
+    const kept = await historyOf(worker, channelId)
+    clock.set(dayAfterEnd(31))
+    await purge(worker, channelId)
+
+    expect(kept).toEqual([{ videoId: 'fixture', day: '2026-11-01' }])
+    expect(await historyOf(worker, channelId)).toEqual([])
+  })
+
+  test('picked again before its purge date, the channel reads paid and day 31 purges nothing', async ({
+    web,
+    worker,
+    clock,
+  }) => {
+    const channelId = await unpickedChannel(web, worker, clock)
+
+    clock.set(dayAfterEnd(20))
+    const picked = await web.asUser(owner, (scope) => pickProChannel(scope, channelId))
+    clock.set(dayAfterEnd(31))
+    await purge(worker, channelId)
+
+    expect(picked).toEqual({ ok: true, changed: true })
+    expect(await web.asUser(owner, (scope) => entitlementOf(scope, channelId))).toEqual({
+      tier: 'paid',
+      purgeDate: null,
+    })
+    expect(await historyOf(worker, channelId)).toEqual([{ videoId: 'fixture', day: '2026-11-01' }])
+  })
+
+  test('picked again after its purge, the channel reads paid with no purge date and no stored history', async ({
+    web,
+    worker,
+    clock,
+  }) => {
+    const channelId = await unpickedChannel(web, worker, clock)
+    clock.set(dayAfterEnd(31))
+    await purge(worker, channelId)
+
+    clock.set(dayAfterEnd(40))
+    await web.asUser(owner, (scope) => pickProChannel(scope, channelId))
+    await purge(worker, channelId)
+
+    expect(await web.asUser(owner, (scope) => entitlementOf(scope, channelId))).toEqual({
+      tier: 'paid',
+      purgeDate: null,
+    })
+    expect(await historyOf(worker, channelId)).toEqual([])
   })
 })

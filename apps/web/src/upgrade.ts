@@ -7,8 +7,9 @@ import {
 import { longDateOf } from './processing.ts'
 
 // Drafted for creator-analytics#788, and the upgrade screen's own strings replaced by the copy
-// approved word for word in creator-analytics#913. Each string says which it is; change an approved
-// one only with Nick.
+// approved word for word in creator-analytics#913, but the line under the pricing cards, drafted
+// for stillstats#25 once Pro was sold in blocks of 4 channels. Each string says which it is; change
+// an approved one only with Nick.
 export const upgradeText = {
   /** The line above the upgrade screen's heading: the product's name. */
   eyebrow: 'Stillstats Pro', // approved in creator-analytics#913
@@ -20,10 +21,7 @@ export const upgradeText = {
   readyLine: (count: number) => `Ready today: ${count} of your uploads are ready for review.`, // approved in creator-analytics#913
   /** The line under the pricing cards. */
   pricesNote:
-    'Prices are for this one channel*. Checkout opens on Stripe, and tax may apply. Manage or cancel your subscription in Settings.', // approved in creator-analytics#913, with the asterisk Nick added on 2026-11-19
-  /** The note the asterisk in the line under the pricing cards points to. */
-  pricesChangeNote:
-    '* This is changing soon: $7 a month or $70 a year will cover up to 4 channels for one person.', // approved by Nick on 2026-11-20, in a /copy-review of the pricing copy
+    'Prices are for every block of 4 channels. Checkout sells 1 block, and you add more in Settings. Checkout opens on Stripe, and tax may apply. Manage or cancel your subscription in Settings.', // drafted for stillstats#25, for Nick's word for word approval on the epic's PR
   /** A comparison's count today, its window's days and its count of uploads. */
   countLine: (days: number, count: number) =>
     count === 1

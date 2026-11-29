@@ -1,3 +1,4 @@
+import type { FakeStripe } from '@creator-analytics/fake-stripe'
 import Stripe from 'stripe'
 import type { BillingSettings } from '../src/billing.ts'
 import type { StartedApi } from './start-api.ts'
@@ -74,6 +75,24 @@ export function checkoutSessionEvent({
 
 const secondsOf = (date: Date) => Math.floor(date.getTime() / 1000)
 
+/**
+ * Who a Stillstats session or subscription pays for: the user its metadata names, as Checkout
+ * writes it since stillstats#20, or the channel, as one made before blocks names it. Neither, or
+ * both null, is one with no Stillstats metadata.
+ */
+export interface SubscriberFields {
+  /** The user the metadata names. */
+  userId?: string | null | undefined
+  /** The channel the metadata of a subscription made before blocks names. */
+  channelId?: string | null | undefined
+}
+
+function subscriberMetadataOf({ userId, channelId }: SubscriberFields): Record<string, string> {
+  if (userId) return { stillstats_user_id: userId }
+  if (channelId) return { stillstats_channel_id: channelId }
+  return {}
+}
+
 /** An event's JSON body, created now unless given. */
 function eventOf(
   type: string,
@@ -90,9 +109,7 @@ function eventOf(
   })
 }
 
-export interface SubscriptionCheckoutFields {
-  /** The channel the session's metadata names; `null` is a session with no Stillstats metadata. */
-  channelId: string | null
+export interface SubscriptionCheckoutFields extends SubscriberFields {
   /** The Checkout Session's ID, `cs_test_subscription` unless given. */
   id?: string
   plan?: 'monthly' | 'annual'
@@ -107,9 +124,11 @@ export interface SubscriptionCheckoutFields {
 
 /**
  * The JSON body of `checkout.session.completed` for a Pro Checkout, as the Checkout route
- * opens it: in subscription mode, from no Payment Link, with the channel in its metadata.
+ * opens it: in subscription mode, from no Payment Link, with the user in its metadata, or the
+ * channel for one made before blocks.
  */
 export function subscriptionCheckoutEvent({
+  userId,
   channelId,
   id = 'cs_test_subscription',
   plan = 'monthly',
@@ -124,7 +143,7 @@ export function subscriptionCheckoutEvent({
     {
       id,
       object: 'checkout.session',
-      client_reference_id: channelId,
+      client_reference_id: userId ?? channelId ?? null,
       payment_status: paymentStatus,
       status: 'complete',
       mode,
@@ -133,15 +152,15 @@ export function subscriptionCheckoutEvent({
       payment_link: null,
       customer,
       subscription,
-      metadata: channelId === null ? {} : { stillstats_channel_id: channelId, plan },
+      metadata: userId || channelId ? { ...subscriberMetadataOf({ userId, channelId }), plan } : {},
     },
     created,
   )
 }
 
-export interface SubscriptionCreatedFields {
-  /** The channel the subscription's metadata names; `null` is one with no Stillstats metadata. */
-  channelId: string | null
+export interface SubscriptionCreatedFields extends SubscriberFields {
+  /** Its one item's quantity, the number of blocks: 1 unless given. */
+  quantity?: number
   /**
    * How often its one item's price bills, Stripe's `recurring.interval`: `month` unless given. The
    * webhook reads the plan from it (#813).
@@ -162,6 +181,8 @@ export interface SubscriptionCreatedFields {
   periodEnd?: Date
   customer?: string
   subscription?: string
+  /** The ID of the subscription schedule attached to it, none unless given (stillstats#23). */
+  schedule?: string | null
   /** When Stripe created the event, now unless given. */
   created?: Date
 }
@@ -173,7 +194,9 @@ export interface SubscriptionCreatedFields {
  */
 function subscriptionObjectOf(
   {
+    userId,
     channelId,
+    quantity = 1,
     interval = 'month',
     intervalCount = 1,
     price = interval === 'year' ? testBilling.prices.annual : testBilling.prices.monthly,
@@ -181,6 +204,7 @@ function subscriptionObjectOf(
     periodEnd = new Date('2026-12-17T12:00:00.000Z'),
     customer = 'cus_test_stillstats',
     subscription = 'sub_test_stillstats',
+    schedule = null,
     withoutItems = false,
   }: SubscriptionCreatedFields,
   extra: Record<string, unknown> = {},
@@ -206,7 +230,7 @@ function subscriptionObjectOf(
       type: 'recurring',
       unit_amount: interval === 'year' ? 7000 : 700,
     },
-    quantity: 1,
+    quantity,
     current_period_end: secondsOf(periodEnd),
   }
   return {
@@ -214,7 +238,8 @@ function subscriptionObjectOf(
     object: 'subscription',
     customer,
     status,
-    metadata: channelId === null ? {} : { stillstats_channel_id: channelId },
+    metadata: subscriberMetadataOf({ userId, channelId }),
+    schedule,
     ...extra,
     items: {
       object: 'list',
@@ -231,6 +256,11 @@ export function subscriptionCreatedEvent(fields: SubscriptionCreatedFields): str
 export interface SubscriptionUpdatedFields extends SubscriptionCreatedFields {
   /** Whether it cancels at the end of its paid period, false unless given. */
   cancelAtPeriodEnd?: boolean
+  /**
+   * The quantity of a pending update its item waits on, which Stripe applies once the update's
+   * invoice is paid (docs.stripe.com/billing/subscriptions/pending-updates): none unless given.
+   */
+  pendingQuantity?: number
 }
 
 /**
@@ -239,11 +269,22 @@ export interface SubscriptionUpdatedFields extends SubscriptionCreatedFields {
  */
 export function subscriptionUpdatedEvent({
   cancelAtPeriodEnd = false,
+  pendingQuantity,
   ...fields
 }: SubscriptionUpdatedFields): string {
+  const subscription = fields.subscription ?? 'sub_test_stillstats'
+  const pendingUpdate = pendingQuantity && {
+    expires_at: secondsOf(new Date()) + 23 * 60 * 60,
+    subscription_items: [
+      { id: `si_${subscription}`, object: 'subscription_item', quantity: pendingQuantity },
+    ],
+  }
   return eventOf(
     'customer.subscription.updated',
-    subscriptionObjectOf(fields, { cancel_at_period_end: cancelAtPeriodEnd }),
+    subscriptionObjectOf(fields, {
+      cancel_at_period_end: cancelAtPeriodEnd,
+      pending_update: pendingUpdate ?? null,
+    }),
     fields.created,
   )
 }
@@ -277,9 +318,7 @@ export function subscriptionDeletedEvent({
   )
 }
 
-export interface InvoiceFields {
-  /** The channel the subscription's metadata names; `null` is one with no Stillstats metadata. */
-  channelId: string | null
+export interface InvoiceFields extends SubscriberFields {
   /** The invoice's ID, `in_test_` and the subscription's ID unless given. */
   id?: string
   customer?: string
@@ -304,14 +343,15 @@ export interface InvoiceFields {
 
 /**
  * The JSON body of an invoice event of the subscription, such as `invoice.paid`. A subscription's
- * invoice carries a snapshot of the subscription's metadata, so it names the channel as the
- * subscription does, and since API version 2025-03-31.basil each line names its price under
+ * invoice carries a snapshot of the subscription's metadata, so it names the user, or the channel,
+ * as the subscription does, and since API version 2025-03-31.basil each line names its price under
  * `pricing.price_details`. Its `total` and `amount_paid` include the tax; `total_excluding_tax`
  * does not.
  */
 export function invoiceEvent(
   type: 'invoice.paid' | 'invoice.payment_failed',
   {
+    userId,
     channelId,
     customer = 'cus_test_stillstats',
     subscription = 'sub_test_stillstats',
@@ -341,7 +381,7 @@ export function invoiceEvent(
       type: 'subscription_details',
       subscription_details: {
         subscription,
-        metadata: channelId === null ? {} : { stillstats_channel_id: channelId },
+        metadata: subscriberMetadataOf({ userId, channelId }),
       },
     },
     lines: {
@@ -392,4 +432,53 @@ export function deliverStripeEvent(
   })
   if (signature !== null) headers.set('stripe-signature', signature)
   return fetch(new URL('/api/stripe/events', api.origin), { method: 'POST', headers, body })
+}
+
+export interface SeededSubscriptionFields {
+  /** The user its metadata names, as Stillstats Checkout writes it. */
+  userId: string
+  subscription?: string
+  customer?: string
+  /**
+   * The ID of its one item's price, which the fake must hold (`addPrice`): the test API's monthly
+   * price unless given.
+   */
+  price?: string
+  /** Its one item's quantity, the number of blocks: 1 unless given. */
+  quantity?: number
+  /** The end of the item's paid period, the one the subscription events carry unless given. */
+  periodEnd?: Date
+  /** Whether it is set to cancel at the period end, as the Portal's cancel sets it: false unless given. */
+  cancelAtPeriodEnd?: boolean
+}
+
+/**
+ * Seeds the fake Stripe server with the subscription a delivered Checkout event recorded, as
+ * Stripe holds it: the same ID, customer and user metadata, one item at its price and quantity,
+ * and the paid period the subscription events carry, so a block's preview and add read it.
+ */
+export function seedStripeSubscription(
+  stripe: FakeStripe,
+  {
+    userId,
+    subscription = 'sub_test_stillstats',
+    customer = 'cus_test_stillstats',
+    price = testBilling.prices.monthly,
+    quantity = 1,
+    periodEnd = new Date('2026-12-17T12:00:00.000Z'),
+    cancelAtPeriodEnd = false,
+  }: SeededSubscriptionFields,
+): void {
+  stripe.addSubscription({
+    id: subscription,
+    customer,
+    periodStart: new Date(periodEnd.getTime() - 30 * 24 * 60 * 60 * 1000),
+    periodEnd,
+    amountPaid: 700,
+    metadata: { stillstats_user_id: userId },
+    itemId: `si_${subscription}`,
+    price,
+    quantity,
+    cancelAtPeriodEnd,
+  })
 }

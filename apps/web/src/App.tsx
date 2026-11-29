@@ -1,6 +1,10 @@
 import highlights from 'virtual:highlights'
 import type {
   BillingPlan,
+  BlockAddAnswer,
+  BlockAddRequest,
+  BlockPreviewAnswer,
+  BlockRemovalPreviewAnswer,
   ChannelsAnswer,
   CheckoutStartAnswer,
   ClientSettingsAnswer,
@@ -10,10 +14,12 @@ import type {
   EntitlementsAnswer,
   ListedChannel,
   MeAnswer,
+  PaymentActionRequiredAnswer,
   PortalStartAnswer,
   Preferences,
   PreferencesAnswer,
   PreferencesUpdate,
+  RefusalAnswer,
   SupportAnswer,
   Theme,
 } from '@creator-analytics/api-types'
@@ -21,6 +27,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { SidebarProvider, useSidebarColumn } from '@/components/ui/sidebar'
 import { Toaster } from '@/components/ui/toast'
 import { AdminFeedback } from './AdminFeedback.tsx'
+import { AdminGrants } from './AdminGrants.tsx'
 import { Audience } from './Audience.tsx'
 import { track } from './analytics.ts'
 import { ChannelSummaryFigures } from './ChannelSummaryFigures.tsx'
@@ -59,6 +66,7 @@ import {
   writeQueue,
 } from './preferences.ts'
 import { RetentionComparison } from './RetentionComparison.tsx'
+import { refusalMessageOf } from './refusals.ts'
 import {
   addressOf,
   revertAddressAfterFailedSave,
@@ -73,14 +81,29 @@ import { SponsorReport } from './SponsorReport.tsx'
 import {
   currencySavedNotice,
   noChannelText,
+  noFreeSlotText,
   preferencesResetNotice,
+  proChannelSelectedEvent,
   resetPreferencesWarning,
+  unpickWarning,
 } from './settings.ts'
 import {
+  addBlockQuestionOf,
+  blockAddDeclinedEvent,
+  blockAddedEvent,
+  blockAddedTextOf,
+  blockAddNeedsAuthenticationEvent,
+  blockKeptText,
+  blockRemovedEvent,
+  blockRemovedTextOf,
+  blocksChangedText,
   checkoutStartedEvent,
-  manageableChannelsOf,
+  paymentDeclinedText,
   portalOpenedEvent,
-  subscribableChannelsOf,
+  previewExpiredText,
+  proSectionOf,
+  removalRefusalTexts,
+  totalBlocksOf,
 } from './subscribe.ts'
 import {
   sidebarSupportLinkOf,
@@ -172,10 +195,10 @@ async function readEntitlements(): Promise<EntitlementsAnswer> {
   return (await response.json()) as EntitlementsAnswer
 }
 
-/** Opens Stripe's Checkout for the channel's Pro subscription, as a Google consent opens. */
-async function startCheckout(channelId: string, plan: BillingPlan): Promise<void> {
+/** Opens Stripe's Checkout for the user's Pro subscription, one block, as a Google consent opens. */
+async function startCheckout(plan: BillingPlan): Promise<void> {
   track(checkoutStartedEvent(plan))
-  const response = await fetch(`/api/channels/${channelId}/checkout`, {
+  const response = await fetch('/api/me/checkout', {
     ...jsonPost,
     body: JSON.stringify({ plan }),
   })
@@ -185,16 +208,106 @@ async function startCheckout(channelId: string, plan: BillingPlan): Promise<void
 }
 
 /**
- * Opens Stripe's Customer Portal for the channel, as Checkout opens. The event goes once the API
- * has answered the Portal's URL, so a refused open is not counted.
+ * Opens Stripe's Customer Portal for the user's subscription, as Checkout opens. The event goes
+ * once the API has answered the Portal's URL, so a refused open is not counted.
  */
-async function openPortal(channelId: string): Promise<void> {
-  const response = await fetch(`/api/channels/${channelId}/portal`, jsonPost)
+async function openPortal(): Promise<void> {
+  const response = await fetch('/api/me/portal', jsonPost)
   assertAnswered(response)
   const { url } = (await response.json()) as PortalStartAnswer
   track(portalOpenedEvent)
   window.location.assign(url)
 }
+
+/**
+ * What one more block costs, read from Stripe by the API, or the refusal of a user with no live
+ * paid subscription.
+ */
+async function readBlockPreview(): Promise<BlockPreviewAnswer | RefusalAnswer> {
+  const response = await fetch('/api/me/block-preview')
+  if (response.status === 409) return (await response.json()) as RefusalAnswer
+  assertAnswered(response)
+  return (await response.json()) as BlockPreviewAnswer
+}
+
+/**
+ * Adds the block the preview priced, by the count and the proration date it answered, so the card
+ * is charged what the preview showed, or answers the API's refusal: 409 for a stale preview, 402
+ * for a charge that did not go through.
+ */
+async function postBlock({
+  blocks,
+  prorationDate,
+}: BlockPreviewAnswer): Promise<BlockAddAnswer | RefusalAnswer | PaymentActionRequiredAnswer> {
+  const response = await fetch('/api/me/blocks', {
+    ...jsonPost,
+    body: JSON.stringify({ blocks, prorationDate } satisfies BlockAddRequest),
+  })
+  if (response.status === 409 || response.status === 402) {
+    return (await response.json()) as RefusalAnswer | PaymentActionRequiredAnswer
+  }
+  assertAnswered(response)
+  return (await response.json()) as BlockAddAnswer
+}
+
+/** What `Alert.from` names a failed add of a block by. */
+const addBlockAlert = 'add-block'
+
+/**
+ * What one block less means, read by the API from Stripe and the user's picks, or the refusal of
+ * one that takes no removal now (stillstats#23).
+ */
+async function readBlockRemoval(): Promise<BlockRemovalPreviewAnswer | RefusalAnswer> {
+  const response = await fetch('/api/me/block-removal')
+  if (response.status === 409) return (await response.json()) as RefusalAnswer
+  assertAnswered(response)
+  return (await response.json()) as BlockRemovalPreviewAnswer
+}
+
+/**
+ * Removes a block at the period end, by the count the preview answered, with the channels the user
+ * chose to leave then, and answers the changed entitlements or the API's refusal.
+ */
+async function postBlockRemoval(
+  blocks: number,
+  leaving: string[],
+): Promise<EntitlementsAnswer | RefusalAnswer> {
+  const response = await fetch('/api/me/block-removal', {
+    ...jsonPost,
+    body: JSON.stringify({ blocks, leaving }),
+  })
+  if (response.status === 409) return (await response.json()) as RefusalAnswer
+  assertAnswered(response)
+  return (await response.json()) as EntitlementsAnswer
+}
+
+/** Undoes the pending block removal, and answers the changed entitlements or the refusal. */
+async function deleteBlockRemoval(): Promise<EntitlementsAnswer | RefusalAnswer> {
+  const response = await fetch('/api/me/block-removal', { method: 'DELETE' })
+  if (response.status === 409) return (await response.json()) as RefusalAnswer
+  assertAnswered(response)
+  return (await response.json()) as EntitlementsAnswer
+}
+
+/** What `Alert.from` names a failed removal of a block, or its undo, by. */
+const removeBlockAlert = 'remove-block'
+
+/**
+ * Picks the channel for one of the user's Pro slots, or with DELETE takes it out, and answers the
+ * changed entitlements, or the refusal of a pick with no free slot, which the alert explains.
+ */
+async function changeProPick(
+  channelId: string,
+  method: 'PUT' | 'DELETE',
+): Promise<EntitlementsAnswer | RefusalAnswer> {
+  const response = await fetch(`/api/channels/${channelId}/pro-pick`, { method })
+  if (response.status === 409) return (await response.json()) as RefusalAnswer
+  assertAnswered(response)
+  return (await response.json()) as EntitlementsAnswer
+}
+
+/** What `Alert.from` names a failed pick or unpick of the channel by. */
+const proPickAlertOf = (channelId: string) => `pro-pick:${channelId}`
 
 async function savePreferences(change: PreferencesUpdate): Promise<void> {
   const response = await fetch('/api/me/preferences', {
@@ -284,6 +397,8 @@ export function App({
   // Null until the API answers, and after a failed read, which shows no alert, as support's: no
   // subscribe action shows until it lands.
   const [entitlements, setEntitlements] = useState<EntitlementsAnswer | null>(null)
+  // The preview of a block removal whose chooser is open in Settings; null with it closed.
+  const [removalPreview, setRemovalPreview] = useState<BlockRemovalPreviewAnswer | null>(null)
   // Whether the first read of the preferences has landed or failed. Not `saved`, which a change
   // made before the read sets, while the server's switches are still unknown.
   const [preferencesRead, setPreferencesRead] = useState(false)
@@ -523,6 +638,7 @@ export function App({
   async function disconnect(channelId: string) {
     track({ name: 'disconnect_channel_clicked' })
     if (!window.confirm(disconnectWarning)) return
+    const started = sessionNumber.current
     const answer = await disconnectChannel(channelId).catch((reason: unknown) => {
       if (disconnected.current.has(channelId)) return null
       throw reason
@@ -533,8 +649,131 @@ export function App({
       showSuccess(answer.text, answer.asksToAct)
     }
     setChannels(await readChannels())
+    setRemovalPreview(null)
+    await readEntitlements().then(
+      (next) => {
+        if (sessionNumber.current === started) setEntitlements(next)
+      },
+      () => {},
+    )
     // Any failure that passed the set check before the add has written its alert by now.
     clearAlertFrom(disconnectAlertOf(channelId))
+  }
+
+  /**
+   * Picks the channel, and redraws Settings from the answer. An accepted pick sends
+   * `pro_channel_selected` with the user's blocks, paid and granted; a refused one shows why in
+   * the alert.
+   */
+  async function pickChannel(channelId: string) {
+    const showError = alertOnFailure(proPickAlertOf(channelId))
+    const answer = await changeProPick(channelId, 'PUT')
+    if ('refusal' in answer) {
+      showError(refusalMessageOf(answer, 'Pro', { no_free_slot: noFreeSlotText }))
+      return
+    }
+    clearAlertFrom(proPickAlertOf(channelId))
+    setEntitlements(answer)
+    track(proChannelSelectedEvent(totalBlocksOf(answer)))
+  }
+
+  /** Takes the channel out of Pro once the user confirms, and redraws Settings from the answer. */
+  async function unpickChannel(channelId: string) {
+    if (!window.confirm(unpickWarning)) return
+    const answer = await changeProPick(channelId, 'DELETE')
+    if ('refusal' in answer) throw new Error(`The API refused the unpick: ${answer.refusal}`)
+    clearAlertFrom(proPickAlertOf(channelId))
+    setEntitlements(answer)
+  }
+
+  /**
+   * Adds a block once the user confirms the price and the prorated charge Stripe gave, then
+   * redraws Settings with the new slots, raises a toast and sends `block_added` with the blocks
+   * after it. A payment the bank asks the user to authenticate sends
+   * `block_add_needs_authentication` and goes to Stripe's page for it, as Checkout does, and the
+   * block arrives once they pay. A declined card sends `block_add_declined`; both carry the blocks
+   * the add tried to reach. A cancel, or any other refusal, which the alert explains, sends nothing.
+   */
+  async function addBlock() {
+    const showError = alertOnFailure(addBlockAlert)
+    const refusalTexts = {
+      blocks_changed: blocksChangedText,
+      preview_expired: previewExpiredText,
+      payment_declined: paymentDeclinedText,
+    }
+    const preview = await readBlockPreview()
+    if ('refusal' in preview) {
+      showError(refusalMessageOf(preview, 'Pro', refusalTexts))
+      return
+    }
+    if (!window.confirm(addBlockQuestionOf(preview))) return
+    const added = await postBlock(preview)
+    if ('url' in added) {
+      track(blockAddNeedsAuthenticationEvent(preview.blocks))
+      window.location.assign(added.url)
+      return
+    }
+    if ('refusal' in added) {
+      if (added.refusal === 'payment_declined') track(blockAddDeclinedEvent(preview.blocks))
+      showError(refusalMessageOf(added, 'Pro', refusalTexts))
+      setEntitlements(await readEntitlements())
+      return
+    }
+    clearAlertFrom(addBlockAlert)
+    track(blockAddedEvent(added.blocks))
+    const answer = await readEntitlements()
+    setEntitlements(answer)
+    // The toast says the slots the user now holds, a grant's included; the event, the paid blocks.
+    showSuccess(blockAddedTextOf(totalBlocksOf(answer)))
+  }
+
+  /** Reads what one block less means and opens its chooser; a refusal shows why in the alert. */
+  async function removeBlock() {
+    const showError = alertOnFailure(removeBlockAlert)
+    const preview = await readBlockRemoval()
+    if ('refusal' in preview) {
+      showError(refusalMessageOf(preview, 'Pro', removalRefusalTexts))
+      return
+    }
+    clearAlertFrom(removeBlockAlert)
+    setRemovalPreview(preview)
+  }
+
+  /**
+   * Removes the block with the channels the user chose, then closes the chooser, redraws Settings
+   * from the answer, raises a toast and sends `block_removed` with the paid blocks once it takes
+   * effect. A refusal shows why in the alert, closes the chooser, redraws from a fresh read and
+   * sends nothing.
+   */
+  async function confirmRemoval(leaving: string[]) {
+    const preview = removalPreview
+    if (!preview) return
+    const showError = alertOnFailure(removeBlockAlert)
+    const answer = await postBlockRemoval(preview.blocks, leaving)
+    setRemovalPreview(null)
+    if ('refusal' in answer) {
+      showError(refusalMessageOf(answer, 'Pro', removalRefusalTexts))
+      setEntitlements(await readEntitlements())
+      return
+    }
+    clearAlertFrom(removeBlockAlert)
+    setEntitlements(answer)
+    track(blockRemovedEvent(preview.blocks))
+    showSuccess(blockRemovedTextOf(preview.periodEnd))
+  }
+
+  /** Undoes the pending removal, redraws Settings from the answer and raises a toast; no event. */
+  async function keepBlock() {
+    const showError = alertOnFailure(removeBlockAlert)
+    const answer = await deleteBlockRemoval()
+    if ('refusal' in answer) {
+      showError(refusalMessageOf(answer, 'Pro', removalRefusalTexts))
+      setEntitlements(await readEntitlements())
+      return
+    }
+    clearAlertFrom(removeBlockAlert)
+    setEntitlements(answer)
+    showSuccess(blockKeptText)
   }
 
   async function deleteYourself() {
@@ -767,15 +1006,28 @@ export function App({
                       channelsFailed={channelsFailed}
                       supportLink={support?.link ?? null}
                       supportThanks={supportThanks}
-                      subscribable={subscribableChannelsOf(entitlements)}
-                      manageable={manageableChannelsOf(entitlements)}
+                      pro={proSectionOf(entitlements)}
                       theme={theme}
                       onDisconnect={(channelId) =>
                         start(() => disconnect(channelId), disconnectAlertOf(channelId))
                       }
                       onGiveRevenueConsent={giveRevenueConsent}
-                      onSubscribe={(channelId, plan) => start(() => startCheckout(channelId, plan))}
-                      onManage={(channelId) => start(() => openPortal(channelId))}
+                      onSubscribe={(plan) => start(() => startCheckout(plan))}
+                      onManage={() => start(openPortal)}
+                      onAddBlock={() => start(addBlock, addBlockAlert)}
+                      removal={removalPreview}
+                      onRemoveBlock={() => start(removeBlock, removeBlockAlert)}
+                      onConfirmRemoval={(leaving) =>
+                        start(() => confirmRemoval(leaving), removeBlockAlert)
+                      }
+                      onCancelRemoval={() => setRemovalPreview(null)}
+                      onKeepBlock={() => start(keepBlock, removeBlockAlert)}
+                      onPick={(channelId) =>
+                        start(() => pickChannel(channelId), proPickAlertOf(channelId))
+                      }
+                      onUnpick={(channelId) =>
+                        start(() => unpickChannel(channelId), proPickAlertOf(channelId))
+                      }
                       onConnect={() => openConsentScreen({ consent: 'connection' })}
                       onResetPreferences={() => start(resetPreferences, resetAlert)}
                       onSignOut={() => start(signOut)}
@@ -795,6 +1047,9 @@ export function App({
                   ) : route.adminFeedback ? (
                     // Before the no-channel branch too: a message belongs to no channel.
                     <AdminFeedback route={route} navigate={navigate} />
+                  ) : route.adminGrants ? (
+                    // Before the no-channel branch too: a grant belongs to no channel.
+                    <AdminGrants route={route} navigate={navigate} />
                   ) : channels?.length === 0 ? (
                     // After a cancelled or refused connect too: the app starts a consent only on a
                     // click. On the upgrade screen's address the connect lands back there, for the
@@ -814,9 +1069,7 @@ export function App({
                       channelId={shownChannelId}
                       route={route}
                       canUpgrade={canUpgrade}
-                      onSubscribe={(plan) => {
-                        if (shownChannelId) start(() => startCheckout(shownChannelId, plan))
-                      }}
+                      onSubscribe={(plan) => start(() => startCheckout(plan))}
                     />
                   ) : screenShown && route.video && route.sponsorReport ? (
                     <SponsorReport

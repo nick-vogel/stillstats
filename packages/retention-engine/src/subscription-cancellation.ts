@@ -1,14 +1,20 @@
 import Stripe from 'stripe'
 
-/** Cancels a deleted channel's Stripe subscription at once and refunds the unused part. */
+/**
+ * Cancels the Stripe subscription of a deleted account at once and refunds the unused part
+ * (ADR 0022, ADR 0024), or of a deleted channel, a cancellation the release before blocks left
+ * pending.
+ */
 export interface SubscriptionCanceller {
   /**
    * Safe to run again from any point: a canceled subscription is not canceled again, and a
-   * refund this cancellation already made is not made again.
+   * refund this cancellation already made is not made again. The channel is a channel deletion's
+   * of the release before blocks, which the refund's metadata names; an account deletion names
+   * none.
    */
   cancelAndRefund(
     subscriptionId: string,
-    cancellation: { cancellationId: string; channelId: string },
+    cancellation: { cancellationId: string; channelId?: string },
   ): Promise<void>
 }
 
@@ -34,16 +40,16 @@ export function stripeSecretKeyOf(
   return secretKey
 }
 
-// The API's metadata key for the channel a subscription pays for (apps/api/src/billing.ts), and the
-// one that ties a refund to the cancellation that made it.
+// The API's metadata key for the channel a subscription made before blocks paid for
+// (apps/api/src/billing.ts), and the one that ties a refund to the cancellation that made it.
 const channelMetadataKey = 'stillstats_channel_id'
 const cancellationMetadataKey = 'stillstats_cancellation_id'
 
 /**
  * Stripe's rules here are from docs.stripe.com, checked 2026-11-17. Cancelling with `prorate` and
  * `invoice_now` false ends the subscription at once with no proration credit, which would only
- * land on the customer's credit balance; the cash return is a separate refund against the latest
- * invoice's PaymentIntent. Under Adaptive Pricing the invoice and its PaymentIntent are in the
+ * land on the customer's credit balance; the cash return is a separate refund against the
+ * PaymentIntent of the invoice that charged the current period. Under Adaptive Pricing the invoice and its PaymentIntent are in the
  * price's currency, and Stripe refunds that amount in the currency the customer paid at the
  * original rate, so the refund names no currency. Under Managed Payments Link tells the customer
  * of the refund, and the refund includes the tax they paid.
@@ -67,17 +73,15 @@ export function createStripeCanceller({
             prorate: false,
             invoice_now: false,
             cancellation_details: {
-              comment: `Stillstats deleted the channel it paid for (cancellation ${cancellationId})`,
+              comment: channelId
+                ? `Stillstats deleted the channel it paid for (cancellation ${cancellationId})`
+                : `Stillstats deleted the account that paid for it (cancellation ${cancellationId})`,
             },
           },
           { idempotencyKey: `cancel-${cancellationId}` },
         )
       }
-      const invoiceId =
-        typeof subscription.latest_invoice === 'string'
-          ? subscription.latest_invoice
-          : subscription.latest_invoice?.id
-      if (!invoiceId) return
+      const invoiceId = await periodInvoiceOf(subscription)
       const invoice = await stripe.invoices.retrieve(invoiceId, { expand: ['payments'] })
       if (invoice.status !== 'paid' || invoice.amount_paid <= 0) return
 
@@ -102,11 +106,43 @@ export function createStripeCanceller({
         {
           payment_intent: paymentIntent,
           amount,
-          metadata: { [cancellationMetadataKey]: cancellationId, [channelMetadataKey]: channelId },
+          metadata: {
+            [cancellationMetadataKey]: cancellationId,
+            ...(channelId && { [channelMetadataKey]: channelId }),
+          },
         },
         { idempotencyKey: `refund-${cancellationId}` },
       )
     },
+  }
+
+  /**
+   * The invoice that charged the subscription's current period: the newest of its invoices with a
+   * line of the item that is no proration and starts at the item's `current_period_start`, the
+   * first payment, a renewal, or a plan switch that started a new period. Not `latest_invoice`,
+   * which after a block added at once (stillstats#17) is that add's invoice of its proration
+   * alone. docs.stripe.com/api/invoices/list, read 2026-11-28: a subscription's invoices list
+   * "sorted by creation date, with the most recently created invoices appearing first", up to 100
+   * a page, more than one period's adds hold; /api/invoices/create_preview names
+   * `parent.subscription_item_details.proration` the mark of a proration line. A subscription
+   * whose invoices hold no such line throws, so the cancellation stays pending and its alarm names
+   * it.
+   */
+  async function periodInvoiceOf(subscription: Stripe.Subscription): Promise<string> {
+    const item = subscription.items.data[0]
+    if (!item) throw new Error(`The subscription ${subscription.id} has no item`)
+    const invoices = await stripe.invoices.list({ subscription: subscription.id, limit: 100 })
+    const charged = invoices.data.find((invoice) =>
+      invoice.lines.data.some(
+        (line) =>
+          line.parent?.subscription_item_details?.proration === false &&
+          line.period.start === item.current_period_start,
+      ),
+    )
+    if (!charged) {
+      throw new Error(`No invoice of ${subscription.id} charged its current period`)
+    }
+    return charged.id
   }
 }
 

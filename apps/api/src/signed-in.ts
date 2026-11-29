@@ -30,6 +30,32 @@ const refusalStatus: Record<Refusal, ContentfulStatusCode> = {
   not_owner: 403,
   already_subscribed: 409,
   not_subscribed: 409,
+  // A pick of a channel needs a free slot of a live paid subscription: swapping one in takes
+  // another out first.
+  no_free_slot: 409,
+  // An add of a block names the count the user previewed; a quantity Stripe already holds at
+  // another count, from a second click or a stale tab, buys no block nobody saw the price of.
+  blocks_changed: 409,
+  // A block removal (stillstats#23): the last block is cancelled in the Customer Portal instead;
+  // one removal at a time, and no add while one is pending, since Stripe may overwrite a direct
+  // update with the schedule's next phase; the chosen channels must be the ones the user saw, and
+  // "Keep the block" needs a removal pending whose cut Stripe has not made yet. A subscription set
+  // to cancel at the period end takes no removal, whose schedule could renew what the owner
+  // cancelled.
+  last_block: 409,
+  removal_pending: 409,
+  cancellation_pending: 409,
+  picks_changed: 409,
+  no_removal: 409,
+  block_ended: 409,
+  // An add confirms the charge its preview showed, prorated from the preview's time: one from the
+  // future, which would charge less than the block's time, or from before the paid period, which
+  // Stripe refuses, takes a new preview.
+  preview_expired: 409,
+  // An add charges the card at once (stillstats#17): a decline adds no block, and a payment that
+  // needs 3D Secure adds it only once the user pays on Stripe's page.
+  payment_declined: 402,
+  payment_action_required: 402,
 }
 
 export function refuse(c: Context, refusal: Refusal): Response {
