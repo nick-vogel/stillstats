@@ -1991,7 +1991,8 @@ describe('seam 1: the privacy policy and the terms', () => {
   // channel was Free (`downloadReachHistory`, migration 0049), so the days YouTube still holds are
   // never filled in. A video deleted on YouTube loses its history at the next daily check while a
   // private or unlisted one keeps it (#786). A disconnect or a revocation frees the channel's slot
-  // and cancels nothing (ADR 0024), and an account deletion cancels the subscription, refunds the
+  // and cancels nothing (ADR 0024). The subscription and its payments are the user's, and cascade
+  // only from the user (migration 0041). An account deletion cancels the subscription, refunds the
   // unused share of the current period's payment and keeps the Stripe subscription ID only until
   // Stripe accepts (#784, stillstats#17, `subscription-cancellation.ts`). The audience retention
   // curves share each of those windows (#950): the history purge, the deleted video check and the
@@ -2014,6 +2015,7 @@ describe('seam 1: the privacy policy and the terms', () => {
         /purge date[^.]*\bdeletes\b/,
         /subscribe again[^.]*\bkeeps\b/,
         /audience retention curves/,
+        /record of (?:your|the) subscription[^.]*\buntil you delete your account\b/,
       ].filter((fact) => !affirms(history, fact)),
     ).toEqual([])
     expect(history).toMatch(/not when you (?:press|click) Cancel/)
@@ -2042,15 +2044,26 @@ describe('seam 1: the privacy policy and the terms', () => {
   })
 
   // creator-analytics#790: a paid channel's daily run downloads its reach reports (#783), and the
-  // deleted video check asks YouTube which of the history's videos still exist (#786).
-  test("the privacy policy's accesses section says a paid channel's reach reports are downloaded each day, and which of its videos still exist is asked once a day", async ({
+  // deleted video check asks YouTube which of the history's videos still exist (#786). Since
+  // stillstats#17 (`downloadReachHistory`, migration 0049) only a channel with no time on Free
+  // since its connection gets every report YouTube still holds, and a return to Pro stores no
+  // report of a day the channel was Free.
+  test("the privacy policy's accesses section says a paid channel's reach reports are downloaded each day, every report YouTube holds only on its first time on Pro, none of its Free days on a return, and which of its videos still exist is asked once a day", async ({
     web,
   }) => {
     const section = sectionOf(await privacyMain(web), 'What Stillstats accesses')
     const [item = ''] = itemsMatching(section, /Stillstats Pro/)
-    const facts = [/downloads/, /reach reports?/, /each day/, /once a day[^.]*still exist/]
+    const facts = [
+      /downloads/,
+      /reach reports?/,
+      /each day/,
+      /first time[^.]*\bevery report YouTube still holds\b/,
+      /returns to Stillstats Pro/,
+      /once a day[^.]*still exist/,
+    ]
 
     expect(facts.filter((fact) => !affirms(item, fact))).toEqual([])
+    expect(denies(item, /\breports? of the days\b[^.]*\bon Stillstats Pro\b/)).toBe(true)
     expect(item).not.toMatch(/checks once a day/)
   })
 
