@@ -57,7 +57,7 @@ export function addBlockQuestionOf(preview: BlockPreviewAnswer, locale?: string)
   const prorated = moneyOf(preview.prorated.amount, preview.prorated.currency, locale)
   const end = longDateOf(preview.periodEnd.slice(0, 10), locale)
   const period = periodNames[preview.plan]
-  // Drafted for stillstats#17 copy review.
+  // Drafted for stillstats#17 copy review, approved by Nick word for word on 2026-11-29.
   return `Add a block of 4 more Pro slots for ${price} a ${period}? Your card is charged ${prorated} now, plus any tax, for the rest of this ${period}, until ${end}.`
 }
 
@@ -70,12 +70,12 @@ export function blockAddedTextOf(blocks: number): string {
 export const blocksChangedText =
   'Your blocks changed since that price was shown. Add a block again to see the new price.'
 
-// Drafted for stillstats#17 copy review.
+// Drafted for stillstats#17 copy review, approved by Nick word for word on 2026-11-29.
 /** The alert of an add the API refused because its preview's price is no longer the charge. */
 export const previewExpiredText =
   'That price is out of date. Add a block again to see the new price.'
 
-// Drafted for stillstats#17 copy review.
+// Drafted for stillstats#17 copy review, approved by Nick word for word on 2026-11-29.
 /** The alert of an add whose card was declined, which added no block and charged nothing. */
 export const paymentDeclinedText =
   'Your card was declined. No block was added and nothing was charged. To use another card, open Manage subscription, then add the block again.'
