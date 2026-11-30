@@ -78,7 +78,7 @@ export const upgradeFeatures: readonly UpgradeFeature[] = [
     key: 'history',
     title: 'Your history', // approved in creator-analytics#913
     lines: [
-      "Stillstats keeps your channel's history while you subscribe, and for 30 days after you stop, so it is still there if you change your mind in that time.", // approved in creator-analytics#913
+      "Stillstats keeps a channel's history while the channel is Pro, and for 30 days after it leaves Pro, so it is still there if you change your mind in that time.", // approved in stillstats#66
       'Deleting your channel still removes all of its data within 6 hours.', // approved in creator-analytics#913
     ],
   },
