@@ -8216,6 +8216,27 @@ describe('"Add a block" in the Pro section (stillstats#22)', () => {
       assign.mockRestore()
     }
   })
+
+  test('a second click on "Add a block" while the first add is under way asks and adds once', async () => {
+    const asked: string[] = []
+    vi.stubGlobal('confirm', (message: string) => {
+      asked.push(message)
+      return true
+    })
+    const api = subscribedOwner()
+    const { container } = await render('settings')
+    const first = api.hold('GET /api/me/block-preview')
+
+    await click(buttonNamed(container, addBlockText))
+    await click(buttonNamed(container, addBlockText))
+    await act(async () => first.release())
+    await settle()
+
+    expect(asked).toHaveLength(1)
+    expect(blockRequests(api).map(({ method }) => method)).toEqual(['GET', 'POST'])
+    expect(toastText()).toBe(blockAddedTextOf(2))
+    expect(alertOf(container)).toBeNull()
+  })
 })
 
 describe('"Remove a block" in the Pro section (stillstats#23)', () => {
@@ -8408,6 +8429,39 @@ describe('"Remove a block" in the Pro section (stillstats#23)', () => {
     expect(buttonsNamed(container, removeBlockText)).toHaveLength(1)
     expect(buttonsNamed(container, addBlockText)).toHaveLength(1)
     expect(channelNotesIn(container)).toEqual(owned.map(() => null))
+  })
+
+  test('a second click on "Remove the block" while the first removal is under way sends no second removal', async () => {
+    const api = owner()
+    const { container } = await render('settings')
+    await click(buttonNamed(container, removeBlockText))
+    const first = api.hold('POST /api/me/block-removal')
+
+    await click(buttonNamed(container, confirmRemovalText))
+    await click(buttonNamed(container, confirmRemovalText))
+    await act(async () => first.release())
+    await settle()
+
+    expect(removalRequests(api).map(({ method }) => method)).toEqual(['GET', 'POST'])
+    expect(toastText()).toBe(blockRemovedTextOf(fakePeriodEnd))
+    expect(alertOf(container)).toBeNull()
+  })
+
+  test('a second click on "Keep the block" while the first keep is under way sends no second keep', async () => {
+    const api = owner()
+    const { container } = await render('settings')
+    await click(buttonNamed(container, removeBlockText))
+    await click(buttonNamed(container, confirmRemovalText))
+    const first = api.hold('DELETE /api/me/block-removal')
+
+    await click(buttonNamed(container, keepBlockText))
+    await click(buttonNamed(container, keepBlockText))
+    await act(async () => first.release())
+    await settle()
+
+    expect(removalRequests(api).map(({ method }) => method)).toEqual(['GET', 'POST', 'DELETE'])
+    expect(toastText()).toBe(blockKeptText)
+    expect(alertOf(container)).toBeNull()
   })
 })
 
