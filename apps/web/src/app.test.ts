@@ -10444,7 +10444,8 @@ describe('a free channel shows only its own numbers, and the upgrade screen (cre
   }
 
   // creator-analytics#913: the approved copy, word for word, creator-analytics#945's drafted
-  // Repackaging view card, and creator-analytics#952's Retention comparison card, held to its place.
+  // Repackaging view card, and creator-analytics#952's Retention comparison card and stillstats#66's
+  // history card, each held to its place.
   test("the owner's \"Upgrade\" item opens the upgrade screen with its approved copy, the feature cards with the channel's own count, the two pricing cards at the configured prices, and a subscribe button sends checkout_started and goes to the user's Checkout", async () => {
     const api = freeApi('owner')
     const { container } = await render('?window=last90')
@@ -10452,6 +10453,8 @@ describe('a free channel shows only its own numbers, and the upgrade screen (cre
     if (!action) throw new Error('No "Upgrade" item')
     const retentionCard = upgradeFeatures.find(({ key }) => key === 'retention')
     if (!retentionCard) throw new Error('No retention comparison card')
+    const historyCard = upgradeFeatures.find(({ key }) => key === 'history')
+    if (!historyCard) throw new Error('No history card')
 
     await click(action)
 
@@ -10491,15 +10494,7 @@ describe('a free channel shows only its own numbers, and the upgrade screen (cre
         dashed: false,
       },
       { title: retentionCard.title, lines: retentionCard.lines, counts: [], dashed: false },
-      {
-        title: 'Your history',
-        lines: [
-          "Stillstats keeps your channel's history while you subscribe, and for 30 days after you stop, so it is still there if you change your mind in that time.",
-          'Deleting your channel still removes all of its data within 6 hours.',
-        ],
-        counts: [],
-        dashed: false,
-      },
+      { title: historyCard.title, lines: historyCard.lines, counts: [], dashed: false },
       {
         title: 'More on the way',
         lines: ['New Pro features arrive in your subscription.'],
