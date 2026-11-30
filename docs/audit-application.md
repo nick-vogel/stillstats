@@ -258,7 +258,7 @@ The form asks for an end-to-end screencast when there are no demo credentials, a
 
 ### Shot list
 
-The take runs from shot 1 to shot 50 without a cut. Shots 1 to 12 and 47 to 50 are in the Guest window with the second account, and shots 13 to 46 are in my own Chrome profile with the main account.
+The take runs from shot 1 to shot 49 without a cut. Shots 1 to 12 and 46 to 49 are in the Guest window with the second account, and shots 13 to 45 are in my own Chrome profile with the main account. The take has no shot of a video's analytics page in Studio: Studio's new analytics page for a video shows no engaged views yet (#92).
 
 | # | Shot | Action | Zoom |
 |---|---|---|---|
@@ -300,18 +300,17 @@ The take runs from shot 1 to shot 50 without a cut. Shots 1 to 12 and 47 to 50 a
 | 36 | The first-run page | Open `chrome-extension://dmfiepibjgpmholeacigjgejjgohdnhm/first-run.html` in a new tab: "Stillstats in YouTube Studio", each line, and "Read the privacy policy" | None |
 | 37 | The latest video card | Open `https://studio.youtube.com` for the Pro channel. On the dashboard's latest video card, Studio's views figure with the extension's engaged views beside it, and Studio's "Ranking by views" row with the extension's comparison row beside it, such as "3 of 10 Videos by engaged views" over "First 3 days" | Each pair in one frame: Studio's views and the engaged views, then Studio's "Ranking by views" row and the comparison row |
 | 38 | The Content list | Click "Content" in Studio's menu. The line under "Channel content", the Stillstats mark and "Data from Stillstats as of" the day. The pill under "Views" in the column heading, and each row's engaged views under Studio's views. Click the pill: the column sorts as Studio's heading does. Open the "Shorts" tab, then "Videos" | The line under the title, then one row's views cell with Studio's views and the engaged views |
-| 39 | A video's analytics page | Click a video's analytics icon in the Content list: the page opens at Studio's default period, `period-default` in the address, which Stillstats has no window for, so the figure under Studio's number shows lifetime engaged views with "Lifetime" under it. Pick "Last 28 days" in Studio's period menu: the address ends in `period-4_weeks`, and Studio's Views tile shows "engaged views" and the figure under Studio's number, with no "Lifetime". Pick a single month in Studio's period menu: "Lifetime" under the figure again. The line above the key metric card, "Data from Stillstats as of" the day and "View this video in Stillstats". Click it: the video's detail screen opens in Stillstats in a new tab. Close the tab | The Views tile with Studio's number and the engaged views in one frame once "Last 28 days" is picked, then the line above the card |
-| 40 | YouTube access on | Click the Stillstats icon and turn on "Show engaged views on youtube.com": Chrome asks for access to www.youtube.com. Allow it | Chrome's request and the site it names |
-| 41 | My channel's tabs | Open my channel on `https://www.youtube.com`: the "Home" and "Videos" tabs, and "Live" when the channel has a live stream, with an engaged views pill next to YouTube's view count on each of my videos. Hover a pill: the full figure and the day it runs through | One video's view count and its pill, then the hover |
-| 42 | A watch page | Open one of my videos: the pill next to the view count under the title, and pills on my own videos in the sidebar. A video from another channel in the sidebar shows none | The view count under the title and its pill |
-| 43 | The home feed and search | Click YouTube's logo: my videos in the home feed with their pills. Search for my channel's name: my videos in the results with their pills | One of my videos in the results and its pill |
-| 44 | Shorts | Open my channel's "Shorts" tab: the pills. Open a Short: the pill under my channel name in the Shorts player. Click the Stillstats icon and turn "Show engaged views on youtube.com" off | The pill under my channel name in the Shorts player |
-| 45 | The privacy policy | Open `https://stillstats.com/privacy`. Scroll through "YouTube API Services and Google" with its links to YouTube's Terms of Service and Google's Privacy Policy, "What Stillstats accesses", "The Studio extension", "How Stillstats shares your data" with each service named, "How long Stillstats keeps your data" and "Deleting your data and revoking access" | The list of services in "How Stillstats shares your data" |
-| 46 | Sign out | Open `https://stillstats.com/app`, click the account row, then "Sign out": the signed-out screen | None |
-| 47 | Reset preferences | Back in the Guest window, open "Settings" from the account row. Click "Reset preferences", confirm, and the notice "Your preferences are reset." | None |
-| 48 | Disconnect | Click "Disconnect" under the channel. The confirmation, "Disconnect this channel? The product revokes its access and deletes all of its data within 24 hours." Confirm it: "The channel is disconnected. Its data is deleted within 24 hours.", then "No channel is connected." and "Connect a channel" | The confirmation's text |
-| 49 | Delete me | Click "Delete me" under "Account". The confirmation, "Delete yourself from the product? It signs you out, revokes its access to each of your channels and deletes all of their data within 24 hours." Confirm it: the signed-out screen and its notice | The confirmation's text |
-| 50 | Google's connections page | Open `https://myaccount.google.com/connections` in the Guest window. If Stillstats is still listed, open it and remove its access | The list of connections |
+| 39 | YouTube access on | Click the Stillstats icon and turn on "Show engaged views on youtube.com": Chrome asks for access to www.youtube.com. Allow it | Chrome's request and the site it names |
+| 40 | My channel's tabs | Open my channel on `https://www.youtube.com`: the "Home" and "Videos" tabs, and "Live" when the channel has a live stream, with an engaged views pill next to YouTube's view count on each of my videos. Hover a pill: the full figure and the day it runs through | One video's view count and its pill, then the hover |
+| 41 | A watch page | Open one of my videos: the pill next to the view count under the title, and pills on my own videos in the sidebar. A video from another channel in the sidebar shows none | The view count under the title and its pill |
+| 42 | The home feed and search | Click YouTube's logo: my videos in the home feed with their pills. Search for my channel's name: my videos in the results with their pills | One of my videos in the results and its pill |
+| 43 | Shorts | Open my channel's "Shorts" tab: the pills. Open a Short: the pill under my channel name in the Shorts player. Click the Stillstats icon and turn "Show engaged views on youtube.com" off | The pill under my channel name in the Shorts player |
+| 44 | The privacy policy | Open `https://stillstats.com/privacy`. Scroll through "YouTube API Services and Google" with its links to YouTube's Terms of Service and Google's Privacy Policy, "What Stillstats accesses", "The Studio extension", "How Stillstats shares your data" with each service named, "How long Stillstats keeps your data" and "Deleting your data and revoking access" | The list of services in "How Stillstats shares your data" |
+| 45 | Sign out | Open `https://stillstats.com/app`, click the account row, then "Sign out": the signed-out screen | None |
+| 46 | Reset preferences | Back in the Guest window, open "Settings" from the account row. Click "Reset preferences", confirm, and the notice "Your preferences are reset." | None |
+| 47 | Disconnect | Click "Disconnect" under the channel. The confirmation, "Disconnect this channel? The product revokes its access and deletes all of its data within 24 hours." Confirm it: "The channel is disconnected. Its data is deleted within 24 hours.", then "No channel is connected." and "Connect a channel" | The confirmation's text |
+| 48 | Delete me | Click "Delete me" under "Account". The confirmation, "Delete yourself from the product? It signs you out, revokes its access to each of your channels and deletes all of their data within 24 hours." Confirm it: the signed-out screen and its notice | The confirmation's text |
+| 49 | Google's connections page | Open `https://myaccount.google.com/connections` in the Guest window. If Stillstats is still listed, open it and remove its access | The list of connections |
 
 The take shows no refusal and no line state. A refused consent, an expired session, and the extension's sign-in line, connect prompt, refusal line and access line are error and setup states, and staging each one on production means breaking a session or a grant. Every scope is read-only, so no shot shows a change in the creator's YouTube channel.
 
@@ -321,8 +320,8 @@ The take shows no refusal and no line state. A refused consent, an expired sessi
 |---|---|---|
 | 1 | An agency's export workbook | None. Planned, and the agency workspace isn't built yet |
 | 2 | An agency's channels side by side | None. Planned, and the agency workspace isn't built yet |
-| 3 | Engaged views in place of a number in Studio or on www.youtube.com | 37, with Studio's views figure and ranking row unchanged beside the extension's, then 40 to 44, where the pills on www.youtube.com stay off until I turn them on, and show only on my own videos, with YouTube's view counts unchanged beside them |
-| 4 | Realtime engaged views | 14, 29, 38 and 39, each giving the last day YouTube has processed, with no realtime figure anywhere |
+| 3 | Engaged views in place of a number in Studio or on www.youtube.com | 37, with Studio's views figure and ranking row unchanged beside the extension's, then 39 to 43, where the pills on www.youtube.com stay off until I turn them on, and show only on my own videos, with YouTube's view counts unchanged beside them |
+| 4 | Realtime engaged views | 14, 29 and 38, each giving the last day YouTube has processed, with no realtime figure anywhere |
 | 5 | Playback from a click on the retention chart | 30, 31 and 32 |
 | 6 | An opt-in comparison with similar channels | None. Not built |
 | 7 | Totals across the channels of one Google account | 13, where each channel is viewed on its own |
@@ -333,7 +332,7 @@ The take shows no refusal and no line state. A refused consent, an expired sessi
 
 1. Upload the video to my channel in YouTube Studio with Unlisted visibility.
 2. Paste its link into Section 4's "Special Instructions for Access", in place of the #975 gap marker there.
-3. Sign back in to `https://stillstats.com/app` in my own Chrome profile, since shot 46 signed out.
+3. Sign back in to `https://stillstats.com/app` in my own Chrome profile, since shot 45 signed out.
 
 ## Submission
 
