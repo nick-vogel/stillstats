@@ -14,12 +14,14 @@ import {
  * drop and to how many, and while the slots left cannot hold every Pro channel, each Pro channel
  * by its name with a checkbox, the newest picks checked first, and "Loses Pro on <date>" beside
  * each checked one. The confirm sends the checked channels, and is enabled only with exactly as
- * many checked as must leave; the cancel closes it and changes nothing.
+ * many checked as must leave and no block change under way, so a second click sends no second
+ * removal; the cancel closes it and changes nothing.
  */
 export function BlockRemoval({
   preview,
   totalBlocks,
   titleOf,
+  blockChanging,
   onConfirm,
   onCancel,
 }: {
@@ -28,6 +30,8 @@ export function BlockRemoval({
   totalBlocks: number
   /** A channel's name, as Settings lists it. */
   titleOf: (channelId: string) => string
+  /** A block's add, removal or keep is under way. */
+  blockChanging: boolean
   onConfirm: (leaving: string[]) => void
   onCancel: () => void
 }) {
@@ -69,7 +73,7 @@ export function BlockRemoval({
         <button
           className="button"
           type="button"
-          disabled={leaving.length !== preview.leave}
+          disabled={blockChanging || leaving.length !== preview.leave}
           onClick={() => onConfirm(leaving)}
         >
           {confirmRemovalText}

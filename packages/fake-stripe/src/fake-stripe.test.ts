@@ -76,6 +76,36 @@ describe('the fake Stripe server', () => {
     ])
   })
 
+  // Stripe sandbox, stillstats#56 checks D and G (2026-11-30): a request repeated under its
+  // idempotency key answers the first request's answer, and does not run again.
+  test('a request repeated under its idempotency key answers the first answer and runs once; the key on another route is refused', async () => {
+    const { stripe, client } = await started()
+    stripe.addSubscription({
+      id: 'sub_fake',
+      customer: 'cus_fake',
+      periodStart: new Date('2026-11-01T00:00:00Z'),
+      periodEnd: new Date('2026-12-01T00:00:00Z'),
+      amountPaid: 700,
+    })
+    const create = () =>
+      client.subscriptionSchedules.create(
+        { from_subscription: 'sub_fake' },
+        { idempotencyKey: 'remove-block-1' },
+      )
+
+    const [first, again] = [await create(), await create()]
+
+    expect(again.id).toBe(first.id)
+    expect(stripe.scheduleRequests.map(({ action }) => action)).toEqual(['create'])
+    await expect(
+      client.checkout.sessions.create(
+        { mode: 'subscription', success_url: 'http://localhost/' },
+        { idempotencyKey: 'remove-block-1' },
+      ),
+    ).rejects.toMatchObject({ statusCode: 400, type: 'StripeIdempotencyError' })
+    expect(stripe.checkoutSessions).toEqual([])
+  })
+
   test("opens a Customer Portal session for the customer whose URL is the fake's own, and records the body it was sent", async () => {
     const { stripe, client } = await started()
 
@@ -957,6 +987,28 @@ describe('a block removed through a subscription schedule in the fake Stripe ser
     expect(
       await client.subscriptionSchedules.create({ from_subscription: 'sub_fake' }),
     ).toMatchObject({ status: 'active' })
+  })
+
+  // Stripe sandbox, stillstats#56 check C (2026-11-30): a cancellation with a removal's schedule
+  // attached succeeds; the schedule turns `canceled` at the cancellation's time, and the
+  // subscription still names it.
+  test("a cancellation of a subscription with a schedule attached cancels the schedule at the fake's clock, which the subscription still names, and a release of it is refused", async () => {
+    const { stripe, client } = await seededAtTwo()
+    const { created } = await scheduledCut(client)
+    stripe.setNow(periodStart)
+
+    await client.subscriptions.cancel('sub_fake')
+
+    expect(await client.subscriptionSchedules.retrieve(created.id)).toMatchObject({
+      status: 'canceled',
+      canceled_at: seconds(periodStart),
+      current_phase: null,
+      released_at: null,
+    })
+    expect((await client.subscriptions.retrieve('sub_fake')).schedule).toBe(created.id)
+    await expect(client.subscriptionSchedules.release(created.id)).rejects.toMatchObject({
+      statusCode: 400,
+    })
   })
 
   test('failed schedule calls answer their status and record nothing, all of them or those named, until they end', async () => {

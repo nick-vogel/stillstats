@@ -8,10 +8,12 @@ import type { AddressInfo } from 'node:net'
  * `POST /v1/checkout/sessions` with a Checkout Session whose URL is on this server;
  * `POST /v1/billing_portal/sessions` with a Customer Portal session whose URL is on this server;
  * the Customer Portal configurations' list, creation and update; a seeded subscription's reads,
- * its quantity update, the preview of its next invoice, its immediate cancellation, the list of its
+ * its quantity update, the preview of its next invoice, its immediate cancellation, which cancels
+ * an attached schedule too, the list of its
  * invoices, an invoice's read and void, a PaymentIntent's read, and refunds of an invoice's
  * payment; a subscription schedule made from it, its update, read and release (stillstats#23); a
- * seeded price's read; and 400 to any route it does not serve. A change made in the Portal, a
+ * seeded price's read; and 400 to any route it does not serve. A request repeated under its
+ * idempotency key answers the first one's answer, as Stripe does. A change made in the Portal, a
  * schedule's next phase, or a payment on an invoice's hosted page, reaches the API only through
  * Stripe's webhook, so a test builds that event itself; the update it serves is the one a block of
  * Pro sends (stillstats#22, stillstats#17).
@@ -224,9 +226,10 @@ interface HeldSchedule {
   id: string
   customer: string
   subscription: string
-  status: 'active' | 'released'
+  status: 'active' | 'released' | 'canceled'
   releasedSubscription: string | null
   releasedAt: number | null
+  canceledAt: number | null
   phases: HeldPhase[]
   /** The index in `phases` of the current one. */
   current: number
@@ -670,6 +673,7 @@ export async function startFakeStripe(): Promise<FakeStripe> {
       subscription: schedule.status === 'released' ? null : schedule.subscription,
       released_subscription: schedule.releasedSubscription,
       released_at: schedule.releasedAt,
+      canceled_at: schedule.canceledAt,
       end_behavior: schedule.endBehavior,
       metadata: schedule.metadata,
       current_phase:
@@ -726,6 +730,7 @@ export async function startFakeStripe(): Promise<FakeStripe> {
         status: 'active',
         releasedSubscription: null,
         releasedAt: null,
+        canceledAt: null,
         phases: [
           {
             start: subscription.periodStart,
@@ -747,8 +752,8 @@ export async function startFakeStripe(): Promise<FakeStripe> {
     const schedule = schedules.get(scheduleId ?? '')
     if (!schedule) return stripeError(res, 404, `No such subscription schedule: '${scheduleId}'`)
     if (action === 'retrieve') return json(res, 200, scheduleObject(schedule))
-    if (schedule.status === 'released') {
-      return stripeError(res, 400, `The subscription schedule ${schedule.id} is released`)
+    if (schedule.status !== 'active') {
+      return stripeError(res, 400, `The subscription schedule ${schedule.id} is ${schedule.status}`)
     }
     if (action === 'release') {
       schedule.status = 'released'
@@ -948,6 +953,13 @@ export async function startFakeStripe(): Promise<FakeStripe> {
     subscription.status = 'canceled'
     subscription.canceledAt = seconds(now ?? new Date())
     subscription.endedAt = subscription.canceledAt
+    // Stripe sandbox, stillstats#56 check C (2026-11-30): the cancellation cancels an attached
+    // schedule at its own time, and the subscription still names the schedule.
+    const schedule = subscription.schedule && schedules.get(subscription.schedule)
+    if (schedule && schedule.status === 'active') {
+      schedule.status = 'canceled'
+      schedule.canceledAt = subscription.canceledAt
+    }
     cancellations.push({ subscription: subscription.id, params: url.searchParams })
     json(res, 200, subscriptionObject(subscription))
   }
@@ -1081,6 +1093,12 @@ export async function startFakeStripe(): Promise<FakeStripe> {
     stripeError(res, 400, `The fake Stripe server does not serve ${route}`)
   }
 
+  // Stripe sandbox, stillstats#56 checks D and G (2026-11-30): a request repeated under its
+  // idempotency key answers the first answer and does not run again, and docs.stripe.com/api/
+  // idempotent_requests (read 2026-11-30) refuses the key with other parameters. The fake keeps
+  // only answers that succeeded, and compares the method and path, not the parameters.
+  const replays = new Map<string, { route: string; status: number; body: string }>()
+
   const server = createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://fake')
     const header = req.headers['idempotency-key']
@@ -1093,6 +1111,30 @@ export async function startFakeStripe(): Promise<FakeStripe> {
         if (res.destroyed) return
       }
       if (outage !== null) return stripeError(res, outage, 'The fake Stripe server is down')
+      const requestRoute = `${req.method} ${url.pathname}`
+      const replay = idempotencyKey === null ? undefined : replays.get(idempotencyKey)
+      if (replay && replay.route !== requestRoute) {
+        return json(res, 400, {
+          error: {
+            type: 'idempotency_error',
+            message: `The key ${idempotencyKey} was first used on ${replay.route}`,
+          },
+        })
+      }
+      if (replay) {
+        res.writeHead(replay.status, { 'content-type': 'application/json' })
+        res.end(replay.body)
+        return
+      }
+      if (idempotencyKey !== null && req.method !== 'GET') {
+        const end = res.end.bind(res)
+        res.end = ((body: string) => {
+          if (res.statusCode < 300) {
+            replays.set(idempotencyKey, { route: requestRoute, status: res.statusCode, body })
+          }
+          return end(body)
+        }) as typeof res.end
+      }
       return route(req, res, url, idempotencyKey)
     })()
     handled.catch((error: unknown) => {

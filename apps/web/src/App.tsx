@@ -399,6 +399,8 @@ export function App({
   const [entitlements, setEntitlements] = useState<EntitlementsAnswer | null>(null)
   // The preview of a block removal whose chooser is open in Settings; null with it closed.
   const [removalPreview, setRemovalPreview] = useState<BlockRemovalPreviewAnswer | null>(null)
+  // A block's add, removal or keep is under way, whose buttons wait for it (stillstats#56, E).
+  const [blockChanging, setBlockChanging] = useState(false)
   // Whether the first read of the preferences has landed or failed. Not `saved`, which a change
   // made before the read sets, while the server's switches are still unknown.
   const [preferencesRead, setPreferencesRead] = useState(false)
@@ -471,6 +473,15 @@ export function App({
   function start(action: () => Promise<void>, from: string | null = null) {
     const showError = alertOnFailure(from)
     action().catch(showError)
+  }
+  /**
+   * Starts a block's add, removal or keep, with its buttons disabled until it lands. A second
+   * request would be refused by the API once the first lands, `removal_pending`, `no_removal` or
+   * `blocks_changed`, and its alert would read as a failure of the change that went through.
+   */
+  function startBlockChange(action: () => Promise<void>, from: string) {
+    setBlockChanging(true)
+    start(() => action().finally(() => setBlockChanging(false)), from)
   }
   // Before useRoute, whose read of the address drops the parameter, so a reload thanks no one twice.
   const [supportThanks] = useState(() => supportThanksOf(window.location.search))
@@ -1014,14 +1025,15 @@ export function App({
                       onGiveRevenueConsent={giveRevenueConsent}
                       onSubscribe={(plan) => start(() => startCheckout(plan))}
                       onManage={() => start(openPortal)}
-                      onAddBlock={() => start(addBlock, addBlockAlert)}
+                      onAddBlock={() => startBlockChange(addBlock, addBlockAlert)}
+                      blockChanging={blockChanging}
                       removal={removalPreview}
                       onRemoveBlock={() => start(removeBlock, removeBlockAlert)}
                       onConfirmRemoval={(leaving) =>
-                        start(() => confirmRemoval(leaving), removeBlockAlert)
+                        startBlockChange(() => confirmRemoval(leaving), removeBlockAlert)
                       }
                       onCancelRemoval={() => setRemovalPreview(null)}
-                      onKeepBlock={() => start(keepBlock, removeBlockAlert)}
+                      onKeepBlock={() => startBlockChange(keepBlock, removeBlockAlert)}
                       onPick={(channelId) =>
                         start(() => pickChannel(channelId), proPickAlertOf(channelId))
                       }

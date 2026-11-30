@@ -97,6 +97,7 @@ export function Settings({
   onSubscribe,
   onManage,
   onAddBlock,
+  blockChanging,
   removal,
   onRemoveBlock,
   onConfirmRemoval,
@@ -126,6 +127,11 @@ export function Settings({
   onManage: () => void
   /** Adds a block to the user's subscription, once the user confirms its price. */
   onAddBlock: () => void
+  /**
+   * A block's add, removal or keep is under way: "Add a block", "Remove the block" and "Keep the
+   * block" are disabled until it lands, so a second click sends no second request.
+   */
+  blockChanging: boolean
   /** The preview of a block removal whose chooser is open; null with it closed. */
   removal: BlockRemovalPreviewAnswer | null
   /** Reads what one block less means, and opens the chooser. */
@@ -257,7 +263,9 @@ export function Settings({
             <>
               <p>{pendingRemovalTextOf(pro.removal, totalBlocks)}</p>
               <div className="app-actions">
-                <QuietButton onClick={onKeepBlock}>{keepBlockText}</QuietButton>
+                <QuietButton onClick={onKeepBlock} disabled={blockChanging}>
+                  {keepBlockText}
+                </QuietButton>
               </div>
             </>
           )}
@@ -275,7 +283,12 @@ export function Settings({
                   </button>
                 ))}
               {pro.canAddBlock && (
-                <button className="button" type="button" onClick={onAddBlock}>
+                <button
+                  className="button"
+                  type="button"
+                  disabled={blockChanging}
+                  onClick={onAddBlock}
+                >
                   {addBlockText}
                 </button>
               )}
@@ -296,6 +309,7 @@ export function Settings({
               preview={removal}
               totalBlocks={totalBlocks}
               titleOf={titleOf}
+              blockChanging={blockChanging}
               onConfirm={onConfirmRemoval}
               onCancel={onCancelRemoval}
             />

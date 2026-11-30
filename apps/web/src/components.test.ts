@@ -93,6 +93,7 @@ function settingsOf(channels: ListedChannel[] | null, channelsFailed = false) {
       onSubscribe: noop,
       onManage: noop,
       onAddBlock: noop,
+      blockChanging: false,
       removal: null,
       onRemoveBlock: noop,
       onConfirmRemoval: noop,
