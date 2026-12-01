@@ -92,7 +92,7 @@ Stillstats signs in with Google only, so there's no username and password to giv
 "Special Instructions for Access (if any)", the text to paste:
 
 ```
-Stillstats signs in with Google only, so there are no demo credentials. An end-to-end screencast of the web app and the Studio extension on my own channel, with Pro on, replaces them. It's at [GAP #975] the screencast's unlisted YouTube link. A test account is available on request. My policy questions for the API Services team are in the attached PDF, "Policy questions for the API Services team".
+Stillstats signs in with Google only, so there are no demo credentials. An end-to-end screencast of the web app and the Studio extension on my own channel, with Pro on, replaces them. It's at https://youtu.be/vAYKAnL71Sc. A test account is available on request. My policy questions for the API Services team are in the attached PDF, "Policy questions for the API Services team".
 ```
 
 ## Section 5: Use Cases and Quota Extension Details
