@@ -1,6 +1,6 @@
 # Audit application
 
-What Stillstats submits to Google in the YouTube API Services Audit and Quota Extension Form: the text for every field, section by section, in the form's own order and with its own field labels, so I can review it and paste it in. The application asks for quota above the default and opts in to the derived-metrics policy, and it carries the policy questions in a PDF. After submission this document keeps exactly what Google received, so I can quote it when Google answers or asks for more.
+What Stillstats submits to Google in the YouTube API Services Audit and Quota Extension Form: the text for every field, section by section, in the form's own order and with its own field labels, as I pasted it in. The application asks for quota above the default and opts in to the derived-metrics policy, and it carries the policy questions in a PDF. I submitted it on 2026-12-01, and this document keeps exactly what Google received, so I can quote it when Google answers or asks for more. Where the live form made me change a field, the field below holds what I submitted, and the Submission section lists each change.
 
 `docs/oauth-verification.md` is the same kind of record for OAuth verification, and the two describe one Cloud project. When a scope, an endpoint or the legal name changes, both change.
 
@@ -10,7 +10,7 @@ Google's own pages set every field below. Each was read on 2026-11-23:
 - [The YouTube API Services Developer Policies](https://developers.google.com/youtube/terms/developer-policies), marked "Last updated 2026-11-06 UTC".
 - [Additional policies for derived metrics and data storage](https://developers.google.com/youtube/terms/derived-metrics-policy), marked "Last updated 2026-09-14 UTC".
 
-A field this document can't answer yet carries a gap marker, `[GAP #<issue>]`, with the issue that fills it: #975 for the screencast and the screenshots, and #976 for the details only I can give at submission. `grep -n 'GAP #97' docs/audit-application.md` lists every one.
+My legal name, the LLC's street address, the contact email and the Cloud project number went on the form, and they stay out of this public repository. Each row that held one says so.
 
 ## Section 1: Request Type
 
@@ -25,19 +25,19 @@ The applicant is the LLC under its legal name, MIDLO WEB DESIGN, LLC, the name t
 | Field | Answer |
 |---|---|
 | Are you applying | As an organization or on behalf of an organization or registered entity such as a business, enterprise, non-profit etc. |
-| Your Full Legal Name | [GAP #976] My full legal name |
+| Your Full Legal Name | Given on the form, and kept out of this public repository |
 | Your Organization's Legal Name | MIDLO WEB DESIGN, LLC |
 | Parent Company Name (if applicable) | Left empty |
 | Your Organization's Primary Website | `https://stillstats.com` |
 | Country | United States |
-| Street Address | [GAP #976] The LLC's legal address |
-| City | [GAP #976] The LLC's legal address |
-| State/Province | [GAP #976] The LLC's legal address |
-| Postal Code | [GAP #976] The LLC's legal address |
+| Street Address | Given on the form, and kept out of this public repository |
+| City | Given on the form, and kept out of this public repository |
+| State/Province | Given on the form, and kept out of this public repository |
+| Postal Code | Given on the form, and kept out of this public repository |
 | Category | Creator Tools and Services |
 | Organization Size / Type | Startup (fewer than 10 employees) |
-| Primary Contact Information, Name | [GAP #976] My full legal name |
-| Primary Contact Information, Email | [GAP #976] The email of the Cloud Console account that owns `creator-analytics-510701` |
+| Primary Contact Information, Name | Given on the form, and kept out of this public repository |
+| Primary Contact Information, Email | The email of the Cloud Console account that owns `creator-analytics-510701`. Given on the form, and kept out of this public repository |
 | Primary Technical Contact | Same as Primary Contact (Name and Email) |
 | Primary Business Contact | Same as Primary Contact (Name and Email) |
 
@@ -55,9 +55,11 @@ Every YouTube call goes through one server-side module, which uses only the offi
 The value is plain numbers about a creator's own channel, with no grades, streaks or growth promises, and with engaged views kept apart, since YouTube changed how it counts a view in August 2026. Stillstats doesn't sell data, and shares it only with the services its privacy policy names. It loads no ad pixel and no script from another company except YouTube's own player, its product analytics run on a server it operates itself, and it sends no channel data to an AI service. Each kind of data has a published time limit, and disconnecting a channel or deleting the account deletes its data within 24 hours.
 
 Stillstats makes money two ways. Pro is a subscription, $7 a month or $70 a year for each block of up to 4 channels, that adds stored history to the channels the creator picks, such as impressions and click-through rate from the creator's own YouTube Reporting API reports. Stillstats keeps a channel's history while the channel is Pro and for 30 days after it leaves Pro, then deletes it. A creator can also leave a one-time tip, which unlocks nothing. Both are paid on Stripe's hosted pages. There's no advertising. Stillstats is operated by MIDLO WEB DESIGN, LLC.
+
+An end-to-end screencast of the web app and the Studio extension on my own channel is at https://youtu.be/vAYKAnL71Sc.
 ```
 
-2,126 characters, the line breaks included, counted with `node -e` on the text between the fences.
+The last paragraph was added on the form at submission, because the live form hides "Special Instructions for Access" for a publicly accessible client (Section 4). Without it the text is 2,187 characters, the line breaks included, counted with `node -e` on the text between the fences.
 
 ### The other fields
 
@@ -65,12 +67,12 @@ Stillstats makes money two ways. Pro is a subscription, $7 a month or $70 a year
 |---|---|
 | Who is your target audience? | Individual Content Creators (YouTubers, influencers) |
 | How does your API Client monetize or generate revenue? | Recurring Subscriptions (users pay monthly/yearly); Freemium (free version with paid upgrades); Other (please specify): "One-time tips on a Stripe hosted page, which unlock no features" |
-| Do you sell advertisements or sponsorships ON or WITHIN YouTube video content or the embedded YouTube player itself? | Not applicable |
-| If you answered yes, have you obtained prior written approval from YouTube for this commercial use? | Left empty |
+| Do you sell advertisements or sponsorships ON or WITHIN YouTube video content or the embedded YouTube player itself? | Not shown on the live form for these revenue answers, so not answered |
+| If you answered yes, have you obtained prior written approval from YouTube for this commercial use? | Not shown, so not answered |
 | Do you currently have a designated Google Partner Manager or YouTube Partner Manager? | No, I do not have a Google representative |
-| How did you first learn about the YouTube Data API? | [GAP #976] My answer |
-| Content Owner ID(s) | None. No channel Stillstats reads is managed through the Content Manager system. |
-| Google Ads Customer ID(s) | None. Stillstats manages no ad campaigns. |
+| How did you first learn about the YouTube Data API? | Online Search (Google, Stack Overflow, etc.) |
+| Content Owner ID(s) | Left empty, since the field takes an ID. No channel Stillstats reads is managed through the Content Manager system. |
+| Google Ads Customer ID(s) | Left empty, since the field takes an ID. Stillstats manages no ad campaigns. |
 
 ## Section 4: API Client Overview and Access Information
 
@@ -82,14 +84,15 @@ Stillstats makes money two ways. Pro is a subscription, $7 a month or $70 a year
 | Privacy Policy URL | `https://stillstats.com/privacy` |
 | Terms of Service URL (Optional) | `https://stillstats.com/terms` |
 | Is your API Client publicly accessible? | Yes |
-| Demo Account Username or Email | Left empty |
-| Demo Account Password | Left empty |
-| Login URL (if different from primary URL) | `https://stillstats.com/app` |
-| Acknowledgment Required | Ticked |
+| Demo Account Username or Email | Not shown |
+| Demo Account Password | Not shown |
+| Login URL (if different from primary URL) | Not shown |
+| Acknowledgment Required | Not shown |
+| Special Instructions for Access (if any) | Not shown |
 
-Stillstats signs in with Google only, so there's no username and password to give. The form asks for an end-to-end screencast link when there's no demo account, and the screencast replaces the credentials.
+The live form shows the demo account fields, the login URL, the acknowledgment and "Special Instructions for Access" only when the client isn't publicly accessible, and Stillstats is. So the screencast link went at the end of the Section 3 description instead, and the policy questions PDF stands on its own upload in Section 6.
 
-"Special Instructions for Access (if any)", the text to paste:
+The text drafted for "Special Instructions for Access (if any)", which Google didn't receive:
 
 ```
 Stillstats signs in with Google only, so there are no demo credentials. An end-to-end screencast of the web app and the Studio extension on my own channel, with Pro on, replaces them. It's at https://youtu.be/vAYKAnL71Sc. A test account is available on request. My policy questions for the API Services team are in the attached PDF, "Policy questions for the API Services team".
@@ -102,7 +105,7 @@ One Cloud project, `creator-analytics-510701`, the project OAuth verification ap
 | Field | Answer |
 |---|---|
 | How many project numbers are you adding? | 1 |
-| Google Cloud Project Number | [GAP #976] The number of `creator-analytics-510701`, from the Cloud Console "Welcome" card |
+| Google Cloud Project Number | The number of `creator-analytics-510701`, from the Cloud Console "Welcome" card. Given on the form, and kept out of this public repository |
 | Use Case Category (or Categories) | Analytics & Reporting, and nothing else |
 | Does this API Client require users to sign in with their Google Account (OAuth 2.0)? | Yes |
 | Expected API Usage Volume | 10,000 to 100,000 requests per day (the measurement is in creator-analytics#972) |
@@ -128,15 +131,14 @@ Two decisions rest on the clauses as they stand. ADR 0004 holds the outlier engi
 
 | Field | Answer |
 |---|---|
-| Privacy Policy Screenshots (Showing YouTube sections, Google Privacy Policy link, deletion policies, etc.) | `stillstats-privacy-policy.pdf`: `https://stillstats.com/privacy` from top to bottom in 19 screens, the YouTube API Services section and its Google Privacy Policy link on the first |
+| Privacy Policy Screenshots (Showing YouTube sections, Google Privacy Policy link, deletion policies, etc.) | `stillstats-privacy-policy.jpg`: `https://stillstats.com/privacy` from top to bottom, its 19 screens joined in one image 1920 by 22,800 pixels, the YouTube API Services section and its Google Privacy Policy link in the first screen. The field takes a JPEG or PNG only |
 | Homepage Screenshot | `stillstats-homepage.jpg`: the top of `https://stillstats.com`, and its foot with the Privacy Policy link |
 | Terms of Service Documentation | `stillstats-terms-of-service.pdf`: `https://stillstats.com/terms` from top to bottom in 7 screens |
-| a) OAuth Flow Screenshots (consent screen, scopes, revocation) | `stillstats-oauth-flow.pdf`, 18 screens: the sign-in, connect and revenue consents with each "See access details" and the list of earlier access open, then a disconnect, a deletion, and Google's connections page with no Stillstats |
-| d) Dashboard / Feature Screenshots | `stillstats-dashboard-and-features.pdf`, 14 screens: the channel summary, the video list, Audience, the retention comparison, What's new, the upgrade screen, Settings, a video's screen and its retention, the sponsor report, the extension on Studio's dashboard and Content list, its popup and its first-run page |
+| Conditional evidence, a) OAuth Flow Screenshots and d) Dashboard / Feature Screenshots | `stillstats-oauth-flow-and-dashboard.pdf`, 32 pages, since the form takes one file for a) to d). Pages 1 to 18 are the OAuth flow: the sign-in, connect and revenue consents with each "See access details" and the list of earlier access open, then a disconnect, a deletion, and Google's connections page with no Stillstats. Pages 19 to 32 are the dashboard and features: the channel summary, the video list, Audience, the retention comparison, What's new, the upgrade screen, Settings, a video's screen and its retention, the sponsor report, the extension on Studio's dashboard and Content list, its popup and its first-run page |
 
 b) and c) don't apply: Stillstats uploads nothing and isn't one of the use cases that need player screenshots.
 
-Each screenshot is a whole Chrome window with its address bar, at least 1920 by 1200 pixels, and each file is under 10MB. The OAuth screens are frames of the screencast's take, so the consents in the file and in the video are the same grant. The files stay out of this repository, because they show my channels' numbers.
+The joined files are `stillstats-privacy-policy.pdf`'s screens and `pdfunite` of `stillstats-oauth-flow.pdf` and `stillstats-dashboard-and-features.pdf`. Each screenshot is a whole Chrome window with its address bar, at least 1920 by 1200 pixels, and each file is under 10MB. The OAuth screens are frames of the screencast's take, so the consents in the file and in the video are the same grant. The files stay out of this repository, because they show my channels' numbers.
 
 ### Quota Details for Project #1
 
@@ -165,7 +167,7 @@ The set was checked on 2026-11-23 with `grep -rnoE "api\.[a-zA-Z.]+\(" packages/
 | youtube.search.list, Total Per Day Quota and Detailed Justification | Left empty |
 | youtube.videos.insert, Total Per Day Quota and Detailed Justification | Left empty |
 
-Detailed Justification:
+Detailed Justification, which the form takes in a one-line field, so Google received it with each line break as a space:
 
 ```
 Stillstats reads a creator's own channel through the YouTube Data API, the YouTube Analytics API and the YouTube Reporting API, after the creator connects the channel with OAuth. It never calls search.list or videos.insert.
@@ -189,7 +191,7 @@ The form's evidence standards apply to every upload, here and in Section 5: at l
 
 Each diagram's source is the SVG beside its PNG, and each box and arrow in the SVG names the files it stands for in a `data-code` attribute. After an SVG changes, rerun `node docs/audit-application/build-diagrams.ts`, which fails on a cited file that no longer exists and renders both PNGs again.
 
-The form takes one file a field, and the note under Section 4 asks for the screencast link in Other Supporting Materials. The questions PDF takes that field's one upload, so the screencast link goes in "Special Instructions for Access" instead. [GAP #976] Check on the live form whether Other Supporting Materials also takes a link, and if it does, add the screencast's link there too.
+The form takes one file a field. Other Supporting Materials takes a file only, no link, and the questions PDF takes its one upload, so the screencast link is at the end of the Section 3 description.
 
 ## Section 7: Attestations and Submission
 
@@ -338,4 +340,27 @@ The take shows no refusal and no line state. A refused consent, an expired sessi
 
 ## Submission
 
-[GAP #976] The submission date, Google's "case created" confirmation, and any change made to this text while pasting it in.
+Submitted on 2026-12-01 from the support form, signed in to Google as the Cloud Console account that owns `creator-analytics-510701`.
+
+Google gave no case number. Its confirmation came as an email from the YouTube API Services Team, which reads:
+
+> Thank you for submitting your YouTube API Services request.
+>
+> Uploading videos or seeing videos set to Private? You may not need an audit or extra quota:
+>
+> 100 uploads/day included by default: Video uploads (videos.insert) cost 1 unit per upload in a separate 100/day bucket—not the old 1,600 units/upload.
+> No audit needed for public uploads: Check your code for "privacyStatus": "private" and change it to "public" (or remove it), and check YouTube Studio → Settings → Upload defaults.
+> Seeing "Locked as private" in Studio? This may be a channel/content restriction, not an API limit—use the Appeal option in YouTube Studio (https://support.google.com/youtube/answer/157177).
+> If this solves your issue, reply "Withdraw" so we can close your request. Otherwise, no action is needed and we will review your submission.
+
+None of it applies, so I sent no reply, and Google reviews the submission.
+
+The live form differed from the draft above, read on 2026-11-23, in these places, and each field above now holds what I submitted:
+
+1. A publicly accessible client gets no demo account fields, login URL, acknowledgment or "Special Instructions for Access". The screencast link went at the end of the Section 3 description.
+2. The privacy policy evidence takes a JPEG or PNG only, so its 19 screens went as one image.
+3. The conditional evidence takes one file for a) to d), so the OAuth flow and the dashboard went as one 32-page PDF.
+4. The Detailed Justification is a one-line field, so its line breaks became spaces.
+5. The Content Owner and Google Ads fields take IDs, so they were left empty.
+6. The advertising questions in Section 3 didn't show for these revenue answers.
+7. "How did you first learn about the YouTube Data API?" is a list, and the answer is "Online Search (Google, Stack Overflow, etc.)".
