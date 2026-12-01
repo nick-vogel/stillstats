@@ -128,13 +128,15 @@ Two decisions rest on the clauses as they stand. ADR 0004 holds the outlier engi
 
 | Field | Answer |
 |---|---|
-| Privacy Policy Screenshots (Showing YouTube sections, Google Privacy Policy link, deletion policies, etc.) | [GAP #975] Screenshots of `https://stillstats.com/privacy` |
-| Homepage Screenshot | [GAP #975] Screenshot of `https://stillstats.com` with the privacy policy link |
-| Terms of Service Documentation | [GAP #975] Screenshot or PDF of `https://stillstats.com/terms` |
-| a) OAuth Flow Screenshots (consent screen, scopes, revocation) | [GAP #975] The sign-in, connect and revenue consents, and a disconnect |
-| d) Dashboard / Feature Screenshots | [GAP #975] The web app's screens and the Studio extension |
+| Privacy Policy Screenshots (Showing YouTube sections, Google Privacy Policy link, deletion policies, etc.) | `stillstats-privacy-policy.pdf`: `https://stillstats.com/privacy` from top to bottom in 19 screens, the YouTube API Services section and its Google Privacy Policy link on the first |
+| Homepage Screenshot | `stillstats-homepage.jpg`: the top of `https://stillstats.com`, and its foot with the Privacy Policy link |
+| Terms of Service Documentation | `stillstats-terms-of-service.pdf`: `https://stillstats.com/terms` from top to bottom in 7 screens |
+| a) OAuth Flow Screenshots (consent screen, scopes, revocation) | `stillstats-oauth-flow.pdf`, 18 screens: the sign-in, connect and revenue consents with each "See access details" and the list of earlier access open, then a disconnect, a deletion, and Google's connections page with no Stillstats |
+| d) Dashboard / Feature Screenshots | `stillstats-dashboard-and-features.pdf`, 14 screens: the channel summary, the video list, Audience, the retention comparison, What's new, the upgrade screen, Settings, a video's screen and its retention, the sponsor report, the extension on Studio's dashboard and Content list, its popup and its first-run page |
 
 b) and c) don't apply: Stillstats uploads nothing and isn't one of the use cases that need player screenshots.
+
+Each screenshot is a whole Chrome window with its address bar, at least 1920 by 1200 pixels, and each file is under 10MB. The OAuth screens are frames of the screencast's take, so the consents in the file and in the video are the same grant. The files stay out of this repository, because they show my channels' numbers.
 
 ### Quota Details for Project #1
 
