@@ -1798,6 +1798,18 @@ test('the numbers table under the metric charts has a caption', () => {
   expect(markup).toMatch(/<caption [^>]*>[^<]+<\/caption>/)
 })
 
+/** The text of a piece of markup: each tag left out with every `<` and `>`, so no part of a tag stays. */
+function textOf(markup: string): string {
+  let text = ''
+  let inTag = false
+  for (const character of markup) {
+    if (character === '<') inTag = true
+    else if (character === '>') inTag = false
+    else if (!inTag) text += character
+  }
+  return text
+}
+
 /** The text of each cell of each row in a run of table rows, the row's heading first. */
 function cellsOf(rows: string): string[][] {
   return (rows.match(/<tr>.*?<\/tr>/g) ?? []).map((row) =>
@@ -2503,15 +2515,15 @@ describe('the video list in Revenue only (stillstats#103)', () => {
     )
   }
 
+  // A sortable heading's direction mark sits in an aria-hidden span, so a heading's text leaves it out.
   const headingsOf = (markup: string) =>
     [...(markup.match(/<thead>(.*)<\/thead>/)?.[1] ?? '').matchAll(/<th[^>]*>(.*?)<\/th>/g)].map(
-      ([, inner]) =>
-        (inner ?? '').replace(/<span aria-hidden="true">.*?<\/span>/g, '').replace(/<[^>]+>/g, ''),
+      ([, inner]) => textOf(inner ?? '').replace(/[↑↓]/g, ''),
     )
   const cellsOf = (markup: string) =>
     [
       ...(markup.match(/<tbody>(.*)<\/tbody>/)?.[1] ?? '').matchAll(/<t[hd][^>]*>(.*?)<\/t[hd]>/g),
-    ].map(([, inner]) => (inner ?? '').replace(/<[^>]+>/g, ''))
+    ].map(([, inner]) => textOf(inner ?? ''))
   const paragraphsOf = (markup: string) =>
     [...markup.matchAll(/<p[^>]*>(.*?)<\/p>/g)].map(([, inner]) =>
       (inner ?? '').replaceAll('&#x27;', "'").replaceAll('&quot;', '"'),
