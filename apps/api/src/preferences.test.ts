@@ -6,6 +6,7 @@ import {
   pageSizes,
   revenueCurrencies,
   themes,
+  viewPreferences,
   visibilities,
 } from '@creator-analytics/api-types'
 import { test } from '@creator-analytics/database/testing'
@@ -71,6 +72,7 @@ describe('seam 1: the signed-in user’s preferences', () => {
       supportPromptDismissed: true,
       upgradePromptDismissed: true,
       theme: 'dark',
+      view: 'revenue',
       whatsNewMarker: '2026.11.9',
     })
     // A clear proves nothing unless the values were saved first.
@@ -85,6 +87,7 @@ describe('seam 1: the signed-in user’s preferences', () => {
         supportPromptDismissed: true,
         upgradePromptDismissed: true,
         theme: 'dark',
+        view: 'revenue',
         whatsNewMarker: '2026.11.9',
       },
     })
@@ -132,6 +135,10 @@ describe('seam 1: the signed-in user’s preferences', () => {
     ['a theme in another case', '{"theme":"Dark"}'],
     ['a null theme', '{"theme":null}'],
     ['a boolean for the theme', '{"theme":true}'],
+    ['an unknown view', '{"view":"mode"}'],
+    ['a view in another case', '{"view":"Revenue"}'],
+    ['a null view', '{"view":null}'],
+    ['a boolean for the view', '{"view":true}'],
     ['malformed JSON', '{"chartMode":'],
   ] as const)(
     'PUT of %s is refused as invalid_preference and saves nothing',
@@ -171,6 +178,7 @@ describe('seam 1: the signed-in user’s preferences', () => {
       ...revenueCurrencies.map((currency) => ({ currency })),
       ...visibilities.map((visibility) => ({ visibility })),
       ...themes.map((theme) => ({ theme })),
+      ...viewPreferences.map((view) => ({ view })),
       { supportPromptDismissed: true },
       { upgradePromptDismissed: true },
       ...appVersionsInTheBuild.map((whatsNewMarker) => ({ whatsNewMarker })),
@@ -233,6 +241,22 @@ describe('seam 1: the signed-in user’s preferences', () => {
     const saved = await save(browser, { theme })
 
     expect(saved).toEqual({ status: 200, body: { theme } })
+    expect(await read(browser)).toEqual(saved)
+  })
+
+  // The view (stillstats#101): a GET of a user who never chose one names no view, which the web app
+  // reads as Everything, the default. Saving it leaves the other saved values.
+  test.for(viewPreferences)('the view %s is saved and read back', async (view, { web }) => {
+    const browser = await signIn(await startApi(web), creator)
+    await save(browser, { chartCard: 'rpm', revenueSources: true })
+    expect(await read(browser)).toEqual({
+      status: 200,
+      body: { chartCard: 'rpm', revenueSources: true },
+    })
+
+    const saved = await save(browser, { view })
+
+    expect(saved).toEqual({ status: 200, body: { chartCard: 'rpm', revenueSources: true, view } })
     expect(await read(browser)).toEqual(saved)
   })
 

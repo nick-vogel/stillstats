@@ -41,6 +41,50 @@ describe('the date range in the bar', () => {
   })
 })
 
+describe('the date range in the bar in each view (stillstats#102)', () => {
+  const valuesOf = (route: Route, viewPreference: 'everything' | 'revenue') =>
+    barWindowOptionsOf(route, viewPreference).map(({ value }) => value)
+
+  test('on the channel screen in Revenue only, offers lifetime, the calendar windows and a custom range, and no window after publish', () => {
+    expect(valuesOf(channelScreen, 'revenue')).toEqual([
+      'lifetime',
+      'last7',
+      'last28',
+      'last90',
+      'last365',
+      'custom',
+    ])
+  })
+
+  test('on the channel screen in Revenue only, an address that carries a window after publish keeps that window, and no other', () => {
+    const values = valuesOf({ ...channelScreen, window: 'first7' }, 'revenue')
+
+    expect(values.filter((value) => value.startsWith('first'))).toEqual(['first7'])
+    expect(values).toContain('last28')
+  })
+
+  test('on the channel screen in Everything, offers every window after publish, which Revenue only leaves out', () => {
+    const afterPublish = ['first1', 'first7', 'first28', 'first90', 'first365']
+
+    expect(valuesOf(channelScreen, 'everything')).toEqual(expect.arrayContaining(afterPublish))
+    expect(valuesOf(channelScreen, 'revenue')).not.toEqual(expect.arrayContaining(['first1']))
+  })
+
+  test("Revenue only leaves the windows after publish out on the channel screen alone: a video's detail screen keeps them, and the Audience screen keeps its calendar windows", () => {
+    expect(valuesOf(channelScreen, 'revenue')).not.toContain('first7')
+    expect(valuesOf(detailScreen, 'revenue')).toEqual(valuesOf(detailScreen, 'everything'))
+    expect(valuesOf(detailScreen, 'revenue')).toContain('first7')
+    expect(valuesOf(audienceScreen, 'revenue')).toEqual([
+      'last7',
+      'last28',
+      'last90',
+      'last365',
+      'custom',
+    ])
+    expect(valuesOf(audienceScreen, 'everything')).toEqual(valuesOf(audienceScreen, 'revenue'))
+  })
+})
+
 describe('the format in the bar', () => {
   test('offers every format, then each one', () => {
     expect(formatFilterOptions.map(({ value }) => value)).toEqual(['all', 'video', 'short', 'live'])

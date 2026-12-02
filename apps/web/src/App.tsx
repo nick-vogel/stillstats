@@ -63,6 +63,7 @@ import {
   sidebarOpenOf,
   themeOnViewOf,
   toastCloseLabel,
+  viewPreferenceOf,
   writeQueue,
 } from './preferences.ts'
 import { RetentionComparison } from './RetentionComparison.tsx'
@@ -510,6 +511,9 @@ export function App({
     (session.state === 'loading' && !sidebarColumn) ||
     (session.state === 'signed-in' && !(sidebarShown && sidebarColumn))
   const sidebarSupportLink = sidebarSupportLinkOf(support, saved ?? {})
+  // The view, which leaves Audience and Retention out of the sidebar and the Menu in Revenue only
+  // (stillstats#101). Everything until the preferences read lands, as the sidebar is open until then.
+  const view = viewPreferenceOf(saved ?? {})
   const shownChannelId = channelOnView ? channelOnView.id : null
   // Whether the user may subscribe the channel on view: not until the entitlements answer lands.
   const canUpgrade = canUpgradeOf(entitlements, shownChannelId)
@@ -946,6 +950,7 @@ export function App({
                   onUpgradeOpened: () => track(upgradeLinkClickedEvent('menu')),
                   onHideUpgrade: hideUpgrade,
                   onWhatsNewOpened: () => track(whatsNewOpenedEvent),
+                  view,
                 }
               : null
           }
@@ -1000,6 +1005,7 @@ export function App({
                     onWhatsNewOpened={() => track(whatsNewOpenedEvent)}
                     theme={theme}
                     onThemeChange={changeTheme}
+                    view={view}
                   />
                 )}
                 <div className="signed-in-screen">
@@ -1125,6 +1131,7 @@ export function App({
                           navigate={navigate}
                           bounds={channelBounds}
                           ref={controlsBar}
+                          viewPreference={view}
                         />
                         <ChannelSummaryFigures
                           channel={channelOnView}

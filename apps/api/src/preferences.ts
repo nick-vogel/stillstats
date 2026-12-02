@@ -8,6 +8,7 @@ import {
   pageSizes,
   type RevenueCurrency,
   themes,
+  viewPreferences,
   visibilities,
 } from '@creator-analytics/api-types'
 import { preferences, type Scoped, setting } from '@creator-analytics/database'
@@ -35,6 +36,7 @@ function isValueOf(
     visibility: (value) => isOneOf(visibilities, value),
     sidebarOpen: isBoolean,
     theme: (value) => isOneOf(themes, value),
+    view: (value) => isOneOf(viewPreferences, value),
     supportPromptDismissed: (value) => value === true,
     upgradePromptDismissed: (value) => value === true,
     whatsNewMarker: (value) => typeof value === 'string' && appVersions.has(value),

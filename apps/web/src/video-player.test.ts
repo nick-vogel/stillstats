@@ -9,7 +9,7 @@
 // states and time with fake intervals, and read the line's place as the CSS left the app sets: no
 // test here sees the line's place in pixels, which the browser walk measures in Chrome while its
 // fake player plays. The manual walk on staging (creator-analytics#650) plays real YouTube.
-import type { AudienceRetentionPoint, VideoRow } from '@creator-analytics/api-types'
+import type { AudienceRetentionPoint, Preferences, VideoRow } from '@creator-analytics/api-types'
 import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { track } from './analytics.ts'
@@ -61,8 +61,8 @@ const steppedThrough = [
 ].map(withThumbnail)
 
 /** A video's screen whose answer carries a duration and a retention curve, so it holds the player. */
-function playableApi(videos: VideoRow[] = steppedThrough) {
-  const api = installFakeApi()
+function playableApi(videos: VideoRow[] = steppedThrough, saved: Preferences = {}) {
+  const api = installFakeApi(saved)
   api.videos = videos
   api.retention = curve
   return api
@@ -169,6 +169,23 @@ describe("the video player on a video's detail screen", () => {
         retention?.querySelector('.chart')?.compareDocumentPosition(box) ===
           Node.DOCUMENT_POSITION_PRECEDING,
     ).toBe(true)
+  })
+
+  test('in Revenue only, creates no player and shows no box, where Everything loads one for the same answer, so nothing loads from YouTube (stillstats#104)', async () => {
+    playableApi(steppedThrough, { view: 'revenue' })
+    const { container } = await render('videos/video-2')
+
+    expect(fakePlayers).toEqual([])
+    expect(playerBox(container)).toBeNull()
+    expect(container.querySelector('h1')?.textContent).toBe('Another video')
+
+    rendered?.unmount()
+    resetFakePlayers()
+    playableApi(steppedThrough, { view: 'everything' })
+    const everything = await render('videos/video-2')
+
+    expect(fakePlayers).not.toEqual([])
+    expect(playerBox(everything.container)).not.toBeNull()
   })
 
   test('shows the thumbnail in the box, after the frame so it is drawn over it, until the player is ready, then the frame alone', async () => {

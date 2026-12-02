@@ -17,10 +17,24 @@ export const walkModes: readonly [WalkMode, ...WalkMode[]] = [
   { colorScheme: 'dark', phone: true },
 ]
 
-/** The step name of a visit to `path` in `mode`, which a violation in that visit carries. */
-export function routeStep(path: string, { colorScheme, phone }: WalkMode): string {
+/**
+ * The web app's view preference (stillstats#101), which the walk's Revenue only pass
+ * (stillstats#105) sets in Settings. Restated here, as the walk restates the app's strings.
+ */
+export type WalkViewPreference = 'everything' | 'revenue'
+
+/**
+ * The step name of a visit to `path` in `mode`, which a violation in that visit carries. A visit in
+ * Revenue only names that view too; a visit in Everything keeps the name it always had.
+ */
+export function routeStep(
+  path: string,
+  { colorScheme, phone }: WalkMode,
+  viewPreference: WalkViewPreference = 'everything',
+): string {
   return [
     `route: ${path}`,
+    viewPreference === 'revenue' ? ' in Revenue only' : '',
     colorScheme === 'dark' ? ' in dark mode' : '',
     phone ? ' at a phone width' : '',
   ].join('')

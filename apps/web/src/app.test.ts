@@ -586,6 +586,37 @@ describe('the channel screen', () => {
     expect(top).not.toMatch(/[0-9]/)
     expect(bottom).toBe('٠')
   })
+
+  test('the revenue card holds "Get more views" after "Give revenue consent", and a click sends studio_link_opened from the revenue card, with no id, and leaves the click to the browser (stillstats#100)', async () => {
+    installFakeApi()
+    const { container } = await render()
+    const card = [...container.querySelectorAll<HTMLElement>('.cards .card')].find(
+      (each) => each.querySelector('dt')?.textContent === 'Estimated revenue',
+    )
+    if (!card) throw new Error('No revenue card')
+    const link = linkLabelled(card, getMoreViewsLabel)
+    vi.mocked(track).mockClear()
+
+    expect({
+      text: link.textContent,
+      href: link.getAttribute('href'),
+      target: link.getAttribute('target'),
+      name: accessibleNameOf(link, true),
+    }).toEqual({
+      text: 'Get more views',
+      href: 'https://www.youtube.com/upload',
+      target: '_blank',
+      name: getMoreViewsLabel,
+    })
+    expect(inDocumentOrder([buttonNamed(card, 'Give revenue consent'), link])).toBe(true)
+
+    const leftToTheBrowser = await clickLeftToTheBrowser(link)
+
+    expect(vi.mocked(track).mock.calls).toEqual([
+      [{ name: 'studio_link_opened', target: 'upload', place: 'revenue_card', view: 'everything' }],
+    ])
+    expect(leftToTheBrowser).toBe(true)
+  })
 })
 
 /** The list row of the video titled `title`. */
@@ -1084,6 +1115,117 @@ describe('the RPM column of the video list', () => {
 
     expect(address()).toBe('')
     expect(lastListSort(api)).toBe('-publishedAt')
+  })
+})
+
+describe('the video list in Revenue only (stillstats#103)', () => {
+  /**
+   * The fake API for a paid channel with revenue consent, its list answering $6 of revenue and the
+   * history, with the preferences `saved` over the view Revenue only.
+   */
+  function revenueOnlyListApi(saved: Preferences = {}): FakeApi {
+    const api = installFakeApi({ view: 'revenue', ...saved })
+    api.channels = [{ ...fakeChannel, revenueConsentedAt: '2026-10-01T00:00:00.000Z' }]
+    api.entitlements = entitlementsOf(subscribedToOneBlock, {
+      channelId: fakeChannel.id,
+      tier: 'paid',
+      canManage: true,
+    })
+    api.listRevenue = { currency: 'USD', reported: true }
+    api.listHistory = { firstDay: '2026-10-03', newestDay: '2026-10-04' }
+    api.videos = [
+      {
+        ...fakeVideo,
+        engagedViews: 1200,
+        impressions: 5000,
+        ctr: 0.04,
+        estimatedRevenue: 6,
+        estimatedAdRevenue: 4,
+        estimatedRedPartnerRevenue: 1,
+      },
+    ]
+    return api
+  }
+  /** The list's headings, without their sort marks. */
+  const headingsOf = (container: HTMLElement) =>
+    [...container.querySelectorAll('.video-list thead th')].map(({ textContent }) =>
+      (textContent ?? '').replace(/[↑↓]/g, ''),
+    )
+  const listRequestsOf = (api: FakeApi) =>
+    api.requests.filter(({ path }) => path.endsWith('/videos')).map(({ query }) => query)
+  const notesOf = (container: HTMLElement) =>
+    [...container.querySelectorAll('.video-list p.note')].map(({ textContent }) => textContent)
+
+  test('the list shows Video, Published and Revenue, and the sources once shown, with no Columns group, traffic source or minimum impressions, and the other controls stay', async () => {
+    revenueOnlyListApi()
+    const { container } = await render()
+
+    expect(headingsOf(container)).toEqual(['Video', 'Published', 'Revenue'])
+    expect(container.querySelector('.column-switches')).toBeNull()
+    expect(comboboxesNamed(container, trafficSourceLabel)).toEqual([])
+    expect(container.textContent).not.toContain(minImpressionsLabel)
+    expect(selectNamed(container, 'Videos per page')).not.toBeNull()
+    expect(switchNamed(container, 'Show unlisted and private')).not.toBeNull()
+    expect(selectNamed(container, 'Date range')).not.toBeNull()
+    expect(groupNamed(container, 'radiogroup', formatLabel)).not.toBeNull()
+
+    await click(buttonNamed(container, 'Show revenue sources'))
+
+    expect(headingsOf(container)).toEqual([
+      'Video',
+      'Published',
+      'Revenue',
+      'Revenue sources',
+      'Ads',
+      'YouTube Premium',
+      'Other sources',
+    ])
+  })
+
+  test('opened at an address with a traffic source, a minimum and a views sort, every list request leaves both filters out and sorts newest first', async () => {
+    const api = revenueOnlyListApi()
+    const { address } = await render('?trafficSource=YT_SEARCH&minImpressions=500&sort=-views')
+
+    const requests = listRequestsOf(api)
+    expect(requests.length).toBeGreaterThan(0)
+    for (const query of requests) {
+      expect(query.has('trafficSource')).toBe(false)
+      expect(query.has('minImpressions')).toBe(false)
+      expect(query.get('sort')).toBe('-publishedAt')
+    }
+    expect(address()).toBe('')
+  })
+
+  test('the saved column switches stay as they are, and a change to Everything in Settings shows them again', async () => {
+    const columns = { viewsColumn: true, watchTimeColumn: true, revenueColumn: false } as const
+    const api = revenueOnlyListApi(columns)
+    const { container } = await render()
+    expect(headingsOf(container)).toEqual(['Video', 'Published', 'Revenue'])
+
+    await act(async () => {
+      window.history.pushState(null, '', '/settings')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    await settle()
+    await choose(container, 'View', 'everything')
+    await click(linkNamed(container, videosLinkText))
+
+    const headings = headingsOf(container)
+    expect(headings).toContain('Views')
+    expect(headings).toContain('Watch hours')
+    expect(headings).not.toContain('Revenue')
+    expect(api.preferences).toEqual({ ...columns, view: 'everything' })
+  })
+
+  test('without revenue consent, the list shows Video and Published, and no revenue note', async () => {
+    const api = revenueOnlyListApi()
+    api.channels = [fakeChannel]
+    api.listRevenue = { refusal: 'consent_missing' }
+    const { container } = await render()
+
+    expect(headingsOf(container)).toEqual(['Video', 'Published'])
+    expect(notesOf(container)).not.toContain(revenueText.notMonetized)
+    expect(notesOf(container)).not.toContain(revenueText.noRevenue)
   })
 })
 
@@ -1724,7 +1866,7 @@ describe('a change before the first preferences read lands', () => {
 })
 
 describe('the warning a "Reset preferences" asks first', () => {
-  test('names the theme and the RPM switch among what goes back to its default (creator-analytics#456, #691)', async () => {
+  test('names the view, the theme and the RPM switch among what goes back to its default (creator-analytics#456, #691, stillstats#101)', async () => {
     const asked: string[] = []
     vi.stubGlobal('confirm', (message: string) => {
       asked.push(message)
@@ -1736,7 +1878,7 @@ describe('the warning a "Reset preferences" asks first', () => {
     await click(buttonNamed(container, 'Reset preferences'))
 
     expect(asked).toEqual([
-      'Reset your preferences? Page size, columns, charts, currency, the theme, the unlisted switch and the RPM switch go back to their defaults.',
+      'Reset your preferences? The view, page size, columns, charts, currency, the theme, the unlisted switch and the RPM switch go back to their defaults.',
     ])
   })
 })
@@ -1881,6 +2023,36 @@ describe('a video opened from the publish day top while its detail is on its way
 })
 
 describe("a video's detail screen", () => {
+  test('"Edit in YouTube Studio" beside "Watch on YouTube" opens the video\'s edit page in Studio in a new tab, and a click sends studio_link_opened from the detail screen, with no video id, and leaves the click to the browser (stillstats#100)', async () => {
+    installFakeApi()
+    const { container } = await render('videos/video-1')
+    const head = container.querySelector<HTMLElement>('.video-detail-links')
+    if (!head) throw new Error("No links in the video's head")
+    const link = linkLabelled(head, 'Edit in YouTube Studio. Opens in a new tab.')
+    vi.mocked(track).mockClear()
+
+    expect({
+      text: link.textContent,
+      href: link.getAttribute('href'),
+      target: link.getAttribute('target'),
+      name: accessibleNameOf(link, true),
+    }).toEqual({
+      text: 'Edit in YouTube Studio',
+      href: 'https://studio.youtube.com/video/video-1/edit',
+      target: '_blank',
+      name: 'Edit in YouTube Studio. Opens in a new tab.',
+    })
+    expect(inDocumentOrder([linkNamed(head, 'Watch on YouTube'), link])).toBe(true)
+
+    const leftToTheBrowser = await clickLeftToTheBrowser(link)
+
+    expect(vi.mocked(track).mock.calls).toEqual([
+      [{ name: 'studio_link_opened', target: 'edit', place: 'detail', view: 'everything' }],
+    ])
+    expect(JSON.stringify(vi.mocked(track).mock.calls)).not.toContain('video-1')
+    expect(leftToTheBrowser).toBe(true)
+  })
+
   test('counts an arrival by Back or Forward after a step as an open, and the step alone as a step', async () => {
     const api = installFakeApi()
     api.videos = [fakeVideo, { ...fakeVideo, id: 'video-2', title: 'Another video' }]
@@ -2246,6 +2418,152 @@ function earningDetailApi(saved: Preferences = {}) {
   return api
 }
 
+describe("a video's detail screen in Revenue only (stillstats#104)", () => {
+  const retentionCurve = [
+    { elapsedVideoTimeRatio: 0.01, audienceWatchRatio: 1, relativeRetentionPerformance: 0.5 },
+    { elapsedVideoTimeRatio: 1, audienceWatchRatio: 0.4, relativeRetentionPerformance: 0.5 },
+  ]
+  /**
+   * A video with a retention curve and a traffic source that earned $5.48 over its 1,200 engaged
+   * views, on a channel with revenue consent, in Revenue only.
+   */
+  function revenueOnlyDetailApi(): FakeApi {
+    const api = earningDetailApi({ view: 'revenue' })
+    api.retention = retentionCurve
+    api.trafficSources = [{ type: 'YT_SEARCH', engagedViews: 1000, views: 1200 }]
+    return api
+  }
+  const headLinksIn = (container: HTMLElement) =>
+    [...container.querySelectorAll('.video-detail-links a')].map(({ textContent }) => textContent)
+  /** Each card as its label, its number or message, and its smaller line. */
+  const cardsIn = (container: HTMLElement) =>
+    [...container.querySelectorAll('.cards > div')].map((card) => ({
+      label: card.querySelector('dt')?.textContent,
+      text: card.querySelector('.card-number, .card-message')?.textContent,
+      detail: card.querySelector('.card-detail')?.textContent,
+    }))
+  const chartHeadingsIn = (container: HTMLElement) =>
+    [...container.querySelectorAll('.metric-chart h2')].map(({ textContent }) => textContent)
+  const tableHeadingsIn = (container: HTMLElement) =>
+    [...container.querySelectorAll('.numbers-table thead th')].map(({ textContent }) =>
+      (textContent ?? '').replace(/[↑↓]/g, ''),
+    )
+  const sectionHeadingsIn = (container: HTMLElement) =>
+    [...container.querySelectorAll('.video-detail-sections h2')].map(
+      ({ textContent }) => textContent,
+    )
+  const hiddenSections = [
+    'Since publish',
+    'Audience retention',
+    'Traffic sources (engaged views)',
+    'Subscribers and non-subscribers (engaged views)',
+  ]
+
+  test('shows the head with "Watch on YouTube" and "Edit in YouTube Studio" and no "Sponsor report", the stepper, the revenue card alone with no RPM line, the currency note, and the revenue chart and its numbers table alone, and its edit link sends the view Revenue only', async () => {
+    const api = revenueOnlyDetailApi()
+    api.videos = [fakeVideo, { ...fakeVideo, id: 'video-2', title: 'Another video' }]
+    const { container } = await render('videos/video-1')
+
+    expect(container.querySelector('h1')?.textContent).toBe(fakeVideo.title)
+    expect(headLinksIn(container)).toEqual(['Watch on YouTube', 'Edit in YouTube Studio'])
+    expect(container.querySelectorAll('nav.video-stepper')).toHaveLength(2)
+    expect(cardsIn(container)).toEqual([
+      { label: 'Estimated revenue', text: '$5.48', detail: undefined },
+    ])
+    expect(
+      [...container.querySelectorAll('p.note')].map(({ textContent }) => textContent),
+    ).toContain(revenueText.currencyNote)
+    expect(container.querySelector('.figures-smaller')).toBeNull()
+    expect(chartHeadingsIn(container)).toEqual(['Estimated revenue'])
+    expect(tableHeadingsIn(container)).toEqual(['Date', 'Estimated revenue'])
+    expect(sectionHeadingsIn(container).filter((h) => hiddenSections.includes(h ?? ''))).toEqual([])
+    expect(container.querySelector('.video-player')).toBeNull()
+    expect(container.querySelector('.video-detail')?.textContent).not.toContain('Get more views')
+    vi.mocked(track).mockClear()
+    const leftToTheBrowser = await clickLeftToTheBrowser(
+      linkLabelled(container, 'Edit in YouTube Studio. Opens in a new tab.'),
+    )
+
+    expect(vi.mocked(track).mock.calls).toEqual([
+      [{ name: 'studio_link_opened', target: 'edit', place: 'detail', view: 'revenue' }],
+    ])
+    expect(leftToTheBrowser).toBe(true)
+  })
+
+  test('without revenue consent, the card says so with "Give revenue consent", and no chart shows', async () => {
+    const api = installFakeApi({ view: 'revenue' })
+    api.detailRevenue = { refusal: 'consent_missing' }
+    const { container } = await render('videos/video-1')
+
+    expect(cardsIn(container)).toEqual([
+      { label: 'Estimated revenue', text: 'Revenue needs your consent.', detail: undefined },
+    ])
+    expect(buttonNamed(container, 'Give revenue consent')).not.toBeNull()
+    expect(container.querySelector('.metric-charts')).toBeNull()
+  })
+
+  describe('on a screen too small to stack the charts', () => {
+    beforeEach(() => setViewport({ width: 375, height: 812 }))
+    afterEach(() => setViewport({ width: 1024, height: 768 }))
+
+    test('the revenue card chooses no chart, the revenue chart shows alone, and no chart choice is saved', async () => {
+      const api = revenueOnlyDetailApi()
+      const { container } = await render('videos/video-1')
+
+      expect(container.querySelector('button.card-choose')).toBeNull()
+      expect(chartHeadingsIn(container)).toEqual(['Estimated revenue'])
+      expect(
+        api.requests.filter(
+          ({ method, path, body }) =>
+            `${method} ${path}` === savePreferences &&
+            typeof body === 'object' &&
+            body !== null &&
+            'chartCard' in body,
+        ),
+      ).toEqual([])
+    })
+  })
+
+  test('a change to Everything in Settings brings back every card, chart and section, "Sponsor report" included', async () => {
+    revenueOnlyDetailApi()
+    const { container } = await render('videos/video-1')
+    expect(headLinksIn(container)).not.toContain('Sponsor report')
+
+    await act(async () => {
+      window.history.pushState(null, '', '/settings')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    await settle()
+    await choose(container, 'View', 'everything')
+    await act(async () => {
+      window.history.pushState(null, '', '/videos/video-1')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    await settle()
+
+    expect(headLinksIn(container)).toEqual([
+      'Watch on YouTube',
+      'Edit in YouTube Studio',
+      'Sponsor report',
+    ])
+    expect(cardsIn(container).map(({ label }) => label)).toEqual([
+      'Engaged views',
+      'Watch hours',
+      'Estimated revenue',
+    ])
+    expect(cardsIn(container)[2]?.detail).toBe('RPM: $4.57')
+    expect(container.querySelector('.figures-smaller')).not.toBeNull()
+    expect(chartHeadingsIn(container)).toEqual([
+      'Engaged views and views',
+      'Watch hours',
+      'Estimated revenue',
+      'RPM',
+    ])
+    expect(sectionHeadingsIn(container)).toEqual(expect.arrayContaining(hiddenSections))
+    expect(container.querySelector('.video-player')).not.toBeNull()
+  })
+})
+
 describe('the RPM chart and its chooser (creator-analytics#356)', () => {
   const headingsIn = (container: HTMLElement) =>
     [...container.querySelectorAll('.metric-chart h2')].map(({ textContent }) => textContent)
@@ -2511,6 +2829,335 @@ describe('the Theme control on Settings (creator-analytics#691)', () => {
     expect(api.preferences).toEqual({})
     expect(pageTheme()).toEqual({ attribute: null, copy: null })
     expect(checkedTheme(container)).toEqual(['System'])
+  })
+})
+
+describe('the View select on Settings (stillstats#101)', () => {
+  const label = 'View'
+  const hint = 'Revenue only shows your estimated revenue and hides the other numbers.'
+  /** The text of the element that describes the select, through its `aria-describedby`. */
+  const descriptionOf = (select: HTMLElement) =>
+    (select.getAttribute('aria-describedby') ?? '')
+      .split(' ')
+      .map((id) => document.getElementById(id)?.textContent ?? '')
+      .join(' ')
+  const viewEvents = () =>
+    vi.mocked(track).mock.calls.filter(([event]) => event.name === 'dashboard_view_changed')
+
+  test('sits in Account after Currency and the Theme group, with Everything and Revenue only, Everything chosen with nothing saved, described by its help line', async () => {
+    installFakeApi()
+    const { container } = await render('settings')
+    const select = selectNamed(container, label)
+    const account = select.closest('section')
+
+    expect(account?.querySelector('h2')?.textContent).toBe('Account')
+    expect(
+      inDocumentOrder([selectNamed(container, 'Currency'), settingsThemeGroup(container), select]),
+    ).toBe(true)
+    expect([...select.options].map(({ value, text }) => [value, text])).toEqual([
+      ['everything', 'Everything'],
+      ['revenue', 'Revenue only'],
+    ])
+    expect(select.value).toBe('everything')
+    expect(descriptionOf(select)).toBe(hint)
+  })
+
+  test('chooses Revenue only when it is saved, and loading the app sends no dashboard_view_changed', async () => {
+    installFakeApi({ view: 'revenue' })
+    const { container } = await render('settings')
+
+    expect(selectNamed(container, label).value).toBe('revenue')
+    expect(viewEvents()).toEqual([])
+  })
+
+  test('a change saves the view alone at once and sends dashboard_view_changed, and the saved columns, chart card, chart mode and revenue sources stay through Revenue only and back', async () => {
+    const others = {
+      viewsColumn: true,
+      revenueColumn: false,
+      chartCard: 'rpm',
+      chartMode: 'aggregate',
+      revenueSources: true,
+    } as const
+    const api = installFakeApi(others)
+    const { container } = await render('settings')
+    vi.mocked(track).mockClear()
+
+    await choose(container, label, 'revenue')
+
+    expect(savesOf(api)).toEqual([{ view: 'revenue' }])
+    expect(api.preferences).toEqual({ ...others, view: 'revenue' })
+    expect(viewEvents()).toEqual([[{ name: 'dashboard_view_changed', view: 'revenue' }]])
+
+    await choose(container, label, 'everything')
+
+    expect(savesOf(api)).toEqual([{ view: 'revenue' }, { view: 'everything' }])
+    expect(api.preferences).toEqual({ ...others, view: 'everything' })
+    expect(viewEvents()).toEqual([
+      [{ name: 'dashboard_view_changed', view: 'revenue' }],
+      [{ name: 'dashboard_view_changed', view: 'everything' }],
+    ])
+  })
+
+  test('a failed save puts Everything back in the select and says so', async () => {
+    const api = installFakeApi()
+    const { container } = await render('settings')
+
+    api.failNext(savePreferences)
+    await choose(container, label, 'revenue')
+
+    expect(selectNamed(container, label).value).toBe('everything')
+    expect(toastText()).toBe('Your change did not save. Try again.')
+  })
+
+  test('"Reset preferences" puts Everything back and sends preferences_reset, not dashboard_view_changed', async () => {
+    const api = installFakeApi({ view: 'revenue' })
+    const { container } = await render('settings')
+    vi.mocked(track).mockClear()
+
+    await click(buttonNamed(container, 'Reset preferences'))
+
+    expect(selectNamed(container, label).value).toBe('everything')
+    expect(api.preferences).toEqual({})
+    expect(vi.mocked(track).mock.calls).toEqual([[{ name: 'preferences_reset' }]])
+  })
+})
+
+describe('the channel summary and its charts in Revenue only (stillstats#102)', () => {
+  /**
+   * A channel with revenue consent that earned $5.48 over its 1,200 engaged views, on both days,
+   * with one upload on the first, and the preferences `saved` over the view Revenue only.
+   */
+  function revenueOnlyApi(saved: Preferences = {}): FakeApi {
+    const api = earningDetailApi({ view: 'revenue', ...saved })
+    api.summaryRevenue = {
+      estimatedRevenue: 5.48,
+      estimatedAdRevenue: 2.74,
+      estimatedRedPartnerRevenue: 0,
+      currency: 'USD',
+      noFormatRevenue: 0.5,
+      everyFormatRevenue: 5.48,
+    }
+    api.summaryDays = api.days
+    api.summaryUploads = [
+      { id: 'video-1', title: 'A video', publishDay: '2026-10-03', format: 'video' },
+    ]
+    return api
+  }
+
+  /** Each summary card as its label, its number or message, its smaller line and its link. */
+  const cardsIn = (container: HTMLElement) =>
+    [...container.querySelectorAll('.cards > div')].map((card) => ({
+      label: card.querySelector('dt')?.textContent,
+      text: card.querySelector('.card-number, .card-message')?.textContent,
+      detail: card.querySelector('.card-detail')?.textContent,
+      link: card.querySelector('.card-link a')?.textContent,
+    }))
+  const headingsIn = (container: HTMLElement) =>
+    [...container.querySelectorAll('.metric-chart h2')].map(({ textContent }) => textContent)
+  const notesIn = (container: HTMLElement) =>
+    [...container.querySelectorAll('p.note')].map(({ textContent }) => textContent)
+  const windowsIn = (container: HTMLElement) =>
+    [...selectNamed(container, 'Date range').options].map(({ value }) => value)
+  const pressedModeIn = (container: HTMLElement) =>
+    container.querySelector('.metric-charts-modes [aria-pressed="true"]')?.textContent
+
+  test('the channel screen shows the estimated revenue card alone, with no RPM line and with "Get more views", the note on the currency and the revenue chart alone', async () => {
+    revenueOnlyApi()
+    const { container } = await render()
+
+    expect(cardsIn(container)).toEqual([
+      { label: 'Estimated revenue', text: '$5.48', detail: undefined, link: 'Get more views' },
+    ])
+    expect(notesIn(container)).toContain(revenueText.currencyNote)
+    expect(headingsIn(container)).toEqual(['Estimated revenue'])
+    expect(pressedModeIn(container)).toBe('Daily')
+  })
+
+  test('without revenue consent, the card says so with "Give revenue consent" and then "Get more views", and no chart shows', async () => {
+    const api = installFakeApi({ view: 'revenue' })
+    api.summaryDays = api.days
+    const { container } = await render()
+    const card = container.querySelector('.cards > div')
+
+    expect(cardsIn(container)).toEqual([
+      {
+        label: 'Estimated revenue',
+        text: 'Revenue needs your consent.',
+        detail: undefined,
+        link: 'Get more views',
+      },
+    ])
+    expect(
+      [...(card?.querySelectorAll('button, a') ?? [])].map(({ textContent }) => textContent),
+    ).toEqual(['Give revenue consent', 'Get more views'])
+    expect(container.querySelector('.metric-charts')).toBeNull()
+  })
+
+  test.for([
+    ['outside the YouTube Partner Program', { refusal: 'not_monetized' }, revenueText.notMonetized],
+    [
+      'with no revenue reported',
+      {
+        estimatedRevenue: 0,
+        estimatedAdRevenue: 0,
+        estimatedRedPartnerRevenue: 0,
+        currency: 'USD',
+        noFormatRevenue: 0,
+        everyFormatRevenue: 0,
+      },
+      revenueText.noRevenue,
+    ],
+  ] as const)(
+    'a channel %s shows its message on the revenue card, and no chart, numbers table or note under the charts',
+    async ([, revenue, message]) => {
+      const api = installFakeApi({ view: 'revenue' })
+      api.summaryRevenue = revenue
+      api.summaryDays = api.days
+      const { container } = await render()
+
+      expect(cardsIn(container).map(({ text }) => text)).toEqual([message])
+      expect(container.querySelector('.metric-charts')).toBeNull()
+      expect(container.querySelector('.numbers-table')).toBeNull()
+    },
+  )
+
+  test("a Pro channel shows no impressions or CTR card and no note on its history, and an ended channel's note on its purge date stays", async () => {
+    const api = revenueOnlyApi()
+    api.summaryDays = api.days.map((day) => ({ ...day, impressions: 100, ctr: 0.05 }))
+    api.summaryHistory = {
+      impressions: 200,
+      ctr: 0.05,
+      firstDay: '2026-10-03',
+      newestDay: '2026-10-04',
+      purgeDate: '2026-12-17',
+    }
+    const historyNote = 'In this range, impressions and click-through rate run to October 4, 2026.'
+    const { container } = await render()
+
+    expect(cardsIn(container).map(({ label }) => label)).toEqual(['Estimated revenue'])
+    expect(notesIn(container)).not.toContain(historyNote)
+    expect(
+      notesIn(container).some((note) => note?.startsWith('Your subscription has ended.')),
+    ).toBe(true)
+    expect(headingsIn(container)).toEqual(['Estimated revenue'])
+  })
+
+  test('the numbers table shows the date and the revenue, and its revenue sources while they show', async () => {
+    revenueOnlyApi({ revenueSources: true })
+    const { container } = await render()
+    const headings = [...container.querySelectorAll('.numbers-table thead th')].map(
+      ({ textContent }) => (textContent ?? '').replace(/[↑↓]/g, ''),
+    )
+
+    expect(headings).toEqual([
+      'Date',
+      'Estimated revenue',
+      'Revenue sources',
+      'Ads',
+      'YouTube Premium',
+      'Other sources',
+    ])
+    expect(buttonNamed(container, 'Hide revenue sources')).toBeTruthy()
+  })
+
+  test('no upload marker and no upload day line show, with an upload in the window', async () => {
+    revenueOnlyApi()
+    const { container } = await render()
+
+    expect(container.querySelector('.upload-markers')).toBeNull()
+    expect(container.querySelector('.upload-day-line')).toBeNull()
+  })
+
+  describe('on a screen too small to stack the charts', () => {
+    beforeEach(() => setViewport({ width: 375, height: 812 }))
+    afterEach(() => setViewport({ width: 1024, height: 768 }))
+
+    test('no card chooses a chart, the revenue chart shows alone, and the saved chart card stays', async () => {
+      const api = revenueOnlyApi({ chartCard: 'watchTime' })
+      const { container } = await render()
+
+      expect(container.querySelector('button.card-choose, button.card-choose-detail')).toBeNull()
+      expect(container.querySelectorAll('.metric-chart')).toHaveLength(1)
+      expect(headingsIn(container)).toEqual(['Estimated revenue'])
+      expect(savesOf(api)).toEqual([])
+      expect(api.preferences).toMatchObject({ chartCard: 'watchTime' })
+    })
+  })
+
+  test('the date range offers no window after publish', async () => {
+    revenueOnlyApi()
+    const { container } = await render()
+
+    expect(windowsIn(container)).toEqual([
+      'lifetime',
+      'last7',
+      'last28',
+      'last90',
+      'last365',
+      'custom',
+    ])
+  })
+
+  test.for(['first7', 'first1'])(
+    'an address with %s still opens, naming it in the date range, with no launch chart, no "Publish day" list and no summary in its place',
+    async (window) => {
+      revenueOnlyApi()
+      const { container } = await render(`?window=${window}`)
+
+      expect(selectNamed(container, 'Date range').value).toBe(window)
+      expect(container.querySelector('.video-list')).not.toBeNull()
+      expect(container.querySelector('.launch-chart, .publish-day-top')).toBeNull()
+      expect(container.querySelector('.cards, .metric-charts, .placeholders')).toBeNull()
+    },
+  )
+
+  test('a change to Everything on Settings brings back the three cards, every chart in the saved mode and the windows after publish, with no reload', async () => {
+    revenueOnlyApi({ chartMode: 'aggregate' })
+    const { container } = await render()
+    expect(cardsIn(container)).toHaveLength(1)
+    await openMenuFrom(container)
+    await click(menuItemNamed('Settings'))
+
+    await choose(container, 'View', 'everything')
+    await act(async () => window.history.back())
+    await settle()
+
+    expect(cardsIn(container).map(({ label, detail }) => ({ label, detail }))).toEqual([
+      { label: 'Engaged views', detail: '1,500 views' },
+      { label: 'Watch hours', detail: undefined },
+      { label: 'Estimated revenue', detail: 'RPM: $4.57' },
+    ])
+    expect(headingsIn(container)).toEqual([
+      'Engaged views and views',
+      'Watch hours',
+      'Estimated revenue',
+      'RPM',
+    ])
+    expect(pressedModeIn(container)).toBe('Running total')
+    expect(container.querySelector('.upload-markers')).not.toBeNull()
+    expect(windowsIn(container)).toContain('first7')
+  })
+
+  test('at a narrow width, a change to Everything shows the saved chart card again, which its card chooses', async () => {
+    setViewport({ width: 375, height: 812 })
+    try {
+      revenueOnlyApi({ chartCard: 'rpm' })
+      const { container } = await render()
+      expect(headingsIn(container)).toEqual(['Estimated revenue'])
+      await openMenuFrom(container)
+      await click(menuItemNamed('Settings'))
+
+      await choose(container, 'View', 'everything')
+      await act(async () => window.history.back())
+      await settle()
+
+      expect(headingsIn(container)).toEqual(['RPM'])
+      expect(
+        container.querySelector('button.card-choose-detail')?.getAttribute('aria-pressed'),
+      ).toBe('true')
+    } finally {
+      setViewport({ width: 1024, height: 768 })
+    }
   })
 })
 
@@ -5403,6 +6050,28 @@ function savesSince(api: FakeApi, before: number): unknown[] {
 // browser walk collapses the sidebar, focuses each collapsed icon and opens the Menu in Chrome.
 /** The sidebar's "Thumbnail preview" item's accessible name (creator-analytics#799). */
 const thumbnailPreviewLabel = 'Thumbnail preview (opens in a new tab)'
+/** The sidebar's "Get more views" item's accessible name, approved word for word (stillstats#100). */
+const getMoreViewsLabel = 'Get more views. Upload a video in YouTube Studio. Opens in a new tab.'
+
+/**
+ * Clicks a link, and answers whether the app, which React listens for below the document, left the
+ * default to the browser. happy-dom follows a link no handler prevented, so the click is prevented
+ * after that is recorded.
+ */
+async function clickLeftToTheBrowser(link: HTMLElement): Promise<boolean> {
+  let leftToTheBrowser = false
+  const keepPage = (event: Event) => {
+    leftToTheBrowser = !event.defaultPrevented
+    event.preventDefault()
+  }
+  document.addEventListener('click', keepPage)
+  try {
+    await click(link)
+  } finally {
+    document.removeEventListener('click', keepPage)
+  }
+  return leftToTheBrowser
+}
 
 describe('collapsing the sidebar', () => {
   test('is open with nothing saved, and its button is named for the change a press makes in each state', async () => {
@@ -5473,7 +6142,7 @@ describe('collapsing the sidebar', () => {
     ['open', {}],
     ['collapsed', { sidebarOpen: false }],
   ])(
-    '%s, the nav keeps its name, each link its text as its name, the "Thumbnail preview" item last, and the current link aria-current="page"',
+    '%s, the nav keeps its name, each link its text as its name, "Thumbnail preview" then "Get more views" last, and the current link aria-current="page"',
     async (_state, saved) => {
       installFakeApi(saved)
       const { container } = await render('audience')
@@ -5487,6 +6156,7 @@ describe('collapsing the sidebar', () => {
         retentionLinkText,
         whatsNewLinkText,
         'Thumbnail preview',
+        'Get more views',
       ])
       expect(currentSidebarLinks(container)).toEqual([audienceLinkText])
     },
@@ -5505,6 +6175,20 @@ describe('collapsing the sidebar', () => {
       link.getAttribute('target'),
     ]).toEqual([thumbnailPreviewLabel, '/tools/thumbnail-preview', '_blank'])
   })
+
+  test('collapsed, the "Get more views" item stays in the nav, keeps its name and still opens YouTube\'s upload screen in a new tab (stillstats#100)', async () => {
+    installFakeApi({ sidebarOpen: false })
+    const { container } = await render()
+    const nav = sidebarNavIn(container)
+    if (!nav) throw new Error('No nav in the sidebar')
+    const link = linkLabelled(nav, getMoreViewsLabel)
+
+    expect([
+      accessibleNameOf(link, true),
+      link.getAttribute('href'),
+      link.getAttribute('target'),
+    ]).toEqual([getMoreViewsLabel, 'https://www.youtube.com/upload', '_blank'])
+  })
 })
 
 const anotherChannel: ListedChannel = { ...fakeChannel, id: 'c-2', title: 'Second channel' }
@@ -5521,7 +6205,7 @@ function inDocumentOrder(elements: Element[]): boolean {
 }
 
 describe('the sidebar from 48rem (creator-analytics#476)', () => {
-  test('holds the wordmark, the three links and the "Thumbnail preview" item, and in its footer the "Send feedback" item, the support item, the channel picker, the account menu and the collapse button, in that order (creator-analytics#890)', async () => {
+  test('holds the wordmark, the three links, the "Thumbnail preview" item and the "Get more views" item, and in its footer the "Send feedback" item, the support item, the channel picker, the account menu and the collapse button, in that order (creator-analytics#890)', async () => {
     const api = installFakeApi()
     api.channels = [fakeChannel, anotherChannel]
     api.support = { link: sidebarSupportLink, prompt: true }
@@ -5543,6 +6227,7 @@ describe('the sidebar from 48rem (creator-analytics#476)', () => {
     ]
     expect(footerParts.every((part) => footer.contains(part))).toBe(true)
     expect(footer.querySelector(`a[aria-label="${thumbnailPreviewLabel}"]`)).toBeNull()
+    expect(footer.querySelector(`a[aria-label="${getMoreViewsLabel}"]`)).toBeNull()
     expect(
       inDocumentOrder([
         wordmark,
@@ -5551,6 +6236,7 @@ describe('the sidebar from 48rem (creator-analytics#476)', () => {
         sidebarLink(container, retentionLinkText),
         sidebarLink(container, whatsNewLinkText),
         linkLabelled(nav, thumbnailPreviewLabel),
+        linkLabelled(nav, getMoreViewsLabel),
         footer,
         ...footerParts,
       ]),
@@ -5600,6 +6286,55 @@ describe('the sidebar from 48rem (creator-analytics#476)', () => {
     expect(leftToTheBrowser).toBe(true)
   })
 
+  test('the nav\'s "Get more views" item opens YouTube\'s upload screen in a new tab, named so, and a click sends studio_link_opened from the sidebar, with no id, and leaves the click to the browser (stillstats#100)', async () => {
+    installFakeApi()
+    const { container } = await render()
+    const nav = sidebarNavIn(container)
+    if (!nav) throw new Error('No nav in the sidebar')
+    const link = linkLabelled(nav, getMoreViewsLabel)
+    vi.mocked(track).mockClear()
+
+    expect({
+      text: link.textContent,
+      href: link.getAttribute('href'),
+      target: link.getAttribute('target'),
+      rel: link.getAttribute('rel'),
+      name: accessibleNameOf(link, true),
+    }).toEqual({
+      text: 'Get more views',
+      href: 'https://www.youtube.com/upload',
+      target: '_blank',
+      rel: 'noopener',
+      name: getMoreViewsLabel,
+    })
+
+    const leftToTheBrowser = await clickLeftToTheBrowser(link)
+
+    expect(vi.mocked(track).mock.calls).toEqual([
+      [{ name: 'studio_link_opened', target: 'upload', place: 'sidebar', view: 'everything' }],
+    ])
+    expect(leftToTheBrowser).toBe(true)
+  })
+
+  test.each([
+    ['the channel screen', ''],
+    ['the Audience screen', 'audience'],
+    ['"What\'s new"', 'whats-new'],
+    ['Settings', 'settings'],
+    ['the feedback form', 'feedback'],
+  ])(
+    'on %s, the "Get more views" item is never the current page (stillstats#100)',
+    async (_screen, address) => {
+      installFakeApi()
+      const { container } = await render(address)
+      const nav = sidebarNavIn(container)
+      if (!nav) throw new Error('No nav in the sidebar')
+
+      expect(linkLabelled(nav, getMoreViewsLabel).hasAttribute('aria-current')).toBe(false)
+      expect(currentSidebarLinks(container)).not.toContain('Get more views')
+    },
+  )
+
   test.each([
     ['the channel screen', ''],
     ['the Audience screen', 'audience'],
@@ -5639,9 +6374,9 @@ describe('the sidebar from 48rem (creator-analytics#476)', () => {
     expect(buttonLabelled(header, settingsName)).toBeTruthy()
   })
 
-  // 38rem is 608px at happy-dom's 16px root (sidebar-column.ts).
+  // 41rem is 656px at happy-dom's 16px root (sidebar-column.ts, stillstats#100).
   test("a window too short for the column's rows keeps the header, with its Menu, and no sidebar (creator-analytics#891)", async () => {
-    setViewport({ width: 1024, height: 607 })
+    setViewport({ width: 1024, height: 655 })
     try {
       const api = installFakeApi()
       api.channels = [fakeChannel, anotherChannel]
@@ -5659,7 +6394,7 @@ describe('the sidebar from 48rem (creator-analytics#476)', () => {
   })
 
   test("a window as tall as the column's rows need shows the column, and no header", async () => {
-    setViewport({ width: 1024, height: 608 })
+    setViewport({ width: 1024, height: 656 })
     try {
       const api = installFakeApi()
       api.channels = [fakeChannel, anotherChannel]
@@ -5882,6 +6617,10 @@ describe('the sidebar while the session is read (creator-analytics#507)', () => 
     expect(sidebar.getAttribute('aria-busy')).toBe('true')
     expect(wordmark?.textContent).toBe('stillstats')
     expect(holdsPlaceholders(sidebarPartIn(container, 'content'))).toBe(true)
+    // One place for each of the nav's six items, "Get more views" last (stillstats#100).
+    expect(
+      sidebarPartIn(container, 'content').querySelectorAll('.placeholder-sidebar-row'),
+    ).toHaveLength(6)
     const footer = sidebarPartIn(container, 'footer')
     expect(holdsPlaceholders(footer)).toBe(true)
     expect(footer.querySelector('.placeholder-avatar')).not.toBeNull()
@@ -6056,7 +6795,7 @@ describe("the header's Menu below 48rem (creator-analytics#891)", () => {
     expect(menuStateIn(container)).toEqual(menuClosed)
   })
 
-  test('the panel holds the channel screens and "Thumbnail preview" in its nav, then a rule, then "Send feedback" and the support item with its Hide, each link with its icon', async () => {
+  test('the panel holds the channel screens, "Thumbnail preview" and "Get more views" in its nav, then a rule, then "Send feedback" and the support item with its Hide, each link with its icon', async () => {
     const api = installFakeApi()
     api.support = { link: sidebarSupportLink, prompt: true }
     const { container } = await render()
@@ -6072,10 +6811,12 @@ describe("the header's Menu below 48rem (creator-analytics#891)", () => {
       retentionLinkText,
       whatsNewLinkText,
       'Thumbnail preview',
+      'Get more views',
       sendFeedbackText,
       supportHeading,
     ])
     expect(links.map((each) => nav.contains(each))).toEqual([
+      true,
       true,
       true,
       true,
@@ -6106,6 +6847,30 @@ describe("the header's Menu below 48rem (creator-analytics#891)", () => {
       rel: 'noopener',
       name: thumbnailPreviewLabel,
       icons: 2,
+    })
+  })
+
+  test('its "Get more views" item opens YouTube\'s upload screen in a new tab, named so, with the external link icon after its own, and is never the current page (stillstats#100)', async () => {
+    installFakeApi()
+    const { container } = await render()
+    const link = linkLabelled(await openMenuPanel(container), getMoreViewsLabel)
+
+    expect({
+      text: link.textContent,
+      href: link.getAttribute('href'),
+      target: link.getAttribute('target'),
+      rel: link.getAttribute('rel'),
+      name: accessibleNameOf(link, true),
+      icons: link.querySelectorAll('svg[aria-hidden="true"]').length,
+      current: link.hasAttribute('aria-current'),
+    }).toEqual({
+      text: 'Get more views',
+      href: 'https://www.youtube.com/upload',
+      target: '_blank',
+      rel: 'noopener',
+      name: getMoreViewsLabel,
+      icons: 2,
+      current: false,
     })
   })
 
@@ -6212,6 +6977,21 @@ describe("the header's Menu below 48rem (creator-analytics#891)", () => {
     expect(leftToTheBrowser).toBe(true)
   })
 
+  test('a click on "Get more views" sends studio_link_opened from the sidebar, as the Menu holds the sidebar\'s items, leaves the click to the browser and the panel open (stillstats#100)', async () => {
+    installFakeApi()
+    const { container } = await render()
+    const link = linkLabelled(await openMenuPanel(container), getMoreViewsLabel)
+    vi.mocked(track).mockClear()
+
+    const leftToTheBrowser = await clickLeftToTheBrowser(link)
+
+    expect(vi.mocked(track).mock.calls).toEqual([
+      [{ name: 'studio_link_opened', target: 'upload', place: 'sidebar', view: 'everything' }],
+    ])
+    expect(leftToTheBrowser).toBe(true)
+    expect(menuStateIn(container)).toEqual(menuOpen)
+  })
+
   test("the support item's Hide removes it and tracks support_prompt_dismissed, and the panel stays open with focus on its nav", async () => {
     const api = installFakeApi()
     api.support = { link: sidebarSupportLink, prompt: true }
@@ -6236,6 +7016,79 @@ describe("the header's Menu below 48rem (creator-analytics#891)", () => {
 
     expect(container.querySelector('header a.wordmark')).not.toBeNull()
     expect(menuButtonOrNullIn(container)).toBeNull()
+  })
+})
+
+// Revenue only (stillstats#101) leaves Audience and Retention out of the sidebar's nav and the
+// header's Menu, and both screens still open from their addresses.
+describe('the sidebar and the Menu in Revenue only (stillstats#101)', () => {
+  const revenueOnlyNav = [videosLinkText, whatsNewLinkText, 'Thumbnail preview', 'Get more views']
+  const linkTextsIn = (nav: HTMLElement | null) =>
+    [...(nav?.querySelectorAll('a') ?? [])].map((each) => each.textContent)
+
+  test('the column\'s nav holds Videos, "What\'s new", "Thumbnail preview" and "Get more views", and no Audience or Retention', async () => {
+    installFakeApi({ view: 'revenue' })
+    const { container } = await render()
+
+    expect(linkTextsIn(sidebarNavIn(container))).toEqual(revenueOnlyNav)
+  })
+
+  test("below 48rem, the Menu panel's nav holds the same items, and no Audience or Retention", async () => {
+    setViewport({ width: 375, height: 812 })
+    try {
+      installFakeApi({ view: 'revenue' })
+      const { container } = await render()
+
+      expect(linkTextsIn(menuNavIn(await openMenuPanel(container)))).toEqual(revenueOnlyNav)
+    } finally {
+      setViewport({ width: 1024, height: 768 })
+    }
+  })
+
+  test.for([
+    ['the Audience screen', 'audience', audienceHeading],
+    ['the retention comparison', 'retention?window=lifetime', comparisonText.heading],
+  ])(
+    '%s still opens from its address, with neither link in the nav',
+    async ([, address, heading]) => {
+      installFakeApi({ view: 'revenue' })
+      const { container } = await render(address)
+
+      expect(topHeadingIn(container)).toBe(heading)
+      expect(linkTextsIn(sidebarNavIn(container))).toEqual(revenueOnlyNav)
+    },
+  )
+
+  test('a change to Everything on Settings brings Audience and Retention back, with no reload', async () => {
+    installFakeApi({ view: 'revenue' })
+    const { container } = await render('settings')
+    expect(linkTextsIn(sidebarNavIn(container))).toEqual(revenueOnlyNav)
+
+    await choose(container, 'View', 'everything')
+
+    expect(linkTextsIn(sidebarNavIn(container))).toEqual([
+      videosLinkText,
+      audienceLinkText,
+      retentionLinkText,
+      whatsNewLinkText,
+      'Thumbnail preview',
+      'Get more views',
+    ])
+  })
+
+  test('a click on "Get more views" sends studio_link_opened with the view Revenue only', async () => {
+    installFakeApi({ view: 'revenue' })
+    const { container } = await render()
+    const nav = sidebarNavIn(container)
+    if (!nav) throw new Error('No nav in the sidebar')
+    const link = linkLabelled(nav, getMoreViewsLabel)
+    vi.mocked(track).mockClear()
+
+    await clickLeftToTheBrowser(link)
+
+    expect(vi.mocked(track).mock.calls).toEqual([
+      [{ name: 'studio_link_opened', target: 'upload', place: 'sidebar', view: 'revenue' }],
+    ])
   })
 })
 
@@ -6397,6 +7250,7 @@ describe('the "What\'s new" screen (creator-analytics#577)', () => {
       retentionLinkText,
       whatsNewLinkText,
       'Thumbnail preview',
+      'Get more views',
     ])
     expect(sidebarLink(container, whatsNewLinkText).getAttribute('href')).toBe(
       '/whats-new?window=last90',

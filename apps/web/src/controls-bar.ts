@@ -3,12 +3,19 @@ import type {
   RangeBounds,
   VideoFormatFilter,
   VideoWindow,
+  ViewPreference,
   WindowChoice,
 } from '@creator-analytics/api-types'
 import { customRangeErrorOf, prefillOf, rangePickedOf } from './custom-range.ts'
 import type { Option } from './ListSelect.tsx'
 import type { ProductEvent } from './landing.ts'
-import { isCalendarWindow, type Route, routeWithControl, routeWithDetailWindow } from './route.ts'
+import {
+  isCalendarWindow,
+  isWindowAfterPublish,
+  type Route,
+  routeWithControl,
+  routeWithDetailWindow,
+} from './route.ts'
 import { controlChangedEvent } from './video-list.ts'
 import { windowOptions } from './windows.ts'
 
@@ -28,11 +35,18 @@ export type BarControl = WindowChoice | Pick<Route, 'format'>
 
 /**
  * The windows the date range offers: every one, but on the Audience screen the calendar windows
- * only, a custom range included, so neither lifetime nor a window after publish.
+ * only, a custom range included, so neither lifetime nor a window after publish. On the channel
+ * screen in Revenue only (`viewPreference`), no window after publish, since the summary has no
+ * revenue there, except the window on view, so an address that carries one still names it
+ * (stillstats#102). A video's detail screen offers every window in both views.
  */
-export function barWindowOptionsOf(route: Route): Option<VideoWindow>[] {
-  if (!route.audience) return windowOptions
-  return windowOptions.filter(({ value }) => isCalendarWindow(value))
+export function barWindowOptionsOf(
+  route: Route,
+  viewPreference: ViewPreference = 'everything',
+): Option<VideoWindow>[] {
+  if (route.audience) return windowOptions.filter(({ value }) => isCalendarWindow(value))
+  if (route.video || viewPreference !== 'revenue') return windowOptions
+  return windowOptions.filter(({ value }) => !isWindowAfterPublish(value) || value === route.window)
 }
 
 /**

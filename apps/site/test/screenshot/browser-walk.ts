@@ -90,10 +90,12 @@
 // with its ratio line on one line at 1280px and wrapped at 800px (creator-analytics#242), then the
 // sidebar's support item, its link and its hide button, at the desktop width after the list's
 // route and at 375px (creator-analytics#413), and the sidebar's "Thumbnail preview" item, a link to
-// the tool page in a new tab, last in the "Channel screens" nav after "What's new", never current,
+// the tool page in a new tab, in the "Channel screens" nav after "What's new", never current,
 // its text on one line and its 14px external link icon shown open, found collapsed with its
 // tooltip on a real Tab focus and the external link icon gone, and at the column's minimum height
-// (creator-analytics#799, #890). After the desktop one the sidebar, with a second
+// (creator-analytics#799, #890), then its "Get more views" item, YouTube's upload screen in a new
+// tab, last in the nav after "Thumbnail preview", never current, its 14px external link icon shown
+// open, found collapsed and at the column's minimum height (stillstats#100). After the desktop one the sidebar, with a second
 // channel listed, collapses to its icons from its button, its current link filled open and
 // collapsed, shows the tooltip of a collapsed link, the support icon, the channel icon and the
 // collapse button on a real Tab focus, and expands again; it keeps its place at the window's full
@@ -143,7 +145,10 @@
 // reset goes back to the system, and the site follows the system whatever the app's copy says; and
 // from the account menu (creator-analytics#692), real arrow keys reach its items in order, the
 // Theme items among them, and a real press on Dark on a light system changes the page at once, and
-// Settings then checks Dark. Then it visits every route again in dark mode, at a 375px phone width,
+// Settings then checks Dark. It sets Revenue only by a pick on Settings' "View" select and visits
+// the channel summary and video list, a video's detail screen and Settings in it in each mode,
+// failing on a sideways scroll, a box outside the window, or a number Revenue only hides shown
+// (stillstats#105). Then it visits every route again in dark mode, at a 375px phone width,
 // and in both, through the DevTools Emulation domain, each visit's step naming its mode
 // (creator-analytics#382). Neither support item step hides the item, which would take it off every
 // screen after it. It fails on any content security policy violation, and says which route or state
@@ -2119,9 +2124,23 @@ try {
   })
   /** The sidebar's "Thumbnail preview" item's name, open and collapsed (creator-analytics#799). */
   const thumbnailPreviewItem = 'Thumbnail preview (opens in a new tab)'
+  /**
+   * The sidebar's "Get more views" item's name, open and collapsed, approved word for word
+   * (stillstats#100).
+   */
+  const getMoreViewsItem = 'Get more views. Upload a video in YouTube Studio. Opens in a new tab.'
+  /** The "Channel screens" nav's links, in order, as the sidebar lists them. */
+  const channelScreensNav = [
+    'Videos',
+    'Audience',
+    'Retention',
+    "What's new",
+    'Thumbnail preview',
+    'Get more views',
+  ]
   // creator-analytics#799, #890: beside the open sidebar at 1280px, the "Thumbnail preview" item
-  // opens the tool page in a new tab, named so. It is the last link of the "Channel screens" nav,
-  // after "What's new", and never the current page; its text keeps one line, and its external link
+  // opens the tool page in a new tab, named so. It is the "Channel screens" nav's link after
+  // "What's new", before "Get more views" (stillstats#100), and never the current page; its text keeps one line, and its external link
   // icon shows after the text, about 14px square. The name is restated from apps/web/src/sidebar.ts
   // (`toolLinkOf`), which the walk's tsconfig does not compile.
   await walk('state: sidebar "Thumbnail preview" item', async () => {
@@ -2168,9 +2187,7 @@ try {
       icon: { width: number; height: number } | null
       iconVisible: boolean
     }
-    const inList =
-      JSON.stringify(place.links) ===
-      JSON.stringify(['Videos', 'Audience', 'Retention', "What's new", 'Thumbnail preview'])
+    const inList = JSON.stringify(place.links) === JSON.stringify(channelScreensNav)
     const oneLine = place.textLines === 1 && place.textHeight < 1.5 * place.lineHeight
     const iconAbout14 =
       place.icon !== null &&
@@ -2180,6 +2197,43 @@ try {
       throw new Error(`The sidebar's "Thumbnail preview" sits so: ${JSON.stringify(place)}`)
     }
     if (!place.iconVisible) throw new Error('The external link icon is not visible')
+  })
+  // stillstats#100: beside the open sidebar at 1280px, the "Get more views" item opens YouTube's
+  // upload screen in a new tab, named so. It is the last link of the "Channel screens" nav, after
+  // "Thumbnail preview", and never the current page, with its external link icon shown after its
+  // text. The address and the name are restated from apps/web/src/studio-links.ts, which the walk's
+  // tsconfig does not compile. The walk never presses it, which would open a page off the stub.
+  await walk('state: sidebar "Get more views" item', async () => {
+    const place = (await on(
+      await control('link', getMoreViewsItem),
+      `function () {
+        const nav = this.closest('nav[aria-label="Channel screens"]')
+        const links = nav ? [...nav.querySelectorAll('a')] : []
+        const icon = this.querySelector('svg.sidebar-external-icon')
+        return {
+          href: this.getAttribute('href'),
+          target: this.getAttribute('target'),
+          last: links[links.length - 1] === this,
+          current: this.hasAttribute('aria-current'),
+          iconVisible: Boolean(icon) && getComputedStyle(icon).visibility === 'visible',
+        }
+      }`,
+    )) as {
+      href: string | null
+      target: string | null
+      last: boolean
+      current: boolean
+      iconVisible: boolean
+    }
+    if (
+      place.href !== 'https://www.youtube.com/upload' ||
+      place.target !== '_blank' ||
+      !place.last ||
+      place.current ||
+      !place.iconVisible
+    ) {
+      throw new Error(`The sidebar's "Get more views" sits so: ${JSON.stringify(place)}`)
+    }
   })
 
   /** The control with this role and name, once it shows, within about five seconds. */
@@ -2286,27 +2340,33 @@ try {
       if (!(await currentLinkFilled())) {
         throw new Error("Collapsed, the current link's background is the other link's")
       }
-      // creator-analytics#890: collapsed, the "Thumbnail preview" item stays in the nav and shows
-      // its image icon alone; its external link icon has no box.
-      const collapsedTool = (await on(
-        await control('link', thumbnailPreviewItem),
-        `function () {
-          const icon = this.querySelector('svg.sidebar-external-icon')
-          return {
-            inNav: Boolean(this.closest('nav[aria-label="Channel screens"]')),
-            iconDisplay: icon ? getComputedStyle(icon).display : null,
-            iconBoxes: icon ? icon.getClientRects().length : null,
-          }
-        }`,
-      )) as { inNav: boolean; iconDisplay: string | null; iconBoxes: number | null }
-      if (
-        !collapsedTool.inNav ||
-        collapsedTool.iconDisplay !== 'none' ||
-        collapsedTool.iconBoxes !== 0
-      ) {
-        throw new Error(
-          `Collapsed, the sidebar's "Thumbnail preview" shows so: ${JSON.stringify(collapsedTool)}`,
-        )
+      // creator-analytics#890, stillstats#100: collapsed, the "Thumbnail preview" and "Get more
+      // views" items stay in the nav and show their own icon alone; the external link icon has no
+      // box.
+      for (const [item, text] of [
+        [thumbnailPreviewItem, 'Thumbnail preview'],
+        [getMoreViewsItem, 'Get more views'],
+      ] as const) {
+        const collapsedTool = (await on(
+          await control('link', item),
+          `function () {
+            const icon = this.querySelector('svg.sidebar-external-icon')
+            return {
+              inNav: Boolean(this.closest('nav[aria-label="Channel screens"]')),
+              iconDisplay: icon ? getComputedStyle(icon).display : null,
+              iconBoxes: icon ? icon.getClientRects().length : null,
+            }
+          }`,
+        )) as { inNav: boolean; iconDisplay: string | null; iconBoxes: number | null }
+        if (
+          !collapsedTool.inNav ||
+          collapsedTool.iconDisplay !== 'none' ||
+          collapsedTool.iconBoxes !== 0
+        ) {
+          throw new Error(
+            `Collapsed, the sidebar's "${text}" shows so: ${JSON.stringify(collapsedTool)}`,
+          )
+        }
       }
       // Base UI opens a tooltip on a focus that shows its ring only, so a real Tab moves focus
       // from the control before each one to it, as a keyboard does.
@@ -2321,6 +2381,11 @@ try {
         },
         {
           from: ['link', thumbnailPreviewItem],
+          to: ['link', getMoreViewsItem],
+          tooltip: 'Get more views',
+        },
+        {
+          from: ['link', getMoreViewsItem],
           to: ['link', 'Send feedback'],
           tooltip: 'Send feedback',
         },
@@ -2610,8 +2675,8 @@ try {
     },
   )
 
-  // creator-analytics#531, #582, #799: with the second channel, "Thumbnail preview", "Send
-  // feedback" and the support item listed, at 1280px and the column's minimum height
+  // creator-analytics#531, #582, #799, stillstats#100: with the second channel, "Thumbnail
+  // preview", "Get more views", "Send feedback" and the support item listed, at 1280px and the column's minimum height
   // (`sidebarColumnQuery`), the collapse button's bottom sits inside the window; one pixel
   // shorter, the header shows with its Menu and the account menu, the links are off view until
   // the Menu opens, and no collapse button (creator-analytics#891).
@@ -2629,6 +2694,7 @@ try {
       await ready()
       await control('combobox', sampleChannelIcon)
       await control('link', thumbnailPreviewItem)
+      await control('link', getMoreViewsItem)
       await control('link', 'Send feedback')
       await control('link', 'Support Stillstats')
       const place = (await on(
@@ -6195,7 +6261,8 @@ try {
   // creator-analytics#891: on a 375px screen, with the second channel listed, the header is one
   // row, the wordmark, the "Menu" button and the avatar, each vertical centre on the wordmark's,
   // and the sidebar's items sit behind the button: a real press opens its panel under the header,
-  // inside the screen, with the channel screens, "Thumbnail preview", "Send feedback", the support
+  // inside the screen, with the channel screens, "Thumbnail preview", "Get more views"
+  // (stillstats#100), "Send feedback", the support
   // item with its "Hide" text (creator-analytics#413, #476) and the channel picker, its select
   // inside the screen with the fixture's long channel names (review pass 1 finding 1: in the row,
   // a second channel's picker wrapped it); a real press on Audience opens that screen and closes
@@ -6274,6 +6341,7 @@ try {
         'Retention',
         "What's new",
         thumbnailPreviewItem,
+        getMoreViewsItem,
         'Send feedback',
         'Support Stillstats',
       ]
@@ -7520,6 +7588,145 @@ try {
     await send('Emulation.setEmulatedMedia', {
       features: [{ name: 'prefers-color-scheme', value: 'light' }],
     })
+  }
+
+  // stillstats#105: Revenue only, set by a real pick on Settings' "View" select, then the channel
+  // summary and the video list, a video's detail screen and Settings in it, in each of the walk's
+  // modes, each visit's step naming Revenue only and its mode. A visit fails on a sideways scroll,
+  // a card, chart, scroll box or detail head outside the window, a number Revenue only hides shown
+  // or the revenue it keeps missing, and, through the walk's report, on any policy violation. The
+  // revenue sources are set off first, so the list's columns are known. The stub's preferences go
+  // back to the ones read on entry after it, so the replay after it walks Everything. The strings
+  // are restated from apps/web/src (settings.ts, sidebar.ts, cards.ts, VideoDetail.tsx), which the
+  // walk's tsconfig does not compile.
+  const revenueOnlyHint = 'Revenue only shows your estimated revenue and hides the other numbers.'
+  const revenueOnlyNav = ['Videos', "What's new", 'Thumbnail preview', 'Get more views']
+  const revenueOnlyDetail = `/app/videos/${encodeURIComponent(newestVideo.id)}`
+  /**
+   * What the screen at `path` shows in Revenue only that it should not, or lacks that it should,
+   * and how its layout breaks, as one line each. Empty when the screen is as Revenue only draws it.
+   */
+  async function revenueOnlyProblems(path: string, phone: boolean): Promise<string[]> {
+    const read = (await evaluate(`(() => {
+      const texts = (selector) =>
+        [...document.querySelectorAll(selector)].map((each) => (each.textContent ?? '').replace(/[↑↓]/g, '').trim())
+      const width = document.documentElement.clientWidth
+      const view = [...document.querySelectorAll('label')].find((label) => label.firstChild?.textContent === 'View')?.querySelector('select')
+      return {
+        scrollWidth: document.documentElement.scrollWidth,
+        width,
+        outside: [...document.querySelectorAll('.cards, .metric-chart, .numbers-table, .video-list-scroll, .video-detail-head')]
+          .map((each) => ({ name: each.className, box: each.getBoundingClientRect() }))
+          .filter(({ box }) => box.width > 0 && (box.left < -0.5 || box.right > width + 0.5))
+          .map(({ name, box }) => name + ' from ' + Math.round(box.left) + 'px to ' + Math.round(box.right) + 'px'),
+        nav: texts('nav[aria-label="Channel screens"] a'),
+        cards: [...document.querySelectorAll('.cards > div')].map((card) => ({
+          label: card.querySelector('dt')?.textContent ?? null,
+          detail: card.querySelector('.card-detail')?.textContent ?? null,
+          link: card.querySelector('.card-link a')?.textContent ?? null,
+        })),
+        charts: texts('.metric-chart h2'),
+        table: texts('.numbers-table thead th'),
+        list: texts('.video-list-rows thead th'),
+        columns: document.querySelector('.column-switches') !== null,
+        headLinks: texts('.video-detail-links a'),
+        player: document.querySelector('.video-player, iframe') !== null,
+        view: view ? { value: view.value, hint: document.getElementById(view.getAttribute('aria-describedby') ?? '')?.textContent ?? null } : null,
+      }
+    })()`)) as {
+      scrollWidth: number
+      width: number
+      outside: string[]
+      nav: string[]
+      cards: { label: string | null; detail: string | null; link: string | null }[]
+      charts: string[]
+      table: string[]
+      list: string[]
+      columns: boolean
+      headLinks: string[]
+      player: boolean
+      view: { value: string; hint: string | null } | null
+    }
+    const problems: string[] = []
+    const expect = (what: string, actual: unknown, expected: unknown) => {
+      if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+        problems.push(`${what} ${JSON.stringify(actual)}, not ${JSON.stringify(expected)}`)
+      }
+    }
+    if (read.scrollWidth > read.width) {
+      problems.push(`the page scrolls sideways, ${read.scrollWidth}px in a ${read.width}px window`)
+    }
+    if (read.outside.length > 0) {
+      problems.push(`these sit outside the window: ${read.outside.join('; ')}`)
+    }
+    // At 375px the nav is in the header's closed Menu; the 1280px visits check it.
+    if (!phone) expect('the "Channel screens" nav lists', read.nav, revenueOnlyNav)
+    if (path === '/app/') {
+      expect('the cards are', read.cards, [
+        { label: 'Estimated revenue', detail: null, link: 'Get more views' },
+      ])
+      expect('the charts are', read.charts, ['Estimated revenue'])
+      expect("the numbers table's columns are", read.table, ['Date', 'Estimated revenue'])
+      expect("the video list's columns are", read.list, ['Video', 'Published', 'Revenue'])
+      expect('a "Columns" group shows:', read.columns, false)
+    } else if (path === revenueOnlyDetail) {
+      expect("the head's links are", read.headLinks, ['Watch on YouTube', 'Edit in YouTube Studio'])
+      expect('the cards are', read.cards, [
+        { label: 'Estimated revenue', detail: null, link: null },
+      ])
+      expect('the charts are', read.charts, ['Estimated revenue'])
+      expect("the numbers table's columns are", read.table, ['Date', 'Estimated revenue'])
+      expect('a YouTube player shows:', read.player, false)
+    } else {
+      expect('the "View" select reads', read.view, { value: 'revenue', hint: revenueOnlyHint })
+    }
+    return problems
+  }
+  /** Fails when the screen at `path` is not as Revenue only draws it within about three seconds. */
+  async function revenueOnlyDrawn(path: string, phone: boolean): Promise<void> {
+    let problems = await revenueOnlyProblems(path, phone)
+    for (let attempt = 0; attempt < 30 && problems.length > 0; attempt++) {
+      await delay(100)
+      problems = await revenueOnlyProblems(path, phone)
+    }
+    if (problems.length > 0) throw new Error(`In Revenue only, ${path}: ${problems.join('; ')}`)
+  }
+  {
+    const saved = (await preferencesCall('GET')) as object
+    try {
+      await walk('state: Revenue only set in Settings', async () => {
+        await preferencesCall('PUT', { revenueSources: false })
+        await send('Page.navigate', { url: `${stub.origin}/app/settings` })
+        await ready()
+        await pick(await control('combobox', 'View'), 'revenue')
+        let view: unknown
+        for (let attempt = 0; attempt < 30 && view !== 'revenue'; attempt++) {
+          view = ((await preferencesCall('GET')) as { view?: unknown }).view
+          if (view !== 'revenue') await delay(100)
+        }
+        if (view !== 'revenue') {
+          throw new Error(`After a pick of Revenue only, the stub saved the view ${String(view)}`)
+        }
+      })
+      for (const mode of walkModes) {
+        await send('Emulation.setEmulatedMedia', {
+          features: [{ name: 'prefers-color-scheme', value: mode.colorScheme }],
+        })
+        await send('Emulation.setDeviceMetricsOverride', {
+          ...(mode.phone ? narrow : viewport),
+          mobile: false,
+        })
+        for (const path of ['/app/', revenueOnlyDetail, '/app/settings']) {
+          await walk(routeStep(path, mode, 'revenue'), async () => {
+            await goTo({ path, page: false })
+            await revenueOnlyDrawn(path, mode.phone)
+          })
+        }
+      }
+    } finally {
+      await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
+      await themeBackTo(saved)
+    }
   }
 
   // creator-analytics#382: every route the first pass visited, again in each other mode, so a style

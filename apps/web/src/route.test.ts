@@ -53,7 +53,8 @@ describe('the video list route read from the query string', () => {
   )
 
   test('ignores a parameter it does not know', () => {
-    expect(listRouteOf('?connected&page=3')).toEqual({ ...defaultRoute, page: 3 })
+    // The view is a saved preference, never an address value (stillstats#101).
+    expect(listRouteOf('?connected&view=revenue&page=3')).toEqual({ ...defaultRoute, page: 3 })
   })
 
   test.each(['first1', 'first28', 'first90', 'first365'])('reads the window %s', (window) => {

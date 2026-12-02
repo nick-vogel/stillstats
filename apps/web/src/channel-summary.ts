@@ -9,14 +9,15 @@ import type {
   SummaryUpload,
   SummaryWindow,
   VideoWindow,
+  ViewPreference,
   Visibility,
 } from '@creator-analytics/api-types'
 import {
   type Card,
+  type CardOptions,
   ctrCardOf,
   engagedViewsCardOf,
   impressionsCardOf,
-  type RpmOptions,
   revenueCardOf,
   revenueReportedIn,
   unheldHistoryCardsOf,
@@ -28,6 +29,7 @@ import type { ViewsTotal } from './numbers-table.ts'
 import { isRangeRefusal, type RefusedRangeView, refusalMessageOf } from './refusals.ts'
 import { noFormatNoteOf, revenueText } from './revenue.ts'
 import { isWindowAfterPublish, type Route } from './route.ts'
+import { uploadLinkOf } from './studio-links.ts'
 
 /**
  * A window after publish runs from each video's own publish day, and a channel has none, so the
@@ -37,6 +39,20 @@ import { isWindowAfterPublish, type Route } from './route.ts'
  */
 export function summaryShownFor(window: VideoWindow): window is SummaryWindow {
   return !isWindowAfterPublish(window)
+}
+
+/**
+ * What the summary's place holds in a window and the user's view: the summary in lifetime, the
+ * calendar windows and a custom range; in a window after publish, the launch chart or "Publish day"
+ * (`summaryShownFor`) in Everything, and nothing in Revenue only, since both show engaged views
+ * (stillstats#102).
+ */
+export function summaryPlaceOf(
+  window: VideoWindow,
+  viewPreference: ViewPreference,
+): 'summary' | 'after-publish' | 'empty' {
+  if (summaryShownFor(window)) return 'summary'
+  return viewPreference === 'revenue' ? 'empty' : 'after-publish'
 }
 
 /**
@@ -110,10 +126,14 @@ function sourcesOf({
   return sources
 }
 
+/** The summary's options: the RPM switch, and the user's view (stillstats#101). */
+export type SummaryOptions = CardOptions
+
 /**
  * What the summary shows for the API's answer: YouTube's own totals for the channel as three cards,
  * engaged views with views under them and how many times engaged views the views are, watch hours,
- * and estimated revenue with its RPM, or why there is none; the note on the revenue tied to no
+ * and estimated revenue with its RPM, or why there is none, with "Get more views" under it in
+ * every state (stillstats#100), which the video detail screen's revenue card leaves out; the note on the revenue tied to no
  * format and the note on the currency; the days the charts draw, the totals their numbers table
  * ends on, revenue and its currency included when it answered and YouTube reports some over the
  * span the revenue card reads, the last processed day the note under the charts names, and the
@@ -122,12 +142,15 @@ function sourcesOf({
  * the note on the history, and the history's totals for the numbers table; an ended channel's, the
  * note on its purge date too. Or a
  * refusal's text and no figure. Every amount of revenue shows in the answer's currency. The RPM
- * follows the RPM switch (`options`), off by default.
+ * follows the RPM switch (`options`), off by default, and "Get more views" sends the user's view
+ * (`options.view`), Everything by default. In Revenue only the cards are the revenue card alone,
+ * with no RPM line, and no note on the history; the notes on the currency, the no-format revenue and
+ * the purge date, the days, the totals and the uploads are as in Everything (stillstats#102).
  */
 export function summaryViewOf(
   body: ChannelSummaryAnswer | RefusalAnswer | ErrorAnswer,
   locale?: string,
-  options: RpmOptions = {},
+  options: SummaryOptions = {},
 ): SummaryView {
   if (isRangeRefusal(body)) return { kind: 'invalid-range' }
   if ('refusal' in body || 'error' in body) {
@@ -140,15 +163,23 @@ export function summaryViewOf(
   const revenueShown =
     !revenue.refusal &&
     (body.format === 'all' ? revenueReportedIn(body.daily) : revenue.everyFormatRevenue !== 0)
-  const cards: Card[] = [
-    engagedViewsCardOf(body, locale),
-    watchHoursCardOf(body.estimatedMinutesWatched, locale),
-    revenueCardOf(revenue, body.engagedViews, revenueShown, locale, options),
-  ]
+  const revenueOnly = options.view === 'revenue'
+  const revenueCard: Card = {
+    ...revenueCardOf(revenue, body.engagedViews, revenueShown, locale, options),
+    link: uploadLinkOf('revenue_card', options.view ?? 'everything'),
+  }
+  const cards: Card[] = revenueOnly
+    ? [revenueCard]
+    : [
+        engagedViewsCardOf(body, locale),
+        watchHoursCardOf(body.estimatedMinutesWatched, locale),
+        revenueCard,
+      ]
   const { history } = body
-  if (history && !daysCarryHistory(body.daily)) {
+  // Revenue only shows no impressions or CTR card.
+  if (history && !revenueOnly && !daysCarryHistory(body.daily)) {
     cards.push(...unheldHistoryCardsOf())
-  } else if (history) {
+  } else if (history && !revenueOnly) {
     const partial = historyPartialOf(body.daily, history)
     cards.push(impressionsCardOf(history, partial, locale), ctrCardOf(history, partial, locale))
   }
@@ -159,7 +190,7 @@ export function summaryViewOf(
       ? noFormatNoteOf(revenue.noFormatRevenue, revenue.currency, locale)
       : null,
     currencyNote: revenueShown ? revenueText.currencyNote : null,
-    historyNote: history ? historyNoteOf(body.daily, history, locale) : null,
+    historyNote: history && !revenueOnly ? historyNoteOf(body.daily, history, locale) : null,
     purgeNote: history ? purgeNoteOf(history, locale) : null,
     daily: revenueShown ? body.daily : body.daily.map(withoutRevenue),
     total: {

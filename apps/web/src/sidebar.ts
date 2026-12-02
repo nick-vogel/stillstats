@@ -1,4 +1,8 @@
-import { channelNameOf, type ListedChannel } from '@creator-analytics/api-types'
+import {
+  channelNameOf,
+  type ListedChannel,
+  type ViewPreference,
+} from '@creator-analytics/api-types'
 import {
   ChartSpline,
   ImageIcon,
@@ -6,6 +10,7 @@ import {
   type LucideIcon,
   MessageSquare,
   Newspaper,
+  Upload,
   Users,
 } from 'lucide-react'
 import { newTabLabelOf, type ToolLinkSource, toolLinkClickedEvent } from './account-menu.ts'
@@ -20,6 +25,7 @@ import {
   routeToRetention,
   routeToWhatsNew,
 } from './route.ts'
+import { uploadLinkOf } from './studio-links.ts'
 
 // The link labels are approved word for word in creator-analytics#274 on 2026-10-19, and the nav's
 // label in creator-analytics#328 on 2026-10-22. Change them only with Nick.
@@ -65,25 +71,27 @@ export interface SidebarLink {
  * comparison and "What's new" to its screen, each current there. None is current on Settings, which the account menu opens, on the upgrade
  * screen, which the footer's "Upgrade" item opens, on the feedback form, which the footer's item
  * opens (`feedbackLinkOf`), or on the admin feedback screen, which nothing links to
- * (creator-analytics#583). The "Thumbnail preview" item (`toolLinkOf`) follows them in the same
- * list.
+ * (creator-analytics#583). The "Thumbnail preview" item (`toolLinkOf`) and then the "Get more
+ * views" item (`getMoreViewsLinkOf`) follow them in the same list. In Revenue only (`view`,
+ * stillstats#101) Audience and Retention are left out, though both screens still open from their
+ * addresses.
  */
-export function sidebarLinksOf(route: Route): SidebarLink[] {
-  return [
-    {
-      text: videosLinkText,
-      icon: ListVideo,
-      route: routeToList(route),
-      current:
-        !route.settings &&
-        !route.audience &&
-        !route.retention &&
-        !route.whatsNew &&
-        !route.upgrade &&
-        !route.feedback &&
-        !route.adminFeedback &&
-        !route.adminGrants,
-    },
+export function sidebarLinksOf(route: Route, view: ViewPreference): SidebarLink[] {
+  const videos: SidebarLink = {
+    text: videosLinkText,
+    icon: ListVideo,
+    route: routeToList(route),
+    current:
+      !route.settings &&
+      !route.audience &&
+      !route.retention &&
+      !route.whatsNew &&
+      !route.upgrade &&
+      !route.feedback &&
+      !route.adminFeedback &&
+      !route.adminGrants,
+  }
+  const audienceAndRetention: SidebarLink[] = [
     {
       text: audienceLinkText,
       icon: Users,
@@ -96,13 +104,14 @@ export function sidebarLinksOf(route: Route): SidebarLink[] {
       route: routeToRetention(route),
       current: route.retention === true,
     },
-    {
-      text: whatsNewLinkText,
-      icon: Newspaper,
-      route: routeToWhatsNew(route),
-      current: route.whatsNew === true,
-    },
   ]
+  const whatsNew: SidebarLink = {
+    text: whatsNewLinkText,
+    icon: Newspaper,
+    route: routeToWhatsNew(route),
+    current: route.whatsNew === true,
+  }
+  return [videos, ...(view === 'revenue' ? [] : audienceAndRetention), whatsNew]
 }
 
 /**
@@ -131,7 +140,7 @@ export interface ToolLink {
 }
 
 /**
- * The "Thumbnail preview" item, last in the sidebar's main list, after "What's new", in the column
+ * The "Thumbnail preview" item, in the sidebar's main list after "What's new", in the column
  * and in the header's Menu panel below it: the free tool's page on the site, in a new tab
  * (creator-analytics#799, creator-analytics#890, creator-analytics#891). It is never the current
  * page, as its page is outside the app. Its event names where it was clicked.
@@ -144,6 +153,16 @@ export function toolLinkOf(source: ToolLinkSource): ToolLink {
     label: newTabLabelOf(thumbnailPreviewLinkText),
     event: toolLinkClickedEvent('thumbnail-preview', source),
   }
+}
+
+/**
+ * The "Get more views" item, last in the sidebar's main list, after "Thumbnail preview", in the
+ * column and in the header's Menu panel below it: YouTube's upload screen, in a new tab
+ * (stillstats#100). It is never the current page. Its event names the sidebar as its place from
+ * either, since the Menu holds the sidebar's items, and the user's view.
+ */
+export function getMoreViewsLinkOf(view: ViewPreference): ToolLink {
+  return { ...uploadLinkOf('sidebar', view), icon: Upload }
 }
 
 /** The sidebar toggle's name, which says what a press does. */

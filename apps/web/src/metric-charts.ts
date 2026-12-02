@@ -3,6 +3,7 @@ import {
   type ChartMode,
   type RevenueCurrency,
   rpmRevenueOf,
+  type ViewPreference,
 } from '@creator-analytics/api-types'
 import type { RpmOptions } from './cards.ts'
 import type { HoverCard } from './chart-slider.ts'
@@ -273,12 +274,18 @@ export function ctrHoverOf(day: ChartDay, locale?: string): HoverCard {
 }
 
 /**
- * The charts the days draw, which are the cards a screen too small to stack them lets choose: none
- * with no day, the revenue and RPM charts only when the days carry revenue, and the impressions and
- * CTR charts only when they carry the stored history.
+ * The charts the days draw in the user's view, which are the cards a screen too small to stack them
+ * lets choose: none with no day, the revenue and RPM charts only when the days carry revenue, and
+ * the impressions and CTR charts only when they carry the stored history. In Revenue only
+ * (`viewPreference`), the revenue chart alone when the days carry revenue, and none without it
+ * (stillstats#102); Everything by default.
  */
-export function chartsDrawnOf(days: ChartDay[]): ChartCard[] {
+export function chartsDrawnOf(
+  days: ChartDay[],
+  viewPreference: ViewPreference = 'everything',
+): ChartCard[] {
   if (days.length === 0) return []
+  if (viewPreference === 'revenue') return daysCarryRevenue(days) ? ['revenue'] : []
   const charts: ChartCard[] = ['engagedViews', 'watchTime']
   if (daysCarryRevenue(days)) charts.push('revenue', 'rpm')
   if (daysCarryHistory(days)) charts.push('impressions', 'ctr')

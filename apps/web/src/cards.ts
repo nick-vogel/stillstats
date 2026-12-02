@@ -6,10 +6,12 @@ import {
   type RevenueRefusal,
   rpmRevenueOf,
   type VideoRevenue,
+  type ViewPreference,
 } from '@creator-analytics/api-types'
 import type { Figure } from './Figures.tsx'
 import { ctrTextOf, historyText } from './history.ts'
 import { revenueText, rpmLineOf, rpmOf, wrappableMoneyTextOf } from './revenue.ts'
+import type { StudioLink } from './studio-links.ts'
 import { watchHoursTextOf } from './watch-hours.ts'
 
 /**
@@ -29,6 +31,11 @@ export interface Card extends Figure {
   message?: true
   /** The text of a button under the message, which opens the revenue consent screen. */
   consentButton?: string
+  /**
+   * A link out to YouTube in a new tab, under the card's number or message and after its consent
+   * button: the channel summary's revenue card carries "Get more views" (stillstats#100).
+   */
+  link?: StudioLink
   /**
    * The chart the card chooses on a screen too small to stack the charts. A card with a message has
    * none, so it never chooses a chart.
@@ -128,6 +135,9 @@ export interface RpmOptions {
   adsAndPremiumOnly?: boolean
 }
 
+/** The revenue card's options: the RPM switch, and the user's view (stillstats#101). */
+export type CardOptions = RpmOptions & { view?: ViewPreference }
+
 /**
  * Estimated revenue in the answer's currency, the channel's or one video's, with RPM as the smaller
  * line when there are engaged views. Without revenue consent, a message and a button that gives it;
@@ -135,7 +145,9 @@ export interface RpmOptions {
  * it. When YouTube reports no revenue over the answer's date range, a message saying so in place of
  * "$0.00": Google answers a channel outside the program with zeros as often as with a 403 (Nick's
  * walk of 2026-10-10), and no YouTube API says whether a channel is in it. With the RPM switch on
- * (`adsAndPremiumOnly`), the RPM line counts only ads and YouTube Premium; off by default.
+ * (`adsAndPremiumOnly`), the RPM line counts only ads and YouTube Premium; off by default. In
+ * Revenue only (`view`), the card shows its number with no RPM line, and every message as in
+ * Everything, the default (stillstats#102).
  */
 export function revenueCardOf(
   // A channel's revenue fits too: a video's, with the no-format and every-format amounts added.
@@ -143,7 +155,7 @@ export function revenueCardOf(
   engagedViews: number,
   revenueReported: boolean,
   locale?: string,
-  { adsAndPremiumOnly = false }: RpmOptions = {},
+  { adsAndPremiumOnly = false, view = 'everything' }: CardOptions = {},
 ): Card {
   const label = labels.estimatedRevenue
   if (revenue.refusal) {
@@ -156,10 +168,9 @@ export function revenueCardOf(
         }
       : { label, text: revenueText.notMonetized, message: true }
   }
-  if (!revenueReported) {
-    return { label, text: revenueText.noRevenue, message: true }
-  }
-  const rpm = rpmOf(rpmRevenueOf(revenue, adsAndPremiumOnly), engagedViews)
+  if (!revenueReported) return noRevenueCardOf()
+  const rpm =
+    view === 'revenue' ? null : rpmOf(rpmRevenueOf(revenue, adsAndPremiumOnly), engagedViews)
   return {
     label,
     text: wrappableMoneyTextOf(revenue.estimatedRevenue, revenue.currency, locale),
@@ -168,6 +179,15 @@ export function revenueCardOf(
       : { detail: rpmLineOf(rpm, revenue.currency, locale), detailChart: 'rpm' as const }),
     chart: 'revenue',
   }
+}
+
+/**
+ * The revenue card when YouTube reports no revenue over the date range: a message saying so in
+ * place of a number. A video's detail in Revenue only shows it too when its answer carries no
+ * revenue at all (stillstats#104).
+ */
+export function noRevenueCardOf(): Card {
+  return { label: labels.estimatedRevenue, text: revenueText.noRevenue, message: true }
 }
 
 /**

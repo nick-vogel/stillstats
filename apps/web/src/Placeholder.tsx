@@ -1,4 +1,4 @@
-import type { ListedChannel } from '@creator-analytics/api-types'
+import type { ListedChannel, ViewPreference } from '@creator-analytics/api-types'
 import { type CSSProperties, useEffect, useState } from 'react'
 import { launchChartRows } from './launch-chart.ts'
 import { numbersTableRowsOf } from './numbers-table.ts'
@@ -115,23 +115,36 @@ export function TablePlaceholder({ rows }: { rows: number }) {
  * it on a channel with revenue, and the choice is theirs on every channel, a channel without revenue
  * included: there the page moves up the button's and the note's height when the numbers land, a
  * cost accepted for a still page on a channel with revenue (creator-analytics#509). The mode and the
- * card are the ones `MetricCharts` takes from the route and the saved preference.
+ * card are the ones `MetricCharts` takes from the route and the saved preference. In Revenue only
+ * (`viewPreference`), it holds the one revenue chart's place, with no legend and no second chart
+ * (stillstats#102); Everything by default.
  */
-export function MetricChartsPlaceholder({ route }: { route: Route }) {
+export function MetricChartsPlaceholder({
+  route,
+  viewPreference = 'everything',
+}: {
+  route: Route
+  viewPreference?: ViewPreference
+}) {
   const { saved } = usePreferences()
   const mode = chartModeOf(route, saved)
+  const revenueOnly = viewPreference === 'revenue'
   return (
     <div className="video-detail-section metric-charts">
       <Placeholder shape="toolbar" />
       <div className="metric-chart">
         <Placeholder shape="heading" />
-        <Placeholder shape="legend" stackedOnly={chartCardOf(route, saved) !== 'engagedViews'} />
+        {!revenueOnly && (
+          <Placeholder shape="legend" stackedOnly={chartCardOf(route, saved) !== 'engagedViews'} />
+        )}
         <Placeholder shape="chart" />
       </div>
-      <div className="metric-chart placeholder-stacked-only">
-        <Placeholder shape="heading" />
-        <Placeholder shape="chart" />
-      </div>
+      {!revenueOnly && (
+        <div className="metric-chart placeholder-stacked-only">
+          <Placeholder shape="heading" />
+          <Placeholder shape="chart" />
+        </div>
+      )}
       <Placeholder shape="axis" />
       {mode === 'aggregate' && <Placeholder shape="total-note" />}
       <Placeholder shape="note" />

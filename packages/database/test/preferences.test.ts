@@ -97,6 +97,7 @@ describe('the preferences table, as app_web', () => {
     ['an unknown chart card', 'chart_card', 'views', 'preferences_chart_card'],
     ['an unknown visibility', 'visibility', 'private', 'preferences_visibility'],
     ['an unknown theme', 'theme', 'sepia', 'preferences_theme'],
+    ['an unknown view', 'view', 'layout', 'preferences_view'],
   ] as const)('the table refuses %s', async ([, column, value, constraint], { web }) => {
     await seedUser(web, 'preferences-user-a')
 

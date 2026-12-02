@@ -5,6 +5,7 @@ import {
   type VideoDetailAnswer,
   type VideoFormat,
   type VideoRow,
+  type ViewPreference,
   type WindowChoice,
 } from '@creator-analytics/api-types'
 import {
@@ -34,7 +35,12 @@ import {
   PlaceholderBarRows,
 } from './Placeholder.tsx'
 import { createPlayheadStore } from './playhead.ts'
-import { rpmAdsAndPremiumOnlyOf, usePreferences, useViewInSavedCurrency } from './preferences.ts'
+import {
+  rpmAdsAndPremiumOnlyOf,
+  usePreferences,
+  useViewInSavedCurrency,
+  viewPreferenceOf,
+} from './preferences.ts'
 import {
   awaitingProcessingFor,
   delayNoteOf,
@@ -59,6 +65,7 @@ import {
   sincePublishPlaceholderRowsFor,
 } from './since-publish.ts'
 import { sponsorReportText } from './sponsor-report.ts'
+import { editLinkOf } from './studio-links.ts'
 import { Thumbnail } from './Thumbnail.tsx'
 import { TrafficSourceReach, TrafficSources } from './TrafficSources.tsx'
 import { detailThumbnailSizes } from './thumbnail.ts'
@@ -66,9 +73,11 @@ import { readVideoList } from './VideoList.tsx'
 import { type PlayerVideo, useVideoPlayerMoves, VideoPlayer } from './VideoPlayer.tsx'
 import { VideoStepper } from './VideoStepper.tsx'
 import {
+  type DetailSections,
   detailCardCountOf,
   detailCurrencyNoteOf,
   detailDaysOf,
+  detailSectionsOf,
   detailTotalOf,
   headlineOf,
   type VideoDetailView,
@@ -101,7 +110,10 @@ async function readVideoDetail(
   )
 }
 
-/** What heads the screen: the video's thumbnail, its title as the h1, and the link to YouTube. */
+/**
+ * What heads the screen: the video's thumbnail, its title as the h1, and the links to YouTube and
+ * to its edit page in Studio.
+ */
 interface HeadVideo {
   id: string
   title: string
@@ -128,18 +140,49 @@ function headVideoOf(
   return { id, title, thumbnailUrl, thumbnails, durationSeconds, format, partial }
 }
 
+/**
+ * "Edit in YouTube Studio", beside "Watch on YouTube": the video's edit page in Studio, where tools
+ * such as Mid-Roll Manager work, in a new tab (stillstats#100). A click sends its event, which
+ * carries the user's view and no video id, and leaves the rest to the browser.
+ */
+function EditInStudioLink({
+  videoId,
+  viewPreference,
+}: {
+  videoId: string
+  viewPreference: ViewPreference
+}) {
+  const { text, href, label, event } = editLinkOf(videoId, viewPreference)
+  return (
+    <a href={href} target="_blank" rel="noopener" aria-label={label} onClick={() => track(event)}>
+      {text}
+    </a>
+  )
+}
+
+/**
+ * The video's thumbnail, its title, "Watch on YouTube", "Edit in YouTube Studio" and the stepper, in
+ * both views, and "Sponsor report" when its section shows (`sponsorReport`), which is in Everything
+ * alone (stillstats#104).
+ */
 function VideoDetailHead({
   video,
   title,
   stepper,
   route,
   navigate,
+  viewPreference,
+  sponsorReport,
 }: {
   video: HeadVideo
   title: RefObject<HTMLHeadingElement | null>
   stepper: ReactNode
   route: Route
   navigate: Navigate
+  /** The user's view, which "Edit in YouTube Studio" sends. */
+  viewPreference: ViewPreference
+  /** Whether the head carries the "Sponsor report" link. */
+  sponsorReport: boolean
 }) {
   return (
     <div className="video-detail-head">
@@ -157,9 +200,12 @@ function VideoDetailHead({
         {video.partial && <p className="note">{video.partial}</p>}
         <p className="video-detail-links">
           <a href={youtubeWatchUrlOf(video.id)}>{watchOnYouTubeText}</a>
-          <RouteLink route={routeToSponsorReport(route, video.id)} navigate={navigate}>
-            {sponsorReportText}
-          </RouteLink>
+          <EditInStudioLink videoId={video.id} viewPreference={viewPreference} />
+          {sponsorReport && (
+            <RouteLink route={routeToSponsorReport(route, video.id)} navigate={navigate}>
+              {sponsorReportText}
+            </RouteLink>
+          )}
         </p>
       </div>
       {stepper}
@@ -167,25 +213,34 @@ function VideoDetailHead({
   )
 }
 
-/** The sections above audience retention, or for a video Google has not processed its text. */
+/**
+ * The sections above audience retention, or for a video Google has not processed its text, the
+ * same in both views. In Revenue only (`viewPreference`, stillstats#104), the revenue card alone or
+ * its message, the currency note, and the revenue chart with its numbers table, with no smaller
+ * figures and no since publish table (`sections`).
+ */
 function VideoDetailSections({
   answer,
   route,
   navigate,
   onGiveRevenueConsent,
+  viewPreference,
+  sections,
 }: {
   answer: VideoDetailAnswer
   route: Route
   navigate: Navigate
   onGiveRevenueConsent: () => void
+  viewPreference: ViewPreference
+  sections: DetailSections
 }) {
   const delayNote = delayNoteOf(answer.lastProcessedDay)
   const adsAndPremiumOnly = rpmAdsAndPremiumOnlyOf(usePreferences().saved)
-  const headline = headlineOf(answer, undefined, { adsAndPremiumOnly })
+  const headline = headlineOf(answer, undefined, { adsAndPremiumOnly, view: viewPreference })
   const currencyNote = detailCurrencyNoteOf(answer)
   const days = detailDaysOf(answer)
   // On a screen too small to stack the charts, the cards choose the one that shows.
-  const { choice, shown } = useChartChoice(route, navigate, days)
+  const { choice, shown } = useChartChoice(route, navigate, days, viewPreference)
   if (answer.awaitingProcessing)
     return (
       <>
@@ -197,7 +252,7 @@ function VideoDetailSections({
     <>
       <Cards cards={headline.cards} choice={choice} onGiveRevenueConsent={onGiveRevenueConsent} />
       {currencyNote && <p className="note">{currencyNote}</p>}
-      <Figures figures={headline.figures} smaller />
+      {headline.figures.length > 0 && <Figures figures={headline.figures} smaller />}
       <MetricCharts
         days={days}
         total={detailTotalOf(answer)}
@@ -205,9 +260,10 @@ function VideoDetailSections({
         navigate={navigate}
         note={delayNote}
         shown={shown}
+        viewPreference={viewPreference}
       />
       {/* From the answer alone, never the window: the same in every date range. */}
-      <SincePublishTable sincePublish={answer.sincePublish} />
+      {sections.sincePublish && <SincePublishTable sincePublish={answer.sincePublish} />}
     </>
   )
 }
@@ -238,7 +294,10 @@ function VideoDetailBreakdowns({ answer }: { answer: VideoDetailAnswer }) {
  * one element in it, so the video player there stays in the page across a step: a moved or
  * detached frame reloads. The player shows once an answer holds it, beside a retention curve
  * (`holdsVideoPlayer`), and nothing loads from YouTube before that. When the last answer held it,
- * it stays while a step or a window change is read, until the next answer lands.
+ * it stays while a step or a window change is read, until the next answer lands. In Revenue only
+ * (stillstats#104), the screen shows what the video earned and nothing else: the head without
+ * "Sponsor report", and none of audience retention, its player, or the breakdowns
+ * (`detailSectionsOf`), so nothing loads from YouTube there at all.
  */
 export function VideoDetailScreen({
   video,
@@ -262,6 +321,8 @@ export function VideoDetailScreen({
   navigate: Navigate
   onGiveRevenueConsent: () => void
 }) {
+  const viewPreference = viewPreferenceOf(usePreferences().saved)
+  const sections = detailSectionsOf(viewPreference)
   const head = answer
     ? headVideoOf(answer.video, partialLabelOf(answer))
     : headRow && headVideoOf(headRow, partialLabelOf(headRow))
@@ -269,7 +330,9 @@ export function VideoDetailScreen({
   // The video of the last answer that held the player, so a window change, which reads the same
   // video again with no list row to head it, keeps the player in place.
   const [heldPlayerVideo, setHeldPlayerVideo] = useState<VideoDetailAnswer['video'] | null>(null)
-  const landedPlayerVideo = answer && holdsVideoPlayer(answer) ? answer.video : null
+  // The player belongs to audience retention, so without that section no player is created.
+  const landedPlayerVideo =
+    answer && sections.audienceRetention && holdsVideoPlayer(answer) ? answer.video : null
   if (answer && landedPlayerVideo !== heldPlayerVideo) setHeldPlayerVideo(landedPlayerVideo)
   // A list row heading a step says nothing of whether its video embeds or is made for kids.
   const playerVideo: PlayerVideo | null = answer
@@ -294,6 +357,8 @@ export function VideoDetailScreen({
           stepper={stepper('top')}
           route={route}
           navigate={navigate}
+          viewPreference={viewPreference}
+          sponsorReport={sections.sponsorReport}
         />
       )}
       <div
@@ -306,11 +371,19 @@ export function VideoDetailScreen({
             route={route}
             navigate={navigate}
             onGiveRevenueConsent={onGiveRevenueConsent}
+            viewPreference={viewPreference}
+            sections={sections}
           />
         ) : (
-          <VideoDetailPlaceholder video={video} route={route} withHead={head === null} />
+          <VideoDetailPlaceholder
+            video={video}
+            route={route}
+            withHead={head === null}
+            viewPreference={viewPreference}
+            sections={sections}
+          />
         )}
-        {!awaiting && (
+        {!awaiting && sections.audienceRetention && (
           <AudienceRetention
             retention={
               answer && {
@@ -334,6 +407,7 @@ export function VideoDetailScreen({
           />
         )}
         {!awaiting &&
+          sections.breakdowns &&
           (answer ? <VideoDetailBreakdowns answer={answer} /> : <BreakdownsPlaceholder />)}
       </div>
       {head && stepper('bottom')}
@@ -354,16 +428,22 @@ export function VideoDetailScreen({
  * For a video the page's last answer said Google has not processed, as a
  * list row opened from the list says, the head's place and then only the awaiting answer's: its
  * paragraph and the note on how current the numbers are. A video the page knows nothing of, as on
- * a cold open of its address, holds every section.
+ * a cold open of its address, holds every section. In Revenue only (`viewPreference`,
+ * stillstats#104), the places of what lands there: one card, and the one revenue chart, with no
+ * smaller figures and no since publish table (`sections`); the awaiting answer's are the same.
  */
 function VideoDetailPlaceholder({
   video,
   route,
   withHead,
+  viewPreference,
+  sections,
 }: {
   video: string
   route: Route
   withHead: boolean
+  viewPreference: ViewPreference
+  sections: DetailSections
 }) {
   const head = withHead && (
     <div className="video-detail-head">
@@ -385,16 +465,20 @@ function VideoDetailPlaceholder({
   return (
     <>
       {head}
-      <CardsPlaceholder count={detailCardCountOf(sincePublishKnownFor(video), route)} />
-      <FiguresPlaceholder count={2} smaller />
-      <MetricChartsPlaceholder route={route} />
-      <div className="video-detail-section">
-        <Placeholder shape="heading" />
-        <Placeholder
-          shape="since-publish-table"
-          style={{ '--rows': sincePublishPlaceholderRowsFor(video) } as CSSProperties}
-        />
-      </div>
+      <CardsPlaceholder
+        count={detailCardCountOf(sincePublishKnownFor(video), route, viewPreference)}
+      />
+      {viewPreference === 'everything' && <FiguresPlaceholder count={2} smaller />}
+      <MetricChartsPlaceholder route={route} viewPreference={viewPreference} />
+      {sections.sincePublish && (
+        <div className="video-detail-section">
+          <Placeholder shape="heading" />
+          <Placeholder
+            shape="since-publish-table"
+            style={{ '--rows': sincePublishPlaceholderRowsFor(video) } as CSSProperties}
+          />
+        </div>
+      )}
     </>
   )
 }

@@ -8,6 +8,7 @@ import {
   detailCardCountOf,
   detailCurrencyNoteOf,
   detailDaysOf,
+  detailSectionsOf,
   detailTotalOf,
   headlineOf,
   videoDetailQueryOf,
@@ -94,6 +95,26 @@ test('a custom range the API refuses for its bounds is a view of its own, so the
 
 test('the watch link opens the video on YouTube', () => {
   expect(youtubeWatchUrlOf('dQw4w9WgXcQ')).toBe('https://www.youtube.com/watch?v=dQw4w9WgXcQ')
+})
+
+describe("the sections of a video's detail screen (stillstats#104)", () => {
+  test('in Everything, show the "Sponsor report" link, the "Since publish" table, audience retention with its player, and the breakdowns', () => {
+    expect(detailSectionsOf('everything')).toEqual({
+      sponsorReport: true,
+      sincePublish: true,
+      audienceRetention: true,
+      breakdowns: true,
+    })
+  })
+
+  test('in Revenue only, show none of them', () => {
+    expect(detailSectionsOf('revenue')).toEqual({
+      sponsorReport: false,
+      sincePublish: false,
+      audienceRetention: false,
+      breakdowns: false,
+    })
+  })
 })
 
 const videoRevenue = {
@@ -243,16 +264,98 @@ describe("the detail screen's headline numbers", () => {
   })
 })
 
+describe("the detail screen's headline numbers in Revenue only (stillstats#104)", () => {
+  const earning = { ...answer, revenue: videoRevenue, days: earningDays }
+  const revenueOnly = { view: 'revenue' } as const
+
+  test('are the revenue card alone, with no RPM line, with the RPM switch on and off, and no smaller figures, where Everything shows every card and both figures', () => {
+    const revenueCard = { label: 'Estimated revenue', text: '€12.50', chart: 'revenue' }
+
+    expect(headlineOf(earning, 'en-US', revenueOnly)).toEqual({
+      cards: [revenueCard],
+      figures: [],
+    })
+    expect(headlineOf(earning, 'en-US', { ...revenueOnly, adsAndPremiumOnly: true }).cards).toEqual(
+      [revenueCard],
+    ) // Everything is as with no options: every card and both smaller figures.
+    expect(headlineOf(earning, 'en-US', { view: 'everything' })).toEqual(
+      headlineOf(earning, 'en-US'),
+    )
+    expect(
+      headlineOf(earning, 'en-US', { view: 'everything' }).cards.map(({ label }) => label),
+    ).toEqual(['Engaged views', 'Watch hours', 'Estimated revenue'])
+    expect(headlineOf(earning, 'en-US', { view: 'everything' }).figures).toHaveLength(2)
+  })
+
+  test("are the revenue card alone with a paid channel's history and a traffic source", () => {
+    const paid = {
+      ...earning,
+      history: { impressions: 3100, ctr: 0.0216, firstDay: '2026-09-10', newestDay: '2026-10-04' },
+      trafficSources: [
+        { type: 'YT_SEARCH', engagedViews: 50, views: 60, impressions: 3000, ctr: 0.021 },
+      ],
+    } satisfies VideoDetailAnswer
+
+    expect(headlineOf(paid, 'en-US', revenueOnly).cards.map(({ label }) => label)).toEqual([
+      'Estimated revenue',
+    ])
+  })
+
+  test.each([
+    ['without revenue consent', { ...answer, revenue: { refusal: 'consent_missing' } } as const],
+    [
+      'for a channel outside the YouTube Partner Program',
+      { ...answer, revenue: { refusal: 'not_monetized' } } as const,
+    ],
+    [
+      'when no day of the video carries revenue',
+      { ...answer, revenue: videoRevenue, days: [{ ...earningDay, estimatedRevenue: 0 }] },
+    ],
+  ])("%s, are Everything's revenue card alone, its message and any button", (_, body) => {
+    const everything = headlineOf(body, 'en-US', { view: 'everything' }).cards[2]
+
+    expect(everything?.message).toBe(true)
+    expect(headlineOf(body, 'en-US', revenueOnly)).toEqual({ cards: [everything], figures: [] })
+  })
+
+  test('without consent, the card carries the button that gives it and no link', () => {
+    expect(
+      headlineOf({ ...answer, revenue: { refusal: 'consent_missing' } }, 'en-US', revenueOnly)
+        .cards,
+    ).toEqual([
+      {
+        label: 'Estimated revenue',
+        text: 'Revenue needs your consent.',
+        message: true,
+        consentButton: 'Give revenue consent',
+      },
+    ])
+  })
+
+  test('when the answer carries no revenue at all, is the revenue card saying YouTube reports none', () => {
+    expect(headlineOf(answer, 'en-US', revenueOnly)).toEqual({
+      cards: [
+        {
+          label: 'Estimated revenue',
+          text: 'YouTube reports no revenue for this date range. That can happen when no revenue was earned during the date range, or when the channel is not in the YouTube Partner Program.',
+          message: true,
+        },
+      ],
+      figures: [],
+    })
+  })
+})
+
 describe("the cards the detail's placeholder holds", () => {
   test('are three for a video the page knows nothing of, the revenue card included', () => {
-    expect(detailCardCountOf(undefined, { window: 'last28' })).toBe(3)
+    expect(detailCardCountOf(undefined, { window: 'last28' }, 'everything')).toBe(3)
   })
 
   test('are two for a video with no publish day, in a calendar window and in a window after publish, as its answer carries no revenue', () => {
     const known = { publishedAt: null, lastProcessedDay: '2026-10-03' }
 
-    expect(detailCardCountOf(known, { window: 'last28' })).toBe(2)
-    expect(detailCardCountOf(known, { window: 'first7' })).toBe(2)
+    expect(detailCardCountOf(known, { window: 'last28' }, 'everything')).toBe(2)
+    expect(detailCardCountOf(known, { window: 'first7' }, 'everything')).toBe(2)
   })
 
   test("are two for a custom range that ends the day before the video's publish day, and three for one that ends on it", () => {
@@ -260,16 +363,24 @@ describe("the cards the detail's placeholder holds", () => {
     const known = { publishedAt: '2026-09-10T15:00:00Z', lastProcessedDay: '2026-10-03' }
 
     expect(
-      detailCardCountOf(known, {
-        window: 'custom',
-        range: { from: '2026-08-01', to: '2026-09-09' },
-      }),
+      detailCardCountOf(
+        known,
+        {
+          window: 'custom',
+          range: { from: '2026-08-01', to: '2026-09-09' },
+        },
+        'everything',
+      ),
     ).toBe(2)
     expect(
-      detailCardCountOf(known, {
-        window: 'custom',
-        range: { from: '2026-08-01', to: '2026-09-10' },
-      }),
+      detailCardCountOf(
+        known,
+        {
+          window: 'custom',
+          range: { from: '2026-08-01', to: '2026-09-10' },
+        },
+        'everything',
+      ),
     ).toBe(3)
   })
 
@@ -278,18 +389,36 @@ describe("the cards the detail's placeholder holds", () => {
     const known = { publishedAt: '2026-09-10T03:00:00Z', lastProcessedDay: '2026-10-03' }
 
     expect(
-      detailCardCountOf(known, {
-        window: 'custom',
-        range: { from: '2026-08-01', to: '2026-09-09' },
-      }),
+      detailCardCountOf(
+        known,
+        {
+          window: 'custom',
+          range: { from: '2026-08-01', to: '2026-09-09' },
+        },
+        'everything',
+      ),
     ).toBe(3)
   })
 
   test('are three for a published video in a calendar window and in a window after publish', () => {
     const known = { publishedAt: '2026-09-10T15:00:00Z', lastProcessedDay: '2026-10-03' }
 
-    expect(detailCardCountOf(known, { window: 'last28' })).toBe(3)
-    expect(detailCardCountOf(known, { window: 'first7' })).toBe(3)
+    expect(detailCardCountOf(known, { window: 'last28' }, 'everything')).toBe(3)
+    expect(detailCardCountOf(known, { window: 'first7' }, 'everything')).toBe(3)
+  })
+
+  test('are one in Revenue only, the revenue card or its message, whatever the page knows of the video (stillstats#104)', () => {
+    const noPublishDay = { publishedAt: null, lastProcessedDay: '2026-10-03' }
+    const published = { publishedAt: '2026-09-10T15:00:00Z', lastProcessedDay: '2026-10-03' }
+    const beforePublish = {
+      window: 'custom',
+      range: { from: '2026-08-01', to: '2026-09-09' },
+    } as const
+
+    expect(detailCardCountOf(undefined, { window: 'last28' }, 'revenue')).toBe(1)
+    expect(detailCardCountOf(noPublishDay, { window: 'last28' }, 'revenue')).toBe(1)
+    expect(detailCardCountOf(published, beforePublish, 'revenue')).toBe(1)
+    expect(detailCardCountOf(published, { window: 'first7' }, 'revenue')).toBe(1)
   })
 })
 
