@@ -39,6 +39,7 @@ import { MetricCharts } from './MetricCharts.tsx'
 import { metricChartsText } from './metric-charts.ts'
 import { NumbersTable } from './NumbersTable.tsx'
 import { newestAverageTextOf } from './newest-average.ts'
+import { MetricChartsPlaceholder } from './Placeholder.tsx'
 import { PreferencesContext } from './preferences.ts'
 import { delayNoteOf, longDateOf } from './processing.ts'
 import { publishDayTopText } from './publish-day-top.ts'
@@ -1653,6 +1654,125 @@ describe('the upload marker row under the metric charts', () => {
   test('no uploads in the window, or a screen that passes none, such as the video detail, draws no row', () => {
     expect(chartsWith(null, [])).not.toContain('upload-markers')
     expect(chartsWith(null)).not.toContain('upload-markers')
+  })
+})
+
+describe('the metric charts in each view (stillstats#102)', () => {
+  const earningDays: VideoDay[] = ['2026-09-01', '2026-09-02', '2026-09-03'].map((day, i) => ({
+    day,
+    engagedViews: 10 + i,
+    views: 20,
+    estimatedMinutesWatched: 30,
+    estimatedRevenue: 2 + i,
+    estimatedAdRevenue: 1,
+    estimatedRedPartnerRevenue: 0.5,
+  }))
+  const earningTotal = {
+    engagedViews: 33,
+    views: 60,
+    estimatedMinutesWatched: 90,
+    estimatedRevenue: 9,
+    estimatedAdRevenue: 3,
+    estimatedRedPartnerRevenue: 1.5,
+    currency: 'USD' as const,
+  }
+  const uploads: SummaryUpload[] = [
+    { id: 'vid-1', title: 'First', publishDay: '2026-09-02', format: 'video' },
+  ]
+
+  function chartsIn(
+    viewPreference: 'everything' | 'revenue',
+    days: VideoDay[],
+    saved: Preferences = {},
+  ): string {
+    return markupOf(
+      createElement(MetricCharts, {
+        days,
+        total: earningTotal,
+        route: { ...defaultRoute, chart: 'daily' },
+        navigate: noop,
+        note: delayNoteOf('2026-10-04'),
+        shown: null,
+        uploads,
+        viewPreference,
+      }),
+      saved,
+    )
+  }
+  const headingsIn = (markup: string) =>
+    [...markup.matchAll(/<div class="metric-chart"><h2>([^<]*)<\/h2>/g)].map(
+      ([, heading]) => heading,
+    )
+  const tableHeadingsIn = (markup: string) =>
+    [
+      ...markup
+        .slice(markup.indexOf('<thead>'), markup.indexOf('</thead>'))
+        .matchAll(/<th(?: [^>]*)?>(?:<button[^>]*>)?([^<]*)/g),
+    ].map(([, heading]) => heading)
+
+  test('in Revenue only, show the revenue chart alone with the Daily and Running total switch, and no upload marker or upload day line, where Everything shows every chart and the uploads', () => {
+    const revenueOnly = chartsIn('revenue', earningDays)
+    const everything = chartsIn('everything', earningDays)
+
+    expect(headingsIn(revenueOnly)).toEqual(['Estimated revenue'])
+    expect(revenueOnly).toContain('class="metric-charts-modes"')
+    expect(revenueOnly).toContain('>Daily</button>')
+    expect(revenueOnly).toContain('>Running total</button>')
+    expect(revenueOnly).not.toContain('upload-markers')
+    expect(revenueOnly).not.toContain('upload-day-line')
+    expect(headingsIn(everything)).toEqual([
+      'Engaged views and views',
+      'Watch hours',
+      'Estimated revenue',
+      'RPM',
+    ])
+    expect(everything).toContain('upload-markers')
+    expect(everything).toContain('upload-day-line')
+  })
+
+  test('in Revenue only, the numbers table shows the date and the revenue, plus the revenue sources while they show', () => {
+    expect(tableHeadingsIn(chartsIn('revenue', earningDays))).toEqual(['Date', 'Estimated revenue'])
+    expect(tableHeadingsIn(chartsIn('revenue', earningDays, { revenueSources: true }))).toEqual([
+      'Date',
+      'Estimated revenue',
+      'Revenue sources',
+      'Ads',
+      'YouTube Premium',
+      'Other sources',
+    ])
+    expect(chartsIn('revenue', earningDays)).toContain('Show revenue sources')
+  })
+
+  test("in Revenue only, the charts' placeholder holds one chart's place with no legend, where Everything holds a second stacked chart and the legend", () => {
+    const placeholderOf = (viewPreference: 'everything' | 'revenue') =>
+      markupOf(
+        createElement(MetricChartsPlaceholder, {
+          route: { ...defaultRoute, chart: 'daily' },
+          viewPreference,
+        }),
+      )
+    const chartsIn = (markup: string) => markup.match(/class="metric-chart[" ]/g) ?? []
+
+    expect(chartsIn(placeholderOf('revenue'))).toHaveLength(1)
+    expect(placeholderOf('revenue')).not.toContain('placeholder-legend')
+    expect(chartsIn(placeholderOf('everything'))).toHaveLength(2)
+    expect(placeholderOf('everything')).toContain('placeholder-legend')
+  })
+
+  test('in Revenue only, days with no revenue show nothing at all: no chart, switch, note or table', () => {
+    const plain = earningDays.map(({ day, engagedViews, views, estimatedMinutesWatched }) => ({
+      day,
+      engagedViews,
+      views,
+      estimatedMinutesWatched,
+    }))
+
+    expect(chartsIn('revenue', plain)).toBe('')
+    expect(chartsIn('revenue', [])).toBe('')
+    expect(headingsIn(chartsIn('everything', plain))).toEqual([
+      'Engaged views and views',
+      'Watch hours',
+    ])
   })
 })
 

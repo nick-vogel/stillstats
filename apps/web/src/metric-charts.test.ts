@@ -451,6 +451,34 @@ describe('the charts the days draw, which are the cards that can choose one', ()
   })
 })
 
+describe('the charts the days draw in each view (stillstats#102)', () => {
+  const held = { impressions: 100, ctr: 0.1 }
+
+  test('in Revenue only, are the revenue chart alone when the days carry revenue, where Everything draws every chart they carry', () => {
+    expect(chartsDrawnOf(days, 'revenue')).toEqual(['revenue'])
+    expect(chartsDrawnOf(days, 'everything')).toEqual([
+      'engagedViews',
+      'watchTime',
+      'revenue',
+      'rpm',
+    ])
+  })
+
+  test('in Revenue only, are the revenue chart alone when the days carry the stored history too', () => {
+    expect(
+      chartsDrawnOf(
+        days.map((one) => ({ ...one, ...held })),
+        'revenue',
+      ),
+    ).toEqual(['revenue'])
+  })
+
+  test('in Revenue only, are none when the days carry no revenue, as with no day', () => {
+    expect(chartsDrawnOf([day('2026-09-01', 10, 20, 60)], 'revenue')).toEqual([])
+    expect(chartsDrawnOf([], 'revenue')).toEqual([])
+  })
+})
+
 describe('the impressions and CTR charts', () => {
   const held = (date: string, impressions: number, ctr: number | null): ChannelDay => ({
     ...day(date, 0, 0, 0),

@@ -1,6 +1,12 @@
-import type { ChannelSummaryAnswer } from '@creator-analytics/api-types'
+import {
+  type ChannelSummaryAnswer,
+  type VideoWindow,
+  videoWindows,
+  windowsAfterPublish,
+} from '@creator-analytics/api-types'
 import { describe, expect, test } from 'vitest'
 import {
+  summaryPlaceOf,
   summaryQueryOf,
   summaryRequestOf,
   summaryShownFor,
@@ -37,6 +43,31 @@ describe('when the channel summary shows', () => {
       expect(summaryShownFor(window)).toBe(false)
     },
   )
+})
+
+describe("the summary's place in each view (stillstats#102)", () => {
+  const afterPublish: readonly VideoWindow[] = windowsAfterPublish
+  const summaryWindows = videoWindows.filter((window) => !afterPublish.includes(window))
+
+  test.for(
+    summaryWindows.flatMap((window) => [
+      [window, 'everything'],
+      [window, 'revenue'],
+    ]) as [VideoWindow, 'everything' | 'revenue'][],
+  )('the %s window in the view %s holds the summary', ([window, viewPreference]) => {
+    expect(summaryPlaceOf(window, viewPreference)).toBe('summary')
+  })
+
+  test.for(afterPublish)(
+    'the %s window in Everything holds the launch chart or "Publish day"',
+    (window) => {
+      expect(summaryPlaceOf(window, 'everything')).toBe('after-publish')
+    },
+  )
+
+  test.for(afterPublish)('the %s window in Revenue only leaves the place empty', (window) => {
+    expect(summaryPlaceOf(window, 'revenue')).toBe('empty')
+  })
 })
 
 const revenue = {
@@ -425,6 +456,136 @@ describe("what the channel summary shows for the API's answer", () => {
     expect(summaryViewOf({ error: 'internal' })).toEqual({
       kind: 'refused',
       message: 'Reading the channel summary failed: internal',
+    })
+  })
+})
+
+describe('the channel summary in Revenue only (stillstats#102)', () => {
+  const getMoreViewsInRevenueOnly = {
+    ...getMoreViews,
+    event: { ...getMoreViews.event, view: 'revenue' },
+  }
+
+  test.each([
+    [
+      'a number',
+      { revenue, daily: earningDaily },
+      { label: 'Estimated revenue', text: '$1,234.50', chart: 'revenue' },
+    ],
+    [
+      'the consent message',
+      { revenue: { refusal: 'consent_missing' } },
+      {
+        label: 'Estimated revenue',
+        text: 'Revenue needs your consent.',
+        message: true,
+        consentButton: 'Give revenue consent',
+      },
+    ],
+    [
+      'the Partner Program message',
+      { revenue: { refusal: 'not_monetized' } },
+      {
+        label: 'Estimated revenue',
+        text: 'This channel is not in the YouTube Partner Program, so YouTube reports no revenue for it.',
+        message: true,
+      },
+    ],
+    [
+      'the no-revenue message',
+      {
+        revenue: { ...revenue, estimatedRevenue: 0, estimatedAdRevenue: 0 },
+        daily: [{ ...earningDay, estimatedRevenue: 0 }],
+      },
+      {
+        label: 'Estimated revenue',
+        text: 'YouTube reports no revenue for this date range. That can happen when no revenue was earned during the date range, or when the channel is not in the YouTube Partner Program.',
+        message: true,
+      },
+    ],
+  ] as const)(
+    'the revenue card showing %s is the only card, with no RPM line and with "Get more views"',
+    (_state, change, card) => {
+      const view = summaryViewOf({ ...answer, ...change } as ChannelSummaryAnswer, 'en-US', {
+        view: 'revenue',
+      })
+      if (view.kind !== 'figures') throw new Error(view.kind)
+
+      expect(view.cards).toEqual([{ ...card, link: getMoreViewsInRevenueOnly }])
+    },
+  )
+
+  test('a channel with revenue shows the revenue card alone and keeps the note on the currency and the note on the revenue tied to no format, where Everything shows three cards and the same notes', () => {
+    const body = { ...answer, revenue, daily: earningDaily }
+    const revenueOnly = summaryViewOf(body, 'en-US', { view: 'revenue' })
+    const everything = summaryViewOf(body, 'en-US', { view: 'everything' })
+    if (revenueOnly.kind !== 'figures' || everything.kind !== 'figures') throw new Error()
+
+    expect(revenueOnly.cards.map(({ label, detail }) => ({ label, detail }))).toEqual([
+      { label: 'Estimated revenue', detail: undefined },
+    ])
+    expect(everything.cards.map(({ label, detail }) => ({ label, detail }))).toEqual([
+      { label: 'Engaged views', detail: '34,000 views' },
+      { label: 'Watch hours', detail: undefined },
+      { label: 'Estimated revenue', detail: 'RPM: $1,028.75' },
+    ])
+    expect(revenueOnly.currencyNote).toBe(
+      'YouTube converts revenue at its daily exchange rate. Your final amount is in AdSense.',
+    )
+    expect(revenueOnly.noFormatNote).toBe(
+      "YouTube ties $5.40 of this channel's revenue to no video or format.",
+    )
+    expect(revenueOnly.currencyNote).toBe(everything.currencyNote)
+    expect(revenueOnly.noFormatNote).toBe(everything.noFormatNote)
+  })
+
+  const historyDaily = ['2026-10-03', '2026-10-04'].map((day) => ({
+    ...earningDay,
+    day,
+    impressions: 250,
+    ctr: 0.042,
+  }))
+  const history = { impressions: 500, ctr: 0.042, firstDay: '2026-10-01', newestDay: '2026-10-04' }
+
+  test.each([
+    ['the history holds days of the range', historyDaily, history],
+    [
+      'the history holds no day of the range',
+      [earningDay],
+      { impressions: 0, ctr: null, firstDay: '2026-10-05', newestDay: '2026-10-06' },
+    ],
+  ] as const)(
+    'a paid channel shows no impressions or CTR card and no note on the history when %s',
+    (_, daily, channelHistory) => {
+      const body = { ...answer, revenue, daily: [...daily], history: channelHistory }
+      const revenueOnly = summaryViewOf(body, 'en-US', { view: 'revenue' })
+      const everything = summaryViewOf(body, 'en-US', { view: 'everything' })
+      if (revenueOnly.kind !== 'figures' || everything.kind !== 'figures') throw new Error()
+
+      expect(revenueOnly.cards.map(({ label }) => label)).toEqual(['Estimated revenue'])
+      expect(revenueOnly.historyNote).toBeNull()
+      expect(everything.cards.map(({ label }) => label)).toEqual([
+        'Engaged views',
+        'Watch hours',
+        'Estimated revenue',
+        'Impressions',
+        'Impressions click-through rate',
+      ])
+      expect(everything.historyNote).not.toBeNull()
+    },
+  )
+
+  test('an ended channel keeps the note on its purge date (creator-analytics#787)', () => {
+    const view = summaryViewOf(
+      { ...answer, revenue, daily: historyDaily, history: { ...history, purgeDate: '2026-12-17' } },
+      'en-US',
+      { view: 'revenue' },
+    )
+
+    expect(view).toMatchObject({
+      kind: 'figures',
+      historyNote: null,
+      purgeNote: 'Your subscription has ended. This history is deleted on December 17, 2026.',
     })
   })
 })

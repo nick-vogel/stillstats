@@ -1131,6 +1131,7 @@ export function App({
                           navigate={navigate}
                           bounds={channelBounds}
                           ref={controlsBar}
+                          viewPreference={view}
                         />
                         <ChannelSummaryFigures
                           channel={channelOnView}

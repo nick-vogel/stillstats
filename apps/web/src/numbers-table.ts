@@ -5,6 +5,7 @@ import {
   type RevenueCurrency,
   revenueSourceSortKeys,
   rpmRevenueOf,
+  type ViewPreference,
   videoWindowDays,
   type WindowChoice,
 } from '@creator-analytics/api-types'
@@ -66,6 +67,11 @@ function valueCellsOf(currency: RevenueCurrency | undefined, history: boolean): 
   if (currency === undefined) return cells
   const moneyText: CellText = (value, locale) => moneyTextOf(value, currency, locale)
   return [...cells, ...revenueColumns.map((column) => ({ column, textOf: moneyText }))]
+}
+
+/** The value columns the numbers table shows in Revenue only: the revenue and its sources. */
+function isRevenueOnlyColumn(column: ValueColumn): boolean {
+  return column === 'estimatedRevenue' || isSourceColumn(column)
 }
 
 /**
@@ -202,7 +208,9 @@ function sorted(
  * shows in, and the source columns among them only with `sources`, the creator's saved choice. Its
  * RPM, in the rows, the total row and the sort, follows the RPM switch (`adsAndPremiumOnly`), off
  * by default. Its impressions and CTR columns show only when the days carry the stored history,
- * empty on a day it does not hold, the total row the history's over the range.
+ * empty on a day it does not hold, the total row the history's over the range. In Revenue only
+ * (`view`), the date and the revenue alone, with the source columns under the same rule
+ * (stillstats#102); Everything by default.
  */
 export function viewsTableOf(
   days: ChartDay[],
@@ -212,12 +220,15 @@ export function viewsTableOf(
   {
     sources = false,
     adsAndPremiumOnly = false,
-  }: { sources?: boolean; adsAndPremiumOnly?: boolean } = {},
+    view = 'everything',
+  }: { sources?: boolean; adsAndPremiumOnly?: boolean; view?: ViewPreference } = {},
 ): ViewsTable {
   const cells = valueCellsOf(
     daysCarryRevenue(days) ? total.currency : undefined,
     daysCarryHistory(days),
-  ).filter(({ column }) => sources || !isSourceColumn(column))
+  )
+    .filter(({ column }) => sources || !isSourceColumn(column))
+    .filter(({ column }) => view !== 'revenue' || isRevenueOnlyColumn(column))
   const columns: ViewsTable['columns'] = ['day', ...cells.map(({ column }) => column)]
   const sort = (columns as string[]).includes(asked.column) ? asked : defaultViewsSort
   const rows = sorted(

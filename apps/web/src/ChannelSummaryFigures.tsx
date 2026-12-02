@@ -10,6 +10,7 @@ import { Cards } from './Cards.tsx'
 import { useCanUpgrade } from './can-upgrade.ts'
 import {
   type SummaryView,
+  summaryPlaceOf,
   summaryQueryOf,
   summaryRequestOf,
   summaryShownFor,
@@ -61,21 +62,24 @@ async function readSummary(
  * The summary's cards, the note on the currency under them when revenue shows, the note on the
  * revenue tied to no format when there is any, the note on a paid channel's stored history, an
  * ended channel's note on its purge date, with the subscribe-again link to Settings for its owner,
- * and the charts, with the processed note under them.
- * On a screen too small to stack the charts, the cards choose the one that shows.
+ * and the charts, with the processed note under them, those of the user's view (`viewPreference`).
+ * On a screen too small to stack the charts, the cards choose the one that shows, where more than
+ * one is drawn.
  */
 function SummaryFiguresView({
   view,
   route,
   navigate,
   onGiveRevenueConsent,
+  viewPreference,
 }: {
   view: Extract<SummaryView, { kind: 'figures' }>
   route: Route
   navigate: Navigate
   onGiveRevenueConsent: () => void
+  viewPreference: ViewPreference
 }) {
-  const { choice, shown } = useChartChoice(route, navigate, view.daily)
+  const { choice, shown } = useChartChoice(route, navigate, view.daily, viewPreference)
   const canUpgrade = useCanUpgrade()
   return (
     <>
@@ -106,17 +110,28 @@ function SummaryFiguresView({
         note={delayNoteOf(view.lastProcessedDay)}
         shown={shown}
         uploads={view.uploads}
+        viewPreference={viewPreference}
       />
     </>
   )
 }
 
-/** The summary's place while its read is in flight: its cards and its charts. */
-function ChannelSummaryPlaceholder({ route }: { route: Route }) {
+/**
+ * The summary's place while its read is in flight: its cards and its charts, as many as the user's
+ * view shows, so the page holds still when they land (creator-analytics#509): the revenue card and
+ * one chart in Revenue only.
+ */
+function ChannelSummaryPlaceholder({
+  route,
+  viewPreference,
+}: {
+  route: Route
+  viewPreference: ViewPreference
+}) {
   return (
     <div className="placeholders" aria-busy="true">
-      <CardsPlaceholder count={3} />
-      <MetricChartsPlaceholder route={route} />
+      <CardsPlaceholder count={viewPreference === 'revenue' ? 1 : 3} />
+      <MetricChartsPlaceholder route={route} viewPreference={viewPreference} />
     </div>
   )
 }
@@ -129,7 +144,9 @@ function ChannelSummaryPlaceholder({ route }: { route: Route }) {
  * empty list, nothing, as the list says so itself. An answer of another channel or window than the
  * one on view is one the list is about to replace, so it holds the placeholder too. It hands the
  * launch chart the list's marked row (`markedVideoId`), which made the mark (`markedBy`), and
- * `onMark`, so the chart and its legend, the list, name one video.
+ * `onMark`, so the chart and its legend, the list, name one video. In Revenue only
+ * (`viewPreference`) it holds nothing, since both show engaged views (`summaryPlaceOf`,
+ * stillstats#102).
  */
 function AfterPublishPlace({
   channel,
@@ -139,6 +156,7 @@ function AfterPublishPlace({
   markedVideoId,
   markedBy,
   onMark,
+  viewPreference,
 }: {
   channel: ListedChannel | null
   route: Route
@@ -147,10 +165,12 @@ function AfterPublishPlace({
   markedVideoId: string | null
   markedBy: ListMark['by'] | null
   onMark: (videoId: string | null) => void
+  viewPreference: ViewPreference
 }) {
   const { window } = route
   const channelId = channel === null ? null : channel.id
   if (list.kind === 'none' || summaryShownFor(window)) return null
+  if (summaryPlaceOf(window, viewPreference) === 'empty') return null
   if (list.kind === 'reading' || list.channelId !== channelId || list.answer.window !== window) {
     return <AfterPublishPlaceholder route={route} channel={channel} />
   }
@@ -255,9 +275,10 @@ export function ChannelSummaryFigures({
           markedVideoId={markedVideoId}
           markedBy={markedBy}
           onMark={onMark}
+          viewPreference={viewPreference}
         />
       ) : !landed ? (
-        <ChannelSummaryPlaceholder route={route} />
+        <ChannelSummaryPlaceholder route={route} viewPreference={viewPreference} />
       ) : landed.kind === 'refused' ? (
         <p role="alert">{landed.message}</p>
       ) : (
@@ -266,6 +287,7 @@ export function ChannelSummaryFigures({
           route={route}
           navigate={navigate}
           onGiveRevenueConsent={onGiveRevenueConsent}
+          viewPreference={viewPreference}
         />
       )}
     </>

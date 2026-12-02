@@ -2665,6 +2665,245 @@ describe('the View select on Settings (stillstats#101)', () => {
   })
 })
 
+describe('the channel summary and its charts in Revenue only (stillstats#102)', () => {
+  /**
+   * A channel with revenue consent that earned $5.48 over its 1,200 engaged views, on both days,
+   * with one upload on the first, and the preferences `saved` over the view Revenue only.
+   */
+  function revenueOnlyApi(saved: Preferences = {}): FakeApi {
+    const api = earningDetailApi({ view: 'revenue', ...saved })
+    api.summaryRevenue = {
+      estimatedRevenue: 5.48,
+      estimatedAdRevenue: 2.74,
+      estimatedRedPartnerRevenue: 0,
+      currency: 'USD',
+      noFormatRevenue: 0.5,
+      everyFormatRevenue: 5.48,
+    }
+    api.summaryDays = api.days
+    api.summaryUploads = [
+      { id: 'video-1', title: 'A video', publishDay: '2026-10-03', format: 'video' },
+    ]
+    return api
+  }
+
+  /** Each summary card as its label, its number or message, its smaller line and its link. */
+  const cardsIn = (container: HTMLElement) =>
+    [...container.querySelectorAll('.cards > div')].map((card) => ({
+      label: card.querySelector('dt')?.textContent,
+      text: card.querySelector('.card-number, .card-message')?.textContent,
+      detail: card.querySelector('.card-detail')?.textContent,
+      link: card.querySelector('.card-link a')?.textContent,
+    }))
+  const headingsIn = (container: HTMLElement) =>
+    [...container.querySelectorAll('.metric-chart h2')].map(({ textContent }) => textContent)
+  const notesIn = (container: HTMLElement) =>
+    [...container.querySelectorAll('p.note')].map(({ textContent }) => textContent)
+  const windowsIn = (container: HTMLElement) =>
+    [...selectNamed(container, 'Date range').options].map(({ value }) => value)
+  const pressedModeIn = (container: HTMLElement) =>
+    container.querySelector('.metric-charts-modes [aria-pressed="true"]')?.textContent
+
+  test('the channel screen shows the estimated revenue card alone, with no RPM line and with "Get more views", the note on the currency and the revenue chart alone', async () => {
+    revenueOnlyApi()
+    const { container } = await render()
+
+    expect(cardsIn(container)).toEqual([
+      { label: 'Estimated revenue', text: '$5.48', detail: undefined, link: 'Get more views' },
+    ])
+    expect(notesIn(container)).toContain(revenueText.currencyNote)
+    expect(headingsIn(container)).toEqual(['Estimated revenue'])
+    expect(pressedModeIn(container)).toBe('Daily')
+  })
+
+  test('without revenue consent, the card says so with "Give revenue consent" and then "Get more views", and no chart shows', async () => {
+    const api = installFakeApi({ view: 'revenue' })
+    api.summaryDays = api.days
+    const { container } = await render()
+    const card = container.querySelector('.cards > div')
+
+    expect(cardsIn(container)).toEqual([
+      {
+        label: 'Estimated revenue',
+        text: 'Revenue needs your consent.',
+        detail: undefined,
+        link: 'Get more views',
+      },
+    ])
+    expect(
+      [...(card?.querySelectorAll('button, a') ?? [])].map(({ textContent }) => textContent),
+    ).toEqual(['Give revenue consent', 'Get more views'])
+    expect(container.querySelector('.metric-charts')).toBeNull()
+  })
+
+  test.for([
+    ['outside the YouTube Partner Program', { refusal: 'not_monetized' }, revenueText.notMonetized],
+    [
+      'with no revenue reported',
+      {
+        estimatedRevenue: 0,
+        estimatedAdRevenue: 0,
+        estimatedRedPartnerRevenue: 0,
+        currency: 'USD',
+        noFormatRevenue: 0,
+        everyFormatRevenue: 0,
+      },
+      revenueText.noRevenue,
+    ],
+  ] as const)(
+    'a channel %s shows its message on the revenue card, and no chart, numbers table or note under the charts',
+    async ([, revenue, message]) => {
+      const api = installFakeApi({ view: 'revenue' })
+      api.summaryRevenue = revenue
+      api.summaryDays = api.days
+      const { container } = await render()
+
+      expect(cardsIn(container).map(({ text }) => text)).toEqual([message])
+      expect(container.querySelector('.metric-charts')).toBeNull()
+      expect(container.querySelector('.numbers-table')).toBeNull()
+    },
+  )
+
+  test("a Pro channel shows no impressions or CTR card and no note on its history, and an ended channel's note on its purge date stays", async () => {
+    const api = revenueOnlyApi()
+    api.summaryDays = api.days.map((day) => ({ ...day, impressions: 100, ctr: 0.05 }))
+    api.summaryHistory = {
+      impressions: 200,
+      ctr: 0.05,
+      firstDay: '2026-10-03',
+      newestDay: '2026-10-04',
+      purgeDate: '2026-12-17',
+    }
+    const historyNote = 'In this range, impressions and click-through rate run to October 4, 2026.'
+    const { container } = await render()
+
+    expect(cardsIn(container).map(({ label }) => label)).toEqual(['Estimated revenue'])
+    expect(notesIn(container)).not.toContain(historyNote)
+    expect(
+      notesIn(container).some((note) => note?.startsWith('Your subscription has ended.')),
+    ).toBe(true)
+    expect(headingsIn(container)).toEqual(['Estimated revenue'])
+  })
+
+  test('the numbers table shows the date and the revenue, and its revenue sources while they show', async () => {
+    revenueOnlyApi({ revenueSources: true })
+    const { container } = await render()
+    const headings = [...container.querySelectorAll('.numbers-table thead th')].map(
+      ({ textContent }) => (textContent ?? '').replace(/[↑↓]/g, ''),
+    )
+
+    expect(headings).toEqual([
+      'Date',
+      'Estimated revenue',
+      'Revenue sources',
+      'Ads',
+      'YouTube Premium',
+      'Other sources',
+    ])
+    expect(buttonNamed(container, 'Hide revenue sources')).toBeTruthy()
+  })
+
+  test('no upload marker and no upload day line show, with an upload in the window', async () => {
+    revenueOnlyApi()
+    const { container } = await render()
+
+    expect(container.querySelector('.upload-markers')).toBeNull()
+    expect(container.querySelector('.upload-day-line')).toBeNull()
+  })
+
+  describe('on a screen too small to stack the charts', () => {
+    beforeEach(() => setViewport({ width: 375, height: 812 }))
+    afterEach(() => setViewport({ width: 1024, height: 768 }))
+
+    test('no card chooses a chart, the revenue chart shows alone, and the saved chart card stays', async () => {
+      const api = revenueOnlyApi({ chartCard: 'watchTime' })
+      const { container } = await render()
+
+      expect(container.querySelector('button.card-choose, button.card-choose-detail')).toBeNull()
+      expect(container.querySelectorAll('.metric-chart')).toHaveLength(1)
+      expect(headingsIn(container)).toEqual(['Estimated revenue'])
+      expect(savesOf(api)).toEqual([])
+      expect(api.preferences).toMatchObject({ chartCard: 'watchTime' })
+    })
+  })
+
+  test('the date range offers no window after publish', async () => {
+    revenueOnlyApi()
+    const { container } = await render()
+
+    expect(windowsIn(container)).toEqual([
+      'lifetime',
+      'last7',
+      'last28',
+      'last90',
+      'last365',
+      'custom',
+    ])
+  })
+
+  test.for(['first7', 'first1'])(
+    'an address with %s still opens, naming it in the date range, with no launch chart, no "Publish day" list and no summary in its place',
+    async (window) => {
+      revenueOnlyApi()
+      const { container } = await render(`?window=${window}`)
+
+      expect(selectNamed(container, 'Date range').value).toBe(window)
+      expect(container.querySelector('.video-list')).not.toBeNull()
+      expect(container.querySelector('.launch-chart, .publish-day-top')).toBeNull()
+      expect(container.querySelector('.cards, .metric-charts, .placeholders')).toBeNull()
+    },
+  )
+
+  test('a change to Everything on Settings brings back the three cards, every chart in the saved mode and the windows after publish, with no reload', async () => {
+    revenueOnlyApi({ chartMode: 'aggregate' })
+    const { container } = await render()
+    expect(cardsIn(container)).toHaveLength(1)
+    await openMenuFrom(container)
+    await click(menuItemNamed('Settings'))
+
+    await choose(container, 'View', 'everything')
+    await act(async () => window.history.back())
+    await settle()
+
+    expect(cardsIn(container).map(({ label, detail }) => ({ label, detail }))).toEqual([
+      { label: 'Engaged views', detail: '1,500 views' },
+      { label: 'Watch hours', detail: undefined },
+      { label: 'Estimated revenue', detail: 'RPM: $4.57' },
+    ])
+    expect(headingsIn(container)).toEqual([
+      'Engaged views and views',
+      'Watch hours',
+      'Estimated revenue',
+      'RPM',
+    ])
+    expect(pressedModeIn(container)).toBe('Running total')
+    expect(container.querySelector('.upload-markers')).not.toBeNull()
+    expect(windowsIn(container)).toContain('first7')
+  })
+
+  test('at a narrow width, a change to Everything shows the saved chart card again, which its card chooses', async () => {
+    setViewport({ width: 375, height: 812 })
+    try {
+      revenueOnlyApi({ chartCard: 'rpm' })
+      const { container } = await render()
+      expect(headingsIn(container)).toEqual(['Estimated revenue'])
+      await openMenuFrom(container)
+      await click(menuItemNamed('Settings'))
+
+      await choose(container, 'View', 'everything')
+      await act(async () => window.history.back())
+      await settle()
+
+      expect(headingsIn(container)).toEqual(['RPM'])
+      expect(
+        container.querySelector('button.card-choose-detail')?.getAttribute('aria-pressed'),
+      ).toBe('true')
+    } finally {
+      setViewport({ width: 1024, height: 768 })
+    }
+  })
+})
+
 describe('the RPM switch on Settings (creator-analytics#357)', () => {
   const label = 'Count only ads and YouTube Premium in RPM'
   const hint = 'RPM then leaves out memberships and Supers.'

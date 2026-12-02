@@ -219,6 +219,45 @@ describe('the estimated revenue card', () => {
   })
 })
 
+describe('the estimated revenue card in each view (stillstats#102)', () => {
+  test('in Revenue only, the card with a number has no RPM line, so nothing chooses the RPM chart, where Everything keeps it', () => {
+    const withRpm = {
+      label: 'Estimated revenue',
+      text: '$42.80',
+      detail: 'RPM: $4.57',
+      chart: 'revenue',
+      detailChart: 'rpm',
+    }
+
+    expect(revenueCardOf(revenue, 9365, true, 'en-US', { view: 'revenue' })).toEqual({
+      label: 'Estimated revenue',
+      text: '$42.80',
+      chart: 'revenue',
+    })
+    expect(revenueCardOf(revenue, 9365, true, 'en-US', { view: 'everything' })).toEqual(withRpm)
+    expect(revenueCardOf(revenue, 9365, true, 'en-US')).toEqual(withRpm)
+  })
+
+  test.each([
+    ['revenue consent is missing', { refusal: 'consent_missing' }, false],
+    ['the channel is not monetized', { refusal: 'not_monetized' }, false],
+    ['YouTube reports no revenue', { ...revenue, estimatedRevenue: 0 }, false],
+  ] as const)(
+    'when %s, the card is its message in both views, while the card with a number loses its RPM line in Revenue only',
+    (_, answer, reported) => {
+      expect(revenueCardOf(answer, 9365, reported, 'en-US', { view: 'revenue' })).toEqual(
+        revenueCardOf(answer, 9365, reported, 'en-US', { view: 'everything' }),
+      )
+      expect(revenueCardOf(answer, 9365, reported, 'en-US', { view: 'revenue' })).toMatchObject({
+        message: true,
+      })
+      expect(revenueCardOf(revenue, 9365, true, 'en-US', { view: 'revenue' })).not.toHaveProperty(
+        'detail',
+      )
+    },
+  )
+})
+
 describe('whether YouTube reported revenue over the days', () => {
   test('an empty day list reports no revenue', () => {
     expect(revenueReportedIn([])).toBe(false)

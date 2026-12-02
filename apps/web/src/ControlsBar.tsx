@@ -1,4 +1,4 @@
-import type { CustomRange, RangeBounds } from '@creator-analytics/api-types'
+import type { CustomRange, RangeBounds, ViewPreference } from '@creator-analytics/api-types'
 import { type Ref, useCallback, useRef, useState, useSyncExternalStore } from 'react'
 import type { DateRange, Matcher } from 'react-day-picker'
 import { Button } from '@/components/ui/button'
@@ -174,18 +174,22 @@ export function CustomRangeCalendar({
  * range and reopens the Popover on it, against itself. Focus moves onto the Calendar's focused day
  * as the Popover opens, and back to the control that opened it as it closes. Opening and closing
  * send no event; Apply sends the window change. The channel screen passes a `ref`, which the video
- * list's heading rows read to sit under the bar.
+ * list's heading rows read to sit under the bar, and the user's view (`viewPreference`), which
+ * leaves the windows after publish out of its date range in Revenue only (stillstats#102); Everything
+ * by default.
  */
 export function ControlsBar({
   route,
   navigate,
   bounds,
   ref,
+  viewPreference = 'everything',
 }: {
   route: Route
   navigate: Navigate
   bounds: RangeBounds | null
   ref?: Ref<HTMLDivElement>
+  viewPreference?: ViewPreference
 }) {
   const [draft, setDraft] = useState(untouchedRangeDraft)
   const kept = draftOnViewOf(draft, route)
@@ -236,7 +240,7 @@ export function ControlsBar({
           className="flex-[1_1_12rem]"
           label={dateRangeLabel}
           value={window}
-          options={barWindowOptionsOf(route)}
+          options={barWindowOptionsOf(route, viewPreference)}
           ref={select}
           onChange={(picked) => {
             setOpenedFrom('select')

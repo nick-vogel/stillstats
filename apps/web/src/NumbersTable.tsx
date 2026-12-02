@@ -1,3 +1,4 @@
+import type { ViewPreference } from '@creator-analytics/api-types'
 import { type CSSProperties, useId, useState } from 'react'
 import {
   defaultViewsSort,
@@ -26,16 +27,20 @@ export interface NumbersTableText {
  * numbers and its foot always YouTube's own total, which stays last whatever the sort and in view
  * at the box's bottom: the charts' mode never changes the table. With revenue, a button above it
  * shows or hides the revenue source columns, which then sit under their own heading. The sort lives
- * only here: it is not in the address and sends no event.
+ * only here: it is not in the address and sends no event. In Revenue only (`viewPreference`), the
+ * date and the revenue alone, with the same button and source columns (stillstats#102); Everything
+ * by default.
  */
 export function NumbersTable({
   days,
   total,
   text,
+  viewPreference = 'everything',
 }: {
   days: ChartDay[]
   total: ViewsTotal
   text: NumbersTableText
+  viewPreference?: ViewPreference
 }) {
   const [asked, setSort] = useState<ViewsSort>(defaultViewsSort)
   const { saved } = usePreferences()
@@ -48,6 +53,7 @@ export function NumbersTable({
   } = viewsTableOf(days, total, asked, undefined, {
     sources: revenueSourcesOf(saved),
     adsAndPremiumOnly: rpmAdsAndPremiumOnlyOf(saved),
+    view: viewPreference,
   })
   const [, ...valueColumns] = columns
   const sourceColumns = columns.filter(isSourceColumn)

@@ -14,10 +14,10 @@ import type {
 } from '@creator-analytics/api-types'
 import {
   type Card,
+  type CardOptions,
   ctrCardOf,
   engagedViewsCardOf,
   impressionsCardOf,
-  type RpmOptions,
   revenueCardOf,
   revenueReportedIn,
   unheldHistoryCardsOf,
@@ -39,6 +39,20 @@ import { uploadLinkOf } from './studio-links.ts'
  */
 export function summaryShownFor(window: VideoWindow): window is SummaryWindow {
   return !isWindowAfterPublish(window)
+}
+
+/**
+ * What the summary's place holds in a window and the user's view: the summary in lifetime, the
+ * calendar windows and a custom range; in a window after publish, the launch chart or "Publish day"
+ * (`summaryShownFor`) in Everything, and nothing in Revenue only, since both show engaged views
+ * (stillstats#102).
+ */
+export function summaryPlaceOf(
+  window: VideoWindow,
+  viewPreference: ViewPreference,
+): 'summary' | 'after-publish' | 'empty' {
+  if (summaryShownFor(window)) return 'summary'
+  return viewPreference === 'revenue' ? 'empty' : 'after-publish'
 }
 
 /**
@@ -113,7 +127,7 @@ function sourcesOf({
 }
 
 /** The summary's options: the RPM switch, and the user's view (stillstats#101). */
-export type SummaryOptions = RpmOptions & { view?: ViewPreference }
+export type SummaryOptions = CardOptions
 
 /**
  * What the summary shows for the API's answer: YouTube's own totals for the channel as three cards,
@@ -129,7 +143,9 @@ export type SummaryOptions = RpmOptions & { view?: ViewPreference }
  * note on its purge date too. Or a
  * refusal's text and no figure. Every amount of revenue shows in the answer's currency. The RPM
  * follows the RPM switch (`options`), off by default, and "Get more views" sends the user's view
- * (`options.view`), Everything by default.
+ * (`options.view`), Everything by default. In Revenue only the cards are the revenue card alone,
+ * with no RPM line, and no note on the history; the notes on the currency, the no-format revenue and
+ * the purge date, the days, the totals and the uploads are as in Everything (stillstats#102).
  */
 export function summaryViewOf(
   body: ChannelSummaryAnswer | RefusalAnswer | ErrorAnswer,
@@ -147,18 +163,23 @@ export function summaryViewOf(
   const revenueShown =
     !revenue.refusal &&
     (body.format === 'all' ? revenueReportedIn(body.daily) : revenue.everyFormatRevenue !== 0)
-  const cards: Card[] = [
-    engagedViewsCardOf(body, locale),
-    watchHoursCardOf(body.estimatedMinutesWatched, locale),
-    {
-      ...revenueCardOf(revenue, body.engagedViews, revenueShown, locale, options),
-      link: uploadLinkOf('revenue_card', options.view ?? 'everything'),
-    },
-  ]
+  const revenueOnly = options.view === 'revenue'
+  const revenueCard: Card = {
+    ...revenueCardOf(revenue, body.engagedViews, revenueShown, locale, options),
+    link: uploadLinkOf('revenue_card', options.view ?? 'everything'),
+  }
+  const cards: Card[] = revenueOnly
+    ? [revenueCard]
+    : [
+        engagedViewsCardOf(body, locale),
+        watchHoursCardOf(body.estimatedMinutesWatched, locale),
+        revenueCard,
+      ]
   const { history } = body
-  if (history && !daysCarryHistory(body.daily)) {
+  // Revenue only shows no impressions or CTR card.
+  if (history && !revenueOnly && !daysCarryHistory(body.daily)) {
     cards.push(...unheldHistoryCardsOf())
-  } else if (history) {
+  } else if (history && !revenueOnly) {
     const partial = historyPartialOf(body.daily, history)
     cards.push(impressionsCardOf(history, partial, locale), ctrCardOf(history, partial, locale))
   }
@@ -169,7 +190,7 @@ export function summaryViewOf(
       ? noFormatNoteOf(revenue.noFormatRevenue, revenue.currency, locale)
       : null,
     currencyNote: revenueShown ? revenueText.currencyNote : null,
-    historyNote: history ? historyNoteOf(body.daily, history, locale) : null,
+    historyNote: history && !revenueOnly ? historyNoteOf(body.daily, history, locale) : null,
     purgeNote: history ? purgeNoteOf(history, locale) : null,
     daily: revenueShown ? body.daily : body.daily.map(withoutRevenue),
     total: {
