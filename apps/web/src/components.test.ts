@@ -33,6 +33,7 @@ import { Countries } from './Countries.tsx'
 import { summaryViewOf } from './channel-summary.ts'
 import { chartLabelOf } from './chart-slider.ts'
 import { Devices, OperatingSystems } from './Devices.tsx'
+import { ListSelect } from './ListSelect.tsx'
 import { launchChartText } from './launch-chart.ts'
 import { MetricCharts } from './MetricCharts.tsx'
 import { metricChartsText } from './metric-charts.ts'
@@ -249,6 +250,36 @@ describe('a switch with a hint', () => {
 
     expect(plain).not.toContain('aria-describedby')
     expect(plain).not.toContain('switch-hint')
+  })
+})
+
+// stillstats#101: the View select on Settings is the app's select, with a help line under it.
+describe('a select with a hint', () => {
+  const options = [
+    { value: 'a', label: 'A' },
+    { value: 'b', label: 'B' },
+  ]
+
+  test('shows the hint under the label, outside it, and the select is described by it; without a hint, is described by nothing', () => {
+    const markup = markupOf(
+      createElement(ListSelect, {
+        label: 'A label',
+        hint: 'A hint.',
+        value: 'a',
+        options,
+        onChange: noop,
+      }),
+    )
+    const plain = markupOf(
+      createElement(ListSelect, { label: 'A label', value: 'a', options, onChange: noop }),
+    )
+    const describedBy = /<select[^>]*aria-describedby="([^"]+)"/.exec(markup)?.[1]
+
+    expect(describedBy).toBeDefined()
+    expect(markup).toContain(`<p class="select-hint" id="${describedBy}">A hint.</p>`)
+    expect(markup.indexOf('</label>')).toBeLessThan(markup.indexOf('A hint.'))
+    expect(plain).not.toContain('aria-describedby')
+    expect(plain).not.toContain('select-hint')
   })
 })
 
@@ -745,7 +776,12 @@ describe('a card\'s "Get more views" link (stillstats#100)', () => {
     text: 'Get more views',
     href: 'https://www.youtube.com/upload',
     label: 'Get more views. Upload a video in YouTube Studio. Opens in a new tab.',
-    event: { name: 'studio_link_opened', target: 'upload', place: 'revenue_card' },
+    event: {
+      name: 'studio_link_opened',
+      target: 'upload',
+      place: 'revenue_card',
+      view: 'everything',
+    },
   } as const
   const opensUpload =
     /<a href="https:\/\/www\.youtube\.com\/upload" target="_blank" rel="noopener" aria-label="Get more views\. Upload a video in YouTube Studio\. Opens in a new tab\.">Get more views<svg[^>]*aria-hidden="true"/

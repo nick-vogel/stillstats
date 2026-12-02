@@ -351,6 +351,13 @@
       "when": 1795914753063,
       "tag": "0049_free_periods",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1796185453211,
+      "tag": "0050_preferences_view",
+      "breakpoints": true
     }
   ]
 }

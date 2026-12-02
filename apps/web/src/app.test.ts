@@ -613,7 +613,7 @@ describe('the channel screen', () => {
     const leftToTheBrowser = await clickLeftToTheBrowser(link)
 
     expect(vi.mocked(track).mock.calls).toEqual([
-      [{ name: 'studio_link_opened', target: 'upload', place: 'revenue_card' }],
+      [{ name: 'studio_link_opened', target: 'upload', place: 'revenue_card', view: 'everything' }],
     ])
     expect(leftToTheBrowser).toBe(true)
   })
@@ -1755,7 +1755,7 @@ describe('a change before the first preferences read lands', () => {
 })
 
 describe('the warning a "Reset preferences" asks first', () => {
-  test('names the theme and the RPM switch among what goes back to its default (creator-analytics#456, #691)', async () => {
+  test('names the view, the theme and the RPM switch among what goes back to its default (creator-analytics#456, #691, stillstats#101)', async () => {
     const asked: string[] = []
     vi.stubGlobal('confirm', (message: string) => {
       asked.push(message)
@@ -1767,7 +1767,7 @@ describe('the warning a "Reset preferences" asks first', () => {
     await click(buttonNamed(container, 'Reset preferences'))
 
     expect(asked).toEqual([
-      'Reset your preferences? Page size, columns, charts, currency, the theme, the unlisted switch and the RPM switch go back to their defaults.',
+      'Reset your preferences? The view, page size, columns, charts, currency, the theme, the unlisted switch and the RPM switch go back to their defaults.',
     ])
   })
 })
@@ -1936,7 +1936,7 @@ describe("a video's detail screen", () => {
     const leftToTheBrowser = await clickLeftToTheBrowser(link)
 
     expect(vi.mocked(track).mock.calls).toEqual([
-      [{ name: 'studio_link_opened', target: 'edit', place: 'detail' }],
+      [{ name: 'studio_link_opened', target: 'edit', place: 'detail', view: 'everything' }],
     ])
     expect(JSON.stringify(vi.mocked(track).mock.calls)).not.toContain('video-1')
     expect(leftToTheBrowser).toBe(true)
@@ -2572,6 +2572,96 @@ describe('the Theme control on Settings (creator-analytics#691)', () => {
     expect(api.preferences).toEqual({})
     expect(pageTheme()).toEqual({ attribute: null, copy: null })
     expect(checkedTheme(container)).toEqual(['System'])
+  })
+})
+
+describe('the View select on Settings (stillstats#101)', () => {
+  const label = 'View'
+  const hint = 'Revenue only shows your estimated revenue and hides the other numbers.'
+  /** The text of the element that describes the select, through its `aria-describedby`. */
+  const descriptionOf = (select: HTMLElement) =>
+    (select.getAttribute('aria-describedby') ?? '')
+      .split(' ')
+      .map((id) => document.getElementById(id)?.textContent ?? '')
+      .join(' ')
+  const viewEvents = () =>
+    vi.mocked(track).mock.calls.filter(([event]) => event.name === 'dashboard_view_changed')
+
+  test('sits in Account after Currency and the Theme group, with Everything and Revenue only, Everything chosen with nothing saved, described by its help line', async () => {
+    installFakeApi()
+    const { container } = await render('settings')
+    const select = selectNamed(container, label)
+    const account = select.closest('section')
+
+    expect(account?.querySelector('h2')?.textContent).toBe('Account')
+    expect(
+      inDocumentOrder([selectNamed(container, 'Currency'), settingsThemeGroup(container), select]),
+    ).toBe(true)
+    expect([...select.options].map(({ value, text }) => [value, text])).toEqual([
+      ['everything', 'Everything'],
+      ['revenue', 'Revenue only'],
+    ])
+    expect(select.value).toBe('everything')
+    expect(descriptionOf(select)).toBe(hint)
+  })
+
+  test('chooses Revenue only when it is saved, and loading the app sends no dashboard_view_changed', async () => {
+    installFakeApi({ view: 'revenue' })
+    const { container } = await render('settings')
+
+    expect(selectNamed(container, label).value).toBe('revenue')
+    expect(viewEvents()).toEqual([])
+  })
+
+  test('a change saves the view alone at once and sends dashboard_view_changed, and the saved columns, chart card, chart mode and revenue sources stay through Revenue only and back', async () => {
+    const others = {
+      viewsColumn: true,
+      revenueColumn: false,
+      chartCard: 'rpm',
+      chartMode: 'aggregate',
+      revenueSources: true,
+    } as const
+    const api = installFakeApi(others)
+    const { container } = await render('settings')
+    vi.mocked(track).mockClear()
+
+    await choose(container, label, 'revenue')
+
+    expect(savesOf(api)).toEqual([{ view: 'revenue' }])
+    expect(api.preferences).toEqual({ ...others, view: 'revenue' })
+    expect(viewEvents()).toEqual([[{ name: 'dashboard_view_changed', view: 'revenue' }]])
+
+    await choose(container, label, 'everything')
+
+    expect(savesOf(api)).toEqual([{ view: 'revenue' }, { view: 'everything' }])
+    expect(api.preferences).toEqual({ ...others, view: 'everything' })
+    expect(viewEvents()).toEqual([
+      [{ name: 'dashboard_view_changed', view: 'revenue' }],
+      [{ name: 'dashboard_view_changed', view: 'everything' }],
+    ])
+  })
+
+  test('a failed save puts Everything back in the select and says so', async () => {
+    const api = installFakeApi()
+    const { container } = await render('settings')
+
+    api.failNext(savePreferences)
+    await choose(container, label, 'revenue')
+
+    expect(selectNamed(container, label).value).toBe('everything')
+    expect(toastText()).toBe('Your change did not save. Try again.')
+  })
+
+  test('"Reset preferences" puts Everything back and sends preferences_reset, not dashboard_view_changed', async () => {
+    const api = installFakeApi({ view: 'revenue' })
+    const { container } = await render('settings')
+    vi.mocked(track).mockClear()
+
+    await click(buttonNamed(container, 'Reset preferences'))
+
+    expect(selectNamed(container, label).value).toBe('everything')
+    expect(api.preferences).toEqual({})
+    expect(vi.mocked(track).mock.calls).toEqual([[{ name: 'preferences_reset' }]])
   })
 })
 
@@ -5725,7 +5815,7 @@ describe('the sidebar from 48rem (creator-analytics#476)', () => {
     const leftToTheBrowser = await clickLeftToTheBrowser(link)
 
     expect(vi.mocked(track).mock.calls).toEqual([
-      [{ name: 'studio_link_opened', target: 'upload', place: 'sidebar' }],
+      [{ name: 'studio_link_opened', target: 'upload', place: 'sidebar', view: 'everything' }],
     ])
     expect(leftToTheBrowser).toBe(true)
   })
@@ -6400,7 +6490,7 @@ describe("the header's Menu below 48rem (creator-analytics#891)", () => {
     const leftToTheBrowser = await clickLeftToTheBrowser(link)
 
     expect(vi.mocked(track).mock.calls).toEqual([
-      [{ name: 'studio_link_opened', target: 'upload', place: 'sidebar' }],
+      [{ name: 'studio_link_opened', target: 'upload', place: 'sidebar', view: 'everything' }],
     ])
     expect(leftToTheBrowser).toBe(true)
     expect(menuStateIn(container)).toEqual(menuOpen)
@@ -6430,6 +6520,79 @@ describe("the header's Menu below 48rem (creator-analytics#891)", () => {
 
     expect(container.querySelector('header a.wordmark')).not.toBeNull()
     expect(menuButtonOrNullIn(container)).toBeNull()
+  })
+})
+
+// Revenue only (stillstats#101) leaves Audience and Retention out of the sidebar's nav and the
+// header's Menu, and both screens still open from their addresses.
+describe('the sidebar and the Menu in Revenue only (stillstats#101)', () => {
+  const revenueOnlyNav = [videosLinkText, whatsNewLinkText, 'Thumbnail preview', 'Get more views']
+  const linkTextsIn = (nav: HTMLElement | null) =>
+    [...(nav?.querySelectorAll('a') ?? [])].map((each) => each.textContent)
+
+  test('the column\'s nav holds Videos, "What\'s new", "Thumbnail preview" and "Get more views", and no Audience or Retention', async () => {
+    installFakeApi({ view: 'revenue' })
+    const { container } = await render()
+
+    expect(linkTextsIn(sidebarNavIn(container))).toEqual(revenueOnlyNav)
+  })
+
+  test("below 48rem, the Menu panel's nav holds the same items, and no Audience or Retention", async () => {
+    setViewport({ width: 375, height: 812 })
+    try {
+      installFakeApi({ view: 'revenue' })
+      const { container } = await render()
+
+      expect(linkTextsIn(menuNavIn(await openMenuPanel(container)))).toEqual(revenueOnlyNav)
+    } finally {
+      setViewport({ width: 1024, height: 768 })
+    }
+  })
+
+  test.for([
+    ['the Audience screen', 'audience', audienceHeading],
+    ['the retention comparison', 'retention?window=lifetime', comparisonText.heading],
+  ])(
+    '%s still opens from its address, with neither link in the nav',
+    async ([, address, heading]) => {
+      installFakeApi({ view: 'revenue' })
+      const { container } = await render(address)
+
+      expect(topHeadingIn(container)).toBe(heading)
+      expect(linkTextsIn(sidebarNavIn(container))).toEqual(revenueOnlyNav)
+    },
+  )
+
+  test('a change to Everything on Settings brings Audience and Retention back, with no reload', async () => {
+    installFakeApi({ view: 'revenue' })
+    const { container } = await render('settings')
+    expect(linkTextsIn(sidebarNavIn(container))).toEqual(revenueOnlyNav)
+
+    await choose(container, 'View', 'everything')
+
+    expect(linkTextsIn(sidebarNavIn(container))).toEqual([
+      videosLinkText,
+      audienceLinkText,
+      retentionLinkText,
+      whatsNewLinkText,
+      'Thumbnail preview',
+      'Get more views',
+    ])
+  })
+
+  test('a click on "Get more views" sends studio_link_opened with the view Revenue only', async () => {
+    installFakeApi({ view: 'revenue' })
+    const { container } = await render()
+    const nav = sidebarNavIn(container)
+    if (!nav) throw new Error('No nav in the sidebar')
+    const link = linkLabelled(nav, getMoreViewsLabel)
+    vi.mocked(track).mockClear()
+
+    await clickLeftToTheBrowser(link)
+
+    expect(vi.mocked(track).mock.calls).toEqual([
+      [{ name: 'studio_link_opened', target: 'upload', place: 'sidebar', view: 'revenue' }],
+    ])
   })
 })
 

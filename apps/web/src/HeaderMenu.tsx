@@ -1,4 +1,4 @@
-import type { ListedChannel } from '@creator-analytics/api-types'
+import type { ListedChannel, ViewPreference } from '@creator-analytics/api-types'
 import { CircleArrowUp, ExternalLink, HandHeart, Menu } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { track } from './analytics.ts'
@@ -30,12 +30,14 @@ export interface HeaderMenuProps {
   onHideUpgrade: () => void
   /** Called on a click of the "What's new" link while another screen is on view. */
   onWhatsNewOpened: () => void
+  /** The user's view: Revenue only leaves Audience and Retention out of the nav (stillstats#101). */
+  view: ViewPreference
 }
 
 /**
  * The header's "Menu" below the sidebar's column (creator-analytics#891): a disclosure button whose
- * panel, under the header, holds the sidebar's items. Its nav holds the channel screens' links, the
- * "Thumbnail preview" item and the "Get more views" item (stillstats#100); after a rule, the "Send feedback" item, while `upgradeRoute` is set
+ * panel, under the header, holds the sidebar's items. Its nav holds the channel screens' links (with
+ * no Audience and no Retention in Revenue only, stillstats#101), the "Thumbnail preview" item and the "Get more views" item (stillstats#100); after a rule, the "Send feedback" item, while `upgradeRoute` is set
  * the "Upgrade" item with its "Hide" (creator-analytics#907), and while `supportLink` is set the
  * support item with its "Hide"; then, with two or more channels, the channel picker, last
  * as it is in the column's footer. The picker sits here, not in the header's row, as a 375px row
@@ -61,6 +63,7 @@ export function HeaderMenu({
   onUpgradeOpened,
   onHideUpgrade,
   onWhatsNewOpened,
+  view,
   channels,
   selected,
 }: HeaderMenuProps & { channels: ListedChannel[] | null; selected: ListedChannel | null }) {
@@ -105,7 +108,7 @@ export function HeaderMenu({
     onHideUpgrade()
   }
 
-  const newTabLinks = [toolLinkOf('menu'), getMoreViewsLinkOf()]
+  const newTabLinks = [toolLinkOf('menu'), getMoreViewsLinkOf(view)]
   const feedback = feedbackLinkOf(route)
   const FeedbackIcon = feedback.icon
 
@@ -125,7 +128,7 @@ export function HeaderMenu({
       <div id={panelId} className="header-menu-panel" hidden={!open} ref={panel}>
         <nav aria-label={sidebarLabel} ref={nav} tabIndex={-1}>
           <ul>
-            {sidebarLinksOf(route).map(({ text, icon: Icon, route: target, current }) => (
+            {sidebarLinksOf(route, view).map(({ text, icon: Icon, route: target, current }) => (
               <li key={text}>
                 <a
                   href={hrefOf(target)}

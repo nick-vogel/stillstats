@@ -1034,6 +1034,18 @@
   font-size: 0.8125rem;
 }
 
+/* A select with a hint, such as the View select on Settings: the hint under the select. */
+.hinted-select {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.select-hint {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 0.8125rem;
+}
+
 /* The column switches: the group's name as a quiet label over the switches. */
 .column-switches {
   min-inline-size: 0;

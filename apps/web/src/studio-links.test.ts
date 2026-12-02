@@ -7,7 +7,7 @@ import { editLinkOf, studioLinkOpenedEvent, uploadLinkOf } from './studio-links.
 
 describe('"Get more views" (stillstats#100)', () => {
   test("opens YouTube's upload screen, named for what it does and that it opens a new tab", () => {
-    const { text, href, label } = uploadLinkOf('sidebar')
+    const { text, href, label } = uploadLinkOf('sidebar', 'everything')
 
     expect({ text, href, label }).toStrictEqual({
       text: 'Get more views',
@@ -16,13 +16,19 @@ describe('"Get more views" (stillstats#100)', () => {
     })
   })
 
-  test.each(['sidebar', 'revenue_card'] as const)(
-    'from the %s, sends the upload target and that place, and no id',
-    (place) => {
-      expect(uploadLinkOf(place).event).toStrictEqual({
+  test.for([
+    ['sidebar', 'everything'],
+    ['sidebar', 'revenue'],
+    ['revenue_card', 'everything'],
+    ['revenue_card', 'revenue'],
+  ] as const)(
+    'from the %s in the view %s, sends the upload target, that place and that view, and no id',
+    ([place, view]) => {
+      expect(uploadLinkOf(place, view).event).toStrictEqual({
         name: 'studio_link_opened',
         target: 'upload',
         place,
+        view,
       })
     },
   )
@@ -30,7 +36,7 @@ describe('"Get more views" (stillstats#100)', () => {
 
 describe('"Edit in YouTube Studio" (stillstats#100)', () => {
   test("opens the video's edit page in Studio, named for what it does and that it opens a new tab", () => {
-    const { text, href, label } = editLinkOf('dQw4w9WgXcQ')
+    const { text, href, label } = editLinkOf('dQw4w9WgXcQ', 'everything')
 
     expect({ text, href, label }).toStrictEqual({
       text: 'Edit in YouTube Studio',
@@ -40,24 +46,31 @@ describe('"Edit in YouTube Studio" (stillstats#100)', () => {
   })
 
   test('escapes an id that a path segment cannot hold as it is', () => {
-    expect(editLinkOf('a/b?c').href).toBe('https://studio.youtube.com/video/a%2Fb%3Fc/edit')
+    expect(editLinkOf('a/b?c', 'everything').href).toBe(
+      'https://studio.youtube.com/video/a%2Fb%3Fc/edit',
+    )
   })
 
-  test("sends the edit target from the detail screen, and not the video's id", () => {
-    expect(editLinkOf('dQw4w9WgXcQ').event).toStrictEqual({
-      name: 'studio_link_opened',
-      target: 'edit',
-      place: 'detail',
-    })
-  })
+  test.for(['everything', 'revenue'] as const)(
+    "sends the edit target from the detail screen in the view %s, and not the video's id",
+    (view) => {
+      expect(editLinkOf('dQw4w9WgXcQ', view).event).toStrictEqual({
+        name: 'studio_link_opened',
+        target: 'edit',
+        place: 'detail',
+        view,
+      })
+    },
+  )
 })
 
 describe('the event either link sends', () => {
-  test('carries only its target and place', () => {
-    expect(studioLinkOpenedEvent('upload', 'revenue_card')).toStrictEqual({
+  test('carries only its target, its place and the view', () => {
+    expect(studioLinkOpenedEvent('upload', 'revenue_card', 'revenue')).toStrictEqual({
       name: 'studio_link_opened',
       target: 'upload',
       place: 'revenue_card',
+      view: 'revenue',
     })
   })
 })

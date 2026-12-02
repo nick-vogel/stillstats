@@ -1,4 +1,9 @@
-import type { ClientSettingsAnswer, ListedChannel, Theme } from '@creator-analytics/api-types'
+import type {
+  ClientSettingsAnswer,
+  ListedChannel,
+  Theme,
+  ViewPreference,
+} from '@creator-analytics/api-types'
 import { CircleArrowUp, ExternalLink, HandHeart, MonitorPlay, X } from 'lucide-react'
 import { type MouseEvent, useRef } from 'react'
 import { flushSync } from 'react-dom'
@@ -39,7 +44,8 @@ import { hideUpgradeLabel, upgradeLinkText } from './upgrade-prompt.ts'
  * on screen and the link, now the current one, is still there to hold it. After "What's new",
  * "Thumbnail preview" opens the free tool's page in a new tab (`toolLinkOf`, creator-analytics#799,
  * creator-analytics#890), and the nav's last item, "Get more views", opens YouTube's upload screen
- * in a new tab (`getMoreViewsLinkOf`, stillstats#100). Each has an external link icon after its
+ * in a new tab (`getMoreViewsLinkOf`, stillstats#100). In Revenue only (`view`, stillstats#101)
+ * the nav leaves out Audience and Retention. Each new-tab item has an external link icon after its
  * text and is never the current page, as its page is outside the app. While `supportLink` is set, a quiet
  * support item links to Stripe's page in a new tab, with a button that hides it and leaves focus on
  * the nav, as the item goes. Beside it, whether or not it shows, the "Send feedback" item opens the
@@ -80,6 +86,7 @@ export function Sidebar({
   onWhatsNewOpened,
   theme,
   onThemeChange,
+  view,
 }: {
   email: string | null
   channels: ListedChannel[] | null
@@ -104,6 +111,8 @@ export function Sidebar({
   /** The theme on view, which the account menu checks, and its change. */
   theme: Theme
   onThemeChange: (theme: Theme) => void
+  /** The user's view: Revenue only leaves Audience and Retention out of the nav. */
+  view: ViewPreference
 }) {
   const nav = useRef<HTMLElement>(null)
   const picker = useRef<HTMLButtonElement>(null)
@@ -121,7 +130,7 @@ export function Sidebar({
     onHideUpgrade()
   }
 
-  const newTabLinks = [toolLinkOf('sidebar'), getMoreViewsLinkOf()]
+  const newTabLinks = [toolLinkOf('sidebar'), getMoreViewsLinkOf(view)]
 
   const feedback = feedbackLinkOf(route)
   const FeedbackIcon = feedback.icon
@@ -135,7 +144,7 @@ export function Sidebar({
   const links = (
     <nav aria-label={sidebarLabel} ref={nav} tabIndex={-1}>
       <SidebarMenu>
-        {sidebarLinksOf(route).map(({ text, icon: Icon, route: target, current }) => (
+        {sidebarLinksOf(route, view).map(({ text, icon: Icon, route: target, current }) => (
           <SidebarMenuItem key={text}>
             <SidebarMenuButton
               tooltip={text}
@@ -198,7 +207,7 @@ export function Sidebar({
       {email === null ? (
         <>
           <SidebarContent>
-            {[...sidebarLinksOf(route), ...newTabLinks].map(({ text }) => (
+            {[...sidebarLinksOf(route, view), ...newTabLinks].map(({ text }) => (
               <Placeholder key={text} shape="sidebar-row" />
             ))}
           </SidebarContent>

@@ -10,17 +10,19 @@ const chartModes = ['daily', 'aggregate'] as const
 const chartCards = ['engagedViews', 'watchTime', 'revenue', 'rpm', 'impressions', 'ctr'] as const
 const visibilities = ['public', 'all'] as const
 const themes = ['light', 'dark', 'system'] as const
+const views = ['everything', 'revenue'] as const
 
 function oneOf(values: readonly string[]) {
   return sql.raw(values.map((value) => `'${value}'`).join(', '))
 }
 
 /**
- * A user's preferences, one row per user, outside any channel: the display choices, the times the
- * user dismissed the sidebar's support prompt and its "Upgrade" item, and the "What's new" marker,
- * the choices that are not about display. It holds no channel data and no YouTube data. A missing row or a null
- * column means the default. The row cascades from its user, so "Delete me" removes it, and "Reset
- * preferences" deletes it, the dismissals and the marker included.
+ * A user's preferences, one row per user, outside any channel: the display choices (the view among
+ * them), the times the user dismissed the sidebar's support prompt and its "Upgrade" item, and the
+ * "What's new" marker, the choices that are not about display. It holds no channel data and no
+ * YouTube data. A missing row or a null column means the default. The row cascades from its user,
+ * so "Delete me" removes it, and "Reset preferences" deletes it, the dismissals and the marker
+ * included.
  */
 export const preferences = pgTable(
   'preferences',
@@ -40,6 +42,8 @@ export const preferences = pgTable(
     visibility: text('visibility', { enum: visibilities }),
     sidebarOpen: boolean('sidebar_open'),
     theme: text('theme', { enum: themes }),
+    /** The view: Everything or Revenue only. Null means Everything. */
+    view: text('view', { enum: views }),
     /** When the user hid the sidebar's support item. The server stamps it. */
     supportPromptDismissedAt: timestamp('support_prompt_dismissed_at', { withTimezone: true }),
     /** When the user hid the sidebar's "Upgrade" item. The server stamps it. */
@@ -53,6 +57,7 @@ export const preferences = pgTable(
     check('preferences_chart_card', sql`${t.chartCard} in (${oneOf(chartCards)})`),
     check('preferences_visibility', sql`${t.visibility} in (${oneOf(visibilities)})`),
     check('preferences_theme', sql`${t.theme} in (${oneOf(themes)})`),
+    check('preferences_view', sql`${t.view} in (${oneOf(views)})`),
     check('preferences_currency', sql`${t.currency} ~ '^[A-Z]{3}$'`),
     check(
       'preferences_whats_new_marker',

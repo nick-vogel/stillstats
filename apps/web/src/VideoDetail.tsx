@@ -5,6 +5,7 @@ import {
   type VideoDetailAnswer,
   type VideoFormat,
   type VideoRow,
+  type ViewPreference,
   type WindowChoice,
 } from '@creator-analytics/api-types'
 import {
@@ -34,7 +35,12 @@ import {
   PlaceholderBarRows,
 } from './Placeholder.tsx'
 import { createPlayheadStore } from './playhead.ts'
-import { rpmAdsAndPremiumOnlyOf, usePreferences, useViewInSavedCurrency } from './preferences.ts'
+import {
+  rpmAdsAndPremiumOnlyOf,
+  usePreferences,
+  useViewInSavedCurrency,
+  viewPreferenceOf,
+} from './preferences.ts'
 import {
   awaitingProcessingFor,
   delayNoteOf,
@@ -135,10 +141,10 @@ function headVideoOf(
 /**
  * "Edit in YouTube Studio", beside "Watch on YouTube": the video's edit page in Studio, where tools
  * such as Mid-Roll Manager work, in a new tab (stillstats#100). A click sends its event, which
- * carries no video id, and leaves the rest to the browser.
+ * carries the user's view and no video id, and leaves the rest to the browser.
  */
-function EditInStudioLink({ videoId }: { videoId: string }) {
-  const { text, href, label, event } = editLinkOf(videoId)
+function EditInStudioLink({ videoId, view }: { videoId: string; view: ViewPreference }) {
+  const { text, href, label, event } = editLinkOf(videoId, view)
   return (
     <a href={href} target="_blank" rel="noopener" aria-label={label} onClick={() => track(event)}>
       {text}
@@ -152,12 +158,15 @@ function VideoDetailHead({
   stepper,
   route,
   navigate,
+  view,
 }: {
   video: HeadVideo
   title: RefObject<HTMLHeadingElement | null>
   stepper: ReactNode
   route: Route
   navigate: Navigate
+  /** The user's view, which "Edit in YouTube Studio" sends. */
+  view: ViewPreference
 }) {
   return (
     <div className="video-detail-head">
@@ -175,7 +184,7 @@ function VideoDetailHead({
         {video.partial && <p className="note">{video.partial}</p>}
         <p className="video-detail-links">
           <a href={youtubeWatchUrlOf(video.id)}>{watchOnYouTubeText}</a>
-          <EditInStudioLink videoId={video.id} />
+          <EditInStudioLink videoId={video.id} view={view} />
           <RouteLink route={routeToSponsorReport(route, video.id)} navigate={navigate}>
             {sponsorReportText}
           </RouteLink>
@@ -281,6 +290,7 @@ export function VideoDetailScreen({
   navigate: Navigate
   onGiveRevenueConsent: () => void
 }) {
+  const view = viewPreferenceOf(usePreferences().saved)
   const head = answer
     ? headVideoOf(answer.video, partialLabelOf(answer))
     : headRow && headVideoOf(headRow, partialLabelOf(headRow))
@@ -313,6 +323,7 @@ export function VideoDetailScreen({
           stepper={stepper('top')}
           route={route}
           navigate={navigate}
+          view={view}
         />
       )}
       <div

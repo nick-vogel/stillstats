@@ -9,6 +9,7 @@ import type {
   SummaryUpload,
   SummaryWindow,
   VideoWindow,
+  ViewPreference,
   Visibility,
 } from '@creator-analytics/api-types'
 import {
@@ -111,6 +112,9 @@ function sourcesOf({
   return sources
 }
 
+/** The summary's options: the RPM switch, and the user's view (stillstats#101). */
+export type SummaryOptions = RpmOptions & { view?: ViewPreference }
+
 /**
  * What the summary shows for the API's answer: YouTube's own totals for the channel as three cards,
  * engaged views with views under them and how many times engaged views the views are, watch hours,
@@ -124,12 +128,13 @@ function sourcesOf({
  * the note on the history, and the history's totals for the numbers table; an ended channel's, the
  * note on its purge date too. Or a
  * refusal's text and no figure. Every amount of revenue shows in the answer's currency. The RPM
- * follows the RPM switch (`options`), off by default.
+ * follows the RPM switch (`options`), off by default, and "Get more views" sends the user's view
+ * (`options.view`), Everything by default.
  */
 export function summaryViewOf(
   body: ChannelSummaryAnswer | RefusalAnswer | ErrorAnswer,
   locale?: string,
-  options: RpmOptions = {},
+  options: SummaryOptions = {},
 ): SummaryView {
   if (isRangeRefusal(body)) return { kind: 'invalid-range' }
   if ('refusal' in body || 'error' in body) {
@@ -147,7 +152,7 @@ export function summaryViewOf(
     watchHoursCardOf(body.estimatedMinutesWatched, locale),
     {
       ...revenueCardOf(revenue, body.engagedViews, revenueShown, locale, options),
-      link: uploadLinkOf('revenue_card'),
+      link: uploadLinkOf('revenue_card', options.view ?? 'everything'),
     },
   ]
   const { history } = body

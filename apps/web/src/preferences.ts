@@ -6,6 +6,7 @@ import {
   type PageSize,
   type Preferences,
   type Theme,
+  type ViewPreference,
   type Visibility,
 } from '@creator-analytics/api-types'
 import { createContext, type DependencyList, use, useEffect } from 'react'
@@ -34,6 +35,7 @@ export const preferenceDefaults: Required<
     | 'currency'
     | 'sidebarOpen'
     | 'theme'
+    | 'view'
   >
 > = {
   chartMode: 'daily',
@@ -49,6 +51,7 @@ export const preferenceDefaults: Required<
   currency: defaultCurrency,
   sidebarOpen: true,
   theme: 'system',
+  view: 'everything',
 }
 
 export function chartModeOf(route: Route, saved: Preferences): ChartMode {
@@ -120,6 +123,14 @@ export function rpmAdsAndPremiumOnlyOf(saved: Preferences): boolean {
 /** Whether the sidebar is open beside the screen: the saved choice, else open. */
 export function sidebarOpenOf(saved: Preferences): boolean {
   return saved.sidebarOpen ?? preferenceDefaults.sidebarOpen
+}
+
+/**
+ * The view, Everything or Revenue only: the saved choice, else Everything. It takes no route, as the
+ * address never carries it, so a screen module takes the view as an input of its own.
+ */
+export function viewPreferenceOf(saved: Preferences): ViewPreference {
+  return saved.view ?? preferenceDefaults.view
 }
 
 /**

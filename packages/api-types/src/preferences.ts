@@ -28,6 +28,13 @@ export const themes = ['light', 'dark', 'system'] as const
 export type Theme = (typeof themes)[number]
 
 /**
+ * Which numbers the web app shows: every one, or the estimated revenue alone. A display choice
+ * outside any channel, so it applies to each of the user's channels.
+ */
+export const viewPreferences = ['everything', 'revenue'] as const
+export type ViewPreference = (typeof viewPreferences)[number]
+
+/**
  * A user's preferences, saved on the server outside any channel: the display choices, the
  * dismissals of the sidebar's support and upgrade prompts, and the "What's new" marker. An absent
  * key means the default.
@@ -54,6 +61,12 @@ export interface Preferences {
   visibility?: Visibility
   /** The web app's theme. An absent theme means System, which follows the system's own. */
   theme?: Theme
+  /**
+   * The view: Everything, the whole app, or Revenue only, which shows the estimated revenue and
+   * hides the other numbers. An absent view means Everything. It is never an address value, and
+   * Revenue only writes no other preference.
+   */
+  view?: ViewPreference
   /** Whether the sidebar is open, at 48rem and up. Open by default. */
   sidebarOpen?: boolean
   /**
