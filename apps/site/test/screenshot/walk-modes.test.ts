@@ -24,4 +24,24 @@ describe('the modes the browser walk visits every route in', () => {
       'route: /releases/2026.11.9 in dark mode at a phone width',
     ])
   })
+
+  test('a visit in Revenue only names the view as well as the mode, so a violation says both', () => {
+    expect(walkModes.map((mode) => routeStep('/app/', mode, 'revenue'))).toEqual([
+      'route: /app/ in Revenue only',
+      'route: /app/ in Revenue only in dark mode',
+      'route: /app/ in Revenue only at a phone width',
+      'route: /app/ in Revenue only in dark mode at a phone width',
+    ])
+  })
+
+  test('a visit in Everything keeps the step name it always had, the view given or left out', () => {
+    const names = walkModes.map((mode) => routeStep('/app/settings', mode))
+    expect(walkModes.map((mode) => routeStep('/app/settings', mode, 'everything'))).toEqual(names)
+    expect(names).toEqual([
+      'route: /app/settings',
+      'route: /app/settings in dark mode',
+      'route: /app/settings at a phone width',
+      'route: /app/settings in dark mode at a phone width',
+    ])
+  })
 })
