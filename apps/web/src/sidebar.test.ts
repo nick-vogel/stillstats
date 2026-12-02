@@ -2,7 +2,7 @@
 // name as pure values. No test here renders the sidebar, so none shows the icon beside the text,
 // the collapsed column or the tooltip; app.test.ts renders the links and the button, and the
 // browser walk collapses the sidebar in Chrome.
-import type { ListedChannel } from '@creator-analytics/api-types'
+import type { ListedChannel, ViewPreference } from '@creator-analytics/api-types'
 import {
   ChartSpline,
   ImageIcon,
@@ -31,9 +31,13 @@ import {
   whatsNewLinkText,
 } from './sidebar.ts'
 
-/** Each link as its text, icon, address and whether it is the current one. */
-function linksOn(path: string, search = '?window=last90&page=2') {
-  return sidebarLinksOf(routeOf(path, search)).map(({ text, icon, route, current }) => ({
+/** Each link as its text, icon, address and whether it is the current one, in the view given. */
+function linksOn(
+  path: string,
+  search = '?window=last90&page=2',
+  view: ViewPreference = 'everything',
+) {
+  return sidebarLinksOf(routeOf(path, search), view).map(({ text, icon, route, current }) => ({
     text,
     icon,
     address: addressOf(route),
@@ -212,6 +216,37 @@ describe("the sidebar's links", () => {
   })
 })
 
+// Revenue only (stillstats#101) leaves Audience and Retention out of the sidebar and the Menu. Both
+// screens still open from their addresses (app.test.ts).
+describe("the sidebar's links in Revenue only", () => {
+  test('on the channel screen: Videos, current, then "What\'s new", with no Audience and no Retention', () => {
+    expect(linksOn('', '?window=last90&page=2', 'revenue')).toEqual([
+      { text: videosLinkText, icon: ListVideo, address: '?window=last90&page=2', current: true },
+      {
+        text: whatsNewLinkText,
+        icon: Newspaper,
+        address: 'whats-new?window=last90&page=2',
+        current: false,
+      },
+    ])
+  })
+
+  test.for([
+    ['the Audience screen', 'audience', '?window=last90'],
+    ['the retention comparison', 'retention', '?window=lifetime'],
+  ] as const)(
+    'on %s, opened from its address, Videos and "What\'s new" show and neither is current',
+    ([, path, search]) => {
+      expect(
+        linksOn(path, search, 'revenue').map(({ text, current }) => ({ text, current })),
+      ).toEqual([
+        { text: videosLinkText, current: false },
+        { text: whatsNewLinkText, current: false },
+      ])
+    },
+  )
+})
+
 describe('the sidebar\'s "Send feedback" item', () => {
   test('leads to the form, naming the screen on view and keeping the query, with its icon', () => {
     const { text, icon, route, current } = feedbackLinkOf(routeOf('audience', '?window=last90'))
@@ -258,15 +293,18 @@ describe('the sidebar\'s "Thumbnail preview" item (creator-analytics#799)', () =
 })
 
 describe('the sidebar\'s "Get more views" item (stillstats#100)', () => {
-  test("opens YouTube's upload screen in a new tab, with its icon, its approved name and a click event from the sidebar", () => {
-    expect(getMoreViewsLinkOf()).toStrictEqual({
-      text: 'Get more views',
-      icon: Upload,
-      href: 'https://www.youtube.com/upload',
-      label: 'Get more views. Upload a video in YouTube Studio. Opens in a new tab.',
-      event: { name: 'studio_link_opened', target: 'upload', place: 'sidebar' },
-    })
-  })
+  test.for(['everything', 'revenue'] as const)(
+    "opens YouTube's upload screen in a new tab, with its icon, its approved name and a click event from the sidebar in the view %s",
+    (view) => {
+      expect(getMoreViewsLinkOf(view)).toStrictEqual({
+        text: 'Get more views',
+        icon: Upload,
+        href: 'https://www.youtube.com/upload',
+        label: 'Get more views. Upload a video in YouTube Studio. Opens in a new tab.',
+        event: { name: 'studio_link_opened', target: 'upload', place: 'sidebar', view },
+      })
+    },
+  )
 })
 
 describe("the sidebar's toggle", () => {

@@ -125,7 +125,9 @@ export {
   pageSizes,
   type Theme,
   themes,
+  type ViewPreference,
   type Visibility,
+  viewPreferences,
   visibilities,
 } from './preferences.ts'
 export type {

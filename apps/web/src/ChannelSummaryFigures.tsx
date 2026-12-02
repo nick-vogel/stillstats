@@ -2,6 +2,7 @@ import type {
   ChannelSummaryAnswer,
   ListedChannel,
   SummaryRequest,
+  ViewPreference,
 } from '@creator-analytics/api-types'
 import { useState } from 'react'
 import { readAnswer } from './api.ts'
@@ -29,6 +30,7 @@ import {
   rpmAdsAndPremiumOnlyOf,
   usePreferences,
   useViewInSavedCurrency,
+  viewPreferenceOf,
   visibilityOf,
 } from './preferences.ts'
 import { delayNoteOf } from './processing.ts'
@@ -36,18 +38,22 @@ import { RouteLink } from './RouteLink.tsx'
 import { type Navigate, type Route, routeToSettings, useRangeFallback } from './route.ts'
 import type { ListMark, SummaryPlaceList } from './video-list.ts'
 
-/** The summary's view, its revenue card's RPM following the RPM switch (`adsAndPremiumOnly`). */
+/**
+ * The summary's view, its revenue card's RPM following the RPM switch (`adsAndPremiumOnly`), and
+ * its "Get more views" sending the user's view (`viewPreference`).
+ */
 async function readSummary(
   channelId: string,
   query: SummaryRequest,
   adsAndPremiumOnly: boolean,
+  viewPreference: ViewPreference,
 ): Promise<SummaryView> {
   return summaryViewOf(
     await readAnswer<ChannelSummaryAnswer>(
       `/api/channels/${channelId}/summary?${summaryQueryOf(query)}`,
     ),
     undefined,
-    { adsAndPremiumOnly },
+    { adsAndPremiumOnly, view: viewPreference },
   )
 }
 
@@ -214,12 +220,25 @@ export function ChannelSummaryFigures({
   // The uploads follow the video list's visibility switch, so a change of it reads again.
   const visibility = visibilityOf(route, saved)
   const summary = summaryRequestOf(route, visibility)
-  // The revenue card is built when the read lands, so a change of the RPM switch reads again.
+  // The revenue card is built when the read lands, so a change of the RPM switch or of the view
+  // reads again.
   const adsAndPremiumOnly = rpmAdsAndPremiumOnlyOf(saved)
+  const viewPreference = viewPreferenceOf(saved)
   useViewInSavedCurrency(
-    summary && channelId !== null ? () => readSummary(channelId, summary, adsAndPremiumOnly) : null,
+    summary && channelId !== null
+      ? () => readSummary(channelId, summary, adsAndPremiumOnly, viewPreference)
+      : null,
     setView,
-    [channelId, window, range?.from, range?.to, format, visibility, adsAndPremiumOnly],
+    [
+      channelId,
+      window,
+      range?.from,
+      range?.to,
+      format,
+      visibility,
+      adsAndPremiumOnly,
+      viewPreference,
+    ],
   )
 
   const landed = useRangeFallback(view, route, navigate)

@@ -1,3 +1,4 @@
+import type { ViewPreference } from '@creator-analytics/api-types'
 import type { ProductEvent } from './landing.ts'
 
 /**
@@ -28,12 +29,13 @@ export type StudioLinkTarget = 'upload' | 'edit'
 /** Where the link was opened: the header's Menu counts as the sidebar. */
 export type StudioLinkPlace = 'sidebar' | 'revenue_card' | 'detail'
 
-/** The event either link sends, with no channel, user or video id. */
+/** The event either link sends, with the user's view, and no channel, user or video id. */
 export function studioLinkOpenedEvent(
   target: StudioLinkTarget,
   place: StudioLinkPlace,
+  view: ViewPreference,
 ): ProductEvent {
-  return { name: 'studio_link_opened', target, place }
+  return { name: 'studio_link_opened', target, place, view }
 }
 
 export interface StudioLink {
@@ -45,22 +47,25 @@ export interface StudioLink {
   event: ProductEvent
 }
 
-/** "Get more views", from the sidebar (the header's Menu included) or the revenue card. */
-export function uploadLinkOf(place: 'sidebar' | 'revenue_card'): StudioLink {
+/**
+ * "Get more views", from the sidebar (the header's Menu included) or the revenue card, its event
+ * with the user's view.
+ */
+export function uploadLinkOf(place: 'sidebar' | 'revenue_card', view: ViewPreference): StudioLink {
   return {
     text: getMoreViewsText,
     href: studioUploadUrl,
     label: getMoreViewsLabel,
-    event: studioLinkOpenedEvent('upload', place),
+    event: studioLinkOpenedEvent('upload', place, view),
   }
 }
 
-/** "Edit in YouTube Studio", in the video detail screen's head. */
-export function editLinkOf(videoId: string): StudioLink {
+/** "Edit in YouTube Studio", in the video detail screen's head, its event with the user's view. */
+export function editLinkOf(videoId: string, view: ViewPreference): StudioLink {
   return {
     text: editInStudioText,
     href: studioEditUrlOf(videoId),
     label: editInStudioLabel,
-    event: studioLinkOpenedEvent('edit', 'detail'),
+    event: studioLinkOpenedEvent('edit', 'detail', view),
   }
 }

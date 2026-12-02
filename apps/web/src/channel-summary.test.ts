@@ -65,7 +65,12 @@ const getMoreViews = {
   text: 'Get more views',
   href: 'https://www.youtube.com/upload',
   label: 'Get more views. Upload a video in YouTube Studio. Opens in a new tab.',
-  event: { name: 'studio_link_opened', target: 'upload', place: 'revenue_card' },
+  event: {
+    name: 'studio_link_opened',
+    target: 'upload',
+    place: 'revenue_card',
+    view: 'everything',
+  },
 }
 
 describe("what the channel summary shows for the API's answer", () => {
@@ -102,6 +107,20 @@ describe("what the channel summary shows for the API's answer", () => {
       ])
     },
   )
+
+  test('in Revenue only, the revenue card\'s "Get more views" sends the view Revenue only (stillstats#101)', () => {
+    const view = summaryViewOf({ ...answer, revenue, daily: earningDaily }, 'en-US', {
+      view: 'revenue',
+    })
+    if (view.kind !== 'figures') throw new Error(view.kind)
+
+    expect(view.cards.find(({ label }) => label === 'Estimated revenue')?.link?.event).toEqual({
+      name: 'studio_link_opened',
+      target: 'upload',
+      place: 'revenue_card',
+      view: 'revenue',
+    })
+  })
 
   test('a channel without revenue consent shows the engaged views card with its views, the watch hours card, and the revenue card asking for consent', () => {
     expect(summaryViewOf(answer, 'en-US')).toEqual({

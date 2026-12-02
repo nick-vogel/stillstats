@@ -85,18 +85,33 @@ describe("the web app's OpenPanel client", () => {
     expect(tracksOf(built)).toEqual([['settings_opened', {}]])
   })
 
-  test("sends a YouTube link's target and place, and nothing more (stillstats#100)", async () => {
+  test("sends a YouTube link's target, place and view, and nothing more (stillstats#100, stillstats#101)", async () => {
     installFakeApi()
     const { built, started, track } = await loadAnalytics()
     const { studioLinkOpenedEvent } = await import('./studio-links.ts')
     await started()
 
-    track(studioLinkOpenedEvent('upload', 'revenue_card'))
-    track(studioLinkOpenedEvent('edit', 'detail'))
+    track(studioLinkOpenedEvent('upload', 'revenue_card', 'everything'))
+    track(studioLinkOpenedEvent('edit', 'detail', 'revenue'))
 
     expect(tracksOf(built)).toEqual([
-      ['studio_link_opened', { target: 'upload', place: 'revenue_card' }],
-      ['studio_link_opened', { target: 'edit', place: 'detail' }],
+      ['studio_link_opened', { target: 'upload', place: 'revenue_card', view: 'everything' }],
+      ['studio_link_opened', { target: 'edit', place: 'detail', view: 'revenue' }],
+    ])
+  })
+
+  test('sends a change of the view with the view, and nothing more (stillstats#101)', async () => {
+    installFakeApi()
+    const { built, started, track } = await loadAnalytics()
+    const { viewChangedEvent } = await import('./settings.ts')
+    await started()
+
+    track(viewChangedEvent('revenue'))
+    track(viewChangedEvent('everything'))
+
+    expect(tracksOf(built)).toEqual([
+      ['dashboard_view_changed', { view: 'revenue' }],
+      ['dashboard_view_changed', { view: 'everything' }],
     ])
   })
 

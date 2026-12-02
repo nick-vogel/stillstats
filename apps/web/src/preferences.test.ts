@@ -23,6 +23,7 @@ import {
   settledOf,
   sidebarOpenOf,
   themeOnViewOf,
+  viewPreferenceOf,
   visibilityOf,
   writeQueue,
 } from './preferences.ts'
@@ -172,6 +173,18 @@ describe('the sidebar', () => {
   test('is the saved choice', () => {
     expect(sidebarOpenOf({ sidebarOpen: false })).toBe(false)
     expect(sidebarOpenOf({ sidebarOpen: true })).toBe(true)
+  })
+})
+
+// The view (stillstats#101): Everything or Revenue only. It takes no route, as the address never
+// carries it.
+describe('the view', () => {
+  test('is Everything with nothing saved', () => {
+    expect(viewPreferenceOf({})).toBe('everything')
+  })
+
+  test.for(['everything', 'revenue'] as const)('is the saved %s', (view) => {
+    expect(viewPreferenceOf({ view })).toBe(view)
   })
 })
 

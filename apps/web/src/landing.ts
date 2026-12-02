@@ -9,6 +9,7 @@ import type {
   VideoFormatFilter,
   VideoSort,
   VideoWindow,
+  ViewPreference,
   Visibility,
 } from '@creator-analytics/api-types'
 import type { FreeTool, ToolLinkSource } from './account-menu.ts'
@@ -62,7 +63,13 @@ export type ProductEvent =
   | { name: 'revenue_sources_toggled'; table: SourcesTable; state: 'shown' | 'hidden' }
   | { name: 'tool_link_clicked'; tool: FreeTool; source: ToolLinkSource }
   /** "Get more views" or "Edit in YouTube Studio" opened, with no channel, user or video id. */
-  | { name: 'studio_link_opened'; target: StudioLinkTarget; place: StudioLinkPlace }
+  | {
+      name: 'studio_link_opened'
+      target: StudioLinkTarget
+      place: StudioLinkPlace
+      view: ViewPreference
+    }
+  | { name: 'dashboard_view_changed'; view: ViewPreference }
   | { name: 'preferences_reset' }
   | { name: 'support_opened'; surface: SupportSurface }
   | { name: 'support_prompt_dismissed' }

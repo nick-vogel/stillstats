@@ -3,6 +3,7 @@ import {
   revenueCurrencies,
   type Theme,
   type Tier,
+  type ViewPreference,
 } from '@creator-analytics/api-types'
 import type { Option } from './ListSelect.tsx'
 import type { ProductEvent } from './landing.ts'
@@ -77,11 +78,12 @@ export function proChannelSelectedEvent(blocks: number): ProductEvent {
 export const settingsOpenedEvent: ProductEvent = { name: 'settings_opened' }
 
 // The strings are approved word for word in creator-analytics#72, the warning again in #456, which
-// names the RPM switch, and again by Nick on 2026-11-12 in creator-analytics#642, which names the
-// theme (creator-analytics#691). Change them only with Nick.
+// names the RPM switch, again by Nick on 2026-11-12 in creator-analytics#642, which names the
+// theme (creator-analytics#691), and again in stillstats#101, which names the view. Change them
+// only with Nick.
 export const resetPreferencesButton = 'Reset preferences'
 export const resetPreferencesWarning =
-  'Reset your preferences? Page size, columns, charts, currency, the theme, the unlisted switch and the RPM switch go back to their defaults.'
+  'Reset your preferences? The view, page size, columns, charts, currency, the theme, the unlisted switch and the RPM switch go back to their defaults.'
 export const preferencesResetNotice = 'Your preferences are reset.'
 
 // Approved word for word in the #64 browser walk on 2026-10-11. Change it only with Nick. The toast
@@ -123,6 +125,19 @@ export const themeOptions: Option<Theme>[] = [
   { value: 'dark', label: 'Dark' },
   { value: 'system', label: 'System' },
 ]
+
+// Approved word for word in stillstats#99/#101. Change them only with Nick.
+export const viewLabel = 'View'
+export const viewOptions: Option<ViewPreference>[] = [
+  { value: 'everything', label: 'Everything' },
+  { value: 'revenue', label: 'Revenue only' },
+]
+export const viewHint = 'Revenue only shows your estimated revenue and hides the other numbers.'
+
+/** The event a change of the view sends: the new view, and nothing else. */
+export function viewChangedEvent(view: ViewPreference): ProductEvent {
+  return { name: 'dashboard_view_changed', view }
+}
 
 // Approved word for word in creator-analytics#357 (2026-11-04). Change it only with Nick.
 export const rpmSourcesLabel = 'Count only ads and YouTube Premium in RPM'
