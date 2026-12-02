@@ -38,13 +38,14 @@ import { launchChartText } from './launch-chart.ts'
 import { MetricCharts } from './MetricCharts.tsx'
 import { metricChartsText } from './metric-charts.ts'
 import { NumbersTable } from './NumbersTable.tsx'
-import { newestAverageTextOf } from './newest-average.ts'
+import { newestAverageTextOf, newestHistoryAverageTextOf } from './newest-average.ts'
 import { MetricChartsPlaceholder } from './Placeholder.tsx'
 import { PreferencesContext } from './preferences.ts'
 import { delayNoteOf, longDateOf } from './processing.ts'
 import { publishDayTopText } from './publish-day-top.ts'
 import { RevenueSourcesButton } from './RevenueSourcesButton.tsx'
 import { relativeName } from './retention.ts'
+import { revenueText } from './revenue.ts'
 import { defaultRoute, hrefOf, type Route, routeToVideo } from './route.ts'
 import { Settings } from './Settings.tsx'
 import { SignedOut } from './SignedOut.tsx'
@@ -58,7 +59,7 @@ import { VideoDetailScreen } from './VideoDetail.tsx'
 import { Pager, VideoListRow, VideoListRows } from './VideoList.tsx'
 import { VideoStepper } from './VideoStepper.tsx'
 import { AgeGroups, Genders } from './ViewerShares.tsx'
-import type { SummaryPlaceList } from './video-list.ts'
+import { averageViewedNoteOf, type SummaryPlaceList } from './video-list.ts'
 import { playerMoveText } from './video-player.ts'
 import {
   type RefusedPlace,
@@ -2432,6 +2433,116 @@ describe('the RPM column of the video list', () => {
 
     expect(earning?.slice(-4)).toEqual(['$12.50', '$5.00', '40%', '0'])
     expect(unwatched?.slice(-4)).toEqual(['$1.00', '', '40%', '0'])
+  })
+})
+
+describe('the video list in Revenue only (stillstats#103)', () => {
+  const video: VideoRow = {
+    id: 'r',
+    title: 'Upload r',
+    thumbnailUrl: null,
+    thumbnails: [],
+    durationSeconds: null,
+    publishedAt: '2026-09-01T15:00:00Z',
+    scheduled: false,
+    privacy: 'public',
+    format: 'video',
+    engagedViews: 2500,
+    views: 2600,
+    subscribersGained: 3,
+    estimatedMinutesWatched: 600,
+    awaitingProcessing: false,
+    engagedViewsByDay: [2],
+    estimatedRevenue: 12.5,
+    estimatedAdRevenue: 10,
+    estimatedRedPartnerRevenue: 1,
+    historyPartial: { days: 3, of: 7 },
+  }
+
+  function answerIn(
+    window: 'first7' | 'first28',
+    revenue: VideoListAnswer['revenue'],
+  ): VideoListAnswer & { window: 'first7' | 'first28' } {
+    return {
+      videos: [video],
+      window,
+      page: 1,
+      pageSize: 50,
+      pageCount: 1,
+      revenue,
+      lastProcessedDay: '2026-10-04',
+      creationDay: '2019-02-28',
+      fetchedAt: '2026-10-07T09:00:00.000Z',
+      fromCache: false,
+      newestAverage: { format: 'video', count: 4, engagedViews: 1234.4 },
+      newestHistoryAverage: { format: 'video', count: 4, impressions: 5000, ctr: 0.042 },
+      history: { firstDay: '2026-09-03', newestDay: '2026-10-04' },
+    }
+  }
+
+  function rowsOf(
+    answer: ReturnType<typeof answerIn>,
+    viewPreference: 'revenue' | 'everything',
+  ): string {
+    return markupOf(
+      createElement(VideoListRows, {
+        shown: { busy: false, answer },
+        body: { kind: 'videos', answer },
+        route: { ...defaultRoute, window: answer.window },
+        switches: { views: false, watchTime: false, revenue: true },
+        columnConditions: { window: answer.window, viewPreference, history: true },
+        navigate: noop,
+        changeControl: noop,
+        markedVideoId: null,
+        onRowHover: noop,
+        controlsBar: undefined,
+        onTableRead: noop,
+      }),
+    )
+  }
+
+  const headingsOf = (markup: string) =>
+    [...(markup.match(/<thead>(.*)<\/thead>/)?.[1] ?? '').matchAll(/<th[^>]*>(.*?)<\/th>/g)].map(
+      ([, inner]) =>
+        (inner ?? '').replace(/<span aria-hidden="true">.*?<\/span>/g, '').replace(/<[^>]+>/g, ''),
+    )
+  const cellsOf = (markup: string) =>
+    [
+      ...(markup.match(/<tbody>(.*)<\/tbody>/)?.[1] ?? '').matchAll(/<t[hd][^>]*>(.*?)<\/t[hd]>/g),
+    ].map(([, inner]) => (inner ?? '').replace(/<[^>]+>/g, ''))
+  const paragraphsOf = (markup: string) =>
+    [...markup.matchAll(/<p[^>]*>(.*?)<\/p>/g)].map(([, inner]) =>
+      (inner ?? '').replaceAll('&#x27;', "'").replaceAll('&quot;', '"'),
+    )
+  const reported = { currency: 'USD', reported: true } as const
+
+  test('a row shows its title, its publish date and its revenue, with no format cell and no launch swatch', () => {
+    const markup = rowsOf(answerIn('first28', reported), 'revenue')
+
+    expect(headingsOf(markup)).toEqual(['Video', 'Published', 'Revenue'])
+    expect(cellsOf(markup)).toEqual(['Upload r', 'Sep 1, 2026', '$12.50'])
+    expect(markup).not.toContain('launch-swatch')
+    expect(rowsOf(answerIn('first28', reported), 'everything')).toContain('launch-swatch')
+  })
+
+  test('in a window after publish, the newest average sentences, the history note and the average viewed note leave, and the revenue note stays', () => {
+    const unreported = answerIn('first7', { currency: 'USD', reported: false })
+    const revenueOnly = paragraphsOf(rowsOf(unreported, 'revenue'))
+    const everything = paragraphsOf(rowsOf(unreported, 'everything'))
+    const left = [
+      newestAverageTextOf(unreported),
+      newestHistoryAverageTextOf(unreported),
+      'Impressions and click-through rate are stored up to October 4, 2026. The history starts on September 3, 2026.',
+      averageViewedNoteOf('first7'),
+    ]
+
+    expect(revenueOnly).toEqual([revenueText.noRevenue])
+    for (const text of left) {
+      expect(text).toBeTruthy()
+      expect(revenueOnly).not.toContain(text)
+      expect(everything).toContain(text)
+    }
+    expect(everything).toContain(revenueText.noRevenue)
   })
 })
 
