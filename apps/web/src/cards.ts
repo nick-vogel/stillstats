@@ -168,9 +168,7 @@ export function revenueCardOf(
         }
       : { label, text: revenueText.notMonetized, message: true }
   }
-  if (!revenueReported) {
-    return { label, text: revenueText.noRevenue, message: true }
-  }
+  if (!revenueReported) return noRevenueCardOf()
   const rpm =
     view === 'revenue' ? null : rpmOf(rpmRevenueOf(revenue, adsAndPremiumOnly), engagedViews)
   return {
@@ -181,6 +179,15 @@ export function revenueCardOf(
       : { detail: rpmLineOf(rpm, revenue.currency, locale), detailChart: 'rpm' as const }),
     chart: 'revenue',
   }
+}
+
+/**
+ * The revenue card when YouTube reports no revenue over the date range: a message saying so in
+ * place of a number. A video's detail in Revenue only shows it too when its answer carries no
+ * revenue at all (stillstats#104).
+ */
+export function noRevenueCardOf(): Card {
+  return { label: labels.estimatedRevenue, text: revenueText.noRevenue, message: true }
 }
 
 /**

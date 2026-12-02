@@ -6,14 +6,16 @@ import {
   type VideoDetailAnswer,
   type VideoHistory,
   type VideoRevenue,
+  type ViewPreference,
   type WindowChoice,
 } from '@creator-analytics/api-types'
 import {
   type Card,
+  type CardOptions,
   ctrCardOf,
   engagedViewsCardOf,
   impressionsCardOf,
-  type RpmOptions,
+  noRevenueCardOf,
   revenueCardOf,
   revenueReportedIn,
   watchHoursCardOf,
@@ -71,8 +73,35 @@ export function youtubeWatchUrlOf(videoId: string): string {
 }
 
 /**
+ * The sections of a video's detail screen that show in one view and not the other. The head's
+ * thumbnail, title, "Watch on YouTube", "Edit in YouTube Studio" and the previous and next stepper
+ * show in both views, and so do the revenue card and the revenue chart (`headlineOf`,
+ * `MetricCharts`).
+ */
+export interface DetailSections {
+  /** The head's "Sponsor report" link. Its screen still opens from its address. */
+  sponsorReport: boolean
+  /** The "Since publish" table. */
+  sincePublish: boolean
+  /** Audience retention, with the video player beside it, which loads nothing from YouTube without it. */
+  audienceRetention: boolean
+  /** Traffic sources, the subscriber split, and traffic source reach. */
+  breakdowns: boolean
+}
+
+/**
+ * Which of those sections show: every one in Everything, and none in Revenue only, where the screen
+ * shows what the one video earned and nothing else (stillstats#104).
+ */
+export function detailSectionsOf(viewPreference: ViewPreference): DetailSections {
+  const shown = viewPreference === 'everything'
+  return { sponsorReport: shown, sincePublish: shown, audienceRetention: shown, breakdowns: shown }
+}
+
+/**
  * The detail screen's headline numbers: two or three cards, and the impressions and CTR cards with a
- * paid channel's history, then two smaller figures.
+ * paid channel's history, then two smaller figures. In Revenue only, the revenue card alone and no
+ * smaller figures.
  */
 export interface Headline {
   cards: Card[]
@@ -88,23 +117,27 @@ const smallerColumns = [averageViewedColumn, subscribersGainedColumn]
  * a traffic source to show it beside, the video's impressions and CTR cards, each with the partial
  * label on a range the history holds only some days of (creator-analytics#1048). Those two draw no
  * chart on this screen, so they never choose one. Then average viewed and subscribers gained as
- * smaller figures. The RPM follows the RPM switch (`options`), off by default.
+ * smaller figures. The RPM follows the RPM switch (`options`), off by default. In Revenue only
+ * (`options.view`, stillstats#104), the revenue card alone, with no RPM line, or its message, and
+ * with no revenue in the answer at all, the message that YouTube reports none; no other card and no
+ * smaller figures. Everything is the default.
  */
 export function headlineOf(
   answer: VideoDetailAnswer,
   locale?: string,
-  options: RpmOptions = {},
+  options: CardOptions = {},
 ): Headline {
   const { totals, revenue, days } = answer
+  const revenueCard =
+    revenue && revenueCardOf(revenue, totals.engagedViews, revenueReportedIn(days), locale, options)
+  if (options.view === 'revenue') return { cards: [revenueCard || noRevenueCardOf()], figures: [] }
   const reach = historyShownOf(answer)
   const partial = reach ? partialLabelOf(reach) : null
   return {
     cards: [
       engagedViewsCardOf(totals, locale),
       watchHoursCardOf(totals.estimatedMinutesWatched, locale),
-      ...(revenue
-        ? [revenueCardOf(revenue, totals.engagedViews, revenueReportedIn(days), locale, options)]
-        : []),
+      ...(revenueCard ? [revenueCard] : []),
       ...(reach
         ? [impressionsCardOf(reach, partial, locale), ctrCardOf(reach, partial, locale)].map(
             ({ chart: _chart, ...card }) => card,
@@ -123,12 +156,15 @@ export function headlineOf(
  * with no day of the video's, which for a video Google has processed is only a custom range that
  * ends before its publish day. A revenue refusal still makes a card (`headlineOf`), so it keeps its
  * place. A video awaiting processing has its own placeholder, and a video the page knows nothing
- * of holds every card's place.
+ * of holds every card's place. In Revenue only, one: the revenue card, or its message, always
+ * shows alone (`headlineOf`, stillstats#104).
  */
 export function detailCardCountOf(
   known: SincePublishKnown | undefined,
   { window, range }: WindowChoice,
+  viewPreference: ViewPreference,
 ): number {
+  if (viewPreference === 'revenue') return 1
   if (known === undefined) return 3
   if (known.publishedAt === null) return 2
   if (window === 'custom' && range.to < pacificDayOf(known.publishedAt)) return 2
