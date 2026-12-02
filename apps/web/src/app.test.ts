@@ -647,7 +647,7 @@ describe('the summary placeholder holds the place of "Get more views" (stillstat
       const { container } = await render()
       const placeholders = container.querySelector('.placeholders')
       const cardPlaces = [...(placeholders?.querySelectorAll('.placeholder-card') ?? [])]
-      const shortCardPlaces = [...(placeholders?.querySelectorAll('.placeholder-link-card') ?? [])]
+      const shortCardPlaces = [...(placeholders?.querySelectorAll('.placeholder-short-card') ?? [])]
 
       expect([cardPlaces.length, shortCardPlaces.length]).toEqual([count, 1])
       expect(inDocumentOrder([...cardPlaces, ...shortCardPlaces])).toBe(true)

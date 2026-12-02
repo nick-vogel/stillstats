@@ -933,7 +933,7 @@
    on a phone (stillstats issue 123). auto-fill keeps the empty tracks, where auto-fit collapses them and
    stretches the one card over the row; the least track width of a third caps the tracks at three. */
 .cards:has(> :only-child),
-.link-cards {
+.short-cards {
   grid-template-columns: repeat(
       auto-fill,
       minmax(max(min(100%, 12rem), calc((100% - 2rem) / 3)), 1fr)
@@ -942,8 +942,8 @@
 
 /* The short card's place: its 1rem line at the body's line height of 1.5, its padding and its
    border. Its placeholder is that tall, so the page holds still when the summary lands. */
-.link-cards {
-  --link-card-place: calc(1rem * 1.5 + 2 * 0.75rem + 2px);
+.short-cards {
+  --short-card-place: calc(1rem * 1.5 + 2 * 0.75rem + 2px);
   display: grid;
   gap: 1rem;
 }
@@ -953,12 +953,12 @@
    opens YouTube's upload screen in a new tab. The 14px external link icon follows its text in the
    soft ink, as the sidebar's new-tab items have it. The browser walk checks its width, its height,
    its place under the cards and that it is all one link, which happy-dom cannot lay out. */
-.link-card {
+.short-card {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 0.25rem;
-  min-height: var(--link-card-place);
+  min-height: var(--short-card-place);
   padding: 0.75rem 1.25rem;
   border: 1px solid var(--line);
   border-radius: 1rem;
@@ -967,16 +967,16 @@
   text-decoration: none;
 }
 
-.link-card:hover {
+.short-card:hover {
   border-color: var(--accent);
 }
 
-.link-card:focus-visible {
+.short-card:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
 }
 
-.link-card-icon {
+.short-card-icon {
   flex: none;
   width: 0.875rem;
   height: 0.875rem;
@@ -2326,8 +2326,8 @@
   border-radius: 1rem;
 }
 
-.placeholder-link-card {
-  height: var(--link-card-place);
+.placeholder-short-card {
+  height: var(--short-card-place);
   border-radius: 1rem;
 }
 

@@ -105,11 +105,11 @@ export function Cards({
  * YouTube in a new tab with an external link icon after its text; a click sends its event and
  * leaves the rest to the browser.
  */
-export function LinkCard({ link }: { link: StudioLink }) {
+export function ShortCard({ link }: { link: StudioLink }) {
   return (
-    <div className="link-cards">
+    <div className="short-cards">
       <a
-        className="link-card"
+        className="short-card"
         href={link.href}
         target="_blank"
         rel="noopener"
@@ -117,7 +117,7 @@ export function LinkCard({ link }: { link: StudioLink }) {
         onClick={() => track(link.event)}
       >
         {link.text}
-        <ExternalLink aria-hidden="true" className="link-card-icon" />
+        <ExternalLink aria-hidden="true" className="short-card-icon" />
       </a>
     </div>
   )

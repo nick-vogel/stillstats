@@ -6,7 +6,7 @@ import type {
 } from '@creator-analytics/api-types'
 import { useState } from 'react'
 import { readAnswer } from './api.ts'
-import { Cards, LinkCard } from './Cards.tsx'
+import { Cards, ShortCard } from './Cards.tsx'
 import { useCanUpgrade } from './can-upgrade.ts'
 import {
   type SummaryView,
@@ -23,9 +23,9 @@ import { MetricCharts, useChartChoice } from './MetricCharts.tsx'
 import {
   AfterPublishPlaceholder,
   CardsPlaceholder,
-  LinkCardPlaceholder,
   LoadingStatus,
   MetricChartsPlaceholder,
+  ShortCardPlaceholder,
 } from './Placeholder.tsx'
 import { PublishDayTop } from './PublishDayTop.tsx'
 import {
@@ -85,7 +85,7 @@ function SummaryFiguresView({
   return (
     <>
       <Cards cards={view.cards} choice={choice} onGiveRevenueConsent={onGiveRevenueConsent} />
-      <LinkCard link={view.uploadLink} />
+      <ShortCard link={view.uploadLink} />
       {view.currencyNote && <p className="note">{view.currencyNote}</p>}
       {view.noFormatNote && <p className="note">{view.noFormatNote}</p>}
       {view.historyNote && <p className="note">{view.historyNote}</p>}
@@ -133,7 +133,7 @@ function ChannelSummaryPlaceholder({
   return (
     <div className="placeholders" aria-busy="true">
       <CardsPlaceholder count={viewPreference === 'revenue' ? 1 : 3} />
-      <LinkCardPlaceholder />
+      <ShortCardPlaceholder />
       <MetricChartsPlaceholder route={route} viewPreference={viewPreference} />
     </div>
   )
