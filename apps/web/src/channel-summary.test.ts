@@ -91,7 +91,7 @@ const earningDay = {
 }
 const earningDaily = [earningDay]
 
-/** The revenue card's "Get more views" link, as stillstats#100 approves it. */
+/** The summary's "Get more views" link, as stillstats#100 approves it, from its short card. */
 const getMoreViews = {
   text: 'Get more views',
   href: 'https://www.youtube.com/upload',
@@ -99,7 +99,7 @@ const getMoreViews = {
   event: {
     name: 'studio_link_opened',
     target: 'upload',
-    place: 'revenue_card',
+    place: 'summary_card',
     view: 'everything',
   },
 }
@@ -126,29 +126,31 @@ describe("what the channel summary shows for the API's answer", () => {
       'YouTube reports no revenue for this date range. That can happen when no revenue was earned during the date range, or when the channel is not in the YouTube Partner Program.',
     ],
   ] as const)(
-    'the revenue card showing %s carries "Get more views" from the revenue card, and no other card carries a link (stillstats#100)',
+    'with the revenue card showing %s, the summary carries "Get more views" from its short card (stillstats#100, stillstats#123)',
     (_state, change, text) => {
       const view = summaryViewOf({ ...answer, ...change } as ChannelSummaryAnswer, 'en-US')
       if (view.kind !== 'figures') throw new Error(view.kind)
 
-      expect(view.cards.map(({ label, text, link }) => ({ label, text, link }))).toEqual([
-        { label: 'Engaged views', text: '1,200', link: undefined },
-        { label: 'Watch hours', text: '1,234.5', link: undefined },
-        { label: 'Estimated revenue', text, link: getMoreViews },
+      expect(view.cards.map(({ label }) => label)).toEqual([
+        'Engaged views',
+        'Watch hours',
+        'Estimated revenue',
       ])
+      expect(view.cards[2]?.text).toBe(text)
+      expect(view.uploadLink).toEqual(getMoreViews)
     },
   )
 
-  test('in Revenue only, the revenue card\'s "Get more views" sends the view Revenue only (stillstats#101)', () => {
+  test('in Revenue only, the summary\'s "Get more views" sends the view Revenue only (stillstats#101)', () => {
     const view = summaryViewOf({ ...answer, revenue, daily: earningDaily }, 'en-US', {
       view: 'revenue',
     })
     if (view.kind !== 'figures') throw new Error(view.kind)
 
-    expect(view.cards.find(({ label }) => label === 'Estimated revenue')?.link?.event).toEqual({
+    expect(view.uploadLink.event).toEqual({
       name: 'studio_link_opened',
       target: 'upload',
-      place: 'revenue_card',
+      place: 'summary_card',
       view: 'revenue',
     })
   })
@@ -173,9 +175,9 @@ describe("what the channel summary shows for the API's answer", () => {
           text: 'Revenue needs your consent.',
           message: true,
           consentButton: 'Give revenue consent',
-          link: getMoreViews,
         },
       ],
+      uploadLink: getMoreViews,
       noFormatNote: null,
       currencyNote: null,
       historyNote: null,
@@ -199,7 +201,6 @@ describe("what the channel summary shows for the API's answer", () => {
       detail: 'RPM: $916.67',
       chart: 'revenue',
       detailChart: 'rpm',
-      link: getMoreViews,
     })
     expect(revenueCardIn(summaryViewOf(body, 'en-US', { adsAndPremiumOnly: false }))?.detail).toBe(
       'RPM: $1,028.75',
@@ -227,9 +228,9 @@ describe("what the channel summary shows for the API's answer", () => {
           detail: 'RPM: $1,028.75',
           chart: 'revenue',
           detailChart: 'rpm',
-          link: getMoreViews,
         },
       ],
+      uploadLink: getMoreViews,
       noFormatNote: "YouTube ties $5.40 of this channel's revenue to no video or format.",
       currencyNote:
         'YouTube converts revenue at its daily exchange rate. Your final amount is in AdSense.',
@@ -504,14 +505,15 @@ describe('the channel summary in Revenue only (stillstats#102)', () => {
       },
     ],
   ] as const)(
-    'the revenue card showing %s is the only card, with no RPM line and with "Get more views"',
+    'the revenue card showing %s is the only card, with no RPM line, and "Get more views" sends the view Revenue only',
     (_state, change, card) => {
       const view = summaryViewOf({ ...answer, ...change } as ChannelSummaryAnswer, 'en-US', {
         view: 'revenue',
       })
       if (view.kind !== 'figures') throw new Error(view.kind)
 
-      expect(view.cards).toEqual([{ ...card, link: getMoreViewsInRevenueOnly }])
+      expect(view.cards).toEqual([card])
+      expect(view.uploadLink).toEqual(getMoreViewsInRevenueOnly)
     },
   )
 

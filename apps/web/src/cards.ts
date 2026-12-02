@@ -11,7 +11,6 @@ import {
 import type { Figure } from './Figures.tsx'
 import { ctrTextOf, historyText } from './history.ts'
 import { revenueText, rpmLineOf, rpmOf, wrappableMoneyTextOf } from './revenue.ts'
-import type { StudioLink } from './studio-links.ts'
 import { watchHoursTextOf } from './watch-hours.ts'
 
 /**
@@ -31,11 +30,6 @@ export interface Card extends Figure {
   message?: true
   /** The text of a button under the message, which opens the revenue consent screen. */
   consentButton?: string
-  /**
-   * A link out to YouTube in a new tab, under the card's number or message and after its consent
-   * button: the channel summary's revenue card carries "Get more views" (stillstats#100).
-   */
-  link?: StudioLink
   /**
    * The chart the card chooses on a screen too small to stack the charts. A card with a message has
    * none, so it never chooses a chart.

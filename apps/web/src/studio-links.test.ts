@@ -19,8 +19,8 @@ describe('"Get more views" (stillstats#100)', () => {
   test.for([
     ['sidebar', 'everything'],
     ['sidebar', 'revenue'],
-    ['revenue_card', 'everything'],
-    ['revenue_card', 'revenue'],
+    ['summary_card', 'everything'],
+    ['summary_card', 'revenue'],
   ] as const)(
     'from the %s in the view %s, sends the upload target, that place and that view, and no id',
     ([place, view]) => {
@@ -66,10 +66,10 @@ describe('"Edit in YouTube Studio" (stillstats#100)', () => {
 
 describe('the event either link sends', () => {
   test('carries only its target, its place and the view', () => {
-    expect(studioLinkOpenedEvent('upload', 'revenue_card', 'revenue')).toStrictEqual({
+    expect(studioLinkOpenedEvent('upload', 'summary_card', 'revenue')).toStrictEqual({
       name: 'studio_link_opened',
       target: 'upload',
-      place: 'revenue_card',
+      place: 'summary_card',
       view: 'revenue',
     })
   })

@@ -91,11 +91,11 @@ describe("the web app's OpenPanel client", () => {
     const { studioLinkOpenedEvent } = await import('./studio-links.ts')
     await started()
 
-    track(studioLinkOpenedEvent('upload', 'revenue_card', 'everything'))
+    track(studioLinkOpenedEvent('upload', 'summary_card', 'everything'))
     track(studioLinkOpenedEvent('edit', 'detail', 'revenue'))
 
     expect(tracksOf(built)).toEqual([
-      ['studio_link_opened', { target: 'upload', place: 'revenue_card', view: 'everything' }],
+      ['studio_link_opened', { target: 'upload', place: 'summary_card', view: 'everything' }],
       ['studio_link_opened', { target: 'edit', place: 'detail', view: 'revenue' }],
     ])
   })

@@ -148,7 +148,10 @@
 // Settings then checks Dark. It sets Revenue only by a pick on Settings' "View" select and visits
 // the channel summary and video list, a video's detail screen and Settings in it in each mode,
 // failing on a sideways scroll, a box outside the window, or a number Revenue only hides shown
-// (stillstats#105). Then it visits every route again in dark mode, at a 375px phone width,
+// (stillstats#105). Before that, in Everything, and in Revenue only on the channel summary, in each
+// mode, it fails on a "Get more views" short card that is not under the cards, more than one line
+// high, not all one link, or not as wide as one card of three at 1280px and the row at 375px, and on
+// a lone revenue card not as wide as that (stillstats#123). Then it visits every route again in dark mode, at a 375px phone width,
 // and in both, through the DevTools Emulation domain, each visit's step naming its mode
 // (creator-analytics#382). Neither support item step hides the item, which would take it off every
 // screen after it. It fails on any content security policy violation, and says which route or state
@@ -7590,6 +7593,94 @@ try {
     })
   }
 
+  // stillstats#123: the channel summary's "Get more views", a short card of its own under the main
+  // cards, one line high, and the whole of it the link; and a lone card, the revenue card in Revenue
+  // only, as wide as a card in a row of three at 1280px and as wide as the row at 375px. The widths
+  // are read against the `.cards` row, so they hold whatever width the sidebar leaves the summary.
+  /** How the summary's cards and its short card break those rules, as one line each. */
+  async function summaryCardsProblems(phone: boolean): Promise<string[]> {
+    const read = (await evaluate(`(() => {
+      const shortCards = [...document.querySelectorAll('.link-card')]
+      const link = shortCards[0]
+      link?.scrollIntoView({ block: 'center' })
+      const sizeOf = (box) => ({ top: box.top, bottom: box.bottom, width: box.width, height: box.height })
+      const box = link?.getBoundingClientRect()
+      const points = box
+        ? [
+            [box.left + 4, box.top + box.height / 2],
+            [box.right - 4, box.top + box.height / 2],
+            [box.left + box.width / 2, box.top + 4],
+            [box.left + box.width / 2, box.bottom - 4],
+          ]
+        : []
+      return {
+        row: document.querySelector('.cards')?.getBoundingClientRect().width ?? 0,
+        cards: [...document.querySelectorAll('.cards > div')].map((card) => sizeOf(card.getBoundingClientRect())),
+        shortCards: shortCards.length,
+        inCards: link?.closest('.cards') != null,
+        shortCard: box ? sizeOf(box) : null,
+        missed: points.filter(([x, y]) => document.elementFromPoint(x, y)?.closest('a') !== link).length,
+      }
+    })()`)) as {
+      row: number
+      cards: { top: number; bottom: number; width: number; height: number }[]
+      shortCards: number
+      inCards: boolean
+      shortCard: { top: number; bottom: number; width: number; height: number } | null
+      missed: number
+    }
+    const { shortCard } = read
+    if (read.shortCards !== 1 || !shortCard) return [`${read.shortCards} short cards show`]
+    const problems: string[] = []
+    // A card in a row of three at 1280px, and the whole row at 375px, less the 1rem gaps.
+    const oneCard = phone ? read.row : (read.row - 32) / 3
+    const px = (value: number) => `${Math.round(value)}px`
+    if (read.inCards) problems.push('the short card sits inside the cards')
+    const cardsBottom = Math.max(...read.cards.map(({ bottom }) => bottom))
+    if (shortCard.top < cardsBottom) {
+      problems.push(
+        `the short card's top, ${px(shortCard.top)}, is above the cards' bottom, ${px(cardsBottom)}`,
+      )
+    }
+    // One line of 1rem text at line height 1.5, its 0.75rem padding and its border: 50px.
+    if (shortCard.height > 52) problems.push(`the short card is ${px(shortCard.height)} tall`)
+    if (Math.abs(shortCard.width - oneCard) > 1) {
+      problems.push(`the short card is ${px(shortCard.width)} wide, not ${px(oneCard)}`)
+    }
+    if (read.missed > 0)
+      problems.push(`${read.missed} of 4 points inside the short card miss its link`)
+    const [lone, ...rest] = read.cards
+    if (lone && rest.length === 0 && Math.abs(lone.width - oneCard) > 1) {
+      problems.push(
+        `the lone card is ${px(lone.width)} wide in a ${px(read.row)} row, not ${px(oneCard)}`,
+      )
+    }
+    return problems
+  }
+  for (const mode of walkModes) {
+    await send('Emulation.setEmulatedMedia', {
+      features: [{ name: 'prefers-color-scheme', value: mode.colorScheme }],
+    })
+    await send('Emulation.setDeviceMetricsOverride', {
+      ...(mode.phone ? narrow : viewport),
+      mobile: false,
+    })
+    const modeName = `${mode.colorScheme === 'dark' ? ' in dark mode' : ''}${mode.phone ? ' at a phone width' : ''}`
+    await walk(`state: "Get more views" under the summary's cards${modeName}`, async () => {
+      await goTo({ path: '/app/', page: false })
+      let problems = await summaryCardsProblems(mode.phone)
+      for (let attempt = 0; attempt < 30 && problems.length > 0; attempt++) {
+        await delay(100)
+        problems = await summaryCardsProblems(mode.phone)
+      }
+      if (problems.length > 0) throw new Error(`In Everything, /app/: ${problems.join('; ')}`)
+    })
+  }
+  await send('Emulation.setEmulatedMedia', {
+    features: [{ name: 'prefers-color-scheme', value: walkModes[0].colorScheme }],
+  })
+  await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
+
   // stillstats#105: Revenue only, set by a real pick on Settings' "View" select, then the channel
   // summary and the video list, a video's detail screen and Settings in it, in each of the walk's
   // modes, each visit's step naming Revenue only and its mode. A visit fails on a sideways scroll,
@@ -7623,13 +7714,13 @@ try {
         cards: [...document.querySelectorAll('.cards > div')].map((card) => ({
           label: card.querySelector('dt')?.textContent ?? null,
           detail: card.querySelector('.card-detail')?.textContent ?? null,
-          link: card.querySelector('.card-link a')?.textContent ?? null,
         })),
         charts: texts('.metric-chart h2'),
         table: texts('.numbers-table thead th'),
         list: texts('.video-list-rows thead th'),
         columns: document.querySelector('.column-switches') !== null,
         headLinks: texts('.video-detail-links a'),
+        shortCards: document.querySelectorAll('.link-card').length,
         player: document.querySelector('.video-player, iframe') !== null,
         view: view ? { value: view.value, hint: document.getElementById(view.getAttribute('aria-describedby') ?? '')?.textContent ?? null } : null,
       }
@@ -7638,12 +7729,13 @@ try {
       width: number
       outside: string[]
       nav: string[]
-      cards: { label: string | null; detail: string | null; link: string | null }[]
+      cards: { label: string | null; detail: string | null }[]
       charts: string[]
       table: string[]
       list: string[]
       columns: boolean
       headLinks: string[]
+      shortCards: number
       player: boolean
       view: { value: string; hint: string | null } | null
     }
@@ -7662,18 +7754,16 @@ try {
     // At 375px the nav is in the header's closed Menu; the 1280px visits check it.
     if (!phone) expect('the "Channel screens" nav lists', read.nav, revenueOnlyNav)
     if (path === '/app/') {
-      expect('the cards are', read.cards, [
-        { label: 'Estimated revenue', detail: null, link: 'Get more views' },
-      ])
+      expect('the cards are', read.cards, [{ label: 'Estimated revenue', detail: null }])
+      problems.push(...(await summaryCardsProblems(phone)))
       expect('the charts are', read.charts, ['Estimated revenue'])
       expect("the numbers table's columns are", read.table, ['Date', 'Estimated revenue'])
       expect("the video list's columns are", read.list, ['Video', 'Published', 'Revenue'])
       expect('a "Columns" group shows:', read.columns, false)
     } else if (path === revenueOnlyDetail) {
       expect("the head's links are", read.headLinks, ['Watch on YouTube', 'Edit in YouTube Studio'])
-      expect('the cards are', read.cards, [
-        { label: 'Estimated revenue', detail: null, link: null },
-      ])
+      expect('the cards are', read.cards, [{ label: 'Estimated revenue', detail: null }])
+      expect('the short cards are', read.shortCards, 0)
       expect('the charts are', read.charts, ['Estimated revenue'])
       expect("the numbers table's columns are", read.table, ['Date', 'Estimated revenue'])
       expect('a YouTube player shows:', read.player, false)

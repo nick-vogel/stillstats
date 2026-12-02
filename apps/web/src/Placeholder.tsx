@@ -9,6 +9,7 @@ import { listRowsExpectedFor, publishDayTopRowsExpectedFor } from './video-list.
 /** The shapes a placeholder takes, each about the size of what it stands in for. */
 export type PlaceholderShape =
   | 'card'
+  | 'link-card'
   | 'figure'
   | 'heading'
   | 'toolbar'
@@ -87,6 +88,15 @@ export function PlaceholderBarRows({ rows = 3 }: { rows?: number }) {
 /** A row of card placeholders, as `Cards` lays out its cards. */
 export function CardsPlaceholder({ count }: { count: number }) {
   return <div className="cards">{placeholdersOf(count, 'card')}</div>
+}
+
+/** The place of a short card under the cards, as `LinkCard` lays it out. */
+export function LinkCardPlaceholder() {
+  return (
+    <div className="link-cards">
+      <Placeholder shape="link-card" />
+    </div>
+  )
 }
 
 /** A row of figure placeholders, as `Figures` lays out its figures. */

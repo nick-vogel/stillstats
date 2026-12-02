@@ -6,7 +6,7 @@ import type {
 } from '@creator-analytics/api-types'
 import { useState } from 'react'
 import { readAnswer } from './api.ts'
-import { Cards } from './Cards.tsx'
+import { Cards, LinkCard } from './Cards.tsx'
 import { useCanUpgrade } from './can-upgrade.ts'
 import {
   type SummaryView,
@@ -23,6 +23,7 @@ import { MetricCharts, useChartChoice } from './MetricCharts.tsx'
 import {
   AfterPublishPlaceholder,
   CardsPlaceholder,
+  LinkCardPlaceholder,
   LoadingStatus,
   MetricChartsPlaceholder,
 } from './Placeholder.tsx'
@@ -59,10 +60,10 @@ async function readSummary(
 }
 
 /**
- * The summary's cards, the note on the currency under them when revenue shows, the note on the
- * revenue tied to no format when there is any, the note on a paid channel's stored history, an
- * ended channel's note on its purge date, with the subscribe-again link to Settings for its owner,
- * and the charts, with the processed note under them, those of the user's view (`viewPreference`).
+ * The summary's cards and "Get more views" under them, the note on the currency under those when
+ * revenue shows, the note on the revenue tied to no format when there is any, the note on a paid
+ * channel's stored history, an ended channel's note on its purge date, with the subscribe-again
+ * link to Settings for its owner, and the charts, with the processed note under them, those of the user's view (`viewPreference`).
  * On a screen too small to stack the charts, the cards choose the one that shows, where more than
  * one is drawn.
  */
@@ -84,6 +85,7 @@ function SummaryFiguresView({
   return (
     <>
       <Cards cards={view.cards} choice={choice} onGiveRevenueConsent={onGiveRevenueConsent} />
+      <LinkCard link={view.uploadLink} />
       {view.currencyNote && <p className="note">{view.currencyNote}</p>}
       {view.noFormatNote && <p className="note">{view.noFormatNote}</p>}
       {view.historyNote && <p className="note">{view.historyNote}</p>}
@@ -117,9 +119,9 @@ function SummaryFiguresView({
 }
 
 /**
- * The summary's place while its read is in flight: its cards and its charts, as many as the user's
- * view shows, so the page holds still when they land (creator-analytics#509): the revenue card and
- * one chart in Revenue only.
+ * The summary's place while its read is in flight: its cards, as many as the user's view shows,
+ * "Get more views" under them, and its charts, so the page holds still when they land
+ * (creator-analytics#509): the revenue card and one chart in Revenue only.
  */
 function ChannelSummaryPlaceholder({
   route,
@@ -131,6 +133,7 @@ function ChannelSummaryPlaceholder({
   return (
     <div className="placeholders" aria-busy="true">
       <CardsPlaceholder count={viewPreference === 'revenue' ? 1 : 3} />
+      <LinkCardPlaceholder />
       <MetricChartsPlaceholder route={route} viewPreference={viewPreference} />
     </div>
   )
