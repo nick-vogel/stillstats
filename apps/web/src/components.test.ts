@@ -2483,13 +2483,14 @@ describe('the video list in Revenue only (stillstats#103)', () => {
   function rowsOf(
     answer: ReturnType<typeof answerIn>,
     viewPreference: 'revenue' | 'everything',
+    revenue = true,
   ): string {
     return markupOf(
       createElement(VideoListRows, {
         shown: { busy: false, answer },
         body: { kind: 'videos', answer },
         route: { ...defaultRoute, window: answer.window },
-        switches: { views: false, watchTime: false, revenue: true },
+        switches: { views: false, watchTime: false, revenue },
         columnConditions: { window: answer.window, viewPreference, history: true },
         navigate: noop,
         changeControl: noop,
@@ -2523,6 +2524,17 @@ describe('the video list in Revenue only (stillstats#103)', () => {
     expect(cellsOf(markup)).toEqual(['Upload r', 'Sep 1, 2026', '$12.50'])
     expect(markup).not.toContain('launch-swatch')
     expect(rowsOf(answerIn('first28', reported), 'everything')).toContain('launch-swatch')
+  })
+
+  test('without revenue consent, a video awaiting processing shows its title and its publish date alone, under Video and Published', () => {
+    const awaiting = {
+      ...answerIn('first28', { refusal: 'consent_missing' }),
+      videos: [{ ...video, awaitingProcessing: true }],
+    }
+    const markup = rowsOf(awaiting, 'revenue', false)
+
+    expect(headingsOf(markup)).toEqual(['Video', 'Published'])
+    expect(cellsOf(markup)).toEqual(['Upload r', 'Sep 1, 2026'])
   })
 
   test('in a window after publish, the newest average sentences, the history note and the average viewed note leave, and the revenue note stays', () => {

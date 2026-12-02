@@ -2283,6 +2283,17 @@ describe('the columns of the list in Revenue only (stillstats#103)', () => {
     )
   })
 
+  test('without revenue consent, a video awaiting processing has no cell after Published, so the row has as many cells as the headings', () => {
+    const switches = listSwitchesOf({ view: 'revenue' }, false)
+
+    expect(
+      metricCellsOf({ ...row, awaitingProcessing: true }, switches, {
+        viewPreference: 'revenue',
+        sources: true,
+      }),
+    ).toEqual({ kind: 'numbers', cells: [] })
+  })
+
   test('with consent, the note above the list says the channel is outside the YouTube Partner Program, or that no revenue is reported, as in Everything', () => {
     const switches = listSwitchesOf({ view: 'revenue' }, true)
 

@@ -1226,6 +1226,8 @@ export function metricCellsOf(
   } & ColumnConditions = {},
 ): MetricCells {
   const shown = shownOf(metricColumnsOf(currency, adsAndPremiumOnly), switches, columnConditions)
+  // Revenue only without revenue consent shows no metric column, so the text has no cell to span.
+  if (shown.length === 0) return { kind: 'numbers', cells: [] }
   if (video.awaitingProcessing) {
     return {
       kind: 'not-processed',
