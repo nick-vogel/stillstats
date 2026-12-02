@@ -927,25 +927,56 @@
   font: 400 1rem / 1.5 var(--font-body);
 }
 
-/* The channel summary's revenue card's "Get more views" link to YouTube in a new tab (stillstats
-   issue 100), last in the card, with the 14px external link icon after its text in the soft ink, as
-   the sidebar's new-tab items have it. One line at the smaller lines' size, so under a number it
-   sits in the place the revenue card leaves of the ratio line's two (--card-ratio-place), and the
-   card stays as tall as its placeholder. Raised above a chooser card's stretched label, as the RPM
-   line is, so a press on it opens the link and does not choose the chart. */
-.card .card-link {
-  font: 400 0.9375rem / 1.4 var(--font-body);
+/* A lone card, such as the revenue card in Revenue only, and the short card under the cards take
+   the width of one card in Everything's row of three at the same width: a third of the row from
+   three 12rem cards and their gaps up, half of it from two up, and the whole column below that, as
+   on a phone (stillstats issue 123). auto-fill keeps the empty tracks, where auto-fit collapses them and
+   stretches the one card over the row; the least track width of a third caps the tracks at three. */
+.cards:has(> :only-child),
+.short-cards {
+  grid-template-columns: repeat(
+      auto-fill,
+      minmax(max(min(100%, 12rem), calc((100% - 2rem) / 3)), 1fr)
+    );
 }
 
-.card-link a {
-  position: relative;
-  z-index: 1;
-  display: inline-flex;
+/* The short card's place: its 1rem line at the body's line height of 1.5, its padding and its
+   border. Its placeholder is that tall, so the page holds still when the summary lands. */
+.short-cards {
+  --short-card-place: calc(1rem * 1.5 + 2 * 0.75rem + 2px);
+  display: grid;
+  gap: 1rem;
+}
+
+/* The channel summary's "Get more views" (stillstats issue 123): a short card, one line high and
+   read as a button, under the main cards. The whole card is the link, so a press anywhere on it
+   opens YouTube's upload screen in a new tab. The 14px external link icon follows its text in the
+   soft ink, as the sidebar's new-tab items have it. The browser walk checks its width, its height,
+   its place under the cards and that it is all one link, which happy-dom cannot lay out. */
+.short-card {
+  display: flex;
   align-items: center;
+  justify-content: center;
   gap: 0.25rem;
+  min-height: var(--short-card-place);
+  padding: 0.75rem 1.25rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  color: var(--ink);
+  font: 500 1rem / 1.5 var(--font-body);
+  text-decoration: none;
 }
 
-.card-link-icon {
+.short-card:hover {
+  border-color: var(--accent);
+}
+
+.short-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.short-card-icon {
   flex: none;
   width: 0.875rem;
   height: 0.875rem;
@@ -2292,6 +2323,11 @@
    cards is as tall as its placeholders at any width. */
 .placeholder-card {
   height: var(--card-place);
+  border-radius: 1rem;
+}
+
+.placeholder-short-card {
+  height: var(--short-card-place);
   border-radius: 1rem;
 }
 

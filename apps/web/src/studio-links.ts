@@ -26,8 +26,11 @@ export const editInStudioLabel = 'Edit in YouTube Studio. Opens in a new tab.'
 /** Which YouTube screen a link opens. */
 export type StudioLinkTarget = 'upload' | 'edit'
 
-/** Where the link was opened: the header's Menu counts as the sidebar. */
-export type StudioLinkPlace = 'sidebar' | 'revenue_card' | 'detail'
+/**
+ * Where the link was opened: the header's Menu counts as the sidebar, and the channel summary's
+ * short card under its main cards is `summary_card` (stillstats#123).
+ */
+export type StudioLinkPlace = 'sidebar' | 'summary_card' | 'detail'
 
 /** The event either link sends, with the user's view, and no channel, user or video id. */
 export function studioLinkOpenedEvent(
@@ -48,10 +51,10 @@ export interface StudioLink {
 }
 
 /**
- * "Get more views", from the sidebar (the header's Menu included) or the revenue card, its event
- * with the user's view.
+ * "Get more views", from the sidebar (the header's Menu included) or the channel summary's short
+ * card, its event with the user's view.
  */
-export function uploadLinkOf(place: 'sidebar' | 'revenue_card', view: ViewPreference): StudioLink {
+export function uploadLinkOf(place: 'sidebar' | 'summary_card', view: ViewPreference): StudioLink {
   return {
     text: getMoreViewsText,
     href: studioUploadUrl,

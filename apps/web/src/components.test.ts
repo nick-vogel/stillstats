@@ -774,64 +774,6 @@ test('a revenue card without consent holds a button that gives it, not a link to
   expect(markup).not.toContain('<a ')
 })
 
-describe('a card\'s "Get more views" link (stillstats#100)', () => {
-  const link = {
-    text: 'Get more views',
-    href: 'https://www.youtube.com/upload',
-    label: 'Get more views. Upload a video in YouTube Studio. Opens in a new tab.',
-    event: {
-      name: 'studio_link_opened',
-      target: 'upload',
-      place: 'revenue_card',
-      view: 'everything',
-    },
-  } as const
-  const opensUpload =
-    /<a href="https:\/\/www\.youtube\.com\/upload" target="_blank" rel="noopener" aria-label="Get more views\. Upload a video in YouTube Studio\. Opens in a new tab\.">Get more views<svg[^>]*aria-hidden="true"/
-
-  test('follows "Give revenue consent" on a card that asks for consent, and opens the upload screen in a new tab, named so', () => {
-    const markup = renderToStaticMarkup(
-      createElement(Cards, {
-        cards: [
-          {
-            label: 'Estimated revenue',
-            text: 'Revenue needs your consent.',
-            message: true,
-            consentButton: 'Give revenue consent',
-            link,
-          },
-        ],
-        onGiveRevenueConsent: noop,
-      }),
-    )
-
-    expect(markup).toMatch(opensUpload)
-    expect(markup.indexOf('>Give revenue consent</button>')).toBeGreaterThan(-1)
-    expect(markup.indexOf('>Give revenue consent</button>')).toBeLessThan(
-      markup.indexOf('>Get more views<'),
-    )
-  })
-
-  test('shows under a number, after its smaller line', () => {
-    const markup = renderToStaticMarkup(
-      createElement(Cards, {
-        cards: [
-          {
-            label: 'Estimated revenue',
-            text: '$1,234.50',
-            detail: 'RPM: $1,028.75',
-            chart: 'revenue',
-            link,
-          },
-        ],
-      }),
-    )
-
-    expect(markup).toMatch(opensUpload)
-    expect(markup.indexOf('RPM: $1,028.75')).toBeLessThan(markup.indexOf('>Get more views<'))
-  })
-})
-
 describe("the engaged views card's ratio line", () => {
   const summaryAnswer: ChannelSummaryAnswer = {
     window: 'last28',

@@ -29,7 +29,7 @@ import type { ViewsTotal } from './numbers-table.ts'
 import { isRangeRefusal, type RefusedRangeView, refusalMessageOf } from './refusals.ts'
 import { noFormatNoteOf, revenueText } from './revenue.ts'
 import { isWindowAfterPublish, type Route } from './route.ts'
-import { uploadLinkOf } from './studio-links.ts'
+import { type StudioLink, uploadLinkOf } from './studio-links.ts'
 
 /**
  * A window after publish runs from each video's own publish day, and a channel has none, so the
@@ -71,6 +71,11 @@ export type SummaryView =
   | {
       kind: 'figures'
       cards: Card[]
+      /**
+       * "Get more views", a short card of its own under the cards in every state of the revenue
+       * card (stillstats#100, stillstats#123).
+       */
+      uploadLink: StudioLink
       /** The note under the cards on the revenue tied to no video or format, when there is any. */
       noFormatNote: string | null
       /**
@@ -132,9 +137,9 @@ export type SummaryOptions = CardOptions
 /**
  * What the summary shows for the API's answer: YouTube's own totals for the channel as three cards,
  * engaged views with views under them and how many times engaged views the views are, watch hours,
- * and estimated revenue with its RPM, or why there is none, with "Get more views" under it in
- * every state (stillstats#100), which the video detail screen's revenue card leaves out; the note on the revenue tied to no
- * format and the note on the currency; the days the charts draw, the totals their numbers table
+ * and estimated revenue with its RPM, or why there is none; "Get more views" under the cards,
+ * whatever the revenue card shows (stillstats#100, stillstats#123); the note on the revenue tied to
+ * no format and the note on the currency; the days the charts draw, the totals their numbers table
  * ends on, revenue and its currency included when it answered and YouTube reports some over the
  * span the revenue card reads, the last processed day the note under the charts names, and the
  * window's uploads, which the upload markers show. A paid channel with a stored history adds its
@@ -164,10 +169,7 @@ export function summaryViewOf(
     !revenue.refusal &&
     (body.format === 'all' ? revenueReportedIn(body.daily) : revenue.everyFormatRevenue !== 0)
   const revenueOnly = options.view === 'revenue'
-  const revenueCard: Card = {
-    ...revenueCardOf(revenue, body.engagedViews, revenueShown, locale, options),
-    link: uploadLinkOf('revenue_card', options.view ?? 'everything'),
-  }
+  const revenueCard = revenueCardOf(revenue, body.engagedViews, revenueShown, locale, options)
   const cards: Card[] = revenueOnly
     ? [revenueCard]
     : [
@@ -186,6 +188,7 @@ export function summaryViewOf(
   return {
     kind: 'figures',
     cards,
+    uploadLink: uploadLinkOf('summary_card', options.view ?? 'everything'),
     noFormatNote: revenueShown
       ? noFormatNoteOf(revenue.noFormatRevenue, revenue.currency, locale)
       : null,

@@ -557,6 +557,18 @@ function holdBoth(api: FakeApi, route: string) {
   }
 }
 
+/**
+ * The channel summary's "Get more views" (stillstats#123), the one link so named outside the
+ * sidebar and the header's Menu.
+ */
+function summaryUploadLinkIn(container: HTMLElement): HTMLAnchorElement {
+  const links = [
+    ...container.querySelectorAll<HTMLAnchorElement>(`a[aria-label="${getMoreViewsLabel}"]`),
+  ].filter((link) => !link.closest('nav, [role="dialog"]'))
+  if (links.length !== 1) throw new Error(`${links.length} summary links labelled Get more views`)
+  return links[0] as HTMLAnchorElement
+}
+
 describe('the channel screen', () => {
   test('names the channel in a visually hidden h1', async () => {
     installFakeApi()
@@ -587,16 +599,20 @@ describe('the channel screen', () => {
     expect(bottom).toBe('٠')
   })
 
-  test('the revenue card holds "Get more views" after "Give revenue consent", and a click sends studio_link_opened from the revenue card, with no id, and leaves the click to the browser (stillstats#100)', async () => {
+  test('"Get more views" is its own card after the main cards, with nothing of it inside a card, and a click sends studio_link_opened from the summary card, with no id, and leaves the click to the browser (stillstats#100, stillstats#123)', async () => {
     installFakeApi()
     const { container } = await render()
-    const card = [...container.querySelectorAll<HTMLElement>('.cards .card')].find(
-      (each) => each.querySelector('dt')?.textContent === 'Estimated revenue',
-    )
-    if (!card) throw new Error('No revenue card')
-    const link = linkLabelled(card, getMoreViewsLabel)
+    const cards = [...container.querySelectorAll('.cards > div')]
+    const link = summaryUploadLinkIn(container)
     vi.mocked(track).mockClear()
 
+    expect(cards.map((card) => card.querySelector('dt')?.textContent)).toEqual([
+      'Engaged views',
+      'Watch hours',
+      'Estimated revenue',
+    ])
+    expect(cards.filter((card) => card.contains(link))).toEqual([])
+    expect(inDocumentOrder([...cards, link])).toBe(true)
     expect({
       text: link.textContent,
       href: link.getAttribute('href'),
@@ -608,15 +624,45 @@ describe('the channel screen', () => {
       target: '_blank',
       name: getMoreViewsLabel,
     })
-    expect(inDocumentOrder([buttonNamed(card, 'Give revenue consent'), link])).toBe(true)
 
     const leftToTheBrowser = await clickLeftToTheBrowser(link)
 
     expect(vi.mocked(track).mock.calls).toEqual([
-      [{ name: 'studio_link_opened', target: 'upload', place: 'revenue_card', view: 'everything' }],
+      [{ name: 'studio_link_opened', target: 'upload', place: 'summary_card', view: 'everything' }],
     ])
     expect(leftToTheBrowser).toBe(true)
   })
+})
+
+describe('the summary placeholder holds the place of "Get more views" (stillstats#123)', () => {
+  test.for([
+    ['everything', 3],
+    ['revenue', 1],
+  ] as const)(
+    'in the view %s, while the summary is read, it holds %i card places and then one short card place, which the landed summary fills in the same order',
+    async ([view, count]) => {
+      const api = installFakeApi({ view })
+      api.summaryDays = api.days
+      const summary = holdBoth(api, 'GET /api/channels/c-1/summary')
+      const { container } = await render()
+      const placeholders = container.querySelector('.placeholders')
+      const cardPlaces = [...(placeholders?.querySelectorAll('.placeholder-card') ?? [])]
+      const shortCardPlaces = [...(placeholders?.querySelectorAll('.placeholder-short-card') ?? [])]
+
+      expect([cardPlaces.length, shortCardPlaces.length]).toEqual([count, 1])
+      expect(inDocumentOrder([...cardPlaces, ...shortCardPlaces])).toBe(true)
+
+      await act(async () => summary.release())
+      await settle()
+      expect(container.querySelectorAll('.cards > div')).toHaveLength(count)
+      expect(
+        inDocumentOrder([
+          ...container.querySelectorAll('.cards > div'),
+          summaryUploadLinkIn(container),
+        ]),
+      ).toBe(true)
+    },
+  )
 })
 
 /** The list row of the video titled `title`. */
@@ -2944,13 +2990,12 @@ describe('the channel summary and its charts in Revenue only (stillstats#102)', 
     return api
   }
 
-  /** Each summary card as its label, its number or message, its smaller line and its link. */
+  /** Each summary card as its label, its number or message, and its smaller line. */
   const cardsIn = (container: HTMLElement) =>
     [...container.querySelectorAll('.cards > div')].map((card) => ({
       label: card.querySelector('dt')?.textContent,
       text: card.querySelector('.card-number, .card-message')?.textContent,
       detail: card.querySelector('.card-detail')?.textContent,
-      link: card.querySelector('.card-link a')?.textContent,
     }))
   const headingsIn = (container: HTMLElement) =>
     [...container.querySelectorAll('.metric-chart h2')].map(({ textContent }) => textContent)
@@ -2961,35 +3006,39 @@ describe('the channel summary and its charts in Revenue only (stillstats#102)', 
   const pressedModeIn = (container: HTMLElement) =>
     container.querySelector('.metric-charts-modes [aria-pressed="true"]')?.textContent
 
-  test('the channel screen shows the estimated revenue card alone, with no RPM line and with "Get more views", the note on the currency and the revenue chart alone', async () => {
+  test('the channel screen shows the estimated revenue card alone, with no RPM line, then "Get more views" as its own card, the note on the currency and the revenue chart alone', async () => {
     revenueOnlyApi()
     const { container } = await render()
+    const card = container.querySelector('.cards > div')
+    const link = summaryUploadLinkIn(container)
+    const currencyNote = [...container.querySelectorAll('p.note')].find(
+      ({ textContent }) => textContent === revenueText.currencyNote,
+    )
+    if (!card || !currencyNote) throw new Error('No revenue card or currency note')
 
     expect(cardsIn(container)).toEqual([
-      { label: 'Estimated revenue', text: '$5.48', detail: undefined, link: 'Get more views' },
+      { label: 'Estimated revenue', text: '$5.48', detail: undefined },
     ])
-    expect(notesIn(container)).toContain(revenueText.currencyNote)
+    expect(card.contains(link)).toBe(false)
+    expect(inDocumentOrder([card, link, currencyNote])).toBe(true)
     expect(headingsIn(container)).toEqual(['Estimated revenue'])
     expect(pressedModeIn(container)).toBe('Daily')
   })
 
-  test('without revenue consent, the card says so with "Give revenue consent" and then "Get more views", and no chart shows', async () => {
+  test('without revenue consent, the card says so with "Give revenue consent" alone, "Get more views" follows it as its own card, and no chart shows', async () => {
     const api = installFakeApi({ view: 'revenue' })
     api.summaryDays = api.days
     const { container } = await render()
     const card = container.querySelector('.cards > div')
+    if (!card) throw new Error('No revenue card')
 
     expect(cardsIn(container)).toEqual([
-      {
-        label: 'Estimated revenue',
-        text: 'Revenue needs your consent.',
-        detail: undefined,
-        link: 'Get more views',
-      },
+      { label: 'Estimated revenue', text: 'Revenue needs your consent.', detail: undefined },
     ])
-    expect(
-      [...(card?.querySelectorAll('button, a') ?? [])].map(({ textContent }) => textContent),
-    ).toEqual(['Give revenue consent', 'Get more views'])
+    expect([...card.querySelectorAll('button, a')].map(({ textContent }) => textContent)).toEqual([
+      'Give revenue consent',
+    ])
+    expect(inDocumentOrder([card, summaryUploadLinkIn(container)])).toBe(true)
     expect(container.querySelector('.metric-charts')).toBeNull()
   })
 
@@ -3020,6 +3069,18 @@ describe('the channel summary and its charts in Revenue only (stillstats#102)', 
       expect(container.querySelector('.numbers-table')).toBeNull()
     },
   )
+
+  test('a click on "Get more views" under the revenue card sends studio_link_opened from the summary card in the view Revenue only (stillstats#123)', async () => {
+    revenueOnlyApi()
+    const { container } = await render()
+    vi.mocked(track).mockClear()
+
+    await clickLeftToTheBrowser(summaryUploadLinkIn(container))
+
+    expect(vi.mocked(track).mock.calls).toEqual([
+      [{ name: 'studio_link_opened', target: 'upload', place: 'summary_card', view: 'revenue' }],
+    ])
+  })
 
   test("a Pro channel shows no impressions or CTR card and no note on its history, and an ended channel's note on its purge date stays", async () => {
     const api = revenueOnlyApi()
