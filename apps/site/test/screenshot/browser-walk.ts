@@ -145,7 +145,10 @@
 // reset goes back to the system, and the site follows the system whatever the app's copy says; and
 // from the account menu (creator-analytics#692), real arrow keys reach its items in order, the
 // Theme items among them, and a real press on Dark on a light system changes the page at once, and
-// Settings then checks Dark. Then it visits every route again in dark mode, at a 375px phone width,
+// Settings then checks Dark. It sets Revenue only by a pick on Settings' "View" select and visits
+// the channel summary and video list, a video's detail screen and Settings in it in each mode,
+// failing on a sideways scroll, a box outside the window, or a number Revenue only hides shown
+// (stillstats#105). Then it visits every route again in dark mode, at a 375px phone width,
 // and in both, through the DevTools Emulation domain, each visit's step naming its mode
 // (creator-analytics#382). Neither support item step hides the item, which would take it off every
 // screen after it. It fails on any content security policy violation, and says which route or state
@@ -7585,6 +7588,145 @@ try {
     await send('Emulation.setEmulatedMedia', {
       features: [{ name: 'prefers-color-scheme', value: 'light' }],
     })
+  }
+
+  // stillstats#105: Revenue only, set by a real pick on Settings' "View" select, then the channel
+  // summary and the video list, a video's detail screen and Settings in it, in each of the walk's
+  // modes, each visit's step naming Revenue only and its mode. A visit fails on a sideways scroll,
+  // a card, chart, scroll box or detail head outside the window, a number Revenue only hides shown
+  // or the revenue it keeps missing, and, through the walk's report, on any policy violation. The
+  // revenue sources are set off first, so the list's columns are known. The stub's preferences go
+  // back to the ones read on entry after it, so the replay after it walks Everything. The strings
+  // are restated from apps/web/src (settings.ts, sidebar.ts, cards.ts, VideoDetail.tsx), which the
+  // walk's tsconfig does not compile.
+  const revenueOnlyHint = 'Revenue only shows your estimated revenue and hides the other numbers.'
+  const revenueOnlyNav = ['Videos', "What's new", 'Thumbnail preview', 'Get more views']
+  const revenueOnlyDetail = `/app/videos/${encodeURIComponent(newestVideo.id)}`
+  /**
+   * What the screen at `path` shows in Revenue only that it should not, or lacks that it should,
+   * and how its layout breaks, as one line each. Empty when the screen is as Revenue only draws it.
+   */
+  async function revenueOnlyProblems(path: string, phone: boolean): Promise<string[]> {
+    const read = (await evaluate(`(() => {
+      const texts = (selector) =>
+        [...document.querySelectorAll(selector)].map((each) => (each.textContent ?? '').replace(/[↑↓]/g, '').trim())
+      const width = document.documentElement.clientWidth
+      const view = [...document.querySelectorAll('label')].find((label) => label.firstChild?.textContent === 'View')?.querySelector('select')
+      return {
+        scrollWidth: document.documentElement.scrollWidth,
+        width,
+        outside: [...document.querySelectorAll('.cards, .metric-chart, .numbers-table, .video-list-scroll, .video-detail-head')]
+          .map((each) => ({ name: each.className, box: each.getBoundingClientRect() }))
+          .filter(({ box }) => box.width > 0 && (box.left < -0.5 || box.right > width + 0.5))
+          .map(({ name, box }) => name + ' from ' + Math.round(box.left) + 'px to ' + Math.round(box.right) + 'px'),
+        nav: texts('nav[aria-label="Channel screens"] a'),
+        cards: [...document.querySelectorAll('.cards > div')].map((card) => ({
+          label: card.querySelector('dt')?.textContent ?? null,
+          detail: card.querySelector('.card-detail')?.textContent ?? null,
+          link: card.querySelector('.card-link a')?.textContent ?? null,
+        })),
+        charts: texts('.metric-chart h2'),
+        table: texts('.numbers-table thead th'),
+        list: texts('.video-list-rows thead th'),
+        columns: document.querySelector('.column-switches') !== null,
+        headLinks: texts('.video-detail-links a'),
+        player: document.querySelector('.video-player, iframe') !== null,
+        view: view ? { value: view.value, hint: document.getElementById(view.getAttribute('aria-describedby') ?? '')?.textContent ?? null } : null,
+      }
+    })()`)) as {
+      scrollWidth: number
+      width: number
+      outside: string[]
+      nav: string[]
+      cards: { label: string | null; detail: string | null; link: string | null }[]
+      charts: string[]
+      table: string[]
+      list: string[]
+      columns: boolean
+      headLinks: string[]
+      player: boolean
+      view: { value: string; hint: string | null } | null
+    }
+    const problems: string[] = []
+    const expect = (what: string, actual: unknown, expected: unknown) => {
+      if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+        problems.push(`${what} ${JSON.stringify(actual)}, not ${JSON.stringify(expected)}`)
+      }
+    }
+    if (read.scrollWidth > read.width) {
+      problems.push(`the page scrolls sideways, ${read.scrollWidth}px in a ${read.width}px window`)
+    }
+    if (read.outside.length > 0) {
+      problems.push(`these sit outside the window: ${read.outside.join('; ')}`)
+    }
+    // At 375px the nav is in the header's closed Menu; the 1280px visits check it.
+    if (!phone) expect('the "Channel screens" nav lists', read.nav, revenueOnlyNav)
+    if (path === '/app/') {
+      expect('the cards are', read.cards, [
+        { label: 'Estimated revenue', detail: null, link: 'Get more views' },
+      ])
+      expect('the charts are', read.charts, ['Estimated revenue'])
+      expect("the numbers table's columns are", read.table, ['Date', 'Estimated revenue'])
+      expect("the video list's columns are", read.list, ['Video', 'Published', 'Revenue'])
+      expect('a "Columns" group shows:', read.columns, false)
+    } else if (path === revenueOnlyDetail) {
+      expect("the head's links are", read.headLinks, ['Watch on YouTube', 'Edit in YouTube Studio'])
+      expect('the cards are', read.cards, [
+        { label: 'Estimated revenue', detail: null, link: null },
+      ])
+      expect('the charts are', read.charts, ['Estimated revenue'])
+      expect("the numbers table's columns are", read.table, ['Date', 'Estimated revenue'])
+      expect('a YouTube player shows:', read.player, false)
+    } else {
+      expect('the "View" select reads', read.view, { value: 'revenue', hint: revenueOnlyHint })
+    }
+    return problems
+  }
+  /** Fails when the screen at `path` is not as Revenue only draws it within about three seconds. */
+  async function revenueOnlyDrawn(path: string, phone: boolean): Promise<void> {
+    let problems = await revenueOnlyProblems(path, phone)
+    for (let attempt = 0; attempt < 30 && problems.length > 0; attempt++) {
+      await delay(100)
+      problems = await revenueOnlyProblems(path, phone)
+    }
+    if (problems.length > 0) throw new Error(`In Revenue only, ${path}: ${problems.join('; ')}`)
+  }
+  {
+    const saved = (await preferencesCall('GET')) as object
+    try {
+      await walk('state: Revenue only set in Settings', async () => {
+        await preferencesCall('PUT', { revenueSources: false })
+        await send('Page.navigate', { url: `${stub.origin}/app/settings` })
+        await ready()
+        await pick(await control('combobox', 'View'), 'revenue')
+        let view: unknown
+        for (let attempt = 0; attempt < 30 && view !== 'revenue'; attempt++) {
+          view = ((await preferencesCall('GET')) as { view?: unknown }).view
+          if (view !== 'revenue') await delay(100)
+        }
+        if (view !== 'revenue') {
+          throw new Error(`After a pick of Revenue only, the stub saved the view ${String(view)}`)
+        }
+      })
+      for (const mode of walkModes) {
+        await send('Emulation.setEmulatedMedia', {
+          features: [{ name: 'prefers-color-scheme', value: mode.colorScheme }],
+        })
+        await send('Emulation.setDeviceMetricsOverride', {
+          ...(mode.phone ? narrow : viewport),
+          mobile: false,
+        })
+        for (const path of ['/app/', revenueOnlyDetail, '/app/settings']) {
+          await walk(routeStep(path, mode, 'revenue'), async () => {
+            await goTo({ path, page: false })
+            await revenueOnlyDrawn(path, mode.phone)
+          })
+        }
+      }
+    } finally {
+      await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
+      await themeBackTo(saved)
+    }
   }
 
   // creator-analytics#382: every route the first pass visited, again in each other mode, so a style
