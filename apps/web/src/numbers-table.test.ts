@@ -688,3 +688,95 @@ describe('the impressions and CTR columns of the numbers table', () => {
     )
   })
 })
+
+describe('the columns of the numbers table in each view (stillstats#102)', () => {
+  // A paid channel's days that carry revenue and the stored history, so every column can show.
+  const earning: ChannelDay[] = [
+    ['2026-09-01', 10, 2, 1, 1],
+    ['2026-09-02', 1000.5, 900, 0.5, 3],
+    ['2026-09-03', 50, 40, 9, 2],
+  ].map(([date, estimatedRevenue, estimatedAdRevenue, estimatedRedPartnerRevenue, engaged]) => ({
+    day: String(date),
+    engagedViews: Number(engaged),
+    views: 1,
+    estimatedMinutesWatched: 0,
+    estimatedRevenue: Number(estimatedRevenue),
+    estimatedAdRevenue: Number(estimatedAdRevenue),
+    estimatedRedPartnerRevenue: Number(estimatedRedPartnerRevenue),
+    impressions: 100,
+    ctr: 0.05,
+  }))
+  const earningTotal = {
+    engagedViews: 6,
+    views: 3,
+    estimatedMinutesWatched: 0,
+    estimatedRevenue: 1060.5,
+    estimatedAdRevenue: 942,
+    estimatedRedPartnerRevenue: 10.5,
+    impressions: 300,
+    ctr: 0.05,
+    currency: 'USD' as const,
+  }
+
+  test('in Revenue only, show the date and the revenue, where Everything shows every column the days carry', () => {
+    const columnsIn = (view: 'everything' | 'revenue') =>
+      viewsTableOf(earning, earningTotal, defaultViewsSort, 'en-US', { view }).columns
+
+    expect(columnsIn('revenue')).toEqual(['day', 'estimatedRevenue'])
+    expect(columnsIn('everything')).toEqual([
+      'day',
+      'engagedViews',
+      'views',
+      'estimatedMinutesWatched',
+      'impressions',
+      'ctr',
+      'estimatedRevenue',
+      'rpm',
+    ])
+  })
+
+  test('in Revenue only with the sources shown, show ads, YouTube Premium and other sources after the revenue', () => {
+    expect(
+      viewsTableOf(earning, earningTotal, defaultViewsSort, 'en-US', {
+        view: 'revenue',
+        sources: true,
+      }).columns,
+    ).toEqual([
+      'day',
+      'estimatedRevenue',
+      'estimatedAdRevenue',
+      'estimatedRedPartnerRevenue',
+      'otherSources',
+    ])
+  })
+
+  test("in Revenue only, the total row holds the revenue columns' totals and no other", () => {
+    const { total } = viewsTableOf(earning, earningTotal, defaultViewsSort, 'en-US', {
+      view: 'revenue',
+      sources: true,
+    })
+
+    expect(total).toEqual({
+      estimatedRevenue: '$1,060.50',
+      estimatedAdRevenue: '$942.00',
+      estimatedRedPartnerRevenue: '$10.50',
+      otherSources: '$108.00',
+    })
+  })
+
+  test.each(['rpm', 'engagedViews', 'impressions'] as const)(
+    'in Revenue only, a sort by the hidden %s column runs newest day first',
+    (column) => {
+      const { rows, sort } = viewsTableOf(
+        earning,
+        earningTotal,
+        { column, direction: 'descending' },
+        'en-US',
+        { view: 'revenue' },
+      )
+
+      expect(sort).toEqual(defaultViewsSort)
+      expect(rows.map(({ day }) => day)).toEqual(['Sep 3, 2026', 'Sep 2, 2026', 'Sep 1, 2026'])
+    },
+  )
+})
