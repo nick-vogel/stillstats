@@ -2418,6 +2418,152 @@ function earningDetailApi(saved: Preferences = {}) {
   return api
 }
 
+describe("a video's detail screen in Revenue only (stillstats#104)", () => {
+  const retentionCurve = [
+    { elapsedVideoTimeRatio: 0.01, audienceWatchRatio: 1, relativeRetentionPerformance: 0.5 },
+    { elapsedVideoTimeRatio: 1, audienceWatchRatio: 0.4, relativeRetentionPerformance: 0.5 },
+  ]
+  /**
+   * A video with a retention curve and a traffic source that earned $5.48 over its 1,200 engaged
+   * views, on a channel with revenue consent, in Revenue only.
+   */
+  function revenueOnlyDetailApi(): FakeApi {
+    const api = earningDetailApi({ view: 'revenue' })
+    api.retention = retentionCurve
+    api.trafficSources = [{ type: 'YT_SEARCH', engagedViews: 1000, views: 1200 }]
+    return api
+  }
+  const headLinksIn = (container: HTMLElement) =>
+    [...container.querySelectorAll('.video-detail-links a')].map(({ textContent }) => textContent)
+  /** Each card as its label, its number or message, and its smaller line. */
+  const cardsIn = (container: HTMLElement) =>
+    [...container.querySelectorAll('.cards > div')].map((card) => ({
+      label: card.querySelector('dt')?.textContent,
+      text: card.querySelector('.card-number, .card-message')?.textContent,
+      detail: card.querySelector('.card-detail')?.textContent,
+    }))
+  const chartHeadingsIn = (container: HTMLElement) =>
+    [...container.querySelectorAll('.metric-chart h2')].map(({ textContent }) => textContent)
+  const tableHeadingsIn = (container: HTMLElement) =>
+    [...container.querySelectorAll('.numbers-table thead th')].map(({ textContent }) =>
+      (textContent ?? '').replace(/[↑↓]/g, ''),
+    )
+  const sectionHeadingsIn = (container: HTMLElement) =>
+    [...container.querySelectorAll('.video-detail-sections h2')].map(
+      ({ textContent }) => textContent,
+    )
+  const hiddenSections = [
+    'Since publish',
+    'Audience retention',
+    'Traffic sources (engaged views)',
+    'Subscribers and non-subscribers (engaged views)',
+  ]
+
+  test('shows the head with "Watch on YouTube" and "Edit in YouTube Studio" and no "Sponsor report", the stepper, the revenue card alone with no RPM line, the currency note, and the revenue chart and its numbers table alone, and its edit link sends the view Revenue only', async () => {
+    const api = revenueOnlyDetailApi()
+    api.videos = [fakeVideo, { ...fakeVideo, id: 'video-2', title: 'Another video' }]
+    const { container } = await render('videos/video-1')
+
+    expect(container.querySelector('h1')?.textContent).toBe(fakeVideo.title)
+    expect(headLinksIn(container)).toEqual(['Watch on YouTube', 'Edit in YouTube Studio'])
+    expect(container.querySelectorAll('nav.video-stepper')).toHaveLength(2)
+    expect(cardsIn(container)).toEqual([
+      { label: 'Estimated revenue', text: '$5.48', detail: undefined },
+    ])
+    expect(
+      [...container.querySelectorAll('p.note')].map(({ textContent }) => textContent),
+    ).toContain(revenueText.currencyNote)
+    expect(container.querySelector('.figures-smaller')).toBeNull()
+    expect(chartHeadingsIn(container)).toEqual(['Estimated revenue'])
+    expect(tableHeadingsIn(container)).toEqual(['Date', 'Estimated revenue'])
+    expect(sectionHeadingsIn(container).filter((h) => hiddenSections.includes(h ?? ''))).toEqual([])
+    expect(container.querySelector('.video-player')).toBeNull()
+    expect(container.querySelector('.video-detail')?.textContent).not.toContain('Get more views')
+    vi.mocked(track).mockClear()
+    const leftToTheBrowser = await clickLeftToTheBrowser(
+      linkLabelled(container, 'Edit in YouTube Studio. Opens in a new tab.'),
+    )
+
+    expect(vi.mocked(track).mock.calls).toEqual([
+      [{ name: 'studio_link_opened', target: 'edit', place: 'detail', view: 'revenue' }],
+    ])
+    expect(leftToTheBrowser).toBe(true)
+  })
+
+  test('without revenue consent, the card says so with "Give revenue consent", and no chart shows', async () => {
+    const api = installFakeApi({ view: 'revenue' })
+    api.detailRevenue = { refusal: 'consent_missing' }
+    const { container } = await render('videos/video-1')
+
+    expect(cardsIn(container)).toEqual([
+      { label: 'Estimated revenue', text: 'Revenue needs your consent.', detail: undefined },
+    ])
+    expect(buttonNamed(container, 'Give revenue consent')).not.toBeNull()
+    expect(container.querySelector('.metric-charts')).toBeNull()
+  })
+
+  describe('on a screen too small to stack the charts', () => {
+    beforeEach(() => setViewport({ width: 375, height: 812 }))
+    afterEach(() => setViewport({ width: 1024, height: 768 }))
+
+    test('the revenue card chooses no chart, the revenue chart shows alone, and no chart choice is saved', async () => {
+      const api = revenueOnlyDetailApi()
+      const { container } = await render('videos/video-1')
+
+      expect(container.querySelector('button.card-choose')).toBeNull()
+      expect(chartHeadingsIn(container)).toEqual(['Estimated revenue'])
+      expect(
+        api.requests.filter(
+          ({ method, path, body }) =>
+            `${method} ${path}` === savePreferences &&
+            typeof body === 'object' &&
+            body !== null &&
+            'chartCard' in body,
+        ),
+      ).toEqual([])
+    })
+  })
+
+  test('a change to Everything in Settings brings back every card, chart and section, "Sponsor report" included', async () => {
+    revenueOnlyDetailApi()
+    const { container } = await render('videos/video-1')
+    expect(headLinksIn(container)).not.toContain('Sponsor report')
+
+    await act(async () => {
+      window.history.pushState(null, '', '/settings')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    await settle()
+    await choose(container, 'View', 'everything')
+    await act(async () => {
+      window.history.pushState(null, '', '/videos/video-1')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    await settle()
+
+    expect(headLinksIn(container)).toEqual([
+      'Watch on YouTube',
+      'Edit in YouTube Studio',
+      'Sponsor report',
+    ])
+    expect(cardsIn(container).map(({ label }) => label)).toEqual([
+      'Engaged views',
+      'Watch hours',
+      'Estimated revenue',
+    ])
+    expect(cardsIn(container)[2]?.detail).toBe('RPM: $4.57')
+    expect(container.querySelector('.figures-smaller')).not.toBeNull()
+    expect(chartHeadingsIn(container)).toEqual([
+      'Engaged views and views',
+      'Watch hours',
+      'Estimated revenue',
+      'RPM',
+    ])
+    expect(sectionHeadingsIn(container)).toEqual(expect.arrayContaining(hiddenSections))
+    expect(container.querySelector('.video-player')).not.toBeNull()
+  })
+})
+
 describe('the RPM chart and its chooser (creator-analytics#356)', () => {
   const headingsIn = (container: HTMLElement) =>
     [...container.querySelectorAll('.metric-chart h2')].map(({ textContent }) => textContent)
