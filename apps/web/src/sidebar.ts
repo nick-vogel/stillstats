@@ -6,6 +6,7 @@ import {
   type LucideIcon,
   MessageSquare,
   Newspaper,
+  Upload,
   Users,
 } from 'lucide-react'
 import { newTabLabelOf, type ToolLinkSource, toolLinkClickedEvent } from './account-menu.ts'
@@ -20,6 +21,7 @@ import {
   routeToRetention,
   routeToWhatsNew,
 } from './route.ts'
+import { uploadLinkOf } from './studio-links.ts'
 
 // The link labels are approved word for word in creator-analytics#274 on 2026-10-19, and the nav's
 // label in creator-analytics#328 on 2026-10-22. Change them only with Nick.
@@ -65,8 +67,8 @@ export interface SidebarLink {
  * comparison and "What's new" to its screen, each current there. None is current on Settings, which the account menu opens, on the upgrade
  * screen, which the footer's "Upgrade" item opens, on the feedback form, which the footer's item
  * opens (`feedbackLinkOf`), or on the admin feedback screen, which nothing links to
- * (creator-analytics#583). The "Thumbnail preview" item (`toolLinkOf`) follows them in the same
- * list.
+ * (creator-analytics#583). The "Thumbnail preview" item (`toolLinkOf`) and then the "Get more
+ * views" item (`getMoreViewsLinkOf`) follow them in the same list.
  */
 export function sidebarLinksOf(route: Route): SidebarLink[] {
   return [
@@ -131,7 +133,7 @@ export interface ToolLink {
 }
 
 /**
- * The "Thumbnail preview" item, last in the sidebar's main list, after "What's new", in the column
+ * The "Thumbnail preview" item, in the sidebar's main list after "What's new", in the column
  * and in the header's Menu panel below it: the free tool's page on the site, in a new tab
  * (creator-analytics#799, creator-analytics#890, creator-analytics#891). It is never the current
  * page, as its page is outside the app. Its event names where it was clicked.
@@ -144,6 +146,16 @@ export function toolLinkOf(source: ToolLinkSource): ToolLink {
     label: newTabLabelOf(thumbnailPreviewLinkText),
     event: toolLinkClickedEvent('thumbnail-preview', source),
   }
+}
+
+/**
+ * The "Get more views" item, last in the sidebar's main list, after "Thumbnail preview", in the
+ * column and in the header's Menu panel below it: YouTube's upload screen, in a new tab
+ * (stillstats#100). It is never the current page. Its event names the sidebar as its place from
+ * either, since the Menu holds the sidebar's items.
+ */
+export function getMoreViewsLinkOf(): ToolLink {
+  return { ...uploadLinkOf('sidebar'), icon: Upload }
 }
 
 /** The sidebar toggle's name, which says what a press does. */

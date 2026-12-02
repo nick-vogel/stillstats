@@ -85,6 +85,21 @@ describe("the web app's OpenPanel client", () => {
     expect(tracksOf(built)).toEqual([['settings_opened', {}]])
   })
 
+  test("sends a YouTube link's target and place, and nothing more (stillstats#100)", async () => {
+    installFakeApi()
+    const { built, started, track } = await loadAnalytics()
+    const { studioLinkOpenedEvent } = await import('./studio-links.ts')
+    await started()
+
+    track(studioLinkOpenedEvent('upload', 'revenue_card'))
+    track(studioLinkOpenedEvent('edit', 'detail'))
+
+    expect(tracksOf(built)).toEqual([
+      ['studio_link_opened', { target: 'upload', place: 'revenue_card' }],
+      ['studio_link_opened', { target: 'edit', place: 'detail' }],
+    ])
+  })
+
   test('is never built when the client settings carry no client ID', async () => {
     const api = installFakeApi()
     api.clientSettings = { ...api.clientSettings, openPanelClientId: null }

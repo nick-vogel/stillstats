@@ -8,6 +8,7 @@ import { followInPlace } from './RouteLink.tsx'
 import { hrefOf, type Navigate, type Route } from './route.ts'
 import {
   feedbackLinkOf,
+  getMoreViewsLinkOf,
   menuButtonText,
   sidebarLabel,
   sidebarLinksOf,
@@ -33,8 +34,8 @@ export interface HeaderMenuProps {
 
 /**
  * The header's "Menu" below the sidebar's column (creator-analytics#891): a disclosure button whose
- * panel, under the header, holds the sidebar's items. Its nav holds the channel screens' links and
- * the "Thumbnail preview" item; after a rule, the "Send feedback" item, while `upgradeRoute` is set
+ * panel, under the header, holds the sidebar's items. Its nav holds the channel screens' links, the
+ * "Thumbnail preview" item and the "Get more views" item (stillstats#100); after a rule, the "Send feedback" item, while `upgradeRoute` is set
  * the "Upgrade" item with its "Hide" (creator-analytics#907), and while `supportLink` is set the
  * support item with its "Hide"; then, with two or more channels, the channel picker, last
  * as it is in the column's footer. The picker sits here, not in the header's row, as a 375px row
@@ -44,7 +45,7 @@ export interface HeaderMenuProps {
  * A channel screen, "Upgrade" or "Send feedback", followed in place, closes the panel and leaves
  * focus on the button, as the chosen link is hidden with the panel. A channel picked keeps the
  * panel open with focus on the picker, as an arrow key on the select picks at once in some
- * browsers and a keyboard user steps through the channels that way. A modified click, and the two
+ * browsers and a keyboard user steps through the channels that way. A modified click, and the three
  * new-tab links, leave the panel open, as the page stays where it was. Escape and a press outside
  * close it, and Escape leaves focus on the button. Either "Hide" keeps the panel open, with focus
  * on its nav, as the item goes. Shown and hidden through `hidden`, never a `style` attribute, which
@@ -104,8 +105,7 @@ export function HeaderMenu({
     onHideUpgrade()
   }
 
-  const tool = toolLinkOf('menu')
-  const ToolIcon = tool.icon
+  const newTabLinks = [toolLinkOf('menu'), getMoreViewsLinkOf()]
   const feedback = feedbackLinkOf(route)
   const FeedbackIcon = feedback.icon
 
@@ -140,19 +140,21 @@ export function HeaderMenu({
                 </a>
               </li>
             ))}
-            <li>
-              <a
-                href={tool.href}
-                target="_blank"
-                rel="noopener"
-                aria-label={tool.label}
-                onClick={() => track(tool.event)}
-              >
-                <ToolIcon aria-hidden="true" />
-                {tool.text}
-                <ExternalLink aria-hidden="true" className="sidebar-external-icon" />
-              </a>
-            </li>
+            {newTabLinks.map(({ text, icon: Icon, href, label, event }) => (
+              <li key={text}>
+                <a
+                  href={href}
+                  target="_blank"
+                  rel="noopener"
+                  aria-label={label}
+                  onClick={() => track(event)}
+                >
+                  <Icon aria-hidden="true" />
+                  {text}
+                  <ExternalLink aria-hidden="true" className="sidebar-external-icon" />
+                </a>
+              </li>
+            ))}
           </ul>
         </nav>
         <hr />

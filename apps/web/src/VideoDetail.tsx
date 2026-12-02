@@ -59,6 +59,7 @@ import {
   sincePublishPlaceholderRowsFor,
 } from './since-publish.ts'
 import { sponsorReportText } from './sponsor-report.ts'
+import { editLinkOf } from './studio-links.ts'
 import { Thumbnail } from './Thumbnail.tsx'
 import { TrafficSourceReach, TrafficSources } from './TrafficSources.tsx'
 import { detailThumbnailSizes } from './thumbnail.ts'
@@ -101,7 +102,10 @@ async function readVideoDetail(
   )
 }
 
-/** What heads the screen: the video's thumbnail, its title as the h1, and the link to YouTube. */
+/**
+ * What heads the screen: the video's thumbnail, its title as the h1, and the links to YouTube and
+ * to its edit page in Studio.
+ */
 interface HeadVideo {
   id: string
   title: string
@@ -126,6 +130,20 @@ function headVideoOf(
   partial: string | null,
 ): HeadVideo {
   return { id, title, thumbnailUrl, thumbnails, durationSeconds, format, partial }
+}
+
+/**
+ * "Edit in YouTube Studio", beside "Watch on YouTube": the video's edit page in Studio, where tools
+ * such as Mid-Roll Manager work, in a new tab (stillstats#100). A click sends its event, which
+ * carries no video id, and leaves the rest to the browser.
+ */
+function EditInStudioLink({ videoId }: { videoId: string }) {
+  const { text, href, label, event } = editLinkOf(videoId)
+  return (
+    <a href={href} target="_blank" rel="noopener" aria-label={label} onClick={() => track(event)}>
+      {text}
+    </a>
+  )
 }
 
 function VideoDetailHead({
@@ -157,6 +175,7 @@ function VideoDetailHead({
         {video.partial && <p className="note">{video.partial}</p>}
         <p className="video-detail-links">
           <a href={youtubeWatchUrlOf(video.id)}>{watchOnYouTubeText}</a>
+          <EditInStudioLink videoId={video.id} />
           <RouteLink route={routeToSponsorReport(route, video.id)} navigate={navigate}>
             {sponsorReportText}
           </RouteLink>

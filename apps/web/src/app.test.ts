@@ -586,6 +586,37 @@ describe('the channel screen', () => {
     expect(top).not.toMatch(/[0-9]/)
     expect(bottom).toBe('٠')
   })
+
+  test('the revenue card holds "Get more views" after "Give revenue consent", and a click sends studio_link_opened from the revenue card, with no id, and leaves the click to the browser (stillstats#100)', async () => {
+    installFakeApi()
+    const { container } = await render()
+    const card = [...container.querySelectorAll<HTMLElement>('.cards .card')].find(
+      (each) => each.querySelector('dt')?.textContent === 'Estimated revenue',
+    )
+    if (!card) throw new Error('No revenue card')
+    const link = linkLabelled(card, getMoreViewsLabel)
+    vi.mocked(track).mockClear()
+
+    expect({
+      text: link.textContent,
+      href: link.getAttribute('href'),
+      target: link.getAttribute('target'),
+      name: accessibleNameOf(link, true),
+    }).toEqual({
+      text: 'Get more views',
+      href: 'https://www.youtube.com/upload',
+      target: '_blank',
+      name: getMoreViewsLabel,
+    })
+    expect(inDocumentOrder([buttonNamed(card, 'Give revenue consent'), link])).toBe(true)
+
+    const leftToTheBrowser = await clickLeftToTheBrowser(link)
+
+    expect(vi.mocked(track).mock.calls).toEqual([
+      [{ name: 'studio_link_opened', target: 'upload', place: 'revenue_card' }],
+    ])
+    expect(leftToTheBrowser).toBe(true)
+  })
 })
 
 /** The list row of the video titled `title`. */
@@ -1881,6 +1912,36 @@ describe('a video opened from the publish day top while its detail is on its way
 })
 
 describe("a video's detail screen", () => {
+  test('"Edit in YouTube Studio" beside "Watch on YouTube" opens the video\'s edit page in Studio in a new tab, and a click sends studio_link_opened from the detail screen, with no video id, and leaves the click to the browser (stillstats#100)', async () => {
+    installFakeApi()
+    const { container } = await render('videos/video-1')
+    const head = container.querySelector<HTMLElement>('.video-detail-links')
+    if (!head) throw new Error("No links in the video's head")
+    const link = linkLabelled(head, 'Edit in YouTube Studio. Opens in a new tab.')
+    vi.mocked(track).mockClear()
+
+    expect({
+      text: link.textContent,
+      href: link.getAttribute('href'),
+      target: link.getAttribute('target'),
+      name: accessibleNameOf(link, true),
+    }).toEqual({
+      text: 'Edit in YouTube Studio',
+      href: 'https://studio.youtube.com/video/video-1/edit',
+      target: '_blank',
+      name: 'Edit in YouTube Studio. Opens in a new tab.',
+    })
+    expect(inDocumentOrder([linkNamed(head, 'Watch on YouTube'), link])).toBe(true)
+
+    const leftToTheBrowser = await clickLeftToTheBrowser(link)
+
+    expect(vi.mocked(track).mock.calls).toEqual([
+      [{ name: 'studio_link_opened', target: 'edit', place: 'detail' }],
+    ])
+    expect(JSON.stringify(vi.mocked(track).mock.calls)).not.toContain('video-1')
+    expect(leftToTheBrowser).toBe(true)
+  })
+
   test('counts an arrival by Back or Forward after a step as an open, and the step alone as a step', async () => {
     const api = installFakeApi()
     api.videos = [fakeVideo, { ...fakeVideo, id: 'video-2', title: 'Another video' }]
@@ -5403,6 +5464,28 @@ function savesSince(api: FakeApi, before: number): unknown[] {
 // browser walk collapses the sidebar, focuses each collapsed icon and opens the Menu in Chrome.
 /** The sidebar's "Thumbnail preview" item's accessible name (creator-analytics#799). */
 const thumbnailPreviewLabel = 'Thumbnail preview (opens in a new tab)'
+/** The sidebar's "Get more views" item's accessible name, approved word for word (stillstats#100). */
+const getMoreViewsLabel = 'Get more views. Upload a video in YouTube Studio. Opens in a new tab.'
+
+/**
+ * Clicks a link, and answers whether the app, which React listens for below the document, left the
+ * default to the browser. happy-dom follows a link no handler prevented, so the click is prevented
+ * after that is recorded.
+ */
+async function clickLeftToTheBrowser(link: HTMLElement): Promise<boolean> {
+  let leftToTheBrowser = false
+  const keepPage = (event: Event) => {
+    leftToTheBrowser = !event.defaultPrevented
+    event.preventDefault()
+  }
+  document.addEventListener('click', keepPage)
+  try {
+    await click(link)
+  } finally {
+    document.removeEventListener('click', keepPage)
+  }
+  return leftToTheBrowser
+}
 
 describe('collapsing the sidebar', () => {
   test('is open with nothing saved, and its button is named for the change a press makes in each state', async () => {
@@ -5473,7 +5556,7 @@ describe('collapsing the sidebar', () => {
     ['open', {}],
     ['collapsed', { sidebarOpen: false }],
   ])(
-    '%s, the nav keeps its name, each link its text as its name, the "Thumbnail preview" item last, and the current link aria-current="page"',
+    '%s, the nav keeps its name, each link its text as its name, "Thumbnail preview" then "Get more views" last, and the current link aria-current="page"',
     async (_state, saved) => {
       installFakeApi(saved)
       const { container } = await render('audience')
@@ -5487,6 +5570,7 @@ describe('collapsing the sidebar', () => {
         retentionLinkText,
         whatsNewLinkText,
         'Thumbnail preview',
+        'Get more views',
       ])
       expect(currentSidebarLinks(container)).toEqual([audienceLinkText])
     },
@@ -5505,6 +5589,20 @@ describe('collapsing the sidebar', () => {
       link.getAttribute('target'),
     ]).toEqual([thumbnailPreviewLabel, '/tools/thumbnail-preview', '_blank'])
   })
+
+  test('collapsed, the "Get more views" item stays in the nav, keeps its name and still opens YouTube\'s upload screen in a new tab (stillstats#100)', async () => {
+    installFakeApi({ sidebarOpen: false })
+    const { container } = await render()
+    const nav = sidebarNavIn(container)
+    if (!nav) throw new Error('No nav in the sidebar')
+    const link = linkLabelled(nav, getMoreViewsLabel)
+
+    expect([
+      accessibleNameOf(link, true),
+      link.getAttribute('href'),
+      link.getAttribute('target'),
+    ]).toEqual([getMoreViewsLabel, 'https://www.youtube.com/upload', '_blank'])
+  })
 })
 
 const anotherChannel: ListedChannel = { ...fakeChannel, id: 'c-2', title: 'Second channel' }
@@ -5521,7 +5619,7 @@ function inDocumentOrder(elements: Element[]): boolean {
 }
 
 describe('the sidebar from 48rem (creator-analytics#476)', () => {
-  test('holds the wordmark, the three links and the "Thumbnail preview" item, and in its footer the "Send feedback" item, the support item, the channel picker, the account menu and the collapse button, in that order (creator-analytics#890)', async () => {
+  test('holds the wordmark, the three links, the "Thumbnail preview" item and the "Get more views" item, and in its footer the "Send feedback" item, the support item, the channel picker, the account menu and the collapse button, in that order (creator-analytics#890)', async () => {
     const api = installFakeApi()
     api.channels = [fakeChannel, anotherChannel]
     api.support = { link: sidebarSupportLink, prompt: true }
@@ -5543,6 +5641,7 @@ describe('the sidebar from 48rem (creator-analytics#476)', () => {
     ]
     expect(footerParts.every((part) => footer.contains(part))).toBe(true)
     expect(footer.querySelector(`a[aria-label="${thumbnailPreviewLabel}"]`)).toBeNull()
+    expect(footer.querySelector(`a[aria-label="${getMoreViewsLabel}"]`)).toBeNull()
     expect(
       inDocumentOrder([
         wordmark,
@@ -5551,6 +5650,7 @@ describe('the sidebar from 48rem (creator-analytics#476)', () => {
         sidebarLink(container, retentionLinkText),
         sidebarLink(container, whatsNewLinkText),
         linkLabelled(nav, thumbnailPreviewLabel),
+        linkLabelled(nav, getMoreViewsLabel),
         footer,
         ...footerParts,
       ]),
@@ -5600,6 +5700,55 @@ describe('the sidebar from 48rem (creator-analytics#476)', () => {
     expect(leftToTheBrowser).toBe(true)
   })
 
+  test('the nav\'s "Get more views" item opens YouTube\'s upload screen in a new tab, named so, and a click sends studio_link_opened from the sidebar, with no id, and leaves the click to the browser (stillstats#100)', async () => {
+    installFakeApi()
+    const { container } = await render()
+    const nav = sidebarNavIn(container)
+    if (!nav) throw new Error('No nav in the sidebar')
+    const link = linkLabelled(nav, getMoreViewsLabel)
+    vi.mocked(track).mockClear()
+
+    expect({
+      text: link.textContent,
+      href: link.getAttribute('href'),
+      target: link.getAttribute('target'),
+      rel: link.getAttribute('rel'),
+      name: accessibleNameOf(link, true),
+    }).toEqual({
+      text: 'Get more views',
+      href: 'https://www.youtube.com/upload',
+      target: '_blank',
+      rel: 'noopener',
+      name: getMoreViewsLabel,
+    })
+
+    const leftToTheBrowser = await clickLeftToTheBrowser(link)
+
+    expect(vi.mocked(track).mock.calls).toEqual([
+      [{ name: 'studio_link_opened', target: 'upload', place: 'sidebar' }],
+    ])
+    expect(leftToTheBrowser).toBe(true)
+  })
+
+  test.each([
+    ['the channel screen', ''],
+    ['the Audience screen', 'audience'],
+    ['"What\'s new"', 'whats-new'],
+    ['Settings', 'settings'],
+    ['the feedback form', 'feedback'],
+  ])(
+    'on %s, the "Get more views" item is never the current page (stillstats#100)',
+    async (_screen, address) => {
+      installFakeApi()
+      const { container } = await render(address)
+      const nav = sidebarNavIn(container)
+      if (!nav) throw new Error('No nav in the sidebar')
+
+      expect(linkLabelled(nav, getMoreViewsLabel).hasAttribute('aria-current')).toBe(false)
+      expect(currentSidebarLinks(container)).not.toContain('Get more views')
+    },
+  )
+
   test.each([
     ['the channel screen', ''],
     ['the Audience screen', 'audience'],
@@ -5639,9 +5788,9 @@ describe('the sidebar from 48rem (creator-analytics#476)', () => {
     expect(buttonLabelled(header, settingsName)).toBeTruthy()
   })
 
-  // 38rem is 608px at happy-dom's 16px root (sidebar-column.ts).
+  // 41rem is 656px at happy-dom's 16px root (sidebar-column.ts, stillstats#100).
   test("a window too short for the column's rows keeps the header, with its Menu, and no sidebar (creator-analytics#891)", async () => {
-    setViewport({ width: 1024, height: 607 })
+    setViewport({ width: 1024, height: 655 })
     try {
       const api = installFakeApi()
       api.channels = [fakeChannel, anotherChannel]
@@ -5659,7 +5808,7 @@ describe('the sidebar from 48rem (creator-analytics#476)', () => {
   })
 
   test("a window as tall as the column's rows need shows the column, and no header", async () => {
-    setViewport({ width: 1024, height: 608 })
+    setViewport({ width: 1024, height: 656 })
     try {
       const api = installFakeApi()
       api.channels = [fakeChannel, anotherChannel]
@@ -5882,6 +6031,10 @@ describe('the sidebar while the session is read (creator-analytics#507)', () => 
     expect(sidebar.getAttribute('aria-busy')).toBe('true')
     expect(wordmark?.textContent).toBe('stillstats')
     expect(holdsPlaceholders(sidebarPartIn(container, 'content'))).toBe(true)
+    // One place for each of the nav's six items, "Get more views" last (stillstats#100).
+    expect(
+      sidebarPartIn(container, 'content').querySelectorAll('.placeholder-sidebar-row'),
+    ).toHaveLength(6)
     const footer = sidebarPartIn(container, 'footer')
     expect(holdsPlaceholders(footer)).toBe(true)
     expect(footer.querySelector('.placeholder-avatar')).not.toBeNull()
@@ -6056,7 +6209,7 @@ describe("the header's Menu below 48rem (creator-analytics#891)", () => {
     expect(menuStateIn(container)).toEqual(menuClosed)
   })
 
-  test('the panel holds the channel screens and "Thumbnail preview" in its nav, then a rule, then "Send feedback" and the support item with its Hide, each link with its icon', async () => {
+  test('the panel holds the channel screens, "Thumbnail preview" and "Get more views" in its nav, then a rule, then "Send feedback" and the support item with its Hide, each link with its icon', async () => {
     const api = installFakeApi()
     api.support = { link: sidebarSupportLink, prompt: true }
     const { container } = await render()
@@ -6072,10 +6225,12 @@ describe("the header's Menu below 48rem (creator-analytics#891)", () => {
       retentionLinkText,
       whatsNewLinkText,
       'Thumbnail preview',
+      'Get more views',
       sendFeedbackText,
       supportHeading,
     ])
     expect(links.map((each) => nav.contains(each))).toEqual([
+      true,
       true,
       true,
       true,
@@ -6106,6 +6261,30 @@ describe("the header's Menu below 48rem (creator-analytics#891)", () => {
       rel: 'noopener',
       name: thumbnailPreviewLabel,
       icons: 2,
+    })
+  })
+
+  test('its "Get more views" item opens YouTube\'s upload screen in a new tab, named so, with the external link icon after its own, and is never the current page (stillstats#100)', async () => {
+    installFakeApi()
+    const { container } = await render()
+    const link = linkLabelled(await openMenuPanel(container), getMoreViewsLabel)
+
+    expect({
+      text: link.textContent,
+      href: link.getAttribute('href'),
+      target: link.getAttribute('target'),
+      rel: link.getAttribute('rel'),
+      name: accessibleNameOf(link, true),
+      icons: link.querySelectorAll('svg[aria-hidden="true"]').length,
+      current: link.hasAttribute('aria-current'),
+    }).toEqual({
+      text: 'Get more views',
+      href: 'https://www.youtube.com/upload',
+      target: '_blank',
+      rel: 'noopener',
+      name: getMoreViewsLabel,
+      icons: 2,
+      current: false,
     })
   })
 
@@ -6210,6 +6389,21 @@ describe("the header's Menu below 48rem (creator-analytics#891)", () => {
       [{ name: 'tool_link_clicked', tool: 'thumbnail-preview', source: 'menu' }],
     ])
     expect(leftToTheBrowser).toBe(true)
+  })
+
+  test('a click on "Get more views" sends studio_link_opened from the sidebar, as the Menu holds the sidebar\'s items, leaves the click to the browser and the panel open (stillstats#100)', async () => {
+    installFakeApi()
+    const { container } = await render()
+    const link = linkLabelled(await openMenuPanel(container), getMoreViewsLabel)
+    vi.mocked(track).mockClear()
+
+    const leftToTheBrowser = await clickLeftToTheBrowser(link)
+
+    expect(vi.mocked(track).mock.calls).toEqual([
+      [{ name: 'studio_link_opened', target: 'upload', place: 'sidebar' }],
+    ])
+    expect(leftToTheBrowser).toBe(true)
+    expect(menuStateIn(container)).toEqual(menuOpen)
   })
 
   test("the support item's Hide removes it and tracks support_prompt_dismissed, and the panel stays open with focus on its nav", async () => {
@@ -6397,6 +6591,7 @@ describe('the "What\'s new" screen (creator-analytics#577)', () => {
       retentionLinkText,
       whatsNewLinkText,
       'Thumbnail preview',
+      'Get more views',
     ])
     expect(sidebarLink(container, whatsNewLinkText).getAttribute('href')).toBe(
       '/whats-new?window=last90',

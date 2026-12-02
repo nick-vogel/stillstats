@@ -60,7 +60,49 @@ const earningDay = {
 }
 const earningDaily = [earningDay]
 
+/** The revenue card's "Get more views" link, as stillstats#100 approves it. */
+const getMoreViews = {
+  text: 'Get more views',
+  href: 'https://www.youtube.com/upload',
+  label: 'Get more views. Upload a video in YouTube Studio. Opens in a new tab.',
+  event: { name: 'studio_link_opened', target: 'upload', place: 'revenue_card' },
+}
+
 describe("what the channel summary shows for the API's answer", () => {
+  test.each([
+    ['a number', { revenue, daily: earningDaily }, '$1,234.50'],
+    [
+      'the consent message',
+      { revenue: { refusal: 'consent_missing' } },
+      'Revenue needs your consent.',
+    ],
+    [
+      'the Partner Program message',
+      { revenue: { refusal: 'not_monetized' } },
+      'This channel is not in the YouTube Partner Program, so YouTube reports no revenue for it.',
+    ],
+    [
+      'the no-revenue message',
+      {
+        revenue: { ...revenue, estimatedRevenue: 0, estimatedAdRevenue: 0 },
+        daily: [{ ...earningDay, estimatedRevenue: 0 }],
+      },
+      'YouTube reports no revenue for this date range. That can happen when no revenue was earned during the date range, or when the channel is not in the YouTube Partner Program.',
+    ],
+  ] as const)(
+    'the revenue card showing %s carries "Get more views" from the revenue card, and no other card carries a link (stillstats#100)',
+    (_state, change, text) => {
+      const view = summaryViewOf({ ...answer, ...change } as ChannelSummaryAnswer, 'en-US')
+      if (view.kind !== 'figures') throw new Error(view.kind)
+
+      expect(view.cards.map(({ label, text, link }) => ({ label, text, link }))).toEqual([
+        { label: 'Engaged views', text: '1,200', link: undefined },
+        { label: 'Watch hours', text: '1,234.5', link: undefined },
+        { label: 'Estimated revenue', text, link: getMoreViews },
+      ])
+    },
+  )
+
   test('a channel without revenue consent shows the engaged views card with its views, the watch hours card, and the revenue card asking for consent', () => {
     expect(summaryViewOf(answer, 'en-US')).toEqual({
       kind: 'figures',
@@ -81,6 +123,7 @@ describe("what the channel summary shows for the API's answer", () => {
           text: 'Revenue needs your consent.',
           message: true,
           consentButton: 'Give revenue consent',
+          link: getMoreViews,
         },
       ],
       noFormatNote: null,
@@ -106,6 +149,7 @@ describe("what the channel summary shows for the API's answer", () => {
       detail: 'RPM: $916.67',
       chart: 'revenue',
       detailChart: 'rpm',
+      link: getMoreViews,
     })
     expect(revenueCardIn(summaryViewOf(body, 'en-US', { adsAndPremiumOnly: false }))?.detail).toBe(
       'RPM: $1,028.75',
@@ -133,6 +177,7 @@ describe("what the channel summary shows for the API's answer", () => {
           detail: 'RPM: $1,028.75',
           chart: 'revenue',
           detailChart: 'rpm',
+          link: getMoreViews,
         },
       ],
       noFormatNote: "YouTube ties $5.40 of this channel's revenue to no video or format.",
