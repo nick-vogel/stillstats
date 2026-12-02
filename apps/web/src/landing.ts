@@ -15,6 +15,7 @@ import type { FreeTool, ToolLinkSource } from './account-menu.ts'
 import type { ConsentRequest } from './consent.ts'
 import type { OptionalColumn } from './preferences.ts'
 import type { AnswerCache, AnswerTrigger, BudgetScreen, ListFilter } from './screen-timing.ts'
+import type { StudioLinkPlace, StudioLinkTarget } from './studio-links.ts'
 import type { SupportSurface } from './support.ts'
 import type { SourcesTable } from './tables.ts'
 import type { UpgradeLinkSource } from './upgrade-prompt.ts'
@@ -60,6 +61,8 @@ export type ProductEvent =
   | { name: 'list_column_toggled'; column: OptionalColumn; state: 'on' | 'off' }
   | { name: 'revenue_sources_toggled'; table: SourcesTable; state: 'shown' | 'hidden' }
   | { name: 'tool_link_clicked'; tool: FreeTool; source: ToolLinkSource }
+  /** "Get more views" or "Edit in YouTube Studio" opened, with no channel, user or video id. */
+  | { name: 'studio_link_opened'; target: StudioLinkTarget; place: StudioLinkPlace }
   | { name: 'preferences_reset' }
   | { name: 'support_opened'; surface: SupportSurface }
   | { name: 'support_prompt_dismissed' }

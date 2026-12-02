@@ -3,7 +3,15 @@
 // the collapsed column or the tooltip; app.test.ts renders the links and the button, and the
 // browser walk collapses the sidebar in Chrome.
 import type { ListedChannel } from '@creator-analytics/api-types'
-import { ChartSpline, ImageIcon, ListVideo, MessageSquare, Newspaper, Users } from 'lucide-react'
+import {
+  ChartSpline,
+  ImageIcon,
+  ListVideo,
+  MessageSquare,
+  Newspaper,
+  Upload,
+  Users,
+} from 'lucide-react'
 import { describe, expect, test } from 'vitest'
 import { pickerLabel } from './channel-picker.ts'
 import { sendFeedbackText } from './feedback.ts'
@@ -14,6 +22,7 @@ import {
   collapseSidebarLabel,
   expandSidebarLabel,
   feedbackLinkOf,
+  getMoreViewsLinkOf,
   retentionLinkText,
   sidebarLinksOf,
   sidebarToggleLabelOf,
@@ -244,6 +253,18 @@ describe('the sidebar\'s "Thumbnail preview" item (creator-analytics#799)', () =
       name: 'tool_link_clicked',
       tool: 'thumbnail-preview',
       source: 'menu',
+    })
+  })
+})
+
+describe('the sidebar\'s "Get more views" item (stillstats#100)', () => {
+  test("opens YouTube's upload screen in a new tab, with its icon, its approved name and a click event from the sidebar", () => {
+    expect(getMoreViewsLinkOf()).toStrictEqual({
+      text: 'Get more views',
+      icon: Upload,
+      href: 'https://www.youtube.com/upload',
+      label: 'Get more views. Upload a video in YouTube Studio. Opens in a new tab.',
+      event: { name: 'studio_link_opened', target: 'upload', place: 'sidebar' },
     })
   })
 })

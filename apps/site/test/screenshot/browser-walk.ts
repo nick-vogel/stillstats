@@ -90,10 +90,12 @@
 // with its ratio line on one line at 1280px and wrapped at 800px (creator-analytics#242), then the
 // sidebar's support item, its link and its hide button, at the desktop width after the list's
 // route and at 375px (creator-analytics#413), and the sidebar's "Thumbnail preview" item, a link to
-// the tool page in a new tab, last in the "Channel screens" nav after "What's new", never current,
+// the tool page in a new tab, in the "Channel screens" nav after "What's new", never current,
 // its text on one line and its 14px external link icon shown open, found collapsed with its
 // tooltip on a real Tab focus and the external link icon gone, and at the column's minimum height
-// (creator-analytics#799, #890). After the desktop one the sidebar, with a second
+// (creator-analytics#799, #890), then its "Get more views" item, YouTube's upload screen in a new
+// tab, last in the nav after "Thumbnail preview", never current, its 14px external link icon shown
+// open, found collapsed and at the column's minimum height (stillstats#100). After the desktop one the sidebar, with a second
 // channel listed, collapses to its icons from its button, its current link filled open and
 // collapsed, shows the tooltip of a collapsed link, the support icon, the channel icon and the
 // collapse button on a real Tab focus, and expands again; it keeps its place at the window's full
@@ -2119,9 +2121,23 @@ try {
   })
   /** The sidebar's "Thumbnail preview" item's name, open and collapsed (creator-analytics#799). */
   const thumbnailPreviewItem = 'Thumbnail preview (opens in a new tab)'
+  /**
+   * The sidebar's "Get more views" item's name, open and collapsed, approved word for word
+   * (stillstats#100).
+   */
+  const getMoreViewsItem = 'Get more views. Upload a video in YouTube Studio. Opens in a new tab.'
+  /** The "Channel screens" nav's links, in order, as the sidebar lists them. */
+  const channelScreensNav = [
+    'Videos',
+    'Audience',
+    'Retention',
+    "What's new",
+    'Thumbnail preview',
+    'Get more views',
+  ]
   // creator-analytics#799, #890: beside the open sidebar at 1280px, the "Thumbnail preview" item
-  // opens the tool page in a new tab, named so. It is the last link of the "Channel screens" nav,
-  // after "What's new", and never the current page; its text keeps one line, and its external link
+  // opens the tool page in a new tab, named so. It is the "Channel screens" nav's link after
+  // "What's new", before "Get more views" (stillstats#100), and never the current page; its text keeps one line, and its external link
   // icon shows after the text, about 14px square. The name is restated from apps/web/src/sidebar.ts
   // (`toolLinkOf`), which the walk's tsconfig does not compile.
   await walk('state: sidebar "Thumbnail preview" item', async () => {
@@ -2168,9 +2184,7 @@ try {
       icon: { width: number; height: number } | null
       iconVisible: boolean
     }
-    const inList =
-      JSON.stringify(place.links) ===
-      JSON.stringify(['Videos', 'Audience', 'Retention', "What's new", 'Thumbnail preview'])
+    const inList = JSON.stringify(place.links) === JSON.stringify(channelScreensNav)
     const oneLine = place.textLines === 1 && place.textHeight < 1.5 * place.lineHeight
     const iconAbout14 =
       place.icon !== null &&
@@ -2180,6 +2194,43 @@ try {
       throw new Error(`The sidebar's "Thumbnail preview" sits so: ${JSON.stringify(place)}`)
     }
     if (!place.iconVisible) throw new Error('The external link icon is not visible')
+  })
+  // stillstats#100: beside the open sidebar at 1280px, the "Get more views" item opens YouTube's
+  // upload screen in a new tab, named so. It is the last link of the "Channel screens" nav, after
+  // "Thumbnail preview", and never the current page, with its external link icon shown after its
+  // text. The address and the name are restated from apps/web/src/studio-links.ts, which the walk's
+  // tsconfig does not compile. The walk never presses it, which would open a page off the stub.
+  await walk('state: sidebar "Get more views" item', async () => {
+    const place = (await on(
+      await control('link', getMoreViewsItem),
+      `function () {
+        const nav = this.closest('nav[aria-label="Channel screens"]')
+        const links = nav ? [...nav.querySelectorAll('a')] : []
+        const icon = this.querySelector('svg.sidebar-external-icon')
+        return {
+          href: this.getAttribute('href'),
+          target: this.getAttribute('target'),
+          last: links[links.length - 1] === this,
+          current: this.hasAttribute('aria-current'),
+          iconVisible: Boolean(icon) && getComputedStyle(icon).visibility === 'visible',
+        }
+      }`,
+    )) as {
+      href: string | null
+      target: string | null
+      last: boolean
+      current: boolean
+      iconVisible: boolean
+    }
+    if (
+      place.href !== 'https://www.youtube.com/upload' ||
+      place.target !== '_blank' ||
+      !place.last ||
+      place.current ||
+      !place.iconVisible
+    ) {
+      throw new Error(`The sidebar's "Get more views" sits so: ${JSON.stringify(place)}`)
+    }
   })
 
   /** The control with this role and name, once it shows, within about five seconds. */
@@ -2286,27 +2337,33 @@ try {
       if (!(await currentLinkFilled())) {
         throw new Error("Collapsed, the current link's background is the other link's")
       }
-      // creator-analytics#890: collapsed, the "Thumbnail preview" item stays in the nav and shows
-      // its image icon alone; its external link icon has no box.
-      const collapsedTool = (await on(
-        await control('link', thumbnailPreviewItem),
-        `function () {
-          const icon = this.querySelector('svg.sidebar-external-icon')
-          return {
-            inNav: Boolean(this.closest('nav[aria-label="Channel screens"]')),
-            iconDisplay: icon ? getComputedStyle(icon).display : null,
-            iconBoxes: icon ? icon.getClientRects().length : null,
-          }
-        }`,
-      )) as { inNav: boolean; iconDisplay: string | null; iconBoxes: number | null }
-      if (
-        !collapsedTool.inNav ||
-        collapsedTool.iconDisplay !== 'none' ||
-        collapsedTool.iconBoxes !== 0
-      ) {
-        throw new Error(
-          `Collapsed, the sidebar's "Thumbnail preview" shows so: ${JSON.stringify(collapsedTool)}`,
-        )
+      // creator-analytics#890, stillstats#100: collapsed, the "Thumbnail preview" and "Get more
+      // views" items stay in the nav and show their own icon alone; the external link icon has no
+      // box.
+      for (const [item, text] of [
+        [thumbnailPreviewItem, 'Thumbnail preview'],
+        [getMoreViewsItem, 'Get more views'],
+      ] as const) {
+        const collapsedTool = (await on(
+          await control('link', item),
+          `function () {
+            const icon = this.querySelector('svg.sidebar-external-icon')
+            return {
+              inNav: Boolean(this.closest('nav[aria-label="Channel screens"]')),
+              iconDisplay: icon ? getComputedStyle(icon).display : null,
+              iconBoxes: icon ? icon.getClientRects().length : null,
+            }
+          }`,
+        )) as { inNav: boolean; iconDisplay: string | null; iconBoxes: number | null }
+        if (
+          !collapsedTool.inNav ||
+          collapsedTool.iconDisplay !== 'none' ||
+          collapsedTool.iconBoxes !== 0
+        ) {
+          throw new Error(
+            `Collapsed, the sidebar's "${text}" shows so: ${JSON.stringify(collapsedTool)}`,
+          )
+        }
       }
       // Base UI opens a tooltip on a focus that shows its ring only, so a real Tab moves focus
       // from the control before each one to it, as a keyboard does.
@@ -2321,6 +2378,11 @@ try {
         },
         {
           from: ['link', thumbnailPreviewItem],
+          to: ['link', getMoreViewsItem],
+          tooltip: 'Get more views',
+        },
+        {
+          from: ['link', getMoreViewsItem],
           to: ['link', 'Send feedback'],
           tooltip: 'Send feedback',
         },
@@ -2610,8 +2672,8 @@ try {
     },
   )
 
-  // creator-analytics#531, #582, #799: with the second channel, "Thumbnail preview", "Send
-  // feedback" and the support item listed, at 1280px and the column's minimum height
+  // creator-analytics#531, #582, #799, stillstats#100: with the second channel, "Thumbnail
+  // preview", "Get more views", "Send feedback" and the support item listed, at 1280px and the column's minimum height
   // (`sidebarColumnQuery`), the collapse button's bottom sits inside the window; one pixel
   // shorter, the header shows with its Menu and the account menu, the links are off view until
   // the Menu opens, and no collapse button (creator-analytics#891).
@@ -2629,6 +2691,7 @@ try {
       await ready()
       await control('combobox', sampleChannelIcon)
       await control('link', thumbnailPreviewItem)
+      await control('link', getMoreViewsItem)
       await control('link', 'Send feedback')
       await control('link', 'Support Stillstats')
       const place = (await on(
@@ -6195,7 +6258,8 @@ try {
   // creator-analytics#891: on a 375px screen, with the second channel listed, the header is one
   // row, the wordmark, the "Menu" button and the avatar, each vertical centre on the wordmark's,
   // and the sidebar's items sit behind the button: a real press opens its panel under the header,
-  // inside the screen, with the channel screens, "Thumbnail preview", "Send feedback", the support
+  // inside the screen, with the channel screens, "Thumbnail preview", "Get more views"
+  // (stillstats#100), "Send feedback", the support
   // item with its "Hide" text (creator-analytics#413, #476) and the channel picker, its select
   // inside the screen with the fixture's long channel names (review pass 1 finding 1: in the row,
   // a second channel's picker wrapped it); a real press on Audience opens that screen and closes
@@ -6274,6 +6338,7 @@ try {
         'Retention',
         "What's new",
         thumbnailPreviewItem,
+        getMoreViewsItem,
         'Send feedback',
         'Support Stillstats',
       ]

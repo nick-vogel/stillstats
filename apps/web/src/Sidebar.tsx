@@ -24,6 +24,7 @@ import { StillstatsMark } from './StillstatsMark.tsx'
 import {
   channelIconLabelOf,
   feedbackLinkOf,
+  getMoreViewsLinkOf,
   sidebarLabel,
   sidebarLinksOf,
   sidebarToggleLabelOf,
@@ -35,10 +36,11 @@ import { hideUpgradeLabel, upgradeLinkText } from './upgrade-prompt.ts'
 /**
  * The sidebar beside every signed-in screen with a channel. Its nav holds the links
  * (`sidebarLinksOf`), each an icon and its text; a followed link keeps focus, as the sidebar stays
- * on screen and the link, now the current one, is still there to hold it. After "What's new", the
- * nav's last item, "Thumbnail preview", opens the free tool's page in a new tab (`toolLinkOf`,
- * creator-analytics#799, creator-analytics#890), with an external link icon after its text, and is
- * never the current page, as its page is outside the app. While `supportLink` is set, a quiet
+ * on screen and the link, now the current one, is still there to hold it. After "What's new",
+ * "Thumbnail preview" opens the free tool's page in a new tab (`toolLinkOf`, creator-analytics#799,
+ * creator-analytics#890), and the nav's last item, "Get more views", opens YouTube's upload screen
+ * in a new tab (`getMoreViewsLinkOf`, stillstats#100). Each has an external link icon after its
+ * text and is never the current page, as its page is outside the app. While `supportLink` is set, a quiet
  * support item links to Stripe's page in a new tab, with a button that hides it and leaves focus on
  * the nav, as the item goes. Beside it, whether or not it shows, the "Send feedback" item opens the
  * feedback form (`feedbackLinkOf`). While `upgradeRoute` is set, an "Upgrade" item built the way
@@ -119,15 +121,7 @@ export function Sidebar({
     onHideUpgrade()
   }
 
-  const tool = toolLinkOf('sidebar')
-  const ToolIcon = tool.icon
-  const toolLinkProps = {
-    href: tool.href,
-    target: '_blank',
-    rel: 'noopener',
-    'aria-label': tool.label,
-    onClick: () => track(tool.event),
-  }
+  const newTabLinks = [toolLinkOf('sidebar'), getMoreViewsLinkOf()]
 
   const feedback = feedbackLinkOf(route)
   const FeedbackIcon = feedback.icon
@@ -161,17 +155,27 @@ export function Sidebar({
             </SidebarMenuButton>
           </SidebarMenuItem>
         ))}
-        <SidebarMenuItem>
-          <SidebarMenuButton
-            tooltip={tool.text}
-            className="sidebar-tool"
-            render={<a {...toolLinkProps} />}
-          >
-            <ToolIcon aria-hidden="true" />
-            <span>{tool.text}</span>
-            <ExternalLink aria-hidden="true" className="sidebar-external-icon" />
-          </SidebarMenuButton>
-        </SidebarMenuItem>
+        {newTabLinks.map(({ text, icon: Icon, href, label, event }) => (
+          <SidebarMenuItem key={text}>
+            <SidebarMenuButton
+              tooltip={text}
+              className="sidebar-tool"
+              render={
+                <a
+                  href={href}
+                  target="_blank"
+                  rel="noopener"
+                  aria-label={label}
+                  onClick={() => track(event)}
+                />
+              }
+            >
+              <Icon aria-hidden="true" />
+              <span>{text}</span>
+              <ExternalLink aria-hidden="true" className="sidebar-external-icon" />
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        ))}
       </SidebarMenu>
     </nav>
   )
@@ -194,10 +198,9 @@ export function Sidebar({
       {email === null ? (
         <>
           <SidebarContent>
-            {sidebarLinksOf(route).map(({ text }) => (
+            {[...sidebarLinksOf(route), ...newTabLinks].map(({ text }) => (
               <Placeholder key={text} shape="sidebar-row" />
             ))}
-            <Placeholder shape="sidebar-row" />
           </SidebarContent>
           <SidebarFooter>
             <div className="sidebar-account-place">

@@ -927,6 +927,31 @@
   font: 400 1rem / 1.5 var(--font-body);
 }
 
+/* The channel summary's revenue card's "Get more views" link to YouTube in a new tab (stillstats
+   issue 100), last in the card, with the 14px external link icon after its text in the soft ink, as
+   the sidebar's new-tab items have it. One line at the smaller lines' size, so under a number it
+   sits in the place the revenue card leaves of the ratio line's two (--card-ratio-place), and the
+   card stays as tall as its placeholder. Raised above a chooser card's stretched label, as the RPM
+   line is, so a press on it opens the link and does not choose the chart. */
+.card .card-link {
+  font: 400 0.9375rem / 1.4 var(--font-body);
+}
+
+.card-link a {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.card-link-icon {
+  flex: none;
+  width: 0.875rem;
+  height: 0.875rem;
+  color: var(--ink-soft);
+}
+
 /* A note or a warning: a tinted background behind the text sets it apart from the body text. The
    text takes the body's ink, as the soft ink on the tint read dim in dark mode (about 5.7:1, against
    about 9:1 with the ink). It has no border, so it stays different from the status notice below.
@@ -3054,7 +3079,7 @@
   max-width: 100%;
 }
 
-@media (min-width: 48rem) and (min-height: 38rem) {
+@media (min-width: 48rem) and (min-height: 41rem) {
   /* The screen starts right of the sidebar, open or collapsed, and fills the window beside it with
      the gutter, up to the screen stop; past a 2560px window the extra width falls to its right
      (creator-analytics issue 477). Its top space is the site header's, as the sidebar's

@@ -28,6 +28,7 @@ import type { ViewsTotal } from './numbers-table.ts'
 import { isRangeRefusal, type RefusedRangeView, refusalMessageOf } from './refusals.ts'
 import { noFormatNoteOf, revenueText } from './revenue.ts'
 import { isWindowAfterPublish, type Route } from './route.ts'
+import { uploadLinkOf } from './studio-links.ts'
 
 /**
  * A window after publish runs from each video's own publish day, and a channel has none, so the
@@ -113,7 +114,8 @@ function sourcesOf({
 /**
  * What the summary shows for the API's answer: YouTube's own totals for the channel as three cards,
  * engaged views with views under them and how many times engaged views the views are, watch hours,
- * and estimated revenue with its RPM, or why there is none; the note on the revenue tied to no
+ * and estimated revenue with its RPM, or why there is none, with "Get more views" under it in
+ * every state (stillstats#100), which the video detail screen's revenue card leaves out; the note on the revenue tied to no
  * format and the note on the currency; the days the charts draw, the totals their numbers table
  * ends on, revenue and its currency included when it answered and YouTube reports some over the
  * span the revenue card reads, the last processed day the note under the charts names, and the
@@ -143,7 +145,10 @@ export function summaryViewOf(
   const cards: Card[] = [
     engagedViewsCardOf(body, locale),
     watchHoursCardOf(body.estimatedMinutesWatched, locale),
-    revenueCardOf(revenue, body.engagedViews, revenueShown, locale, options),
+    {
+      ...revenueCardOf(revenue, body.engagedViews, revenueShown, locale, options),
+      link: uploadLinkOf('revenue_card'),
+    },
   ]
   const { history } = body
   if (history && !daysCarryHistory(body.daily)) {
