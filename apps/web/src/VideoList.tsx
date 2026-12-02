@@ -60,7 +60,7 @@ import {
   columnsGroupLabel,
   columnToggledEvent,
   controlChangedEvent,
-  detailColumns,
+  detailColumnsShownOf,
   hideSourcesOn,
   historyFiltersShownOf,
   listCaptionOf,
@@ -297,7 +297,7 @@ export function VideoListRow({
           </span>
         </span>
       </th>
-      {detailColumns.map(({ label, textOf, hasNoData }) => (
+      {detailColumnsShownOf(columnConditions).map(({ label, textOf, hasNoData }) => (
         <td key={label} className={hasNoData?.(video) ? 'video-list-no-data' : undefined}>
           {textOf(video)}
         </td>
@@ -407,7 +407,10 @@ export function Pager({
  * are the list's own, each the address's, then the saved preference, then the default. The column
  * headings sort. The Revenue column, its switch and its sort are there only on a channel with
  * revenue consent. A sort from the address by a watch hours or revenue column that is switched off,
- * revenue without consent included, is replaced by newest first. The list
+ * revenue without consent included, is replaced by newest first. In Revenue only the list shows
+ * the video, its publish date and its revenue (with its sources while they show), offers no column
+ * switch, traffic source or minimum impressions, and reads a sort by a column it hides as newest
+ * first and the address without those filters (`listRouteForViewPreference`). The list
  * reads again when the saved currency changes, and only once every save made so far has settled, so
  * revenue never comes back in the currency before the change. Its controls show from the first
  * render and stay usable while a page is read, and its rows hold their place meanwhile. With no
@@ -458,11 +461,8 @@ export function VideoList({
   const channelId = channel === null ? null : channel.id
   const consented = channel !== null && channel.revenueConsentedAt !== null
   const { saved, save, settled } = usePreferences()
-  const { route, switches, sources, pageSize, visibility, query, key, listKey } = listReadOf(
-    addressRoute,
-    channel,
-    saved,
-  )
+  const { route, viewPreference, switches, sources, pageSize, visibility, query, key, listKey } =
+    listReadOf(addressRoute, channel, saved)
   const viewed = useRef(false)
   const currentRoute = useRef(route)
   const { window, format } = route
@@ -573,7 +573,9 @@ export function VideoList({
     window,
     sources: sourceColumnsShownOf(shown.answer, switches, sources),
     history: shown.answer?.history !== undefined,
+    viewPreference,
   }
+  const columnSwitches = optionalColumnsOf(consented, viewPreference)
   const place = summaryPlaceListOf(
     shown,
     channelId,
@@ -638,7 +640,7 @@ export function VideoList({
           }}
         />
         {/* For a channel whose history is readable, and wherever the address sets one to clear. */}
-        {historyFiltersShownOf(shown.answer, channelId, paid, route) && (
+        {historyFiltersShownOf(shown.answer, channelId, paid, route, viewPreference) && (
           <HistoryFilters
             route={route}
             changeControl={changeControl}
@@ -650,19 +652,22 @@ export function VideoList({
           checked={visibility === 'all'}
           onChange={(on) => changeControl({ visibility: on ? 'all' : 'public' })}
         />
-        <fieldset className="column-switches">
-          <legend>{columnsGroupLabel}</legend>
-          <div className="column-switches-options">
-            {optionalColumnsOf(consented).map((column) => (
-              <Switch
-                key={column}
-                label={columnSwitchLabels[column]}
-                checked={switches[column]}
-                onChange={(on) => toggleColumn(column, on)}
-              />
-            ))}
-          </div>
-        </fieldset>
+        {/* Revenue only offers no column switch. */}
+        {columnSwitches.length > 0 && (
+          <fieldset className="column-switches">
+            <legend>{columnsGroupLabel}</legend>
+            <div className="column-switches-options">
+              {columnSwitches.map((column) => (
+                <Switch
+                  key={column}
+                  label={columnSwitchLabels[column]}
+                  checked={switches[column]}
+                  onChange={(on) => toggleColumn(column, on)}
+                />
+              ))}
+            </div>
+          </fieldset>
+        )}
         {sourcesButtonShownOf(shown.answer, switches) && (
           <RevenueSourcesButton table="list" onHide={() => hideSourcesOn(route, navigate)} />
         )}
@@ -746,21 +751,25 @@ export function VideoListRows({
     if (!tableShown || !table.current || !bar) return
     return holdHeadingUnderBar(table.current, bar, browserOf(window))
   }, [controlsBar, tableShown])
-  const newestAverageText = answer && newestAverageTextOf(answer)
-  const newestHistoryAverageText = answer && newestHistoryAverageTextOf(answer)
+  // Revenue only leaves out the sentences and notes on the numbers it hides, and the launch swatch,
+  // as it has no launch chart for the swatch to name a line of.
+  const everything = columnConditions.viewPreference !== 'revenue'
+  const newestAverageText = everything && answer && newestAverageTextOf(answer)
+  const newestHistoryAverageText = everything && answer && newestHistoryAverageTextOf(answer)
   const historyNote =
+    everything &&
     answer?.history &&
     historyNewestNoteOf(
       answer.history,
       answer.videos.some(({ historyPartial }) => historyPartial !== undefined),
     )
-  const averageViewedNote = averageViewedNoteOf(route.window)
+  const averageViewedNote = everything && averageViewedNoteOf(route.window)
   const revenueNote = answer && revenueNoteOf(answer, switches)
   const currencyNote = answer && listCurrencyNoteOf(answer, switches)
   const shownColumns = listColumnsShownOf(switches, columnConditions)
   // Once per page, the same positions the launch chart draws its lines in.
   const launchPositions =
-    body.kind === 'videos'
+    everything && body.kind === 'videos'
       ? launchSwatchPositionsOf(body.answer.window, body.answer.videos)
       : undefined
   const sourceColumns = shownColumns.filter(({ column }) => column.source)

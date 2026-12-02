@@ -1118,6 +1118,117 @@ describe('the RPM column of the video list', () => {
   })
 })
 
+describe('the video list in Revenue only (stillstats#103)', () => {
+  /**
+   * The fake API for a paid channel with revenue consent, its list answering $6 of revenue and the
+   * history, with the preferences `saved` over the view Revenue only.
+   */
+  function revenueOnlyListApi(saved: Preferences = {}): FakeApi {
+    const api = installFakeApi({ view: 'revenue', ...saved })
+    api.channels = [{ ...fakeChannel, revenueConsentedAt: '2026-10-01T00:00:00.000Z' }]
+    api.entitlements = entitlementsOf(subscribedToOneBlock, {
+      channelId: fakeChannel.id,
+      tier: 'paid',
+      canManage: true,
+    })
+    api.listRevenue = { currency: 'USD', reported: true }
+    api.listHistory = { firstDay: '2026-10-03', newestDay: '2026-10-04' }
+    api.videos = [
+      {
+        ...fakeVideo,
+        engagedViews: 1200,
+        impressions: 5000,
+        ctr: 0.04,
+        estimatedRevenue: 6,
+        estimatedAdRevenue: 4,
+        estimatedRedPartnerRevenue: 1,
+      },
+    ]
+    return api
+  }
+  /** The list's headings, without their sort marks. */
+  const headingsOf = (container: HTMLElement) =>
+    [...container.querySelectorAll('.video-list thead th')].map(({ textContent }) =>
+      (textContent ?? '').replace(/[↑↓]/g, ''),
+    )
+  const listRequestsOf = (api: FakeApi) =>
+    api.requests.filter(({ path }) => path.endsWith('/videos')).map(({ query }) => query)
+  const notesOf = (container: HTMLElement) =>
+    [...container.querySelectorAll('.video-list p.note')].map(({ textContent }) => textContent)
+
+  test('the list shows Video, Published and Revenue, and the sources once shown, with no Columns group, traffic source or minimum impressions, and the other controls stay', async () => {
+    revenueOnlyListApi()
+    const { container } = await render()
+
+    expect(headingsOf(container)).toEqual(['Video', 'Published', 'Revenue'])
+    expect(container.querySelector('.column-switches')).toBeNull()
+    expect(comboboxesNamed(container, trafficSourceLabel)).toEqual([])
+    expect(container.textContent).not.toContain(minImpressionsLabel)
+    expect(selectNamed(container, 'Videos per page')).not.toBeNull()
+    expect(switchNamed(container, 'Show unlisted and private')).not.toBeNull()
+    expect(selectNamed(container, 'Date range')).not.toBeNull()
+    expect(groupNamed(container, 'radiogroup', formatLabel)).not.toBeNull()
+
+    await click(buttonNamed(container, 'Show revenue sources'))
+
+    expect(headingsOf(container)).toEqual([
+      'Video',
+      'Published',
+      'Revenue',
+      'Revenue sources',
+      'Ads',
+      'YouTube Premium',
+      'Other sources',
+    ])
+  })
+
+  test('opened at an address with a traffic source, a minimum and a views sort, every list request leaves both filters out and sorts newest first', async () => {
+    const api = revenueOnlyListApi()
+    const { address } = await render('?trafficSource=YT_SEARCH&minImpressions=500&sort=-views')
+
+    const requests = listRequestsOf(api)
+    expect(requests.length).toBeGreaterThan(0)
+    for (const query of requests) {
+      expect(query.has('trafficSource')).toBe(false)
+      expect(query.has('minImpressions')).toBe(false)
+      expect(query.get('sort')).toBe('-publishedAt')
+    }
+    expect(address()).toBe('')
+  })
+
+  test('the saved column switches stay as they are, and a change to Everything in Settings shows them again', async () => {
+    const columns = { viewsColumn: true, watchTimeColumn: true, revenueColumn: false } as const
+    const api = revenueOnlyListApi(columns)
+    const { container } = await render()
+    expect(headingsOf(container)).toEqual(['Video', 'Published', 'Revenue'])
+
+    await act(async () => {
+      window.history.pushState(null, '', '/settings')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    await settle()
+    await choose(container, 'View', 'everything')
+    await click(linkNamed(container, videosLinkText))
+
+    const headings = headingsOf(container)
+    expect(headings).toContain('Views')
+    expect(headings).toContain('Watch hours')
+    expect(headings).not.toContain('Revenue')
+    expect(api.preferences).toEqual({ ...columns, view: 'everything' })
+  })
+
+  test('without revenue consent, the list shows Video and Published, and no revenue note', async () => {
+    const api = revenueOnlyListApi()
+    api.channels = [fakeChannel]
+    api.listRevenue = { refusal: 'consent_missing' }
+    const { container } = await render()
+
+    expect(headingsOf(container)).toEqual(['Video', 'Published'])
+    expect(notesOf(container)).not.toContain(revenueText.notMonetized)
+    expect(notesOf(container)).not.toContain(revenueText.noRevenue)
+  })
+})
+
 describe("where a failed save's notice shows", () => {
   test('on the list, after a failed save made there', async () => {
     await failedOnTheList()
