@@ -540,35 +540,15 @@ export function createYouTubeGateway({
   }
 
   /**
-   * Checked before each Google call, with a plain read. The units another request has recorded but
-   * not yet committed are invisible here, so concurrent requests can overshoot by their uncommitted
-   * spend, which stays inside the 10% kept back while requests are few.
-   */
-  async function quotaAllows(tx: Scoped<'user' | 'channel'>, api: YouTubeApi, cost: number) {
-    const dailyLimit = dailyLimits[api]
-    if (dailyLimit === undefined) return true
-    const quotaDay = quotaDayOf(tx.now)
-    const [used] = await tx.sql
-      .select({ units: quotaUsage.units })
-      .from(quotaUsage)
-      .where(and(eq(quotaUsage.api, api), eq(quotaUsage.quotaDay, quotaDay)))
-    const units = used?.units ?? 0
-    const limit = dailyLimit * (1 - reservedShare)
-    if (units + cost <= limit) return true
-    logger.warn(`Refused a YouTube ${api} API call to keep its reserved quota`, {
-      quotaDay,
-      unitsSpent: units,
-      unitsUsable: limit,
-    })
-    return false
-  }
-
-  /**
    * `monetaryChannel`: the read needs the monetary scope, so a 403 is Google's answer for a channel
    * outside the YouTube Partner Program, every 6 hours of such a channel's reads. The 403 is logged
    * at warn with Google's reason and message, which the logger masks, and the channel's internal
    * id: no real 403 for such a channel has been seen yet (#119, W21), so the mapping may be too wide.
-   * Every other error Google answers is logged at error by `spend`, with the same reason text.
+   * Every other error Google answers is logged at error with the same reason text.
+   *
+   * Reserves each unit atomically via `reserveQuota` before calling Google (and refunds unanswered
+   * calls via `refundQuota`), so worker reads and pipelined multi-page reads share the exact same
+   * atomic `quota_usage` cap as `readManyScoped`.
    */
   function googleCalls(
     tx: Scoped<'user' | 'channel'>,
@@ -579,32 +559,39 @@ export function createYouTubeGateway({
   ): GoogleCalls {
     const monetary = monetaryChannel !== undefined
     async function call<T>(api: YouTubeApi, cost: number, run: () => Promise<T>): Promise<T> {
-      if (!(await quotaAllows(tx, api, cost))) throw new RefusedCall('quota_reserved')
+      const quotaDay = quotaDayOf(tx.now)
+      if (!(await reserveQuota(tx, api, quotaDay, cost))) throw new RefusedCall('quota_reserved')
+      let answer: GoogleAnswer<T>
       let unanswered = false
-      const answer = await spend(
-        tx,
-        api,
-        cost,
-        async () => {
-          const started = performance.now()
-          try {
-            return await run()
-          } catch (error) {
-            unanswered = !answeredByGoogle(error)
-            throw error
-          } finally {
-            googleTime.ms += performance.now() - started
-          }
-        },
-        monetary ? 403 : undefined,
-      ).catch((error: unknown) => {
-        // An outage ends the read as a refusal, so the request's transaction commits the units of
-        // every call answered before it, in this read and in the request's earlier reads.
-        if (!unanswered) throw error
-        // No status, as Google gave none, and no error: its message may carry the call's video ids.
-        logger.error(`The YouTube ${api} API did not answer a call`)
-        throw new RefusedCall('google_failed')
-      })
+      const started = performance.now()
+      try {
+        answer = { answered: true, value: await run() }
+      } catch (error) {
+        if (!answeredByGoogle(error)) {
+          unanswered = true
+          // No status, as Google gave none, and no error: its message may carry the call's video ids.
+          logger.error(`The YouTube ${api} API did not answer a call`)
+          throw new RefusedCall('google_failed')
+        }
+        const { status, headers } = (error as { response: { status?: number; headers?: unknown } })
+          .response
+        answer = {
+          answered: false,
+          status,
+          retryAfterSeconds: retryAfterSecondsOf(headers),
+          ...googleErrorOf(error),
+        }
+      } finally {
+        googleTime.ms += performance.now() - started
+        if (unanswered) await refundQuota(tx, api, quotaDay, cost)
+      }
+      const expectedStatus = monetary ? 403 : undefined
+      if (!answer.answered && answer.status !== expectedStatus) {
+        logger.error(
+          `The YouTube ${api} API answered a call with an error, ${reasonText(answer)}`,
+          { status: answer.status },
+        )
+      }
       if (!answer.answered) {
         if (monetary && answer.status === 403) {
           logger.warn(
@@ -756,8 +743,8 @@ export function createYouTubeGateway({
 
   /**
    * Atomically reserves `cost` usable units in Postgres `quota_usage`, so concurrent API replicas
-   * and the worker share one authoritative counter without holding any lock across Google calls.
-   * Precedent: `quotaAllows` + `spend` above.
+   * (`readManyScoped` in short transactions) and the worker (`gateway.read` / `existingVideos`
+   * inside their channel scopes) share one authoritative counter. Precedent: `spend` above.
    */
   async function reserveQuota(
     tx: Scoped<'user' | 'channel'>,

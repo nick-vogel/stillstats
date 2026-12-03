@@ -724,4 +724,46 @@ describe('seam 2: the daily retention curve refresh of a paid channel', () => {
     ])
     expect((await storedCurves(worker, channelId)).curves).toEqual({ v1: storedCurve(1) })
   })
+
+  test('a multi-page uploads read in the worker stops at the 9,000 usable Data quota cap', async ({
+    web,
+    worker,
+    clock,
+    google,
+    keys,
+    reporter,
+    handlers,
+  }) => {
+    setNow(clock, google, today)
+    const channelId = await connectedChannel(
+      web,
+      google,
+      keys,
+      'curves-data-cap',
+      'UC-curves-data-cap',
+    )
+    await subscribe(web, worker, channelId)
+    uploadsAt(
+      google,
+      'UC-curves-data-cap',
+      Array.from({ length: 160 }, (_, index) => published(`vid-${index}`, daysBefore(40))),
+    )
+    await worker.forChannel(channelId, (tx) =>
+      tx.sql
+        .insert(quotaUsage)
+        .values({ api: 'data', quotaDay: quotaDayOf(tx.now), units: 9_000 - 3 })
+        .onConflictDoUpdate({
+          target: [quotaUsage.api, quotaUsage.quotaDay],
+          set: { units: 9_000 - 3 },
+        }),
+    )
+
+    await handlers.retentionCurveRefresh(worker, { channelId })
+
+    const [usage] = await worker.forChannel(channelId, (tx) =>
+      tx.sql.select({ units: quotaUsage.units }).from(quotaUsage).where(eq(quotaUsage.api, 'data')),
+    )
+    expect(usage).toEqual({ units: 9_000 })
+    expect(reporter.reports).toEqual([])
+  })
 })
