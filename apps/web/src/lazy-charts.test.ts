@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // Limits: this test suspends MetricCharts in happy-dom to verify the Suspense placeholder fallback
 // and resolution while summary cards stay visible; Nick checks live chunk loading in Chrome.
-import { act, createElement } from 'react'
+import { act, createElement, use } from 'react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { installFakeApi, renderApp, settle } from './fake-api.ts'
 
@@ -33,7 +33,7 @@ const chartGate = vi.hoisted(() => {
 vi.mock('./analytics.ts', () => ({ track: vi.fn() }))
 vi.mock('./MetricCharts.tsx', () => ({
   MetricCharts: () => {
-    if (chartGate.isPending()) throw chartGate.promise()
+    if (chartGate.isPending()) use(chartGate.promise())
     return createElement('div', { 'data-testid': 'metric-charts-loaded' }, 'Loaded charts')
   },
 }))
@@ -58,8 +58,10 @@ describe('lazy chart Suspense boundary', () => {
     const app = await renderApp()
     try {
       // Summary KPI cards are already visible while MetricCharts suspends on its chunk.
-      expect(app.container.textContent).toContain('Views')
-      expect(app.container.querySelector('.metric-charts .placeholder-chart')).not.toBeNull()
+      await vi.waitFor(() => {
+        expect(app.container.textContent).toContain('Views')
+        expect(app.container.querySelector('.metric-charts .placeholder-chart')).not.toBeNull()
+      })
       expect(app.container.querySelector('[data-testid="metric-charts-loaded"]')).toBeNull()
 
       await act(async () => {
@@ -67,8 +69,10 @@ describe('lazy chart Suspense boundary', () => {
       })
       await settle()
 
-      expect(app.container.querySelector('.metric-charts .placeholder-chart')).toBeNull()
-      expect(app.container.querySelector('[data-testid="metric-charts-loaded"]')).not.toBeNull()
+      await vi.waitFor(() => {
+        expect(app.container.querySelector('.metric-charts .placeholder-chart')).toBeNull()
+        expect(app.container.querySelector('[data-testid="metric-charts-loaded"]')).not.toBeNull()
+      })
     } finally {
       app.unmount()
     }
