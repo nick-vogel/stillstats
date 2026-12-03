@@ -120,19 +120,36 @@ export const uploads: ReadDefinition<Record<string, never>, ChannelUploads> = {
     // with fetching the next playlist page — same exact quota count, overlapped latency.
     const items = new Map<string, youtube_v3.Schema$PlaylistItem>()
     const pendingVideoIds: string[] = []
-    const videoFetches: Promise<youtube_v3.Schema$Video[]>[] = []
-    const fetchVideoBatch = (ids: string[]) =>
-      google.data(1, async (api) => {
-        const response = await api.videos.list({
-          part: ['status', 'contentDetails'],
-          id: ids,
+    type BatchOutcome =
+      | { ok: true; videos: youtube_v3.Schema$Video[] }
+      | { ok: false; error: unknown }
+    const videoFetches: Promise<BatchOutcome>[] = []
+    let firstBatchError: unknown = null
+    const startVideoBatch = (ids: string[]) => {
+      // Attach a settlement handler immediately so a batch rejection while playlistItems.list is
+      // still paginating can never surface as an unhandledRejection.
+      const batch = google
+        .data(1, async (api) => {
+          const response = await api.videos.list({
+            part: ['status', 'contentDetails'],
+            id: ids,
+          })
+          return response.data.items ?? []
         })
-        return response.data.items ?? []
-      })
+        .then(
+          (videos): BatchOutcome => ({ ok: true, videos }),
+          (error: unknown): BatchOutcome => {
+            if (firstBatchError === null) firstBatchError = error
+            return { ok: false, error }
+          },
+        )
+      videoFetches.push(batch)
+    }
 
     let pageToken: string | undefined
     try {
       do {
+        if (firstBatchError !== null) throw firstBatchError
         const page = await google.data(1, async (api) => {
           const response = await api.playlistItems.list({
             part: ['snippet', 'contentDetails'],
@@ -148,17 +165,18 @@ export const uploads: ReadDefinition<Record<string, never>, ChannelUploads> = {
             items.set(videoId, item)
             pendingVideoIds.push(videoId)
             if (pendingVideoIds.length === maxItemsPerCall) {
-              videoFetches.push(fetchVideoBatch(pendingVideoIds.splice(0, maxItemsPerCall)))
+              startVideoBatch(pendingVideoIds.splice(0, maxItemsPerCall))
             }
           }
         }
         pageToken = page.nextPageToken ?? undefined
       } while (pageToken)
+      if (firstBatchError !== null) throw firstBatchError
       if (pendingVideoIds.length > 0) {
-        videoFetches.push(fetchVideoBatch(pendingVideoIds.splice(0)))
+        startVideoBatch(pendingVideoIds.splice(0))
       }
     } catch (error) {
-      await Promise.allSettled(videoFetches)
+      await Promise.all(videoFetches)
       throw error
     }
 
@@ -166,8 +184,13 @@ export const uploads: ReadDefinition<Record<string, never>, ChannelUploads> = {
     const privacies = new Map<string, UploadPrivacy>()
     const durations = new Map<string, number | null>()
     const playability = new Map<string, { embeddable: boolean; madeForKids: boolean }>()
-    for (const videos of await Promise.all(videoFetches)) {
-      for (const { id, status, contentDetails } of videos) {
+    const batchOutcomes = await Promise.all(videoFetches)
+    for (const outcome of batchOutcomes) {
+      if (!outcome.ok) throw outcome.error
+    }
+    for (const outcome of batchOutcomes) {
+      if (!outcome.ok) continue
+      for (const { id, status, contentDetails } of outcome.videos) {
         if (!id) continue
         const privacy = status?.privacyStatus
         if (isUploadPrivacy(privacy)) privacies.set(id, privacy)

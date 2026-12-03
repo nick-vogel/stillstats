@@ -1,0 +1,483 @@
+// Limits: these tests stand in for Google with packages/fake-google, so they cannot observe live
+// YouTube quota enforcement, real API latency or real OAuth tokens. The human step is Nick signing
+// in on the deployed product and reading his own channel.
+import { connections, quotaUsage, readCache } from '@creator-analytics/database'
+import { test } from '@creator-analytics/database/testing'
+import { createLogger } from '@creator-analytics/reporter'
+import { createYouTubeGateway, quotaDayOf } from '@creator-analytics/youtube-gateway'
+import { eq } from 'drizzle-orm'
+import { describe, expect } from 'vitest'
+import { channelsOf, connect, signIn, userIdOf } from '../test/flows.ts'
+import { startApi } from '../test/start-api.ts'
+
+const creator = { sub: '3091001', email: 'gateway-scoped@example.com', name: 'Gateway Scoped' }
+const noonToday = new Date('2026-10-07T19:00:00Z')
+const usableAnalyticsUnits = 90_000
+
+describe('scoped YouTube gateway reads: quota, coalescing, pipelining and readCached', () => {
+  test('two separate gateway instances racing on the last usable Analytics unit do not overshoot the 90% cap', async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startApi(web)
+    const browser = await signIn(api, creator)
+    const youtubeChannelId = 'UC-two-replicas'
+    api.google.pickChannel(youtubeChannelId)
+    api.google.setChannel(youtubeChannelId, {
+      title: 'Two Replicas',
+      createdAt: '2020-01-01T00:00:00Z',
+      days: { '2026-10-01': { engagedViews: 5, views: 10 } },
+    })
+    await connect(browser)
+    const { channels } = await channelsOf(browser)
+    const channelId = channels[0]?.id
+    if (!channelId) throw new Error('expected connected channel')
+    const userId = await userIdOf(web, creator.email)
+
+    // Leave exactly 1 usable Analytics unit remaining today.
+    await web.asUser(userId, (tx) =>
+      tx.sql
+        .insert(quotaUsage)
+        .values({
+          api: 'analytics',
+          quotaDay: quotaDayOf(noonToday),
+          units: usableAnalyticsUnits - 1,
+        })
+        .onConflictDoUpdate({
+          target: [quotaUsage.api, quotaUsage.quotaDay],
+          set: { units: usableAnalyticsUnits - 1 },
+        }),
+    )
+
+    // Two independent gateway instances (like two API replicas or API + worker) sharing Postgres.
+    const replicaA = api.gateway
+    const replicaB = createYouTubeGateway({
+      vault: api.vault,
+      rootUrls: {
+        data: api.google.youtubeRootUrl,
+        analytics: api.google.youtubeRootUrl,
+        reporting: api.google.youtubeRootUrl,
+      },
+      logger: createLogger(() => {}),
+    })
+
+    const runScope = <T>(work: Parameters<typeof web.asUser<T>>[1]) => web.asUser(userId, work)
+    const range = { startDate: '2026-09-10', endDate: '2026-10-03' }
+
+    const [a, b] = await Promise.all([
+      replicaA.readScoped(runScope, channelId, 'channelTotals', range),
+      replicaB.readScoped(runScope, channelId, 'channelDailySeries', range),
+    ])
+
+    const results = [a, b]
+    expect(results.map((r) => (r.ok ? 'ok' : r.refusal)).toSorted()).toEqual([
+      'ok',
+      'quota_reserved',
+    ])
+    const [usage] = await web.asUser(userId, (tx) =>
+      tx.sql
+        .select({ units: quotaUsage.units })
+        .from(quotaUsage)
+        .where(eq(quotaUsage.api, 'analytics')),
+    )
+    expect(usage).toEqual({ units: usableAnalyticsUnits })
+  })
+
+  test('a post-wave database failure does not let a concurrent wave overshoot the 90% cap', async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startApi(web)
+    const browser = await signIn(api, creator)
+    const youtubeChannelId = 'UC-post-db-fail'
+    api.google.pickChannel(youtubeChannelId)
+    api.google.setChannel(youtubeChannelId, {
+      title: 'Post DB Fail',
+      createdAt: '2020-01-01T00:00:00Z',
+      days: { '2026-10-01': { engagedViews: 5, views: 10 } },
+    })
+    await connect(browser)
+    const { channels } = await channelsOf(browser)
+    const channelId = channels[0]?.id
+    if (!channelId) throw new Error('expected connected channel')
+    const userId = await userIdOf(web, creator.email)
+
+    // Leave 2 usable Analytics units remaining today.
+    await web.asUser(userId, (tx) =>
+      tx.sql
+        .insert(quotaUsage)
+        .values({
+          api: 'analytics',
+          quotaDay: quotaDayOf(noonToday),
+          units: usableAnalyticsUnits - 2,
+        })
+        .onConflictDoUpdate({
+          target: [quotaUsage.api, quotaUsage.quotaDay],
+          set: { units: usableAnalyticsUnits - 2 },
+        }),
+    )
+
+    // Fail the 4th scope call (post-wave DB write) after Google already answered wave 1.
+    let scopeCalls = 0
+    const failingPostScope = <T>(work: Parameters<typeof web.asUser<T>>[1]): Promise<T> => {
+      scopeCalls += 1
+      if (scopeCalls === 4) return Promise.reject(new Error('simulated post-wave db error'))
+      return web.asUser(userId, work)
+    }
+    const okScope = <T>(work: Parameters<typeof web.asUser<T>>[1]) => web.asUser(userId, work)
+    const range = { startDate: '2026-09-10', endDate: '2026-10-03' }
+
+    await expect(
+      api.gateway.readScoped(failingPostScope, channelId, 'channelTotals', range),
+    ).rejects.toThrow('simulated post-wave db error')
+
+    // Only 1 usable unit remains (wave 1 answered at Google); two more calls cannot both succeed.
+    const [r1, r2] = await api.gateway.readManyScoped(okScope, channelId, [
+      { name: 'channelDailySeries', request: range },
+      { name: 'channelCountries', request: range },
+    ] as const)
+
+    expect([r1, r2].filter((r) => r.ok)).toHaveLength(1)
+    expect([r1, r2].filter((r) => !r.ok && r.refusal === 'quota_reserved')).toHaveLength(1)
+  })
+
+  test('a pipelined videos.list failure during multi-page uploads produces no unhandled rejection', async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startApi(web)
+    const browser = await signIn(api, creator)
+    const youtubeChannelId = 'UC-pipelined-uploads'
+    const manyUploads = Array.from({ length: 110 }, (_, i) => ({
+      videoId: `vid-${String(i).padStart(3, '0')}`,
+      title: `Video ${i}`,
+      publishedAt: '2026-09-01T12:00:00Z',
+      duration: 'PT2M',
+    }))
+    api.google.pickChannel(youtubeChannelId)
+    api.google.setChannel(youtubeChannelId, {
+      title: 'Pipelined',
+      createdAt: '2020-01-01T00:00:00Z',
+      uploads: manyUploads,
+    })
+    await connect(browser)
+    const { channels } = await channelsOf(browser)
+    const channelId = channels[0]?.id
+    if (!channelId) throw new Error('expected connected channel')
+    const userId = await userIdOf(web, creator.email)
+
+    // Leave 3 Data API units: channels.list (1) + playlistItems page 1 (2) + page 2 (3), so the
+    // pipelined videos.list batch rejects with quota_reserved while page 2 is still running.
+    await web.asUser(userId, (tx) =>
+      tx.sql
+        .insert(quotaUsage)
+        .values({ api: 'data', quotaDay: quotaDayOf(noonToday), units: 9_000 - 3 })
+        .onConflictDoUpdate({
+          target: [quotaUsage.api, quotaUsage.quotaDay],
+          set: { units: 9_000 - 3 },
+        }),
+    )
+
+    const unhandled: unknown[] = []
+    const onUnhandled = (reason: unknown) => unhandled.push(reason)
+    process.on('unhandledRejection', onUnhandled)
+    try {
+      const result = await api.gateway.readScoped(
+        (work) => web.asUser(userId, work),
+        channelId,
+        'uploads',
+        {},
+      )
+      expect(result).toEqual({ ok: false, refusal: 'quota_reserved' })
+      await new Promise((resolve) => setTimeout(resolve, 25))
+      expect(unhandled).toEqual([])
+    } finally {
+      process.off('unhandledRejection', onUnhandled)
+    }
+  })
+
+  test('concurrent cold readScoped calls coalesce into a single Google call', async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startApi(web)
+    const browser = await signIn(api, creator)
+    const youtubeChannelId = 'UC-coalesce'
+    api.google.pickChannel(youtubeChannelId)
+    api.google.setChannel(youtubeChannelId, {
+      title: 'Coalesced',
+      createdAt: '2020-01-01T00:00:00Z',
+      days: { '2026-10-01': { engagedViews: 42, views: 84 } },
+    })
+    await connect(browser)
+    const { channels } = await channelsOf(browser)
+    const channelId = channels[0]?.id
+    if (!channelId) throw new Error('expected connected channel')
+    const userId = await userIdOf(web, creator.email)
+
+    const before = api.google.analyticsRequests.length
+    const runScope = <T>(work: Parameters<typeof web.asUser<T>>[1]) => web.asUser(userId, work)
+    const req = { startDate: '2026-09-10', endDate: '2026-10-03' }
+
+    const [a, b, c] = await Promise.all([
+      api.gateway.readScoped(runScope, channelId, 'channelTotals', req),
+      api.gateway.readScoped(runScope, channelId, 'channelTotals', req),
+      api.gateway.readScoped(runScope, channelId, 'channelTotals', req),
+    ])
+
+    expect(a.ok && b.ok && c.ok).toBe(true)
+    expect(api.google.analyticsRequests.length - before).toBe(1)
+  })
+
+  test('readCached serves fresh cached entries and excludes expired entries and revoked connections', async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startApi(web)
+    const browser = await signIn(api, creator)
+    api.google.pickChannel('UC-cached-active')
+    api.google.setChannel('UC-cached-active', {
+      title: 'Active Title',
+      createdAt: '2020-01-01T00:00:00Z',
+    })
+    await connect(browser)
+    api.google.pickChannel('UC-cached-revoked')
+    api.google.setChannel('UC-cached-revoked', {
+      title: 'Revoked Title',
+      createdAt: '2020-01-01T00:00:00Z',
+    })
+    await connect(browser)
+
+    const { channels } = await channelsOf(browser)
+    const activeId = channels.find((c) => c.youtubeChannelId === 'UC-cached-active')?.id
+    const revokedId = channels.find((c) => c.youtubeChannelId === 'UC-cached-revoked')?.id
+    if (!activeId || !revokedId) throw new Error('expected both channels')
+    const userId = await userIdOf(web, creator.email)
+
+    await web.asUser(userId, (tx) =>
+      tx.sql
+        .update(connections)
+        .set({ status: 'revoked' })
+        .where(eq(connections.channelId, revokedId)),
+    )
+
+    const hits = await web.asUser(userId, (tx) =>
+      api.gateway.readCached(tx, [activeId, revokedId], 'channelSnippet', {}),
+    )
+    expect(hits.get(activeId)?.title).toBe('Active Title')
+    expect(hits.has(revokedId)).toBe(false)
+
+    await web.asUser(userId, (tx) =>
+      tx.sql
+        .update(readCache)
+        .set({ expiresAt: new Date(noonToday.getTime() - 1000) })
+        .where(eq(readCache.channelId, activeId)),
+    )
+    const afterExpiry = await web.asUser(userId, (tx) =>
+      api.gateway.readCached(tx, [activeId], 'channelSnippet', {}),
+    )
+    expect(afterExpiry.size).toBe(0)
+  })
+
+  test('readManyScoped with gateMiss stops before calling Google for remaining misses when the gate fails', async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startApi(web)
+    const browser = await signIn(api, creator)
+    const youtubeChannelId = 'UC-gate-miss'
+    api.google.pickChannel(youtubeChannelId)
+    api.google.setChannel(youtubeChannelId, {
+      title: 'Gate Miss',
+      createdAt: '2020-01-01T00:00:00Z',
+    })
+    await connect(browser)
+    const { channels } = await channelsOf(browser)
+    const channelId = channels[0]?.id
+    if (!channelId) throw new Error('expected connected channel')
+    const userId = await userIdOf(web, creator.email)
+
+    api.google.failAnalytics(500)
+    const before = api.google.analyticsRequests.length
+    const range = { startDate: '2026-09-10', endDate: '2026-10-03' }
+
+    const [totals, series] = await api.gateway.readManyScoped(
+      (work) => web.asUser(userId, work),
+      channelId,
+      [
+        { name: 'channelTotals', request: range },
+        { name: 'channelDailySeries', request: range },
+      ] as const,
+      { gateMiss: 'channelTotals' },
+    )
+
+    expect(totals).toEqual({ ok: false, refusal: 'google_failed' })
+    expect(series).toEqual({ ok: false, refusal: 'google_failed' })
+    expect(api.google.analyticsRequests.length - before).toBe(1)
+  })
+
+  test('a leader scope failure does not fail an authorized follower waiting on the same flight', async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startApi(web)
+    const browser = await signIn(api, creator)
+    const youtubeChannelId = 'UC-leader-fail'
+    api.google.pickChannel(youtubeChannelId)
+    api.google.setChannel(youtubeChannelId, {
+      title: 'Leader Fail',
+      createdAt: '2020-01-01T00:00:00Z',
+      days: { '2026-10-01': { engagedViews: 19, views: 38 } },
+    })
+    await connect(browser)
+    const { channels } = await channelsOf(browser)
+    const channelId = channels[0]?.id
+    if (!channelId) throw new Error('expected connected channel')
+    const userId = await userIdOf(web, creator.email)
+
+    let leaderCalls = 0
+    const leaderScope = <T>(work: Parameters<typeof web.asUser<T>>[1]): Promise<T> => {
+      leaderCalls += 1
+      if (leaderCalls === 4) return Promise.reject(new Error('leader post-wave failure'))
+      return web.asUser(userId, work)
+    }
+    const followerScope = <T>(work: Parameters<typeof web.asUser<T>>[1]) => web.asUser(userId, work)
+    const range = { startDate: '2026-09-10', endDate: '2026-10-03' }
+
+    const [leader, follower] = await Promise.allSettled([
+      api.gateway.readScoped(leaderScope, channelId, 'channelTotals', range),
+      api.gateway.readScoped(followerScope, channelId, 'channelTotals', range),
+    ])
+
+    expect(leader.status).toBe('rejected')
+    expect(follower.status).toBe('fulfilled')
+    if (follower.status === 'fulfilled') {
+      expect(follower.value.ok).toBe(true)
+    }
+  })
+
+  test('revoking revenue consent mid-flight only refuses monetary reads in a mixed wave', async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startApi(web)
+    const browser = await signIn(api, creator)
+    const youtubeChannelId = 'UC-mixed-wave-revoke'
+    api.google.pickChannel(youtubeChannelId)
+    api.google.setChannel(youtubeChannelId, {
+      title: 'Mixed Wave',
+      createdAt: '2020-01-01T00:00:00Z',
+      days: { '2026-10-01': { engagedViews: 12, views: 24, estimatedRevenue: 5 } },
+    })
+    await connect(browser)
+    const { channels } = await channelsOf(browser)
+    const channelId = channels[0]?.id
+    if (!channelId) throw new Error('expected connected channel')
+    const userId = await userIdOf(web, creator.email)
+
+    const grantedAt = noonToday.toISOString()
+    // Grant the monetary scope so Step 1 (cache lookup) allows both reads into the wave.
+    await web.asUser(userId, (tx) =>
+      tx.sql
+        .update(connections)
+        .set({
+          scopes: [
+            { name: 'youtube.readonly', grantedAt },
+            { name: 'yt-analytics.readonly', grantedAt },
+            { name: 'yt-analytics-monetary.readonly', grantedAt },
+          ],
+        })
+        .where(eq(connections.channelId, channelId)),
+    )
+
+    // Drop monetary scope right after Step 1 finishes, before wave authority runs.
+    let scopeCalls = 0
+    const revokingScope = async <T>(work: Parameters<typeof web.asUser<T>>[1]): Promise<T> => {
+      scopeCalls += 1
+      if (scopeCalls === 2) {
+        await web.asUser(userId, (tx) =>
+          tx.sql
+            .update(connections)
+            .set({
+              scopes: [
+                { name: 'youtube.readonly', grantedAt },
+                { name: 'yt-analytics.readonly', grantedAt },
+              ],
+            })
+            .where(eq(connections.channelId, channelId)),
+        )
+      }
+      return web.asUser(userId, work)
+    }
+
+    const range = { startDate: '2026-09-10', endDate: '2026-10-03' }
+    const [totals, revenue] = await api.gateway.readManyScoped(revokingScope, channelId, [
+      { name: 'channelTotals', request: range },
+      { name: 'channelRevenue', request: range },
+    ] as const)
+
+    expect(totals.ok).toBe(true)
+    expect(revenue).toEqual({ ok: false, refusal: 'consent_missing' })
+  })
+
+  test('an unexpected error in one wave read preserves sibling answered quota and refunds unused units', async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startApi(web)
+    const browser = await signIn(api, creator)
+    const youtubeChannelId = 'UC-unexpected-wave-err'
+    api.google.pickChannel(youtubeChannelId)
+    api.google.setChannel(youtubeChannelId, {
+      title: 'Unexpected Wave Error',
+      createdAt: '2020-01-01T00:00:00Z',
+      days: { '2026-10-01': { engagedViews: 7, views: 14 } },
+      uploads: Array.from({ length: 60 }, (_, i) => ({
+        videoId: `ue-${i}`,
+        title: `Video ${i}`,
+        publishedAt: '2026-09-01T12:00:00Z',
+        duration: 'PT2M',
+      })),
+    })
+    await connect(browser)
+    const { channels } = await channelsOf(browser)
+    const channelId = channels[0]?.id
+    if (!channelId) throw new Error('expected connected channel')
+    const userId = await userIdOf(web, creator.email)
+
+    // Scope calls: 1 = cache lookup, 2 = token vault load, 3 = pre-wave reserve,
+    // 4 = uploads' extra reserveQuota (throws unexpected error while sibling channelTotals runs).
+    let scopeCalls = 0
+    const failingMidWaveScope = <T>(work: Parameters<typeof web.asUser<T>>[1]): Promise<T> => {
+      scopeCalls += 1
+      if (scopeCalls === 4) return Promise.reject(new Error('mid-wave reserve db failure'))
+      return web.asUser(userId, work)
+    }
+
+    const range = { startDate: '2026-09-10', endDate: '2026-10-03' }
+    await expect(
+      api.gateway.readManyScoped(failingMidWaveScope, channelId, [
+        { name: 'channelTotals', request: range },
+        { name: 'uploads', request: {} },
+      ] as const),
+    ).rejects.toThrow('mid-wave reserve db failure')
+
+    // Sibling `channelTotals` answered at Google, so its 1 Analytics unit stays recorded.
+    const [analyticsUsage] = await web.asUser(userId, (tx) =>
+      tx.sql
+        .select({ units: quotaUsage.units })
+        .from(quotaUsage)
+        .where(eq(quotaUsage.api, 'analytics')),
+    )
+    expect(analyticsUsage).toEqual({ units: 1 })
+  })
+})
