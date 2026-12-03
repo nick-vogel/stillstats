@@ -53,8 +53,8 @@ describe('a values file', () => {
     ['text that is not JSON', 'release_new_chart=true'],
     ['an array', '[]'],
     ['null', 'null'],
-  ])('is refused when it holds %s', (_, text) => {
-    expect(() => parseFlagValues(text, registry)).toThrow()
+  ])('is refused when it holds %s, as no JSON object of flags', (_, text) => {
+    expect(() => parseFlagValues(text, registry)).toThrow(/JSON/)
   })
 
   test('names every problem in one refusal', () => {
@@ -150,7 +150,7 @@ describe('an application env with the FLAG_ vars laid on', () => {
     expect(changed).toEqual(['FLAG_RELEASE_GONE'])
   })
 
-  test('starts from an empty env', () => {
+  test('gives an empty env one line per FLAG_ var', () => {
     expect(withFlagEnv('', { FLAG_OPS_SLOW_QUERY: 'true' }).text).toBe('FLAG_OPS_SLOW_QUERY=true\n')
   })
 })

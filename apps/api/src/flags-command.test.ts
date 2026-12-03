@@ -43,7 +43,7 @@ async function flagsCommand(
   let err = ''
   const code = await runFlagsCommand(argv, {
     registry,
-    root,
+    valuesRoot: root,
     env,
     out: (line) => {
       out += `${line}\n`
@@ -118,7 +118,7 @@ describe('flags check', () => {
     await writeFile(join(root, 'staging.json'), allOff)
     const run = await flagsCommand(['check'], root)
     expect(run.code).toBe(1)
-    expect(run.err).toMatch(/production/)
+    expect(run.err).toMatch(/production.*ENOENT/)
   })
 })
 

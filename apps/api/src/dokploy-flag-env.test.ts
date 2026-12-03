@@ -23,6 +23,8 @@ interface FakeDokploy {
   application: Application
   requests: { method: string; path: string; apiKey: string | undefined; body: unknown }[]
   failWith: number | null
+  /** When set, application.one answers this text instead of the application. */
+  readBody: string | null
 }
 
 async function bodyOf(request: IncomingMessage): Promise<unknown> {
@@ -34,7 +36,13 @@ async function bodyOf(request: IncomingMessage): Promise<unknown> {
 
 /** Dokploy's application.one and application.saveEnvironment, for one application. */
 async function startFakeDokploy(application: Application): Promise<FakeDokploy> {
-  const fake: FakeDokploy = { origin: '', application, requests: [], failWith: null }
+  const fake: FakeDokploy = {
+    origin: '',
+    application,
+    requests: [],
+    failWith: null,
+    readBody: null,
+  }
   const server = createServer(async (request, response) => {
     const url = new URL(request.url ?? '/', 'http://fake')
     const body = await bodyOf(request)
@@ -45,12 +53,22 @@ async function startFakeDokploy(application: Application): Promise<FakeDokploy> 
       body,
     })
     response.setHeader('content-type', 'application/json')
+    if (url.pathname === '/sign-in') {
+      response.setHeader('content-type', 'text/html')
+      response.end('<!doctype html><title>Sign in</title>')
+      return
+    }
     if (fake.failWith !== null) {
       response.statusCode = fake.failWith
+      if (fake.failWith === 302) response.setHeader('location', `${fake.origin}/sign-in`)
       response.end(JSON.stringify({ message: `refused, ${secret}` }))
       return
     }
     if (request.method === 'GET' && url.pathname === '/api/application.one') {
+      if (fake.readBody !== null) {
+        response.end(fake.readBody)
+        return
+      }
       response.end(
         JSON.stringify({ applicationId: 'app-1', password: secret, ...fake.application }),
       )
@@ -150,6 +168,18 @@ describe('the flag step of a deploy', () => {
       applyFlagEnv({ url: dokploy.origin, apiKey: 'the-key', applicationId: 'app-1' }, flagEnv),
     ).rejects.toThrow(/302/)
     expect(dokploy.requests).toHaveLength(1)
+  })
+
+  test('fails on an answer that is not JSON, and writes nothing', async () => {
+    const dokploy = await startFakeDokploy(application)
+    dokploy.readBody = `<html>${secret}</html>`
+    const failure = await applyFlagEnv(
+      { url: dokploy.origin, apiKey: 'the-key', applicationId: 'app-1' },
+      flagEnv,
+    ).catch((error: Error) => error)
+    expect((failure as Error).message).toMatch(/application\.one.*not JSON/)
+    expect((failure as Error).message).not.toContain(secret)
+    expect(dokploy.requests.map(({ method }) => method)).toEqual(['GET'])
   })
 
   test('fails, naming the procedure, when Dokploy cannot be reached', async () => {

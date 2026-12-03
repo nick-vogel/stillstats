@@ -12,6 +12,11 @@
 
 import { type FlagDefinition, type FlagName, flags } from '@creator-analytics/api-types'
 
+/** A flag's env var: `FLAG_` and its name in upper case. The deploy writes the same name. */
+export function flagEnvName(name: string): string {
+  return `FLAG_${name.toUpperCase()}`
+}
+
 export interface Flags<Name extends string = FlagName> {
   /** The flag's value: its env var's, or its default, off. */
   read(name: Name): boolean
@@ -32,7 +37,7 @@ export function flagsOf<const Registry extends readonly FlagDefinition[] = typeo
   type Name = Registry[number]['name']
   const values = new Map<string, boolean>()
   for (const flag of registry) {
-    const envName = `FLAG_${flag.name.toUpperCase()}`
+    const envName = flagEnvName(flag.name)
     const value = env[envName]
     if (value === undefined || value === '') values.set(flag.name, flag.default)
     else if (value === 'true' || value === 'false') values.set(flag.name, value === 'true')

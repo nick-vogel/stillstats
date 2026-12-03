@@ -1,35 +1,29 @@
 /**
  * `pnpm flags`, the one way to read and change a values file, the check CI runs on both files, and
- * the flag step of each deploy (stillstats#138):
- *
- * - `flags list <environment>` prints each flag of the registry with the environment's value.
- * - `flags set <environment> <flag> <true|false>` changes that one value in the file.
- * - `flags check` fails unless both files hold each flag of the registry, and no other name, with
- *   `true` or `false`.
- * - `flags env <environment>` prints the `FLAG_` var of each flag the environment turns away from
- *   its default, for the CI job that runs the suite with production's values.
- * - `flags apply <environment>` writes the environment's `FLAG_` vars to its Dokploy API
- *   application, from `DOKPLOY_URL`, `DOKPLOY_API_KEY` and `DOKPLOY_APPLICATION_ID`.
+ * the flag step of each deploy (stillstats#138). `usage` below lists the subcommands. `env` prints
+ * the `FLAG_` var of each flag the environment turns away from its default, for the CI job that
+ * runs the suite with production's values; `apply` reads Dokploy's origin, key and application
+ * from `DOKPLOY_URL`, `DOKPLOY_API_KEY` and `DOKPLOY_APPLICATION_ID`.
  */
 
 import { readFileSync, writeFileSync } from 'node:fs'
 import type { FlagDefinition } from '@creator-analytics/api-types'
 import { applyFlagEnv } from './dokploy-flag-env.ts'
 import {
+  byName,
   type DeployEnvironment,
   deployEnvironments,
-  flagEnvName,
   flagEnvOf,
   isDeployEnvironment,
   parseFlagValues,
   setFlagValue,
   valuesFile,
 } from './flag-values.ts'
+import { flagEnvName } from './flags.ts'
 
 export interface FlagsCommandContext {
   registry: readonly FlagDefinition[]
-  /** The folder of the values files. */
-  root: string
+  valuesRoot: string
   env: Readonly<Record<string, string | undefined>>
   out: (line: string) => void
   err: (line: string) => void
@@ -55,12 +49,13 @@ function environmentOf(name: string | undefined): DeployEnvironment {
 }
 
 function readValues(context: FlagsCommandContext, environment: DeployEnvironment) {
-  const file = valuesFile(environment, context.root)
+  const file = valuesFile(environment, context.valuesRoot)
   let text: string
   try {
     text = readFileSync(file, 'utf8')
-  } catch {
-    throw new Refusal(`The ${environment} values file, ${file}, cannot be read`)
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code ?? 'an error'
+    throw new Refusal(`The ${environment} values file, ${file}, cannot be read: ${code}`)
   }
   try {
     return { file, text, values: parseFlagValues(text, context.registry) }
@@ -70,7 +65,7 @@ function readValues(context: FlagsCommandContext, environment: DeployEnvironment
 }
 
 function printValues(context: FlagsCommandContext, values: Readonly<Record<string, boolean>>) {
-  for (const { name } of [...context.registry].sort((a, b) => (a.name < b.name ? -1 : 1)))
+  for (const { name } of [...context.registry].sort((a, b) => byName(a.name, b.name)))
     context.out(`${name}=${values[name] === true}`)
 }
 
@@ -149,7 +144,6 @@ async function run(argv: readonly string[], context: FlagsCommandContext): Promi
   }
 }
 
-/** Runs one `pnpm flags` command and returns its exit code. */
 export async function runFlagsCommand(
   argv: readonly string[],
   context: FlagsCommandContext,

@@ -10,6 +10,7 @@
 
 import { fileURLToPath } from 'node:url'
 import type { FlagDefinition } from '@creator-analytics/api-types'
+import { flagEnvName } from './flags.ts'
 
 export const deployEnvironments = ['staging', 'production'] as const
 
@@ -19,16 +20,10 @@ export function isDeployEnvironment(name: string): name is DeployEnvironment {
   return (deployEnvironments as readonly string[]).includes(name)
 }
 
-/** The folder of the committed values files. */
 export const valuesRoot = fileURLToPath(new URL('../flags/', import.meta.url))
 
 export function valuesFile(environment: DeployEnvironment, root = valuesRoot): string {
   return `${root.replace(/\/+$/, '')}/${environment}.json`
-}
-
-/** A flag's env var: `FLAG_` and its name in upper case, as `flagsOf` reads it. */
-export function flagEnvName(name: string): string {
-  return `FLAG_${name.toUpperCase()}`
 }
 
 /**
@@ -66,11 +61,14 @@ export function parseFlagValues(
   return Object.fromEntries(entries) as Record<string, boolean>
 }
 
+/** Orders flag names as the values file and `pnpm flags list` show them. */
+export function byName(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0
+}
+
 /** The values file's text: every flag in name order, one per line, so a flip changes one line. */
 function formatFlagValues(values: Readonly<Record<string, boolean>>): string {
-  const sorted = Object.fromEntries(
-    Object.entries(values).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
-  )
+  const sorted = Object.fromEntries(Object.entries(values).sort(([a], [b]) => byName(a, b)))
   return `${JSON.stringify(sorted, null, 2)}\n`
 }
 

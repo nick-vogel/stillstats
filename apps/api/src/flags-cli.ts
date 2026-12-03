@@ -5,7 +5,7 @@ import { runFlagsCommand } from './flags-command.ts'
 
 process.exitCode = await runFlagsCommand(process.argv.slice(2), {
   registry: flags,
-  root: valuesRoot,
+  valuesRoot,
   env: process.env,
   out: (line) => console.log(line),
   err: (line) => console.error(line),

@@ -20,6 +20,8 @@ import {
   type Country,
   type Device,
   type EntitlementsAnswer,
+  type FlagDefinition,
+  flags,
   type Gender,
   type ListedChannel,
   type MeAnswer,
@@ -53,6 +55,22 @@ import { vi } from 'vitest'
 import { App } from './App.tsx'
 import { readClientSettings } from './client-settings.ts'
 import { boundsOf } from './custom-range.ts'
+
+/**
+ * The flags the fake API answers by default: each at its registry default, off, unless the test run's
+ * own env sets its `FLAG_` var to `true`, as CI's production-values check does with production's
+ * values (docs/deploy.md, Feature flags). The var's name is the API's (apps/api/src/flags.ts).
+ */
+function suiteFlags(): Record<string, boolean> {
+  const env =
+    (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {}
+  return Object.fromEntries(
+    (flags as readonly FlagDefinition[]).map(({ name }) => [
+      name,
+      env[`FLAG_${name.toUpperCase()}`] === 'true',
+    ]),
+  )
+}
 
 export const fakeChannel: ListedChannel = {
   id: 'c-1',
@@ -1035,7 +1053,7 @@ export function installFakeApi(preferences: Preferences = {}): FakeApi {
       commit: 'abc1234',
       releasePath: '/releases/2026.11.9',
       openPanelClientId: 'a-client-id',
-      flags: {},
+      flags: suiteFlags(),
     },
     requests: [],
     hold(route) {
