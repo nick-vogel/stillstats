@@ -28,7 +28,7 @@ import {
   yDomainOf,
 } from './metric-plot.ts'
 import { NumbersTable } from './NumbersTable.tsx'
-import type { ViewsTotal } from './numbers-table.ts'
+import { defaultViewsSort, type ViewsTotal, viewsTableOf } from './numbers-table.ts'
 import { chartCardOf, metricSetOf, rpmAdsAndPremiumOnlyOf, usePreferences } from './preferences.ts'
 import { revenueText } from './revenue.ts'
 import { type Navigate, type Route, routeWithChartCard } from './route.ts'
@@ -351,7 +351,10 @@ export function MetricCharts({
   const historyStart = historyStartIndexOf(days)
   const first = days[0]
   const last = days.at(-1)
-  if (drawn.length === 0 && !metrics.has('engagedViews') && !metrics.has('watchTime')) return null
+  const chartsShown = drawn.length > 0 || metrics.has('engagedViews') || metrics.has('watchTime')
+  const tableShown =
+    viewsTableOf(days, total, defaultViewsSort, undefined, { metrics }).columns.length > 1
+  if (!(part !== 'table' && chartsShown) && !(part !== 'charts' && tableShown)) return null
   const noteLine = note && <p className="note">{note}</p>
   if (!charts || !first || !last) return part === 'table' ? null : noteLine || null
 
@@ -430,8 +433,8 @@ export function MetricCharts({
 
   return (
     <section className="video-detail-section metric-charts">
-      {part !== 'table' && chartsPart}
-      {part !== 'charts' && tablePart}
+      {part !== 'table' && chartsShown && chartsPart}
+      {part !== 'charts' && tableShown && tablePart}
     </section>
   )
 }

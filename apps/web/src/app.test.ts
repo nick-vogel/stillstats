@@ -7487,6 +7487,35 @@ describe('the current layout', () => {
     ])
   })
 
+  test.for([
+    ['the channel summary', ''],
+    ["a video's detail screen", 'videos/video-1'],
+  ] as const)(
+    '%s draws the numbers table with its views column for a layout of the views card and the numbers table alone, with no chart',
+    async ([, address]) => {
+      const api = installFakeApi({
+        layout: {
+          version: 1,
+          cards: [
+            { type: 'views', width: 4 },
+            { type: 'numbersTable', width: 12 },
+          ],
+          audience: true,
+          retention: true,
+        },
+      })
+      api.summaryDays = api.days
+      const { container } = await render(address)
+
+      expect(
+        [...container.querySelectorAll('.numbers-table thead th')].map(({ textContent }) =>
+          (textContent ?? '').replace(/[↑↓]/g, ''),
+        ),
+      ).toEqual(['Date', 'Views'])
+      expect(container.querySelector('.metric-chart')).toBeNull()
+    },
+  )
+
   test('"Reset preferences" from Revenue only saves the Everything layout and brings Audience and Retention back', async () => {
     const api = installFakeApi(revenueOnlySaved)
     const { container } = await render('settings')
