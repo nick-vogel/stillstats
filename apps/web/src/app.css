@@ -783,13 +783,20 @@
    place, and the two smaller lines under that with the gap above each, the views line and the
    ratio line's place of two lines (.card .card-detail + .card-detail). Every card keeps it as its
    least height, and the card placeholder is that tall, so a row of cards is as tall as its
-   placeholders however the grid wraps (creator-analytics issue 119, W24). */
-.cards {
+   placeholders however the grid wraps (creator-analytics issue 119, W24). The short card's place:
+   its 1rem line at the body's line height of 1.5, its padding and its border, which its placeholder
+   is as tall as. A video's row of cards and the channel summary's grid both read them. */
+.cards,
+.summary-grid {
   --card-number-place: calc(2 * 1.125rem * 1.2);
   --card-ratio-place: calc(2 * 0.9375rem * 1.4);
   --card-head-place: calc(2rem + 2px + 0.875rem * 1.6 + 0.25rem);
   --card-details-place: calc(0.25rem + 0.9375rem * 1.4 + 0.25rem + var(--card-ratio-place));
   --card-place: calc(var(--card-head-place) + var(--card-number-place) + var(--card-details-place));
+  --short-card-place: calc(1rem * 1.5 + 2 * 0.75rem + 2px);
+}
+
+.cards {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
   gap: 1rem;
@@ -927,29 +934,66 @@
   font: 400 1rem / 1.5 var(--font-body);
 }
 
-/* A lone card, such as the revenue card in Revenue only, and the short card under the cards take
-   the width of one card in Everything's row of three at the same width: a third of the row from
-   three 12rem cards and their gaps up, half of it from two up, and the whole column below that, as
-   on a phone (stillstats issue 123). auto-fill keeps the empty tracks, where auto-fit collapses them and
+/* A lone card, such as the revenue card on a video's page in Revenue only, takes the width of one
+   card in Everything's row of three at the same width: a third of the row from three 12rem cards
+   and their gaps up, half of it from two up, and the whole column below that, as on a phone
+   (stillstats issue 123). auto-fill keeps the empty tracks, where auto-fit collapses them and
    stretches the one card over the row; the least track width of a third caps the tracks at three. */
-.cards:has(> :only-child),
-.short-cards {
+.cards:has(> :only-child) {
   grid-template-columns: repeat(
       auto-fill,
       minmax(max(min(100%, 12rem), calc((100% - 2rem) / 3)), 1fr)
     );
 }
 
-/* The short card's place: its 1rem line at the body's line height of 1.5, its padding and its
-   border. Its placeholder is that tall, so the page holds still when the summary lands. */
-.short-cards {
-  --short-card-place: calc(1rem * 1.5 + 2 * 0.75rem + 2px);
+/* The channel summary's grid (stillstats issue 127): the current layout's cards in its order. On
+   a phone it is one column, each card the row's width, in the order of the page. From 40rem of the
+   signed-in screen it is 12 columns, the width at which a card 4 columns wide is about the 12rem
+   the row of cards gives a card, and each card sits at the start column and row summary-grid.ts
+   gives it, spanning its width and its rows, which React sets on it as custom properties. A row is
+   a third of a card's place less its two gaps, so a metric card 3 rows high is exactly a card's
+   place; "Get more views" grows its one row to the short card's place, and the charts and the
+   numbers table theirs to their content. The 1rem gap is the row of cards'. Each card's box is a
+   grid, so its one child fills its place, and a card whose part draws nothing, such as the charts
+   in Revenue only with no revenue, takes no row. */
+.summary-grid {
+  --grid-row: calc((var(--card-place) - 2 * 1rem) / 3);
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
 }
 
+.summary-grid > * {
+  display: grid;
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.summary-grid > :empty {
+  display: none;
+}
+
+/* The notes under the cards, a row of their own before the charts, at the screen's 1.5rem gap
+   they had there before the grid. */
+.summary-grid-notes {
+  align-content: start;
+  gap: 1.5rem;
+}
+
+@container signed-in-screen (min-width: 40rem) {
+  .summary-grid {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    grid-auto-rows: minmax(var(--grid-row), auto);
+  }
+
+  .summary-grid > * {
+    grid-column: var(--card-column) / span var(--card-width);
+    grid-row: var(--card-row) / span var(--card-rows);
+  }
+}
+
 /* The channel summary's "Get more views" (stillstats issue 123): a short card, one line high and
-   read as a button, under the main cards. The whole card is the link, so a press anywhere on it
+   read as a button, a card of the summary's grid. The whole card is the link, so a press anywhere on it
    opens YouTube's upload screen in a new tab. The 14px external link icon follows its text in the
    soft ink, as the sidebar's new-tab items have it. The browser walk checks its width, its height,
    its place under the cards and that it is all one link, which happy-dom cannot lay out. */
@@ -2319,8 +2363,8 @@
   background: var(--line);
 }
 
-/* One card's place (.cards --card-place), which every card keeps as its least height, so a row of
-   cards is as tall as its placeholders at any width. */
+/* One card's place (--card-place, .cards and .summary-grid), which every card keeps as its least
+   height, so a row of cards is as tall as its placeholders at any width. */
 .placeholder-card {
   height: var(--card-place);
   border-radius: 1rem;

@@ -55,8 +55,12 @@ A **Layout** the app defines: "Everything", every card the summary shows with Au
 _Avoid_: Default layout (Everything is only the one a reset gives), preset, template
 
 **Card**:
-One piece of a **Layout** on the channel summary: a metric card, such as engaged views or revenue, the charts, the numbers table, or "Get more views". Each card type has a minimum width in columns, and its widest is the full row.
+One piece of a **Layout** on the channel summary: a metric card, such as engaged views or revenue, the charts, the numbers table, or "Get more views". The card catalog names each card type: its group for "Add card", its minimum width in columns, its fixed height in rows of the **Grid**, and, for a metric card, its metric. Its widest is the full row.
 _Avoid_: Block (the Pro term), widget, tile
+
+**Grid**:
+Where the channel summary draws its **Layout**'s cards: 12 columns on a wide screen, where the cards flow in the layout's order, each at its width, and wrap to a new row when one does not fit; and one column on a phone, in the same order. Each card is its type's height in rows, and a row grows to fit what its cards hold, as the charts' and the numbers table's do.
+_Avoid_: Dashboard, canvas, board
 
 **Metric set**:
 The metrics the app shows on every screen: the list's columns, a video's detail, the sidebar's figures and the charts. It is read from the metric cards the current **Layout** holds and never stored on its own, so the cards and the set cannot disagree. A screen asks whether a metric is in the set, never which layout is on.

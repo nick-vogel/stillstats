@@ -19,34 +19,53 @@ export const gridColumns = 12
 export const layoutFormatVersion = 1
 
 /**
+ * The groups "Add card" offers the card types in. The analysis group joins with its first card.
+ */
+export const cardGroups = ['metric', 'charts', 'numbersTable', 'getMoreViews'] as const
+export type CardGroup = (typeof cardGroups)[number]
+
+/**
  * What one card type is: the metrics it puts in the metric set, none for a card that shows no
- * metric of its own, and its minimum width in columns. Its widest is the whole row.
+ * metric of its own, its group for "Add card", its minimum width in columns, and its fixed height
+ * in the grid's rows. Its widest is the whole row. A metric card, one in the `metric` group, shows
+ * the first of its `metrics`.
  */
 export interface CardTypeDefinition {
   readonly metrics: readonly Metric[]
+  readonly group: CardGroup
   readonly minWidth: number
+  readonly rows: number
 }
 
 /**
  * The card catalog: every card a layout can hold, under its key. The engaged views card puts views,
  * subscribers gained and average view duration in the set beside engaged views, as the summary has
- * no card of their own yet (stillstats#126 assumptions). The minimum widths are provisional until
- * the grid is built (stillstats#127).
+ * no card of their own yet (stillstats#126 assumptions), and shows engaged views. A metric card is
+ * 3 rows high, "Get more views" 1, and the charts and the numbers table 1 each, a row the grid grows
+ * to their content (stillstats#127). "Get more views" is at least 3 columns wide, so its one line
+ * never wraps.
  */
 export const cardTypes = {
   engagedViews: {
     metrics: ['engagedViews', 'views', 'subscribersGained', 'averageViewDuration'],
+    group: 'metric',
     minWidth: 3,
+    rows: 3,
   },
-  watchTime: { metrics: ['watchTime'], minWidth: 3 },
-  revenue: { metrics: ['revenue'], minWidth: 3 },
-  impressions: { metrics: ['impressions'], minWidth: 3 },
-  ctr: { metrics: ['ctr'], minWidth: 3 },
-  getMoreViews: { metrics: [], minWidth: 2 },
-  charts: { metrics: [], minWidth: 6 },
-  numbersTable: { metrics: [], minWidth: 6 },
+  watchTime: { metrics: ['watchTime'], group: 'metric', minWidth: 3, rows: 3 },
+  revenue: { metrics: ['revenue'], group: 'metric', minWidth: 3, rows: 3 },
+  impressions: { metrics: ['impressions'], group: 'metric', minWidth: 3, rows: 3 },
+  ctr: { metrics: ['ctr'], group: 'metric', minWidth: 3, rows: 3 },
+  getMoreViews: { metrics: [], group: 'getMoreViews', minWidth: 3, rows: 1 },
+  charts: { metrics: [], group: 'charts', minWidth: 6, rows: 1 },
+  numbersTable: { metrics: [], group: 'numbersTable', minWidth: 6, rows: 1 },
 } as const satisfies Record<string, CardTypeDefinition>
 export type CardType = keyof typeof cardTypes
+
+/** The card types of the `metric` group, each named by the metric it shows. */
+export type MetricCardType = {
+  [Type in CardType]: (typeof cardTypes)[Type]['group'] extends 'metric' ? Type : never
+}[CardType]
 
 /** The keys of the built-in layouts, the ones the app defines in code. */
 export const builtInLayoutKeys = ['everything', 'revenue_only'] as const
@@ -78,8 +97,10 @@ export const maxLayoutCards = 32
  * The built-in layouts. Everything holds every card the summary shows today, with Audience and
  * Retention on; Revenue only holds the revenue card, "Get more views", the charts and the numbers
  * table, with both off. Each is applied by copying it (`appliedCopyOf`), so a later change here
- * moves no creator's cards. The widths are provisional until the grid is built (stillstats#127),
- * and migration 0051 writes the same layouts as JSON.
+ * moves no creator's cards. The widths draw the summary the "Get more views" fix left
+ * (stillstats#123, stillstats#127): engaged views, watch hours, revenue and "Get more views" a third
+ * of the row each, impressions and CTR half each, and the charts and the numbers table the whole
+ * row. Migration 0051 writes the same layouts as JSON.
  */
 export const builtInLayouts: Readonly<Record<BuiltInLayoutKey, Readonly<Layout>>> = {
   everything: {
@@ -90,7 +111,7 @@ export const builtInLayouts: Readonly<Record<BuiltInLayoutKey, Readonly<Layout>>
       { type: 'revenue', width: 4 },
       { type: 'impressions', width: 6 },
       { type: 'ctr', width: 6 },
-      { type: 'getMoreViews', width: 3 },
+      { type: 'getMoreViews', width: 4 },
       { type: 'charts', width: 12 },
       { type: 'numbersTable', width: 12 },
     ],
@@ -102,7 +123,7 @@ export const builtInLayouts: Readonly<Record<BuiltInLayoutKey, Readonly<Layout>>
     version: layoutFormatVersion,
     cards: [
       { type: 'revenue', width: 4 },
-      { type: 'getMoreViews', width: 3 },
+      { type: 'getMoreViews', width: 4 },
       { type: 'charts', width: 12 },
       { type: 'numbersTable', width: 12 },
     ],

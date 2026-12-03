@@ -1691,6 +1691,70 @@ describe('the web app in the visual system', () => {
     },
   )
 
+  // The channel summary's grid (stillstats#127). The cards' places come from summary-grid.ts as
+  // custom properties, which app.test.ts reads; the browser walk checks the widths Chrome draws.
+  testWithoutDatabase(
+    "the channel summary's grid is one column in its cards' order on a phone, each card the row's width, and 12 columns from 40rem of the signed-in screen, each card at its start column and row, spanning its width and its rows (stillstats#127)",
+    async () => {
+      const own = await webOwnSheet()
+      const wide = 'signed-in-screen (min-width: 40rem)'
+      const inWide = (selector: string, property: string) =>
+        rulesIn(own)
+          .filter(({ container }) => container === wide)
+          .filter(({ selector: listed }) =>
+            listed.split(',').some((each) => each.trim() === selector),
+          )
+          .flatMap(({ body }) => body.split(';'))
+          .map((declaration) => declaration.split(':').map((part) => part.trim()))
+          .filter(([name]) => name === property)
+          .map(([, value]) => value)
+          .at(-1)
+
+      expect({
+        columns: valueIn(own, '.summary-grid', 'grid-template-columns'),
+        gap: valueIn(own, '.summary-grid', 'gap'),
+        column: valueIn(own, '.summary-grid > *', 'grid-column'),
+        row: valueIn(own, '.summary-grid > *', 'grid-row'),
+      }).toEqual({ columns: 'minmax(0, 1fr)', gap: '1rem', column: '1 / -1', row: undefined })
+      expect({
+        columns: inWide('.summary-grid', 'grid-template-columns'),
+        rows: inWide('.summary-grid', 'grid-auto-rows'),
+        column: inWide('.summary-grid > *', 'grid-column'),
+        row: inWide('.summary-grid > *', 'grid-row'),
+      }).toEqual({
+        columns: 'repeat(12, minmax(0, 1fr))',
+        rows: 'minmax(var(--grid-row), auto)',
+        column: 'var(--card-column) / span var(--card-width)',
+        row: 'var(--card-row) / span var(--card-rows)',
+      })
+    },
+  )
+
+  testWithoutDatabase(
+    "the channel summary grid's row is a third of a card's place less its two gaps, so a metric card 3 rows high is a card's place, and the card and short card placeholders keep their places on it (stillstats#127)",
+    async () => {
+      const own = await webOwnSheet()
+
+      expect(valueIn(own, '.summary-grid', '--grid-row')).toBe(
+        'calc((var(--card-place) - 2 * 1rem) / 3)',
+      )
+      // The card places are the detail screen's row's and the grid's alike.
+      for (const selector of ['.cards', '.summary-grid']) {
+        expect({ selector, place: valueIn(own, selector, '--card-place') }).toEqual({
+          selector,
+          place: valueIn(own, '.cards', '--card-place'),
+        })
+        expect(valueIn(own, selector, '--short-card-place')).toBe(
+          'calc(1rem * 1.5 + 2 * 0.75rem + 2px)',
+        )
+      }
+      expect(valueIn(own, '.placeholder-card', 'height')).toBe('var(--card-place)')
+      expect(valueIn(own, '.placeholder-short-card', 'height')).toBe('var(--short-card-place)')
+      // A card whose part draws nothing, as the charts in Revenue only with no revenue, takes no row.
+      expect(valueIn(own, '.summary-grid > :empty', 'display')).toBe('none')
+    },
+  )
+
   testWithoutDatabase(
     "in every table each column heading and the numbers under it are centered, and the first column, its heading and each row's, stays at the start (creator-analytics#119 W34)",
     async () => {

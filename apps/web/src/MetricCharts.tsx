@@ -302,6 +302,11 @@ function MetricPlot({
  * watch time in the set, the two charts every day draws, it shows nothing at all. So Revenue only
  * (stillstats#102) shows the revenue chart, with its mode switch, its note and a numbers table of
  * the date and the revenue, and nothing with no revenue on the days.
+ * With a `part`, it shows that part alone, each by the same rules, for the channel summary's grid,
+ * where the charts and the numbers table are cards of their own (stillstats#127): `charts`, the
+ * modes, the plots, the axis, the upload markers, the running total note and the processed note;
+ * `table`, the numbers table and the line on other sources. Without one, as on the video detail,
+ * both in one section.
  */
 export function MetricCharts({
   days,
@@ -311,6 +316,7 @@ export function MetricCharts({
   note,
   shown,
   uploads,
+  part,
 }: {
   days: ChartDay[]
   total: ViewsTotal
@@ -321,6 +327,8 @@ export function MetricCharts({
   shown: ChartCard | null
   /** The window's uploads, which the upload markers show under the axis and the plots' lines mark. */
   uploads?: SummaryUpload[]
+  /** The one part to show, the charts or the numbers table, or both without one. */
+  part?: 'charts' | 'table'
 }) {
   const { mode, changeMode } = useChartMode(route, navigate)
   const { saved } = usePreferences()
@@ -345,14 +353,14 @@ export function MetricCharts({
   const last = days.at(-1)
   if (drawn.length === 0 && !metrics.has('engagedViews') && !metrics.has('watchTime')) return null
   const noteLine = note && <p className="note">{note}</p>
-  if (!charts || !first || !last) return noteLine || null
+  if (!charts || !first || !last) return part === 'table' ? null : noteLine || null
 
   const plots = plotsOf(charts, total.currency, adsAndPremiumOnly).filter(
     ({ card }) => drawn.includes(card) && (shown === null || card === shown),
   )
 
-  return (
-    <section className="video-detail-section metric-charts">
+  const chartsPart = (
+    <>
       <ChartModes mode={mode} onChange={changeMode} />
       {plots.map((plot, index) => (
         <Fragment key={plot.card}>
@@ -392,6 +400,10 @@ export function MetricCharts({
       )}
       {mode === 'aggregate' && <p className="note">{text.runningTotalNote}</p>}
       {noteLine}
+    </>
+  )
+  const tablePart = (
+    <>
       <NumbersTable
         days={days}
         total={total}
@@ -411,6 +423,13 @@ export function MetricCharts({
         }}
       />
       {daysCarryRevenue(days) && <p className="note">{revenueText.otherSourcesNote}</p>}
+    </>
+  )
+
+  return (
+    <section className="video-detail-section metric-charts">
+      {part !== 'table' && chartsPart}
+      {part !== 'charts' && tablePart}
     </section>
   )
 }

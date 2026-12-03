@@ -6,7 +6,7 @@ import type {
 } from '@creator-analytics/api-types'
 import { useState } from 'react'
 import { readAnswer } from './api.ts'
-import { Cards, ShortCard } from './Cards.tsx'
+import { MetricCard, ShortCard } from './Cards.tsx'
 import { useCanUpgrade } from './can-upgrade.ts'
 import {
   type SummaryView,
@@ -23,13 +23,13 @@ import { MetricCharts, useChartChoice } from './MetricCharts.tsx'
 import type { MetricSet } from './metric-set.ts'
 import {
   AfterPublishPlaceholder,
-  CardsPlaceholder,
   LoadingStatus,
   MetricChartsPlaceholder,
-  ShortCardPlaceholder,
+  Placeholder,
 } from './Placeholder.tsx'
 import { PublishDayTop } from './PublishDayTop.tsx'
 import {
+  layoutOf,
   metricSetOf,
   rpmAdsAndPremiumOnlyOf,
   studioLinkViewOf,
@@ -40,6 +40,8 @@ import {
 import { delayNoteOf } from './processing.ts'
 import { RouteLink } from './RouteLink.tsx'
 import { type Navigate, type Route, routeToSettings, useRangeFallback } from './route.ts'
+import { SummaryGrid } from './SummaryGrid.tsx'
+import { summaryGridOf, summaryPlacesOf } from './summary-grid.ts'
 import type { ListMark, SummaryPlaceList } from './video-list.ts'
 
 /**
@@ -64,12 +66,14 @@ async function readSummary(
 }
 
 /**
- * The summary's cards and "Get more views" under them, the note on the currency under those when
- * revenue shows, the note on the revenue tied to no format when there is any, the note on a paid
- * channel's stored history, an ended channel's note on its purge date, with the subscribe-again
- * link to Settings for its owner, and the charts, with the processed note under them, those of the
- * saved metric set (`metricSetOf`). On a screen too small to stack the charts, the cards choose the
- * one that shows, where more than one is drawn.
+ * The summary's grid of the current layout's cards (`summaryGridOf`, stillstats#127), in its order
+ * and at its widths: the cards of the saved metric set (`metricSetOf`), "Get more views", the
+ * charts, with the processed note under them, and the numbers table. The notes sit in a row of
+ * their own before the charts: the note on the currency when revenue shows, the note on the revenue
+ * tied to no format when there is any, the note on a paid channel's stored history, and an ended
+ * channel's note on its purge date, with the subscribe-again link to Settings for its owner. On a
+ * screen too small to stack the charts, the cards choose the one that shows, where more than one is
+ * drawn.
  */
 function SummaryFiguresView({
   view,
@@ -84,56 +88,82 @@ function SummaryFiguresView({
 }) {
   const { choice, shown } = useChartChoice(route, navigate, view.daily)
   const canUpgrade = useCanUpgrade()
+  const { saved } = usePreferences()
+  const charts = (part: 'charts' | 'table') => (
+    <MetricCharts
+      days={view.daily}
+      total={view.total}
+      route={route}
+      navigate={navigate}
+      note={delayNoteOf(view.lastProcessedDay)}
+      shown={shown}
+      uploads={view.uploads}
+      part={part}
+    />
+  )
   return (
-    <>
-      <Cards cards={view.cards} choice={choice} onGiveRevenueConsent={onGiveRevenueConsent} />
-      <ShortCard link={view.uploadLink} />
-      {view.currencyNote && <p className="note">{view.currencyNote}</p>}
-      {view.noFormatNote && <p className="note">{view.noFormatNote}</p>}
-      {view.historyNote && <p className="note">{view.historyNote}</p>}
-      {view.purgeNote && (
-        <p className="note">
-          {view.purgeNote}
-          {/* The owner of an ended channel, which is free, alone may subscribe it again, on
-              Settings' plan buttons. */}
-          {canUpgrade && (
-            <>
-              {' '}
-              <RouteLink route={routeToSettings(route)} navigate={navigate}>
-                {endedText.subscribeAgain}
-              </RouteLink>
-            </>
-          )}
-        </p>
-      )}
-      <MetricCharts
-        days={view.daily}
-        total={view.total}
-        route={route}
-        navigate={navigate}
-        note={delayNoteOf(view.lastProcessedDay)}
-        shown={shown}
-        uploads={view.uploads}
-      />
-    </>
+    <SummaryGrid items={summaryGridOf(layoutOf(saved), view)}>
+      {({ type, card }) => {
+        if (card) {
+          return (
+            <MetricCard card={card} choice={choice} onGiveRevenueConsent={onGiveRevenueConsent} />
+          )
+        }
+        if (type === 'getMoreViews') return <ShortCard link={view.uploadLink} />
+        if (type === 'charts') return charts('charts')
+        if (type === 'numbersTable') return charts('table')
+        if (type !== 'notes') return null
+        return (
+          <>
+            {view.currencyNote && <p className="note">{view.currencyNote}</p>}
+            {view.noFormatNote && <p className="note">{view.noFormatNote}</p>}
+            {view.historyNote && <p className="note">{view.historyNote}</p>}
+            {view.purgeNote && (
+              <p className="note">
+                {view.purgeNote}
+                {/* The owner of an ended channel, which is free, alone may subscribe it again, on
+                    Settings' plan buttons. */}
+                {canUpgrade && (
+                  <>
+                    {' '}
+                    <RouteLink route={routeToSettings(route)} navigate={navigate}>
+                      {endedText.subscribeAgain}
+                    </RouteLink>
+                  </>
+                )}
+              </p>
+            )}
+          </>
+        )
+      }}
+    </SummaryGrid>
   )
 }
 
-/** The cards that show for every channel, each named by its metric. */
-const everyChannelCards = ['engagedViews', 'watchTime', 'revenue'] as const
-
 /**
- * The summary's place while its read is in flight: its cards, as many of engaged views, watch hours
- * and revenue as the metric set (`metrics`) holds, "Get more views" under them, and its charts, so
- * the page holds still when they land (creator-analytics#509): the revenue card and one chart in
- * Revenue only.
+ * The summary's place while its read is in flight: the grid of the current layout's places
+ * (`summaryPlacesOf`), at the landed grid's places, so the page holds still when the cards land
+ * (creator-analytics#509): a card's place for a metric card, the short card's for "Get more views",
+ * and the charts' and the numbers table's each for its own. It holds none for the history cards,
+ * as it cannot tell before the answer whether the channel has a stored history.
  */
-function ChannelSummaryPlaceholder({ route, metrics }: { route: Route; metrics: MetricSet }) {
+function ChannelSummaryPlaceholder({ route }: { route: Route }) {
+  const { saved } = usePreferences()
   return (
     <div className="placeholders" aria-busy="true">
-      <CardsPlaceholder count={everyChannelCards.filter((metric) => metrics.has(metric)).length} />
-      <ShortCardPlaceholder />
-      <MetricChartsPlaceholder route={route} />
+      <SummaryGrid items={summaryPlacesOf(layoutOf(saved))}>
+        {({ type }) =>
+          type === 'getMoreViews' ? (
+            <Placeholder shape="short-card" />
+          ) : type === 'charts' ? (
+            <MetricChartsPlaceholder route={route} part="charts" />
+          ) : type === 'numbersTable' ? (
+            <MetricChartsPlaceholder route={route} part="table" />
+          ) : (
+            <Placeholder shape="card" />
+          )
+        }
+      </SummaryGrid>
     </div>
   )
 }
@@ -284,7 +314,7 @@ export function ChannelSummaryFigures({
           metrics={metrics}
         />
       ) : !landed ? (
-        <ChannelSummaryPlaceholder route={route} metrics={metrics} />
+        <ChannelSummaryPlaceholder route={route} />
       ) : landed.kind === 'refused' ? (
         <p role="alert">{landed.message}</p>
       ) : (
