@@ -1,10 +1,11 @@
 import type {
   ChannelSummaryAnswer,
+  ErrorAnswer,
   ListedChannel,
+  RefusalAnswer,
   SummaryRequest,
-  ViewPreference,
 } from '@creator-analytics/api-types'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { readAnswer } from './api.ts'
 import { MetricCard, ShortCard } from './Cards.tsx'
 import { useCanUpgrade } from './can-upgrade.ts'
@@ -40,30 +41,29 @@ import {
 import { delayNoteOf } from './processing.ts'
 import { RouteLink } from './RouteLink.tsx'
 import { type Navigate, type Route, routeToSettings, useRangeFallback } from './route.ts'
-import { SummaryGrid } from './SummaryGrid.tsx'
+import { type GridEdit, SummaryGrid } from './SummaryGrid.tsx'
 import { summaryGridOf, summaryPlacesOf } from './summary-grid.ts'
 import type { ListMark, SummaryPlaceList } from './video-list.ts'
 
+/** The summary's answer, or the API's refusal, which the view is built from at render. */
+type SummaryRead = { kind: 'read'; body: ChannelSummaryAnswer | RefusalAnswer | ErrorAnswer }
+
 /**
- * The summary's view: the cards of the metric set (`metrics`), its revenue card's RPM following the
- * RPM switch (`adsAndPremiumOnly`), and its "Get more views" event reporting the view
- * (`studioLinkView`), for that event alone.
+ * Reads the summary's answer. The view is built from it at render (`summaryViewOf`), not here, so a
+ * change of the metric set, the RPM switch or the view reads nothing again (stillstats#129): an add
+ * or a remove in edit mode keeps the grid drawn, and focus where it is.
  */
-async function readSummary(
-  channelId: string,
-  query: SummaryRequest,
-  adsAndPremiumOnly: boolean,
-  metrics: MetricSet,
-  studioLinkView: ViewPreference,
-): Promise<SummaryView> {
-  return summaryViewOf(
-    await readAnswer<ChannelSummaryAnswer>(
+async function readSummary(channelId: string, query: SummaryRequest): Promise<SummaryRead> {
+  return {
+    kind: 'read',
+    body: await readAnswer<ChannelSummaryAnswer>(
       `/api/channels/${channelId}/summary?${summaryQueryOf(query)}`,
     ),
-    undefined,
-    { adsAndPremiumOnly, metrics, view: studioLinkView },
-  )
+  }
 }
+
+/** Edit mode's part of the grid (`GridEdit`) and the draft's keys, one per layout card. */
+export type SummaryEdit = GridEdit & { keys: readonly string[] }
 
 /**
  * The summary's grid of the current layout's cards (`summaryGridOf`, stillstats#127), in its order
@@ -80,11 +80,13 @@ function SummaryFiguresView({
   route,
   navigate,
   onGiveRevenueConsent,
+  edit,
 }: {
   view: Extract<SummaryView, { kind: 'figures' }>
   route: Route
   navigate: Navigate
   onGiveRevenueConsent: () => void
+  edit: SummaryEdit | undefined
 }) {
   const { choice, shown } = useChartChoice(route, navigate, view.daily)
   const canUpgrade = useCanUpgrade()
@@ -102,7 +104,7 @@ function SummaryFiguresView({
     />
   )
   return (
-    <SummaryGrid items={summaryGridOf(layoutOf(saved), view)}>
+    <SummaryGrid items={summaryGridOf(layoutOf(saved), view, edit)} edit={edit}>
       {({ type, card }) => {
         if (card) {
           return (
@@ -240,7 +242,9 @@ function AfterPublishPlace({
  * chart shows its own selection only while the mark is the chart's (`markedBy`). It
  * reads again when the saved currency changes, and only once every save made so far has settled, so
  * revenue never comes back in the currency before the change. With no channel yet, while the
- * channels are read, it holds the summary's place and reads nothing.
+ * channels are read, it holds the summary's place and reads nothing. In edit mode (`edit`,
+ * stillstats#129) the grid's cards are focusable, each with its remove control; the placeholder and
+ * a refusal carry no edit controls.
  */
 export function ChannelSummaryFigures({
   channel,
@@ -251,10 +255,13 @@ export function ChannelSummaryFigures({
   markedVideoId,
   markedBy,
   onMark,
+  edit,
 }: {
   channel: ListedChannel | null
   route: Route
   navigate: Navigate
+  /** Edit mode's handlers and the draft's keys, while the creator edits the layout. */
+  edit?: SummaryEdit | undefined
   /** Opens the revenue consent screen for the channel on view. */
   onGiveRevenueConsent: () => void
   /** What the video list shows, which the summary's place draws in a window after publish. */
@@ -265,36 +272,31 @@ export function ChannelSummaryFigures({
   markedBy: ListMark['by'] | null
   onMark: (videoId: string | null) => void
 }) {
-  const [view, setView] = useState<SummaryView | null>(null)
+  const [read, setRead] = useState<SummaryRead | { kind: 'refused'; message: string } | null>(null)
   const channelId = channel === null ? null : channel.id
   const { window, range, format } = route
   const { saved } = usePreferences()
   // The uploads follow the video list's visibility switch, so a change of it reads again.
   const visibility = visibilityOf(route, saved)
   const summary = summaryRequestOf(route, visibility)
-  // The cards are built when the read lands, so a change of the RPM switch, the metric set or the
-  // view reads again. The metric set is a shared set (`metricSetOf`), the same object while it
-  // holds the same metrics, so it reads again only when it changes.
+  // The cards are built from the answer at render, so a change of the RPM switch, the metric set or
+  // the view builds them again and reads nothing. The metric set is a shared set (`metricSetOf`),
+  // the same object while it holds the same metrics, so the view is built again only when it changes.
   const adsAndPremiumOnly = rpmAdsAndPremiumOnlyOf(saved)
   const metrics = metricSetOf(saved)
   // The view the "Get more views" event reports, for that event alone (`studio_link_opened`).
   const studioLinkView = studioLinkViewOf(saved)
   useViewInSavedCurrency(
-    summary && channelId !== null
-      ? () => readSummary(channelId, summary, adsAndPremiumOnly, metrics, studioLinkView)
-      : null,
-    setView,
-    [
-      channelId,
-      window,
-      range?.from,
-      range?.to,
-      format,
-      visibility,
-      adsAndPremiumOnly,
-      metrics,
-      studioLinkView,
-    ],
+    summary && channelId !== null ? () => readSummary(channelId, summary) : null,
+    setRead,
+    [channelId, window, range?.from, range?.to, format, visibility],
+  )
+  const view = useMemo<SummaryView | null>(
+    () =>
+      read?.kind === 'read'
+        ? summaryViewOf(read.body, undefined, { adsAndPremiumOnly, metrics, view: studioLinkView })
+        : read,
+    [read, adsAndPremiumOnly, metrics, studioLinkView],
   )
 
   const landed = useRangeFallback(view, route, navigate)
@@ -323,6 +325,7 @@ export function ChannelSummaryFigures({
           route={route}
           navigate={navigate}
           onGiveRevenueConsent={onGiveRevenueConsent}
+          edit={edit}
         />
       )}
     </>

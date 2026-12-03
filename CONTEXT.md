@@ -62,6 +62,10 @@ _Avoid_: Block (the Pro term), widget, tile
 Where the channel summary draws its **Layout**'s cards: 12 columns on a wide screen, where the cards flow in the layout's order, each at its width, and wrap to a new row when one does not fit; and one column on a phone, in the same order. Each card is its type's height in rows, and a row grows to fit what its cards hold, as the charts' and the numbers table's do.
 _Avoid_: Dashboard, canvas, board
 
+**Edit mode**:
+The state of the channel summary in which the creator adds, removes, moves and resizes the **Layout**'s **Cards** on the **Grid**, and sets the Audience and Retention switches. It starts from "Edit layout" in the layout dialog, which is offered only from 48rem wide. The whole app shows the edits at once, and "Done" saves them as the current layout; leaving the channel summary ends it the same way. Outside it nothing moves.
+_Avoid_: Customize mode, design mode, editing the dashboard
+
 **Metric set**:
 The metrics the app shows on every screen: the list's columns, a video's detail, the sidebar's figures and the charts. It is read from the metric cards the current **Layout** holds and never stored on its own, so the cards and the set cannot disagree. A screen asks whether a metric is in the set, never which layout is on.
 _Avoid_: Visible metrics, metric filter

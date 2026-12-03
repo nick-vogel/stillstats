@@ -47,7 +47,7 @@ export type NoConsentCard = Card & { consentButton?: never }
 
 // The card text is approved word for word in creator-analytics#76. Change it only with Nick.
 // The revenue label is approved word for word in creator-analytics#54.
-const labels = {
+export const cardLabels = {
   engagedViews: 'Engaged views',
   watchHours: 'Watch hours',
   estimatedRevenue: 'Estimated revenue',
@@ -95,7 +95,7 @@ export function engagedViewsCardOf(
   locale?: string,
 ): Card {
   return {
-    label: labels.engagedViews,
+    label: cardLabels.engagedViews,
     text: engagedViews.toLocaleString(locale),
     detail: viewsLineOf(views, locale),
     ratio: ratioLineOf(views, engagedViews, locale),
@@ -105,7 +105,11 @@ export function engagedViewsCardOf(
 
 /** YouTube's minutes watched, as watch hours. */
 export function watchHoursCardOf(minutes: number, locale?: string): Card {
-  return { label: labels.watchHours, text: watchHoursTextOf(minutes, locale), chart: 'watchTime' }
+  return {
+    label: cardLabels.watchHours,
+    text: watchHoursTextOf(minutes, locale),
+    chart: 'watchTime',
+  }
 }
 
 export function revenueReportedIn(days: Pick<ChannelDay, 'estimatedRevenue'>[]): boolean {
@@ -152,7 +156,7 @@ export function revenueCardOf(
   locale?: string,
   { adsAndPremiumOnly = false, metrics = everyMetric }: CardOptions = {},
 ): Card {
-  const label = labels.estimatedRevenue
+  const label = cardLabels.estimatedRevenue
   if (revenue.refusal) {
     return revenue.refusal === 'consent_missing'
       ? {
@@ -183,7 +187,7 @@ export function revenueCardOf(
  * revenue at all (stillstats#104).
  */
 export function noRevenueCardOf(): Card {
-  return { label: labels.estimatedRevenue, text: revenueText.noRevenue, message: true }
+  return { label: cardLabels.estimatedRevenue, text: revenueText.noRevenue, message: true }
 }
 
 /**

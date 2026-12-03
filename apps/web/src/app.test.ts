@@ -7637,6 +7637,573 @@ describe('the channel summary on the grid', () => {
   })
 })
 
+/** The edit mode bar above the summary's grid (stillstats#129), or null outside edit mode. */
+function editBarOrNullIn(container: HTMLElement): HTMLElement | null {
+  return container.querySelector<HTMLElement>('section[aria-label="Editing layout"]')
+}
+
+function editBarIn(container: HTMLElement): HTMLElement {
+  const bar = editBarOrNullIn(container)
+  if (!bar) throw new Error('No edit mode bar on view')
+  return bar
+}
+
+/** What the edit mode bar's live region says. */
+function editAnnouncementIn(container: HTMLElement): string | null {
+  return editBarIn(container).querySelector('[aria-live="polite"]')?.textContent ?? null
+}
+
+/** The summary grid's focusable cards in order, each its card type, its width and its name. */
+function editCardsIn(container: HTMLElement) {
+  return [
+    ...container.querySelectorAll<HTMLElement>('.summary-grid > [data-card-type][tabindex="0"]'),
+  ]
+}
+
+/** The focusable card of `type` in edit mode. */
+function editCardOf(container: HTMLElement, type: string): HTMLElement {
+  const card = editCardsIn(container).find((each) => each.dataset.cardType === type)
+  if (!card) throw new Error(`No focusable ${type} card`)
+  return card
+}
+
+/** Starts edit mode as a creator does: opens the layout dialog, then presses "Edit layout". */
+async function startEditMode(container: HTMLElement): Promise<void> {
+  await click(buttonNamed(await openLayoutDialogFrom(container), 'Edit layout'))
+}
+
+/** Sends `key` to the focused element with the modifiers given, as `press` does. */
+async function pressWith(key: string, modifiers: { shiftKey?: boolean; altKey?: boolean } = {}) {
+  const target = document.activeElement ?? document.body
+  await act(async () => {
+    target.dispatchEvent(
+      new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...modifiers }),
+    )
+  })
+  await settle()
+}
+
+// Edit mode with the keyboard (stillstats#129): "Edit layout" in the layout dialog starts it on the
+// channel summary, its bar holds "Add card", the Audience and Retention switches and "Done", and a
+// focused card moves with the arrow keys and resizes with Shift and the arrow keys. The edits show
+// on every screen at once, and "Done" saves them as the current layout.
+describe('edit mode with the keyboard (stillstats#129)', () => {
+  const fakeDays = [
+    { day: '2026-10-03', engagedViews: 600, views: 700, estimatedMinutesWatched: 300 },
+    { day: '2026-10-04', engagedViews: 600, views: 800, estimatedMinutesWatched: 438 },
+  ]
+  const editRemoveButtonsIn = (container: HTMLElement) =>
+    [...container.querySelectorAll<HTMLButtonElement>('.summary-grid button')].filter((each) =>
+      each.getAttribute('aria-label')?.startsWith('Remove '),
+    )
+
+  test('"Edit layout" closes the dialog and starts edit mode, with the bar, a remove control on each card and focus on the first card; "Done" with no change ends it and saves nothing', async () => {
+    const api = installFakeApi(everythingSaved)
+    api.summaryDays = fakeDays
+    const { container } = await render()
+    expect(editBarOrNullIn(container)).toBeNull()
+    expect(editCardsIn(container)).toEqual([])
+
+    await startEditMode(container)
+
+    expect(layoutDialogOrNull()).toBeNull()
+    const bar = editBarIn(container)
+    expect(buttonNamed(bar, 'Add card')).toBeTruthy()
+    expect(switchNamed(bar, 'Audience').checked).toBe(true)
+    expect(switchNamed(bar, 'Retention').checked).toBe(true)
+    expect(buttonNamed(bar, 'Done')).toBeTruthy()
+    expect(editCardsIn(container).map((card) => card.dataset.cardType)).toEqual([
+      'engagedViews',
+      'watchTime',
+      'revenue',
+      'impressions',
+      'ctr',
+      'getMoreViews',
+      'charts',
+      'numbersTable',
+    ])
+    expect(editRemoveButtonsIn(container).map((each) => each.getAttribute('aria-label'))).toEqual([
+      'Remove Engaged views',
+      'Remove Watch hours',
+      'Remove Estimated revenue',
+      'Remove Impressions',
+      'Remove Impressions click-through rate',
+      'Remove Get more views',
+      'Remove Charts',
+      'Remove Numbers table',
+    ])
+    expect(document.activeElement).toBe(editCardOf(container, 'engagedViews'))
+
+    await click(buttonNamed(bar, 'Done'))
+
+    expect(editBarOrNullIn(container)).toBeNull()
+    expect(editCardsIn(container)).toEqual([])
+    expect(editRemoveButtonsIn(container)).toEqual([])
+    expect(savesOf(api)).toEqual([])
+    expect(document.activeElement).toBe(sidebarLayoutItemIn(container))
+  })
+
+  test('the arrow keys move the focused card one place, earlier on the left and up arrows and later on the right and down arrows, never past either end, focus staying on it and each place announced; "Done" saves the new order with the view', async () => {
+    const api = installFakeApi(everythingSaved)
+    api.summaryDays = fakeDays
+    const { container } = await render()
+    await startEditMode(container)
+    const order = () => editCardsIn(container).map((card) => card.dataset.cardType)
+
+    await press('ArrowRight')
+    expect(order().slice(0, 3)).toEqual(['watchTime', 'engagedViews', 'revenue'])
+    expect(document.activeElement).toBe(editCardOf(container, 'engagedViews'))
+    expect(editAnnouncementIn(container)).toBe('Engaged views, place 2 of 8.')
+    expect(editCardOf(container, 'engagedViews').getAttribute('aria-label')).toBe(
+      'Engaged views, place 2 of 8',
+    )
+
+    await press('ArrowDown')
+    expect(order().slice(0, 3)).toEqual(['watchTime', 'revenue', 'engagedViews'])
+    expect(document.activeElement).toBe(editCardOf(container, 'engagedViews'))
+    expect(editAnnouncementIn(container)).toBe('Engaged views, place 3 of 8.')
+
+    await press('ArrowUp')
+    await press('ArrowLeft')
+    expect(order().slice(0, 3)).toEqual(['engagedViews', 'watchTime', 'revenue'])
+    expect(editAnnouncementIn(container)).toBe('Engaged views, place 1 of 8.')
+
+    // The first card does not move earlier, and says its place again.
+    await press('ArrowLeft')
+    expect(order()[0]).toBe('engagedViews')
+    expect(editAnnouncementIn(container)).toBe('Engaged views, place 1 of 8.')
+
+    // The last card does not move later.
+    await act(async () => editCardOf(container, 'numbersTable').focus())
+    await press('ArrowRight')
+    expect(order().at(-1)).toBe('numbersTable')
+    expect(editAnnouncementIn(container)).toBe('Numbers table, place 8 of 8.')
+
+    await act(async () => editCardOf(container, 'watchTime').focus())
+    await press('ArrowLeft')
+    await click(buttonNamed(editBarIn(container), 'Done'))
+
+    const [first, second, ...rest] = everythingSaved.layout?.cards ?? []
+    expect(savesOf(api)).toEqual([
+      {
+        layout: { ...everythingSaved.layout, cards: [second, first, ...rest] },
+        view: 'everything',
+      },
+    ])
+    expect(summaryWidthsIn(container).slice(0, 2)).toEqual([
+      ['watchTime', 4],
+      ['engagedViews', 4],
+    ])
+  })
+
+  test('Shift and the right or left arrow widen or narrow the focused card by one column, never below its minimum or past the full row, each width announced', async () => {
+    const api = installFakeApi(everythingSaved)
+    api.summaryDays = fakeDays
+    const { container } = await render()
+    await startEditMode(container)
+    const widthOf = (type: string) =>
+      Number(editCardOf(container, type).style.getPropertyValue('--card-width'))
+
+    await act(async () => editCardOf(container, 'revenue').focus())
+    await pressWith('ArrowLeft', { shiftKey: true })
+    expect(widthOf('revenue')).toBe(3)
+    expect(editAnnouncementIn(container)).toBe('Estimated revenue, 3 of 12 columns wide.')
+    expect(document.activeElement).toBe(editCardOf(container, 'revenue'))
+
+    // 3 columns is the revenue card's minimum.
+    await pressWith('ArrowLeft', { shiftKey: true })
+    expect(widthOf('revenue')).toBe(3)
+    expect(editAnnouncementIn(container)).toBe('Estimated revenue, 3 of 12 columns wide.')
+
+    await pressWith('ArrowRight', { shiftKey: true })
+    expect(widthOf('revenue')).toBe(4)
+    expect(editAnnouncementIn(container)).toBe('Estimated revenue, 4 of 12 columns wide.')
+
+    // The charts are the full row already.
+    await act(async () => editCardOf(container, 'charts').focus())
+    await pressWith('ArrowRight', { shiftKey: true })
+    expect(widthOf('charts')).toBe(12)
+    expect(editAnnouncementIn(container)).toBe('Charts, 12 of 12 columns wide.')
+
+    // Shift with the up or down arrow, and an arrow with another modifier, do nothing.
+    await pressWith('ArrowLeft', { shiftKey: true })
+    expect(widthOf('charts')).toBe(11)
+    await pressWith('ArrowUp', { shiftKey: true })
+    await pressWith('ArrowLeft', { altKey: true })
+    expect(editCardsIn(container).map((card) => card.dataset.cardType)).toEqual([
+      'engagedViews',
+      'watchTime',
+      'revenue',
+      'impressions',
+      'ctr',
+      'getMoreViews',
+      'charts',
+      'numbersTable',
+    ])
+    expect(widthOf('charts')).toBe(11)
+  })
+
+  test('an arrow key pressed on a control inside a card moves nothing', async () => {
+    const api = installFakeApi(everythingSaved)
+    api.summaryDays = fakeDays
+    const { container } = await render()
+    await startEditMode(container)
+    const before = summaryWidthsIn(container)
+    const control = editCardOf(container, 'charts').querySelector<HTMLElement>('button')
+    if (!control) throw new Error('No control in the charts card')
+
+    await act(async () => control.focus())
+    await press('ArrowRight')
+    await pressWith('ArrowRight', { shiftKey: true })
+
+    expect(summaryWidthsIn(container)).toEqual(before)
+    expect(editAnnouncementIn(container)).toBe('')
+  })
+
+  test('"Add card" lists the groups in order, each card type the layout holds disabled; a pick adds the card last at its width, with focus on it and the add announced, and reads the summary no second time', async () => {
+    const api = installFakeApi(revenueOnlySaved)
+    api.summaryDays = fakeDays
+    const { container } = await render()
+    await startEditMode(container)
+    const summaryReads = () => api.requests.filter(({ path }) => path.endsWith('/summary')).length
+    const readsBefore = summaryReads()
+
+    await click(buttonNamed(editBarIn(container), 'Add card'))
+
+    const menu = document.querySelector<HTMLElement>('[role="menu"]')
+    if (!menu) throw new Error('No "Add card" menu open')
+    const groups = [...menu.querySelectorAll<HTMLElement>('[role="group"]')].map((group) => ({
+      label: (group.getAttribute('aria-labelledby') ?? '')
+        .split(' ')
+        .map((id) => document.getElementById(id)?.textContent ?? '')
+        .join(' ')
+        .trim(),
+      cards: [...group.querySelectorAll<HTMLElement>('[role="menuitem"]')].map((item) => [
+        item.textContent,
+        item.getAttribute('aria-disabled') === 'true',
+      ]),
+    }))
+    expect(groups).toEqual([
+      {
+        label: 'Metric cards',
+        cards: [
+          ['Engaged views', false],
+          ['Watch hours', false],
+          ['Estimated revenue', true],
+          ['Impressions', false],
+          ['Impressions click-through rate', false],
+        ],
+      },
+      { label: 'Charts', cards: [['Charts', true]] },
+      { label: 'Numbers table', cards: [['Numbers table', true]] },
+      { label: 'Get more views', cards: [['Get more views', true]] },
+    ])
+
+    const watchHours = [...menu.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+      (item) => item.textContent === 'Watch hours',
+    )
+    if (!watchHours) throw new Error('No Watch hours item')
+    await click(watchHours)
+
+    expect(summaryWidthsIn(container)).toEqual([
+      ['revenue', 4],
+      ['getMoreViews', 4],
+      ['charts', 12],
+      ['numbersTable', 12],
+      ['watchTime', 4],
+    ])
+    expect(document.activeElement).toBe(editCardOf(container, 'watchTime'))
+    expect(editAnnouncementIn(container)).toBe('Watch hours added, place 5 of 5.')
+    expect(editCardOf(container, 'watchTime').querySelector('dt')?.textContent).toBe('Watch hours')
+    expect(summaryReads()).toBe(readsBefore)
+  })
+
+  test('a card\'s remove control takes it out, with focus on the card now in its place, else the one before, else "Add card", each removal announced, and reads the summary no second time', async () => {
+    const api = installFakeApi(revenueOnlySaved)
+    api.summaryDays = fakeDays
+    const { container } = await render()
+    await startEditMode(container)
+    const summaryReads = () => api.requests.filter(({ path }) => path.endsWith('/summary')).length
+    const readsBefore = summaryReads()
+    const remove = (name: string) => buttonLabelled(container, `Remove ${name}`)
+
+    await click(remove('Get more views'))
+    expect(summaryWidthsIn(container).map(([type]) => type)).toEqual([
+      'revenue',
+      'charts',
+      'numbersTable',
+    ])
+    expect(document.activeElement).toBe(editCardOf(container, 'charts'))
+    expect(editAnnouncementIn(container)).toBe('Get more views removed.')
+
+    await click(remove('Numbers table'))
+    expect(document.activeElement).toBe(editCardOf(container, 'charts'))
+    expect(editAnnouncementIn(container)).toBe('Numbers table removed.')
+
+    await click(remove('Estimated revenue'))
+    await click(remove('Charts'))
+    expect(editCardsIn(container)).toEqual([])
+    expect(document.activeElement).toBe(buttonNamed(editBarIn(container), 'Add card'))
+    expect(editAnnouncementIn(container)).toBe('Charts removed.')
+    expect(summaryReads()).toBe(readsBefore)
+  })
+
+  test('on a free channel the impressions and CTR cards, which the summary has no card for, show by name in edit mode only, so they can be moved and removed', async () => {
+    const api = installFakeApi(everythingSaved)
+    api.summaryDays = fakeDays
+    const { container } = await render()
+    expect(summaryWidthsIn(container).map(([type]) => type)).not.toContain('impressions')
+
+    await startEditMode(container)
+
+    expect(editCardOf(container, 'impressions').textContent).toContain('Impressions')
+    await click(buttonLabelled(container, 'Remove Impressions'))
+    await click(buttonNamed(editBarIn(container), 'Done'))
+
+    expect(savesOf(api)).toEqual([
+      {
+        layout: {
+          ...everythingSaved.layout,
+          cards: everythingSaved.layout?.cards.filter(({ type }) => type !== 'impressions'),
+        },
+        view: 'everything',
+      },
+    ])
+    expect(summaryWidthsIn(container).map(([type]) => type)).not.toContain('ctr')
+  })
+
+  test('removing the revenue card takes the Revenue column off the list at once, and after "Done" the detail screen shows no revenue; adding it back in a second edit returns both', async () => {
+    const api = earningDetailApi(everythingSaved)
+    api.summaryDays = api.days
+    api.listRevenue = { currency: 'USD', reported: true }
+    const { container } = await render()
+    const headings = () =>
+      [...container.querySelectorAll('.video-list thead th')].map(({ textContent }) =>
+        (textContent ?? '').replace(/[↑↓]/g, ''),
+      )
+    const detailLabels = () =>
+      [...container.querySelectorAll('.cards > div dt')].map(({ textContent }) => textContent)
+    expect(headings()).toContain('Revenue')
+
+    await startEditMode(container)
+    await click(buttonLabelled(container, 'Remove Estimated revenue'))
+
+    expect(headings()).not.toContain('Revenue')
+    expect(editBarOrNullIn(container)).not.toBeNull()
+
+    await click(buttonNamed(editBarIn(container), 'Done'))
+    await click(linkNamed(container, 'A video'))
+    expect(detailLabels()).not.toContain('Estimated revenue')
+    expect(detailLabels()).toContain('Engaged views')
+
+    await click(linkNamed(container, 'Back to videos'))
+    await startEditMode(container)
+    await click(buttonNamed(editBarIn(container), 'Add card'))
+    const revenue = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+      (item) => item.textContent === 'Estimated revenue',
+    )
+    if (!revenue) throw new Error('No Estimated revenue item')
+    await click(revenue)
+
+    expect(headings()).toContain('Revenue')
+    await click(buttonNamed(editBarIn(container), 'Done'))
+    await click(linkNamed(container, 'A video'))
+    expect(detailLabels()).toContain('Estimated revenue')
+  })
+
+  test('the Audience and Retention switches take each screen out of the nav at once and bring it back, and "Done" saves them', async () => {
+    const api = installFakeApi(everythingSaved)
+    api.summaryDays = fakeDays
+    const { container } = await render()
+    const navLinks = () =>
+      [...(sidebarNavIn(container)?.querySelectorAll('a') ?? [])].map((each) => each.textContent)
+    await startEditMode(container)
+
+    await click(switchNamed(editBarIn(container), 'Audience'))
+    expect(navLinks()).not.toContain(audienceLinkText)
+    expect(navLinks()).toContain(retentionLinkText)
+    await click(switchNamed(editBarIn(container), 'Audience'))
+    expect(navLinks()).toContain(audienceLinkText)
+
+    await click(switchNamed(editBarIn(container), 'Retention'))
+    expect(navLinks()).not.toContain(retentionLinkText)
+    expect(navLinks()).toContain(audienceLinkText)
+    expect(savesOf(api)).toEqual([])
+
+    await click(buttonNamed(editBarIn(container), 'Done'))
+
+    expect(savesOf(api)).toEqual([
+      { layout: { ...everythingSaved.layout, retention: false }, view: 'everything' },
+    ])
+    expect(navLinks()).not.toContain(retentionLinkText)
+  })
+
+  test('a whole edit, from "Edit layout" to "Done", sends no event', async () => {
+    const api = installFakeApi(everythingSaved)
+    api.summaryDays = fakeDays
+    const { container } = await render()
+    vi.mocked(track).mockClear()
+
+    await startEditMode(container)
+    await press('ArrowRight')
+    await pressWith('ArrowLeft', { shiftKey: true })
+    await click(buttonLabelled(container, 'Remove Numbers table'))
+    await click(buttonNamed(editBarIn(container), 'Add card'))
+    const numbersTable = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+      (item) => item.textContent === 'Numbers table',
+    )
+    if (!numbersTable) throw new Error('No Numbers table item')
+    await click(numbersTable)
+    await click(switchNamed(editBarIn(container), 'Audience'))
+    await click(switchNamed(editBarIn(container), 'Retention'))
+    await click(buttonNamed(editBarIn(container), 'Done'))
+
+    expect(savesOf(api)).toHaveLength(1)
+    expect(vi.mocked(track)).not.toHaveBeenCalled()
+  })
+
+  test('leaving the channel screen during edit mode ends it and saves the draft, as "Done" does', async () => {
+    const api = installFakeApi(everythingSaved)
+    api.summaryDays = fakeDays
+    const { container, address } = await render()
+    await startEditMode(container)
+    await click(buttonLabelled(container, 'Remove Watch hours'))
+
+    await click(linkNamed(container, 'A video'))
+
+    expect(address()).toBe('videos/video-1')
+    expect(editBarOrNullIn(container)).toBeNull()
+    expect(savesOf(api)).toEqual([
+      {
+        layout: {
+          ...everythingSaved.layout,
+          cards: everythingSaved.layout?.cards.filter(({ type }) => type !== 'watchTime'),
+        },
+        view: 'everything',
+      },
+    ])
+  })
+
+  test('"Edit layout" waits for the preferences read, so the draft is the stored layout and "Done" with no change saves nothing over it', async () => {
+    const api = installFakeApi(revenueOnlySaved)
+    api.summaryDays = fakeDays
+    const read = api.hold('GET /api/me/preferences')
+    const { container } = await render()
+
+    expect(buttonsNamed(await openLayoutDialogFrom(container), 'Edit layout')).toEqual([])
+    await act(async () => read.release())
+    await settle()
+    await click(buttonNamed(layoutDialog(), 'Edit layout'))
+
+    expect(editCardsIn(container).map((card) => card.dataset.cardType)).toEqual(
+      revenueOnlySaved.layout?.cards.map(({ type }) => type),
+    )
+    await click(buttonNamed(editBarIn(container), 'Done'))
+    expect(savesOf(api)).toEqual([])
+    expect(api.preferences.layout).toEqual(revenueOnlySaved.layout)
+  })
+
+  test('a failed preferences read offers no "Edit layout", so no draft of the default layout is saved over the stored one', async () => {
+    const api = installFakeApi(revenueOnlySaved)
+    api.summaryDays = fakeDays
+    api.failNext('GET /api/me/preferences')
+    const { container } = await render()
+    expect(alertOf(container)).toBe('Error: The API answered 500')
+
+    expect(buttonsNamed(await openLayoutDialogFrom(container), 'Edit layout')).toEqual([])
+    expect(savesOf(api)).toEqual([])
+    expect(api.preferences.layout).toEqual(revenueOnlySaved.layout)
+  })
+
+  test('"Edit layout" pressed on Settings lands on the channel screen in edit mode', async () => {
+    const api = installFakeApi(everythingSaved)
+    api.summaryDays = fakeDays
+    const { container, address } = await render('settings')
+
+    await startEditMode(container)
+
+    expect(address()).not.toContain('settings')
+    expect(editBarOrNullIn(container)).not.toBeNull()
+    expect(document.activeElement).toBe(editCardOf(container, 'engagedViews'))
+  })
+
+  test('applying a layout from the dialog during edit mode drops the draft and saves the layout applied', async () => {
+    const api = installFakeApi(everythingSaved)
+    api.summaryDays = fakeDays
+    const { container } = await render()
+    await startEditMode(container)
+    await click(buttonLabelled(container, 'Remove Watch hours'))
+
+    await applyLayout(container, 'Revenue only')
+
+    expect(editBarOrNullIn(container)).toBeNull()
+    expect(savesOf(api)).toEqual([{ ...revenueOnlySaved, view: 'revenue' }])
+    expect(summaryWidthsIn(container).map(([type]) => type)).toEqual([
+      'revenue',
+      'getMoreViews',
+      'charts',
+      'numbersTable',
+    ])
+  })
+
+  test('a window narrowed below 48rem during edit mode ends it and saves the draft', async () => {
+    const api = installFakeApi(everythingSaved)
+    api.summaryDays = fakeDays
+    const { container } = await render()
+    await startEditMode(container)
+    await click(buttonLabelled(container, 'Remove Watch hours'))
+
+    try {
+      // happy-dom's media query list starts each listener as not matching, so it sends no change
+      // on the first narrowing from a wide window: a resize to another wide size first brings each
+      // listener in step with the window, as a browser's is from the start. happy-dom sends no resize
+      // for the same size.
+      await act(async () => setViewport({ width: 1025, height: 768 }))
+      await act(async () => setViewport({ width: 375, height: 812 }))
+      await settle()
+
+      expect(editBarOrNullIn(container)).toBeNull()
+      expect(savesOf(api)).toEqual([
+        {
+          layout: {
+            ...everythingSaved.layout,
+            cards: everythingSaved.layout?.cards.filter(({ type }) => type !== 'watchTime'),
+          },
+          view: 'everything',
+        },
+      ])
+    } finally {
+      setViewport({ width: 1024, height: 768 })
+    }
+  })
+
+  test('the layout dialog holds "Edit layout" after the layouts from 48rem, and none below it, from the Menu', async () => {
+    installFakeApi(everythingSaved)
+    const { container } = await render()
+    const wide = await openLayoutDialogFrom(container)
+    expect([...wide.querySelectorAll('button')].map((each) => nameWithoutHiddenOf(each))).toEqual([
+      'Everything',
+      'Revenue only',
+      'Edit layout',
+      layoutDialogCloseText,
+    ])
+    await press('Escape')
+
+    try {
+      // The happy-dom step the narrowing test above explains.
+      await act(async () => setViewport({ width: 1025, height: 768 }))
+      await act(async () => setViewport({ width: 375, height: 812 }))
+      await settle()
+
+      const narrow = await openLayoutDialogFrom(container)
+      expect(buttonsNamed(narrow, 'Edit layout')).toEqual([])
+      expect(layoutButtonsIn(narrow)).toHaveLength(2)
+    } finally {
+      setViewport({ width: 1024, height: 768 })
+    }
+  })
+})
+
 describe('the sidebar', () => {
   const query = `?channel=${fakeChannel.id}&window=last90&sort=views&format=short&page=2`
 

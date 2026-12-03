@@ -38,8 +38,8 @@
 // desktop width and at 375px (creator-analytics#687), its Calendar's months, a disabled day and
 // two picked days applied (creator-analytics#690), the layout dialog in light and dark mode at
 // the desktop width, opened from the sidebar's "Layout", and at 375px, from the header Menu's
-// (stillstats#128), its two layouts, Everything marked, inside the window, and closed by Escape with
-// focus back on its opener, a
+// (stillstats#128), its two layouts, Everything marked, inside the window, "Edit layout" at the
+// desktop width alone (stillstats#129), and closed by Escape with focus back on its opener, a
 // format set and a toast shown, whose centre against the screen's beside the open and the
 // collapsed sidebar (creator-analytics#508), whose place on the screen and whose hold under the
 // pointer it checks, then the stacked metric charts under a pointer, the keys and a tap
@@ -3156,7 +3156,10 @@ try {
   // marked current, or when a real Escape does not close it and give focus back to "Layout", or at
   // 375px to "Menu", as the Menu's item hides with its panel. Light and dark each run, so the
   // dialog's look in both is walked, and a violation the portal or the scroll lock raises carries
-  // that mode's step name. The names are restated from apps/web/src/layout-dialog.ts.
+  // that mode's step name. The names are restated from apps/web/src/layout-dialog.ts. At 1280px the
+  // dialog holds "Edit layout" after the layouts, inside the window, and at 375px none, as edit mode
+  // is not offered below 48rem (stillstats#129); the layouts keep places 0 and 1 among its buttons.
+  // Edit mode itself, its real drag and its look, is stillstats#130's walk.
   const layoutDialog = `[...document.querySelectorAll('[role="dialog"]')].find((each) => document.getElementById(each.getAttribute('aria-labelledby') ?? '')?.textContent === 'Layout')`
   const headerMenuExpanded = `document.querySelector('.header-menu-button')?.getAttribute('aria-expanded')`
   /** Opens the layout dialog with real presses, and returns the control focus goes back to. */
@@ -3235,6 +3238,14 @@ try {
         })()`)) as string[]
         if (outside.length > 0) {
           throw new Error(`In ${where} these sit outside the window: ${outside.join('; ')}`)
+        }
+        const editButtons = (await evaluate(
+          `[...(${layoutDialog}).querySelectorAll('button')].filter((each) => each.textContent.trim() === 'Edit layout').length`,
+        )) as number
+        if (editButtons !== (mode.phone ? 0 : 1)) {
+          throw new Error(
+            `In ${where} the layout dialog holds ${editButtons} "Edit layout" buttons, not ${mode.phone ? 0 : 1}`,
+          )
         }
 
         await pressKey('Escape', 27)
