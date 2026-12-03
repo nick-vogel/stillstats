@@ -9,9 +9,6 @@
 // `dimensions=subscribedStatus` for one video. The duration comes from the fake's
 // `contentDetails.duration`, so these tests cannot prove the value Google gives a live or
 // upcoming video.
-import { once } from 'node:events'
-import { createServer } from 'node:http'
-import type { AddressInfo } from 'node:net'
 import type {
   SincePublishRow,
   VideoDetailAnswer,
@@ -20,8 +17,6 @@ import type {
 import { connections } from '@creator-analytics/database'
 import { test } from '@creator-analytics/database/testing'
 import type { FakeChannel, FakeUpload, VideoNumbers } from '@creator-analytics/fake-google'
-import { createLogger } from '@creator-analytics/reporter'
-import { createYouTubeGateway } from '@creator-analytics/youtube-gateway'
 import { describe, expect } from 'vitest'
 import type { Browser } from '../test/browser.ts'
 import { badRangeQueries, metricQueriesOf } from '../test/custom-range.ts'
@@ -1771,7 +1766,6 @@ describe('seam 1: one video over a custom range', () => {
     clock.set(noonToday)
     const api = await startApi(web)
     const { browser, channelId } = await connectedCreator(api, [upload()])
-    const userId = await userIdOf(web, creator.email)
     // Warm uploads + lastProcessedDay first.
     await videoDetail(browser, channelId, 'video-1', { window: 'last28' })
 
@@ -1781,15 +1775,14 @@ describe('seam 1: one video over a custom range', () => {
     const dailyReleased = new Promise<void>((resolve) => {
       releaseDaily = resolve
     })
-    const proxy = createServer(async (req, res) => {
-      const target = new URL(req.url ?? '/', api.google.youtubeRootUrl)
-      const dimensions = target.searchParams.get('dimensions')
+    api.google.onYouTubeApiRequest(async (url) => {
+      const dimensions = url.searchParams.get('dimensions')
       const isVideoDaily =
-        target.pathname.endsWith('/reports') &&
+        url.pathname === '/v2/reports' &&
         dimensions === 'day' &&
-        target.searchParams.get('filters') === 'video==video-1'
+        url.searchParams.get('filters') === 'video==video-1'
       const isWave2Sibling =
-        target.pathname.endsWith('/reports') &&
+        url.pathname === '/v2/reports' &&
         (dimensions === 'elapsedVideoTimeRatio' ||
           dimensions === 'insightTrafficSourceType' ||
           dimensions === 'subscribedStatus')
@@ -1804,37 +1797,14 @@ describe('seam 1: one video over a custom range', () => {
         await dailyReleased
         clearTimeout(timer)
       }
-
-      const upstream = await fetch(target, {
-        method: req.method ?? 'GET',
-        headers: req.headers.authorization ? { authorization: req.headers.authorization } : {},
-      })
-      res.writeHead(upstream.status, {
-        'content-type': upstream.headers.get('content-type') ?? 'application/json',
-      })
-      res.end(Buffer.from(await upstream.arrayBuffer()))
     })
-    proxy.listen(0, '127.0.0.1')
-    await once(proxy, 'listening')
-    const proxyRoot = `http://127.0.0.1:${(proxy.address() as AddressInfo).port}`
 
     try {
-      const proxiedGateway = createYouTubeGateway({
-        vault: api.vault,
-        rootUrls: { data: proxyRoot, analytics: proxyRoot, reporting: proxyRoot },
-        logger: createLogger(() => {}),
-      })
-      const ok = await readDetail(
-        proxiedGateway,
-        (work) => web.asUser(userId, work),
-        channelId,
-        'video-1',
-        { window: 'last7' },
-      )
-      expect(ok.ok).toBe(true)
+      const ok = await videoDetail(browser, channelId, 'video-1', { window: 'last7' })
+      expect(ok.status).toBe(200)
       expect(overlappedWave2).toBe(true)
     } finally {
-      proxy.close()
+      api.google.onYouTubeApiRequest(null)
     }
 
     api.google.failAnalytics(500)

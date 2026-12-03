@@ -1,9 +1,6 @@
 // Limits: these tests read from the fake Google server, so they cannot prove Google's real channel
 // totals, which days its daily series leaves out, how late its last processed day runs or its real
 // quota accounting. Nick reading his own channel's summary on the deployed product covers those.
-import { once } from 'node:events'
-import { createServer } from 'node:http'
-import type { AddressInfo } from 'node:net'
 import type { ChannelSummaryAnswer } from '@creator-analytics/api-types'
 import {
   connections,
@@ -13,8 +10,7 @@ import {
 } from '@creator-analytics/database'
 import { test } from '@creator-analytics/database/testing'
 import type { FakeChannel, FakeRevenue, FakeUpload } from '@creator-analytics/fake-google'
-import { createLogger } from '@creator-analytics/reporter'
-import { createYouTubeGateway, quotaDayOf } from '@creator-analytics/youtube-gateway'
+import { quotaDayOf } from '@creator-analytics/youtube-gateway'
 import { eq } from 'drizzle-orm'
 import { describe, expect } from 'vitest'
 import type { Browser } from '../test/browser.ts'
@@ -28,7 +24,6 @@ import {
   userIdOf,
 } from '../test/flows.ts'
 import { type StartedApi, startApi } from '../test/start-api.ts'
-import { summariseChannel } from './channel-summary.ts'
 
 // Emails no other test file signs in with. Test files run in parallel against one database, and
 // two files that sign in the same emails in a different order deadlock on the unique email index.
@@ -1514,8 +1509,7 @@ describe('seam 1: the channel summary spends quota once per cache window', () =>
   }) => {
     clock.set(noonToday)
     const api = await startApi(web)
-    const { channelId } = await connectedCreator(api)
-    const userId = await userIdOf(web, creator.email)
+    const { browser, channelId } = await connectedCreator(api)
 
     let overlappedWithUploads = false
     let dailyHeld = false
@@ -1523,15 +1517,14 @@ describe('seam 1: the channel summary spends quota once per cache window', () =>
     const dailyReleased = new Promise<void>((resolve) => {
       releaseDaily = resolve
     })
-    const proxy = createServer(async (req, res) => {
-      const target = new URL(req.url ?? '/', api.google.youtubeRootUrl)
+    api.google.onYouTubeApiRequest(async (url) => {
       const isDailySeries =
-        target.pathname.endsWith('/reports') &&
-        target.searchParams.get('dimensions') === 'day' &&
-        (target.searchParams.get('metrics') ?? '').includes('estimatedMinutesWatched')
+        url.pathname === '/v2/reports' &&
+        url.searchParams.get('dimensions') === 'day' &&
+        (url.searchParams.get('metrics') ?? '').includes('estimatedMinutesWatched')
       const isUploadsData =
-        target.pathname.startsWith('/youtube/v3/channels') ||
-        target.pathname.startsWith('/youtube/v3/playlistItems')
+        url.pathname.startsWith('/youtube/v3/channels') ||
+        url.pathname.startsWith('/youtube/v3/playlistItems')
 
       if (isUploadsData && dailyHeld) {
         overlappedWithUploads = true
@@ -1543,36 +1536,14 @@ describe('seam 1: the channel summary spends quota once per cache window', () =>
         await dailyReleased
         clearTimeout(timer)
       }
-
-      const upstream = await fetch(target, {
-        method: req.method ?? 'GET',
-        headers: req.headers.authorization ? { authorization: req.headers.authorization } : {},
-      })
-      res.writeHead(upstream.status, {
-        'content-type': upstream.headers.get('content-type') ?? 'application/json',
-      })
-      res.end(Buffer.from(await upstream.arrayBuffer()))
     })
-    proxy.listen(0, '127.0.0.1')
-    await once(proxy, 'listening')
-    const proxyRoot = `http://127.0.0.1:${(proxy.address() as AddressInfo).port}`
 
     try {
-      const proxiedGateway = createYouTubeGateway({
-        vault: api.vault,
-        rootUrls: { data: proxyRoot, analytics: proxyRoot, reporting: proxyRoot },
-        logger: createLogger(() => {}),
-      })
-      const ok = await summariseChannel(
-        proxiedGateway,
-        (work) => web.asUser(userId, work),
-        channelId,
-        { window: 'last28', format: 'all', visibility: 'public' },
-      )
-      expect(ok.ok).toBe(true)
+      const ok = await readSummary(browser, channelId, { window: 'last28' })
+      expect(ok.status).toBe(200)
       expect(overlappedWithUploads).toBe(true)
     } finally {
-      proxy.close()
+      api.google.onYouTubeApiRequest(null)
     }
 
     // On a fresh connected channel (uploads cold, snippet cached from connect), a failing

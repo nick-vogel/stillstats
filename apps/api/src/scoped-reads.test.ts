@@ -1,13 +1,9 @@
 // Limits: these tests stand in for Google with packages/fake-google, so they cannot observe live
 // YouTube quota enforcement, real API latency or real OAuth tokens. The human step is Nick signing
 // in on the deployed product and reading his own channel.
-import { once } from 'node:events'
-import { createServer } from 'node:http'
-import type { AddressInfo } from 'node:net'
 import { connections, quotaUsage, readCache } from '@creator-analytics/database'
 import { test } from '@creator-analytics/database/testing'
-import { createLogger } from '@creator-analytics/reporter'
-import { createYouTubeGateway, quotaDayOf } from '@creator-analytics/youtube-gateway'
+import { quotaDayOf } from '@creator-analytics/youtube-gateway'
 import { eq } from 'drizzle-orm'
 import { describe, expect } from 'vitest'
 import { channelsOf, connect, signIn, userIdOf } from '../test/flows.ts'
@@ -214,35 +210,19 @@ describe('scoped YouTube gateway reads: quota, coalescing, pipelining and readCa
       releaseGoogle = resolve
     })
     let heldFirst = false
-    const proxy = createServer(async (req, res) => {
+    api.google.onYouTubeApiRequest(async () => {
       if (!heldFirst) {
         heldFirst = true
         markArrived()
         await released
       }
-      const upstream = await fetch(new URL(req.url ?? '/', api.google.youtubeRootUrl), {
-        method: req.method ?? 'GET',
-        headers: req.headers.authorization ? { authorization: req.headers.authorization } : {},
-      })
-      res.writeHead(upstream.status, {
-        'content-type': upstream.headers.get('content-type') ?? 'application/json',
-      })
-      res.end(Buffer.from(await upstream.arrayBuffer()))
     })
-    proxy.listen(0, '127.0.0.1')
-    await once(proxy, 'listening')
-    const proxyRoot = `http://127.0.0.1:${(proxy.address() as AddressInfo).port}`
 
     try {
-      const gateway = createYouTubeGateway({
-        vault: api.vault,
-        rootUrls: { data: proxyRoot, analytics: proxyRoot, reporting: proxyRoot },
-        logger: createLogger(() => {}),
-      })
       const req = { startDate: '2026-09-10', endDate: '2026-10-03' }
       const before = api.google.analyticsRequests.length
 
-      const memberFlight = gateway.readScoped(
+      const memberFlight = api.gateway.readScoped(
         (work) => web.asUser(creatorId, work),
         creatorChannelId,
         'channelTotals',
@@ -251,7 +231,7 @@ describe('scoped YouTube gateway reads: quota, coalescing, pipelining and readCa
       await arrived
 
       // While the member's flight is open, the non-member must be refused immediately by RLS.
-      const refused = await gateway.readScoped(
+      const refused = await api.gateway.readScoped(
         (work) => web.asUser(outsiderId, work),
         creatorChannelId,
         'channelTotals',
@@ -265,7 +245,7 @@ describe('scoped YouTube gateway reads: quota, coalescing, pipelining and readCa
       expect(api.google.analyticsRequests.length - before).toBe(1)
 
       // The non-member still reads their own seeded channel normally.
-      const ownResult = await gateway.readScoped(
+      const ownResult = await api.gateway.readScoped(
         (work) => web.asUser(outsiderId, work),
         outsiderChannelId,
         'channelTotals',
@@ -273,7 +253,7 @@ describe('scoped YouTube gateway reads: quota, coalescing, pipelining and readCa
       )
       expect(ownResult).toMatchObject({ ok: true, value: { engagedViews: 7 } })
     } finally {
-      proxy.close()
+      api.google.onYouTubeApiRequest(null)
     }
   })
 
