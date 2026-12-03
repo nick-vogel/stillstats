@@ -246,6 +246,26 @@ describe('the pull requests in a release', () => {
     ])
   })
 
+  test('a stillstats branch and title name their issues, and another repository never does', async () => {
+    const { repo, mergePullRequest, tag } = await fixtureRepo()
+    await tag('2026.11.9')
+    const title =
+      'stillstats#99 Revenue only view, after stillstats#123, my-stillstats#42 and riverbed#42'
+    const merge = await mergePullRequest(116, 'stillstats-99-revenue-only-view', title)
+
+    const result = await mergedSinceRelease({ repo })
+
+    expect(result.pullRequests).toEqual([
+      {
+        number: 116,
+        title,
+        branch: 'stillstats-99-revenue-only-view',
+        issues: [99, 123],
+        commit: merge,
+      },
+    ])
+  })
+
   test('a commit made straight on main is listed apart, not lost', async () => {
     const { repo, commit, mergePullRequest, tag } = await fixtureRepo()
     await tag('2026.11.9')
