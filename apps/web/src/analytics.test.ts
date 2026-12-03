@@ -100,18 +100,28 @@ describe("the web app's OpenPanel client", () => {
     ])
   })
 
-  test('sends an applied layout with its key, and nothing more (stillstats#128)', async () => {
+  // A saved layout is sent as `saved`, never by its name, and a save of one carries nothing at all
+  // (stillstats#131).
+  test('sends an applied layout with its key or saved, and a saved layout with nothing more (stillstats#128, stillstats#131)', async () => {
     installFakeApi()
     const { built, started, track } = await loadAnalytics()
-    const { layoutAppliedEvent } = await import('./layout-dialog.ts')
+    const { layoutAppliedEvent, layoutSavedAsNewEvent, layoutSavedEvent } = await import(
+      './layout-dialog.ts'
+    )
     await started()
 
     track(layoutAppliedEvent('revenue_only'))
     track(layoutAppliedEvent('everything'))
+    track(layoutAppliedEvent('saved'))
+    track(layoutSavedAsNewEvent)
+    track(layoutSavedEvent)
 
     expect(tracksOf(built)).toEqual([
       ['layout_applied', { layout: 'revenue_only' }],
       ['layout_applied', { layout: 'everything' }],
+      ['layout_applied', { layout: 'saved' }],
+      ['layout_saved_as_new', {}],
+      ['layout_saved', {}],
     ])
   })
 

@@ -78,16 +78,34 @@ export interface LayoutCard {
 }
 
 /**
+ * Where a layout came from: a built-in layout's key, or the id of a saved layout the creator
+ * applied or saved it as (stillstats#131). The id may name a saved layout since deleted.
+ */
+export type LayoutSource = { builtIn: BuiltInLayoutKey } | { saved: string }
+
+/**
  * A layout: the channel summary's cards in order, the Audience and Retention switches, the format
- * version, and where it came from, a built-in layout's key, or none for one built from nothing.
- * The metric set is never stored: it is read from the metric cards the layout holds.
+ * version, and where it came from, a built-in layout or a saved layout, or none for one built from
+ * nothing. The metric set is never stored: it is read from the metric cards the layout holds.
  */
 export interface Layout {
   version: typeof layoutFormatVersion
   cards: LayoutCard[]
   audience: boolean
   retention: boolean
-  from?: { builtIn: BuiltInLayoutKey }
+  from?: LayoutSource
+}
+
+/** The built-in layout's key the layout came from, or undefined for any other source or none. */
+export function builtInSourceOf(layout: Layout | undefined): BuiltInLayoutKey | undefined {
+  const from = layout?.from
+  return from && 'builtIn' in from ? from.builtIn : undefined
+}
+
+/** The id of the saved layout the layout came from, or undefined for any other source or none. */
+export function savedSourceOf(layout: Layout | undefined): string | undefined {
+  const from = layout?.from
+  return from && 'saved' in from ? from.saved : undefined
 }
 
 /** The most cards a layout holds, which keeps a stored layout small. */
@@ -166,19 +184,26 @@ function isLayoutCard(value: unknown): value is LayoutCard {
   )
 }
 
-function isSource(value: unknown): value is Layout['from'] {
+// A saved layout's id as the API gives it: a UUID in lower case.
+const savedLayoutIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+
+function isSource(value: unknown): value is LayoutSource {
+  if (!isPlainObject(value)) return false
+  if (hasOnlyKeys(value, ['builtIn'])) {
+    return (builtInLayoutKeys as readonly unknown[]).includes(value.builtIn)
+  }
   return (
-    isPlainObject(value) &&
-    hasOnlyKeys(value, ['builtIn']) &&
-    (builtInLayoutKeys as readonly unknown[]).includes(value.builtIn)
+    hasOnlyKeys(value, ['saved']) &&
+    typeof value.saved === 'string' &&
+    savedLayoutIdPattern.test(value.saved)
   )
 }
 
 /**
  * Whether `value` is a layout in exactly the stored shape: format version 1, at most 32 cards of
  * known types, each a whole number of columns from its type's minimum to the row, both switches
- * booleans, and either no source or a built-in layout's key. A key the shape does not name is
- * refused.
+ * booleans, and either no source, a built-in layout's key, or a saved layout's id. A key the shape
+ * does not name is refused.
  */
 export function isLayout(value: unknown): value is Layout {
   if (!isPlainObject(value)) return false

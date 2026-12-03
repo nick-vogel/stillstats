@@ -46,6 +46,8 @@ export type ErrorCode =
   | 'invalid_event'
   | 'rate_limited'
   | 'invalid_preference'
+  | 'invalid_saved_layout'
+  | 'layout_name_taken'
   | 'invalid_feedback'
   | 'invalid_feedback_type'
   | 'invalid_feedback_text'

@@ -1,11 +1,13 @@
 import {
   builtInLayouts,
+  builtInSourceOf,
   type CardGroup,
   type CardType,
   cardGroups,
   cardTypes,
   gridColumns,
   type Layout,
+  savedSourceOf,
 } from '@creator-analytics/api-types'
 import { cardLabels } from './cards.ts'
 import { historyText } from './history.ts'
@@ -20,6 +22,9 @@ import { getMoreViewsText } from './studio-links.ts'
 // keyboard instructions and the live region's sentences.
 export const addCardText = 'Add card'
 export const editDoneText = 'Done'
+// The spec's words for the bar's two saves (stillstats#122, stillstats#131).
+export const saveLayoutText = 'Save layout'
+export const saveAsNewLayoutText = 'Save as new layout'
 export const editBarLabel = 'Editing layout'
 export const editInstructions =
   'Arrow keys move the card. Shift and the left or right arrow change its width.'
@@ -277,12 +282,16 @@ export function addCardGroupsOf(layout: Readonly<Layout>): AddCardGroup[] {
   })
 }
 
-/** Whether two layouts hold the same cards at the same widths, the same switches and source. */
+/**
+ * Whether two layouts hold the same cards at the same widths, the same switches and the same
+ * source: the same built-in layout, the same saved layout, or none.
+ */
 export function sameLayout(a: Readonly<Layout>, b: Readonly<Layout>): boolean {
   return (
     a.audience === b.audience &&
     a.retention === b.retention &&
-    a.from?.builtIn === b.from?.builtIn &&
+    builtInSourceOf(a) === builtInSourceOf(b) &&
+    savedSourceOf(a) === savedSourceOf(b) &&
     a.cards.length === b.cards.length &&
     a.cards.every(
       (card, index) => card.type === b.cards[index]?.type && card.width === b.cards[index]?.width,

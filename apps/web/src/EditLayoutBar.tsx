@@ -15,13 +15,16 @@ import {
   editDoneText,
   editInstructions,
   editScreenNames,
+  saveAsNewLayoutText,
+  saveLayoutText,
 } from './layout-edit.ts'
 import { Switch } from './Switch.tsx'
 
 /**
  * Edit mode's bar above the channel summary's grid (stillstats#129), a region named for it:
  * "Add card", a menu of the catalog's card types in their groups, each held one offered disabled;
- * the Audience and Retention switches; and "Done". It holds the cards' keyboard instructions, which
+ * the Audience and Retention switches; "Save layout", only while the current layout came from a
+ * saved layout the creator still holds, and "Save as new layout" (stillstats#131); and "Done". It holds the cards' keyboard instructions, which
  * each card is described by, and the live region that says each edit. Focus goes to "Add card"
  * when the request to focus (`focus`) names no card, as after the last card's removal.
  */
@@ -33,6 +36,8 @@ export function EditLayoutBar({
   focusTaken,
   onAdd,
   onScreen,
+  onSaveLayout,
+  onSaveAsNew,
   onDone,
 }: {
   layout: Readonly<Layout>
@@ -43,6 +48,10 @@ export function EditLayoutBar({
   focusTaken: RefObject<number>
   onAdd: (type: CardType) => void
   onScreen: (screen: 'audience' | 'retention', on: boolean) => void
+  /** Updates the saved layout the current layout came from; null when there is none to update. */
+  onSaveLayout: (() => void) | null
+  /** Asks a name and saves the draft as a new saved layout; given the button, focus's way back. */
+  onSaveAsNew: (button: HTMLButtonElement) => void
   onDone: () => void
 }) {
   const addCard = useRef<HTMLButtonElement>(null)
@@ -80,6 +89,18 @@ export function EditLayoutBar({
         checked={layout.retention}
         onChange={(on) => onScreen('retention', on)}
       />
+      {onSaveLayout && (
+        <button type="button" className="button" onClick={onSaveLayout}>
+          {saveLayoutText}
+        </button>
+      )}
+      <button
+        type="button"
+        className="button"
+        onClick={(event) => onSaveAsNew(event.currentTarget)}
+      >
+        {saveAsNewLayoutText}
+      </button>
       <button type="button" className="button" onClick={onDone}>
         {editDoneText}
       </button>

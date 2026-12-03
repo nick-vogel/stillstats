@@ -71,10 +71,21 @@ export type ProductEvent =
       view: ViewPreference
     }
   /**
-   * A built-in layout applied from the layout dialog (stillstats#128): its key, and no layout name,
-   * channel or user ID. It replaces `dashboard_view_changed`, which Settings' view switch sent.
+   * A layout applied from the layout dialog (stillstats#128): a built-in layout's key, or `saved`
+   * for a saved layout (stillstats#131), and no layout name, channel or user ID. It replaces
+   * `dashboard_view_changed`, which Settings' view switch sent.
    */
-  | { name: 'layout_applied'; layout: BuiltInLayoutKey }
+  | { name: 'layout_applied'; layout: BuiltInLayoutKey | 'saved' }
+  /**
+   * "Save layout" in edit mode updated the saved layout the current layout came from
+   * (stillstats#131): no layout name, channel or user ID.
+   */
+  | { name: 'layout_saved' }
+  /**
+   * "Save as new layout" in edit mode saved a new named layout (stillstats#131): no layout name,
+   * channel or user ID.
+   */
+  | { name: 'layout_saved_as_new' }
   | { name: 'preferences_reset' }
   | { name: 'support_opened'; surface: SupportSurface }
   | { name: 'support_prompt_dismissed' }

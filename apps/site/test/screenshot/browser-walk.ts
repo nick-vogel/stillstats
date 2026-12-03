@@ -38,8 +38,9 @@
 // desktop width and at 375px (creator-analytics#687), its Calendar's months, a disabled day and
 // two picked days applied (creator-analytics#690), the layout dialog in light and dark mode at
 // the desktop width, opened from the sidebar's "Layout", and at 375px, from the header Menu's
-// (stillstats#128), its two layouts, Everything marked, inside the window, "Edit layout" at the
-// desktop width alone (stillstats#129), and closed by Escape with focus back on its opener, a
+// (stillstats#128), its two layouts, Everything marked, then the stub's saved layout with its
+// "Rename" and "Delete" (stillstats#131), all inside the window, "Edit layout" at the desktop width
+// alone (stillstats#129), and closed by Escape with focus back on its opener, a
 // format set and a toast shown, whose centre against the screen's beside the open and the
 // collapsed sidebar (creator-analytics#508), whose place on the screen and whose hold under the
 // pointer it checks, then the stacked metric charts under a pointer, the keys and a tap
@@ -3208,7 +3209,7 @@ try {
           throw new Error(`In ${where} the Menu panel stayed open under the layout dialog`)
         }
         const layouts: unknown[] = []
-        for (const name of ['Everything', 'Revenue only']) {
+        for (const name of ['Everything', 'Revenue only', 'Weekly check']) {
           layouts.push(
             await on(
               await controlOnceShown('button', name),
@@ -3227,9 +3228,21 @@ try {
         const expected = [
           { name: 'Everything', place: 0, current: true, focused: true },
           { name: 'Revenue only', place: 1, current: false, focused: false },
+          { name: 'Weekly check', place: 2, current: false, focused: false },
         ]
         if (JSON.stringify(layouts) !== JSON.stringify(expected)) {
           throw new Error(`In ${where} the layout dialog lists ${JSON.stringify(layouts)}`)
+        }
+        // The stub's saved layout (stillstats#131): its "Rename" and "Delete" follow its button.
+        const savedActions = await evaluate(`(() => {
+          const buttons = [...(${layoutDialog}).querySelectorAll('button')]
+          return ['Rename Weekly check', 'Delete Weekly check'].map((label) =>
+            buttons.findIndex((each) => each.getAttribute('aria-label') === label))
+        })()`)
+        if (JSON.stringify(savedActions) !== JSON.stringify([3, 4])) {
+          throw new Error(
+            `In ${where} the saved layout's "Rename" and "Delete" sit at ${JSON.stringify(savedActions)}, not [3, 4]`,
+          )
         }
         const outside = (await evaluate(`(() => {
           const dialog = ${layoutDialog}

@@ -1102,7 +1102,8 @@
 }
 
 /* Edit mode's bar, above the grid and under the controls bar, in the page's flow: "Add card", the
-   Audience and Retention switches and "Done", in a row that wraps, at the controls bar's gaps. */
+   Audience and Retention switches, "Save layout" and "Save as new layout" (stillstats issue 131)
+   and "Done", in a row that wraps, at the controls bar's gaps. */
 .edit-layout-bar {
   display: flex;
   flex-wrap: wrap;
@@ -3819,6 +3820,73 @@
   justify-self: start;
   padding: 0.8rem 1.4rem;
   font-size: 1rem;
+}
+
+/* The saved layouts in the layout dialog (stillstats issue 131): under their label in the soft ink,
+   one row each, the layout's button taking the row's width and its quiet "Rename" and "Delete"
+   after it, at the app's smaller button size; on a narrow window the two wrap under the button.
+   The name dialog, a box of the same dialog, holds its "Name" label, a field as the feedback form's
+   is, the taken name's message in the ink, and "Save" then "Cancel" in a row. No transition or
+   animation (ADR 0011). */
+.layout-saved-label {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+}
+
+.layout-choices li.layout-saved-choice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 0.5rem;
+}
+
+.layout-saved-choice .layout-choice {
+  flex: 1 1 12rem;
+  width: auto;
+}
+
+.button.layout-saved-action,
+.button.layout-name-action {
+  padding: 0.6rem 1rem;
+  font-size: 1rem;
+}
+
+.layout-name-form {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.layout-name-form label {
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+}
+
+.layout-name-field {
+  width: 100%;
+  padding: 0.6rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-field);
+  background: transparent;
+  color: var(--ink);
+  font: 400 1rem / 1.5 var(--font-body);
+}
+
+.layout-name-field[aria-invalid="true"] {
+  border-color: var(--ink);
+}
+
+.layout-name-taken {
+  margin: 0;
+  color: var(--ink);
+  font-size: 0.875rem;
+}
+
+.layout-name-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
 }
 
 /* A printed page, the sponsor report's "Save as PDF" among them, prints light whatever the theme,

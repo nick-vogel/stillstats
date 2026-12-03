@@ -14,6 +14,8 @@ import type {
   DeleteMeAnswer,
   DisconnectAnswer,
   EntitlementsAnswer,
+  ErrorAnswer,
+  Layout,
   ListedChannel,
   MeAnswer,
   PaymentActionRequiredAnswer,
@@ -22,6 +24,10 @@ import type {
   PreferencesAnswer,
   PreferencesUpdate,
   RefusalAnswer,
+  SavedLayout,
+  SavedLayoutCreate,
+  SavedLayoutsAnswer,
+  SavedLayoutUpdate,
   SupportAnswer,
   Theme,
 } from '@creator-analytics/api-types'
@@ -54,7 +60,17 @@ import { EditLayoutBar } from './EditLayoutBar.tsx'
 import { Feedback } from './Feedback.tsx'
 import { Header } from './Header.tsx'
 import { LayoutDialog, useEditOffered } from './LayoutDialog.tsx'
-import { layoutAppliedEvent } from './layout-dialog.ts'
+import { type LayoutNameAnswer, LayoutNameDialog } from './LayoutNameDialog.tsx'
+import {
+  appliedSavedCopyOf,
+  deleteLayoutQuestionOf,
+  type LayoutPick,
+  layoutAppliedEvent,
+  layoutSavedAsNewEvent,
+  layoutSavedEvent,
+  savedLayoutBodyOf,
+  savedLayoutSourceOf,
+} from './layout-dialog.ts'
 import {
   addedTo,
   type EditDraft,
@@ -67,6 +83,7 @@ import {
   resizedIn,
   resizedTo,
   sameLayout,
+  saveAsNewLayoutText,
   withScreen,
 } from './layout-edit.ts'
 import {
@@ -350,6 +367,49 @@ async function clearPreferences(): Promise<void> {
   assertAnswered(await fetch('/api/me/preferences', { method: 'DELETE' }))
 }
 
+async function readSavedLayouts(): Promise<SavedLayout[]> {
+  const response = await fetch('/api/me/layouts')
+  assertAnswered(response)
+  return ((await response.json()) as SavedLayoutsAnswer).layouts
+}
+
+function jsonRequest(method: 'POST' | 'PUT', body: unknown): RequestInit {
+  return { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }
+}
+
+/** A saved layout's answer, or `taken` for a name another of the creator's holds, a 409. */
+async function savedLayoutAnswerOf(response: Response): Promise<SavedLayout | 'taken'> {
+  if (response.status === 409) {
+    const { error } = (await response.json()) as ErrorAnswer
+    if (error === 'layout_name_taken') return 'taken'
+  }
+  assertAnswered(response)
+  return (await response.json()) as SavedLayout
+}
+
+async function createSavedLayout(values: SavedLayoutCreate): Promise<SavedLayout | 'taken'> {
+  return savedLayoutAnswerOf(await fetch('/api/me/layouts', jsonRequest('POST', values)))
+}
+
+async function updateSavedLayout(
+  id: string,
+  values: SavedLayoutUpdate,
+): Promise<SavedLayout | 'taken'> {
+  return savedLayoutAnswerOf(await fetch(`/api/me/layouts/${id}`, jsonRequest('PUT', values)))
+}
+
+/** Deletes the saved layout, answering the ones left. */
+async function deleteSavedLayout(id: string): Promise<SavedLayout[]> {
+  const response = await fetch(`/api/me/layouts/${id}`, { method: 'DELETE' })
+  assertAnswered(response)
+  return ((await response.json()) as SavedLayoutsAnswer).layouts
+}
+
+/** The list with `updated` in the place of the saved layout it replaces. */
+function withSavedLayout(list: SavedLayout[] | null, updated: SavedLayout): SavedLayout[] {
+  return (list ?? []).map((each) => (each.id === updated.id ? updated : each))
+}
+
 async function continueToGoogle(request: ConsentRequest): Promise<void> {
   track(continuedEvent(request))
   await goToGoogle(googleConsentPathOf(request))
@@ -491,6 +551,13 @@ export function App({
   // panel.
   const [layoutDialogOpen, setLayoutDialogOpen] = useState(false)
   const layoutReturnFocus = useRef<HTMLElement | null>(null)
+  // The creator's saved layouts (stillstats#131), null until their read lands and none when it
+  // failed, kept from each write's answer; and whether the name dialog of "Save as new layout" is
+  // open. A failed write's notice takes a number of its own, below every save's, for its toast.
+  const [savedLayouts, setSavedLayouts] = useState<SavedLayout[] | null>(null)
+  const [savingAsNew, setSavingAsNew] = useState(false)
+  const layoutWriteFailures = useRef(0)
+  const saveAsNewButton = useRef<HTMLElement | null>(null)
   // Edit mode (stillstats#129): the draft of the layout the creator edits, null outside it; the
   // sentence its live region says; and the card focus goes to after each edit, its key or null for
   // "Add card", with the number of the request, which the grid or the bar takes once.
@@ -615,6 +682,10 @@ export function App({
     })
     readSupport().then(setSupport, () => setSupport(null))
     readEntitlements().then(setEntitlements, () => setEntitlements(null))
+    readSavedLayouts().then(setSavedLayouts, (reason: unknown) => {
+      showError(reason)
+      setSavedLayouts([])
+    })
     readPreferences().then(
       (read) => {
         const reset = resetSinceOpened.current
@@ -947,14 +1018,108 @@ export function App({
   // to the definition moves no creator's cards (stillstats#126), and sends `layout_applied`. It
   // writes the view beside it, as Settings' switch did, so the previous release's images, which read
   // the view, show the same choice. A failed save puts the layout back and says so, as any save does.
-  function applyLayout(layout: BuiltInLayoutKey) {
+  // A saved layout is applied the same way (stillstats#131): a copy whose source is the saved
+  // layout, so an edit changes the copy alone until "Save layout", with Everything's view, and
+  // `layout_applied` says `saved`, never its name.
+  function applyLayout(pick: LayoutPick) {
+    const applied = appliedLayoutOf(pick)
+    if (!applied) return
     // An apply in edit mode drops the draft, and the confirmed layout replaces it.
     setEditDraft(null)
-    preferences.save({
-      layout: appliedCopyOf(layout),
-      view: layout === 'revenue_only' ? 'revenue' : 'everything',
-    })
-    track(layoutAppliedEvent(layout))
+    preferences.save({ layout: applied.layout, view: applied.view })
+    track(layoutAppliedEvent(pick.kind === 'builtIn' ? pick.key : 'saved'))
+  }
+
+  function appliedLayoutOf(pick: LayoutPick) {
+    if (pick.kind === 'builtIn') {
+      const key: BuiltInLayoutKey = pick.key
+      return {
+        layout: appliedCopyOf(key),
+        view: key === 'revenue_only' ? ('revenue' as const) : ('everything' as const),
+      }
+    }
+    const held = savedLayouts?.find((each) => each.id === pick.id)
+    return held ? { layout: appliedSavedCopyOf(held), view: 'everything' as const } : undefined
+  }
+
+  // A failed write of a saved layout shows the failed save's notice, as a failed preference save
+  // does, and changes nothing on view: the list and edit mode stay as they were.
+  function showLayoutWriteFailure() {
+    layoutWriteFailures.current -= 1
+    const id = layoutWriteFailures.current
+    setSuccessToast(null)
+    setFailedSave((failed) =>
+      failedSaveAfterFailureOf(failed, { id, address: addressOf(routeOnView.current), lost: {} }),
+    )
+  }
+
+  // "Save as new layout" (stillstats#131) saves a copy of the draft, with no source, under the name
+  // the name dialog asks, then ends edit mode as "Done" does, the current layout now from the new
+  // saved layout, so a later "Save layout" updates it. A name already held answers back to the name
+  // dialog. `layout_saved_as_new` goes once the API saved it, with no name.
+  async function saveLayoutAsNew(name: string): Promise<LayoutNameAnswer> {
+    if (!editDraft) return 'done'
+    const layout = savedLayoutBodyOf(editDraft.layout)
+    let created: SavedLayout | 'taken'
+    try {
+      created = await createSavedLayout({ name, layout })
+    } catch {
+      showLayoutWriteFailure()
+      return 'failed'
+    }
+    if (created === 'taken') return 'taken'
+    const { id } = created
+    setSavedLayouts((list) => [...(list ?? []), created])
+    // The latest render's, as edit mode's state may have moved while the save ran.
+    finishEditingNow.current(false, { ...layout, from: { saved: id } })
+    track(layoutSavedAsNewEvent)
+    return 'done'
+  }
+
+  // "Save layout" (stillstats#131) updates the saved layout the current layout came from with the
+  // draft's cards and switches, then ends edit mode as "Done" does. `layout_saved` goes once the
+  // API saved it, with no name.
+  async function saveLayout(source: SavedLayout, draft: Readonly<Layout>) {
+    let updated: SavedLayout | 'taken'
+    try {
+      updated = await updateSavedLayout(source.id, { layout: savedLayoutBodyOf(draft) })
+    } catch {
+      showLayoutWriteFailure()
+      return
+    }
+    // Only a rename can be refused for its name.
+    if (updated === 'taken') return
+    setSavedLayouts((list) => withSavedLayout(list, updated))
+    finishEditingNow.current(true)
+    track(layoutSavedEvent)
+  }
+
+  // "Rename" in the layout dialog (stillstats#131). No event.
+  async function renameSavedLayout(id: string, name: string): Promise<LayoutNameAnswer> {
+    let updated: SavedLayout | 'taken'
+    try {
+      updated = await updateSavedLayout(id, { name })
+    } catch {
+      showLayoutWriteFailure()
+      return 'failed'
+    }
+    if (updated === 'taken') return 'taken'
+    setSavedLayouts((list) => withSavedLayout(list, updated))
+    return 'done'
+  }
+
+  // "Delete" in the layout dialog asks first (stillstats#131), as it cannot be undone. The current
+  // layout stays as it is: one from a deleted saved layout shows no mark and no "Save layout". No
+  // event.
+  async function removeSavedLayout(layout: SavedLayout): Promise<boolean> {
+    if (!window.confirm(deleteLayoutQuestionOf(layout.name))) return false
+    try {
+      setSavedLayouts(await deleteSavedLayout(layout.id))
+      return true
+    } catch {
+      showLayoutWriteFailure()
+      return false
+    }
   }
 
   function requestEditFocus(key: string | null) {
@@ -1019,13 +1184,16 @@ export function App({
   // with the view beside it, as an apply does; a failed save puts the layout back and says so, as
   // any save does. Focus goes back to the control that opened the layout dialog. Leaving the channel
   // summary, or a window narrowed below 48rem, ends it the same way, with focus where it is.
-  function finishEditing(returnFocus: boolean) {
+  // "Save as new layout" ends it the same way with `finished`, the draft from its new source.
+  function finishEditing(returnFocus: boolean, finished?: Layout) {
     const draft = editDraft
     if (!draft) return
+    const layout = finished ?? draft.layout
     setEditDraft(null)
     setEditAnnouncement('')
-    if (!sameLayout(draft.layout, layoutOf(saved ?? {}))) {
-      preferences.save({ layout: draft.layout, view: viewPreferenceOf({ layout: draft.layout }) })
+    setSavingAsNew(false)
+    if (!sameLayout(layout, layoutOf(saved ?? {}))) {
+      preferences.save({ layout, view: viewPreferenceOf({ layout }) })
     }
     if (returnFocus) layoutReturnFocus.current?.focus()
   }
@@ -1050,6 +1218,10 @@ export function App({
   useEffect(() => {
     if (editEnds) finishEditingNow.current(false)
   }, [editEnds])
+  // The saved layout "Save layout" updates: the one the draft came from, while the creator holds it.
+  const layoutSource = editDraft
+    ? savedLayoutSourceOf({ layout: editDraft.layout }, savedLayouts ?? [])
+    : undefined
   const summaryEdit: SummaryEdit | undefined = editDraft
     ? {
         keys: editDraft.keys,
@@ -1337,6 +1509,15 @@ export function App({
                             onScreen={(screen, on) =>
                               setEditDraft(withScreen(editDraft, screen, on))
                             }
+                            onSaveLayout={
+                              layoutSource
+                                ? () => void saveLayout(layoutSource, editDraft.layout)
+                                : null
+                            }
+                            onSaveAsNew={(button) => {
+                              saveAsNewButton.current = button
+                              setSavingAsNew(true)
+                            }}
                             onDone={() => finishEditing(true)}
                           />
                         )}
@@ -1373,8 +1554,22 @@ export function App({
                 open={layoutDialogOpen}
                 onOpenChange={setLayoutDialogOpen}
                 returnFocus={layoutReturnFocus}
+                savedLayouts={savedLayouts ?? []}
                 onApply={applyLayout}
+                onRename={renameSavedLayout}
+                onDelete={removeSavedLayout}
                 onEdit={serverPreferencesKnown ? startEditing : null}
+              />
+            )}
+            {session.state === 'signed-in' && (
+              <LayoutNameDialog
+                open={savingAsNew}
+                onOpenChange={setSavingAsNew}
+                title={saveAsNewLayoutText}
+                initialName=""
+                onSubmit={saveLayoutAsNew}
+                returnFocus={saveAsNewButton}
+                doneFocus={layoutReturnFocus}
               />
             )}
           </PreferencesContext>

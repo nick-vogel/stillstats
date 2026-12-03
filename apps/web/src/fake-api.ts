@@ -29,6 +29,7 @@ import {
   type PublishDayVideo,
   type RangeBounds,
   type RetentionCurvesAnswer,
+  type SavedLayout,
   type SponsorReportAnswer,
   type SponsorReportFigure,
   type StoredRetentionCurve,
@@ -395,6 +396,11 @@ export interface FakeApi {
    * layout alone.
    */
   preferences: Preferences
+  /**
+   * The saved layouts the server holds (stillstats#131), in the order they were saved: none unless
+   * set. A create, a rename, a save and a delete change them as the API does.
+   */
+  savedLayouts: SavedLayout[]
   /**
    * The channels `GET /api/channels` answers: `fakeChannel` alone unless set. A disconnect removes
    * the channel, as the server does.
@@ -832,6 +838,58 @@ function adminGrantsAnswerOf(
   return undefined
 }
 
+const savedLayoutRoutePattern = /^\/api\/me\/layouts\/([^/]+)$/
+
+/** Whether `name` is held by one of the saved layouts other than `id`, in any case, as the API checks. */
+function layoutNameTaken(api: FakeApi, name: string, id?: string): boolean {
+  const lower = name.toLowerCase()
+  return api.savedLayouts.some((each) => each.id !== id && each.name.toLowerCase() === lower)
+}
+
+/**
+ * The saved layout routes' answer (stillstats#131), or undefined for any other route. The fake
+ * trusts the web app's bodies, which the API's own tests check, and keeps the case-insensitive name
+ * rule and the 404 of an id it does not hold.
+ */
+function savedLayoutsAnswerOf(
+  api: FakeApi,
+  { method, path, body }: FakeRequest,
+): Answer | undefined {
+  const taken: Answer = { status: 409, body: { error: 'layout_name_taken' } }
+  if (path === '/api/me/layouts' && method === 'GET') {
+    return { status: 200, body: { layouts: api.savedLayouts } }
+  }
+  if (path === '/api/me/layouts' && method === 'POST') {
+    const { name, layout } = body as Omit<SavedLayout, 'id'>
+    if (layoutNameTaken(api, name)) return taken
+    // The request's place among every request the app made, so no two layouts share an ID.
+    const id = `00000000-0000-4000-9000-${String(api.requests.length).padStart(12, '0')}`
+    const saved: SavedLayout = { id, name: name.trim(), layout }
+    api.savedLayouts = [...api.savedLayouts, saved]
+    return { status: 201, body: saved }
+  }
+  const id = savedLayoutRoutePattern.exec(path)?.[1]
+  if (id === undefined) return undefined
+  const held = api.savedLayouts.find((each) => each.id === id)
+  if (!held) return { status: 404, body: { error: 'not_found' } }
+  if (method === 'PUT') {
+    const change = body as Partial<Omit<SavedLayout, 'id'>>
+    if (change.name !== undefined && layoutNameTaken(api, change.name, id)) return taken
+    const updated: SavedLayout = {
+      ...held,
+      ...(change.name === undefined ? {} : { name: change.name.trim() }),
+      ...(change.layout === undefined ? {} : { layout: change.layout }),
+    }
+    api.savedLayouts = api.savedLayouts.map((each) => (each.id === id ? updated : each))
+    return { status: 200, body: updated }
+  }
+  if (method === 'DELETE') {
+    api.savedLayouts = api.savedLayouts.filter((each) => each.id !== id)
+    return { status: 200, body: { layouts: api.savedLayouts } }
+  }
+  return undefined
+}
+
 function answerOf(api: FakeApi, { method, path, query, body }: FakeRequest): Answer {
   const route = `${method} ${path}`
   const ok = (answer: unknown): Answer => ({ status: 200, body: answer })
@@ -861,6 +919,8 @@ function answerOf(api: FakeApi, { method, path, query, body }: FakeRequest): Ans
     api.preferences = { layout: appliedCopyOf('everything') }
     return ok(api.preferences)
   }
+  const savedLayoutsAnswer = savedLayoutsAnswerOf(api, { method, path, query, body })
+  if (savedLayoutsAnswer) return savedLayoutsAnswer
   if (route === 'POST /api/auth/sign-out') return ok({})
   if (route === 'POST /api/auth/sign-in/google' || route === 'POST /api/channels/connect') {
     return ok({ url: fakeGoogleUrl })
@@ -951,6 +1011,7 @@ export function installFakeApi(preferences: Preferences = {}): FakeApi {
   const api: FakeApi = {
     me,
     preferences,
+    savedLayouts: [],
     channels: [fakeChannel],
     videos: [fakeVideo],
     pageCount: 1,

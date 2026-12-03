@@ -116,6 +116,7 @@ export {
   type BuiltInLayoutKey,
   builtInLayoutKeys,
   builtInLayouts,
+  builtInSourceOf,
   type CardGroup,
   type CardType,
   type CardTypeDefinition,
@@ -125,10 +126,12 @@ export {
   isLayout,
   type Layout,
   type LayoutCard,
+  type LayoutSource,
   layoutFormatVersion,
   type Metric,
   type MetricCardType,
   maxLayoutCards,
+  savedSourceOf,
 } from './layouts.ts'
 export type { DeleteMeAnswer, MeAnswer } from './me.ts'
 export { productOrigin } from './origin.ts'
@@ -164,6 +167,15 @@ export {
   type StoredRetentionCurve,
   type StoredRetentionPoint,
 } from './retention-curves.ts'
+export {
+  cleanLayoutName,
+  layoutNameLengthOf,
+  type SavedLayout,
+  type SavedLayoutCreate,
+  type SavedLayoutsAnswer,
+  type SavedLayoutUpdate,
+  savedLayoutNameLimit,
+} from './saved-layouts.ts'
 export {
   type SponsorChoiceAnswer,
   type SponsorFigure,

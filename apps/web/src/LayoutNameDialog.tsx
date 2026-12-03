@@ -1,0 +1,140 @@
+import { cleanLayoutName, savedLayoutNameLimit } from '@creator-analytics/api-types'
+import { type FormEvent, type RefObject, useEffect, useId, useRef, useState } from 'react'
+import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import {
+  layoutNameCancelText,
+  layoutNameLabel,
+  layoutNameSaveText,
+  layoutNameTakenMessage,
+} from './layout-dialog.ts'
+
+/**
+ * What a name's save did: saved (`done`), refused as a name one of the creator's saved layouts
+ * holds (`taken`), or failed, which App says in the toast.
+ */
+export type LayoutNameAnswer = 'done' | 'taken' | 'failed'
+
+function NameForm({
+  initialName,
+  onSubmit,
+  onDone,
+}: {
+  initialName: string
+  onSubmit: (name: string) => Promise<LayoutNameAnswer>
+  onDone: () => void
+}) {
+  const [name, setName] = useState(initialName)
+  const [taken, setTaken] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const fieldId = useId()
+  const takenId = useId()
+  const cleaned = cleanLayoutName(name)
+
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    if (cleaned === '' || busy) return
+    setBusy(true)
+    const answer = await onSubmit(cleaned)
+    if (answer === 'done') {
+      onDone()
+      return
+    }
+    setBusy(false)
+    setTaken(answer === 'taken')
+  }
+
+  return (
+    <form className="layout-name-form" onSubmit={submit}>
+      <label htmlFor={fieldId}>{layoutNameLabel}</label>
+      <input
+        id={fieldId}
+        type="text"
+        className="layout-name-field"
+        value={name}
+        maxLength={savedLayoutNameLimit}
+        autoComplete="off"
+        aria-invalid={taken ? 'true' : undefined}
+        aria-describedby={taken ? takenId : undefined}
+        onChange={(event) => {
+          setName(event.target.value)
+          setTaken(false)
+        }}
+      />
+      {taken && (
+        <p id={takenId} className="layout-name-taken" role="alert">
+          {layoutNameTakenMessage}
+        </p>
+      )}
+      <div className="layout-name-actions">
+        <button
+          type="submit"
+          className="button layout-name-action"
+          disabled={cleaned === '' || busy}
+        >
+          {layoutNameSaveText}
+        </button>
+        <DialogClose className="button button-quiet layout-name-action">
+          {layoutNameCancelText}
+        </DialogClose>
+      </div>
+    </form>
+  )
+}
+
+/**
+ * The dialog that asks a saved layout's name (stillstats#131), for "Save as new layout" in edit
+ * mode and for "Rename" in the layout dialog, inside which it opens as a nested dialog: its title, a
+ * "Name" field filled with `initialName` and held to the name limit, "Save", disabled until the
+ * field holds a name once cleaned, and "Cancel". "Save" calls `onSubmit` with the cleaned name: a
+ * saved name closes the dialog, focus going to `doneFocus` when given; a name already held keeps it
+ * open with what was typed and says so; a failure keeps it open too, and App's toast says it.
+ * "Cancel", Escape and a press outside close it with nothing saved. Focus goes back to
+ * `returnFocus`, the control that opened it, which a browser that does not focus a pressed button
+ * would otherwise lose.
+ */
+export function LayoutNameDialog({
+  open,
+  onOpenChange,
+  title,
+  initialName,
+  onSubmit,
+  returnFocus,
+  doneFocus,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  title: string
+  initialName: string
+  onSubmit: (name: string) => Promise<LayoutNameAnswer>
+  /** The control that opened the dialog, which focus goes back to. */
+  returnFocus: RefObject<HTMLElement | null>
+  /** Where focus goes once a save closes the dialog, or `returnFocus` when not given. */
+  doneFocus?: RefObject<HTMLElement | null>
+}) {
+  // Whether this close is a save's, which sends focus to `doneFocus`.
+  const closedByDone = useRef(false)
+  useEffect(() => {
+    if (open) closedByDone.current = false
+  }, [open])
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        className="layout-name-dialog"
+        finalFocus={() =>
+          (closedByDone.current && doneFocus ? doneFocus.current : returnFocus.current) ?? true
+        }
+      >
+        <DialogTitle>{title}</DialogTitle>
+        <NameForm
+          initialName={initialName}
+          onSubmit={onSubmit}
+          onDone={() => {
+            closedByDone.current = true
+            onOpenChange(false)
+          }}
+        />
+      </DialogContent>
+    </Dialog>
+  )
+}

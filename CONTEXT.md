@@ -47,12 +47,16 @@ A choice a user saves outside any channel: a display choice, such as the **Layou
 _Avoid_: User settings
 
 **Layout**:
-What the channel summary holds, and so what the whole app shows: an ordered list of **Cards**, each with its width in columns, the Audience and Retention switches, a format version, and where it came from (a **Built-in layout**, or later a saved layout). The creator's current layout is a **Preference**, so it belongs to the user, applies to each of the user's channels, and is never in the address. Its metric cards set the **Metric set**, and its switches decide whether the nav offers Audience and Retention, which still open from their addresses. Every user who used Stillstats before layouts got one from their view; a user who joined after has none until they choose one.
+What the channel summary holds, and so what the whole app shows: an ordered list of **Cards**, each with its width in columns, the Audience and Retention switches, a format version, and where it came from (a **Built-in layout** or a **Saved layout**). The creator's current layout is a **Preference**, so it belongs to the user, applies to each of the user's channels, and is never in the address. Its metric cards set the **Metric set**, and its switches decide whether the nav offers Audience and Retention, which still open from their addresses. Every user who used Stillstats before layouts got one from their view; a user who joined after has none until they choose one.
 _Avoid_: Template, view, dashboard, mode
 
 **Built-in layout**:
 A **Layout** the app defines: "Everything", every card the summary shows with Audience and Retention on, and "Revenue only", the estimated revenue with Audience and Retention off. The creator applies one from the layout dialog, which the "Layout" item opens, after a confirmation, as it replaces the current layout. Applying one stores a copy as the current layout, so a later change to its definition moves no creator's cards.
 _Avoid_: Default layout (Everything is only the one a reset gives), preset, template
+
+**Saved layout**:
+A **Layout** the creator saved under a name they chose, theirs alone, which no other user can read, change or delete. A name is unique among the creator's own, whatever its case. In **Edit mode**, "Save as new layout" saves the edits as a new one and makes it the source of the current layout, and "Save layout" updates the one the current layout came from, offered only while the creator still holds it. The layout dialog lists the saved layouts after the **Built-in layouts**, marks the current one, and renames and deletes them. Applying one stores a copy as the current layout, so edits change only the copy until "Save layout". "Reset preferences" keeps them, as they are not **Preferences**, and they go with the user when the user is deleted.
+_Avoid_: Custom layout, preset, template, favourite
 
 **Card**:
 One piece of a **Layout** on the channel summary: a metric card, such as engaged views or revenue, the charts, the numbers table, or "Get more views". The card catalog names each card type: its group for "Add card", its minimum width in columns, its fixed height in rows of the **Grid**, and, for a metric card, its metric. Its widest is the full row.

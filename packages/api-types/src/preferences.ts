@@ -70,7 +70,7 @@ export interface Preferences {
   view?: ViewPreference
   /**
    * The current layout: the channel summary's cards, the Audience and Retention switches, and
-   * where it came from. The metric set is read from its metric cards. Every user who existed at
+   * where it came from, a built-in layout or a saved layout. The metric set is read from its metric cards. Every user who existed at
    * migration 0051 holds one; a user created after it holds none until they choose one. "Reset
    * preferences" sets it to a copy of Everything.
    */
