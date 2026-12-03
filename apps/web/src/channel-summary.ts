@@ -14,6 +14,7 @@ import type {
   Visibility,
 } from '@creator-analytics/api-types'
 import {
+  averageViewDurationCardOf,
   type Card,
   type CardOptions,
   ctrCardOf,
@@ -21,7 +22,9 @@ import {
   impressionsCardOf,
   revenueCardOf,
   revenueReportedIn,
+  subscribersGainedCardOf,
   unheldHistoryCardsOf,
+  viewsCardOf,
   watchHoursCardOf,
   withoutRevenue,
 } from './cards.ts'
@@ -152,25 +155,27 @@ function sourcesOf({
 export type SummaryOptions = CardOptions & { view?: ViewPreference }
 
 /**
- * What the summary shows for the API's answer: YouTube's own totals for the channel as three cards,
+ * What the summary shows for the API's answer: YouTube's own totals for the channel as cards,
  * engaged views with views under them and how many times engaged views the views are, watch hours,
- * and estimated revenue with its RPM, or why there is none; "Get more views" under the cards,
- * whatever the revenue card shows (stillstats#100, stillstats#123); the note on the revenue tied to
- * no format and the note on the currency; the days the charts draw, the totals their numbers table
- * ends on, revenue and its currency included when it answered and YouTube reports some over the
- * span the revenue card reads, the last processed day the note under the charts names, and the
- * window's uploads, which the upload markers show. A paid channel with a stored history adds its
- * impressions and CTR cards, their partial label when the range starts before the history start,
- * the note on the history, and the history's totals for the numbers table; an ended channel's, the
- * note on its purge date too. Or a
- * refusal's text and no figure. Every amount of revenue shows in the answer's currency. The RPM
- * follows the RPM switch (`options`), off by default, and "Get more views" sends the user's view
- * (`options.view`), Everything by default. Each card shows only when its metric is in the metric
- * set (`options.metrics`, every metric by default, stillstats#124), in the same order, and the note
- * on the history only with impressions or CTR in it; the revenue card's RPM line needs engaged
- * views too. So in Revenue only the cards are the revenue card alone, with no RPM line, and no note
- * on the history; the notes on the currency, the no-format revenue and the purge date, the days,
- * the totals and the uploads are as in Everything (stillstats#102).
+ * estimated revenue with its RPM, or why there is none, then views, subscribers gained and average
+ * view duration (stillstats#133); "Get more views" under the cards, whatever the revenue card shows
+ * (stillstats#100, stillstats#123); the note on the revenue tied to no format and the note on the
+ * currency; the days the charts draw, the totals their numbers table ends on, revenue and its
+ * currency included when it answered and YouTube reports some over the span the revenue card
+ * reads, the last processed day the note under the charts names, and the window's uploads, which
+ * the upload markers show. Then the impressions and CTR cards: a paid channel's from its stored
+ * history, with their partial label when the range starts before the history start, the note on
+ * the history, and the history's totals for the numbers table, and an ended channel's note on its
+ * purge date too; with no stored history, as on a free channel, or none of the range's days, each
+ * says so in place of a number, with no note on the history (stillstats#133). Or a refusal's text
+ * and no figure. Every amount of revenue shows in the answer's currency. The RPM follows the RPM
+ * switch (`options`), off by default, and "Get more views" sends the user's view (`options.view`),
+ * Everything by default. Each card shows only when its metric is in the metric set
+ * (`options.metrics`, every metric by default, stillstats#124), in the same order, and the note on
+ * the history only with impressions or CTR in it; the revenue card's RPM line needs engaged views
+ * too. So in Revenue only the cards are the revenue card alone, with no RPM line, and no note on
+ * the history; the notes on the currency, the no-format revenue and the purge date, the days, the
+ * totals and the uploads are as in Everything (stillstats#102).
  */
 export function summaryViewOf(
   body: ChannelSummaryAnswer | RefusalAnswer | ErrorAnswer,
@@ -205,13 +210,28 @@ export function summaryViewOf(
       }),
     })
   }
+  if (metrics.has('views')) cards.push({ type: 'views', ...viewsCardOf(body.views, locale) })
+  if (metrics.has('subscribersGained')) {
+    cards.push({
+      type: 'subscribersGained',
+      ...subscribersGainedCardOf(body.subscribersGained, locale),
+    })
+  }
+  if (metrics.has('averageViewDuration')) {
+    cards.push({
+      type: 'averageViewDuration',
+      ...averageViewDurationCardOf(body.averageViewDuration, locale),
+    })
+  }
   const { history } = body
   const historyShown = historyShownIn(metrics)
-  if (history && historyShown) {
-    const partial = historyPartialOf(body.daily, history)
-    const [impressionsCard, ctrCard] = daysCarryHistory(body.daily)
-      ? [impressionsCardOf(history, partial, locale), ctrCardOf(history, partial, locale)]
-      : unheldHistoryCardsOf()
+  if (historyShown) {
+    // With no stored history, as on a free channel, the cards say none is stored (stillstats#133).
+    const partial = history ? historyPartialOf(body.daily, history) : null
+    const [impressionsCard, ctrCard] =
+      history && daysCarryHistory(body.daily)
+        ? [impressionsCardOf(history, partial, locale), ctrCardOf(history, partial, locale)]
+        : unheldHistoryCardsOf()
     if (impressionsCard && metrics.has('impressions')) {
       cards.push({ type: 'impressions', ...impressionsCard })
     }

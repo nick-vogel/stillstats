@@ -51,7 +51,7 @@ What the channel summary holds, and so what the whole app shows: an ordered list
 _Avoid_: Template, view, dashboard, mode
 
 **Built-in layout**:
-A **Layout** the app defines: "Everything", every card the summary shows with Audience and Retention on, and "Revenue only", the estimated revenue with Audience and Retention off. The creator applies one from the layout dialog, which the "Layout" item opens, after a confirmation, as it replaces the current layout; with no layout yet, or one with no cards, nothing is replaced and no confirmation is asked, as from the first-run choice and "Choose default layout". Applying one stores a copy as the current layout, so a later change to its definition moves no creator's cards.
+A **Layout** the app defines: "Everything", every card, so every metric card, with Audience and Retention on, and "Revenue only", the estimated revenue with Audience and Retention off. The creator applies one from the layout dialog, which the "Layout" item opens, after a confirmation, as it replaces the current layout; with no layout yet, or one with no cards, nothing is replaced and no confirmation is asked, as from the first-run choice and "Choose default layout". Applying one stores a copy as the current layout, so a later change to its definition moves no creator's cards.
 _Avoid_: Default layout (Everything is only the one a reset gives), preset, template
 
 **Saved layout**:
@@ -59,7 +59,7 @@ A **Layout** the creator saved under a name they chose, theirs alone, which no o
 _Avoid_: Custom layout, preset, template, favourite
 
 **Card**:
-One piece of a **Layout** on the channel summary: a metric card, such as engaged views or revenue, the charts, the numbers table, or "Get more views". The card catalog names each card type: its group for "Add card", its minimum width in columns, its fixed height in rows of the **Grid**, and, for a metric card, its metric. Its widest is the full row.
+One piece of a **Layout** on the channel summary: a metric card, the charts, the numbers table, or "Get more views". The metric cards are engaged views, views, watch hours, revenue, subscribers gained, average view duration, impressions and CTR, and each puts its own metric, and only that one, in the **Metric set**. On a channel with no stored history, such as a free one, the impressions and CTR cards say none is stored in place of a number. The card catalog names each card type: its group for "Add card", its minimum width in columns, its fixed height in rows of the **Grid**, and, for a metric card, its metric. Its widest is the full row.
 _Avoid_: Block (the Pro term), widget, tile
 
 **Grid**:

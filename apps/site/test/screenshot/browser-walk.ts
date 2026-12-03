@@ -5882,11 +5882,11 @@ try {
     await pageHeading(upgradeText.heading)
   }
 
-  // creator-analytics#788, as creator-analytics#915 left it: the sample channel free, to its owner,
-  // on a product that offers Pro, shows only its own numbers. The summary row holds its own three
-  // cards, and no card, chart heading, numbers table column or list column is impressions or CTR;
-  // a video's traffic sources have no impressions and CTR table; and no "Sample" mark or sample
-  // note shows. The sidebar's "Upgrade" item opens the upgrade screen, with its heading and both
+  // creator-analytics#788, as creator-analytics#915 and stillstats#133 left it: the sample channel
+  // free, to its owner, on a product that offers Pro, shows only its own numbers. The summary holds
+  // every card of Everything, and its impressions and CTR cards say no history is stored, with no
+  // number; no chart heading, numbers table column or list column is impressions or CTR; a video's
+  // traffic sources have no impressions and CTR table; and no "Sample" mark or sample note shows. The sidebar's "Upgrade" item opens the upgrade screen, with its heading and both
   // pricing cards at the configured prices (creator-analytics#913). The walk's policy listener
   // fails the step on any violation. The stub answers as the paid channel again after it, whether
   // it passes or fails.
@@ -5904,6 +5904,9 @@ try {
         return {
           cardCount: document.querySelectorAll('.summary-grid .card').length,
           cards: reach('.summary-grid .card dt'),
+          unheld: [...document.querySelectorAll('.summary-grid .card')]
+            .filter((card) => card.querySelector('dt')?.textContent.startsWith('Impressions'))
+            .map((card) => card.querySelector('.card-number, .card-message')?.textContent),
           charts: reach('.metric-chart h2'),
           table: reach('.numbers-table thead th'),
           columns: reach('.video-list-rows thead th'),
@@ -5911,8 +5914,9 @@ try {
         }
       })()`)
         const expected = {
-          cardCount: 3,
-          cards: [],
+          cardCount: 8,
+          cards: ['Impressions', 'Impressions click-through rate'],
+          unheld: ['No stored history in this range', 'No stored history in this range'],
           charts: [],
           table: [],
           columns: [],
@@ -6368,12 +6372,13 @@ try {
   // grid below 40rem of the screen, at 560px and 380px (stillstats#127), each card has to be as tall
   // as a card placeholder for the cards to keep the height of as many placeholders
   // (creator-analytics issue 119, W24). The placeholders are planted on a grid of their own after
-  // the summary's, as the summary placeholder lays them out. The sample is a paid channel, so every
-  // format shows five cards, impressions and CTR last (creator-analytics#783).
+  // the summary's, as the summary placeholder lays them out. The sample is a paid channel on
+  // Everything, so every format shows its eight metric cards, impressions and CTR last
+  // (creator-analytics#783, stillstats#133).
   await walk('state: wrapped cards row as tall as its placeholders', async () => {
     const mismatches: string[] = []
     try {
-      const cardCount = 5
+      const cardCount = 8
       for (const [width, perRow] of [
         [560, 1],
         [380, 1],
@@ -7907,6 +7912,9 @@ try {
     'engagedViews',
     'watchTime',
     'revenue',
+    'views',
+    'subscribersGained',
+    'averageViewDuration',
     'impressions',
     'ctr',
     'getMoreViews',
@@ -7917,8 +7925,8 @@ try {
   // The DevTools Fetch domain holds the summary's reads, so its short card's place stays on the
   // screen to be measured; the short card then lands as wide and as tall as its place, as far under
   // the card above it, so nothing under it moves for the short card (creator-analytics#509). Its top
-  // on the page is not compared: the placeholder holds three cards, and the sample channel's
-  // history adds two more when the summary lands.
+  // on the page is not compared, only its distance under the card above it, though the placeholder
+  // now holds every card's place, the history cards' too (stillstats#133).
   const heldSummaryReads: string[] = []
   listen(({ method, params }) => {
     if (method === 'Fetch.requestPaused') heldSummaryReads.push(String(params.requestId))
@@ -8143,13 +8151,16 @@ try {
         await everythingFrom(saved, where)
         const before = await storedCards()
         await editModeIn(where)
-        const engaged = await controlOnceShown('group', 'Engaged views, place 1 of 8')
-        const revenue = await control('group', 'Estimated revenue, place 3 of 8')
+        const engaged = await controlOnceShown('group', 'Engaged views, place 1 of 11')
+        const revenue = await control('group', 'Estimated revenue, place 3 of 11')
         await mouseDrag(await dragPartCentreOf(engaged, 'move'), await centreOf(revenue))
         const moved = [
           'watchTime',
           'revenue',
           'engagedViews',
+          'views',
+          'subscribersGained',
+          'averageViewDuration',
           'impressions',
           'ctr',
           'getMoreViews',
@@ -8164,11 +8175,11 @@ try {
         if (problems.length > 0)
           throw new Error(`In ${where} after the drag: ${problems.join('; ')}`)
         const focused = await focusedRoleAndName()
-        if (focused !== 'group Engaged views, place 3 of 8') {
+        if (focused !== 'group Engaged views, place 3 of 11') {
           throw new Error(`In ${where} after the drag focus is on ${focused}, not the moved card`)
         }
         const said = await evaluate(editAnnouncement)
-        if (said !== 'Engaged views, place 3 of 8.') {
+        if (said !== 'Engaged views, place 3 of 11.') {
           throw new Error(`In ${where} after the drag the live region says ${JSON.stringify(said)}`)
         }
         const after = await doneSaving(before, where)
@@ -8193,7 +8204,7 @@ try {
             await everythingFrom(saved, where)
             const before = await storedCards()
             await editModeIn(where)
-            const engaged = await controlOnceShown('group', 'Engaged views, place 1 of 8')
+            const engaged = await controlOnceShown('group', 'Engaged views, place 1 of 11')
             const grid = (await evaluate(`(() => {
             const grid = document.querySelector('.summary-grid')
             return { width: grid.getBoundingClientRect().width, gap: parseFloat(getComputedStyle(grid).columnGap) }

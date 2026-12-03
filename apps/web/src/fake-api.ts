@@ -172,6 +172,8 @@ function summaryOf(
     engagedViews: 1200,
     views: 1500,
     estimatedMinutesWatched: 738,
+    subscribersGained: 46,
+    averageViewDuration: 212,
     revenue: summaryRevenue,
     daily: summaryDays,
     uploads: summaryUploads,

@@ -3,18 +3,65 @@
 // wide, or that a long amount shrinks to fit its card and wraps only after the currency. Nick checks
 // those at /app in a real browser.
 
+import type { Layout } from '@creator-analytics/api-types'
 import { describe, expect, test } from 'vitest'
 import {
+  averageViewDurationCardOf,
   ctrCardOf,
   engagedViewsCardOf,
   ratioLineOf,
   revenueCardOf,
   revenueReportedIn,
+  subscribersGainedCardOf,
+  viewsCardOf,
   viewsLineOf,
   watchHoursCardOf,
 } from './cards.ts'
 import { everythingSaved, revenueOnlySaved } from './layout-seeds.ts'
 import { metricSetOf } from './preferences.ts'
+
+describe('the views, subscribers gained and average view duration cards (stillstats#133)', () => {
+  test("each shows YouTube's number in the locale's digits, with no chart to choose", () => {
+    expect([
+      viewsCardOf(34_000, 'en-US'),
+      subscribersGainedCardOf(1250, 'de-DE'),
+      averageViewDurationCardOf(131, 'en-US'),
+    ]).toEqual([
+      { label: 'Views', text: '34,000' },
+      { label: 'Subscribers gained', text: '1.250' },
+      { label: 'Average view duration', text: '2:11' },
+    ])
+  })
+
+  test('the average view duration shows hours from an hour, and rounds to the second', () => {
+    expect([
+      averageViewDurationCardOf(3725, 'en-US').text,
+      averageViewDurationCardOf(59.6, 'en-US').text,
+      averageViewDurationCardOf(0, 'en-US').text,
+    ]).toEqual(['1:02:05', '1:00', '0:00'])
+  })
+})
+
+describe('the metric set a metric card puts its metric in (stillstats#133)', () => {
+  const layoutOf = (...types: Layout['cards'][number]['type'][]): Layout => ({
+    version: 1,
+    cards: types.map((type) => ({ type, width: 4 })),
+    audience: true,
+    retention: true,
+  })
+
+  test('the engaged views card puts engaged views alone in the set', () => {
+    expect([...metricSetOf({ layout: layoutOf('engagedViews') })]).toEqual(['engagedViews'])
+  })
+
+  test.each(['views', 'subscribersGained', 'averageViewDuration'] as const)(
+    'the %s card puts its own metric alone in the set',
+    (type) => {
+      const set = metricSetOf({ layout: layoutOf('revenue', type) })
+      expect([set.size, set.has('revenue'), set.has(type)]).toEqual([2, true, true])
+    },
+  )
+})
 
 describe('the engaged views card', () => {
   test('shows engaged views, with the views as a smaller line under them', () => {

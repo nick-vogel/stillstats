@@ -15,7 +15,7 @@ ALTER TABLE preferences NO FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 INSERT INTO preferences (user_id, layout)
 SELECT u.id, CASE WHEN p.view = 'revenue'
   THEN '{"version":1,"cards":[{"type":"revenue","width":4},{"type":"getMoreViews","width":4},{"type":"charts","width":12},{"type":"numbersTable","width":12}],"audience":false,"retention":false,"from":{"builtIn":"revenue_only"}}'
-  ELSE '{"version":1,"cards":[{"type":"engagedViews","width":4},{"type":"watchTime","width":4},{"type":"revenue","width":4},{"type":"impressions","width":6},{"type":"ctr","width":6},{"type":"getMoreViews","width":4},{"type":"charts","width":12},{"type":"numbersTable","width":12}],"audience":true,"retention":true,"from":{"builtIn":"everything"}}'
+  ELSE '{"version":1,"cards":[{"type":"engagedViews","width":4},{"type":"watchTime","width":4},{"type":"revenue","width":4},{"type":"views","width":4},{"type":"subscribersGained","width":4},{"type":"averageViewDuration","width":4},{"type":"impressions","width":6},{"type":"ctr","width":6},{"type":"getMoreViews","width":4},{"type":"charts","width":12},{"type":"numbersTable","width":12}],"audience":true,"retention":true,"from":{"builtIn":"everything"}}'
   END::jsonb
 FROM users u LEFT JOIN preferences p ON p.user_id = u.id
 ON CONFLICT (user_id) DO UPDATE SET layout = excluded.layout;--> statement-breakpoint

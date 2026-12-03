@@ -134,11 +134,12 @@ async function uploadsPartOf(
 }
 
 /**
- * The whole channel, or one format of it, over a calendar window or lifetime, with the uploads
- * published in it (`uploadsPartOf`) and, for a paid channel, its impressions and CTR history
- * (`withHistoryOf`). One format's history counts the videos of that lifetime format; a video
- * outside the uploads counts only in every format. A custom range outside its bounds (`customRangeOf`) is refused
- * with `invalid_range` before any metric read.
+ * The whole channel, or one format of it, over a calendar window or lifetime: its totals, the
+ * subscribers gained and the average view duration among them, read in one query, its daily series
+ * and revenue, the uploads published in it (`uploadsPartOf`) and, for a paid channel, its
+ * impressions and CTR history (`withHistoryOf`). One format's history counts the videos of that
+ * lifetime format; a video outside the uploads counts only in every format. A custom range outside
+ * its bounds (`customRangeOf`) is refused with `invalid_range` before any metric read.
  */
 export async function summariseChannel(
   gateway: YouTubeGateway,

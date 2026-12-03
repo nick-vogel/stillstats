@@ -40,7 +40,13 @@ const noonToday = new Date('2026-10-07T19:00:00Z')
 const channel: FakeChannel = {
   createdAt: '2019-03-01T06:00:00Z',
   uploads: [],
-  totals: { engagedViews: 1200, views: 3400, estimatedMinutesWatched: 4500 },
+  totals: {
+    engagedViews: 1200,
+    views: 3400,
+    estimatedMinutesWatched: 4500,
+    subscribersGained: 46,
+    averageViewDuration: 212,
+  },
 }
 
 /** Signs the creator in and connects their channel, which the fake holds as given. */
@@ -90,12 +96,16 @@ async function spendAnalyticsQuotaToTheLastTwoQueries(web: WebDatabase) {
   })
 }
 
-/** The Analytics queries that asked for the channel's totals, watch time too, with no dimension. */
+/**
+ * The Analytics queries that asked for the channel's totals, watch time, subscribers gained and
+ * average view duration too, with no dimension.
+ */
 function totalsQueriesOf(api: StartedApi) {
   return api.google.analyticsRequests.filter(
     (query) =>
       !query.has('dimensions') &&
-      query.get('metrics') === 'engagedViews,views,estimatedMinutesWatched',
+      query.get('metrics') ===
+        'engagedViews,views,estimatedMinutesWatched,subscribersGained,averageViewDuration',
   )
 }
 
@@ -122,6 +132,26 @@ describe('seam 1: the channel summary over a calendar window or lifetime', () =>
     expect(
       totalsQueriesOf(api).map((query) => [query.get('startDate'), query.get('endDate')]),
     ).toEqual([['2026-09-07', '2026-10-04']])
+  })
+
+  test("the summary answers YouTube's own subscribers gained and average view duration for the channel, in the totals query it already sends", async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startApi(web)
+    const { browser, channelId } = await connectedCreator(api)
+    api.google.setLastProcessedDay('2026-10-04')
+
+    const summary = await readSummary(browser, channelId, { window: 'last28' })
+
+    expect(summary.status).toBe(200)
+    expect(summary.body).toMatchObject({ subscribersGained: 46, averageViewDuration: 212 })
+    // The totals query asks for both, and no other query is sent for them: without revenue
+    // consent the totals are the summary's only query with no dimension.
+    const withNoDimension = api.google.analyticsRequests.filter((query) => !query.has('dimensions'))
+    expect(withNoDimension).toEqual(totalsQueriesOf(api))
+    expect(withNoDimension).toHaveLength(1)
   })
 
   test('without a window, the summary covers the last 28 days', async ({ web, clock }) => {
@@ -291,7 +321,13 @@ const channelWithFormats: FakeChannel = {
   days: { '2026-10-03': { engagedViews: 70, views: 110, estimatedMinutesWatched: 140 } },
   formats: {
     videoOnDemand: {
-      totals: { engagedViews: 300, views: 900, estimatedMinutesWatched: 1800 },
+      totals: {
+        engagedViews: 300,
+        views: 900,
+        estimatedMinutesWatched: 1800,
+        subscribersGained: 20,
+        averageViewDuration: 240,
+      },
       days: { '2026-10-03': { engagedViews: 30, views: 90, estimatedMinutesWatched: 60 } },
       estimatedRevenue: 9.5,
       estimatedAdRevenue: 8,
@@ -299,7 +335,7 @@ const channelWithFormats: FakeChannel = {
       revenueDays: { '2026-10-03': { estimatedRevenue: 0.9, estimatedAdRevenue: 0.75 } },
     },
     shorts: {
-      totals: { engagedViews: 800, views: 2300 },
+      totals: { engagedViews: 800, views: 2300, subscribersGained: 31, averageViewDuration: 28 },
       days: { '2026-10-03': { engagedViews: 35, views: 15 } },
       estimatedRevenue: 1.25,
       estimatedAdRevenue: 1,
@@ -322,7 +358,13 @@ describe('seam 1: the channel summary of one format', () => {
     [
       'video',
       'videoOnDemand',
-      { engagedViews: 300, views: 900, estimatedMinutesWatched: 1800 },
+      {
+        engagedViews: 300,
+        views: 900,
+        estimatedMinutesWatched: 1800,
+        subscribersGained: 20,
+        averageViewDuration: 240,
+      },
       { estimatedRevenue: 9.5, estimatedAdRevenue: 8, estimatedRedPartnerRevenue: 1 },
       {
         engagedViews: 30,
@@ -336,7 +378,13 @@ describe('seam 1: the channel summary of one format', () => {
     [
       'short',
       'shorts',
-      { engagedViews: 800, views: 2300, estimatedMinutesWatched: 0 },
+      {
+        engagedViews: 800,
+        views: 2300,
+        estimatedMinutesWatched: 0,
+        subscribersGained: 31,
+        averageViewDuration: 28,
+      },
       { estimatedRevenue: 1.25, estimatedAdRevenue: 1, estimatedRedPartnerRevenue: 0.25 },
       {
         engagedViews: 35,
@@ -350,7 +398,13 @@ describe('seam 1: the channel summary of one format', () => {
     [
       'live',
       'liveStream',
-      { engagedViews: 50, views: 150, estimatedMinutesWatched: 0 },
+      {
+        engagedViews: 50,
+        views: 150,
+        estimatedMinutesWatched: 0,
+        subscribersGained: 0,
+        averageViewDuration: 0,
+      },
       { estimatedRevenue: 0.5, estimatedAdRevenue: 0.5, estimatedRedPartnerRevenue: 0 },
       {
         engagedViews: 5,
@@ -362,7 +416,7 @@ describe('seam 1: the channel summary of one format', () => {
       },
     ],
   ] as const)(
-    "a %s summary answers that format's totals, daily series and revenue sources, read with Google's lowercase %s filter, the revenue tied to no format over the window, and the revenue of every format",
+    "a %s summary answers that format's totals, its subscribers gained and average view duration among them, its daily series and revenue sources, read with Google's lowercase %s filter, the revenue tied to no format over the window, and the revenue of every format",
     // The content type names the filter in the title; the fake answers a format only under it.
     async ([format, _contentType, totals, revenue, day], { web, clock }) => {
       clock.set(noonToday)

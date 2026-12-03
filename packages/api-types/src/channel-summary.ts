@@ -180,6 +180,16 @@ export interface ChannelSummaryAnswer extends Freshness, RangeBounds {
   views: number
   /** YouTube's own total for the channel over the window, never a sum of `daily`. */
   estimatedMinutesWatched: number
+  /**
+   * YouTube's own total for the channel over the window, never a sum of `daily` or of the videos'
+   * own, and one format's is never a share of every format's.
+   */
+  subscribersGained: number
+  /**
+   * YouTube's own average view duration for the channel over the window, in seconds, never worked
+   * out from the watch time and the views (ADR 0013).
+   */
+  averageViewDuration: number
   /** The channel's revenue, or why it carries none. */
   revenue: ChannelRevenue | RevenueRefusal
   /**

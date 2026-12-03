@@ -9,13 +9,23 @@ import {
 } from './report.ts'
 import { rowsOf } from './rows.ts'
 
-/** The metric lists the fake answers: the channel's watch time is asked for or left out. */
+/**
+ * The metric lists the fake answers: the channel's watch time is asked for or left out, and the
+ * channel summary's totals add subscribers gained and average view duration.
+ */
 const totalsMetrics: Record<string, (keyof ChannelNumbers)[]> = {
   'engagedViews,views': ['engagedViews', 'views'],
   'engagedViews,views,estimatedMinutesWatched': [
     'engagedViews',
     'views',
     'estimatedMinutesWatched',
+  ],
+  'engagedViews,views,estimatedMinutesWatched,subscribersGained,averageViewDuration': [
+    'engagedViews',
+    'views',
+    'estimatedMinutesWatched',
+    'subscribersGained',
+    'averageViewDuration',
   ],
 }
 
@@ -25,8 +35,9 @@ function totalsMetricsOf(query: URLSearchParams): (keyof ChannelNumbers)[] | und
 }
 
 /**
- * The whole channel's engaged views and views, and its watch time when asked, over a date range, or
- * one format's with a `creatorContentType==` filter: no dimension.
+ * The whole channel's engaged views and views, and its watch time, subscribers gained and average
+ * view duration when asked, over a date range, or one format's with a `creatorContentType==`
+ * filter: no dimension.
  */
 export const channelTotals: Report = {
   matches: (query) =>
