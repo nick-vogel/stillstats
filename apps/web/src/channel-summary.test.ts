@@ -636,6 +636,20 @@ describe('the channel summary in Revenue only (stillstats#102)', () => {
     },
   )
 
+  // The previous API image answers neither total, as after a rollback or during a deploy.
+  test.each([
+    ['subscribersGained', ['views', 'averageViewDuration']],
+    ['averageViewDuration', ['views', 'subscribersGained']],
+  ] as const)('an answer with no %s leaves its card out and shows the others', (field, shown) => {
+    const { [field]: _, ...older } = { ...answer, revenue, daily: earningDaily }
+    const view = summaryViewOf(older as ChannelSummaryAnswer, 'en-US', {
+      metrics: new Set(['views', 'subscribersGained', 'averageViewDuration'] as const),
+    })
+    if (view.kind !== 'figures') throw new Error(view.kind)
+
+    expect(view.cards.map(({ type }) => type)).toEqual(shown)
+  })
+
   test('an average view duration of an hour or more shows its hours (stillstats#133)', () => {
     const view = summaryViewOf({ ...answer, averageViewDuration: 3725 }, 'en-US', {
       metrics: new Set(['averageViewDuration'] as const),

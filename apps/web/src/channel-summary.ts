@@ -211,13 +211,15 @@ export function summaryViewOf(
     })
   }
   if (metrics.has('views')) cards.push({ type: 'views', ...viewsCardOf(body.views, locale) })
-  if (metrics.has('subscribersGained')) {
+  // The previous API image answers neither total, as after a rollback or for a moment during a
+  // deploy, so a missing total leaves its card out rather than show a number YouTube never gave.
+  if (metrics.has('subscribersGained') && typeof body.subscribersGained === 'number') {
     cards.push({
       type: 'subscribersGained',
       ...subscribersGainedCardOf(body.subscribersGained, locale),
     })
   }
-  if (metrics.has('averageViewDuration')) {
+  if (metrics.has('averageViewDuration') && typeof body.averageViewDuration === 'number') {
     cards.push({
       type: 'averageViewDuration',
       ...averageViewDurationCardOf(body.averageViewDuration, locale),
