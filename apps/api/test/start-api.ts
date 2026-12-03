@@ -4,7 +4,7 @@ import { mkdtemp, writeFile } from 'node:fs/promises'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { type ClientSettingsAnswer, type FlagDefinition, flags } from '@creator-analytics/api-types'
+import type { ClientSettingsAnswer } from '@creator-analytics/api-types'
 import type { WebDatabase } from '@creator-analytics/database'
 import type { FakeOpenPanel } from '@creator-analytics/event-relay/testing'
 import { type FakeGoogle, startFakeGoogle } from '@creator-analytics/fake-google'
@@ -25,6 +25,7 @@ import { createApi } from '../src/app.ts'
 import { type Auth, createAuth } from '../src/auth.ts'
 import { type BillingSettings, createBilling } from '../src/billing.ts'
 import type { CloudflareAccess } from '../src/cloudflare-access.ts'
+import { flagsOf } from '../src/flags.ts'
 import { createModules } from '../src/modules.ts'
 import type { EmailPort, EmailSettings } from '../src/notification-email.ts'
 import type { SupportSettings } from '../src/support.ts'
@@ -74,16 +75,18 @@ export interface StartedApi {
   fakeStripe: FakeStripe | undefined
 }
 
-/** Production's answer with no release note, no commit, no OpenPanel client ID and no FLAG_ var. */
+/**
+ * Production's answer with no release note, no commit and no OpenPanel client ID. Its flags are the
+ * suite's: each at its registry default, unless the test run's own env sets its FLAG_ var, as CI's
+ * production-values check does with production's values (docs/deploy.md, Feature flags).
+ */
 const productionWithNothingSet: ClientSettingsAnswer = {
   environment: 'production',
   version: null,
   commit: null,
   releasePath: null,
   openPanelClientId: null,
-  flags: Object.fromEntries(
-    (flags as readonly FlagDefinition[]).map((flag) => [flag.name, flag.default]),
-  ),
+  flags: flagsOf(process.env).values(),
 }
 
 /** The app versions of the release package's fixture build: 2026.11.9 and 2026.11.9.1. */

@@ -6,7 +6,8 @@
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
     "start": "node src/server.ts",
-    "cold-cache-walk": "node src/cold-cache-walk-cli.ts"
+    "cold-cache-walk": "node src/cold-cache-walk-cli.ts",
+    "flags": "node src/flags-cli.ts"
   },
   "devDependencies": {
     "@creator-analytics/fake-google": "workspace:*",

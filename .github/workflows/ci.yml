@@ -89,23 +89,79 @@ jobs:
       - run: pnpm build
       - run: pnpm test --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
+  # The production-values check (docs/deploy.md, Feature flags). It fails when a values file names
+  # a flag the registry lacks, leaves one out, or holds a value other than true or false. When
+  # production turns a flag away from its default, as a flip PR does, it runs the suite again with
+  # production's FLAG_ vars set, so the API's test harness answers production's values. The shards
+  # run the suite with every flag at its registry default.
+  flag-values:
+    name: Production flag values
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_ADMIN_URL: postgres://postgres:postgres@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Check both values files against the registry
+        run: pnpm --silent flags check
+      - name: Read production's values
+        id: production
+        run: |
+          pnpm --silent flags env production > "$RUNNER_TEMP/production-flags.env"
+          if [ -s "$RUNNER_TEMP/production-flags.env" ]; then
+            echo "Production turns these flags away from their defaults:"
+            cat "$RUNNER_TEMP/production-flags.env"
+            cat "$RUNNER_TEMP/production-flags.env" >> "$GITHUB_ENV"
+            echo "differs=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Production runs every flag at its registry default, which the shards test."
+          fi
+      # The API's tests serve the built site and web app (apps/api/src/server.ts, siteRoot and webRoot).
+      - run: pnpm build
+        if: steps.production.outputs.differs == 'true'
+      - name: Run the suite with production's flag values
+        if: steps.production.outputs.differs == 'true'
+        run: pnpm test
+
   # The check the branch protection on main requires by this exact name. A matrix job reports one
   # check per shard, under the shard's name. A required job that is skipped reports success
   # (GitHub Docs, "Using conditions to control job execution"), so this one runs on any result of
-  # the shards, a cancelled run included, and fails unless every shard passed.
+  # the shards and the production-values check, a cancelled run included, and fails unless each
+  # passed.
   check:
     name: Lint, type check and test
-    needs: [test]
+    needs: [test, flag-values]
     if: ${{ always() && github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Every shard passed
+      - name: Every shard and the production-values check passed
         env:
           SHARDS: ${{ needs.test.result }}
+          FLAG_VALUES: ${{ needs.flag-values.result }}
         run: |
           echo "The shards ended in: $SHARDS"
+          echo "The production-values check ended in: $FLAG_VALUES"
           test "$SHARDS" = success
+          test "$FLAG_VALUES" = success
 
   # The smoke run covers what the test suite cannot: the migrations run from the API image as the
   # migration role, the API serves the site and the web app, and pg-boss in the running worker
@@ -303,11 +359,18 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     environment: staging
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
       contents: read
       packages: write
     steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
       - name: Log in to GHCR
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -321,6 +384,14 @@ jobs:
             --tag "$API_IMAGE:staging" "$API_IMAGE:sha-$GITHUB_SHA"
           docker buildx imagetools create --prefer-index=false \
             --tag "$WORKER_IMAGE:staging" "$WORKER_IMAGE:sha-$GITHUB_SHA"
+      # The staging values file of this commit becomes the staging API application's FLAG_ vars,
+      # which the redeploy below starts with (docs/deploy.md, Feature flags).
+      - name: Write the staging flag values to the API application
+        env:
+          DOKPLOY_URL: ${{ secrets.DOKPLOY_URL }}
+          DOKPLOY_API_KEY: ${{ secrets.DOKPLOY_API_KEY }}
+          DOKPLOY_APPLICATION_ID: ${{ secrets.DOKPLOY_APPLICATION_ID }}
+        run: pnpm --silent flags apply staging
       - name: Redeploy the API
         env:
           DOKPLOY_WEBHOOK_API: ${{ secrets.DOKPLOY_WEBHOOK_API }}
