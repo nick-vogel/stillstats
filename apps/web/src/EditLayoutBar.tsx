@@ -79,7 +79,7 @@ export function EditLayoutBar({
       >
         {saveAsNewLayoutText}
       </button>
-      <button type="button" className="button" onClick={onDone}>
+      <button type="button" className="button" disabled={saving} onClick={onDone}>
         {editDoneText}
       </button>
       <p id={instructionsId} className="visually-hidden">

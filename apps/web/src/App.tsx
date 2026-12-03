@@ -721,19 +721,20 @@ export function App({
   const preferences = useMemo(
     () => ({
       saved: saved ?? {},
-      save(change: Preferences) {
+      save(change: Preferences): Promise<boolean> {
         setSaved((current) => ({ ...current, ...change }))
         const id = saves.started(change)
-        writePreferences(() => savePreferences(change)).then(
+        return writePreferences(() => savePreferences(change)).then(
           () => {
             confirmed.current = { ...confirmed.current, ...change }
             setFailedSave((failed) => failedSaveAfterSuccessOf(failed, change))
             if (change.currency !== undefined) showSuccess(currencySavedNotice)
+            return true
           },
           () => {
             // A later save of the same keys holds the screen's values, so only the rest revert.
             const lost = saves.lostOf(id, change)
-            if (Object.keys(lost).length === 0) return
+            if (Object.keys(lost).length === 0) return false
             setSaved((current) =>
               preferencesAfterFailedSave(current ?? {}, lost, confirmed.current),
             )
@@ -748,6 +749,7 @@ export function App({
             setFailedSave((failed) =>
               failedSaveAfterFailureOf(failed, { id, address: shownOn, lost }),
             )
+            return false
           },
         )
       },
@@ -1107,7 +1109,7 @@ export function App({
       // Only a rename can be refused for its name.
       if (updated === 'taken') return
       setSavedLayouts((list) => withSavedLayout(list, updated))
-      finishEditingNow.current(true)
+      finishEditingNow.current(true, draft)
       track(layoutSavedEvent)
     } finally {
       layoutSavingNow.current = false
@@ -1231,19 +1233,33 @@ export function App({
     )
   }
 
-  // "Done" ends edit mode, and saves the draft as the current layout when it changed anything,
-  // with the view beside it, as an apply does; a failed save puts the layout back and says so, as
-  // any save does. Focus goes back to the control that opened the layout dialog. Leaving the channel
-  // summary, or a window narrowed below 48rem, ends it the same way, with focus where it is.
-  // "Save as new layout" ends it the same way with `finished`, the draft from its new source.
-  function finishEditing(returnFocus: boolean, finished?: Layout) {
+  // "Done" saves the draft as the current layout when it changed anything, with the view beside
+  // it, as an apply does, under the edit-mode write lock, and ends edit mode once the save lands; a
+  // failed save says so as any save does and keeps edit mode and the draft, so "Done" can be pressed
+  // again. Focus goes back to the control that opened the layout dialog. Leaving the channel summary,
+  // or a window narrowed below 48rem, ends it at once with focus where it is, and its failed save
+  // puts the layout back, as any save does. "Save layout" and "Save as new layout" end it at once
+  // with `finished`, the draft they saved.
+  async function finishEditing(returnFocus: boolean, finished?: Layout) {
     const draft = editDraft
     if (!draft) return
     const layout = finished ?? draft.layout
+    const changed = !sameLayout(layout, layoutOf(saved ?? {}))
+    if (returnFocus && !finished && changed) {
+      if (layoutSavingNow.current) return
+      layoutSavingNow.current = true
+      setLayoutSaving(true)
+      try {
+        if (!(await preferences.save({ layout, view: viewPreferenceOf({ layout }) }))) return
+      } finally {
+        layoutSavingNow.current = false
+        setLayoutSaving(false)
+      }
+    }
     setEditDraft(null)
     setEditAnnouncement('')
     setSavingAsNew(false)
-    if (!sameLayout(layout, layoutOf(saved ?? {}))) {
+    if (changed && !(returnFocus && !finished)) {
       preferences.save({ layout, view: viewPreferenceOf({ layout }) })
     }
     if (returnFocus) layoutReturnFocus.current?.focus()
@@ -1584,7 +1600,7 @@ export function App({
                               saveAsNewButton.current = button
                               setSavingAsNew(true)
                             }}
-                            onDone={() => finishEditing(true)}
+                            onDone={() => void finishEditing(true)}
                           />
                         )}
                         <ChannelSummaryFigures

@@ -8363,6 +8363,41 @@ describe('edit mode with the keyboard (stillstats#129)', () => {
       setViewport({ width: 1024, height: 768 })
     }
   })
+  test('a failed save on "Done" says so and keeps edit mode and the draft, and "Done" again saves the draft and ends edit mode', async () => {
+    const api = installFakeApi(everythingSaved)
+    api.summaryDays = fakeDays
+    const { container } = await render()
+    const chartsCard = () => container.querySelector('.summary-grid > [data-card-type="charts"]')
+    await startEditMode(container)
+    await click(buttonLabelled(container, 'Remove Charts'))
+    api.failNext(savePreferences)
+
+    await click(buttonNamed(editBarIn(container), 'Done'))
+
+    expect(toastText()).toBe(failedSaveNotice)
+    expect(editBarOrNullIn(container)).not.toBeNull()
+    expect(chartsCard()).toBeNull()
+
+    await click(buttonNamed(editBarIn(container), 'Done'))
+
+    expect(editBarOrNullIn(container)).toBeNull()
+    expect(chartsCard()).toBeNull()
+    const withoutCharts = [
+      'engagedViews',
+      'watchTime',
+      'revenue',
+      'views',
+      'subscribersGained',
+      'averageViewDuration',
+      'impressions',
+      'ctr',
+      'getMoreViews',
+      'numbersTable',
+    ]
+    expect(
+      savesOf(api).map((body) => (body as Preferences).layout?.cards.map(({ type }) => type)),
+    ).toEqual([withoutCharts, withoutCharts])
+  })
 })
 
 // The rest of the metric cards (stillstats#133): views, subscribers gained and average view
