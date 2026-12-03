@@ -40,7 +40,8 @@ export function useEditOffered(): boolean {
  * and a press outside close it, and change nothing. App holds what an apply saves and sends. From
  * 48rem wide (`useEditOffered`) "Edit layout" follows the layouts (stillstats#129): a press closes
  * the dialog without moving focus back, and calls `onEdit`, which starts edit mode and focuses its
- * first card.
+ * first card. It waits for `onEdit`, which App gives once the preferences read lands, so a draft is
+ * never built from the default layout and saved over the stored one.
  */
 export function LayoutDialog({
   open,
@@ -55,8 +56,8 @@ export function LayoutDialog({
   returnFocus: RefObject<HTMLElement | null>
   /** Applies a copy of the built-in layout, once the creator confirms it. */
   onApply: (layout: BuiltInLayoutKey) => void
-  /** Starts edit mode, once the dialog has closed for it. */
-  onEdit: () => void
+  /** Starts edit mode, once the dialog has closed for it; null while edit mode cannot start yet. */
+  onEdit: (() => void) | null
 }) {
   const { saved } = usePreferences()
   const current = useRef<HTMLButtonElement>(null)
@@ -68,10 +69,10 @@ export function LayoutDialog({
     if (open) closedToEdit.current = false
   }, [open])
 
-  function edit() {
+  function edit(start: () => void) {
     closedToEdit.current = true
     onOpenChange(false)
-    onEdit()
+    start()
   }
 
   function choose(choice: LayoutChoice) {
@@ -119,8 +120,8 @@ export function LayoutDialog({
             )
           })}
         </ul>
-        {editOffered && (
-          <button type="button" className="button layout-dialog-edit" onClick={edit}>
+        {editOffered && onEdit && (
+          <button type="button" className="button layout-dialog-edit" onClick={() => edit(onEdit)}>
             {editLayoutText}
           </button>
         )}

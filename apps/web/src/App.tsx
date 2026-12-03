@@ -1350,7 +1350,7 @@ export function App({
                 onOpenChange={setLayoutDialogOpen}
                 returnFocus={layoutReturnFocus}
                 onApply={applyLayout}
-                onEdit={startEditing}
+                onEdit={preferencesRead ? startEditing : null}
               />
             )}
           </PreferencesContext>

@@ -8084,6 +8084,25 @@ describe('edit mode with the keyboard (stillstats#129)', () => {
     ])
   })
 
+  test('"Edit layout" waits for the preferences read, so the draft is the stored layout and "Done" with no change saves nothing over it', async () => {
+    const api = installFakeApi(revenueOnlySaved)
+    api.summaryDays = fakeDays
+    const read = api.hold('GET /api/me/preferences')
+    const { container } = await render()
+
+    expect(buttonsNamed(await openLayoutDialogFrom(container), 'Edit layout')).toEqual([])
+    await act(async () => read.release())
+    await settle()
+    await click(buttonNamed(layoutDialog(), 'Edit layout'))
+
+    expect(editCardsIn(container).map((card) => card.dataset.cardType)).toEqual(
+      revenueOnlySaved.layout?.cards.map(({ type }) => type),
+    )
+    await click(buttonNamed(editBarIn(container), 'Done'))
+    expect(savesOf(api)).toEqual([])
+    expect(api.preferences.layout).toEqual(revenueOnlySaved.layout)
+  })
+
   test('"Edit layout" pressed on Settings lands on the channel screen in edit mode', async () => {
     const api = installFakeApi(everythingSaved)
     api.summaryDays = fakeDays
