@@ -3097,8 +3097,10 @@
   list-style: none;
 }
 
-/* Each item a 2.5rem row, its icon before its text, as the column's are. */
-.header-menu-panel a {
+/* Each item a 2.5rem row, its icon before its text, as the column's are. The "Layout" item is a
+   button (stillstats issue 128), which takes the links' row with no frame or fill of its own. */
+.header-menu-panel a,
+.header-menu-panel .header-menu-item {
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -3109,12 +3111,23 @@
   text-decoration: none;
 }
 
-.header-menu-panel a:hover {
+.header-menu-panel .header-menu-item {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.header-menu-panel a:hover,
+.header-menu-panel .header-menu-item:hover {
   text-decoration: underline;
   text-decoration-color: var(--accent);
 }
 
-.header-menu-panel a > svg {
+.header-menu-panel a > svg,
+.header-menu-panel .header-menu-item > svg {
   flex-shrink: 0;
   width: 1rem;
   height: 1rem;
@@ -3171,7 +3184,7 @@
   max-width: 100%;
 }
 
-@media (min-width: 48rem) and (min-height: 41rem) {
+@media (min-width: 48rem) and (min-height: 44rem) {
   /* The screen starts right of the sidebar, open or collapsed, and fills the window beside it with
      the gutter, up to the screen stop; past a 2560px window the extra width falls to its right
      (creator-analytics issue 477). Its top space is the site header's, as the sidebar's
@@ -3332,12 +3345,21 @@
     height: 1rem;
   }
 
-  .sidebar-channel {
+  /* The folded column's picker icon and the "Layout" item (stillstats issue 128), each a button: a
+     full-width row with no frame or fill of its own, as the links beside them have none. */
+  .sidebar-channel,
+  .sidebar-layout {
     width: 100%;
     border: 0;
     background: transparent;
     color: inherit;
     cursor: pointer;
+  }
+
+  /* The "Layout" item underlines on hover, as the links beside it do. */
+  .sidebar-layout:hover {
+    text-decoration: underline;
+    text-decoration-color: var(--accent);
   }
 
   /* The channel picker's button and the account row, each one button: a full-width row with
@@ -3597,6 +3619,72 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem 1.25rem;
+}
+
+/* The layout dialog (stillstats issue 128), whose box is components/ui/dialog.tsx's and which Base UI
+   portals to the body, outside .app: the title, one row per built-in layout, then the close
+   button. Each layout is a full-width button framed in the line, in the links' radius. The current
+   one is filled in the accent, as the sidebar's current link is, in the heavier weight, with its
+   "Current" mark at the row's end, so it is told apart by the fill, the weight and the word, never
+   by colour alone. Revenue only's line sits under its row in the soft ink. The close button takes
+   the app's smaller button size, which .app's rule gives every other button. No transition or
+   animation (ADR 0011). */
+.layout-choices {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.layout-choices li {
+  display: grid;
+  gap: 0.375rem;
+}
+
+.layout-choice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.layout-choice:hover {
+  border-color: var(--accent);
+}
+
+.layout-choice[aria-current="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+  cursor: default;
+}
+
+.layout-choice-mark {
+  font-size: 0.875rem;
+}
+
+.layout-choice-description {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+}
+
+.button.layout-dialog-close {
+  justify-self: start;
+  padding: 0.8rem 1.4rem;
+  font-size: 1rem;
 }
 
 /* A printed page, the sponsor report's "Save as PDF" among them, prints light whatever the theme,

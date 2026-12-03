@@ -4,8 +4,8 @@
 import { appliedCopyOf, type Preferences, type ViewPreference } from '@creator-analytics/api-types'
 
 /**
- * The preferences of a creator on the Revenue only layout, as the Settings switch or the layout
- * migration leaves them (stillstats#126). The layout alone, with no view, so a test fed it shows
+ * The preferences of a creator on the Revenue only layout, as the layout dialog (stillstats#128) or
+ * the layout migration (stillstats#126) leaves them. The layout alone, with no view, so a test fed it shows
  * the screens read the layout.
  */
 export const revenueOnlySaved: Preferences = { layout: appliedCopyOf('revenue_only') }

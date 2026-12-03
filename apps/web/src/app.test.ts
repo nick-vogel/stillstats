@@ -126,6 +126,12 @@ import {
   sendText,
 } from './feedback.ts'
 import { launchChartText } from './launch-chart.ts'
+import {
+  applyLayoutQuestionOf,
+  currentLayoutMark,
+  layoutDialogCloseText,
+  layoutItemText,
+} from './layout-dialog.ts'
 import { everythingSaved, layoutSavedOf, revenueOnlySaved } from './layout-seeds.ts'
 import { failedSaveNotice, toastCloseLabel } from './preferences.ts'
 import { delayNoteOf, longDateOf, notProcessedText } from './processing.ts'
@@ -1244,19 +1250,13 @@ describe('the video list in Revenue only (stillstats#103)', () => {
     expect(address()).toBe('')
   })
 
-  test('the saved column switches stay as they are, and a change to Everything in Settings shows them again', async () => {
+  test('the saved column switches stay as they are, and Everything applied from the layout dialog shows them again', async () => {
     const columns = { viewsColumn: true, watchTimeColumn: true, revenueColumn: false } as const
     const api = revenueOnlyListApi(columns)
     const { container } = await render()
     expect(headingsOf(container)).toEqual(['Video', 'Published', 'Revenue'])
 
-    await act(async () => {
-      window.history.pushState(null, '', '/settings')
-      window.dispatchEvent(new PopStateEvent('popstate'))
-    })
-    await settle()
-    await choose(container, 'View', 'everything')
-    await click(linkNamed(container, videosLinkText))
+    await applyLayout(container, 'Everything')
 
     const headings = headingsOf(container)
     expect(headings).toContain('Views')
@@ -2572,22 +2572,12 @@ describe("a video's detail screen in Revenue only (stillstats#104)", () => {
     })
   })
 
-  test('a change to Everything in Settings brings back every card, chart and section, "Sponsor report" included', async () => {
+  test('Everything applied from the layout dialog brings back every card, chart and section, "Sponsor report" included', async () => {
     revenueOnlyDetailApi()
     const { container } = await render('videos/video-1')
     expect(headLinksIn(container)).not.toContain('Sponsor report')
 
-    await act(async () => {
-      window.history.pushState(null, '', '/settings')
-      window.dispatchEvent(new PopStateEvent('popstate'))
-    })
-    await settle()
-    await choose(container, 'View', 'everything')
-    await act(async () => {
-      window.history.pushState(null, '', '/videos/video-1')
-      window.dispatchEvent(new PopStateEvent('popstate'))
-    })
-    await settle()
+    await applyLayout(container, 'Everything')
 
     expect(headLinksIn(container)).toEqual([
       'Watch on YouTube',
@@ -2880,45 +2870,179 @@ describe('the Theme control on Settings (creator-analytics#691)', () => {
   })
 })
 
-describe('the View select on Settings (stillstats#101)', () => {
-  const label = 'View'
-  const hint = 'Revenue only shows your estimated revenue and hides the other numbers.'
-  /** The text of the element that describes the select, through its `aria-describedby`. */
-  const descriptionOf = (select: HTMLElement) =>
-    (select.getAttribute('aria-describedby') ?? '')
+/**
+ * The open dialog named "Layout", which Base UI portals to the document's body, or null with none
+ * open. It throws with more than one.
+ */
+function layoutDialogOrNull(): HTMLElement | null {
+  const found = [...document.querySelectorAll<HTMLElement>('[role="dialog"]')].filter(
+    (each) => accessibleNameOf(each, false) === layoutItemText,
+  )
+  if (found.length > 1) throw new Error(`${found.length} dialogs named ${layoutItemText}, not 1`)
+  return found[0] ?? null
+}
+
+/** The open layout dialog. It throws with none open. */
+function layoutDialog(): HTMLElement {
+  const dialog = layoutDialogOrNull()
+  if (!dialog) throw new Error('No layout dialog open')
+  return dialog
+}
+
+/** A button's name with its aria-hidden parts left out, as a browser computes it. */
+function nameWithoutHiddenOf(button: HTMLElement): string {
+  const named = button.cloneNode(true) as HTMLElement
+  for (const hidden of named.querySelectorAll('[aria-hidden="true"]')) hidden.remove()
+  return (named.textContent ?? '').replace(/\s+/g, ' ').trim()
+}
+
+/** The layout dialog's buttons, one per layout, in order. */
+function layoutButtonsIn(dialog: HTMLElement): HTMLButtonElement[] {
+  return [...dialog.querySelectorAll<HTMLButtonElement>('li button')]
+}
+
+/** The layout dialog's button for the layout named `name`. */
+function layoutButtonNamed(dialog: HTMLElement, name: string): HTMLButtonElement {
+  const button = layoutButtonsIn(dialog).find((each) => nameWithoutHiddenOf(each) === name)
+  if (!button) throw new Error(`No layout named ${name} in the dialog`)
+  return button
+}
+
+/**
+ * What the dialog lists: each layout's name, whether it is marked current, to assistive technology
+ * and on sight, and the text that describes it.
+ */
+function layoutChoicesIn(dialog: HTMLElement) {
+  return layoutButtonsIn(dialog).map((button) => ({
+    name: nameWithoutHiddenOf(button),
+    current: button.getAttribute('aria-current') === 'true',
+    marked: button.textContent?.includes(currentLayoutMark) ?? false,
+    description: (button.getAttribute('aria-describedby') ?? '')
       .split(' ')
       .map((id) => document.getElementById(id)?.textContent ?? '')
       .join(' ')
-  const viewEvents = () =>
-    vi.mocked(track).mock.calls.filter(([event]) => event.name === 'dashboard_view_changed')
+      .trim(),
+  }))
+}
 
-  test('sits in Account after Currency and the Theme group, with Everything and Revenue only, Everything chosen with nothing saved, described by its help line', async () => {
+/** The sidebar's "Layout" item, in its footer. */
+function sidebarLayoutItemIn(container: HTMLElement): HTMLButtonElement {
+  const footer = sidebarIn(container)?.querySelector<HTMLElement>('[data-slot="sidebar-footer"]')
+  if (!footer) throw new Error('No sidebar footer')
+  return buttonNamed(footer, layoutItemText)
+}
+
+/**
+ * Opens the layout dialog from the screen on view: the sidebar's "Layout" item from 48rem, else
+ * the header Menu's. Returns the dialog.
+ */
+async function openLayoutDialogFrom(container: HTMLElement): Promise<HTMLElement> {
+  const item = sidebarIn(container)
+    ? sidebarLayoutItemIn(container)
+    : buttonNamed(await openMenuPanel(container), layoutItemText)
+  await click(item)
+  return layoutDialog()
+}
+
+/**
+ * Applies the built-in layout named `name` from the screen on view, as a creator does: opens the
+ * layout dialog, then clicks the layout, and the global `confirm` stub answers yes.
+ */
+async function applyLayout(container: HTMLElement, name: string): Promise<void> {
+  await click(layoutButtonNamed(await openLayoutDialogFrom(container), name))
+}
+
+describe('the layout dialog (stillstats#128)', () => {
+  const revenueOnlyHint = 'Revenue only shows your estimated revenue and hides the other numbers.'
+  const layoutEvents = () =>
+    vi.mocked(track).mock.calls.filter(([event]) => event.name === 'layout_applied')
+  const everythingSave = { ...everythingSaved, view: 'everything' }
+  const revenueOnlySave = { ...revenueOnlySaved, view: 'revenue' }
+
+  test('the sidebar\'s "Layout" item opens a dialog named "Layout", which lists Everything then Revenue only, Everything marked with nothing saved, Revenue only described by its line, and focus on the current layout', async () => {
     installFakeApi()
-    const { container } = await render('settings')
-    const select = selectNamed(container, label)
-    const account = select.closest('section')
+    const { container } = await render()
+    expect(layoutDialogOrNull()).toBeNull()
 
-    expect(account?.querySelector('h2')?.textContent).toBe('Account')
-    expect(
-      inDocumentOrder([selectNamed(container, 'Currency'), settingsThemeGroup(container), select]),
-    ).toBe(true)
-    expect([...select.options].map(({ value, text }) => [value, text])).toEqual([
-      ['everything', 'Everything'],
-      ['revenue', 'Revenue only'],
+    await click(sidebarLayoutItemIn(container))
+
+    const dialog = layoutDialog()
+    expect(layoutChoicesIn(dialog)).toEqual([
+      { name: 'Everything', current: true, marked: true, description: '' },
+      { name: 'Revenue only', current: false, marked: false, description: revenueOnlyHint },
     ])
-    expect(select.value).toBe('everything')
-    expect(descriptionOf(select)).toBe(hint)
+    expect(document.activeElement).toBe(layoutButtonNamed(dialog, 'Everything'))
+    expect(buttonNamed(dialog, layoutDialogCloseText)).toBeTruthy()
   })
 
-  test('chooses Revenue only when it is saved, and loading the app sends no dashboard_view_changed', async () => {
+  test('with Revenue only saved, the dialog marks Revenue only, and loading the app sends no layout_applied', async () => {
     installFakeApi(revenueOnlySaved)
-    const { container } = await render('settings')
+    const { container } = await render()
 
-    expect(selectNamed(container, label).value).toBe('revenue')
-    expect(viewEvents()).toEqual([])
+    const dialog = await openLayoutDialogFrom(container)
+
+    expect(
+      layoutChoicesIn(dialog).map(({ name, current, marked }) => [name, current, marked]),
+    ).toEqual([
+      ['Everything', false, false],
+      ['Revenue only', true, true],
+    ])
+    expect(layoutEvents()).toEqual([])
   })
 
-  test('a change saves its layout with the view at once and sends dashboard_view_changed, and the saved columns, chart card, chart mode and revenue sources stay through Revenue only and back', async () => {
+  test('a click on Revenue only asks first, then saves its layout with the view in one save, closes the dialog with focus back on the item, and sends layout_applied with revenue_only', async () => {
+    const api = installFakeApi()
+    const { container } = await render()
+    const asked: string[] = []
+    vi.stubGlobal('confirm', (message: string) => {
+      asked.push(message)
+      return true
+    })
+    vi.mocked(track).mockClear()
+
+    await applyLayout(container, 'Revenue only')
+
+    expect(asked).toEqual([applyLayoutQuestionOf('Revenue only')])
+    expect(savesOf(api)).toEqual([revenueOnlySave])
+    expect(layoutDialogOrNull()).toBeNull()
+    expect(document.activeElement).toBe(sidebarLayoutItemIn(container))
+    expect(vi.mocked(track).mock.calls).toEqual([
+      [{ name: 'layout_applied', layout: 'revenue_only' }],
+    ])
+    expect(
+      [...container.querySelectorAll('.summary-grid .card dt')].map((each) => each.textContent),
+    ).toEqual(['Estimated revenue'])
+  })
+
+  test('a cancelled confirmation saves nothing, sends nothing, and leaves the dialog open with Everything marked', async () => {
+    const api = installFakeApi()
+    const { container } = await render()
+    vi.stubGlobal('confirm', () => false)
+    vi.mocked(track).mockClear()
+
+    await applyLayout(container, 'Revenue only')
+
+    expect(savesOf(api)).toEqual([])
+    expect(vi.mocked(track)).not.toHaveBeenCalled()
+    expect(layoutChoicesIn(layoutDialog()).map(({ current }) => current)).toEqual([true, false])
+  })
+
+  test('a click on the current layout asks nothing, saves nothing and sends nothing', async () => {
+    const api = installFakeApi()
+    const { container } = await render()
+    const confirm = vi.fn(() => true)
+    vi.stubGlobal('confirm', confirm)
+    vi.mocked(track).mockClear()
+
+    await applyLayout(container, 'Everything')
+
+    expect(confirm).not.toHaveBeenCalled()
+    expect(savesOf(api)).toEqual([])
+    expect(vi.mocked(track)).not.toHaveBeenCalled()
+    expect(layoutDialogOrNull()).not.toBeNull()
+  })
+
+  test('the saved columns, chart card, chart mode and revenue sources stay through Revenue only and back, and each apply sends layout_applied with its key', async () => {
     const others = {
       viewsColumn: true,
       revenueColumn: false,
@@ -2927,48 +3051,116 @@ describe('the View select on Settings (stillstats#101)', () => {
       revenueSources: true,
     } as const
     const api = installFakeApi(others)
-    const { container } = await render('settings')
+    const { container } = await render()
     vi.mocked(track).mockClear()
 
-    await choose(container, label, 'revenue')
+    await applyLayout(container, 'Revenue only')
 
-    const revenueOnlySave = { ...revenueOnlySaved, view: 'revenue' }
     expect(savesOf(api)).toEqual([revenueOnlySave])
     expect(api.preferences).toEqual({ ...others, ...revenueOnlySave })
-    expect(viewEvents()).toEqual([[{ name: 'dashboard_view_changed', view: 'revenue' }]])
 
-    await choose(container, label, 'everything')
+    await applyLayout(container, 'Everything')
 
-    const everythingSave = { ...everythingSaved, view: 'everything' }
     expect(savesOf(api)).toEqual([revenueOnlySave, everythingSave])
     expect(api.preferences).toEqual({ ...others, ...everythingSave })
-    expect(viewEvents()).toEqual([
-      [{ name: 'dashboard_view_changed', view: 'revenue' }],
-      [{ name: 'dashboard_view_changed', view: 'everything' }],
+    expect(layoutEvents()).toEqual([
+      [{ name: 'layout_applied', layout: 'revenue_only' }],
+      [{ name: 'layout_applied', layout: 'everything' }],
     ])
   })
 
-  test('a failed save puts Everything back in the select and says so', async () => {
+  test('a failed save shows the failed save notice, and the dialog, opened again, marks Everything', async () => {
     const api = installFakeApi()
-    const { container } = await render('settings')
+    const { container } = await render()
 
     api.failNext(savePreferences)
-    await choose(container, label, 'revenue')
+    await applyLayout(container, 'Revenue only')
 
-    expect(selectNamed(container, label).value).toBe('everything')
-    expect(toastText()).toBe('Your change did not save. Try again.')
+    expect(toastText()).toBe(failedSaveNotice)
+    const dialog = await openLayoutDialogFrom(container)
+    expect(layoutChoicesIn(dialog).map(({ current }) => current)).toEqual([true, false])
   })
 
-  test('"Reset preferences" puts Everything back and sends preferences_reset, not dashboard_view_changed', async () => {
+  test('Escape closes the dialog, changes nothing, and gives focus back to the "Layout" item', async () => {
+    const api = installFakeApi()
+    const { container } = await render()
+    await openLayoutDialogFrom(container)
+    vi.mocked(track).mockClear()
+
+    await press('Escape')
+
+    expect(layoutDialogOrNull()).toBeNull()
+    expect(savesOf(api)).toEqual([])
+    expect(vi.mocked(track)).not.toHaveBeenCalled()
+    expect(document.activeElement).toBe(sidebarLayoutItemIn(container))
+  })
+
+  test('the close button closes the dialog and changes nothing', async () => {
+    const api = installFakeApi()
+    const { container } = await render()
+    const dialog = await openLayoutDialogFrom(container)
+
+    await click(buttonNamed(dialog, layoutDialogCloseText))
+
+    expect(layoutDialogOrNull()).toBeNull()
+    expect(savesOf(api)).toEqual([])
+  })
+
+  test('"Reset preferences" marks Everything again and sends preferences_reset alone', async () => {
     const api = installFakeApi(revenueOnlySaved)
     const { container } = await render('settings')
     vi.mocked(track).mockClear()
 
     await click(buttonNamed(container, 'Reset preferences'))
 
-    expect(selectNamed(container, label).value).toBe('everything')
     expect(api.preferences).toEqual(everythingSaved)
     expect(vi.mocked(track).mock.calls).toEqual([[{ name: 'preferences_reset' }]])
+    const dialog = await openLayoutDialogFrom(container)
+    expect(layoutChoicesIn(dialog).map(({ current }) => current)).toEqual([true, false])
+  })
+
+  test('Settings holds no "View" select and no Revenue only switch', async () => {
+    installFakeApi(revenueOnlySaved)
+    const { container } = await render('settings')
+
+    expect(comboboxesNamed(container, 'View')).toEqual([])
+    expect(container.querySelector('.settings')?.textContent).not.toContain('Revenue only')
+  })
+
+  describe('below 48rem', () => {
+    beforeEach(() => setViewport({ width: 375, height: 812 }))
+    afterEach(() => setViewport({ width: 1024, height: 768 }))
+
+    test('the header\'s Menu holds "Layout", and a click on it closes the panel and opens the same dialog; Escape gives focus to the Menu button', async () => {
+      installFakeApi()
+      const { container } = await render()
+      const panel = await openMenuPanel(container)
+
+      await click(buttonNamed(panel, layoutItemText))
+
+      expect(menuStateIn(container)).toEqual(menuClosed)
+      expect(layoutChoicesIn(layoutDialog()).map(({ name, current }) => [name, current])).toEqual([
+        ['Everything', true],
+        ['Revenue only', false],
+      ])
+
+      await press('Escape')
+
+      expect(layoutDialogOrNull()).toBeNull()
+      expect(document.activeElement).toBe(menuButtonIn(container))
+    })
+
+    test('an apply from the Menu saves the layout and sends layout_applied', async () => {
+      const api = installFakeApi()
+      const { container } = await render()
+      vi.mocked(track).mockClear()
+
+      await applyLayout(container, 'Revenue only')
+
+      expect(savesOf(api)).toEqual([revenueOnlySave])
+      expect(layoutEvents()).toEqual([[{ name: 'layout_applied', layout: 'revenue_only' }]])
+      expect(layoutDialogOrNull()).toBeNull()
+    })
   })
 })
 
@@ -3178,16 +3370,12 @@ describe('the channel summary and its charts in Revenue only (stillstats#102)', 
     },
   )
 
-  test('a change to Everything on Settings brings back the three cards, every chart in the saved mode and the windows after publish, with no reload', async () => {
+  test('Everything applied from the layout dialog brings back the three cards, every chart in the saved mode and the windows after publish, with no reload', async () => {
     revenueOnlyApi({ chartMode: 'aggregate' })
     const { container } = await render()
     expect(cardsIn(container)).toHaveLength(1)
-    await openMenuFrom(container)
-    await click(menuItemNamed('Settings'))
 
-    await choose(container, 'View', 'everything')
-    await act(async () => window.history.back())
-    await settle()
+    await applyLayout(container, 'Everything')
 
     expect(cardsIn(container).map(({ label, detail }) => ({ label, detail }))).toEqual([
       { label: 'Engaged views', detail: '1,500 views' },
@@ -3205,18 +3393,14 @@ describe('the channel summary and its charts in Revenue only (stillstats#102)', 
     expect(windowsIn(container)).toContain('first7')
   })
 
-  test('at a narrow width, a change to Everything shows the saved chart card again, which its card chooses', async () => {
+  test('at a narrow width, Everything applied from the layout dialog in the Menu shows the saved chart card again, which its card chooses', async () => {
     setViewport({ width: 375, height: 812 })
     try {
       revenueOnlyApi({ chartCard: 'rpm' })
       const { container } = await render()
       expect(headingsIn(container)).toEqual(['Estimated revenue'])
-      await openMenuFrom(container)
-      await click(menuItemNamed('Settings'))
 
-      await choose(container, 'View', 'everything')
-      await act(async () => window.history.back())
-      await settle()
+      await applyLayout(container, 'Everything')
 
       expect(headingsIn(container)).toEqual(['RPM'])
       expect(
@@ -6272,7 +6456,7 @@ function inDocumentOrder(elements: Element[]): boolean {
 }
 
 describe('the sidebar from 48rem (creator-analytics#476)', () => {
-  test('holds the wordmark, the three links, the "Thumbnail preview" item and the "Get more views" item, and in its footer the "Send feedback" item, the support item, the channel picker, the account menu and the collapse button, in that order (creator-analytics#890)', async () => {
+  test('holds the wordmark, the three links, the "Thumbnail preview" item and the "Get more views" item, and in its footer the "Layout" item, the "Send feedback" item, the support item, the channel picker, the account menu and the collapse button, in that order (creator-analytics#890, stillstats#128)', async () => {
     const api = installFakeApi()
     api.channels = [fakeChannel, anotherChannel]
     api.support = { link: sidebarSupportLink, prompt: true }
@@ -6286,6 +6470,7 @@ describe('the sidebar from 48rem (creator-analytics#476)', () => {
     const nav = sidebarNavIn(container)
     if (!nav) throw new Error('No nav in the sidebar')
     const footerParts = [
+      buttonNamed(footer as HTMLElement, layoutItemText),
       linkNamed(footer as HTMLElement, sendFeedbackText),
       linkNamed(footer as HTMLElement, supportHeading),
       sidebarPickerIn(footer as HTMLElement),
@@ -6441,9 +6626,9 @@ describe('the sidebar from 48rem (creator-analytics#476)', () => {
     expect(buttonLabelled(header, settingsName)).toBeTruthy()
   })
 
-  // 41rem is 656px at happy-dom's 16px root (sidebar-column.ts, stillstats#100).
+  // 44rem is 704px at happy-dom's 16px root (sidebar-column.ts, stillstats#100, stillstats#128).
   test("a window too short for the column's rows keeps the header, with its Menu, and no sidebar (creator-analytics#891)", async () => {
-    setViewport({ width: 1024, height: 655 })
+    setViewport({ width: 1024, height: 703 })
     try {
       const api = installFakeApi()
       api.channels = [fakeChannel, anotherChannel]
@@ -6461,7 +6646,7 @@ describe('the sidebar from 48rem (creator-analytics#476)', () => {
   })
 
   test("a window as tall as the column's rows need shows the column, and no header", async () => {
-    setViewport({ width: 1024, height: 656 })
+    setViewport({ width: 1024, height: 704 })
     try {
       const api = installFakeApi()
       api.channels = [fakeChannel, anotherChannel]
@@ -6862,7 +7047,7 @@ describe("the header's Menu below 48rem (creator-analytics#891)", () => {
     expect(menuStateIn(container)).toEqual(menuClosed)
   })
 
-  test('the panel holds the channel screens, "Thumbnail preview" and "Get more views" in its nav, then a rule, then "Send feedback" and the support item with its Hide, each link with its icon', async () => {
+  test('the panel holds the channel screens, "Thumbnail preview" and "Get more views" in its nav, then a rule, then "Layout", "Send feedback" and the support item with its Hide, each item with its icon', async () => {
     const api = installFakeApi()
     api.support = { link: sidebarSupportLink, prompt: true }
     const { container } = await render()
@@ -6892,8 +7077,10 @@ describe("the header's Menu below 48rem (creator-analytics#891)", () => {
       false,
       false,
     ])
-    expect(inDocumentOrder([nav, rule, linkNamed(panel, sendFeedbackText)])).toBe(true)
+    const layoutItem = buttonNamed(panel, layoutItemText)
+    expect(inDocumentOrder([nav, rule, layoutItem, linkNamed(panel, sendFeedbackText)])).toBe(true)
     expect(links.every((each) => each.querySelector('svg[aria-hidden="true"]'))).toBe(true)
+    expect(layoutItem.querySelector('svg[aria-hidden="true"]')).not.toBeNull()
     expect(buttonLabelled(panel, hideSupportLabel).textContent).toBe(hideSupportText)
   })
 
@@ -7126,12 +7313,12 @@ describe('the sidebar and the Menu in Revenue only (stillstats#101)', () => {
     },
   )
 
-  test('a change to Everything on Settings brings Audience and Retention back, with no reload', async () => {
+  test('Everything applied from the layout dialog brings Audience and Retention back, with no reload', async () => {
     installFakeApi(revenueOnlySaved)
-    const { container } = await render('settings')
+    const { container } = await render()
     expect(linkTextsIn(sidebarNavIn(container))).toEqual(revenueOnlyNav)
 
-    await choose(container, 'View', 'everything')
+    await applyLayout(container, 'Everything')
 
     expect(linkTextsIn(sidebarNavIn(container))).toEqual([
       videosLinkText,

@@ -5,6 +5,7 @@ import type {
   BlockAddRequest,
   BlockPreviewAnswer,
   BlockRemovalPreviewAnswer,
+  BuiltInLayoutKey,
   ChannelsAnswer,
   CheckoutStartAnswer,
   ClientSettingsAnswer,
@@ -49,6 +50,8 @@ import {
 } from './consent.ts'
 import { Feedback } from './Feedback.tsx'
 import { Header } from './Header.tsx'
+import { LayoutDialog } from './LayoutDialog.tsx'
+import { layoutAppliedEvent } from './layout-dialog.ts'
 import {
   type FailedSave,
   failedSaveAfterFailureOf,
@@ -462,6 +465,11 @@ export function App({
       videoId !== null ? { videoId, list: summaryPlaceList, by } : last?.by === by ? null : last,
     )
   const opener = useRef<HTMLElement | null>(null)
+  // The layout dialog (stillstats#128), and the control focus goes back to once it closes: the
+  // "Layout" item that opened it, or the header's Menu button, as the Menu's item hides with its
+  // panel.
+  const [layoutDialogOpen, setLayoutDialogOpen] = useState(false)
+  const layoutReturnFocus = useRef<HTMLElement | null>(null)
   // The channel screen's controls bar, which the video list's heading rows sit under.
   const controlsBar = useRef<HTMLDivElement>(null)
   // The session on view, which a successful Sign out or Delete me ends. A failure writes its alert
@@ -885,6 +893,23 @@ export function App({
     track(upgradePromptDismissedEvent)
   }
 
+  function openLayoutDialog(returnTo: HTMLElement | null) {
+    layoutReturnFocus.current = returnTo
+    setLayoutDialogOpen(true)
+  }
+
+  // A confirmed apply in the layout dialog saves a copy of the built-in layout, so a later change
+  // to the definition moves no creator's cards (stillstats#126), and sends `layout_applied`. It
+  // writes the view beside it, as Settings' switch did, so the previous release's images, which read
+  // the view, show the same choice. A failed save puts the layout back and says so, as any save does.
+  function applyLayout(layout: BuiltInLayoutKey) {
+    preferences.save({
+      layout: appliedCopyOf(layout),
+      view: layout === 'revenue_only' ? 'revenue' : 'everything',
+    })
+    track(layoutAppliedEvent(layout))
+  }
+
   // The account menu's theme (creator-analytics#692) takes Settings' save, so the page changes at
   // once through the theme effect above, and a failed save's revert and notice are Settings' own.
   // No event, as from Settings (Nick, 2026-11-12).
@@ -961,6 +986,7 @@ export function App({
                   onWhatsNewOpened: () => track(whatsNewOpenedEvent),
                   switches: screenSwitches,
                   studioLinkView,
+                  onLayoutOpened: openLayoutDialog,
                 }
               : null
           }
@@ -1017,6 +1043,7 @@ export function App({
                     onThemeChange={changeTheme}
                     switches={screenSwitches}
                     studioLinkView={studioLinkView}
+                    onLayoutOpened={openLayoutDialog}
                   />
                 )}
                 <div className="signed-in-screen">
@@ -1171,6 +1198,14 @@ export function App({
                 </div>
               </SidebarProvider>
             </CanUpgradeContext>
+            {session.state === 'signed-in' && (
+              <LayoutDialog
+                open={layoutDialogOpen}
+                onOpenChange={setLayoutDialogOpen}
+                returnFocus={layoutReturnFocus}
+                onApply={applyLayout}
+              />
+            )}
           </PreferencesContext>
         </div>
       )}

@@ -1,5 +1,6 @@
 import type {
   BillingPlan,
+  BuiltInLayoutKey,
   ChartCard,
   ChartMode,
   FeedbackType,
@@ -69,7 +70,11 @@ export type ProductEvent =
       place: StudioLinkPlace
       view: ViewPreference
     }
-  | { name: 'dashboard_view_changed'; view: ViewPreference }
+  /**
+   * A built-in layout applied from the layout dialog (stillstats#128): its key, and no layout name,
+   * channel or user ID. It replaces `dashboard_view_changed`, which Settings' view switch sent.
+   */
+  | { name: 'layout_applied'; layout: BuiltInLayoutKey }
   | { name: 'preferences_reset' }
   | { name: 'support_opened'; surface: SupportSurface }
   | { name: 'support_prompt_dismissed' }
