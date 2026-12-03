@@ -22,3 +22,17 @@ export function startErrorReporting(
     ...scrubbingOptions,
   })
 }
+
+/** React's root error callback backed by Sentry, loaded alongside `startErrorReporting`. */
+export function createSentryReactErrorHandler(): (
+  error: unknown,
+  errorInfo: { componentStack?: string | null | undefined },
+) => void {
+  const handler = Sentry.reactErrorHandler()
+  return (error, { componentStack }) => handler(error, { componentStack: componentStack ?? null })
+}
+
+/** Reports an early non-React error or rejection captured before the Sentry chunk finished loading. */
+export function captureEarlyError(error: unknown): void {
+  Sentry.captureException(error)
+}

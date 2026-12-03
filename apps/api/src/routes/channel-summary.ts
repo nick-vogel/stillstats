@@ -62,8 +62,12 @@ export function channelSummaryRoute(
     if (!parsed.ok) return c.json({ error: parsed.error } satisfies ErrorAnswer, 400)
     const channelId = channelIdOf(c)
     if (!channelId) return refuse(c, 'not_connected')
-    const summary = await database.asUser(c.get('user').id, (tx) =>
-      summariseChannel(gateway, tx, channelId, parsed.request),
+    const userId = c.get('user').id
+    const summary = await summariseChannel(
+      gateway,
+      (work) => database.asUser(userId, work),
+      channelId,
+      parsed.request,
     )
     if (!summary.ok) return answerFailedRead(c, summary)
     return c.json(summary.answer satisfies ChannelSummaryAnswer)

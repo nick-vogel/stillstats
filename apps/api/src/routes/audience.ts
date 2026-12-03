@@ -36,8 +36,12 @@ export function audienceRoute(
     if (!parsed.ok) return c.json({ error: parsed.error } satisfies ErrorAnswer, 400)
     const channelId = channelIdOf(c)
     if (!channelId) return refuse(c, 'not_connected')
-    const audience = await database.asUser(c.get('user').id, (tx) =>
-      audienceOf(gateway, tx, channelId, parsed.query),
+    const userId = c.get('user').id
+    const audience = await audienceOf(
+      gateway,
+      (work) => database.asUser(userId, work),
+      channelId,
+      parsed.query,
     )
     if (!audience.ok) return answerFailedRead(c, audience)
     return c.json(audience.answer satisfies AudienceAnswer)

@@ -26,6 +26,7 @@ import type { YouTubeGateway } from '@creator-analytics/youtube-gateway'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { sql } from 'drizzle-orm'
 import { type Context, Hono } from 'hono'
+import { compress } from 'hono/compress'
 import { HTTPException } from 'hono/http-exception'
 import { routePath } from 'hono/route'
 import { type Auth, googleProviderId, webAppPath } from './auth.ts'
@@ -54,6 +55,7 @@ import { videoDetailRoute } from './routes/video-detail.ts'
 import { videoListRoute } from './routes/videos.ts'
 import { channelIdOf, refuse, type SignedIn } from './signed-in.ts'
 import type { SupportSettings } from './support.ts'
+import { createWebEntryHandler } from './web-entry.ts'
 
 export interface ApiDependencies {
   database: WebDatabase
@@ -214,6 +216,10 @@ export function createApi({
   // own signature check.
   if (cloudflareAccess) app.use(cloudflareAccessCheck(cloudflareAccess, reporter))
 
+  // Compress text/JS/CSS/JSON responses when the client accepts gzip/deflate, without adding a
+  // separate route entry.
+  app.use(compress())
+
   // Every API request reports where its time went, in its Server-Timing header and one log line.
   // After the Access check, so a request refused there is neither timed nor logged. With no path,
   // like the middleware below, so the route inventory in sign-in.test.ts keeps one entry for it.
@@ -330,8 +336,9 @@ export function createApi({
   upgradeRoute(signedIn, { billing, database, gateway, reporter })
   feedbackRoute(signedIn, { database, feedbackNotifier })
   signedIn.get('/channels', async (c) => {
-    const channels = await database.asUser(c.get('user').id, (tx) =>
-      namedChannelsOf(accounts, gateway, tx),
+    const userId = c.get('user').id
+    const channels = await namedChannelsOf(accounts, gateway, (work) =>
+      database.asUser(userId, work),
     )
     return c.json({ channels } satisfies ChannelsAnswer)
   })
@@ -435,12 +442,51 @@ export function createApi({
   signedIn.all('*', (c) => c.json({ error: 'not_found' } satisfies ErrorAnswer, 404))
   app.route('/api', signedIn)
 
+  const serveWebAsset = serveStatic({
+    root: webRoot,
+    rewriteRequestPath: (path) => path.slice(webAppPath.length),
+  })
+  app.get(`${webAppPath}/*`, async (c, next) => {
+    const assetPath = c.req.path.slice(webAppPath.length)
+    // Route entry requests directly to the bootstrap-injecting entry handler instead of raw index.html.
+    if (assetPath === '' || assetPath === '/' || assetPath === '/index.html') return next()
+    // Hashed files under /app/assets/ must never fall through to the signed-in HTML entry handler:
+    // a stale chunk name from an older tab must answer 404, and immutable caching applies only to
+    // files that serveStatic actually served.
+    if (assetPath.startsWith('/assets/')) {
+      let missing = false
+      const response = await serveWebAsset(c, async () => {
+        missing = true
+      })
+      if (missing) {
+        c.header('Cache-Control', 'private, no-store')
+        return c.text('Not Found', 404)
+      }
+      if (response) {
+        response.headers.set('Cache-Control', 'public, max-age=31536000, immutable')
+      } else {
+        c.header('Cache-Control', 'public, max-age=31536000, immutable')
+      }
+      return response
+    }
+    return serveWebAsset(c, next)
+  })
+  // Client-side routes and /app itself get the entry page with embedded client settings, bootstrap
+  // state, and data preload hints.
   app.get(
     `${webAppPath}/*`,
-    serveStatic({ root: webRoot, rewriteRequestPath: (path) => path.slice(webAppPath.length) }),
+    createWebEntryHandler({
+      database,
+      auth,
+      accounts,
+      gateway,
+      support,
+      billing,
+      clientSettings,
+      reporter,
+      webRoot,
+    }),
   )
-  // Client-side routes have no file, so every unmatched GET under the web app gets its entry page.
-  app.get(`${webAppPath}/*`, serveStatic({ root: webRoot, path: 'index.html' }))
 
   const notFoundPage = async (c: Context) =>
     c.html(await readFile(join(siteRoot, '404.html'), 'utf8'), 404)

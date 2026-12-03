@@ -85,6 +85,7 @@ export function createModules({
       vault,
       rootUrls: youtubeRootUrls,
       logger,
+      reporter,
       callTimeoutMs,
       // Each read's timing goes to the request it ran in, for its Server-Timing and log line.
       onRead: recordRead,

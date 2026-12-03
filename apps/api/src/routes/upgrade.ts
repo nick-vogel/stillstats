@@ -42,8 +42,12 @@ export function upgradeRoute(
     }
     const channelId = channelIdOf(c)
     if (!channelId) return refuse(c, 'not_connected')
-    const read = await database.asUser(c.get('user').id, (tx) =>
-      readUpgrade(gateway, tx, channelId, format),
+    const userId = c.get('user').id
+    const read = await readUpgrade(
+      gateway,
+      (work) => database.asUser(userId, work),
+      channelId,
+      format,
     )
     if (!read.ok) return refuse(c, read.refusal)
     // Outside the transaction, as Checkout's call to Stripe is.

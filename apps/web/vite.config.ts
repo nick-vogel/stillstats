@@ -22,6 +22,40 @@ export default defineConfig({
   ],
   // The shadcn CLI writes its components' imports through `@/` (components.json).
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
+  build: {
+    rolldownOptions: {
+      output: {
+        // Keep core React/UI vendor code together and consolidate shared modules into a small set
+        // of initial chunks, while leaving lazy routes (charts, calendar, Sentry, secondary
+        // screens) split off the critical path.
+        codeSplitting: {
+          minShareCount: 2,
+          groups: [
+            {
+              name: 'react-vendor',
+              test: /\/node_modules\/(react|react-dom|scheduler)\//,
+              priority: 20,
+            },
+            {
+              name: 'ui-vendor',
+              test: /\/node_modules\/(@base-ui|@floating-ui|lucide-react|clsx|tailwind-merge|class-variance-authority)\//,
+              priority: 15,
+            },
+            {
+              name: 'shared',
+              test: (id) =>
+                (id.includes('/apps/web/src/') || id.includes('/packages/')) &&
+                !/(MetricCharts|LaunchChart|CursorPlot|metric-plot|launch-plot|plot-definition|retention-plot|CustomRangeCalendar|AudienceRetention|UploadMarkers|ChartModes|ChartSlider|NumbersTable|VideoDetail|Audience|RetentionComparison|Settings|SponsorReport|Upgrade|Feedback|AdminFeedback|AdminGrants|WhatsNew)\./.test(
+                  id,
+                ),
+              minShareCount: 2,
+              priority: 5,
+            },
+          ],
+        },
+      },
+    },
+  },
   // The API also serves the built site's pages, which the web app links to: the legal pages, and
   // the release pages "What's new" links each highlight to.
   server: {
