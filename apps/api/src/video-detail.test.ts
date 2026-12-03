@@ -1770,10 +1770,11 @@ describe('seam 1: one video over a custom range', () => {
     await videoDetail(browser, channelId, 'video-1', { window: 'last28' })
 
     let overlappedWave2 = false
-    let dailyHeld = false
-    let releaseDaily = () => {}
-    const dailyReleased = new Promise<void>((resolve) => {
-      releaseDaily = resolve
+    let heldKind: 'daily' | 'sibling' | null = null
+    let alreadyHeld = false
+    let releaseHeld = () => {}
+    const heldReleased = new Promise<void>((resolve) => {
+      releaseHeld = resolve
     })
     api.google.onYouTubeApiRequest(async (url) => {
       const dimensions = url.searchParams.get('dimensions')
@@ -1786,16 +1787,24 @@ describe('seam 1: one video over a custom range', () => {
         (dimensions === 'elapsedVideoTimeRatio' ||
           dimensions === 'insightTrafficSourceType' ||
           dimensions === 'subscribedStatus')
+      const kind = isVideoDaily ? 'daily' : isWave2Sibling ? 'sibling' : null
+      if (!kind) return
 
-      if (isWave2Sibling && dailyHeld) {
+      if (heldKind !== null && heldKind !== kind) {
         overlappedWave2 = true
-        releaseDaily()
+        releaseHeld()
+        return
       }
-      if (isVideoDaily && !dailyHeld) {
-        dailyHeld = true
-        const timer = setTimeout(releaseDaily, 250)
-        await dailyReleased
-        clearTimeout(timer)
+      if (!alreadyHeld) {
+        alreadyHeld = true
+        heldKind = kind
+        const timer = setTimeout(releaseHeld, 250)
+        try {
+          await heldReleased
+        } finally {
+          clearTimeout(timer)
+          heldKind = null
+        }
       }
     })
 

@@ -1512,29 +1512,39 @@ describe('seam 1: the channel summary spends quota once per cache window', () =>
     const { browser, channelId } = await connectedCreator(api)
 
     let overlappedWithUploads = false
-    let dailyHeld = false
-    let releaseDaily = () => {}
-    const dailyReleased = new Promise<void>((resolve) => {
-      releaseDaily = resolve
+    let heldKind: 'daily' | 'uploads' | null = null
+    let alreadyHeld = false
+    let releaseHeld = () => {}
+    const heldReleased = new Promise<void>((resolve) => {
+      releaseHeld = resolve
     })
     api.google.onYouTubeApiRequest(async (url) => {
       const isDailySeries =
         url.pathname === '/v2/reports' &&
         url.searchParams.get('dimensions') === 'day' &&
-        (url.searchParams.get('metrics') ?? '').includes('estimatedMinutesWatched')
+        url.searchParams.get('metrics') === 'engagedViews,views,estimatedMinutesWatched'
       const isUploadsData =
-        url.pathname.startsWith('/youtube/v3/channels') ||
-        url.pathname.startsWith('/youtube/v3/playlistItems')
+        (url.pathname === '/youtube/v3/channels' &&
+          url.searchParams.getAll('part').join(',').includes('contentDetails')) ||
+        url.pathname === '/youtube/v3/playlistItems'
+      const kind = isDailySeries ? 'daily' : isUploadsData ? 'uploads' : null
+      if (!kind) return
 
-      if (isUploadsData && dailyHeld) {
+      if (heldKind !== null && heldKind !== kind) {
         overlappedWithUploads = true
-        releaseDaily()
+        releaseHeld()
+        return
       }
-      if (isDailySeries && !dailyHeld) {
-        dailyHeld = true
-        const timer = setTimeout(releaseDaily, 250)
-        await dailyReleased
-        clearTimeout(timer)
+      if (!alreadyHeld) {
+        alreadyHeld = true
+        heldKind = kind
+        const timer = setTimeout(releaseHeld, 250)
+        try {
+          await heldReleased
+        } finally {
+          clearTimeout(timer)
+          heldKind = null
+        }
       }
     })
 
