@@ -47,6 +47,7 @@ import {
   videoWindows,
   windowsAfterPublish,
 } from '@creator-analytics/api-types'
+import { suiteFlags } from '@creator-analytics/api-types/testing'
 import { act, createElement, StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { vi } from 'vitest'
@@ -550,7 +551,7 @@ export interface FakeApi {
   upgrade?: UpgradeAnswer
   /**
    * The client settings, public as the API answers them: production's, with a version, its
-   * release page, a commit and an OpenPanel client ID, unless set.
+   * release page, a commit, an OpenPanel client ID and no flag on, unless set.
    */
   clientSettings: ClientSettingsAnswer
   /**
@@ -1050,6 +1051,11 @@ export function installFakeApi(preferences: Preferences = {}): FakeApi {
       commit: 'abc1234',
       releasePath: '/releases/2026.11.9',
       openPanelClientId: 'a-client-id',
+      // The suite's flags (`suiteFlags`), as the API's test harness answers them.
+      flags: suiteFlags(
+        (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env
+          .STILLSTATS_SUITE_FLAGS,
+      ),
     },
     requests: [],
     hold(route) {

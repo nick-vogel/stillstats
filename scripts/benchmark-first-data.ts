@@ -324,6 +324,7 @@ async function main() {
       commit: 'bench',
       releasePath: null,
       openPanelClientId: null,
+      flags: {},
     },
     appVersions: new Set(['2026.12.1']),
     adminUserIds: new Set(),

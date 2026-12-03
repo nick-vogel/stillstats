@@ -120,6 +120,7 @@ describe('web app assets and entry HTML bootstrap', () => {
       commit: null,
       releasePath: null,
       openPanelClientId: null,
+      flags: {},
     })
     expect(readMetaJson<AppBootstrap>(html, 'stillstats-bootstrap')).toEqual({ signedIn: false })
     expect(preloadHrefsOf(html)).toEqual([])

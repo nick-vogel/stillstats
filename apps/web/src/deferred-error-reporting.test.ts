@@ -14,6 +14,7 @@ const settings: ClientSettingsAnswer = {
   commit: null,
   releasePath: null,
   openPanelClientId: null,
+  flags: {},
 }
 
 describe('deferred error reporting', () => {

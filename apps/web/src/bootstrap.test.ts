@@ -26,6 +26,7 @@ const baseSettings: ClientSettingsAnswer = {
   commit: null,
   releasePath: null,
   openPanelClientId: null,
+  flags: {},
 }
 
 beforeEach(() => {

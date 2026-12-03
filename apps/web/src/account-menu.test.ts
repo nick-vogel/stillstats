@@ -58,6 +58,7 @@ describe("the account menu's version line", () => {
     commit: 'abc1234',
     releasePath: '/releases/2026.11.9',
     openPanelClientId: null,
+    flags: {},
   }
 
   test('on production, shows the version alone, linked to its release page', () => {
