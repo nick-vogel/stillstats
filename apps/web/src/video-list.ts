@@ -788,32 +788,12 @@ const optionalColumnMetrics: Record<OptionalColumn, Metric> = {
 }
 
 /**
- * The optional columns whose metric is in the set, revenue only on a channel with revenue consent.
- */
-function optionalColumnsInSet(revenueConsented: boolean, metrics: MetricSet): OptionalColumn[] {
-  const offered: OptionalColumn[] = revenueConsented
-    ? ['views', 'watchTime', 'revenue']
-    : ['views', 'watchTime']
-  return offered.filter((column) => metrics.has(optionalColumnMetrics[column]))
-}
-
-/**
- * Whether the saved column switches apply in the set: with engaged views in it, or with two or more
- * optional columns in it (stillstats#122, the epic's "the list columns preference ... still applies
- * inside the set"). A set without engaged views and one optional column, as Revenue only, keeps that
- * column on with no switch, so the list never shows no metric at all.
- */
-function switchesApplyIn(revenueConsented: boolean, metrics: MetricSet): boolean {
-  return metrics.has('engagedViews') || optionalColumnsInSet(revenueConsented, metrics).length >= 2
-}
-
-/**
  * The list's column switches for the metric set of the saved preferences (`metrics`,
- * stillstats#125). Where the switches apply (`switchesApplyIn`), the saved ones (`listColumnsOf`),
- * each off while its metric is out of the set. Otherwise, as in Revenue only, the one column whose
- * metric is in the set is on whatever its saved switch, revenue only on a channel with revenue
- * consent, and the rest off. Nothing is saved, so a set the switches apply in shows the saved
- * switches again.
+ * stillstats#125). With engaged views in the set, the saved ones (`listColumnsOf`), each off while
+ * its metric is out of the set. Without engaged views, as in Revenue only, each column whose metric
+ * is in the set is on whatever its saved switch, Revenue only on a channel with revenue consent, and
+ * the rest off, so the list never shows no metric at all. Nothing is saved, so a set with engaged
+ * views shows the saved switches again.
  */
 export function listSwitchesOf(
   saved: Preferences,
@@ -821,7 +801,7 @@ export function listSwitchesOf(
   metrics: MetricSet = metricSetOf(saved),
 ): ColumnSwitches {
   const inSet = (column: OptionalColumn) => metrics.has(optionalColumnMetrics[column])
-  if (!switchesApplyIn(revenueConsented, metrics)) {
+  if (!metrics.has('engagedViews')) {
     return {
       views: inSet('views'),
       watchTime: inSet('watchTime'),
@@ -838,13 +818,15 @@ export function listSwitchesOf(
 
 /**
  * The column switches the list offers: those whose metric is in the metric set, revenue only on a
- * channel with revenue consent, and none where the saved switches do not apply, as in Revenue only,
- * whose one column no switch changes (`listSwitchesOf`).
+ * channel with revenue consent, and none without engaged views in the set, as in Revenue only, whose
+ * columns no switch changes (`listSwitchesOf`).
  */
 export function optionalColumnsOf(revenueConsented: boolean, metrics: MetricSet): OptionalColumn[] {
-  return switchesApplyIn(revenueConsented, metrics)
-    ? optionalColumnsInSet(revenueConsented, metrics)
-    : []
+  if (!metrics.has('engagedViews')) return []
+  const offered: OptionalColumn[] = revenueConsented
+    ? ['views', 'watchTime', 'revenue']
+    : ['views', 'watchTime']
+  return offered.filter((column) => metrics.has(optionalColumnMetrics[column]))
 }
 
 /** The route after the source columns are hidden: a source sort runs newest first, page 1. */
