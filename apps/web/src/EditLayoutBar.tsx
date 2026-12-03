@@ -1,16 +1,7 @@
 import type { CardType, Layout } from '@creator-analytics/api-types'
 import { type RefObject, useEffect, useRef } from 'react'
+import { AddCardMenu } from './AddCardMenu.tsx'
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
-import {
-  addCardGroupsOf,
-  addCardText,
   editBarLabel,
   editDoneText,
   editInstructions,
@@ -22,8 +13,8 @@ import { Switch } from './Switch.tsx'
 
 /**
  * Edit mode's bar above the channel summary's grid (stillstats#129), a region named for it:
- * "Add card", a menu of the catalog's card types in their groups, each held one offered disabled;
- * the Audience and Retention switches; "Save layout", only while the current layout came from a
+ * "Add card" (`AddCardMenu`), a menu of the catalog's card types in their groups, each held one
+ * offered disabled; the Audience and Retention switches; "Save layout", only while the current layout came from a
  * saved layout the creator still holds, and "Save as new layout" (stillstats#131); and "Done". It holds the cards' keyboard instructions, which
  * each card is described by, and the live region that says each edit. Focus goes to "Add card"
  * when the request to focus (`focus`) names no card, as after the last card's removal.
@@ -65,23 +56,7 @@ export function EditLayoutBar({
   })
   return (
     <section className="edit-layout-bar" aria-label={editBarLabel}>
-      <DropdownMenu>
-        <DropdownMenuTrigger ref={addCard} className="button">
-          {addCardText}
-        </DropdownMenuTrigger>
-        <DropdownMenuContent>
-          {addCardGroupsOf(layout).map(({ group, label, cards }) => (
-            <DropdownMenuGroup key={group}>
-              <DropdownMenuLabel>{label}</DropdownMenuLabel>
-              {cards.map(({ type, name, held }) => (
-                <DropdownMenuItem key={type} disabled={held} onClick={() => onAdd(type)}>
-                  {name}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuGroup>
-          ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <AddCardMenu layout={layout} onAdd={onAdd} triggerRef={addCard} />
       <Switch
         label={editScreenNames.audience}
         checked={layout.audience}

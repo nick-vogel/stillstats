@@ -39,7 +39,11 @@ import { AdminFeedback } from './AdminFeedback.tsx'
 import { AdminGrants } from './AdminGrants.tsx'
 import { Audience } from './Audience.tsx'
 import { track } from './analytics.ts'
-import { ChannelSummaryFigures, type SummaryEdit } from './ChannelSummaryFigures.tsx'
+import {
+  ChannelSummaryFigures,
+  type SummaryEdit,
+  type SummaryStart,
+} from './ChannelSummaryFigures.tsx'
 import { ConsentScreen } from './ConsentScreen.tsx'
 import { ControlsBar, useChannelBounds } from './ControlsBar.tsx'
 import { CanUpgradeContext, canUpgradeOf, channelPaidOf } from './can-upgrade.ts'
@@ -61,6 +65,7 @@ import { Feedback } from './Feedback.tsx'
 import { Header } from './Header.tsx'
 import { LayoutDialog, useEditOffered } from './LayoutDialog.tsx'
 import { type LayoutNameAnswer, LayoutNameDialog } from './LayoutNameDialog.tsx'
+import { blankLayout, firstRunOf, layoutStartBlankEvent } from './layout-choice.ts'
 import {
   appliedSavedCopyOf,
   deleteLayoutQuestionOf,
@@ -575,6 +580,9 @@ export function App({
   const editFocusTaken = useRef(0)
   const editInstructionsId = useId()
   const editOffered = useEditOffered()
+  // The channel screen's visually hidden heading, where focus goes once a pick from the first-run
+  // choice or "Choose default layout" takes the pressed button off the page (stillstats#132).
+  const channelHeading = useRef<HTMLHeadingElement>(null)
   // The channel screen's controls bar, which the video list's heading rows sit under.
   const controlsBar = useRef<HTMLDivElement>(null)
   // The session on view, which a successful Sign out or Delete me ends. A failure writes its alert
@@ -1143,16 +1151,44 @@ export function App({
   // so the creator edits where they look: from another screen it goes to the channel screen, and
   // from a window after publish, which draws no summary, to the last 28 days, as the Audience
   // screen's move does. Focus goes to the first card, or "Add card" with none. No event.
-  function startEditing() {
+  // "Start blank" (stillstats#132) starts it on a draft of `from`, the blank layout, and the empty
+  // grid's "Add card" outside edit mode starts it with a card of `add` added, focus on it.
+  function startEditing({ from, add }: { from?: Layout; add?: CardType } = {}) {
     const list = routeToList(route)
     const onSummary = summaryShownFor(list.window)
       ? list
       : routeWithControl(list, { window: defaultVideoWindow })
     if (addressOf(onSummary) !== addressOf(route)) navigate(onSummary)
-    const draft = editDraft ?? editDraftOf(layoutOf(saved ?? {}))
+    const draft = editDraft ?? editDraftOf(from ?? layoutOf(saved ?? {}))
+    if (add) {
+      applyEdit(addedTo(draft, add))
+      return
+    }
     setEditDraft(draft)
     setEditAnnouncement('')
     requestEditFocus(draft.keys[0] ?? null)
+  }
+
+  // A pick from the first-run choice or "Choose default layout" (stillstats#132) applies the
+  // built-in layout as the layout dialog's apply does, with no confirmation, as there is no layout
+  // on view to replace; then focus goes to the channel's heading, as the pressed button leaves the
+  // page.
+  function chooseLayout(key: BuiltInLayoutKey) {
+    applyLayout({ kind: 'builtIn', key })
+    channelHeading.current?.focus()
+  }
+
+  // "Start blank" (stillstats#132) opens edit mode on an empty grid, saved only at "Done".
+  function startBlank() {
+    track(layoutStartBlankEvent)
+    startEditing({ from: blankLayout() })
+  }
+
+  // The empty grid's "Add card" (stillstats#132) adds as the bar's does in edit mode, and outside it
+  // starts edit mode with the card.
+  function addCard(type: CardType) {
+    if (editDraft) applyEdit(addedTo(editDraft, type))
+    else startEditing({ add: type })
   }
 
   function applyEdit(edited: Edited) {
@@ -1237,6 +1273,16 @@ export function App({
   const layoutSource = editDraft
     ? savedLayoutSourceOf({ layout: editDraft.layout }, savedLayouts ?? [])
     : undefined
+  // The first run (stillstats#132): a user whose known preferences hold no layout, outside edit mode.
+  const firstRun = firstRunOf(saved, serverPreferencesKnown, editDraft !== null)
+  const summaryStart: SummaryStart = {
+    firstRun,
+    editOffered,
+    editing: editDraft !== null,
+    onChoose: chooseLayout,
+    onStartBlank: startBlank,
+    onAdd: addCard,
+  }
   const summaryEdit: SummaryEdit | undefined = editDraft
     ? {
         keys: editDraft.keys,
@@ -1504,7 +1550,9 @@ export function App({
                         {/* The screen's top heading; the wordmark and the channel picker name it on
                           sight. */}
                         {selected && (
-                          <h1 className="visually-hidden">{channelTitleOf(selected)}</h1>
+                          <h1 className="visually-hidden" ref={channelHeading} tabIndex={-1}>
+                            {channelTitleOf(selected)}
+                          </h1>
                         )}
                         <ControlsBar
                           route={route}
@@ -1542,6 +1590,7 @@ export function App({
                         <ChannelSummaryFigures
                           channel={channelOnView}
                           edit={summaryEdit}
+                          start={summaryStart}
                           route={route}
                           navigate={navigate}
                           onGiveRevenueConsent={giveShownChannelRevenueConsent}
@@ -1576,7 +1625,8 @@ export function App({
                 onApply={applyLayout}
                 onRename={renameSavedLayout}
                 onDelete={removeSavedLayout}
-                onEdit={serverPreferencesKnown ? startEditing : null}
+                onEdit={serverPreferencesKnown ? () => startEditing() : null}
+                firstRun={firstRun}
               />
             )}
             {session.state === 'signed-in' && (

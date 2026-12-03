@@ -2765,7 +2765,7 @@ describe('the Theme control on Settings (creator-analytics#691)', () => {
     await settle()
 
     expect(savesOf(api)).toEqual([{ theme: 'dark' }])
-    expect(api.preferences).toEqual({ theme: 'dark' })
+    expect(api.preferences).toEqual({ ...everythingSaved, theme: 'dark' })
     expect(toastText()).toBeNull()
     expect(vi.mocked(track)).not.toHaveBeenCalled()
   })
@@ -2778,7 +2778,7 @@ describe('the Theme control on Settings (creator-analytics#691)', () => {
     await click(radioNamed(themeGroup(container), 'System'))
 
     expect(pageTheme()).toEqual({ attribute: null, copy: null })
-    expect(api.preferences).toEqual({ theme: 'system' })
+    expect(api.preferences).toEqual({ ...everythingSaved, theme: 'system' })
   })
 
   test('a failed save puts the attribute, the copy and the checked theme back, and says so', async () => {
@@ -2842,7 +2842,7 @@ describe('the Theme control on Settings (creator-analytics#691)', () => {
     await settle()
 
     expect(pageTheme()).toEqual({ attribute: 'dark', copy: 'dark' })
-    expect(api.preferences).toEqual({ theme: 'dark' })
+    expect(api.preferences).toEqual({ ...everythingSaved, theme: 'dark' })
   })
 
   test('a failed read leaves the theme the copy gave, and the control shows it', async () => {
@@ -5815,7 +5815,7 @@ describe('the Theme items in the account menu (creator-analytics#692)', () => {
     await settle()
 
     expect(savesOf(api)).toEqual([{ theme: 'dark' }])
-    expect(api.preferences).toEqual({ theme: 'dark' })
+    expect(api.preferences).toEqual({ ...everythingSaved, theme: 'dark' })
     expect(toastText()).toBeNull()
     expect(vi.mocked(track)).not.toHaveBeenCalled()
 
@@ -5834,7 +5834,7 @@ describe('the Theme items in the account menu (creator-analytics#692)', () => {
     await click(menuRadioNamed('System'))
 
     expect(pageTheme()).toEqual({ attribute: null, copy: null })
-    expect(api.preferences).toEqual({ theme: 'system' })
+    expect(api.preferences).toEqual({ ...everythingSaved, theme: 'system' })
   })
 
   test('a failed save puts the attribute, the copy and the checked item back, and says so as Settings does', async () => {
@@ -8785,6 +8785,422 @@ describe('saved layouts (stillstats#131)', () => {
   })
 })
 
+/**
+ * The first-run choice (stillstats#132): the region named by its "Choose a layout" heading, or null
+ * with none on view.
+ */
+function layoutStartOrNullIn(container: HTMLElement): HTMLElement | null {
+  const heading = [...container.querySelectorAll('h2')].find(
+    (each) => each.textContent === 'Choose a layout',
+  )
+  return heading?.closest('section') ?? null
+}
+
+function layoutStartIn(container: HTMLElement): HTMLElement {
+  const start = layoutStartOrNullIn(container)
+  if (!start) throw new Error('No "Choose a layout" on view')
+  return start
+}
+
+/** The choice's buttons in order, each its name and the text that describes it. */
+function layoutStartChoicesIn(start: HTMLElement) {
+  return [...start.querySelectorAll<HTMLButtonElement>('button')].map((button) => ({
+    name: button.textContent,
+    description: (button.getAttribute('aria-describedby') ?? '')
+      .split(' ')
+      .map((id) => document.getElementById(id)?.textContent ?? '')
+      .join(' ')
+      .trim(),
+  }))
+}
+
+/** The empty grid's place (stillstats#132), holding "Add card" and "Choose default layout", or null. */
+function emptyGridOrNullIn(container: HTMLElement): HTMLElement | null {
+  return container.querySelector<HTMLElement>('.empty-grid')
+}
+
+function emptyGridIn(container: HTMLElement): HTMLElement {
+  const grid = emptyGridOrNullIn(container)
+  if (!grid) throw new Error('No empty grid on view')
+  return grid
+}
+
+/** The names of the buttons the empty grid holds, in order. */
+function emptyGridButtonsIn(container: HTMLElement): (string | null)[] {
+  return [...emptyGridIn(container).querySelectorAll('button')].map((each) => each.textContent)
+}
+
+/** Picks `name` from the "Add card" menu `trigger` opens. */
+async function addCardFrom(trigger: HTMLElement, name: string): Promise<void> {
+  await click(trigger)
+  const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+    (each) => each.textContent === name,
+  )
+  if (!item) throw new Error(`No ${name} item in "Add card"`)
+  await click(item)
+}
+
+// The first run and the empty grid (stillstats#132): a user whose preferences hold no layout, one
+// created since layouts, sees "Choose a layout" in the channel summary's place, whose Everything and
+// Revenue only apply at once and whose "Start blank" opens edit mode on an empty grid. A layout of no
+// cards, in edit mode or not, shows "Add card" and "Choose default layout", which opens the same
+// choice. No step here asks the creator to confirm, so `confirm` is a spy each test expects unused.
+describe('the first run and the empty grid (stillstats#132)', () => {
+  const fakeDays = [
+    { day: '2026-10-03', engagedViews: 600, views: 700, estimatedMinutesWatched: 300 },
+    { day: '2026-10-04', engagedViews: 600, views: 800, estimatedMinutesWatched: 438 },
+  ]
+  const blank: Layout = { version: 1, cards: [], audience: true, retention: true }
+  const revenueOnlyHint = 'Revenue only shows your estimated revenue and hides the other numbers.'
+  const firstRunChoices = [
+    { name: 'Everything', description: '' },
+    { name: 'Revenue only', description: revenueOnlyHint },
+    { name: 'Start blank', description: '' },
+  ]
+  const summaryCardsIn = (container: HTMLElement) =>
+    [...container.querySelectorAll<HTMLElement>('.summary-grid > [data-card-type]')].map(
+      (each) => each.dataset.cardType,
+    )
+  const navLinksIn = (container: HTMLElement) =>
+    [...(sidebarNavIn(container)?.querySelectorAll('a') ?? [])].map((each) => each.textContent)
+  const channelHeadingIn = (container: HTMLElement) =>
+    container.querySelector<HTMLElement>('h1.visually-hidden')
+  let confirm: ReturnType<typeof vi.fn>
+
+  /** A user created since layouts, whose preferences the server holds hold no layout. */
+  function firstRunApi(preferences: Preferences = {}): FakeApi {
+    const api = installFakeApi()
+    api.preferences = preferences
+    api.summaryDays = fakeDays
+    return api
+  }
+
+  beforeEach(() => {
+    confirm = vi.fn(() => true)
+    vi.stubGlobal('confirm', confirm)
+  })
+
+  describe('the first run', () => {
+    test('a user with no layout sees "Choose a layout" in the summary\'s place: Everything, Revenue only described by its line, then "Start blank", and no card', async () => {
+      firstRunApi()
+      vi.mocked(track).mockClear()
+      const { container } = await render()
+
+      expect(layoutStartChoicesIn(layoutStartIn(container))).toEqual(firstRunChoices)
+      expect(container.querySelectorAll('[data-card-type]')).toHaveLength(0)
+      expect(emptyGridOrNullIn(container)).toBeNull()
+      // The list under it is read as before, and loading the app sends no layout event.
+      expect(linkNamed(container, 'A video')).toBeTruthy()
+      expect(
+        vi.mocked(track).mock.calls.filter(([event]) => event.name.startsWith('layout_')),
+      ).toEqual([])
+    })
+
+    test.for([
+      ['the default', undefined],
+      ['Everything', everythingSaved],
+      ['Revenue only', revenueOnlySaved],
+    ] as const)('a user with a layout, %s, never sees it', async ([, saved]) => {
+      installFakeApi(saved).summaryDays = fakeDays
+      const { container } = await render()
+
+      expect(layoutStartOrNullIn(container)).toBeNull()
+      expect(summaryCardsIn(container).length).toBeGreaterThan(0)
+    })
+
+    test('"Reset preferences" gives a first-run user Everything, and the choice goes', async () => {
+      const api = firstRunApi()
+      const { container } = await render('settings')
+
+      await click(buttonNamed(container, 'Reset preferences'))
+      await click(sidebarLink(container, videosLinkText))
+
+      expect(api.preferences).toEqual(everythingSaved)
+      expect(layoutStartOrNullIn(container)).toBeNull()
+      expect(summaryCardsIn(container)).toEqual([
+        'engagedViews',
+        'watchTime',
+        'revenue',
+        'getMoreViews',
+        'charts',
+        'numbersTable',
+      ])
+    })
+
+    test("a failed preferences read shows Everything's summary, not the choice, as it cannot tell a new user from one with a layout", async () => {
+      const api = firstRunApi()
+      api.failNext('GET /api/me/preferences')
+      const { container } = await render()
+
+      expect(layoutStartOrNullIn(container)).toBeNull()
+      expect(summaryCardsIn(container)).toEqual([
+        'engagedViews',
+        'watchTime',
+        'revenue',
+        'getMoreViews',
+        'charts',
+        'numbersTable',
+      ])
+    })
+
+    test('in a window after publish, which draws no summary, the choice does not show', async () => {
+      firstRunApi()
+      const { container } = await render('?window=first7')
+
+      expect(layoutStartOrNullIn(container)).toBeNull()
+    })
+
+    test('the layout dialog of a first-run user marks no layout current, and a pick there applies with no confirmation', async () => {
+      const api = firstRunApi()
+      const { container } = await render()
+
+      const dialog = await openLayoutDialogFrom(container)
+      expect(
+        layoutChoicesIn(dialog).map(({ name, current, marked }) => [name, current, marked]),
+      ).toEqual([
+        ['Everything', false, false],
+        ['Revenue only', false, false],
+      ])
+
+      await click(layoutButtonNamed(dialog, 'Everything'))
+
+      expect(confirm).not.toHaveBeenCalled()
+      expect(savesOf(api)).toEqual([{ ...everythingSaved, view: 'everything' }])
+      expect(layoutStartOrNullIn(container)).toBeNull()
+    })
+
+    test('a press on Everything draws its grid at once, saves its copy with the view once, asks nothing, sends layout_applied with everything, and moves focus to the channel heading', async () => {
+      const api = firstRunApi()
+      const { container } = await render()
+      vi.mocked(track).mockClear()
+
+      await click(buttonNamed(layoutStartIn(container), 'Everything'))
+
+      expect(layoutStartOrNullIn(container)).toBeNull()
+      expect(summaryCardsIn(container)).toEqual([
+        'engagedViews',
+        'watchTime',
+        'revenue',
+        'getMoreViews',
+        'charts',
+        'numbersTable',
+      ])
+      expect(savesOf(api)).toEqual([{ ...everythingSaved, view: 'everything' }])
+      expect(confirm).not.toHaveBeenCalled()
+      expect(vi.mocked(track).mock.calls).toEqual([
+        [{ name: 'layout_applied', layout: 'everything' }],
+      ])
+      expect(document.activeElement).toBe(channelHeadingIn(container))
+      expect(channelHeadingIn(container)?.getAttribute('tabindex')).toBe('-1')
+    })
+
+    test('a press on Revenue only applies it at once, saves its copy with the view, and takes Audience and Retention out of the nav', async () => {
+      const api = firstRunApi()
+      const { container } = await render()
+      expect(navLinksIn(container)).toContain(audienceLinkText)
+      vi.mocked(track).mockClear()
+
+      await click(buttonNamed(layoutStartIn(container), 'Revenue only'))
+
+      expect(summaryCardsIn(container)).toEqual([
+        'revenue',
+        'getMoreViews',
+        'charts',
+        'numbersTable',
+      ])
+      expect(savesOf(api)).toEqual([{ ...revenueOnlySaved, view: 'revenue' }])
+      expect(confirm).not.toHaveBeenCalled()
+      expect(vi.mocked(track).mock.calls).toEqual([
+        [{ name: 'layout_applied', layout: 'revenue_only' }],
+      ])
+      expect(navLinksIn(container)).not.toContain(audienceLinkText)
+      expect(navLinksIn(container)).not.toContain(retentionLinkText)
+    })
+
+    test.for(['Everything', 'Revenue only'])(
+      'a failed save of %s shows the failed save notice and the choice again',
+      async (name) => {
+        const api = firstRunApi()
+        const { container } = await render()
+
+        api.failNext(savePreferences)
+        await click(buttonNamed(layoutStartIn(container), name))
+
+        expect(toastText()).toBe(failedSaveNotice)
+        expect(layoutStartChoicesIn(layoutStartIn(container))).toEqual(firstRunChoices)
+      },
+    )
+
+    test('"Start blank" opens edit mode on an empty grid with Audience and Retention on and focus on the bar\'s "Add card", sends layout_start_blank alone, and "Done" saves the blank layout, whose empty grid then shows outside edit mode', async () => {
+      const api = firstRunApi()
+      const { container } = await render()
+      vi.mocked(track).mockClear()
+
+      await click(buttonNamed(layoutStartIn(container), 'Start blank'))
+
+      const bar = editBarIn(container)
+      expect(layoutStartOrNullIn(container)).toBeNull()
+      expect(editCardsIn(container)).toEqual([])
+      expect(emptyGridButtonsIn(container)).toEqual(['Add card', 'Choose default layout'])
+      expect(switchNamed(bar, 'Audience').checked).toBe(true)
+      expect(switchNamed(bar, 'Retention').checked).toBe(true)
+      expect(document.activeElement).toBe(buttonNamed(bar, 'Add card'))
+      expect(vi.mocked(track).mock.calls).toEqual([[{ name: 'layout_start_blank' }]])
+      expect(savesOf(api)).toEqual([])
+
+      await click(buttonNamed(bar, 'Done'))
+
+      expect(savesOf(api)).toEqual([{ layout: blank, view: 'everything' }])
+      expect(editBarOrNullIn(container)).toBeNull()
+      expect(layoutStartOrNullIn(container)).toBeNull()
+      expect(emptyGridButtonsIn(container)).toEqual(['Add card', 'Choose default layout'])
+      expect(vi.mocked(track).mock.calls).toEqual([[{ name: 'layout_start_blank' }]])
+      expect(confirm).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('the empty grid', () => {
+    test('a saved layout of no cards shows "Add card" and "Choose default layout", and no "Choose a layout"; "Choose default layout" shows the choice with focus on Everything, and Revenue only applies with no confirmation', async () => {
+      const api = installFakeApi({ layout: blank })
+      api.summaryDays = fakeDays
+      const { container } = await render()
+      vi.mocked(track).mockClear()
+
+      expect(emptyGridButtonsIn(container)).toEqual(['Add card', 'Choose default layout'])
+      expect(layoutStartOrNullIn(container)).toBeNull()
+      expect(container.querySelectorAll('[data-card-type]')).toHaveLength(0)
+
+      await click(buttonNamed(emptyGridIn(container), 'Choose default layout'))
+
+      const start = layoutStartIn(container)
+      expect(layoutStartChoicesIn(start)).toEqual(firstRunChoices)
+      expect(document.activeElement).toBe(buttonNamed(start, 'Everything'))
+
+      await click(buttonNamed(start, 'Revenue only'))
+
+      expect(confirm).not.toHaveBeenCalled()
+      expect(savesOf(api)).toEqual([{ ...revenueOnlySaved, view: 'revenue' }])
+      expect(vi.mocked(track).mock.calls).toEqual([
+        [{ name: 'layout_applied', layout: 'revenue_only' }],
+      ])
+      expect(emptyGridOrNullIn(container)).toBeNull()
+      expect(summaryCardsIn(container)).toEqual([
+        'revenue',
+        'getMoreViews',
+        'charts',
+        'numbersTable',
+      ])
+    })
+
+    test('in edit mode, removing every card shows the two buttons in the grid; "Choose default layout" there offers Everything and Revenue only alone, and a press applies at once, ends edit mode and saves the built-in copy', async () => {
+      const api = installFakeApi(revenueOnlySaved)
+      api.summaryDays = fakeDays
+      const { container } = await render()
+      await startEditMode(container)
+      expect(emptyGridOrNullIn(container)).toBeNull()
+      for (const name of ['Estimated revenue', 'Get more views', 'Charts', 'Numbers table']) {
+        await click(buttonLabelled(container, `Remove ${name}`))
+      }
+      vi.mocked(track).mockClear()
+
+      expect(emptyGridButtonsIn(container)).toEqual(['Add card', 'Choose default layout'])
+      expect(editBarOrNullIn(container)).not.toBeNull()
+
+      await click(buttonNamed(emptyGridIn(container), 'Choose default layout'))
+
+      const start = layoutStartIn(container)
+      expect(layoutStartChoicesIn(start)).toEqual(firstRunChoices.slice(0, 2))
+      expect(document.activeElement).toBe(buttonNamed(start, 'Everything'))
+
+      await click(buttonNamed(start, 'Everything'))
+
+      expect(confirm).not.toHaveBeenCalled()
+      expect(editBarOrNullIn(container)).toBeNull()
+      expect(savesOf(api)).toEqual([{ ...everythingSaved, view: 'everything' }])
+      expect(vi.mocked(track).mock.calls).toEqual([
+        [{ name: 'layout_applied', layout: 'everything' }],
+      ])
+      expect(summaryCardsIn(container)).toEqual([
+        'engagedViews',
+        'watchTime',
+        'revenue',
+        'getMoreViews',
+        'charts',
+        'numbersTable',
+      ])
+    })
+
+    test('in edit mode, the empty grid\'s "Add card" adds the card as the bar\'s does', async () => {
+      const api = installFakeApi({ layout: blank })
+      api.summaryDays = fakeDays
+      const { container } = await render()
+      await startEditMode(container)
+
+      await addCardFrom(buttonNamed(emptyGridIn(container), 'Add card'), 'Watch hours')
+
+      expect(editCardsIn(container).map((each) => each.dataset.cardType)).toEqual(['watchTime'])
+      expect(document.activeElement).toBe(editCardOf(container, 'watchTime'))
+      expect(emptyGridOrNullIn(container)).toBeNull()
+    })
+
+    test('outside edit mode, the empty grid\'s "Add card" starts edit mode with the card picked, focused, and the bar on view, and sends no event', async () => {
+      const api = installFakeApi({ layout: blank })
+      api.summaryDays = fakeDays
+      const { container } = await render()
+      vi.mocked(track).mockClear()
+
+      await addCardFrom(buttonNamed(emptyGridIn(container), 'Add card'), 'Estimated revenue')
+
+      expect(editBarOrNullIn(container)).not.toBeNull()
+      expect(editCardsIn(container).map((each) => each.dataset.cardType)).toEqual(['revenue'])
+      expect(document.activeElement).toBe(editCardOf(container, 'revenue'))
+      expect(emptyGridOrNullIn(container)).toBeNull()
+      expect(vi.mocked(track)).not.toHaveBeenCalled()
+
+      await click(buttonNamed(editBarIn(container), 'Done'))
+
+      expect(savesOf(api)).toEqual([
+        { layout: { ...blank, cards: [{ type: 'revenue', width: 4 }] }, view: 'everything' },
+      ])
+    })
+
+    test('the layout dialog on an empty layout applies a pick with no confirmation', async () => {
+      const api = installFakeApi({ layout: blank })
+      api.summaryDays = fakeDays
+      const { container } = await render()
+
+      await applyLayout(container, 'Everything')
+
+      expect(confirm).not.toHaveBeenCalled()
+      expect(savesOf(api)).toEqual([{ ...everythingSaved, view: 'everything' }])
+      expect(emptyGridOrNullIn(container)).toBeNull()
+    })
+  })
+
+  describe('below 48rem, where edit mode is not offered', () => {
+    beforeEach(() => setViewport({ width: 375, height: 812 }))
+    afterEach(() => setViewport({ width: 1024, height: 768 }))
+
+    test('the first-run choice holds Everything and Revenue only, and no "Start blank"', async () => {
+      firstRunApi()
+      const { container } = await render()
+
+      expect(layoutStartChoicesIn(layoutStartIn(container))).toEqual(firstRunChoices.slice(0, 2))
+    })
+
+    test('the empty grid holds "Choose default layout" and no "Add card", and its choice no "Start blank"', async () => {
+      installFakeApi({ layout: blank }).summaryDays = fakeDays
+      const { container } = await render()
+
+      expect(emptyGridButtonsIn(container)).toEqual(['Choose default layout'])
+
+      await click(buttonNamed(emptyGridIn(container), 'Choose default layout'))
+
+      expect(layoutStartChoicesIn(layoutStartIn(container))).toEqual(firstRunChoices.slice(0, 2))
+    })
+  })
+})
+
 describe('the sidebar', () => {
   const query = `?channel=${fakeChannel.id}&window=last90&sort=views&format=short&page=2`
 
@@ -11522,7 +11938,7 @@ describe("the sidebar's Upgrade item (creator-analytics#907)", () => {
     if (!hide) throw new Error('No hide button on view')
     await click(hide)
     first.unmount()
-    expect(api.preferences).toEqual({ upgradePromptDismissed: true })
+    expect(api.preferences).toEqual({ ...everythingSaved, upgradePromptDismissed: true })
 
     const reads = holdBoth(api, 'GET /api/me/preferences')
     const reloaded = await render()
@@ -11684,7 +12100,7 @@ describe("the sidebar's Upgrade item (creator-analytics#907)", () => {
       await click(hide)
 
       expect(upgradeItemIn(panel)).toEqual(absent)
-      expect(api.preferences).toEqual({ upgradePromptDismissed: true })
+      expect(api.preferences).toEqual({ ...everythingSaved, upgradePromptDismissed: true })
       expect(vi.mocked(track).mock.calls).toEqual([[{ name: 'upgrade_prompt_dismissed' }]])
       expect(menuStateIn(container)).toEqual(menuOpen)
       expect(document.activeElement).toBe(menuNavIn(panel))

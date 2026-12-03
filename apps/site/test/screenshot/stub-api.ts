@@ -1033,7 +1033,9 @@ export async function startStubApi(
   let history = paidAtStart
   // Pro offered: set only by `setTier('free')`, so the homepage screenshot shows no "Upgrade" item.
   let paidTierOffered = false
-  let preferences: Preferences = {}
+  // A creator who used Stillstats before layouts, as the reset answers, so no walk state lands on the
+  // first-run choice (stillstats#132), which shows only for a user whose preferences hold no layout.
+  let preferences: Preferences = { layout: appliedCopyOf('everything') }
   let savedLayouts: SavedLayout[] = [sampleSavedLayout]
   let feedbackMessages = sampleFeedbackMessages()
   let secondChannelListed = false

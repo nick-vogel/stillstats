@@ -19,7 +19,7 @@ import {
   savedLayoutsLabel,
 } from './layout-dialog.ts'
 import { editOfferedQuery } from './layout-edit.ts'
-import { usePreferences } from './preferences.ts'
+import { layoutOf, usePreferences } from './preferences.ts'
 
 function subscribeToEditOffered(onChange: () => void): () => void {
   const query = window.matchMedia(editOfferedQuery)
@@ -54,7 +54,10 @@ export function useEditOffered(): boolean {
  * the dialog without moving focus back, and calls `onEdit`, which starts edit mode and focuses its
  * first card. It waits for `onEdit`, which App gives once the server's preferences are known (their
  * read landed, or a reset cleared them), so a draft is never built from the default layout and saved
- * over the stored one. A failed read leaves them unknown, and the button out.
+ * over the stored one. A failed read leaves them unknown, and the button out. On a first run
+ * (`firstRun`, stillstats#132) it marks no layout current, as the summary shows the first-run
+ * choice, and a click there or on a layout of no cards applies with no question, as no layout on
+ * view is replaced.
  */
 export function LayoutDialog({
   open,
@@ -65,6 +68,7 @@ export function LayoutDialog({
   onRename,
   onDelete,
   onEdit,
+  firstRun,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -80,6 +84,8 @@ export function LayoutDialog({
   onDelete: (layout: SavedLayout) => Promise<boolean>
   /** Starts edit mode, once the dialog has closed for it; null while edit mode cannot start yet. */
   onEdit: (() => void) | null
+  /** Whether the creator holds no layout yet, whose summary shows the first-run choice. */
+  firstRun: boolean
 }) {
   const { saved } = usePreferences()
   const current = useRef<HTMLButtonElement>(null)
@@ -104,7 +110,8 @@ export function LayoutDialog({
 
   function choose(choice: LayoutChoice) {
     if (choice.current) return
-    if (!window.confirm(applyLayoutQuestionOf(choice.name))) return
+    const replaces = !firstRun && layoutOf(saved).cards.length > 0
+    if (replaces && !window.confirm(applyLayoutQuestionOf(choice.name))) return
     onApply(choice.kind === 'builtIn' ? choice : { kind: 'saved', id: choice.id })
     onOpenChange(false)
   }
@@ -124,7 +131,7 @@ export function LayoutDialog({
     if (!(await onDelete(layout))) focusAfterDelete.current = false
   }
 
-  const choices = layoutChoicesOf(saved, savedLayouts)
+  const choices = layoutChoicesOf(saved, savedLayouts, firstRun)
 
   function choiceButton(choice: LayoutChoice, descriptionId: string) {
     return (
