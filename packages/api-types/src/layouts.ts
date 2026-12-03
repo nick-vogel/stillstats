@@ -38,22 +38,19 @@ export interface CardTypeDefinition {
 }
 
 /**
- * The card catalog: every card a layout can hold, under its key. The engaged views card puts views,
- * subscribers gained and average view duration in the set beside engaged views, as the summary has
- * no card of their own yet (stillstats#126 assumptions), and shows engaged views. A metric card is
- * 3 rows high, "Get more views" 1, and the charts and the numbers table 1 each, a row the grid grows
- * to their content (stillstats#127). "Get more views" is at least 3 columns wide, so its one line
- * never wraps.
+ * The card catalog: every card a layout can hold, under its key. Each metric card puts its own
+ * metric alone in the set and shows it (stillstats#133). A metric card is 3 rows high, "Get more
+ * views" 1, and the charts and the numbers table 1 each, a row the grid grows to their content
+ * (stillstats#127). "Get more views" is at least 3 columns wide, so its one line never wraps. "Add
+ * card" lists each group's cards in this order.
  */
 export const cardTypes = {
-  engagedViews: {
-    metrics: ['engagedViews', 'views', 'subscribersGained', 'averageViewDuration'],
-    group: 'metric',
-    minWidth: 3,
-    rows: 3,
-  },
+  engagedViews: { metrics: ['engagedViews'], group: 'metric', minWidth: 3, rows: 3 },
   watchTime: { metrics: ['watchTime'], group: 'metric', minWidth: 3, rows: 3 },
   revenue: { metrics: ['revenue'], group: 'metric', minWidth: 3, rows: 3 },
+  views: { metrics: ['views'], group: 'metric', minWidth: 3, rows: 3 },
+  subscribersGained: { metrics: ['subscribersGained'], group: 'metric', minWidth: 3, rows: 3 },
+  averageViewDuration: { metrics: ['averageViewDuration'], group: 'metric', minWidth: 3, rows: 3 },
   impressions: { metrics: ['impressions'], group: 'metric', minWidth: 3, rows: 3 },
   ctr: { metrics: ['ctr'], group: 'metric', minWidth: 3, rows: 3 },
   getMoreViews: { metrics: [], group: 'getMoreViews', minWidth: 3, rows: 1 },
@@ -112,13 +109,14 @@ export function savedSourceOf(layout: Layout | undefined): string | undefined {
 export const maxLayoutCards = 32
 
 /**
- * The built-in layouts. Everything holds every card the summary shows today, with Audience and
- * Retention on; Revenue only holds the revenue card, "Get more views", the charts and the numbers
- * table, with both off. Each is applied by copying it (`appliedCopyOf`), so a later change here
- * moves no creator's cards. The widths draw the summary the "Get more views" fix left
- * (stillstats#123, stillstats#127): engaged views, watch hours, revenue and "Get more views" a third
- * of the row each, impressions and CTR half each, and the charts and the numbers table the whole
- * row. Migration 0051 writes the same layouts as JSON.
+ * The built-in layouts. Everything holds every card, so every metric, with Audience and Retention
+ * on; Revenue only holds the revenue card, "Get more views", the charts and the numbers table, with
+ * both off. Each is applied by copying it (`appliedCopyOf`), so a later change here moves no
+ * creator's cards. The widths draw the summary the "Get more views" fix left (stillstats#123,
+ * stillstats#127), with a row of the views, subscribers gained and average view duration cards
+ * under its first (stillstats#133): those six and "Get more views" a third of the row each,
+ * impressions and CTR half each, and the charts and the numbers table the whole row. Migration 0051
+ * writes the same layouts as JSON.
  */
 export const builtInLayouts: Readonly<Record<BuiltInLayoutKey, Readonly<Layout>>> = {
   everything: {
@@ -127,6 +125,9 @@ export const builtInLayouts: Readonly<Record<BuiltInLayoutKey, Readonly<Layout>>
       { type: 'engagedViews', width: 4 },
       { type: 'watchTime', width: 4 },
       { type: 'revenue', width: 4 },
+      { type: 'views', width: 4 },
+      { type: 'subscribersGained', width: 4 },
+      { type: 'averageViewDuration', width: 4 },
       { type: 'impressions', width: 6 },
       { type: 'ctr', width: 6 },
       { type: 'getMoreViews', width: 4 },

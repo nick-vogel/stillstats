@@ -24,9 +24,6 @@ export interface SummaryGridItem {
 /** A grid item at its place: its start column and start row, from 1. */
 export type Placed<Item> = Item & { column: number; row: number }
 
-/** The history cards, which show only for a channel whose answer carries a stored history. */
-const historyCardTypes: readonly CardType[] = ['impressions', 'ctr']
-
 function isMetricCard(type: CardType): boolean {
   return cardTypes[type].group === 'metric'
 }
@@ -72,11 +69,11 @@ type FiguresView = Extract<SummaryView, { kind: 'figures' }>
 /**
  * The summary's grid for the current layout and the summary's view: the layout's cards in its
  * order, each at its stored width and at its place. A metric card carries the view's card of its
- * type, and one the view has none for, a history card on a channel with no stored history, is left
- * out. The notes under the cards, when any shows, are one whole row just before the first charts or
- * numbers table card, or last with neither, where the summary had them between "Get more views" and
- * the charts. In edit mode (`edit`, stillstats#129) each card's key is the draft's, and a metric card
- * the view has none for stays in with no card, so it can be seen, moved and removed.
+ * type; the view builds one for every metric card the layout holds, the history cards on a channel
+ * with no stored history included (stillstats#133), and one it has none for is left out. The notes
+ * under the cards, when any shows, are one whole row just before the first charts or numbers table
+ * card, or last with neither, where the summary had them between "Get more views" and the charts.
+ * In edit mode (`edit`, stillstats#129) each card's key is the draft's.
  */
 export function summaryGridOf(
   layout: Readonly<Layout>,
@@ -92,7 +89,6 @@ export function summaryGridOf(
     }
     const card = view.cards.find((each) => each.type === type)
     if (card) items.push({ ...item, card })
-    else if (edit) items.push(item)
   })
   const { currencyNote, noFormatNote, historyNote, purgeNote } = view
   if (currencyNote || noFormatNote || historyNote || purgeNote) {
@@ -105,13 +101,8 @@ export function summaryGridOf(
 
 /**
  * The places the summary's placeholder holds for the current layout, at the landed grid's places:
- * every card of the layout but the history cards, as it cannot tell before the answer whether the
- * channel has a stored history.
+ * every card of the layout, as the landed grid draws every one (stillstats#133).
  */
 export function summaryPlacesOf(layout: Readonly<Layout>): Placed<SummaryGridItem>[] {
-  return placementsOf(
-    layout.cards.flatMap(({ type, width }, index) =>
-      historyCardTypes.includes(type) ? [] : [itemOf(type, width, index)],
-    ),
-  )
+  return placementsOf(layout.cards.map(({ type, width }, index) => itemOf(type, width, index)))
 }

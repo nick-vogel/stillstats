@@ -10,6 +10,7 @@ import {
 import type { Figure } from './Figures.tsx'
 import { ctrTextOf, historyText } from './history.ts'
 import { everyMetric, type MetricSet, rpmShownIn } from './metric-set.ts'
+import { timeLabelOf } from './retention.ts'
 import { revenueText, rpmLineOf, rpmOf, wrappableMoneyTextOf } from './revenue.ts'
 import { watchHoursTextOf } from './watch-hours.ts'
 
@@ -51,6 +52,11 @@ export const cardLabels = {
   engagedViews: 'Engaged views',
   watchHours: 'Watch hours',
   estimatedRevenue: 'Estimated revenue',
+  // Drafted for stillstats#133, for Nick's approval word for word: the names the video list's
+  // columns and the sponsor report already give these numbers.
+  views: 'Views',
+  subscribersGained: 'Subscribers gained',
+  averageViewDuration: 'Average view duration',
 }
 
 /** The smaller line under engaged views, such as "1,234 views". */
@@ -110,6 +116,27 @@ export function watchHoursCardOf(minutes: number, locale?: string): Card {
     text: watchHoursTextOf(minutes, locale),
     chart: 'watchTime',
   }
+}
+
+/**
+ * The channel's views. No chart of its own, so it never chooses one on a screen too small to stack
+ * the charts.
+ */
+export function viewsCardOf(views: number, locale?: string): Card {
+  return { label: cardLabels.views, text: views.toLocaleString(locale) }
+}
+
+/** The subscribers the channel gained, YouTube's own total. No chart of its own. */
+export function subscribersGainedCardOf(subscribersGained: number, locale?: string): Card {
+  return { label: cardLabels.subscribersGained, text: subscribersGained.toLocaleString(locale) }
+}
+
+/**
+ * YouTube's average view duration, in minutes and seconds, as the retention screen and the sponsor
+ * report show a time. No chart of its own.
+ */
+export function averageViewDurationCardOf(seconds: number, locale?: string): Card {
+  return { label: cardLabels.averageViewDuration, text: timeLabelOf(seconds, locale) }
 }
 
 export function revenueReportedIn(days: Pick<ChannelDay, 'estimatedRevenue'>[]): boolean {

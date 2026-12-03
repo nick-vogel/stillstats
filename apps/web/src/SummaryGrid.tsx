@@ -9,7 +9,7 @@ import {
   useEffect,
   useRef,
 } from 'react'
-import { cardNameOf, editCardLabelOf, removeCardLabelOf, widthAfterDragOf } from './layout-edit.ts'
+import { editCardLabelOf, removeCardLabelOf, widthAfterDragOf } from './layout-edit.ts'
 import type { Placed, SummaryGridItem } from './summary-grid.ts'
 
 /**
@@ -45,8 +45,7 @@ export interface GridEdit {
  * it), then its drag handle and its resize edge (stillstats#130), and then its remove control; a key
  * acts only when the card itself has focus, not a control inside it, such as the charts' mode
  * buttons. The handle and the edge are for the pointer alone, hidden from assistive technology and
- * out of the focus order, as the card is the keyboard's control. A metric card with no built card
- * draws its name.
+ * out of the focus order, as the card is the keyboard's control.
  */
 export function SummaryGrid({
   items,
@@ -105,11 +104,7 @@ export function SummaryGrid({
                 if (event.target === event.currentTarget) edit.onKey(index, event)
               }}
             >
-              {item.card ? (
-                <dl>{children(item)}</dl>
-              ) : (
-                (children(item) ?? <NamedCard type={item.type} />)
-              )}
+              {item.card ? <dl>{children(item)}</dl> : children(item)}
               <MoveHandle
                 index={index}
                 indexOfKey={(key) => items.find((each) => each.key === key)?.index}
@@ -144,11 +139,6 @@ export function SummaryGrid({
       })}
     </div>
   )
-}
-
-/** A metric card the summary has no card for, in edit mode: an empty card holding its name. */
-function NamedCard({ type }: { type: CardType }) {
-  return <div className="card summary-grid-named">{cardNameOf(type)}</div>
 }
 
 /** Whether a press starts a drag: the primary button, or a single touch or pen contact. */

@@ -163,8 +163,8 @@ function SummaryFiguresView({
  * The summary's place while its read is in flight: the grid of the current layout's places
  * (`summaryPlacesOf`), at the landed grid's places, so the page holds still when the cards land
  * (creator-analytics#509): a card's place for a metric card, the short card's for "Get more views",
- * and the charts' and the numbers table's each for its own. It holds none for the history cards,
- * as it cannot tell before the answer whether the channel has a stored history.
+ * and the charts' and the numbers table's each for its own. The history cards hold theirs too, as
+ * they land with or without a stored history (stillstats#133).
  */
 function ChannelSummaryPlaceholder({ route }: { route: Route }) {
   const { saved } = usePreferences()

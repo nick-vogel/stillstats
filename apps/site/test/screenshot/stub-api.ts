@@ -278,6 +278,11 @@ function summaryOf(query: URLSearchParams, history: boolean): ChannelSummaryAnsw
     engagedViews: total('engagedViews'),
     views: total('views'),
     estimatedMinutesWatched: total('estimatedMinutesWatched'),
+    // Sample figures in the range of the others. The API answers Google's own, never these sums.
+    subscribersGained: Math.round(total('views') / 150),
+    averageViewDuration: Math.round(
+      (total('estimatedMinutesWatched') * 60) / (total('views') || 1),
+    ),
     revenue: {
       currency: 'USD',
       estimatedRevenue: revenue('estimatedRevenue'),

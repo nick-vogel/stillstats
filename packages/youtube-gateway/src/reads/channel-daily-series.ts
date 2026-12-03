@@ -4,10 +4,12 @@ import {
   channelDailyMetrics,
   channelRangeKeyOf,
 } from './channel-metrics.ts'
-import { type ChannelTotals, channelTotalsMetricNames } from './channel-totals.ts'
+
+/** The metrics the channel's daily series asks for each day. */
+export const channelDayMetricNames = ['engagedViews', 'views', 'estimatedMinutesWatched'] as const
 
 /** The whole channel's numbers on one day. */
-export interface ChannelDayTotals extends ChannelTotals {
+export interface ChannelDayTotals extends Record<(typeof channelDayMetricNames)[number], number> {
   /** YYYY-MM-DD, a reporting day in Pacific Time. */
   day: string
 }
@@ -22,5 +24,5 @@ export const channelDailySeries: ReadDefinition<ChannelRangeRequest, ChannelDayT
   // minutes, is never read as the new one.
   cacheKey: (request) => channelRangeKeyOf('channelDailySeries:v2', request),
   cacheWindowMs: 6 * hourMs,
-  fetch: (google, request) => channelDailyMetrics(google, request, channelTotalsMetricNames),
+  fetch: (google, request) => channelDailyMetrics(google, request, channelDayMetricNames),
 }

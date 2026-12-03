@@ -631,6 +631,11 @@ describe('the channel screen', () => {
       'Engaged views',
       'Watch hours',
       'Estimated revenue',
+      'Views',
+      'Subscribers gained',
+      'Average view duration',
+      'Impressions',
+      'Impressions click-through rate',
     ])
     expect(cards.filter((card) => card.contains(link))).toEqual([])
     expect(inDocumentOrder([...cards, link])).toBe(true)
@@ -657,7 +662,7 @@ describe('the channel screen', () => {
 
 describe('the summary placeholder holds the place of "Get more views" (stillstats#123)', () => {
   test.for([
-    ['everything', 3],
+    ['everything', 8],
     ['revenue', 1],
   ] as const)(
     'in the view %s, while the summary is read, it holds %i card places and then one short card place, which the landed summary fills in the same order',
@@ -3383,7 +3388,7 @@ describe('the channel summary and its charts in Revenue only (stillstats#102)', 
     },
   )
 
-  test('Everything applied from the layout dialog brings back the three cards, every chart in the saved mode and the windows after publish, with no reload', async () => {
+  test('Everything applied from the layout dialog brings back every metric card, every chart in the saved mode and the windows after publish, with no reload', async () => {
     revenueOnlyApi({ chartMode: 'aggregate' })
     const { container } = await render()
     expect(cardsIn(container)).toHaveLength(1)
@@ -3394,6 +3399,11 @@ describe('the channel summary and its charts in Revenue only (stillstats#102)', 
       { label: 'Engaged views', detail: '1,500 views' },
       { label: 'Watch hours', detail: undefined },
       { label: 'Estimated revenue', detail: 'RPM: $4.57' },
+      { label: 'Views', detail: undefined },
+      { label: 'Subscribers gained', detail: undefined },
+      { label: 'Average view duration', detail: undefined },
+      { label: 'Impressions', detail: undefined },
+      { label: 'Impressions click-through rate', detail: undefined },
     ])
     expect(headingsIn(container)).toEqual([
       'Engaged views and views',
@@ -7393,18 +7403,17 @@ describe('the current layout', () => {
     api.listHistory = { firstDay: '2026-10-03', newestDay: '2026-10-04' }
     const { container } = await render()
 
-    // Watch hours stays out though its switch is on, and the stored history's impressions and CTR
-    // with it: the layout holds no card for them.
+    // Views and watch hours stay out though their switches are on, and the stored history's
+    // impressions and CTR, the average viewed and the subscribers gained with them: the layout holds
+    // no card for them, as the engaged views card puts engaged views alone in the set
+    // (stillstats#133).
     expect(headingsOf(container)).toEqual([
       'Video',
       'Format',
       'Published',
       'Engaged views',
-      'Views',
       'Revenue',
       'RPM',
-      'Average viewed',
-      'Subscribers gained',
     ])
     expect(linkTextsIn(sidebarNavIn(container))).toEqual([
       videosLinkText,
@@ -7486,7 +7495,7 @@ describe('the channel summary on the grid', () => {
     return api
   }
 
-  test('Everything draws engaged views, watch hours and revenue a third each, impressions and CTR half each, then "Get more views" a third wide and one row high, the charts and the numbers table', async () => {
+  test('Everything draws engaged views, watch hours and revenue a third each, views, subscribers gained and average view duration a third each, impressions and CTR half each, then "Get more views" a third wide and one row high, the charts and the numbers table', async () => {
     withHistory(installFakeApi(everythingSaved))
     const { container } = await render()
 
@@ -7494,6 +7503,9 @@ describe('the channel summary on the grid', () => {
       ['engagedViews', 4],
       ['watchTime', 4],
       ['revenue', 4],
+      ['views', 4],
+      ['subscribersGained', 4],
+      ['averageViewDuration', 4],
       ['impressions', 6],
       ['ctr', 6],
       ['getMoreViews', 4],
@@ -7507,13 +7519,16 @@ describe('the channel summary on the grid', () => {
         .filter(({ type }) => type !== 'getMoreViews' && type !== 'charts')
         .filter(({ type }) => type !== 'numbersTable')
         .map(({ rows }) => rows),
-    ).toEqual([3, 3, 3, 3, 3])
+    ).toEqual([3, 3, 3, 3, 3, 3, 3, 3])
     // The cards are the summary's own, with their labels, and the link the summary's one.
     const cards = [...container.querySelectorAll('.summary-grid .card dt')]
     expect(cards.map(({ textContent }) => textContent)).toEqual([
       'Engaged views',
       'Watch hours',
       'Estimated revenue',
+      'Views',
+      'Subscribers gained',
+      'Average view duration',
       'Impressions',
       'Impressions click-through rate',
     ])
@@ -7595,18 +7610,41 @@ describe('the channel summary on the grid', () => {
     ])
   })
 
-  test('a free channel, whose summary carries no history, draws no impressions or CTR card on Everything', async () => {
+  test('a free channel, whose summary carries no history, draws every card of Everything, the impressions and CTR cards among them (stillstats#133)', async () => {
     installFakeApi(everythingSaved).summaryDays = fakeDays
     const { container } = await render()
 
-    expect(summaryGridIn(container).map(({ type }) => type)).toEqual([
-      'engagedViews',
-      'watchTime',
-      'revenue',
-      'getMoreViews',
-      'charts',
-      'numbersTable',
-    ])
+    expect(summaryGridIn(container).map(({ type }) => type)).toEqual(
+      everythingSaved.layout?.cards.map(({ type }) => type),
+    )
+  })
+
+  test("while Everything's summary is read, its placeholder holds every card's place, the impressions and CTR cards' among them, at the landed grid's places (stillstats#133)", async () => {
+    const api = installFakeApi(everythingSaved)
+    api.summaryDays = fakeDays
+    const summary = holdBoth(api, 'GET /api/channels/c-1/summary')
+    const { container } = await render()
+    const placesIn = () =>
+      [
+        ...(container
+          .querySelector('.placeholders')
+          ?.querySelectorAll<HTMLElement>('.summary-grid > [data-card-type]') ?? []),
+      ].map((place) => [
+        place.dataset.cardType,
+        Number(place.style.getPropertyValue('--card-column')),
+        Number(place.style.getPropertyValue('--card-row')),
+      ])
+    const places = placesIn()
+
+    await act(async () => summary.release())
+    await settle()
+
+    expect(places.map(([type]) => type)).toEqual(
+      everythingSaved.layout?.cards.map(({ type }) => type),
+    )
+    expect(places).toEqual(
+      summaryGridIn(container).map(({ type, column, row }) => [type, column, row]),
+    )
   })
 
   test("while the summary is read, its placeholder holds the layout's places in its order, at the same widths, the charts and the numbers table each their own", async () => {
@@ -7729,6 +7767,9 @@ describe('edit mode with the keyboard (stillstats#129)', () => {
       'engagedViews',
       'watchTime',
       'revenue',
+      'views',
+      'subscribersGained',
+      'averageViewDuration',
       'impressions',
       'ctr',
       'getMoreViews',
@@ -7739,6 +7780,9 @@ describe('edit mode with the keyboard (stillstats#129)', () => {
       'Remove Engaged views',
       'Remove Watch hours',
       'Remove Estimated revenue',
+      'Remove Views',
+      'Remove Subscribers gained',
+      'Remove Average view duration',
       'Remove Impressions',
       'Remove Impressions click-through rate',
       'Remove Get more views',
@@ -7766,31 +7810,31 @@ describe('edit mode with the keyboard (stillstats#129)', () => {
     await press('ArrowRight')
     expect(order().slice(0, 3)).toEqual(['watchTime', 'engagedViews', 'revenue'])
     expect(document.activeElement).toBe(editCardOf(container, 'engagedViews'))
-    expect(editAnnouncementIn(container)).toBe('Engaged views, place 2 of 8.')
+    expect(editAnnouncementIn(container)).toBe('Engaged views, place 2 of 11.')
     expect(editCardOf(container, 'engagedViews').getAttribute('aria-label')).toBe(
-      'Engaged views, place 2 of 8',
+      'Engaged views, place 2 of 11',
     )
 
     await press('ArrowDown')
     expect(order().slice(0, 3)).toEqual(['watchTime', 'revenue', 'engagedViews'])
     expect(document.activeElement).toBe(editCardOf(container, 'engagedViews'))
-    expect(editAnnouncementIn(container)).toBe('Engaged views, place 3 of 8.')
+    expect(editAnnouncementIn(container)).toBe('Engaged views, place 3 of 11.')
 
     await press('ArrowUp')
     await press('ArrowLeft')
     expect(order().slice(0, 3)).toEqual(['engagedViews', 'watchTime', 'revenue'])
-    expect(editAnnouncementIn(container)).toBe('Engaged views, place 1 of 8.')
+    expect(editAnnouncementIn(container)).toBe('Engaged views, place 1 of 11.')
 
     // The first card does not move earlier, and says its place again.
     await press('ArrowLeft')
     expect(order()[0]).toBe('engagedViews')
-    expect(editAnnouncementIn(container)).toBe('Engaged views, place 1 of 8.')
+    expect(editAnnouncementIn(container)).toBe('Engaged views, place 1 of 11.')
 
     // The last card does not move later.
     await act(async () => editCardOf(container, 'numbersTable').focus())
     await press('ArrowRight')
     expect(order().at(-1)).toBe('numbersTable')
-    expect(editAnnouncementIn(container)).toBe('Numbers table, place 8 of 8.')
+    expect(editAnnouncementIn(container)).toBe('Numbers table, place 11 of 11.')
 
     await act(async () => editCardOf(container, 'watchTime').focus())
     await press('ArrowLeft')
@@ -7847,6 +7891,9 @@ describe('edit mode with the keyboard (stillstats#129)', () => {
       'engagedViews',
       'watchTime',
       'revenue',
+      'views',
+      'subscribersGained',
+      'averageViewDuration',
       'impressions',
       'ctr',
       'getMoreViews',
@@ -7903,6 +7950,9 @@ describe('edit mode with the keyboard (stillstats#129)', () => {
           ['Engaged views', false],
           ['Watch hours', false],
           ['Estimated revenue', true],
+          ['Views', false],
+          ['Subscribers gained', false],
+          ['Average view duration', false],
           ['Impressions', false],
           ['Impressions click-through rate', false],
         ],
@@ -7961,15 +8011,20 @@ describe('edit mode with the keyboard (stillstats#129)', () => {
     expect(summaryReads()).toBe(readsBefore)
   })
 
-  test('on a free channel the impressions and CTR cards, which the summary has no card for, show by name in edit mode only, so they can be moved and removed', async () => {
+  test('on a free channel the impressions and CTR cards say no history is stored in edit mode as out of it (stillstats#133), and can be moved and removed', async () => {
     const api = installFakeApi(everythingSaved)
     api.summaryDays = fakeDays
     const { container } = await render()
-    expect(summaryWidthsIn(container).map(([type]) => type)).not.toContain('impressions')
+    expect(summaryWidthsIn(container).map(([type]) => type)).toContain('impressions')
 
     await startEditMode(container)
 
-    expect(editCardOf(container, 'impressions').textContent).toContain('Impressions')
+    expect(editCardOf(container, 'impressions').querySelector('dt')?.textContent).toBe(
+      'Impressions',
+    )
+    expect(editCardOf(container, 'impressions').textContent).toContain(
+      'No stored history in this range',
+    )
     await click(buttonLabelled(container, 'Remove Impressions'))
     await click(buttonNamed(editBarIn(container), 'Done'))
 
@@ -7982,7 +8037,8 @@ describe('edit mode with the keyboard (stillstats#129)', () => {
         view: 'everything',
       },
     ])
-    expect(summaryWidthsIn(container).map(([type]) => type)).not.toContain('ctr')
+    expect(summaryWidthsIn(container).map(([type]) => type)).not.toContain('impressions')
+    expect(summaryWidthsIn(container).map(([type]) => type)).toContain('ctr')
   })
 
   test('removing the revenue card takes the Revenue column off the list at once, and after "Done" the detail screen shows no revenue; adding it back in a second edit returns both', async () => {
@@ -8217,6 +8273,214 @@ describe('edit mode with the keyboard (stillstats#129)', () => {
   })
 })
 
+// The rest of the metric cards (stillstats#133): views, subscribers gained and average view
+// duration each have a metric card of their own, which "Add card" offers under "Metric cards" and
+// Everything holds, and each puts only its own metric in the metric set. On a channel whose summary
+// carries no stored history, a free one, the impressions and CTR cards say none is stored.
+describe('the rest of the metric cards (stillstats#133)', () => {
+  const retentionCurve = [
+    { elapsedVideoTimeRatio: 0.01, audienceWatchRatio: 1, relativeRetentionPerformance: 0.5 },
+    { elapsedVideoTimeRatio: 1, audienceWatchRatio: 0.4, relativeRetentionPerformance: 0.5 },
+  ]
+  /** Revenue only on a channel with revenue consent, a video with a retention curve. */
+  function revenueOnlyEarningApi(): FakeApi {
+    const api = earningDetailApi(revenueOnlySaved)
+    api.summaryDays = api.days
+    api.retention = retentionCurve
+    return api
+  }
+  const listHeadingsIn = (container: HTMLElement) =>
+    [...container.querySelectorAll('.video-list thead th')].map(({ textContent }) =>
+      (textContent ?? '').replace(/[↑↓]/g, ''),
+    )
+  /** Each summary card as its label and its number or message. */
+  const summaryCardsIn = (container: HTMLElement) =>
+    [...container.querySelectorAll('.summary-grid .card')].map((card) => [
+      card.querySelector('dt')?.textContent,
+      card.querySelector('.card-number, .card-message')?.textContent,
+    ])
+  const summaryReadsOf = (api: FakeApi) =>
+    api.requests.filter(({ path }) => path.endsWith('/summary')).length
+  /** What the detail screen shows of each new card's metric. */
+  const detailOf = (container: HTMLElement) => ({
+    figures: [...container.querySelectorAll('.figures-smaller dt')].map(
+      ({ textContent }) => textContent,
+    ),
+    sections: [...container.querySelectorAll('.video-detail-sections h2')].map(
+      ({ textContent }) => textContent,
+    ),
+    table: [...container.querySelectorAll('.numbers-table thead th')].map(({ textContent }) =>
+      (textContent ?? '').replace(/[↑↓]/g, ''),
+    ),
+  })
+
+  test.for([
+    {
+      type: 'views',
+      name: 'Views',
+      number: '1,500',
+      column: 'Views',
+      onDetail: (detail: ReturnType<typeof detailOf>) => detail.table.includes('Views'),
+    },
+    {
+      type: 'subscribersGained',
+      name: 'Subscribers gained',
+      number: '46',
+      column: 'Subscribers gained',
+      onDetail: (detail: ReturnType<typeof detailOf>) =>
+        detail.figures.includes('Subscribers gained'),
+    },
+    {
+      type: 'averageViewDuration',
+      name: 'Average view duration',
+      number: '3:32',
+      column: 'Average viewed',
+      onDetail: (detail: ReturnType<typeof detailOf>) =>
+        detail.figures.includes('Average viewed') && detail.sections.includes('Audience retention'),
+    },
+  ] as const)(
+    'the $name card added in edit mode shows its number and puts its metric on the list at once and on the detail screen after "Done", reading the summary no second time; removed in a second edit, its metric goes from both',
+    async ({ type, name, number, column, onDetail }) => {
+      const api = revenueOnlyEarningApi()
+      const { container } = await render()
+      expect(listHeadingsIn(container)).not.toContain(column)
+      const readsBefore = summaryReadsOf(api)
+
+      await startEditMode(container)
+      await addCardFrom(buttonNamed(editBarIn(container), 'Add card'), name)
+
+      expect(editCardOf(container, type).querySelector('dt')?.textContent).toBe(name)
+      expect(summaryCardsIn(container)).toContainEqual([name, number])
+      expect(listHeadingsIn(container)).toContain(column)
+      expect(summaryReadsOf(api)).toBe(readsBefore)
+
+      await click(buttonNamed(editBarIn(container), 'Done'))
+      expect(savesOf(api).at(-1)).toMatchObject({
+        layout: { cards: [...(revenueOnlySaved.layout?.cards ?? []), { type, width: 4 }] },
+      })
+      expect(summaryCardsIn(container)).toContainEqual([name, number])
+      await click(linkNamed(container, 'A video'))
+      expect(onDetail(detailOf(container))).toBe(true)
+
+      await click(linkNamed(container, 'Back to videos'))
+      await startEditMode(container)
+      await click(buttonLabelled(container, `Remove ${name}`))
+      expect(listHeadingsIn(container)).not.toContain(column)
+      await click(buttonNamed(editBarIn(container), 'Done'))
+      expect(savesOf(api).at(-1)).toMatchObject({ layout: revenueOnlySaved.layout })
+      expect(summaryCardsIn(container).map(([label]) => label)).not.toContain(name)
+      await click(linkNamed(container, 'A video'))
+      expect(onDetail(detailOf(container))).toBe(false)
+    },
+  )
+
+  test("Everything shows the views, subscribers gained and average view duration cards as a row of thirds after revenue, with the summary's numbers", async () => {
+    installFakeApi(everythingSaved).summaryDays = earningDetailApi().days
+    const { container } = await render()
+
+    expect(summaryWidthsIn(container).slice(0, 6)).toEqual([
+      ['engagedViews', 4],
+      ['watchTime', 4],
+      ['revenue', 4],
+      ['views', 4],
+      ['subscribersGained', 4],
+      ['averageViewDuration', 4],
+    ])
+    const grid = summaryGridIn(container)
+    expect(grid.slice(3, 6).map(({ column, row }) => [column, row])).toEqual([
+      [1, 4],
+      [5, 4],
+      [9, 4],
+    ])
+    expect(summaryCardsIn(container)).toEqual(
+      expect.arrayContaining([
+        ['Views', '1,500'],
+        ['Subscribers gained', '46'],
+        ['Average view duration', '3:32'],
+      ]),
+    )
+  })
+
+  test('"Add card" on Everything lists the views, subscribers gained and average view duration cards under "Metric cards", each disabled as Everything holds it', async () => {
+    installFakeApi(everythingSaved).summaryDays = earningDetailApi().days
+    const { container } = await render()
+    await startEditMode(container)
+
+    await click(buttonNamed(editBarIn(container), 'Add card'))
+
+    const menu = document.querySelector<HTMLElement>('[role="menu"]')
+    const metricCards = menu?.querySelector<HTMLElement>('[role="group"]')
+    expect(
+      [...(metricCards?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])].map((item) => [
+        item.textContent,
+        item.getAttribute('aria-disabled') === 'true',
+      ]),
+    ).toEqual([
+      ['Engaged views', true],
+      ['Watch hours', true],
+      ['Estimated revenue', true],
+      ['Views', true],
+      ['Subscribers gained', true],
+      ['Average view duration', true],
+      ['Impressions', true],
+      ['Impressions click-through rate', true],
+    ])
+  })
+
+  test("on Everything, removing the views card takes the list's Views column away, and the engaged views card keeps its views line", async () => {
+    const api = installFakeApi({ ...everythingSaved, viewsColumn: true })
+    api.summaryDays = earningDetailApi().days
+    const { container } = await render()
+    expect(listHeadingsIn(container)).toContain('Views')
+
+    await startEditMode(container)
+    await click(buttonLabelled(container, 'Remove Views'))
+
+    expect(listHeadingsIn(container)).not.toContain('Views')
+    const engaged = [...container.querySelectorAll('.summary-grid .card')].find(
+      (card) => card.querySelector('dt')?.textContent === 'Engaged views',
+    )
+    expect(engaged?.querySelector('.card-detail')?.textContent).toBe('1,500 views')
+  })
+
+  test('on a free channel, whose summary carries no stored history, the impressions and CTR cards say no history is stored, outside edit mode and in it, with no history note, chart or column; removing one takes it out', async () => {
+    const api = installFakeApi(everythingSaved)
+    api.summaryDays = earningDetailApi().days
+    const { container } = await render()
+    const unheld = [
+      ['Impressions', 'No stored history in this range'],
+      ['Impressions click-through rate', 'No stored history in this range'],
+    ]
+
+    expect(summaryCardsIn(container).slice(-2)).toEqual(unheld)
+    expect(summaryWidthsIn(container).slice(6, 8)).toEqual([
+      ['impressions', 6],
+      ['ctr', 6],
+    ])
+    const tableHeadings = [...container.querySelectorAll('.numbers-table thead th')].map(
+      ({ textContent }) => (textContent ?? '').replace(/[↑↓]/g, ''),
+    )
+    expect(tableHeadings).not.toContain('Impressions')
+    const chartHeadings = [...container.querySelectorAll('.metric-chart h2')].map(
+      ({ textContent }) => textContent,
+    )
+    expect(chartHeadings).not.toContain('Impressions')
+    expect(chartHeadings).not.toContain('Impressions click-through rate')
+    expect(listHeadingsIn(container)).not.toContain('Impressions')
+    expect(container.querySelector('.summary-grid')?.textContent).not.toContain(
+      'impressions and click-through rate',
+    )
+
+    await startEditMode(container)
+    expect(summaryCardsIn(container).slice(-2)).toEqual(unheld)
+    await click(buttonLabelled(container, 'Remove Impressions'))
+    await click(buttonNamed(editBarIn(container), 'Done'))
+
+    expect(summaryCardsIn(container).map(([label]) => label)).not.toContain('Impressions')
+    expect(summaryCardsIn(container).at(-1)).toEqual(unheld[1])
+  })
+})
+
 // Drag to move and resize a card (stillstats#130): in edit mode each card holds a drag handle and a
 // resize edge beside its remove control, for the pointer alone; the card stays the keyboard's
 // control. happy-dom lays nothing out, so no point is under a pointer and a column has no width: the
@@ -8259,7 +8523,7 @@ describe('drag to move and resize a card (stillstats#130)', () => {
     await startEditMode(container)
 
     const cards = editCardsIn(container)
-    expect(cards).toHaveLength(8)
+    expect(cards).toHaveLength(11)
     for (const card of cards) {
       const parts = [...card.children].filter((child) => child instanceof HTMLElement)
       const handle = parts.filter((part) => part.dataset.editDrag === 'move')
@@ -8289,7 +8553,7 @@ describe('drag to move and resize a card (stillstats#130)', () => {
     const { container } = await render()
     expect(dragPartsIn(container)).toEqual([])
     await startEditMode(container)
-    expect(dragPartsIn(container)).toHaveLength(16)
+    expect(dragPartsIn(container)).toHaveLength(22)
 
     await click(buttonNamed(editBarIn(container), 'Done'))
 
@@ -8861,6 +9125,21 @@ describe('the first run and the empty grid (stillstats#132)', () => {
     [...container.querySelectorAll<HTMLElement>('.summary-grid > [data-card-type]')].map(
       (each) => each.dataset.cardType,
     )
+  // Everything's cards, each drawn, the impressions and CTR cards on a free channel too
+  // (stillstats#133).
+  const everythingTypes = [
+    'engagedViews',
+    'watchTime',
+    'revenue',
+    'views',
+    'subscribersGained',
+    'averageViewDuration',
+    'impressions',
+    'ctr',
+    'getMoreViews',
+    'charts',
+    'numbersTable',
+  ]
   const navLinksIn = (container: HTMLElement) =>
     [...(sidebarNavIn(container)?.querySelectorAll('a') ?? [])].map((each) => each.textContent)
   const channelHeadingIn = (container: HTMLElement) =>
@@ -8917,14 +9196,7 @@ describe('the first run and the empty grid (stillstats#132)', () => {
 
       expect(api.preferences).toEqual(everythingSaved)
       expect(layoutStartOrNullIn(container)).toBeNull()
-      expect(summaryCardsIn(container)).toEqual([
-        'engagedViews',
-        'watchTime',
-        'revenue',
-        'getMoreViews',
-        'charts',
-        'numbersTable',
-      ])
+      expect(summaryCardsIn(container)).toEqual(everythingTypes)
     })
 
     test("a failed preferences read shows Everything's summary, not the choice, as it cannot tell a new user from one with a layout", async () => {
@@ -8933,14 +9205,7 @@ describe('the first run and the empty grid (stillstats#132)', () => {
       const { container } = await render()
 
       expect(layoutStartOrNullIn(container)).toBeNull()
-      expect(summaryCardsIn(container)).toEqual([
-        'engagedViews',
-        'watchTime',
-        'revenue',
-        'getMoreViews',
-        'charts',
-        'numbersTable',
-      ])
+      expect(summaryCardsIn(container)).toEqual(everythingTypes)
     })
 
     test('in a window after publish, which draws no summary, the choice does not show', async () => {
@@ -8977,14 +9242,7 @@ describe('the first run and the empty grid (stillstats#132)', () => {
       await click(buttonNamed(layoutStartIn(container), 'Everything'))
 
       expect(layoutStartOrNullIn(container)).toBeNull()
-      expect(summaryCardsIn(container)).toEqual([
-        'engagedViews',
-        'watchTime',
-        'revenue',
-        'getMoreViews',
-        'charts',
-        'numbersTable',
-      ])
+      expect(summaryCardsIn(container)).toEqual(everythingTypes)
       expect(savesOf(api)).toEqual([{ ...everythingSaved, view: 'everything' }])
       expect(confirm).not.toHaveBeenCalled()
       expect(vi.mocked(track).mock.calls).toEqual([
@@ -9120,14 +9378,7 @@ describe('the first run and the empty grid (stillstats#132)', () => {
       expect(vi.mocked(track).mock.calls).toEqual([
         [{ name: 'layout_applied', layout: 'everything' }],
       ])
-      expect(summaryCardsIn(container)).toEqual([
-        'engagedViews',
-        'watchTime',
-        'revenue',
-        'getMoreViews',
-        'charts',
-        'numbersTable',
-      ])
+      expect(summaryCardsIn(container)).toEqual(everythingTypes)
     })
 
     test('in edit mode, the empty grid\'s "Add card" adds the card as the bar\'s does', async () => {
@@ -12853,7 +13104,7 @@ describe("a paid channel's impressions and CTR history in the channel summary (c
     paidApi()
     const { container } = await render()
 
-    expect(cardsIn(container).slice(3)).toMatchObject([
+    expect(cardsIn(container).slice(6)).toMatchObject([
       { label: 'Impressions', text: '400' },
       { label: 'Impressions click-through rate', text: '4.0%' },
     ])
@@ -12890,7 +13141,7 @@ describe("a paid channel's impressions and CTR history in the channel summary (c
 
     expect(
       cardsIn(container)
-        .slice(3)
+        .slice(6)
         .map(({ detail }) => detail),
     ).toEqual(['2 of 3 days', '2 of 3 days'])
     expect(
@@ -12915,12 +13166,19 @@ describe("a paid channel's impressions and CTR history in the channel summary (c
     expect(await chartNamed(container, 'Impressions').readAfter('Home')).toBe('Impressions')
   })
 
-  test('a free channel, whose summary carries no history, shows no impressions or CTR card or chart', async () => {
+  test('a free channel, whose summary carries no history, shows the impressions and CTR cards saying none is stored, and no impressions or CTR chart (stillstats#133)', async () => {
     const api = installFakeApi()
     api.summaryDays = api.days
     const { container } = await render()
 
-    expect(cardsIn(container).map(({ label }) => label)).not.toContain('Impressions')
+    expect(cardsIn(container).slice(6)).toEqual([
+      { label: 'Impressions', text: 'No stored history in this range', detail: undefined },
+      {
+        label: 'Impressions click-through rate',
+        text: 'No stored history in this range',
+        detail: undefined,
+      },
+    ])
     expect(
       [...container.querySelectorAll('.metric-chart h2')].map(({ textContent }) => textContent),
     ).toEqual(['Engaged views and views', 'Watch hours'])
@@ -13306,17 +13564,26 @@ describe('a free channel shows only its own numbers, and the upgrade screen (cre
   }
 
   const noReach = { cards: [], charts: [], table: [], list: [] }
+  // A free channel's impressions and CTR cards say no history is stored, with no number
+  // (stillstats#133).
+  const unheldCards = {
+    ...noReach,
+    cards: ['Impressions', 'Impressions click-through rate'],
+  }
 
   test.each(['owner', 'member'] as const)(
-    'the %s of a free channel, with Pro offered, sees no impressions or CTR card, chart, numbers table column or list column, no "Sample" mark and no sample note, and only its own three summary cards (creator-analytics#915)',
+    'the %s of a free channel, with Pro offered, sees no impressions or CTR number, chart, numbers table column or list column, no "Sample" mark and no sample note; its impressions and CTR cards say no history is stored (creator-analytics#915, stillstats#133)',
     async (who) => {
       freeApi(who)
       const { container } = await render('?window=last28')
 
-      expect(reachOn(container)).toEqual(noReach)
-      expect(container.querySelectorAll('.summary-grid .card')).toHaveLength(3)
+      expect(reachOn(container)).toEqual(unheldCards)
+      expect(
+        [...container.querySelectorAll('.summary-grid .card')]
+          .slice(-2)
+          .map((card) => card.querySelector('.card-number, .card-message')?.textContent),
+      ).toEqual(['No stored history in this range', 'No stored history in this range'])
       expect(container.textContent).not.toMatch(/sample/i)
-      expect(container.textContent).not.toContain('click-through rate')
     },
   )
 
@@ -13366,12 +13633,15 @@ describe('a free channel shows only its own numbers, and the upgrade screen (cre
     ])
   })
 
-  test('with Pro not offered, a free channel sees no impressions at all, as before', async () => {
+  test('with Pro not offered, a free channel sees no impressions number, chart or column, as before, and its impressions and CTR cards say no history is stored (stillstats#133)', async () => {
     const api = freeApi('owner')
     api.entitlements = { ...api.entitlements, paidTierOffered: false }
     const { container } = await render('?window=last28')
 
-    expect(container.textContent).not.toContain('Impressions')
+    expect(reachOn(container)).toEqual(unheldCards)
+    expect(container.querySelector('.summary-grid')?.textContent).toContain(
+      'No stored history in this range',
+    )
   })
 
   /** The sidebar's "Upgrade" item (creator-analytics#907), the owner's way to the upgrade screen. */
@@ -13714,7 +13984,7 @@ describe('an ended channel and the Customer Portal (creator-analytics#787)', () 
     const { container } = await render('?window=last28')
 
     expect(
-      [...container.querySelectorAll('.summary-grid .card')].slice(3).map((card) => ({
+      [...container.querySelectorAll('.summary-grid .card')].slice(6).map((card) => ({
         label: card.querySelector('dt')?.textContent,
         text: card.querySelector('.card-number')?.textContent,
         detail: card.querySelector('.card-detail')?.textContent ?? null,

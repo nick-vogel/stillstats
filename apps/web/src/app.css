@@ -1023,10 +1023,6 @@
   height: 1rem;
 }
 
-.summary-grid-named {
-  color: var(--ink-soft);
-}
-
 /* A card's drag handle and resize edge in edit mode (stillstats issue 130), for the pointer alone.
    The handle sits over the middle of the card's top edge, half in the gap above it, a 2.5rem by
    1.25rem tab framed as the remove control is, so it covers none of the card's text, which starts
