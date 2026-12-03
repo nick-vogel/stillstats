@@ -124,21 +124,21 @@ function SummaryFiguresView({
           )}
         </p>
       )}
-      {LoadedMetricCharts ? (
-        <LoadedMetricCharts
-          days={view.daily}
-          total={view.total}
-          route={route}
-          navigate={navigate}
-          note={delayNoteOf(view.lastProcessedDay)}
-          shown={shown}
-          uploads={view.uploads}
-          viewPreference={viewPreference}
-        />
-      ) : (
-        <Suspense
-          fallback={<MetricChartsPlaceholder route={route} viewPreference={viewPreference} />}
-        >
+      <Suspense
+        fallback={<MetricChartsPlaceholder route={route} viewPreference={viewPreference} />}
+      >
+        {LoadedMetricCharts ? (
+          <LoadedMetricCharts
+            days={view.daily}
+            total={view.total}
+            route={route}
+            navigate={navigate}
+            note={delayNoteOf(view.lastProcessedDay)}
+            shown={shown}
+            uploads={view.uploads}
+            viewPreference={viewPreference}
+          />
+        ) : (
           <LazyMetricCharts
             days={view.daily}
             total={view.total}
@@ -149,8 +149,8 @@ function SummaryFiguresView({
             uploads={view.uploads}
             viewPreference={viewPreference}
           />
-        </Suspense>
-      )}
+        )}
+      </Suspense>
     </>
   )
 }
