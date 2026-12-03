@@ -3435,6 +3435,69 @@ describe('the channel summary and its charts in Revenue only (stillstats#102)', 
   })
 })
 
+describe('the revenue notes follow the revenue card, not the revenue answer (stillstats#122)', () => {
+  const withRevenueCard: Layout['cards'] = [
+    { type: 'engagedViews', width: 6 },
+    { type: 'revenue', width: 6 },
+    { type: 'numbersTable', width: 12 },
+  ]
+  const withoutRevenueCard: Layout['cards'] = [
+    { type: 'engagedViews', width: 6 },
+    { type: 'watchTime', width: 6 },
+    { type: 'numbersTable', width: 12 },
+  ]
+  const noFormatNote = "YouTube ties $0.50 of this channel's revenue to no video or format."
+
+  function consentedApi(cards: Layout['cards']): FakeApi {
+    const api = earningDetailApi({ layout: { version: 1, cards, audience: true, retention: true } })
+    api.summaryRevenue = {
+      estimatedRevenue: 5.48,
+      estimatedAdRevenue: 2.74,
+      estimatedRedPartnerRevenue: 0,
+      currency: 'USD',
+      noFormatRevenue: 0.5,
+      everyFormatRevenue: 5.48,
+    }
+    api.summaryDays = api.days
+    return api
+  }
+  const notesIn = (container: HTMLElement) =>
+    [...container.querySelectorAll('p.note')].map(({ textContent }) => textContent)
+
+  test.for([
+    ['with', withRevenueCard, true],
+    ['without', withoutRevenueCard, false],
+  ] as const)(
+    'the summary %s the revenue card shows the notes on the currency, on revenue tied to no format and on other revenue sources only with it',
+    async ([, cards, shown]) => {
+      consentedApi(cards)
+      const { container } = await render()
+      const notes = notesIn(container)
+
+      expect(container.querySelector('.summary-grid table')).not.toBeNull()
+      expect(notes.includes(revenueText.currencyNote)).toBe(shown)
+      expect(notes.includes(noFormatNote)).toBe(shown)
+      expect(notes.includes(revenueText.otherSourcesNote)).toBe(shown)
+    },
+  )
+
+  test.for([
+    ['with', withRevenueCard, true],
+    ['without', withoutRevenueCard, false],
+  ] as const)(
+    "a video's detail screen %s the revenue card shows the notes on the currency and on other revenue sources only with it",
+    async ([, cards, shown]) => {
+      consentedApi(cards)
+      const { container } = await render('videos/video-1')
+      const notes = notesIn(container)
+
+      expect(container.querySelector('.numbers-table')).not.toBeNull()
+      expect(notes.includes(revenueText.currencyNote)).toBe(shown)
+      expect(notes.includes(revenueText.otherSourcesNote)).toBe(shown)
+    },
+  )
+})
+
 describe('the RPM switch on Settings (creator-analytics#357)', () => {
   const label = 'Count only ads and YouTube Premium in RPM'
   const hint = 'RPM then leaves out memberships and Supers.'

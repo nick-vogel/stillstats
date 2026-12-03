@@ -209,9 +209,12 @@ function revenueShownOf({ revenue, days }: VideoDetailAnswer): VideoRevenue | nu
   return revenue && !revenue.refusal && revenueReportedIn(days) ? revenue : null
 }
 
-/** The note under the cards on how YouTube converts revenue, when the video's revenue shows. */
-export function detailCurrencyNoteOf(answer: VideoDetailAnswer): string | null {
-  return revenueShownOf(answer) ? revenueText.currencyNote : null
+/**
+ * The note under the cards on how YouTube converts revenue, when the metric set holds revenue and the
+ * video's revenue shows.
+ */
+export function detailCurrencyNoteOf(answer: VideoDetailAnswer, metrics: MetricSet): string | null {
+  return metrics.has('revenue') && revenueShownOf(answer) ? revenueText.currencyNote : null
 }
 
 /**

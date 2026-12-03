@@ -241,10 +241,11 @@ export function summaryViewOf(
     kind: 'figures',
     cards,
     uploadLink: uploadLinkOf('summary_card', options.view ?? 'everything'),
-    noFormatNote: revenueShown
-      ? noFormatNoteOf(revenue.noFormatRevenue, revenue.currency, locale)
-      : null,
-    currencyNote: revenueShown ? revenueText.currencyNote : null,
+    noFormatNote:
+      revenueShown && metrics.has('revenue')
+        ? noFormatNoteOf(revenue.noFormatRevenue, revenue.currency, locale)
+        : null,
+    currencyNote: revenueShown && metrics.has('revenue') ? revenueText.currencyNote : null,
     historyNote: history && historyShown ? historyNoteOf(body.daily, history, locale) : null,
     purgeNote: history ? purgeNoteOf(history, locale) : null,
     daily: revenueShown ? body.daily : body.daily.map(withoutRevenue),

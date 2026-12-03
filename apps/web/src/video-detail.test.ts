@@ -470,9 +470,17 @@ describe('the detail screen with engaged views and revenue in the metric set (st
 
 describe("the note under the detail's cards on the currency", () => {
   test('shows when the revenue answered and a day of the video earned some', () => {
-    expect(detailCurrencyNoteOf({ ...answer, revenue: videoRevenue, days: earningDays })).toBe(
-      'YouTube converts revenue at its daily exchange rate. Your final amount is in AdSense.',
-    )
+    expect(
+      detailCurrencyNoteOf({ ...answer, revenue: videoRevenue, days: earningDays }, everyMetric),
+    ).toBe('YouTube converts revenue at its daily exchange rate. Your final amount is in AdSense.')
+  })
+
+  test('shows none when the metric set holds no revenue, though the video earned some', () => {
+    const withoutRevenue: MetricSet = new Set(['engagedViews', 'watchTime'])
+
+    expect(
+      detailCurrencyNoteOf({ ...answer, revenue: videoRevenue, days: earningDays }, withoutRevenue),
+    ).toBeNull()
   })
 
   test.each([
@@ -483,7 +491,7 @@ describe("the note under the detail's cards on the currency", () => {
       { ...answer, revenue: videoRevenue, days: [{ ...earningDay, estimatedRevenue: 0 }] },
     ],
   ])('shows none %s', (_, body) => {
-    expect(detailCurrencyNoteOf(body)).toBeNull()
+    expect(detailCurrencyNoteOf(body, everyMetric)).toBeNull()
   })
 })
 

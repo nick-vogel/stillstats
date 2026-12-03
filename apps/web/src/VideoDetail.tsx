@@ -241,7 +241,7 @@ function VideoDetailSections({
   const delayNote = delayNoteOf(answer.lastProcessedDay)
   const adsAndPremiumOnly = rpmAdsAndPremiumOnlyOf(usePreferences().saved)
   const headline = headlineOf(answer, undefined, { adsAndPremiumOnly, metrics })
-  const currencyNote = detailCurrencyNoteOf(answer)
+  const currencyNote = detailCurrencyNoteOf(answer, metrics)
   const days = detailDaysOf(answer)
   // On a screen too small to stack the charts, the cards choose the one that shows.
   const { choice, shown } = useChartChoice(route, navigate, days)

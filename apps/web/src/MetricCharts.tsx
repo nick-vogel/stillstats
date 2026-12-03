@@ -422,7 +422,9 @@ export function MetricCharts({
           total: text.totalRow,
         }}
       />
-      {daysCarryRevenue(days) && <p className="note">{revenueText.otherSourcesNote}</p>}
+      {metrics.has('revenue') && daysCarryRevenue(days) && (
+        <p className="note">{revenueText.otherSourcesNote}</p>
+      )}
     </>
   )
 
