@@ -1,6 +1,6 @@
 # Drafting an app release note
 
-The `/release` skill (`~/.claude/skills/release/SKILL.md`) owns the order of an app release: the note, its highlights and any claim fixes are drafted on one branch, Nick approves them word for word from a local preview before a pull request exists, one pull request carries them, and the GitHub release is written as a draft and published after Nick's yes. This page owns the note itself: the range, the version, the frontmatter, the body, and the checks before and after the merge.
+Two skills run an app release, in this order. `/release-notes` (`~/.claude/skills/release-notes/SKILL.md`) drafts the note, its highlights and any claim fixes on one branch, Nick approves them word for word from a local preview before a pull request exists, and one pull request carries them. `/deploy` (`~/.claude/skills/deploy/SKILL.md`) then writes the GitHub release as a draft from that pull request's merge commit and publishes it after Nick's yes, by [deploy.md](deploy.md#release). This page owns the note itself: the range, the version, the frontmatter, the body, and the checks before and after the merge.
 
 A Studio extension release note is still written by hand.
 
@@ -115,4 +115,4 @@ A pull request can merge to `main` while the note's pull request is open. It shi
 pnpm --silent --filter @creator-analytics/releases merged-since-release --to <merge commit>
 ```
 
-When the list has a pull request, a commit or a highlight that the note does not cover (other than the note's own pull request), Nick decides each one: amend the note in a new pull request and run this check again on that pull request's merge commit, or leave it out because a creator cannot notice it. The GitHub release is then written as a draft from the merge commit the check passed on, tagged and titled with the bare version (`2026.11.9`, no `v`), and published after Nick's yes. Publishing runs the release workflow, which checks the tag against the note, replaces the release body with the note's text and deploys production; [deploy.md](deploy.md#release) has its steps.
+When the list has a pull request, a commit or a highlight that the note does not cover (other than the note's own pull request), Nick decides each one: amend the note in a new pull request and run this check again on that pull request's merge commit, or leave it out because a creator cannot notice it. The merge commit the check passed on is the one `/deploy` releases, by [deploy.md](deploy.md#release).

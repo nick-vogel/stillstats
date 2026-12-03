@@ -25,7 +25,7 @@ The staging build of the extension (`pnpm build:extension:staging`, in the READM
 
 ## Release
 
-Production deploys from a published GitHub release, by `.github/workflows/release.yml`. Publish it from the release note's merge commit on `main`, after that commit's CI run has pushed its images, tagged with the bare version (`2026.11.9`, no `v`). [release-notes.md](release-notes.md) covers the note and the check before publishing.
+Production deploys from a published GitHub release, by `.github/workflows/release.yml`. Write the release as a draft first, from the release note's merge commit on `main`, after that commit's CI run has pushed its images, tagged and titled with the bare version (`2026.11.9`, no `v`). A draft deploys nothing, so the draft is where the tag, the target and the title get read back. Publishing the draft is the deploy. The workflow writes the release body itself (step 3 below). [release-notes.md](release-notes.md) covers the note and the check before publishing.
 
 The workflow runs these steps in order, and a failed step stops every step after it:
 
@@ -36,6 +36,8 @@ The workflow runs these steps in order, and a failed step stops every step after
 5. The version tag (`2026.11.9`) is added to both `sha-<commit>` images and `latest` moves to them, on the registry, so the three tags share one digest.
 6. The production Dokploy deploy webhook of the API, then of the worker.
 7. A check that the running API is the new image: it polls `https://stillstats.com/api/client-settings` for about 5 minutes until the answer's `version` is the tag and its `commit` is the tagged commit's first 7 characters (Dokploy #5496, below). The worker answers nothing over HTTP, so nothing checks it.
+
+After a green run, check production as a creator meets it: `https://stillstats.com/releases/<version>` shows the release note. The workflow does not check this page.
 
 An extension tag (`extension-1.0.0`) passes the tag check and deploys nothing; the release body is left as written. A pre-release deploys nothing. The first three steps reference no Environment, so production's secrets reach only the migration and the deploy. Two releases never run at once: the workflow's concurrency group is `production`, and a running release is never cancelled.
 
