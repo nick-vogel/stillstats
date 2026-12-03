@@ -4,17 +4,22 @@
 import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { ClientSettingsAnswer } from '@creator-analytics/api-types'
+import { type ClientSettingsAnswer, type FlagDefinition, flags } from '@creator-analytics/api-types'
 import { test } from '@creator-analytics/database/testing'
 import { deploymentOf } from '@creator-analytics/releases'
 import { fixtureContentRoot } from '@creator-analytics/releases/testing'
 import { describe, expect } from 'vitest'
 import { startApi } from '../test/start-api.ts'
+import { flagsOf } from './flags.ts'
 import { clientSettingsOf } from './routes/client-settings.ts'
 
 const commit = '89abcdef0123456789abcdef0123456789abcdef'
 const openPanelClientId = 'a-web-client-id'
 const env = { OPENPANEL_WEB_CLIENT_ID: openPanelClientId }
+/** Every flag in the registry at its default, as the answer carries them with no value given. */
+const registryDefaults = Object.fromEntries(
+  (flags as readonly FlagDefinition[]).map((flag) => [flag.name, flag.default]),
+)
 
 async function read(origin: string): Promise<{ status: number; body: ClientSettingsAnswer }> {
   const response = await fetch(`${origin}/api/client-settings`)
@@ -40,7 +45,7 @@ describe('the client settings', () => {
         COMMIT_SHA: commit,
       })
       const { origin } = await startApi(web, {
-        clientSettings: clientSettingsOf(deployment, env),
+        clientSettings: clientSettingsOf(deployment, env, flagsOf({})),
       })
 
       expect(await read(origin)).toEqual({
@@ -51,6 +56,7 @@ describe('the client settings', () => {
           commit: '89abcde',
           releasePath: '/releases/2026.11.9.1',
           openPanelClientId,
+          flags: registryDefaults,
         },
       })
     },
@@ -65,7 +71,7 @@ describe('the client settings', () => {
       COMMIT_SHA: commit,
     })
     const { origin } = await startApi(web, {
-      clientSettings: clientSettingsOf(deployment, env),
+      clientSettings: clientSettingsOf(deployment, env, flagsOf({})),
     })
 
     const { body } = await read(origin)
@@ -81,7 +87,7 @@ describe('the client settings', () => {
       RELEASE_CONTENT_ROOT: fixtureContentRoot,
     })
     const { origin } = await startApi(web, {
-      clientSettings: clientSettingsOf(deployment, {}),
+      clientSettings: clientSettingsOf(deployment, {}, flagsOf({})),
     })
 
     expect((await read(origin)).body.openPanelClientId).toBeNull()
@@ -95,10 +101,14 @@ describe('the client settings', () => {
       RELEASE_CONTENT_ROOT: fixtureContentRoot,
     })
     const { origin } = await startApi(web, {
-      clientSettings: clientSettingsOf(deployment, {
-        OPENPANEL_CLIENT_ID: 'a-write-client-id',
-        OPENPANEL_WEB_CLIENT_ID: openPanelClientId,
-      }),
+      clientSettings: clientSettingsOf(
+        deployment,
+        {
+          OPENPANEL_CLIENT_ID: 'a-write-client-id',
+          OPENPANEL_WEB_CLIENT_ID: openPanelClientId,
+        },
+        flagsOf({}),
+      ),
     })
 
     expect((await read(origin)).body.openPanelClientId).toBe(openPanelClientId)
@@ -110,9 +120,39 @@ describe('the client settings', () => {
       RELEASE_CONTENT_ROOT: fixtureContentRoot,
     })
     const { origin } = await startApi(web, {
-      clientSettings: clientSettingsOf(deployment, { OPENPANEL_CLIENT_ID: 'a-write-client-id' }),
+      clientSettings: clientSettingsOf(
+        deployment,
+        { OPENPANEL_CLIENT_ID: 'a-write-client-id' },
+        flagsOf({}),
+      ),
     })
 
     expect((await read(origin)).body.openPanelClientId).toBeNull()
+  })
+
+  // The registry is empty until a flagged epic's first ticket adds its release flag, so these read
+  // a test registry through the same read function the API uses.
+  const registry = [
+    { name: 'release_new_chart', kind: 'release', default: false, epic: 'stillstats#900' },
+    { name: 'ops_slow_query', kind: 'ops', default: false },
+  ] as const satisfies readonly FlagDefinition[]
+
+  test('carry every flag with its value', async ({ web }) => {
+    const deployment = deploymentOf({
+      STILLSTATS_ENVIRONMENT: 'production',
+      RELEASE_CONTENT_ROOT: fixtureContentRoot,
+    })
+    const { origin } = await startApi(web, {
+      clientSettings: clientSettingsOf(
+        deployment,
+        {},
+        flagsOf({ release_new_chart: true }, registry),
+      ),
+    })
+
+    expect((await read(origin)).body.flags).toEqual({
+      release_new_chart: true,
+      ops_slow_query: false,
+    })
   })
 })

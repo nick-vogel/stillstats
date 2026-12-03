@@ -72,9 +72,9 @@ async function rangeBase(
 const fieldSeparator = '\u001f'
 const recordSeparator = '\u001e'
 const pullRequestMerge = /^Merge pull request #(\d+) from [^/\s]+\/(\S+)$/
-const branchIssue = /^creator-analytics-(\d+)-/
-// `#268` or `creator-analytics#268`, never another repository's `riverbed#42`.
-const titleIssue = /(?<![\w-])(?:creator-analytics)?#(\d+)\b/g
+const branchIssue = /^(?:stillstats|creator-analytics)-(\d+)-/
+// `#268`, `stillstats#268` or `creator-analytics#268`, never another repository's `riverbed#42`.
+const titleIssue = /(?<![\w-])(?:stillstats|creator-analytics)?#(\d+)\b/g
 
 function issuesOf(branch: string, title: string): number[] {
   const numbers = [

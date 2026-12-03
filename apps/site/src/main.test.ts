@@ -35,6 +35,7 @@ const clientSettings: ClientSettingsAnswer = {
   commit: 'abc1234',
   releasePath: '/releases/2026.11.9',
   openPanelClientId: 'a-site-client-id',
+  flags: {},
 }
 
 // Each name starts with another letter than its email, so a test can tell which field the avatar

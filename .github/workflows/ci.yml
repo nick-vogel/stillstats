@@ -22,14 +22,26 @@ env:
 
 jobs:
   # The suite runs on the pull request only. The push that merges it would run it again on the same
-  # code: main requires this check, and requires a pull request to be up to date with main before it
+  # code: main requires the check, and requires a pull request to be up to date with main before it
   # merges, so the merge commit's code is the code the pull request tested. Without that branch
   # protection, skipping it here would deploy untested code.
-  check:
-    name: Lint, type check and test
+  #
+  # The suite runs in shards, which Vitest splits into equal file counts by the hash of each file's
+  # path, not by duration (Vitest 5.0.3, BaseSequencer.shard). On one runner `pnpm test` took 240
+  # to 367s over five PR runs before stillstats#142 (47022871819 and the four before it). Split as
+  # Vitest splits it, run 47022871819's 822s of summed file time falls 171 to 276s per shard in
+  # four. Shard 1 also lints and type checks (13 to 22s on those runs), so no third copy of the
+  # setup steps is needed.
+  test:
+    name: Shard ${{ matrix.shard }} of ${{ strategy.job-total }}
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      # A failed shard leaves the others running, so one run reports every failing file.
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     services:
       postgres:
         image: postgres:18-alpine
@@ -70,9 +82,88 @@ jobs:
           rm -rf .stillstats-fonts
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
+        if: matrix.shard == 1
       - run: pnpm typecheck
+        if: matrix.shard == 1
+      # The API's tests serve the built site and web app (apps/api/src/server.ts, siteRoot and webRoot).
       - run: pnpm build
-      - run: pnpm test
+      - run: pnpm test --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+
+  # The production-values check (docs/deploy.md, Feature flags). It fails when a values file names
+  # a flag the registry lacks, leaves one out, or holds a value other than true or false. When
+  # production turns a flag on, as a flip PR does, it runs the suite again with production's values,
+  # which the API's test harness and the web app's fake API answer. The shards run the suite with
+  # every flag at its registry default.
+  flag-values:
+    name: Production flag values
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_ADMIN_URL: postgres://postgres:postgres@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Check both values files against the registry
+        run: pnpm --silent flags check
+      # Every flag defaults to off (packages/api-types/src/flags.ts), so production differs from
+      # the shards' run exactly when its file turns a flag on. The test harnesses read the file's
+      # JSON from STILLSTATS_SUITE_FLAGS.
+      - name: Read production's values
+        id: production
+        run: |
+          if jq -e 'any(.[]; . == true)' apps/api/flags/production.json > /dev/null; then
+            echo "Production turns these flags on:"
+            jq -r 'to_entries[] | select(.value) | .key' apps/api/flags/production.json
+            echo "STILLSTATS_SUITE_FLAGS=$(jq -c . apps/api/flags/production.json)" >> "$GITHUB_ENV"
+            echo "differs=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Production runs every flag at its registry default, which the shards test."
+          fi
+      # The API's tests serve the built site and web app (apps/api/src/server.ts, siteRoot and webRoot).
+      - run: pnpm build
+        if: steps.production.outputs.differs == 'true'
+      - name: Run the suite with production's flag values
+        if: steps.production.outputs.differs == 'true'
+        run: pnpm test
+
+  # The check the branch protection on main requires by this exact name. A matrix job reports one
+  # check per shard, under the shard's name. A required job that is skipped reports success
+  # (GitHub Docs, "Using conditions to control job execution"), so this one runs on any result of
+  # the shards and the production-values check, a cancelled run included, and fails unless each
+  # passed.
+  check:
+    name: Lint, type check and test
+    needs: [test, flag-values]
+    if: ${{ always() && github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every shard and the production-values check passed
+        env:
+          SHARDS: ${{ needs.test.result }}
+          FLAG_VALUES: ${{ needs.flag-values.result }}
+        run: |
+          echo "The shards ended in: $SHARDS"
+          echo "The production-values check ended in: $FLAG_VALUES"
+          test "$SHARDS" = success
+          test "$FLAG_VALUES" = success
 
   # The smoke run covers what the test suite cannot: the migrations run from the API image as the
   # migration role, the API serves the site and the web app, and pg-boss in the running worker
@@ -80,13 +171,10 @@ jobs:
   # tag; deploy-staging moves staging once the staging migration succeeds, and only a published
   # release moves latest.
   #
-  # A skipped job skips every job after it in the chain, and an if: with no status check function
-  # means success(), so each job after check carries !cancelled() && !failure(): a check skipped on
-  # a push lets the chain run, and a check that failed on a pull request still stops it.
+  # It waits for no other job, so on a pull request it runs beside the suite. On a push the suite
+  # is skipped, and nothing deploys before this job passes.
   images:
     name: Build, smoke-run and push the images
-    needs: [check]
-    if: ${{ !cancelled() && !failure() }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -238,7 +326,7 @@ jobs:
   migrate-staging:
     name: Migrate the staging database
     needs: [images]
-    if: ${{ !cancelled() && !failure() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     environment: staging
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -270,7 +358,7 @@ jobs:
   deploy-staging:
     name: Deploy staging through Dokploy
     needs: [migrate-staging]
-    if: ${{ !cancelled() && !failure() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     environment: staging
     runs-on: ubuntu-latest
     timeout-minutes: 5

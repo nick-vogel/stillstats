@@ -102,6 +102,7 @@ const clientSettings: ClientSettingsAnswer = {
   commit: 'abc1234',
   releasePath: '/releases/2026.11.9',
   openPanelClientId: null,
+  flags: {},
 }
 const freshness: Freshness = { fetchedAt, fromCache: false }
 
