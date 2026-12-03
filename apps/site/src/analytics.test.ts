@@ -19,6 +19,7 @@ const clientSettings: ClientSettingsAnswer = {
   commit: 'abc1234',
   releasePath: '/releases/2026.11.9',
   openPanelClientId: 'a-site-client-id',
+  flags: {},
 }
 
 /** Lets every settled promise run its callbacks. */

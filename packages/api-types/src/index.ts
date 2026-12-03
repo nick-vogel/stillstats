@@ -110,6 +110,13 @@ export {
   isReplyAddress,
   replyAddressLimit,
 } from './feedback.ts'
+export {
+  type FlagDefinition,
+  type FlagName,
+  flags,
+  type OpsFlag,
+  type ReleaseFlag,
+} from './flags.ts'
 export type { Freshness } from './freshness.ts'
 export type { DeleteMeAnswer, MeAnswer } from './me.ts'
 export { productOrigin } from './origin.ts'

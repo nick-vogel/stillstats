@@ -5,6 +5,7 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ClientSettingsAnswer } from '@creator-analytics/api-types'
+import { suiteFlags } from '@creator-analytics/api-types/testing'
 import type { WebDatabase } from '@creator-analytics/database'
 import type { FakeOpenPanel } from '@creator-analytics/event-relay/testing'
 import { type FakeGoogle, startFakeGoogle } from '@creator-analytics/fake-google'
@@ -74,13 +75,17 @@ export interface StartedApi {
   fakeStripe: FakeStripe | undefined
 }
 
-/** Production's answer with no release note, no commit and no OpenPanel client ID. */
+/**
+ * Production's answer with no release note, no commit, no OpenPanel client ID, and the suite's
+ * flags (`suiteFlags`).
+ */
 const productionWithNothingSet: ClientSettingsAnswer = {
   environment: 'production',
   version: null,
   commit: null,
   releasePath: null,
   openPanelClientId: null,
+  flags: suiteFlags(process.env.STILLSTATS_SUITE_FLAGS),
 }
 
 /** The app versions of the release package's fixture build: 2026.11.9 and 2026.11.9.1. */
