@@ -10,11 +10,12 @@ import {
   type WindowAfterPublish,
   type WindowChoice,
 } from '@creator-analytics/api-types'
-import type { Scoped } from '@creator-analytics/database'
 import {
   type DateRange,
   type OneVideoRequest,
   type ReadRefusal,
+  type ReadResult,
+  type Revenue,
   reportingDayOf,
   type Upload,
   type VideoDayRevenue,
@@ -29,16 +30,24 @@ import {
   spanOf,
 } from './calendar-range.ts'
 import { everyDayOf, withRevenueOf } from './daily-series.ts'
-import { freshnessTracker, type ReadChannel } from './freshness.ts'
+import {
+  type BackgroundRead,
+  type ReadChannel,
+  type ReadChannelMany,
+  scopedFreshnessTracker,
+  startBackground,
+  type UserScope,
+} from './freshness.ts'
 import { readCurrency } from './preferences.ts'
 import { isRevenueRefusal, refusedRevenue } from './revenue-part.ts'
 import { readSincePublish } from './since-publish.ts'
-import { noMetrics, publishDayOf, readEveryUpload, videoOf } from './uploads.ts'
-import { formatOf, readVideoFormat } from './video-format.ts'
+import { mergeUploadBatches, noMetrics, publishDayOf, uploadBatchesOf, videoOf } from './uploads.ts'
+import { formatOf } from './video-format.ts'
 import {
   countedDaysOf,
   newestHistoryAverageOf,
   readVideoHistory,
+  type VideoHistoryRead,
   videoReachOf,
   wholeWindowOf,
   withSourceReach,
@@ -74,104 +83,43 @@ const noNumbers: VideoDetailNumbers = {
   },
 }
 
-/** The video's numbers over its range, one Analytics query a part. */
-async function numbersOf(
-  readChannel: ReadChannel,
-  request: OneVideoRequest,
-  processedThrough: string,
-): Promise<{ ok: true; numbers: VideoDetailNumbers } | { ok: false; refusal: ReadRefusal }> {
-  // Google refuses a range that ends before it starts.
-  if (request.startDate > request.endDate) return { ok: true, numbers: noNumbers }
-
-  const summary = await readChannel('videoWindowSummary', request)
-  if (!summary.ok) return summary
-  const daily = await readChannel('videoDailySeries', request)
-  if (!daily.ok) return daily
-  const retention = await readChannel('audienceRetention', request)
-  if (!retention.ok) return retention
-  const traffic = await readChannel('trafficSources', request)
-  if (!traffic.ok) return traffic
-  const subscribers = await readChannel('subscriberSplit', request)
-  if (!subscribers.ok) return subscribers
-
-  return {
-    ok: true,
-    numbers: {
-      totals: summary.value ?? noMetrics,
-      days: everyDayOf(request, processedThrough, daily.value),
-      audienceRetention: retention.value.toSorted(
-        (a, b) => a.elapsedVideoTimeRatio - b.elapsedVideoTimeRatio,
-      ),
-      trafficSources: Object.entries(traffic.value)
-        .map(([type, numbers]): TrafficSource => ({ type, ...numbers }))
-        .sort(
-          (a, b) =>
-            b.engagedViews - a.engagedViews || b.views - a.views || a.type.localeCompare(b.type),
-        ),
-      // A status Google has no row for had no views.
-      subscriberSplit: {
-        subscribed: subscribers.value.SUBSCRIBED ?? noNumbers.subscriberSplit.subscribed,
-        unsubscribed: subscribers.value.UNSUBSCRIBED ?? noNumbers.subscriberSplit.unsubscribed,
-      },
-    },
-  }
-}
-
 type RevenuePart =
   | { ok: true; revenue: VideoRevenue; days: VideoDayRevenue[] }
   | ReturnType<typeof refusedRevenue>
 
 /**
- * The video's revenue over its range, in the currency given, and its revenue by day. The first
- * read refused for want of consent or for a channel outside the YouTube Partner Program ends the
- * part with no further revenue read, and the detail answers without revenue.
+ * Finishes the video's revenue part after `videoWindowRevenue` has been read: ends after that one
+ * call on `consent_missing` or `not_monetized`, otherwise reads `videoDailyRevenue`.
  */
-async function revenuePartOf(
+async function finishRevenuePart(
   readChannel: ReadChannel,
+  totals: ReadResult<Revenue>,
   request: OneVideoRequest,
   currency: RevenueCurrency,
 ): Promise<RevenuePart> {
-  const inCurrency = { ...request, currency }
-  const totals = await readChannel('videoWindowRevenue', inCurrency)
   if (!totals.ok) return refusedRevenue(totals.refusal)
-  const days = await readChannel('videoDailyRevenue', inCurrency)
+  const days = await readChannel('videoDailyRevenue', { ...request, currency })
   if (!days.ok) return refusedRevenue(days.refusal)
   return { ok: true, revenue: { ...totals.value, currency }, days: days.value }
-}
-
-async function lifetimeRevenueCurrencyOf(
-  readChannel: ReadChannel,
-  lifetimeRequest: OneVideoRequest,
-  currency: RevenueCurrency,
-): Promise<{ ok: true; currency: RevenueCurrency | null } | { ok: false; refusal: ReadRefusal }> {
-  const read = await readChannel('videoWindowRevenue', { ...lifetimeRequest, currency })
-  if (read.ok) return { ok: true, currency }
-  return isRevenueRefusal(read.refusal) ? { ok: true, currency: null } : read
 }
 
 /**
  * A paid or ended channel's history for the video: its traffic sources with their impressions and
  * CTR, and its totals, its "N of M days" and, in a window after publish, the newest uploads'
- * average of its own format (`all` with none), overall and per traffic source type. The newest
- * average reads every upload's window and, for a format, every upload's lifetime format from the
- * video list's own cached read. The sources as they are, and no history, for a free channel, an
- * ended one past its purge date, or one whose history holds no day.
+ * average of its own format (`all` with none), overall and per traffic source type.
  */
 async function videoHistoryPartOf(
-  readChannel: ReadChannel,
-  tx: Scoped<'user'>,
-  channelId: string,
+  readMany: ReadChannelMany,
+  historyRead: Promise<BackgroundRead<VideoHistoryRead | undefined>>,
   uploads: Upload[],
   {
     upload,
     format,
     span,
-    today,
   }: {
     upload: Upload
     format: VideoFormat | null
     span: { afterPublish: WindowAfterPublish } | { calendar: DateRange }
-    today: string
   },
   sources: TrafficSource[],
   lifetime: DateRange,
@@ -181,28 +129,25 @@ async function videoHistoryPartOf(
 > {
   const counted = countedDaysOf(span, publishDayOf(upload))
   const afterPublish = 'afterPublish' in span ? span.afterPublish : null
-  const windows = new Map<string, DateRange>(
-    afterPublish
-      ? uploads.flatMap((each): [string, DateRange][] => {
-          const publishDay = publishDayOf(each)
-          return publishDay && publishDay <= today
-            ? [[each.videoId, wholeWindowOf(afterPublish, publishDay)]]
-            : []
-        })
-      : [],
-  )
-  if (counted) windows.set(upload.videoId, counted)
-  const history = await readVideoHistory(tx, channelId, windows)
+  const historyOutcome = await historyRead
+  if (!historyOutcome.ok) throw historyOutcome.error
+  const history = historyOutcome.value
   if (!history) return { ok: true, trafficSources: sources }
 
   const formatFilter: VideoFormatFilter = format ?? 'all'
   let newestAverage: VideoHistory['newestAverage']
   if (afterPublish) {
+    const batches = formatFilter === 'all' ? [] : uploadBatchesOf(uploads)
     const contentTypes =
       formatFilter === 'all'
         ? null
-        : await readEveryUpload(uploads, (videoIds) =>
-            readChannel('videoContentTypes', { ...lifetime, videoIds }),
+        : mergeUploadBatches(
+            await readMany(
+              batches.map((videoIds) => ({
+                name: 'videoContentTypes' as const,
+                request: { ...lifetime, videoIds },
+              })),
+            ),
           )
     if (contentTypes && !contentTypes.ok) return contentTypes
     newestAverage = newestHistoryAverageOf(
@@ -242,7 +187,7 @@ async function videoHistoryPartOf(
  */
 export async function videoDetail(
   gateway: YouTubeGateway,
-  tx: Scoped<'user'>,
+  runScope: UserScope,
   channelId: string,
   videoId: string,
   choice: WindowChoice,
@@ -251,101 +196,204 @@ export async function videoDetail(
   | { ok: false; refusal: VideoDetailRefusal }
   | { ok: false; error: 'invalid_range' }
 > {
-  const { read, freshness } = freshnessTracker(gateway)
-  const readChannel: ReadChannel = (name, request) => read(tx, channelId, name, request)
+  const { read, readMany, freshness } = scopedFreshnessTracker(gateway, runScope, channelId)
 
-  const channel = await readChannel('uploads', {})
+  // Step 1: uploads (Data API only) + clock/currency in parallel, so an unknown videoId is refused
+  // with `video_not_found` before any Analytics query runs.
+  const [channel, meta] = await Promise.all([
+    read('uploads', {}),
+    runScope(async (tx) => ({ now: tx.now, currency: await readCurrency(tx) })),
+  ])
   if (!channel.ok) return channel
   const upload = channel.value.uploads.find((candidate) => candidate.videoId === videoId)
   if (!upload) return { ok: false, refusal: 'video_not_found' }
 
-  const today = reportingDayOf(tx.now)
+  const { now, currency } = meta
+  const today = reportingDayOf(now)
   const publishDay = publishDayOf(upload)
-  const lastProcessed = await readChannel('lastProcessedDay', lastProcessedDaySearch(today))
+  const lastProcessed = await read('lastProcessedDay', lastProcessedDaySearch(today))
   if (!lastProcessed.ok) return lastProcessed
   const processedThrough = processedThroughOf(lastProcessed.value, today)
   const awaiting = isAwaitingProcessing(publishDay, processedThrough)
   const unprocessed = !publishDay || awaiting
   const { createdAt } = channel.value
-  // The range the lifetime window reads, which the since publish lifetime row reads too.
-  const lifetimeRange = videoRangeOf(
-    rangeOf('lifetime', today, createdAt, processedThrough),
-    publishDay,
-  )
+  const fullLifetime = rangeOf('lifetime', today, createdAt, processedThrough)
+  const lifetimeRange = videoRangeOf(fullLifetime, publishDay)
   const span = spanOf(choice, today, createdAt, processedThrough)
   if (!span) return { ok: false, error: 'invalid_range' }
+
   const afterPublish = 'afterPublish' in span ? span.afterPublish : null
   const range =
     'afterPublish' in span
       ? rangeAfterPublish(span.afterPublish, publishDay ?? addDays(today, 1), today)
       : videoRangeOf(span.calendar, publishDay)
-  const request = { ...range, videoId }
-  // A video awaiting processing has no numbers to read in any window, and the web app shows only
-  // that it is not processed yet. A calendar or custom window's range already runs backwards for it.
-  const counted = awaiting
-    ? { ok: true as const, numbers: noNumbers }
-    : await numbersOf(readChannel, request, processedThrough)
-  if (!counted.ok) return counted
-  // The video's lifetime format, from the video list's own read, so a detail opened from the list
-  // costs no query. Google has no lifetime row yet for a video awaiting processing.
-  const format = awaiting
-    ? { ok: true as const, format: null }
-    : await readVideoFormat(
-        readChannel,
-        channel.value.uploads,
-        videoId,
-        rangeOf('lifetime', today, createdAt, processedThrough),
-      )
-  if (!format.ok) return format
-  // A window with no day of the video's to count has no revenue to read either, and neither has a
-  // video Google has processed no day of since publish, one with no publish day included, in any
-  // window (#167, #189). The gateway refuses a read whose scope the connection lacks before its
-  // cache or Google, so a channel without revenue consent costs no revenue call.
-  const currency = await readCurrency(tx)
-  const revenue =
-    range.startDate > range.endDate || unprocessed
-      ? null
-      : await revenuePartOf(readChannel, request, currency)
-  if (revenue && !revenue.ok) return revenue
-  // The since publish rows carry revenue when the channel's revenue reads answer: the detail's own
-  // revenue says so, or, when the window has no day and Google has processed one of the video's,
-  // the revenue read over the lifetime range that the since publish lifetime row makes anyway. A
-  // video Google has processed no day of since publish has no revenue to read in any window.
-  const sincePublishCurrency = revenue
-    ? {
-        ok: true as const,
-        currency: 'currency' in revenue.revenue ? revenue.revenue.currency : null,
-      }
-    : !unprocessed
-      ? await lifetimeRevenueCurrencyOf(readChannel, { ...lifetimeRange, videoId }, currency)
-      : { ok: true as const, currency: null }
-  if (!sincePublishCurrency.ok) return sincePublishCurrency
-  const sincePublish = await readSincePublish(
-    readChannel,
-    videoId,
-    publishDay,
-    lifetimeRange,
-    processedThrough,
-    today,
-    sincePublishCurrency.currency,
-  )
-  if (!sincePublish.ok) return sincePublish
+  const request: OneVideoRequest = { ...range, videoId }
 
-  const historyPart = await videoHistoryPartOf(
-    readChannel,
-    tx,
-    channelId,
-    channel.value.uploads,
-    { upload, format: format.format, span, today },
-    counted.numbers.trafficSources,
-    rangeOf('lifetime', today, createdAt, processedThrough),
+  // Kick off DB history read immediately in parallel with Analytics reads, with a rejection
+  // handler attached so a DB error can never become an unhandled rejection or be swallowed behind
+  // a Google refusal.
+  const counted = countedDaysOf(span, publishDay)
+  const historyWindows = new Map<string, DateRange>(
+    afterPublish
+      ? channel.value.uploads.flatMap((each): [string, DateRange][] => {
+          const day = publishDayOf(each)
+          return day && day <= today ? [[each.videoId, wholeWindowOf(afterPublish, day)]] : []
+        })
+      : [],
   )
+  if (counted) historyWindows.set(upload.videoId, counted)
+  const historyRead = startBackground(
+    runScope((tx) => readVideoHistory(tx, channelId, historyWindows)),
+  )
+  const checkBackground = async () => {
+    const outcome = await historyRead
+    if (!outcome.ok) throw outcome.error
+  }
+
+  const needNumbers = !awaiting && request.startDate <= request.endDate
+  const formatBatch = awaiting
+    ? undefined
+    : uploadBatchesOf(channel.value.uploads).find((batch) => batch.includes(videoId))
+  const needWindowRevenue = !(range.startDate > range.endDate || unprocessed)
+  const needLifetimeRevenueProbe = !needWindowRevenue && !unprocessed
+
+  // Wave 2: batch all primary per-video Analytics reads, the format batch, and the single revenue
+  // probe together in ONE `readMany` call (1 SQL query warm; on cold misses `gateMiss` stops after
+  // 1 Analytics call on an outage, then runs the rest concurrently).
+  const wave2Items = [
+    ...(needNumbers
+      ? ([
+          { name: 'videoWindowSummary', request },
+          { name: 'videoDailySeries', request },
+          { name: 'audienceRetention', request },
+          { name: 'trafficSources', request },
+          { name: 'subscriberSplit', request },
+        ] as const)
+      : []),
+    ...(formatBatch
+      ? ([
+          { name: 'videoContentTypes', request: { ...fullLifetime, videoIds: formatBatch } },
+        ] as const)
+      : []),
+    ...(needWindowRevenue
+      ? ([{ name: 'videoWindowRevenue', request: { ...request, currency } }] as const)
+      : needLifetimeRevenueProbe
+        ? ([
+            { name: 'videoWindowRevenue', request: { ...lifetimeRange, videoId, currency } },
+          ] as const)
+        : []),
+  ]
+  const wave2Results = await readMany(
+    wave2Items,
+    needNumbers ? { gateMiss: 'videoWindowSummary' } : undefined,
+  )
+  let cursor = 0
+
+  let numbers: VideoDetailNumbers = noNumbers
+  if (needNumbers) {
+    const summary = wave2Results[cursor++] as ReadResult<
+      Awaited<ReturnType<typeof read<'videoWindowSummary'>>> extends ReadResult<infer V> ? V : never
+    >
+    const daily = wave2Results[cursor++] as ReadResult<
+      Awaited<ReturnType<typeof read<'videoDailySeries'>>> extends ReadResult<infer V> ? V : never
+    >
+    const retention = wave2Results[cursor++] as ReadResult<
+      Awaited<ReturnType<typeof read<'audienceRetention'>>> extends ReadResult<infer V> ? V : never
+    >
+    const traffic = wave2Results[cursor++] as ReadResult<
+      Awaited<ReturnType<typeof read<'trafficSources'>>> extends ReadResult<infer V> ? V : never
+    >
+    const subscribers = wave2Results[cursor++] as ReadResult<
+      Awaited<ReturnType<typeof read<'subscriberSplit'>>> extends ReadResult<infer V> ? V : never
+    >
+    for (const r of [summary, daily, retention, traffic, subscribers]) {
+      if (!r.ok) {
+        await checkBackground()
+        return r
+      }
+    }
+    if (!summary.ok || !daily.ok || !retention.ok || !traffic.ok || !subscribers.ok) {
+      throw new Error('unreachable')
+    }
+    numbers = {
+      totals: summary.value ?? noMetrics,
+      days: everyDayOf(request, processedThrough, daily.value),
+      audienceRetention: retention.value.toSorted(
+        (a, b) => a.elapsedVideoTimeRatio - b.elapsedVideoTimeRatio,
+      ),
+      trafficSources: Object.entries(traffic.value)
+        .map(([type, values]): TrafficSource => ({ type, ...values }))
+        .sort(
+          (a, b) =>
+            b.engagedViews - a.engagedViews || b.views - a.views || a.type.localeCompare(b.type),
+        ),
+      subscriberSplit: {
+        subscribed: subscribers.value.SUBSCRIBED ?? noNumbers.subscriberSplit.subscribed,
+        unsubscribed: subscribers.value.UNSUBSCRIBED ?? noNumbers.subscriberSplit.unsubscribed,
+      },
+    }
+  }
+
+  let videoFormat: VideoFormat | null = null
+  if (formatBatch) {
+    const ct = wave2Results[cursor++] as ReadResult<
+      Awaited<ReturnType<typeof read<'videoContentTypes'>>> extends ReadResult<infer V> ? V : never
+    >
+    if (!ct.ok) {
+      await checkBackground()
+      return ct
+    }
+    videoFormat = formatOf(ct.value[videoId])
+  }
+
+  let revenueTotals: ReadResult<Revenue> | null = null
+  let sincePublishCurrency: RevenueCurrency | null = null
+  if (needWindowRevenue) {
+    revenueTotals = wave2Results[cursor++] as ReadResult<Revenue>
+    if (!revenueTotals.ok && !isRevenueRefusal(revenueTotals.refusal)) {
+      await checkBackground()
+      return revenueTotals
+    }
+    sincePublishCurrency = revenueTotals.ok ? currency : null
+  } else if (needLifetimeRevenueProbe) {
+    const probe = wave2Results[cursor++] as ReadResult<Revenue>
+    if (!probe.ok && !isRevenueRefusal(probe.refusal)) {
+      await checkBackground()
+      return probe
+    }
+    sincePublishCurrency = probe.ok ? currency : null
+  }
+
+  // Wave 3: run daily revenue, since-publish, and history assembly all in parallel!
+  const [revenue, sincePublish, historyPart] = await Promise.all([
+    revenueTotals
+      ? finishRevenuePart(read, revenueTotals, request, currency)
+      : Promise.resolve(null),
+    readSincePublish(
+      read,
+      readMany,
+      videoId,
+      publishDay,
+      lifetimeRange,
+      processedThrough,
+      today,
+      sincePublishCurrency,
+    ),
+    videoHistoryPartOf(
+      readMany,
+      historyRead,
+      channel.value.uploads,
+      { upload, format: videoFormat, span },
+      numbers.trafficSources,
+      fullLifetime,
+    ),
+  ])
+  if (revenue && !revenue.ok) return revenue
+  if (!sincePublish.ok) return sincePublish
   if (!historyPart.ok) return historyPart
 
   const counts =
-    revenue && 'days' in revenue
-      ? withRevenueOf(counted.numbers.days, revenue.days)
-      : counted.numbers.days
+    revenue && 'days' in revenue ? withRevenueOf(numbers.days, revenue.days) : numbers.days
   const days = afterPublish
     ? counts.map((day) => ({
         ...day,
@@ -361,10 +409,10 @@ export async function videoDetail(
         privacy: upload.privacy,
         embeddable: upload.embeddable,
         madeForKids: upload.madeForKids,
-        format: format.format,
+        format: videoFormat,
       },
       window: choice.window,
-      ...counted.numbers,
+      ...numbers,
       trafficSources: historyPart.trafficSources,
       ...(historyPart.history ? { history: historyPart.history } : {}),
       days,

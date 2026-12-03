@@ -1556,4 +1556,75 @@ describe('seam 1: the channel summary spends quota once per cache window', () =>
     expect(api.google.analyticsRequests.length + api.google.dataApiRequests.length).toBe(calls)
     expect(second.body).toEqual({ ...first.body, fromCache: true })
   })
+
+  test('after channelTotals answers, the summary overlaps daily series with uploads, and stops before uploads when Analytics fails', async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startApi(web)
+    const { browser, channelId } = await connectedCreator(api)
+
+    let overlappedWithUploads = false
+    let heldKind: 'daily' | 'uploads' | null = null
+    let alreadyHeld = false
+    let releaseHeld = () => {}
+    const heldReleased = new Promise<void>((resolve) => {
+      releaseHeld = resolve
+    })
+    api.google.onYouTubeApiRequest(async (url) => {
+      const isDailySeries =
+        url.pathname === '/v2/reports' &&
+        url.searchParams.get('dimensions') === 'day' &&
+        url.searchParams.get('metrics') === 'engagedViews,views,estimatedMinutesWatched'
+      const isUploadsData =
+        (url.pathname === '/youtube/v3/channels' &&
+          url.searchParams.getAll('part').join(',').includes('contentDetails')) ||
+        url.pathname === '/youtube/v3/playlistItems'
+      const kind = isDailySeries ? 'daily' : isUploadsData ? 'uploads' : null
+      if (!kind) return
+
+      if (heldKind !== null && heldKind !== kind) {
+        overlappedWithUploads = true
+        releaseHeld()
+        return
+      }
+      if (!alreadyHeld) {
+        alreadyHeld = true
+        heldKind = kind
+        const timer = setTimeout(releaseHeld, 250)
+        try {
+          await heldReleased
+        } finally {
+          clearTimeout(timer)
+          heldKind = null
+        }
+      }
+    })
+
+    try {
+      const ok = await readSummary(browser, channelId, { window: 'last28' })
+      expect(ok.status).toBe(200)
+      expect(overlappedWithUploads).toBe(true)
+    } finally {
+      api.google.onYouTubeApiRequest(null)
+    }
+
+    // On a fresh connected channel (uploads cold, snippet cached from connect), a failing
+    // Analytics API stops at the channelTotals gate before spending any Data API call on uploads.
+    const other = await signIn(api, otherCreator)
+    api.google.pickChannel('UC-summary-outage-gate')
+    api.google.setChannel('UC-summary-outage-gate', channel)
+    await connect(other)
+    const otherChannelId = (await channelsOf(other)).channels[0]?.id
+    if (!otherChannelId) throw new Error('expected second connected channel')
+
+    api.google.failAnalytics(500)
+    const dataBefore = api.google.dataApiRequests.length
+
+    const failed = await readSummary(other, otherChannelId, { window: 'last7' })
+
+    expect(failed).toEqual({ status: 502, body: { refusal: 'google_failed' } })
+    expect(api.google.dataApiRequests.length - dataBefore).toBe(0)
+  })
 })

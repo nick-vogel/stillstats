@@ -1,14 +1,10 @@
 import type { ChartCard, RevenueCurrency, SummaryUpload } from '@creator-analytics/api-types'
-import { Fragment, type ReactNode, useMemo, useSyncExternalStore } from 'react'
-import { track } from './analytics.ts'
+import { Fragment, type ReactNode, useMemo } from 'react'
 import { ChartModes, useChartMode } from './ChartModes.tsx'
 import { type ChartCursorGroup, CursorPlot, useChartCursor } from './CursorPlot.tsx'
 import type { HoverCard } from './chart-slider.ts'
 import { historyStartIndexOf, historyText } from './history.ts'
 import {
-  type ChartCardChoice,
-  chartMetricChangedEvent,
-  chartShownOf,
   chartsDrawnOf,
   ctrHoverOf,
   impressionsHoverOf,
@@ -29,10 +25,9 @@ import {
 } from './metric-plot.ts'
 import { NumbersTable } from './NumbersTable.tsx'
 import { defaultViewsSort, type ViewsTotal, viewsTableOf } from './numbers-table.ts'
-import { chartCardOf, metricSetOf, rpmAdsAndPremiumOnlyOf, usePreferences } from './preferences.ts'
+import { metricSetOf, rpmAdsAndPremiumOnlyOf, usePreferences } from './preferences.ts'
 import { revenueText } from './revenue.ts'
-import { type Navigate, type Route, routeWithChartCard } from './route.ts'
-import { stackedChartsQuery } from './stacked-charts.ts'
+import type { Navigate, Route } from './route.ts'
 import {
   HistoryStartLine,
   UploadDayLines,
@@ -49,6 +44,8 @@ import {
   seriesNames,
   viewsCardOf,
 } from './views-chart.ts'
+
+export { useChartChoice } from './chart-choice.ts'
 
 const text = {
   ...metricChartsText,
@@ -72,69 +69,6 @@ const text = {
   rpmColumn: 'RPM',
   impressionsColumn: historyText.impressions,
   ctrColumn: historyText.ctrColumn,
-}
-
-function subscribeToViewport(onChange: () => void): () => void {
-  const query = window.matchMedia(stackedChartsQuery)
-  query.addEventListener('change', onChange)
-  return () => query.removeEventListener('change', onChange)
-}
-
-/** Whether the screen is wide and tall enough for every chart, stacked. */
-function useStackedCharts(): boolean {
-  return useSyncExternalStore(
-    subscribeToViewport,
-    () => window.matchMedia(stackedChartsQuery).matches,
-    // Only the tests' server renderer reads this, as no server renders the app: every chart.
-    () => true,
-  )
-}
-
-/**
- * On a screen too small to stack the charts, the card whose chart shows: the address's, then the
- * saved preference, then engaged views, and engaged views in place of a revenue or RPM chart that
- * does not show. Only the cards of the charts drawn (`charts`) choose. A card choosing another chart
- * saves the preference, writes the address and sends `chart_metric_changed`, together.
- */
-function useChartCardChoice(
-  route: Route,
-  navigate: Navigate,
-  charts: ChartCard[],
-): ChartCardChoice {
-  const { saved, save } = usePreferences()
-  const chosen = chartShownOf(
-    chartCardOf(route, saved),
-    charts.includes('revenue'),
-    charts.includes('impressions'),
-  )
-
-  function choose(card: ChartCard) {
-    if (card === chosen) return
-    save({ chartCard: card })
-    navigate(routeWithChartCard(route, card))
-    track(chartMetricChangedEvent(card))
-  }
-
-  return { chosen, choose, charts }
-}
-
-/**
- * What a screen passes its cards and its charts over the days in the saved metric set
- * (`metricSetOf`, stillstats#124): on a screen too small to stack the charts, the cards' choice and
- * the one chart it shows; on a larger one, or where at most one chart is drawn, as in Revenue only
- * (stillstats#102), no choice, and every chart drawn.
- */
-export function useChartChoice(
-  route: Route,
-  navigate: Navigate,
-  days: ChartDay[],
-): { choice: ChartCardChoice | undefined; shown: ChartCard | null } {
-  const stacked = useStackedCharts()
-  const charts = chartsDrawnOf(days, metricSetOf(usePreferences().saved))
-  const choice = useChartCardChoice(route, navigate, charts)
-  return stacked || charts.length < 2
-    ? { choice: undefined, shown: null }
-    : { choice, shown: choice.chosen }
 }
 
 /** One stacked chart: its heading, what it draws, and its hover card. */

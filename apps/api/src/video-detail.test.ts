@@ -29,6 +29,7 @@ import {
   userIdOf,
 } from '../test/flows.ts'
 import { type StartedApi, startApi } from '../test/start-api.ts'
+import { videoDetail as readDetail } from './video-detail.ts'
 
 // Emails no other test file signs in with. Test files run in parallel against one database, and
 // two files that sign in the same emails in a different order deadlock on the unique email index.
@@ -1756,5 +1757,105 @@ describe('seam 1: one video over a custom range', () => {
     ]
 
     expect(details.map(({ body }) => body.creationDay)).toEqual(['2019-02-28', '2019-02-28'])
+  })
+
+  test('after videoWindowSummary answers, video detail overlaps its remaining Analytics reads, and stops after one call on an outage', async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startApi(web)
+    const { browser, channelId } = await connectedCreator(api, [upload()])
+    // Warm uploads + lastProcessedDay first.
+    await videoDetail(browser, channelId, 'video-1', { window: 'last28' })
+
+    let overlappedWave2 = false
+    let heldKind: 'daily' | 'sibling' | null = null
+    let alreadyHeld = false
+    let releaseHeld = () => {}
+    const heldReleased = new Promise<void>((resolve) => {
+      releaseHeld = resolve
+    })
+    api.google.onYouTubeApiRequest(async (url) => {
+      const dimensions = url.searchParams.get('dimensions')
+      const isVideoDaily =
+        url.pathname === '/v2/reports' &&
+        dimensions === 'day' &&
+        url.searchParams.get('filters') === 'video==video-1'
+      const isWave2Sibling =
+        url.pathname === '/v2/reports' &&
+        (dimensions === 'elapsedVideoTimeRatio' ||
+          dimensions === 'insightTrafficSourceType' ||
+          dimensions === 'subscribedStatus')
+      const kind = isVideoDaily ? 'daily' : isWave2Sibling ? 'sibling' : null
+      if (!kind) return
+
+      if (heldKind !== null && heldKind !== kind) {
+        overlappedWave2 = true
+        releaseHeld()
+        return
+      }
+      if (!alreadyHeld) {
+        alreadyHeld = true
+        heldKind = kind
+        const timer = setTimeout(releaseHeld, 250)
+        try {
+          await heldReleased
+        } finally {
+          clearTimeout(timer)
+          heldKind = null
+        }
+      }
+    })
+
+    try {
+      const ok = await videoDetail(browser, channelId, 'video-1', { window: 'last7' })
+      expect(ok.status).toBe(200)
+      expect(overlappedWave2).toBe(true)
+    } finally {
+      api.google.onYouTubeApiRequest(null)
+    }
+
+    api.google.failAnalytics(500)
+    const before = api.google.analyticsRequests.length
+
+    const failed = await videoDetail(browser, channelId, 'video-1', { window: 'first7' })
+
+    expect(failed).toEqual({ status: 502, body: { refusal: 'google_failed' } })
+    expect(api.google.analyticsRequests.length - before).toBe(1)
+  })
+
+  test('a database failure in the background history read on video detail emits no unhandled rejection and is not swallowed', async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startApi(web)
+    const { browser, channelId } = await connectedCreator(api, [upload()])
+    const userId = await userIdOf(web, creator.email)
+    await videoDetail(browser, channelId, 'video-1', { window: 'last28' })
+    api.google.failAnalytics(500)
+
+    // Scope calls: 1 + 2 = uploads cache hit + meta (now/currency), 3 = lastProcessedDay hit,
+    // 4 = historyPromise (rejects immediately while Wave 2 runs!).
+    let scopeCalls = 0
+    const failingHistoryScope = <T>(work: Parameters<typeof web.asUser<T>>[1]): Promise<T> => {
+      scopeCalls += 1
+      if (scopeCalls === 4) return Promise.reject(new Error('detail history db failure'))
+      return web.asUser(userId, work)
+    }
+
+    const unhandled: unknown[] = []
+    const onUnhandled = (reason: unknown) => unhandled.push(reason)
+    process.on('unhandledRejection', onUnhandled)
+    try {
+      await expect(
+        readDetail(api.gateway, failingHistoryScope, channelId, 'video-1', { window: 'last7' }),
+      ).rejects.toThrow('detail history db failure')
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect(unhandled).toEqual([])
+    } finally {
+      process.off('unhandledRejection', onUnhandled)
+    }
   })
 })

@@ -40,16 +40,12 @@ export function uploadBatchesOf(uploads: Upload[]): string[][] {
   return batches
 }
 
-/**
- * A read of every upload, a query a batch of `uploadBatchesOf`, as one map by video id. A video Google answers no row for is absent.
- */
-export async function readEveryUpload<V>(
-  uploads: Upload[],
-  readBatch: (videoIds: string[]) => Promise<ReadResult<Record<string, V>>>,
-): Promise<{ ok: true; byVideo: Map<string, V> } | { ok: false; refusal: ReadRefusal }> {
+/** Merges batch `ReadResult`s returned from `readMany` into one map by video id. */
+export function mergeUploadBatches<V>(
+  batches: readonly ReadResult<Record<string, V>>[],
+): { ok: true; byVideo: Map<string, V> } | { ok: false; refusal: ReadRefusal } {
   const byVideo = new Map<string, V>()
-  for (const videoIds of uploadBatchesOf(uploads)) {
-    const batch = await readBatch(videoIds)
+  for (const batch of batches) {
     if (!batch.ok) return batch
     for (const [videoId, value] of Object.entries(batch.value)) byVideo.set(videoId, value)
   }

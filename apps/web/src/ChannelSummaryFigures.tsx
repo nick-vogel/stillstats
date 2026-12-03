@@ -7,9 +7,10 @@ import type {
   RefusalAnswer,
   SummaryRequest,
 } from '@creator-analytics/api-types'
-import { useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { readAnswer } from './api.ts'
 import { MetricCard, ShortCard } from './Cards.tsx'
+import { ChunkErrorBoundary } from './ChunkErrorBoundary.tsx'
 import { useCanUpgrade } from './can-upgrade.ts'
 import {
   type SummaryView,
@@ -19,11 +20,10 @@ import {
   summaryShownFor,
   summaryViewOf,
 } from './channel-summary.ts'
+import { useChartChoice } from './chart-choice.ts'
 import { endedText } from './history.ts'
-import { LaunchChart } from './LaunchChart.tsx'
 import { EmptyGrid, LayoutChoice } from './LayoutChoice.tsx'
 import { loadingText } from './loading.ts'
-import { MetricCharts, useChartChoice } from './MetricCharts.tsx'
 import type { MetricSet } from './metric-set.ts'
 import {
   AfterPublishPlaceholder,
@@ -47,6 +47,27 @@ import { type Navigate, type Route, routeToSettings, useRangeFallback } from './
 import { type GridEdit, SummaryGrid } from './SummaryGrid.tsx'
 import { summaryGridOf, summaryPlacesOf } from './summary-grid.ts'
 import type { ListMark, SummaryPlaceList } from './video-list.ts'
+
+let LoadedMetricCharts: typeof import('./MetricCharts.tsx').MetricCharts | null = null
+const loadMetricCharts = () =>
+  import('./MetricCharts.tsx').then((m) => {
+    LoadedMetricCharts = m.MetricCharts
+    return { default: m.MetricCharts }
+  })
+const LazyMetricCharts = lazy(loadMetricCharts)
+
+let LoadedLaunchChart: typeof import('./LaunchChart.tsx').LaunchChart | null = null
+const loadLaunchChart = () =>
+  import('./LaunchChart.tsx').then((m) => {
+    LoadedLaunchChart = m.LaunchChart
+    return { default: m.LaunchChart }
+  })
+const LazyLaunchChart = lazy(loadLaunchChart)
+
+/** Preloads the lazy launch chart module (used by synchronous server-markup tests). */
+export async function preloadLaunchChart(): Promise<void> {
+  await loadLaunchChart()
+}
 
 /** The summary's answer, or the API's refusal, which the view is built from at render. */
 type SummaryRead = { kind: 'read'; body: ChannelSummaryAnswer | RefusalAnswer | ErrorAnswer }
@@ -108,18 +129,27 @@ function SummaryFiguresView({
   const { choice, shown } = useChartChoice(route, navigate, view.daily)
   const canUpgrade = useCanUpgrade()
   const { saved } = usePreferences()
-  const charts = (part: 'charts' | 'table') => (
-    <MetricCharts
-      days={view.daily}
-      total={view.total}
-      route={route}
-      navigate={navigate}
-      note={delayNoteOf(view.lastProcessedDay)}
-      shown={shown}
-      uploads={view.uploads}
-      part={part}
-    />
-  )
+  // Each part is a card of its own in the grid, so each waits for the lazy chart chunk behind its
+  // own boundary, holding its own placeholder's place (stillstats#146).
+  const charts = (part: 'charts' | 'table') => {
+    const props = {
+      days: view.daily,
+      total: view.total,
+      route,
+      navigate,
+      note: delayNoteOf(view.lastProcessedDay),
+      shown,
+      uploads: view.uploads,
+      part,
+    }
+    return (
+      <ChunkErrorBoundary resetKey={`${route.window}:${route.format}`}>
+        <Suspense fallback={<MetricChartsPlaceholder route={route} part={part} />}>
+          {LoadedMetricCharts ? <LoadedMetricCharts {...props} /> : <LazyMetricCharts {...props} />}
+        </Suspense>
+      </ChunkErrorBoundary>
+    )
+  }
   return (
     <SummaryGrid items={summaryGridOf(layoutOf(saved), view, edit)} edit={edit}>
       {({ type, card }) => {
@@ -235,17 +265,36 @@ function AfterPublishPlace({
       />
     )
   }
+  if (LoadedLaunchChart) {
+    const SyncLaunchChart = LoadedLaunchChart
+    return (
+      <SyncLaunchChart
+        videos={list.answer.videos}
+        window={window}
+        route={route}
+        navigate={navigate}
+        markedVideoId={markedVideoId}
+        markedBy={markedBy}
+        onMark={onMark}
+        note={delayNoteOf(list.answer.lastProcessedDay)}
+      />
+    )
+  }
   return (
-    <LaunchChart
-      videos={list.answer.videos}
-      window={window}
-      route={route}
-      navigate={navigate}
-      markedVideoId={markedVideoId}
-      markedBy={markedBy}
-      onMark={onMark}
-      note={delayNoteOf(list.answer.lastProcessedDay)}
-    />
+    <ChunkErrorBoundary resetKey={`${route.window}:${route.format}`}>
+      <Suspense fallback={<AfterPublishPlaceholder route={route} channel={channel} />}>
+        <LazyLaunchChart
+          videos={list.answer.videos}
+          window={window}
+          route={route}
+          navigate={navigate}
+          markedVideoId={markedVideoId}
+          markedBy={markedBy}
+          onMark={onMark}
+          note={delayNoteOf(list.answer.lastProcessedDay)}
+        />
+      </Suspense>
+    </ChunkErrorBoundary>
   )
 }
 
@@ -326,6 +375,11 @@ export function ChannelSummaryFigures({
 
   const landed = useRangeFallback(view, route, navigate)
   const shown = summary !== null
+  // Preload the chart library chunk in the background once the screen mounts so it lands alongside
+  // the summary response without delaying first paint or the video list.
+  useEffect(() => {
+    if (shown) void loadMetricCharts().catch(() => {})
+  }, [shown])
   const layout = layoutOf(saved)
   if (shown && start?.firstRun) {
     return (

@@ -1,7 +1,12 @@
 // Limits: these tests read from the fake Google server, so they cannot prove that a real read of
 // a channel's numbers on the deployed product records its day. Nick reading his own channel on
 // staging, then finding the day in the active user counts (#659), covers it.
-import { activityDays, quotaUsage, type WorkerDatabase } from '@creator-analytics/database'
+import {
+  activityDays,
+  quotaUsage,
+  type WebDatabase,
+  type WorkerDatabase,
+} from '@creator-analytics/database'
 import { test } from '@creator-analytics/database/testing'
 import type { FakeUpload } from '@creator-analytics/fake-google'
 import { quotaDayOf } from '@creator-analytics/youtube-gateway'
@@ -228,5 +233,52 @@ describe('seam 1: a signed-in read of a channel records an activity day', () => 
     expect(response.status).toBe(200)
     const otherId = await userIdOf(web, otherCreator.email)
     expect(await readActivityDays(worker)).toEqual([{ userId: otherId, day: '2026-11-11' }])
+  })
+
+  test('a database failure while recording the activity day runs the handler concurrently without an unhandled rejection and reaches the API reporter', async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const dbFailure = new Error('activity day insert failed')
+    let injectFailure = false
+    let callsAfterArm = 0
+    let routeStarted = false
+    const wrappedWeb: WebDatabase = {
+      asAnonymous: (work) => web.asAnonymous(work),
+      asAdmin: (userId, work) => web.asAdmin(userId, work),
+      asUser: async (userId, work) => {
+        if (!injectFailure) return web.asUser(userId, work)
+        callsAfterArm += 1
+        // Call 1 is `recordActivityDay`; reject immediately while the summary route is pending.
+        if (callsAfterArm === 1) throw dbFailure
+        if (callsAfterArm === 2) {
+          routeStarted = true
+          await new Promise((resolve) => setTimeout(resolve, 25))
+        }
+        return web.asUser(userId, work)
+      },
+    }
+    const api = await startApi(wrappedWeb)
+    const { browser, channelId } = await connectedCreator(api)
+
+    const unhandled: unknown[] = []
+    const onUnhandled = (reason: unknown) => unhandled.push(reason)
+    process.on('unhandledRejection', onUnhandled)
+    try {
+      injectFailure = true
+      const response = await browser.fetch(`/api/channels/${channelId}/summary`)
+      await new Promise((resolve) => setTimeout(resolve, 10))
+      expect(response.status).toBe(500)
+      expect(routeStarted).toBe(true)
+      expect(unhandled).toEqual([])
+      expect(api.reporter.reports).toContainEqual(
+        expect.objectContaining({
+          error: dbFailure,
+        }),
+      )
+    } finally {
+      process.off('unhandledRejection', onUnhandled)
+    }
   })
 })

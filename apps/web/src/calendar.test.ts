@@ -2,7 +2,7 @@
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeAll, describe, expect, test } from 'vitest'
-import { CustomRangeCalendar } from './ControlsBar.tsx'
+import { CustomRangeCalendar } from './CustomRangeCalendar.tsx'
 
 const bounds = { creationDay: '2020-01-01', lastProcessedDay: '2026-10-13' }
 const noop = () => {}

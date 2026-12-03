@@ -41,6 +41,7 @@ export {
   type PortalStartAnswer,
   type Tier,
 } from './billing.ts'
+export type { AppBootstrap } from './bootstrap.ts'
 export {
   type ChannelDay,
   type ChannelHistory,

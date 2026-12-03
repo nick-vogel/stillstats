@@ -216,10 +216,11 @@ export interface FakeGoogle {
   holdAnalyticsApi(): void
   /**
    * Each later Data API or Analytics API request calls the listener as it arrives, before it is
-   * answered; null stops it. The fake has no latency of its own, so a test that stubs the clock
-   * moves it here to stand for the time a call spends at Google.
+   * answered, awaiting a promise when returned; null stops it. The fake has no latency of its own,
+   * so a test that stubs the clock moves it here to stand for the time a call spends at Google, or
+   * pauses one request to observe a concurrent request arriving alongside it.
    */
-  onYouTubeApiRequest(listener: (() => void) | null): void
+  onYouTubeApiRequest(listener: ((url: URL) => void | Promise<void>) | null): void
   /** The revocation endpoint answers every later request with this HTTP error status. */
   failRevocation(status: number): void
   /** Every later token endpoint request is taken and never answered, as with `holdDataApi`. */
@@ -467,7 +468,7 @@ export async function startFakeGoogle(): Promise<FakeGoogle> {
   let analyticsDropped = false
   const heldDataApiPaths = new Set<string>()
   let analyticsHeld = false
-  let youtubeApiListener: (() => void) | null = null
+  let youtubeApiListener: ((url: URL) => void | Promise<void>) | null = null
   let reportingFailure: number | null = null
   let reportingDropped = false
   let reportDownloadFailure: number | null = null
@@ -877,11 +878,11 @@ export async function startFakeGoogle(): Promise<FakeGoogle> {
       if (route === 'POST /revoke') return revoke(req, res)
       if (route === 'GET /oauth2/v3/certs') return json(res, 200, { keys: publishedJwks })
       if (req.method === 'GET' && url.pathname.startsWith('/youtube/v3/')) {
-        youtubeApiListener?.()
+        await youtubeApiListener?.(url)
         return dataApi(req, url, res)
       }
       if (route === 'GET /v2/reports') {
-        youtubeApiListener?.()
+        await youtubeApiListener?.(url)
         return report(req, url, res)
       }
       if (
