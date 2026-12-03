@@ -2,7 +2,8 @@
 // YouTube quota, real OAuth consent or real channel snippets, nor Cloudflare CDN caching behavior.
 // The human step is Nick signing in on the deployed product, loading /app/ and checking his own
 // channel and response headers in a signed-in browser.
-import { mkdir, unlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, unlink, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AppBootstrap, ClientSettingsAnswer } from '@creator-analytics/api-types'
 import { test } from '@creator-analytics/database/testing'
@@ -232,7 +233,11 @@ describe('web app assets and entry HTML bootstrap', () => {
     const webRoot = await webRootWithFullIndex()
     const api = await startApi(web, {
       webRoot,
-      stripe: { paymentLinkUrl: 'https://buy.stripe.com/test_tip' },
+      stripe: {
+        paymentLinkUrl: 'https://buy.stripe.com/test_tip',
+        webhookSecret: 'whsec_test_tip',
+        paymentLinkId: 'plink_test_tip',
+      },
       billing: {
         secretKey: 'sk_test_bootstrap',
         prices: { monthly: 'price_monthly', annual: 'price_annual' },
@@ -343,6 +348,7 @@ describe('web app assets and entry HTML bootstrap', () => {
       handle: null,
       owner: true,
       revenueConsented: false,
+      revenueConsentedAt: null,
     }
 
     // Leading-zero minImpressions is ignored by route.ts, so preloadUrlsFor must drop it too.
@@ -402,5 +408,20 @@ describe('web app assets and entry HTML bootstrap', () => {
         false,
       ),
     ).toEqual(['/api/channels/ch-1/videos/vid-123?window=lifetime'])
+  })
+
+  test('a failed index.html read resets the cache so a later request succeeds once the file exists', async ({
+    web,
+  }) => {
+    const webRoot = await mkdtemp(join(tmpdir(), 'web-entry-missing-'))
+    const api = await startApi(web, { webRoot })
+
+    const failed = await fetch(`${api.origin}/app/`)
+    expect(failed.status).toBe(500)
+
+    await writeFile(join(webRoot, 'index.html'), fullIndexHtml)
+    const recovered = await fetch(`${api.origin}/app/`)
+    expect(recovered.status).toBe(200)
+    expect(recovered.headers.get('cache-control')).toBe('private, no-store')
   })
 })

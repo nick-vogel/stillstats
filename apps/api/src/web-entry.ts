@@ -197,11 +197,11 @@ export function createWebEntryHandler(deps: WebEntryDependencies) {
 
   return async (c: Context) => {
     const html = await loadIndexHtml()
-    const headClose = html.indexOf('</head>')
-    if (headClose === -1) return c.html(html)
-
     c.header('Cache-Control', 'private, no-store')
     c.header('Vary', 'Cookie')
+
+    const headClose = html.indexOf('</head>')
+    if (headClose === -1) return c.html(html)
 
     const tags: string[] = [metaJson('stillstats-client-settings', deps.clientSettings)]
 

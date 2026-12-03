@@ -1,14 +1,23 @@
 // Limits: these tests read from the fake Google server, so they cannot prove that a real read of
 // a channel's numbers on the deployed product records its day. Nick reading his own channel on
 // staging, then finding the day in the active user counts (#659), covers it.
-import { activityDays, quotaUsage, type WorkerDatabase } from '@creator-analytics/database'
+import {
+  activityDays,
+  quotaUsage,
+  type WebDatabase,
+  type WorkerDatabase,
+} from '@creator-analytics/database'
 import { test } from '@creator-analytics/database/testing'
 import type { FakeUpload } from '@creator-analytics/fake-google'
+import { recordingReporter } from '@creator-analytics/reporter'
 import { quotaDayOf } from '@creator-analytics/youtube-gateway'
+import { Hono } from 'hono'
 import { describe, expect } from 'vitest'
 import { Browser } from '../test/browser.ts'
 import { channelsOf, connect, savePreferences, signIn, userIdOf } from '../test/flows.ts'
 import { type StartedApi, startApi } from '../test/start-api.ts'
+import { recordActivityDay } from './activity-days.ts'
+import type { SignedIn } from './signed-in.ts'
 
 // Emails no other test file signs in with. Test files run in parallel against one database, and
 // two files that sign in the same emails in a different order deadlock on the unique email index.
@@ -228,5 +237,40 @@ describe('seam 1: a signed-in read of a channel records an activity day', () => 
     expect(response.status).toBe(200)
     const otherId = await userIdOf(web, otherCreator.email)
     expect(await readActivityDays(worker)).toEqual([{ userId: otherId, day: '2026-11-11' }])
+  })
+
+  test('a database failure while recording the activity day emits no unhandled rejection and reaches the reporter', async () => {
+    const dbFailure = new Error('activity day insert failed')
+    const failingDb = {
+      asUser: () => Promise.reject(dbFailure),
+    } as unknown as WebDatabase
+    const reporter = recordingReporter()
+    const app = new Hono<SignedIn>()
+    app.onError((error, c) => {
+      reporter.report({ message: 'activity day error', error })
+      return c.json({ error: 'internal' }, 500)
+    })
+    app.use('*', async (c, next) => {
+      c.set('user', { id: 'user-1', email: 'a@example.com', name: 'A', createdAt: new Date() })
+      await next()
+    })
+    app.get('/read', recordActivityDay(failingDb), async (c) => {
+      await new Promise((resolve) => setTimeout(resolve, 30))
+      return c.json({ ok: true })
+    })
+
+    const unhandled: unknown[] = []
+    const onUnhandled = (reason: unknown) => unhandled.push(reason)
+    process.on('unhandledRejection', onUnhandled)
+    try {
+      const response = await app.request('/read')
+      await new Promise((resolve) => setTimeout(resolve, 10))
+      expect(response.status).toBe(500)
+      expect(unhandled).toEqual([])
+      expect(reporter.reports).toHaveLength(1)
+      expect(reporter.reports[0]?.error).toBe(dbFailure)
+    } finally {
+      process.off('unhandledRejection', onUnhandled)
+    }
   })
 })

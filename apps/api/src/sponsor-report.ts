@@ -12,7 +12,6 @@ import {
   sponsorWindowDays,
   sponsorWindowEndOf,
 } from '@creator-analytics/api-types'
-import type { Scoped } from '@creator-analytics/database'
 import {
   type DateRange,
   type ReadRefusal,
@@ -25,7 +24,7 @@ import {
   lastProcessedDaySearch,
   processedThroughOf,
 } from './calendar-range.ts'
-import { freshnessTracker, type ReadChannel } from './freshness.ts'
+import { scopedFreshnessTracker, type UserScope } from './freshness.ts'
 import { publishDayOf, videoOf } from './uploads.ts'
 import { reachOfSources, readVideoHistory, type VideoHistoryRead } from './video-history.ts'
 
@@ -114,32 +113,68 @@ function historyNumbersOf(
  */
 export async function sponsorReport(
   gateway: YouTubeGateway,
-  tx: Scoped<'user'>,
+  runScope: UserScope,
   channelId: string,
   videoId: string,
   chosen: readonly SponsorReportFigure[],
 ): Promise<
   { ok: true; answer: SponsorReportAnswer } | { ok: false; refusal: SponsorReportRefusal }
 > {
-  const { read, freshness } = freshnessTracker(gateway)
-  const readChannel: ReadChannel = (name, request) => read(tx, channelId, name, request)
+  const { read, readMany, freshness } = scopedFreshnessTracker(gateway, runScope, channelId)
 
-  const channel = await readChannel('uploads', {})
+  const channel = await read('uploads', {})
   if (!channel.ok) return channel
   const upload = channel.value.uploads.find((candidate) => candidate.videoId === videoId)
   if (!upload) return { ok: false, refusal: 'video_not_found' }
 
-  const today = reportingDayOf(tx.now)
+  const now = await runScope(async (tx) => tx.now)
+  const today = reportingDayOf(now)
   const publishDay = publishDayOf(upload)
-  const lastProcessed = await readChannel('lastProcessedDay', lastProcessedDaySearch(today))
+  const lastProcessed = await read('lastProcessedDay', lastProcessedDaySearch(today))
   if (!lastProcessed.ok) return lastProcessed
   const processedThrough = processedThroughOf(lastProcessed.value, today)
   const awaiting = isAwaitingProcessing(publishDay, processedThrough)
 
+  const uniqueRanges = new Map<string, DateRange>()
+  if (publishDay && !awaiting) {
+    for (const days of sponsorWindowDays) {
+      const range = sponsorRangeOf(days, publishDay, processedThrough)
+      const key = `${range.startDate}:${range.endDate}`
+      if (!uniqueRanges.has(key)) uniqueRanges.set(key, range)
+    }
+  }
+
+  const rangeEntries = [...uniqueRanges.entries()]
   const byRange = new Map<string, VideoSponsorFigures | null>()
-  const historyByRange = new Map<string, VideoHistoryRead | undefined>()
+  if (rangeEntries.length > 0) {
+    const figuresReads = await readMany(
+      rangeEntries.map(([, range]) => ({
+        name: 'videoSponsorFigures' as const,
+        request: { ...range, videoId },
+      })),
+      { gateMiss: 'videoSponsorFigures' },
+    )
+    for (let i = 0; i < rangeEntries.length; i++) {
+      const readResult = figuresReads[i]
+      const entry = rangeEntries[i]
+      if (!readResult || !entry) continue
+      if (!readResult.ok) return readResult
+      byRange.set(entry[0], readResult.value)
+    }
+  }
+
   const historyChosen = chosen.some(isHistoryFigure)
-  const history = await readVideoHistory(tx, channelId, new Map())
+  const { history, historyByRange } = await runScope(async (tx) => {
+    const base = await readVideoHistory(tx, channelId, new Map())
+    const byKey = new Map<string, VideoHistoryRead | undefined>()
+    if (base && historyChosen) {
+      for (const [key, range] of rangeEntries) {
+        byKey.set(key, await readVideoHistory(tx, channelId, new Map([[videoId, range]])))
+      }
+    }
+    return { history: base, historyByRange: byKey }
+  })
+
   const analytics = chosen.filter((figure) => !isHistoryFigure(figure))
   const figures = history ? [...chosen] : analytics.length > 0 ? analytics : [...sponsorFigures]
   const windows: SponsorWindow[] = []
@@ -149,19 +184,8 @@ export async function sponsorReport(
     if (publishDay && !awaiting) {
       const range = sponsorRangeOf(days, publishDay, processedThrough)
       const key = `${range.startDate}:${range.endDate}`
-      if (!byRange.has(key)) {
-        const figuresRead = await readChannel('videoSponsorFigures', { ...range, videoId })
-        if (!figuresRead.ok) return figuresRead
-        byRange.set(key, figuresRead.value)
-      }
       numbers = byRange.get(key) ?? null
       if (history && historyChosen) {
-        if (!historyByRange.has(key)) {
-          historyByRange.set(
-            key,
-            await readVideoHistory(tx, channelId, new Map([[videoId, range]])),
-          )
-        }
         const ranged = historyByRange.get(key)
         if (ranged) fromHistory = historyNumbersOf(figures, ranged, videoId, range)
       }

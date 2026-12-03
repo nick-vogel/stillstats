@@ -38,7 +38,7 @@ export async function audienceOf(
   | { ok: false; refusal: ReadRefusal }
   | { ok: false; error: 'invalid_range' }
 > {
-  const { read, readMany, freshness } = scopedFreshnessTracker(gateway, runScope, channelId)
+  const { readMany, freshness } = scopedFreshnessTracker(gateway, runScope, channelId)
   const now = await runScope(async (tx) => tx.now)
   const today = reportingDayOf(now)
   const channelRange = await channelRangeScoped(readMany, today, audience)
@@ -48,12 +48,20 @@ export async function audienceOf(
 
   const creatorContentType = contentTypeOfFormat[format]
   const request = creatorContentType ? { ...range, creatorContentType } : range
-  // Countries runs first so a failing Analytics API refuses the answer before sending the other
-  // seven queries; once it succeeds, the remaining seven breakdowns run together in one batch.
-  const countries = await read('channelCountries', request)
-  if (!countries.ok) return countries
-  const [usStates, cities, ageGroups, genders, devices, operatingSystems, subscribedStatuses] =
-    await readMany([
+  // One batched cache check on warm hits; on cold misses `gateMiss` runs `channelCountries` first
+  // so a failing Analytics API refuses before sending the other seven breakdowns.
+  const [
+    countries,
+    usStates,
+    cities,
+    ageGroups,
+    genders,
+    devices,
+    operatingSystems,
+    subscribedStatuses,
+  ] = await readMany(
+    [
+      { name: 'channelCountries', request },
       { name: 'channelUsStates', request: range },
       { name: 'channelCities', request: range },
       { name: 'channelAgeGroups', request },
@@ -61,7 +69,10 @@ export async function audienceOf(
       { name: 'channelDevices', request },
       { name: 'channelOperatingSystems', request },
       { name: 'channelSubscriberSplit', request },
-    ] as const)
+    ] as const,
+    { gateMiss: 'channelCountries' },
+  )
+  if (!countries.ok) return countries
   if (!usStates.ok) return usStates
   if (!cities.ok) return cities
   if (!ageGroups.ok) return ageGroups

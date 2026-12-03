@@ -27,6 +27,7 @@ describe('scoped YouTube gateway reads: quota, coalescing, pipelining and readCa
     api.google.setChannel(youtubeChannelId, {
       title: 'Two Replicas',
       createdAt: '2020-01-01T00:00:00Z',
+      uploads: [],
       days: { '2026-10-01': { engagedViews: 5, views: 10 } },
     })
     await connect(browser)
@@ -96,6 +97,7 @@ describe('scoped YouTube gateway reads: quota, coalescing, pipelining and readCa
     api.google.setChannel(youtubeChannelId, {
       title: 'Post DB Fail',
       createdAt: '2020-01-01T00:00:00Z',
+      uploads: [],
       days: { '2026-10-01': { engagedViews: 5, views: 10 } },
     })
     await connect(browser)
@@ -211,6 +213,7 @@ describe('scoped YouTube gateway reads: quota, coalescing, pipelining and readCa
     api.google.setChannel(youtubeChannelId, {
       title: 'Coalesced',
       createdAt: '2020-01-01T00:00:00Z',
+      uploads: [],
       days: { '2026-10-01': { engagedViews: 42, views: 84 } },
     })
     await connect(browser)
@@ -244,12 +247,14 @@ describe('scoped YouTube gateway reads: quota, coalescing, pipelining and readCa
     api.google.setChannel('UC-cached-active', {
       title: 'Active Title',
       createdAt: '2020-01-01T00:00:00Z',
+      uploads: [],
     })
     await connect(browser)
     api.google.pickChannel('UC-cached-revoked')
     api.google.setChannel('UC-cached-revoked', {
       title: 'Revoked Title',
       createdAt: '2020-01-01T00:00:00Z',
+      uploads: [],
     })
     await connect(browser)
 
@@ -296,6 +301,7 @@ describe('scoped YouTube gateway reads: quota, coalescing, pipelining and readCa
     api.google.setChannel(youtubeChannelId, {
       title: 'Gate Miss',
       createdAt: '2020-01-01T00:00:00Z',
+      uploads: [],
     })
     await connect(browser)
     const { channels } = await channelsOf(browser)
@@ -334,6 +340,7 @@ describe('scoped YouTube gateway reads: quota, coalescing, pipelining and readCa
     api.google.setChannel(youtubeChannelId, {
       title: 'Leader Fail',
       createdAt: '2020-01-01T00:00:00Z',
+      uploads: [],
       days: { '2026-10-01': { engagedViews: 19, views: 38 } },
     })
     await connect(browser)
@@ -375,7 +382,8 @@ describe('scoped YouTube gateway reads: quota, coalescing, pipelining and readCa
     api.google.setChannel(youtubeChannelId, {
       title: 'Mixed Wave',
       createdAt: '2020-01-01T00:00:00Z',
-      days: { '2026-10-01': { engagedViews: 12, views: 24, estimatedRevenue: 5 } },
+      uploads: [],
+      days: { '2026-10-01': { engagedViews: 12, views: 24 } },
     })
     await connect(browser)
     const { channels } = await channelsOf(browser)

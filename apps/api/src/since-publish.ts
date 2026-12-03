@@ -109,11 +109,14 @@ export async function readSincePublish(
   const lifetimeRequest = { ...lifetimeRange, videoId }
 
   if (currency) {
-    const [withRevenueRead, summary, revenue] = await readMany([
-      { name: 'videoDailySeriesWithRevenue', request: { ...daysRequest, currency } },
-      { name: 'videoWindowSummary', request: lifetimeRequest },
-      { name: 'videoWindowRevenue', request: { ...lifetimeRequest, currency } },
-    ] as const)
+    const [withRevenueRead, summary, revenue] = await readMany(
+      [
+        { name: 'videoDailySeriesWithRevenue', request: { ...daysRequest, currency } },
+        { name: 'videoWindowSummary', request: lifetimeRequest },
+        { name: 'videoWindowRevenue', request: { ...lifetimeRequest, currency } },
+      ] as const,
+      { gateMiss: 'videoWindowSummary' },
+    )
     if (!summary.ok) return summary
     const lifetime: StageNumbers = {
       engagedViews: summary.value?.engagedViews ?? 0,
@@ -133,10 +136,13 @@ export async function readSincePublish(
     return answer(rowsOf(days.value, lifetime, false), false)
   }
 
-  const [days, summary] = await readMany([
-    { name: 'videoDailySeries', request: daysRequest },
-    { name: 'videoWindowSummary', request: lifetimeRequest },
-  ] as const)
+  const [days, summary] = await readMany(
+    [
+      { name: 'videoDailySeries', request: daysRequest },
+      { name: 'videoWindowSummary', request: lifetimeRequest },
+    ] as const,
+    { gateMiss: 'videoDailySeries' },
+  )
   if (!days.ok) return days
   if (!summary.ok) return summary
   const lifetime: StageNumbers = {

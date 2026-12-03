@@ -1466,7 +1466,11 @@ describe('withScopedAuthority: short DB scopes and coalesced refresh', () => {
     )
     await seedUser(web, 'vault-user-b')
     await worker.forChannel(channelId, (tx) =>
-      tx.sql.insert(memberships).values({ channelId, userId: 'vault-user-b', role: 'member' }),
+      tx.sql.insert(memberships).values({
+        channelId,
+        userId: 'vault-user-b',
+        role: 'member' as 'owner',
+      }),
     )
     await revokeInGoogleSettings(google)
     await web.asUser('vault-user-a', (tx) =>

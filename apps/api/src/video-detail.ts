@@ -31,9 +31,11 @@ import {
 } from './calendar-range.ts'
 import { everyDayOf, withRevenueOf } from './daily-series.ts'
 import {
+  type BackgroundRead,
   type ReadChannel,
   type ReadChannelMany,
   scopedFreshnessTracker,
+  startBackground,
   type UserScope,
 } from './freshness.ts'
 import { readCurrency } from './preferences.ts'
@@ -108,7 +110,7 @@ async function finishRevenuePart(
  */
 async function videoHistoryPartOf(
   readMany: ReadChannelMany,
-  historyPromise: Promise<VideoHistoryRead | undefined>,
+  historyRead: Promise<BackgroundRead<VideoHistoryRead | undefined>>,
   uploads: Upload[],
   {
     upload,
@@ -127,7 +129,9 @@ async function videoHistoryPartOf(
 > {
   const counted = countedDaysOf(span, publishDayOf(upload))
   const afterPublish = 'afterPublish' in span ? span.afterPublish : null
-  const history = await historyPromise
+  const historyOutcome = await historyRead
+  if (!historyOutcome.ok) throw historyOutcome.error
+  const history = historyOutcome.value
   if (!history) return { ok: true, trafficSources: sources }
 
   const formatFilter: VideoFormatFilter = format ?? 'all'
@@ -225,7 +229,9 @@ export async function videoDetail(
       : videoRangeOf(span.calendar, publishDay)
   const request: OneVideoRequest = { ...range, videoId }
 
-  // Kick off DB history read immediately in parallel with Analytics reads.
+  // Kick off DB history read immediately in parallel with Analytics reads, with a rejection
+  // handler attached so a DB error can never become an unhandled rejection or be swallowed behind
+  // a Google refusal.
   const counted = countedDaysOf(span, publishDay)
   const historyWindows = new Map<string, DateRange>(
     afterPublish
@@ -236,7 +242,13 @@ export async function videoDetail(
       : [],
   )
   if (counted) historyWindows.set(upload.videoId, counted)
-  const historyPromise = runScope((tx) => readVideoHistory(tx, channelId, historyWindows))
+  const historyRead = startBackground(
+    runScope((tx) => readVideoHistory(tx, channelId, historyWindows)),
+  )
+  const checkBackground = async () => {
+    const outcome = await historyRead
+    if (!outcome.ok) throw outcome.error
+  }
 
   const needNumbers = !awaiting && request.startDate <= request.endDate
   const formatBatch = awaiting
@@ -246,8 +258,8 @@ export async function videoDetail(
   const needLifetimeRevenueProbe = !needWindowRevenue && !unprocessed
 
   // Wave 2: batch all primary per-video Analytics reads, the format batch, and the single revenue
-  // probe together in ONE `readMany` call (1 SQL query warm; concurrent cold, max 1 revenue call
-  // for a non-monetized channel).
+  // probe together in ONE `readMany` call (1 SQL query warm; on cold misses `gateMiss` stops after
+  // 1 Analytics call on an outage, then runs the rest concurrently).
   const wave2Items = [
     ...(needNumbers
       ? ([
@@ -271,7 +283,10 @@ export async function videoDetail(
           ] as const)
         : []),
   ]
-  const wave2Results = await readMany(wave2Items)
+  const wave2Results = await readMany(
+    wave2Items,
+    needNumbers ? { gateMiss: 'videoWindowSummary' } : undefined,
+  )
   let cursor = 0
 
   let numbers: VideoDetailNumbers = noNumbers
@@ -293,7 +308,7 @@ export async function videoDetail(
     >
     for (const r of [summary, daily, retention, traffic, subscribers]) {
       if (!r.ok) {
-        await historyPromise.catch(() => {})
+        await checkBackground()
         return r
       }
     }
@@ -325,7 +340,7 @@ export async function videoDetail(
       Awaited<ReturnType<typeof read<'videoContentTypes'>>> extends ReadResult<infer V> ? V : never
     >
     if (!ct.ok) {
-      await historyPromise.catch(() => {})
+      await checkBackground()
       return ct
     }
     videoFormat = formatOf(ct.value[videoId])
@@ -336,14 +351,14 @@ export async function videoDetail(
   if (needWindowRevenue) {
     revenueTotals = wave2Results[cursor++] as ReadResult<Revenue>
     if (!revenueTotals.ok && !isRevenueRefusal(revenueTotals.refusal)) {
-      await historyPromise.catch(() => {})
+      await checkBackground()
       return revenueTotals
     }
     sincePublishCurrency = revenueTotals.ok ? currency : null
   } else if (needLifetimeRevenueProbe) {
     const probe = wave2Results[cursor++] as ReadResult<Revenue>
     if (!probe.ok && !isRevenueRefusal(probe.refusal)) {
-      await historyPromise.catch(() => {})
+      await checkBackground()
       return probe
     }
     sincePublishCurrency = probe.ok ? currency : null
@@ -366,7 +381,7 @@ export async function videoDetail(
     ),
     videoHistoryPartOf(
       readMany,
-      historyPromise,
+      historyRead,
       channel.value.uploads,
       { upload, format: videoFormat, span },
       numbers.trafficSources,

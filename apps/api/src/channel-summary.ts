@@ -146,7 +146,7 @@ export async function summariseChannel(
   | { ok: false; refusal: ReadRefusal }
   | { ok: false; error: 'invalid_range' }
 > {
-  const { read, readMany, freshness } = scopedFreshnessTracker(gateway, runScope, channelId)
+  const { readMany, freshness } = scopedFreshnessTracker(gateway, runScope, channelId)
   const { window, format, visibility } = summary
 
   const { now, currency } = await runScope(async (tx) => ({
@@ -155,45 +155,33 @@ export async function summariseChannel(
   }))
   const today = reportingDayOf(now)
 
-  // Start `channelSnippet` + `lastProcessedDay` first so `channelSnippet`'s `/channels` call fires
-  // ahead of `uploads`, while still overlapping `uploads` for preset windows (which never reject
-  // with `invalid_range`) and singleflight-sharing it with a concurrent `/videos` load.
-  const channelRangePromise = channelRangeScoped(readMany, today, summary)
-  let uploadsPromise: Promise<ReadResult<ChannelUploads>> | null =
-    window === 'custom' ? null : read('uploads', {})
-
-  const channelRange = await channelRangePromise
-  if (!channelRange.ok) {
-    await uploadsPromise?.catch(() => {})
-    return channelRange
-  }
+  const channelRange = await channelRangeScoped(readMany, today, summary)
+  if (!channelRange.ok) return channelRange
   const { range, processedThrough, creationDay } = channelRange
-  uploadsPromise ??= read('uploads', {})
 
   const creatorContentType = contentTypeOfFormat[format]
   const request = creatorContentType ? { ...range, creatorContentType } : range
   const inCurrency = { ...request, currency }
 
-  // Wave 2: read totals, daily series, and all three revenue reads in ONE batched cache check
-  // (overlapping with `uploads`). On a cold cache, `probeMissGroup` probes `channelRevenue` first
-  // so a non-monetized channel still stops after one revenue call.
-  const [[totals, series, revenueTotals, revenueDays, revenueByFormat], channelUploads] =
-    await Promise.all([
-      readMany(
-        [
-          { name: 'channelTotals', request },
-          { name: 'channelDailySeries', request },
-          { name: 'channelRevenue', request: inCurrency },
-          { name: 'channelDailyRevenue', request: inCurrency },
-          {
-            name: 'channelRevenueByFormat',
-            request: { startDate: range.startDate, endDate: range.endDate, currency },
-          },
-        ] as const,
-        { gateMiss: 'channelTotals', probeMissGroup: summaryRevenueProbe },
-      ),
-      uploadsPromise,
-    ])
+  // Wave 2: read totals, daily series, all three revenue reads, and uploads in ONE batched cache
+  // check. `gateMiss: 'channelTotals'` guarantees a failing Analytics API stops before spending any
+  // Data API quota on `uploads` or extra Analytics calls; once `channelTotals` answers, the rest
+  // run concurrently (and `uploads` joins any concurrent `/videos` load via singleflight).
+  const [totals, series, revenueTotals, revenueDays, revenueByFormat, channelUploads] =
+    await readMany(
+      [
+        { name: 'channelTotals', request },
+        { name: 'channelDailySeries', request },
+        { name: 'channelRevenue', request: inCurrency },
+        { name: 'channelDailyRevenue', request: inCurrency },
+        {
+          name: 'channelRevenueByFormat',
+          request: { startDate: range.startDate, endDate: range.endDate, currency },
+        },
+        { name: 'uploads', request: {} },
+      ] as const,
+      { gateMiss: 'channelTotals', probeMissGroup: summaryRevenueProbe },
+    )
   if (!totals.ok) return totals
   if (!series.ok) return series
   const revenue = revenuePartOf(revenueTotals, revenueDays, revenueByFormat, currency)

@@ -1757,4 +1757,57 @@ describe('seam 1: one video over a custom range', () => {
 
     expect(details.map(({ body }) => body.creationDay)).toEqual(['2019-02-28', '2019-02-28'])
   })
+
+  test('an Analytics outage on video detail stops after one Analytics call', async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startApi(web)
+    const { browser, channelId } = await connectedCreator(api, [upload()])
+    // Warm uploads + lastProcessedDay first, then fail Analytics on a cold window.
+    await videoDetail(browser, channelId, 'video-1', { window: 'last28' })
+    api.google.failAnalytics(500)
+    const before = api.google.analyticsRequests.length
+
+    const failed = await videoDetail(browser, channelId, 'video-1', { window: 'last7' })
+
+    expect(failed).toEqual({ status: 502, body: { refusal: 'google_failed' } })
+    expect(api.google.analyticsRequests.length - before).toBe(1)
+  })
+
+  test('a database failure in the background history read on video detail emits no unhandled rejection and is not swallowed', async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startApi(web)
+    const { browser, channelId } = await connectedCreator(api, [upload()])
+    const userId = await userIdOf(web, creator.email)
+    await videoDetail(browser, channelId, 'video-1', { window: 'last28' })
+    api.google.failAnalytics(500)
+
+    const { videoDetail: readDetail } = await import('./video-detail.ts')
+    // Scope calls: 1 + 2 = uploads cache hit + meta (now/currency), 3 = lastProcessedDay hit,
+    // 4 = historyPromise (rejects immediately while Wave 2 runs!).
+    let scopeCalls = 0
+    const failingHistoryScope = <T>(work: Parameters<typeof web.asUser<T>>[1]): Promise<T> => {
+      scopeCalls += 1
+      if (scopeCalls === 4) return Promise.reject(new Error('detail history db failure'))
+      return web.asUser(userId, work)
+    }
+
+    const unhandled: unknown[] = []
+    const onUnhandled = (reason: unknown) => unhandled.push(reason)
+    process.on('unhandledRejection', onUnhandled)
+    try {
+      await expect(
+        readDetail(api.gateway, failingHistoryScope, channelId, 'video-1', { window: 'last7' }),
+      ).rejects.toThrow('detail history db failure')
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect(unhandled).toEqual([])
+    } finally {
+      process.off('unhandledRejection', onUnhandled)
+    }
+  })
 })

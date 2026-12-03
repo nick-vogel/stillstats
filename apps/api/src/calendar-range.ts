@@ -8,12 +8,10 @@ import {
   type WindowChoice,
   windowsAfterPublish,
 } from '@creator-analytics/api-types'
-import type { Scoped } from '@creator-analytics/database'
 import {
   type DateRange,
   type ReadRefusal,
   reportingDayOf,
-  type YouTubeGateway,
 } from '@creator-analytics/youtube-gateway'
 import type { ReadChannelMany } from './freshness.ts'
 import { isOneOf } from './one-of.ts'
@@ -115,35 +113,9 @@ export function calendarRangeOf(
 
 /**
  * The days a channel-wide answer covers for its calendar window or lifetime, with the bounds it
- * carries: the channel's snippet read for its creation day, then the last processed day read, then
- * `calendarRangeOf`. A refused read refuses the range, and a custom range outside its bounds is
- * `invalid_range`, before any metric read.
- */
-export async function channelRangeOf(
-  read: YouTubeGateway['read'],
-  tx: Scoped<'user'>,
-  channelId: string,
-  choice: WindowChoice<Exclude<LifetimeOrCalendarWindow, 'custom'>>,
-): Promise<
-  | { ok: true; range: DateRange; processedThrough: string; creationDay: string | null }
-  | { ok: false; refusal: ReadRefusal }
-  | { ok: false; error: 'invalid_range' }
-> {
-  const snippet = await read(tx, channelId, 'channelSnippet', {})
-  if (!snippet.ok) return snippet
-  const today = reportingDayOf(tx.now)
-  const lastProcessed = await read(tx, channelId, 'lastProcessedDay', lastProcessedDaySearch(today))
-  if (!lastProcessed.ok) return lastProcessed
-  const processedThrough = processedThroughOf(lastProcessed.value, today)
-  const { createdAt } = snippet.value
-  const range = calendarRangeOf(choice, today, createdAt, processedThrough)
-  if (!range) return { ok: false, error: 'invalid_range' }
-  return { ok: true, range, processedThrough, creationDay: creationDayOf(createdAt) }
-}
-
-/**
- * Like `channelRangeOf`, reading `channelSnippet` and `lastProcessedDay` together in one batched
- * cache check / concurrent Google wave.
+ * carries: `channelSnippet` and `lastProcessedDay` read together in one batched cache check /
+ * concurrent wave, then `calendarRangeOf`. A refused read refuses the range, and a custom range
+ * outside its bounds is `invalid_range`, before any metric read.
  */
 export async function channelRangeScoped(
   readMany: ReadChannelMany,

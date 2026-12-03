@@ -7,7 +7,7 @@ import {
   upgradeWindows,
   type VideoFormatFilter,
 } from '@creator-analytics/api-types'
-import { reportingJobs, type Scoped } from '@creator-analytics/database'
+import { reportingJobs } from '@creator-analytics/database'
 import {
   type ReadRefusal,
   reportingDayOf,
@@ -15,7 +15,8 @@ import {
 } from '@creator-analytics/youtube-gateway'
 import { eq } from 'drizzle-orm'
 import { rangeOf } from './calendar-range.ts'
-import { publishDayOf, readEveryUpload, videoOf } from './uploads.ts'
+import type { UserScope } from './freshness.ts'
+import { mergeUploadBatches, publishDayOf, uploadBatchesOf, videoOf } from './uploads.ts'
 import { formatOf } from './video-format.ts'
 import { qualifiesForNewestAverage, type UploadReach, wholeWindowOf } from './video-history.ts'
 
@@ -99,28 +100,37 @@ export function comparisonOf(
  */
 export async function readUpgrade(
   gateway: YouTubeGateway,
-  tx: Scoped<'user'>,
+  runScope: UserScope,
   channelId: string,
   formatFilter: VideoFormatFilter,
 ): Promise<
   { ok: true; answer: Omit<UpgradeAnswer, 'prices'> } | { ok: false; refusal: ReadRefusal }
 > {
-  const channel = await gateway.read(tx, channelId, 'uploads', {})
+  const channel = await gateway.readScoped(runScope, channelId, 'uploads', {})
   if (!channel.ok) return channel
   const { createdAt, uploads } = channel.value
-  const today = reportingDayOf(tx.now)
+  const { now, job } = await runScope(async (tx) => {
+    const [existing] = await tx.sql
+      .select({ createdAt: reportingJobs.createdAt })
+      .from(reportingJobs)
+      .where(eq(reportingJobs.channelId, channelId))
+    return { now: tx.now, job: existing }
+  })
+  const today = reportingDayOf(now)
   const newestDay = newestDayIfSubscribed(today)
-  const contentTypes = await readEveryUpload(uploads, (videoIds) =>
-    gateway.read(tx, channelId, 'videoContentTypes', {
-      ...rangeOf('lifetime', today, createdAt, newestDay),
-      videoIds,
-    }),
+  const lifetime = rangeOf('lifetime', today, createdAt, newestDay)
+  const batches = uploadBatchesOf(uploads)
+  const contentTypeReads = await gateway.readManyScoped(
+    runScope,
+    channelId,
+    batches.map((videoIds) => ({
+      name: 'videoContentTypes' as const,
+      request: { ...lifetime, videoIds },
+    })),
+    { gateMiss: 'videoContentTypes' },
   )
+  const contentTypes = mergeUploadBatches(contentTypeReads)
   if (!contentTypes.ok) return contentTypes
-  const [job] = await tx.sql
-    .select({ createdAt: reportingJobs.createdAt })
-    .from(reportingJobs)
-    .where(eq(reportingJobs.channelId, channelId))
   const historyStart = historyStartIfSubscribed(
     addDays(today, 1),
     job ? reportingDayOf(job.createdAt) : null,

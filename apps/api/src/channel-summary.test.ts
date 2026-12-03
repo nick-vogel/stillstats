@@ -1502,4 +1502,20 @@ describe('seam 1: the channel summary spends quota once per cache window', () =>
     expect(api.google.analyticsRequests.length + api.google.dataApiRequests.length).toBe(calls)
     expect(second.body).toEqual({ ...first.body, fromCache: true })
   })
+
+  test('a failing Analytics API on the channel summary spends zero Data API calls on uploads', async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startApi(web)
+    const { browser, channelId } = await connectedCreator(api)
+    api.google.failAnalytics(500)
+    const dataBefore = api.google.dataApiRequests.length
+
+    const failed = await readSummary(browser, channelId)
+
+    expect(failed).toEqual({ status: 502, body: { refusal: 'google_failed' } })
+    expect(api.google.dataApiRequests.length - dataBefore).toBe(0)
+  })
 })

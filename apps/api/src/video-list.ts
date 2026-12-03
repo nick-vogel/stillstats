@@ -41,7 +41,13 @@ import {
   spanOf,
 } from './calendar-range.ts'
 import { noRevenue } from './daily-series.ts'
-import { type ReadChannelMany, scopedFreshnessTracker, type UserScope } from './freshness.ts'
+import {
+  type BackgroundRead,
+  type ReadChannelMany,
+  scopedFreshnessTracker,
+  startBackground,
+  type UserScope,
+} from './freshness.ts'
 import { isOneOf } from './one-of.ts'
 import { readPreferences } from './preferences.ts'
 import { drawableVideoIdsOf } from './retention-curves.ts'
@@ -198,8 +204,13 @@ async function metricsAfterPublish(
     }
   | { ok: false; refusal: ReadRefusal }
 > {
-  const days = await daysAfterPublish(uploads, window, today, (queries) =>
-    readMany(queries.map((query) => ({ name: 'videoDailyRows' as const, request: query }))),
+  const days = await daysAfterPublish(
+    uploads,
+    window,
+    today,
+    (queries) =>
+      readMany(queries.map((query) => ({ name: 'videoDailyRows' as const, request: query }))),
+    true,
   )
   if (!days.ok) return days
   const added = addedUp(days, (rows) => {
@@ -421,22 +432,21 @@ function newestAverageOf(
  * The rows as they are, and no answer field, for a free channel, an ended one past its purge date,
  * or one whose history holds no day.
  */
-async function historyPartOf(
+function historyPartOf(
   uploads: Upload[],
   rows: VideoRow[],
   span: { afterPublish: WindowAfterPublish } | { calendar: DateRange },
   formatFilter: VideoFormatFilter,
   trafficSource: ReachTrafficSourceType | null,
-  historyPromise: ReturnType<typeof readVideoHistory>,
-): Promise<{
+  history: Awaited<ReturnType<typeof readVideoHistory>>,
+): {
   rows: VideoRow[]
   answer: Pick<VideoListAnswer, 'history' | 'newestHistoryAverage'>
-}> {
+} {
   const publishDays = new Map(uploads.map((upload) => [upload.videoId, publishDayOf(upload)]))
   const countedByVideo = new Map(
     uploads.map((upload) => [upload.videoId, countedDaysOf(span, publishDayOf(upload))]),
   )
-  const history = await historyPromise
   if (!history) return { rows, answer: {} }
   const average =
     'afterPublish' in span
@@ -541,17 +551,28 @@ export async function listVideos(
   const batches = uploadBatchesOf(uploads)
   const lifetime = rangeOf('lifetime', today, createdAt, processedThrough)
 
-  // Kick off DB history + drawable-curves reads in parallel with Google reads!
+  // Kick off DB history + drawable-curves reads in parallel with Google reads, with rejection
+  // handlers attached immediately so a DB error can never become an unhandled rejection or be
+  // swallowed behind a Google refusal.
   const historyWindows = new Map(
     uploads.flatMap((upload): [string, DateRange][] => {
       const range = countedDaysOf(span, publishDayOf(upload))
       return range ? [[upload.videoId, range]] : []
     }),
   )
-  const historyPromise = runScope((tx) => readVideoHistory(tx, channelId, historyWindows))
-  const drawablePromise = withRetentionCurve
-    ? runScope((tx) => drawableVideoIdsOf(tx, channelId))
-    : Promise.resolve(null)
+  const historyRead = startBackground(
+    runScope((tx) => readVideoHistory(tx, channelId, historyWindows)),
+  )
+  const drawableRead: Promise<BackgroundRead<ReadonlySet<string> | null>> = withRetentionCurve
+    ? startBackground(runScope((tx) => drawableVideoIdsOf(tx, channelId)))
+    : Promise.resolve({ ok: true as const, value: null })
+
+  const unwrapBackground = async () => {
+    const [historyOutcome, drawableOutcome] = await Promise.all([historyRead, drawableRead])
+    if (!historyOutcome.ok) throw historyOutcome.error
+    if (!drawableOutcome.ok) throw drawableOutcome.error
+    return { history: historyOutcome.value, drawable: drawableOutcome.value }
+  }
 
   let revenueRead: RevenueRead
   let metrics:
@@ -566,10 +587,15 @@ export async function listVideos(
     | { ok: false; refusal: ReadRefusal }
 
   if ('afterPublish' in span) {
-    // Window after publish: run daily metrics, content types, and revenue concurrently!
-    const [revRes, metRes, ctReads] = await Promise.all([
+    // Window after publish: probe daily metrics first so an Analytics outage stops after 1 unit,
+    // then run revenue and content types concurrently.
+    metrics = await metricsAfterPublish(readMany, uploads, span.afterPublish, today)
+    if (!metrics.ok) {
+      await unwrapBackground()
+      return metrics
+    }
+    const [revRes, ctReads] = await Promise.all([
       revenueAfterPublish(readMany, uploads, span.afterPublish, today, currency),
-      metricsAfterPublish(readMany, uploads, span.afterPublish, today),
       readMany(
         batches.map((videoIds) => ({
           name: 'videoContentTypes' as const,
@@ -578,12 +604,12 @@ export async function listVideos(
       ),
     ])
     revenueRead = revRes
-    metrics = metRes
     contentTypes = mergeUploadBatches(ctReads)
   } else {
     // Calendar/lifetime window: batch ALL videoMetrics, ALL videoContentTypes, and ALL videoRevenue
-    // batches together in ONE readMany (1 SQL query on warm cache; on cold cache, `probeMissGroup`
-    // probes batch 0 of videoRevenue first so a non-monetized channel stops after 1 revenue call).
+    // batches together in ONE readMany (1 SQL query on warm cache; on cold cache, `gateMiss` stops
+    // after 1 Analytics call on an outage and `probeMissGroup` stops after 1 revenue call when
+    // non-monetized).
     const metricItems = batches.map((videoIds) => ({
       name: 'videoMetrics' as const,
       request: { ...span.calendar, videoIds },
@@ -598,6 +624,7 @@ export async function listVideos(
     }))
 
     const combined = await readMany([...metricItems, ...contentTypeItems, ...revenueItems], {
+      gateMiss: 'videoMetrics',
       probeMissGroup: new Set(['videoRevenue'] as const),
     })
     const metricResults = combined.slice(0, batches.length) as ReadResult<
@@ -617,15 +644,15 @@ export async function listVideos(
 
   const revenuePart = revenuePartOf(currency, revenueRead)
   if (!revenuePart.ok) {
-    await Promise.allSettled([historyPromise, drawablePromise])
+    await unwrapBackground()
     return revenuePart
   }
   if (!metrics.ok) {
-    await Promise.allSettled([historyPromise, drawablePromise])
+    await unwrapBackground()
     return metrics
   }
   if (!contentTypes.ok) {
-    await Promise.allSettled([historyPromise, drawablePromise])
+    await unwrapBackground()
     return contentTypes
   }
 
@@ -660,10 +687,8 @@ export async function listVideos(
       awaitingProcessing: isAwaitingProcessing(publishDayOf(upload), processedThrough),
     }),
   )
-  const [historyPart, drawable] = await Promise.all([
-    historyPartOf(uploads, rows, span, formatFilter, trafficSource, historyPromise),
-    drawablePromise,
-  ])
+  const { history, drawable } = await unwrapBackground()
+  const historyPart = historyPartOf(uploads, rows, span, formatFilter, trafficSource, history)
   const listed = historyPart.rows.filter(
     (video) =>
       (ids
