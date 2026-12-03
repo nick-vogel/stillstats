@@ -9,6 +9,9 @@
 // `dimensions=subscribedStatus` for one video. The duration comes from the fake's
 // `contentDetails.duration`, so these tests cannot prove the value Google gives a live or
 // upcoming video.
+import { once } from 'node:events'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import type {
   SincePublishRow,
   VideoDetailAnswer,
@@ -17,6 +20,8 @@ import type {
 import { connections } from '@creator-analytics/database'
 import { test } from '@creator-analytics/database/testing'
 import type { FakeChannel, FakeUpload, VideoNumbers } from '@creator-analytics/fake-google'
+import { createLogger } from '@creator-analytics/reporter'
+import { createYouTubeGateway } from '@creator-analytics/youtube-gateway'
 import { describe, expect } from 'vitest'
 import type { Browser } from '../test/browser.ts'
 import { badRangeQueries, metricQueriesOf } from '../test/custom-range.ts'
@@ -29,6 +34,7 @@ import {
   userIdOf,
 } from '../test/flows.ts'
 import { type StartedApi, startApi } from '../test/start-api.ts'
+import { videoDetail as readDetail } from './video-detail.ts'
 
 // Emails no other test file signs in with. Test files run in parallel against one database, and
 // two files that sign in the same emails in a different order deadlock on the unique email index.
@@ -1758,19 +1764,83 @@ describe('seam 1: one video over a custom range', () => {
     expect(details.map(({ body }) => body.creationDay)).toEqual(['2019-02-28', '2019-02-28'])
   })
 
-  test('an Analytics outage on video detail stops after one Analytics call', async ({
+  test('after videoWindowSummary answers, video detail overlaps its remaining Analytics reads, and stops after one call on an outage', async ({
     web,
     clock,
   }) => {
     clock.set(noonToday)
     const api = await startApi(web)
     const { browser, channelId } = await connectedCreator(api, [upload()])
-    // Warm uploads + lastProcessedDay first, then fail Analytics on a cold window.
+    const userId = await userIdOf(web, creator.email)
+    // Warm uploads + lastProcessedDay first.
     await videoDetail(browser, channelId, 'video-1', { window: 'last28' })
+
+    let overlappedWave2 = false
+    let dailyHeld = false
+    let releaseDaily = () => {}
+    const dailyReleased = new Promise<void>((resolve) => {
+      releaseDaily = resolve
+    })
+    const proxy = createServer(async (req, res) => {
+      const target = new URL(req.url ?? '/', api.google.youtubeRootUrl)
+      const dimensions = target.searchParams.get('dimensions')
+      const isVideoDaily =
+        target.pathname.endsWith('/reports') &&
+        dimensions === 'day' &&
+        target.searchParams.get('filters') === 'video==video-1'
+      const isWave2Sibling =
+        target.pathname.endsWith('/reports') &&
+        (dimensions === 'elapsedVideoTimeRatio' ||
+          dimensions === 'insightTrafficSourceType' ||
+          dimensions === 'subscribedStatus')
+
+      if (isWave2Sibling && dailyHeld) {
+        overlappedWave2 = true
+        releaseDaily()
+      }
+      if (isVideoDaily && !dailyHeld) {
+        dailyHeld = true
+        const timer = setTimeout(releaseDaily, 250)
+        await dailyReleased
+        clearTimeout(timer)
+      }
+
+      const upstream = await fetch(target, {
+        method: req.method ?? 'GET',
+        headers: req.headers.authorization ? { authorization: req.headers.authorization } : {},
+      })
+      res.writeHead(upstream.status, {
+        'content-type': upstream.headers.get('content-type') ?? 'application/json',
+      })
+      res.end(Buffer.from(await upstream.arrayBuffer()))
+    })
+    proxy.listen(0, '127.0.0.1')
+    await once(proxy, 'listening')
+    const proxyRoot = `http://127.0.0.1:${(proxy.address() as AddressInfo).port}`
+
+    try {
+      const proxiedGateway = createYouTubeGateway({
+        vault: api.vault,
+        rootUrls: { data: proxyRoot, analytics: proxyRoot, reporting: proxyRoot },
+        logger: createLogger(() => {}),
+      })
+      const ok = await readDetail(
+        proxiedGateway,
+        (work) => web.asUser(userId, work),
+        channelId,
+        'video-1',
+        { window: 'last7' },
+      )
+      expect(ok.ok).toBe(true)
+      expect(overlappedWave2).toBe(true)
+    } finally {
+      proxy.close()
+    }
+
     api.google.failAnalytics(500)
     const before = api.google.analyticsRequests.length
 
-    const failed = await videoDetail(browser, channelId, 'video-1', { window: 'last7' })
+    const failed = await videoDetail(browser, channelId, 'video-1', { window: 'first7' })
 
     expect(failed).toEqual({ status: 502, body: { refusal: 'google_failed' } })
     expect(api.google.analyticsRequests.length - before).toBe(1)
@@ -1787,7 +1857,6 @@ describe('seam 1: one video over a custom range', () => {
     await videoDetail(browser, channelId, 'video-1', { window: 'last28' })
     api.google.failAnalytics(500)
 
-    const { videoDetail: readDetail } = await import('./video-detail.ts')
     // Scope calls: 1 + 2 = uploads cache hit + meta (now/currency), 3 = lastProcessedDay hit,
     // 4 = historyPromise (rejects immediately while Wave 2 runs!).
     let scopeCalls = 0

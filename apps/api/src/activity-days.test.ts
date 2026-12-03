@@ -9,15 +9,11 @@ import {
 } from '@creator-analytics/database'
 import { test } from '@creator-analytics/database/testing'
 import type { FakeUpload } from '@creator-analytics/fake-google'
-import { recordingReporter } from '@creator-analytics/reporter'
 import { quotaDayOf } from '@creator-analytics/youtube-gateway'
-import { Hono } from 'hono'
 import { describe, expect } from 'vitest'
 import { Browser } from '../test/browser.ts'
 import { channelsOf, connect, savePreferences, signIn, userIdOf } from '../test/flows.ts'
 import { type StartedApi, startApi } from '../test/start-api.ts'
-import { recordActivityDay } from './activity-days.ts'
-import type { SignedIn } from './signed-in.ts'
 
 // Emails no other test file signs in with. Test files run in parallel against one database, and
 // two files that sign in the same emails in a different order deadlock on the unique email index.
@@ -239,36 +235,48 @@ describe('seam 1: a signed-in read of a channel records an activity day', () => 
     expect(await readActivityDays(worker)).toEqual([{ userId: otherId, day: '2026-11-11' }])
   })
 
-  test('a database failure while recording the activity day emits no unhandled rejection and reaches the reporter', async () => {
+  test('a database failure while recording the activity day runs the handler concurrently without an unhandled rejection and reaches the API reporter', async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
     const dbFailure = new Error('activity day insert failed')
-    const failingDb = {
-      asUser: () => Promise.reject(dbFailure),
-    } as unknown as WebDatabase
-    const reporter = recordingReporter()
-    const app = new Hono<SignedIn>()
-    app.onError((error, c) => {
-      reporter.report({ message: 'activity day error', error })
-      return c.json({ error: 'internal' }, 500)
-    })
-    app.use('*', async (c, next) => {
-      c.set('user', { id: 'user-1', email: 'a@example.com', name: 'A', createdAt: new Date() })
-      await next()
-    })
-    app.get('/read', recordActivityDay(failingDb), async (c) => {
-      await new Promise((resolve) => setTimeout(resolve, 30))
-      return c.json({ ok: true })
-    })
+    let injectFailure = false
+    let callsAfterArm = 0
+    let routeStarted = false
+    const wrappedWeb: WebDatabase = {
+      asAnonymous: (work) => web.asAnonymous(work),
+      asAdmin: (userId, work) => web.asAdmin(userId, work),
+      asUser: async (userId, work) => {
+        if (!injectFailure) return web.asUser(userId, work)
+        callsAfterArm += 1
+        // Call 1 is `recordActivityDay`; reject immediately while the summary route is pending.
+        if (callsAfterArm === 1) throw dbFailure
+        if (callsAfterArm === 2) {
+          routeStarted = true
+          await new Promise((resolve) => setTimeout(resolve, 25))
+        }
+        return web.asUser(userId, work)
+      },
+    }
+    const api = await startApi(wrappedWeb)
+    const { browser, channelId } = await connectedCreator(api)
 
     const unhandled: unknown[] = []
     const onUnhandled = (reason: unknown) => unhandled.push(reason)
     process.on('unhandledRejection', onUnhandled)
     try {
-      const response = await app.request('/read')
+      injectFailure = true
+      const response = await browser.fetch(`/api/channels/${channelId}/summary`)
       await new Promise((resolve) => setTimeout(resolve, 10))
       expect(response.status).toBe(500)
+      expect(routeStarted).toBe(true)
       expect(unhandled).toEqual([])
-      expect(reporter.reports).toHaveLength(1)
-      expect(reporter.reports[0]?.error).toBe(dbFailure)
+      expect(api.reporter.reports).toContainEqual(
+        expect.objectContaining({
+          error: dbFailure,
+        }),
+      )
     } finally {
       process.off('unhandledRejection', onUnhandled)
     }

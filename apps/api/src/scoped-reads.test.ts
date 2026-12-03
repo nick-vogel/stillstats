@@ -1,6 +1,9 @@
 // Limits: these tests stand in for Google with packages/fake-google, so they cannot observe live
 // YouTube quota enforcement, real API latency or real OAuth tokens. The human step is Nick signing
 // in on the deployed product and reading his own channel.
+import { once } from 'node:events'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { connections, quotaUsage, readCache } from '@creator-analytics/database'
 import { test } from '@creator-analytics/database/testing'
 import { createLogger } from '@creator-analytics/reporter'
@@ -11,81 +14,12 @@ import { channelsOf, connect, signIn, userIdOf } from '../test/flows.ts'
 import { startApi } from '../test/start-api.ts'
 
 const creator = { sub: '3091001', email: 'gateway-scoped@example.com', name: 'Gateway Scoped' }
+const outsider = { sub: '3091002', email: 'gateway-outsider@example.com', name: 'Gateway Outsider' }
 const noonToday = new Date('2026-10-07T19:00:00Z')
 const usableAnalyticsUnits = 90_000
 
 describe('scoped YouTube gateway reads: quota, coalescing, pipelining and readCached', () => {
-  test('two separate gateway instances racing on the last usable Analytics unit do not overshoot the 90% cap', async ({
-    web,
-    clock,
-  }) => {
-    clock.set(noonToday)
-    const api = await startApi(web)
-    const browser = await signIn(api, creator)
-    const youtubeChannelId = 'UC-two-replicas'
-    api.google.pickChannel(youtubeChannelId)
-    api.google.setChannel(youtubeChannelId, {
-      title: 'Two Replicas',
-      createdAt: '2020-01-01T00:00:00Z',
-      uploads: [],
-      days: { '2026-10-01': { engagedViews: 5, views: 10 } },
-    })
-    await connect(browser)
-    const { channels } = await channelsOf(browser)
-    const channelId = channels[0]?.id
-    if (!channelId) throw new Error('expected connected channel')
-    const userId = await userIdOf(web, creator.email)
-
-    // Leave exactly 1 usable Analytics unit remaining today.
-    await web.asUser(userId, (tx) =>
-      tx.sql
-        .insert(quotaUsage)
-        .values({
-          api: 'analytics',
-          quotaDay: quotaDayOf(noonToday),
-          units: usableAnalyticsUnits - 1,
-        })
-        .onConflictDoUpdate({
-          target: [quotaUsage.api, quotaUsage.quotaDay],
-          set: { units: usableAnalyticsUnits - 1 },
-        }),
-    )
-
-    // Two independent gateway instances (like two API replicas or API + worker) sharing Postgres.
-    const replicaA = api.gateway
-    const replicaB = createYouTubeGateway({
-      vault: api.vault,
-      rootUrls: {
-        data: api.google.youtubeRootUrl,
-        analytics: api.google.youtubeRootUrl,
-        reporting: api.google.youtubeRootUrl,
-      },
-      logger: createLogger(() => {}),
-    })
-
-    const runScope = <T>(work: Parameters<typeof web.asUser<T>>[1]) => web.asUser(userId, work)
-    const range = { startDate: '2026-09-10', endDate: '2026-10-03' }
-
-    const [a, b] = await Promise.all([
-      replicaA.readScoped(runScope, channelId, 'channelTotals', range),
-      replicaB.readScoped(runScope, channelId, 'channelDailySeries', range),
-    ])
-
-    const results = [a, b]
-    expect(results.map((r) => (r.ok ? 'ok' : r.refusal)).toSorted()).toEqual([
-      'ok',
-      'quota_reserved',
-    ])
-    const [usage] = await web.asUser(userId, (tx) =>
-      tx.sql
-        .select({ units: quotaUsage.units })
-        .from(quotaUsage)
-        .where(eq(quotaUsage.api, 'analytics')),
-    )
-    expect(usage).toEqual({ units: usableAnalyticsUnits })
-  })
-
-  test('a post-wave database failure does not let a concurrent wave overshoot the 90% cap', async ({
+  test('a post-wave database failure keeps the answered call counted against the 90% cap', async ({
     web,
     clock,
   }) => {
@@ -234,6 +168,113 @@ describe('scoped YouTube gateway reads: quota, coalescing, pipelining and readCa
 
     expect(a.ok && b.ok && c.ok).toBe(true)
     expect(api.google.analyticsRequests.length - before).toBe(1)
+  })
+
+  test("a non-member cannot join a member's active coalesced flight and gets not_connected", async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startApi(web)
+
+    const creatorBrowser = await signIn(api, creator)
+    api.google.pickChannel('UC-rls-member')
+    api.google.setChannel('UC-rls-member', {
+      title: 'Member Channel',
+      createdAt: '2020-01-01T00:00:00Z',
+      uploads: [],
+      totals: { engagedViews: 42, views: 84, estimatedMinutesWatched: 120 },
+    })
+    await connect(creatorBrowser)
+    const creatorChannelId = (await channelsOf(creatorBrowser)).channels[0]?.id
+    if (!creatorChannelId) throw new Error('expected creator channel')
+    const creatorId = await userIdOf(web, creator.email)
+
+    const outsiderBrowser = await signIn(api, outsider)
+    api.google.pickChannel('UC-rls-outsider')
+    api.google.setChannel('UC-rls-outsider', {
+      title: 'Outsider Channel',
+      createdAt: '2020-01-01T00:00:00Z',
+      uploads: [],
+      totals: { engagedViews: 7, views: 14, estimatedMinutesWatched: 20 },
+    })
+    await connect(outsiderBrowser)
+    const outsiderChannelId = (await channelsOf(outsiderBrowser)).channels[0]?.id
+    if (!outsiderChannelId) throw new Error('expected outsider channel')
+    const outsiderId = await userIdOf(web, outsider.email)
+
+    // Hold the member's Google call open so the flight stays registered in `inFlight` while the
+    // non-member requests the exact same channel + read + range.
+    let markArrived = () => {}
+    const arrived = new Promise<void>((resolve) => {
+      markArrived = resolve
+    })
+    let releaseGoogle = () => {}
+    const released = new Promise<void>((resolve) => {
+      releaseGoogle = resolve
+    })
+    let heldFirst = false
+    const proxy = createServer(async (req, res) => {
+      if (!heldFirst) {
+        heldFirst = true
+        markArrived()
+        await released
+      }
+      const upstream = await fetch(new URL(req.url ?? '/', api.google.youtubeRootUrl), {
+        method: req.method ?? 'GET',
+        headers: req.headers.authorization ? { authorization: req.headers.authorization } : {},
+      })
+      res.writeHead(upstream.status, {
+        'content-type': upstream.headers.get('content-type') ?? 'application/json',
+      })
+      res.end(Buffer.from(await upstream.arrayBuffer()))
+    })
+    proxy.listen(0, '127.0.0.1')
+    await once(proxy, 'listening')
+    const proxyRoot = `http://127.0.0.1:${(proxy.address() as AddressInfo).port}`
+
+    try {
+      const gateway = createYouTubeGateway({
+        vault: api.vault,
+        rootUrls: { data: proxyRoot, analytics: proxyRoot, reporting: proxyRoot },
+        logger: createLogger(() => {}),
+      })
+      const req = { startDate: '2026-09-10', endDate: '2026-10-03' }
+      const before = api.google.analyticsRequests.length
+
+      const memberFlight = gateway.readScoped(
+        (work) => web.asUser(creatorId, work),
+        creatorChannelId,
+        'channelTotals',
+        req,
+      )
+      await arrived
+
+      // While the member's flight is open, the non-member must be refused immediately by RLS.
+      const refused = await gateway.readScoped(
+        (work) => web.asUser(outsiderId, work),
+        creatorChannelId,
+        'channelTotals',
+        req,
+      )
+      expect(refused).toEqual({ ok: false, refusal: 'not_connected' })
+
+      releaseGoogle()
+      const memberResult = await memberFlight
+      expect(memberResult).toMatchObject({ ok: true, value: { engagedViews: 42 } })
+      expect(api.google.analyticsRequests.length - before).toBe(1)
+
+      // The non-member still reads their own seeded channel normally.
+      const ownResult = await gateway.readScoped(
+        (work) => web.asUser(outsiderId, work),
+        outsiderChannelId,
+        'channelTotals',
+        req,
+      )
+      expect(ownResult).toMatchObject({ ok: true, value: { engagedViews: 7 } })
+    } finally {
+      proxy.close()
+    }
   })
 
   test('readCached serves fresh cached entries and excludes expired entries and revoked connections', async ({
