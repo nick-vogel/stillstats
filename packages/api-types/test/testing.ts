@@ -30,11 +30,15 @@ export function suiteFlags(
 ): Record<string, boolean> {
   let given: Record<string, unknown> = {}
   if (json) {
+    let parsed: unknown
     try {
-      given = JSON.parse(json) as Record<string, unknown>
+      parsed = JSON.parse(json)
     } catch (error) {
       throw new Error(`STILLSTATS_SUITE_FLAGS is not JSON: ${(error as Error).message}`)
     }
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed))
+      throw new Error('STILLSTATS_SUITE_FLAGS is not a JSON object of flag names to true or false')
+    given = parsed as Record<string, unknown>
   }
   const known = new Set<string>(registry.map(({ name }) => name))
   for (const [name, value] of Object.entries(given)) {

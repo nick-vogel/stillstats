@@ -30,6 +30,13 @@ describe("the suite's flags", () => {
     ['a name the registry lacks', '{"release_gone":true}', /release_gone/],
     ['a value that is not true or false', '{"release_new_chart":"true"}', /release_new_chart/],
     ['text that is not JSON', 'release_new_chart=true', /STILLSTATS_SUITE_FLAGS/],
+    ['an array', '[]', /STILLSTATS_SUITE_FLAGS is not a JSON object/],
+    ['true', 'true', /STILLSTATS_SUITE_FLAGS is not a JSON object/],
+    ['false', 'false', /STILLSTATS_SUITE_FLAGS is not a JSON object/],
+    ['a number', '123', /STILLSTATS_SUITE_FLAGS is not a JSON object/],
+    ['an empty JSON string', '""', /STILLSTATS_SUITE_FLAGS is not a JSON object/],
+    ['a JSON string', '"abc"', /STILLSTATS_SUITE_FLAGS is not a JSON object/],
+    ['null', 'null', /STILLSTATS_SUITE_FLAGS is not a JSON object/],
   ])('refuse %s, so the run never quietly uses the defaults', (_, json, named) => {
     expect(() => suiteFlags(json, registry)).toThrow(named)
   })
