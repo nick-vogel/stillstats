@@ -29,6 +29,7 @@ import { SidebarProvider, useSidebarColumn } from '@/components/ui/sidebar'
 import { Toaster } from '@/components/ui/toast'
 import { track } from './analytics.ts'
 import { ChannelSummaryFigures } from './ChannelSummaryFigures.tsx'
+import { ChunkErrorBoundary } from './ChunkErrorBoundary.tsx'
 import { ConsentScreen } from './ConsentScreen.tsx'
 import { ControlsBar, useChannelBounds } from './ControlsBar.tsx'
 import { CanUpgradeContext, canUpgradeOf, channelPaidOf } from './can-upgrade.ts'
@@ -1065,166 +1066,168 @@ export function App({
                       onClose={() => closeBanner(bannerRelease)}
                     />
                   )}
-                  {session.state !== 'signed-in' ? null : route.settings ? (
-                    <Suspense fallback={null}>
-                      <Settings
-                        channels={channels}
-                        channelsFailed={channelsFailed}
-                        supportLink={support?.link ?? null}
-                        supportThanks={supportThanks}
-                        pro={proSectionOf(entitlements)}
-                        theme={theme}
-                        onDisconnect={(channelId) =>
-                          start(() => disconnect(channelId), disconnectAlertOf(channelId))
-                        }
-                        onGiveRevenueConsent={giveRevenueConsent}
-                        onSubscribe={(plan) => start(() => startCheckout(plan))}
-                        onManage={() => start(openPortal)}
-                        onAddBlock={() => startBlockChange(addBlock, addBlockAlert)}
-                        blockChanging={blockChanging}
-                        removal={removalPreview}
-                        onRemoveBlock={() => start(removeBlock, removeBlockAlert)}
-                        onConfirmRemoval={(leaving) =>
-                          startBlockChange(() => confirmRemoval(leaving), removeBlockAlert)
-                        }
-                        onCancelRemoval={() => setRemovalPreview(null)}
-                        onKeepBlock={() => startBlockChange(keepBlock, removeBlockAlert)}
-                        onPick={(channelId) =>
-                          start(() => pickChannel(channelId), proPickAlertOf(channelId))
-                        }
-                        onUnpick={(channelId) =>
-                          start(() => unpickChannel(channelId), proPickAlertOf(channelId))
-                        }
-                        onConnect={() => openConsentScreen({ consent: 'connection' })}
-                        onResetPreferences={() => start(resetPreferences, resetAlert)}
-                        onSignOut={() => start(signOut)}
-                        onDeleteMe={() => start(deleteYourself)}
-                      />
-                    </Suspense>
-                  ) : route.whatsNew ? (
-                    // Before the no-channel branch, as Settings is: highlights belong to no
-                    // channel.
-                    <Suspense fallback={null}>
-                      <WhatsNew route={route} navigate={navigate} />
-                    </Suspense>
-                  ) : route.feedback ? (
-                    // Before the no-channel branch too: a message belongs to no channel.
-                    <Suspense fallback={null}>
-                      <Feedback
-                        email={session.user.email}
-                        screen={route.feedback}
-                        version={clientSettings?.version ?? null}
-                      />
-                    </Suspense>
-                  ) : route.adminFeedback ? (
-                    // Before the no-channel branch too: a message belongs to no channel.
-                    <Suspense fallback={null}>
-                      <AdminFeedback route={route} navigate={navigate} />
-                    </Suspense>
-                  ) : route.adminGrants ? (
-                    // Before the no-channel branch too: a grant belongs to no channel.
-                    <Suspense fallback={null}>
-                      <AdminGrants route={route} navigate={navigate} />
-                    </Suspense>
-                  ) : channels?.length === 0 ? (
-                    // After a cancelled or refused connect too: the app starts a consent only on a
-                    // click. On the upgrade screen's address the connect lands back there, for the
-                    // channel it connects (creator-analytics#907).
-                    <>
-                      <p>{noChannelText}</p>
-                      <button
-                        className="button"
-                        type="button"
-                        onClick={() => openConsentScreen(connectionRequestOf(route))}
-                      >
-                        Connect a channel
-                      </button>
-                    </>
-                  ) : screenShown && route.upgrade ? (
-                    <Suspense fallback={null}>
-                      <Upgrade
-                        channelId={shownChannelId}
-                        route={route}
-                        canUpgrade={canUpgrade}
-                        onSubscribe={(plan) => start(() => startCheckout(plan))}
-                      />
-                    </Suspense>
-                  ) : screenShown && route.video && route.sponsorReport ? (
-                    <Suspense fallback={null}>
-                      <SponsorReport
-                        channel={channelOnView || null}
-                        video={route.video}
-                        route={route}
-                        navigate={navigate}
-                      />
-                    </Suspense>
-                  ) : screenShown && route.video ? (
-                    <Suspense fallback={null}>
-                      <VideoDetail
-                        channel={channelOnView || null}
-                        video={route.video}
-                        route={route}
-                        navigate={navigate}
-                        onGiveRevenueConsent={giveShownChannelRevenueConsent}
-                      />
-                    </Suspense>
-                  ) : screenShown && route.retention ? (
-                    <Suspense fallback={null}>
-                      <RetentionComparison
-                        channelId={shownChannelId}
-                        route={route}
-                        navigate={navigate}
-                      />
-                    </Suspense>
-                  ) : screenShown && route.audience ? (
-                    <Suspense fallback={null}>
-                      <Audience
-                        channelId={shownChannelId}
-                        route={route}
-                        navigate={navigate}
-                        bounds={channelBounds}
-                        onBounds={takeListBounds}
-                      />
-                    </Suspense>
-                  ) : (
-                    screenShown && (
+                  <ChunkErrorBoundary resetKey={addressOf(route)}>
+                    {session.state !== 'signed-in' ? null : route.settings ? (
+                      <Suspense fallback={null}>
+                        <Settings
+                          channels={channels}
+                          channelsFailed={channelsFailed}
+                          supportLink={support?.link ?? null}
+                          supportThanks={supportThanks}
+                          pro={proSectionOf(entitlements)}
+                          theme={theme}
+                          onDisconnect={(channelId) =>
+                            start(() => disconnect(channelId), disconnectAlertOf(channelId))
+                          }
+                          onGiveRevenueConsent={giveRevenueConsent}
+                          onSubscribe={(plan) => start(() => startCheckout(plan))}
+                          onManage={() => start(openPortal)}
+                          onAddBlock={() => startBlockChange(addBlock, addBlockAlert)}
+                          blockChanging={blockChanging}
+                          removal={removalPreview}
+                          onRemoveBlock={() => start(removeBlock, removeBlockAlert)}
+                          onConfirmRemoval={(leaving) =>
+                            startBlockChange(() => confirmRemoval(leaving), removeBlockAlert)
+                          }
+                          onCancelRemoval={() => setRemovalPreview(null)}
+                          onKeepBlock={() => startBlockChange(keepBlock, removeBlockAlert)}
+                          onPick={(channelId) =>
+                            start(() => pickChannel(channelId), proPickAlertOf(channelId))
+                          }
+                          onUnpick={(channelId) =>
+                            start(() => unpickChannel(channelId), proPickAlertOf(channelId))
+                          }
+                          onConnect={() => openConsentScreen({ consent: 'connection' })}
+                          onResetPreferences={() => start(resetPreferences, resetAlert)}
+                          onSignOut={() => start(signOut)}
+                          onDeleteMe={() => start(deleteYourself)}
+                        />
+                      </Suspense>
+                    ) : route.whatsNew ? (
+                      // Before the no-channel branch, as Settings is: highlights belong to no
+                      // channel.
+                      <Suspense fallback={null}>
+                        <WhatsNew route={route} navigate={navigate} />
+                      </Suspense>
+                    ) : route.feedback ? (
+                      // Before the no-channel branch too: a message belongs to no channel.
+                      <Suspense fallback={null}>
+                        <Feedback
+                          email={session.user.email}
+                          screen={route.feedback}
+                          version={clientSettings?.version ?? null}
+                        />
+                      </Suspense>
+                    ) : route.adminFeedback ? (
+                      // Before the no-channel branch too: a message belongs to no channel.
+                      <Suspense fallback={null}>
+                        <AdminFeedback route={route} navigate={navigate} />
+                      </Suspense>
+                    ) : route.adminGrants ? (
+                      // Before the no-channel branch too: a grant belongs to no channel.
+                      <Suspense fallback={null}>
+                        <AdminGrants route={route} navigate={navigate} />
+                      </Suspense>
+                    ) : channels?.length === 0 ? (
+                      // After a cancelled or refused connect too: the app starts a consent only on a
+                      // click. On the upgrade screen's address the connect lands back there, for the
+                      // channel it connects (creator-analytics#907).
                       <>
-                        {/* The screen's top heading; the wordmark and the channel picker name it on
-                          sight. */}
-                        {selected && (
-                          <h1 className="visually-hidden">{channelTitleOf(selected)}</h1>
-                        )}
-                        <ControlsBar
+                        <p>{noChannelText}</p>
+                        <button
+                          className="button"
+                          type="button"
+                          onClick={() => openConsentScreen(connectionRequestOf(route))}
+                        >
+                          Connect a channel
+                        </button>
+                      </>
+                    ) : screenShown && route.upgrade ? (
+                      <Suspense fallback={null}>
+                        <Upgrade
+                          channelId={shownChannelId}
+                          route={route}
+                          canUpgrade={canUpgrade}
+                          onSubscribe={(plan) => start(() => startCheckout(plan))}
+                        />
+                      </Suspense>
+                    ) : screenShown && route.video && route.sponsorReport ? (
+                      <Suspense fallback={null}>
+                        <SponsorReport
+                          channel={channelOnView || null}
+                          video={route.video}
                           route={route}
                           navigate={navigate}
-                          bounds={channelBounds}
-                          ref={controlsBar}
-                          viewPreference={view}
                         />
-                        <ChannelSummaryFigures
-                          channel={channelOnView}
+                      </Suspense>
+                    ) : screenShown && route.video ? (
+                      <Suspense fallback={null}>
+                        <VideoDetail
+                          channel={channelOnView || null}
+                          video={route.video}
                           route={route}
                           navigate={navigate}
                           onGiveRevenueConsent={giveShownChannelRevenueConsent}
-                          list={summaryPlaceList}
-                          markedVideoId={markedVideoId}
-                          markedBy={markedBy}
-                          onMark={markVideoBy('chart')}
                         />
-                        <VideoList
-                          channel={channelOnView}
+                      </Suspense>
+                    ) : screenShown && route.retention ? (
+                      <Suspense fallback={null}>
+                        <RetentionComparison
+                          channelId={shownChannelId}
                           route={route}
                           navigate={navigate}
-                          onShown={setSummaryPlaceList}
-                          markedVideoId={markedVideoId}
-                          onRowHover={markVideoBy('row')}
-                          onBounds={takeListBounds}
-                          controlsBar={controlsBar}
-                          paid={channelPaidOf(entitlements, shownChannelId)}
                         />
-                      </>
-                    )
-                  )}
+                      </Suspense>
+                    ) : screenShown && route.audience ? (
+                      <Suspense fallback={null}>
+                        <Audience
+                          channelId={shownChannelId}
+                          route={route}
+                          navigate={navigate}
+                          bounds={channelBounds}
+                          onBounds={takeListBounds}
+                        />
+                      </Suspense>
+                    ) : (
+                      screenShown && (
+                        <>
+                          {/* The screen's top heading; the wordmark and the channel picker name it on
+                          sight. */}
+                          {selected && (
+                            <h1 className="visually-hidden">{channelTitleOf(selected)}</h1>
+                          )}
+                          <ControlsBar
+                            route={route}
+                            navigate={navigate}
+                            bounds={channelBounds}
+                            ref={controlsBar}
+                            viewPreference={view}
+                          />
+                          <ChannelSummaryFigures
+                            channel={channelOnView}
+                            route={route}
+                            navigate={navigate}
+                            onGiveRevenueConsent={giveShownChannelRevenueConsent}
+                            list={summaryPlaceList}
+                            markedVideoId={markedVideoId}
+                            markedBy={markedBy}
+                            onMark={markVideoBy('chart')}
+                          />
+                          <VideoList
+                            channel={channelOnView}
+                            route={route}
+                            navigate={navigate}
+                            onShown={setSummaryPlaceList}
+                            markedVideoId={markedVideoId}
+                            onRowHover={markVideoBy('row')}
+                            onBounds={takeListBounds}
+                            controlsBar={controlsBar}
+                            paid={channelPaidOf(entitlements, shownChannelId)}
+                          />
+                        </>
+                      )
+                    )}
+                  </ChunkErrorBoundary>
                 </div>
               </SidebarProvider>
             </CanUpgradeContext>

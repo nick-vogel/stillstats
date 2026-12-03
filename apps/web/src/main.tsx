@@ -6,10 +6,14 @@ import { App } from './App.tsx'
 import './app.css'
 import { startAnalytics, track } from './analytics.ts'
 import { readBootstrap, readEmbeddedClientSettings } from './bootstrap.ts'
+import { installPreloadErrorHandler } from './chunk-error.ts'
 import { readClientSettings } from './client-settings.ts'
 import { createDeferredErrorReporting } from './deferred-error-reporting.ts'
 import { landingParameters, readLanding } from './landing.ts'
 import { type ObserveEntries, startScreenTiming } from './screen-timing.ts'
+
+// Reload once automatically if an open tab requests a chunk hash removed by a newer deploy.
+installPreloadErrorHandler()
 
 // Start buffering React and non-React errors immediately so nothing thrown before the lazy Sentry
 // chunk finishes loading is lost.

@@ -11,6 +11,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { track } from './analytics.ts'
+import { ChunkErrorBoundary } from './ChunkErrorBoundary.tsx'
 import {
   appliedOf,
   type BarMove,
@@ -178,16 +179,18 @@ export function ControlsBar({
           aria-label={customRangeText.option}
         >
           {fields && (
-            <Suspense fallback={null}>
-              <CustomRangeCalendar
-                fields={fields}
-                bounds={bounds}
-                error={error}
-                months={months}
-                onPick={(day) => setDraft(dayPickedOf(draft, route, bounds, day))}
-                onApply={() => step(appliedOf(draft, route, bounds))}
-              />
-            </Suspense>
+            <ChunkErrorBoundary>
+              <Suspense fallback={null}>
+                <CustomRangeCalendar
+                  fields={fields}
+                  bounds={bounds}
+                  error={error}
+                  months={months}
+                  onPick={(day) => setDraft(dayPickedOf(draft, route, bounds, day))}
+                  onApply={() => step(appliedOf(draft, route, bounds))}
+                />
+              </Suspense>
+            </ChunkErrorBoundary>
           )}
         </PopoverContent>
       </Popover>

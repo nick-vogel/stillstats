@@ -7,6 +7,7 @@ import type {
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { readAnswer } from './api.ts'
 import { Cards, ShortCard } from './Cards.tsx'
+import { ChunkErrorBoundary } from './ChunkErrorBoundary.tsx'
 import { useCanUpgrade } from './can-upgrade.ts'
 import {
   type SummaryView,
@@ -124,33 +125,35 @@ function SummaryFiguresView({
           )}
         </p>
       )}
-      <Suspense
-        fallback={<MetricChartsPlaceholder route={route} viewPreference={viewPreference} />}
-      >
-        {LoadedMetricCharts ? (
-          <LoadedMetricCharts
-            days={view.daily}
-            total={view.total}
-            route={route}
-            navigate={navigate}
-            note={delayNoteOf(view.lastProcessedDay)}
-            shown={shown}
-            uploads={view.uploads}
-            viewPreference={viewPreference}
-          />
-        ) : (
-          <LazyMetricCharts
-            days={view.daily}
-            total={view.total}
-            route={route}
-            navigate={navigate}
-            note={delayNoteOf(view.lastProcessedDay)}
-            shown={shown}
-            uploads={view.uploads}
-            viewPreference={viewPreference}
-          />
-        )}
-      </Suspense>
+      <ChunkErrorBoundary resetKey={`${route.window}:${route.format}`}>
+        <Suspense
+          fallback={<MetricChartsPlaceholder route={route} viewPreference={viewPreference} />}
+        >
+          {LoadedMetricCharts ? (
+            <LoadedMetricCharts
+              days={view.daily}
+              total={view.total}
+              route={route}
+              navigate={navigate}
+              note={delayNoteOf(view.lastProcessedDay)}
+              shown={shown}
+              uploads={view.uploads}
+              viewPreference={viewPreference}
+            />
+          ) : (
+            <LazyMetricCharts
+              days={view.daily}
+              total={view.total}
+              route={route}
+              navigate={navigate}
+              note={delayNoteOf(view.lastProcessedDay)}
+              shown={shown}
+              uploads={view.uploads}
+              viewPreference={viewPreference}
+            />
+          )}
+        </Suspense>
+      </ChunkErrorBoundary>
     </>
   )
 }
@@ -240,18 +243,20 @@ function AfterPublishPlace({
     )
   }
   return (
-    <Suspense fallback={<AfterPublishPlaceholder route={route} channel={channel} />}>
-      <LazyLaunchChart
-        videos={list.answer.videos}
-        window={window}
-        route={route}
-        navigate={navigate}
-        markedVideoId={markedVideoId}
-        markedBy={markedBy}
-        onMark={onMark}
-        note={delayNoteOf(list.answer.lastProcessedDay)}
-      />
-    </Suspense>
+    <ChunkErrorBoundary resetKey={`${route.window}:${route.format}`}>
+      <Suspense fallback={<AfterPublishPlaceholder route={route} channel={channel} />}>
+        <LazyLaunchChart
+          videos={list.answer.videos}
+          window={window}
+          route={route}
+          navigate={navigate}
+          markedVideoId={markedVideoId}
+          markedBy={markedBy}
+          onMark={onMark}
+          note={delayNoteOf(list.answer.lastProcessedDay)}
+        />
+      </Suspense>
+    </ChunkErrorBoundary>
   )
 }
 
