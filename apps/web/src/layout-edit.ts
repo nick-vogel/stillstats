@@ -1,0 +1,255 @@
+import {
+  builtInLayouts,
+  type CardGroup,
+  type CardType,
+  cardGroups,
+  cardTypes,
+  gridColumns,
+  type Layout,
+} from '@creator-analytics/api-types'
+import { cardLabels } from './cards.ts'
+import { historyText } from './history.ts'
+import { audienceLinkText, retentionLinkText } from './sidebar.ts'
+import { getMoreViewsText } from './studio-links.ts'
+
+// Edit mode (stillstats#129): the channel summary's state in which the creator adds, removes,
+// moves and resizes the layout's cards, and sets the Audience and Retention switches. "Add card"
+// and "Done" are the spec's own words (stillstats#122). The rest of this copy is drafted for
+// stillstats#129, for Nick's word-for-word approval: the names a card type has in "Add card" and on
+// its remove control, beyond the cards' own labels, the group labels, the bar's name, the cards'
+// keyboard instructions and the live region's sentences.
+export const addCardText = 'Add card'
+export const editDoneText = 'Done'
+export const editBarLabel = 'Editing layout'
+export const editInstructions =
+  'Arrow keys move the card. Shift and the left or right arrow change its width.'
+export const cardGroupLabels: Record<CardGroup, string> = {
+  metric: 'Metric cards',
+  charts: 'Charts',
+  numbersTable: 'Numbers table',
+  getMoreViews: 'Get more views',
+}
+// The metric cards' names are their own labels, approved with the cards; "Get more views" is the
+// link's own text.
+const cardNames: Record<CardType, string> = {
+  engagedViews: cardLabels.engagedViews,
+  watchTime: cardLabels.watchHours,
+  revenue: cardLabels.estimatedRevenue,
+  impressions: historyText.impressions,
+  ctr: historyText.ctr,
+  getMoreViews: getMoreViewsText,
+  charts: 'Charts',
+  numbersTable: 'Numbers table',
+}
+// The nav's own link texts name the switches, as they take those links out of it and back.
+export const editScreenNames = { audience: audienceLinkText, retention: retentionLinkText }
+
+/** The name a card type has in "Add card", on its remove control and in the live region. */
+export function cardNameOf(type: CardType): string {
+  return cardNames[type]
+}
+
+/** The name of a card's remove control. */
+export function removeCardLabelOf(type: CardType): string {
+  return `Remove ${cardNameOf(type)}`
+}
+
+/** The name a focusable card has in edit mode: its card name and its place. */
+export function editCardLabelOf(type: CardType, place: number, count: number): string {
+  return `${cardNameOf(type)}, place ${place} of ${count}`
+}
+
+/** The window width edit mode is offered from, its width alone (stillstats#129 assumptions). */
+export const editOfferedQuery = '(min-width: 48rem)'
+
+/**
+ * The layout being edited, and one stable key per card, in the layout's order, so a moved card
+ * keeps its React key and its focus. `nextKey` is the key the next added card takes.
+ */
+export interface EditDraft {
+  layout: Layout
+  keys: string[]
+  nextKey: number
+}
+
+/** A draft after one edit, the sentence the live region says, and the card focus goes to. */
+export interface Edited {
+  draft: EditDraft
+  announcement: string
+  /** The key of the card focus goes to, or null for "Add card". */
+  focus: string | null
+}
+
+/** A draft of `layout`, a copy of it, so nothing in it is shared with the saved preferences. */
+export function editDraftOf(layout: Readonly<Layout>): EditDraft {
+  const copy = structuredClone(layout) as Layout
+  return {
+    layout: copy,
+    keys: copy.cards.map((_, index) => `card-${index}`),
+    nextKey: copy.cards.length,
+  }
+}
+
+function placeSentenceOf(draft: EditDraft, index: number, prefix = ''): string {
+  const card = draft.layout.cards[index]
+  if (!card) return ''
+  return `${cardNameOf(card.type)}${prefix}, place ${index + 1} of ${draft.layout.cards.length}.`
+}
+
+function widthSentenceOf(draft: EditDraft, index: number): string {
+  const card = draft.layout.cards[index]
+  if (!card) return ''
+  return `${cardNameOf(card.type)}, ${card.width} of ${gridColumns} columns wide.`
+}
+
+function withCards(draft: EditDraft, cards: Layout['cards'], keys: string[]): EditDraft {
+  return { ...draft, layout: { ...draft.layout, cards }, keys }
+}
+
+/**
+ * The card at `index` one place earlier (`step` -1) or later (+1), never past either end, where it
+ * stays and the live region says its place again.
+ */
+export function movedIn(draft: EditDraft, index: number, step: -1 | 1): Edited {
+  const to = index + step
+  const key = draft.keys[index] ?? null
+  if (to < 0 || to >= draft.layout.cards.length) {
+    return { draft, announcement: placeSentenceOf(draft, index), focus: key }
+  }
+  const cards = [...draft.layout.cards]
+  const keys = [...draft.keys]
+  ;[cards[index], cards[to]] = [
+    cards[to] as Layout['cards'][number],
+    cards[index] as Layout['cards'][number],
+  ]
+  ;[keys[index], keys[to]] = [keys[to] as string, keys[index] as string]
+  const moved = withCards(draft, cards, keys)
+  return { draft: moved, announcement: placeSentenceOf(moved, to), focus: key }
+}
+
+/**
+ * The card at `index` one column narrower (`step` -1) or wider (+1), never below its type's
+ * minimum or past the full row, where it stays and the live region says its width again.
+ */
+export function resizedIn(draft: EditDraft, index: number, step: -1 | 1): Edited {
+  const card = draft.layout.cards[index]
+  const key = draft.keys[index] ?? null
+  if (!card) return { draft, announcement: '', focus: key }
+  const width = card.width + step
+  if (width < cardTypes[card.type].minWidth || width > gridColumns) {
+    return { draft, announcement: widthSentenceOf(draft, index), focus: key }
+  }
+  const cards = draft.layout.cards.map((each, at) => (at === index ? { ...each, width } : each))
+  const resized = withCards(draft, cards, draft.keys)
+  return { draft: resized, announcement: widthSentenceOf(resized, index), focus: key }
+}
+
+/** The width an added card takes: the one Everything gives its type, else its minimum. */
+function addedWidthOf(type: CardType): number {
+  const everything = builtInLayouts.everything.cards.find((card) => card.type === type)
+  return everything?.width ?? cardTypes[type].minWidth
+}
+
+/** The draft with a card of `type` added last, focus on it. */
+export function addedTo(draft: EditDraft, type: CardType): Edited {
+  const key = `card-${draft.nextKey}`
+  const added = {
+    ...withCards(
+      draft,
+      [...draft.layout.cards, { type, width: addedWidthOf(type) }],
+      [...draft.keys, key],
+    ),
+    nextKey: draft.nextKey + 1,
+  }
+  return {
+    draft: added,
+    announcement: placeSentenceOf(added, added.layout.cards.length - 1, ' added'),
+    focus: key,
+  }
+}
+
+/**
+ * The draft with the card at `index` taken out, focus on the card now in its place, else the one
+ * before, else "Add card".
+ */
+export function removedFrom(draft: EditDraft, index: number): Edited {
+  const card = draft.layout.cards[index]
+  if (!card) return { draft, announcement: '', focus: null }
+  const removed = withCards(
+    draft,
+    draft.layout.cards.filter((_, at) => at !== index),
+    draft.keys.filter((_, at) => at !== index),
+  )
+  const focus = removed.keys[index] ?? removed.keys[index - 1] ?? null
+  return { draft: removed, announcement: `${cardNameOf(card.type)} removed.`, focus }
+}
+
+/** The draft with the Audience or Retention switch set. */
+export function withScreen(
+  draft: EditDraft,
+  screen: 'audience' | 'retention',
+  on: boolean,
+): EditDraft {
+  return { ...draft, layout: { ...draft.layout, [screen]: on } }
+}
+
+/** What a key on a focused card does in edit mode: a move or a resize by one, or nothing. */
+export type EditKey = { kind: 'move' | 'resize'; step: -1 | 1 }
+
+/**
+ * The edit a key does: the left and up arrows move a card one place earlier, the right and down
+ * arrows one place later; Shift with the left or right arrow makes it one column narrower or
+ * wider. Any other key, or any other modifier, does nothing.
+ */
+export function editKeyOf(event: {
+  key: string
+  shiftKey: boolean
+  altKey: boolean
+  ctrlKey: boolean
+  metaKey: boolean
+}): EditKey | null {
+  if (event.altKey || event.ctrlKey || event.metaKey) return null
+  if (event.shiftKey) {
+    if (event.key === 'ArrowLeft') return { kind: 'resize', step: -1 }
+    if (event.key === 'ArrowRight') return { kind: 'resize', step: 1 }
+    return null
+  }
+  if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') return { kind: 'move', step: -1 }
+  if (event.key === 'ArrowRight' || event.key === 'ArrowDown') return { kind: 'move', step: 1 }
+  return null
+}
+
+/** One group "Add card" offers: its label, and each card type with its name and whether it is held. */
+export interface AddCardGroup {
+  group: CardGroup
+  label: string
+  cards: { type: CardType; name: string; held: boolean }[]
+}
+
+/**
+ * The card types "Add card" offers, grouped in `cardGroups` order, each marked held when the layout
+ * already holds it. A group with no card type is left out.
+ */
+export function addCardGroupsOf(layout: Readonly<Layout>): AddCardGroup[] {
+  const held = new Set(layout.cards.map(({ type }) => type))
+  const types = Object.keys(cardTypes) as CardType[]
+  return cardGroups.flatMap((group) => {
+    const cards = types
+      .filter((type) => cardTypes[type].group === group)
+      .map((type) => ({ type, name: cardNameOf(type), held: held.has(type) }))
+    return cards.length === 0 ? [] : [{ group, label: cardGroupLabels[group], cards }]
+  })
+}
+
+/** Whether two layouts hold the same cards at the same widths, the same switches and source. */
+export function sameLayout(a: Readonly<Layout>, b: Readonly<Layout>): boolean {
+  return (
+    a.audience === b.audience &&
+    a.retention === b.retention &&
+    a.from?.builtIn === b.from?.builtIn &&
+    a.cards.length === b.cards.length &&
+    a.cards.every(
+      (card, index) => card.type === b.cards[index]?.type && card.width === b.cards[index]?.width,
+    )
+  )
+}

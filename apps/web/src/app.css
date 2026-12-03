@@ -980,6 +980,62 @@
   gap: 1.5rem;
 }
 
+/* A card in edit mode (stillstats issue 129): the grid's child is a focusable box around the card,
+   a metric card's dl inside it, placed as any child is, with the visual system's focus ring in the
+   card's radius. Its remove control sits at the card's top end, over its corner, a 2rem square
+   framed in the line on the page's background. A metric card the summary has no card for shows
+   its name alone in a card's place. No transition or animation (ADR 0011). */
+.summary-grid-editing {
+  position: relative;
+}
+
+.summary-grid-editing:focus-visible {
+  border-radius: 1rem;
+}
+
+.summary-grid-editing > dl {
+  display: grid;
+  margin: 0;
+}
+
+.summary-grid-remove {
+  position: absolute;
+  top: 0.5rem;
+  inset-inline-end: 0.5rem;
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--bg);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.summary-grid-remove:hover {
+  border-color: var(--accent);
+}
+
+.summary-grid-remove svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.summary-grid-named {
+  color: var(--ink-soft);
+}
+
+/* Edit mode's bar, above the grid and under the controls bar, in the page's flow: "Add card", the
+   Audience and Retention switches and "Done", in a row that wraps, at the controls bar's gaps. */
+.edit-layout-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+}
+
 @container signed-in-screen (min-width: 40rem) {
   .summary-grid {
     grid-template-columns: repeat(12, minmax(0, 1fr));

@@ -7,9 +7,14 @@ import type { SummaryCard, SummaryView } from './channel-summary.ts'
  * under the cards, a whole row.
  */
 export interface SummaryGridItem {
-  /** The layout card's index, so the same card type twice gives two items; `notes` for the notes. */
+  /**
+   * The layout card's index, so the same card type twice gives two items, or in edit mode the
+   * draft's key for the card, which stays with it as it moves; `notes` for the notes.
+   */
   key: string
   type: CardType | 'notes'
+  /** The card's index in the layout; none for the notes. */
+  index?: number
   width: number
   rows: number
   /** The card a metric card draws. */
@@ -26,8 +31,13 @@ function isMetricCard(type: CardType): boolean {
   return cardTypes[type].group === 'metric'
 }
 
-function itemOf(type: CardType, width: number, index: number): SummaryGridItem {
-  return { key: String(index), type, width, rows: cardTypes[type].rows }
+function itemOf(
+  type: CardType,
+  width: number,
+  index: number,
+  key = String(index),
+): SummaryGridItem {
+  return { key, type, width, rows: cardTypes[type].rows, index }
 }
 
 /**
@@ -65,20 +75,24 @@ type FiguresView = Extract<SummaryView, { kind: 'figures' }>
  * type, and one the view has none for, a history card on a channel with no stored history, is left
  * out. The notes under the cards, when any shows, are one whole row just before the first charts or
  * numbers table card, or last with neither, where the summary had them between "Get more views" and
- * the charts.
+ * the charts. In edit mode (`edit`, stillstats#129) each card's key is the draft's, and a metric card
+ * the view has none for stays in with no card, so it can be seen, moved and removed.
  */
 export function summaryGridOf(
   layout: Readonly<Layout>,
   view: Pick<FiguresView, 'cards' | 'currencyNote' | 'noFormatNote' | 'historyNote' | 'purgeNote'>,
+  edit?: { keys: readonly string[] },
 ): Placed<SummaryGridItem>[] {
   const items: SummaryGridItem[] = []
   layout.cards.forEach(({ type, width }, index) => {
+    const item = itemOf(type, width, index, edit?.keys[index])
     if (!isMetricCard(type)) {
-      items.push(itemOf(type, width, index))
+      items.push(item)
       return
     }
     const card = view.cards.find((each) => each.type === type)
-    if (card) items.push({ ...itemOf(type, width, index), card })
+    if (card) items.push({ ...item, card })
+    else if (edit) items.push(item)
   })
   const { currencyNote, noFormatNote, historyNote, purgeNote } = view
   if (currencyNote || noFormatNote || historyNote || purgeNote) {

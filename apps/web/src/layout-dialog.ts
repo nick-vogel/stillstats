@@ -9,6 +9,9 @@ import { layoutOf } from './preferences.ts'
 // The spec names the item and the dialog "Layout" (stillstats#122).
 export const layoutItemText = 'Layout'
 
+// The spec's words for the dialog's button that starts edit mode (stillstats#122, stillstats#129).
+export const editLayoutText = 'Edit layout'
+
 // Drafted for stillstats#128, for Nick's word-for-word approval: each built-in layout's name, the
 // current layout's visible mark, the question a click on another layout asks first, and the
 // dialog's close button.
