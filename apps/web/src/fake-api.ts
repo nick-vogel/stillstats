@@ -393,7 +393,7 @@ export interface FakeApi {
   me: MeAnswer
   /**
    * The preferences the server holds, which a save changes and a reset clears to the Everything
-   * layout alone.
+   * layout alone: a copy of Everything under those `installFakeApi` was given, unless set.
    */
   preferences: Preferences
   /**
@@ -998,6 +998,9 @@ function responseOf({ status, body }: Answer): Response {
 /**
  * Puts the fake API in place of `fetch`, answering as the server does for a signed-in creator with
  * one channel and `preferences` saved. The test's `afterEach` undoes it with `vi.unstubAllGlobals`.
+ * The creator is one who used Stillstats before layouts: the server holds a copy of Everything
+ * under `preferences`, unless they give a layout of their own. A first-run test (stillstats#132)
+ * sets `api.preferences = {}` before it renders, as the API answers a user created since.
  */
 export function installFakeApi(preferences: Preferences = {}): FakeApi {
   const settles = new Map<string, Array<(request: FakeRequest) => Promise<Answer>>>()
@@ -1010,7 +1013,7 @@ export function installFakeApi(preferences: Preferences = {}): FakeApi {
   }
   const api: FakeApi = {
     me,
-    preferences,
+    preferences: { layout: appliedCopyOf('everything'), ...preferences },
     savedLayouts: [],
     channels: [fakeChannel],
     videos: [fakeVideo],

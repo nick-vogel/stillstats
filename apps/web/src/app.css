@@ -3889,6 +3889,59 @@
   margin-top: 0.5rem;
 }
 
+/* The first run and the empty grid (stillstats issue 132). "Choose a layout" sits centred in the
+   channel summary's place, its heading over a column of the layout dialog's framed buttons
+   (.layout-choice), Revenue only's line under its row, at a readable width. The empty grid's "Add
+   card" and "Choose default layout" sit centred in a box drawn in the line, as a card is, and the
+   choice "Choose default layout" opens takes their place in the same box. On a phone the buttons
+   take the full width. No transition or animation (ADR 0011). */
+.layout-start {
+  display: grid;
+  gap: 1rem;
+  justify-items: center;
+  padding-block: 2rem;
+}
+
+.layout-start .layout-choices {
+  width: 100%;
+}
+
+.empty-grid {
+  display: grid;
+  justify-items: center;
+  padding: 2rem 1.25rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+}
+
+.empty-grid .layout-start {
+  width: 100%;
+  padding-block: 0;
+}
+
+.empty-grid-actions {
+  display: grid;
+  gap: 0.75rem;
+  width: 100%;
+}
+
+.app .empty-grid-actions .button {
+  justify-self: stretch;
+}
+
+@container signed-in-screen (min-width: 40rem) {
+  .layout-start .layout-choices {
+    width: min(100%, 24rem);
+  }
+
+  .empty-grid-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    width: auto;
+  }
+}
+
 /* A printed page, the sponsor report's "Save as PDF" among them, prints light whatever the theme,
    from the visual system's print block. The shell, the grain and the report's own link back and
    button, its figure checklist and a refused save of it stay off the page, and the report fits

@@ -1,4 +1,6 @@
 import type {
+  BuiltInLayoutKey,
+  CardType,
   ChannelSummaryAnswer,
   ErrorAnswer,
   ListedChannel,
@@ -19,6 +21,7 @@ import {
 } from './channel-summary.ts'
 import { endedText } from './history.ts'
 import { LaunchChart } from './LaunchChart.tsx'
+import { EmptyGrid, LayoutChoice } from './LayoutChoice.tsx'
 import { loadingText } from './loading.ts'
 import { MetricCharts, useChartChoice } from './MetricCharts.tsx'
 import type { MetricSet } from './metric-set.ts'
@@ -64,6 +67,20 @@ async function readSummary(channelId: string, query: SummaryRequest): Promise<Su
 
 /** Edit mode's part of the grid (`GridEdit`) and the draft's keys, one per layout card. */
 export type SummaryEdit = GridEdit & { keys: readonly string[] }
+
+/**
+ * What the summary needs for the first run and the empty grid (stillstats#132): whether the
+ * first-run choice shows, whether edit mode is offered at this width, whether it is on, and the
+ * handlers of a pick, of "Start blank" and of the empty grid's "Add card".
+ */
+export interface SummaryStart {
+  firstRun: boolean
+  editOffered: boolean
+  editing: boolean
+  onChoose: (key: BuiltInLayoutKey) => void
+  onStartBlank: () => void
+  onAdd: (type: CardType) => void
+}
 
 /**
  * The summary's grid of the current layout's cards (`summaryGridOf`, stillstats#127), in its order
@@ -244,7 +261,12 @@ function AfterPublishPlace({
  * revenue never comes back in the currency before the change. With no channel yet, while the
  * channels are read, it holds the summary's place and reads nothing. In edit mode (`edit`,
  * stillstats#129) the grid's cards are focusable, each with its remove control; the placeholder and
- * a refusal carry no edit controls.
+ * a refusal carry no edit controls. Where the summary shows, App's `start` (stillstats#132) puts
+ * "Choose a layout" in its whole place on a first run, while the summary is still read behind it,
+ * so a pick draws its cards at once; and when the layout on view, edit mode's draft included, holds
+ * no cards, the empty grid's "Add card" and "Choose default layout" above the grid, kept mounted
+ * while the summary is read, so focus in them is not lost when it lands. Without `start`, as outside
+ * App, neither shows.
  */
 export function ChannelSummaryFigures({
   channel,
@@ -256,12 +278,15 @@ export function ChannelSummaryFigures({
   markedBy,
   onMark,
   edit,
+  start,
 }: {
   channel: ListedChannel | null
   route: Route
   navigate: Navigate
   /** Edit mode's handlers and the draft's keys, while the creator edits the layout. */
   edit?: SummaryEdit | undefined
+  /** The first-run choice and the empty grid's state and handlers, which App gives. */
+  start?: SummaryStart | undefined
   /** Opens the revenue consent screen for the channel on view. */
   onGiveRevenueConsent: () => void
   /** What the video list shows, which the summary's place draws in a window after publish. */
@@ -301,9 +326,29 @@ export function ChannelSummaryFigures({
 
   const landed = useRangeFallback(view, route, navigate)
   const shown = summary !== null
+  const layout = layoutOf(saved)
+  if (shown && start?.firstRun) {
+    return (
+      <LayoutChoice
+        blankOffered={start.editOffered}
+        onChoose={start.onChoose}
+        onStartBlank={start.onStartBlank}
+      />
+    )
+  }
   return (
     <>
       <LoadingStatus text={shown && !landed ? loadingText.channel : null} />
+      {shown && start && layout.cards.length === 0 && (
+        <EmptyGrid
+          layout={layout}
+          addOffered={start.editOffered}
+          editing={start.editing}
+          onAdd={start.onAdd}
+          onChoose={start.onChoose}
+          onStartBlank={start.onStartBlank}
+        />
+      )}
       {!shown ? (
         <AfterPublishPlace
           channel={channel}

@@ -78,13 +78,16 @@ export type LayoutChoice = LayoutPick & {
 /**
  * The layouts the layout dialog lists: the built-in layouts in `builtInLayoutKeys` order, then the
  * creator's saved layouts in the order they were saved (stillstats#131), each marked current when
- * the current layout came from it (`layoutOf`). A saved layout since deleted marks none.
+ * the current layout came from it (`layoutOf`). A saved layout since deleted marks none, and so
+ * does a first run (`firstRun`, stillstats#132), whose summary shows the first-run choice, not
+ * Everything.
  */
 export function layoutChoicesOf(
   saved: Preferences,
   savedLayouts: readonly SavedLayout[],
+  firstRun = false,
 ): LayoutChoice[] {
-  const layout = layoutOf(saved)
+  const layout = firstRun ? undefined : layoutOf(saved)
   const builtIn = builtInSourceOf(layout)
   const savedId = savedSourceOf(layout)
   return [
@@ -131,8 +134,9 @@ export function savedLayoutBodyOf({ from: _from, ...layout }: Readonly<Layout>):
 }
 
 /**
- * The event a confirmed apply sends: a built-in layout's key, or `saved` for a saved layout, never
- * its name.
+ * The event an apply sends, confirmed in the layout dialog or, with no confirmation, from the
+ * first-run choice and "Choose default layout" (stillstats#132): a built-in layout's key, or
+ * `saved` for a saved layout, never its name.
  */
 export function layoutAppliedEvent(layout: BuiltInLayoutKey | 'saved'): ProductEvent {
   return { name: 'layout_applied', layout }

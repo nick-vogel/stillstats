@@ -134,8 +134,8 @@ export function sidebarOpenOf(saved: Preferences): boolean {
 
 /**
  * The current layout: the saved one, else Everything. Every user who existed before layouts holds
- * one, so a missing layout belongs to a user created since, who sees Everything until the first-run
- * choice comes (stillstats#132).
+ * one, so a missing layout belongs to a user created since, whose channel summary shows the
+ * first-run choice (stillstats#132) while every other screen reads Everything until they choose.
  */
 export function layoutOf(saved: Preferences): Readonly<Layout> {
   return saved.layout ?? builtInLayouts.everything

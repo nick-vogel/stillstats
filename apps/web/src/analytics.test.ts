@@ -125,6 +125,18 @@ describe("the web app's OpenPanel client", () => {
     ])
   })
 
+  // "Start blank" carries nothing at all (stillstats#132).
+  test('sends "Start blank" with nothing more (stillstats#132)', async () => {
+    installFakeApi()
+    const { built, started, track } = await loadAnalytics()
+    const { layoutStartBlankEvent } = await import('./layout-choice.ts')
+    await started()
+
+    track(layoutStartBlankEvent)
+
+    expect(tracksOf(built)).toEqual([['layout_start_blank', {}]])
+  })
+
   test('is never built when the client settings carry no client ID', async () => {
     const api = installFakeApi()
     api.clientSettings = { ...api.clientSettings, openPanelClientId: null }
