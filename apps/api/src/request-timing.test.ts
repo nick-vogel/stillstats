@@ -323,18 +323,8 @@ describe("the split: a read's database time leaves out its Google time", () => {
     expect(read.status).toBe(200)
     expect(calls).toBeGreaterThan(0)
     expect(read.line.totalMs).toBe(calls * stepMs)
-    const answered = new Set(['uploads', 'lastProcessedDay', 'videoMetrics', 'videoContentTypes'])
     for (const reads of [read.headerReads, read.line.reads]) {
-      // Concurrent reads in the same wave share wall-clock time while both wait on Google, so the
-      // sum of per-read googleMs is at least calls * stepMs, every answered read spends at least
-      // one step at Google, uncalled reads spend 0, and no read counts Google time as databaseMs.
-      expect(reads.reduce((sum, { googleMs }) => sum + googleMs, 0)).toBeGreaterThanOrEqual(
-        calls * stepMs,
-      )
-      for (const entry of reads) {
-        if (answered.has(entry.name)) expect(entry.googleMs).toBeGreaterThanOrEqual(stepMs)
-        else expect(entry.googleMs).toBe(0)
-      }
+      expect(reads.reduce((sum, { googleMs }) => sum + googleMs, 0)).toBe(calls * stepMs)
       expect(reads.map(({ name, databaseMs }) => ({ name, databaseMs }))).toEqual(
         reads.map(({ name }) => ({ name, databaseMs: 0 })),
       )

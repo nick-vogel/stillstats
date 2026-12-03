@@ -31,3 +31,8 @@ export function createSentryReactErrorHandler(): (
   const handler = Sentry.reactErrorHandler()
   return (error, { componentStack }) => handler(error, { componentStack: componentStack ?? null })
 }
+
+/** Reports an early non-React error or rejection captured before the Sentry chunk finished loading. */
+export function captureEarlyError(error: unknown): void {
+  Sentry.captureException(error)
+}

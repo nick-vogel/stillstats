@@ -323,7 +323,7 @@ export function ChannelSummaryFigures({
   // Preload the chart library chunk in the background once the screen mounts so it lands alongside
   // the summary response without delaying first paint or the video list.
   useEffect(() => {
-    if (shown) void loadMetricCharts()
+    if (shown) void loadMetricCharts().catch(() => {})
   }, [shown])
   return (
     <>

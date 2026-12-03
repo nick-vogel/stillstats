@@ -7,39 +7,16 @@ import './app.css'
 import { startAnalytics, track } from './analytics.ts'
 import { readBootstrap, readEmbeddedClientSettings } from './bootstrap.ts'
 import { readClientSettings } from './client-settings.ts'
+import { createDeferredErrorReporting } from './deferred-error-reporting.ts'
 import { landingParameters, readLanding } from './landing.ts'
 import { type ObserveEntries, startScreenTiming } from './screen-timing.ts'
 
-type ReactErrorInfo = { componentStack?: string | null | undefined }
-type ReactErrorCallback = (error: unknown, errorInfo: ReactErrorInfo) => void
-
-let activeReactErrorHandler: ReactErrorCallback | null = null
-const bufferedReactErrors: Array<[unknown, ReactErrorInfo]> = []
-
-function reportReactError(error: unknown, errorInfo: ReactErrorInfo) {
-  if (activeReactErrorHandler) {
-    activeReactErrorHandler(error, errorInfo)
-  } else if (import.meta.env.VITE_GLITCHTIP_DSN) {
-    bufferedReactErrors.push([error, errorInfo])
-  }
-}
-
-/**
- * Loads Sentry/GlitchTip off the critical path when a DSN is configured, flushing any React error
- * caught before the chunk finishes loading. When no DSN is set, Sentry is never downloaded.
- */
-function loadErrorReporting(clientSettings: ClientSettingsAnswer | null): void {
-  if (!import.meta.env.VITE_GLITCHTIP_DSN) return
-  void import('./error-reporting.ts').then(
-    ({ createSentryReactErrorHandler, startErrorReporting }) => {
-      startErrorReporting(clientSettings)
-      activeReactErrorHandler = createSentryReactErrorHandler()
-      for (const [error, info] of bufferedReactErrors.splice(0)) {
-        activeReactErrorHandler(error, info)
-      }
-    },
-  )
-}
+// Start buffering React and non-React errors immediately so nothing thrown before the lazy Sentry
+// chunk finishes loading is lost.
+const errorReporting = createDeferredErrorReporting({
+  dsn: import.meta.env.VITE_GLITCHTIP_DSN,
+  load: () => import('./error-reporting.ts'),
+})
 
 /**
  * The browser's own performance observers, buffered so the entries before the start count, and
@@ -57,7 +34,7 @@ const root = document.getElementById('root')
 if (!root) throw new Error('index.html has no #root element')
 
 function mount(element: HTMLElement, clientSettings: ClientSettingsAnswer | null): void {
-  loadErrorReporting(clientSettings)
+  void errorReporting.start(clientSettings)
   startAnalytics(clientSettings)
   if (typeof PerformanceObserver !== 'undefined') {
     startScreenTiming({ now: () => performance.now(), observe: observeEntries, document })
@@ -74,9 +51,9 @@ function mount(element: HTMLElement, clientSettings: ClientSettingsAnswer | null
   const initialBootstrap = readBootstrap()
 
   createRoot(element, {
-    onUncaughtError: reportReactError,
-    onCaughtError: reportReactError,
-    onRecoverableError: reportReactError,
+    onUncaughtError: errorReporting.reportReactError,
+    onCaughtError: errorReporting.reportReactError,
+    onRecoverableError: errorReporting.reportReactError,
   }).render(
     <StrictMode>
       {/* Base UI writes no <style> element, which the policy's style-src 'self' would block. */}
