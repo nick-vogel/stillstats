@@ -4,14 +4,15 @@ A merge to `main` deploys staging, and a published GitHub release deploys produc
 
 ## Staging
 
-`.github/workflows/ci.yml` runs four jobs in a chain, and a failed job stops every job after it:
+`.github/workflows/ci.yml` runs these jobs:
 
-1. `check` runs `pnpm lint`, `pnpm typecheck`, `pnpm build` and `pnpm test`, on the pull request only.
-2. `images` builds the API image (`apps/api/Dockerfile`, which also builds `apps/site` and `apps/web`) and the worker image (`apps/worker/Dockerfile`), smoke-runs them, and pushes them to GHCR tagged `sha-<commit>`.
-3. `migrate-staging` runs the migrations against the staging database as the migration role, from the image just pushed, in the `staging` Environment.
-4. `deploy-staging` moves `staging` to the `sha-<commit>` images, then calls the staging Dokploy deploy webhook of the API, then of the worker, in the `staging` Environment.
+1. `test` runs `pnpm test` in four shards, on the pull request only. Each shard runs `pnpm build` first, and shard 1 also runs `pnpm lint` and `pnpm typecheck`.
+2. `check` ("Lint, type check and test") passes only when every shard passed, on the pull request only. It is the check the branch protection names, because a matrix reports one check per shard.
+3. `images` builds the API image (`apps/api/Dockerfile`, which also builds `apps/site` and `apps/web`) and the worker image (`apps/worker/Dockerfile`), smoke-runs them, and pushes them to GHCR tagged `sha-<commit>`.
+4. `migrate-staging` runs the migrations against the staging database as the migration role, from the image just pushed, in the `staging` Environment.
+5. `deploy-staging` moves `staging` to the `sha-<commit>` images, then calls the staging Dokploy deploy webhook of the API, then of the worker, in the `staging` Environment.
 
-On a pull request, `check` and `images` run and nothing is pushed or deployed. On a merge to `main`, `images`, `migrate-staging` and `deploy-staging` run, and `check` is skipped: the pull request already ran the suite on the same code, so the push run does not bill it a second time. Each job after `check` runs when no job before it failed or was cancelled, so a skipped `check` lets the chain run and a failed one stops it.
+On a pull request, `test`, `check` and `images` run and nothing is pushed or deployed. `images` waits for no other job, so it runs beside the shards. On a merge to `main`, `images`, `migrate-staging` and `deploy-staging` run in a chain, and a failed job stops every job after it. `test` and `check` are skipped there: the pull request already ran the suite on the same code, so the push run does not bill it a second time.
 
 Skipping the suite on the merge is safe only because of the branch protection on `main`. It requires every change to reach `main` through a pull request, with no approval needed and with admins held to the same rule, so no push to `main` skips the check. It requires the "Lint, type check and test" check to pass on the pull request, and it requires a pull request to be up to date with `main` before it merges (strict), so the merge commit holds exactly the code the check passed on. Without that rule, a pull request could merge while behind `main`, and staging would deploy a merge commit whose code no run had tested.
 
