@@ -8696,6 +8696,57 @@ describe('saved layouts (stillstats#131)', () => {
     expect(trackCalls()).toEqual([])
   })
 
+  test('a double click on "Save layout" sends one PUT and layout_saved once, and the button stays disabled until the API answers', async () => {
+    const fake = installFakeApi(fromSaved(weekly))
+    fake.savedLayouts = [weekly]
+    fake.summaryDays = fakeDays
+    const { container } = await render()
+    await startEditMode(container)
+    await click(buttonLabelled(container, 'Remove Charts'))
+    vi.mocked(track).mockClear()
+    const put = fake.hold(`PUT /api/me/layouts/${weeklyId}`)
+
+    // Both presses land before React draws again.
+    const save = buttonNamed(editBarIn(container), saveLayoutText)
+    await act(async () => {
+      save.click()
+      save.click()
+    })
+    await settle()
+    expect(buttonNamed(editBarIn(container), saveLayoutText).disabled).toBe(true)
+    await act(async () => put.release())
+    await settle()
+
+    const edited: Layout = { ...weekly.layout, cards: weekly.layout.cards.slice(0, 2) }
+    expect(savedLayoutRequestsOf(fake).filter(({ method }) => method !== 'GET')).toEqual([
+      { method: 'PUT', path: `/api/me/layouts/${weeklyId}`, body: { layout: edited } },
+    ])
+    expect(editBarOrNullIn(container)).toBeNull()
+    expect(trackCalls()).toEqual([[{ name: 'layout_saved' }]])
+  })
+
+  test('an edit while "Save layout" waits for the API changes nothing, so the saved layout and the current layout end the same', async () => {
+    const fake = installFakeApi(fromSaved(weekly))
+    fake.savedLayouts = [weekly]
+    fake.summaryDays = fakeDays
+    const { container } = await render()
+    await startEditMode(container)
+    await click(buttonLabelled(container, 'Remove Charts'))
+    const put = fake.hold(`PUT /api/me/layouts/${weeklyId}`)
+
+    await click(buttonNamed(editBarIn(container), saveLayoutText))
+    await click(buttonLabelled(container, 'Remove Engaged views'))
+    await act(async () => put.release())
+    await settle()
+
+    const edited: Layout = { ...weekly.layout, cards: weekly.layout.cards.slice(0, 2) }
+    expect(fake.savedLayouts).toEqual([{ ...weekly, layout: edited }])
+    expect(savesOf(fake)).toEqual([
+      { layout: { ...edited, from: { saved: weeklyId } }, view: 'everything' },
+    ])
+    expect(editBarOrNullIn(container)).toBeNull()
+  })
+
   test('a failed rename or delete shows the failed save notice and leaves the list as it was', async () => {
     const api = installFakeApi(everythingSaved)
     api.savedLayouts = [weekly]

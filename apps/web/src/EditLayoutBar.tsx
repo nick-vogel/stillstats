@@ -37,6 +37,7 @@ export function EditLayoutBar({
   onAdd,
   onScreen,
   onSaveLayout,
+  saving,
   onSaveAsNew,
   onDone,
 }: {
@@ -50,6 +51,8 @@ export function EditLayoutBar({
   onScreen: (screen: 'audience' | 'retention', on: boolean) => void
   /** Updates the saved layout the current layout came from; null when there is none to update. */
   onSaveLayout: (() => void) | null
+  /** Whether "Save layout"'s write is on its way, which disables the button. */
+  saving: boolean
   /** Asks a name and saves the draft as a new saved layout; given the button, focus's way back. */
   onSaveAsNew: (button: HTMLButtonElement) => void
   onDone: () => void
@@ -90,7 +93,7 @@ export function EditLayoutBar({
         onChange={(on) => onScreen('retention', on)}
       />
       {onSaveLayout && (
-        <button type="button" className="button" onClick={onSaveLayout}>
+        <button type="button" className="button" disabled={saving} onClick={onSaveLayout}>
           {saveLayoutText}
         </button>
       )}

@@ -557,6 +557,11 @@ export function App({
   const [savedLayouts, setSavedLayouts] = useState<SavedLayout[] | null>(null)
   const [savingAsNew, setSavingAsNew] = useState(false)
   const layoutWriteFailures = useRef(0)
+  // Whether a "Save layout" PUT is on its way: the ref for a second press before React draws, the
+  // state to disable the button. Edit mode takes no edit meanwhile, so the draft the PUT carries is
+  // the one the current layout gets.
+  const layoutSavingNow = useRef(false)
+  const [layoutSaving, setLayoutSaving] = useState(false)
   const saveAsNewButton = useRef<HTMLElement | null>(null)
   // Edit mode (stillstats#129): the draft of the layout the creator edits, null outside it; the
   // sentence its live region says; and the card focus goes to after each edit, its key or null for
@@ -1078,20 +1083,28 @@ export function App({
 
   // "Save layout" (stillstats#131) updates the saved layout the current layout came from with the
   // draft's cards and switches, then ends edit mode as "Done" does. `layout_saved` goes once the
-  // API saved it, with no name.
+  // API saved it, with no name. A press while one is on its way does nothing.
   async function saveLayout(source: SavedLayout, draft: Readonly<Layout>) {
-    let updated: SavedLayout | 'taken'
+    if (layoutSavingNow.current) return
+    layoutSavingNow.current = true
+    setLayoutSaving(true)
     try {
-      updated = await updateSavedLayout(source.id, { layout: savedLayoutBodyOf(draft) })
-    } catch {
-      showLayoutWriteFailure()
-      return
+      let updated: SavedLayout | 'taken'
+      try {
+        updated = await updateSavedLayout(source.id, { layout: savedLayoutBodyOf(draft) })
+      } catch {
+        showLayoutWriteFailure()
+        return
+      }
+      // Only a rename can be refused for its name.
+      if (updated === 'taken') return
+      setSavedLayouts((list) => withSavedLayout(list, updated))
+      finishEditingNow.current(true)
+      track(layoutSavedEvent)
+    } finally {
+      layoutSavingNow.current = false
+      setLayoutSaving(false)
     }
-    // Only a rename can be refused for its name.
-    if (updated === 'taken') return
-    setSavedLayouts((list) => withSavedLayout(list, updated))
-    finishEditingNow.current(true)
-    track(layoutSavedEvent)
   }
 
   // "Rename" in the layout dialog (stillstats#131). No event.
@@ -1143,6 +1156,7 @@ export function App({
   }
 
   function applyEdit(edited: Edited) {
+    if (layoutSavingNow.current) return
     setEditDraft(edited.draft)
     setEditAnnouncement(edited.announcement)
     requestEditFocus(edited.focus)
@@ -1157,6 +1171,7 @@ export function App({
     if (editDraft) applyEdit(movedTo(editDraft, index, to))
   }
   function editResize(index: number, width: number, done: boolean) {
+    if (layoutSavingNow.current) return
     if (done) {
       if (editDraft) applyEdit(resizedTo(editDraft, index, width))
       return
@@ -1506,14 +1521,17 @@ export function App({
                             focus={editFocus}
                             focusTaken={editFocusTaken}
                             onAdd={(type: CardType) => applyEdit(addedTo(editDraft, type))}
-                            onScreen={(screen, on) =>
-                              setEditDraft(withScreen(editDraft, screen, on))
-                            }
+                            onScreen={(screen, on) => {
+                              if (!layoutSavingNow.current) {
+                                setEditDraft(withScreen(editDraft, screen, on))
+                              }
+                            }}
                             onSaveLayout={
                               layoutSource
                                 ? () => void saveLayout(layoutSource, editDraft.layout)
                                 : null
                             }
+                            saving={layoutSaving}
                             onSaveAsNew={(button) => {
                               saveAsNewButton.current = button
                               setSavingAsNew(true)
