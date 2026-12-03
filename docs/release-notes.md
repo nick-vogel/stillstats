@@ -36,7 +36,7 @@ The command prints JSON:
 
 ## 2. Read what changed
 
-Read each pull request with `gh pr view <number> --repo nick-vogel/creator-analytics`, and its issues with `gh issue view <number>` when the pull request alone does not say what a creator gets. For an entry in `commits`, read `git show --first-parent <commit>`, which for a merge shows everything it brought to `main`.
+Read each pull request with `gh pr view <number> --repo nick-vogel/stillstats`, and its issues with `gh issue view <number>` when the pull request alone does not say what a creator gets. For an entry in `commits`, read `git show --first-parent <commit>`, which for a merge shows everything it brought to `main`.
 
 Keep what a creator can notice: a new screen, chart, number or setting, a change to one, a fix to something they could see go wrong, something that got faster, something that went away. Drop what they cannot: refactors, tests, CI, docs, dependency bumps and internal tooling.
 
