@@ -153,7 +153,7 @@ describe('lazy chunk load failure recovery', () => {
   })
 
   test('a browser whose sessionStorage getter throws SecurityError still installs the handler, mounts the app, and falls back to the in-memory reload guard', async () => {
-    installFakeApi({ signedIn: false })
+    installFakeApi()
     const originalDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage')
     Object.defineProperty(globalThis, 'sessionStorage', {
       configurable: true,
