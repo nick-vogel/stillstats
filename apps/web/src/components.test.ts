@@ -40,7 +40,7 @@ import { metricChartsText } from './metric-charts.ts'
 import { NumbersTable } from './NumbersTable.tsx'
 import { newestAverageTextOf, newestHistoryAverageTextOf } from './newest-average.ts'
 import { MetricChartsPlaceholder } from './Placeholder.tsx'
-import { PreferencesContext } from './preferences.ts'
+import { metricSetOf, PreferencesContext } from './preferences.ts'
 import { delayNoteOf, longDateOf } from './processing.ts'
 import { publishDayTopText } from './publish-day-top.ts'
 import { RevenueSourcesButton } from './RevenueSourcesButton.tsx'
@@ -2445,7 +2445,11 @@ describe('the video list in Revenue only (stillstats#103)', () => {
         body: { kind: 'videos', answer },
         route: { ...defaultRoute, window: answer.window },
         switches: { views: false, watchTime: false, revenue },
-        columnConditions: { window: answer.window, viewPreference, history: true },
+        columnConditions: {
+          window: answer.window,
+          metrics: metricSetOf({ view: viewPreference }),
+          history: true,
+        },
         navigate: noop,
         changeControl: noop,
         markedVideoId: null,

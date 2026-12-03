@@ -9,6 +9,7 @@ import type {
   SummaryUpload,
   SummaryWindow,
   VideoWindow,
+  ViewPreference,
   Visibility,
 } from '@creator-analytics/api-types'
 import {
@@ -132,10 +133,11 @@ function sourcesOf({
 }
 
 /**
- * The summary's options: the RPM switch, the metric set (stillstats#124), and the user's view
- * (stillstats#101), which only "Get more views" sends, in its event.
+ * The summary's options: the card's options, the RPM switch and the metric set (stillstats#124),
+ * and the view the "Get more views" event reports (stillstats#101), for that event alone: nothing
+ * the summary shows reads it (stillstats#125).
  */
-export type SummaryOptions = CardOptions
+export type SummaryOptions = CardOptions & { view?: ViewPreference }
 
 /**
  * What the summary shows for the API's answer: YouTube's own totals for the channel as three cards,

@@ -230,12 +230,16 @@ describe('the estimated revenue card in each view (stillstats#102)', () => {
       detailChart: 'rpm',
     }
 
-    expect(revenueCardOf(revenue, 9365, true, 'en-US', { view: 'revenue' })).toEqual({
+    expect(
+      revenueCardOf(revenue, 9365, true, 'en-US', { metrics: metricSetOf({ view: 'revenue' }) }),
+    ).toEqual({
       label: 'Estimated revenue',
       text: '$42.80',
       chart: 'revenue',
     })
-    expect(revenueCardOf(revenue, 9365, true, 'en-US', { view: 'everything' })).toEqual(withRpm)
+    expect(
+      revenueCardOf(revenue, 9365, true, 'en-US', { metrics: metricSetOf({ view: 'everything' }) }),
+    ).toEqual(withRpm)
     expect(revenueCardOf(revenue, 9365, true, 'en-US')).toEqual(withRpm)
   })
 
@@ -246,15 +250,25 @@ describe('the estimated revenue card in each view (stillstats#102)', () => {
   ] as const)(
     'when %s, the card is its message in both views, while the card with a number loses its RPM line in Revenue only',
     (_, answer, reported) => {
-      expect(revenueCardOf(answer, 9365, reported, 'en-US', { view: 'revenue' })).toEqual(
-        revenueCardOf(answer, 9365, reported, 'en-US', { view: 'everything' }),
+      expect(
+        revenueCardOf(answer, 9365, reported, 'en-US', {
+          metrics: metricSetOf({ view: 'revenue' }),
+        }),
+      ).toEqual(
+        revenueCardOf(answer, 9365, reported, 'en-US', {
+          metrics: metricSetOf({ view: 'everything' }),
+        }),
       )
-      expect(revenueCardOf(answer, 9365, reported, 'en-US', { view: 'revenue' })).toMatchObject({
+      expect(
+        revenueCardOf(answer, 9365, reported, 'en-US', {
+          metrics: metricSetOf({ view: 'revenue' }),
+        }),
+      ).toMatchObject({
         message: true,
       })
-      expect(revenueCardOf(revenue, 9365, true, 'en-US', { view: 'revenue' })).not.toHaveProperty(
-        'detail',
-      )
+      expect(
+        revenueCardOf(revenue, 9365, true, 'en-US', { metrics: metricSetOf({ view: 'revenue' }) }),
+      ).not.toHaveProperty('detail')
     },
   )
 })

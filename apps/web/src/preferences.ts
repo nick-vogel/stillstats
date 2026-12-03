@@ -12,7 +12,14 @@ import {
 import { createContext, type DependencyList, use, useEffect } from 'react'
 import { latestOnly } from './api.ts'
 import type { ProductEvent } from './landing.ts'
-import { everyMetric, type MetricSet, revenueAlone } from './metric-set.ts'
+import {
+  bothScreens,
+  everyMetric,
+  type MetricSet,
+  noScreens,
+  revenueAlone,
+  type ScreenSwitches,
+} from './metric-set.ts'
 import type { Route } from './route.ts'
 
 /** A setting's value: the address's value when it has one, then the saved preference, then the default. */
@@ -142,6 +149,23 @@ export function viewPreferenceOf(saved: Preferences): ViewPreference {
  */
 export function metricSetOf(saved: Preferences): MetricSet {
   return viewPreferenceOf(saved) === 'revenue' ? revenueAlone : everyMetric
+}
+
+/**
+ * Whether the nav offers Audience and Retention, read from the view (stillstats#125): both off in
+ * Revenue only, both on in Everything and with no saved view. Each answer is a shared value, so it
+ * keeps one identity across renders.
+ */
+export function screenSwitchesOf(saved: Preferences): ScreenSwitches {
+  return viewPreferenceOf(saved) === 'revenue' ? noScreens : bothScreens
+}
+
+/**
+ * The view the `studio_link_opened` event reports, for that event alone (stillstats#125). It is
+ * analytics, never what a screen shows: a screen reads `metricSetOf` and `screenSwitchesOf`.
+ */
+export function studioLinkViewOf(saved: Preferences): ViewPreference {
+  return viewPreferenceOf(saved)
 }
 
 /**

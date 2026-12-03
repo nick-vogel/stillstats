@@ -17,6 +17,7 @@ import { newTabLabelOf, type ToolLinkSource, toolLinkClickedEvent } from './acco
 import { pickerLabel } from './channel-picker.ts'
 import { sendFeedbackText } from './feedback.ts'
 import type { ProductEvent } from './landing.ts'
+import type { ScreenSwitches } from './metric-set.ts'
 import {
   type Route,
   routeToAudience,
@@ -72,11 +73,11 @@ export interface SidebarLink {
  * screen, which the footer's "Upgrade" item opens, on the feedback form, which the footer's item
  * opens (`feedbackLinkOf`), or on the admin feedback screen, which nothing links to
  * (creator-analytics#583). The "Thumbnail preview" item (`toolLinkOf`) and then the "Get more
- * views" item (`getMoreViewsLinkOf`) follow them in the same list. In Revenue only (`view`,
- * stillstats#101) Audience and Retention are left out, though both screens still open from their
- * addresses.
+ * views" item (`getMoreViewsLinkOf`) follow them in the same list. Audience and Retention each show
+ * only with its switch on (`switches`, stillstats#125; both off in Revenue only, stillstats#101),
+ * though both screens still open from their addresses.
  */
-export function sidebarLinksOf(route: Route, view: ViewPreference): SidebarLink[] {
+export function sidebarLinksOf(route: Route, switches: ScreenSwitches): SidebarLink[] {
   const videos: SidebarLink = {
     text: videosLinkText,
     icon: ListVideo,
@@ -91,27 +92,30 @@ export function sidebarLinksOf(route: Route, view: ViewPreference): SidebarLink[
       !route.adminFeedback &&
       !route.adminGrants,
   }
-  const audienceAndRetention: SidebarLink[] = [
-    {
-      text: audienceLinkText,
-      icon: Users,
-      route: routeToAudience(route),
-      current: route.audience === true,
-    },
-    {
-      text: retentionLinkText,
-      icon: ChartSpline,
-      route: routeToRetention(route),
-      current: route.retention === true,
-    },
-  ]
+  const audience: SidebarLink = {
+    text: audienceLinkText,
+    icon: Users,
+    route: routeToAudience(route),
+    current: route.audience === true,
+  }
+  const retention: SidebarLink = {
+    text: retentionLinkText,
+    icon: ChartSpline,
+    route: routeToRetention(route),
+    current: route.retention === true,
+  }
   const whatsNew: SidebarLink = {
     text: whatsNewLinkText,
     icon: Newspaper,
     route: routeToWhatsNew(route),
     current: route.whatsNew === true,
   }
-  return [videos, ...(view === 'revenue' ? [] : audienceAndRetention), whatsNew]
+  return [
+    videos,
+    ...(switches.audience ? [audience] : []),
+    ...(switches.retention ? [retention] : []),
+    whatsNew,
+  ]
 }
 
 /**

@@ -39,3 +39,18 @@ export function rpmShownIn(metrics: MetricSet): boolean {
 export function historyShownIn(metrics: MetricSet): boolean {
   return metrics.has('impressions') || metrics.has('ctr')
 }
+
+/**
+ * Whether the nav offers the Audience screen and the Retention screen, each on its own. They are
+ * screens, not metrics, so they sit beside the metric set rather than in it.
+ */
+export interface ScreenSwitches {
+  readonly audience: boolean
+  readonly retention: boolean
+}
+
+/** Both screens on, as Everything has them. One object, so switches read twice are the same. */
+export const bothScreens: ScreenSwitches = { audience: true, retention: true }
+
+/** Both screens off, as Revenue only has them. One object, so switches read twice are the same. */
+export const noScreens: ScreenSwitches = { audience: false, retention: false }
