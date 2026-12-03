@@ -1,4 +1,4 @@
-/** `pnpm flags`: see flags-command.ts. It runs on the real registry and the committed values files. */
+/** `pnpm flags`: see flags-command.ts. */
 import { flags } from '@creator-analytics/api-types'
 import { valuesRoot } from './flag-values.ts'
 import { runFlagsCommand } from './flags-command.ts'

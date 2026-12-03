@@ -20,8 +20,6 @@ import {
   type Country,
   type Device,
   type EntitlementsAnswer,
-  type FlagDefinition,
-  flags,
   type Gender,
   type ListedChannel,
   type MeAnswer,
@@ -49,27 +47,13 @@ import {
   videoWindows,
   windowsAfterPublish,
 } from '@creator-analytics/api-types'
+import { suiteFlags } from '@creator-analytics/api-types/testing'
 import { act, createElement, StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { vi } from 'vitest'
 import { App } from './App.tsx'
 import { readClientSettings } from './client-settings.ts'
 import { boundsOf } from './custom-range.ts'
-
-/**
- * The flags the fake API answers by default: each at its registry default, off, unless the test
- * run's env sets `STILLSTATS_SUITE_FLAGS` to a values file's JSON, as CI's production-values check
- * does with production's file (docs/deploy.md, Feature flags). The API's test harness reads the
- * same var, and refuses a file the registry does not take.
- */
-function suiteFlags(): Record<string, boolean> {
-  const json = (globalThis as { process?: { env: Record<string, string | undefined> } }).process
-    ?.env.STILLSTATS_SUITE_FLAGS
-  const values = (json ? JSON.parse(json) : {}) as Record<string, unknown>
-  return Object.fromEntries(
-    (flags as readonly FlagDefinition[]).map(({ name }) => [name, values[name] === true]),
-  )
-}
 
 export const fakeChannel: ListedChannel = {
   id: 'c-1',
@@ -1052,7 +1036,11 @@ export function installFakeApi(preferences: Preferences = {}): FakeApi {
       commit: 'abc1234',
       releasePath: '/releases/2026.11.9',
       openPanelClientId: 'a-client-id',
-      flags: suiteFlags(),
+      // The suite's flags (`suiteFlags`), as the API's test harness answers them.
+      flags: suiteFlags(
+        (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env
+          .STILLSTATS_SUITE_FLAGS,
+      ),
     },
     requests: [],
     hold(route) {

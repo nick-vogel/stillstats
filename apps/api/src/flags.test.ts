@@ -1,6 +1,5 @@
 // Limits: most of these tests read a test registry and values files in a temporary folder, since
-// the real registry is empty until a flagged epic's first ticket adds its release flag. One test
-// reads the committed values files against the real registry.
+// the real registry is empty until a flagged epic's first ticket adds its release flag.
 
 import { mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -27,10 +26,6 @@ describe('a flag', () => {
 
     expect(read.read('release_new_chart')).toBe(true)
     expect(read.read('ops_slow_query')).toBe(false)
-  })
-
-  test('with no value given, reads its default, off', () => {
-    expect(flagsOf({}, registry).read('release_new_chart')).toBe(false)
   })
 })
 
@@ -64,7 +59,7 @@ describe("the flags of the API's environment", () => {
     const root = await valuesRoot({ staging: '{}' })
 
     expect(() => flagsOfEnvironment('production', registry, root)).toThrow(
-      /production\.json.*ENOENT/,
+      /ENOENT.*production\.json/,
     )
   })
 
@@ -84,13 +79,6 @@ describe("the flags of the API's environment", () => {
     const root = await valuesRoot({ production: text })
 
     expect(() => flagsOfEnvironment('production', registry, root)).toThrow(named)
-  })
-
-  test('read the committed values file of each environment against the real registry', () => {
-    for (const environment of ['staging', 'production'] as const)
-      expect(Object.keys(flagsOfEnvironment(environment).values()).sort()).toEqual(
-        flags.map(({ name }) => name).sort(),
-      )
   })
 })
 

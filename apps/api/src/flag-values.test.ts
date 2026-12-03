@@ -1,11 +1,9 @@
-// Limits: most of these tests read a test registry, since the real one is empty until a flagged
-// epic's first ticket adds its release flag. The committed values files are read against the real
-// registry, so a value for a flag the registry lacks fails the suite.
+// Limits: these tests read a test registry, since the real one is empty until a flagged epic's
+// first ticket adds its release flag. flags-command.test.ts runs the check on the committed files.
 
-import { readFileSync } from 'node:fs'
-import { environments, type FlagDefinition, flags } from '@creator-analytics/api-types'
+import type { FlagDefinition } from '@creator-analytics/api-types'
 import { describe, expect, test } from 'vitest'
-import { parseFlagValues, setFlagValue, valuesFile } from './flag-values.ts'
+import { parseFlagValues, setFlagValue } from './flag-values.ts'
 
 const registry = [
   { name: 'release_new_chart', kind: 'release', default: false, epic: 'stillstats#900' },
@@ -48,6 +46,17 @@ describe('a values file', () => {
     ['null', 'null'],
   ])('is refused when it holds %s, as no JSON object of flags', (_, text) => {
     expect(() => parseFlagValues(text, registry)).toThrow(/JSON/)
+  })
+
+  test("is refused when it is not JSON, and the refusal keeps the parser's own error", () => {
+    const text = '{ "release_new_chart": true, }'
+    let parserError = ''
+    try {
+      JSON.parse(text)
+    } catch (error) {
+      parserError = (error as Error).message
+    }
+    expect(() => parseFlagValues(text, registry)).toThrow(parserError)
   })
 
   test('names every problem in one refusal', () => {
@@ -93,16 +102,4 @@ describe('a change of one value', () => {
     const text = '{ "ops_slow_query": false, "release_new_chart": true, "release_gone": true }'
     expect(() => setFlagValue(text, 'ops_slow_query', true, registry)).toThrow(/release_gone/)
   })
-})
-
-describe('the committed values files', () => {
-  test.each(environments)(
-    'hold a value for each flag of the registry, and no other: %s',
-    (environment) => {
-      const text = readFileSync(valuesFile(environment), 'utf8')
-      expect(Object.keys(parseFlagValues(text, flags)).sort()).toEqual(
-        flags.map(({ name }) => name).sort(),
-      )
-    },
-  )
 })

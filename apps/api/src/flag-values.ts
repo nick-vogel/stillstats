@@ -9,13 +9,14 @@
  */
 
 import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Environment, FlagDefinition } from '@creator-analytics/api-types'
 
 export const valuesRoot = fileURLToPath(new URL('../flags/', import.meta.url))
 
 export function valuesFile(environment: Environment, root = valuesRoot): string {
-  return `${root.replace(/\/+$/, '')}/${environment}.json`
+  return join(root, `${environment}.json`)
 }
 
 /**
@@ -30,8 +31,10 @@ export function parseFlagValues(
   let parsed: unknown
   try {
     parsed = JSON.parse(text)
-  } catch {
-    throw new Error('The values file is not JSON: write one object of flag names to true or false')
+  } catch (error) {
+    throw new Error(
+      `The values file is not JSON (${(error as Error).message}): write one object of flag names to true or false`,
+    )
   }
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed))
     throw new Error('The values file is not a JSON object of flag names to true or false')
@@ -83,6 +86,21 @@ export function setFlagValue(
   return formatFlagValues(checked)
 }
 
+/** Reads one environment's values file as text. A missing file throws, naming it and the cause. */
+export function readFlagValuesText(
+  environment: Environment,
+  root = valuesRoot,
+): { file: string; text: string } {
+  const file = valuesFile(environment, root)
+  try {
+    return { file, text: readFileSync(file, 'utf8') }
+  } catch (error) {
+    throw new Error(
+      `The ${environment} flag values file cannot be read: ${(error as Error).message}`,
+    )
+  }
+}
+
 /**
  * Reads and checks one environment's values file. A missing file, or one `parseFlagValues`
  * refuses, throws an error that names the environment and the file.
@@ -92,14 +110,7 @@ export function readFlagValues(
   registry: readonly FlagDefinition[],
   root = valuesRoot,
 ): { file: string; text: string; values: Record<string, boolean> } {
-  const file = valuesFile(environment, root)
-  let text: string
-  try {
-    text = readFileSync(file, 'utf8')
-  } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code ?? 'an error'
-    throw new Error(`The ${environment} flag values file, ${file}, cannot be read: ${code}`)
-  }
+  const { file, text } = readFlagValuesText(environment, root)
   try {
     return { file, text, values: parseFlagValues(text, registry) }
   } catch (error) {

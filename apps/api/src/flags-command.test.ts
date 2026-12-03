@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
-import type { FlagDefinition } from '@creator-analytics/api-types'
+import { type FlagDefinition, flags } from '@creator-analytics/api-types'
 import { describe, expect, test } from 'vitest'
 import { runFlagsCommand } from './flags-command.ts'
 
@@ -81,10 +81,30 @@ describe('flags set', () => {
     expect(await readFile(join(root, 'staging.json'), 'utf8')).toBe(allOff)
   })
 
+  test('adds a flag new to the registry to a file that leaves it out, as the commit that adds the flag does', async () => {
+    const root = await valuesRoot('{}\n', '{}\n')
+    const run = await flagsCommand(['set', 'staging', 'release_new_chart', 'false'], root)
+    expect(run.code).toBe(0)
+    expect(await readFile(join(root, 'staging.json'), 'utf8')).toBe(allOff)
+  })
+
+  test('refuses a file that names a flag the registry lacks, and leaves it as it was', async () => {
+    const withGone = '{ "ops_slow_query": false, "release_new_chart": false, "release_gone": true }'
+    const root = await valuesRoot(withGone, allOff)
+    const run = await flagsCommand(['set', 'staging', 'ops_slow_query', 'true'], root)
+    expect(run.code).toBe(1)
+    expect(run.err).toMatch(/release_gone/)
+    expect(await readFile(join(root, 'staging.json'), 'utf8')).toBe(withGone)
+  })
+
   test.each([
     ['a flag the registry lacks', ['set', 'production', 'release_gone', 'true'], /release_gone/],
-    ['a value that is not true or false', ['set', 'production', 'release_new_chart', 'on'], /on/],
-    ['a missing value', ['set', 'production', 'release_new_chart'], /set/],
+    [
+      'a value that is not true or false',
+      ['set', 'production', 'release_new_chart', 'maybe'],
+      /maybe/,
+    ],
+    ['a missing value', ['set', 'production', 'release_new_chart'], /nothing/],
   ])('refuses %s and leaves the file as it was', async (_, argv, named) => {
     const root = await valuesRoot(allOff, allOff)
     const run = await flagsCommand(argv, root)
@@ -113,7 +133,7 @@ describe('flags check', () => {
     await writeFile(join(root, 'staging.json'), allOff)
     const run = await flagsCommand(['check'], root)
     expect(run.code).toBe(1)
-    expect(run.err).toMatch(/production.*ENOENT/)
+    expect(run.err).toMatch(/ENOENT.*production\.json/)
   })
 })
 
@@ -123,8 +143,8 @@ test('an unknown subcommand prints the usage', async () => {
   expect(run.err).toMatch(/flags list/)
 })
 
-test('the real command passes the check on the committed values files', async () => {
+test('the real command takes the committed values files against the real registry, so a value for a flag the registry lacks fails CI', async () => {
   const cli = fileURLToPath(new URL('./flags-cli.ts', import.meta.url))
   const { stdout } = await promisify(execFile)(process.execPath, [cli, 'check'])
-  expect(stdout).not.toBe('')
+  expect(stdout).toContain(String(flags.length))
 })
