@@ -25,6 +25,7 @@ import { createApi } from '../src/app.ts'
 import { type Auth, createAuth } from '../src/auth.ts'
 import { type BillingSettings, createBilling } from '../src/billing.ts'
 import type { CloudflareAccess } from '../src/cloudflare-access.ts'
+import { flagsOf } from '../src/flags.ts'
 import { createModules } from '../src/modules.ts'
 import type { EmailPort, EmailSettings } from '../src/notification-email.ts'
 import type { SupportSettings } from '../src/support.ts'
@@ -74,13 +75,14 @@ export interface StartedApi {
   fakeStripe: FakeStripe | undefined
 }
 
-/** Production's answer with no release note, no commit and no OpenPanel client ID. */
+/** Production's answer with no release note, no commit, no OpenPanel client ID and no FLAG_ var. */
 const productionWithNothingSet: ClientSettingsAnswer = {
   environment: 'production',
   version: null,
   commit: null,
   releasePath: null,
   openPanelClientId: null,
+  flags: flagsOf({}).values(),
 }
 
 /** The app versions of the release package's fixture build: 2026.11.9 and 2026.11.9.1. */

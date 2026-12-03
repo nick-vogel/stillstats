@@ -17,4 +17,9 @@ export interface ClientSettingsAnswer {
   releasePath: string | null
   /** The OpenPanel project's client ID, or null when the API has none, and no event is sent. */
   openPanelClientId: string | null
+  /**
+   * Every feature flag the API has, by name, with its value. The server owns every value: the web
+   * app reads a flag from here, and a flag this does not carry is off.
+   */
+  flags: Readonly<Record<string, boolean>>
 }

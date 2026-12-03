@@ -17,6 +17,7 @@ import { createApi } from './app.ts'
 import { createAuth, googleDiscoveryUrl } from './auth.ts'
 import { billingSettingsOf, createBilling } from './billing.ts'
 import { cloudflareAccessKeys, cloudflareAccessSettingsOf } from './cloudflare-access.ts'
+import { flagsOf } from './flags.ts'
 import { createModules } from './modules.ts'
 import { emailSettingsOf } from './notification-email.ts'
 import { googleRiscConfigurationUrl } from './risc.ts'
@@ -50,6 +51,8 @@ const support = supportSettingsOf(process.env)
 const billingSettings = billingSettingsOf(process.env)
 // The same: all four email settings or none, read before the database.
 const email = emailSettingsOf(process.env)
+// The flags, read before the database too: a FLAG_ var set to neither true nor false throws.
+const flags = flagsOf(process.env)
 // Staging's, read here for the same reason. Production reads neither setting.
 const accessSettings = cloudflareAccessSettingsOf(process.env, deployment.environment)
 const logger = createLogger()
@@ -91,7 +94,7 @@ const webRoot = process.env.WEB_ROOT ?? fileURLToPath(new URL('../../web/dist', 
 const siteRoot = process.env.SITE_ROOT ?? fileURLToPath(new URL('../../site/dist', import.meta.url))
 const port = Number(process.env.PORT ?? 3000)
 // The web app and the site send to the relay's project, with its website client, not the relay's.
-const clientSettings = clientSettingsOf(deployment, process.env)
+const clientSettings = clientSettingsOf(deployment, process.env, flags)
 
 serve(
   {

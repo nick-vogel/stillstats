@@ -10,6 +10,7 @@ import { deploymentOf } from '@creator-analytics/releases'
 import { fixtureContentRoot } from '@creator-analytics/releases/testing'
 import { describe, expect } from 'vitest'
 import { startApi } from '../test/start-api.ts'
+import { type FlagDefinition, flagsOf } from './flags.ts'
 import { clientSettingsOf } from './routes/client-settings.ts'
 
 const commit = '89abcdef0123456789abcdef0123456789abcdef'
@@ -40,7 +41,7 @@ describe('the client settings', () => {
         COMMIT_SHA: commit,
       })
       const { origin } = await startApi(web, {
-        clientSettings: clientSettingsOf(deployment, env),
+        clientSettings: clientSettingsOf(deployment, env, flagsOf(env)),
       })
 
       expect(await read(origin)).toEqual({
@@ -51,6 +52,7 @@ describe('the client settings', () => {
           commit: '89abcde',
           releasePath: '/releases/2026.11.9.1',
           openPanelClientId,
+          flags: flagsOf({}).values(),
         },
       })
     },
@@ -65,7 +67,7 @@ describe('the client settings', () => {
       COMMIT_SHA: commit,
     })
     const { origin } = await startApi(web, {
-      clientSettings: clientSettingsOf(deployment, env),
+      clientSettings: clientSettingsOf(deployment, env, flagsOf(env)),
     })
 
     const { body } = await read(origin)
@@ -81,7 +83,7 @@ describe('the client settings', () => {
       RELEASE_CONTENT_ROOT: fixtureContentRoot,
     })
     const { origin } = await startApi(web, {
-      clientSettings: clientSettingsOf(deployment, {}),
+      clientSettings: clientSettingsOf(deployment, {}, flagsOf({})),
     })
 
     expect((await read(origin)).body.openPanelClientId).toBeNull()
@@ -95,10 +97,14 @@ describe('the client settings', () => {
       RELEASE_CONTENT_ROOT: fixtureContentRoot,
     })
     const { origin } = await startApi(web, {
-      clientSettings: clientSettingsOf(deployment, {
-        OPENPANEL_CLIENT_ID: 'a-write-client-id',
-        OPENPANEL_WEB_CLIENT_ID: openPanelClientId,
-      }),
+      clientSettings: clientSettingsOf(
+        deployment,
+        {
+          OPENPANEL_CLIENT_ID: 'a-write-client-id',
+          OPENPANEL_WEB_CLIENT_ID: openPanelClientId,
+        },
+        flagsOf({}),
+      ),
     })
 
     expect((await read(origin)).body.openPanelClientId).toBe(openPanelClientId)
@@ -110,9 +116,44 @@ describe('the client settings', () => {
       RELEASE_CONTENT_ROOT: fixtureContentRoot,
     })
     const { origin } = await startApi(web, {
-      clientSettings: clientSettingsOf(deployment, { OPENPANEL_CLIENT_ID: 'a-write-client-id' }),
+      clientSettings: clientSettingsOf(
+        deployment,
+        { OPENPANEL_CLIENT_ID: 'a-write-client-id' },
+        flagsOf({}),
+      ),
     })
 
     expect((await read(origin)).body.openPanelClientId).toBeNull()
+  })
+
+  // The registry is empty until a flagged epic's first ticket adds its release flag, so these read
+  // a test registry through the same read function the API uses.
+  const registry = [
+    { name: 'release_new_chart', kind: 'release', default: false, epic: 'stillstats#900' },
+    { name: 'ops_slow_query', kind: 'ops', default: false },
+  ] as const satisfies readonly FlagDefinition[]
+
+  test('carry every flag with its value from its FLAG_ env var', async ({ web }) => {
+    const deployment = deploymentOf({
+      STILLSTATS_ENVIRONMENT: 'production',
+      RELEASE_CONTENT_ROOT: fixtureContentRoot,
+    })
+    const flagEnv = { FLAG_RELEASE_NEW_CHART: 'true' }
+    const { origin } = await startApi(web, {
+      clientSettings: clientSettingsOf(deployment, flagEnv, flagsOf(flagEnv, registry)),
+    })
+
+    expect((await read(origin)).body.flags).toEqual({
+      release_new_chart: true,
+      ops_slow_query: false,
+    })
+  })
+
+  test('with no FLAG_ env var set, carry every flag in the registry off', async ({ web }) => {
+    const { origin } = await startApi(web)
+
+    const { flags } = (await read(origin)).body
+    expect(flags).toEqual(flagsOf({}).values())
+    expect(Object.values(flags).filter((value) => value !== false)).toEqual([])
   })
 })

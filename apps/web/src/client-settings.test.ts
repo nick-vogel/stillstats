@@ -1,0 +1,61 @@
+// @vitest-environment happy-dom
+// Limits: the API's flag registry is empty until a flagged epic's first ticket adds its release
+// flag, so no feature of the app sits behind a flag yet. These tests render a test feature behind a
+// test flag, with the client settings read from the fake API as main.tsx reads them. The API's own
+// tests hold the values the real answer carries.
+import { act, createElement } from 'react'
+import { createRoot } from 'react-dom/client'
+import { afterEach, describe, expect, test, vi } from 'vitest'
+import { flagOf, readClientSettings } from './client-settings.ts'
+import { installFakeApi } from './fake-api.ts'
+
+/** A feature that shows only with its flag on. */
+function Feature({ on }: { on: boolean }) {
+  return on ? createElement('p', null, 'The new chart') : null
+}
+
+/** Reads the client settings from the API, then renders the feature behind `release_new_chart`. */
+async function renderFeature(): Promise<HTMLElement> {
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  const settings = await readClientSettings()
+  const container = document.createElement('div')
+  const root = createRoot(container)
+  await act(async () => {
+    root.render(createElement(Feature, { on: flagOf(settings, 'release_new_chart') }))
+  })
+  return container
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+describe('a feature behind a flag', () => {
+  test('shows with its flag on in the client settings', async () => {
+    const api = installFakeApi()
+    api.clientSettings = { ...api.clientSettings, flags: { release_new_chart: true } }
+
+    expect((await renderFeature()).textContent).toBe('The new chart')
+  })
+
+  test('hides with its flag off in the client settings', async () => {
+    const api = installFakeApi()
+    api.clientSettings = { ...api.clientSettings, flags: { release_new_chart: false } }
+
+    expect((await renderFeature()).textContent).toBe('')
+  })
+
+  test('hides when the client settings do not carry its flag', async () => {
+    const api = installFakeApi()
+    api.clientSettings = { ...api.clientSettings, flags: { ops_slow_query: true } }
+
+    expect((await renderFeature()).textContent).toBe('')
+  })
+
+  test('hides when the client settings are unread', async () => {
+    const api = installFakeApi()
+    api.failNext('GET /api/client-settings')
+
+    expect((await renderFeature()).textContent).toBe('')
+  })
+})

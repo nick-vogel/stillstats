@@ -12,3 +12,11 @@ export async function readClientSettings(): Promise<ClientSettingsAnswer | null>
     return null
   }
 }
+
+/**
+ * The one way the web app reads a feature flag: its value in the client settings. The server owns
+ * every value, so a flag the settings do not carry, or settings that were not read, read off.
+ */
+export function flagOf(settings: ClientSettingsAnswer | null, name: string): boolean {
+  return settings?.flags[name] === true
+}
