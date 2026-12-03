@@ -3,12 +3,12 @@ import type {
   RangeBounds,
   VideoFormatFilter,
   VideoWindow,
-  ViewPreference,
   WindowChoice,
 } from '@creator-analytics/api-types'
 import { customRangeErrorOf, prefillOf, rangePickedOf } from './custom-range.ts'
 import type { Option } from './ListSelect.tsx'
 import type { ProductEvent } from './landing.ts'
+import { everyMetric, type MetricSet } from './metric-set.ts'
 import {
   isCalendarWindow,
   isWindowAfterPublish,
@@ -36,16 +36,17 @@ export type BarControl = WindowChoice | Pick<Route, 'format'>
 /**
  * The windows the date range offers: every one, but on the Audience screen the calendar windows
  * only, a custom range included, so neither lifetime nor a window after publish. On the channel
- * screen in Revenue only (`viewPreference`), no window after publish, since the summary has no
- * revenue there, except the window on view, so an address that carries one still names it
- * (stillstats#102). A video's detail screen offers every window in both views.
+ * screen without engaged views in the metric set (`metrics`, stillstats#125; Revenue only,
+ * stillstats#102), no window after publish, since the summary's place for one is the launch chart,
+ * which shows engaged views, except the window on view, so an address that carries one still names
+ * it. A video's detail screen offers every window whatever the set.
  */
 export function barWindowOptionsOf(
   route: Route,
-  viewPreference: ViewPreference = 'everything',
+  metrics: MetricSet = everyMetric,
 ): Option<VideoWindow>[] {
   if (route.audience) return windowOptions.filter(({ value }) => isCalendarWindow(value))
-  if (route.video || viewPreference !== 'revenue') return windowOptions
+  if (route.video || metrics.has('engagedViews')) return windowOptions
   return windowOptions.filter(({ value }) => !isWindowAfterPublish(value) || value === route.window)
 }
 

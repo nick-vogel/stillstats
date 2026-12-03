@@ -4,6 +4,8 @@
 // layout at 375 pixels wide. Nick checks those at /app in a real browser.
 import type { VideoDetailAnswer } from '@creator-analytics/api-types'
 import { describe, expect, test } from 'vitest'
+import { everyMetric, type MetricSet } from './metric-set.ts'
+import { metricSetOf } from './preferences.ts'
 import {
   detailCardCountOf,
   detailCurrencyNoteOf,
@@ -99,7 +101,7 @@ test('the watch link opens the video on YouTube', () => {
 
 describe("the sections of a video's detail screen (stillstats#104)", () => {
   test('in Everything, show the "Sponsor report" link, the "Since publish" table, audience retention with its player, and the breakdowns', () => {
-    expect(detailSectionsOf('everything')).toEqual({
+    expect(detailSectionsOf(everyMetric)).toEqual({
       sponsorReport: true,
       sincePublish: true,
       audienceRetention: true,
@@ -108,7 +110,7 @@ describe("the sections of a video's detail screen (stillstats#104)", () => {
   })
 
   test('in Revenue only, show none of them', () => {
-    expect(detailSectionsOf('revenue')).toEqual({
+    expect(detailSectionsOf(metricSetOf({ view: 'revenue' }))).toEqual({
       sponsorReport: false,
       sincePublish: false,
       audienceRetention: false,
@@ -266,7 +268,7 @@ describe("the detail screen's headline numbers", () => {
 
 describe("the detail screen's headline numbers in Revenue only (stillstats#104)", () => {
   const earning = { ...answer, revenue: videoRevenue, days: earningDays }
-  const revenueOnly = { view: 'revenue' } as const
+  const revenueOnly = { metrics: metricSetOf({ view: 'revenue' }) } as const
 
   test('are the revenue card alone, with no RPM line, with the RPM switch on and off, and no smaller figures, where Everything shows every card and both figures', () => {
     const revenueCard = { label: 'Estimated revenue', text: '€12.50', chart: 'revenue' }
@@ -278,13 +280,13 @@ describe("the detail screen's headline numbers in Revenue only (stillstats#104)"
     expect(headlineOf(earning, 'en-US', { ...revenueOnly, adsAndPremiumOnly: true }).cards).toEqual(
       [revenueCard],
     ) // Everything is as with no options: every card and both smaller figures.
-    expect(headlineOf(earning, 'en-US', { view: 'everything' })).toEqual(
+    expect(headlineOf(earning, 'en-US', { metrics: everyMetric })).toEqual(
       headlineOf(earning, 'en-US'),
     )
     expect(
-      headlineOf(earning, 'en-US', { view: 'everything' }).cards.map(({ label }) => label),
+      headlineOf(earning, 'en-US', { metrics: everyMetric }).cards.map(({ label }) => label),
     ).toEqual(['Engaged views', 'Watch hours', 'Estimated revenue'])
-    expect(headlineOf(earning, 'en-US', { view: 'everything' }).figures).toHaveLength(2)
+    expect(headlineOf(earning, 'en-US', { metrics: everyMetric }).figures).toHaveLength(2)
   })
 
   test("are the revenue card alone with a paid channel's history and a traffic source", () => {
@@ -312,7 +314,7 @@ describe("the detail screen's headline numbers in Revenue only (stillstats#104)"
       { ...answer, revenue: videoRevenue, days: [{ ...earningDay, estimatedRevenue: 0 }] },
     ],
   ])("%s, are Everything's revenue card alone, its message and any button", (_, body) => {
-    const everything = headlineOf(body, 'en-US', { view: 'everything' }).cards[2]
+    const everything = headlineOf(body, 'en-US', { metrics: everyMetric }).cards[2]
 
     expect(everything?.message).toBe(true)
     expect(headlineOf(body, 'en-US', revenueOnly)).toEqual({ cards: [everything], figures: [] })
@@ -348,14 +350,14 @@ describe("the detail screen's headline numbers in Revenue only (stillstats#104)"
 
 describe("the cards the detail's placeholder holds", () => {
   test('are three for a video the page knows nothing of, the revenue card included', () => {
-    expect(detailCardCountOf(undefined, { window: 'last28' }, 'everything')).toBe(3)
+    expect(detailCardCountOf(undefined, { window: 'last28' }, everyMetric)).toBe(3)
   })
 
   test('are two for a video with no publish day, in a calendar window and in a window after publish, as its answer carries no revenue', () => {
     const known = { publishedAt: null, lastProcessedDay: '2026-10-03' }
 
-    expect(detailCardCountOf(known, { window: 'last28' }, 'everything')).toBe(2)
-    expect(detailCardCountOf(known, { window: 'first7' }, 'everything')).toBe(2)
+    expect(detailCardCountOf(known, { window: 'last28' }, everyMetric)).toBe(2)
+    expect(detailCardCountOf(known, { window: 'first7' }, everyMetric)).toBe(2)
   })
 
   test("are two for a custom range that ends the day before the video's publish day, and three for one that ends on it", () => {
@@ -369,7 +371,7 @@ describe("the cards the detail's placeholder holds", () => {
           window: 'custom',
           range: { from: '2026-08-01', to: '2026-09-09' },
         },
-        'everything',
+        everyMetric,
       ),
     ).toBe(2)
     expect(
@@ -379,7 +381,7 @@ describe("the cards the detail's placeholder holds", () => {
           window: 'custom',
           range: { from: '2026-08-01', to: '2026-09-10' },
         },
-        'everything',
+        everyMetric,
       ),
     ).toBe(3)
   })
@@ -395,7 +397,7 @@ describe("the cards the detail's placeholder holds", () => {
           window: 'custom',
           range: { from: '2026-08-01', to: '2026-09-09' },
         },
-        'everything',
+        everyMetric,
       ),
     ).toBe(3)
   })
@@ -403,8 +405,8 @@ describe("the cards the detail's placeholder holds", () => {
   test('are three for a published video in a calendar window and in a window after publish', () => {
     const known = { publishedAt: '2026-09-10T15:00:00Z', lastProcessedDay: '2026-10-03' }
 
-    expect(detailCardCountOf(known, { window: 'last28' }, 'everything')).toBe(3)
-    expect(detailCardCountOf(known, { window: 'first7' }, 'everything')).toBe(3)
+    expect(detailCardCountOf(known, { window: 'last28' }, everyMetric)).toBe(3)
+    expect(detailCardCountOf(known, { window: 'first7' }, everyMetric)).toBe(3)
   })
 
   test('are one in Revenue only, the revenue card or its message, whatever the page knows of the video (stillstats#104)', () => {
@@ -415,10 +417,52 @@ describe("the cards the detail's placeholder holds", () => {
       range: { from: '2026-08-01', to: '2026-09-09' },
     } as const
 
-    expect(detailCardCountOf(undefined, { window: 'last28' }, 'revenue')).toBe(1)
-    expect(detailCardCountOf(noPublishDay, { window: 'last28' }, 'revenue')).toBe(1)
-    expect(detailCardCountOf(published, beforePublish, 'revenue')).toBe(1)
-    expect(detailCardCountOf(published, { window: 'first7' }, 'revenue')).toBe(1)
+    expect(
+      detailCardCountOf(undefined, { window: 'last28' }, metricSetOf({ view: 'revenue' })),
+    ).toBe(1)
+    expect(
+      detailCardCountOf(noPublishDay, { window: 'last28' }, metricSetOf({ view: 'revenue' })),
+    ).toBe(1)
+    expect(detailCardCountOf(published, beforePublish, metricSetOf({ view: 'revenue' }))).toBe(1)
+    expect(
+      detailCardCountOf(published, { window: 'first7' }, metricSetOf({ view: 'revenue' })),
+    ).toBe(1)
+  })
+})
+
+// A mixed metric set (stillstats#125): each section, card and smaller figure shows with its metric.
+describe('the detail screen with engaged views and revenue in the metric set (stillstats#125)', () => {
+  const engagedAndRevenue: MetricSet = new Set(['engagedViews', 'revenue'])
+  const earning = { ...answer, revenue: videoRevenue, days: earningDays }
+
+  test('shows the "Sponsor report" link, the "Since publish" table and the breakdowns, and no audience retention', () => {
+    expect(detailSectionsOf(engagedAndRevenue)).toEqual({
+      sponsorReport: true,
+      sincePublish: true,
+      audienceRetention: false,
+      breakdowns: true,
+    })
+  })
+
+  test('the headline is the engaged views card and the revenue card with its RPM line, and no smaller figure', () => {
+    const headline = headlineOf(earning, 'en-US', { metrics: engagedAndRevenue })
+
+    expect(headline.cards.map(({ label }) => label)).toEqual(['Engaged views', 'Estimated revenue'])
+    expect(headline.cards[1]?.detail).toBe('RPM: €10.42')
+    expect(headline.figures).toEqual([])
+  })
+
+  test('without revenue in the answer, the headline is the engaged views card alone', () => {
+    expect(
+      headlineOf(answer, 'en-US', { metrics: engagedAndRevenue }).cards.map(({ label }) => label),
+    ).toEqual(['Engaged views'])
+  })
+
+  test("the placeholder holds two cards' places, and one for a video with no publish day", () => {
+    const noPublishDay = { publishedAt: null, lastProcessedDay: '2026-10-03' }
+
+    expect(detailCardCountOf(undefined, { window: 'last28' }, engagedAndRevenue)).toBe(2)
+    expect(detailCardCountOf(noPublishDay, { window: 'last28' }, engagedAndRevenue)).toBe(1)
   })
 })
 

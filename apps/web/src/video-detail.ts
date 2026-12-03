@@ -6,7 +6,6 @@ import {
   type VideoDetailAnswer,
   type VideoHistory,
   type VideoRevenue,
-  type ViewPreference,
   type WindowChoice,
 } from '@creator-analytics/api-types'
 import {
@@ -22,6 +21,7 @@ import {
   withoutRevenue,
 } from './cards.ts'
 import type { Figure } from './Figures.tsx'
+import { everyMetric, type MetricSet } from './metric-set.ts'
 import type { ViewsTotal } from './numbers-table.ts'
 import { partialLabelOf } from './processing.ts'
 import { isRangeRefusal, type RefusedRangeView, refusalMessageOf } from './refusals.ts'
@@ -73,9 +73,9 @@ export function youtubeWatchUrlOf(videoId: string): string {
 }
 
 /**
- * The sections of a video's detail screen that show in one view and not the other. The head's
- * thumbnail, title, "Watch on YouTube", "Edit in YouTube Studio" and the previous and next stepper
- * show in both views, and so do the revenue card and the revenue chart (`headlineOf`,
+ * The sections of a video's detail screen that show only with their metric in the metric set. The
+ * head's thumbnail, title, "Watch on YouTube", "Edit in YouTube Studio" and the previous and next
+ * stepper show whatever the set; the cards and the charts follow it on their own (`headlineOf`,
  * `MetricCharts`).
  */
 export interface DetailSections {
@@ -90,18 +90,25 @@ export interface DetailSections {
 }
 
 /**
- * Which of those sections show: every one in Everything, and none in Revenue only, where the screen
- * shows what the one video earned and nothing else (stillstats#104).
+ * Which of those sections show for the metric set (stillstats#125): the "Sponsor report" link, the
+ * "Since publish" table and the breakdowns, which report views, with engaged views in the set, and
+ * audience retention with the average view duration in it. Every one in Everything, and none in
+ * Revenue only, where the screen shows what the one video earned and nothing else (stillstats#104).
  */
-export function detailSectionsOf(viewPreference: ViewPreference): DetailSections {
-  const shown = viewPreference === 'everything'
-  return { sponsorReport: shown, sincePublish: shown, audienceRetention: shown, breakdowns: shown }
+export function detailSectionsOf(metrics: MetricSet): DetailSections {
+  const views = metrics.has('engagedViews')
+  return {
+    sponsorReport: views,
+    sincePublish: views,
+    audienceRetention: metrics.has('averageViewDuration'),
+    breakdowns: views,
+  }
 }
 
 /**
  * The detail screen's headline numbers: two or three cards, and the impressions and CTR cards with a
- * paid channel's history, then two smaller figures. In Revenue only, the revenue card alone and no
- * smaller figures.
+ * paid channel's history, then two smaller figures, each with its metric in the metric set. In
+ * Revenue only, the revenue card alone and no smaller figures.
  */
 export interface Headline {
   cards: Card[]
@@ -117,10 +124,11 @@ const smallerColumns = [averageViewedColumn, subscribersGainedColumn]
  * a traffic source to show it beside, the video's impressions and CTR cards, each with the partial
  * label on a range the history holds only some days of (creator-analytics#1048). Those two draw no
  * chart on this screen, so they never choose one. Then average viewed and subscribers gained as
- * smaller figures. The RPM follows the RPM switch (`options`), off by default. In Revenue only
- * (`options.view`, stillstats#104), the revenue card alone, with no RPM line, or its message, and
- * with no revenue in the answer at all, the message that YouTube reports none; no other card and no
- * smaller figures. Everything is the default.
+ * smaller figures. The RPM follows the RPM switch (`options`), off by default. Each card and smaller
+ * figure shows only with its metric in the metric set (`options.metrics`, stillstats#125), and the
+ * RPM line only with RPM in it (`revenueCardOf`). With revenue in the set and no other card, as in
+ * Revenue only (stillstats#104), the revenue card shows alone, or its message, and with no revenue
+ * in the answer at all, the message that YouTube reports none. Every metric is the default.
  */
 export function headlineOf(
   answer: VideoDetailAnswer,
@@ -128,23 +136,34 @@ export function headlineOf(
   options: CardOptions = {},
 ): Headline {
   const { totals, revenue, days } = answer
+  const { metrics = everyMetric } = options
   const revenueCard =
-    revenue && revenueCardOf(revenue, totals.engagedViews, revenueReportedIn(days), locale, options)
-  if (options.view === 'revenue') return { cards: [revenueCard || noRevenueCardOf()], figures: [] }
+    metrics.has('revenue') &&
+    revenue &&
+    revenueCardOf(revenue, totals.engagedViews, revenueReportedIn(days), locale, options)
   const reach = historyShownOf(answer)
   const partial = reach ? partialLabelOf(reach) : null
+  const others = [
+    ...(metrics.has('engagedViews') ? [engagedViewsCardOf(totals, locale)] : []),
+    ...(metrics.has('watchTime') ? [watchHoursCardOf(totals.estimatedMinutesWatched, locale)] : []),
+  ]
+  const reachCards = reach
+    ? [
+        ...(metrics.has('impressions') ? [impressionsCardOf(reach, partial, locale)] : []),
+        ...(metrics.has('ctr') ? [ctrCardOf(reach, partial, locale)] : []),
+      ].map(({ chart: _chart, ...card }) => card)
+    : []
+  const alone = others.length === 0 && reachCards.length === 0
+  const revenueCards = revenueCard
+    ? [revenueCard]
+    : metrics.has('revenue') && alone
+      ? [noRevenueCardOf()]
+      : []
   return {
-    cards: [
-      engagedViewsCardOf(totals, locale),
-      watchHoursCardOf(totals.estimatedMinutesWatched, locale),
-      ...(revenueCard ? [revenueCard] : []),
-      ...(reach
-        ? [impressionsCardOf(reach, partial, locale), ctrCardOf(reach, partial, locale)].map(
-            ({ chart: _chart, ...card }) => card,
-          )
-        : []),
-    ],
-    figures: smallerColumns.map(({ label, textOf }) => ({ label, text: textOf(totals, locale) })),
+    cards: [...others, ...revenueCards, ...reachCards],
+    figures: smallerColumns
+      .filter(({ shownIn }) => shownIn === undefined || shownIn(metrics))
+      .map(({ label, textOf }) => ({ label, text: textOf(totals, locale) })),
   }
 }
 
@@ -156,19 +175,22 @@ export function headlineOf(
  * with no day of the video's, which for a video Google has processed is only a custom range that
  * ends before its publish day. A revenue refusal still makes a card (`headlineOf`), so it keeps its
  * place. A video awaiting processing has its own placeholder, and a video the page knows nothing
- * of holds every card's place. In Revenue only, one: the revenue card, or its message, always
- * shows alone (`headlineOf`, stillstats#104).
+ * of holds every card's place. Each place counts only with its metric in the metric set
+ * (stillstats#125). With revenue the only card metric in the set, as in Revenue only, one: the
+ * revenue card, or its message, always shows alone (`headlineOf`, stillstats#104).
  */
 export function detailCardCountOf(
   known: SincePublishKnown | undefined,
   { window, range }: WindowChoice,
-  viewPreference: ViewPreference,
+  metrics: MetricSet,
 ): number {
-  if (viewPreference === 'revenue') return 1
-  if (known === undefined) return 3
-  if (known.publishedAt === null) return 2
-  if (window === 'custom' && range.to < pacificDayOf(known.publishedAt)) return 2
-  return 3
+  const others = (metrics.has('engagedViews') ? 1 : 0) + (metrics.has('watchTime') ? 1 : 0)
+  if (!metrics.has('revenue')) return others
+  if (others === 0) return 1
+  if (known === undefined) return others + 1
+  if (known.publishedAt === null) return others
+  if (window === 'custom' && range.to < pacificDayOf(known.publishedAt)) return others
+  return others + 1
 }
 
 /**

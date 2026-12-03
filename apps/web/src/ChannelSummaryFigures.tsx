@@ -32,9 +32,9 @@ import { PublishDayTop } from './PublishDayTop.tsx'
 import {
   metricSetOf,
   rpmAdsAndPremiumOnlyOf,
+  studioLinkViewOf,
   usePreferences,
   useViewInSavedCurrency,
-  viewPreferenceOf,
   visibilityOf,
 } from './preferences.ts'
 import { delayNoteOf } from './processing.ts'
@@ -44,22 +44,22 @@ import type { ListMark, SummaryPlaceList } from './video-list.ts'
 
 /**
  * The summary's view: the cards of the metric set (`metrics`), its revenue card's RPM following the
- * RPM switch (`adsAndPremiumOnly`), and its "Get more views" sending the user's view
- * (`viewPreference`).
+ * RPM switch (`adsAndPremiumOnly`), and its "Get more views" event reporting the view
+ * (`studioLinkView`), for that event alone.
  */
 async function readSummary(
   channelId: string,
   query: SummaryRequest,
   adsAndPremiumOnly: boolean,
   metrics: MetricSet,
-  viewPreference: ViewPreference,
+  studioLinkView: ViewPreference,
 ): Promise<SummaryView> {
   return summaryViewOf(
     await readAnswer<ChannelSummaryAnswer>(
       `/api/channels/${channelId}/summary?${summaryQueryOf(query)}`,
     ),
     undefined,
-    { adsAndPremiumOnly, metrics, view: viewPreference },
+    { adsAndPremiumOnly, metrics, view: studioLinkView },
   )
 }
 
@@ -247,11 +247,11 @@ export function ChannelSummaryFigures({
   // holds the same metrics, so it reads again only when it changes.
   const adsAndPremiumOnly = rpmAdsAndPremiumOnlyOf(saved)
   const metrics = metricSetOf(saved)
-  // Only for the event "Get more views" sends, which the Studio links' move off the view takes over.
-  const viewPreference = viewPreferenceOf(saved)
+  // The view the "Get more views" event reports, for that event alone (`studio_link_opened`).
+  const studioLinkView = studioLinkViewOf(saved)
   useViewInSavedCurrency(
     summary && channelId !== null
-      ? () => readSummary(channelId, summary, adsAndPremiumOnly, metrics, viewPreference)
+      ? () => readSummary(channelId, summary, adsAndPremiumOnly, metrics, studioLinkView)
       : null,
     setView,
     [
@@ -263,7 +263,7 @@ export function ChannelSummaryFigures({
       visibility,
       adsAndPremiumOnly,
       metrics,
-      viewPreference,
+      studioLinkView,
     ],
   )
 

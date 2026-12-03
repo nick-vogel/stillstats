@@ -54,16 +54,18 @@ import {
   failedSaveAfterSuccessOf,
   failedSaveNotice,
   failedSaveOn,
+  metricSetOf,
   PreferencesContext,
   preferencesAfterFailedSave,
   preferencesAfterRead,
   preferencesResetEvent,
   saveTracker,
+  screenSwitchesOf,
   settledOf,
   sidebarOpenOf,
+  studioLinkViewOf,
   themeOnViewOf,
   toastCloseLabel,
-  viewPreferenceOf,
   writeQueue,
 } from './preferences.ts'
 import { RetentionComparison } from './RetentionComparison.tsx'
@@ -511,9 +513,13 @@ export function App({
     (session.state === 'loading' && !sidebarColumn) ||
     (session.state === 'signed-in' && !(sidebarShown && sidebarColumn))
   const sidebarSupportLink = sidebarSupportLinkOf(support, saved ?? {})
-  // The view, which leaves Audience and Retention out of the sidebar and the Menu in Revenue only
-  // (stillstats#101). Everything until the preferences read lands, as the sidebar is open until then.
-  const view = viewPreferenceOf(saved ?? {})
+  // The switches that lead Audience and Retention into the sidebar and the Menu, both off in Revenue
+  // only (stillstats#101, stillstats#125), the metric set the controls bar reads, and the view the
+  // "Get more views" event reports. Everything until the preferences read lands, as the sidebar is
+  // open until then.
+  const screenSwitches = screenSwitchesOf(saved ?? {})
+  const metrics = metricSetOf(saved ?? {})
+  const studioLinkView = studioLinkViewOf(saved ?? {})
   const shownChannelId = channelOnView ? channelOnView.id : null
   // Whether the user may subscribe the channel on view: not until the entitlements answer lands.
   const canUpgrade = canUpgradeOf(entitlements, shownChannelId)
@@ -950,7 +956,8 @@ export function App({
                   onUpgradeOpened: () => track(upgradeLinkClickedEvent('menu')),
                   onHideUpgrade: hideUpgrade,
                   onWhatsNewOpened: () => track(whatsNewOpenedEvent),
-                  view,
+                  switches: screenSwitches,
+                  studioLinkView,
                 }
               : null
           }
@@ -1005,7 +1012,8 @@ export function App({
                     onWhatsNewOpened={() => track(whatsNewOpenedEvent)}
                     theme={theme}
                     onThemeChange={changeTheme}
-                    view={view}
+                    switches={screenSwitches}
+                    studioLinkView={studioLinkView}
                   />
                 )}
                 <div className="signed-in-screen">
@@ -1131,7 +1139,7 @@ export function App({
                           navigate={navigate}
                           bounds={channelBounds}
                           ref={controlsBar}
-                          viewPreference={view}
+                          metrics={metrics}
                         />
                         <ChannelSummaryFigures
                           channel={channelOnView}

@@ -6,7 +6,6 @@ import {
   type RevenueRefusal,
   rpmRevenueOf,
   type VideoRevenue,
-  type ViewPreference,
 } from '@creator-analytics/api-types'
 import type { Figure } from './Figures.tsx'
 import { ctrTextOf, historyText } from './history.ts'
@@ -130,11 +129,8 @@ export interface RpmOptions {
   adsAndPremiumOnly?: boolean
 }
 
-/**
- * The revenue card's options: the RPM switch, the metric set (stillstats#124), and the user's view
- * (stillstats#101), which only the video detail's headline still passes.
- */
-export type CardOptions = RpmOptions & { metrics?: MetricSet; view?: ViewPreference }
+/** The revenue card's options: the RPM switch and the metric set (stillstats#124). */
+export type CardOptions = RpmOptions & { metrics?: MetricSet }
 
 /**
  * Estimated revenue in the answer's currency, the channel's or one video's, with RPM as the smaller
@@ -145,7 +141,7 @@ export type CardOptions = RpmOptions & { metrics?: MetricSet; view?: ViewPrefere
  * walk of 2026-10-10), and no YouTube API says whether a channel is in it. With the RPM switch on
  * (`adsAndPremiumOnly`), the RPM line counts only ads and YouTube Premium; off by default. The RPM
  * line shows only when the metric set (`metrics`, every metric by default) holds RPM (`rpmShownIn`,
- * stillstats#124), and never in Revenue only (`view`); without it the card shows its number with
+ * stillstats#124), so never in Revenue only; without it the card shows its number with
  * no RPM line, and every message as with it (stillstats#102).
  */
 export function revenueCardOf(
@@ -154,7 +150,7 @@ export function revenueCardOf(
   engagedViews: number,
   revenueReported: boolean,
   locale?: string,
-  { adsAndPremiumOnly = false, metrics = everyMetric, view = 'everything' }: CardOptions = {},
+  { adsAndPremiumOnly = false, metrics = everyMetric }: CardOptions = {},
 ): Card {
   const label = labels.estimatedRevenue
   if (revenue.refusal) {
@@ -168,10 +164,9 @@ export function revenueCardOf(
       : { label, text: revenueText.notMonetized, message: true }
   }
   if (!revenueReported) return noRevenueCardOf()
-  const rpm =
-    view === 'revenue' || !rpmShownIn(metrics)
-      ? null
-      : rpmOf(rpmRevenueOf(revenue, adsAndPremiumOnly), engagedViews)
+  const rpm = rpmShownIn(metrics)
+    ? rpmOf(rpmRevenueOf(revenue, adsAndPremiumOnly), engagedViews)
+    : null
   return {
     label,
     text: wrappableMoneyTextOf(revenue.estimatedRevenue, revenue.currency, locale),
