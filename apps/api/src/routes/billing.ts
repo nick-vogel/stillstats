@@ -110,7 +110,7 @@ async function ownedChannelCheck(tx: Scoped<'user'>, channelId: string) {
  * whether they may start a Checkout or open the Customer Portal, and each channel they hold, its
  * tier, whether they own and picked it, and its purge date.
  */
-async function entitlementsAnswerOf(
+export async function entitlementsAnswerOf(
   tx: Scoped<'user'>,
   billing: ApiDependencies['billing'],
 ): Promise<EntitlementsAnswer> {

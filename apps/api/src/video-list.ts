@@ -20,9 +20,9 @@ import {
   type WindowChoice,
   windowsAfterPublish,
 } from '@creator-analytics/api-types'
-import type { Scoped } from '@creator-analytics/database'
 import { entitlementOf, historyReadable } from '@creator-analytics/entitlements'
 import {
+  type CreatorContentType,
   type DateRange,
   type ReadRefusal,
   type ReadResult,
@@ -41,18 +41,19 @@ import {
   spanOf,
 } from './calendar-range.ts'
 import { noRevenue } from './daily-series.ts'
-import { freshnessTracker, type ReadChannel } from './freshness.ts'
+import { type ReadChannelMany, scopedFreshnessTracker, type UserScope } from './freshness.ts'
 import { isOneOf } from './one-of.ts'
 import { readPreferences } from './preferences.ts'
 import { drawableVideoIdsOf } from './retention-curves.ts'
 import { refusedRevenue } from './revenue-part.ts'
 import {
   byPublishTime,
+  mergeUploadBatches,
   newestFirst,
   noAddedMetrics,
   noMetrics,
   publishDayOf,
-  readEveryUpload,
+  uploadBatchesOf,
   videoOf,
 } from './uploads.ts'
 import { formatOf, isOfFormat } from './video-format.ts'
@@ -120,20 +121,39 @@ function publishDaysOf(uploads: Upload[], today: string): Map<string, string> {
 }
 
 /**
- * Each published video's own days of the window after publish, by video id, read over the daily
- * rows queries that cover every video's window. A video Google answers no day for is absent.
+ * Each published video's own days of the window after publish, by video id, read concurrently over
+ * the daily rows queries that cover every video's window. A video Google answers no day for is
+ * absent. With `probeFirst` true (used for revenue reads), the first query runs before the rest so
+ * a channel outside the YouTube Partner Program stops after one revenue call.
  */
 async function daysAfterPublish<Day extends { day: string }>(
   uploads: Upload[],
   window: WindowAfterPublish,
   today: string,
-  readSlice: (query: VideoRangeRequest) => Promise<ReadResult<Record<string, Day[]>>>,
+  readBatch: (
+    queries: VideoRangeRequest[],
+  ) => Promise<readonly ReadResult<Record<string, Day[]>>[]>,
+  probeFirst = false,
 ): Promise<{ ok: true; byVideo: Map<string, Day[]> } | { ok: false; refusal: ReadRefusal }> {
   const publishDays = publishDaysOf(uploads, today)
   const published = [...publishDays].map(([videoId, publishDay]) => ({ videoId, publishDay }))
+  const queries = dailyRowsQueriesOf(published, window, today)
+  if (queries.length === 0) return { ok: true, byVideo: new Map() }
+
+  let batches: readonly ReadResult<Record<string, Day[]>>[]
+  const [firstQuery, ...restQueries] = queries
+  if (probeFirst && firstQuery && restQueries.length > 0) {
+    const [first] = await readBatch([firstQuery])
+    if (!first) return { ok: true, byVideo: new Map() }
+    if (!first.ok) return first
+    const rest = await readBatch(restQueries)
+    batches = [first, ...rest]
+  } else {
+    batches = await readBatch(queries)
+  }
+
   const byVideo = new Map<string, Day[]>()
-  for (const query of dailyRowsQueriesOf(published, window, today)) {
-    const batch = await readSlice(query)
+  for (const batch of batches) {
     if (!batch.ok) return batch
     for (const [videoId, days] of Object.entries(batch.value)) {
       const publishDay = publishDays.get(videoId)
@@ -166,7 +186,7 @@ function addedUp<Day, Sum>(
  * no average percentage viewed. A video Google answers no day for is absent from both.
  */
 async function metricsAfterPublish(
-  readChannel: ReadChannel,
+  readMany: ReadChannelMany,
   uploads: Upload[],
   window: WindowAfterPublish,
   today: string,
@@ -178,8 +198,8 @@ async function metricsAfterPublish(
     }
   | { ok: false; refusal: ReadRefusal }
 > {
-  const days = await daysAfterPublish(uploads, window, today, (query) =>
-    readChannel('videoDailyRows', query),
+  const days = await daysAfterPublish(uploads, window, today, (queries) =>
+    readMany(queries.map((query) => ({ name: 'videoDailyRows' as const, request: query }))),
   )
   if (!days.ok) return days
   const added = addedUp(days, (rows) => {
@@ -217,14 +237,24 @@ function reportedOf(
  * row of 0 for a video that earned nothing.
  */
 async function revenueAfterPublish(
-  readChannel: ReadChannel,
+  readMany: ReadChannelMany,
   uploads: Upload[],
   window: WindowAfterPublish,
   today: string,
   currency: RevenueCurrency,
 ): Promise<RevenueRead> {
-  const days = await daysAfterPublish(uploads, window, today, (query) =>
-    readChannel('videoDailyRevenueRows', { ...query, currency }),
+  const days = await daysAfterPublish(
+    uploads,
+    window,
+    today,
+    (queries) =>
+      readMany(
+        queries.map((query) => ({
+          name: 'videoDailyRevenueRows' as const,
+          request: { ...query, currency },
+        })),
+      ),
+    true,
   )
   const revenue = addedUp(days, (rows) => {
     const sum = { ...noRevenue }
@@ -240,9 +270,15 @@ async function revenueAfterPublish(
   const startDate = ranges.map((range) => range.startDate).toSorted()[0]
   const endDate = ranges.map((range) => range.endDate).toSorted()[ranges.length - 1]
   if (!startDate || !endDate) return { ...revenue, reported: false }
-  const totals = await readEveryUpload(
-    uploads.filter(({ videoId }) => publishDays.has(videoId)),
-    (videoIds) => readChannel('videoRevenue', { startDate, endDate, videoIds, currency }),
+  const publishedUploads = uploads.filter(({ videoId }) => publishDays.has(videoId))
+  const batches = uploadBatchesOf(publishedUploads)
+  const totals = mergeUploadBatches(
+    await readMany(
+      batches.map((videoIds) => ({
+        name: 'videoRevenue' as const,
+        request: { startDate, endDate, videoIds, currency },
+      })),
+    ),
   )
   if (!totals.ok) return totals
   return { ...revenue, reported: totals.byVideo.size > 0 }
@@ -386,13 +422,12 @@ function newestAverageOf(
  * or one whose history holds no day.
  */
 async function historyPartOf(
-  tx: Scoped<'user'>,
-  channelId: string,
   uploads: Upload[],
   rows: VideoRow[],
   span: { afterPublish: WindowAfterPublish } | { calendar: DateRange },
   formatFilter: VideoFormatFilter,
   trafficSource: ReachTrafficSourceType | null,
+  historyPromise: ReturnType<typeof readVideoHistory>,
 ): Promise<{
   rows: VideoRow[]
   answer: Pick<VideoListAnswer, 'history' | 'newestHistoryAverage'>
@@ -401,12 +436,7 @@ async function historyPartOf(
   const countedByVideo = new Map(
     uploads.map((upload) => [upload.videoId, countedDaysOf(span, publishDayOf(upload))]),
   )
-  const windows = new Map(
-    [...countedByVideo].flatMap(([videoId, range]): [string, DateRange][] =>
-      range ? [[videoId, range]] : [],
-    ),
-  )
-  const history = await readVideoHistory(tx, channelId, windows)
+  const history = await historyPromise
   if (!history) return { rows, answer: {} }
   const average =
     'afterPublish' in span
@@ -442,28 +472,9 @@ async function historyPartOf(
   }
 }
 
-/**
- * One page of the channel's uploads of the format and visibility asked for, or of the format among
- * a set of ids in any visibility, each with its metrics over the window, its revenue with revenue
- * consent, and its format, in the sort's order over every listed upload. Every upload's metrics,
- * revenue and format are read, so each page, sort, format, visibility, the scheduled toggle and any
- * set of ids read from the same cached queries, and each window's metrics and revenue from their
- * own. In a window after publish, the answer carries the average engaged views of the newest public
- * uploads of the format (`newestAverage`), from the same rows of every upload, before the list's
- * visibility, scheduled toggle and ids pick its videos, and at no read past the list's own. A
- * revenue sort without revenue consent is refused with `consent_missing`, and an impressions or CTR
- * sort for a channel whose history is not readable with `sort_without_history`. A custom range
- * outside its bounds (`customRangeOf`) is refused with `invalid_range` before any metric or revenue
- * read. The RPM sort follows the saved RPM switch: with it on, it counts only ads and YouTube
- * Premium (`rpmRevenueOf`). A traffic source counts only its own reach in each row's impressions
- * and CTR, and a minimum of impressions hides the rows under it before the sort and paging, though
- * not from `publishDayTop` or the newest averages. In the same way, `withRetentionCurve` hides the
- * videos with no stored curve points. A channel whose history is not readable is refused any of
- * these filters with `filter_without_history`.
- */
 export async function listVideos(
   gateway: YouTubeGateway,
-  tx: Scoped<'user'>,
+  runScope: UserScope,
   channelId: string,
   listRequest: VideoListRequest,
 ): Promise<
@@ -486,54 +497,138 @@ export async function listVideos(
     minImpressions,
     withRetentionCurve,
   } = listRequest
-  const { read, freshness } = freshnessTracker(gateway)
-  const readChannel: ReadChannel = (name, request) => read(tx, channelId, name, request)
-
-  const channel = await readChannel('uploads', {})
-  if (!channel.ok) return channel
-  const { createdAt, uploads } = channel.value
-
-  const today = reportingDayOf(tx.now)
-  const isAfterPublish = isOneOf(windowsAfterPublish, window)
-  // A list sorted by revenue cannot run in that order without it, and a creator who has not given
-  // revenue consent is asked to. The connection is checked before any Analytics query, so the
-  // refusal spends none. A channel outside the program has no revenue to sort by, so every video
-  // ties and the list runs newest first.
-  if (
-    isRevenueSortKey(sort.key) &&
-    (await gateway.connectionRefusal(tx, channelId, 'videoRevenue')) === 'consent_missing'
-  ) {
-    return { ok: false, refusal: 'consent_missing' }
-  }
-  // Impressions and CTR come from the stored history alone, which a free channel, or an ended one
-  // past its purge date, cannot read, so it can neither sort nor filter by them. Checked before any
-  // Analytics query, as the consent is.
+  const { read, readMany, freshness } = scopedFreshnessTracker(gateway, runScope, channelId)
   const historySort = isOneOf(historySortKeys, sort.key)
   const historyFilter = trafficSource !== null || minImpressions !== null || withRetentionCurve
-  if ((historySort || historyFilter) && !historyReadable(await entitlementOf(tx, channelId))) {
-    return { ok: false, error: historySort ? 'sort_without_history' : 'filter_without_history' }
-  }
 
-  const lastProcessed = await readChannel('lastProcessedDay', lastProcessedDaySearch(today))
+  // Wave 0: read preferences and check pre-flight refusals (connection, revenue sort consent,
+  // history entitlement) in ONE tiny DB transaction so refused requests spend zero Google quota.
+  const preflight = await runScope(async (tx) => {
+    const uploadsRefusal = await gateway.connectionRefusal(tx, channelId, 'uploads')
+    if (uploadsRefusal) return { ok: false as const, refusal: uploadsRefusal }
+    if (
+      isRevenueSortKey(sort.key) &&
+      (await gateway.connectionRefusal(tx, channelId, 'videoRevenue')) === 'consent_missing'
+    ) {
+      return { ok: false as const, refusal: 'consent_missing' as const }
+    }
+    if ((historySort || historyFilter) && !historyReadable(await entitlementOf(tx, channelId))) {
+      return {
+        ok: false as const,
+        error: historySort
+          ? ('sort_without_history' as const)
+          : ('filter_without_history' as const),
+      }
+    }
+    return { ok: true as const, now: tx.now, saved: await readPreferences(tx) }
+  })
+  if (!preflight.ok) return preflight
+  const { now, saved } = preflight
+  const today = reportingDayOf(now)
+  const isAfterPublish = isOneOf(windowsAfterPublish, window)
+
+  // Wave 1: read uploads and lastProcessedDay together (singleflight-shared with /summary!).
+  const channel = await read('uploads', {})
+  if (!channel.ok) return channel
+  const lastProcessed = await read('lastProcessedDay', lastProcessedDaySearch(today))
   if (!lastProcessed.ok) return lastProcessed
+  const { createdAt, uploads } = channel.value
   const processedThrough = processedThroughOf(lastProcessed.value, today)
   const span = spanOf(listRequest, today, createdAt, processedThrough)
   if (!span) return { ok: false, error: 'invalid_range' }
-  // The gateway refuses a read whose scope the connection lacks before its cache or Google, so a
-  // channel without revenue consent costs no revenue call and its rows carry no revenue.
-  const saved = await readPreferences(tx)
+
   const currency = currencyOf(saved)
-  const revenuePart = revenuePartOf(
-    currency,
-    'afterPublish' in span
-      ? await revenueAfterPublish(readChannel, uploads, span.afterPublish, today, currency)
-      : reportedOf(
-          await readEveryUpload(uploads, (videoIds) =>
-            readChannel('videoRevenue', { ...span.calendar, videoIds, currency }),
-          ),
-        ),
+  const batches = uploadBatchesOf(uploads)
+  const lifetime = rangeOf('lifetime', today, createdAt, processedThrough)
+
+  // Kick off DB history + drawable-curves reads in parallel with Google reads!
+  const historyWindows = new Map(
+    uploads.flatMap((upload): [string, DateRange][] => {
+      const range = countedDaysOf(span, publishDayOf(upload))
+      return range ? [[upload.videoId, range]] : []
+    }),
   )
-  if (!revenuePart.ok) return revenuePart
+  const historyPromise = runScope((tx) => readVideoHistory(tx, channelId, historyWindows))
+  const drawablePromise = withRetentionCurve
+    ? runScope((tx) => drawableVideoIdsOf(tx, channelId))
+    : Promise.resolve(null)
+
+  let revenueRead: RevenueRead
+  let metrics:
+    | {
+        ok: true
+        byVideo: Map<string, VideoRowNumbers>
+        daysByVideo?: Map<string, { day: string; engagedViews: number }[]>
+      }
+    | { ok: false; refusal: ReadRefusal }
+  let contentTypes:
+    | { ok: true; byVideo: Map<string, CreatorContentType> }
+    | { ok: false; refusal: ReadRefusal }
+
+  if ('afterPublish' in span) {
+    // Window after publish: run daily metrics, content types, and revenue concurrently!
+    const [revRes, metRes, ctReads] = await Promise.all([
+      revenueAfterPublish(readMany, uploads, span.afterPublish, today, currency),
+      metricsAfterPublish(readMany, uploads, span.afterPublish, today),
+      readMany(
+        batches.map((videoIds) => ({
+          name: 'videoContentTypes' as const,
+          request: { ...lifetime, videoIds },
+        })),
+      ),
+    ])
+    revenueRead = revRes
+    metrics = metRes
+    contentTypes = mergeUploadBatches(ctReads)
+  } else {
+    // Calendar/lifetime window: batch ALL videoMetrics, ALL videoContentTypes, and ALL videoRevenue
+    // batches together in ONE readMany (1 SQL query on warm cache; on cold cache, `probeMissGroup`
+    // probes batch 0 of videoRevenue first so a non-monetized channel stops after 1 revenue call).
+    const metricItems = batches.map((videoIds) => ({
+      name: 'videoMetrics' as const,
+      request: { ...span.calendar, videoIds },
+    }))
+    const contentTypeItems = batches.map((videoIds) => ({
+      name: 'videoContentTypes' as const,
+      request: { ...lifetime, videoIds },
+    }))
+    const revenueItems = batches.map((videoIds) => ({
+      name: 'videoRevenue' as const,
+      request: { ...span.calendar, videoIds, currency },
+    }))
+
+    const combined = await readMany([...metricItems, ...contentTypeItems, ...revenueItems], {
+      probeMissGroup: new Set(['videoRevenue'] as const),
+    })
+    const metricResults = combined.slice(0, batches.length) as ReadResult<
+      Record<string, VideoRowNumbers>
+    >[]
+    const contentTypeResults = combined.slice(batches.length, batches.length * 2) as ReadResult<
+      Record<string, CreatorContentType>
+    >[]
+    const revenueResults = combined.slice(batches.length * 2) as ReadResult<
+      Record<string, Revenue>
+    >[]
+
+    metrics = mergeUploadBatches(metricResults)
+    contentTypes = mergeUploadBatches(contentTypeResults)
+    revenueRead = reportedOf(mergeUploadBatches(revenueResults))
+  }
+
+  const revenuePart = revenuePartOf(currency, revenueRead)
+  if (!revenuePart.ok) {
+    await Promise.allSettled([historyPromise, drawablePromise])
+    return revenuePart
+  }
+  if (!metrics.ok) {
+    await Promise.allSettled([historyPromise, drawablePromise])
+    return metrics
+  }
+  if (!contentTypes.ok) {
+    await Promise.allSettled([historyPromise, drawablePromise])
+    return contentTypes
+  }
+
   const { revenue } = revenuePart
   const { rowRevenueOf, listRevenue } =
     'refusal' in revenue
@@ -542,20 +637,6 @@ export async function listVideos(
           rowRevenueOf: (videoId: string) => revenue.byVideo.get(videoId) ?? noRevenue,
           listRevenue: { currency: revenue.currency, reported: revenue.reported },
         }
-
-  const metrics =
-    'afterPublish' in span
-      ? await metricsAfterPublish(readChannel, uploads, span.afterPublish, today)
-      : await readEveryUpload(uploads, (videoIds) =>
-          readChannel('videoMetrics', { ...span.calendar, videoIds }),
-        )
-  if (!metrics.ok) return metrics
-  // A video's format is its lifetime one, whatever the window: one cached read serves them all.
-  const lifetime = rangeOf('lifetime', today, createdAt, processedThrough)
-  const contentTypes = await readEveryUpload(uploads, (videoIds) =>
-    readChannel('videoContentTypes', { ...lifetime, videoIds }),
-  )
-  if (!contentTypes.ok) return contentTypes
 
   const none = isAfterPublish ? noAddedMetrics : noMetrics
   const rows = uploads.map(
@@ -566,7 +647,7 @@ export async function listVideos(
       ...(metrics.byVideo.get(upload.videoId) ?? none),
       ...rowRevenueOf(upload.videoId),
       ...(isAfterPublish ? partialOf(window, publishDayOf(upload), processedThrough) : {}),
-      ...('daysByVideo' in metrics && isAfterPublish
+      ...(metrics.daysByVideo && isAfterPublish
         ? {
             engagedViewsByDay: engagedViewsByDayOf(
               window,
@@ -579,15 +660,10 @@ export async function listVideos(
       awaitingProcessing: isAwaitingProcessing(publishDayOf(upload), processedThrough),
     }),
   )
-  const historyPart = await historyPartOf(
-    tx,
-    channelId,
-    uploads,
-    rows,
-    span,
-    formatFilter,
-    trafficSource,
-  )
+  const [historyPart, drawable] = await Promise.all([
+    historyPartOf(uploads, rows, span, formatFilter, trafficSource, historyPromise),
+    drawablePromise,
+  ])
   const listed = historyPart.rows.filter(
     (video) =>
       (ids
@@ -597,7 +673,6 @@ export async function listVideos(
   )
   // The minimum guards the sort the creator sees, so it counts the row's own impressions, of the
   // traffic source when one is set. A row without impressions, as with no `history`, is kept.
-  const drawable = withRetentionCurve ? await drawableVideoIdsOf(tx, channelId) : null
   const shown = listed.filter(
     (video) =>
       (minImpressions === null ||

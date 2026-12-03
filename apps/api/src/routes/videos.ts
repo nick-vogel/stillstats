@@ -143,8 +143,12 @@ export function videoListRoute(
     const { request } = parsed
     const channelId = channelIdOf(c)
     if (!channelId) return refuse(c, 'not_connected')
-    const listed = await database.asUser(c.get('user').id, (tx) =>
-      listVideos(gateway, tx, channelId, request),
+    const userId = c.get('user').id
+    const listed = await listVideos(
+      gateway,
+      (work) => database.asUser(userId, work),
+      channelId,
+      request,
     )
     if (!listed.ok) {
       // The request is well formed, and turned away for the channel's Entitlement.

@@ -15,6 +15,7 @@ import {
   reportingDayOf,
   type YouTubeGateway,
 } from '@creator-analytics/youtube-gateway'
+import type { ReadChannelMany } from './freshness.ts'
 import { isOneOf } from './one-of.ts'
 
 // Google's numbers run a few days behind, 48 to 72 hours by the epic's own account, so the last
@@ -132,6 +133,32 @@ export async function channelRangeOf(
   if (!snippet.ok) return snippet
   const today = reportingDayOf(tx.now)
   const lastProcessed = await read(tx, channelId, 'lastProcessedDay', lastProcessedDaySearch(today))
+  if (!lastProcessed.ok) return lastProcessed
+  const processedThrough = processedThroughOf(lastProcessed.value, today)
+  const { createdAt } = snippet.value
+  const range = calendarRangeOf(choice, today, createdAt, processedThrough)
+  if (!range) return { ok: false, error: 'invalid_range' }
+  return { ok: true, range, processedThrough, creationDay: creationDayOf(createdAt) }
+}
+
+/**
+ * Like `channelRangeOf`, reading `channelSnippet` and `lastProcessedDay` together in one batched
+ * cache check / concurrent Google wave.
+ */
+export async function channelRangeScoped(
+  readMany: ReadChannelMany,
+  today: string,
+  choice: WindowChoice<Exclude<LifetimeOrCalendarWindow, 'custom'>>,
+): Promise<
+  | { ok: true; range: DateRange; processedThrough: string; creationDay: string | null }
+  | { ok: false; refusal: ReadRefusal }
+  | { ok: false; error: 'invalid_range' }
+> {
+  const [snippet, lastProcessed] = await readMany([
+    { name: 'channelSnippet', request: {} },
+    { name: 'lastProcessedDay', request: lastProcessedDaySearch(today) },
+  ] as const)
+  if (!snippet.ok) return snippet
   if (!lastProcessed.ok) return lastProcessed
   const processedThrough = processedThroughOf(lastProcessed.value, today)
   const { createdAt } = snippet.value

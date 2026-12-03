@@ -56,6 +56,18 @@ export async function readEveryUpload<V>(
   return { ok: true, byVideo }
 }
 
+/** Merges batch `ReadResult`s returned from `readMany` into one map by video id. */
+export function mergeUploadBatches<V>(
+  batches: readonly ReadResult<Record<string, V>>[],
+): { ok: true; byVideo: Map<string, V> } | { ok: false; refusal: ReadRefusal } {
+  const byVideo = new Map<string, V>()
+  for (const batch of batches) {
+    if (!batch.ok) return batch
+    for (const [videoId, value] of Object.entries(batch.value)) byVideo.set(videoId, value)
+  }
+  return { ok: true, byVideo }
+}
+
 /** ISO 8601: when the upload was published, or when a scheduled upload will be. */
 export function publishTimeOf(upload: Upload): string | null {
   const time = upload.scheduledFor ?? upload.publishedAt

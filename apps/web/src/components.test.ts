@@ -22,14 +22,15 @@ import {
 } from '@creator-analytics/api-types'
 import { createElement, createRef, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, test } from 'vitest'
+import { beforeAll, describe, expect, test } from 'vitest'
 import { AudienceRetention } from './AudienceRetention.tsx'
 import { everyFormatText, noNumbersText } from './audience.ts'
 import { Cards } from './Cards.tsx'
-import { ChannelSummaryFigures } from './ChannelSummaryFigures.tsx'
+import { ChannelSummaryFigures, preloadLaunchChart } from './ChannelSummaryFigures.tsx'
 import { Cities } from './Cities.tsx'
-import { ControlsBar, CustomRangeCalendar } from './ControlsBar.tsx'
+import { ControlsBar } from './ControlsBar.tsx'
 import { Countries } from './Countries.tsx'
+import { CustomRangeCalendar } from './CustomRangeCalendar.tsx'
 import { summaryViewOf } from './channel-summary.ts'
 import { chartLabelOf } from './chart-slider.ts'
 import { Devices, OperatingSystems } from './Devices.tsx'
@@ -69,6 +70,10 @@ import {
   type StepperPosition,
 } from './video-step.ts'
 import type { ChartDay } from './views-chart.ts'
+
+beforeAll(async () => {
+  await preloadLaunchChart()
+})
 
 function markupOf(element: ReactNode, saved: Preferences = {}): string {
   return renderToStaticMarkup(

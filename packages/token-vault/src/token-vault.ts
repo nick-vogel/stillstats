@@ -179,6 +179,9 @@ export interface ConnectionStatus {
   scopes: readonly { name: ScopeName; grantedAt: string }[]
 }
 
+/** Runs a short database transaction inside the caller's RLS scope. */
+export type RunScope = <T>(work: (tx: Scoped<'user' | 'channel'>) => Promise<T>) => Promise<T>
+
 export interface TokenVault {
   /**
    * A revenue intent names a channel the caller has checked the user holds. Nothing stores the
@@ -245,6 +248,17 @@ export interface TokenVault {
   withAuthority<T>(
     tx: Scoped<'user' | 'channel'>,
     source: string | UnclaimedGrant,
+    needs: ScopeName[],
+    call: (authority: GoogleAuthority) => Promise<T>,
+  ): Promise<{ ok: true; value: T } | { ok: false; refusal: AuthorityRefusal }>
+  /**
+   * Like `withAuthority` for a stored connection, but opens short database scopes to read and
+   * persist tokens and closes them before invoking `call`, so Google HTTP calls never hold a
+   * Postgres transaction open.
+   */
+  withScopedAuthority<T>(
+    runScope: RunScope,
+    channelId: string,
     needs: ScopeName[],
     call: (authority: GoogleAuthority) => Promise<T>,
   ): Promise<{ ok: true; value: T } | { ok: false; refusal: AuthorityRefusal }>
@@ -603,8 +617,11 @@ async function runWith<T>(accessToken: string, call: (authority: GoogleAuthority
   }
 }
 
-/** The token vault's two methods the YouTube gateway calls. */
-export type ConnectionAuthority = Pick<TokenVault, 'status' | 'withAuthority'>
+/** The token vault's methods the YouTube gateway calls. */
+export type ConnectionAuthority = Pick<
+  TokenVault,
+  'status' | 'withAuthority' | 'withScopedAuthority'
+>
 
 /**
  * For the worker's YouTube gateway: the authority of a stored connection, built from the probe's
@@ -612,7 +629,14 @@ export type ConnectionAuthority = Pick<TokenVault, 'status' | 'withAuthority'>
  * the source throws: only the API runs a consent.
  */
 export function createConnectionAuthority(options: GoogleTokenOptions): ConnectionAuthority {
-  const { renewedTokens } = googleTokens(options)
+  const { requestToken, sealed, renewedTokens } = googleTokens(options)
+  const { keys } = options
+  // Coalesce concurrent token refreshes for the same channel so parallel gateway reads never race
+  // against Google's token endpoint or revoke the same connection twice.
+  const refreshInFlight = new Map<
+    string,
+    Promise<{ ok: true; accessToken: string } | { ok: false; refusal: 'connection_revoked' }>
+  >()
   return {
     status: readStatus,
     async withAuthority(tx, source, needs, call) {
@@ -630,6 +654,85 @@ export function createConnectionAuthority(options: GoogleTokenOptions): Connecti
       const fresh = await renewedTokens(tx, source, stored, 'when_expiring')
       if (!fresh) return { ok: false, refusal: 'connection_revoked' }
       return runWith(fresh.accessToken, call)
+    },
+    async withScopedAuthority(runScope, channelId, needs, call) {
+      const loaded = await runScope(async (tx) => {
+        const [stored] = await tx.sql
+          .select()
+          .from(connections)
+          .where(eq(connections.channelId, channelId))
+        if (!stored) return { ok: false as const, refusal: 'not_connected' as const }
+        const refusal = authorityRefusal(statusOf(stored), needs)
+        if (refusal) return { ok: false as const, refusal }
+        const { keyVersion } = stored
+        const tokens: Tokens = {
+          accessToken: decryptToken(
+            keys,
+            { ciphertext: stored.accessToken, keyVersion },
+            channelId,
+          ),
+          accessTokenExpiresAt: stored.accessTokenExpiresAt,
+          refreshToken: decryptToken(
+            keys,
+            { ciphertext: stored.refreshToken, keyVersion },
+            channelId,
+          ),
+        }
+        const expiring = tokens.accessTokenExpiresAt.getTime() - refreshMarginMs <= tx.now.getTime()
+        if (!expiring && keyVersion !== keys.current) {
+          await tx.sql
+            .update(connections)
+            .set(sealed(channelId, tokens))
+            .where(eq(connections.channelId, channelId))
+        }
+        return { ok: true as const, tokens, expiring, now: tx.now }
+      })
+      if (!loaded.ok) return loaded
+      let accessToken = loaded.tokens.accessToken
+      if (loaded.expiring) {
+        let refresh = refreshInFlight.get(channelId)
+        if (!refresh) {
+          refresh = (async () => {
+            try {
+              const response = await requestToken({
+                grant_type: 'refresh_token',
+                refresh_token: loaded.tokens.refreshToken,
+              })
+              const fresh: Tokens = {
+                ...loaded.tokens,
+                accessToken: response.access_token,
+                accessTokenExpiresAt: expiresAt(loaded.now, response),
+              }
+              await runScope((tx) =>
+                tx.sql
+                  .update(connections)
+                  .set(sealed(channelId, fresh))
+                  .where(eq(connections.channelId, channelId)),
+              )
+              return { ok: true as const, accessToken: fresh.accessToken }
+            } catch (error) {
+              if (!(error instanceof GoogleRefusedGrantError)) throw error
+              await runScope(async (tx) => {
+                const [current] = await tx.sql
+                  .select({ status: connections.status })
+                  .from(connections)
+                  .where(eq(connections.channelId, channelId))
+                if (current?.status === 'active') {
+                  await markRevoked(tx, channelId, 'google_revocation')
+                }
+              })
+              return { ok: false as const, refusal: 'connection_revoked' as const }
+            }
+          })().finally(() => {
+            if (refreshInFlight.get(channelId) === refresh) refreshInFlight.delete(channelId)
+          })
+          refreshInFlight.set(channelId, refresh)
+        }
+        const refreshed = await refresh
+        if (!refreshed.ok) return refreshed
+        accessToken = refreshed.accessToken
+      }
+      return runWith(accessToken, call)
     },
   }
 }
@@ -886,6 +989,10 @@ export function createTokenVault({
         return runWith(accessToken, call)
       }
       return connectionAuthority.withAuthority(tx, source, needs, call)
+    },
+
+    withScopedAuthority(runScope, channelId, needs, call) {
+      return connectionAuthority.withScopedAuthority(runScope, channelId, needs, call)
     },
   }
 }

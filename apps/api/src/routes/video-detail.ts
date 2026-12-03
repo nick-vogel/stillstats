@@ -38,8 +38,13 @@ export function videoDetailRoute(
     if (!windowQuery.ok) return c.json({ error: windowQuery.error } satisfies ErrorAnswer, 400)
     const channelId = channelIdOf(c)
     if (!channelId) return refuse(c, 'not_connected')
-    const detail = await database.asUser(c.get('user').id, (tx) =>
-      videoDetail(gateway, tx, channelId, c.req.param('videoId'), windowQuery.choice),
+    const userId = c.get('user').id
+    const detail = await videoDetail(
+      gateway,
+      (work) => database.asUser(userId, work),
+      channelId,
+      c.req.param('videoId'),
+      windowQuery.choice,
     )
     if (!detail.ok) return answerFailedRead(c, detail)
     return c.json(detail.answer satisfies VideoDetailAnswer)

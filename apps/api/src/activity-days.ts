@@ -12,12 +12,18 @@ import type { SignedIn } from './signed-in.ts'
 export function recordActivityDay(database: WebDatabase) {
   return createMiddleware<SignedIn>(async (c, next) => {
     const userId = c.get('user').id
-    await database.asUser(userId, (scope) =>
+    // Run the idempotent upsert concurrently with the route handler so it stays off the critical
+    // path while still committing before the response finishes (even on refusals or errors).
+    const recorded = database.asUser(userId, (scope) =>
       scope.sql
         .insert(activityDays)
         .values({ userId, day: utcDayOf(scope.now) })
         .onConflictDoNothing(),
     )
-    await next()
+    try {
+      await next()
+    } finally {
+      await recorded
+    }
   })
 }
