@@ -40,8 +40,9 @@ export function useEditOffered(): boolean {
  * and a press outside close it, and change nothing. App holds what an apply saves and sends. From
  * 48rem wide (`useEditOffered`) "Edit layout" follows the layouts (stillstats#129): a press closes
  * the dialog without moving focus back, and calls `onEdit`, which starts edit mode and focuses its
- * first card. It waits for `onEdit`, which App gives once the preferences read lands, so a draft is
- * never built from the default layout and saved over the stored one.
+ * first card. It waits for `onEdit`, which App gives once the server's preferences are known (their
+ * read landed, or a reset cleared them), so a draft is never built from the default layout and saved
+ * over the stored one. A failed read leaves them unknown, and the button out.
  */
 export function LayoutDialog({
   open,

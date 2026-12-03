@@ -8103,6 +8103,18 @@ describe('edit mode with the keyboard (stillstats#129)', () => {
     expect(api.preferences.layout).toEqual(revenueOnlySaved.layout)
   })
 
+  test('a failed preferences read offers no "Edit layout", so no draft of the default layout is saved over the stored one', async () => {
+    const api = installFakeApi(revenueOnlySaved)
+    api.summaryDays = fakeDays
+    api.failNext('GET /api/me/preferences')
+    const { container } = await render()
+    expect(alertOf(container)).toBe('Error: The API answered 500')
+
+    expect(buttonsNamed(await openLayoutDialogFrom(container), 'Edit layout')).toEqual([])
+    expect(savesOf(api)).toEqual([])
+    expect(api.preferences.layout).toEqual(revenueOnlySaved.layout)
+  })
+
   test('"Edit layout" pressed on Settings lands on the channel screen in edit mode', async () => {
     const api = installFakeApi(everythingSaved)
     api.summaryDays = fakeDays
