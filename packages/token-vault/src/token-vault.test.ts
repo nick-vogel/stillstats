@@ -9,6 +9,7 @@ import {
   connectionIdentifiers,
   connections,
   deletionRequests,
+  memberships,
   quotaUsage,
   type Scoped,
   securityEvents,
@@ -26,7 +27,7 @@ import {
   type Reporter,
   recordingReporter,
 } from '@creator-analytics/reporter'
-import { eq, sql } from 'drizzle-orm'
+import { and, eq, sql } from 'drizzle-orm'
 import { describe, expect, onTestFinished, vi } from 'vitest'
 import { parseTokenKeys, type TokenKeys } from './encryption.ts'
 import {
@@ -1326,5 +1327,239 @@ describe('the revocation backstop', () => {
     await worker.forChannel(gone, (tx) => prober.probe(tx, gone))
 
     expect(google.issuedAccessTokens).toEqual([])
+  })
+})
+
+describe('withScopedAuthority: short DB scopes and coalesced refresh', () => {
+  test('a refresh that finishes after addScopes does not overwrite the new revenue tokens', async ({
+    web,
+    worker,
+    google,
+    vault,
+  }) => {
+    const channelId = await connect(
+      web,
+      vault,
+      'vault-user-a',
+      await consent(web, vault, 'vault-user-a'),
+    )
+    await web.asUser('vault-user-a', (tx) =>
+      tx.sql.update(connections).set({ accessTokenExpiresAt: tx.now }),
+    )
+
+    let releaseRefresh!: () => void
+    let refreshStarted!: () => void
+    const refreshInFlight = new Promise<void>((resolve) => {
+      refreshStarted = resolve
+    })
+    const refreshGate = new Promise<void>((resolve) => {
+      releaseRefresh = resolve
+    })
+
+    const realFetch = globalThis.fetch
+    const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+      const bodyText = init?.body instanceof URLSearchParams ? init.body.toString() : ''
+      if (url === google.tokenEndpoint && bodyText.includes('grant_type=refresh_token')) {
+        const response = await realFetch(input, init)
+        refreshStarted()
+        await refreshGate
+        return response
+      }
+      return realFetch(input, init)
+    })
+
+    try {
+      const readPromise = vault.withScopedAuthority(
+        (work) => web.asUser('vault-user-a', work),
+        channelId,
+        ['youtube.readonly'],
+        async (auth) => auth.bearer(),
+      )
+      await refreshInFlight
+
+      // While the old refresh is paused, complete revenue consent (addScopes replaces the tokens).
+      const revenueGrant = await consent(web, vault, 'vault-user-a', {
+        purpose: 'revenue',
+        channelId,
+      })
+      const added = await web.asUser('vault-user-a', (tx) =>
+        vault.addScopes(tx, channelId, { grant: revenueGrant, youtubeChannelId: 'UC-scoped' }),
+      )
+      expect(added).toEqual({ ok: true })
+      const [afterAddScopes] = await worker.forChannel(channelId, (tx) =>
+        tx.sql
+          .select({
+            refreshToken: connections.refreshToken,
+            accessToken: connections.accessToken,
+          })
+          .from(connections)
+          .where(eq(connections.channelId, channelId)),
+      )
+
+      releaseRefresh()
+      const result = await readPromise
+      expect(result.ok).toBe(true)
+
+      const [afterRefresh] = await worker.forChannel(channelId, (tx) =>
+        tx.sql
+          .select({
+            refreshToken: connections.refreshToken,
+            accessToken: connections.accessToken,
+          })
+          .from(connections)
+          .where(eq(connections.channelId, channelId)),
+      )
+      expect(afterRefresh).toEqual(afterAddScopes)
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
+  test('concurrent withScopedAuthority calls on an expiring token coalesce to one refresh call', async ({
+    web,
+    google,
+    vault,
+  }) => {
+    const channelId = await connect(
+      web,
+      vault,
+      'vault-user-a',
+      await consent(web, vault, 'vault-user-a'),
+    )
+    await web.asUser('vault-user-a', (tx) =>
+      tx.sql.update(connections).set({ accessTokenExpiresAt: tx.now }),
+    )
+    const before = google.issuedAccessTokens.length
+
+    const results = await Promise.all(
+      [1, 2, 3].map(() =>
+        vault.withScopedAuthority(
+          (work) => web.asUser('vault-user-a', work),
+          channelId,
+          ['youtube.readonly'],
+          async (auth) => auth.bearer(),
+        ),
+      ),
+    )
+
+    expect(google.issuedAccessTokens).toHaveLength(before + 1)
+    const refreshed = google.issuedAccessTokens[before]
+    expect(results).toEqual([
+      { ok: true, value: refreshed },
+      { ok: true, value: refreshed },
+      { ok: true, value: refreshed },
+    ])
+  })
+
+  test('coalesced invalid_grant still revokes the channel under a second member when the leader loses membership mid-refresh', async ({
+    web,
+    worker,
+    google,
+    vault,
+  }) => {
+    const channelId = await connect(
+      web,
+      vault,
+      'vault-user-a',
+      await consent(web, vault, 'vault-user-a'),
+    )
+    await seedUser(web, 'vault-user-b')
+    await worker.forChannel(channelId, (tx) =>
+      tx.sql.insert(memberships).values({ channelId, userId: 'vault-user-b', role: 'member' }),
+    )
+    await revokeInGoogleSettings(google)
+    await web.asUser('vault-user-a', (tx) =>
+      tx.sql.update(connections).set({ accessTokenExpiresAt: tx.now }),
+    )
+
+    let releaseRefresh!: () => void
+    let refreshStarted!: () => void
+    const refreshInFlight = new Promise<void>((resolve) => {
+      refreshStarted = resolve
+    })
+    const refreshGate = new Promise<void>((resolve) => {
+      releaseRefresh = resolve
+    })
+
+    const realFetch = globalThis.fetch
+    const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+      const bodyText = init?.body instanceof URLSearchParams ? init.body.toString() : ''
+      if (url === google.tokenEndpoint && bodyText.includes('grant_type=refresh_token')) {
+        const response = await realFetch(input, init)
+        refreshStarted()
+        await refreshGate
+        return response
+      }
+      return realFetch(input, init)
+    })
+
+    try {
+      const leaderPromise = vault.withScopedAuthority(
+        (work) => web.asUser('vault-user-a', work),
+        channelId,
+        ['youtube.readonly'],
+        async (auth) => auth.bearer(),
+      )
+      await refreshInFlight
+      const followerPromise = vault.withScopedAuthority(
+        (work) => web.asUser('vault-user-b', work),
+        channelId,
+        ['youtube.readonly'],
+        async (auth) => auth.bearer(),
+      )
+      // Give follower a turn to read its own Transaction 1 and join refreshInFlight.
+      await new Promise((resolve) => setTimeout(resolve, 25))
+      // Remove leader's membership before the invalid_grant response resolves.
+      await worker.forChannel(channelId, (tx) =>
+        tx.sql
+          .delete(memberships)
+          .where(and(eq(memberships.channelId, channelId), eq(memberships.userId, 'vault-user-a'))),
+      )
+
+      releaseRefresh()
+      const [leader, follower] = await Promise.all([leaderPromise, followerPromise])
+      expect(leader.ok).toBe(false)
+      expect(follower).toEqual({ ok: false, refusal: 'connection_revoked' })
+      expect(await revocationOf(worker, vault, channelId)).toEqual({
+        state: 'revoked',
+        requests: [{ reason: 'google_revocation' }],
+      })
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
+  test('non-expiring withScopedAuthority re-seals tokens stored under an older key version', async ({
+    web,
+    worker,
+    google,
+    keyOne,
+    vault,
+  }) => {
+    const channelId = await connect(
+      web,
+      vault,
+      'vault-user-a',
+      await consent(web, vault, 'vault-user-a'),
+    )
+    const rotated = vaultFor(google, parseTokenKeys(`1:${keyOne},2:${keyText()}`))
+
+    const result = await rotated.withScopedAuthority(
+      (work) => web.asUser('vault-user-a', work),
+      channelId,
+      ['youtube.readonly'],
+      async (auth) => auth.bearer(),
+    )
+
+    expect(result).toEqual({ ok: true, value: google.issuedAccessTokens[0] })
+    const [stored] = await worker.forChannel(channelId, (tx) =>
+      tx.sql
+        .select({ keyVersion: connections.keyVersion })
+        .from(connections)
+        .where(eq(connections.channelId, channelId)),
+    )
+    expect(stored).toEqual({ keyVersion: 2 })
   })
 })

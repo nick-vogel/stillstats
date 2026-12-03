@@ -631,12 +631,14 @@ export type ConnectionAuthority = Pick<
 export function createConnectionAuthority(options: GoogleTokenOptions): ConnectionAuthority {
   const { requestToken, sealed, renewedTokens } = googleTokens(options)
   const { keys } = options
-  // Coalesce concurrent token refreshes for the same channel so parallel gateway reads never race
-  // against Google's token endpoint or revoke the same connection twice.
+  // Coalesce only the HTTP refresh call to Google per (channel, stored refresh ciphertext), never
+  // any caller's RLS database scope: each caller reads and persists under its own `runScope`.
   const refreshInFlight = new Map<
     string,
-    Promise<{ ok: true; accessToken: string } | { ok: false; refusal: 'connection_revoked' }>
+    Promise<{ ok: true; response: TokenResponse } | { ok: false; refusal: 'connection_revoked' }>
   >()
+  const refreshFlightKey = (channelId: string, refreshCiphertext: string) =>
+    `${channelId}:${refreshCiphertext}`
   return {
     status: readStatus,
     async withAuthority(tx, source, needs, call) {
@@ -655,6 +657,8 @@ export function createConnectionAuthority(options: GoogleTokenOptions): Connecti
       if (!fresh) return { ok: false, refusal: 'connection_revoked' }
       return runWith(fresh.accessToken, call)
     },
+    // Precedent: `withAuthority` + `renewedTokens` above, split across two short DB scopes so no
+    // Postgres transaction stays open across Google's token endpoint or the caller's Google read.
     async withScopedAuthority(runScope, channelId, needs, call) {
       const loaded = await runScope(async (tx) => {
         const [stored] = await tx.sql
@@ -683,54 +687,100 @@ export function createConnectionAuthority(options: GoogleTokenOptions): Connecti
           await tx.sql
             .update(connections)
             .set(sealed(channelId, tokens))
-            .where(eq(connections.channelId, channelId))
+            .where(
+              and(
+                eq(connections.channelId, channelId),
+                eq(connections.status, 'active'),
+                eq(connections.refreshToken, stored.refreshToken),
+              ),
+            )
         }
-        return { ok: true as const, tokens, expiring, now: tx.now }
+        return {
+          ok: true as const,
+          tokens,
+          storedRefreshToken: stored.refreshToken,
+          expiring,
+          now: tx.now,
+        }
       })
       if (!loaded.ok) return loaded
       let accessToken = loaded.tokens.accessToken
       if (loaded.expiring) {
-        let refresh = refreshInFlight.get(channelId)
+        const flightKey = refreshFlightKey(channelId, loaded.storedRefreshToken)
+        let refresh = refreshInFlight.get(flightKey)
+        const isLeader = !refresh
         if (!refresh) {
-          refresh = (async () => {
-            try {
-              const response = await requestToken({
-                grant_type: 'refresh_token',
-                refresh_token: loaded.tokens.refreshToken,
-              })
-              const fresh: Tokens = {
-                ...loaded.tokens,
-                accessToken: response.access_token,
-                accessTokenExpiresAt: expiresAt(loaded.now, response),
+          refresh = requestToken({
+            grant_type: 'refresh_token',
+            refresh_token: loaded.tokens.refreshToken,
+          }).then(
+            (response) => ({ ok: true as const, response }),
+            (error: unknown) => {
+              if (error instanceof GoogleRefusedGrantError) {
+                return { ok: false as const, refusal: 'connection_revoked' as const }
               }
-              await runScope((tx) =>
-                tx.sql
-                  .update(connections)
-                  .set(sealed(channelId, fresh))
-                  .where(eq(connections.channelId, channelId)),
-              )
-              return { ok: true as const, accessToken: fresh.accessToken }
-            } catch (error) {
-              if (!(error instanceof GoogleRefusedGrantError)) throw error
-              await runScope(async (tx) => {
-                const [current] = await tx.sql
-                  .select({ status: connections.status })
-                  .from(connections)
-                  .where(eq(connections.channelId, channelId))
-                if (current?.status === 'active') {
-                  await markRevoked(tx, channelId, 'google_revocation')
-                }
-              })
-              return { ok: false as const, refusal: 'connection_revoked' as const }
-            }
-          })().finally(() => {
-            if (refreshInFlight.get(channelId) === refresh) refreshInFlight.delete(channelId)
-          })
-          refreshInFlight.set(channelId, refresh)
+              throw error
+            },
+          )
+          // Avoid unhandled rejection warnings if no follower awaits before leader catches.
+          refresh.catch(() => {})
+          refreshInFlight.set(flightKey, refresh)
         }
-        const refreshed = await refresh
-        if (!refreshed.ok) return refreshed
-        accessToken = refreshed.accessToken
+        try {
+          const refreshed = await refresh
+          if (!refreshed.ok) {
+            // Each caller runs revocation under its own RLS scope so a leader losing membership
+            // mid-refresh cannot prevent a still-authorized member from revoking the channel.
+            await runScope(async (tx) => {
+              const [current] = await tx.sql
+                .select({ status: connections.status, refreshToken: connections.refreshToken })
+                .from(connections)
+                .where(eq(connections.channelId, channelId))
+              if (
+                current?.status === 'active' &&
+                current.refreshToken === loaded.storedRefreshToken
+              ) {
+                await markRevoked(tx, channelId, 'google_revocation')
+              }
+            })
+            return refreshed
+          }
+          const fresh: Tokens = {
+            ...loaded.tokens,
+            accessToken: refreshed.response.access_token,
+            accessTokenExpiresAt: expiresAt(loaded.now, refreshed.response),
+          }
+          // Persist conditionally under the caller's own scope so a refresh that overlapped
+          // `addScopes`, `attach`, or `disconnect` never overwrites newer tokens or a revocation.
+          const persisted = await runScope(async (tx) => {
+            const updated = await tx.sql
+              .update(connections)
+              .set(sealed(channelId, fresh))
+              .where(
+                and(
+                  eq(connections.channelId, channelId),
+                  eq(connections.status, 'active'),
+                  eq(connections.refreshToken, loaded.storedRefreshToken),
+                  lt(connections.accessTokenExpiresAt, fresh.accessTokenExpiresAt),
+                ),
+              )
+              .returning({ channelId: connections.channelId })
+            if (updated.length > 0) return { ok: true as const }
+            const [current] = await tx.sql
+              .select({ status: connections.status, scopes: connections.scopes })
+              .from(connections)
+              .where(eq(connections.channelId, channelId))
+            if (!current) return { ok: false as const, refusal: 'not_connected' as const }
+            const refusal = authorityRefusal(statusOf(current), needs)
+            return refusal ? { ok: false as const, refusal } : { ok: true as const }
+          })
+          if (!persisted.ok) return persisted
+          accessToken = fresh.accessToken
+        } finally {
+          if (isLeader && refreshInFlight.get(flightKey) === refresh) {
+            refreshInFlight.delete(flightKey)
+          }
+        }
       }
       return runWith(accessToken, call)
     },
