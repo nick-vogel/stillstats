@@ -32,6 +32,8 @@
 - A screen's revenue text shows only when revenue is in the metric set, beside the existing consent and "revenue reported" checks: the gate is `metrics.has('revenue')`, as the revenue card, the revenue chart and the revenue columns already use (`channel-summary.ts:204`, `numbers-table.ts` `columnShownIn`). Finding 1.
 - `MetricCharts` decides each of its two parts on its own: the charts when one is drawn or the set holds a charted metric, the numbers table when `viewsTableOf` gives it a value column. A part with nothing to show draws nothing; the component returns null only when neither part shows. Finding 2.
 - Every write edit mode starts ("Save layout", "Save as new layout", "Done") takes the one in-flight lock `layoutSavingNow` that `saveLayout` already holds (`15f81883`, stillstats#131 review pass 1 finding 1), the bar disables all three buttons while it holds, and a failed write keeps edit mode and the draft, as a failed "Save layout" does today (`app.test.ts:8945`). Findings 3 and 4.
+- Remediation 1: `finishEditing` tells an explicit "Done" from every other end by `returnFocus && !finished`. Only that path awaits `preferences.save` (now `Promise<boolean>`) under the lock; "Save layout" passes the draft it saved as `finished`, so it ends edit mode at once while it still holds the lock, as "Save as new layout" already did. Finding 3, `a6f68f15`.
+- Remediation 1: the numbers table part of `MetricCharts` shows when `viewsTableOf(days, total, defaultViewsSort, undefined, { metrics }).columns.length > 1`, the same call `NumbersTable` makes, so the card and the table it draws cannot disagree. Finding 2, `721000b6`.
 
 ## Confirmed Issues
 
@@ -406,3 +408,30 @@ Tests added or modified: 252 declarations in 22 files · red at `a1484921`: 9 ·
 
 ## Verdict
 Not ready as-is. Fix findings 1, 2 and 3 before the PR opens: a revenue amount shown on a layout the creator built without revenue, a numbers table card that draws nothing, and a failed "Done" that loses the edit session. Findings 4 to 10 are LOW and can land with them or as follow-ups; the Needs Further Investigation items need a browser check or Nick's decision, not a fix. No prior review findings were claimed by this branch.
+
+## Remediation — 2026-12-03
+| Finding | Commit | Proof | Comments added | Verify verdict |
+| --- | --- | --- | --- | --- |
+| 1 (MEDIUM) | `0d229c94` stillstats#122 pre-PR review 1 finding 1: a layout without the revenue card still shows revenue notes | red→green: repro `-t "finding 1"` (2 tests); new `app.test.ts` "the revenue notes follow the revenue card, not the revenue answer (stillstats#122)" (4 rows, the 2 without the card red at `4fdaf76d`) and a `video-detail.test.ts` case for a set without revenue | 0 (one existing doc comment on `detailCurrencyNoteOf` updated to the new gate) | fixed |
+| 2 (MEDIUM) | `721000b6` stillstats#122 pre-PR review 1 finding 2: a numbers table card draws nothing without engaged views or watch hours | red→green: repro `-t "finding 2"`; new `app.test.ts` "the current layout" rows for the summary and a video's detail on `[views 4, numbersTable 12]` (both red at `4fdaf76d`) | 0 | fixed; introduced 2 LOW (below) |
+| 3 (MEDIUM) | `a6f68f15` stillstats#122 pre-PR review 1 finding 3: a failed "Done" save throws away every edit made in edit mode | red→green: repro `-t "finding 3"`; new `app.test.ts` "edit mode with the keyboard (stillstats#129)" test: the failed save's toast shows, edit mode and the draft stay, a second "Done" saves and ends it (red at `4fdaf76d`) | 0 (the existing comment above `finishEditing` rewritten to match) | fixed; introduced 3 LOW (below) |
+| 4 (LOW) | — deferred (LOW tail, eng-pipeline#34) | the repro `-t "finding 4"` now passes, since finding 3's brief disabled "Done" while the lock holds; "Save as new layout" is still live during a held write | — | partly closed by finding 3, not worked |
+| 5 (LOW) | — deferred | repro `-t "finding 5"` still red | — | not worked |
+| 6 (LOW) | — deferred | — | — | not worked |
+| 7 (LOW) | — deferred | — | — | not worked |
+| 8 (LOW) | — deferred | — | — | not worked |
+| 9 (LOW) | — deferred | — | — | not worked |
+| 10 (LOW) | — deferred | — | — | not worked |
+
+Suites: `app.test.ts`, `video-detail.test.ts`, `metric-charts.test.ts`, `numbers-table.test.ts`, `channel-summary.test.ts`, `layout-edit.test.ts` green after each cluster; `pnpm exec vitest run apps/web` (74 files, 3025 tests), `pnpm typecheck` and `pnpm lint` green at `a6f68f15`; the repro file at `a6f68f15`: findings 1 to 4 green, finding 5 red. Phase 2: one `pr-review-finder` disprove agent on all three fixes (finding 2 and 3 touched the shared `MetricCharts` and `preferences.save`). It reported 5 defects the fixes introduce, all LOW, which trips Phase 2.5 (more than 2): no rework was done, and the round stops here for Nick.
+
+### Known regressions, deferred
+- The doc comment above `MetricCharts` still says that with no chart drawn and neither engaged views nor watch time in the set it shows nothing at all, now false when the set gives the table a column (views, impressions, CTR) — introduced by `721000b6`, verdict "a stale doc comment", not fixed because of the tripwire.
+- On a video's detail screen for a set such as `[views, numbersTable]` over a window with no days, the delay note now shows alone, where the component drew nothing: `tableShown` reads the set alone, so the early return no longer fires and `if (!charts || !first || !last)` returns `noteLine` — introduced by `721000b6`, verdict "the note belongs to the charts part, and here the charts part isn't shown", not fixed because of the tripwire.
+- "Done"'s continuation can close a later edit session: press "Done" on a slow network, leave the summary (edit mode ends), come back and start edit mode again; when the first PUT lands, `setEditDraft(null)` ends the new session. Nothing is lost, as edits stay locked until the PUT lands. Suggested shape: the continuation does nothing unless the draft it started from is still the current one — introduced by `a6f68f15`, verdict "Done's success can close a later edit session", not fixed because of the tripwire.
+- A focused "Done" that becomes `disabled` while its save runs loses focus to the body, and a failed save puts it nowhere, so a keyboard user has to find the button again ("Save layout" already behaves so) — introduced by `a6f68f15`, verdict "focus is lost when the save fails" (from reasoning, not run in a browser), not fixed because of the tripwire.
+- A failed "Done" can show no toast when another `{ layout, view }` save started while it was in flight, since `preferences.save`'s failure handler returns before the toast when `lost` is empty; edit mode stays, and "Done" again recovers — introduced by `a6f68f15`, verdict "a failed Done can say nothing", edge case, not fixed because of the tripwire.
+- Not counted as introduced: "Save as new layout" stays live while "Done" holds the lock and its dialog closes when the save lands (finding 4's open half, its window widened by `a6f68f15`); `viewsTableOf` runs once in `MetricCharts` to count columns and again in `NumbersTable` (the brief's recommended shape, a cost and not a defect).
+
+### Rework briefs
+- None: the Phase 2.5 tripwire stopped the round before any rework.
