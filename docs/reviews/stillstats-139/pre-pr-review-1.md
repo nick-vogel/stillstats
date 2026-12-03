@@ -82,3 +82,8 @@ Branch adds no tests (only `AGENTS.md` and `CLAUDE.md` are added); Phase 4.5 tau
 ## Verdict
 
 **Ready to open PR** (once `pnpm check:private` and `pnpm check:private --range origin/main..HEAD` pass outside the sandbox). Zero CRITICAL, HIGH, or MEDIUM findings; Finding 1 is LOW and optional before merge.
+
+## Remediation — 2026-12-02
+| Finding | Commit | Proof | Comments added | Verify verdict |
+| --- | --- | --- | --- | --- |
+| 1 (LOW) | — deferred | — | — | not worked: LOW findings wait for Nick to opt in |
