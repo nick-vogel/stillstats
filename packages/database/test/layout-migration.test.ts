@@ -57,8 +57,15 @@ describe('migration 0051 under forced row-level security, as staging and product
 
     await database.migrateOn()
 
-    // A user who signs up after the release.
-    await database.asAdmin((setup) => insertUser(setup)(users.later))
+    // A user who signs up after the release and saves another preference, so the column's own
+    // default is what the read sees: with no preferences row the read answers nothing whatever the
+    // column does.
+    await database.asAdmin(async (setup) => {
+      await insertUser(setup)(users.later)
+      await setup.query("insert into preferences (user_id, theme) values ($1, 'dark')", [
+        users.later,
+      ])
+    })
   }, 60_000)
 
   afterAll(async () => {
@@ -104,6 +111,6 @@ describe('migration 0051 under forced row-level security, as staging and product
   }, 60_000)
 
   test('a user created after the migration has no layout', async () => {
-    expect(await preferencesOf(users.later)).toBeUndefined()
+    expect(await preferencesOf(users.later)).toEqual({ layout: null, view: null, theme: 'dark' })
   }, 60_000)
 })
