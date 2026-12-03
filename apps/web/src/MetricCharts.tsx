@@ -1,9 +1,4 @@
-import type {
-  ChartCard,
-  RevenueCurrency,
-  SummaryUpload,
-  ViewPreference,
-} from '@creator-analytics/api-types'
+import type { ChartCard, RevenueCurrency, SummaryUpload } from '@creator-analytics/api-types'
 import { Fragment, type ReactNode, useMemo, useSyncExternalStore } from 'react'
 import { track } from './analytics.ts'
 import { ChartModes, useChartMode } from './ChartModes.tsx'
@@ -34,7 +29,7 @@ import {
 } from './metric-plot.ts'
 import { NumbersTable } from './NumbersTable.tsx'
 import type { ViewsTotal } from './numbers-table.ts'
-import { chartCardOf, rpmAdsAndPremiumOnlyOf, usePreferences } from './preferences.ts'
+import { chartCardOf, metricSetOf, rpmAdsAndPremiumOnlyOf, usePreferences } from './preferences.ts'
 import { revenueText } from './revenue.ts'
 import { type Navigate, type Route, routeWithChartCard } from './route.ts'
 import { stackedChartsQuery } from './stacked-charts.ts'
@@ -124,19 +119,18 @@ function useChartCardChoice(
 }
 
 /**
- * What a screen passes its cards and its charts over the days in the user's view: on a screen too
- * small to stack the charts, the cards' choice and the one chart it shows; on a larger one, or where
- * at most one chart is drawn, as in Revenue only (`viewPreference`, stillstats#102), no choice, and
- * every chart drawn. Everything by default.
+ * What a screen passes its cards and its charts over the days in the saved metric set
+ * (`metricSetOf`, stillstats#124): on a screen too small to stack the charts, the cards' choice and
+ * the one chart it shows; on a larger one, or where at most one chart is drawn, as in Revenue only
+ * (stillstats#102), no choice, and every chart drawn.
  */
 export function useChartChoice(
   route: Route,
   navigate: Navigate,
   days: ChartDay[],
-  viewPreference: ViewPreference = 'everything',
 ): { choice: ChartCardChoice | undefined; shown: ChartCard | null } {
   const stacked = useStackedCharts()
-  const charts = chartsDrawnOf(days, viewPreference)
+  const charts = chartsDrawnOf(days, metricSetOf(usePreferences().saved))
   const choice = useChartCardChoice(route, navigate, charts)
   return stacked || charts.length < 2
     ? { choice: undefined, shown: null }
@@ -302,10 +296,12 @@ function MetricPlot({
  * charts stacked a second, pointer-only row sits under the first plot, so a wide screen shows the
  * uploads at the top too; a screen that passes none, such as the video detail, draws no row and no
  * line.
- * With no day, it shows the note alone. In Revenue only (`viewPreference`, stillstats#102), only the
- * charts `chartsDrawnOf` draws in it: the revenue chart, with its mode switch, its note and a numbers
- * table of the date and the revenue, and no upload markers or upload day lines, which sit under the
- * engaged views chart; with no revenue on the days, nothing at all. Everything by default.
+ * With no day, it shows the note alone. It shows only the charts `chartsDrawnOf` draws in the saved
+ * metric set (`metricSetOf`, stillstats#124), and the upload markers and upload day lines only with
+ * the engaged views chart, which they sit under. With no chart drawn and neither engaged views nor
+ * watch time in the set, the two charts every day draws, it shows nothing at all. So Revenue only
+ * (stillstats#102) shows the revenue chart, with its mode switch, its note and a numbers table of
+ * the date and the revenue, and nothing with no revenue on the days.
  */
 export function MetricCharts({
   days,
@@ -315,7 +311,6 @@ export function MetricCharts({
   note,
   shown,
   uploads,
-  viewPreference = 'everything',
 }: {
   days: ChartDay[]
   total: ViewsTotal
@@ -326,11 +321,11 @@ export function MetricCharts({
   shown: ChartCard | null
   /** The window's uploads, which the upload markers show under the axis and the plots' lines mark. */
   uploads?: SummaryUpload[]
-  /** The user's view, which chooses the charts drawn (stillstats#101). */
-  viewPreference?: ViewPreference
 }) {
   const { mode, changeMode } = useChartMode(route, navigate)
-  const adsAndPremiumOnly = rpmAdsAndPremiumOnlyOf(usePreferences().saved)
+  const { saved } = usePreferences()
+  const adsAndPremiumOnly = rpmAdsAndPremiumOnlyOf(saved)
+  const metrics = metricSetOf(saved)
   // Kept across renders, so each plot's definition changes only with the days, the mode or the RPM
   // switch.
   const charts = useMemo(
@@ -341,14 +336,14 @@ export function MetricCharts({
   const xs = useMemo(() => charts?.points.map((_, index) => index) ?? [], [charts])
   // One cursor for every chart, created here so a pointer, tap or key on any plot moves them all.
   const group = useChartCursor(xs)
-  const drawn = chartsDrawnOf(days, viewPreference)
+  const drawn = chartsDrawnOf(days, metrics)
   // The upload markers and their day lines sit under the engaged views chart, so they show with it.
   const shownUploads = drawn.includes('engagedViews') ? uploads : undefined
   const dayPlaces = useUploadDayPlaces(shownUploads, days)
   const historyStart = historyStartIndexOf(days)
   const first = days[0]
   const last = days.at(-1)
-  if (viewPreference === 'revenue' && drawn.length === 0) return null
+  if (drawn.length === 0 && !metrics.has('engagedViews') && !metrics.has('watchTime')) return null
   const noteLine = note && <p className="note">{note}</p>
   if (!charts || !first || !last) return noteLine || null
 
@@ -414,7 +409,6 @@ export function MetricCharts({
           },
           total: text.totalRow,
         }}
-        viewPreference={viewPreference}
       />
       {daysCarryRevenue(days) && <p className="note">{revenueText.otherSourcesNote}</p>}
     </section>

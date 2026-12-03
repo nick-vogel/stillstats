@@ -12,6 +12,7 @@ import {
   viewsLineOf,
   watchHoursCardOf,
 } from './cards.ts'
+import { metricSetOf } from './preferences.ts'
 
 describe('the engaged views card', () => {
   test('shows engaged views, with the views as a smaller line under them', () => {
@@ -256,6 +257,19 @@ describe('the estimated revenue card in each view (stillstats#102)', () => {
       )
     },
   )
+})
+
+describe('the estimated revenue card in a metric set (stillstats#124)', () => {
+  test('drops its RPM line when the set holds revenue without engaged views, and keeps it with both', () => {
+    expect(
+      revenueCardOf(revenue, 9365, true, 'en-US', { metrics: metricSetOf({ view: 'revenue' }) }),
+    ).toEqual({ label: 'Estimated revenue', text: '$42.80', chart: 'revenue' })
+    expect(
+      revenueCardOf(revenue, 9365, true, 'en-US', {
+        metrics: new Set(['engagedViews', 'revenue'] as const),
+      }),
+    ).toMatchObject({ detail: 'RPM: $4.57', detailChart: 'rpm' })
+  })
 })
 
 describe('whether YouTube reported revenue over the days', () => {

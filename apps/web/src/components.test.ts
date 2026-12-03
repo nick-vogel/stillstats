@@ -1638,9 +1638,8 @@ describe('the metric charts in each view (stillstats#102)', () => {
         note: delayNoteOf('2026-10-04'),
         shown: null,
         uploads,
-        viewPreference,
       }),
-      saved,
+      { ...saved, view: viewPreference },
     )
   }
   const headingsIn = (markup: string) =>
@@ -1692,8 +1691,8 @@ describe('the metric charts in each view (stillstats#102)', () => {
       markupOf(
         createElement(MetricChartsPlaceholder, {
           route: { ...defaultRoute, chart: 'daily' },
-          viewPreference,
         }),
+        { view: viewPreference },
       )
     const chartsIn = (markup: string) => markup.match(/class="metric-chart[" ]/g) ?? []
 

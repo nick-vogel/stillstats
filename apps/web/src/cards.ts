@@ -10,6 +10,7 @@ import {
 } from '@creator-analytics/api-types'
 import type { Figure } from './Figures.tsx'
 import { ctrTextOf, historyText } from './history.ts'
+import { everyMetric, type MetricSet, rpmShownIn } from './metric-set.ts'
 import { revenueText, rpmLineOf, rpmOf, wrappableMoneyTextOf } from './revenue.ts'
 import { watchHoursTextOf } from './watch-hours.ts'
 
@@ -129,8 +130,11 @@ export interface RpmOptions {
   adsAndPremiumOnly?: boolean
 }
 
-/** The revenue card's options: the RPM switch, and the user's view (stillstats#101). */
-export type CardOptions = RpmOptions & { view?: ViewPreference }
+/**
+ * The revenue card's options: the RPM switch, the metric set (stillstats#124), and the user's view
+ * (stillstats#101), which only the video detail's headline still passes.
+ */
+export type CardOptions = RpmOptions & { metrics?: MetricSet; view?: ViewPreference }
 
 /**
  * Estimated revenue in the answer's currency, the channel's or one video's, with RPM as the smaller
@@ -139,9 +143,10 @@ export type CardOptions = RpmOptions & { view?: ViewPreference }
  * it. When YouTube reports no revenue over the answer's date range, a message saying so in place of
  * "$0.00": Google answers a channel outside the program with zeros as often as with a 403 (Nick's
  * walk of 2026-10-10), and no YouTube API says whether a channel is in it. With the RPM switch on
- * (`adsAndPremiumOnly`), the RPM line counts only ads and YouTube Premium; off by default. In
- * Revenue only (`view`), the card shows its number with no RPM line, and every message as in
- * Everything, the default (stillstats#102).
+ * (`adsAndPremiumOnly`), the RPM line counts only ads and YouTube Premium; off by default. The RPM
+ * line shows only when the metric set (`metrics`, every metric by default) holds RPM (`rpmShownIn`,
+ * stillstats#124), and never in Revenue only (`view`); without it the card shows its number with
+ * no RPM line, and every message as with it (stillstats#102).
  */
 export function revenueCardOf(
   // A channel's revenue fits too: a video's, with the no-format and every-format amounts added.
@@ -149,7 +154,7 @@ export function revenueCardOf(
   engagedViews: number,
   revenueReported: boolean,
   locale?: string,
-  { adsAndPremiumOnly = false, view = 'everything' }: CardOptions = {},
+  { adsAndPremiumOnly = false, metrics = everyMetric, view = 'everything' }: CardOptions = {},
 ): Card {
   const label = labels.estimatedRevenue
   if (revenue.refusal) {
@@ -164,7 +169,9 @@ export function revenueCardOf(
   }
   if (!revenueReported) return noRevenueCardOf()
   const rpm =
-    view === 'revenue' ? null : rpmOf(rpmRevenueOf(revenue, adsAndPremiumOnly), engagedViews)
+    view === 'revenue' || !rpmShownIn(metrics)
+      ? null
+      : rpmOf(rpmRevenueOf(revenue, adsAndPremiumOnly), engagedViews)
   return {
     label,
     text: wrappableMoneyTextOf(revenue.estimatedRevenue, revenue.currency, locale),

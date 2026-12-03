@@ -1,8 +1,14 @@
-import type { ListedChannel, ViewPreference } from '@creator-analytics/api-types'
+import type { ListedChannel } from '@creator-analytics/api-types'
 import { type CSSProperties, useEffect, useState } from 'react'
 import { launchChartRows } from './launch-chart.ts'
 import { numbersTableRowsOf } from './numbers-table.ts'
-import { chartCardOf, chartModeOf, revenueSourcesOf, usePreferences } from './preferences.ts'
+import {
+  chartCardOf,
+  chartModeOf,
+  metricSetOf,
+  revenueSourcesOf,
+  usePreferences,
+} from './preferences.ts'
 import type { Route } from './route.ts'
 import { listRowsExpectedFor, publishDayTopRowsExpectedFor } from './video-list.ts'
 
@@ -125,31 +131,26 @@ export function TablePlaceholder({ rows }: { rows: number }) {
  * it on a channel with revenue, and the choice is theirs on every channel, a channel without revenue
  * included: there the page moves up the button's and the note's height when the numbers land, a
  * cost accepted for a still page on a channel with revenue (creator-analytics#509). The mode and the
- * card are the ones `MetricCharts` takes from the route and the saved preference. In Revenue only
- * (`viewPreference`), it holds the one revenue chart's place, with no legend and no second chart
- * (stillstats#102); Everything by default.
+ * card are the ones `MetricCharts` takes from the route and the saved preference. The legend and the
+ * second stacked chart hold their places only when the saved metric set (`metricSetOf`,
+ * stillstats#124) holds engaged views; without it, as in Revenue only (stillstats#102), it holds one
+ * chart's place, with no legend and no second chart.
  */
-export function MetricChartsPlaceholder({
-  route,
-  viewPreference = 'everything',
-}: {
-  route: Route
-  viewPreference?: ViewPreference
-}) {
+export function MetricChartsPlaceholder({ route }: { route: Route }) {
   const { saved } = usePreferences()
   const mode = chartModeOf(route, saved)
-  const revenueOnly = viewPreference === 'revenue'
+  const engagedViewsShown = metricSetOf(saved).has('engagedViews')
   return (
     <div className="video-detail-section metric-charts">
       <Placeholder shape="toolbar" />
       <div className="metric-chart">
         <Placeholder shape="heading" />
-        {!revenueOnly && (
+        {engagedViewsShown && (
           <Placeholder shape="legend" stackedOnly={chartCardOf(route, saved) !== 'engagedViews'} />
         )}
         <Placeholder shape="chart" />
       </div>
-      {!revenueOnly && (
+      {engagedViewsShown && (
         <div className="metric-chart placeholder-stacked-only">
           <Placeholder shape="heading" />
           <Placeholder shape="chart" />
