@@ -177,3 +177,12 @@ Branch adds no tests (docs-only diff across `docs/deploy.md` and `docs/release-n
 
 ## Verdict
 **Not ready** to open or merge as-is. Fix **Finding 1** (`docs/deploy.md` GHCR image names) and **Finding 2** (`docs/release-notes.md` `gh pr view --repo`) first, since both sit in the two files this branch edits to serve as the `/deploy` and `/release-notes` contracts and both will fail on the next release. **Finding 3** (`merged-since-release` skipping `stillstats` issue numbers) is pre-existing and untouched by this branch and can ship as a follow-up ticket.
+
+## Remediation, 2026-12-03
+| Finding | Commit | Proof | Comments added | Verify verdict |
+| --- | --- | --- | --- | --- |
+| 1 (MEDIUM) | `512d422d` stillstats#144 pre-PR review 1 finding 1: docs/deploy.md names the archived creator-analytics images | red→green: `git grep -n 'ghcr\.io/nick-vogel/creator-analytics-' -- docs/deploy.md` 4 hits → 0, `ghcr\.io/nick-vogel/stillstats-` 0 → 4 | 0 | proved by execution |
+| 2 (MEDIUM) | `cc11b7d5` stillstats#144 pre-PR review 1 finding 2: docs/release-notes.md reads PRs from the archived repository | red→green: `grep -n 'nick-vogel/creator-analytics' docs/release-notes.md` line 39 → 0 hits, line 39 now names `--repo nick-vogel/stillstats` | 0 | proved by execution |
+| 3 (LOW) | skipped | | | deferred: LOW, pre-existing and outside this branch's files |
+
+Approach decision, findings 1 and 2: a name that `${{ github.repository }}` or `origin` derives (the GHCR images, the `gh --repo` slug) becomes `nick-vogel/stillstats`; workspace package names and the secrets-repo path stay `creator-analytics`, as the review's Approach decisions line says. Before the change, the registry showed `ghcr.io/nick-vogel/stillstats-api` tagged `2026.11.30,latest` and the 2026.11.30 release run green, so Dokploy production already pulls the stillstats images.
