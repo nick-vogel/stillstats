@@ -604,7 +604,7 @@ describe('the channel screen', () => {
   test('"Get more views" is its own card after the main cards, with nothing of it inside a card, and a click sends studio_link_opened from the summary card, with no id, and leaves the click to the browser (stillstats#100, stillstats#123)', async () => {
     installFakeApi()
     const { container } = await render()
-    const cards = [...container.querySelectorAll('.cards > div')]
+    const cards = [...container.querySelectorAll('.summary-grid .card')]
     const link = summaryUploadLinkIn(container)
     vi.mocked(track).mockClear()
 
@@ -656,10 +656,10 @@ describe('the summary placeholder holds the place of "Get more views" (stillstat
 
       await act(async () => summary.release())
       await settle()
-      expect(container.querySelectorAll('.cards > div')).toHaveLength(count)
+      expect(container.querySelectorAll('.summary-grid .card')).toHaveLength(count)
       expect(
         inDocumentOrder([
-          ...container.querySelectorAll('.cards > div'),
+          ...container.querySelectorAll('.summary-grid .card'),
           summaryUploadLinkIn(container),
         ]),
       ).toBe(true)
@@ -2996,7 +2996,7 @@ describe('the channel summary and its charts in Revenue only (stillstats#102)', 
 
   /** Each summary card as its label, its number or message, and its smaller line. */
   const cardsIn = (container: HTMLElement) =>
-    [...container.querySelectorAll('.cards > div')].map((card) => ({
+    [...container.querySelectorAll('.summary-grid .card')].map((card) => ({
       label: card.querySelector('dt')?.textContent,
       text: card.querySelector('.card-number, .card-message')?.textContent,
       detail: card.querySelector('.card-detail')?.textContent,
@@ -3013,7 +3013,7 @@ describe('the channel summary and its charts in Revenue only (stillstats#102)', 
   test('the channel screen shows the estimated revenue card alone, with no RPM line, then "Get more views" as its own card, the note on the currency and the revenue chart alone', async () => {
     revenueOnlyApi()
     const { container } = await render()
-    const card = container.querySelector('.cards > div')
+    const card = container.querySelector('.summary-grid .card')
     const link = summaryUploadLinkIn(container)
     const currencyNote = [...container.querySelectorAll('p.note')].find(
       ({ textContent }) => textContent === revenueText.currencyNote,
@@ -3033,7 +3033,7 @@ describe('the channel summary and its charts in Revenue only (stillstats#102)', 
     const api = installFakeApi(revenueOnlySaved)
     api.summaryDays = api.days
     const { container } = await render()
-    const card = container.querySelector('.cards > div')
+    const card = container.querySelector('.summary-grid .card')
     if (!card) throw new Error('No revenue card')
 
     expect(cardsIn(container)).toEqual([
@@ -3172,7 +3172,9 @@ describe('the channel summary and its charts in Revenue only (stillstats#102)', 
       expect(selectNamed(container, 'Date range').value).toBe(window)
       expect(container.querySelector('.video-list')).not.toBeNull()
       expect(container.querySelector('.launch-chart, .publish-day-top')).toBeNull()
-      expect(container.querySelector('.cards, .metric-charts, .placeholders')).toBeNull()
+      expect(
+        container.querySelector('.summary-grid, .cards, .metric-charts, .placeholders'),
+      ).toBeNull()
     },
   )
 
@@ -7232,6 +7234,222 @@ describe('the current layout', () => {
   })
 })
 
+/**
+ * The channel summary grid's cards in order, each its card type, its width and height in columns
+ * and rows, and its start column and row, from the custom properties the stylesheet places it by:
+ * happy-dom lays nothing out, and the browser walk checks the widths Chrome draws (stillstats#127).
+ */
+function summaryGridIn(container: HTMLElement) {
+  return [...container.querySelectorAll<HTMLElement>('.summary-grid > [data-card-type]')].map(
+    (child) => ({
+      type: child.dataset.cardType,
+      width: Number(child.style.getPropertyValue('--card-width')),
+      rows: Number(child.style.getPropertyValue('--card-rows')),
+      column: Number(child.style.getPropertyValue('--card-column')),
+      row: Number(child.style.getPropertyValue('--card-row')),
+    }),
+  )
+}
+
+/** Each type and width of the summary grid's cards, in order. */
+function summaryWidthsIn(container: HTMLElement) {
+  return summaryGridIn(container).map(({ type, width }) => [type, width])
+}
+
+// The grid (stillstats#127): the channel summary draws the current layout's cards in its order, each
+// at its stored width, and the built-in layouts draw the summary the "Get more views" fix left.
+describe('the channel summary on the grid', () => {
+  const fakeDays = [
+    { day: '2026-10-03', engagedViews: 600, views: 700, estimatedMinutesWatched: 300 },
+    { day: '2026-10-04', engagedViews: 600, views: 800, estimatedMinutesWatched: 438 },
+  ]
+
+  /** A paid channel whose summary carries a stored history, so its impressions and CTR show. */
+  function withHistory(api: FakeApi): FakeApi {
+    api.summaryDays = [
+      { day: '2026-10-02', engagedViews: 600, views: 700, estimatedMinutesWatched: 300 },
+      {
+        day: '2026-10-03',
+        engagedViews: 600,
+        views: 700,
+        estimatedMinutesWatched: 300,
+        impressions: 100,
+        ctr: 0.1,
+      },
+    ]
+    api.summaryHistory = {
+      impressions: 100,
+      ctr: 0.1,
+      firstDay: '2026-10-03',
+      newestDay: '2026-10-03',
+    }
+    return api
+  }
+
+  test('Everything draws engaged views, watch hours and revenue a third each, impressions and CTR half each, then "Get more views" a third wide and one row high, the charts and the numbers table', async () => {
+    withHistory(installFakeApi(everythingSaved))
+    const { container } = await render()
+
+    expect(summaryWidthsIn(container)).toEqual([
+      ['engagedViews', 4],
+      ['watchTime', 4],
+      ['revenue', 4],
+      ['impressions', 6],
+      ['ctr', 6],
+      ['getMoreViews', 4],
+      ['charts', 12],
+      ['numbersTable', 12],
+    ])
+    const getMoreViews = summaryGridIn(container).find(({ type }) => type === 'getMoreViews')
+    expect(getMoreViews?.rows).toBe(1)
+    expect(
+      summaryGridIn(container)
+        .filter(({ type }) => type !== 'getMoreViews' && type !== 'charts')
+        .filter(({ type }) => type !== 'numbersTable')
+        .map(({ rows }) => rows),
+    ).toEqual([3, 3, 3, 3, 3])
+    // The cards are the summary's own, with their labels, and the link the summary's one.
+    const cards = [...container.querySelectorAll('.summary-grid .card dt')]
+    expect(cards.map(({ textContent }) => textContent)).toEqual([
+      'Engaged views',
+      'Watch hours',
+      'Estimated revenue',
+      'Impressions',
+      'Impressions click-through rate',
+    ])
+    expect(
+      summaryUploadLinkIn(container).closest('[data-card-type]')?.getAttribute('data-card-type'),
+    ).toBe('getMoreViews')
+  })
+
+  test('Revenue only draws the revenue card a third wide, "Get more views" a third wide in a row of its own under it, the charts and the numbers table', async () => {
+    installFakeApi(revenueOnlySaved).summaryDays = fakeDays
+    const { container } = await render()
+    const grid = summaryGridIn(container)
+
+    expect(summaryWidthsIn(container)).toEqual([
+      ['revenue', 4],
+      ['getMoreViews', 4],
+      ['charts', 12],
+      ['numbersTable', 12],
+    ])
+    const [revenue, getMoreViews] = grid
+    expect({ column: getMoreViews?.column, row: getMoreViews?.row }).toEqual({
+      column: 1,
+      row: (revenue?.row ?? 0) + (revenue?.rows ?? 0),
+    })
+  })
+
+  test("a layout from the fake API in another order and at other widths draws in that order at those widths, and the list's columns follow its metric set", async () => {
+    installFakeApi({
+      layout: {
+        version: 1,
+        cards: [
+          { type: 'numbersTable', width: 8 },
+          { type: 'revenue', width: 5 },
+          { type: 'getMoreViews', width: 3 },
+          { type: 'charts', width: 12 },
+          { type: 'engagedViews', width: 6 },
+        ],
+        audience: true,
+        retention: true,
+      },
+    }).summaryDays = fakeDays
+    const { container } = await render()
+
+    expect(summaryWidthsIn(container)).toEqual([
+      ['numbersTable', 8],
+      ['revenue', 5],
+      ['getMoreViews', 3],
+      ['charts', 12],
+      ['engagedViews', 6],
+    ])
+    const headings = [...container.querySelectorAll('.video-list thead th')].map(
+      ({ textContent }) => (textContent ?? '').replace(/[↑↓]/g, ''),
+    )
+    expect(headings).toContain('Engaged views')
+    expect(headings).not.toContain('Watch hours')
+  })
+
+  test('the cards flow in order and wrap: a card starts a new row when it does not fit in the columns left, each row starting after the last row of the one before', async () => {
+    installFakeApi({
+      layout: {
+        version: 1,
+        cards: [
+          { type: 'engagedViews', width: 6 },
+          { type: 'watchTime', width: 4 },
+          { type: 'revenue', width: 3 },
+          { type: 'charts', width: 12 },
+        ],
+        audience: true,
+        retention: true,
+      },
+    }).summaryDays = fakeDays
+    const { container } = await render()
+
+    expect(summaryGridIn(container).map(({ type, column, row }) => [type, column, row])).toEqual([
+      ['engagedViews', 1, 1],
+      ['watchTime', 7, 1],
+      ['revenue', 1, 4],
+      ['charts', 1, 7],
+    ])
+  })
+
+  test('a free channel, whose summary carries no history, draws no impressions or CTR card on Everything', async () => {
+    installFakeApi(everythingSaved).summaryDays = fakeDays
+    const { container } = await render()
+
+    expect(summaryGridIn(container).map(({ type }) => type)).toEqual([
+      'engagedViews',
+      'watchTime',
+      'revenue',
+      'getMoreViews',
+      'charts',
+      'numbersTable',
+    ])
+  })
+
+  test("while the summary is read, its placeholder holds the layout's places in its order, at the same widths, the charts and the numbers table each their own", async () => {
+    const api = installFakeApi({
+      layout: {
+        version: 1,
+        cards: [
+          { type: 'numbersTable', width: 8 },
+          { type: 'revenue', width: 5 },
+          { type: 'getMoreViews', width: 3 },
+          { type: 'charts', width: 12 },
+        ],
+        audience: true,
+        retention: true,
+      },
+    })
+    holdBoth(api, 'GET /api/channels/c-1/summary')
+    const { container } = await render()
+    const places = [
+      ...(container
+        .querySelector('.placeholders')
+        ?.querySelectorAll<HTMLElement>('.summary-grid > [data-card-type]') ?? []),
+    ]
+
+    expect(
+      places.map((place) => [
+        place.dataset.cardType,
+        Number(place.style.getPropertyValue('--card-width')),
+        place.querySelector(
+          '.placeholder-card, .placeholder-short-card, .placeholder-table, .placeholder-chart',
+        )?.classList[1],
+      ]),
+    ).toEqual([
+      ['numbersTable', 8, 'placeholder-table'],
+      ['revenue', 5, 'placeholder-card'],
+      ['getMoreViews', 3, 'placeholder-short-card'],
+      ['charts', 12, 'placeholder-chart'],
+    ])
+    expect(places[0]?.querySelector('.placeholder-chart')).toBeNull()
+    expect(places[3]?.querySelector('.placeholder-table')).toBeNull()
+  })
+})
+
 describe('the sidebar', () => {
   const query = `?channel=${fakeChannel.id}&window=last90&sort=views&format=short&page=2`
 
@@ -10856,7 +11074,7 @@ describe("a paid channel's impressions and CTR history in the channel summary (c
 
   /** Each card as its label, its number and its smaller line. */
   function cardsIn(container: HTMLElement) {
-    return [...container.querySelectorAll('.cards > div')].map((card) => ({
+    return [...container.querySelectorAll('.summary-grid .card')].map((card) => ({
       label: card.querySelector('dt')?.textContent,
       text: card.querySelector('.card-number, .card-message')?.textContent,
       detail: card.querySelector('.card-detail')?.textContent,
@@ -11314,7 +11532,7 @@ describe('a free channel shows only its own numbers, and the upgrade screen (cre
     const isReach = (text: string | null | undefined) =>
       text?.startsWith('Impressions') === true || text?.startsWith('CTR') === true
     return {
-      cards: [...container.querySelectorAll('.cards > div dt')]
+      cards: [...container.querySelectorAll('.summary-grid .card dt')]
         .map(({ textContent }) => textContent)
         .filter(isReach),
       charts: [...container.querySelectorAll('.metric-chart h2')]
@@ -11345,7 +11563,7 @@ describe('a free channel shows only its own numbers, and the upgrade screen (cre
       const { container } = await render('?window=last28')
 
       expect(reachOn(container)).toEqual(noReach)
-      expect(container.querySelectorAll('.cards > div')).toHaveLength(3)
+      expect(container.querySelectorAll('.summary-grid .card')).toHaveLength(3)
       expect(container.textContent).not.toMatch(/sample/i)
       expect(container.textContent).not.toContain('click-through rate')
     },
@@ -11745,7 +11963,7 @@ describe('an ended channel and the Customer Portal (creator-analytics#787)', () 
     const { container } = await render('?window=last28')
 
     expect(
-      [...container.querySelectorAll('.cards > div')].slice(3).map((card) => ({
+      [...container.querySelectorAll('.summary-grid .card')].slice(3).map((card) => ({
         label: card.querySelector('dt')?.textContent,
         text: card.querySelector('.card-number')?.textContent,
         detail: card.querySelector('.card-detail')?.textContent ?? null,

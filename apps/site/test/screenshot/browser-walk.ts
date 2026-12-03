@@ -152,8 +152,12 @@
 // mode, it fails on a "Get more views" short card that is not under the cards, whose text takes
 // more than one line, that is half as tall as a main card or more, that is not all one link, or that
 // is not as wide as one card of three at 1280px and the row at 375px; on a short card that lands
-// apart from its placeholder's width, height or place under the cards; and on a lone revenue card,
-// on the summary or a video's detail screen in Revenue only, not as wide as that (stillstats#123).
+// apart from its placeholder's width, height or place under the card above it; and on a lone
+// revenue card, on the summary or a video's detail screen in Revenue only, not as wide as that
+// (stillstats#123). The summary is the layout's cards on its 12-column grid (stillstats#127), the
+// widths read against the grid, and in both layouts it fails on a card out of the layout's order,
+// and at 375px on a grid child not as wide as the grid, not at its left, or not below the one
+// before it.
 // Then it visits every route again in dark mode, at a 375px phone width, and in both, through the DevTools Emulation domain, each visit's step naming its mode
 // (creator-analytics#382). Neither support item step hides the item, which would take it off every
 // screen after it. It fails on any content security policy violation, and says which route or state
@@ -5750,8 +5754,8 @@ try {
           .map((each) => each.textContent)
           .filter((text) => text.startsWith('Impressions') || text.startsWith('CTR'))
         return {
-          cardCount: document.querySelectorAll('.cards > div').length,
-          cards: reach('.cards > div dt'),
+          cardCount: document.querySelectorAll('.summary-grid .card').length,
+          cards: reach('.summary-grid .card dt'),
           charts: reach('.metric-chart h2'),
           table: reach('.numbers-table thead th'),
           columns: reach('.video-list-rows thead th'),
@@ -6129,8 +6133,9 @@ try {
 
   /**
    * The engaged views card's height on this screen and its card placeholder's, in CSS pixels, with
-   * the number of lines its ratio line takes. The placeholder is planted in a cards row of its own,
-   * as `CardsPlaceholder` lays it out, and removed once measured. Throws when no engaged views card
+   * the number of lines its ratio line takes: a video's card in its row of cards, or the channel
+   * summary's on its grid (stillstats#127). The placeholder is planted in a cards row of its own
+   * after the row or the grid, as `CardsPlaceholder` lays it out, and removed once measured. Throws when no engaged views card
    * shows, or when the ratio line shows where `withRatio` says none, or none shows where it says
    * one, so the check cannot pass on a card that lost its line.
    */
@@ -6140,7 +6145,7 @@ try {
     ratioLines: number
   }> {
     const heights = (await evaluate(`(() => {
-      const card = [...document.querySelectorAll('.cards .card')].find(
+      const card = [...document.querySelectorAll('.cards .card, .summary-grid .card')].find(
         (each) => each.querySelector('dt')?.textContent === 'Engaged views',
       )
       if (!card) return 'no engaged views card'
@@ -6152,7 +6157,7 @@ try {
       const placeholder = document.createElement('div')
       placeholder.className = 'placeholder placeholder-card'
       row.append(placeholder)
-      card.parentElement.after(row)
+      card.closest('.cards, .summary-grid').after(row)
       const placeholderHeight = placeholder.getBoundingClientRect().height
       row.remove()
       return {
@@ -6211,17 +6216,18 @@ try {
     }
   })
 
-  // A row is as tall as its tallest card, so where the cards wrap, two to a row on a 560px screen
-  // and one to a row on a 380px screen, each card has to be as tall as a card placeholder for the
-  // row to keep the height of as many placeholders (creator-analytics issue 119, W24). The sample
-  // is a paid channel, so every format shows five cards, impressions and CTR last
-  // (creator-analytics#783).
+  // A row is as tall as its tallest card, so where the cards wrap, one to a row on the summary's
+  // grid below 40rem of the screen, at 560px and 380px (stillstats#127), each card has to be as tall
+  // as a card placeholder for the cards to keep the height of as many placeholders
+  // (creator-analytics issue 119, W24). The placeholders are planted on a grid of their own after
+  // the summary's, as the summary placeholder lays them out. The sample is a paid channel, so every
+  // format shows five cards, impressions and CTR last (creator-analytics#783).
   await walk('state: wrapped cards row as tall as its placeholders', async () => {
     const mismatches: string[] = []
     try {
       const cardCount = 5
       for (const [width, perRow] of [
-        [560, 2],
+        [560, 1],
         [380, 1],
       ] as const) {
         const rows = Math.ceil(cardCount / perRow)
@@ -6230,18 +6236,20 @@ try {
           await send('Page.navigate', { url: `${stub.origin}${path}` })
           await ready()
           const heights = (await evaluate(`(() => {
-            const row = document.querySelector('dl.cards')
-            if (!row) return 'no cards row'
-            const cards = [...row.querySelectorAll('.card')]
+            const grid = document.querySelector('.summary-grid')
+            if (!grid) return 'no summary grid'
+            const cards = [...grid.querySelectorAll('.card')]
             if (cards.length !== ${cardCount}) return cards.length + ' cards, not ${cardCount}'
-            const rows = new Set(cards.map((card) => Math.round(card.getBoundingClientRect().top))).size
+            const boxes = cards.map((card) => card.getBoundingClientRect())
+            const rows = new Set(boxes.map(({ top }) => Math.round(top))).size
             const holder = document.createElement('div')
-            holder.className = 'cards'
-            holder.innerHTML = '<div class="placeholder placeholder-card"></div>'.repeat(${cardCount})
-            row.after(holder)
+            holder.className = 'summary-grid'
+            holder.innerHTML = '<div><div class="placeholder placeholder-card"></div></div>'.repeat(${cardCount})
+            grid.after(holder)
             const placeholders = holder.getBoundingClientRect().height
             holder.remove()
-            return { row: row.getBoundingClientRect().height, placeholders, rows }
+            const row = Math.max(...boxes.map(({ bottom }) => bottom)) - Math.min(...boxes.map(({ top }) => top))
+            return { row, placeholders, rows }
           })()`)) as { row: number; placeholders: number; rows: number } | string
           if (typeof heights === 'string') throw new Error(`${path} at ${width}px: ${heights}`)
           if (heights.rows !== rows) {
@@ -7599,18 +7607,21 @@ try {
   // cards, its text on one line, less than half as tall as a main card, and the whole of it the
   // link; and a lone card, the revenue card in Revenue only on the summary and on a video's detail
   // screen, as wide as a card in a row of three at 1280px and as wide as the row at 375px. The
-  // widths are read against the `.cards` row and its gap, so they hold whatever width the sidebar
-  // leaves the screen.
+  // widths are read against the summary's grid (stillstats#127), or a video's `.cards` row, and its
+  // column gap, so they hold whatever width the sidebar leaves the screen: a card 4 of the grid's 12
+  // columns wide is as wide as one of three in a row with the same gap. At 375px the grid is one
+  // column, so each of its cards is as wide as the grid, at its left, in the layout's order, each
+  // below the one before it.
   type SummaryCardBox = { top: number; bottom: number; width: number; height: number }
   const px = (value: number) => `${Math.round(value)}px`
-  /** The `.cards` row's width and column gap, and its cards' boxes. */
+  /** The summary grid's or a video's cards row's width and column gap, and its cards' boxes. */
   async function cardRowOf(): Promise<{ row: number; gap: number; cards: SummaryCardBox[] }> {
     return (await evaluate(`(() => {
-      const row = document.querySelector('.cards')
+      const row = document.querySelector('.summary-grid, .cards')
       return {
         row: row?.getBoundingClientRect().width ?? 0,
         gap: row ? parseFloat(getComputedStyle(row).columnGap) : 0,
-        cards: [...document.querySelectorAll('.cards > div')].map((card) => {
+        cards: [...(row?.querySelectorAll('.card') ?? [])].map((card) => {
           const { top, bottom, width, height } = card.getBoundingClientRect()
           return { top, bottom, width, height }
         }),
@@ -7648,14 +7659,16 @@ try {
       if (link?.firstChild) text.selectNodeContents(link.firstChild)
       return {
         shortCards: shortCards.length,
-        inCards: link?.closest('.cards') != null,
+        inCard: link?.closest('.card, dl') != null,
+        onGrid: link?.parentElement?.dataset.cardType === 'getMoreViews' && link.parentElement.parentElement?.matches('.summary-grid'),
         shortCard: box ? { top: box.top, bottom: box.bottom, width: box.width, height: box.height } : null,
         lines: text.getClientRects().length,
         missed: points.filter(([x, y]) => document.elementFromPoint(x, y)?.closest('a') !== link).length,
       }
     })()`)) as {
       shortCards: number
-      inCards: boolean
+      inCard: boolean
+      onGrid: boolean
       shortCard: SummaryCardBox | null
       lines: number
       missed: number
@@ -7666,7 +7679,8 @@ try {
     const row = await cardRowOf()
     const oneCard = oneCardOf(row, phone)
     const problems: string[] = []
-    if (read.inCards) problems.push('the short card sits inside the cards')
+    if (read.inCard) problems.push('the short card sits inside a card')
+    if (!read.onGrid) problems.push("the short card is not a card of the summary's grid")
     const cardsBottom = Math.max(...row.cards.map(({ bottom }) => bottom))
     if (shortCard.top < cardsBottom) {
       problems.push(
@@ -7688,25 +7702,92 @@ try {
     }
     return problems
   }
-  /** How the summary's cards and its short card break their rules, as one line each. */
-  async function summaryCardsProblems(phone: boolean): Promise<string[]> {
-    return [...(await shortCardProblems(phone)), ...(await loneCardProblems(phone))]
+  /**
+   * How the summary grid's children break the layout's order, `types`, at any width, and at 375px
+   * the one column, as one line each: each child as wide as the grid and at its left, and each one's
+   * top below the one before it. The notes' row, which carries no card type, is among them.
+   */
+  async function gridOrderProblems(types: string[], phone: boolean): Promise<string[]> {
+    const read = (await evaluate(`(() => {
+      const grid = document.querySelector('.summary-grid')
+      if (!grid) return null
+      const box = grid.getBoundingClientRect()
+      return {
+        left: box.left,
+        width: box.width,
+        children: [...grid.children]
+          .map((child) => ({ type: child.dataset.cardType ?? null, box: child.getBoundingClientRect() }))
+          .filter(({ box }) => box.height > 0)
+          .map(({ type, box }) => ({ type, left: box.left, top: box.top, bottom: box.bottom, width: box.width })),
+      }
+    })()`)) as {
+      left: number
+      width: number
+      children: { type: string | null; left: number; top: number; bottom: number; width: number }[]
+    } | null
+    if (!read) return ['no summary grid shows']
+    const problems: string[] = []
+    const shown = read.children.flatMap(({ type }) => (type === null ? [] : [type]))
+    if (JSON.stringify(shown) !== JSON.stringify(types)) {
+      problems.push(`the grid's cards are ${JSON.stringify(shown)}, not ${JSON.stringify(types)}`)
+    }
+    if (!phone) return problems
+    read.children.forEach(({ type, left, top, width }, index) => {
+      const name = type ?? 'the notes'
+      if (Math.abs(width - read.width) > 1 || Math.abs(left - read.left) > 1) {
+        problems.push(
+          `${name} is ${px(width)} wide from ${px(left)}, not the grid's ${px(read.width)} from ${px(read.left)}`,
+        )
+      }
+      const before = read.children[index - 1]
+      if (before && top < before.bottom - 0.5) {
+        problems.push(`${name}'s top, ${px(top)}, is not below ${before.type ?? 'the notes'}`)
+      }
+    })
+    return problems
   }
+  /** How the summary's cards and its short card break their rules, as one line each. */
+  async function summaryCardsProblems(types: string[], phone: boolean): Promise<string[]> {
+    return [
+      ...(await shortCardProblems(phone)),
+      ...(await loneCardProblems(phone)),
+      ...(await gridOrderProblems(types, phone)),
+    ]
+  }
+  /** The sample channel's cards on the summary in each built-in layout, in its order. */
+  const everythingCards = [
+    'engagedViews',
+    'watchTime',
+    'revenue',
+    'impressions',
+    'ctr',
+    'getMoreViews',
+    'charts',
+    'numbersTable',
+  ]
+  const revenueOnlyCards = ['revenue', 'getMoreViews', 'charts', 'numbersTable']
   // The DevTools Fetch domain holds the summary's reads, so its short card's place stays on the
   // screen to be measured; the short card then lands as wide and as tall as its place, as far under
-  // the cards row, so nothing under it moves for the short card (creator-analytics#509). Its top on
-  // the page is not compared: the placeholder holds three cards, and the sample channel's history
-  // adds two more when the summary lands.
+  // the card above it, so nothing under it moves for the short card (creator-analytics#509). Its top
+  // on the page is not compared: the placeholder holds three cards, and the sample channel's
+  // history adds two more when the summary lands.
   const heldSummaryReads: string[] = []
   listen(({ method, params }) => {
     if (method === 'Fetch.requestPaused') heldSummaryReads.push(String(params.requestId))
   })
-  /** The box of the element at `selector`, its top read from the cards row's bottom. */
+  /**
+   * The box of the element at `selector`, its top read from the bottom of the lowest card, or card
+   * place, above it on the summary's grid.
+   */
   const underCardsBoxOf = (selector: string) =>
     evaluate(`(() => {
-      const box = document.querySelector('${selector}')?.getBoundingClientRect()
-      const cards = document.querySelector('.cards')?.getBoundingClientRect()
-      return box && cards ? { under: box.top - cards.bottom, width: box.width, height: box.height } : null
+      const element = document.querySelector('${selector}')
+      const box = element?.getBoundingClientRect()
+      const grid = element?.closest('.summary-grid')
+      const above = [...(grid?.querySelectorAll('.card, .placeholder-card') ?? [])]
+        .map((card) => card.getBoundingClientRect().bottom)
+        .filter((bottom) => box && bottom <= box.top + 0.5)
+      return box && above.length > 0 ? { under: box.top - Math.max(...above), width: box.width, height: box.height } : null
     })()`) as Promise<{ under: number; width: number; height: number } | null>
   for (const mode of walkModes) {
     await send('Emulation.setEmulatedMedia', {
@@ -7719,10 +7800,10 @@ try {
     const modeName = `${mode.colorScheme === 'dark' ? ' in dark mode' : ''}${mode.phone ? ' at a phone width' : ''}`
     await walk(`state: "Get more views" under the summary's cards${modeName}`, async () => {
       await goTo({ path: '/app/', page: false })
-      let problems = await summaryCardsProblems(mode.phone)
+      let problems = await summaryCardsProblems(everythingCards, mode.phone)
       for (let attempt = 0; attempt < 30 && problems.length > 0; attempt++) {
         await delay(100)
-        problems = await summaryCardsProblems(mode.phone)
+        problems = await summaryCardsProblems(everythingCards, mode.phone)
       }
       if (problems.length > 0) throw new Error(`In Everything, /app/: ${problems.join('; ')}`)
     })
@@ -7792,12 +7873,12 @@ try {
       return {
         scrollWidth: document.documentElement.scrollWidth,
         width,
-        outside: [...document.querySelectorAll('.cards, .metric-chart, .numbers-table, .video-list-scroll, .video-detail-head')]
+        outside: [...document.querySelectorAll('.cards, .summary-grid, .metric-chart, .numbers-table, .video-list-scroll, .video-detail-head')]
           .map((each) => ({ name: each.className, box: each.getBoundingClientRect() }))
           .filter(({ box }) => box.width > 0 && (box.left < -0.5 || box.right > width + 0.5))
           .map(({ name, box }) => name + ' from ' + Math.round(box.left) + 'px to ' + Math.round(box.right) + 'px'),
         nav: texts('nav[aria-label="Channel screens"] a'),
-        cards: [...document.querySelectorAll('.cards > div')].map((card) => ({
+        cards: [...document.querySelectorAll('.summary-grid .card, .cards > div')].map((card) => ({
           label: card.querySelector('dt')?.textContent ?? null,
           detail: card.querySelector('.card-detail')?.textContent ?? null,
         })),
@@ -7841,7 +7922,7 @@ try {
     if (!phone) expect('the "Channel screens" nav lists', read.nav, revenueOnlyNav)
     if (path === '/app/') {
       expect('the cards are', read.cards, [{ label: 'Estimated revenue', detail: null }])
-      problems.push(...(await summaryCardsProblems(phone)))
+      problems.push(...(await summaryCardsProblems(revenueOnlyCards, phone)))
       expect('the charts are', read.charts, ['Estimated revenue'])
       expect("the numbers table's columns are", read.table, ['Date', 'Estimated revenue'])
       expect("the video list's columns are", read.list, ['Video', 'Published', 'Revenue'])

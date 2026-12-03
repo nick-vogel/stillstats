@@ -116,8 +116,10 @@ export {
   type BuiltInLayoutKey,
   builtInLayoutKeys,
   builtInLayouts,
+  type CardGroup,
   type CardType,
   type CardTypeDefinition,
+  cardGroups,
   cardTypes,
   gridColumns,
   isLayout,
@@ -125,6 +127,7 @@ export {
   type LayoutCard,
   layoutFormatVersion,
   type Metric,
+  type MetricCardType,
   maxLayoutCards,
 } from './layouts.ts'
 export type { DeleteMeAnswer, MeAnswer } from './me.ts'

@@ -163,6 +163,7 @@ describe("what the channel summary shows for the API's answer", () => {
       kind: 'figures',
       cards: [
         {
+          type: 'engagedViews',
           label: 'Engaged views',
           text: '1,200',
           detail: '34,000 views',
@@ -172,8 +173,9 @@ describe("what the channel summary shows for the API's answer", () => {
           },
           chart: 'engagedViews',
         },
-        { label: 'Watch hours', text: '1,234.5', chart: 'watchTime' },
+        { type: 'watchTime', label: 'Watch hours', text: '1,234.5', chart: 'watchTime' },
         {
+          type: 'revenue',
           label: 'Estimated revenue',
           text: 'Revenue needs your consent.',
           message: true,
@@ -199,6 +201,7 @@ describe("what the channel summary shows for the API's answer", () => {
       view.kind === 'figures' ? view.cards[2] : undefined
 
     expect(revenueCardIn(summaryViewOf(body, 'en-US', { adsAndPremiumOnly: true }))).toEqual({
+      type: 'revenue',
       label: 'Estimated revenue',
       text: '$1,234.50',
       detail: 'RPM: $916.67',
@@ -215,6 +218,7 @@ describe("what the channel summary shows for the API's answer", () => {
       kind: 'figures',
       cards: [
         {
+          type: 'engagedViews',
           label: 'Engaged views',
           text: '1,200',
           detail: '34,000 views',
@@ -224,8 +228,9 @@ describe("what the channel summary shows for the API's answer", () => {
           },
           chart: 'engagedViews',
         },
-        { label: 'Watch hours', text: '1,234.5', chart: 'watchTime' },
+        { type: 'watchTime', label: 'Watch hours', text: '1,234.5', chart: 'watchTime' },
         {
+          type: 'revenue',
           label: 'Estimated revenue',
           text: '$1,234.50',
           detail: 'RPM: $1,028.75',
@@ -474,12 +479,13 @@ describe('the channel summary in Revenue only (stillstats#102)', () => {
     [
       'a number',
       { revenue, daily: earningDaily },
-      { label: 'Estimated revenue', text: '$1,234.50', chart: 'revenue' },
+      { type: 'revenue', label: 'Estimated revenue', text: '$1,234.50', chart: 'revenue' },
     ],
     [
       'the consent message',
       { revenue: { refusal: 'consent_missing' } },
       {
+        type: 'revenue',
         label: 'Estimated revenue',
         text: 'Revenue needs your consent.',
         message: true,
@@ -490,6 +496,7 @@ describe('the channel summary in Revenue only (stillstats#102)', () => {
       'the Partner Program message',
       { revenue: { refusal: 'not_monetized' } },
       {
+        type: 'revenue',
         label: 'Estimated revenue',
         text: 'This channel is not in the YouTube Partner Program, so YouTube reports no revenue for it.',
         message: true,
@@ -502,6 +509,7 @@ describe('the channel summary in Revenue only (stillstats#102)', () => {
         daily: [{ ...earningDay, estimatedRevenue: 0 }],
       },
       {
+        type: 'revenue',
         label: 'Estimated revenue',
         text: 'YouTube reports no revenue for this date range. That can happen when no revenue was earned during the date range, or when the channel is not in the YouTube Partner Program.',
         message: true,
@@ -633,8 +641,15 @@ describe("a paid channel's stored history in the summary view", () => {
       total: { impressions: 500, ctr: 0.042 },
     })
     expect(view.kind === 'figures' && view.cards.slice(3)).toEqual([
-      { label: 'Impressions', text: '500', detail: '2 of 4 days', chart: 'impressions' },
       {
+        type: 'impressions',
+        label: 'Impressions',
+        text: '500',
+        detail: '2 of 4 days',
+        chart: 'impressions',
+      },
+      {
+        type: 'ctr',
         label: 'Impressions click-through rate',
         text: '4.2%',
         detail: '2 of 4 days',
@@ -654,8 +669,14 @@ describe("a paid channel's stored history in the summary view", () => {
       return view.kind === 'figures' && view.cards.slice(3)
     }
     const sentences = [
-      { label: 'Impressions', text: 'No stored history in this range', message: true },
       {
+        type: 'impressions',
+        label: 'Impressions',
+        text: 'No stored history in this range',
+        message: true,
+      },
+      {
+        type: 'ctr',
         label: 'Impressions click-through rate',
         text: 'No stored history in this range',
         message: true,

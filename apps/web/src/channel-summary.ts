@@ -3,6 +3,7 @@ import type {
   ChannelRevenue,
   ChannelSummaryAnswer,
   ErrorAnswer,
+  MetricCardType,
   RefusalAnswer,
   RevenueAmounts,
   SummaryRequest,
@@ -68,10 +69,21 @@ export function summaryRequestOf(route: Route, visibility: Visibility): SummaryR
   return summaryShownFor(route.window) ? { window: route.window, format, visibility } : null
 }
 
+/**
+ * One of the summary's metric cards, under the card type that draws it, so the grid finds it by its
+ * type whatever the layout's order and widths (stillstats#127).
+ */
+export type SummaryCard = Card & { type: MetricCardType }
+
 export type SummaryView =
   | {
       kind: 'figures'
-      cards: Card[]
+      /**
+       * The cards of the metric set, each under its card type. They depend only on the metric set,
+       * the RPM switch and the answer, never on the layout's order or widths, so a card moved or
+       * resized reads nothing again.
+       */
+      cards: SummaryCard[]
       /**
        * "Get more views", a short card of its own under the cards in every state of the revenue
        * card (stillstats#100, stillstats#123).
@@ -177,16 +189,21 @@ export function summaryViewOf(
     !revenue.refusal &&
     (body.format === 'all' ? revenueReportedIn(body.daily) : revenue.everyFormatRevenue !== 0)
   const { adsAndPremiumOnly = false, metrics = everyMetric } = options
-  const cards: Card[] = []
-  if (metrics.has('engagedViews')) cards.push(engagedViewsCardOf(body, locale))
-  if (metrics.has('watchTime')) cards.push(watchHoursCardOf(body.estimatedMinutesWatched, locale))
+  const cards: SummaryCard[] = []
+  if (metrics.has('engagedViews')) {
+    cards.push({ type: 'engagedViews', ...engagedViewsCardOf(body, locale) })
+  }
+  if (metrics.has('watchTime')) {
+    cards.push({ type: 'watchTime', ...watchHoursCardOf(body.estimatedMinutesWatched, locale) })
+  }
   if (metrics.has('revenue')) {
-    cards.push(
-      revenueCardOf(revenue, body.engagedViews, revenueShown, locale, {
+    cards.push({
+      type: 'revenue',
+      ...revenueCardOf(revenue, body.engagedViews, revenueShown, locale, {
         adsAndPremiumOnly,
         metrics,
       }),
-    )
+    })
   }
   const { history } = body
   const historyShown = historyShownIn(metrics)
@@ -195,8 +212,10 @@ export function summaryViewOf(
     const [impressionsCard, ctrCard] = daysCarryHistory(body.daily)
       ? [impressionsCardOf(history, partial, locale), ctrCardOf(history, partial, locale)]
       : unheldHistoryCardsOf()
-    if (impressionsCard && metrics.has('impressions')) cards.push(impressionsCard)
-    if (ctrCard && metrics.has('ctr')) cards.push(ctrCard)
+    if (impressionsCard && metrics.has('impressions')) {
+      cards.push({ type: 'impressions', ...impressionsCard })
+    }
+    if (ctrCard && metrics.has('ctr')) cards.push({ type: 'ctr', ...ctrCard })
   }
   return {
     kind: 'figures',
