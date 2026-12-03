@@ -1239,18 +1239,22 @@ export function App({
     )
   }
 
-  // "Done" saves the draft as the current layout when it changed anything, with the view beside
-  // it, as an apply does, under the edit-mode write lock, and ends edit mode once the save lands; a
-  // failed save says so as any save does and keeps edit mode and the draft, so "Done" can be pressed
-  // again. Focus goes back to the control that opened the layout dialog. Leaving the channel summary,
-  // or a window narrowed below 48rem, ends it at once with focus where it is, and its failed save
-  // puts the layout back, as any save does. "Save layout" and "Save as new layout" end it at once
-  // with `finished`, the draft they saved.
+  // "Done" saves the draft as the current layout when it changed anything, or when the creator
+  // held no layout, with the view beside it, as an apply does, under the edit-mode write lock, and
+  // ends edit mode once the save lands; a failed save says so as any save does and keeps edit mode
+  // and the draft, so "Done" can be pressed again. Focus goes back to the control that opened the
+  // layout dialog. Leaving the channel summary, or a window narrowed below 48rem, ends it at once
+  // with focus where it is, and its failed save puts the layout back, as any save does. "Save
+  // layout" and "Save as new layout" end it at once with `finished`, the draft they saved.
   async function finishEditing(returnFocus: boolean, finished?: Layout) {
     const draft = editDraft
     if (!draft) return
     const layout = finished ?? draft.layout
-    const changed = !sameLayout(layout, layoutOf(saved ?? {}))
+    // A first-run user holds no layout, so the Everything they saw in edit mode is a change to keep.
+    // A failed read holds none either, but cannot tell that user from one with a layout.
+    const changed =
+      (serverPreferencesKnown && saved?.layout === undefined) ||
+      !sameLayout(layout, layoutOf(saved ?? {}))
     if (returnFocus && !finished && changed) {
       if (layoutSavingNow.current) return
       layoutSavingNow.current = true

@@ -9439,6 +9439,20 @@ describe('the first run and the empty grid (stillstats#132)', () => {
       expect(layoutStartOrNullIn(container)).toBeNull()
     })
 
+    test('"Edit layout" then "Done" keeps the Everything the first-run user saw in edit mode: it saves it, and the choice does not come back', async () => {
+      const api = firstRunApi()
+      const { container } = await render()
+
+      await startEditMode(container)
+      expect(summaryCardsIn(container)).toEqual(everythingTypes)
+      await click(buttonNamed(editBarIn(container), 'Done'))
+
+      expect(savesOf(api)).toEqual([{ ...everythingSaved, view: 'everything' }])
+      expect(editBarOrNullIn(container)).toBeNull()
+      expect(layoutStartOrNullIn(container)).toBeNull()
+      expect(summaryCardsIn(container)).toEqual(everythingTypes)
+    })
+
     test('a press on Everything draws its grid at once, saves its copy with the view once, asks nothing, sends layout_applied with everything, and moves focus to the channel heading', async () => {
       const api = firstRunApi()
       const { container } = await render()
