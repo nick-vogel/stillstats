@@ -107,24 +107,48 @@ function withCards(draft: EditDraft, cards: Layout['cards'], keys: string[]): Ed
 }
 
 /**
- * The card at `index` one place earlier (`step` -1) or later (+1), never past either end, where it
- * stays and the live region says its place again.
+ * The card at `index` taken out of its place and put at place `to` (stillstats#130), the cards
+ * between shifting one place toward the one it left, each key travelling with its card. A drag drops
+ * a card this way, so a drag from place 1 to place 3 makes the layout two moves later make. A place
+ * past either end, or its own place, moves nothing, and the live region says its place again.
  */
-export function movedIn(draft: EditDraft, index: number, step: -1 | 1): Edited {
-  const to = index + step
+export function movedTo(draft: EditDraft, index: number, to: number): Edited {
   const key = draft.keys[index] ?? null
-  if (to < 0 || to >= draft.layout.cards.length) {
+  const count = draft.layout.cards.length
+  if (index < 0 || index >= count || to < 0 || to >= count || to === index) {
     return { draft, announcement: placeSentenceOf(draft, index), focus: key }
   }
   const cards = [...draft.layout.cards]
   const keys = [...draft.keys]
-  ;[cards[index], cards[to]] = [
-    cards[to] as Layout['cards'][number],
-    cards[index] as Layout['cards'][number],
-  ]
-  ;[keys[index], keys[to]] = [keys[to] as string, keys[index] as string]
+  cards.splice(to, 0, ...cards.splice(index, 1))
+  keys.splice(to, 0, ...keys.splice(index, 1))
   const moved = withCards(draft, cards, keys)
   return { draft: moved, announcement: placeSentenceOf(moved, to), focus: key }
+}
+
+/**
+ * The card at `index` one place earlier (`step` -1) or later (+1), never past either end, where it
+ * stays and the live region says its place again.
+ */
+export function movedIn(draft: EditDraft, index: number, step: -1 | 1): Edited {
+  return movedTo(draft, index, index + step)
+}
+
+/**
+ * The card at `index` at `width` columns (stillstats#130), held between its type's minimum and the
+ * full row; the live region says the width it takes, its old one again at either end.
+ */
+export function resizedTo(draft: EditDraft, index: number, width: number): Edited {
+  const card = draft.layout.cards[index]
+  const key = draft.keys[index] ?? null
+  if (!card) return { draft, announcement: '', focus: key }
+  const held = widthHeldOf(card.type, width)
+  if (held === card.width) return { draft, announcement: widthSentenceOf(draft, index), focus: key }
+  const cards = draft.layout.cards.map((each, at) =>
+    at === index ? { ...each, width: held } : each,
+  )
+  const resized = withCards(draft, cards, draft.keys)
+  return { draft: resized, announcement: widthSentenceOf(resized, index), focus: key }
 }
 
 /**
@@ -133,15 +157,27 @@ export function movedIn(draft: EditDraft, index: number, step: -1 | 1): Edited {
  */
 export function resizedIn(draft: EditDraft, index: number, step: -1 | 1): Edited {
   const card = draft.layout.cards[index]
-  const key = draft.keys[index] ?? null
-  if (!card) return { draft, announcement: '', focus: key }
-  const width = card.width + step
-  if (width < cardTypes[card.type].minWidth || width > gridColumns) {
-    return { draft, announcement: widthSentenceOf(draft, index), focus: key }
-  }
-  const cards = draft.layout.cards.map((each, at) => (at === index ? { ...each, width } : each))
-  const resized = withCards(draft, cards, draft.keys)
-  return { draft: resized, announcement: widthSentenceOf(resized, index), focus: key }
+  return resizedTo(draft, index, (card?.width ?? 0) + step)
+}
+
+function widthHeldOf(type: CardType, width: number): number {
+  return Math.min(Math.max(width, cardTypes[type].minWidth), gridColumns)
+}
+
+/**
+ * The width a drag on a card's edge gives it (stillstats#130): the width it started at, plus the
+ * pointer's travel in whole columns, rounded to the nearest, where `pitch` is one column and one gap
+ * in pixels; never below its type's minimum or past the full row. A grid with no width, laid out
+ * nowhere, keeps the width it started at.
+ */
+export function widthAfterDragOf(
+  start: number,
+  travel: number,
+  pitch: number,
+  type: CardType,
+): number {
+  if (!(pitch > 0) || !Number.isFinite(travel)) return start
+  return widthHeldOf(type, start + Math.round(travel / pitch))
 }
 
 /** The width an added card takes: the one Everything gives its type, else its minimum. */

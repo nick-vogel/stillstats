@@ -62,8 +62,10 @@ import {
   editDraftOf,
   editKeyOf,
   movedIn,
+  movedTo,
   removedFrom,
   resizedIn,
+  resizedTo,
   sameLayout,
   withScreen,
 } from './layout-edit.ts'
@@ -981,6 +983,25 @@ export function App({
     requestEditFocus(edited.focus)
   }
 
+  // A drag in edit mode (stillstats#130) makes the draft the keys would: a drag on a card's handle
+  // moves it on release, announced and focused as a key's move is; a drag on its edge sets its
+  // width as the pointer travels, with nothing said and focus where it is, then announces the width
+  // and focuses the card once, on release. A drag the browser takes away puts the width back,
+  // saying nothing. No event, as for the keys.
+  function editMove(index: number, to: number) {
+    if (editDraft) applyEdit(movedTo(editDraft, index, to))
+  }
+  function editResize(index: number, width: number, done: boolean) {
+    if (done) {
+      if (editDraft) applyEdit(resizedTo(editDraft, index, width))
+      return
+    }
+    setEditDraft((current) => (current ? resizedTo(current, index, width).draft : current))
+  }
+  function editResizeCancel(index: number, startWidth: number) {
+    setEditDraft((current) => (current ? resizedTo(current, index, startWidth).draft : current))
+  }
+
   // A key on a focused card in edit mode: a move or a resize, which the browser does nothing else
   // with. No event.
   function editKey(index: number, event: KeyboardEvent<HTMLElement>) {
@@ -1036,6 +1057,9 @@ export function App({
         instructionsId: editInstructionsId,
         onKey: editKey,
         onRemove: (index) => applyEdit(removedFrom(editDraft, index)),
+        onMove: editMove,
+        onResize: editResize,
+        onResizeCancel: editResizeCancel,
         focus: editFocus,
         focusTaken: editFocusTaken,
       }

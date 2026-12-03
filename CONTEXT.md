@@ -63,7 +63,7 @@ Where the channel summary draws its **Layout**'s cards: 12 columns on a wide scr
 _Avoid_: Dashboard, canvas, board
 
 **Edit mode**:
-The state of the channel summary in which the creator adds, removes, moves and resizes the **Layout**'s **Cards** on the **Grid**, and sets the Audience and Retention switches. It starts from "Edit layout" in the layout dialog, which is offered only from 48rem wide. The whole app shows the edits at once, and "Done" saves them as the current layout; leaving the channel summary ends it the same way. Outside it nothing moves.
+The state of the channel summary in which the creator adds, removes, moves and resizes the **Layout**'s **Cards** on the **Grid**, and sets the Audience and Retention switches. The creator moves and resizes a card with the keys, or by dragging its handle to another card's place and its edge to a new width, which snaps to whole columns between the card's minimum and the full row. It starts from "Edit layout" in the layout dialog, which is offered only from 48rem wide. The whole app shows the edits at once, and "Done" saves them as the current layout; leaving the channel summary ends it the same way. Outside it nothing moves.
 _Avoid_: Customize mode, design mode, editing the dashboard
 
 **Metric set**:

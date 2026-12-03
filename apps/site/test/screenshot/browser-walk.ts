@@ -160,7 +160,11 @@
 // (stillstats#123). The summary is the layout's cards on its 12-column grid (stillstats#127), the
 // widths read against the grid, and in both layouts it fails on a card out of the layout's order,
 // and at 375px on a grid child not as wide as the grid, not at its left, or not below the one
-// before it.
+// before it. Between the two, at 1280px in light mode, it drags with the real mouse
+// (stillstats#130): outside edit mode a drag moves nothing and saves nothing; in edit mode a drag
+// of a card's handle onto another card puts it in that card's place, as the arrow keys would, with
+// focus on it and its place said, and "Done" saves that order; and a drag of its edge, at 1280px
+// and 1920px, snaps its width to whole columns, stopping at its minimum and at the full row.
 // Then it visits every route again in dark mode, at a 375px phone width, and in both, through the DevTools Emulation domain, each visit's step naming its mode
 // (creator-analytics#382). Neither support item step hides the item, which would take it off every
 // screen after it. It fails on any content security policy violation, and says which route or state
@@ -3159,7 +3163,7 @@ try {
   // that mode's step name. The names are restated from apps/web/src/layout-dialog.ts. At 1280px the
   // dialog holds "Edit layout" after the layouts, inside the window, and at 375px none, as edit mode
   // is not offered below 48rem (stillstats#129); the layouts keep places 0 and 1 among its buttons.
-  // Edit mode itself, its real drag and its look, is stillstats#130's walk.
+  // Edit mode's real drag is stillstats#130's steps, before Revenue only below.
   const layoutDialog = `[...document.querySelectorAll('[role="dialog"]')].find((each) => document.getElementById(each.getAttribute('aria-labelledby') ?? '')?.textContent === 'Layout')`
   const headerMenuExpanded = `document.querySelector('.header-menu-button')?.getAttribute('aria-expanded')`
   /** Opens the layout dialog with real presses, and returns the control focus goes back to. */
@@ -7978,6 +7982,250 @@ try {
     features: [{ name: 'prefers-color-scheme', value: walkModes[0].colorScheme }],
   })
   await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
+
+  // stillstats#130: a real drag in edit mode, at 1280px in light mode. Outside edit mode a drag
+  // from the engaged views card to the revenue card moves nothing, saves nothing and finds no drag
+  // handle or resize edge on the page. In edit mode, started by real presses on the sidebar's
+  // "Layout" and "Edit layout", a drag of the engaged views card's handle to the revenue card puts
+  // it in the revenue card's place, the order two right arrow presses make, with focus on it and its
+  // place said; after a real press on "Done" the stub saves that order and the summary draws it. A
+  // drag of its edge, at 1280px and again at 1920px, where a column is wider, snaps its width to
+  // whole columns: 2.4 columns to the right takes it from 4 to 6, 5 to the left stops it at its
+  // minimum of 3, and 20 to the right at the full row, each width read against the grid's columns
+  // and said, and "Done" saves the full row. The card is found by its role and name, and its handle
+  // and its edge by their `data-edit-drag`, as they are hidden from Chrome's accessibility tree. The
+  // names are restated from apps/web/src/layout-edit.ts. The stub's preferences go back to the ones
+  // read on entry after it, so the steps after it walk Everything.
+  {
+    const editBar = 'section[aria-label="Editing layout"]'
+    const editAnnouncement = `document.querySelector('${editBar} [aria-live="polite"]')?.textContent ?? null`
+    type Point = { x: number; y: number }
+    type StoredCards = { type: string; width: number }[] | undefined
+    const storedCards = async () =>
+      ((await preferencesCall('GET')) as { layout?: { cards?: StoredCards } }).layout?.cards
+    /**
+     * A real drag of the mouse's left button from `from` to `to` in `moves` steps, as a creator's
+     * is: Chrome makes the pointer events of each, the left button held (`buttons` 1) through the
+     * moves and let go on the release.
+     */
+    async function mouseDrag(from: Point, to: Point, moves = 10): Promise<void> {
+      await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: from.x, y: from.y })
+      await send('Input.dispatchMouseEvent', {
+        type: 'mousePressed',
+        x: from.x,
+        y: from.y,
+        button: 'left',
+        buttons: 1,
+        clickCount: 1,
+      })
+      for (let move = 1; move <= moves; move++) {
+        await send('Input.dispatchMouseEvent', {
+          type: 'mouseMoved',
+          x: from.x + ((to.x - from.x) * move) / moves,
+          y: from.y + ((to.y - from.y) * move) / moves,
+          button: 'left',
+          buttons: 1,
+        })
+      }
+      await send('Input.dispatchMouseEvent', {
+        type: 'mouseReleased',
+        x: to.x,
+        y: to.y,
+        button: 'left',
+        buttons: 0,
+        clickCount: 1,
+      })
+      await delay(settleMs)
+    }
+    /** The centre of the drag part `part` ("move" or "resize") of the card `card`. */
+    const dragPartCentreOf = async (card: string, part: 'move' | 'resize') => {
+      const centre = (await on(
+        card,
+        `function () {
+          const box = this.querySelector('[data-edit-drag="${part}"]')?.getBoundingClientRect()
+          return box && box.width > 0 ? { x: box.left + box.width / 2, y: box.top + box.height / 2 } : null
+        }`,
+      )) as Point | null
+      if (!centre)
+        throw new Error(`The card holds no ${part === 'move' ? 'handle' : 'edge'} on view`)
+      return centre
+    }
+    /** Back to the entry's preferences, on the channel summary in Everything. */
+    async function everythingFrom(saved: object, where: string): Promise<void> {
+      await preferencesCall('DELETE')
+      if (Object.keys(saved).length > 0) await preferencesCall('PUT', saved)
+      await send('Page.navigate', { url: `${stub.origin}/app/` })
+      await ready()
+      let problems = await gridOrderProblems(everythingCards, false)
+      for (let attempt = 0; attempt < 30 && problems.length > 0; attempt++) {
+        await delay(100)
+        problems = await gridOrderProblems(everythingCards, false)
+      }
+      if (problems.length > 0)
+        throw new Error(`In ${where} before the drag: ${problems.join('; ')}`)
+    }
+    /** Starts edit mode with real presses on "Layout" and "Edit layout". */
+    async function editModeIn(where: string): Promise<void> {
+      await openLayoutDialog(false, where)
+      const editAt = await centreOf(await controlOnceShown('button', 'Edit layout'))
+      await pressAt(editAt.x, editAt.y)
+      await waitFor(
+        `!!document.querySelector('${editBar}')`,
+        `In ${where} no edit mode started`,
+        30,
+      )
+    }
+    /** A real press on "Done", then the stub's saved cards once they differ from `before`. */
+    async function doneSaving(before: StoredCards, where: string): Promise<StoredCards> {
+      const doneAt = await centreOf(await control('button', 'Done'))
+      await pressAt(doneAt.x, doneAt.y)
+      await waitFor(
+        `!document.querySelector('${editBar}')`,
+        `In ${where} "Done" left edit mode on`,
+        30,
+      )
+      let cards = await storedCards()
+      for (
+        let attempt = 0;
+        attempt < 30 && JSON.stringify(cards) === JSON.stringify(before);
+        attempt++
+      ) {
+        await delay(100)
+        cards = await storedCards()
+      }
+      return cards
+    }
+    const saved = (await preferencesCall('GET')) as object
+    try {
+      await walk('state: outside edit mode a drag moves nothing', async () => {
+        const where = 'light mode at 1280px outside edit mode'
+        await everythingFrom(saved, where)
+        const before = await storedCards()
+        const cardCentreOf = async (type: string) =>
+          (await evaluate(`(() => {
+            const box = document.querySelector('.summary-grid > [data-card-type="${type}"]')?.getBoundingClientRect()
+            return box ? { x: box.left + box.width / 2, y: box.top + box.height / 2 } : null
+          })()`)) as Point | null
+        const engagedAt = await cardCentreOf('engagedViews')
+        const revenueAt = await cardCentreOf('revenue')
+        if (!engagedAt || !revenueAt)
+          throw new Error(`In ${where} no engaged views or revenue card`)
+        await mouseDrag(engagedAt, revenueAt)
+        await delay(300)
+        const problems = await gridOrderProblems(everythingCards, false)
+        if (problems.length > 0) throw new Error(`In ${where} after a drag: ${problems.join('; ')}`)
+        const after = await storedCards()
+        if (JSON.stringify(after) !== JSON.stringify(before)) {
+          throw new Error(`In ${where} a drag saved the cards ${JSON.stringify(after)}`)
+        }
+        const parts = (await evaluate(
+          `document.querySelectorAll('[data-edit-drag]').length`,
+        )) as number
+        if (parts !== 0)
+          throw new Error(`In ${where} the page holds ${parts} drag handles and edges`)
+      })
+
+      await walk("state: a drag on a card's handle moves it in edit mode", async () => {
+        const where = 'light mode at 1280px in edit mode'
+        await everythingFrom(saved, where)
+        const before = await storedCards()
+        await editModeIn(where)
+        const engaged = await controlOnceShown('group', 'Engaged views, place 1 of 8')
+        const revenue = await control('group', 'Estimated revenue, place 3 of 8')
+        await mouseDrag(await dragPartCentreOf(engaged, 'move'), await centreOf(revenue))
+        const moved = [
+          'watchTime',
+          'revenue',
+          'engagedViews',
+          'impressions',
+          'ctr',
+          'getMoreViews',
+          'charts',
+          'numbersTable',
+        ]
+        let problems = await gridOrderProblems(moved, false)
+        for (let attempt = 0; attempt < 30 && problems.length > 0; attempt++) {
+          await delay(100)
+          problems = await gridOrderProblems(moved, false)
+        }
+        if (problems.length > 0)
+          throw new Error(`In ${where} after the drag: ${problems.join('; ')}`)
+        const focused = await focusedRoleAndName()
+        if (focused !== 'group Engaged views, place 3 of 8') {
+          throw new Error(`In ${where} after the drag focus is on ${focused}, not the moved card`)
+        }
+        const said = await evaluate(editAnnouncement)
+        if (said !== 'Engaged views, place 3 of 8.') {
+          throw new Error(`In ${where} after the drag the live region says ${JSON.stringify(said)}`)
+        }
+        const after = await doneSaving(before, where)
+        const order = after?.map(({ type }) => type)
+        if (JSON.stringify(order) !== JSON.stringify(moved)) {
+          throw new Error(`In ${where} "Done" saved the cards ${JSON.stringify(order)}`)
+        }
+        problems = await gridOrderProblems(moved, false)
+        if (problems.length > 0) throw new Error(`In ${where} after "Done": ${problems.join('; ')}`)
+      })
+
+      for (const [width, size] of [
+        [1280, viewport],
+        [1920, wideAt(1920)],
+      ] as const) {
+        const atWidth = width === 1280 ? '' : ` at ${width}px`
+        await walk(
+          `state: a drag on a card's edge snaps to columns, its minimum and the full row${atWidth}`,
+          async () => {
+            const where = `light mode at ${width}px in edit mode`
+            await send('Emulation.setDeviceMetricsOverride', { ...size, mobile: false })
+            await everythingFrom(saved, where)
+            const before = await storedCards()
+            await editModeIn(where)
+            const engaged = await controlOnceShown('group', 'Engaged views, place 1 of 8')
+            const grid = (await evaluate(`(() => {
+            const grid = document.querySelector('.summary-grid')
+            return { width: grid.getBoundingClientRect().width, gap: parseFloat(getComputedStyle(grid).columnGap) }
+          })()`)) as { width: number; gap: number }
+            const pitch = (grid.width + grid.gap) / 12
+            const column = (grid.width - 11 * grid.gap) / 12
+            for (const [travel, columns] of [
+              [2.4, 6],
+              [-5, 3],
+              [20, 12],
+            ] as const) {
+              const from = await dragPartCentreOf(engaged, 'resize')
+              await mouseDrag(from, { x: from.x + travel * pitch, y: from.y })
+              const boxWidth = (await on(
+                engaged,
+                'function () { return this.getBoundingClientRect().width }',
+              )) as number
+              const expected = columns * column + (columns - 1) * grid.gap
+              if (Math.abs(boxWidth - expected) > 1) {
+                throw new Error(
+                  `In ${where} a drag of ${travel} columns left the card ${px(boxWidth)} wide, not ${columns} columns, ${px(expected)}`,
+                )
+              }
+              const said = await evaluate(editAnnouncement)
+              if (said !== `Engaged views, ${columns} of 12 columns wide.`) {
+                throw new Error(
+                  `In ${where} a drag of ${travel} columns has the live region say ${JSON.stringify(said)}`,
+                )
+              }
+            }
+            const after = await doneSaving(before, where)
+            const stored = after?.find(({ type }) => type === 'engagedViews')?.width
+            if (stored !== 12) {
+              throw new Error(
+                `In ${where} "Done" saved the engaged views card ${String(stored)} wide`,
+              )
+            }
+          },
+        )
+      }
+    } finally {
+      await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
+      await themeBackTo(saved)
+    }
+  }
 
   // stillstats#105: Revenue only, applied by a real press on the sidebar's "Layout" and then on
   // "Revenue only" in the layout dialog, its confirmation accepted (stillstats#128), then the
