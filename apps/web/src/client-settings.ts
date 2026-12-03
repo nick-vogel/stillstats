@@ -18,5 +18,5 @@ export async function readClientSettings(): Promise<ClientSettingsAnswer | null>
  * every value, so a flag the settings do not carry, or settings that were not read, read off.
  */
 export function flagOf(settings: ClientSettingsAnswer | null, name: string): boolean {
-  return settings?.flags[name] === true
+  return settings?.flags?.[name] === true
 }

@@ -5,7 +5,7 @@
 // tests hold the values the real answer carries.
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
-import { afterEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, describe, expect, onTestFinished, test, vi } from 'vitest'
 import { flagOf, readClientSettings } from './client-settings.ts'
 import { installFakeApi } from './fake-api.ts'
 
@@ -23,6 +23,7 @@ async function renderFeature(): Promise<HTMLElement> {
   await act(async () => {
     root.render(createElement(Feature, { on: flagOf(settings, 'release_new_chart') }))
   })
+  onTestFinished(() => act(() => root.unmount()))
   return container
 }
 
@@ -48,6 +49,15 @@ describe('a feature behind a flag', () => {
   test('hides when the client settings do not carry its flag', async () => {
     const api = installFakeApi()
     api.clientSettings = { ...api.clientSettings, flags: { ops_slow_query: true } }
+
+    expect((await renderFeature()).textContent).toBe('')
+  })
+
+  // An API from before the flags answers no flags field at all.
+  test('hides when the client settings carry no flags', async () => {
+    const api = installFakeApi()
+    const { flags: _, ...withoutFlags } = api.clientSettings
+    api.clientSettings = withoutFlags as typeof api.clientSettings
 
     expect((await renderFeature()).textContent).toBe('')
   })

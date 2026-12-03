@@ -37,7 +37,6 @@ export const flags = [] as const satisfies readonly FlagDefinition[]
 
 export type FlagName = (typeof flags)[number]['name']
 
-/** The one way the API reads a flag. */
 export interface Flags<Name extends string = FlagName> {
   /** The flag's value: its env var's, or its default, off. */
   read(name: Name): boolean
@@ -45,15 +44,11 @@ export interface Flags<Name extends string = FlagName> {
   values(): Readonly<Record<Name, boolean>>
 }
 
-/** The env var that holds a flag's value. */
-export function flagEnvName(name: string): string {
-  return `FLAG_${name.toUpperCase()}`
-}
-
 /**
  * The flags from the API's env: `true` reads on, `false`, empty or unset reads the default, off.
- * Any other value throws, so the API refuses to start rather than run with a flag it misread. A `FLAG_` var with no flag of its name in the registry is not read, so a flag leaves the
- * registry before its env var leaves the deploy.
+ * Any other value throws, so the API refuses to start rather than run with a flag it misread. A
+ * `FLAG_` var with no flag of its name in the registry is not read, so a flag leaves the registry
+ * before its env var leaves the deploy.
  */
 export function flagsOf<const Registry extends readonly FlagDefinition[] = typeof flags>(
   env: Readonly<Record<string, string | undefined>>,
@@ -62,7 +57,7 @@ export function flagsOf<const Registry extends readonly FlagDefinition[] = typeo
   type Name = Registry[number]['name']
   const values = new Map<string, boolean>()
   for (const flag of registry) {
-    const envName = flagEnvName(flag.name)
+    const envName = `FLAG_${flag.name.toUpperCase()}`
     const value = env[envName]
     if (value === undefined || value === '') values.set(flag.name, flag.default)
     else if (value === 'true' || value === 'false') values.set(flag.name, value === 'true')

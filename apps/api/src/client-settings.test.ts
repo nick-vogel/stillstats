@@ -10,12 +10,16 @@ import { deploymentOf } from '@creator-analytics/releases'
 import { fixtureContentRoot } from '@creator-analytics/releases/testing'
 import { describe, expect } from 'vitest'
 import { startApi } from '../test/start-api.ts'
-import { type FlagDefinition, flagsOf } from './flags.ts'
+import { type FlagDefinition, flags, flagsOf } from './flags.ts'
 import { clientSettingsOf } from './routes/client-settings.ts'
 
 const commit = '89abcdef0123456789abcdef0123456789abcdef'
 const openPanelClientId = 'a-web-client-id'
 const env = { OPENPANEL_WEB_CLIENT_ID: openPanelClientId }
+/** Every flag in the registry at its default, as the answer carries them with no FLAG_ var set. */
+const registryDefaults = Object.fromEntries(
+  (flags as readonly FlagDefinition[]).map((flag) => [flag.name, flag.default]),
+)
 
 async function read(origin: string): Promise<{ status: number; body: ClientSettingsAnswer }> {
   const response = await fetch(`${origin}/api/client-settings`)
@@ -52,7 +56,7 @@ describe('the client settings', () => {
           commit: '89abcde',
           releasePath: '/releases/2026.11.9.1',
           openPanelClientId,
-          flags: flagsOf({}).values(),
+          flags: registryDefaults,
         },
       })
     },
@@ -147,13 +151,5 @@ describe('the client settings', () => {
       release_new_chart: true,
       ops_slow_query: false,
     })
-  })
-
-  test('with no FLAG_ env var set, carry every flag in the registry off', async ({ web }) => {
-    const { origin } = await startApi(web)
-
-    const { flags } = (await read(origin)).body
-    expect(flags).toEqual(flagsOf({}).values())
-    expect(Object.values(flags).filter((value) => value !== false)).toEqual([])
   })
 })

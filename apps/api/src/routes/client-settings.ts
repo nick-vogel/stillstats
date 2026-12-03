@@ -8,8 +8,7 @@ import type { Flags } from '../flags.ts'
  * The answer from the process's deployment and `OPENPANEL_WEB_CLIENT_ID`, the OpenPanel project's
  * website client, which the browser sends with and no secret. Never `OPENPANEL_CLIENT_ID`: that is
  * the same project's write client, which only the relay sends with, beside its secret. The release
- * page is a same-origin path, so staging links its own. The flags carry every flag's value, as
- * the API's one read function reads it.
+ * page is a same-origin path, so staging links its own.
  */
 export function clientSettingsOf(
   { environment, version, commit }: Deployment,

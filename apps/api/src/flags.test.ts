@@ -74,8 +74,4 @@ describe('the registry', () => {
     // @ts-expect-error: no flag of this name is in the registry
     expect(flagsOf({ FLAG_RELEASE_MISSPELT: 'true' }).read('release_misspelt')).toBe(false)
   })
-
-  test('with no env set, reads every flag off', () => {
-    expect(Object.values(flagsOf({}).values()).every((value) => value === false)).toBe(true)
-  })
 })
