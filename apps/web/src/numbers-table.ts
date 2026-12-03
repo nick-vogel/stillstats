@@ -5,12 +5,12 @@ import {
   type RevenueCurrency,
   revenueSourceSortKeys,
   rpmRevenueOf,
-  type ViewPreference,
   videoWindowDays,
   type WindowChoice,
 } from '@creator-analytics/api-types'
 import { rangeDaysOf } from './custom-range.ts'
 import { ctrTextOf, daysCarryHistory } from './history.ts'
+import { everyMetric, type MetricSet, rpmShownIn } from './metric-set.ts'
 import { moneyTextOf, rpmOf } from './revenue.ts'
 import { isSourceColumn, sortAnnouncementOf, type TableSort } from './tables.ts'
 import {
@@ -69,9 +69,21 @@ function valueCellsOf(currency: RevenueCurrency | undefined, history: boolean): 
   return [...cells, ...revenueColumns.map((column) => ({ column, textOf: moneyText }))]
 }
 
-/** The value columns the numbers table shows in Revenue only: the revenue and its sources. */
-function isRevenueOnlyColumn(column: ValueColumn): boolean {
-  return column === 'estimatedRevenue' || isSourceColumn(column)
+/**
+ * Whether a value column's metric is in the set: watch time's minutes under watch time, the revenue
+ * and its sources under revenue, RPM under revenue and engaged views together (`rpmShownIn`).
+ */
+function columnShownIn(column: ValueColumn, metrics: MetricSet): boolean {
+  if (column === 'estimatedMinutesWatched') return metrics.has('watchTime')
+  if (column === 'rpm') return rpmShownIn(metrics)
+  if (
+    column === 'engagedViews' ||
+    column === 'views' ||
+    column === 'impressions' ||
+    column === 'ctr'
+  )
+    return metrics.has(column)
+  return metrics.has('revenue')
 }
 
 /**
@@ -208,9 +220,10 @@ function sorted(
  * shows in, and the source columns among them only with `sources`, the creator's saved choice. Its
  * RPM, in the rows, the total row and the sort, follows the RPM switch (`adsAndPremiumOnly`), off
  * by default. Its impressions and CTR columns show only when the days carry the stored history,
- * empty on a day it does not hold, the total row the history's over the range. In Revenue only
- * (`view`), the date and the revenue alone, with the source columns under the same rule
- * (stillstats#102); Everything by default.
+ * empty on a day it does not hold, the total row the history's over the range. Each value column
+ * shows only when its metric is in the metric set (`metrics`, stillstats#124), every metric by
+ * default: Revenue only's set gives the date and the revenue alone, with the source columns under
+ * the same rule (stillstats#102).
  */
 export function viewsTableOf(
   days: ChartDay[],
@@ -220,15 +233,15 @@ export function viewsTableOf(
   {
     sources = false,
     adsAndPremiumOnly = false,
-    view = 'everything',
-  }: { sources?: boolean; adsAndPremiumOnly?: boolean; view?: ViewPreference } = {},
+    metrics = everyMetric,
+  }: { sources?: boolean; adsAndPremiumOnly?: boolean; metrics?: MetricSet } = {},
 ): ViewsTable {
   const cells = valueCellsOf(
     daysCarryRevenue(days) ? total.currency : undefined,
     daysCarryHistory(days),
   )
     .filter(({ column }) => sources || !isSourceColumn(column))
-    .filter(({ column }) => view !== 'revenue' || isRevenueOnlyColumn(column))
+    .filter(({ column }) => columnShownIn(column, metrics))
   const columns: ViewsTable['columns'] = ['day', ...cells.map(({ column }) => column)]
   const sort = (columns as string[]).includes(asked.column) ? asked : defaultViewsSort
   const rows = sorted(

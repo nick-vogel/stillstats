@@ -19,6 +19,7 @@ import {
   viewsColumns,
   viewsTableOf,
 } from './numbers-table.ts'
+import { metricSetOf } from './preferences.ts'
 import { headingSortOf } from './tables.ts'
 
 function day(
@@ -718,9 +719,19 @@ describe('the columns of the numbers table in each view (stillstats#102)', () =>
     currency: 'USD' as const,
   }
 
+  test('a metric set of engaged views and revenue shows the date, engaged views, the revenue and RPM, each column under its metric (stillstats#124)', () => {
+    const metrics = new Set(['engagedViews', 'revenue'] as const)
+
+    expect(
+      viewsTableOf(earning, earningTotal, defaultViewsSort, 'en-US', { metrics }).columns,
+    ).toEqual(['day', 'engagedViews', 'estimatedRevenue', 'rpm'])
+  })
+
   test('in Revenue only, show the date and the revenue, where Everything shows every column the days carry', () => {
     const columnsIn = (view: 'everything' | 'revenue') =>
-      viewsTableOf(earning, earningTotal, defaultViewsSort, 'en-US', { view }).columns
+      viewsTableOf(earning, earningTotal, defaultViewsSort, 'en-US', {
+        metrics: metricSetOf({ view }),
+      }).columns
 
     expect(columnsIn('revenue')).toEqual(['day', 'estimatedRevenue'])
     expect(columnsIn('everything')).toEqual([
@@ -738,7 +749,7 @@ describe('the columns of the numbers table in each view (stillstats#102)', () =>
   test('in Revenue only with the sources shown, show ads, YouTube Premium and other sources after the revenue', () => {
     expect(
       viewsTableOf(earning, earningTotal, defaultViewsSort, 'en-US', {
-        view: 'revenue',
+        metrics: metricSetOf({ view: 'revenue' }),
         sources: true,
       }).columns,
     ).toEqual([
@@ -752,7 +763,7 @@ describe('the columns of the numbers table in each view (stillstats#102)', () =>
 
   test("in Revenue only, the total row holds the revenue columns' totals and no other", () => {
     const { total } = viewsTableOf(earning, earningTotal, defaultViewsSort, 'en-US', {
-      view: 'revenue',
+      metrics: metricSetOf({ view: 'revenue' }),
       sources: true,
     })
 
@@ -772,7 +783,7 @@ describe('the columns of the numbers table in each view (stillstats#102)', () =>
         earningTotal,
         { column, direction: 'descending' },
         'en-US',
-        { view: 'revenue' },
+        { metrics: metricSetOf({ view: 'revenue' }) },
       )
 
       expect(sort).toEqual(defaultViewsSort)

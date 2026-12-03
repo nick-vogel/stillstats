@@ -21,6 +21,7 @@ import {
   scaleLabelsOf,
   watchHoursHoverOf,
 } from './metric-charts.ts'
+import { metricSetOf } from './preferences.ts'
 
 function day(date: string, engagedViews: number, views: number, minutes: number): VideoDay {
   return { day: date, engagedViews, views, estimatedMinutesWatched: minutes }
@@ -453,29 +454,34 @@ describe('the charts the days draw, which are the cards that can choose one', ()
 
 describe('the charts the days draw in each view (stillstats#102)', () => {
   const held = { impressions: 100, ctr: 0.1 }
+  const revenueOnly = metricSetOf({ view: 'revenue' })
+  const everything = metricSetOf({ view: 'everything' })
 
-  test('in Revenue only, are the revenue chart alone when the days carry revenue, where Everything draws every chart they carry', () => {
-    expect(chartsDrawnOf(days, 'revenue')).toEqual(['revenue'])
-    expect(chartsDrawnOf(days, 'everything')).toEqual([
+  test('a metric set of engaged views and revenue, without watch time, draws engaged views, revenue and RPM (stillstats#124)', () => {
+    expect(chartsDrawnOf(days, new Set(['engagedViews', 'revenue'] as const))).toEqual([
       'engagedViews',
-      'watchTime',
       'revenue',
       'rpm',
     ])
+  })
+
+  test('in Revenue only, are the revenue chart alone when the days carry revenue, where Everything draws every chart they carry', () => {
+    expect(chartsDrawnOf(days, revenueOnly)).toEqual(['revenue'])
+    expect(chartsDrawnOf(days, everything)).toEqual(['engagedViews', 'watchTime', 'revenue', 'rpm'])
   })
 
   test('in Revenue only, are the revenue chart alone when the days carry the stored history too', () => {
     expect(
       chartsDrawnOf(
         days.map((one) => ({ ...one, ...held })),
-        'revenue',
+        revenueOnly,
       ),
     ).toEqual(['revenue'])
   })
 
   test('in Revenue only, are none when the days carry no revenue, as with no day', () => {
-    expect(chartsDrawnOf([day('2026-09-01', 10, 20, 60)], 'revenue')).toEqual([])
-    expect(chartsDrawnOf([], 'revenue')).toEqual([])
+    expect(chartsDrawnOf([day('2026-09-01', 10, 20, 60)], revenueOnly)).toEqual([])
+    expect(chartsDrawnOf([], revenueOnly)).toEqual([])
   })
 })
 

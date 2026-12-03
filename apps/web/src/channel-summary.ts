@@ -9,7 +9,6 @@ import type {
   SummaryUpload,
   SummaryWindow,
   VideoWindow,
-  ViewPreference,
   Visibility,
 } from '@creator-analytics/api-types'
 import {
@@ -25,6 +24,7 @@ import {
   withoutRevenue,
 } from './cards.ts'
 import { daysCarryHistory, historyNoteOf, historyPartialOf, purgeNoteOf } from './history.ts'
+import { everyMetric, historyShownIn, type MetricSet } from './metric-set.ts'
 import type { ViewsTotal } from './numbers-table.ts'
 import { isRangeRefusal, type RefusedRangeView, refusalMessageOf } from './refusals.ts'
 import { noFormatNoteOf, revenueText } from './revenue.ts'
@@ -42,17 +42,17 @@ export function summaryShownFor(window: VideoWindow): window is SummaryWindow {
 }
 
 /**
- * What the summary's place holds in a window and the user's view: the summary in lifetime, the
- * calendar windows and a custom range; in a window after publish, the launch chart or "Publish day"
- * (`summaryShownFor`) in Everything, and nothing in Revenue only, since both show engaged views
- * (stillstats#102).
+ * What the summary's place holds in a window and the metric set (stillstats#124): the summary in
+ * lifetime, the calendar windows and a custom range; in a window after publish, the launch chart or
+ * "Publish day" (`summaryShownFor`) when the set holds engaged views, which both show, and nothing
+ * without them, as in Revenue only (stillstats#102).
  */
 export function summaryPlaceOf(
   window: VideoWindow,
-  viewPreference: ViewPreference,
+  metrics: MetricSet,
 ): 'summary' | 'after-publish' | 'empty' {
   if (summaryShownFor(window)) return 'summary'
-  return viewPreference === 'revenue' ? 'empty' : 'after-publish'
+  return metrics.has('engagedViews') ? 'after-publish' : 'empty'
 }
 
 /**
@@ -131,7 +131,10 @@ function sourcesOf({
   return sources
 }
 
-/** The summary's options: the RPM switch, and the user's view (stillstats#101). */
+/**
+ * The summary's options: the RPM switch, the metric set (stillstats#124), and the user's view
+ * (stillstats#101), which only "Get more views" sends, in its event.
+ */
 export type SummaryOptions = CardOptions
 
 /**
@@ -148,9 +151,12 @@ export type SummaryOptions = CardOptions
  * note on its purge date too. Or a
  * refusal's text and no figure. Every amount of revenue shows in the answer's currency. The RPM
  * follows the RPM switch (`options`), off by default, and "Get more views" sends the user's view
- * (`options.view`), Everything by default. In Revenue only the cards are the revenue card alone,
- * with no RPM line, and no note on the history; the notes on the currency, the no-format revenue and
- * the purge date, the days, the totals and the uploads are as in Everything (stillstats#102).
+ * (`options.view`), Everything by default. Each card shows only when its metric is in the metric
+ * set (`options.metrics`, every metric by default, stillstats#124), in the same order, and the note
+ * on the history only with impressions or CTR in it; the revenue card's RPM line needs engaged
+ * views too. So in Revenue only the cards are the revenue card alone, with no RPM line, and no note
+ * on the history; the notes on the currency, the no-format revenue and the purge date, the days,
+ * the totals and the uploads are as in Everything (stillstats#102).
  */
 export function summaryViewOf(
   body: ChannelSummaryAnswer | RefusalAnswer | ErrorAnswer,
@@ -168,22 +174,27 @@ export function summaryViewOf(
   const revenueShown =
     !revenue.refusal &&
     (body.format === 'all' ? revenueReportedIn(body.daily) : revenue.everyFormatRevenue !== 0)
-  const revenueOnly = options.view === 'revenue'
-  const revenueCard = revenueCardOf(revenue, body.engagedViews, revenueShown, locale, options)
-  const cards: Card[] = revenueOnly
-    ? [revenueCard]
-    : [
-        engagedViewsCardOf(body, locale),
-        watchHoursCardOf(body.estimatedMinutesWatched, locale),
-        revenueCard,
-      ]
+  const { adsAndPremiumOnly = false, metrics = everyMetric } = options
+  const cards: Card[] = []
+  if (metrics.has('engagedViews')) cards.push(engagedViewsCardOf(body, locale))
+  if (metrics.has('watchTime')) cards.push(watchHoursCardOf(body.estimatedMinutesWatched, locale))
+  if (metrics.has('revenue')) {
+    cards.push(
+      revenueCardOf(revenue, body.engagedViews, revenueShown, locale, {
+        adsAndPremiumOnly,
+        metrics,
+      }),
+    )
+  }
   const { history } = body
-  // Revenue only shows no impressions or CTR card.
-  if (history && !revenueOnly && !daysCarryHistory(body.daily)) {
-    cards.push(...unheldHistoryCardsOf())
-  } else if (history && !revenueOnly) {
+  const historyShown = historyShownIn(metrics)
+  if (history && historyShown) {
     const partial = historyPartialOf(body.daily, history)
-    cards.push(impressionsCardOf(history, partial, locale), ctrCardOf(history, partial, locale))
+    const [impressionsCard, ctrCard] = daysCarryHistory(body.daily)
+      ? [impressionsCardOf(history, partial, locale), ctrCardOf(history, partial, locale)]
+      : unheldHistoryCardsOf()
+    if (impressionsCard && metrics.has('impressions')) cards.push(impressionsCard)
+    if (ctrCard && metrics.has('ctr')) cards.push(ctrCard)
   }
   return {
     kind: 'figures',
@@ -193,7 +204,7 @@ export function summaryViewOf(
       ? noFormatNoteOf(revenue.noFormatRevenue, revenue.currency, locale)
       : null,
     currencyNote: revenueShown ? revenueText.currencyNote : null,
-    historyNote: history && !revenueOnly ? historyNoteOf(body.daily, history, locale) : null,
+    historyNote: history && historyShown ? historyNoteOf(body.daily, history, locale) : null,
     purgeNote: history ? purgeNoteOf(history, locale) : null,
     daily: revenueShown ? body.daily : body.daily.map(withoutRevenue),
     total: {

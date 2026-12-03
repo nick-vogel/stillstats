@@ -3,12 +3,12 @@ import {
   type ChartMode,
   type RevenueCurrency,
   rpmRevenueOf,
-  type ViewPreference,
 } from '@creator-analytics/api-types'
 import type { RpmOptions } from './cards.ts'
 import type { HoverCard } from './chart-slider.ts'
 import { ctrTextOf, dayCtrOf, daysCarryHistory, historyText, impressionsOf } from './history.ts'
 import type { ProductEvent } from './landing.ts'
+import { everyMetric, type MetricSet, rpmShownIn } from './metric-set.ts'
 import { axisMoneyTextOf, moneyTextOf, rpmOf } from './revenue.ts'
 import {
   axisCountTextOf,
@@ -273,23 +273,38 @@ export function ctrHoverOf(day: ChartDay, locale?: string): HoverCard {
   }
 }
 
+/** The order the charts stack in. */
+const chartCardOrder: ChartCard[] = [
+  'engagedViews',
+  'watchTime',
+  'revenue',
+  'rpm',
+  'impressions',
+  'ctr',
+]
+
 /**
- * The charts the days draw in the user's view, which are the cards a screen too small to stack them
- * lets choose: none with no day, the revenue and RPM charts only when the days carry revenue, and
- * the impressions and CTR charts only when they carry the stored history. In Revenue only
- * (`viewPreference`), the revenue chart alone when the days carry revenue, and none without it
- * (stillstats#102); Everything by default.
+ * The charts the days draw in the metric set (`metrics`, stillstats#124), which are the cards a
+ * screen too small to stack them lets choose, each only when its metric is in the set: none with no
+ * day, the revenue and RPM charts only when the days carry revenue, and the impressions and CTR
+ * charts only when they carry the stored history. The engaged views chart's views line rides with
+ * engaged views, and RPM needs revenue and engaged views both (`rpmShownIn`). Revenue only's set
+ * draws the revenue chart alone when the days carry revenue, and none without it (stillstats#102);
+ * every metric by default.
  */
-export function chartsDrawnOf(
-  days: ChartDay[],
-  viewPreference: ViewPreference = 'everything',
-): ChartCard[] {
+export function chartsDrawnOf(days: ChartDay[], metrics: MetricSet = everyMetric): ChartCard[] {
   if (days.length === 0) return []
-  if (viewPreference === 'revenue') return daysCarryRevenue(days) ? ['revenue'] : []
-  const charts: ChartCard[] = ['engagedViews', 'watchTime']
-  if (daysCarryRevenue(days)) charts.push('revenue', 'rpm')
-  if (daysCarryHistory(days)) charts.push('impressions', 'ctr')
-  return charts
+  const earning = daysCarryRevenue(days)
+  const held = daysCarryHistory(days)
+  const drawn: Record<ChartCard, boolean> = {
+    engagedViews: metrics.has('engagedViews'),
+    watchTime: metrics.has('watchTime'),
+    revenue: earning && metrics.has('revenue'),
+    rpm: earning && rpmShownIn(metrics),
+    impressions: held && metrics.has('impressions'),
+    ctr: held && metrics.has('ctr'),
+  }
+  return chartCardOrder.filter((card) => drawn[card])
 }
 
 /**

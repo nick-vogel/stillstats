@@ -240,7 +240,7 @@ function VideoDetailSections({
   const currencyNote = detailCurrencyNoteOf(answer)
   const days = detailDaysOf(answer)
   // On a screen too small to stack the charts, the cards choose the one that shows.
-  const { choice, shown } = useChartChoice(route, navigate, days, viewPreference)
+  const { choice, shown } = useChartChoice(route, navigate, days)
   if (answer.awaitingProcessing)
     return (
       <>
@@ -260,7 +260,6 @@ function VideoDetailSections({
         navigate={navigate}
         note={delayNote}
         shown={shown}
-        viewPreference={viewPreference}
       />
       {/* From the answer alone, never the window: the same in every date range. */}
       {sections.sincePublish && <SincePublishTable sincePublish={answer.sincePublish} />}
@@ -469,7 +468,7 @@ function VideoDetailPlaceholder({
         count={detailCardCountOf(sincePublishKnownFor(video), route, viewPreference)}
       />
       {viewPreference === 'everything' && <FiguresPlaceholder count={2} smaller />}
-      <MetricChartsPlaceholder route={route} viewPreference={viewPreference} />
+      <MetricChartsPlaceholder route={route} />
       {sections.sincePublish && (
         <div className="video-detail-section">
           <Placeholder shape="heading" />

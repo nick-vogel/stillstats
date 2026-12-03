@@ -12,6 +12,7 @@ import {
   summaryShownFor,
   summaryViewOf,
 } from './channel-summary.ts'
+import { metricSetOf } from './preferences.ts'
 import { listRouteOf } from './route.ts'
 
 const answer: ChannelSummaryAnswer = {
@@ -55,18 +56,18 @@ describe("the summary's place in each view (stillstats#102)", () => {
       [window, 'revenue'],
     ]) as [VideoWindow, 'everything' | 'revenue'][],
   )('the %s window in the view %s holds the summary', ([window, viewPreference]) => {
-    expect(summaryPlaceOf(window, viewPreference)).toBe('summary')
+    expect(summaryPlaceOf(window, metricSetOf({ view: viewPreference }))).toBe('summary')
   })
 
   test.for(afterPublish)(
     'the %s window in Everything holds the launch chart or "Publish day"',
     (window) => {
-      expect(summaryPlaceOf(window, 'everything')).toBe('after-publish')
+      expect(summaryPlaceOf(window, metricSetOf({ view: 'everything' }))).toBe('after-publish')
     },
   )
 
   test.for(afterPublish)('the %s window in Revenue only leaves the place empty', (window) => {
-    expect(summaryPlaceOf(window, 'revenue')).toBe('empty')
+    expect(summaryPlaceOf(window, metricSetOf({ view: 'revenue' }))).toBe('empty')
   })
 })
 
@@ -143,6 +144,7 @@ describe("what the channel summary shows for the API's answer", () => {
 
   test('in Revenue only, the summary\'s "Get more views" sends the view Revenue only (stillstats#101)', () => {
     const view = summaryViewOf({ ...answer, revenue, daily: earningDaily }, 'en-US', {
+      metrics: metricSetOf({ view: 'revenue' }),
       view: 'revenue',
     })
     if (view.kind !== 'figures') throw new Error(view.kind)
@@ -508,6 +510,7 @@ describe('the channel summary in Revenue only (stillstats#102)', () => {
     'the revenue card showing %s is the only card, with no RPM line, and "Get more views" sends the view Revenue only',
     (_state, change, card) => {
       const view = summaryViewOf({ ...answer, ...change } as ChannelSummaryAnswer, 'en-US', {
+        metrics: metricSetOf({ view: 'revenue' }),
         view: 'revenue',
       })
       if (view.kind !== 'figures') throw new Error(view.kind)
@@ -519,7 +522,10 @@ describe('the channel summary in Revenue only (stillstats#102)', () => {
 
   test('a channel with revenue shows the revenue card alone and keeps the note on the currency and the note on the revenue tied to no format, where Everything shows three cards and the same notes', () => {
     const body = { ...answer, revenue, daily: earningDaily }
-    const revenueOnly = summaryViewOf(body, 'en-US', { view: 'revenue' })
+    const revenueOnly = summaryViewOf(body, 'en-US', {
+      metrics: metricSetOf({ view: 'revenue' }),
+      view: 'revenue',
+    })
     const everything = summaryViewOf(body, 'en-US', { view: 'everything' })
     if (revenueOnly.kind !== 'figures' || everything.kind !== 'figures') throw new Error()
 
@@ -541,6 +547,18 @@ describe('the channel summary in Revenue only (stillstats#102)', () => {
     expect(revenueOnly.noFormatNote).toBe(everything.noFormatNote)
   })
 
+  test('a metric set of engaged views and revenue shows those two cards, the revenue card keeping its RPM line (stillstats#124)', () => {
+    const view = summaryViewOf({ ...answer, revenue, daily: earningDaily }, 'en-US', {
+      metrics: new Set(['engagedViews', 'revenue'] as const),
+    })
+    if (view.kind !== 'figures') throw new Error(view.kind)
+
+    expect(view.cards.map(({ label, detail }) => ({ label, detail }))).toEqual([
+      { label: 'Engaged views', detail: '34,000 views' },
+      { label: 'Estimated revenue', detail: 'RPM: $1,028.75' },
+    ])
+  })
+
   const historyDaily = ['2026-10-03', '2026-10-04'].map((day) => ({
     ...earningDay,
     day,
@@ -560,7 +578,10 @@ describe('the channel summary in Revenue only (stillstats#102)', () => {
     'a paid channel shows no impressions or CTR card and no note on the history when %s',
     (_, daily, channelHistory) => {
       const body = { ...answer, revenue, daily: [...daily], history: channelHistory }
-      const revenueOnly = summaryViewOf(body, 'en-US', { view: 'revenue' })
+      const revenueOnly = summaryViewOf(body, 'en-US', {
+        metrics: metricSetOf({ view: 'revenue' }),
+        view: 'revenue',
+      })
       const everything = summaryViewOf(body, 'en-US', { view: 'everything' })
       if (revenueOnly.kind !== 'figures' || everything.kind !== 'figures') throw new Error()
 
@@ -581,7 +602,7 @@ describe('the channel summary in Revenue only (stillstats#102)', () => {
     const view = summaryViewOf(
       { ...answer, revenue, daily: historyDaily, history: { ...history, purgeDate: '2026-12-17' } },
       'en-US',
-      { view: 'revenue' },
+      { metrics: metricSetOf({ view: 'revenue' }), view: 'revenue' },
     )
 
     expect(view).toMatchObject({

@@ -12,6 +12,7 @@ import {
 import { createContext, type DependencyList, use, useEffect } from 'react'
 import { latestOnly } from './api.ts'
 import type { ProductEvent } from './landing.ts'
+import { everyMetric, type MetricSet, revenueAlone } from './metric-set.ts'
 import type { Route } from './route.ts'
 
 /** A setting's value: the address's value when it has one, then the saved preference, then the default. */
@@ -131,6 +132,16 @@ export function sidebarOpenOf(saved: Preferences): boolean {
  */
 export function viewPreferenceOf(saved: Preferences): ViewPreference {
   return saved.view ?? preferenceDefaults.view
+}
+
+/**
+ * The metric set the summary, the metric charts and the numbers table show, read from the view
+ * (stillstats#124): revenue alone in Revenue only, every metric in Everything and with no saved
+ * view. It is the one place those screens read the view. Each answer is a shared set, so it keeps
+ * one identity across renders.
+ */
+export function metricSetOf(saved: Preferences): MetricSet {
+  return viewPreferenceOf(saved) === 'revenue' ? revenueAlone : everyMetric
 }
 
 /**

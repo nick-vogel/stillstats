@@ -20,6 +20,7 @@ import { endedText } from './history.ts'
 import { LaunchChart } from './LaunchChart.tsx'
 import { loadingText } from './loading.ts'
 import { MetricCharts, useChartChoice } from './MetricCharts.tsx'
+import type { MetricSet } from './metric-set.ts'
 import {
   AfterPublishPlaceholder,
   CardsPlaceholder,
@@ -29,6 +30,7 @@ import {
 } from './Placeholder.tsx'
 import { PublishDayTop } from './PublishDayTop.tsx'
 import {
+  metricSetOf,
   rpmAdsAndPremiumOnlyOf,
   usePreferences,
   useViewInSavedCurrency,
@@ -41,13 +43,15 @@ import { type Navigate, type Route, routeToSettings, useRangeFallback } from './
 import type { ListMark, SummaryPlaceList } from './video-list.ts'
 
 /**
- * The summary's view, its revenue card's RPM following the RPM switch (`adsAndPremiumOnly`), and
- * its "Get more views" sending the user's view (`viewPreference`).
+ * The summary's view: the cards of the metric set (`metrics`), its revenue card's RPM following the
+ * RPM switch (`adsAndPremiumOnly`), and its "Get more views" sending the user's view
+ * (`viewPreference`).
  */
 async function readSummary(
   channelId: string,
   query: SummaryRequest,
   adsAndPremiumOnly: boolean,
+  metrics: MetricSet,
   viewPreference: ViewPreference,
 ): Promise<SummaryView> {
   return summaryViewOf(
@@ -55,7 +59,7 @@ async function readSummary(
       `/api/channels/${channelId}/summary?${summaryQueryOf(query)}`,
     ),
     undefined,
-    { adsAndPremiumOnly, view: viewPreference },
+    { adsAndPremiumOnly, metrics, view: viewPreference },
   )
 }
 
@@ -63,24 +67,22 @@ async function readSummary(
  * The summary's cards and "Get more views" under them, the note on the currency under those when
  * revenue shows, the note on the revenue tied to no format when there is any, the note on a paid
  * channel's stored history, an ended channel's note on its purge date, with the subscribe-again
- * link to Settings for its owner, and the charts, with the processed note under them, those of the user's view (`viewPreference`).
- * On a screen too small to stack the charts, the cards choose the one that shows, where more than
- * one is drawn.
+ * link to Settings for its owner, and the charts, with the processed note under them, those of the
+ * saved metric set (`metricSetOf`). On a screen too small to stack the charts, the cards choose the
+ * one that shows, where more than one is drawn.
  */
 function SummaryFiguresView({
   view,
   route,
   navigate,
   onGiveRevenueConsent,
-  viewPreference,
 }: {
   view: Extract<SummaryView, { kind: 'figures' }>
   route: Route
   navigate: Navigate
   onGiveRevenueConsent: () => void
-  viewPreference: ViewPreference
 }) {
-  const { choice, shown } = useChartChoice(route, navigate, view.daily, viewPreference)
+  const { choice, shown } = useChartChoice(route, navigate, view.daily)
   const canUpgrade = useCanUpgrade()
   return (
     <>
@@ -112,29 +114,26 @@ function SummaryFiguresView({
         note={delayNoteOf(view.lastProcessedDay)}
         shown={shown}
         uploads={view.uploads}
-        viewPreference={viewPreference}
       />
     </>
   )
 }
 
+/** The cards that show for every channel, each named by its metric. */
+const everyChannelCards = ['engagedViews', 'watchTime', 'revenue'] as const
+
 /**
- * The summary's place while its read is in flight: its cards, as many as the user's view shows,
- * "Get more views" under them, and its charts, so the page holds still when they land
- * (creator-analytics#509): the revenue card and one chart in Revenue only.
+ * The summary's place while its read is in flight: its cards, as many of engaged views, watch hours
+ * and revenue as the metric set (`metrics`) holds, "Get more views" under them, and its charts, so
+ * the page holds still when they land (creator-analytics#509): the revenue card and one chart in
+ * Revenue only.
  */
-function ChannelSummaryPlaceholder({
-  route,
-  viewPreference,
-}: {
-  route: Route
-  viewPreference: ViewPreference
-}) {
+function ChannelSummaryPlaceholder({ route, metrics }: { route: Route; metrics: MetricSet }) {
   return (
     <div className="placeholders" aria-busy="true">
-      <CardsPlaceholder count={viewPreference === 'revenue' ? 1 : 3} />
+      <CardsPlaceholder count={everyChannelCards.filter((metric) => metrics.has(metric)).length} />
       <ShortCardPlaceholder />
-      <MetricChartsPlaceholder route={route} viewPreference={viewPreference} />
+      <MetricChartsPlaceholder route={route} />
     </div>
   )
 }
@@ -147,9 +146,9 @@ function ChannelSummaryPlaceholder({
  * empty list, nothing, as the list says so itself. An answer of another channel or window than the
  * one on view is one the list is about to replace, so it holds the placeholder too. It hands the
  * launch chart the list's marked row (`markedVideoId`), which made the mark (`markedBy`), and
- * `onMark`, so the chart and its legend, the list, name one video. In Revenue only
- * (`viewPreference`) it holds nothing, since both show engaged views (`summaryPlaceOf`,
- * stillstats#102).
+ * `onMark`, so the chart and its legend, the list, name one video. Without engaged views in the
+ * metric set (`metrics`), as in Revenue only, it holds nothing, since both show engaged views
+ * (`summaryPlaceOf`, stillstats#102).
  */
 function AfterPublishPlace({
   channel,
@@ -159,7 +158,7 @@ function AfterPublishPlace({
   markedVideoId,
   markedBy,
   onMark,
-  viewPreference,
+  metrics,
 }: {
   channel: ListedChannel | null
   route: Route
@@ -168,12 +167,12 @@ function AfterPublishPlace({
   markedVideoId: string | null
   markedBy: ListMark['by'] | null
   onMark: (videoId: string | null) => void
-  viewPreference: ViewPreference
+  metrics: MetricSet
 }) {
   const { window } = route
   const channelId = channel === null ? null : channel.id
   if (list.kind === 'none' || summaryShownFor(window)) return null
-  if (summaryPlaceOf(window, viewPreference) === 'empty') return null
+  if (summaryPlaceOf(window, metrics) === 'empty') return null
   if (list.kind === 'reading' || list.channelId !== channelId || list.answer.window !== window) {
     return <AfterPublishPlaceholder route={route} channel={channel} />
   }
@@ -243,13 +242,16 @@ export function ChannelSummaryFigures({
   // The uploads follow the video list's visibility switch, so a change of it reads again.
   const visibility = visibilityOf(route, saved)
   const summary = summaryRequestOf(route, visibility)
-  // The revenue card is built when the read lands, so a change of the RPM switch or of the view
-  // reads again.
+  // The cards are built when the read lands, so a change of the RPM switch, the metric set or the
+  // view reads again. The metric set is a shared set (`metricSetOf`), the same object while it
+  // holds the same metrics, so it reads again only when it changes.
   const adsAndPremiumOnly = rpmAdsAndPremiumOnlyOf(saved)
+  const metrics = metricSetOf(saved)
+  // Only for the event "Get more views" sends, which the Studio links' move off the view takes over.
   const viewPreference = viewPreferenceOf(saved)
   useViewInSavedCurrency(
     summary && channelId !== null
-      ? () => readSummary(channelId, summary, adsAndPremiumOnly, viewPreference)
+      ? () => readSummary(channelId, summary, adsAndPremiumOnly, metrics, viewPreference)
       : null,
     setView,
     [
@@ -260,6 +262,7 @@ export function ChannelSummaryFigures({
       format,
       visibility,
       adsAndPremiumOnly,
+      metrics,
       viewPreference,
     ],
   )
@@ -278,10 +281,10 @@ export function ChannelSummaryFigures({
           markedVideoId={markedVideoId}
           markedBy={markedBy}
           onMark={onMark}
-          viewPreference={viewPreference}
+          metrics={metrics}
         />
       ) : !landed ? (
-        <ChannelSummaryPlaceholder route={route} viewPreference={viewPreference} />
+        <ChannelSummaryPlaceholder route={route} metrics={metrics} />
       ) : landed.kind === 'refused' ? (
         <p role="alert">{landed.message}</p>
       ) : (
@@ -290,7 +293,6 @@ export function ChannelSummaryFigures({
           route={route}
           navigate={navigate}
           onGiveRevenueConsent={onGiveRevenueConsent}
-          viewPreference={viewPreference}
         />
       )}
     </>

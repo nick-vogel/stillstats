@@ -1,4 +1,3 @@
-import type { ViewPreference } from '@creator-analytics/api-types'
 import { type CSSProperties, useId, useState } from 'react'
 import {
   defaultViewsSort,
@@ -9,7 +8,12 @@ import {
   type ViewsTotal,
   viewsTableOf,
 } from './numbers-table.ts'
-import { revenueSourcesOf, rpmAdsAndPremiumOnlyOf, usePreferences } from './preferences.ts'
+import {
+  metricSetOf,
+  revenueSourcesOf,
+  rpmAdsAndPremiumOnlyOf,
+  usePreferences,
+} from './preferences.ts'
 import { RevenueSourcesButton } from './RevenueSourcesButton.tsx'
 import { SortableHeading } from './SortableHeading.tsx'
 import { headingSortOf, isSourceColumn, revenueSourcesText } from './tables.ts'
@@ -27,20 +31,18 @@ export interface NumbersTableText {
  * numbers and its foot always YouTube's own total, which stays last whatever the sort and in view
  * at the box's bottom: the charts' mode never changes the table. With revenue, a button above it
  * shows or hides the revenue source columns, which then sit under their own heading. The sort lives
- * only here: it is not in the address and sends no event. In Revenue only (`viewPreference`), the
- * date and the revenue alone, with the same button and source columns (stillstats#102); Everything
- * by default.
+ * only here: it is not in the address and sends no event. Its columns are those of the saved
+ * metric set (`metricSetOf`, stillstats#124): in Revenue only, the date and the revenue alone, with
+ * the same button and source columns (stillstats#102).
  */
 export function NumbersTable({
   days,
   total,
   text,
-  viewPreference = 'everything',
 }: {
   days: ChartDay[]
   total: ViewsTotal
   text: NumbersTableText
-  viewPreference?: ViewPreference
 }) {
   const [asked, setSort] = useState<ViewsSort>(defaultViewsSort)
   const { saved } = usePreferences()
@@ -53,7 +55,7 @@ export function NumbersTable({
   } = viewsTableOf(days, total, asked, undefined, {
     sources: revenueSourcesOf(saved),
     adsAndPremiumOnly: rpmAdsAndPremiumOnlyOf(saved),
-    view: viewPreference,
+    metrics: metricSetOf(saved),
   })
   const [, ...valueColumns] = columns
   const sourceColumns = columns.filter(isSourceColumn)
