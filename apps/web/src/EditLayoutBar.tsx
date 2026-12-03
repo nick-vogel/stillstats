@@ -42,7 +42,10 @@ export function EditLayoutBar({
   onScreen: (screen: 'audience' | 'retention', on: boolean) => void
   /** Updates the saved layout the current layout came from; null when there is none to update. */
   onSaveLayout: (() => void) | null
-  /** Whether "Save layout"'s write is on its way, which disables the button. */
+  /**
+   * Whether "Save layout"'s or "Done"'s write is on its way, which disables both; focus goes back
+   * to the one pressed when it ends with edit mode still on view.
+   */
   saving: boolean
   /** Asks a name and saves the draft as a new saved layout; given the button, focus's way back. */
   onSaveAsNew: (button: HTMLButtonElement) => void
@@ -54,6 +57,17 @@ export function EditLayoutBar({
     focusTaken.current = focus.request
     addCard.current?.focus()
   })
+  // The button pressed for the last save. A focused button disabled for its save loses focus to
+  // the body, and a failed save leaves edit mode on view, so focus goes back to that button once
+  // it is enabled again, unless the creator moved it meanwhile. A save that lands ends edit mode.
+  const pressed = useRef<HTMLButtonElement | null>(null)
+  useEffect(() => {
+    if (saving) return
+    const button = pressed.current
+    pressed.current = null
+    const lost = document.activeElement === null || document.activeElement === document.body
+    if (button?.isConnected && lost) button.focus()
+  }, [saving])
   return (
     <section className="edit-layout-bar" aria-label={editBarLabel}>
       <AddCardMenu layout={layout} onAdd={onAdd} triggerRef={addCard} />
@@ -68,7 +82,15 @@ export function EditLayoutBar({
         onChange={(on) => onScreen('retention', on)}
       />
       {onSaveLayout && (
-        <button type="button" className="button" disabled={saving} onClick={onSaveLayout}>
+        <button
+          type="button"
+          className="button"
+          disabled={saving}
+          onClick={(event) => {
+            pressed.current = event.currentTarget
+            onSaveLayout()
+          }}
+        >
           {saveLayoutText}
         </button>
       )}
@@ -79,7 +101,15 @@ export function EditLayoutBar({
       >
         {saveAsNewLayoutText}
       </button>
-      <button type="button" className="button" disabled={saving} onClick={onDone}>
+      <button
+        type="button"
+        className="button"
+        disabled={saving}
+        onClick={(event) => {
+          pressed.current = event.currentTarget
+          onDone()
+        }}
+      >
         {editDoneText}
       </button>
       <p id={instructionsId} className="visually-hidden">

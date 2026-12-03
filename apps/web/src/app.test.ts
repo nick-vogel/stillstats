@@ -8395,6 +8395,29 @@ describe('edit mode with the keyboard (stillstats#129)', () => {
       setViewport({ width: 1024, height: 768 })
     }
   })
+  test('a failed save on "Done" leaves focus on "Done", so a keyboard user can press it again (stillstats#122)', async () => {
+    const api = installFakeApi(everythingSaved)
+    api.summaryDays = fakeDays
+    const { container } = await render()
+    await startEditMode(container)
+    await click(buttonLabelled(container, 'Remove Charts'))
+    const save = api.hold(savePreferences)
+    const done = buttonNamed(editBarIn(container), 'Done')
+
+    done.focus()
+    await click(done)
+    // Chrome moves focus to the body once the focused button is disabled for the save, by the
+    // focus fixup rule; happy-dom keeps it on the button, so the test moves it as Chrome does.
+    expect(done.disabled).toBe(true)
+    document.body.focus()
+    expect(document.activeElement).toBe(document.body)
+    await act(async () => save.fail())
+    await settle()
+
+    expect(toastText()).toBe(failedSaveNotice)
+    expect(document.activeElement).toBe(buttonNamed(editBarIn(container), 'Done'))
+  })
+
   test('a failed save on "Done" says so and keeps edit mode and the draft, and "Done" again saves the draft and ends edit mode', async () => {
     const api = installFakeApi(everythingSaved)
     api.summaryDays = fakeDays
@@ -9117,6 +9140,30 @@ describe('saved layouts (stillstats#131)', () => {
     expect(savesOf(api)).toEqual([])
     expect(editBarOrNullIn(container)).not.toBeNull()
     expect(trackCalls()).toEqual([])
+  })
+
+  test('a failed "Save layout" leaves focus on "Save layout", so a keyboard user can press it again (stillstats#122)', async () => {
+    const api = installFakeApi(fromSaved(weekly))
+    api.savedLayouts = [weekly]
+    api.summaryDays = fakeDays
+    const { container } = await render()
+    await startEditMode(container)
+    await click(buttonLabelled(container, 'Remove Charts'))
+    const put = api.hold(`PUT /api/me/layouts/${weeklyId}`)
+    const save = buttonNamed(editBarIn(container), saveLayoutText)
+
+    save.focus()
+    await click(save)
+    // Chrome moves focus to the body once the focused button is disabled for the save, by the
+    // focus fixup rule; happy-dom keeps it on the button, so the test moves it as Chrome does.
+    expect(save.disabled).toBe(true)
+    document.body.focus()
+    expect(document.activeElement).toBe(document.body)
+    await act(async () => put.fail())
+    await settle()
+
+    expect(toastText()).toBe(failedSaveNotice)
+    expect(document.activeElement).toBe(buttonNamed(editBarIn(container), saveLayoutText))
   })
 
   test('a double click on "Save layout" sends one PUT and layout_saved once, and the button stays disabled until the API answers', async () => {
