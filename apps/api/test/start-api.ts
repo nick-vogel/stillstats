@@ -4,7 +4,7 @@ import { mkdtemp, writeFile } from 'node:fs/promises'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { ClientSettingsAnswer } from '@creator-analytics/api-types'
+import { type ClientSettingsAnswer, type FlagDefinition, flags } from '@creator-analytics/api-types'
 import type { WebDatabase } from '@creator-analytics/database'
 import type { FakeOpenPanel } from '@creator-analytics/event-relay/testing'
 import { type FakeGoogle, startFakeGoogle } from '@creator-analytics/fake-google'
@@ -74,13 +74,16 @@ export interface StartedApi {
   fakeStripe: FakeStripe | undefined
 }
 
-/** Production's answer with no release note, no commit and no OpenPanel client ID. */
+/** Production's answer with no release note, no commit, no OpenPanel client ID and no FLAG_ var. */
 const productionWithNothingSet: ClientSettingsAnswer = {
   environment: 'production',
   version: null,
   commit: null,
   releasePath: null,
   openPanelClientId: null,
+  flags: Object.fromEntries(
+    (flags as readonly FlagDefinition[]).map((flag) => [flag.name, flag.default]),
+  ),
 }
 
 /** The app versions of the release package's fixture build: 2026.11.9 and 2026.11.9.1. */
