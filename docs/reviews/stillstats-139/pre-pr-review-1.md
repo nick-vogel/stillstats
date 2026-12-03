@@ -87,3 +87,8 @@ Branch adds no tests (only `AGENTS.md` and `CLAUDE.md` are added); Phase 4.5 tau
 | Finding | Commit | Proof | Comments added | Verify verdict |
 | --- | --- | --- | --- | --- |
 | 1 (LOW) | — deferred | — | — | not worked: LOW findings wait for Nick to opt in |
+
+## Remediation — 2026-12-02, second pass
+| Finding | Commit | Proof | Comments added | Verify verdict |
+| --- | --- | --- | --- | --- |
+| 1 (LOW) | `ff7578b1` stillstats#139 pre-PR review 1 finding 1 | read `AGENTS.md:11`: the edit sits in the epic's first ticket and reaches `main` through its pull request; `pnpm lint`, `pnpm check:private` and `--range origin/main..HEAD` pass | 0 | proved by reading (docs only); Nick opted in to the LOW fix |
