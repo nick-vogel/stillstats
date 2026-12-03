@@ -11,6 +11,18 @@ interface ReloadStorage {
   setItem: (key: string, value: string) => void
 }
 
+/**
+ * The page's `sessionStorage`, reached on each call so a browser that throws on the reach itself
+ * (when site data is blocked) throws where `readTimestamp` and `writeTimestamp` catch it rather
+ * than aborting startup. Precedent: `pageStorage` in `theme.ts`.
+ */
+const pageSessionStorage: ReloadStorage = {
+  getItem: (key) => (typeof sessionStorage === 'undefined' ? null : sessionStorage.getItem(key)),
+  setItem: (key, value) => {
+    if (typeof sessionStorage !== 'undefined') sessionStorage.setItem(key, value)
+  },
+}
+
 function readTimestamp(storage: ReloadStorage | undefined): number | null {
   if (!storage) return null
   try {
@@ -40,7 +52,7 @@ function writeTimestamp(storage: ReloadStorage | undefined, timestamp: number): 
  */
 export function installPreloadErrorHandler({
   target = typeof window === 'undefined' ? undefined : window,
-  storage = typeof sessionStorage === 'undefined' ? undefined : sessionStorage,
+  storage = pageSessionStorage,
   reload = () => window.location.reload(),
   now = () => Date.now(),
   guardWindowMs = defaultGuardWindowMs,

@@ -151,4 +151,63 @@ describe('lazy chunk load failure recovery', () => {
     expect(reload).toHaveBeenCalledTimes(1)
     expect(second.defaultPrevented).toBe(false)
   })
+
+  test('a browser whose sessionStorage getter throws SecurityError still installs the handler, mounts the app, and falls back to the in-memory reload guard', async () => {
+    installFakeApi({ signedIn: false })
+    const originalDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage')
+    Object.defineProperty(globalThis, 'sessionStorage', {
+      configurable: true,
+      get() {
+        throw new DOMException('Access is denied for this document.', 'SecurityError')
+      },
+    })
+
+    const reload = vi.fn()
+    const container = document.createElement('div')
+    document.body.append(container)
+    const root = createRoot(container)
+    let dispose: (() => void) | undefined
+
+    try {
+      // Called with the default `storage`, matching `main.tsx:16`.
+      dispose = installPreloadErrorHandler({ reload })
+
+      await act(async () => {
+        root.render(
+          createElement(
+            StrictMode,
+            null,
+            createElement(
+              CSPProvider,
+              { disableStyleElements: true },
+              createElement(App, {
+                landingMessage: null,
+                clientSettings: baseSettings,
+                initialBootstrap: { signedIn: false },
+              }),
+            ),
+          ),
+        )
+      })
+      await settle()
+
+      expect(container.textContent?.trim().length).toBeGreaterThan(0)
+
+      const first = new Event('vite:preloadError', { cancelable: true })
+      window.dispatchEvent(first)
+      const second = new Event('vite:preloadError', { cancelable: true })
+      window.dispatchEvent(second)
+
+      expect(first.defaultPrevented).toBe(true)
+      expect(second.defaultPrevented).toBe(false)
+      expect(reload).toHaveBeenCalledTimes(1)
+    } finally {
+      dispose?.()
+      act(() => root.unmount())
+      container.remove()
+      if (originalDescriptor) {
+        Object.defineProperty(globalThis, 'sessionStorage', originalDescriptor)
+      }
+    }
+  })
 })
