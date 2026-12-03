@@ -7,12 +7,14 @@ import {
   type SavedLayoutsAnswer,
   type SavedLayoutUpdate,
 } from '@creator-analytics/api-types'
-import { savedLayouts } from '@creator-analytics/database'
-import { test } from '@creator-analytics/database/testing'
+import { savedLayouts, type WebDatabase } from '@creator-analytics/database'
+import { seedUser, test } from '@creator-analytics/database/testing'
+import { eq } from 'drizzle-orm'
 import { describe, expect } from 'vitest'
 import { Browser } from '../test/browser.ts'
 import { signIn, userIdOf } from '../test/flows.ts'
 import { startApi } from '../test/start-api.ts'
+import { createSavedLayout, isLayoutNameTaken } from './saved-layouts.ts'
 
 const creator = { sub: '517391', email: 'saved-layouts@example.com', name: 'A Creator' }
 const otherCreator = { sub: '617391', email: 'saved-layouts-other@example.com', name: 'Another' }
@@ -414,4 +416,81 @@ describe('seam 1: the signed-in user’s saved layouts (stillstats#131)', () => 
     expect(reset.status).toBe(200)
     expect(await list(browser)).toEqual({ status: 200, body: { layouts: [first, second] } })
   })
+})
+
+// Two renames racing to one name both pass the name check, and the second breaks the unique index
+// as it commits. The one-transaction harness cannot stage the race, so each test breaks the index,
+// or another constraint, with a direct update in the user's scope and keeps the error Postgres gives.
+describe('a rename that breaks the one-name index (stillstats#131)', () => {
+  const userId = 'saved-layouts-race'
+
+  /**
+   * The error a direct update of the user's second saved layout fails with: to the first one's
+   * name in another case, which breaks the name index, or to the first one's id, which breaks the
+   * primary key, another unique violation.
+   */
+  async function failedUpdateOf(web: WebDatabase, breaks: 'name' | 'id'): Promise<unknown> {
+    await seedUser(web, userId)
+    return web.asUser(userId, async (tx) => {
+      const first = await createSavedLayout(tx, { name: 'Weekly check', layout: everything })
+      const second = await createSavedLayout(tx, { name: 'Money', layout: ownLayout })
+      if (typeof first === 'string' || typeof second === 'string')
+        throw new Error('A seed was refused')
+      const change = breaks === 'name' ? { name: 'weekly CHECK' } : { id: first.id }
+      // A refused statement aborts its transaction, so the attempt runs in a savepoint of its own.
+      return tx.sql
+        .transaction((attempt) =>
+          attempt.update(savedLayouts).set(change).where(eq(savedLayouts.id, second.id)),
+        )
+        .then(
+          () => {
+            throw new Error('The update broke nothing')
+          },
+          (error: unknown) => error,
+        )
+    })
+  }
+
+  test('isLayoutNameTaken reads the error that breaks the name index as a taken name', async ({
+    web,
+  }) => {
+    const error = await failedUpdateOf(web, 'name')
+
+    expect(error).toMatchObject({
+      cause: { code: '23505', constraint: 'saved_layouts_user_id_name_idx' },
+    })
+    expect(isLayoutNameTaken(error)).toBe(true)
+  })
+
+  test('isLayoutNameTaken reads another unique violation as no taken name', async ({ web }) => {
+    const error = await failedUpdateOf(web, 'id')
+
+    expect(error).toMatchObject({ cause: { code: '23505', constraint: 'saved_layouts_pkey' } })
+    expect(isLayoutNameTaken(error)).toBe(false)
+  })
+
+  // The route's write fails with the kept error, as the second of two racing renames would.
+  test.for([
+    ['the name index', 'name', { status: 409, body: { error: 'layout_name_taken' } }],
+    ['another constraint', 'id', { status: 500, body: { error: 'internal' } }],
+  ] as const)(
+    'a PUT whose write breaks %s answers as the error says',
+    async ([, breaks, expected], { web }) => {
+      const error = await failedUpdateOf(web, breaks)
+      let failing = false
+      const database: WebDatabase = {
+        ...web,
+        asUser: (id, work) => (failing ? Promise.reject(error) : web.asUser(id, work)),
+      }
+      const browser = await signIn(await startApi(database), creator)
+      const saved = await created(browser, { name: 'Weekly check', layout: everything })
+
+      failing = true
+      const answer = await update(browser, saved.id, { name: 'Money' })
+      failing = false
+
+      expect(answer).toEqual(expected)
+      expect(await list(browser)).toEqual({ status: 200, body: { layouts: [saved] } })
+    },
+  )
 })
