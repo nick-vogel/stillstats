@@ -21,7 +21,10 @@ async function renderFeature(): Promise<HTMLElement> {
   const container = document.createElement('div')
   const root = createRoot(container)
   await act(async () => {
-    root.render(createElement(Feature, { on: flagOf(settings, 'release_new_chart') }))
+    // The test flag is not in the registry, so the read names it as its type.
+    root.render(
+      createElement(Feature, { on: flagOf<'release_new_chart'>(settings, 'release_new_chart') }),
+    )
   })
   onTestFinished(() => act(() => root.unmount()))
   return container
@@ -67,5 +70,14 @@ describe('a feature behind a flag', () => {
     api.failNext('GET /api/client-settings')
 
     expect((await renderFeature()).textContent).toBe('')
+  })
+
+  test('reads only a name the registry holds: any other name is a type error', async () => {
+    const api = installFakeApi()
+    api.clientSettings = { ...api.clientSettings, flags: { release_misspelt: true } }
+    const settings = await readClientSettings()
+
+    // @ts-expect-error: no flag of this name is in the registry
+    expect(flagOf(settings, 'release_misspelt')).toBe(true)
   })
 })

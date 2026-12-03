@@ -4,38 +4,13 @@
  * its production flip, and leaves the code with the epic's removal ticket, so a search for
  * `release_` lists every flag still to go. An ops flag is a permanent switch and names no epic.
  *
- * A flag's value comes from its env var, `FLAG_` and the name in upper case, read once at start.
+ * The registry lives in the shared API types, so the web app's reader takes only its names. A
+ * flag's value comes from its env var, `FLAG_` and the name in upper case, read once at start.
  * The web app reads the values from the client settings, so the server owns every value. The
  * all-or-none settings groups (Stripe, the tip, the feedback email) are config, not flags.
  */
 
-/** A release flag names the epic whose work it hides, as a qualified issue reference. */
-export interface ReleaseFlag {
-  name: `release_${string}`
-  kind: 'release'
-  default: false
-  epic: `${string}#${number}`
-}
-
-export interface OpsFlag {
-  name: `ops_${string}`
-  kind: 'ops'
-  default: false
-}
-
-/**
- * The name is `<kind>_<feature>` in snake_case, and the default is always off, so a missing value
- * never shows unfinished work.
- */
-export type FlagDefinition = ReleaseFlag | OpsFlag
-
-/**
- * The registry: every flag the API has. Empty until a flagged epic's first ticket adds its release
- * flag here.
- */
-export const flags = [] as const satisfies readonly FlagDefinition[]
-
-export type FlagName = (typeof flags)[number]['name']
+import { type FlagDefinition, type FlagName, flags } from '@creator-analytics/api-types'
 
 export interface Flags<Name extends string = FlagName> {
   /** The flag's value: its env var's, or its default, off. */

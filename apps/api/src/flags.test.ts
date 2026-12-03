@@ -1,7 +1,9 @@
 // Limits: these tests read a test registry, since the real one is empty until a flagged epic's
 // first ticket adds its release flag. They hold the read rules, never how a value is stored.
+
+import { type FlagDefinition, flags } from '@creator-analytics/api-types'
 import { describe, expect, test } from 'vitest'
-import { type FlagDefinition, flags, flagsOf } from './flags.ts'
+import { flagsOf } from './flags.ts'
 
 const registry = [
   { name: 'release_new_chart', kind: 'release', default: false, epic: 'stillstats#900' },
