@@ -3,10 +3,9 @@ import { flags } from '@creator-analytics/api-types'
 import { valuesRoot } from './flag-values.ts'
 import { runFlagsCommand } from './flags-command.ts'
 
-process.exitCode = await runFlagsCommand(process.argv.slice(2), {
+process.exitCode = runFlagsCommand(process.argv.slice(2), {
   registry: flags,
   valuesRoot,
-  env: process.env,
   out: (line) => console.log(line),
   err: (line) => console.error(line),
 })

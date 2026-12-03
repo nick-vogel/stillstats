@@ -4,7 +4,7 @@ import { mkdtemp, writeFile } from 'node:fs/promises'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { ClientSettingsAnswer } from '@creator-analytics/api-types'
+import { type ClientSettingsAnswer, flags } from '@creator-analytics/api-types'
 import type { WebDatabase } from '@creator-analytics/database'
 import type { FakeOpenPanel } from '@creator-analytics/event-relay/testing'
 import { type FakeGoogle, startFakeGoogle } from '@creator-analytics/fake-google'
@@ -25,6 +25,7 @@ import { createApi } from '../src/app.ts'
 import { type Auth, createAuth } from '../src/auth.ts'
 import { type BillingSettings, createBilling } from '../src/billing.ts'
 import type { CloudflareAccess } from '../src/cloudflare-access.ts'
+import { parseFlagValues } from '../src/flag-values.ts'
 import { flagsOf } from '../src/flags.ts'
 import { createModules } from '../src/modules.ts'
 import type { EmailPort, EmailSettings } from '../src/notification-email.ts'
@@ -76,17 +77,23 @@ export interface StartedApi {
 }
 
 /**
- * Production's answer with no release note, no commit and no OpenPanel client ID. Its flags are the
- * suite's: each at its registry default, unless the test run's own env sets its FLAG_ var, as CI's
- * production-values check does with production's values (docs/deploy.md, Feature flags).
+ * The suite's flag values: each flag at its registry default, unless the test run's env sets
+ * `STILLSTATS_SUITE_FLAGS` to a values file's JSON, as CI's production-values check does with
+ * production's file (docs/deploy.md, Feature flags). The web app's fake API reads the same var.
  */
+function suiteFlagValues(): Record<string, boolean> {
+  const json = process.env.STILLSTATS_SUITE_FLAGS
+  return json ? parseFlagValues(json, flags) : {}
+}
+
+/** Production's answer with no release note, no commit, no OpenPanel client ID and the suite's flags. */
 const productionWithNothingSet: ClientSettingsAnswer = {
   environment: 'production',
   version: null,
   commit: null,
   releasePath: null,
   openPanelClientId: null,
-  flags: flagsOf(process.env).values(),
+  flags: flagsOf(suiteFlagValues()).values(),
 }
 
 /** The app versions of the release package's fixture build: 2026.11.9 and 2026.11.9.1. */

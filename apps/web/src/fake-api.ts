@@ -57,18 +57,17 @@ import { readClientSettings } from './client-settings.ts'
 import { boundsOf } from './custom-range.ts'
 
 /**
- * The flags the fake API answers by default: each at its registry default, off, unless the test run's
- * own env sets its `FLAG_` var to `true`, as CI's production-values check does with production's
- * values (docs/deploy.md, Feature flags). The var's name is the API's (apps/api/src/flags.ts).
+ * The flags the fake API answers by default: each at its registry default, off, unless the test
+ * run's env sets `STILLSTATS_SUITE_FLAGS` to a values file's JSON, as CI's production-values check
+ * does with production's file (docs/deploy.md, Feature flags). The API's test harness reads the
+ * same var, and refuses a file the registry does not take.
  */
 function suiteFlags(): Record<string, boolean> {
-  const env =
-    (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {}
+  const json = (globalThis as { process?: { env: Record<string, string | undefined> } }).process
+    ?.env.STILLSTATS_SUITE_FLAGS
+  const values = (json ? JSON.parse(json) : {}) as Record<string, unknown>
   return Object.fromEntries(
-    (flags as readonly FlagDefinition[]).map(({ name }) => [
-      name,
-      env[`FLAG_${name.toUpperCase()}`] === 'true',
-    ]),
+    (flags as readonly FlagDefinition[]).map(({ name }) => [name, values[name] === true]),
   )
 }
 

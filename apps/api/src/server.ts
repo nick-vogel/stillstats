@@ -17,7 +17,7 @@ import { createApi } from './app.ts'
 import { createAuth, googleDiscoveryUrl } from './auth.ts'
 import { billingSettingsOf, createBilling } from './billing.ts'
 import { cloudflareAccessKeys, cloudflareAccessSettingsOf } from './cloudflare-access.ts'
-import { flagsOf } from './flags.ts'
+import { flagsOfEnvironment } from './flags.ts'
 import { createModules } from './modules.ts'
 import { emailSettingsOf } from './notification-email.ts'
 import { googleRiscConfigurationUrl } from './risc.ts'
@@ -51,8 +51,9 @@ const support = supportSettingsOf(process.env)
 const billingSettings = billingSettingsOf(process.env)
 // The same: all four email settings or none, read before the database.
 const email = emailSettingsOf(process.env)
-// The flags, read before the database too: a FLAG_ var set to neither true nor false throws.
-const flags = flagsOf(process.env)
+// The flags, read before the database too: a missing or malformed values file for the
+// environment throws.
+const flags = flagsOfEnvironment(deployment.environment)
 // Staging's, read here for the same reason. Production reads neither setting.
 const accessSettings = cloudflareAccessSettingsOf(process.env, deployment.environment)
 const logger = createLogger()

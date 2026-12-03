@@ -118,37 +118,6 @@ jobs:
             --tag "$API_IMAGE:latest" "$API_IMAGE:$VERSION"
           docker buildx imagetools create --prefer-index=false \
             --tag "$WORKER_IMAGE:latest" "$WORKER_IMAGE:$VERSION"
-      # The flag values travel with the code: the version's own production values file becomes the
-      # API application's FLAG_ vars, so the older images never run with a flag a later release
-      # turned on. A version from before the values files had no flags to set (docs/deploy.md,
-      # Feature flags).
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
-        with:
-          ref: ${{ needs.check.outputs.version }}
-      - name: Look for the version's production values file
-        id: values
-        run: |
-          if [ -f apps/api/flags/production.json ]; then
-            echo "present=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "$VERSION has no production values file, so it reads no flag: no FLAG_ var is written."
-          fi
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
-        if: steps.values.outputs.present == 'true'
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        if: steps.values.outputs.present == 'true'
-        with:
-          node-version-file: .node-version
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-        if: steps.values.outputs.present == 'true'
-      - name: Write the version's production flag values to the API application
-        if: steps.values.outputs.present == 'true'
-        env:
-          DOKPLOY_URL: ${{ secrets.DOKPLOY_URL }}
-          DOKPLOY_API_KEY: ${{ secrets.DOKPLOY_API_KEY }}
-          DOKPLOY_APPLICATION_ID: ${{ secrets.DOKPLOY_APPLICATION_ID }}
-        run: pnpm --silent flags apply production
       - name: Redeploy the API
         env:
           DOKPLOY_WEBHOOK_API: ${{ secrets.DOKPLOY_WEBHOOK_API }}

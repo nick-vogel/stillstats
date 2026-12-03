@@ -1,7 +1,7 @@
-// The `pnpm flags` command: the way to read and change a values file, the check CI runs on them,
-// and the flag step of each deploy. These tests drive it through `runFlagsCommand` with a test
+// The `pnpm flags` command: the way to read and change a values file, and the check CI runs on
+// them. These tests drive it through `runFlagsCommand` with a test
 // registry and values files in a temporary folder; one test runs the real command on the committed
-// files. The apply step's calls to Dokploy are held in dokploy-flag-env.test.ts.
+// files.
 
 import { execFile } from 'node:child_process'
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
@@ -34,17 +34,12 @@ async function valuesRoot(staging: string, production: string): Promise<string> 
 const allOff = '{\n  "ops_slow_query": false,\n  "release_new_chart": false\n}\n'
 const chartOn = '{\n  "ops_slow_query": false,\n  "release_new_chart": true\n}\n'
 
-async function flagsCommand(
-  argv: string[],
-  root: string,
-  env: Record<string, string | undefined> = {},
-): Promise<Run> {
+async function flagsCommand(argv: string[], root: string): Promise<Run> {
   let out = ''
   let err = ''
   const code = await runFlagsCommand(argv, {
     registry,
     valuesRoot: root,
-    env,
     out: (line) => {
       out += `${line}\n`
     },
@@ -119,42 +114,6 @@ describe('flags check', () => {
     const run = await flagsCommand(['check'], root)
     expect(run.code).toBe(1)
     expect(run.err).toMatch(/production.*ENOENT/)
-  })
-})
-
-describe('flags env', () => {
-  test('prints the FLAG_ var of each flag the environment turns away from its default', async () => {
-    const run = await flagsCommand(['env', 'production'], await valuesRoot(allOff, chartOn))
-    expect(run).toEqual({ code: 0, out: 'FLAG_RELEASE_NEW_CHART=true\n', err: '' })
-  })
-
-  test('prints nothing when every flag is at its default', async () => {
-    const run = await flagsCommand(['env', 'production'], await valuesRoot(chartOn, allOff))
-    expect(run).toEqual({ code: 0, out: '', err: '' })
-  })
-})
-
-describe('flags apply', () => {
-  test('refuses to run without the Dokploy settings, and names each one missing', async () => {
-    const run = await flagsCommand(['apply', 'staging'], await valuesRoot(allOff, allOff), {
-      DOKPLOY_URL: 'https://dokploy.example.com',
-    })
-    expect(run.code).toBe(1)
-    expect(run.err).toMatch(/DOKPLOY_API_KEY/)
-    expect(run.err).toMatch(/DOKPLOY_APPLICATION_ID/)
-    expect(run.err).not.toMatch(/DOKPLOY_URL/)
-  })
-
-  test('refuses a values file the registry does not take, before it calls Dokploy', async () => {
-    const withGone = '{ "ops_slow_query": false, "release_new_chart": false, "release_gone": true }'
-    const run = await flagsCommand(['apply', 'staging'], await valuesRoot(withGone, allOff), {
-      DOKPLOY_URL: 'http://127.0.0.1:9',
-      DOKPLOY_API_KEY: 'the-key',
-      DOKPLOY_APPLICATION_ID: 'app-1',
-    })
-    expect(run.code).toBe(1)
-    expect(run.err).toMatch(/release_gone/)
-    expect(run.err).not.toMatch(/reached/)
   })
 })
 

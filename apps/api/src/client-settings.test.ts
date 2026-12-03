@@ -16,7 +16,7 @@ import { clientSettingsOf } from './routes/client-settings.ts'
 const commit = '89abcdef0123456789abcdef0123456789abcdef'
 const openPanelClientId = 'a-web-client-id'
 const env = { OPENPANEL_WEB_CLIENT_ID: openPanelClientId }
-/** Every flag in the registry at its default, as the answer carries them with no FLAG_ var set. */
+/** Every flag in the registry at its default, as the answer carries them with no value given. */
 const registryDefaults = Object.fromEntries(
   (flags as readonly FlagDefinition[]).map((flag) => [flag.name, flag.default]),
 )
@@ -45,7 +45,7 @@ describe('the client settings', () => {
         COMMIT_SHA: commit,
       })
       const { origin } = await startApi(web, {
-        clientSettings: clientSettingsOf(deployment, env, flagsOf(env)),
+        clientSettings: clientSettingsOf(deployment, env, flagsOf({})),
       })
 
       expect(await read(origin)).toEqual({
@@ -71,7 +71,7 @@ describe('the client settings', () => {
       COMMIT_SHA: commit,
     })
     const { origin } = await startApi(web, {
-      clientSettings: clientSettingsOf(deployment, env, flagsOf(env)),
+      clientSettings: clientSettingsOf(deployment, env, flagsOf({})),
     })
 
     const { body } = await read(origin)
@@ -137,14 +137,17 @@ describe('the client settings', () => {
     { name: 'ops_slow_query', kind: 'ops', default: false },
   ] as const satisfies readonly FlagDefinition[]
 
-  test('carry every flag with its value from its FLAG_ env var', async ({ web }) => {
+  test('carry every flag with its value', async ({ web }) => {
     const deployment = deploymentOf({
       STILLSTATS_ENVIRONMENT: 'production',
       RELEASE_CONTENT_ROOT: fixtureContentRoot,
     })
-    const flagEnv = { FLAG_RELEASE_NEW_CHART: 'true' }
     const { origin } = await startApi(web, {
-      clientSettings: clientSettingsOf(deployment, flagEnv, flagsOf(flagEnv, registry)),
+      clientSettings: clientSettingsOf(
+        deployment,
+        {},
+        flagsOf({ release_new_chart: true }, registry),
+      ),
     })
 
     expect((await read(origin)).body.flags).toEqual({

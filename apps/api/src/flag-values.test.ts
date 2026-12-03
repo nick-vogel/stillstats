@@ -3,16 +3,9 @@
 // registry, so a value for a flag the registry lacks fails the suite.
 
 import { readFileSync } from 'node:fs'
-import { type FlagDefinition, flags } from '@creator-analytics/api-types'
+import { environments, type FlagDefinition, flags } from '@creator-analytics/api-types'
 import { describe, expect, test } from 'vitest'
-import {
-  deployEnvironments,
-  flagEnvOf,
-  parseFlagValues,
-  setFlagValue,
-  valuesFile,
-  withFlagEnv,
-} from './flag-values.ts'
+import { parseFlagValues, setFlagValue, valuesFile } from './flag-values.ts'
 
 const registry = [
   { name: 'release_new_chart', kind: 'release', default: false, epic: 'stillstats#900' },
@@ -102,61 +95,8 @@ describe('a change of one value', () => {
   })
 })
 
-describe('the FLAG_ vars of an environment', () => {
-  test('hold every flag of the registry as true or false', () => {
-    expect(flagEnvOf({ ops_slow_query: false, release_new_chart: true }, registry)).toEqual({
-      FLAG_OPS_SLOW_QUERY: 'false',
-      FLAG_RELEASE_NEW_CHART: 'true',
-    })
-  })
-})
-
-describe('an application env with the FLAG_ vars laid on', () => {
-  const secrets = 'DATABASE_URL=postgres://web:a-secret@db/app\nBETTER_AUTH_SECRET="quoted"\n'
-  const flagEnv = { FLAG_OPS_SLOW_QUERY: 'false', FLAG_RELEASE_NEW_CHART: 'true' }
-
-  test('keeps every other line as it was, and adds each FLAG_ var', () => {
-    const { text, changed } = withFlagEnv(secrets, flagEnv)
-    expect(text.startsWith(secrets)).toBe(true)
-    expect(text.slice(secrets.length).split('\n').filter(Boolean).sort()).toEqual([
-      'FLAG_OPS_SLOW_QUERY=false',
-      'FLAG_RELEASE_NEW_CHART=true',
-    ])
-    expect(changed.sort()).toEqual(['FLAG_OPS_SLOW_QUERY', 'FLAG_RELEASE_NEW_CHART'])
-  })
-
-  test('replaces a FLAG_ var whose value differs, and removes one the values do not hold', () => {
-    const env = `${secrets}FLAG_RELEASE_NEW_CHART=false\nFLAG_RELEASE_GONE=true\nFLAG_OPS_SLOW_QUERY=false\n`
-    const { text, changed } = withFlagEnv(env, flagEnv)
-    expect(text).not.toMatch(/FLAG_RELEASE_GONE/)
-    expect(text).toMatch(/^FLAG_RELEASE_NEW_CHART=true$/m)
-    expect(text).not.toMatch(/^FLAG_RELEASE_NEW_CHART=false$/m)
-    expect(text.startsWith(secrets)).toBe(true)
-    expect(changed.sort()).toEqual(['FLAG_RELEASE_GONE', 'FLAG_RELEASE_NEW_CHART'])
-  })
-
-  test('changes nothing when every FLAG_ var already holds its value, in any order', () => {
-    const env = `FLAG_RELEASE_NEW_CHART=true\n${secrets}FLAG_OPS_SLOW_QUERY=false`
-    expect(withFlagEnv(env, flagEnv)).toEqual({ text: env, changed: [] })
-  })
-
-  test('changes nothing when there are no flags and no FLAG_ vars', () => {
-    expect(withFlagEnv(secrets, {})).toEqual({ text: secrets, changed: [] })
-  })
-
-  test('removes every FLAG_ var when the registry is empty', () => {
-    const { text, changed } = withFlagEnv(`${secrets}FLAG_RELEASE_GONE=true\n`, {})
-    expect(text).toBe(secrets)
-    expect(changed).toEqual(['FLAG_RELEASE_GONE'])
-  })
-
-  test('gives an empty env one line per FLAG_ var', () => {
-    expect(withFlagEnv('', { FLAG_OPS_SLOW_QUERY: 'true' }).text).toBe('FLAG_OPS_SLOW_QUERY=true\n')
-  })
-})
-
 describe('the committed values files', () => {
-  test.each(deployEnvironments)(
+  test.each(environments)(
     'hold a value for each flag of the registry, and no other: %s',
     (environment) => {
       const text = readFileSync(valuesFile(environment), 'utf8')

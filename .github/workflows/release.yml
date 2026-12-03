@@ -122,13 +122,6 @@ jobs:
     env:
       VERSION: ${{ needs.prepare.outputs.version }}
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version-file: .node-version
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
       - name: Log in to GHCR
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -142,15 +135,6 @@ jobs:
             --tag "$API_IMAGE:$VERSION" --tag "$API_IMAGE:latest" "$API_IMAGE:sha-$GITHUB_SHA"
           docker buildx imagetools create --prefer-index=false \
             --tag "$WORKER_IMAGE:$VERSION" --tag "$WORKER_IMAGE:latest" "$WORKER_IMAGE:sha-$GITHUB_SHA"
-      # The production values file of the tagged commit becomes the production API application's
-      # FLAG_ vars, which the redeploy below starts with. This is the only way a production value
-      # changes (docs/deploy.md, Feature flags).
-      - name: Write the production flag values to the API application
-        env:
-          DOKPLOY_URL: ${{ secrets.DOKPLOY_URL }}
-          DOKPLOY_API_KEY: ${{ secrets.DOKPLOY_API_KEY }}
-          DOKPLOY_APPLICATION_ID: ${{ secrets.DOKPLOY_APPLICATION_ID }}
-        run: pnpm --silent flags apply production
       - name: Redeploy the API
         env:
           DOKPLOY_WEBHOOK_API: ${{ secrets.DOKPLOY_WEBHOOK_API }}
