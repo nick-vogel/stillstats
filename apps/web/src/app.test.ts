@@ -8132,7 +8132,15 @@ describe('edit mode with the keyboard (stillstats#129)', () => {
       await settle()
 
       expect(editBarOrNullIn(container)).toBeNull()
-      expect(savesOf(api)).toHaveLength(1)
+      expect(savesOf(api)).toEqual([
+        {
+          layout: {
+            ...everythingSaved.layout,
+            cards: everythingSaved.layout?.cards.filter(({ type }) => type !== 'watchTime'),
+          },
+          view: 'everything',
+        },
+      ])
     } finally {
       setViewport({ width: 1024, height: 768 })
     }
