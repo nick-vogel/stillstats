@@ -36,6 +36,7 @@ import {
   type SubscriberSplit,
   type SummaryWindow,
   type SupportAnswer,
+  savedLayoutLimit,
   sponsorFigures,
   sponsorHistoryFigures,
   type UpgradeAnswer,
@@ -852,7 +853,7 @@ function layoutNameTaken(api: FakeApi, name: string, id?: string): boolean {
 /**
  * The saved layout routes' answer (stillstats#131), or undefined for any other route. The fake
  * trusts the web app's bodies, which the API's own tests check, and keeps the case-insensitive name
- * rule and the 404 of an id it does not hold.
+ * rule, the ceiling on how many a creator holds, and the 404 of an id it does not hold.
  */
 function savedLayoutsAnswerOf(
   api: FakeApi,
@@ -864,6 +865,9 @@ function savedLayoutsAnswerOf(
   }
   if (path === '/api/me/layouts' && method === 'POST') {
     const { name, layout } = body as Omit<SavedLayout, 'id'>
+    if (api.savedLayouts.length >= savedLayoutLimit) {
+      return { status: 409, body: { error: 'layout_limit_reached' } }
+    }
     if (layoutNameTaken(api, name)) return taken
     // The request's place among every request the app made, so no two layouts share an ID.
     const id = `00000000-0000-4000-9000-${String(api.requests.length).padStart(12, '0')}`

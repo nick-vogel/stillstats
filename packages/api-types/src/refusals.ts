@@ -48,6 +48,7 @@ export type ErrorCode =
   | 'invalid_preference'
   | 'invalid_saved_layout'
   | 'layout_name_taken'
+  | 'layout_limit_reached'
   | 'invalid_feedback'
   | 'invalid_feedback_type'
   | 'invalid_feedback_text'

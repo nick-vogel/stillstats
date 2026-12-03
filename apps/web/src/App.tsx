@@ -382,24 +382,30 @@ function jsonRequest(method: 'POST' | 'PUT', body: unknown): RequestInit {
   return { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }
 }
 
-/** A saved layout's answer, or `taken` for a name another of the creator's holds, a 409. */
-async function savedLayoutAnswerOf(response: Response): Promise<SavedLayout | 'taken'> {
+/**
+ * A saved layout's answer, or the 409 that refused it: `taken` for a name another of the creator's
+ * holds, `full` for a creator who holds the most saved layouts already, which only a create meets.
+ */
+async function savedLayoutAnswerOf(response: Response): Promise<SavedLayout | 'taken' | 'full'> {
   if (response.status === 409) {
     const { error } = (await response.json()) as ErrorAnswer
     if (error === 'layout_name_taken') return 'taken'
+    if (error === 'layout_limit_reached') return 'full'
   }
   assertAnswered(response)
   return (await response.json()) as SavedLayout
 }
 
-async function createSavedLayout(values: SavedLayoutCreate): Promise<SavedLayout | 'taken'> {
+async function createSavedLayout(
+  values: SavedLayoutCreate,
+): Promise<SavedLayout | 'taken' | 'full'> {
   return savedLayoutAnswerOf(await fetch('/api/me/layouts', jsonRequest('POST', values)))
 }
 
 async function updateSavedLayout(
   id: string,
   values: SavedLayoutUpdate,
-): Promise<SavedLayout | 'taken'> {
+): Promise<SavedLayout | 'taken' | 'full'> {
   return savedLayoutAnswerOf(await fetch(`/api/me/layouts/${id}`, jsonRequest('PUT', values)))
 }
 
@@ -1075,14 +1081,14 @@ export function App({
   async function saveLayoutAsNew(name: string): Promise<LayoutNameAnswer> {
     if (!editDraft) return 'done'
     const layout = savedLayoutBodyOf(editDraft.layout)
-    let created: SavedLayout | 'taken'
+    let created: SavedLayout | 'taken' | 'full'
     try {
       created = await createSavedLayout({ name, layout })
     } catch {
       showLayoutWriteFailure()
       return 'failed'
     }
-    if (created === 'taken') return 'taken'
+    if (created === 'taken' || created === 'full') return created
     const { id } = created
     setSavedLayouts((list) => [...(list ?? []), created])
     // The latest render's, as edit mode's state may have moved while the save ran.
@@ -1099,15 +1105,15 @@ export function App({
     layoutSavingNow.current = true
     setLayoutSaving(true)
     try {
-      let updated: SavedLayout | 'taken'
+      let updated: SavedLayout | 'taken' | 'full'
       try {
         updated = await updateSavedLayout(source.id, { layout: savedLayoutBodyOf(draft) })
       } catch {
         showLayoutWriteFailure()
         return
       }
-      // Only a rename can be refused for its name.
-      if (updated === 'taken') return
+      // Only a rename can be refused for its name, and only a create for the ceiling.
+      if (updated === 'taken' || updated === 'full') return
       setSavedLayouts((list) => withSavedLayout(list, updated))
       finishEditingNow.current(true, draft)
       track(layoutSavedEvent)
@@ -1119,14 +1125,14 @@ export function App({
 
   // "Rename" in the layout dialog (stillstats#131). No event.
   async function renameSavedLayout(id: string, name: string): Promise<LayoutNameAnswer> {
-    let updated: SavedLayout | 'taken'
+    let updated: SavedLayout | 'taken' | 'full'
     try {
       updated = await updateSavedLayout(id, { name })
     } catch {
       showLayoutWriteFailure()
       return 'failed'
     }
-    if (updated === 'taken') return 'taken'
+    if (updated === 'taken' || updated === 'full') return updated
     setSavedLayouts((list) => withSavedLayout(list, updated))
     return 'done'
   }

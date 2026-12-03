@@ -136,6 +136,7 @@ import {
   deleteLayoutQuestionOf,
   layoutDialogCloseText,
   layoutItemText,
+  layoutLimitMessage,
   layoutNameCancelText,
   layoutNameLabel,
   layoutNameSaveText,
@@ -8911,6 +8912,36 @@ describe('saved layouts (stillstats#131)', () => {
     expect(document.activeElement).toBe(buttonNamed(editBarIn(container), saveAsNewLayoutText))
     expect(api.savedLayouts).toEqual([weekly])
     expect(savesOf(api)).toEqual([])
+    expect(trackCalls()).toEqual([])
+  })
+
+  test('a creator who holds 100 saved layouts is refused another: the name dialog stays open with its message, and nothing is saved', async () => {
+    const api = installFakeApi(everythingSaved)
+    const held = Array.from(
+      { length: 100 },
+      (_, index): SavedLayout => ({
+        id: `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`,
+        name: `Layout ${index + 1}`,
+        layout: weekly.layout,
+      }),
+    )
+    api.savedLayouts = held
+    api.summaryDays = fakeDays
+    const { container } = await render()
+    await startEditMode(container)
+    await click(buttonLabelled(container, 'Remove Watch hours'))
+    vi.mocked(track).mockClear()
+    await click(buttonNamed(editBarIn(container), saveAsNewLayoutText))
+
+    await nameLayoutIn('One more')
+
+    const dialog = nameDialog()
+    expect(dialog.textContent).toContain(layoutLimitMessage)
+    expect(dialog.textContent).not.toContain(layoutNameTakenMessage)
+    expect(nameFieldIn(dialog).value).toBe('One more')
+    expect(api.savedLayouts).toEqual(held)
+    expect(savesOf(api)).toEqual([])
+    expect(editBarOrNullIn(container)).not.toBeNull()
     expect(trackCalls()).toEqual([])
   })
 

@@ -7,10 +7,11 @@ import {
   type SavedLayout,
   type SavedLayoutCreate,
   type SavedLayoutUpdate,
+  savedLayoutLimit,
   savedLayoutNameLimit,
 } from '@creator-analytics/api-types'
 import { type Scoped, savedLayouts, setting } from '@creator-analytics/database'
-import { and, asc, eq, ne, sql } from 'drizzle-orm'
+import { and, asc, count, eq, ne, sql } from 'drizzle-orm'
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -87,20 +88,27 @@ export async function readSavedLayouts(tx: Scoped<'user'>): Promise<SavedLayout[
   return rows.map(savedLayoutOf)
 }
 
+/** What a create did: the saved layout, or why it saved nothing. */
+export type SavedLayoutCreated = SavedLayout | 'name_taken' | 'limit_reached'
+
 /**
- * Saves the layout as the scope's user's at the scope's pinned time, or answers undefined when one
- * of their saved layouts holds the name already, in any case, and saves nothing.
+ * Saves the layout as the scope's user's at the scope's pinned time. Answers `limit_reached` when
+ * they hold `savedLayoutLimit` saved layouts already, and `name_taken` when one of them holds the
+ * name, in any case; either saves nothing.
  */
 export async function createSavedLayout(
   tx: Scoped<'user'>,
   { name, layout }: SavedLayoutCreate,
-): Promise<SavedLayout | undefined> {
+): Promise<SavedLayoutCreated> {
+  // Row-level security admits only the user's own rows, so this counts theirs alone.
+  const [held] = await tx.sql.select({ count: count() }).from(savedLayouts)
+  if ((held?.count ?? 0) >= savedLayoutLimit) return 'limit_reached'
   const [row] = await tx.sql
     .insert(savedLayouts)
     .values({ id: randomUUID(), userId: setting('app.user_id'), name, layout, createdAt: tx.now })
     .onConflictDoNothing()
     .returning(columns)
-  return row ? savedLayoutOf(row) : undefined
+  return row ? savedLayoutOf(row) : 'name_taken'
 }
 
 /** What an update did: the saved layout as it now is, or why it changed nothing. */

@@ -2,6 +2,7 @@ import { cleanLayoutName, savedLayoutNameLimit } from '@creator-analytics/api-ty
 import { type FormEvent, type RefObject, useEffect, useId, useRef, useState } from 'react'
 import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import {
+  layoutLimitMessage,
   layoutNameCancelText,
   layoutNameLabel,
   layoutNameSaveText,
@@ -10,9 +11,12 @@ import {
 
 /**
  * What a name's save did: saved (`done`), refused as a name one of the creator's saved layouts
- * holds (`taken`), or failed, which App says in the toast.
+ * holds (`taken`), refused as one more than the most saved layouts a creator holds (`full`), or
+ * failed, which App says in the toast.
  */
-export type LayoutNameAnswer = 'done' | 'taken' | 'failed'
+export type LayoutNameAnswer = 'done' | 'taken' | 'full' | 'failed'
+
+const refusalMessages = { taken: layoutNameTakenMessage, full: layoutLimitMessage }
 
 function NameForm({
   initialName,
@@ -24,10 +28,10 @@ function NameForm({
   onDone: () => void
 }) {
   const [name, setName] = useState(initialName)
-  const [taken, setTaken] = useState(false)
+  const [refusal, setRefusal] = useState<'taken' | 'full' | null>(null)
   const [busy, setBusy] = useState(false)
   const fieldId = useId()
-  const takenId = useId()
+  const refusalId = useId()
   const cleaned = cleanLayoutName(name)
 
   async function submit(event: FormEvent) {
@@ -40,7 +44,7 @@ function NameForm({
       return
     }
     setBusy(false)
-    setTaken(answer === 'taken')
+    setRefusal(answer === 'failed' ? null : answer)
   }
 
   return (
@@ -53,16 +57,16 @@ function NameForm({
         value={name}
         maxLength={savedLayoutNameLimit}
         autoComplete="off"
-        aria-invalid={taken ? 'true' : undefined}
-        aria-describedby={taken ? takenId : undefined}
+        aria-invalid={refusal ? 'true' : undefined}
+        aria-describedby={refusal ? refusalId : undefined}
         onChange={(event) => {
           setName(event.target.value)
-          setTaken(false)
+          setRefusal(null)
         }}
       />
-      {taken && (
-        <p id={takenId} className="layout-name-taken" role="alert">
-          {layoutNameTakenMessage}
+      {refusal && (
+        <p id={refusalId} className="layout-name-taken" role="alert">
+          {refusalMessages[refusal]}
         </p>
       )}
       <div className="layout-name-actions">
@@ -86,11 +90,11 @@ function NameForm({
  * mode and for "Rename" in the layout dialog, inside which it opens as a nested dialog: its title, a
  * "Name" field filled with `initialName` and held to the name limit, "Save", disabled until the
  * field holds a name once cleaned, and "Cancel". "Save" calls `onSubmit` with the cleaned name: a
- * saved name closes the dialog, focus going to `doneFocus` when given; a name already held keeps it
- * open with what was typed and says so; a failure keeps it open too, and App's toast says it.
- * "Cancel", Escape and a press outside close it with nothing saved. Focus goes back to
- * `returnFocus`, the control that opened it, which a browser that does not focus a pressed button
- * would otherwise lose.
+ * saved name closes the dialog, focus going to `doneFocus` when given; a name already held, or a
+ * creator who holds the most saved layouts already, keeps it open with what was typed and says so;
+ * a failure keeps it open too, and App's toast says it. "Cancel", Escape and a press outside close
+ * it with nothing saved. Focus goes back to `returnFocus`, the control that opened it, which a
+ * browser that does not focus a pressed button would otherwise lose.
  */
 export function LayoutNameDialog({
   open,

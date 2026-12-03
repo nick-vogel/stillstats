@@ -181,6 +181,7 @@ export {
   type SavedLayoutCreate,
   type SavedLayoutsAnswer,
   type SavedLayoutUpdate,
+  savedLayoutLimit,
   savedLayoutNameLimit,
 } from './saved-layouts.ts'
 export {

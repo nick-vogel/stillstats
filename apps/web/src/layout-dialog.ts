@@ -43,6 +43,10 @@ export const layoutNameSaveText = 'Save'
 export const layoutNameCancelText = 'Cancel'
 export const layoutNameTakenMessage = 'You already have a layout with this name.'
 
+// Drafted for stillstats#122, for Nick's word-for-word approval: what the name dialog says when the
+// creator holds the most saved layouts the API keeps.
+export const layoutLimitMessage = 'You can save at most 100 layouts.'
+
 /** The accessible name of a saved layout's "Rename" button. */
 export function renameLayoutLabelOf(name: string): string {
   return `${renameLayoutText} ${name}`

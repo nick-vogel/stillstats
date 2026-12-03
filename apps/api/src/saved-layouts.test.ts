@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import {
   appliedCopyOf,
   type Layout,
@@ -6,10 +7,11 @@ import {
   type SavedLayoutsAnswer,
   type SavedLayoutUpdate,
 } from '@creator-analytics/api-types'
+import { savedLayouts } from '@creator-analytics/database'
 import { test } from '@creator-analytics/database/testing'
 import { describe, expect } from 'vitest'
 import { Browser } from '../test/browser.ts'
-import { signIn } from '../test/flows.ts'
+import { signIn, userIdOf } from '../test/flows.ts'
 import { startApi } from '../test/start-api.ts'
 
 const creator = { sub: '517391', email: 'saved-layouts@example.com', name: 'A Creator' }
@@ -301,6 +303,36 @@ describe('seam 1: the signed-in user’s saved layouts (stillstats#131)', () => 
       body: { error: 'layout_name_taken' },
     })
     expect(await list(browser)).toEqual({ status: 200, body: { layouts: [kept, other] } })
+  })
+
+  // The ceiling keeps one account from growing the table, and the unpaged list, without bound.
+  test('a creator holds at most 100 saved layouts: the 101st is refused as layout_limit_reached and saves nothing', async ({
+    web,
+  }) => {
+    const browser = await signIn(await startApi(web), creator)
+    const userId = await userIdOf(web, creator.email)
+    await web.asUser(userId, (tx) =>
+      tx.sql.insert(savedLayouts).values(
+        Array.from({ length: 99 }, (_, index) => ({
+          id: randomUUID(),
+          userId,
+          name: `Layout ${index + 1}`,
+          layout: everything,
+          createdAt: tx.now,
+        })),
+      ),
+    )
+
+    const hundredth = await create(browser, { name: 'Money', layout: ownLayout })
+    expect(hundredth.status).toBe(201)
+
+    expect(await create(browser, { name: 'One more', layout: ownLayout })).toEqual({
+      status: 409,
+      body: { error: 'layout_limit_reached' },
+    })
+    const { body } = await list(browser)
+    expect(body.layouts).toHaveLength(100)
+    expect(body.layouts.at(-1)).toEqual(hundredth.body)
   })
 
   test.for([

@@ -4,6 +4,12 @@ import type { Layout } from './layouts.ts'
 export const savedLayoutNameLimit = 50
 
 /**
+ * The most saved layouts one creator holds, so no account grows the table, or the unpaged list,
+ * without bound.
+ */
+export const savedLayoutLimit = 100
+
+/**
  * A layout the creator saved under a name (stillstats#131): its id, its name, unique among the
  * creator's own regardless of case, and its layout, which carries no source, as its source is
  * itself. The current layout's `from: { saved: id }` names the one it came from.
@@ -24,7 +30,8 @@ export interface SavedLayoutsAnswer {
 
 /**
  * The body of POST /api/me/layouts, which answers 201 with the `SavedLayout`. A name already saved
- * is refused as `layout_name_taken`, a bad name or layout as `invalid_saved_layout`.
+ * is refused as `layout_name_taken`, a creator who holds `savedLayoutLimit` already as
+ * `layout_limit_reached`, both a 409, and a bad name or layout as `invalid_saved_layout`.
  */
 export interface SavedLayoutCreate {
   name: string

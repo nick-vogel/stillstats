@@ -31,6 +31,10 @@ function nameTaken(c: Context): Response {
   return c.json({ error: 'layout_name_taken' } satisfies ErrorAnswer, 409)
 }
 
+function limitReached(c: Context): Response {
+  return c.json({ error: 'layout_limit_reached' } satisfies ErrorAnswer, 409)
+}
+
 function notFound(c: Context): Response {
   return c.json({ error: 'not_found' } satisfies ErrorAnswer, 404)
 }
@@ -58,7 +62,8 @@ export function savedLayoutsRoute(
     const values = savedLayoutCreateOf(jsonOf(await c.req.text()))
     if (!values) return invalid(c)
     const saved = await database.asUser(c.get('user').id, (tx) => createSavedLayout(tx, values))
-    if (!saved) return nameTaken(c)
+    if (saved === 'name_taken') return nameTaken(c)
+    if (saved === 'limit_reached') return limitReached(c)
     return c.json(saved satisfies SavedLayout, 201)
   })
   signedIn.put('/me/layouts/:id', async (c) => {
