@@ -143,8 +143,8 @@ export function layoutOf(saved: Preferences): Readonly<Layout> {
 /**
  * The view, Everything or Revenue only, read from the built-in layout the current layout came
  * from: Revenue only for one from Revenue only, else Everything. It takes no route, as the address
- * never carries it. Only Settings' switch and the `studio_link_opened` event read it; a screen reads
- * `metricSetOf` and `screenSwitchesOf`.
+ * never carries it. Only the `studio_link_opened` event reads it, since the layout dialog took over
+ * Settings' switch (stillstats#128); a screen reads `metricSetOf` and `screenSwitchesOf`.
  */
 export function viewPreferenceOf(saved: Preferences): ViewPreference {
   return layoutOf(saved).from?.builtIn === 'revenue_only' ? 'revenue' : 'everything'

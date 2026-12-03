@@ -3,7 +3,6 @@ import {
   revenueCurrencies,
   type Theme,
   type Tier,
-  type ViewPreference,
 } from '@creator-analytics/api-types'
 import type { Option } from './ListSelect.tsx'
 import type { ProductEvent } from './landing.ts'
@@ -125,19 +124,6 @@ export const themeOptions: Option<Theme>[] = [
   { value: 'dark', label: 'Dark' },
   { value: 'system', label: 'System' },
 ]
-
-// Approved word for word in stillstats#99/#101. Change them only with Nick.
-export const viewLabel = 'View'
-export const viewOptions: Option<ViewPreference>[] = [
-  { value: 'everything', label: 'Everything' },
-  { value: 'revenue', label: 'Revenue only' },
-]
-export const viewHint = 'Revenue only shows your estimated revenue and hides the other numbers.'
-
-/** The event a change of the view sends: the new view, and nothing else. */
-export function viewChangedEvent(view: ViewPreference): ProductEvent {
-  return { name: 'dashboard_view_changed', view }
-}
 
 // Approved word for word in creator-analytics#357 (2026-11-04). Change it only with Nick.
 export const rpmSourcesLabel = 'Count only ads and YouTube Premium in RPM'

@@ -19,10 +19,6 @@ import {
   proSlotsTextOf,
   rpmSourcesToggledEvent,
   settingsOpenedEvent,
-  viewChangedEvent,
-  viewHint,
-  viewLabel,
-  viewOptions,
 } from './settings.ts'
 import {
   addBlockQuestionOf,
@@ -106,28 +102,6 @@ describe('the event a change of currency sends', () => {
   test('is currency_changed, with the code and no other value', () => {
     expect(currencyChangedEvent('EUR')).toStrictEqual({ name: 'currency_changed', currency: 'EUR' })
   })
-})
-
-describe('the view on the Settings screen (stillstats#101)', () => {
-  test('is the select "View", with Everything then Revenue only, and its help line', () => {
-    expect({ viewLabel, viewOptions, viewHint }).toStrictEqual({
-      viewLabel: 'View',
-      viewOptions: [
-        { value: 'everything', label: 'Everything' },
-        { value: 'revenue', label: 'Revenue only' },
-      ],
-      viewHint: 'Revenue only shows your estimated revenue and hides the other numbers.',
-    })
-  })
-})
-
-describe('the event a change of the view sends (stillstats#101)', () => {
-  test.for(['everything', 'revenue'] as const)(
-    'is dashboard_view_changed, with the view %s and no other value',
-    (view) => {
-      expect(viewChangedEvent(view)).toStrictEqual({ name: 'dashboard_view_changed', view })
-    },
-  )
 })
 
 describe('the event a change of the RPM switch sends (creator-analytics#357)', () => {

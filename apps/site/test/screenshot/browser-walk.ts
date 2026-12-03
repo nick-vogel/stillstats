@@ -36,7 +36,10 @@
 // Stripe's return to the old /app/profile, which lands on /app/settings (creator-analytics#411,
 // #589), then the account menu open, the custom range's Popover in light and dark mode at the
 // desktop width and at 375px (creator-analytics#687), its Calendar's months, a disabled day and
-// two picked days applied (creator-analytics#690), a
+// two picked days applied (creator-analytics#690), the layout dialog in light and dark mode at
+// the desktop width, opened from the sidebar's "Layout", and at 375px, from the header Menu's
+// (stillstats#128), its two layouts, Everything marked, inside the window, and closed by Escape with
+// focus back on its opener, a
 // format set and a toast shown, whose centre against the screen's beside the open and the
 // collapsed sidebar (creator-analytics#508), whose place on the screen and whose hold under the
 // pointer it checks, then the stacked metric charts under a pointer, the keys and a tap
@@ -145,10 +148,10 @@
 // reset goes back to the system, and the site follows the system whatever the app's copy says; and
 // from the account menu (creator-analytics#692), real arrow keys reach its items in order, the
 // Theme items among them, and a real press on Dark on a light system changes the page at once, and
-// Settings then checks Dark. It sets Revenue only by a pick on Settings' "View" select and visits
-// the channel summary and video list, a video's detail screen and Settings in it in each mode,
-// failing on a sideways scroll, a box outside the window, or a number Revenue only hides shown
-// (stillstats#105). Before that, in Everything, and in Revenue only on the channel summary, in each
+// Settings then checks Dark. It applies Revenue only by real presses in the layout dialog, its
+// confirmation accepted (stillstats#128), and visits the channel summary and video list, a video's
+// detail screen and Settings in it in each mode, failing on a sideways scroll, a box outside the
+// window, a number Revenue only hides shown (stillstats#105), or a "View" select on Settings. Before that, in Everything, and in Revenue only on the channel summary, in each
 // mode, it fails on a "Get more views" short card that is not under the cards, whose text takes
 // more than one line, that is half as tall as a main card or more, that is not all one link, or that
 // is not as wide as one card of three at 1280px and the row at 375px; on a short card that lands
@@ -2395,6 +2398,11 @@ try {
         },
         {
           from: ['link', getMoreViewsItem],
+          to: ['button', 'Layout'],
+          tooltip: 'Layout',
+        },
+        {
+          from: ['button', 'Layout'],
           to: ['link', 'Send feedback'],
           tooltip: 'Send feedback',
         },
@@ -2684,8 +2692,8 @@ try {
     },
   )
 
-  // creator-analytics#531, #582, #799, stillstats#100: with the second channel, "Thumbnail
-  // preview", "Get more views", "Send feedback" and the support item listed, at 1280px and the column's minimum height
+  // creator-analytics#531, #582, #799, stillstats#100, stillstats#128: with the second channel,
+  // "Thumbnail preview", "Get more views", "Layout", "Send feedback" and the support item listed, at 1280px and the column's minimum height
   // (`sidebarColumnQuery`), the collapse button's bottom sits inside the window; one pixel
   // shorter, the header shows with its Menu and the account menu, the links are off view until
   // the Menu opens, and no collapse button (creator-analytics#891).
@@ -2704,6 +2712,7 @@ try {
       await control('combobox', sampleChannelIcon)
       await control('link', thumbnailPreviewItem)
       await control('link', getMoreViewsItem)
+      await control('button', 'Layout')
       await control('link', 'Send feedback')
       await control('link', 'Support Stillstats')
       const place = (await on(
@@ -3127,6 +3136,117 @@ try {
           (await on(compact, 'function () { return document.activeElement === this }')) !== true
         ) {
           throw new Error(`In ${where} focus did not go back to the compact button`)
+        }
+      })
+    }
+  } finally {
+    await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
+    await send('Emulation.setEmulatedMedia', {
+      features: [{ name: 'prefers-color-scheme', value: 'light' }],
+    })
+    await send('Page.navigate', { url: `${stub.origin}/app/` })
+    await ready()
+  }
+
+  // stillstats#128: the layout dialog, in each of the walk's modes. At 1280px a real press on the
+  // sidebar's "Layout", and at 375px a real press on "Menu" and then on its "Layout", opens a dialog
+  // named "Layout", with the Menu's panel closed, and focus on Everything, the current layout. It
+  // fails when the dialog or one of its buttons sits outside the window, when it does not list
+  // Everything then Revenue only by their names on Chrome's accessibility tree, Everything alone
+  // marked current, or when a real Escape does not close it and give focus back to "Layout", or at
+  // 375px to "Menu", as the Menu's item hides with its panel. Light and dark each run, so the
+  // dialog's look in both is walked, and a violation the portal or the scroll lock raises carries
+  // that mode's step name. The names are restated from apps/web/src/layout-dialog.ts.
+  const layoutDialog = `[...document.querySelectorAll('[role="dialog"]')].find((each) => document.getElementById(each.getAttribute('aria-labelledby') ?? '')?.textContent === 'Layout')`
+  const headerMenuExpanded = `document.querySelector('.header-menu-button')?.getAttribute('aria-expanded')`
+  /** Opens the layout dialog with real presses, and returns the control focus goes back to. */
+  async function openLayoutDialog(phone: boolean, where: string): Promise<string> {
+    let opener: string
+    if (phone) {
+      opener = await control('button', 'Menu')
+      const menuAt = await centreOf(opener)
+      await pressAt(menuAt.x, menuAt.y)
+      await waitFor(
+        `${headerMenuExpanded} === 'true'`,
+        `In ${where} a press on "Menu" did not open its panel`,
+        30,
+      )
+      const itemAt = await centreOf(await control('button', 'Layout'))
+      await pressAt(itemAt.x, itemAt.y)
+    } else {
+      opener = await control('button', 'Layout')
+      const itemAt = await centreOf(opener)
+      await pressAt(itemAt.x, itemAt.y)
+    }
+    await waitFor(`!!(${layoutDialog})`, `In ${where} "Layout" opened no dialog named "Layout"`, 30)
+    return opener
+  }
+  try {
+    for (const mode of walkModes) {
+      const suffix = `${mode.colorScheme === 'dark' ? ' in dark mode' : ''}${mode.phone ? ' at a phone width' : ''}`
+      await walk(`state: the layout dialog${suffix}`, async () => {
+        await send('Emulation.setEmulatedMedia', {
+          features: [{ name: 'prefers-color-scheme', value: mode.colorScheme }],
+        })
+        await send('Emulation.setDeviceMetricsOverride', {
+          ...(mode.phone ? narrow : viewport),
+          mobile: false,
+        })
+        await send('Page.navigate', { url: `${stub.origin}/app/` })
+        await ready()
+        const where = `${mode.colorScheme} mode at ${mode.phone ? '375px' : '1280px'}`
+
+        const opener = await openLayoutDialog(mode.phone, where)
+        if (mode.phone && (await evaluate(headerMenuExpanded)) !== 'false') {
+          throw new Error(`In ${where} the Menu panel stayed open under the layout dialog`)
+        }
+        const layouts: unknown[] = []
+        for (const name of ['Everything', 'Revenue only']) {
+          layouts.push(
+            await on(
+              await controlOnceShown('button', name),
+              `function () {
+                const dialog = ${layoutDialog}
+                return {
+                  name: ${JSON.stringify(name)},
+                  place: dialog ? [...dialog.querySelectorAll('button')].indexOf(this) : -1,
+                  current: this.getAttribute('aria-current') === 'true',
+                  focused: document.activeElement === this,
+                }
+              }`,
+            ),
+          )
+        }
+        const expected = [
+          { name: 'Everything', place: 0, current: true, focused: true },
+          { name: 'Revenue only', place: 1, current: false, focused: false },
+        ]
+        if (JSON.stringify(layouts) !== JSON.stringify(expected)) {
+          throw new Error(`In ${where} the layout dialog lists ${JSON.stringify(layouts)}`)
+        }
+        const outside = (await evaluate(`(() => {
+          const dialog = ${layoutDialog}
+          const width = document.documentElement.clientWidth
+          const height = window.innerHeight
+          return [dialog, ...dialog.querySelectorAll('button')]
+            .map((each) => ({ name: each.getAttribute('role') ?? each.textContent.trim(), box: each.getBoundingClientRect() }))
+            .filter(({ box }) => box.left < -0.5 || box.top < -0.5 || box.right > width + 0.5 || box.bottom > height + 0.5)
+            .map(({ name, box }) => name + ' at ' + [box.left, box.top, box.right, box.bottom].map(Math.round).join(', '))
+        })()`)) as string[]
+        if (outside.length > 0) {
+          throw new Error(`In ${where} these sit outside the window: ${outside.join('; ')}`)
+        }
+
+        await pressKey('Escape', 27)
+        await waitFor(
+          `!(${layoutDialog})`,
+          `In ${where} Escape did not close the layout dialog`,
+          30,
+        )
+        if ((await on(opener, 'function () { return document.activeElement === this }')) !== true) {
+          throw new Error(
+            `In ${where} after Escape focus is on ${await focusedRoleAndName()}, not on ${mode.phone ? '"Menu"' : '"Layout"'}`,
+          )
         }
       })
     }
@@ -7848,16 +7968,17 @@ try {
   })
   await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
 
-  // stillstats#105: Revenue only, set by a real pick on Settings' "View" select, then the channel
-  // summary and the video list, a video's detail screen and Settings in it, in each of the walk's
-  // modes, each visit's step naming Revenue only and its mode. A visit fails on a sideways scroll,
+  // stillstats#105: Revenue only, applied by a real press on the sidebar's "Layout" and then on
+  // "Revenue only" in the layout dialog, its confirmation accepted (stillstats#128), then the
+  // channel summary and the video list, a video's detail screen and Settings in it, in each of the
+  // walk's modes, each visit's step naming Revenue only and its mode. Settings fails when a "View"
+  // select shows, as the switch left it for the layout dialog. A visit fails on a sideways scroll,
   // a card, chart, scroll box or detail head outside the window, a number Revenue only hides shown
   // or the revenue it keeps missing, and, through the walk's report, on any policy violation. The
   // revenue sources are set off first, so the list's columns are known. The stub's preferences go
   // back to the ones read on entry after it, so the replay after it walks Everything. The strings
-  // are restated from apps/web/src (settings.ts, sidebar.ts, cards.ts, VideoDetail.tsx), which the
-  // walk's tsconfig does not compile.
-  const revenueOnlyHint = 'Revenue only shows your estimated revenue and hides the other numbers.'
+  // are restated from apps/web/src (layout-dialog.ts, sidebar.ts, cards.ts, VideoDetail.tsx), which
+  // the walk's tsconfig does not compile.
   const revenueOnlyNav = ['Videos', "What's new", 'Thumbnail preview', 'Get more views']
   const revenueOnlyDetail = `/app/videos/${encodeURIComponent(newestVideo.id)}`
   /**
@@ -7869,7 +7990,7 @@ try {
       const texts = (selector) =>
         [...document.querySelectorAll(selector)].map((each) => (each.textContent ?? '').replace(/[↑↓]/g, '').trim())
       const width = document.documentElement.clientWidth
-      const view = [...document.querySelectorAll('label')].find((label) => label.firstChild?.textContent === 'View')?.querySelector('select')
+      const viewSelect = [...document.querySelectorAll('label')].some((label) => label.firstChild?.textContent === 'View' && label.querySelector('select'))
       return {
         scrollWidth: document.documentElement.scrollWidth,
         width,
@@ -7889,7 +8010,7 @@ try {
         headLinks: texts('.video-detail-links a'),
         shortCards: document.querySelectorAll('.short-card').length,
         player: document.querySelector('.video-player, iframe') !== null,
-        view: view ? { value: view.value, hint: document.getElementById(view.getAttribute('aria-describedby') ?? '')?.textContent ?? null } : null,
+        viewSelect,
       }
     })()`)) as {
       scrollWidth: number
@@ -7904,7 +8025,7 @@ try {
       headLinks: string[]
       shortCards: number
       player: boolean
-      view: { value: string; hint: string | null } | null
+      viewSelect: boolean
     }
     const problems: string[] = []
     const expect = (what: string, actual: unknown, expected: unknown) => {
@@ -7936,7 +8057,7 @@ try {
       expect("the numbers table's columns are", read.table, ['Date', 'Estimated revenue'])
       expect('a YouTube player shows:', read.player, false)
     } else {
-      expect('the "View" select reads', read.view, { value: 'revenue', hint: revenueOnlyHint })
+      expect('a "View" select shows:', read.viewSelect, false)
     }
     return problems
   }
@@ -7952,19 +8073,31 @@ try {
   {
     const saved = (await preferencesCall('GET')) as object
     try {
-      await walk('state: Revenue only set in Settings', async () => {
+      await walk('state: Revenue only applied in the layout dialog', async () => {
         await preferencesCall('PUT', { revenueSources: false })
-        await send('Page.navigate', { url: `${stub.origin}/app/settings` })
+        await send('Page.navigate', { url: `${stub.origin}/app/` })
         await ready()
-        await pick(await control('combobox', 'View'), 'revenue')
+        await openLayoutDialog(false, 'light mode at 1280px')
+        acceptDialogs = true
         let view: unknown
-        for (let attempt = 0; attempt < 30 && view !== 'revenue'; attempt++) {
-          view = ((await preferencesCall('GET')) as { view?: unknown }).view
-          if (view !== 'revenue') await delay(100)
+        try {
+          const choiceAt = await centreOf(await controlOnceShown('button', 'Revenue only'))
+          await pressAt(choiceAt.x, choiceAt.y)
+          for (let attempt = 0; attempt < 30 && view !== 'revenue'; attempt++) {
+            view = ((await preferencesCall('GET')) as { view?: unknown }).view
+            if (view !== 'revenue') await delay(100)
+          }
+        } finally {
+          acceptDialogs = false
         }
         if (view !== 'revenue') {
-          throw new Error(`After a pick of Revenue only, the stub saved the view ${String(view)}`)
+          throw new Error(`After a press on Revenue only, the stub saved the view ${String(view)}`)
         }
+        await waitFor(
+          `!(${layoutDialog})`,
+          'After a confirmed Revenue only the layout dialog stayed open',
+          30,
+        )
       })
       for (const mode of walkModes) {
         await send('Emulation.setEmulatedMedia', {

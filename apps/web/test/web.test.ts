@@ -413,7 +413,7 @@ describe('the web app in the visual system', () => {
     })
   })
 
-  // The Sidebar's, the tooltip's, the Select's, the Popover's, the Dropdown Menu's and the Calendar's look is the
+  // The Sidebar's, the tooltip's, the Select's, the Popover's, the Dropdown Menu's, the Calendar's and the Dialog's look is the
   // utilities in their files under components/ui, so their rules are the ones the served sheet emits for those
   // classes, each variant's included. The sidebar's columns and its collapsed state, and the
   // Select's trigger row in the sidebar, are app.css's, which the layout tests below read, and
@@ -425,8 +425,9 @@ describe('the web app in the visual system', () => {
     'popover.tsx',
     'dropdown-menu.tsx',
     'calendar.tsx',
+    'dialog.tsx',
   ])(
-    "%s writes no colour outside the tokens, none of shadcn's defaults, and no transition or animation, and each of its classes emits a rule (ADR 0014 rule 3, creator-analytics#417, #531, #590, #690)",
+    "%s writes no colour outside the tokens, none of shadcn's defaults, and no transition or animation, and each of its classes emits a rule (ADR 0014 rule 3, creator-analytics#417, #531, #590, #690, stillstats#128)",
     async (file, { web }) => {
       const { origin } = await startApi(web, { webRoot })
       const css = utilityLayersIn(await servedCss(origin))
@@ -808,7 +809,7 @@ describe('the web app in the visual system', () => {
   )
 
   testWithoutDatabase(
-    'the sheet\'s rules for the sidebar\'s column are written for the width the sidebar renders its column from, and the height its rows need, 41rem with the six items of the list, two channels, "Send feedback" and the support item (creator-analytics#476, #531, #577, #582, #590, #799, #890, #951, stillstats#100)',
+    'the sheet\'s rules for the sidebar\'s column are written for the width the sidebar renders its column from, and the height its rows need, 44rem with the six items of the list, two channels, "Layout", "Send feedback" and the support item (creator-analytics#476, #531, #577, #582, #590, #799, #890, #951, stillstats#100, stillstats#128)',
     async () => {
       const own = await webOwnSheet()
       // A printed page hides the sidebar at any width (creator-analytics issue 956).
@@ -824,9 +825,9 @@ describe('the web app in the visual system', () => {
       // The browser walk measured 565.2px for the column's rows at 1280px with "Thumbnail
       // preview" among the footer's items, 1rem apart; in the list, 0.25rem apart, it takes less.
       // The "Retention" link takes them to 597.2px (creator-analytics#951), and the "Get more
-      // views" item to about 641px (stillstats#100). The walk holds the collapse button inside the
-      // window at 656px, 41rem.
-      expect(/\(min-height:\s*([\d.]+rem)\)/.exec(sidebarColumnQuery)?.[1]).toBe('41rem')
+      // views" item to about 641px (stillstats#100), and the footer's "Layout" item to about 697px
+      // (stillstats#128). The walk holds the collapse button inside the window at 704px, 44rem.
+      expect(/\(min-height:\s*([\d.]+rem)\)/.exec(sidebarColumnQuery)?.[1]).toBe('44rem')
     },
   )
 

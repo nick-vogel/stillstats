@@ -100,18 +100,18 @@ describe("the web app's OpenPanel client", () => {
     ])
   })
 
-  test('sends a change of the view with the view, and nothing more (stillstats#101)', async () => {
+  test('sends an applied layout with its key, and nothing more (stillstats#128)', async () => {
     installFakeApi()
     const { built, started, track } = await loadAnalytics()
-    const { viewChangedEvent } = await import('./settings.ts')
+    const { layoutAppliedEvent } = await import('./layout-dialog.ts')
     await started()
 
-    track(viewChangedEvent('revenue'))
-    track(viewChangedEvent('everything'))
+    track(layoutAppliedEvent('revenue_only'))
+    track(layoutAppliedEvent('everything'))
 
     expect(tracksOf(built)).toEqual([
-      ['dashboard_view_changed', { view: 'revenue' }],
-      ['dashboard_view_changed', { view: 'everything' }],
+      ['layout_applied', { layout: 'revenue_only' }],
+      ['layout_applied', { layout: 'everything' }],
     ])
   })
 

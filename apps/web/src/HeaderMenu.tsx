@@ -1,9 +1,10 @@
 import type { ListedChannel, ViewPreference } from '@creator-analytics/api-types'
-import { CircleArrowUp, ExternalLink, HandHeart, Menu } from 'lucide-react'
+import { CircleArrowUp, ExternalLink, HandHeart, LayoutDashboard, Menu } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { track } from './analytics.ts'
 import { ChannelPicker } from './ChannelPicker.tsx'
 import { pickerShownFor, routeToChannel } from './channel-picker.ts'
+import { layoutItemText } from './layout-dialog.ts'
 import type { ScreenSwitches } from './metric-set.ts'
 import { followInPlace } from './RouteLink.tsx'
 import { hrefOf, type Navigate, type Route } from './route.ts'
@@ -38,12 +39,14 @@ export interface HeaderMenuProps {
   switches: ScreenSwitches
   /** The view the "Get more views" item's event reports, for that event alone. */
   studioLinkView: ViewPreference
+  /** Opens the layout dialog, which gives focus back to `returnTo` when it closes (stillstats#128). */
+  onLayoutOpened: (returnTo: HTMLElement | null) => void
 }
 
 /**
  * The header's "Menu" below the sidebar's column (creator-analytics#891): a disclosure button whose
  * panel, under the header, holds the sidebar's items. Its nav holds the channel screens' links (Audience
- * and Retention each only with its switch on, stillstats#125), the "Thumbnail preview" item and the "Get more views" item (stillstats#100); after a rule, the "Send feedback" item, while `upgradeRoute` is set
+ * and Retention each only with its switch on, stillstats#125), the "Thumbnail preview" item and the "Get more views" item (stillstats#100); after a rule, the "Layout" item, a button that opens the layout dialog (stillstats#128), the "Send feedback" item, while `upgradeRoute` is set
  * the "Upgrade" item with its "Hide" (creator-analytics#907), and while `supportLink` is set the
  * support item with its "Hide"; then, with two or more channels, the channel picker, last
  * as it is in the column's footer. The picker sits here, not in the header's row, as a 375px row
@@ -51,7 +54,8 @@ export interface HeaderMenuProps {
  * asks for a button with `aria-expanded` over a panel of links.
  *
  * A channel screen, "Upgrade" or "Send feedback", followed in place, closes the panel and leaves
- * focus on the button, as the chosen link is hidden with the panel. A channel picked keeps the
+ * focus on the button, as the chosen link is hidden with the panel. "Layout" closes the panel too,
+ * and the dialog it opens gives focus back to the button when it closes, for the same reason. A channel picked keeps the
  * panel open with focus on the picker, as an arrow key on the select picks at once in some
  * browsers and a keyboard user steps through the channels that way. A modified click, and the three
  * new-tab links, leave the panel open, as the page stays where it was. Escape and a press outside
@@ -71,6 +75,7 @@ export function HeaderMenu({
   onWhatsNewOpened,
   switches,
   studioLinkView,
+  onLayoutOpened,
   channels,
   selected,
 }: HeaderMenuProps & { channels: ListedChannel[] | null; selected: ListedChannel | null }) {
@@ -169,6 +174,19 @@ export function HeaderMenu({
         </nav>
         <hr />
         <ul>
+          <li>
+            <button
+              type="button"
+              className="header-menu-item"
+              onClick={() => {
+                setOpen(false)
+                onLayoutOpened(button.current)
+              }}
+            >
+              <LayoutDashboard aria-hidden="true" />
+              {layoutItemText}
+            </button>
+          </li>
           <li>
             <a
               href={hrefOf(feedback.route)}

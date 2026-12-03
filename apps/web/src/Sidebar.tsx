@@ -4,7 +4,14 @@ import type {
   Theme,
   ViewPreference,
 } from '@creator-analytics/api-types'
-import { CircleArrowUp, ExternalLink, HandHeart, MonitorPlay, X } from 'lucide-react'
+import {
+  CircleArrowUp,
+  ExternalLink,
+  HandHeart,
+  LayoutDashboard,
+  MonitorPlay,
+  X,
+} from 'lucide-react'
 import { type MouseEvent, useRef } from 'react'
 import { flushSync } from 'react-dom'
 import {
@@ -21,6 +28,7 @@ import {
 import { AccountMenu } from './AccountMenu.tsx'
 import { track } from './analytics.ts'
 import { pickerShownFor, routeToChannel } from './channel-picker.ts'
+import { layoutItemText } from './layout-dialog.ts'
 import type { ScreenSwitches } from './metric-set.ts'
 import { Placeholder } from './Placeholder.tsx'
 import { followInPlace, RouteLink } from './RouteLink.tsx'
@@ -50,14 +58,15 @@ import { hideUpgradeLabel, upgradeLinkText } from './upgrade-prompt.ts'
  * text and is never the current page, as its page is outside the app. While `supportLink` is set, a quiet
  * support item links to Stripe's page in a new tab, with a button that hides it and leaves focus on
  * the nav, as the item goes. Beside it, whether or not it shows, the "Send feedback" item opens the
- * feedback form (`feedbackLinkOf`). While `upgradeRoute` is set, an "Upgrade" item built the way
+ * feedback form (`feedbackLinkOf`), and just before that the "Layout" item, a button, opens the
+ * layout dialog (`onLayoutOpened`, stillstats#128), which gives focus back to it when it closes. While `upgradeRoute` is set, an "Upgrade" item built the way
  * the support item is opens the upgrade screen in place for the channel on view, current there,
  * with a button that hides it and leaves focus on the nav (creator-analytics#907). No badge, count
  * or animation (ADR 0011).
  *
  * From 48rem, on a window tall enough for its rows (`sidebarColumnQuery`), it is a column at the
  * window's left edge, its full height, in place of the header: the wordmark, the nav, and in its
- * footer the "Send feedback" item, the support item, the channel picker (a two-line button), the
+ * footer the "Layout" item, the "Send feedback" item, the support item, the channel picker (a two-line button), the
  * account row (the avatar and the email, one button that opens the account menu) and the toggle
  * that folds it to a column of icons. Folded, each text leaves the view but stays its control's
  * name, and a hover or a focus shows it in a tooltip. Elsewhere the sidebar renders nothing: the
@@ -67,7 +76,7 @@ import { hideUpgradeLabel, upgradeLinkText } from './upgrade-prompt.ts'
  * (creator-analytics#507), open and busy: the real wordmark, a still place for each of the nav's
  * items, and in its footer the account row's place, the avatar's where the avatar lands, and the
  * toggle's. It holds no nav, account menu or toggle until the session lands, and no place for the
- * support item or the picker, which land above the account row and move neither the wordmark nor
+ * "Layout" item, the "Send feedback" item, the support item or the picker, which land above the account row and move neither the wordmark nor
  * the avatar.
  */
 export function Sidebar({
@@ -89,6 +98,7 @@ export function Sidebar({
   onThemeChange,
   switches,
   studioLinkView,
+  onLayoutOpened,
 }: {
   email: string | null
   channels: ListedChannel[] | null
@@ -117,6 +127,8 @@ export function Sidebar({
   switches: ScreenSwitches
   /** The view the "Get more views" item's event reports, for that event alone. */
   studioLinkView: ViewPreference
+  /** Opens the layout dialog, which gives focus back to `returnTo` when it closes. */
+  onLayoutOpened: (returnTo: HTMLElement | null) => void
 }) {
   const nav = useRef<HTMLElement>(null)
   const picker = useRef<HTMLButtonElement>(null)
@@ -227,6 +239,15 @@ export function Sidebar({
         <>
           <SidebarContent>{links}</SidebarContent>
           <SidebarFooter>
+            <SidebarMenuButton
+              type="button"
+              tooltip={layoutItemText}
+              className="sidebar-layout"
+              onClick={(event) => onLayoutOpened(event.currentTarget)}
+            >
+              <LayoutDashboard aria-hidden="true" />
+              <span>{layoutItemText}</span>
+            </SidebarMenuButton>
             <SidebarMenuButton tooltip={feedback.text} render={<a {...feedbackLinkProps} />}>
               <FeedbackIcon aria-hidden="true" />
               <span>{feedback.text}</span>

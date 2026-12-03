@@ -51,7 +51,7 @@ What the channel summary holds, and so what the whole app shows: an ordered list
 _Avoid_: Template, view, dashboard, mode
 
 **Built-in layout**:
-A **Layout** the app defines: "Everything", every card the summary shows with Audience and Retention on, and "Revenue only", the estimated revenue with Audience and Retention off. Applying one stores a copy as the current layout, so a later change to its definition moves no creator's cards.
+A **Layout** the app defines: "Everything", every card the summary shows with Audience and Retention on, and "Revenue only", the estimated revenue with Audience and Retention off. The creator applies one from the layout dialog, which the "Layout" item opens, after a confirmation, as it replaces the current layout. Applying one stores a copy as the current layout, so a later change to its definition moves no creator's cards.
 _Avoid_: Default layout (Everything is only the one a reset gives), preset, template
 
 **Card**:
