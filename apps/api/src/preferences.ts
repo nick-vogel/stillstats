@@ -1,7 +1,9 @@
 import {
+  appliedCopyOf,
   chartCards,
   chartModes,
   currencyOf,
+  isLayout,
   isRevenueCurrency,
   type Preferences,
   type PreferencesUpdate,
@@ -37,6 +39,7 @@ function isValueOf(
     sidebarOpen: isBoolean,
     theme: (value) => isOneOf(themes, value),
     view: (value) => isOneOf(viewPreferences, value),
+    layout: isLayout,
     supportPromptDismissed: (value) => value === true,
     upgradePromptDismissed: (value) => value === true,
     whatsNewMarker: (value) => typeof value === 'string' && appVersions.has(value),
@@ -113,7 +116,12 @@ export async function savePreferences(
   return savedValuesOf(row)
 }
 
+/**
+ * Clears every saved preference, the dismissals and the marker included, and sets the current
+ * layout to a copy of Everything, which a reset leaves rather than no layout (stillstats#126).
+ * Both run in the caller's transaction, so no read sees the row gone.
+ */
 export async function clearPreferences(tx: Scoped<'user'>): Promise<Preferences> {
   await tx.sql.delete(preferences).where(isScopeUsersRow)
-  return {}
+  return savePreferences(tx, { layout: appliedCopyOf('everything') })
 }

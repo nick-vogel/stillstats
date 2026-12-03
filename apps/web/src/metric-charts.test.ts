@@ -5,9 +5,11 @@
 // charts over one another, one pointer moving the card on all four, the cards as choosers, or where
 // the breakpoint falls on a real screen. The browser walk (apps/site/test/screenshot/browser-walk.ts,
 // `pnpm test:browser`) drives the stacked charts in Chrome; Nick checks their look at /app.
+
 import type { ChannelDay, RevenueCurrency, VideoDay } from '@creator-analytics/api-types'
 import { describe, expect, test } from 'vitest'
 import { revenueCardOf } from './cards.ts'
+import { everythingSaved, revenueOnlySaved } from './layout-seeds.ts'
 import {
   chartMetricChangedEvent,
   chartShownOf,
@@ -454,8 +456,8 @@ describe('the charts the days draw, which are the cards that can choose one', ()
 
 describe('the charts the days draw in each view (stillstats#102)', () => {
   const held = { impressions: 100, ctr: 0.1 }
-  const revenueOnly = metricSetOf({ view: 'revenue' })
-  const everything = metricSetOf({ view: 'everything' })
+  const revenueOnly = metricSetOf(revenueOnlySaved)
+  const everything = metricSetOf(everythingSaved)
 
   test('a metric set of engaged views and revenue, without watch time, draws engaged views, revenue and RPM (stillstats#124)', () => {
     expect(chartsDrawnOf(days, new Set(['engagedViews', 'revenue'] as const))).toEqual([

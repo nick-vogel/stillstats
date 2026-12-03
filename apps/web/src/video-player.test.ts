@@ -9,6 +9,7 @@
 // states and time with fake intervals, and read the line's place as the CSS left the app sets: no
 // test here sees the line's place in pixels, which the browser walk measures in Chrome while its
 // fake player plays. The manual walk on staging (creator-analytics#650) plays real YouTube.
+
 import type { AudienceRetentionPoint, Preferences, VideoRow } from '@creator-analytics/api-types'
 import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
@@ -24,6 +25,7 @@ import {
   settle,
 } from './fake-api.ts'
 import { fakePlayers, livePlayers, resetFakePlayers } from './fake-youtube-player.ts'
+import { everythingSaved, revenueOnlySaved } from './layout-seeds.ts'
 import { relativeName } from './retention.ts'
 import { youtubeWatchUrlOf } from './video-detail.ts'
 import { cannotPlayText, playerMoveText, playerSecondsAt } from './video-player.ts'
@@ -172,7 +174,7 @@ describe("the video player on a video's detail screen", () => {
   })
 
   test('in Revenue only, creates no player and shows no box, where Everything loads one for the same answer, so nothing loads from YouTube (stillstats#104)', async () => {
-    playableApi(steppedThrough, { view: 'revenue' })
+    playableApi(steppedThrough, revenueOnlySaved)
     const { container } = await render('videos/video-2')
 
     expect(fakePlayers).toEqual([])
@@ -181,7 +183,7 @@ describe("the video player on a video's detail screen", () => {
 
     rendered?.unmount()
     resetFakePlayers()
-    playableApi(steppedThrough, { view: 'everything' })
+    playableApi(steppedThrough, everythingSaved)
     const everything = await render('videos/video-2')
 
     expect(fakePlayers).not.toEqual([])

@@ -111,6 +111,22 @@ export {
   replyAddressLimit,
 } from './feedback.ts'
 export type { Freshness } from './freshness.ts'
+export {
+  appliedCopyOf,
+  type BuiltInLayoutKey,
+  builtInLayoutKeys,
+  builtInLayouts,
+  type CardType,
+  type CardTypeDefinition,
+  cardTypes,
+  gridColumns,
+  isLayout,
+  type Layout,
+  type LayoutCard,
+  layoutFormatVersion,
+  type Metric,
+  maxLayoutCards,
+} from './layouts.ts'
 export type { DeleteMeAnswer, MeAnswer } from './me.ts'
 export { productOrigin } from './origin.ts'
 export {

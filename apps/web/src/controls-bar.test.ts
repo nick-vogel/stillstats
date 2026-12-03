@@ -16,6 +16,7 @@ import {
   windowPickedOf,
 } from './controls-bar.ts'
 import { customRangeErrorOf, customRangeText, prefillOf } from './custom-range.ts'
+import { everythingSaved, revenueOnlySaved } from './layout-seeds.ts'
 import type { MetricSet } from './metric-set.ts'
 import { metricSetOf } from './preferences.ts'
 import { defaultRoute, type Route, searchOf } from './route.ts'
@@ -48,7 +49,7 @@ describe('the date range in the bar in each view (stillstats#102)', () => {
     barWindowOptionsOf(route, metrics).map(({ value }) => value)
 
   test('on the channel screen in Revenue only, offers lifetime, the calendar windows and a custom range, and no window after publish', () => {
-    expect(valuesOf(channelScreen, metricSetOf({ view: 'revenue' }))).toEqual([
+    expect(valuesOf(channelScreen, metricSetOf(revenueOnlySaved))).toEqual([
       'lifetime',
       'last7',
       'last28',
@@ -59,10 +60,7 @@ describe('the date range in the bar in each view (stillstats#102)', () => {
   })
 
   test('on the channel screen in Revenue only, an address that carries a window after publish keeps that window, and no other', () => {
-    const values = valuesOf(
-      { ...channelScreen, window: 'first7' },
-      metricSetOf({ view: 'revenue' }),
-    )
+    const values = valuesOf({ ...channelScreen, window: 'first7' }, metricSetOf(revenueOnlySaved))
 
     expect(values.filter((value) => value.startsWith('first'))).toEqual(['first7'])
     expect(values).toContain('last28')
@@ -71,29 +69,29 @@ describe('the date range in the bar in each view (stillstats#102)', () => {
   test('on the channel screen in Everything, offers every window after publish, which Revenue only leaves out', () => {
     const afterPublish = ['first1', 'first7', 'first28', 'first90', 'first365']
 
-    expect(valuesOf(channelScreen, metricSetOf({ view: 'everything' }))).toEqual(
+    expect(valuesOf(channelScreen, metricSetOf(everythingSaved))).toEqual(
       expect.arrayContaining(afterPublish),
     )
-    expect(valuesOf(channelScreen, metricSetOf({ view: 'revenue' }))).not.toEqual(
+    expect(valuesOf(channelScreen, metricSetOf(revenueOnlySaved))).not.toEqual(
       expect.arrayContaining(['first1']),
     )
   })
 
   test("Revenue only leaves the windows after publish out on the channel screen alone: a video's detail screen keeps them, and the Audience screen keeps its calendar windows", () => {
-    expect(valuesOf(channelScreen, metricSetOf({ view: 'revenue' }))).not.toContain('first7')
-    expect(valuesOf(detailScreen, metricSetOf({ view: 'revenue' }))).toEqual(
-      valuesOf(detailScreen, metricSetOf({ view: 'everything' })),
+    expect(valuesOf(channelScreen, metricSetOf(revenueOnlySaved))).not.toContain('first7')
+    expect(valuesOf(detailScreen, metricSetOf(revenueOnlySaved))).toEqual(
+      valuesOf(detailScreen, metricSetOf(everythingSaved)),
     )
-    expect(valuesOf(detailScreen, metricSetOf({ view: 'revenue' }))).toContain('first7')
-    expect(valuesOf(audienceScreen, metricSetOf({ view: 'revenue' }))).toEqual([
+    expect(valuesOf(detailScreen, metricSetOf(revenueOnlySaved))).toContain('first7')
+    expect(valuesOf(audienceScreen, metricSetOf(revenueOnlySaved))).toEqual([
       'last7',
       'last28',
       'last90',
       'last365',
       'custom',
     ])
-    expect(valuesOf(audienceScreen, metricSetOf({ view: 'everything' }))).toEqual(
-      valuesOf(audienceScreen, metricSetOf({ view: 'revenue' })),
+    expect(valuesOf(audienceScreen, metricSetOf(everythingSaved))).toEqual(
+      valuesOf(audienceScreen, metricSetOf(revenueOnlySaved)),
     )
   })
 })

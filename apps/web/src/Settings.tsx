@@ -1,4 +1,5 @@
 import {
+  appliedCopyOf,
   type BillingPlan,
   type BlockRemovalPreviewAnswer,
   billingPlans,
@@ -85,11 +86,11 @@ import {
  * when the support answer has a link; and account: the currency revenue shows in, the theme, the
  * view (stillstats#101), the RPM switch, connect, reset of the preferences, sign-out and delete.
  * While the channels are read, their place holds a placeholder, until the read fails. A change of
- * currency saves the preference and sends `currency_changed`; a change of the view saves it alone
- * and sends `dashboard_view_changed`, with no toast, as the select shows its own state; a change of
- * the RPM switch saves its preference and sends `rpm_sources_toggled`, with no toast. A change of
- * theme saves it with no toast and no event (Nick, 2026-11-12): App draws it at once. App holds what
- * each action does, with its confirmation and the toast it raises.
+ * currency saves the preference and sends `currency_changed`; a change of the view saves its
+ * built-in layout with it and sends `dashboard_view_changed`, with no toast, as the select shows its
+ * own state; a change of the RPM switch saves its preference and sends `rpm_sources_toggled`, with
+ * no toast. A change of theme saves it with no toast and no event (Nick, 2026-11-12): App draws it
+ * at once. App holds what each action does, with its confirmation and the toast it raises.
  */
 export function Settings({
   channels,
@@ -175,9 +176,11 @@ export function Settings({
     track(currencyChangedEvent(currency))
   }
 
+  // The switch applies a copy of the view's built-in layout (stillstats#126). It writes the view
+  // beside it, so the previous release's images, which read the view, show the same choice.
   function changeView(view: ViewPreference) {
     if (view === viewPreferenceOf(saved)) return
-    save({ view })
+    save({ layout: appliedCopyOf(view === 'revenue' ? 'revenue_only' : 'everything'), view })
     track(viewChangedEvent(view))
   }
 

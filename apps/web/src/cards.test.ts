@@ -2,6 +2,7 @@
 // none shows the boxes, the smaller views line under the number, how the row wraps at 375 pixels
 // wide, or that a long amount shrinks to fit its card and wraps only after the currency. Nick checks
 // those at /app in a real browser.
+
 import { describe, expect, test } from 'vitest'
 import {
   ctrCardOf,
@@ -12,6 +13,7 @@ import {
   viewsLineOf,
   watchHoursCardOf,
 } from './cards.ts'
+import { everythingSaved, revenueOnlySaved } from './layout-seeds.ts'
 import { metricSetOf } from './preferences.ts'
 
 describe('the engaged views card', () => {
@@ -231,14 +233,14 @@ describe('the estimated revenue card in each view (stillstats#102)', () => {
     }
 
     expect(
-      revenueCardOf(revenue, 9365, true, 'en-US', { metrics: metricSetOf({ view: 'revenue' }) }),
+      revenueCardOf(revenue, 9365, true, 'en-US', { metrics: metricSetOf(revenueOnlySaved) }),
     ).toEqual({
       label: 'Estimated revenue',
       text: '$42.80',
       chart: 'revenue',
     })
     expect(
-      revenueCardOf(revenue, 9365, true, 'en-US', { metrics: metricSetOf({ view: 'everything' }) }),
+      revenueCardOf(revenue, 9365, true, 'en-US', { metrics: metricSetOf(everythingSaved) }),
     ).toEqual(withRpm)
     expect(revenueCardOf(revenue, 9365, true, 'en-US')).toEqual(withRpm)
   })
@@ -252,22 +254,22 @@ describe('the estimated revenue card in each view (stillstats#102)', () => {
     (_, answer, reported) => {
       expect(
         revenueCardOf(answer, 9365, reported, 'en-US', {
-          metrics: metricSetOf({ view: 'revenue' }),
+          metrics: metricSetOf(revenueOnlySaved),
         }),
       ).toEqual(
         revenueCardOf(answer, 9365, reported, 'en-US', {
-          metrics: metricSetOf({ view: 'everything' }),
+          metrics: metricSetOf(everythingSaved),
         }),
       )
       expect(
         revenueCardOf(answer, 9365, reported, 'en-US', {
-          metrics: metricSetOf({ view: 'revenue' }),
+          metrics: metricSetOf(revenueOnlySaved),
         }),
       ).toMatchObject({
         message: true,
       })
       expect(
-        revenueCardOf(revenue, 9365, true, 'en-US', { metrics: metricSetOf({ view: 'revenue' }) }),
+        revenueCardOf(revenue, 9365, true, 'en-US', { metrics: metricSetOf(revenueOnlySaved) }),
       ).not.toHaveProperty('detail')
     },
   )
@@ -276,7 +278,7 @@ describe('the estimated revenue card in each view (stillstats#102)', () => {
 describe('the estimated revenue card in a metric set (stillstats#124)', () => {
   test('drops its RPM line when the set holds revenue without engaged views, and keeps it with both', () => {
     expect(
-      revenueCardOf(revenue, 9365, true, 'en-US', { metrics: metricSetOf({ view: 'revenue' }) }),
+      revenueCardOf(revenue, 9365, true, 'en-US', { metrics: metricSetOf(revenueOnlySaved) }),
     ).toEqual({ label: 'Estimated revenue', text: '$42.80', chart: 'revenue' })
     expect(
       revenueCardOf(revenue, 9365, true, 'en-US', {

@@ -2,8 +2,10 @@
 // talks to the API, so none shows that a change saves the preference, or that a saved mode comes
 // back in a new session on another device. Nick checks both at /app in a real browser. App's
 // wiring of these rules, a failed save's revert and its notice, is `app.test.ts`'s.
+
 import type { Preferences } from '@creator-analytics/api-types'
 import { describe, expect, test } from 'vitest'
+import { layoutSavedOf } from './layout-seeds.ts'
 import {
   chartCardOf,
   chartModeOf,
@@ -177,14 +179,15 @@ describe('the sidebar', () => {
 })
 
 // The view (stillstats#101): Everything or Revenue only. It takes no route, as the address never
-// carries it.
+// carries it, and since stillstats#126 it is read from the built-in layout the saved layout came
+// from.
 describe('the view', () => {
   test('is Everything with nothing saved', () => {
     expect(viewPreferenceOf({})).toBe('everything')
   })
 
   test.for(['everything', 'revenue'] as const)('is the saved %s', (view) => {
-    expect(viewPreferenceOf({ view })).toBe(view)
+    expect(viewPreferenceOf(layoutSavedOf(view))).toBe(view)
   })
 })
 

@@ -7,9 +7,11 @@
 // placeholder is as tall as the table that replaces it are checked by Nick at /app in a real
 // browser. The lines between the columns are app.css rules, which web.test.ts reads and
 // `pnpm test:browser` checks in Chrome.
+
 import type { ChannelDay, VideoDay } from '@creator-analytics/api-types'
 import { describe, expect, test } from 'vitest'
 import { revenueCardOf } from './cards.ts'
+import { layoutSavedOf, revenueOnlySaved } from './layout-seeds.ts'
 import {
   defaultViewsSort,
   numbersTableBoxRowsOf,
@@ -730,7 +732,7 @@ describe('the columns of the numbers table in each view (stillstats#102)', () =>
   test('in Revenue only, show the date and the revenue, where Everything shows every column the days carry', () => {
     const columnsIn = (view: 'everything' | 'revenue') =>
       viewsTableOf(earning, earningTotal, defaultViewsSort, 'en-US', {
-        metrics: metricSetOf({ view }),
+        metrics: metricSetOf(layoutSavedOf(view)),
       }).columns
 
     expect(columnsIn('revenue')).toEqual(['day', 'estimatedRevenue'])
@@ -749,7 +751,7 @@ describe('the columns of the numbers table in each view (stillstats#102)', () =>
   test('in Revenue only with the sources shown, show ads, YouTube Premium and other sources after the revenue', () => {
     expect(
       viewsTableOf(earning, earningTotal, defaultViewsSort, 'en-US', {
-        metrics: metricSetOf({ view: 'revenue' }),
+        metrics: metricSetOf(revenueOnlySaved),
         sources: true,
       }).columns,
     ).toEqual([
@@ -763,7 +765,7 @@ describe('the columns of the numbers table in each view (stillstats#102)', () =>
 
   test("in Revenue only, the total row holds the revenue columns' totals and no other", () => {
     const { total } = viewsTableOf(earning, earningTotal, defaultViewsSort, 'en-US', {
-      metrics: metricSetOf({ view: 'revenue' }),
+      metrics: metricSetOf(revenueOnlySaved),
       sources: true,
     })
 
@@ -783,7 +785,7 @@ describe('the columns of the numbers table in each view (stillstats#102)', () =>
         earningTotal,
         { column, direction: 'descending' },
         'en-US',
-        { metrics: metricSetOf({ view: 'revenue' }) },
+        { metrics: metricSetOf(revenueOnlySaved) },
       )
 
       expect(sort).toEqual(defaultViewsSort)

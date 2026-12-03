@@ -2,6 +2,7 @@
 // name as pure values. No test here renders the sidebar, so none shows the icon beside the text,
 // the collapsed column or the tooltip; app.test.ts renders the links and the button, and the
 // browser walk collapses the sidebar in Chrome.
+
 import type { ListedChannel } from '@creator-analytics/api-types'
 import {
   ChartSpline,
@@ -15,6 +16,7 @@ import {
 import { describe, expect, test } from 'vitest'
 import { pickerLabel } from './channel-picker.ts'
 import { sendFeedbackText } from './feedback.ts'
+import { revenueOnlySaved } from './layout-seeds.ts'
 import { bothScreens, type ScreenSwitches } from './metric-set.ts'
 import { screenSwitchesOf } from './preferences.ts'
 import { addressOf, routeOf } from './route.ts'
@@ -222,7 +224,7 @@ describe("the sidebar's links", () => {
 // screens still open from their addresses (app.test.ts).
 describe("the sidebar's links in Revenue only", () => {
   test('on the channel screen: Videos, current, then "What\'s new", with no Audience and no Retention', () => {
-    expect(linksOn('', '?window=last90&page=2', screenSwitchesOf({ view: 'revenue' }))).toEqual([
+    expect(linksOn('', '?window=last90&page=2', screenSwitchesOf(revenueOnlySaved))).toEqual([
       { text: videosLinkText, icon: ListVideo, address: '?window=last90&page=2', current: true },
       {
         text: whatsNewLinkText,
@@ -240,7 +242,7 @@ describe("the sidebar's links in Revenue only", () => {
     'on %s, opened from its address, Videos and "What\'s new" show and neither is current',
     ([, path, search]) => {
       expect(
-        linksOn(path, search, screenSwitchesOf({ view: 'revenue' })).map(({ text, current }) => ({
+        linksOn(path, search, screenSwitchesOf(revenueOnlySaved)).map(({ text, current }) => ({
           text,
           current,
         })),
