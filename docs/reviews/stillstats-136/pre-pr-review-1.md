@@ -258,3 +258,13 @@ tests added: 52 (across `packages/api-types/test/suite-flags.test.ts`, `apps/api
 
 ## Verdict
 **Not ready** — fix **Finding 1 (MEDIUM)** before opening the PR so `STILLSTATS_SUITE_FLAGS` cannot silently fall back to all-off defaults on non-object JSON. **Findings 2, 3, and 4 (LOW)** are small and self-contained and can be fixed in the same remediation pass or tracked as follow-ups.
+
+## Remediation, 2026-12-03
+| Finding | Commit | Proof | Comments added | Verify verdict |
+| --- | --- | --- | --- | --- |
+| 1 (MEDIUM) | `3363f0b3` stillstats#136 pre-PR review 1 finding 1: the suite's flags read non-object JSON as every flag off | red→green: `pnpm exec vitest run packages/api-types/test/suite-flags.test.ts` 7 new cases (`[]`, `true`, `false`, `123`, `""`, `"abc"`, `null`) failed, then 12 of 12 pass; repro Finding 1 passes; the flag and client settings suites, 169 of 169 | 0 | proved by execution |
+| 2 (LOW) | deferred | repro Finding 2 still fails | | not worked: LOW, outside this round by default |
+| 3 (LOW) | deferred | repro Finding 3 still fails | | not worked: LOW, outside this round by default |
+| 4 (LOW) | deferred | | | not worked: LOW, outside this round by default |
+
+Approach decision, finding 1: `suiteFlags` refuses non-object JSON with the guard `parseFlagValues` already uses (`apps/api/src/flag-values.ts`), as the review's Approach decisions line says.
