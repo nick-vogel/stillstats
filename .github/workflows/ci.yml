@@ -26,12 +26,14 @@ jobs:
   # merges, so the merge commit's code is the code the pull request tested. Without that branch
   # protection, skipping it here would deploy untested code.
   #
-  # The suite runs in four shards, which Vitest splits by the hash of each file's path, not by
-  # duration (Vitest 5.0.3, BaseSequencer.shard). One runner took 240 to 367s for the whole suite on
-  # the PR runs before stillstats#142; four shards hold at most about a third of it each. Shard 1
-  # also lints and type checks, which take under 25s, so no third copy of the setup steps is needed.
+  # The suite runs in shards, which Vitest splits into equal file counts by the hash of each file's
+  # path, not by duration (Vitest 5.0.3, BaseSequencer.shard). On one runner `pnpm test` took 240
+  # to 367s over five PR runs before stillstats#142 (47022871819 and the four before it). Split as
+  # Vitest splits it, run 47022871819's 822s of summed file time falls 171 to 276s per shard in
+  # four. Shard 1 also lints and type checks (13 to 22s on those runs), so no third copy of the
+  # setup steps is needed.
   test:
-    name: Shard ${{ matrix.shard }} of 4
+    name: Shard ${{ matrix.shard }} of ${{ strategy.job-total }}
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -85,15 +87,16 @@ jobs:
         if: matrix.shard == 1
       # The API's tests serve the built site and web app (apps/api/src/server.ts, siteRoot and webRoot).
       - run: pnpm build
-      - run: pnpm test --shard=${{ matrix.shard }}/4
+      - run: pnpm test --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
-  # The check the ruleset on main requires by this exact name. A matrix job reports one check per
-  # shard, under the shard's name. A job that is skipped reports success, so this one runs whatever
-  # the shards' result and fails unless every shard passed.
+  # The check the branch protection on main requires by this exact name. A matrix job reports one
+  # check per shard, under the shard's name. A required job that is skipped reports success
+  # (GitHub Docs, "Using conditions to control job execution"), so this one runs on any result of
+  # the shards, a cancelled run included, and fails unless every shard passed.
   check:
     name: Lint, type check and test
     needs: [test]
-    if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+    if: ${{ always() && github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
