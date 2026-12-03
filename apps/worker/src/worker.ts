@@ -70,6 +70,7 @@ const gateway = createYouTubeGateway({
   vault: createConnectionAuthority(googleTokens),
   rootUrls: youtubeRootUrls,
   logger,
+  reporter,
 })
 // The API's OpenPanel project, all three settings or none. With none, the active user count still
 // prunes, and reports on every run that it sent nothing.

@@ -488,4 +488,56 @@ describe('scoped YouTube gateway reads: quota, coalescing, pipelining and readCa
     )
     expect(analyticsUsage).toEqual({ units: 1 })
   })
+
+  test('a failed quota refund after a wave error reports the refund error to the reporter', async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startApi(web)
+    const browser = await signIn(api, creator)
+    const youtubeChannelId = 'UC-refund-fail'
+    api.google.pickChannel(youtubeChannelId)
+    api.google.setChannel(youtubeChannelId, {
+      title: 'Refund Fail',
+      createdAt: '2020-01-01T00:00:00Z',
+      uploads: Array.from({ length: 60 }, (_, i) => ({
+        videoId: `rf-${i}`,
+        title: `Video ${i}`,
+        publishedAt: '2026-09-01T12:00:00Z',
+        duration: 'PT2M',
+      })),
+    })
+    await connect(browser)
+    const { channels } = await channelsOf(browser)
+    const channelId = channels[0]?.id
+    if (!channelId) throw new Error('expected connected channel')
+    const userId = await userIdOf(web, creator.email)
+
+    // Drop Analytics so channelTotals goes unanswered (creating a 1-unit refund), then fail scope 4
+    // (uploads' extra reserveQuota) and scope 5 (the error-path refund scope).
+    api.google.dropAnalyticsApi()
+    const refundFailure = new Error('refund db down')
+    let scopeCalls = 0
+    const failingRefundScope = <T>(work: Parameters<typeof web.asUser<T>>[1]): Promise<T> => {
+      scopeCalls += 1
+      if (scopeCalls === 4) return Promise.reject(new Error('mid-wave failure'))
+      if (scopeCalls === 5) return Promise.reject(refundFailure)
+      return web.asUser(userId, work)
+    }
+
+    const range = { startDate: '2026-09-10', endDate: '2026-10-03' }
+    await expect(
+      api.gateway.readManyScoped(failingRefundScope, channelId, [
+        { name: 'channelTotals', request: range },
+        { name: 'uploads', request: {} },
+      ] as const),
+    ).rejects.toThrow('mid-wave failure')
+
+    expect(api.reporter.reports).toContainEqual(
+      expect.objectContaining({
+        error: refundFailure,
+      }),
+    )
+  })
 })

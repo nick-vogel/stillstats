@@ -50,7 +50,7 @@ export const test = databaseTest.extend<{
   logs: async ({}, use) => use([]),
   // The gateway as worker.ts builds it: it holds the probe's Google client and token keys only,
   // and calls the fake Google server.
-  gateway: async ({ google, keys, logs }, use) => {
+  gateway: async ({ google, keys, logs, reporter }, use) => {
     const { tokenEndpoint, clientId, clientSecret } = google
     await use(
       createYouTubeGateway({
@@ -64,6 +64,7 @@ export const test = databaseTest.extend<{
           reporting: google.youtubeRootUrl,
         },
         logger: createLogger((_level, line) => logs.push(line)),
+        reporter,
       }),
     )
   },

@@ -1,6 +1,6 @@
 import { pacificDayOf } from '@creator-analytics/api-types'
 import { quotaUsage, readCache, reportingJobs, type Scoped } from '@creator-analytics/database'
-import type { Logger } from '@creator-analytics/reporter'
+import type { Logger, Reporter } from '@creator-analytics/reporter'
 import {
   type AuthorityRefusal,
   authorityRefusal,
@@ -69,6 +69,8 @@ export interface YouTubeGatewayOptions {
   /** `youtubeRootUrls` in production, the fake Google server's in tests. */
   rootUrls: Record<YouTubeApi, string>
   logger: Logger
+  /** Reports unexpected internal failures such as a failed post-wave quota refund. */
+  reporter?: Reporter | undefined
   /** Unset, `googleCallTimeoutMs`. */
   callTimeoutMs?: number | undefined
   /** Told each `read`'s timing when it ends, whatever its outcome. Unset, nothing is told. */
@@ -479,6 +481,7 @@ export function createYouTubeGateway({
   vault,
   rootUrls,
   logger,
+  reporter,
   callTimeoutMs = googleCallTimeoutMs,
   onRead,
 }: YouTubeGatewayOptions): YouTubeGateway {
@@ -790,7 +793,10 @@ export function createYouTubeGateway({
 
   /**
    * Atomically reserves up to `want` usable units in Postgres `quota_usage` for a wave in one
-   * short transaction before Google HTTP calls begin.
+   * short transaction before Google HTTP calls begin. Unused or unanswered units are refunded in
+   * the post-wave flush; a process crash or failed refund between reservation and flush leaves up
+   * to one wave's pre-reserved units counted until the Pacific quota day rolls over (a conservative
+   * over-count, not reconciled automatically).
    */
   async function reserveUpTo(
     tx: Scoped<'user' | 'channel'>,
@@ -1359,9 +1365,14 @@ export function createYouTubeGateway({
                 for (const [api, amount] of refunds) {
                   await refundQuota(tx, api, quotaDay, amount)
                 }
-              }).catch(() => {
+              }).catch((refundError: unknown) => {
                 logger.warn('Could not refund pre-reserved YouTube quota after a wave error', {
                   quotaDay,
+                })
+                reporter?.report({
+                  message: 'Could not refund pre-reserved YouTube quota after a wave error',
+                  error: refundError,
+                  context: { quotaDay },
                 })
               })
             }
