@@ -1,5 +1,6 @@
 import {
   builtInLayouts,
+  builtInSourceOf,
   type ChartCard,
   type ChartMode,
   currencyOf,
@@ -147,7 +148,7 @@ export function layoutOf(saved: Preferences): Readonly<Layout> {
  * Settings' switch (stillstats#128); a screen reads `metricSetOf` and `screenSwitchesOf`.
  */
 export function viewPreferenceOf(saved: Preferences): ViewPreference {
-  return layoutOf(saved).from?.builtIn === 'revenue_only' ? 'revenue' : 'everything'
+  return builtInSourceOf(layoutOf(saved)) === 'revenue_only' ? 'revenue' : 'everything'
 }
 
 /**

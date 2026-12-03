@@ -60,15 +60,18 @@
 // which a browser does not, so the refused page read and refused sort read tests read the refusal
 // message's tabindex as well as where focus is; the browser walk refuses no list read.
 
-import type {
-  AdminFeedbackMessage,
-  ChannelEntitlement,
-  EntitlementsAnswer,
-  ListedChannel,
-  Preferences,
-  StoredRetentionCurve,
-  VideoListAnswer,
-  VideoRow,
+import {
+  type AdminFeedbackMessage,
+  appliedCopyOf,
+  type ChannelEntitlement,
+  type EntitlementsAnswer,
+  type Layout,
+  type ListedChannel,
+  type Preferences,
+  type SavedLayout,
+  type StoredRetentionCurve,
+  type VideoListAnswer,
+  type VideoRow,
 } from '@creator-analytics/api-types'
 import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
@@ -129,9 +132,19 @@ import { launchChartText } from './launch-chart.ts'
 import {
   applyLayoutQuestionOf,
   currentLayoutMark,
+  deleteLayoutLabelOf,
+  deleteLayoutQuestionOf,
   layoutDialogCloseText,
   layoutItemText,
+  layoutNameCancelText,
+  layoutNameLabel,
+  layoutNameSaveText,
+  layoutNameTakenMessage,
+  renameLayoutLabelOf,
+  renameLayoutTitle,
+  savedLayoutsLabel,
 } from './layout-dialog.ts'
+import { saveAsNewLayoutText, saveLayoutText } from './layout-edit.ts'
 import { everythingSaved, layoutSavedOf, revenueOnlySaved } from './layout-seeds.ts'
 import { failedSaveNotice, toastCloseLabel } from './preferences.ts'
 import { delayNoteOf, longDateOf, notProcessedText } from './processing.ts'
@@ -2898,7 +2911,7 @@ function nameWithoutHiddenOf(button: HTMLElement): string {
 
 /** The layout dialog's buttons, one per layout, in order. */
 function layoutButtonsIn(dialog: HTMLElement): HTMLButtonElement[] {
-  return [...dialog.querySelectorAll<HTMLButtonElement>('li button')]
+  return [...dialog.querySelectorAll<HTMLButtonElement>('li button.layout-choice')]
 }
 
 /** The layout dialog's button for the layout named `name`. */
@@ -8291,6 +8304,484 @@ describe('drag to move and resize a card (stillstats#130)', () => {
     expect(summaryWidthsIn(container)).toEqual(before)
     expect(editBarOrNullIn(container)).toBeNull()
     expect(savesOf(api)).toEqual([])
+  })
+})
+
+/**
+ * The open dialog that asks a layout's name (stillstats#131), titled "Save as new layout" or
+ * "Rename layout", or null with none open.
+ */
+function nameDialogOrNull(): HTMLElement | null {
+  const titles = [saveAsNewLayoutText, renameLayoutTitle]
+  const found = [...document.querySelectorAll<HTMLElement>('[role="dialog"]')].filter((each) =>
+    titles.includes(accessibleNameOf(each, false)),
+  )
+  if (found.length > 1) throw new Error(`${found.length} name dialogs open, not 1`)
+  return found[0] ?? null
+}
+
+function nameDialog(): HTMLElement {
+  const dialog = nameDialogOrNull()
+  if (!dialog) throw new Error('No name dialog open')
+  return dialog
+}
+
+/** The open name dialog's "Name" field. */
+function nameFieldIn(dialog: HTMLElement): HTMLInputElement {
+  return controlLabelled<HTMLInputElement>(dialog, layoutNameLabel)
+}
+
+/** Types `name` into the open name dialog's field and presses its "Save". */
+async function nameLayoutIn(name: string): Promise<void> {
+  const dialog = nameDialog()
+  await typeInto(nameFieldIn(dialog), name)
+  await click(buttonNamed(dialog, layoutNameSaveText))
+}
+
+/** The requests the app sent to the saved layouts' routes, each its method, path and body. */
+function savedLayoutRequestsOf(api: FakeApi) {
+  return api.requests
+    .filter(({ path }) => path.startsWith('/api/me/layouts'))
+    .map(({ method, path, body }) => ({ method, path, body }))
+}
+
+/** The saved layouts' list in the layout dialog, found by its accessible name, or null with none. */
+function savedLayoutsListIn(dialog: HTMLElement): HTMLElement | null {
+  const lists = [...dialog.querySelectorAll<HTMLElement>('ul')].filter(
+    (each) => accessibleNameOf(each, false) === savedLayoutsLabel,
+  )
+  return lists[0] ?? null
+}
+
+// Saved layouts (stillstats#131): in edit mode "Save as new layout" asks a name and saves a copy of
+// the draft, and "Save layout" updates the saved layout the current layout came from; the layout
+// dialog lists the saved layouts after the built-in ones, applies one by copying it, and renames and
+// deletes them. No event carries a layout's name.
+describe('saved layouts (stillstats#131)', () => {
+  const fakeDays = [
+    { day: '2026-10-03', engagedViews: 600, views: 700, estimatedMinutesWatched: 300 },
+    { day: '2026-10-04', engagedViews: 600, views: 800, estimatedMinutesWatched: 438 },
+  ]
+  // A layout as a saved layout stores it: Everything's cards and switches, with no source.
+  const { from: _from, ...everythingCards } = appliedCopyOf('everything')
+  const withoutWatchTime: Layout = {
+    ...everythingCards,
+    cards: everythingCards.cards.filter(({ type }) => type !== 'watchTime'),
+  }
+  const weeklyId = '00000000-0000-4000-9000-000000000001'
+  const moneyId = '00000000-0000-4000-9000-000000000002'
+  const weekly: SavedLayout = {
+    id: weeklyId,
+    name: 'Weekly check',
+    layout: {
+      version: 1,
+      cards: [
+        { type: 'revenue', width: 6 },
+        { type: 'engagedViews', width: 6 },
+        { type: 'charts', width: 12 },
+      ],
+      audience: true,
+      retention: false,
+    },
+  }
+  const money: SavedLayout = {
+    id: moneyId,
+    name: 'Money',
+    layout: { ...weekly.layout, cards: [{ type: 'revenue', width: 12 }] },
+  }
+  // The preferences of a creator whose current layout came from the saved layout given.
+  const fromSaved = (layout: SavedLayout): Preferences => ({
+    layout: { ...layout.layout, from: { saved: layout.id } },
+  })
+  const choicesOf = (dialog: HTMLElement) =>
+    layoutChoicesIn(dialog).map(({ name, current, marked }) => [name, current, marked])
+  const trackCalls = () => vi.mocked(track).mock.calls
+
+  test('"Save as new layout" asks a name, saves a copy of the draft under it, makes it the current layout and ends edit mode; the dialog lists it after the built-ins, marked current; it sends layout_saved_as_new alone, with no name', async () => {
+    const api = installFakeApi(everythingSaved)
+    api.summaryDays = fakeDays
+    const { container } = await render()
+    await startEditMode(container)
+    // On a built-in layout the bar offers only "Save as new layout".
+    expect(buttonsNamed(editBarIn(container), saveLayoutText)).toEqual([])
+    await click(buttonLabelled(container, 'Remove Watch hours'))
+    vi.mocked(track).mockClear()
+
+    await click(buttonNamed(editBarIn(container), saveAsNewLayoutText))
+    expect(accessibleNameOf(nameDialog(), false)).toBe(saveAsNewLayoutText)
+    expect(nameFieldIn(nameDialog()).value).toBe('')
+    await nameLayoutIn('Weekly check')
+
+    expect(api.savedLayouts).toEqual([
+      { id: expect.any(String), name: 'Weekly check', layout: withoutWatchTime },
+    ])
+    const id = api.savedLayouts[0]?.id
+    expect(savedLayoutRequestsOf(api).filter(({ method }) => method !== 'GET')).toEqual([
+      {
+        method: 'POST',
+        path: '/api/me/layouts',
+        body: { name: 'Weekly check', layout: withoutWatchTime },
+      },
+    ])
+    expect(savesOf(api)).toEqual([
+      { layout: { ...withoutWatchTime, from: { saved: id } }, view: 'everything' },
+    ])
+    expect(nameDialogOrNull()).toBeNull()
+    expect(editBarOrNullIn(container)).toBeNull()
+    expect(document.activeElement).toBe(sidebarLayoutItemIn(container))
+    expect(trackCalls()).toEqual([[{ name: 'layout_saved_as_new' }]])
+
+    const dialog = await openLayoutDialogFrom(container)
+    expect(choicesOf(dialog)).toEqual([
+      ['Everything', false, false],
+      ['Revenue only', false, false],
+      ['Weekly check', true, true],
+    ])
+    expect(savedLayoutsListIn(dialog)?.textContent).toContain('Weekly check')
+  })
+
+  test('with a saved layout current the bar offers "Save layout" and "Save as new layout"; "Save layout" updates the saved layout with the draft and saves it as the current layout, and sends layout_saved alone', async () => {
+    const api = installFakeApi(fromSaved(weekly))
+    api.savedLayouts = [weekly]
+    api.summaryDays = fakeDays
+    const { container } = await render()
+    await startEditMode(container)
+    const bar = editBarIn(container)
+    expect(buttonNamed(bar, saveLayoutText)).toBeTruthy()
+    expect(buttonNamed(bar, saveAsNewLayoutText)).toBeTruthy()
+    await click(buttonLabelled(container, 'Remove Charts'))
+    vi.mocked(track).mockClear()
+
+    await click(buttonNamed(editBarIn(container), saveLayoutText))
+
+    const edited: Layout = { ...weekly.layout, cards: weekly.layout.cards.slice(0, 2) }
+    expect(savedLayoutRequestsOf(api).filter(({ method }) => method !== 'GET')).toEqual([
+      { method: 'PUT', path: `/api/me/layouts/${weeklyId}`, body: { layout: edited } },
+    ])
+    expect(api.savedLayouts).toEqual([{ ...weekly, layout: edited }])
+    expect(savesOf(api)).toEqual([
+      { layout: { ...edited, from: { saved: weeklyId } }, view: 'everything' },
+    ])
+    expect(editBarOrNullIn(container)).toBeNull()
+    expect(trackCalls()).toEqual([[{ name: 'layout_saved' }]])
+    expect(choicesOf(await openLayoutDialogFrom(container))).toEqual([
+      ['Everything', false, false],
+      ['Revenue only', false, false],
+      ['Weekly check', true, true],
+    ])
+  })
+
+  test('a name one of the saved layouts holds, in any case, keeps the name dialog open with its message and saves nothing; "Cancel" then closes it, saves nothing and leaves edit mode on', async () => {
+    const api = installFakeApi(everythingSaved)
+    api.savedLayouts = [weekly]
+    api.summaryDays = fakeDays
+    const { container } = await render()
+    await startEditMode(container)
+    await click(buttonLabelled(container, 'Remove Watch hours'))
+    vi.mocked(track).mockClear()
+    await click(buttonNamed(editBarIn(container), saveAsNewLayoutText))
+
+    await nameLayoutIn('weekly CHECK')
+
+    const dialog = nameDialog()
+    expect(dialog.textContent).toContain(layoutNameTakenMessage)
+    expect(nameFieldIn(dialog).value).toBe('weekly CHECK')
+    expect(api.savedLayouts).toEqual([weekly])
+    expect(savesOf(api)).toEqual([])
+    expect(editBarOrNullIn(container)).not.toBeNull()
+
+    await click(buttonNamed(dialog, layoutNameCancelText))
+
+    expect(nameDialogOrNull()).toBeNull()
+    expect(editBarOrNullIn(container)).not.toBeNull()
+    expect(document.activeElement).toBe(buttonNamed(editBarIn(container), saveAsNewLayoutText))
+    expect(api.savedLayouts).toEqual([weekly])
+    expect(savesOf(api)).toEqual([])
+    expect(trackCalls()).toEqual([])
+  })
+
+  test('"Save" in the name dialog waits for a name', async () => {
+    installFakeApi(everythingSaved)
+    const { container } = await render()
+    await startEditMode(container)
+    await click(buttonNamed(editBarIn(container), saveAsNewLayoutText))
+
+    expect(buttonNamed(nameDialog(), layoutNameSaveText).disabled).toBe(true)
+    await typeInto(nameFieldIn(nameDialog()), '   ')
+    expect(buttonNamed(nameDialog(), layoutNameSaveText).disabled).toBe(true)
+    await typeInto(nameFieldIn(nameDialog()), 'Weekly check')
+    expect(buttonNamed(nameDialog(), layoutNameSaveText).disabled).toBe(false)
+  })
+
+  test('a saved layout applied from the dialog asks first, naming it, then saves a copy as the current layout and sends layout_applied with saved; an edit and "Done" change the current layout alone, until "Save layout"', async () => {
+    const api = installFakeApi(everythingSaved)
+    api.savedLayouts = [weekly]
+    api.summaryDays = fakeDays
+    const { container } = await render()
+    const asked: string[] = []
+    vi.stubGlobal('confirm', (message: string) => {
+      asked.push(message)
+      return true
+    })
+    vi.mocked(track).mockClear()
+
+    await applyLayout(container, 'Weekly check')
+
+    expect(asked).toEqual([applyLayoutQuestionOf('Weekly check')])
+    expect(savesOf(api)).toEqual([{ ...fromSaved(weekly), view: 'everything' }])
+    expect(summaryWidthsIn(container)).toEqual([
+      ['revenue', 6],
+      ['engagedViews', 6],
+      ['charts', 12],
+    ])
+    expect(trackCalls()).toEqual([[{ name: 'layout_applied', layout: 'saved' }]])
+
+    await startEditMode(container)
+    await click(buttonLabelled(container, 'Remove Engaged views'))
+    await click(buttonNamed(editBarIn(container), 'Done'))
+
+    const edited: Layout = {
+      ...weekly.layout,
+      cards: weekly.layout.cards.filter(({ type }) => type !== 'engagedViews'),
+    }
+    expect(savesOf(api).at(-1)).toEqual({
+      layout: { ...edited, from: { saved: weeklyId } },
+      view: 'everything',
+    })
+    expect(api.savedLayouts).toEqual([weekly])
+    expect(savedLayoutRequestsOf(api).filter(({ method }) => method !== 'GET')).toEqual([])
+    expect(choicesOf(await openLayoutDialogFrom(container))).toEqual([
+      ['Everything', false, false],
+      ['Revenue only', false, false],
+      ['Weekly check', true, true],
+    ])
+    await click(buttonNamed(layoutDialog(), 'Edit layout'))
+
+    await click(buttonNamed(editBarIn(container), saveLayoutText))
+
+    expect(api.savedLayouts).toEqual([{ ...weekly, layout: edited }])
+    expect(JSON.stringify(trackCalls())).not.toContain('Weekly check')
+  })
+
+  test('"Rename" opens the name dialog filled with the name, and a new name renames it in the list, the layout dialog staying open; a name another holds is refused there; nothing is sent', async () => {
+    const api = installFakeApi(everythingSaved)
+    api.savedLayouts = [weekly, money]
+    const { container } = await render()
+    vi.mocked(track).mockClear()
+    const dialog = await openLayoutDialogFrom(container)
+
+    await click(buttonLabelled(dialog, renameLayoutLabelOf('Weekly check')))
+    expect(accessibleNameOf(nameDialog(), false)).toBe(renameLayoutTitle)
+    expect(nameFieldIn(nameDialog()).value).toBe('Weekly check')
+    await nameLayoutIn('money')
+
+    expect(nameDialog().textContent).toContain(layoutNameTakenMessage)
+    expect(api.savedLayouts).toEqual([weekly, money])
+
+    await nameLayoutIn('Monday check')
+
+    expect(nameDialogOrNull()).toBeNull()
+    expect(savedLayoutRequestsOf(api).filter(({ method }) => method !== 'GET')).toEqual([
+      { method: 'PUT', path: `/api/me/layouts/${weeklyId}`, body: { name: 'money' } },
+      { method: 'PUT', path: `/api/me/layouts/${weeklyId}`, body: { name: 'Monday check' } },
+    ])
+    expect(api.savedLayouts).toEqual([{ ...weekly, name: 'Monday check' }, money])
+    expect(choicesOf(layoutDialog())).toEqual([
+      ['Everything', true, true],
+      ['Revenue only', false, false],
+      ['Monday check', false, false],
+      ['Money', false, false],
+    ])
+    expect(document.activeElement).toBe(
+      buttonLabelled(layoutDialog(), renameLayoutLabelOf('Monday check')),
+    )
+    expect(savesOf(api)).toEqual([])
+    expect(trackCalls()).toEqual([])
+  })
+
+  test('"Delete" asks first: a no keeps the layout, a yes deletes it from the list; nothing is sent', async () => {
+    const api = installFakeApi(everythingSaved)
+    api.savedLayouts = [weekly, money]
+    const { container } = await render()
+    const asked: string[] = []
+    let answer = false
+    vi.stubGlobal('confirm', (message: string) => {
+      asked.push(message)
+      return answer
+    })
+    vi.mocked(track).mockClear()
+    const dialog = await openLayoutDialogFrom(container)
+
+    await click(buttonLabelled(dialog, deleteLayoutLabelOf('Weekly check')))
+
+    expect(asked).toEqual([deleteLayoutQuestionOf('Weekly check')])
+    expect(api.savedLayouts).toEqual([weekly, money])
+    expect(savedLayoutRequestsOf(api).filter(({ method }) => method !== 'GET')).toEqual([])
+
+    answer = true
+    await click(buttonLabelled(layoutDialog(), deleteLayoutLabelOf('Weekly check')))
+
+    expect(savedLayoutRequestsOf(api).filter(({ method }) => method !== 'GET')).toEqual([
+      { method: 'DELETE', path: `/api/me/layouts/${weeklyId}`, body: undefined },
+    ])
+    expect(api.savedLayouts).toEqual([money])
+    expect(choicesOf(layoutDialog()).map(([name]) => name)).toEqual([
+      'Everything',
+      'Revenue only',
+      'Money',
+    ])
+    expect(savesOf(api)).toEqual([])
+    expect(trackCalls()).toEqual([])
+  })
+
+  test('deleting the saved layout the current layout came from leaves the summary as it is, with no layout marked and no "Save layout"', async () => {
+    const api = installFakeApi(fromSaved(weekly))
+    api.savedLayouts = [weekly]
+    api.summaryDays = fakeDays
+    const { container } = await render()
+    const before = summaryWidthsIn(container)
+    const dialog = await openLayoutDialogFrom(container)
+    expect(choicesOf(dialog).at(-1)).toEqual(['Weekly check', true, true])
+
+    await click(buttonLabelled(dialog, deleteLayoutLabelOf('Weekly check')))
+
+    expect(choicesOf(layoutDialog())).toEqual([
+      ['Everything', false, false],
+      ['Revenue only', false, false],
+    ])
+    expect(savedLayoutsListIn(layoutDialog())).toBeNull()
+    expect(summaryWidthsIn(container)).toEqual(before)
+    expect(savesOf(api)).toEqual([])
+    await click(buttonNamed(layoutDialog(), 'Edit layout'))
+    expect(buttonsNamed(editBarIn(container), saveLayoutText)).toEqual([])
+    expect(buttonNamed(editBarIn(container), saveAsNewLayoutText)).toBeTruthy()
+  })
+
+  test('a failed "Save as new layout" shows the failed save notice and leaves edit mode and the list as they were', async () => {
+    const api = installFakeApi(everythingSaved)
+    api.summaryDays = fakeDays
+    const { container } = await render()
+    await startEditMode(container)
+    await click(buttonLabelled(container, 'Remove Watch hours'))
+    vi.mocked(track).mockClear()
+    api.failNext('POST /api/me/layouts')
+
+    await click(buttonNamed(editBarIn(container), saveAsNewLayoutText))
+    await nameLayoutIn('Weekly check')
+
+    expect(toastText()).toBe(failedSaveNotice)
+    expect(api.savedLayouts).toEqual([])
+    expect(savesOf(api)).toEqual([])
+    expect(editBarOrNullIn(container)).not.toBeNull()
+    expect(editCardsIn(container).map((card) => card.dataset.cardType)).not.toContain('watchTime')
+    expect(trackCalls()).toEqual([])
+  })
+
+  test('a failed "Save layout" shows the failed save notice and leaves edit mode and the saved layout as they were', async () => {
+    const api = installFakeApi(fromSaved(weekly))
+    api.savedLayouts = [weekly]
+    api.summaryDays = fakeDays
+    const { container } = await render()
+    await startEditMode(container)
+    await click(buttonLabelled(container, 'Remove Charts'))
+    vi.mocked(track).mockClear()
+    api.failNext(`PUT /api/me/layouts/${weeklyId}`)
+
+    await click(buttonNamed(editBarIn(container), saveLayoutText))
+
+    expect(toastText()).toBe(failedSaveNotice)
+    expect(api.savedLayouts).toEqual([weekly])
+    expect(savesOf(api)).toEqual([])
+    expect(editBarOrNullIn(container)).not.toBeNull()
+    expect(trackCalls()).toEqual([])
+  })
+
+  test('a double click on "Save layout" sends one PUT and layout_saved once, and the button stays disabled until the API answers', async () => {
+    const fake = installFakeApi(fromSaved(weekly))
+    fake.savedLayouts = [weekly]
+    fake.summaryDays = fakeDays
+    const { container } = await render()
+    await startEditMode(container)
+    await click(buttonLabelled(container, 'Remove Charts'))
+    vi.mocked(track).mockClear()
+    const put = fake.hold(`PUT /api/me/layouts/${weeklyId}`)
+
+    // Both presses land before React draws again.
+    const save = buttonNamed(editBarIn(container), saveLayoutText)
+    await act(async () => {
+      save.click()
+      save.click()
+    })
+    await settle()
+    expect(buttonNamed(editBarIn(container), saveLayoutText).disabled).toBe(true)
+    await act(async () => put.release())
+    await settle()
+
+    const edited: Layout = { ...weekly.layout, cards: weekly.layout.cards.slice(0, 2) }
+    expect(savedLayoutRequestsOf(fake).filter(({ method }) => method !== 'GET')).toEqual([
+      { method: 'PUT', path: `/api/me/layouts/${weeklyId}`, body: { layout: edited } },
+    ])
+    expect(editBarOrNullIn(container)).toBeNull()
+    expect(trackCalls()).toEqual([[{ name: 'layout_saved' }]])
+  })
+
+  test('an edit while "Save layout" waits for the API changes nothing, so the saved layout and the current layout end the same', async () => {
+    const fake = installFakeApi(fromSaved(weekly))
+    fake.savedLayouts = [weekly]
+    fake.summaryDays = fakeDays
+    const { container } = await render()
+    await startEditMode(container)
+    await click(buttonLabelled(container, 'Remove Charts'))
+    const put = fake.hold(`PUT /api/me/layouts/${weeklyId}`)
+
+    await click(buttonNamed(editBarIn(container), saveLayoutText))
+    await click(buttonLabelled(container, 'Remove Engaged views'))
+    await act(async () => put.release())
+    await settle()
+
+    const edited: Layout = { ...weekly.layout, cards: weekly.layout.cards.slice(0, 2) }
+    expect(fake.savedLayouts).toEqual([{ ...weekly, layout: edited }])
+    expect(savesOf(fake)).toEqual([
+      { layout: { ...edited, from: { saved: weeklyId } }, view: 'everything' },
+    ])
+    expect(editBarOrNullIn(container)).toBeNull()
+  })
+
+  test('a failed rename or delete shows the failed save notice and leaves the list as it was', async () => {
+    const api = installFakeApi(everythingSaved)
+    api.savedLayouts = [weekly]
+    const { container } = await render()
+    const dialog = await openLayoutDialogFrom(container)
+    api.failNext(`PUT /api/me/layouts/${weeklyId}`)
+
+    await click(buttonLabelled(dialog, renameLayoutLabelOf('Weekly check')))
+    await nameLayoutIn('Monday check')
+
+    expect(toastText()).toBe(failedSaveNotice)
+    expect(choicesOf(layoutDialog()).at(-1)).toEqual(['Weekly check', false, false])
+
+    await click(buttonNamed(nameDialog(), layoutNameCancelText))
+    api.failNext(`DELETE /api/me/layouts/${weeklyId}`)
+    await click(buttonLabelled(layoutDialog(), deleteLayoutLabelOf('Weekly check')))
+
+    expect(toastText()).toBe(failedSaveNotice)
+    expect(api.savedLayouts).toEqual([weekly])
+    expect(choicesOf(layoutDialog()).at(-1)).toEqual(['Weekly check', false, false])
+  })
+
+  test('a failed read of the saved layouts says so, and the dialog lists the built-in layouts alone', async () => {
+    const api = installFakeApi(everythingSaved)
+    api.savedLayouts = [weekly]
+    // App renders under StrictMode, so it reads twice.
+    api.failNext('GET /api/me/layouts')
+    api.failNext('GET /api/me/layouts')
+    const { container } = await render()
+
+    expect(alertOf(container)).not.toBeNull()
+    expect(choicesOf(await openLayoutDialogFrom(container)).map(([name]) => name)).toEqual([
+      'Everything',
+      'Revenue only',
+    ])
   })
 })
 

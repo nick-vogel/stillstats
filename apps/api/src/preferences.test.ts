@@ -60,6 +60,10 @@ const mixedLayout: Layout = {
   retention: false,
 }
 
+// The id of a saved layout, as the current layout records the one it came from (stillstats#131).
+// The preferences check only its form, so it needs no saved layout behind it.
+const savedLayoutId = '3f2b8c1e-4d5a-4b6c-9e7f-0a1b2c3d4e5f'
+
 // A PUT body of a layout, with `change` laid over Everything's copy, for the refusals.
 function layoutBody(change: Record<string, unknown>): string {
   return JSON.stringify({ layout: { ...appliedCopyOf('everything'), ...change } })
@@ -211,6 +215,18 @@ describe('seam 1: the signed-in user’s preferences', () => {
     ['a layout with an extra key', layoutBody({ metrics: ['revenue'] })],
     ['a layout with a string switch', layoutBody({ audience: 'true' })],
     ['a layout from an unknown built-in layout', layoutBody({ from: { builtIn: 'compact' } })],
+    // A saved layout's id is a lower-case UUID (stillstats#131), and a source names one layout.
+    ['a layout from a malformed saved id', layoutBody({ from: { saved: 'not-a-uuid' } })],
+    ['a layout from a number for a saved id', layoutBody({ from: { saved: 7 } })],
+    [
+      'a layout from an upper-case saved id',
+      layoutBody({ from: { saved: savedLayoutId.toUpperCase() } }),
+    ],
+    [
+      'a layout from both a built-in and a saved layout',
+      layoutBody({ from: { builtIn: 'everything', saved: savedLayoutId } }),
+    ],
+    ['a layout from an empty source', layoutBody({ from: {} })],
     [
       'a layout of more than 32 cards',
       layoutBody({ cards: Array.from({ length: 33 }, () => ({ type: 'revenue', width: 3 })) }),
@@ -259,6 +275,7 @@ describe('seam 1: the signed-in user’s preferences', () => {
       ...viewPreferences.map((view) => ({ view })),
       ...builtInLayoutKeys.map((key) => ({ layout: appliedCopyOf(key) })),
       { layout: mixedLayout },
+      { layout: { ...mixedLayout, from: { saved: savedLayoutId } } },
       { supportPromptDismissed: true },
       { upgradePromptDismissed: true },
       ...appVersionsInTheBuild.map((whatsNewMarker) => ({ whatsNewMarker })),

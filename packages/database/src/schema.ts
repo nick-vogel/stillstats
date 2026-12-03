@@ -35,6 +35,7 @@ export {
   subscriptionCancellations,
 } from './retention.ts'
 export { retentionCurveReads, retentionCurves } from './retention-curves.ts'
+export { savedLayouts } from './saved-layouts.ts'
 export { sponsorReportFigureChoices } from './sponsor-report.ts'
 export {
   freePeriods,
