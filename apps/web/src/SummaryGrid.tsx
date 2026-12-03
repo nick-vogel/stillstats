@@ -1,25 +1,33 @@
-import type { CardType } from '@creator-analytics/api-types'
-import { XIcon } from 'lucide-react'
+import { type CardType, gridColumns } from '@creator-analytics/api-types'
+import { GripHorizontalIcon, XIcon } from 'lucide-react'
 import {
   type CSSProperties,
   type KeyboardEvent,
+  type PointerEvent,
   type ReactNode,
   type RefObject,
   useEffect,
   useRef,
 } from 'react'
-import { cardNameOf, editCardLabelOf, removeCardLabelOf } from './layout-edit.ts'
+import { cardNameOf, editCardLabelOf, removeCardLabelOf, widthAfterDragOf } from './layout-edit.ts'
 import type { Placed, SummaryGridItem } from './summary-grid.ts'
 
 /**
  * What the grid needs in edit mode (stillstats#129): the handlers of a key on a card and of its
  * remove control, each by the card's index in the layout, the id of the cards' keyboard
  * instructions, the count of the layout's cards, and the card focus goes to: its key, and the number
- * of the request, which the grid takes once (`focusTaken`), so a later redraw steals no focus.
+ * of the request, which the grid takes once (`focusTaken`), so a later redraw steals no focus. A drag
+ * (stillstats#130) calls `onMove` once, on release, with the place the card goes to, its own when it
+ * was released over no other card; `onResize` each time the width under the pointer changes
+ * (`done` false) and once on release (`done` true); and `onResizeCancel` with the width the card
+ * started at when the browser takes the drag away.
  */
 export interface GridEdit {
   onKey: (index: number, event: KeyboardEvent<HTMLElement>) => void
   onRemove: (index: number) => void
+  onMove: (index: number, to: number) => void
+  onResize: (index: number, width: number, done: boolean) => void
+  onResizeCancel: (index: number, startWidth: number) => void
   instructionsId: string
   count: number
   focus: { key: string | null; request: number }
@@ -34,8 +42,11 @@ export interface GridEdit {
  * card's child is a `dl` around its `MetricCard`; the notes' child carries no card type. In edit
  * mode (`edit`, stillstats#129) each card's child is a focusable `div` named by its card name and
  * place and described by the keyboard instructions, holding the card (a metric card's `dl` inside
- * it) and then its remove control; a key acts only when the card itself has focus, not a control
- * inside it, such as the charts' mode buttons. A metric card with no built card draws its name.
+ * it), then its drag handle and its resize edge (stillstats#130), and then its remove control; a key
+ * acts only when the card itself has focus, not a control inside it, such as the charts' mode
+ * buttons. The handle and the edge are for the pointer alone, hidden from assistive technology and
+ * out of the focus order, as the card is the keyboard's control. A metric card with no built card
+ * draws its name.
  */
 export function SummaryGrid({
   items,
@@ -99,6 +110,20 @@ export function SummaryGrid({
               ) : (
                 (children(item) ?? <NamedCard type={item.type} />)
               )}
+              <MoveHandle
+                index={index}
+                indexOfKey={(key) => items.find((each) => each.key === key)?.index}
+                grid={grid}
+                onMove={edit.onMove}
+              />
+              <ResizeEdge
+                index={index}
+                type={item.type}
+                width={item.width}
+                grid={grid}
+                onResize={edit.onResize}
+                onResizeCancel={edit.onResizeCancel}
+              />
               <button
                 type="button"
                 className="summary-grid-remove"
@@ -124,4 +149,161 @@ export function SummaryGrid({
 /** A metric card the summary has no card for, in edit mode: an empty card holding its name. */
 function NamedCard({ type }: { type: CardType }) {
   return <div className="card summary-grid-named">{cardNameOf(type)}</div>
+}
+
+/** Whether a press starts a drag: the primary button, or a single touch or pen contact. */
+function startsDrag(event: PointerEvent<HTMLElement>): boolean {
+  return event.isPrimary && event.button === 0
+}
+
+/** The card the pointer is over in `grid`, or null over a gap, the notes or outside the grid. */
+function cardUnder(grid: HTMLElement | null, x: number, y: number): HTMLElement | null {
+  const card = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-edit-key]') ?? null
+  return card && grid?.contains(card) ? card : null
+}
+
+/**
+ * A card's drag handle (stillstats#130), at the middle of its top edge. A drag on it holds the
+ * pointer, marks the card dragged and the card under the pointer the drop target, and moves nothing
+ * until the release: then the card goes to the place of the card under the pointer, or stays, over
+ * none. A drag the browser takes away moves nothing.
+ */
+function MoveHandle({
+  index,
+  indexOfKey,
+  grid,
+  onMove,
+}: {
+  index: number
+  indexOfKey: (key: string) => number | undefined
+  grid: RefObject<HTMLDivElement | null>
+  onMove: (index: number, to: number) => void
+}) {
+  const drag = useRef<{ pointerId: number; card: HTMLElement; target: HTMLElement | null } | null>(
+    null,
+  )
+  const end = () => {
+    const last = drag.current
+    drag.current = null
+    if (!last) return
+    delete last.card.dataset.dragging
+    if (last.target) delete last.target.dataset.dropTarget
+  }
+  return (
+    <div
+      className="summary-grid-handle"
+      data-edit-drag="move"
+      aria-hidden="true"
+      onPointerDown={(event) => {
+        const card = event.currentTarget.closest<HTMLElement>('[data-edit-key]')
+        if (!startsDrag(event) || !card) return
+        event.preventDefault()
+        event.currentTarget.setPointerCapture(event.pointerId)
+        drag.current = { pointerId: event.pointerId, card, target: null }
+        card.dataset.dragging = ''
+      }}
+      onPointerMove={(event) => {
+        const held = drag.current
+        if (!held || event.pointerId !== held.pointerId) return
+        const over = cardUnder(grid.current, event.clientX, event.clientY)
+        const target = over === held.card ? null : over
+        if (target === held.target) return
+        if (held.target) delete held.target.dataset.dropTarget
+        if (target) target.dataset.dropTarget = ''
+        held.target = target
+      }}
+      onPointerUp={(event) => {
+        const held = drag.current
+        if (!held || event.pointerId !== held.pointerId) return
+        end()
+        const over = cardUnder(grid.current, event.clientX, event.clientY)
+        const key = over?.dataset.editKey
+        onMove(index, (key === undefined ? undefined : indexOfKey(key)) ?? index)
+      }}
+      onPointerCancel={end}
+      onLostPointerCapture={end}
+    >
+      <GripHorizontalIcon aria-hidden="true" />
+    </div>
+  )
+}
+
+/**
+ * A card's resize edge (stillstats#130), along its inline end. A drag on it holds the pointer and
+ * sets the card's width live, in whole columns of the grid it is on, between its type's minimum and
+ * the full row; the release keeps the width, and a drag the browser takes away puts the width it
+ * started at back.
+ */
+function ResizeEdge({
+  index,
+  type,
+  width,
+  grid,
+  onResize,
+  onResizeCancel,
+}: {
+  index: number
+  type: CardType
+  width: number
+  grid: RefObject<HTMLDivElement | null>
+  onResize: (index: number, width: number, done: boolean) => void
+  onResizeCancel: (index: number, startWidth: number) => void
+}) {
+  const drag = useRef<{
+    pointerId: number
+    startX: number
+    startWidth: number
+    pitch: number
+    width: number
+  } | null>(null)
+  return (
+    <div
+      className="summary-grid-edge"
+      data-edit-drag="resize"
+      aria-hidden="true"
+      onPointerDown={(event) => {
+        if (!startsDrag(event) || !grid.current) return
+        event.preventDefault()
+        event.currentTarget.setPointerCapture(event.pointerId)
+        const gap = Number.parseFloat(getComputedStyle(grid.current).columnGap) || 0
+        drag.current = {
+          pointerId: event.pointerId,
+          startX: event.clientX,
+          startWidth: width,
+          // One column and one gap: the grid's width is 12 columns and 11 gaps.
+          pitch: (grid.current.getBoundingClientRect().width + gap) / gridColumns,
+          width,
+        }
+      }}
+      onPointerMove={(event) => {
+        const held = drag.current
+        if (!held || event.pointerId !== held.pointerId) return
+        const next = widthAfterDragOf(
+          held.startWidth,
+          event.clientX - held.startX,
+          held.pitch,
+          type,
+        )
+        if (next === held.width) return
+        held.width = next
+        onResize(index, next, false)
+      }}
+      onPointerUp={(event) => {
+        const held = drag.current
+        if (!held || event.pointerId !== held.pointerId) return
+        drag.current = null
+        onResize(index, held.width, true)
+      }}
+      onPointerCancel={() => {
+        const held = drag.current
+        drag.current = null
+        if (held) onResizeCancel(index, held.startWidth)
+      }}
+      onLostPointerCapture={() => {
+        const held = drag.current
+        drag.current = null
+        if (held) onResizeCancel(index, held.startWidth)
+      }}
+    />
+  )
 }

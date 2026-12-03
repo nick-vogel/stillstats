@@ -8204,6 +8204,96 @@ describe('edit mode with the keyboard (stillstats#129)', () => {
   })
 })
 
+// Drag to move and resize a card (stillstats#130): in edit mode each card holds a drag handle and a
+// resize edge beside its remove control, for the pointer alone; the card stays the keyboard's
+// control. happy-dom lays nothing out, so no point is under a pointer and a column has no width: the
+// drag itself, its order after "Done" and its snap to columns are the browser walk's.
+describe('drag to move and resize a card (stillstats#130)', () => {
+  const fakeDays = [
+    { day: '2026-10-03', engagedViews: 600, views: 700, estimatedMinutesWatched: 300 },
+    { day: '2026-10-04', engagedViews: 600, views: 800, estimatedMinutesWatched: 438 },
+  ]
+  const dragPartsIn = (root: ParentNode) => [
+    ...root.querySelectorAll<HTMLElement>('[data-edit-drag]'),
+  ]
+  const focusableIn = (root: ParentNode) => [
+    ...root.querySelectorAll('a[href], button, input, select, textarea, [tabindex]'),
+  ]
+  const dragOn = async (target: Element) => {
+    for (const type of ['pointerdown', 'pointermove', 'pointerup']) {
+      await act(async () => {
+        target.dispatchEvent(
+          new PointerEvent(type, {
+            bubbles: true,
+            cancelable: true,
+            pointerType: 'mouse',
+            isPrimary: true,
+            button: type === 'pointermove' ? -1 : 0,
+            buttons: type === 'pointerup' ? 0 : 1,
+            clientX: type === 'pointerdown' ? 10 : 400,
+            clientY: 10,
+          }),
+        )
+      })
+    }
+    await settle()
+  }
+
+  test('in edit mode each card holds one drag handle and one resize edge, hidden from assistive technology and not focusable, so the remove control is the next focus stop after the card', async () => {
+    const api = installFakeApi(everythingSaved)
+    api.summaryDays = fakeDays
+    const { container } = await render()
+    await startEditMode(container)
+
+    const cards = editCardsIn(container)
+    expect(cards).toHaveLength(8)
+    for (const card of cards) {
+      const parts = [...card.children].filter((child) => child instanceof HTMLElement)
+      const handle = parts.filter((part) => part.dataset.editDrag === 'move')
+      const edge = parts.filter((part) => part.dataset.editDrag === 'resize')
+      expect(handle).toHaveLength(1)
+      expect(edge).toHaveLength(1)
+      for (const part of [...handle, ...edge]) {
+        expect(part.getAttribute('aria-hidden')).toBe('true')
+        expect(part.hasAttribute('tabindex')).toBe(false)
+        expect(focusableIn(part)).toEqual([])
+        expect(['BUTTON', 'A', 'INPUT']).not.toContain(part.tagName)
+      }
+      expect(dragPartsIn(card)).toHaveLength(2)
+      // The handle and the edge come after the card's own content and before its remove control.
+      const remove = parts.at(-1)
+      expect(remove?.getAttribute('aria-label')).toBe(
+        `Remove ${card.getAttribute('aria-label')?.split(',')[0]}`,
+      )
+      expect(parts.indexOf(handle[0] as HTMLElement)).toBe(parts.length - 3)
+      expect(parts.indexOf(edge[0] as HTMLElement)).toBe(parts.length - 2)
+    }
+  })
+
+  test('after "Done" no card holds a handle or an edge, and outside edit mode a pointer drag on a card moves nothing and saves nothing', async () => {
+    const api = installFakeApi(everythingSaved)
+    api.summaryDays = fakeDays
+    const { container } = await render()
+    expect(dragPartsIn(container)).toEqual([])
+    await startEditMode(container)
+    expect(dragPartsIn(container)).toHaveLength(16)
+
+    await click(buttonNamed(editBarIn(container), 'Done'))
+
+    expect(dragPartsIn(container)).toEqual([])
+    const before = summaryWidthsIn(container)
+    const engaged = container.querySelector('.summary-grid > [data-card-type="engagedViews"]')
+    const revenue = container.querySelector('.summary-grid > [data-card-type="revenue"]')
+    if (!engaged || !revenue) throw new Error('No engaged views or revenue card on the grid')
+    await dragOn(engaged)
+    await dragOn(engaged.querySelector('dt, dd') ?? engaged)
+    await dragOn(revenue)
+    expect(summaryWidthsIn(container)).toEqual(before)
+    expect(editBarOrNullIn(container)).toBeNull()
+    expect(savesOf(api)).toEqual([])
+  })
+})
+
 describe('the sidebar', () => {
   const query = `?channel=${fakeChannel.id}&window=last90&sort=views&format=short&page=2`
 

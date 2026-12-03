@@ -1027,6 +1027,80 @@
   color: var(--ink-soft);
 }
 
+/* A card's drag handle and resize edge in edit mode (stillstats issue 130), for the pointer alone.
+   The handle sits over the middle of the card's top edge, half in the gap above it, a 2.5rem by
+   1.25rem tab framed as the remove control is, so it covers none of the card's text, which starts
+   under the card's 1rem top padding. The edge is a 1rem strip over the card's inline end edge, half
+   in the gap beside it, its whole height, with a short grip line at its middle in the line that
+   takes the accent on hover. Neither lets a touch scroll the page, so a tablet drags them. While a
+   card is dragged it is dimmed, and the card under the pointer, where it will go, is outlined in
+   the accent, dashed apart from the focus ring. The edge shows only where the grid has its 12
+   columns, as a width moves nothing in one column. No transition or animation (ADR 0011). */
+.summary-grid-handle {
+  position: absolute;
+  top: -0.625rem;
+  inset-inline: 0;
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 1.25rem;
+  margin-inline: auto;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--bg);
+  color: var(--ink-soft);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.summary-grid-handle:hover {
+  border-color: var(--accent);
+}
+
+.summary-grid-handle svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.summary-grid-editing[data-dragging] {
+  opacity: 0.5;
+}
+
+.summary-grid-editing[data-dragging] .summary-grid-handle {
+  cursor: grabbing;
+}
+
+.summary-grid-editing[data-drop-target] {
+  border-radius: 1rem;
+  outline: 2px dashed var(--accent);
+  outline-offset: 3px;
+}
+
+.summary-grid-edge {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: -0.5rem;
+  display: none;
+  place-items: center;
+  width: 1rem;
+  cursor: ew-resize;
+  touch-action: none;
+  user-select: none;
+}
+
+.summary-grid-edge::after {
+  content: "";
+  width: 4px;
+  height: 2rem;
+  border-radius: 2px;
+  background: var(--line);
+}
+
+.summary-grid-edge:hover::after {
+  background: var(--accent);
+}
+
 /* Edit mode's bar, above the grid and under the controls bar, in the page's flow: "Add card", the
    Audience and Retention switches and "Done", in a row that wraps, at the controls bar's gaps. */
 .edit-layout-bar {
@@ -1045,6 +1119,10 @@
   .summary-grid > * {
     grid-column: var(--card-column) / span var(--card-width);
     grid-row: var(--card-row) / span var(--card-rows);
+  }
+
+  .summary-grid-edge {
+    display: grid;
   }
 }
 
