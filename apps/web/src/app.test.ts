@@ -59,6 +59,7 @@
 // caption. Nick's walk of #236 (#342) covers both. happy-dom focuses an element with no tabindex,
 // which a browser does not, so the refused page read and refused sort read tests read the refusal
 // message's tabindex as well as where focus is; the browser walk refuses no list read.
+
 import type {
   AdminFeedbackMessage,
   ChannelEntitlement,
@@ -125,6 +126,7 @@ import {
   sendText,
 } from './feedback.ts'
 import { launchChartText } from './launch-chart.ts'
+import { everythingSaved, layoutSavedOf, revenueOnlySaved } from './layout-seeds.ts'
 import { failedSaveNotice, toastCloseLabel } from './preferences.ts'
 import { delayNoteOf, longDateOf, notProcessedText } from './processing.ts'
 import { relativeName } from './retention.ts'
@@ -641,7 +643,7 @@ describe('the summary placeholder holds the place of "Get more views" (stillstat
   ] as const)(
     'in the view %s, while the summary is read, it holds %i card places and then one short card place, which the landed summary fills in the same order',
     async ([view, count]) => {
-      const api = installFakeApi({ view })
+      const api = installFakeApi(layoutSavedOf(view))
       api.summaryDays = api.days
       const summary = holdBoth(api, 'GET /api/channels/c-1/summary')
       const { container } = await render()
@@ -1170,7 +1172,7 @@ describe('the video list in Revenue only (stillstats#103)', () => {
    * history, with the preferences `saved` over the view Revenue only.
    */
   function revenueOnlyListApi(saved: Preferences = {}): FakeApi {
-    const api = installFakeApi({ view: 'revenue', ...saved })
+    const api = installFakeApi({ ...revenueOnlySaved, ...saved })
     api.channels = [{ ...fakeChannel, revenueConsentedAt: '2026-10-01T00:00:00.000Z' }]
     api.entitlements = entitlementsOf(subscribedToOneBlock, {
       channelId: fakeChannel.id,
@@ -1260,7 +1262,7 @@ describe('the video list in Revenue only (stillstats#103)', () => {
     expect(headings).toContain('Views')
     expect(headings).toContain('Watch hours')
     expect(headings).not.toContain('Revenue')
-    expect(api.preferences).toEqual({ ...columns, view: 'everything' })
+    expect(api.preferences).toEqual({ ...columns, ...everythingSaved, view: 'everything' })
   })
 
   test('without revenue consent, the list shows Video and Published, and no revenue note', async () => {
@@ -1942,11 +1944,11 @@ describe('a "Reset preferences" before the first preferences read lands', () => 
     expect(api.requests.filter(({ path }) => path === '/api/me/preferences')).toHaveLength(1)
 
     await click(buttonNamed(shown.container, 'Reset preferences'))
-    expect(api.preferences).toEqual({})
+    expect(api.preferences).toEqual(everythingSaved)
     api.preferences = { currency: 'EUR' }
     await act(async () => read.release())
     await settle()
-    api.preferences = {}
+    api.preferences = { ...everythingSaved }
     return { api, ...shown }
   }
 
@@ -1995,7 +1997,7 @@ describe('a change made while a "Reset preferences" is in flight', () => {
     await act(async () => reset.release())
     await settle()
 
-    expect(api.preferences).toEqual({ currency: 'EUR' })
+    expect(api.preferences).toEqual({ ...everythingSaved, currency: 'EUR' })
     expect(selectNamed(container, 'Currency').value).toBe('EUR')
   })
 
@@ -2013,7 +2015,7 @@ describe('a change made while a "Reset preferences" is in flight', () => {
     await act(async () => reset.release())
     await settle()
 
-    expect(api.preferences).toEqual({})
+    expect(api.preferences).toEqual(everythingSaved)
     expect(selectNamed(container, 'Currency').value).toBe('USD')
   })
 })
@@ -2474,7 +2476,7 @@ describe("a video's detail screen in Revenue only (stillstats#104)", () => {
    * views, on a channel with revenue consent, in Revenue only.
    */
   function revenueOnlyDetailApi(): FakeApi {
-    const api = earningDetailApi({ view: 'revenue' })
+    const api = earningDetailApi(revenueOnlySaved)
     api.retention = retentionCurve
     api.trafficSources = [{ type: 'YT_SEARCH', engagedViews: 1000, views: 1200 }]
     return api
@@ -2537,7 +2539,7 @@ describe("a video's detail screen in Revenue only (stillstats#104)", () => {
   })
 
   test('without revenue consent, the card says so with "Give revenue consent", and no chart shows', async () => {
-    const api = installFakeApi({ view: 'revenue' })
+    const api = installFakeApi(revenueOnlySaved)
     api.detailRevenue = { refusal: 'consent_missing' }
     const { container } = await render('videos/video-1')
 
@@ -2858,7 +2860,7 @@ describe('the Theme control on Settings (creator-analytics#691)', () => {
 
     await click(buttonNamed(container, 'Reset preferences'))
 
-    expect(api.preferences).toEqual({})
+    expect(api.preferences).toEqual(everythingSaved)
     expect(pageTheme()).toEqual({ attribute: null, copy: null })
     expect(checkedTheme(container)).toEqual(['System'])
   })
@@ -2872,7 +2874,7 @@ describe('the Theme control on Settings (creator-analytics#691)', () => {
 
     await click(buttonNamed(container, 'Reset preferences'))
 
-    expect(api.preferences).toEqual({})
+    expect(api.preferences).toEqual(everythingSaved)
     expect(pageTheme()).toEqual({ attribute: null, copy: null })
     expect(checkedTheme(container)).toEqual(['System'])
   })
@@ -2909,14 +2911,14 @@ describe('the View select on Settings (stillstats#101)', () => {
   })
 
   test('chooses Revenue only when it is saved, and loading the app sends no dashboard_view_changed', async () => {
-    installFakeApi({ view: 'revenue' })
+    installFakeApi(revenueOnlySaved)
     const { container } = await render('settings')
 
     expect(selectNamed(container, label).value).toBe('revenue')
     expect(viewEvents()).toEqual([])
   })
 
-  test('a change saves the view alone at once and sends dashboard_view_changed, and the saved columns, chart card, chart mode and revenue sources stay through Revenue only and back', async () => {
+  test('a change saves its layout with the view at once and sends dashboard_view_changed, and the saved columns, chart card, chart mode and revenue sources stay through Revenue only and back', async () => {
     const others = {
       viewsColumn: true,
       revenueColumn: false,
@@ -2930,14 +2932,16 @@ describe('the View select on Settings (stillstats#101)', () => {
 
     await choose(container, label, 'revenue')
 
-    expect(savesOf(api)).toEqual([{ view: 'revenue' }])
-    expect(api.preferences).toEqual({ ...others, view: 'revenue' })
+    const revenueOnlySave = { ...revenueOnlySaved, view: 'revenue' }
+    expect(savesOf(api)).toEqual([revenueOnlySave])
+    expect(api.preferences).toEqual({ ...others, ...revenueOnlySave })
     expect(viewEvents()).toEqual([[{ name: 'dashboard_view_changed', view: 'revenue' }]])
 
     await choose(container, label, 'everything')
 
-    expect(savesOf(api)).toEqual([{ view: 'revenue' }, { view: 'everything' }])
-    expect(api.preferences).toEqual({ ...others, view: 'everything' })
+    const everythingSave = { ...everythingSaved, view: 'everything' }
+    expect(savesOf(api)).toEqual([revenueOnlySave, everythingSave])
+    expect(api.preferences).toEqual({ ...others, ...everythingSave })
     expect(viewEvents()).toEqual([
       [{ name: 'dashboard_view_changed', view: 'revenue' }],
       [{ name: 'dashboard_view_changed', view: 'everything' }],
@@ -2956,14 +2960,14 @@ describe('the View select on Settings (stillstats#101)', () => {
   })
 
   test('"Reset preferences" puts Everything back and sends preferences_reset, not dashboard_view_changed', async () => {
-    const api = installFakeApi({ view: 'revenue' })
+    const api = installFakeApi(revenueOnlySaved)
     const { container } = await render('settings')
     vi.mocked(track).mockClear()
 
     await click(buttonNamed(container, 'Reset preferences'))
 
     expect(selectNamed(container, label).value).toBe('everything')
-    expect(api.preferences).toEqual({})
+    expect(api.preferences).toEqual(everythingSaved)
     expect(vi.mocked(track).mock.calls).toEqual([[{ name: 'preferences_reset' }]])
   })
 })
@@ -2974,7 +2978,7 @@ describe('the channel summary and its charts in Revenue only (stillstats#102)', 
    * with one upload on the first, and the preferences `saved` over the view Revenue only.
    */
   function revenueOnlyApi(saved: Preferences = {}): FakeApi {
-    const api = earningDetailApi({ view: 'revenue', ...saved })
+    const api = earningDetailApi({ ...revenueOnlySaved, ...saved })
     api.summaryRevenue = {
       estimatedRevenue: 5.48,
       estimatedAdRevenue: 2.74,
@@ -3026,7 +3030,7 @@ describe('the channel summary and its charts in Revenue only (stillstats#102)', 
   })
 
   test('without revenue consent, the card says so with "Give revenue consent" alone, "Get more views" follows it as its own card, and no chart shows', async () => {
-    const api = installFakeApi({ view: 'revenue' })
+    const api = installFakeApi(revenueOnlySaved)
     api.summaryDays = api.days
     const { container } = await render()
     const card = container.querySelector('.cards > div')
@@ -3059,7 +3063,7 @@ describe('the channel summary and its charts in Revenue only (stillstats#102)', 
   ] as const)(
     'a channel %s shows its message on the revenue card, and no chart, numbers table or note under the charts',
     async ([, revenue, message]) => {
-      const api = installFakeApi({ view: 'revenue' })
+      const api = installFakeApi(revenueOnlySaved)
       api.summaryRevenue = revenue
       api.summaryDays = api.days
       const { container } = await render()
@@ -3281,7 +3285,7 @@ describe('the RPM switch on Settings (creator-analytics#357)', () => {
     await click(buttonNamed(container, 'Reset preferences'))
 
     expect(switchNamed(container, label).checked).toBe(false)
-    expect(api.preferences).toEqual({})
+    expect(api.preferences).toEqual(everythingSaved)
   })
 
   describe("on a video's page, ads are half the revenue", () => {
@@ -7088,7 +7092,7 @@ describe('the sidebar and the Menu in Revenue only (stillstats#101)', () => {
     [...(nav?.querySelectorAll('a') ?? [])].map((each) => each.textContent)
 
   test('the column\'s nav holds Videos, "What\'s new", "Thumbnail preview" and "Get more views", and no Audience or Retention', async () => {
-    installFakeApi({ view: 'revenue' })
+    installFakeApi(revenueOnlySaved)
     const { container } = await render()
 
     expect(linkTextsIn(sidebarNavIn(container))).toEqual(revenueOnlyNav)
@@ -7097,7 +7101,7 @@ describe('the sidebar and the Menu in Revenue only (stillstats#101)', () => {
   test("below 48rem, the Menu panel's nav holds the same items, and no Audience or Retention", async () => {
     setViewport({ width: 375, height: 812 })
     try {
-      installFakeApi({ view: 'revenue' })
+      installFakeApi(revenueOnlySaved)
       const { container } = await render()
 
       expect(linkTextsIn(menuNavIn(await openMenuPanel(container)))).toEqual(revenueOnlyNav)
@@ -7112,7 +7116,7 @@ describe('the sidebar and the Menu in Revenue only (stillstats#101)', () => {
   ])(
     '%s still opens from its address, with neither link in the nav',
     async ([, address, heading]) => {
-      installFakeApi({ view: 'revenue' })
+      installFakeApi(revenueOnlySaved)
       const { container } = await render(address)
 
       expect(topHeadingIn(container)).toBe(heading)
@@ -7121,7 +7125,7 @@ describe('the sidebar and the Menu in Revenue only (stillstats#101)', () => {
   )
 
   test('a change to Everything on Settings brings Audience and Retention back, with no reload', async () => {
-    installFakeApi({ view: 'revenue' })
+    installFakeApi(revenueOnlySaved)
     const { container } = await render('settings')
     expect(linkTextsIn(sidebarNavIn(container))).toEqual(revenueOnlyNav)
 
@@ -7138,7 +7142,7 @@ describe('the sidebar and the Menu in Revenue only (stillstats#101)', () => {
   })
 
   test('a click on "Get more views" sends studio_link_opened with the view Revenue only', async () => {
-    installFakeApi({ view: 'revenue' })
+    installFakeApi(revenueOnlySaved)
     const { container } = await render()
     const nav = sidebarNavIn(container)
     if (!nav) throw new Error('No nav in the sidebar')
@@ -7149,6 +7153,81 @@ describe('the sidebar and the Menu in Revenue only (stillstats#101)', () => {
 
     expect(vi.mocked(track).mock.calls).toEqual([
       [{ name: 'studio_link_opened', target: 'upload', place: 'sidebar', view: 'revenue' }],
+    ])
+  })
+})
+
+// The layout (stillstats#126): the metric set comes from the current layout's metric cards, and
+// the nav's Audience and Retention from its switches, whichever built-in layout it came from.
+describe('the current layout', () => {
+  const linkTextsIn = (nav: HTMLElement | null) =>
+    [...(nav?.querySelectorAll('a') ?? [])].map((each) => each.textContent)
+  const headingsOf = (container: HTMLElement) =>
+    [...container.querySelectorAll('.video-list thead th')].map(({ textContent }) =>
+      (textContent ?? '').replace(/[↑↓]/g, ''),
+    )
+
+  test('a layout of the engaged views and revenue cards, with Audience on and Retention off, shows their columns on the list and Audience alone in the nav', async () => {
+    const api = installFakeApi({
+      layout: {
+        version: 1,
+        cards: [
+          { type: 'engagedViews', width: 6 },
+          { type: 'revenue', width: 6 },
+        ],
+        audience: true,
+        retention: false,
+      },
+      viewsColumn: true,
+      watchTimeColumn: true,
+    })
+    api.channels = [{ ...fakeChannel, revenueConsentedAt: '2026-10-01T00:00:00.000Z' }]
+    api.entitlements = entitlementsOf(subscribedToOneBlock, {
+      channelId: fakeChannel.id,
+      tier: 'paid',
+      canManage: true,
+    })
+    api.listRevenue = { currency: 'USD', reported: true }
+    api.listHistory = { firstDay: '2026-10-03', newestDay: '2026-10-04' }
+    const { container } = await render()
+
+    // Watch hours stays out though its switch is on, and the stored history's impressions and CTR
+    // with it: the layout holds no card for them.
+    expect(headingsOf(container)).toEqual([
+      'Video',
+      'Format',
+      'Published',
+      'Engaged views',
+      'Views',
+      'Revenue',
+      'RPM',
+      'Average viewed',
+      'Subscribers gained',
+    ])
+    expect(linkTextsIn(sidebarNavIn(container))).toEqual([
+      videosLinkText,
+      audienceLinkText,
+      whatsNewLinkText,
+      'Thumbnail preview',
+      'Get more views',
+    ])
+  })
+
+  test('"Reset preferences" from Revenue only saves the Everything layout and brings Audience and Retention back', async () => {
+    const api = installFakeApi(revenueOnlySaved)
+    const { container } = await render('settings')
+    expect(linkTextsIn(sidebarNavIn(container))).not.toContain(audienceLinkText)
+
+    await click(buttonNamed(container, 'Reset preferences'))
+
+    expect(api.preferences).toEqual(everythingSaved)
+    expect(linkTextsIn(sidebarNavIn(container))).toEqual([
+      videosLinkText,
+      audienceLinkText,
+      retentionLinkText,
+      whatsNewLinkText,
+      'Thumbnail preview',
+      'Get more views',
     ])
   })
 })
@@ -9952,7 +10031,7 @@ describe("the sidebar's Upgrade item (creator-analytics#907)", () => {
 
     await click(buttonNamed(container, 'Reset preferences'))
 
-    expect(api.preferences).toEqual({})
+    expect(api.preferences).toEqual(everythingSaved)
     expect(upgradeItemIn(sidebarIn(container)).link).toBeDefined()
   })
 

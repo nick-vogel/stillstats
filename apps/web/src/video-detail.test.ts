@@ -2,8 +2,10 @@
 // renders the screen, so none shows the thumbnail, the empty box in its place when the video has
 // no thumbnail or its thumbnail fails to load, the charts, the window control, the links, or the
 // layout at 375 pixels wide. Nick checks those at /app in a real browser.
+
 import type { VideoDetailAnswer } from '@creator-analytics/api-types'
 import { describe, expect, test } from 'vitest'
+import { revenueOnlySaved } from './layout-seeds.ts'
 import { everyMetric, type MetricSet } from './metric-set.ts'
 import { metricSetOf } from './preferences.ts'
 import {
@@ -110,7 +112,7 @@ describe("the sections of a video's detail screen (stillstats#104)", () => {
   })
 
   test('in Revenue only, show none of them', () => {
-    expect(detailSectionsOf(metricSetOf({ view: 'revenue' }))).toEqual({
+    expect(detailSectionsOf(metricSetOf(revenueOnlySaved))).toEqual({
       sponsorReport: false,
       sincePublish: false,
       audienceRetention: false,
@@ -268,7 +270,7 @@ describe("the detail screen's headline numbers", () => {
 
 describe("the detail screen's headline numbers in Revenue only (stillstats#104)", () => {
   const earning = { ...answer, revenue: videoRevenue, days: earningDays }
-  const revenueOnly = { metrics: metricSetOf({ view: 'revenue' }) } as const
+  const revenueOnly = { metrics: metricSetOf(revenueOnlySaved) } as const
 
   test('are the revenue card alone, with no RPM line, with the RPM switch on and off, and no smaller figures, where Everything shows every card and both figures', () => {
     const revenueCard = { label: 'Estimated revenue', text: '€12.50', chart: 'revenue' }
@@ -417,16 +419,16 @@ describe("the cards the detail's placeholder holds", () => {
       range: { from: '2026-08-01', to: '2026-09-09' },
     } as const
 
+    expect(detailCardCountOf(undefined, { window: 'last28' }, metricSetOf(revenueOnlySaved))).toBe(
+      1,
+    )
     expect(
-      detailCardCountOf(undefined, { window: 'last28' }, metricSetOf({ view: 'revenue' })),
+      detailCardCountOf(noPublishDay, { window: 'last28' }, metricSetOf(revenueOnlySaved)),
     ).toBe(1)
-    expect(
-      detailCardCountOf(noPublishDay, { window: 'last28' }, metricSetOf({ view: 'revenue' })),
-    ).toBe(1)
-    expect(detailCardCountOf(published, beforePublish, metricSetOf({ view: 'revenue' }))).toBe(1)
-    expect(
-      detailCardCountOf(published, { window: 'first7' }, metricSetOf({ view: 'revenue' })),
-    ).toBe(1)
+    expect(detailCardCountOf(published, beforePublish, metricSetOf(revenueOnlySaved))).toBe(1)
+    expect(detailCardCountOf(published, { window: 'first7' }, metricSetOf(revenueOnlySaved))).toBe(
+      1,
+    )
   })
 })
 

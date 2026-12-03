@@ -23,6 +23,7 @@ import type {
   SupportAnswer,
   Theme,
 } from '@creator-analytics/api-types'
+import { appliedCopyOf } from '@creator-analytics/api-types'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { SidebarProvider, useSidebarColumn } from '@/components/ui/sidebar'
 import { Toaster } from '@/components/ui/toast'
@@ -816,11 +817,13 @@ export function App({
     await writePreferences(clearPreferences)
     clearAlertFrom(resetAlert)
     resetSinceOpened.current = true
-    confirmed.current = {}
+    // The server answers a reset with a copy of the Everything layout alone (stillstats#126).
+    const afterReset = { layout: appliedCopyOf('everything') }
+    confirmed.current = afterReset
     setServerPreferencesKnown(true)
     // A change made while the reset ran stays: its save queued behind the reset's, so the server
     // holds it once that lands, and its own failure puts the default back.
-    setSaved((current) => saves.changedSince(mark, current ?? {}))
+    setSaved((current) => ({ ...afterReset, ...saves.changedSince(mark, current ?? {}) }))
     // The reset cleared the support prompt's dismissal too, so the support answer is read again for
     // the sidebar's item. A failed read keeps the answer on view and shows no alert, as support is
     // optional, and dropping it would hide the Settings screen's support section as well.

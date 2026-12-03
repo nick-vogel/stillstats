@@ -21,6 +21,7 @@ import {
   type AudienceAnswer,
   type AudienceRetentionPoint,
   addDays,
+  appliedCopyOf,
   type ChannelDay,
   type ChannelSummaryAnswer,
   type ChannelsAnswer,
@@ -1080,9 +1081,10 @@ export async function startStubApi(
       preferences = { ...preferences, ...((await bodyOf(request)) as Preferences) }
       return sendJson(response, 200, preferences)
     }
+    // A reset leaves a copy of the Everything layout alone, as the API's does (stillstats#126).
     if (route === 'DELETE /api/me/preferences') {
-      preferences = {}
-      return sendJson(response, 200, {})
+      preferences = { layout: appliedCopyOf('everything') }
+      return sendJson(response, 200, preferences)
     }
     if (route === 'POST /api/feedback') {
       response.writeHead(201)

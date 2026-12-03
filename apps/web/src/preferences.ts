@@ -1,8 +1,10 @@
 import {
+  builtInLayouts,
   type ChartCard,
   type ChartMode,
   currencyOf,
   defaultCurrency,
+  type Layout,
   type PageSize,
   type Preferences,
   type Theme,
@@ -13,12 +15,10 @@ import { createContext, type DependencyList, use, useEffect } from 'react'
 import { latestOnly } from './api.ts'
 import type { ProductEvent } from './landing.ts'
 import {
-  bothScreens,
-  everyMetric,
   type MetricSet,
-  noScreens,
-  revenueAlone,
+  metricSetOfLayout,
   type ScreenSwitches,
+  screenSwitchesOfLayout,
 } from './metric-set.ts'
 import type { Route } from './route.ts'
 
@@ -43,7 +43,6 @@ export const preferenceDefaults: Required<
     | 'currency'
     | 'sidebarOpen'
     | 'theme'
-    | 'view'
   >
 > = {
   chartMode: 'daily',
@@ -59,7 +58,6 @@ export const preferenceDefaults: Required<
   currency: defaultCurrency,
   sidebarOpen: true,
   theme: 'system',
-  view: 'everything',
 }
 
 export function chartModeOf(route: Route, saved: Preferences): ChartMode {
@@ -134,30 +132,38 @@ export function sidebarOpenOf(saved: Preferences): boolean {
 }
 
 /**
- * The view, Everything or Revenue only: the saved choice, else Everything. It takes no route, as the
- * address never carries it, so a screen module takes the view as an input of its own.
+ * The current layout: the saved one, else Everything. Every user who existed before layouts holds
+ * one, so a missing layout belongs to a user created since, who sees Everything until the first-run
+ * choice comes (stillstats#132).
+ */
+export function layoutOf(saved: Preferences): Readonly<Layout> {
+  return saved.layout ?? builtInLayouts.everything
+}
+
+/**
+ * The view, Everything or Revenue only, read from the built-in layout the current layout came
+ * from: Revenue only for one from Revenue only, else Everything. It takes no route, as the address
+ * never carries it. Only Settings' switch and the `studio_link_opened` event read it; a screen reads
+ * `metricSetOf` and `screenSwitchesOf`.
  */
 export function viewPreferenceOf(saved: Preferences): ViewPreference {
-  return saved.view ?? preferenceDefaults.view
+  return layoutOf(saved).from?.builtIn === 'revenue_only' ? 'revenue' : 'everything'
 }
 
 /**
- * The metric set the summary, the metric charts and the numbers table show, read from the view
- * (stillstats#124): revenue alone in Revenue only, every metric in Everything and with no saved
- * view. It is the one place those screens read the view. Each answer is a shared set, so it keeps
- * one identity across renders.
+ * The metric set the screens show, read from the current layout's metric cards (stillstats#126),
+ * never from a stored set. Each answer is a shared set, so it keeps one identity across renders.
  */
 export function metricSetOf(saved: Preferences): MetricSet {
-  return viewPreferenceOf(saved) === 'revenue' ? revenueAlone : everyMetric
+  return metricSetOfLayout(layoutOf(saved))
 }
 
 /**
- * Whether the nav offers Audience and Retention, read from the view (stillstats#125): both off in
- * Revenue only, both on in Everything and with no saved view. Each answer is a shared value, so it
- * keeps one identity across renders.
+ * Whether the nav offers Audience and Retention, read from the current layout's switches
+ * (stillstats#126). Each answer is a shared value, so it keeps one identity across renders.
  */
 export function screenSwitchesOf(saved: Preferences): ScreenSwitches {
-  return viewPreferenceOf(saved) === 'revenue' ? noScreens : bothScreens
+  return screenSwitchesOfLayout(layoutOf(saved))
 }
 
 /**

@@ -1,4 +1,5 @@
 import type { RevenueCurrency } from './currencies.ts'
+import type { Layout } from './layouts.ts'
 
 /** How many videos a page of the video list shows. */
 export const pageSizes = [10, 25, 50] as const
@@ -62,11 +63,18 @@ export interface Preferences {
   /** The web app's theme. An absent theme means System, which follows the system's own. */
   theme?: Theme
   /**
-   * The view: Everything, the whole app, or Revenue only, which shows the estimated revenue and
-   * hides the other numbers. An absent view means Everything. It is never an address value, and
-   * Revenue only writes no other preference.
+   * The view: Everything or Revenue only. The web app reads the layout instead, and keeps writing
+   * the view beside it only so the previous release's images, which read the view, show the
+   * creator's latest choice. A later remove release drops it (stillstats#126).
    */
   view?: ViewPreference
+  /**
+   * The current layout: the channel summary's cards, the Audience and Retention switches, and
+   * where it came from. The metric set is read from its metric cards. Every user who existed at
+   * migration 0051 holds one; a user created after it holds none until they choose one. "Reset
+   * preferences" sets it to a copy of Everything.
+   */
+  layout?: Layout
   /** Whether the sidebar is open, at 48rem and up. Open by default. */
   sidebarOpen?: boolean
   /**
@@ -89,7 +97,10 @@ export interface Preferences {
   whatsNewMarker?: string
 }
 
-/** GET, PUT and DELETE /api/me/preferences: the values now saved. DELETE answers `{}`. */
+/**
+ * GET, PUT and DELETE /api/me/preferences: the values now saved. DELETE answers a copy of the
+ * Everything layout alone, the one value a reset leaves.
+ */
 export type PreferencesAnswer = Preferences
 
 /** The body of PUT /api/me/preferences: the values to save. A key left out keeps its value. */

@@ -12,6 +12,7 @@ import {
   type AudienceWindow,
   adminFeedbackPageSize,
   adminGrantMaxBlocks,
+  appliedCopyOf,
   type BlockPreviewAnswer,
   type BlockRemovalPreviewAnswer,
   type ChannelSummaryAnswer,
@@ -389,7 +390,10 @@ export interface Held {
 export interface FakeApi {
   /** The signed-in account `GET /api/me` answers: created 2026-11-10 unless set. */
   me: MeAnswer
-  /** The preferences the server holds, which a save changes and a reset clears. */
+  /**
+   * The preferences the server holds, which a save changes and a reset clears to the Everything
+   * layout alone.
+   */
   preferences: Preferences
   /**
    * The channels `GET /api/channels` answers: `fakeChannel` alone unless set. A disconnect removes
@@ -854,8 +858,8 @@ function answerOf(api: FakeApi, { method, path, query, body }: FakeRequest): Ans
     return ok(api.preferences)
   }
   if (route === 'DELETE /api/me/preferences') {
-    api.preferences = {}
-    return ok({})
+    api.preferences = { layout: appliedCopyOf('everything') }
+    return ok(api.preferences)
   }
   if (route === 'POST /api/auth/sign-out') return ok({})
   if (route === 'POST /api/auth/sign-in/google' || route === 'POST /api/channels/connect') {
