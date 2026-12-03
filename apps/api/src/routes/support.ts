@@ -45,12 +45,7 @@ export function supportRoute(
   { support, reporter, database }: Pick<ApiDependencies, 'support' | 'reporter' | 'database'>,
 ): void {
   signedIn.get('/me/support', async (c) => {
-    if (!support) return c.json(noSupport)
     const userId = c.get('user').id
-    if (!fitsClientReferenceId(userId)) {
-      reporter.report({ message: "A user ID breaks Stripe's client_reference_id rule" })
-      return c.json(noSupport)
-    }
     const answer = await database.asUser(userId, (tx) =>
       supportAnswerOf(tx, userId, { support, reporter }),
     )

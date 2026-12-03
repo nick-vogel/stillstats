@@ -25,9 +25,9 @@ export default defineConfig({
   build: {
     rolldownOptions: {
       output: {
-        // Keep core React/UI vendor code together and merge tiny shared chunks so initial load
-        // avoids a 20-file modulepreload fan-out, while leaving lazy routes (charts, calendar,
-        // Sentry, secondary screens) split off the critical path.
+        // Keep core React/UI vendor code together and consolidate shared modules into a small set
+        // of initial chunks, while leaving lazy routes (charts, calendar, Sentry, secondary
+        // screens) split off the critical path.
         codeSplitting: {
           minShareCount: 2,
           groups: [

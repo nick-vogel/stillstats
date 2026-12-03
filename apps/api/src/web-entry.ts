@@ -42,9 +42,8 @@ function metaJson(name: string, value: unknown): string {
 const unconditionalSorts = new Set(['-publishedAt', 'publishedAt'])
 
 function positiveIntOf(value: string | null): number | undefined {
-  if (!value || !/^\d+$/.test(value)) return undefined
-  const parsed = Number(value)
-  return parsed >= 1 ? parsed : undefined
+  if (!value || !/^[1-9]\d*$/.test(value)) return undefined
+  return Number(value)
 }
 
 function pageSizeOfParam(value: string | null): PageSize | undefined {
@@ -63,6 +62,7 @@ export function preloadUrlsFor(
   requestUrl: string,
   channel: ListedChannel,
   saved: Preferences,
+  historyEnabled = true,
 ): string[] {
   const url = new URL(requestUrl)
   const rawPath = url.pathname.startsWith(webAppPath)
@@ -119,9 +119,11 @@ export function preloadUrlsFor(
     }
 
     // Video list URL matches VideoList -> videoListQueryOf, only when the client won't rewrite sort/window/filters.
+    const hasHistoryFilter = trafficSource !== undefined || minImpressions !== undefined
     const safeForList =
       unconditionalSorts.has(sort) &&
-      (!isRevenueOnly || (!isAfterPublish && !trafficSource && minImpressions === undefined))
+      (!hasHistoryFilter || historyEnabled) &&
+      (!isRevenueOnly || (!isAfterPublish && !hasHistoryFilter))
     if (safeForList) {
       const listQuery = new URLSearchParams({
         page: String(page),
@@ -150,7 +152,12 @@ export function preloadUrlsFor(
   // Video detail screen (/app/videos/:videoId)
   const videoMatch = /^\/videos\/([^/]+)$/.exec(path)
   if (videoMatch?.[1]) {
-    const videoId = decodeURIComponent(videoMatch[1])
+    let videoId: string
+    try {
+      videoId = decodeURIComponent(videoMatch[1])
+    } catch {
+      return []
+    }
     const query = new URLSearchParams({ window, ...range })
     return [`/api/channels/${channel.id}/videos/${encodeURIComponent(videoId)}?${query.toString()}`]
   }
@@ -244,16 +251,27 @@ export function createWebEntryHandler(deps: WebEntryDependencies) {
         const selected =
           data.channels.find((ch) => ch.id === requestedChannelId) ?? data.channels[0]
         if (selected) {
-          for (const preloadUrl of preloadUrlsFor(c.req.url, selected, data.preferences)) {
+          const selectedEntitlement = data.entitlements.channels.find(
+            (ch) => ch.channelId === selected.id,
+          )
+          const historyEnabled =
+            selectedEntitlement !== undefined && selectedEntitlement.tier !== 'free'
+          for (const preloadUrl of preloadUrlsFor(
+            c.req.url,
+            selected,
+            data.preferences,
+            historyEnabled,
+          )) {
             tags.push(
               `<link rel="preload" href="${escapeAttr(preloadUrl)}" as="fetch" crossorigin="use-credentials">`,
             )
           }
         }
       }
-    } catch {
-      // Never break HTML delivery on a transient DB/session read failure: the SPA falls back to
-      // fetching /api/me and rendering its own error alert.
+    } catch (error) {
+      // Never break HTML delivery on a transient DB/session read failure: report it and let the SPA
+      // fall back to fetching /api/me and rendering its own error alert.
+      deps.reporter.report({ message: 'The web entry bootstrap failed', error })
     }
 
     const injected = `${html.slice(0, headClose)}${tags.join('\n')}\n${html.slice(headClose)}`

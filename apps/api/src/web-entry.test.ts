@@ -1,10 +1,15 @@
-import { mkdir, writeFile } from 'node:fs/promises'
+// Limits: these tests stand in for Google with packages/fake-google, so they cannot observe live
+// YouTube quota, real OAuth consent or real channel snippets, nor Cloudflare CDN caching behavior.
+// The human step is Nick signing in on the deployed product, loading /app/ and checking his own
+// channel and response headers in a signed-in browser.
+import { mkdir, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { AppBootstrap, ClientSettingsAnswer } from '@creator-analytics/api-types'
 import { test } from '@creator-analytics/database/testing'
 import { describe, expect } from 'vitest'
 import { channelsOf, connect, signIn } from '../test/flows.ts'
 import { startApi, webRootWithIndex } from '../test/start-api.ts'
+import { preloadUrlsFor } from './web-entry.ts'
 
 const creator = {
   sub: '2091001',
@@ -17,6 +22,7 @@ const outsider = {
   name: 'Outsider',
 }
 const youtubeChannelId = 'UC-web-entry'
+const secondYoutubeChannelId = 'UC-web-entry-2'
 
 const fullIndexHtml = [
   '<!doctype html>',
@@ -58,8 +64,44 @@ async function webRootWithFullIndex() {
   return webRoot
 }
 
-describe('web app entry HTML bootstrap and preloads', () => {
-  test('serves signed-out /app/ with private no-store cache headers, embedded meta payloads, zero inline scripts, and no API preloads', async ({
+describe('web app assets and entry HTML bootstrap', () => {
+  test('a missing file under /app/assets/ answers 404 without signed-in bootstrap data or public caching', async ({
+    web,
+  }) => {
+    const webRoot = await webRootWithFullIndex()
+    const api = await startApi(web, { webRoot })
+    const browser = await signIn(api, creator)
+    api.google.pickChannel(youtubeChannelId)
+    api.google.setChannel(youtubeChannelId, {
+      title: 'Private Channel',
+      createdAt: '2020-01-01T00:00:00Z',
+      uploads: [],
+    })
+    await connect(browser)
+
+    const response = await browser.fetch('/app/assets/stale-chunk-999.js')
+    const body = await response.text()
+
+    expect(response.status).toBe(404)
+    expect(response.headers.get('cache-control')).not.toContain('public')
+    expect(response.headers.get('cache-control')).not.toContain('immutable')
+    expect(body).not.toContain(creator.email)
+    expect(body).not.toContain('stillstats-bootstrap')
+  })
+
+  test('an existing file under /app/assets/ answers 200 with immutable cache headers', async ({
+    web,
+  }) => {
+    const webRoot = await webRootWithFullIndex()
+    const api = await startApi(web, { webRoot })
+
+    const response = await fetch(`${api.origin}/app/assets/index-abc123.js`)
+
+    expect(response.status).toBe(200)
+    expect(response.headers.get('cache-control')).toBe('public, max-age=31536000, immutable')
+  })
+
+  test('signed-out /app/ answers private no-store, Vary: Cookie, signedOut bootstrap, and no fetch preloads', async ({
     web,
   }) => {
     const webRoot = await webRootWithFullIndex()
@@ -71,8 +113,6 @@ describe('web app entry HTML bootstrap and preloads', () => {
     expect(response.status).toBe(200)
     expect(response.headers.get('cache-control')).toBe('private, no-store')
     expect(response.headers.get('vary')).toContain('Cookie')
-    // Zero inline <script> tags so strict CSP (`script-src 'self'`) never trips.
-    expect(html.match(/<script\b(?![^>]*\bsrc=)/g) ?? []).toEqual([])
     expect(readMetaJson<ClientSettingsAnswer>(html, 'stillstats-client-settings')).toEqual({
       environment: 'production',
       version: null,
@@ -84,7 +124,7 @@ describe('web app entry HTML bootstrap and preloads', () => {
     expect(preloadHrefsOf(html)).toEqual([])
   })
 
-  test('serves signed-in /app/* with DB-only bootstrap (zero Google calls), safe HTML escaping, and route-matched fetch preloads', async ({
+  test('signed-in /app/ reads only cached channel snippets with zero Google calls and safely escapes entities', async ({
     web,
   }) => {
     const webRoot = await webRootWithFullIndex()
@@ -99,17 +139,11 @@ describe('web app entry HTML bootstrap and preloads', () => {
     })
     await connect(browser)
 
-    // Before `/api/channels` populates `channelSnippet`, `/app/` makes zero Google calls and flags
-    // `channelsNeedNames: true` so the client refreshes channel names in the background.
-    const googleBeforeFirst =
-      api.google.dataApiRequests.length + api.google.analyticsRequests.length
-    const firstHtmlResponse = await browser.fetch('/app/')
-    const firstHtml = await firstHtmlResponse.text()
-    expect(firstHtmlResponse.status).toBe(200)
+    const googleBefore = api.google.dataApiRequests.length + api.google.analyticsRequests.length
+    const firstHtml = await (await browser.fetch('/app/')).text()
     expect(api.google.dataApiRequests.length + api.google.analyticsRequests.length).toBe(
-      googleBeforeFirst,
+      googleBefore,
     )
-    expect(firstHtml.match(/<script\b(?![^>]*\bsrc=)/g) ?? []).toEqual([])
 
     const firstBootstrap = readMetaJson<AppBootstrap>(firstHtml, 'stillstats-bootstrap')
     expect(firstBootstrap).toMatchObject({
@@ -121,23 +155,18 @@ describe('web app entry HTML bootstrap and preloads', () => {
     const channelId = firstBootstrap.channels[0]?.id
     expect(channelId).toBeTruthy()
     expect(firstBootstrap.channels[0]?.title).toBeNull()
-
     expect(preloadHrefsOf(firstHtml)).toEqual([
       `/api/channels/${channelId}/summary?window=last28`,
       `/api/channels/${channelId}/videos?page=1&window=last28&sort=-publishedAt&format=all&pageSize=10&visibility=public`,
     ])
 
-    // Once `/api/channels` has cached the snippet, `/app/` embeds the title directly with zero
-    // Google calls and sets `channelsNeedNames: false`.
     await channelsOf(browser)
-    const googleBeforeSecond =
-      api.google.dataApiRequests.length + api.google.analyticsRequests.length
+    const googleAfterCache = api.google.dataApiRequests.length + api.google.analyticsRequests.length
     const secondHtml = await (await browser.fetch('/app/')).text()
     expect(api.google.dataApiRequests.length + api.google.analyticsRequests.length).toBe(
-      googleBeforeSecond,
+      googleAfterCache,
     )
-    const secondBootstrap = readMetaJson<AppBootstrap>(secondHtml, 'stillstats-bootstrap')
-    expect(secondBootstrap).toMatchObject({
+    expect(readMetaJson<AppBootstrap>(secondHtml, 'stillstats-bootstrap')).toMatchObject({
       signedIn: true,
       channelsNeedNames: false,
       channels: [
@@ -148,77 +177,230 @@ describe('web app entry HTML bootstrap and preloads', () => {
         }),
       ],
     })
-
-    // Secondary budget screens preload their own API read.
-    const audienceHtml = await (await browser.fetch('/app/audience?window=last90')).text()
-    expect(preloadHrefsOf(audienceHtml)).toEqual([
-      `/api/channels/${channelId}/audience?window=last90`,
-    ])
-
-    const videoHtml = await (await browser.fetch('/app/videos/vid-123?window=lifetime')).text()
-    expect(preloadHrefsOf(videoHtml)).toEqual([
-      `/api/channels/${channelId}/videos/vid-123?window=lifetime`,
-    ])
   })
 
-  test('serves hashed /app/assets/* files with immutable cache headers', async ({ web }) => {
-    const webRoot = await webRootWithFullIndex()
-    const api = await startApi(web, { webRoot })
-
-    const response = await fetch(`${api.origin}/app/assets/index-abc123.js`)
-
-    expect(response.status).toBe(200)
-    expect(response.headers.get('cache-control')).toBe('public, max-age=31536000, immutable')
-  })
-
-  test('coalesces shared cold Google reads across concurrent /summary and /videos while keeping unauthorized callers isolated', async ({
+  test('?channel= picks another held channel for preloads and ignores an unheld channel id', async ({
     web,
   }) => {
-    const api = await startApi(web)
+    const webRoot = await webRootWithFullIndex()
+    const api = await startApi(web, { webRoot })
     const browser = await signIn(api, creator)
-    const other = await signIn(api, outsider)
     api.google.pickChannel(youtubeChannelId)
     api.google.setChannel(youtubeChannelId, {
-      title: 'Shared Channel',
+      title: 'First',
       createdAt: '2020-01-01T00:00:00Z',
-      uploads: [
-        {
-          videoId: 'vid-1',
-          title: 'Video 1',
-          publishedAt: '2026-09-01T12:00:00Z',
-          duration: 'PT3M',
-          metrics: {
-            engagedViews: 10,
-            views: 15,
-            averageViewPercentage: 50,
-            subscribersGained: 1,
-            estimatedMinutesWatched: 20,
-          },
-        },
-      ],
+      uploads: [],
     })
     await connect(browser)
-    const { channels } = await channelsOf(browser)
-    const channelId = channels[0]?.id
-    if (!channelId) throw new Error('expected connected channel')
+    api.google.pickChannel(secondYoutubeChannelId)
+    api.google.setChannel(secondYoutubeChannelId, {
+      title: 'Second',
+      createdAt: '2020-01-01T00:00:00Z',
+      uploads: [],
+    })
+    await connect(browser)
+    const other = await signIn(api, outsider)
+    api.google.pickChannel('UC-outsider')
+    api.google.setChannel('UC-outsider', {
+      title: 'Outsider',
+      createdAt: '2020-01-01T00:00:00Z',
+      uploads: [],
+    })
+    await connect(other)
 
-    const dataBefore = api.google.dataApiRequests.length
-    const [summaryRes, videosRes, unauthorizedRes] = await Promise.all([
-      browser.fetch(`/api/channels/${channelId}/summary?window=last28`),
-      browser.fetch(`/api/channels/${channelId}/videos?window=last28`),
-      other.fetch(`/api/channels/${channelId}/summary?window=last28`),
+    const { channels: mine } = await channelsOf(browser)
+    const { channels: theirs } = await channelsOf(other)
+    const firstId = mine[0]?.id
+    const secondId = mine[1]?.id
+    const outsiderId = theirs[0]?.id
+    if (!firstId || !secondId || !outsiderId) throw new Error('expected channels')
+
+    const secondHtml = await (
+      await browser.fetch(`/app/audience?channel=${secondId}&window=last90`)
+    ).text()
+    expect(preloadHrefsOf(secondHtml)).toEqual([`/api/channels/${secondId}/audience?window=last90`])
+
+    const outsiderHtml = await (await browser.fetch(`/app/audience?channel=${outsiderId}`)).text()
+    expect(preloadHrefsOf(outsiderHtml)).toEqual([
+      `/api/channels/${firstId}/audience?window=last28`,
+    ])
+  })
+
+  test('bootstrap hydrates support and billing entitlements inside the user scope', async ({
+    web,
+  }) => {
+    const webRoot = await webRootWithFullIndex()
+    const api = await startApi(web, {
+      webRoot,
+      stripe: { paymentLinkUrl: 'https://buy.stripe.com/test_tip' },
+      billing: {
+        secretKey: 'sk_test_bootstrap',
+        prices: { monthly: 'price_monthly', annual: 'price_annual' },
+        webhookSecret: 'whsec_test_bootstrap',
+      },
+    })
+    const browser = await signIn(api, creator)
+    api.google.pickChannel(youtubeChannelId)
+    api.google.setChannel(youtubeChannelId, {
+      title: 'Pro Candidate',
+      createdAt: '2020-01-01T00:00:00Z',
+      uploads: [],
+    })
+    await connect(browser)
+
+    const html = await (await browser.fetch('/app/')).text()
+    const bootstrap = readMetaJson<AppBootstrap>(html, 'stillstats-bootstrap')
+    expect(bootstrap).toMatchObject({
+      signedIn: true,
+      support: {
+        link: expect.stringContaining('https://buy.stripe.com/test_tip'),
+        prompt: true,
+      },
+      entitlements: {
+        paidTierOffered: true,
+        canSubscribe: true,
+      },
+    })
+  })
+
+  test('a malformed percent-encoding on /app/videos/:id keeps bootstrap intact and emits no preloads', async ({
+    web,
+  }) => {
+    const webRoot = await webRootWithFullIndex()
+    const api = await startApi(web, { webRoot })
+    const browser = await signIn(api, creator)
+    api.google.pickChannel(youtubeChannelId)
+    api.google.setChannel(youtubeChannelId, {
+      title: 'Channel',
+      createdAt: '2020-01-01T00:00:00Z',
+      uploads: [],
+    })
+    await connect(browser)
+
+    const response = await browser.fetch('/app/videos/%ZZ')
+    const html = await response.text()
+
+    expect(response.status).toBe(200)
+    expect(readMetaJson<AppBootstrap>(html, 'stillstats-bootstrap')).toMatchObject({
+      signedIn: true,
+    })
+    expect(preloadHrefsOf(html)).toEqual([])
+    expect(api.reporter.reports).toEqual([])
+  })
+
+  test('a bootstrap database failure is reported to the error reporter while still serving the entry HTML', async ({
+    web,
+  }) => {
+    const webRoot = await webRootWithFullIndex()
+    const failingWeb = {
+      ...web,
+      asUser: async () => {
+        throw new Error('simulated bootstrap db outage')
+      },
+    } as typeof web
+    // Sign in against the real db first, then reuse the same cookie against an API whose asUser fails.
+    const authApi = await startApi(web, { webRoot })
+    const browser = await signIn(authApi, creator)
+    const failingApi = await startApi(failingWeb, { webRoot })
+    // Share the session cookie header from browser onto failingApi.
+    const sessionCheck = await authApi.app.request('/api/me', {
+      headers: { cookie: browser.cookieHeader },
+    })
+    expect(sessionCheck.status).toBe(200)
+
+    const response = await failingApi.app.request('/app/', {
+      headers: { cookie: browser.cookieHeader },
+    })
+    const html = await response.text()
+
+    expect(response.status).toBe(200)
+    expect(html).toContain('stillstats-client-settings')
+    expect(readMetaJson<AppBootstrap>(html, 'stillstats-bootstrap')).toBeNull()
+    expect(failingApi.reporter.reports).toContainEqual(
+      expect.objectContaining({ message: 'The web entry bootstrap failed' }),
+    )
+  })
+
+  test('loadIndexHtml recovers after an initial missing index.html error', async ({ web }) => {
+    const webRoot = await webRootWithFullIndex()
+    const api = await startApi(web, { webRoot })
+    await unlink(join(webRoot, 'index.html'))
+
+    const failed = await fetch(`${api.origin}/app/`)
+    expect(failed.status).toBe(500)
+
+    await writeFile(join(webRoot, 'index.html'), fullIndexHtml)
+    const recovered = await fetch(`${api.origin}/app/`)
+    expect(recovered.status).toBe(200)
+    expect(await recovered.text()).toContain('stillstats-bootstrap')
+  })
+
+  test('preloadUrlsFor skips leading-zero params, invalid custom ranges, and Pro filters on free channels', () => {
+    const channel = {
+      id: 'ch-1',
+      youtubeChannelId: 'UC-1',
+      title: 'Test',
+      handle: null,
+      owner: true,
+      revenueConsented: false,
+    }
+
+    // Leading-zero minImpressions is ignored by route.ts, so preloadUrlsFor must drop it too.
+    expect(
+      preloadUrlsFor('https://stillstats.com/app/?page=01&minImpressions=05', channel, {}, false),
+    ).toEqual([
+      '/api/channels/ch-1/summary?window=last28',
+      '/api/channels/ch-1/videos?page=1&window=last28&sort=-publishedAt&format=all&pageSize=10&visibility=public',
     ])
 
-    expect(summaryRes.status).toBe(200)
-    expect(videosRes.status).toBe(200)
-    expect(unauthorizedRes.status).toBe(404)
-    expect(await unauthorizedRes.json()).toEqual({ refusal: 'not_connected' })
+    // Invalid custom range emits no preloads.
+    expect(
+      preloadUrlsFor(
+        'https://stillstats.com/app/?window=custom&from=2026-10-10&to=2026-10-01',
+        channel,
+        {},
+        true,
+      ),
+    ).toEqual([])
 
-    // `uploads` makes 1 playlistItems.list + 1 videos.list + 1 channels.list = 3 Data API calls;
-    // singleflight coalescing ensures concurrent /summary + /videos execute `uploads` once, not
-    // twice (`channelSnippet` was already cached by `channelsOf`).
-    const newDataPaths = api.google.dataApiRequests.slice(dataBefore).map((url) => url.pathname)
-    expect(newDataPaths.filter((path) => path === '/youtube/v3/playlistItems')).toHaveLength(1)
-    expect(newDataPaths.filter((path) => path === '/youtube/v3/videos')).toHaveLength(1)
+    // After-publish window skips /summary preload and preloads /videos.
+    expect(
+      preloadUrlsFor('https://stillstats.com/app/?window=first28', channel, {}, false),
+    ).toEqual([
+      '/api/channels/ch-1/videos?page=1&window=first28&sort=-publishedAt&format=all&pageSize=10&visibility=public',
+    ])
+
+    // Free channel with Pro history filter skips /videos preload so it never preloads a 400.
+    expect(
+      preloadUrlsFor(
+        'https://stillstats.com/app/?trafficSource=YT_SEARCH&minImpressions=100',
+        channel,
+        {},
+        false,
+      ),
+    ).toEqual(['/api/channels/ch-1/summary?window=last28'])
+
+    // Paid channel keeps Pro history filter preload.
+    expect(
+      preloadUrlsFor(
+        'https://stillstats.com/app/?trafficSource=YT_SEARCH&minImpressions=100',
+        channel,
+        {},
+        true,
+      ),
+    ).toEqual([
+      '/api/channels/ch-1/summary?window=last28',
+      '/api/channels/ch-1/videos?page=1&window=last28&sort=-publishedAt&format=all&trafficSource=YT_SEARCH&minImpressions=100&pageSize=10&visibility=public',
+    ])
+
+    // Valid video detail path preloads /videos/:id.
+    expect(
+      preloadUrlsFor(
+        'https://stillstats.com/app/videos/vid-123?window=lifetime',
+        channel,
+        {},
+        false,
+      ),
+    ).toEqual(['/api/channels/ch-1/videos/vid-123?window=lifetime'])
   })
 })

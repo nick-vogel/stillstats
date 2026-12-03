@@ -216,8 +216,8 @@ export function createApi({
   // own signature check.
   if (cloudflareAccess) app.use(cloudflareAccessCheck(cloudflareAccess, reporter))
 
-  // Compress text/JS/CSS/JSON responses when the client accepts gzip/deflate, cutting bundle and
-  // API payload transfer times ~3x without adding a separate route entry.
+  // Compress text/JS/CSS/JSON responses when the client accepts gzip/deflate, without adding a
+  // separate route entry.
   app.use(compress())
 
   // Every API request reports where its time went, in its Server-Timing header and one log line.
@@ -450,11 +450,26 @@ export function createApi({
     const assetPath = c.req.path.slice(webAppPath.length)
     // Route entry requests directly to the bootstrap-injecting entry handler instead of raw index.html.
     if (assetPath === '' || assetPath === '/' || assetPath === '/index.html') return next()
-    const response = await serveWebAsset(c, next)
-    if (assetPath.startsWith('/assets/') && c.res.status === 200) {
-      c.header('Cache-Control', 'public, max-age=31536000, immutable')
+    // Hashed files under /app/assets/ must never fall through to the signed-in HTML entry handler:
+    // a stale chunk name from an older tab must answer 404, and immutable caching applies only to
+    // files that serveStatic actually served.
+    if (assetPath.startsWith('/assets/')) {
+      let missing = false
+      const response = await serveWebAsset(c, async () => {
+        missing = true
+      })
+      if (missing) {
+        c.header('Cache-Control', 'private, no-store')
+        return c.text('Not Found', 404)
+      }
+      if (response) {
+        response.headers.set('Cache-Control', 'public, max-age=31536000, immutable')
+      } else {
+        c.header('Cache-Control', 'public, max-age=31536000, immutable')
+      }
+      return response
     }
-    return response
+    return serveWebAsset(c, next)
   })
   // Client-side routes and /app itself get the entry page with embedded client settings, bootstrap
   // state, and data preload hints.
