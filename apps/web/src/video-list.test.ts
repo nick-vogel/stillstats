@@ -2598,16 +2598,23 @@ describe('the list with a mixed metric set (stillstats#125)', () => {
     expect(optionalColumnsOf(false, engagedAndRevenue)).toEqual([])
   })
 
-  test('without engaged views, each column in the set shows switched on whatever is saved, Revenue with consent, and no switch is offered', () => {
-    const saved = { watchTimeColumn: false, revenueColumn: false } as const
-    const switches = listSwitchesOf(saved, true, watchAndRevenue)
+  test('without engaged views, the saved switches apply and are offered with two optional columns in the set, Watch hours and Revenue with consent, and not with one, Watch hours without consent, which shows switched on with no switch (stillstats#122)', () => {
+    const saved = { watchTimeColumn: false, revenueColumn: true } as const
+    const consented = listSwitchesOf(saved, true, watchAndRevenue)
 
-    expect(switches).toEqual({ views: false, watchTime: true, revenue: true })
-    expect(listSwitchesOf(saved, false, watchAndRevenue).revenue).toBe(false)
-    expect(optionalColumnsOf(true, watchAndRevenue)).toEqual([])
+    expect(consented).toEqual({ views: false, watchTime: false, revenue: true })
+    expect(optionalColumnsOf(true, watchAndRevenue)).toEqual(['watchTime', 'revenue'])
     expect(
-      labelsOf(listColumnsShownOf(switches, { metrics: watchAndRevenue, window: 'last28' })),
-    ).toEqual(['Published', 'Watch hours', 'Revenue'])
+      labelsOf(listColumnsShownOf(consented, { metrics: watchAndRevenue, window: 'last28' })),
+    ).toEqual(['Published', 'Revenue'])
+
+    const unconsented = listSwitchesOf(saved, false, watchAndRevenue)
+
+    expect(unconsented).toEqual({ views: false, watchTime: true, revenue: false })
+    expect(optionalColumnsOf(false, watchAndRevenue)).toEqual([])
+    expect(
+      labelsOf(listColumnsShownOf(unconsented, { metrics: watchAndRevenue, window: 'last28' })),
+    ).toEqual(['Published', 'Watch hours'])
     expect(detailColumnsShownOf({ metrics: watchAndRevenue }).map(({ label }) => label)).toEqual([
       'Published',
     ])

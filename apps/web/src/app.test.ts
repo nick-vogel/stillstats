@@ -7487,6 +7487,38 @@ describe('the current layout', () => {
     ])
   })
 
+  test('a layout of the views, watch hours and revenue cards, with no engaged views, offers the three column switches and honours the saved ones (stillstats#122)', async () => {
+    const api = installFakeApi({
+      layout: {
+        version: 1,
+        cards: [
+          { type: 'views', width: 4 },
+          { type: 'watchTime', width: 4 },
+          { type: 'revenue', width: 4 },
+        ],
+        audience: true,
+        retention: true,
+      },
+      viewsColumn: true,
+      watchTimeColumn: false,
+      revenueColumn: true,
+    })
+    api.channels = [{ ...fakeChannel, revenueConsentedAt: '2026-10-01T00:00:00.000Z' }]
+    api.listRevenue = { currency: 'USD', reported: true }
+    const { container } = await render()
+
+    expect(headingsOf(container)).not.toContain('Watch hours')
+    expect(headingsOf(container)).toEqual(expect.arrayContaining(['Views', 'Revenue']))
+    expect(switchNamed(container, 'Views').checked).toBe(true)
+    expect(switchNamed(container, 'Watch hours').checked).toBe(false)
+    expect(switchNamed(container, 'Revenue').checked).toBe(true)
+
+    await click(switchNamed(container, 'Watch hours'))
+
+    expect(api.preferences.watchTimeColumn).toBe(true)
+    expect(headingsOf(container)).toContain('Watch hours')
+  })
+
   test.for([
     ['the channel summary', ''],
     ["a video's detail screen", 'videos/video-1'],
