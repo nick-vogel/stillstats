@@ -1,5 +1,5 @@
 ---
-title: Make the channel summary your own
+title: Make Stillstats your own with Layouts
 screen: /app/
 ---
 
