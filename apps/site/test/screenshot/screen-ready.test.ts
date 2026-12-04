@@ -53,4 +53,20 @@ describe('when the browser walk takes a screen to have landed', () => {
   test('a signed-in screen without its heading yet has not landed', () => {
     expect(screenLanded(screenOf(`<main>${header}</main>`))).toBe(false)
   })
+
+  test('the heading of the screen it left, hidden while the next screen loads, holds the screen back', () => {
+    // stillstats#209: React hides the screen on view with an inline `display: none` while the next
+    // screen's lazy chunk loads, so its heading is still in the document but shows nothing.
+    const screen = screenOf(
+      `<main>${header}<div style="display: none !important"><h1>A video</h1></div></main>`,
+    )
+    expect(screenLanded(screen)).toBe(false)
+  })
+
+  test("the next screen's heading lands the screen beside the hidden heading of the one it left", () => {
+    const screen = screenOf(
+      `<main>${header}<div style="display: none !important"><h1>A video</h1></div><h1>Upgrade to Pro</h1></main>`,
+    )
+    expect(screenLanded(screen)).toBe(true)
+  })
 })
