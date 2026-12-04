@@ -26,12 +26,12 @@ So this file reports two periods:
 
 Before #146. The budget is p75 LCP under 2,500 ms and p75 INP under 200 ms.
 
-| Screen | LCP n | LCP p50 | LCP p75 | LCP p95 | INP n | INP p75 |
-|---|---:|---:|---:|---:|---:|---:|
-| `/app/` | 86 | 1,296 | 1,848 | 2,775 | 60 | 40 |
-| `/app/videos/:id` | 10 | 1,010 | 1,127 | 4,022 | 12 | 40 |
-| `/app/retention` | 6 | 516 | 904 | 1,109 | 7 | 60 |
-| `/app/audience` | 0 | | | | 0 | |
+| Screen            | LCP n | LCP p50 | LCP p75 | LCP p95 | INP n | INP p75 |
+| ----------------- | ----: | ------: | ------: | ------: | ----: | ------: |
+| `/app/`           |    86 |   1,296 |   1,848 |   2,775 |    60 |      40 |
+| `/app/videos/:id` |    10 |   1,010 |   1,127 |   4,022 |    12 |      40 |
+| `/app/retention`  |     6 |     516 |     904 |   1,109 |     7 |      60 |
+| `/app/audience`   |     0 |         |         |         |     0 |         |
 
 Every screen with data already meets the budget at p75. Audience sent no web vital in the period, so it has no number yet. After #146 there is one load of `/app/`, LCP 696 ms and INP 160 ms.
 
@@ -41,28 +41,28 @@ LCP is the wrong measure of the wait here: it fires on the largest paint, which 
 
 `answer_shown`: from navigation start (a load, so the startup chain counts) or from the input (a change) to the rendered answer. Warm means every read came from the cache (`hit`, or `stored` for the retention comparison's stored curves); cold means at least one read went to Google (`miss`). Before #146, in ms:
 
-| Screen | Kind | Cache | n | p50 | p75 | p95 |
-|---|---|---|---:|---:|---:|---:|
-| `/app/` | load | warm | 75 | 919 | 1,292 | 1,903 |
-| `/app/` | load | cold | 33 | 2,536 | 3,122 | 4,817 |
-| `/app/` | change | warm | 118 | 571 | 745 | 1,120 |
-| `/app/` | change | cold | 8 | 2,509 | 4,627 | 5,772 |
-| `/app/videos/:id` | load | warm | 23 | 496 | 872 | 2,619 |
-| `/app/videos/:id` | load | cold | 16 | 2,397 | 2,508 | 2,842 |
-| `/app/audience` | load | warm | 6 | 134 | 289 | 395 |
-| `/app/audience` | load | cold | 4 | 1,895 | 2,150 | 2,463 |
-| `/app/retention` | load | warm | 11 | 416 | 1,082 | 3,110 |
-| `/app/retention` | change | warm | 4 | 1,160 | 1,204 | 1,302 |
+| Screen            | Kind   | Cache |   n |   p50 |   p75 |   p95 |
+| ----------------- | ------ | ----- | --: | ----: | ----: | ----: |
+| `/app/`           | load   | warm  |  75 |   919 | 1,292 | 1,903 |
+| `/app/`           | load   | cold  |  33 | 2,536 | 3,122 | 4,817 |
+| `/app/`           | change | warm  | 118 |   571 |   745 | 1,120 |
+| `/app/`           | change | cold  |   8 | 2,509 | 4,627 | 5,772 |
+| `/app/videos/:id` | load   | warm  |  23 |   496 |   872 | 2,619 |
+| `/app/videos/:id` | load   | cold  |  16 | 2,397 | 2,508 | 2,842 |
+| `/app/audience`   | load   | warm  |   6 |   134 |   289 |   395 |
+| `/app/audience`   | load   | cold  |   4 | 1,895 | 2,150 | 2,463 |
+| `/app/retention`  | load   | warm  |  11 |   416 | 1,082 | 3,110 |
+| `/app/retention`  | change | warm  |   4 | 1,160 | 1,204 | 1,302 |
 
 The changes on `/app/`, by what changed:
 
-| Trigger | Cache | n | p50 | p75 | p95 |
-|---|---|---:|---:|---:|---:|
-| filter | warm | 70 | 591 | 724 | 1,011 |
-| sort | warm | 26 | 505 | 568 | 1,161 |
-| page | warm | 8 | 478 | 524 | 721 |
-| window | warm | 18 | 908 | 1,130 | 1,307 |
-| window | cold | 8 | 2,509 | 4,627 | 5,772 |
+| Trigger | Cache |   n |   p50 |   p75 |   p95 |
+| ------- | ----- | --: | ----: | ----: | ----: |
+| filter  | warm  |  70 |   591 |   724 | 1,011 |
+| sort    | warm  |  26 |   505 |   568 | 1,161 |
+| page    | warm  |   8 |   478 |   524 |   721 |
+| window  | warm  |  18 |   908 | 1,130 | 1,307 |
+| window  | cold  |   8 | 2,509 | 4,627 | 5,772 |
 
 Every cold change was a window change: the filters, sorts and pages always found their reads cached.
 
@@ -72,20 +72,20 @@ After #146, three answers so far: a warm `/app/` load in 598 ms, a cold one in 6
 
 GlitchTip, the whole period at a sample rate of 1.0 (nearly all before #146), the budget screens' routes and the startup reads, in ms:
 
-| Route | n | p50 | p95 |
-|---|---:|---:|---:|
-| `GET /api/channels/:channelId/videos` | 1,235 | 343 | 4,806 |
-| `GET /api/channels/:channelId/summary` | 228 | 663 | 9,300 |
-| `GET /api/channels/:channelId/videos/:videoId` | 54 | 427 | 2,484 |
-| `GET /api/channels/:channelId/audience` | 15 | 59 | 17,996 |
-| `GET /api/channels/:channelId/retention-curves` | 38 | 24 | 177 |
-| `GET /api/channels` | 398 | 30 | 343 |
-| `GET /api/me` | 156 | 7 | 30 |
-| `GET /api/me/entitlements` | 135 | 38 | 73 |
-| `GET /api/me/preferences` | 131 | 30 | 59 |
-| `GET /api/me/support` | 200 | 24 | 59 |
-| `GET /api/client-settings` | 301 | 1 | 2 |
-| `POST /api/events` | 289 | 275 | 1,284 |
+| Route                                           |     n | p50 |    p95 |
+| ----------------------------------------------- | ----: | --: | -----: |
+| `GET /api/channels/:channelId/videos`           | 1,235 | 343 |  4,806 |
+| `GET /api/channels/:channelId/summary`          |   228 | 663 |  9,300 |
+| `GET /api/channels/:channelId/videos/:videoId`  |    54 | 427 |  2,484 |
+| `GET /api/channels/:channelId/audience`         |    15 |  59 | 17,996 |
+| `GET /api/channels/:channelId/retention-curves` |    38 |  24 |    177 |
+| `GET /api/channels`                             |   398 |  30 |    343 |
+| `GET /api/me`                                   |   156 |   7 |     30 |
+| `GET /api/me/entitlements`                      |   135 |  38 |     73 |
+| `GET /api/me/preferences`                       |   131 |  30 |     59 |
+| `GET /api/me/support`                           |   200 |  24 |     59 |
+| `GET /api/client-settings`                      |   301 |   1 |      2 |
+| `POST /api/events`                              |   289 | 275 |  1,284 |
 
 A 401 to 404 answer sends no trace (ADR 0023), so the refusals are not in these numbers.
 
@@ -93,11 +93,11 @@ A 401 to 404 answer sends no trace (ADR 0023), so the refusals are not in these 
 
 The API log line after #146, 129 requests, in ms. "In process" is the request's total less its reads' Google and database time: the route's own work, the session read, serialising and compressing the answer.
 
-| Route | n | Total p50 | Total p95 | In process p50 | In process p95 | With a cold read |
-|---|---:|---:|---:|---:|---:|---:|
-| `GET .../videos` | 60 | 400 | 1,239 | 381 | 486 | 20 |
-| `GET .../summary` | 3 | 1,235 | 4,352 | 292 | 302 | 2 |
-| `GET /api/channels` | 12 | 32 | 155 | 32 | 100 | 1 |
+| Route               |   n | Total p50 | Total p95 | In process p50 | In process p95 | With a cold read |
+| ------------------- | --: | --------: | --------: | -------------: | -------------: | ---------------: |
+| `GET .../videos`    |  60 |       400 |     1,239 |            381 |            486 |               20 |
+| `GET .../summary`   |   3 |     1,235 |     4,352 |            292 |            302 |                2 |
+| `GET /api/channels` |  12 |        32 |       155 |             32 |            100 |                1 |
 
 The slowest requests, read by read (Google ms, database ms):
 
@@ -112,39 +112,39 @@ A warm video list spends about 380 ms in process on every request, filter, sort 
 
 Run on staging on 2026-12-04, 20:53 to 20:54 UTC, after stillstats#146, on the maintainer's channel just reconnected to Google. The cache was not cleared with the printed statement, since no one ran it as the superuser; the reconnect left the channel with no cached reads except those its first `/app/` load had just made: the uploads list and the `last28` reads. So the cold pass is cold for every other window, and never for the uploads list. Times in ms, from the `Server-Timing` header. A read can miss with no Google time when it refuses (revenue on a channel without it), so "reads to Google" counts only the misses that called Google. Google time can pass the total, because #146 runs a route's reads in waves.
 
-| Read | Window | Cold total | Cold reads to Google | Cold Google time | Warm total | Warm in process |
-|---|---|---:|---:|---:|---:|---:|
-| `/app/` summary | lifetime | 628 | 2 of 9 | 346 | 187 | 182 |
-| `/app/` video list | lifetime | 1,505 | 1 of 5 | 271 | 1,133 | 1,122 |
-| `/app/videos/:id` | lifetime | 607 | 6 of 11 | 1,227 | 30 | 15 |
-| `/app/` summary | last7 | 349 | 2 of 9 | 196 | 118 | 113 |
-| `/app/` video list | last7 | 836 | 1 of 5 | 354 | 554 | 542 |
-| `/app/videos/:id` | last7 | 334 | 5 of 11 | 635 | 38 | 21 |
-| `/app/audience` | last7 | 382 | 8 of 10 | 1,259 | 21 | 19 |
-| `/app/` summary | last28 | 159 | 0 of 9 | 0 | 174 | 167 |
-| `/app/` video list | last28 | 545 | 0 of 5 | 0 | 531 | 512 |
-| `/app/videos/:id` | last28 | 356 | 4 of 11 | 500 | 31 | 14 |
-| `/app/audience` | last28 | 340 | 8 of 10 | 1,164 | 12 | 10 |
-| `/app/` summary | last90 | 436 | 2 of 9 | 217 | 230 | 223 |
-| `/app/` video list | last90 | 785 | 1 of 5 | 242 | 706 | 682 |
-| `/app/videos/:id` | last90 | 37 | 0 of 11 | 0 | 39 | 19 |
-| `/app/audience` | last90 | 423 | 8 of 10 | 1,595 | 15 | 13 |
-| `/app/` summary | last365 | 441 | 2 of 9 | 214 | 204 | 198 |
-| `/app/` video list | last365 | 1,120 | 1 of 5 | 240 | 990 | 975 |
-| `/app/videos/:id` | last365 | 38 | 0 of 11 | 0 | 38 | 18 |
-| `/app/audience` | last365 | 1,254 | 8 of 10 | 3,027 | 16 | 15 |
-| `/app/` video list | first1 | 1,406 | 10 of 14 | 1,771 | 1,076 | 1,045 |
-| `/app/videos/:id` | first1 | 507 | 5 of 12 | 494 | 263 | 243 |
-| `/app/` video list | first7 | 1,531 | 9 of 14 | 1,473 | 1,011 | 984 |
-| `/app/videos/:id` | first7 | 670 | 5 of 12 | 500 | 285 | 266 |
-| `/app/` video list | first28 | 1,438 | 9 of 14 | 1,510 | 1,058 | 1,038 |
-| `/app/videos/:id` | first28 | 388 | 0 of 12 | 0 | 284 | 267 |
-| `/app/` video list | first90 | 1,841 | 9 of 15 | 1,726 | 1,306 | 1,277 |
-| `/app/videos/:id` | first90 | 304 | 0 of 12 | 0 | 309 | 289 |
-| `/app/` video list | first365 | 2,969 | 10 of 17 | 2,954 | 1,905 | 1,876 |
-| `/app/videos/:id` | first365 | 342 | 0 of 12 | 0 | 364 | 332 |
-| `/app/retention` curves | none | 18 | 0 of 1 | 0 | 17 | 9 |
-| `/app/retention` picker | none | 1,149 | 0 of 5 | 0 | 1,188 | 1,175 |
+| Read                    | Window   | Cold total | Cold reads to Google | Cold Google time | Warm total | Warm in process |
+| ----------------------- | -------- | ---------: | -------------------: | ---------------: | ---------: | --------------: |
+| `/app/` summary         | lifetime |        628 |               2 of 9 |              346 |        187 |             182 |
+| `/app/` video list      | lifetime |      1,505 |               1 of 5 |              271 |      1,133 |           1,122 |
+| `/app/videos/:id`       | lifetime |        607 |              6 of 11 |            1,227 |         30 |              15 |
+| `/app/` summary         | last7    |        349 |               2 of 9 |              196 |        118 |             113 |
+| `/app/` video list      | last7    |        836 |               1 of 5 |              354 |        554 |             542 |
+| `/app/videos/:id`       | last7    |        334 |              5 of 11 |              635 |         38 |              21 |
+| `/app/audience`         | last7    |        382 |              8 of 10 |            1,259 |         21 |              19 |
+| `/app/` summary         | last28   |        159 |               0 of 9 |                0 |        174 |             167 |
+| `/app/` video list      | last28   |        545 |               0 of 5 |                0 |        531 |             512 |
+| `/app/videos/:id`       | last28   |        356 |              4 of 11 |              500 |         31 |              14 |
+| `/app/audience`         | last28   |        340 |              8 of 10 |            1,164 |         12 |              10 |
+| `/app/` summary         | last90   |        436 |               2 of 9 |              217 |        230 |             223 |
+| `/app/` video list      | last90   |        785 |               1 of 5 |              242 |        706 |             682 |
+| `/app/videos/:id`       | last90   |         37 |              0 of 11 |                0 |         39 |              19 |
+| `/app/audience`         | last90   |        423 |              8 of 10 |            1,595 |         15 |              13 |
+| `/app/` summary         | last365  |        441 |               2 of 9 |              214 |        204 |             198 |
+| `/app/` video list      | last365  |      1,120 |               1 of 5 |              240 |        990 |             975 |
+| `/app/videos/:id`       | last365  |         38 |              0 of 11 |                0 |         38 |              18 |
+| `/app/audience`         | last365  |      1,254 |              8 of 10 |            3,027 |         16 |              15 |
+| `/app/` video list      | first1   |      1,406 |             10 of 14 |            1,771 |      1,076 |           1,045 |
+| `/app/videos/:id`       | first1   |        507 |              5 of 12 |              494 |        263 |             243 |
+| `/app/` video list      | first7   |      1,531 |              9 of 14 |            1,473 |      1,011 |             984 |
+| `/app/videos/:id`       | first7   |        670 |              5 of 12 |              500 |        285 |             266 |
+| `/app/` video list      | first28  |      1,438 |              9 of 14 |            1,510 |      1,058 |           1,038 |
+| `/app/videos/:id`       | first28  |        388 |              0 of 12 |                0 |        284 |             267 |
+| `/app/` video list      | first90  |      1,841 |              9 of 15 |            1,726 |      1,306 |           1,277 |
+| `/app/videos/:id`       | first90  |        304 |              0 of 12 |                0 |        309 |             289 |
+| `/app/` video list      | first365 |      2,969 |             10 of 17 |            2,954 |      1,905 |           1,876 |
+| `/app/videos/:id`       | first365 |        342 |              0 of 12 |                0 |        364 |             332 |
+| `/app/retention` curves | none     |         18 |               0 of 1 |                0 |         17 |               9 |
+| `/app/retention` picker | none     |      1,149 |               0 of 5 |                0 |      1,188 |           1,175 |
 
 What the walk shows:
 
@@ -156,15 +156,15 @@ What the walk shows:
 
 `extension_surface_shown`, from a surface's element appearing to its figure showing, before #146, in ms:
 
-| Surface | Cache | n | p50 | p75 | p95 |
-|---|---|---:|---:|---:|---:|
-| Studio card | warm | 127 | 647 | 811 | 2,550 |
-| Studio card | cold | 23 | 7,287 | 9,426 | 14,110 |
-| Studio content list | warm | 23 | 1,314 | 1,527 | 4,024 |
-| youtube.com feed | warm | 14 | 2,755 | 3,242 | 4,127 |
-| youtube.com channel page | warm | 10 | 3,226 | 3,613 | 6,427 |
-| youtube.com watch page | warm | 9 | 2,398 | 3,277 | 3,589 |
-| youtube.com Shorts | warm | 4 | 28 | 687 | 2,267 |
+| Surface                  | Cache |   n |   p50 |   p75 |    p95 |
+| ------------------------ | ----- | --: | ----: | ----: | -----: |
+| Studio card              | warm  | 127 |   647 |   811 |  2,550 |
+| Studio card              | cold  |  23 | 7,287 | 9,426 | 14,110 |
+| Studio content list      | warm  |  23 | 1,314 | 1,527 |  4,024 |
+| youtube.com feed         | warm  |  14 | 2,755 | 3,242 |  4,127 |
+| youtube.com channel page | warm  |  10 | 3,226 | 3,613 |  6,427 |
+| youtube.com watch page   | warm  |   9 | 2,398 | 3,277 |  3,589 |
+| youtube.com Shorts       | warm  |   4 |    28 |   687 |  2,267 |
 
 215 of the 711 events carry a time; the rest came from extension builds before the timing (creator-analytics#1054). After #146: four warm cards at a p75 of 1,760 ms and one cold card at 3,489 ms.
 
@@ -187,13 +187,13 @@ Each is proved or ruled out with its number.
 
 Share of the felt wait: the sum of every `answer_shown` time before #146, 353.6 s over 298 answers. The shares overlap (a revisit can also be cold), so they do not add up to 100%.
 
-| Rank | Cause | Share of felt wait | Number | Fix |
-|---:|---|---:|---|---|
-| 1 | Cold Google reads, chiefly the uploads list | 33% (116 s over 61 cold answers) | A cold answer waits a median 1.6 to 1.9 s longer than the same answer warm; one cold `uploads` read is 5.0 s of Google time | stillstats#217 |
-| 2 | The video list rebuilt on every request | 25% (about 380 ms on each of 234 `/app/` answers, measured after #146 and assumed the same before, where `GET .../videos` had a p50 of 343 ms) | 381 ms p50 in process on a warm `GET .../videos` | stillstats#218 |
-| 3 | The browser keeping no answer | 12% for the toggled-back changes, up to 42% with the repeated loads | 49 changes and up to 81 loads went back to the API for an answer already shown | stillstats#219, in TanStack Query after #217 and #218 (stillstats#215) |
-| 4 | The startup chain and the bundle | 17% before #146 | 348 ms per load | #146, shipped; the bundle-size guard holds it: stillstats#220 |
-| 5 | The `quota_usage` lock, the session read | not measurable / under 1% | | none |
+| Rank | Cause                                       |                                                                                                                             Share of felt wait | Number                                                                                                                      | Fix                                                                    |
+| ---: | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------: | --------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+|    1 | Cold Google reads, chiefly the uploads list |                                                                                                               33% (116 s over 61 cold answers) | A cold answer waits a median 1.6 to 1.9 s longer than the same answer warm; one cold `uploads` read is 5.0 s of Google time | stillstats#217                                                         |
+|    2 | The video list rebuilt on every request     | 25% (about 380 ms on each of 234 `/app/` answers, measured after #146 and assumed the same before, where `GET .../videos` had a p50 of 343 ms) | 381 ms p50 in process on a warm `GET .../videos`                                                                            | stillstats#218                                                         |
+|    3 | The browser keeping no answer               |                                                                            12% for the toggled-back changes, up to 42% with the repeated loads | 49 changes and up to 81 loads went back to the API for an answer already shown                                              | stillstats#219, in TanStack Query after #217 and #218 (stillstats#215) |
+|    4 | The startup chain and the bundle            |                                                                                                                                17% before #146 | 348 ms per load                                                                                                             | #146, shipped; the bundle-size guard holds it: stillstats#220          |
+|    5 | The `quota_usage` lock, the session read    |                                                                                                                      not measurable / under 1% |                                                                                                                             | none                                                                   |
 
 For stillstats#215, which decided on these numbers (no framework migration; the browser cache is TanStack Query, after #217 and #218): of the wait before #146, the part a client cache and router could remove is cause 3, between 12% and 42%, and cause 4, which #146 has already removed without one. Causes 1 and 2, 58% together, are on the server: a client cache cannot make a first look at a window faster, and only a revisit skips the list rebuild. A creator who never returns to an answer gets nothing from a client cache, and every creator gets something from causes 1 and 2.
 
@@ -201,12 +201,12 @@ For stillstats#215, which decided on these numbers (no framework migration; the 
 
 The same causes against the p75 answer on `/app/` before #146, which is where 234 of the 298 answers were:
 
-| Answer | p75 | Server: cold Google reads | Server: list rebuild | Browser: startup and bundle | Browser: no answer kept |
-|---|---:|---:|---:|---:|---:|
-| Warm change | 745 ms | 0 | about 380 ms (51%) | 0 | 38% of changes are returns; a client cache saves their whole 745 ms |
-| Cold change | 4,627 ms | about 3,880 ms (84%) | about 380 ms (8%) | 0 | 0, a first look |
-| Warm load | 1,292 ms | 0 | about 380 ms (29%) | about 348 ms (27%), removed by #146 | up to 75% of loads repeat a window |
-| Cold load | 3,122 ms | about 1,830 ms (59%) | about 380 ms (12%) | about 348 ms (11%), removed by #146 | 0, a first look |
+| Answer      |      p75 | Server: cold Google reads | Server: list rebuild |         Browser: startup and bundle |                                             Browser: no answer kept |
+| ----------- | -------: | ------------------------: | -------------------: | ----------------------------------: | ------------------------------------------------------------------: |
+| Warm change |   745 ms |                         0 |   about 380 ms (51%) |                                   0 | 38% of changes are returns; a client cache saves their whole 745 ms |
+| Cold change | 4,627 ms |      about 3,880 ms (84%) |    about 380 ms (8%) |                                   0 |                                                     0, a first look |
+| Warm load   | 1,292 ms |                         0 |   about 380 ms (29%) | about 348 ms (27%), removed by #146 |                                  up to 75% of loads repeat a window |
+| Cold load   | 3,122 ms |      about 1,830 ms (59%) |   about 380 ms (12%) | about 348 ms (11%), removed by #146 |                                                     0, a first look |
 
 The cold Google share is the cold p75 less the warm p75 of the same answer. The reads awaited in one transaction sit inside the cold Google share (they make it longer, not separate). The session read is under 32 ms of any answer (under 5% of a warm change), and the `quota_usage` lock was not seen.
 
