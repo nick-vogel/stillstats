@@ -2,8 +2,10 @@ import type { RangeBounds } from '@creator-analytics/api-types'
 import {
   lazy,
   type Ref,
+  type RefObject,
   Suspense,
   useCallback,
+  useEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -62,6 +64,31 @@ function focusTargetDayIn(popup: HTMLElement | null): HTMLButtonElement | null {
   return popup?.querySelector<HTMLButtonElement>('[role="grid"] button[tabindex="0"]') ?? null
 }
 
+/**
+ * Moves focus onto the Calendar's focused day once the lazy Calendar is on the page, when the
+ * Popover, which found no day, moved focus onto itself before the Calendar mounted or moves it
+ * there on its next frame (stillstats#209). It sits after the Calendar in the same Suspense
+ * boundary, so it mounts with it. Focus outside the Popover, or on any control in it, stays where
+ * it is.
+ */
+function FocusDayOnShow({ popup }: { popup: RefObject<HTMLDivElement | null> }) {
+  useEffect(() => {
+    const shown = popup.current
+    if (!shown) return
+    const active = document.activeElement
+    if (shown.contains(active)) {
+      if (active === shown) focusTargetDayIn(shown)?.focus()
+      return
+    }
+    const onFocusIn = (event: FocusEvent) => {
+      if (event.target === shown) focusTargetDayIn(shown)?.focus()
+    }
+    shown.addEventListener('focusin', onFocusIn, { once: true })
+    return () => shown.removeEventListener('focusin', onFocusIn)
+  }, [popup])
+  return null
+}
+
 function subscribeToViewport(onChange: () => void): () => void {
   const query = window.matchMedia(twoMonthsQuery)
   query.addEventListener('change', onChange)
@@ -88,11 +115,11 @@ function useCalendarMonths(): 1 | 2 {
  * `twoMonthsQuery` wide and one below it. Escape or a press outside closes the Popover without
  * applying (`dismissedOf`). On a custom range a compact button beside the select names the applied
  * range and reopens the Popover on it, against itself. Focus moves onto the Calendar's focused day
- * as the Popover opens, and back to the control that opened it as it closes. Opening and closing
- * send no event; Apply sends the window change. The channel screen passes a `ref`, which the video
- * list's heading rows read to sit under the bar, and the metric set (`metrics`), which leaves the
- * windows after publish out of its date range without engaged views (stillstats#102,
- * stillstats#125); every metric by default.
+ * as the Popover opens, or as the Calendar's chunk lands after it (`FocusDayOnShow`), and back to
+ * the control that opened it as it closes. Opening and closing send no event; Apply sends the
+ * window change. The channel screen passes a `ref`, which the video list's heading rows read to sit
+ * under the bar, and the metric set (`metrics`), which leaves the windows after publish out of its
+ * date range without engaged views (stillstats#102, stillstats#125); every metric by default.
  */
 export function ControlsBar({
   route,
@@ -190,6 +217,7 @@ export function ControlsBar({
                   onPick={(day) => setDraft(dayPickedOf(draft, route, bounds, day))}
                   onApply={() => step(appliedOf(draft, route, bounds))}
                 />
+                <FocusDayOnShow popup={popup} />
               </Suspense>
             </ChunkErrorBoundary>
           )}
