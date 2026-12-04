@@ -1,7 +1,12 @@
-// Limits: these tests read from the fake Google server on the test machine, so they cannot show the
-// time a real channel's list spends on the production or staging box, whose CPU differs, or Google's
-// own time. The staging cold-cache walk (`cold-cache-walk-cli.ts`) before and after the release
-// measures that, and `answer_shown` on production a week after it (stillstats#218).
+// The stillstats#218 bound, kept out of the suite: creator-analytics#1037 runs no timing assertion
+// in CI. Copy into apps/api/src/ and run from the repo root (Docker running):
+//   pnpm exec vitest run apps/api/src/video-list-speed.test.ts
+// Red on d226a61e (warm medians 133 ms in last28, 266 ms in first28, against 100); green once
+// pacificDayOf builds its format once and the list reads each publish day once.
+// Limits: it reads from the fake Google server on the test machine, so it cannot show the time a
+// real channel's list spends on the production or staging box, whose CPU differs, or Google's own
+// time. The staging cold-cache walk (`pnpm cold-cache-walk`) before and after the release measures
+// that, and `answer_shown` on production a week after it.
 import { test } from '@creator-analytics/database/testing'
 import type { FakeUpload } from '@creator-analytics/fake-google'
 import { describe, expect } from 'vitest'
@@ -38,11 +43,12 @@ function upload(n: number): FakeUpload {
   }
 }
 
-describe('a warm video list answers in under 100 ms in process', () => {
-  // The ticket's bound, on the ticket's 1,000 uploads. A calendar window and a window after
-  // publish, which also adds up each video's own days. Each window is read once cold, then five
-  // times warm, and the median warm answer is held to the bound, so one slow run on a busy machine
-  // does not fail it.
+describe('a warm video list answers in under 100 ms, its database time included', () => {
+  // The ticket's bound, on the ticket's 1,000 uploads, held to the whole answer: the reads run
+  // concurrently, so subtracting their times from the total would understate the time in process.
+  // A calendar window, and a window after publish, which also adds up each video's own days. Each
+  // window is read once cold, then five times warm, and the median warm answer is held to the
+  // bound, so one slow run on a busy machine does not fail it.
   test.for([
     { window: 'last28', sort: '-engagedViews' },
     { window: 'first28', sort: '-engagedViews' },
@@ -72,13 +78,7 @@ describe('a warm video list answers in under 100 ms in process', () => {
     // Warm: no read went to Google. The revenue reads answer a miss with no Google time, since the
     // creator gave no revenue consent and the gateway refuses them before calling Google.
     expect(warm.flatMap(({ reads }) => reads.filter(({ googleMs }) => googleMs > 0))).toEqual([])
-    const inProcess = warm
-      .map(
-        ({ totalMs, reads }) =>
-          (totalMs ?? Number.NaN) -
-          reads.reduce((sum, { googleMs, databaseMs }) => sum + googleMs + databaseMs, 0),
-      )
-      .toSorted((a, b) => a - b)
-    expect(inProcess[2]).toBeLessThan(100)
+    const totals = warm.map(({ totalMs }) => totalMs ?? Number.NaN).toSorted((a, b) => a - b)
+    expect(totals[2]).toBeLessThan(100)
   })
 })
