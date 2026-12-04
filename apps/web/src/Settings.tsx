@@ -6,7 +6,6 @@ import {
   type ListedChannel,
   type RevenueCurrency,
   type Theme,
-  type ViewPreference,
 } from '@creator-analytics/api-types'
 import { useEffect, useMemo, useRef } from 'react'
 import { signOutItem } from './account-menu.ts'
@@ -15,7 +14,7 @@ import { BlockRemoval } from './BlockRemoval.tsx'
 import { channelTitleOf } from './channel-picker.ts'
 import { ListSelect } from './ListSelect.tsx'
 import { LoadingStatus, Placeholder } from './Placeholder.tsx'
-import { rpmAdsAndPremiumOnlyOf, usePreferences, viewPreferenceOf } from './preferences.ts'
+import { rpmAdsAndPremiumOnlyOf, usePreferences } from './preferences.ts'
 import { QuietButton } from './QuietButton.tsx'
 import { SegmentedControl } from './SegmentedControl.tsx'
 import { Switch } from './Switch.tsx'
@@ -44,10 +43,6 @@ import {
   themeLabel,
   themeOptions,
   unpickChannelText,
-  viewChangedEvent,
-  viewHint,
-  viewLabel,
-  viewOptions,
 } from './settings.ts'
 import {
   addBlockText,
@@ -83,13 +78,11 @@ import {
  * removal is pending, its line, "Keep the block" and the note on the Portal, and under each
  * channel that leaves with it the day it loses Pro (stillstats#23); the Support section
  * when the support answer has a link; and account: the currency revenue shows in, the theme, the
- * view (stillstats#101), the RPM switch, connect, reset of the preferences, sign-out and delete.
- * While the channels are read, their place holds a placeholder, until the read fails. A change of
- * currency saves the preference and sends `currency_changed`; a change of the view saves it alone
- * and sends `dashboard_view_changed`, with no toast, as the select shows its own state; a change of
- * the RPM switch saves its preference and sends `rpm_sources_toggled`, with no toast. A change of
- * theme saves it with no toast and no event (Nick, 2026-11-12): App draws it at once. App holds what
- * each action does, with its confirmation and the toast it raises.
+ * RPM switch, connect, reset of the preferences, sign-out and delete. The view's switch moved to the
+ * layout dialog (stillstats#128). While the channels are read, their place holds a placeholder,
+ * until the read fails. A change of currency saves the preference and sends `currency_changed`; a
+ * change of the RPM switch saves its preference and sends `rpm_sources_toggled`, with no toast. A change of theme saves it with no toast and no event (Nick, 2026-11-12): App draws it
+ * at once. App holds what each action does, with its confirmation and the toast it raises.
  */
 export function Settings({
   channels,
@@ -173,12 +166,6 @@ export function Settings({
     if (currency === currencyOf(saved)) return
     save({ currency })
     track(currencyChangedEvent(currency))
-  }
-
-  function changeView(view: ViewPreference) {
-    if (view === viewPreferenceOf(saved)) return
-    save({ view })
-    track(viewChangedEvent(view))
   }
 
   function toggleRpmSources(on: boolean) {
@@ -360,14 +347,6 @@ export function Settings({
           value={theme}
           options={themeOptions}
           onChange={(chosen) => save({ theme: chosen })}
-        />
-        <ListSelect
-          className="max-w-full justify-self-start"
-          label={viewLabel}
-          hint={viewHint}
-          value={viewPreferenceOf(saved)}
-          options={viewOptions}
-          onChange={changeView}
         />
         <Switch
           label={rpmSourcesLabel}

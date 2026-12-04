@@ -2,7 +2,8 @@
 // name as pure values. No test here renders the sidebar, so none shows the icon beside the text,
 // the collapsed column or the tooltip; app.test.ts renders the links and the button, and the
 // browser walk collapses the sidebar in Chrome.
-import type { ListedChannel, ViewPreference } from '@creator-analytics/api-types'
+
+import type { ListedChannel } from '@creator-analytics/api-types'
 import {
   ChartSpline,
   ImageIcon,
@@ -15,6 +16,9 @@ import {
 import { describe, expect, test } from 'vitest'
 import { pickerLabel } from './channel-picker.ts'
 import { sendFeedbackText } from './feedback.ts'
+import { revenueOnlySaved } from './layout-seeds.ts'
+import { bothScreens, type ScreenSwitches } from './metric-set.ts'
+import { screenSwitchesOf } from './preferences.ts'
 import { addressOf, routeOf } from './route.ts'
 import {
   audienceLinkText,
@@ -31,13 +35,13 @@ import {
   whatsNewLinkText,
 } from './sidebar.ts'
 
-/** Each link as its text, icon, address and whether it is the current one, in the view given. */
+/** Each link as its text, icon, address and whether it is the current one, with the switches given. */
 function linksOn(
   path: string,
   search = '?window=last90&page=2',
-  view: ViewPreference = 'everything',
+  switches: ScreenSwitches = bothScreens,
 ) {
-  return sidebarLinksOf(routeOf(path, search), view).map(({ text, icon, route, current }) => ({
+  return sidebarLinksOf(routeOf(path, search), switches).map(({ text, icon, route, current }) => ({
     text,
     icon,
     address: addressOf(route),
@@ -220,7 +224,7 @@ describe("the sidebar's links", () => {
 // screens still open from their addresses (app.test.ts).
 describe("the sidebar's links in Revenue only", () => {
   test('on the channel screen: Videos, current, then "What\'s new", with no Audience and no Retention', () => {
-    expect(linksOn('', '?window=last90&page=2', 'revenue')).toEqual([
+    expect(linksOn('', '?window=last90&page=2', screenSwitchesOf(revenueOnlySaved))).toEqual([
       { text: videosLinkText, icon: ListVideo, address: '?window=last90&page=2', current: true },
       {
         text: whatsNewLinkText,
@@ -238,13 +242,36 @@ describe("the sidebar's links in Revenue only", () => {
     'on %s, opened from its address, Videos and "What\'s new" show and neither is current',
     ([, path, search]) => {
       expect(
-        linksOn(path, search, 'revenue').map(({ text, current }) => ({ text, current })),
+        linksOn(path, search, screenSwitchesOf(revenueOnlySaved)).map(({ text, current }) => ({
+          text,
+          current,
+        })),
       ).toEqual([
         { text: videosLinkText, current: false },
         { text: whatsNewLinkText, current: false },
       ])
     },
   )
+})
+
+// Each switch leads its own screen in or out of the nav (stillstats#125), so a layout can keep one
+// without the other.
+describe("the sidebar's links with one screen switched on", () => {
+  test('with Audience on and Retention off: Videos, Audience, then "What\'s new"', () => {
+    expect(
+      linksOn('', '?window=last90&page=2', { audience: true, retention: false }).map(
+        ({ text }) => text,
+      ),
+    ).toEqual([videosLinkText, audienceLinkText, whatsNewLinkText])
+  })
+
+  test('with Retention on and Audience off: Videos, Retention, then "What\'s new"', () => {
+    expect(
+      linksOn('', '?window=last90&page=2', { audience: false, retention: true }).map(
+        ({ text }) => text,
+      ),
+    ).toEqual([videosLinkText, retentionLinkText, whatsNewLinkText])
+  })
 })
 
 describe('the sidebar\'s "Send feedback" item', () => {

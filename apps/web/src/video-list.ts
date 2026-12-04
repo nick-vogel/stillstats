@@ -21,7 +21,6 @@ import {
   type VideoSort,
   type VideoSortKey,
   type VideoWindow,
-  type ViewPreference,
   type Visibility,
   videoSortKeys,
   type WindowChoice,
@@ -32,13 +31,20 @@ import { ctrTextOf, historyText } from './history.ts'
 import type { Option } from './ListSelect.tsx'
 import type { HistorySort, ProductEvent } from './landing.ts'
 import {
+  everyMetric,
+  historyShownIn,
+  type Metric,
+  type MetricSet,
+  rpmShownIn,
+} from './metric-set.ts'
+import {
   type ColumnSwitches,
   listColumnsOf,
+  metricSetOf,
   type OptionalColumn,
   pageSizeOf,
   revenueSourcesOf,
   rpmAdsAndPremiumOnlyOf,
-  viewPreferenceOf,
   visibilityOf,
 } from './preferences.ts'
 import { notProcessedText, partialLabelOf } from './processing.ts'
@@ -427,22 +433,31 @@ export interface Column<Row = VideoRow> {
   history?: true
   /** The row's "N of M days" label for the cell, when its numbers cover only some of its days. */
   partialOf?: (row: Row) => string | null
-  /** The column also shows in Revenue only: the publish date, the revenue and its sources. */
-  inRevenueOnly?: true
+  /**
+   * Whether the metric set holds what the column shows (stillstats#125). A column without one, the
+   * publish date, shows whatever the set.
+   */
+  shownIn?: (metrics: MetricSet) => boolean
+}
+
+/** A column's `shownIn` for a column that shows one metric. */
+function needs(metric: Metric): (metrics: MetricSet) => boolean {
+  return (metrics) => metrics.has(metric)
 }
 
 /**
  * What else decides which columns the list shows, beside its switches: the window, as a window after
- * publish has no average viewed, whether the revenue sources are shown, and the view preference, as
- * Revenue only shows the publish date and the revenue alone.
+ * publish has no average viewed, whether the revenue sources are shown, and the metric set, as each
+ * column shows only with its metric in it (Revenue only shows the publish date and the revenue
+ * alone).
  */
 export interface ColumnConditions {
   window?: VideoWindow
   sources?: boolean
   /** Whether the list carries a paid channel's history, which the history columns show. */
   history?: boolean
-  /** The view preference: Revenue only leaves out each column without `inRevenueOnly`. */
-  viewPreference?: ViewPreference
+  /** The metric set, every metric by default: it leaves out each column whose metric it lacks. */
+  metrics?: MetricSet
 }
 
 interface DetailColumn extends Column {
@@ -460,13 +475,14 @@ function percentOf(value: number | undefined, locale?: string): string {
 export const detailColumns: DetailColumn[] = [
   {
     label: 'Format',
+    // Format is no metric: it rides with engaged views, the list's lead column.
+    shownIn: needs('engagedViews'),
     textOf: ({ format }) => formatLabelOf(format),
     hasNoData: ({ format }) => hasNoFormat(format),
   },
   {
     label: 'Published',
     sortKey: 'publishedAt',
-    inRevenueOnly: true,
     textOf: ({ publishedAt }, locale) =>
       publishedAt ? new Date(publishedAt).toLocaleDateString(locale, { dateStyle: 'medium' }) : '',
   },
@@ -475,12 +491,14 @@ export const detailColumns: DetailColumn[] = [
 export const averageViewedColumn: Column<VideoRowNumbers> = {
   label: 'Average viewed',
   sortKey: 'averageViewPercentage',
+  shownIn: needs('averageViewDuration'),
   textOf: ({ averageViewPercentage }, locale) => percentOf(averageViewPercentage, locale),
 }
 
 export const subscribersGainedColumn: Column<VideoRowNumbers> = {
   label: 'Subscribers gained',
   sortKey: 'subscribersGained',
+  shownIn: needs('subscribersGained'),
   textOf: ({ subscribersGained }, locale) => subscribersGained.toLocaleString(locale),
 }
 
@@ -553,12 +571,14 @@ function metricColumnsOf(
     {
       label: 'Engaged views',
       sortKey: 'engagedViews',
+      shownIn: needs('engagedViews'),
       textOf: ({ engagedViews }, locale) => engagedViews.toLocaleString(locale),
     },
     {
       label: historyText.impressions,
       sortKey: 'impressions',
       history: true,
+      shownIn: needs('impressions'),
       textOf: ({ impressions }, locale) => impressions?.toLocaleString(locale) ?? '',
       partialOf: historyPartialLabelOf,
     },
@@ -566,6 +586,7 @@ function metricColumnsOf(
       label: historyText.ctrColumn,
       sortKey: 'ctr',
       history: true,
+      shownIn: needs('ctr'),
       textOf: ({ ctr }, locale) => ctrTextOf(ctr ?? null, locale),
       partialOf: historyPartialLabelOf,
     },
@@ -573,12 +594,14 @@ function metricColumnsOf(
       label: 'Views',
       sortKey: 'views',
       optional: 'views',
+      shownIn: needs('views'),
       textOf: ({ views }, locale) => views.toLocaleString(locale),
     },
     {
       label: 'Watch hours',
       sortKey: 'estimatedMinutesWatched',
       optional: 'watchTime',
+      shownIn: needs('watchTime'),
       textOf: ({ estimatedMinutesWatched }, locale) =>
         watchHoursTextOf(estimatedMinutesWatched, locale),
     },
@@ -587,7 +610,7 @@ function metricColumnsOf(
       label: 'Revenue',
       sortKey: 'estimatedRevenue',
       optional: 'revenue',
-      inRevenueOnly: true,
+      shownIn: needs('revenue'),
       textOf: moneyTextOfRow(({ estimatedRevenue }) => estimatedRevenue),
     },
     // The source labels are the numbers table's, approved word for word in creator-analytics#78.
@@ -596,7 +619,7 @@ function metricColumnsOf(
       sortKey: 'estimatedAdRevenue',
       optional: 'revenue',
       source: true,
-      inRevenueOnly: true,
+      shownIn: needs('revenue'),
       textOf: moneyTextOfRow(({ estimatedRevenue, estimatedAdRevenue }) =>
         estimatedRevenue === undefined ? undefined : (estimatedAdRevenue ?? 0),
       ),
@@ -606,7 +629,7 @@ function metricColumnsOf(
       sortKey: 'estimatedRedPartnerRevenue',
       optional: 'revenue',
       source: true,
-      inRevenueOnly: true,
+      shownIn: needs('revenue'),
       textOf: moneyTextOfRow(({ estimatedRevenue, estimatedRedPartnerRevenue }) =>
         estimatedRevenue === undefined ? undefined : (estimatedRedPartnerRevenue ?? 0),
       ),
@@ -616,7 +639,7 @@ function metricColumnsOf(
       sortKey: 'otherSources',
       optional: 'revenue',
       source: true,
-      inRevenueOnly: true,
+      shownIn: needs('revenue'),
       textOf: moneyTextOfRow(otherSourcesOfRow),
     },
     {
@@ -624,6 +647,7 @@ function metricColumnsOf(
       label: 'RPM',
       sortKey: 'rpm',
       optional: 'revenue',
+      shownIn: rpmShownIn,
       // Empty for zero engaged views, which earn no rate.
       textOf: moneyTextOfRow((row) => rpmOfRow(row, adsAndPremiumOnly)),
     },
@@ -644,16 +668,17 @@ export interface ShownColumn<Row = VideoRow> {
 /**
  * Each column the list shows for its switches and its column context, in order. A column switched
  * off is left out, except views, which a narrow screen shows whatever its switch; so are the source
- * columns while the sources are hidden, and average viewed in a window after publish. Revenue only
- * shows only the columns it names (`inRevenueOnly`), so views has no narrow-only place there either.
+ * columns while the sources are hidden, and average viewed in a window after publish. A column whose
+ * metric is out of the metric set is left out too (`shownIn`), so views has no narrow-only place
+ * without it either.
  */
 function shownOf<Row>(
   all: Column<Row>[],
   switches: ColumnSwitches,
-  { window, sources = false, history = false, viewPreference }: ColumnConditions,
+  { window, sources = false, history = false, metrics = everyMetric }: ColumnConditions,
 ): ShownColumn<Row>[] {
   return all.flatMap((column): ShownColumn<Row>[] => {
-    if (viewPreference === 'revenue' && !column.inRevenueOnly) return []
+    if (!shownInSet(column, metrics)) return []
     if (column.source && !sources) return []
     if (column.history && !history) return []
     if (column.sortKey && window && !canSortBy(window, column.sortKey)) return []
@@ -662,14 +687,16 @@ function shownOf<Row>(
   })
 }
 
+function shownInSet<Row>(column: Column<Row>, metrics: MetricSet): boolean {
+  return column.shownIn === undefined || column.shownIn(metrics)
+}
+
 /**
  * The columns between the video and its metrics a row shows: Format and Published, and Published
- * alone in Revenue only.
+ * alone without engaged views in the metric set, as in Revenue only.
  */
-export function detailColumnsShownOf({ viewPreference }: ColumnConditions): DetailColumn[] {
-  return viewPreference === 'revenue'
-    ? detailColumns.filter(({ inRevenueOnly }) => inRevenueOnly)
-    : detailColumns
+export function detailColumnsShownOf({ metrics = everyMetric }: ColumnConditions): DetailColumn[] {
+  return detailColumns.filter((column) => shownInSet(column, metrics))
 }
 
 /** The columns after the video the list shows for its switches, with the headings' order. */
@@ -753,28 +780,53 @@ export const columnSwitchLabels: Record<OptionalColumn, string> = {
   revenue: 'Revenue',
 }
 
-/**
- * The list's column switches for the view preference in the saved preferences: in Everything, the
- * saved ones (`listColumnsOf`); in Revenue only, Revenue on a channel with revenue consent whatever
- * its saved switch, and Views and Watch hours off. Nothing is saved, so Everything shows the saved
- * switches again.
- */
-export function listSwitchesOf(saved: Preferences, revenueConsented: boolean): ColumnSwitches {
-  return viewPreferenceOf(saved) === 'revenue'
-    ? { views: false, watchTime: false, revenue: revenueConsented }
-    : listColumnsOf(saved, revenueConsented)
+// The metric each optional column shows, which the metric set must hold for its switch to count.
+const optionalColumnMetrics: Record<OptionalColumn, Metric> = {
+  views: 'views',
+  watchTime: 'watchTime',
+  revenue: 'revenue',
 }
 
 /**
- * The column switches the list offers: revenue only on a channel with revenue consent, and none in
- * Revenue only, whose columns no switch changes.
+ * The list's column switches for the metric set of the saved preferences (`metrics`,
+ * stillstats#125). With engaged views in the set, the saved ones (`listColumnsOf`), each off while
+ * its metric is out of the set. Without engaged views, as in Revenue only, each column whose metric
+ * is in the set is on whatever its saved switch, Revenue only on a channel with revenue consent, and
+ * the rest off, so the list never shows no metric at all. Nothing is saved, so a set with engaged
+ * views shows the saved switches again.
  */
-export function optionalColumnsOf(
+export function listSwitchesOf(
+  saved: Preferences,
   revenueConsented: boolean,
-  viewPreference: ViewPreference,
-): OptionalColumn[] {
-  if (viewPreference === 'revenue') return []
-  return revenueConsented ? ['views', 'watchTime', 'revenue'] : ['views', 'watchTime']
+  metrics: MetricSet = metricSetOf(saved),
+): ColumnSwitches {
+  const inSet = (column: OptionalColumn) => metrics.has(optionalColumnMetrics[column])
+  if (!metrics.has('engagedViews')) {
+    return {
+      views: inSet('views'),
+      watchTime: inSet('watchTime'),
+      revenue: revenueConsented && inSet('revenue'),
+    }
+  }
+  const switches = listColumnsOf(saved, revenueConsented)
+  return {
+    views: switches.views && inSet('views'),
+    watchTime: switches.watchTime && inSet('watchTime'),
+    revenue: switches.revenue && inSet('revenue'),
+  }
+}
+
+/**
+ * The column switches the list offers: those whose metric is in the metric set, revenue only on a
+ * channel with revenue consent, and none without engaged views in the set, as in Revenue only, whose
+ * columns no switch changes (`listSwitchesOf`).
+ */
+export function optionalColumnsOf(revenueConsented: boolean, metrics: MetricSet): OptionalColumn[] {
+  if (!metrics.has('engagedViews')) return []
+  const offered: OptionalColumn[] = revenueConsented
+    ? ['views', 'watchTime', 'revenue']
+    : ['views', 'watchTime']
+  return offered.filter((column) => metrics.has(optionalColumnMetrics[column]))
 }
 
 /** The route after the source columns are hidden: a source sort runs newest first, page 1. */
@@ -801,8 +853,8 @@ export function hideSourcesOn(route: Route, navigate: Navigate): void {
  * runs newest first from the first page, as when the creator switches it off; so does a sort by a
  * source while the source columns are hidden. The Revenue column, and RPM with it, is off on a
  * channel without revenue consent, whose revenue sorts the API refuses. A views sort stays, as a
- * narrow screen shows the views column whatever its switch. Otherwise the route itself. Revenue
- * only's own rule, for the sorts and filters of what it hides, is `listRouteForViewPreference`.
+ * narrow screen shows the views column whatever its switch. Otherwise the route itself. The metric
+ * set's own rule, for the sorts and filters of what it hides, is `listRouteForMetricSet`.
  */
 export function listRouteFor(route: Route, switches: ColumnSwitches, sourcesShown: boolean): Route {
   const sorted = (['watchTime', 'revenue'] as const).reduce(
@@ -813,35 +865,38 @@ export function listRouteFor(route: Route, switches: ColumnSwitches, sourcesShow
   return switches.revenue && sourcesShown ? sorted : routeWithSourcesOff(sorted)
 }
 
-// The sort keys of the columns Revenue only hides, so a sort by one falls back there.
-const sortKeysHiddenInRevenueOnly = videoSortKeys.filter(
-  (key) => !columns.some(({ sortKey, inRevenueOnly }) => inRevenueOnly && sortKey === key),
-)
+/** The sort keys of the columns the metric set hides, so a sort by one falls back. */
+function sortKeysHiddenIn(metrics: MetricSet): VideoSortKey[] {
+  return videoSortKeys.filter((key) =>
+    columns.some((column) => column.sortKey === key && !shownInSet(column, metrics)),
+  )
+}
 
 /**
- * The route the list reads in the view preference: in Revenue only, a sort by a column it hides
- * (engaged views, impressions, CTR, views, watch hours, RPM, average viewed, subscribers gained)
- * runs newest first from the first page, and the traffic source and the minimum impressions, whose
- * controls it hides, leave the route, from the first page too. Otherwise the route itself.
+ * The route the list reads in the metric set (stillstats#125): a sort by a column the set hides
+ * (in Revenue only engaged views, impressions, CTR, views, watch hours, RPM, average viewed and
+ * subscribers gained) runs newest first from the first page, and without impressions and CTR in
+ * the set the traffic source and the minimum impressions, whose controls it hides, leave the route,
+ * from the first page too. With every metric, the route itself.
  */
-export function listRouteForViewPreference(route: Route, viewPreference: ViewPreference): Route {
-  if (viewPreference !== 'revenue') return route
-  const sorted = sortKeysHiddenInRevenueOnly.reduce(routeWithColumnOff, route)
+export function listRouteForMetricSet(route: Route, metrics: MetricSet): Route {
+  const sorted = sortKeysHiddenIn(metrics).reduce(routeWithColumnOff, route)
+  if (historyShownIn(metrics)) return sorted
   if (sorted.trafficSource === undefined && sorted.minImpressions === undefined) return sorted
   const { trafficSource: _source, minImpressions: _minimum, ...unfiltered } = sorted
   return { ...unfiltered, page: 1 }
 }
 
 /**
- * The list read for an address: the route the list reads, the view preference it reads in, its
+ * The list read for an address: the route the list reads, the metric set it reads in, its
  * column switches (`listSwitchesOf`) and whether its source columns show, the page size and visibility in force, the query it sends, and the key of
  * the read, which the saved currency and the saved RPM switch join as the API reads them from the
  * preferences: the currency for the revenue, the switch for the RPM sort.
  */
 export interface ListRead {
   route: Route
-  /** The view preference the list reads in, which decides its columns. */
-  viewPreference: ViewPreference
+  /** The metric set the list reads in, which decides its columns. */
+  metrics: MetricSet
   switches: ColumnSwitches
   sources: boolean
   pageSize: PageSize
@@ -855,8 +910,8 @@ export interface ListRead {
 /**
  * The read the video list sends for the address on `channel` with the saved preferences, which the
  * detail screen sends too for the list it was opened from, so the API answers both from the same
- * cached read. In Revenue only the route also leaves out the sorts and filters of what it hides
- * (`listRouteForViewPreference`). With no channel yet, whose revenue consent is not known, the
+ * cached read. The route also leaves out the sorts and filters of what the metric set hides
+ * (`listRouteForMetricSet`). With no channel yet, whose revenue consent is not known, the
  * address is read as it is.
  */
 export function listReadOf(
@@ -864,13 +919,17 @@ export function listReadOf(
   channel: ListedChannel | null,
   saved: Preferences,
 ): ListRead {
-  const viewPreference = viewPreferenceOf(saved)
-  const switches = listSwitchesOf(saved, channel !== null && channel.revenueConsentedAt !== null)
+  const metrics = metricSetOf(saved)
+  const switches = listSwitchesOf(
+    saved,
+    channel !== null && channel.revenueConsentedAt !== null,
+    metrics,
+  )
   const sources = switches.revenue && revenueSourcesOf(saved)
   const route =
     channel === null
       ? addressRoute
-      : listRouteForViewPreference(listRouteFor(addressRoute, switches, sources), viewPreference)
+      : listRouteForMetricSet(listRouteFor(addressRoute, switches, sources), metrics)
   const pageSize = pageSizeOf(route, saved)
   const visibility = visibilityOf(route, saved)
   const query = videoListQueryOf({ ...route, pageSize, visibility })
@@ -878,7 +937,7 @@ export function listReadOf(
   pages.delete('page')
   return {
     route,
-    viewPreference,
+    metrics,
     switches,
     sources,
     pageSize,
@@ -965,16 +1024,17 @@ export function rememberListHistoryOf(channelId: string, answer: VideoListAnswer
  * `paid` channel, so the controls row holds still while the read lands and a refused filter can be
  * undone. With a traffic source or a minimum in the address they show for any channel, so a channel
  * the API refuses them for (a switch from a Pro channel to a free one, a bookmark) can clear them.
- * Revenue only shows neither, and its route carries neither (`listRouteForViewPreference`).
+ * Without impressions and CTR in the metric set, as in Revenue only, neither shows, and the route
+ * carries neither (`listRouteForMetricSet`).
  */
 export function historyFiltersShownOf(
   answer: VideoListAnswer | null,
   channelId: string | null,
   paid: boolean,
   { trafficSource, minImpressions }: Pick<Route, 'trafficSource' | 'minImpressions'>,
-  viewPreference: ViewPreference,
+  metrics: MetricSet,
 ): boolean {
-  if (viewPreference === 'revenue' || channelId === null) return false
+  if (!historyShownIn(metrics) || channelId === null) return false
   if (trafficSource !== undefined || minImpressions !== undefined) return true
   if (answer) return answer.history !== undefined
   return answeredHistory.get(channelId) ?? paid

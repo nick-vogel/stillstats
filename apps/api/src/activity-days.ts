@@ -12,12 +12,31 @@ import type { SignedIn } from './signed-in.ts'
 export function recordActivityDay(database: WebDatabase) {
   return createMiddleware<SignedIn>(async (c, next) => {
     const userId = c.get('user').id
-    await database.asUser(userId, (scope) =>
-      scope.sql
-        .insert(activityDays)
-        .values({ userId, day: utcDayOf(scope.now) })
-        .onConflictDoNothing(),
-    )
-    await next()
+    // Run the idempotent upsert concurrently with the route handler so it stays off the critical
+    // path while still committing before the response finishes (even on refusals or errors).
+    // Attach the rejection handler immediately so a DB error while `next()` is pending can never
+    // become an unhandled rejection.
+    const recorded = database
+      .asUser(userId, (scope) =>
+        scope.sql
+          .insert(activityDays)
+          .values({ userId, day: utcDayOf(scope.now) })
+          .onConflictDoNothing(),
+      )
+      .then(
+        () => ({ ok: true as const }),
+        (error: unknown) => ({ ok: false as const, error }),
+      )
+    let handlerError: unknown
+    let handlerThrew = false
+    try {
+      await next()
+    } catch (error) {
+      handlerError = error
+      handlerThrew = true
+    }
+    const outcome = await recorded
+    if (handlerThrew) throw handlerError
+    if (!outcome.ok) throw outcome.error
   })
 }

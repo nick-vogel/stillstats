@@ -112,42 +112,85 @@ export const uploads: ReadDefinition<Record<string, never>, ChannelUploads> = {
     // each upload is listed once.
     // Either item would do: both items for one video carried the same title and publish time in
     // that read, and the first keeps the playlist's own order.
-    const items = new Map<string, youtube_v3.Schema$PlaylistItem>()
-    let pageToken: string | undefined
-    do {
-      const page = await google.data(1, async (api) => {
-        const response = await api.playlistItems.list({
-          part: ['snippet', 'contentDetails'],
-          playlistId,
-          maxResults: maxItemsPerCall,
-          ...(pageToken ? { pageToken } : {}),
-        })
-        return response.data
-      })
-      for (const item of page.items ?? []) {
-        const videoId = item.contentDetails?.videoId
-        if (videoId && !items.has(videoId)) items.set(videoId, item)
-      }
-      pageToken = page.nextPageToken ?? undefined
-    } while (pageToken)
-
+    //
     // A playlist item does not say a video is scheduled. Only the video's status does: private,
     // with a publishAt, which "can only be set if the video's privacy status is private and the
-    // video has never been published" (videos resource page, checked 2026-10-07).
-    const videoIds = [...items.keys()]
+    // video has never been published" (videos resource page, checked 2026-10-07). As each 50
+    // unique video IDs arrive from playlistItems.list, start their videos.list batch in parallel
+    // with fetching the next playlist page — same exact quota count, overlapped latency.
+    const items = new Map<string, youtube_v3.Schema$PlaylistItem>()
+    const pendingVideoIds: string[] = []
+    type BatchOutcome =
+      | { ok: true; videos: youtube_v3.Schema$Video[] }
+      | { ok: false; error: unknown }
+    const videoFetches: Promise<BatchOutcome>[] = []
+    let firstBatchError: unknown = null
+    const startVideoBatch = (ids: string[]) => {
+      // Attach a settlement handler immediately so a batch rejection while playlistItems.list is
+      // still paginating can never surface as an unhandledRejection.
+      const batch = google
+        .data(1, async (api) => {
+          const response = await api.videos.list({
+            part: ['status', 'contentDetails'],
+            id: ids,
+          })
+          return response.data.items ?? []
+        })
+        .then(
+          (videos): BatchOutcome => ({ ok: true, videos }),
+          (error: unknown): BatchOutcome => {
+            if (firstBatchError === null) firstBatchError = error
+            return { ok: false, error }
+          },
+        )
+      videoFetches.push(batch)
+    }
+
+    let pageToken: string | undefined
+    try {
+      do {
+        if (firstBatchError !== null) throw firstBatchError
+        const page = await google.data(1, async (api) => {
+          const response = await api.playlistItems.list({
+            part: ['snippet', 'contentDetails'],
+            playlistId,
+            maxResults: maxItemsPerCall,
+            ...(pageToken ? { pageToken } : {}),
+          })
+          return response.data
+        })
+        for (const item of page.items ?? []) {
+          const videoId = item.contentDetails?.videoId
+          if (videoId && !items.has(videoId)) {
+            items.set(videoId, item)
+            pendingVideoIds.push(videoId)
+            if (pendingVideoIds.length === maxItemsPerCall) {
+              startVideoBatch(pendingVideoIds.splice(0, maxItemsPerCall))
+            }
+          }
+        }
+        pageToken = page.nextPageToken ?? undefined
+      } while (pageToken)
+      if (firstBatchError !== null) throw firstBatchError
+      if (pendingVideoIds.length > 0) {
+        startVideoBatch(pendingVideoIds.splice(0))
+      }
+    } catch (error) {
+      await Promise.all(videoFetches)
+      throw error
+    }
+
     const scheduled = new Map<string, string>()
     const privacies = new Map<string, UploadPrivacy>()
     const durations = new Map<string, number | null>()
     const playability = new Map<string, { embeddable: boolean; madeForKids: boolean }>()
-    for (let start = 0; start < videoIds.length; start += maxItemsPerCall) {
-      const videos = await google.data(1, async (api) => {
-        const response = await api.videos.list({
-          part: ['status', 'contentDetails'],
-          id: videoIds.slice(start, start + maxItemsPerCall),
-        })
-        return response.data.items ?? []
-      })
-      for (const { id, status, contentDetails } of videos) {
+    const batchOutcomes = await Promise.all(videoFetches)
+    for (const outcome of batchOutcomes) {
+      if (!outcome.ok) throw outcome.error
+    }
+    for (const outcome of batchOutcomes) {
+      if (!outcome.ok) continue
+      for (const { id, status, contentDetails } of outcome.videos) {
         if (!id) continue
         const privacy = status?.privacyStatus
         if (isUploadPrivacy(privacy)) privacies.set(id, privacy)

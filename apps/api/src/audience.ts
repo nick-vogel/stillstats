@@ -11,11 +11,14 @@ import type {
   SubscriberSplit,
   UsState,
 } from '@creator-analytics/api-types'
-import type { Scoped } from '@creator-analytics/database'
-import type { ReadRefusal, YouTubeGateway } from '@creator-analytics/youtube-gateway'
-import { channelRangeOf } from './calendar-range.ts'
+import {
+  type ReadRefusal,
+  reportingDayOf,
+  type YouTubeGateway,
+} from '@creator-analytics/youtube-gateway'
+import { channelRangeScoped } from './calendar-range.ts'
 import { contentTypeOfFormat } from './channel-summary.ts'
-import { freshnessTracker } from './freshness.ts'
+import { scopedFreshnessTracker, type UserScope } from './freshness.ts'
 
 /**
  * Who watches the whole channel, or one format of it, over a calendar window: each breakdown read
@@ -27,7 +30,7 @@ import { freshnessTracker } from './freshness.ts'
  */
 export async function audienceOf(
   gateway: YouTubeGateway,
-  tx: Scoped<'user'>,
+  runScope: UserScope,
   channelId: string,
   audience: AudienceRequest,
 ): Promise<
@@ -35,30 +38,47 @@ export async function audienceOf(
   | { ok: false; refusal: ReadRefusal }
   | { ok: false; error: 'invalid_range' }
 > {
-  const { read, freshness } = freshnessTracker(gateway)
-  const channelRange = await channelRangeOf(read, tx, channelId, audience)
+  const { readMany, freshness } = scopedFreshnessTracker(gateway, runScope, channelId)
+  const now = await runScope(async (tx) => tx.now)
+  const today = reportingDayOf(now)
+  const channelRange = await channelRangeScoped(readMany, today, audience)
   if (!channelRange.ok) return channelRange
   const { range, processedThrough, creationDay } = channelRange
   const { window, format } = audience
 
   const creatorContentType = contentTypeOfFormat[format]
   const request = creatorContentType ? { ...range, creatorContentType } : range
-  const countries = await read(tx, channelId, 'channelCountries', request)
+  // One batched cache check on warm hits; on cold misses `gateMiss` runs `channelCountries` first
+  // so a failing Analytics API refuses before sending the other seven breakdowns.
+  const [
+    countries,
+    usStates,
+    cities,
+    ageGroups,
+    genders,
+    devices,
+    operatingSystems,
+    subscribedStatuses,
+  ] = await readMany(
+    [
+      { name: 'channelCountries', request },
+      { name: 'channelUsStates', request: range },
+      { name: 'channelCities', request: range },
+      { name: 'channelAgeGroups', request },
+      { name: 'channelGenders', request },
+      { name: 'channelDevices', request },
+      { name: 'channelOperatingSystems', request },
+      { name: 'channelSubscriberSplit', request },
+    ] as const,
+    { gateMiss: 'channelCountries' },
+  )
   if (!countries.ok) return countries
-  // One after another, so a failed read refuses the answer before the next query is sent.
-  const usStates = await read(tx, channelId, 'channelUsStates', range)
   if (!usStates.ok) return usStates
-  const cities = await read(tx, channelId, 'channelCities', range)
   if (!cities.ok) return cities
-  const ageGroups = await read(tx, channelId, 'channelAgeGroups', request)
   if (!ageGroups.ok) return ageGroups
-  const genders = await read(tx, channelId, 'channelGenders', request)
   if (!genders.ok) return genders
-  const devices = await read(tx, channelId, 'channelDevices', request)
   if (!devices.ok) return devices
-  const operatingSystems = await read(tx, channelId, 'channelOperatingSystems', request)
   if (!operatingSystems.ok) return operatingSystems
-  const subscribedStatuses = await read(tx, channelId, 'channelSubscriberSplit', request)
   if (!subscribedStatuses.ok) return subscribedStatuses
 
   return {

@@ -17,7 +17,7 @@ import {
   type RecordingReporter,
   recordingReporter,
 } from '@creator-analytics/reporter'
-import { parseTokenKeys } from '@creator-analytics/token-vault'
+import { parseTokenKeys, type TokenVault } from '@creator-analytics/token-vault'
 import type { YouTubeGateway } from '@creator-analytics/youtube-gateway'
 import { serve } from '@hono/node-server'
 import type { Hono } from 'hono'
@@ -71,6 +71,8 @@ export interface StartedApi {
   app: Hono
   /** The API's own gateway, for a test that runs a job the API enqueued as the worker would. */
   gateway: YouTubeGateway
+  /** The API's own token vault, for a test that builds a second gateway replica against the same DB. */
+  vault: TokenVault
   /** The fake Stripe server the API's Stripe client calls, started only with `billing`. */
   fakeStripe: FakeStripe | undefined
 }
@@ -236,5 +238,14 @@ export async function startApi(
     webRoot: webRoot ?? (await webRootWithIndex()),
     siteRoot: siteRoot ?? (await siteRootWithPages()),
   })
-  return { origin, google, reporter, logs, app, gateway: modules.gateway, fakeStripe }
+  return {
+    origin,
+    google,
+    reporter,
+    logs,
+    app,
+    gateway: modules.gateway,
+    vault: modules.vault,
+    fakeStripe,
+  }
 }

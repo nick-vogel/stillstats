@@ -26,6 +26,7 @@ export {
   markRevokedByGoogle,
   probeConnectionJobData,
   type RevokedGrant,
+  type RunScope,
   type ScopeName,
   scopeUrls,
   securityEventJobData,

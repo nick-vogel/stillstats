@@ -783,13 +783,20 @@
    place, and the two smaller lines under that with the gap above each, the views line and the
    ratio line's place of two lines (.card .card-detail + .card-detail). Every card keeps it as its
    least height, and the card placeholder is that tall, so a row of cards is as tall as its
-   placeholders however the grid wraps (creator-analytics issue 119, W24). */
-.cards {
+   placeholders however the grid wraps (creator-analytics issue 119, W24). The short card's place:
+   its 1rem line at the body's line height of 1.5, its padding and its border, which its placeholder
+   is as tall as. A video's row of cards and the channel summary's grid both read them. */
+.cards,
+.summary-grid {
   --card-number-place: calc(2 * 1.125rem * 1.2);
   --card-ratio-place: calc(2 * 0.9375rem * 1.4);
   --card-head-place: calc(2rem + 2px + 0.875rem * 1.6 + 0.25rem);
   --card-details-place: calc(0.25rem + 0.9375rem * 1.4 + 0.25rem + var(--card-ratio-place));
   --card-place: calc(var(--card-head-place) + var(--card-number-place) + var(--card-details-place));
+  --short-card-place: calc(1rem * 1.5 + 2 * 0.75rem + 2px);
+}
+
+.cards {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
   gap: 1rem;
@@ -927,29 +934,197 @@
   font: 400 1rem / 1.5 var(--font-body);
 }
 
-/* A lone card, such as the revenue card in Revenue only, and the short card under the cards take
-   the width of one card in Everything's row of three at the same width: a third of the row from
-   three 12rem cards and their gaps up, half of it from two up, and the whole column below that, as
-   on a phone (stillstats issue 123). auto-fill keeps the empty tracks, where auto-fit collapses them and
+/* A lone card, such as the revenue card on a video's page in Revenue only, takes the width of one
+   card in Everything's row of three at the same width: a third of the row from three 12rem cards
+   and their gaps up, half of it from two up, and the whole column below that, as on a phone
+   (stillstats issue 123). auto-fill keeps the empty tracks, where auto-fit collapses them and
    stretches the one card over the row; the least track width of a third caps the tracks at three. */
-.cards:has(> :only-child),
-.short-cards {
+.cards:has(> :only-child) {
   grid-template-columns: repeat(
       auto-fill,
       minmax(max(min(100%, 12rem), calc((100% - 2rem) / 3)), 1fr)
     );
 }
 
-/* The short card's place: its 1rem line at the body's line height of 1.5, its padding and its
-   border. Its placeholder is that tall, so the page holds still when the summary lands. */
-.short-cards {
-  --short-card-place: calc(1rem * 1.5 + 2 * 0.75rem + 2px);
+/* The channel summary's grid (stillstats issue 127): the current layout's cards in its order. On
+   a phone it is one column, each card the row's width, in the order of the page. From 40rem of the
+   signed-in screen it is 12 columns, the width at which a card 4 columns wide is about the 12rem
+   the row of cards gives a card, and each card sits at the start column and row summary-grid.ts
+   gives it, spanning its width and its rows, which React sets on it as custom properties. A row is
+   a third of a card's place less its two gaps, so a metric card 3 rows high is exactly a card's
+   place; "Get more views" grows its one row to the short card's place, and the charts and the
+   numbers table theirs to their content. The 1rem gap is the row of cards'. Each card's box is a
+   grid, so its one child fills its place, and a card whose part draws nothing, such as the charts
+   in Revenue only with no revenue, takes no row. */
+.summary-grid {
+  --grid-row: calc((var(--card-place) - 2 * 1rem) / 3);
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
 }
 
+.summary-grid > * {
+  display: grid;
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.summary-grid > :empty {
+  display: none;
+}
+
+/* The notes under the cards, a row of their own before the charts, at the screen's 1.5rem gap
+   they had there before the grid. */
+.summary-grid-notes {
+  align-content: start;
+  gap: 1.5rem;
+}
+
+/* A card in edit mode (stillstats issue 129): the grid's child is a focusable box around the card,
+   a metric card's dl inside it, placed as any child is, with the visual system's focus ring in the
+   card's radius. Its remove control sits at the card's top end, over its corner, a 2rem square
+   framed in the line on the page's background. A metric card the summary has no card for shows
+   its name alone in a card's place. No transition or animation (ADR 0011). */
+.summary-grid-editing {
+  position: relative;
+}
+
+.summary-grid-editing:focus-visible {
+  border-radius: 1rem;
+}
+
+.summary-grid-editing > dl {
+  display: grid;
+  margin: 0;
+}
+
+.summary-grid-remove {
+  position: absolute;
+  top: 0.5rem;
+  inset-inline-end: 0.5rem;
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--bg);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.summary-grid-remove:hover {
+  border-color: var(--accent);
+}
+
+.summary-grid-remove svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+/* A card's drag handle and resize edge in edit mode (stillstats issue 130), for the pointer alone.
+   The handle sits over the middle of the card's top edge, half in the gap above it, a 2.5rem by
+   1.25rem tab framed as the remove control is, so it covers none of the card's text, which starts
+   under the card's 1rem top padding. The edge is a 1rem strip over the card's inline end edge, half
+   in the gap beside it, its whole height, with a short grip line at its middle in the line that
+   takes the accent on hover. Neither lets a touch scroll the page, so a tablet drags them. While a
+   card is dragged it is dimmed, and the card under the pointer, where it will go, is outlined in
+   the accent, dashed apart from the focus ring. The edge shows only where the grid has its 12
+   columns, as a width moves nothing in one column. No transition or animation (ADR 0011). */
+.summary-grid-handle {
+  position: absolute;
+  top: -0.625rem;
+  inset-inline: 0;
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 1.25rem;
+  margin-inline: auto;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--bg);
+  color: var(--ink-soft);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.summary-grid-handle:hover {
+  border-color: var(--accent);
+}
+
+.summary-grid-handle svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.summary-grid-editing[data-dragging] {
+  opacity: 0.5;
+}
+
+.summary-grid-editing[data-dragging] .summary-grid-handle {
+  cursor: grabbing;
+}
+
+.summary-grid-editing[data-drop-target] {
+  border-radius: 1rem;
+  outline: 2px dashed var(--accent);
+  outline-offset: 3px;
+}
+
+.summary-grid-edge {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: -0.5rem;
+  display: none;
+  place-items: center;
+  width: 1rem;
+  cursor: ew-resize;
+  touch-action: none;
+  user-select: none;
+}
+
+.summary-grid-edge::after {
+  content: "";
+  width: 4px;
+  height: 2rem;
+  border-radius: 2px;
+  background: var(--line);
+}
+
+.summary-grid-edge:hover::after {
+  background: var(--accent);
+}
+
+/* Edit mode's bar, above the grid and under the controls bar, in the page's flow: "Add card", the
+   Audience and Retention switches, "Save layout" and "Save as new layout" (stillstats issue 131)
+   and "Done", in a row that wraps, at the controls bar's gaps. */
+.edit-layout-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+}
+
+@container signed-in-screen (min-width: 40rem) {
+  .summary-grid {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    grid-auto-rows: minmax(var(--grid-row), auto);
+  }
+
+  .summary-grid > * {
+    grid-column: var(--card-column) / span var(--card-width);
+    grid-row: var(--card-row) / span var(--card-rows);
+  }
+
+  .summary-grid-edge {
+    display: grid;
+  }
+}
+
 /* The channel summary's "Get more views" (stillstats issue 123): a short card, one line high and
-   read as a button, under the main cards. The whole card is the link, so a press anywhere on it
+   read as a button, a card of the summary's grid. The whole card is the link, so a press anywhere on it
    opens YouTube's upload screen in a new tab. The 14px external link icon follows its text in the
    soft ink, as the sidebar's new-tab items have it. The browser walk checks its width, its height,
    its place under the cards and that it is all one link, which happy-dom cannot lay out. */
@@ -2319,8 +2494,8 @@
   background: var(--line);
 }
 
-/* One card's place (.cards --card-place), which every card keeps as its least height, so a row of
-   cards is as tall as its placeholders at any width. */
+/* One card's place (--card-place, .cards and .summary-grid), which every card keeps as its least
+   height, so a row of cards is as tall as its placeholders at any width. */
 .placeholder-card {
   height: var(--card-place);
   border-radius: 1rem;
@@ -3053,8 +3228,10 @@
   list-style: none;
 }
 
-/* Each item a 2.5rem row, its icon before its text, as the column's are. */
-.header-menu-panel a {
+/* Each item a 2.5rem row, its icon before its text, as the column's are. The "Layout" item is a
+   button (stillstats issue 128), which takes the links' row with no frame or fill of its own. */
+.header-menu-panel a,
+.header-menu-panel .header-menu-item {
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -3065,12 +3242,23 @@
   text-decoration: none;
 }
 
-.header-menu-panel a:hover {
+.header-menu-panel .header-menu-item {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.header-menu-panel a:hover,
+.header-menu-panel .header-menu-item:hover {
   text-decoration: underline;
   text-decoration-color: var(--accent);
 }
 
-.header-menu-panel a > svg {
+.header-menu-panel a > svg,
+.header-menu-panel .header-menu-item > svg {
   flex-shrink: 0;
   width: 1rem;
   height: 1rem;
@@ -3127,7 +3315,7 @@
   max-width: 100%;
 }
 
-@media (min-width: 48rem) and (min-height: 41rem) {
+@media (min-width: 48rem) and (min-height: 44rem) {
   /* The screen starts right of the sidebar, open or collapsed, and fills the window beside it with
      the gutter, up to the screen stop; past a 2560px window the extra width falls to its right
      (creator-analytics issue 477). Its top space is the site header's, as the sidebar's
@@ -3288,12 +3476,21 @@
     height: 1rem;
   }
 
-  .sidebar-channel {
+  /* The folded column's picker icon and the "Layout" item (stillstats issue 128), each a button: a
+     full-width row with no frame or fill of its own, as the links beside them have none. */
+  .sidebar-channel,
+  .sidebar-layout {
     width: 100%;
     border: 0;
     background: transparent;
     color: inherit;
     cursor: pointer;
+  }
+
+  /* The "Layout" item underlines on hover, as the links beside it do. */
+  .sidebar-layout:hover {
+    text-decoration: underline;
+    text-decoration-color: var(--accent);
   }
 
   /* The channel picker's button and the account row, each one button: a full-width row with
@@ -3553,6 +3750,192 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem 1.25rem;
+}
+
+/* The layout dialog (stillstats issue 128), whose box is components/ui/dialog.tsx's and which Base UI
+   portals to the body, outside .app: the title, one row per built-in layout, then the close
+   button. Each layout is a full-width button framed in the line, in the links' radius. The current
+   one is filled in the accent, as the sidebar's current link is, in the heavier weight, with its
+   "Current" mark at the row's end, so it is told apart by the fill, the weight and the word, never
+   by colour alone. Revenue only's line sits under its row in the soft ink. The close button takes
+   the app's smaller button size, which .app's rule gives every other button. No transition or
+   animation (ADR 0011). */
+.layout-choices {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.layout-choices li {
+  display: grid;
+  gap: 0.375rem;
+}
+
+.layout-choice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.layout-choice:hover {
+  border-color: var(--accent);
+}
+
+.layout-choice[aria-current="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+  cursor: default;
+}
+
+.layout-choice-mark {
+  font-size: 0.875rem;
+}
+
+.layout-choice-description {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+}
+
+.button.layout-dialog-close {
+  justify-self: start;
+  padding: 0.8rem 1.4rem;
+  font-size: 1rem;
+}
+
+/* The saved layouts in the layout dialog (stillstats issue 131): under their label in the soft ink,
+   one row each, the layout's button taking the row's width and its quiet "Rename" and "Delete"
+   after it, at the app's smaller button size; on a narrow window the two wrap under the button.
+   The name dialog, a box of the same dialog, holds its "Name" label, a field as the feedback form's
+   is, the taken name's message in the ink, and "Save" then "Cancel" in a row. No transition or
+   animation (ADR 0011). */
+.layout-saved-label {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+}
+
+.layout-choices li.layout-saved-choice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 0.5rem;
+}
+
+.layout-saved-choice .layout-choice {
+  flex: 1 1 12rem;
+  width: auto;
+}
+
+.button.layout-saved-action,
+.button.layout-name-action {
+  padding: 0.6rem 1rem;
+  font-size: 1rem;
+}
+
+.layout-name-form {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.layout-name-form label {
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+}
+
+.layout-name-field {
+  width: 100%;
+  padding: 0.6rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-field);
+  background: transparent;
+  color: var(--ink);
+  font: 400 1rem / 1.5 var(--font-body);
+}
+
+.layout-name-field[aria-invalid="true"] {
+  border-color: var(--ink);
+}
+
+.layout-name-taken {
+  margin: 0;
+  color: var(--ink);
+  font-size: 0.875rem;
+}
+
+.layout-name-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+}
+
+/* The first run and the empty grid (stillstats issue 132). "Choose a layout" sits centred in the
+   channel summary's place, its heading over a column of the layout dialog's framed buttons
+   (.layout-choice), Revenue only's line under its row, at a readable width. The empty grid's "Add
+   card" and "Choose default layout" sit centred in a box drawn in the line, as a card is, and the
+   choice "Choose default layout" opens takes their place in the same box. On a phone the buttons
+   take the full width. No transition or animation (ADR 0011). */
+.layout-start {
+  display: grid;
+  gap: 1rem;
+  justify-items: center;
+  padding-block: 2rem;
+}
+
+.layout-start .layout-choices {
+  width: 100%;
+}
+
+.empty-grid {
+  display: grid;
+  justify-items: center;
+  padding: 2rem 1.25rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+}
+
+.empty-grid .layout-start {
+  width: 100%;
+  padding-block: 0;
+}
+
+.empty-grid-actions {
+  display: grid;
+  gap: 0.75rem;
+  width: 100%;
+}
+
+.app .empty-grid-actions .button {
+  justify-self: stretch;
+}
+
+@container signed-in-screen (min-width: 40rem) {
+  .layout-start .layout-choices {
+    width: min(100%, 24rem);
+  }
+
+  .empty-grid-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    width: auto;
+  }
 }
 
 /* A printed page, the sponsor report's "Save as PDF" among them, prints light whatever the theme,

@@ -43,12 +43,40 @@ The product's own screen that says what a connection or a revenue consent reads,
 _Avoid_: Google's consent screen (Google's own page, where the creator grants the scopes), permission dialog
 
 **Preference**:
-A choice a user saves outside any channel: a display choice, such as the view (Everything or Revenue only), the page size, the chart mode, the currency or the theme (Light, Dark or System), the dismissal of the sidebar's support prompt, the dismissal of the sidebar's "Upgrade" item, or the "What's new" marker, the newest app version whose highlights the user has seen. It holds no YouTube data. A value in the address wins over a display choice for that view, and a preference wins over the default. "Reset preferences" clears them all, the dismissals and the marker included, and they go with the user when the user is deleted.
+A choice a user saves outside any channel: a display choice, such as the **Layout**, the page size, the chart mode, the currency or the theme (Light, Dark or System), the dismissal of the sidebar's support prompt, the dismissal of the sidebar's "Upgrade" item, or the "What's new" marker, the newest app version whose highlights the user has seen. It holds no YouTube data. A value in the address wins over a display choice for that view, and a preference wins over the default. "Reset preferences" clears them all, the dismissals and the marker included, and sets the layout to a copy of Everything. They go with the user when the user is deleted.
 _Avoid_: User settings
 
+**Layout**:
+What the channel summary holds, and so what the whole app shows: an ordered list of **Cards**, each with its width in columns, the Audience and Retention switches, a format version, and where it came from (a **Built-in layout** or a **Saved layout**). The creator's current layout is a **Preference**, so it belongs to the user, applies to each of the user's channels, and is never in the address. Its metric cards set the **Metric set**, and its switches decide whether the nav offers Audience and Retention, which still open from their addresses. Every user who used Stillstats before layouts got one from their view; a user who joined after has none, and their channel summary shows the first-run choice, "Choose a layout", in its place: Everything and Revenue only, which apply at once with no confirmation, or "Start blank", which opens **Edit mode** on a layout with no cards. Every other screen reads Everything until they choose. A layout with no cards shows "Add card" and "Choose default layout" in the summary's place, in **Edit mode** or not, and the second opens the same choice.
+_Avoid_: Template, view, dashboard, mode
+
+**Built-in layout**:
+A **Layout** the app defines: "Everything", every card, so every metric card, with Audience and Retention on, and "Revenue only", the estimated revenue with Audience and Retention off. The creator applies one from the layout dialog, which the "Layout" item opens, after a confirmation, as it replaces the current layout; with no layout yet, or one with no cards, nothing is replaced and no confirmation is asked, as from the first-run choice and "Choose default layout". Applying one stores a copy as the current layout, so a later change to its definition moves no creator's cards.
+_Avoid_: Default layout (Everything is only the one a reset gives), preset, template
+
+**Saved layout**:
+A **Layout** the creator saved under a name they chose, theirs alone, which no other user can read, change or delete. A name is unique among the creator's own, whatever its case. In **Edit mode**, "Save as new layout" saves the edits as a new one and makes it the source of the current layout, and "Save layout" updates the one the current layout came from, offered only while the creator still holds it. The layout dialog lists the saved layouts after the **Built-in layouts**, marks the current one, and renames and deletes them. Applying one stores a copy as the current layout, so edits change only the copy until "Save layout". "Reset preferences" keeps them, as they are not **Preferences**, and they go with the user when the user is deleted.
+_Avoid_: Custom layout, preset, template, favourite
+
+**Card**:
+One piece of a **Layout** on the channel summary: a metric card, the charts, the numbers table, or "Get more views". The metric cards are engaged views, views, watch hours, revenue, subscribers gained, average view duration, impressions and CTR, and each puts its own metric, and only that one, in the **Metric set**. On a channel with no stored history, such as a free one, the impressions and CTR cards say none is stored in place of a number. The card catalog names each card type: its group for "Add card", its minimum width in columns, its fixed height in rows of the **Grid**, and, for a metric card, its metric. Its widest is the full row.
+_Avoid_: Block (the Pro term), widget, tile
+
+**Grid**:
+Where the channel summary draws its **Layout**'s cards: 12 columns on a wide screen, where the cards flow in the layout's order, each at its width, and wrap to a new row when one does not fit; and one column on a phone, in the same order. Each card is its type's height in rows, and a row grows to fit what its cards hold, as the charts' and the numbers table's do.
+_Avoid_: Dashboard, canvas, board
+
+**Edit mode**:
+The state of the channel summary in which the creator adds, removes, moves and resizes the **Layout**'s **Cards** on the **Grid**, and sets the Audience and Retention switches. The creator moves and resizes a card with the keys, or by dragging its handle to another card's place and its edge to a new width, which snaps to whole columns between the card's minimum and the full row. It starts from "Edit layout" in the layout dialog, from "Start blank" in the first-run choice, or from a pick in the "Add card" of a layout with no cards, each offered only from 48rem wide. The whole app shows the edits at once, and "Done" saves them as the current layout; leaving the channel summary ends it the same way. Outside it nothing moves.
+_Avoid_: Customize mode, design mode, editing the dashboard
+
+**Metric set**:
+The metrics the app shows on every screen: the list's columns, a video's detail, the sidebar's figures and the charts. It is read from the metric cards the current **Layout** holds and never stored on its own, so the cards and the set cannot disagree. A screen asks whether a metric is in the set, never which layout is on.
+_Avoid_: Visible metrics, metric filter
+
 **View (the preference)**:
-Which numbers the web app shows, a **Preference** with two values: "Everything", the default, which shows every number, and "Revenue only", which shows the estimated revenue alone and hides the other numbers. Revenue only changes no other preference: the saved columns, chart card, chart mode and revenue sources choices stay, and Everything shows them again. It belongs to the user, so it applies to each of the user's channels, and it is never in the address. In Revenue only the sidebar and the header's Menu leave out Audience and Retention, which still open from their addresses.
-_Avoid_: Mode, layout, dashboard view, and the plain word "view" where YouTube's views or a screen could be meant
+The choice between Everything and Revenue only that came before the **Layout**, which replaced it. It is kept only so the previous release's images, which read it, show the creator's latest choice; a later release removes it.
+_Avoid_: The plain word "view" where YouTube's views or a screen could be meant
 
 **Feedback message**:
 A message a signed-in creator sends to Nick from the web app's "Send feedback" item, which sits beside "Support Stillstats" in the sidebar, or from the popup's "Send feedback" link, which opens the same form: its type (something wrong, an idea, or other), its text, the name of the screen it was sent from (the video list, a video's detail, Audience, Settings, "What's new" or the extension, for a message from the popup's link, never a path, a channel or a video), the app version, a reply address only when the creator chooses to give one, and the time it was handled. The creator's own scope sends it and reads none, its own included. Nick reads every message on the admin feedback screen and marks each one "Done", which sets the time it was handled; he does so through the admin scope, which reads every message and changes only that time, and which the API enters only for a user on the admin allowlist. An account sends 10 in 24 hours at most. Nick is told of each one by an email that holds its type, its time and a link to the admin screen, never its text. It cascades from its user, so "Delete me" removes it, and it is deleted one year after it is handled.

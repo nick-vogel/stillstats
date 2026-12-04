@@ -4,7 +4,14 @@ import type {
   Theme,
   ViewPreference,
 } from '@creator-analytics/api-types'
-import { CircleArrowUp, ExternalLink, HandHeart, MonitorPlay, X } from 'lucide-react'
+import {
+  CircleArrowUp,
+  ExternalLink,
+  HandHeart,
+  LayoutDashboard,
+  MonitorPlay,
+  X,
+} from 'lucide-react'
 import { type MouseEvent, useRef } from 'react'
 import { flushSync } from 'react-dom'
 import {
@@ -21,6 +28,8 @@ import {
 import { AccountMenu } from './AccountMenu.tsx'
 import { track } from './analytics.ts'
 import { pickerShownFor, routeToChannel } from './channel-picker.ts'
+import { layoutItemText } from './layout-dialog.ts'
+import type { ScreenSwitches } from './metric-set.ts'
 import { Placeholder } from './Placeholder.tsx'
 import { followInPlace, RouteLink } from './RouteLink.tsx'
 import { hrefOf, type Navigate, type Route, routeToList } from './route.ts'
@@ -41,11 +50,13 @@ import { hideUpgradeLabel, upgradeLinkText } from './upgrade-prompt.ts'
 /**
  * The sidebar beside every signed-in screen with a channel. Its nav holds the links
  * (`sidebarLinksOf`), each an icon and its text; a followed link keeps focus, as the sidebar stays
- * on screen and the link, now the current one, is still there to hold it. After "What's new",
- * "Thumbnail preview" opens the free tool's page in a new tab (`toolLinkOf`, creator-analytics#799,
+ * on screen and the link, now the current one, is still there to hold it. After "What's new", the
+ * "Layout" item, a button, opens the layout dialog (`onLayoutOpened`, stillstats#128), which gives
+ * focus back to it when it closes; it changes the screen on view, so it sits with the screens
+ * (stillstats#210). After it, "Thumbnail preview" opens the free tool's page in a new tab (`toolLinkOf`, creator-analytics#799,
  * creator-analytics#890), and the nav's last item, "Get more views", opens YouTube's upload screen
- * in a new tab (`getMoreViewsLinkOf`, stillstats#100). In Revenue only (`view`, stillstats#101)
- * the nav leaves out Audience and Retention. Each new-tab item has an external link icon after its
+ * in a new tab (`getMoreViewsLinkOf`, stillstats#100). Audience and Retention each show only with
+ * its switch on (`switches`, stillstats#125; both off in Revenue only, stillstats#101). Each new-tab item has an external link icon after its
  * text and is never the current page, as its page is outside the app. While `supportLink` is set, a quiet
  * support item links to Stripe's page in a new tab, with a button that hides it and leaves focus on
  * the nav, as the item goes. Beside it, whether or not it shows, the "Send feedback" item opens the
@@ -64,10 +75,10 @@ import { hideUpgradeLabel, upgradeLinkText } from './upgrade-prompt.ts'
  *
  * With no email yet, while the session is read, the column shows from the first paint
  * (creator-analytics#507), open and busy: the real wordmark, a still place for each of the nav's
- * items, and in its footer the account row's place, the avatar's where the avatar lands, and the
- * toggle's. It holds no nav, account menu or toggle until the session lands, and no place for the
- * support item or the picker, which land above the account row and move neither the wordmark nor
- * the avatar.
+ * items, the "Layout" item's among them, and in its footer the account row's place, the avatar's
+ * where the avatar lands, and the toggle's. It holds no nav, account menu or toggle until the
+ * session lands, and no place for the "Send feedback" item, the support item or the picker, which
+ * land above the account row and move neither the wordmark nor the avatar.
  */
 export function Sidebar({
   email,
@@ -86,7 +97,9 @@ export function Sidebar({
   onWhatsNewOpened,
   theme,
   onThemeChange,
-  view,
+  switches,
+  studioLinkView,
+  onLayoutOpened,
 }: {
   email: string | null
   channels: ListedChannel[] | null
@@ -111,8 +124,12 @@ export function Sidebar({
   /** The theme on view, which the account menu checks, and its change. */
   theme: Theme
   onThemeChange: (theme: Theme) => void
-  /** The user's view: Revenue only leaves Audience and Retention out of the nav. */
-  view: ViewPreference
+  /** Whether the nav offers Audience and Retention, each on its own. */
+  switches: ScreenSwitches
+  /** The view the "Get more views" item's event reports, for that event alone. */
+  studioLinkView: ViewPreference
+  /** Opens the layout dialog, which gives focus back to `returnTo` when it closes. */
+  onLayoutOpened: (returnTo: HTMLElement | null) => void
 }) {
   const nav = useRef<HTMLElement>(null)
   const picker = useRef<HTMLButtonElement>(null)
@@ -130,7 +147,7 @@ export function Sidebar({
     onHideUpgrade()
   }
 
-  const newTabLinks = [toolLinkOf('sidebar'), getMoreViewsLinkOf(view)]
+  const newTabLinks = [toolLinkOf('sidebar'), getMoreViewsLinkOf(studioLinkView)]
 
   const feedback = feedbackLinkOf(route)
   const FeedbackIcon = feedback.icon
@@ -144,7 +161,7 @@ export function Sidebar({
   const links = (
     <nav aria-label={sidebarLabel} ref={nav} tabIndex={-1}>
       <SidebarMenu>
-        {sidebarLinksOf(route, view).map(({ text, icon: Icon, route: target, current }) => (
+        {sidebarLinksOf(route, switches).map(({ text, icon: Icon, route: target, current }) => (
           <SidebarMenuItem key={text}>
             <SidebarMenuButton
               tooltip={text}
@@ -164,6 +181,17 @@ export function Sidebar({
             </SidebarMenuButton>
           </SidebarMenuItem>
         ))}
+        <SidebarMenuItem>
+          <SidebarMenuButton
+            type="button"
+            tooltip={layoutItemText}
+            className="sidebar-layout"
+            onClick={(event) => onLayoutOpened(event.currentTarget)}
+          >
+            <LayoutDashboard aria-hidden="true" />
+            <span>{layoutItemText}</span>
+          </SidebarMenuButton>
+        </SidebarMenuItem>
         {newTabLinks.map(({ text, icon: Icon, href, label, event }) => (
           <SidebarMenuItem key={text}>
             <SidebarMenuButton
@@ -207,9 +235,11 @@ export function Sidebar({
       {email === null ? (
         <>
           <SidebarContent>
-            {[...sidebarLinksOf(route, view), ...newTabLinks].map(({ text }) => (
-              <Placeholder key={text} shape="sidebar-row" />
-            ))}
+            {[...sidebarLinksOf(route, switches), { text: layoutItemText }, ...newTabLinks].map(
+              ({ text }) => (
+                <Placeholder key={text} shape="sidebar-row" />
+              ),
+            )}
           </SidebarContent>
           <SidebarFooter>
             <div className="sidebar-account-place">

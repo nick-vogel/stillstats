@@ -53,11 +53,18 @@ export function sponsorReportRoute(
       }
       const channelId = channelIdOf(c)
       if (!channelId) return refuse(c, 'not_connected')
-      const report = await database.asUser(c.get('user').id, async (tx) => {
-        const figures = chosen?.figures ??
-          (await readSponsorChoice(tx, channelId)) ?? [...sponsorFigures]
-        return sponsorReport(gateway, tx, channelId, c.req.param('videoId'), figures)
-      })
+      const userId = c.get('user').id
+      const runScope = <T>(work: Parameters<typeof database.asUser<T>>[1]) =>
+        database.asUser(userId, work)
+      const figures = chosen?.figures ??
+        (await runScope((tx) => readSponsorChoice(tx, channelId))) ?? [...sponsorFigures]
+      const report = await sponsorReport(
+        gateway,
+        runScope,
+        channelId,
+        c.req.param('videoId'),
+        figures,
+      )
       if (!report.ok) return answerFailedRead(c, report)
       return c.json(report.answer satisfies SponsorReportAnswer)
     },

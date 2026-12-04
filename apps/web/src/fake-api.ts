@@ -12,6 +12,7 @@ import {
   type AudienceWindow,
   adminFeedbackPageSize,
   adminGrantMaxBlocks,
+  appliedCopyOf,
   type BlockPreviewAnswer,
   type BlockRemovalPreviewAnswer,
   type ChannelSummaryAnswer,
@@ -28,12 +29,14 @@ import {
   type PublishDayVideo,
   type RangeBounds,
   type RetentionCurvesAnswer,
+  type SavedLayout,
   type SponsorReportAnswer,
   type SponsorReportFigure,
   type StoredRetentionCurve,
   type SubscriberSplit,
   type SummaryWindow,
   type SupportAnswer,
+  savedLayoutLimit,
   sponsorFigures,
   sponsorHistoryFigures,
   type UpgradeAnswer,
@@ -52,6 +55,21 @@ import { act, createElement, StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { vi } from 'vitest'
 import { App } from './App.tsx'
+// Preload lazy route modules in the test environment so React.lazy resolves within settle()'s
+// microtasks instead of waiting on Vite's first-hit disk transform.
+import './AdminFeedback.tsx'
+import './AdminGrants.tsx'
+import './Audience.tsx'
+import './CustomRangeCalendar.tsx'
+import './Feedback.tsx'
+import './LaunchChart.tsx'
+import './MetricCharts.tsx'
+import './RetentionComparison.tsx'
+import './Settings.tsx'
+import './SponsorReport.tsx'
+import './Upgrade.tsx'
+import './VideoDetail.tsx'
+import './WhatsNew.tsx'
 import { readClientSettings } from './client-settings.ts'
 import { boundsOf } from './custom-range.ts'
 
@@ -171,6 +189,8 @@ function summaryOf(
     engagedViews: 1200,
     views: 1500,
     estimatedMinutesWatched: 738,
+    subscribersGained: 46,
+    averageViewDuration: 212,
     revenue: summaryRevenue,
     daily: summaryDays,
     uploads: summaryUploads,
@@ -390,8 +410,16 @@ export interface Held {
 export interface FakeApi {
   /** The signed-in account `GET /api/me` answers: created 2026-11-10 unless set. */
   me: MeAnswer
-  /** The preferences the server holds, which a save changes and a reset clears. */
+  /**
+   * The preferences the server holds, which a save changes and a reset clears to the Everything
+   * layout alone: a copy of Everything under those `installFakeApi` was given, unless set.
+   */
   preferences: Preferences
+  /**
+   * The saved layouts the server holds (stillstats#131), in the order they were saved: none unless
+   * set. A create, a rename, a save and a delete change them as the API does.
+   */
+  savedLayouts: SavedLayout[]
   /**
    * The channels `GET /api/channels` answers: `fakeChannel` alone unless set. A disconnect removes
    * the channel, as the server does.
@@ -829,6 +857,61 @@ function adminGrantsAnswerOf(
   return undefined
 }
 
+const savedLayoutRoutePattern = /^\/api\/me\/layouts\/([^/]+)$/
+
+/** Whether `name` is held by one of the saved layouts other than `id`, in any case, as the API checks. */
+function layoutNameTaken(api: FakeApi, name: string, id?: string): boolean {
+  const lower = name.toLowerCase()
+  return api.savedLayouts.some((each) => each.id !== id && each.name.toLowerCase() === lower)
+}
+
+/**
+ * The saved layout routes' answer (stillstats#131), or undefined for any other route. The fake
+ * trusts the web app's bodies, which the API's own tests check, and keeps the case-insensitive name
+ * rule, the ceiling on how many a creator holds, and the 404 of an id it does not hold.
+ */
+function savedLayoutsAnswerOf(
+  api: FakeApi,
+  { method, path, body }: FakeRequest,
+): Answer | undefined {
+  const taken: Answer = { status: 409, body: { error: 'layout_name_taken' } }
+  if (path === '/api/me/layouts' && method === 'GET') {
+    return { status: 200, body: { layouts: api.savedLayouts } }
+  }
+  if (path === '/api/me/layouts' && method === 'POST') {
+    const { name, layout } = body as Omit<SavedLayout, 'id'>
+    if (api.savedLayouts.length >= savedLayoutLimit) {
+      return { status: 409, body: { error: 'layout_limit_reached' } }
+    }
+    if (layoutNameTaken(api, name)) return taken
+    // The request's place among every request the app made, so no two layouts share an ID.
+    const id = `00000000-0000-4000-9000-${String(api.requests.length).padStart(12, '0')}`
+    const saved: SavedLayout = { id, name: name.trim(), layout }
+    api.savedLayouts = [...api.savedLayouts, saved]
+    return { status: 201, body: saved }
+  }
+  const id = savedLayoutRoutePattern.exec(path)?.[1]
+  if (id === undefined) return undefined
+  const held = api.savedLayouts.find((each) => each.id === id)
+  if (!held) return { status: 404, body: { error: 'not_found' } }
+  if (method === 'PUT') {
+    const change = body as Partial<Omit<SavedLayout, 'id'>>
+    if (change.name !== undefined && layoutNameTaken(api, change.name, id)) return taken
+    const updated: SavedLayout = {
+      ...held,
+      ...(change.name === undefined ? {} : { name: change.name.trim() }),
+      ...(change.layout === undefined ? {} : { layout: change.layout }),
+    }
+    api.savedLayouts = api.savedLayouts.map((each) => (each.id === id ? updated : each))
+    return { status: 200, body: updated }
+  }
+  if (method === 'DELETE') {
+    api.savedLayouts = api.savedLayouts.filter((each) => each.id !== id)
+    return { status: 200, body: { layouts: api.savedLayouts } }
+  }
+  return undefined
+}
+
 function answerOf(api: FakeApi, { method, path, query, body }: FakeRequest): Answer {
   const route = `${method} ${path}`
   const ok = (answer: unknown): Answer => ({ status: 200, body: answer })
@@ -855,9 +938,11 @@ function answerOf(api: FakeApi, { method, path, query, body }: FakeRequest): Ans
     return ok(api.preferences)
   }
   if (route === 'DELETE /api/me/preferences') {
-    api.preferences = {}
-    return ok({})
+    api.preferences = { layout: appliedCopyOf('everything') }
+    return ok(api.preferences)
   }
+  const savedLayoutsAnswer = savedLayoutsAnswerOf(api, { method, path, query, body })
+  if (savedLayoutsAnswer) return savedLayoutsAnswer
   if (route === 'POST /api/auth/sign-out') return ok({})
   if (route === 'POST /api/auth/sign-in/google' || route === 'POST /api/channels/connect') {
     return ok({ url: fakeGoogleUrl })
@@ -935,6 +1020,9 @@ function responseOf({ status, body }: Answer): Response {
 /**
  * Puts the fake API in place of `fetch`, answering as the server does for a signed-in creator with
  * one channel and `preferences` saved. The test's `afterEach` undoes it with `vi.unstubAllGlobals`.
+ * The creator is one who used Stillstats before layouts: the server holds a copy of Everything
+ * under `preferences`, unless they give a layout of their own. A first-run test (stillstats#132)
+ * sets `api.preferences = {}` before it renders, as the API answers a user created since.
  */
 export function installFakeApi(preferences: Preferences = {}): FakeApi {
   const settles = new Map<string, Array<(request: FakeRequest) => Promise<Answer>>>()
@@ -947,7 +1035,8 @@ export function installFakeApi(preferences: Preferences = {}): FakeApi {
   }
   const api: FakeApi = {
     me,
-    preferences,
+    preferences: { layout: appliedCopyOf('everything'), ...preferences },
+    savedLayouts: [],
     channels: [fakeChannel],
     videos: [fakeVideo],
     pageCount: 1,

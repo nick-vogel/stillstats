@@ -36,7 +36,11 @@
 // Stripe's return to the old /app/profile, which lands on /app/settings (creator-analytics#411,
 // #589), then the account menu open, the custom range's Popover in light and dark mode at the
 // desktop width and at 375px (creator-analytics#687), its Calendar's months, a disabled day and
-// two picked days applied (creator-analytics#690), a
+// two picked days applied (creator-analytics#690), the layout dialog in light and dark mode at
+// the desktop width, opened from the sidebar's "Layout", and at 375px, from the header Menu's
+// (stillstats#128), its two layouts, Everything marked, then the stub's saved layout with its
+// "Rename" and "Delete" (stillstats#131), all inside the window, "Edit layout" at the desktop width
+// alone (stillstats#129), and closed by Escape with focus back on its opener, a
 // format set and a toast shown, whose centre against the screen's beside the open and the
 // collapsed sidebar (creator-analytics#508), whose place on the screen and whose hold under the
 // pointer it checks, then the stacked metric charts under a pointer, the keys and a tap
@@ -145,15 +149,23 @@
 // reset goes back to the system, and the site follows the system whatever the app's copy says; and
 // from the account menu (creator-analytics#692), real arrow keys reach its items in order, the
 // Theme items among them, and a real press on Dark on a light system changes the page at once, and
-// Settings then checks Dark. It sets Revenue only by a pick on Settings' "View" select and visits
-// the channel summary and video list, a video's detail screen and Settings in it in each mode,
-// failing on a sideways scroll, a box outside the window, or a number Revenue only hides shown
-// (stillstats#105). Before that, in Everything, and in Revenue only on the channel summary, in each
+// Settings then checks Dark. It applies Revenue only by real presses in the layout dialog, its
+// confirmation accepted (stillstats#128), and visits the channel summary and video list, a video's
+// detail screen and Settings in it in each mode, failing on a sideways scroll, a box outside the
+// window, a number Revenue only hides shown (stillstats#105), or a "View" select on Settings. Before that, in Everything, and in Revenue only on the channel summary, in each
 // mode, it fails on a "Get more views" short card that is not under the cards, whose text takes
 // more than one line, that is half as tall as a main card or more, that is not all one link, or that
 // is not as wide as one card of three at 1280px and the row at 375px; on a short card that lands
-// apart from its placeholder's width, height or place under the cards; and on a lone revenue card,
-// on the summary or a video's detail screen in Revenue only, not as wide as that (stillstats#123).
+// apart from its placeholder's width, height or place under the card above it; and on a lone
+// revenue card, on the summary or a video's detail screen in Revenue only, not as wide as that
+// (stillstats#123). The summary is the layout's cards on its 12-column grid (stillstats#127), the
+// widths read against the grid, and in both layouts it fails on a card out of the layout's order,
+// and at 375px on a grid child not as wide as the grid, not at its left, or not below the one
+// before it. Between the two, at 1280px in light mode, it drags with the real mouse
+// (stillstats#130): outside edit mode a drag moves nothing and saves nothing; in edit mode a drag
+// of a card's handle onto another card puts it in that card's place, as the arrow keys would, with
+// focus on it and its place said, and "Done" saves that order; and a drag of its edge, at 1280px
+// and 1920px, snaps its width to whole columns, stopping at its minimum and at the full row.
 // Then it visits every route again in dark mode, at a 375px phone width, and in both, through the DevTools Emulation domain, each visit's step naming its mode
 // (creator-analytics#382). Neither support item step hides the item, which would take it off every
 // screen after it. It fails on any content security policy violation, and says which route or state
@@ -2381,6 +2393,11 @@ try {
         { from: ['link', 'Retention'], to: ['link', "What's new"], tooltip: "What's new" },
         {
           from: ['link', "What's new"],
+          to: ['button', 'Layout'],
+          tooltip: 'Layout',
+        },
+        {
+          from: ['button', 'Layout'],
           to: ['link', thumbnailPreviewItem],
           tooltip: 'Thumbnail preview',
         },
@@ -2680,8 +2697,8 @@ try {
     },
   )
 
-  // creator-analytics#531, #582, #799, stillstats#100: with the second channel, "Thumbnail
-  // preview", "Get more views", "Send feedback" and the support item listed, at 1280px and the column's minimum height
+  // creator-analytics#531, #582, #799, stillstats#100, stillstats#128, stillstats#210: with the second channel,
+  // "Layout", "Thumbnail preview", "Get more views", "Send feedback" and the support item listed, at 1280px and the column's minimum height
   // (`sidebarColumnQuery`), the collapse button's bottom sits inside the window; one pixel
   // shorter, the header shows with its Menu and the account menu, the links are off view until
   // the Menu opens, and no collapse button (creator-analytics#891).
@@ -2700,6 +2717,7 @@ try {
       await control('combobox', sampleChannelIcon)
       await control('link', thumbnailPreviewItem)
       await control('link', getMoreViewsItem)
+      await control('button', 'Layout')
       await control('link', 'Send feedback')
       await control('link', 'Support Stillstats')
       const place = (await on(
@@ -3123,6 +3141,140 @@ try {
           (await on(compact, 'function () { return document.activeElement === this }')) !== true
         ) {
           throw new Error(`In ${where} focus did not go back to the compact button`)
+        }
+      })
+    }
+  } finally {
+    await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
+    await send('Emulation.setEmulatedMedia', {
+      features: [{ name: 'prefers-color-scheme', value: 'light' }],
+    })
+    await send('Page.navigate', { url: `${stub.origin}/app/` })
+    await ready()
+  }
+
+  // stillstats#128: the layout dialog, in each of the walk's modes. At 1280px a real press on the
+  // sidebar's "Layout", and at 375px a real press on "Menu" and then on its "Layout", opens a dialog
+  // named "Layout", with the Menu's panel closed, and focus on Everything, the current layout. It
+  // fails when the dialog or one of its buttons sits outside the window, when it does not list
+  // Everything then Revenue only by their names on Chrome's accessibility tree, Everything alone
+  // marked current, or when a real Escape does not close it and give focus back to "Layout", or at
+  // 375px to "Menu", as the Menu's item hides with its panel. Light and dark each run, so the
+  // dialog's look in both is walked, and a violation the portal or the scroll lock raises carries
+  // that mode's step name. The names are restated from apps/web/src/layout-dialog.ts. At 1280px the
+  // dialog holds "Edit layout" after the layouts, inside the window, and at 375px none, as edit mode
+  // is not offered below 48rem (stillstats#129); the layouts keep places 0 and 1 among its buttons.
+  // Edit mode's real drag is stillstats#130's steps, before Revenue only below.
+  const layoutDialog = `[...document.querySelectorAll('[role="dialog"]')].find((each) => document.getElementById(each.getAttribute('aria-labelledby') ?? '')?.textContent === 'Layout')`
+  const headerMenuExpanded = `document.querySelector('.header-menu-button')?.getAttribute('aria-expanded')`
+  /** Opens the layout dialog with real presses, and returns the control focus goes back to. */
+  async function openLayoutDialog(phone: boolean, where: string): Promise<string> {
+    let opener: string
+    if (phone) {
+      opener = await control('button', 'Menu')
+      const menuAt = await centreOf(opener)
+      await pressAt(menuAt.x, menuAt.y)
+      await waitFor(
+        `${headerMenuExpanded} === 'true'`,
+        `In ${where} a press on "Menu" did not open its panel`,
+        30,
+      )
+      const itemAt = await centreOf(await control('button', 'Layout'))
+      await pressAt(itemAt.x, itemAt.y)
+    } else {
+      opener = await control('button', 'Layout')
+      const itemAt = await centreOf(opener)
+      await pressAt(itemAt.x, itemAt.y)
+    }
+    await waitFor(`!!(${layoutDialog})`, `In ${where} "Layout" opened no dialog named "Layout"`, 30)
+    return opener
+  }
+  try {
+    for (const mode of walkModes) {
+      const suffix = `${mode.colorScheme === 'dark' ? ' in dark mode' : ''}${mode.phone ? ' at a phone width' : ''}`
+      await walk(`state: the layout dialog${suffix}`, async () => {
+        await send('Emulation.setEmulatedMedia', {
+          features: [{ name: 'prefers-color-scheme', value: mode.colorScheme }],
+        })
+        await send('Emulation.setDeviceMetricsOverride', {
+          ...(mode.phone ? narrow : viewport),
+          mobile: false,
+        })
+        await send('Page.navigate', { url: `${stub.origin}/app/` })
+        await ready()
+        const where = `${mode.colorScheme} mode at ${mode.phone ? '375px' : '1280px'}`
+
+        const opener = await openLayoutDialog(mode.phone, where)
+        if (mode.phone && (await evaluate(headerMenuExpanded)) !== 'false') {
+          throw new Error(`In ${where} the Menu panel stayed open under the layout dialog`)
+        }
+        const layouts: unknown[] = []
+        for (const name of ['Everything', 'Revenue only', 'Weekly check']) {
+          layouts.push(
+            await on(
+              await controlOnceShown('button', name),
+              `function () {
+                const dialog = ${layoutDialog}
+                return {
+                  name: ${JSON.stringify(name)},
+                  place: dialog ? [...dialog.querySelectorAll('button')].indexOf(this) : -1,
+                  current: this.getAttribute('aria-current') === 'true',
+                  focused: document.activeElement === this,
+                }
+              }`,
+            ),
+          )
+        }
+        const expected = [
+          { name: 'Everything', place: 0, current: true, focused: true },
+          { name: 'Revenue only', place: 1, current: false, focused: false },
+          { name: 'Weekly check', place: 2, current: false, focused: false },
+        ]
+        if (JSON.stringify(layouts) !== JSON.stringify(expected)) {
+          throw new Error(`In ${where} the layout dialog lists ${JSON.stringify(layouts)}`)
+        }
+        // The stub's saved layout (stillstats#131): its "Rename" and "Delete" follow its button.
+        const savedActions = await evaluate(`(() => {
+          const buttons = [...(${layoutDialog}).querySelectorAll('button')]
+          return ['Rename Weekly check', 'Delete Weekly check'].map((label) =>
+            buttons.findIndex((each) => each.getAttribute('aria-label') === label))
+        })()`)
+        if (JSON.stringify(savedActions) !== JSON.stringify([3, 4])) {
+          throw new Error(
+            `In ${where} the saved layout's "Rename" and "Delete" sit at ${JSON.stringify(savedActions)}, not [3, 4]`,
+          )
+        }
+        const outside = (await evaluate(`(() => {
+          const dialog = ${layoutDialog}
+          const width = document.documentElement.clientWidth
+          const height = window.innerHeight
+          return [dialog, ...dialog.querySelectorAll('button')]
+            .map((each) => ({ name: each.getAttribute('role') ?? each.textContent.trim(), box: each.getBoundingClientRect() }))
+            .filter(({ box }) => box.left < -0.5 || box.top < -0.5 || box.right > width + 0.5 || box.bottom > height + 0.5)
+            .map(({ name, box }) => name + ' at ' + [box.left, box.top, box.right, box.bottom].map(Math.round).join(', '))
+        })()`)) as string[]
+        if (outside.length > 0) {
+          throw new Error(`In ${where} these sit outside the window: ${outside.join('; ')}`)
+        }
+        const editButtons = (await evaluate(
+          `[...(${layoutDialog}).querySelectorAll('button')].filter((each) => each.textContent.trim() === 'Edit layout').length`,
+        )) as number
+        if (editButtons !== (mode.phone ? 0 : 1)) {
+          throw new Error(
+            `In ${where} the layout dialog holds ${editButtons} "Edit layout" buttons, not ${mode.phone ? 0 : 1}`,
+          )
+        }
+
+        await pressKey('Escape', 27)
+        await waitFor(
+          `!(${layoutDialog})`,
+          `In ${where} Escape did not close the layout dialog`,
+          30,
+        )
+        if ((await on(opener, 'function () { return document.activeElement === this }')) !== true) {
+          throw new Error(
+            `In ${where} after Escape focus is on ${await focusedRoleAndName()}, not on ${mode.phone ? '"Menu"' : '"Layout"'}`,
+          )
         }
       })
     }
@@ -5730,11 +5882,11 @@ try {
     await pageHeading(upgradeText.heading)
   }
 
-  // creator-analytics#788, as creator-analytics#915 left it: the sample channel free, to its owner,
-  // on a product that offers Pro, shows only its own numbers. The summary row holds its own three
-  // cards, and no card, chart heading, numbers table column or list column is impressions or CTR;
-  // a video's traffic sources have no impressions and CTR table; and no "Sample" mark or sample
-  // note shows. The sidebar's "Upgrade" item opens the upgrade screen, with its heading and both
+  // creator-analytics#788, as creator-analytics#915 and stillstats#133 left it: the sample channel
+  // free, to its owner, on a product that offers Pro, shows only its own numbers. The summary holds
+  // every card of Everything, and its impressions and CTR cards say no history is stored, with no
+  // number; no chart heading, numbers table column or list column is impressions or CTR; a video's
+  // traffic sources have no impressions and CTR table; and no "Sample" mark or sample note shows. The sidebar's "Upgrade" item opens the upgrade screen, with its heading and both
   // pricing cards at the configured prices (creator-analytics#913). The walk's policy listener
   // fails the step on any violation. The stub answers as the paid channel again after it, whether
   // it passes or fails.
@@ -5750,8 +5902,11 @@ try {
           .map((each) => each.textContent)
           .filter((text) => text.startsWith('Impressions') || text.startsWith('CTR'))
         return {
-          cardCount: document.querySelectorAll('.cards > div').length,
-          cards: reach('.cards > div dt'),
+          cardCount: document.querySelectorAll('.summary-grid .card').length,
+          cards: reach('.summary-grid .card dt'),
+          unheld: [...document.querySelectorAll('.summary-grid .card')]
+            .filter((card) => card.querySelector('dt')?.textContent.startsWith('Impressions'))
+            .map((card) => card.querySelector('.card-number, .card-message')?.textContent),
           charts: reach('.metric-chart h2'),
           table: reach('.numbers-table thead th'),
           columns: reach('.video-list-rows thead th'),
@@ -5759,8 +5914,9 @@ try {
         }
       })()`)
         const expected = {
-          cardCount: 3,
-          cards: [],
+          cardCount: 8,
+          cards: ['Impressions', 'Impressions click-through rate'],
+          unheld: ['No stored history in this range', 'No stored history in this range'],
           charts: [],
           table: [],
           columns: [],
@@ -6129,8 +6285,9 @@ try {
 
   /**
    * The engaged views card's height on this screen and its card placeholder's, in CSS pixels, with
-   * the number of lines its ratio line takes. The placeholder is planted in a cards row of its own,
-   * as `CardsPlaceholder` lays it out, and removed once measured. Throws when no engaged views card
+   * the number of lines its ratio line takes: a video's card in its row of cards, or the channel
+   * summary's on its grid (stillstats#127). The placeholder is planted in a cards row of its own
+   * after the row or the grid, as `CardsPlaceholder` lays it out, and removed once measured. Throws when no engaged views card
    * shows, or when the ratio line shows where `withRatio` says none, or none shows where it says
    * one, so the check cannot pass on a card that lost its line.
    */
@@ -6140,7 +6297,7 @@ try {
     ratioLines: number
   }> {
     const heights = (await evaluate(`(() => {
-      const card = [...document.querySelectorAll('.cards .card')].find(
+      const card = [...document.querySelectorAll('.cards .card, .summary-grid .card')].find(
         (each) => each.querySelector('dt')?.textContent === 'Engaged views',
       )
       if (!card) return 'no engaged views card'
@@ -6152,7 +6309,7 @@ try {
       const placeholder = document.createElement('div')
       placeholder.className = 'placeholder placeholder-card'
       row.append(placeholder)
-      card.parentElement.after(row)
+      card.closest('.cards, .summary-grid').after(row)
       const placeholderHeight = placeholder.getBoundingClientRect().height
       row.remove()
       return {
@@ -6211,17 +6368,19 @@ try {
     }
   })
 
-  // A row is as tall as its tallest card, so where the cards wrap, two to a row on a 560px screen
-  // and one to a row on a 380px screen, each card has to be as tall as a card placeholder for the
-  // row to keep the height of as many placeholders (creator-analytics issue 119, W24). The sample
-  // is a paid channel, so every format shows five cards, impressions and CTR last
-  // (creator-analytics#783).
+  // A row is as tall as its tallest card, so where the cards wrap, one to a row on the summary's
+  // grid below 40rem of the screen, at 560px and 380px (stillstats#127), each card has to be as tall
+  // as a card placeholder for the cards to keep the height of as many placeholders
+  // (creator-analytics issue 119, W24). The placeholders are planted on a grid of their own after
+  // the summary's, as the summary placeholder lays them out. The sample is a paid channel on
+  // Everything, so every format shows its eight metric cards, impressions and CTR last
+  // (creator-analytics#783, stillstats#133).
   await walk('state: wrapped cards row as tall as its placeholders', async () => {
     const mismatches: string[] = []
     try {
-      const cardCount = 5
+      const cardCount = 8
       for (const [width, perRow] of [
-        [560, 2],
+        [560, 1],
         [380, 1],
       ] as const) {
         const rows = Math.ceil(cardCount / perRow)
@@ -6230,18 +6389,20 @@ try {
           await send('Page.navigate', { url: `${stub.origin}${path}` })
           await ready()
           const heights = (await evaluate(`(() => {
-            const row = document.querySelector('dl.cards')
-            if (!row) return 'no cards row'
-            const cards = [...row.querySelectorAll('.card')]
+            const grid = document.querySelector('.summary-grid')
+            if (!grid) return 'no summary grid'
+            const cards = [...grid.querySelectorAll('.card')]
             if (cards.length !== ${cardCount}) return cards.length + ' cards, not ${cardCount}'
-            const rows = new Set(cards.map((card) => Math.round(card.getBoundingClientRect().top))).size
+            const boxes = cards.map((card) => card.getBoundingClientRect())
+            const rows = new Set(boxes.map(({ top }) => Math.round(top))).size
             const holder = document.createElement('div')
-            holder.className = 'cards'
-            holder.innerHTML = '<div class="placeholder placeholder-card"></div>'.repeat(${cardCount})
-            row.after(holder)
+            holder.className = 'summary-grid'
+            holder.innerHTML = '<div><div class="placeholder placeholder-card"></div></div>'.repeat(${cardCount})
+            grid.after(holder)
             const placeholders = holder.getBoundingClientRect().height
             holder.remove()
-            return { row: row.getBoundingClientRect().height, placeholders, rows }
+            const row = Math.max(...boxes.map(({ bottom }) => bottom)) - Math.min(...boxes.map(({ top }) => top))
+            return { row, placeholders, rows }
           })()`)) as { row: number; placeholders: number; rows: number } | string
           if (typeof heights === 'string') throw new Error(`${path} at ${width}px: ${heights}`)
           if (heights.rows !== rows) {
@@ -7599,18 +7760,21 @@ try {
   // cards, its text on one line, less than half as tall as a main card, and the whole of it the
   // link; and a lone card, the revenue card in Revenue only on the summary and on a video's detail
   // screen, as wide as a card in a row of three at 1280px and as wide as the row at 375px. The
-  // widths are read against the `.cards` row and its gap, so they hold whatever width the sidebar
-  // leaves the screen.
+  // widths are read against the summary's grid (stillstats#127), or a video's `.cards` row, and its
+  // column gap, so they hold whatever width the sidebar leaves the screen: a card 4 of the grid's 12
+  // columns wide is as wide as one of three in a row with the same gap. At 375px the grid is one
+  // column, so each of its cards is as wide as the grid, at its left, in the layout's order, each
+  // below the one before it.
   type SummaryCardBox = { top: number; bottom: number; width: number; height: number }
   const px = (value: number) => `${Math.round(value)}px`
-  /** The `.cards` row's width and column gap, and its cards' boxes. */
+  /** The summary grid's or a video's cards row's width and column gap, and its cards' boxes. */
   async function cardRowOf(): Promise<{ row: number; gap: number; cards: SummaryCardBox[] }> {
     return (await evaluate(`(() => {
-      const row = document.querySelector('.cards')
+      const row = document.querySelector('.summary-grid, .cards')
       return {
         row: row?.getBoundingClientRect().width ?? 0,
         gap: row ? parseFloat(getComputedStyle(row).columnGap) : 0,
-        cards: [...document.querySelectorAll('.cards > div')].map((card) => {
+        cards: [...(row?.querySelectorAll('.card') ?? [])].map((card) => {
           const { top, bottom, width, height } = card.getBoundingClientRect()
           return { top, bottom, width, height }
         }),
@@ -7648,14 +7812,16 @@ try {
       if (link?.firstChild) text.selectNodeContents(link.firstChild)
       return {
         shortCards: shortCards.length,
-        inCards: link?.closest('.cards') != null,
+        inCard: link?.closest('.card, dl') != null,
+        onGrid: link?.parentElement?.dataset.cardType === 'getMoreViews' && link.parentElement.parentElement?.matches('.summary-grid'),
         shortCard: box ? { top: box.top, bottom: box.bottom, width: box.width, height: box.height } : null,
         lines: text.getClientRects().length,
         missed: points.filter(([x, y]) => document.elementFromPoint(x, y)?.closest('a') !== link).length,
       }
     })()`)) as {
       shortCards: number
-      inCards: boolean
+      inCard: boolean
+      onGrid: boolean
       shortCard: SummaryCardBox | null
       lines: number
       missed: number
@@ -7666,7 +7832,8 @@ try {
     const row = await cardRowOf()
     const oneCard = oneCardOf(row, phone)
     const problems: string[] = []
-    if (read.inCards) problems.push('the short card sits inside the cards')
+    if (read.inCard) problems.push('the short card sits inside a card')
+    if (!read.onGrid) problems.push("the short card is not a card of the summary's grid")
     const cardsBottom = Math.max(...row.cards.map(({ bottom }) => bottom))
     if (shortCard.top < cardsBottom) {
       problems.push(
@@ -7688,25 +7855,95 @@ try {
     }
     return problems
   }
-  /** How the summary's cards and its short card break their rules, as one line each. */
-  async function summaryCardsProblems(phone: boolean): Promise<string[]> {
-    return [...(await shortCardProblems(phone)), ...(await loneCardProblems(phone))]
+  /**
+   * How the summary grid's children break the layout's order, `types`, at any width, and at 375px
+   * the one column, as one line each: each child as wide as the grid and at its left, and each one's
+   * top below the one before it. The notes' row, which carries no card type, is among them.
+   */
+  async function gridOrderProblems(types: string[], phone: boolean): Promise<string[]> {
+    const read = (await evaluate(`(() => {
+      const grid = document.querySelector('.summary-grid')
+      if (!grid) return null
+      const box = grid.getBoundingClientRect()
+      return {
+        left: box.left,
+        width: box.width,
+        children: [...grid.children]
+          .map((child) => ({ type: child.dataset.cardType ?? null, box: child.getBoundingClientRect() }))
+          .filter(({ box }) => box.height > 0)
+          .map(({ type, box }) => ({ type, left: box.left, top: box.top, bottom: box.bottom, width: box.width })),
+      }
+    })()`)) as {
+      left: number
+      width: number
+      children: { type: string | null; left: number; top: number; bottom: number; width: number }[]
+    } | null
+    if (!read) return ['no summary grid shows']
+    const problems: string[] = []
+    const shown = read.children.flatMap(({ type }) => (type === null ? [] : [type]))
+    if (JSON.stringify(shown) !== JSON.stringify(types)) {
+      problems.push(`the grid's cards are ${JSON.stringify(shown)}, not ${JSON.stringify(types)}`)
+    }
+    if (!phone) return problems
+    read.children.forEach(({ type, left, top, width }, index) => {
+      const name = type ?? 'the notes'
+      if (Math.abs(width - read.width) > 1 || Math.abs(left - read.left) > 1) {
+        problems.push(
+          `${name} is ${px(width)} wide from ${px(left)}, not the grid's ${px(read.width)} from ${px(read.left)}`,
+        )
+      }
+      const before = read.children[index - 1]
+      if (before && top < before.bottom - 0.5) {
+        problems.push(`${name}'s top, ${px(top)}, is not below ${before.type ?? 'the notes'}`)
+      }
+    })
+    return problems
   }
+  /** How the summary's cards and its short card break their rules, as one line each. */
+  async function summaryCardsProblems(types: string[], phone: boolean): Promise<string[]> {
+    return [
+      ...(await shortCardProblems(phone)),
+      ...(await loneCardProblems(phone)),
+      ...(await gridOrderProblems(types, phone)),
+    ]
+  }
+  /** The sample channel's cards on the summary in each built-in layout, in its order. */
+  const everythingCards = [
+    'engagedViews',
+    'watchTime',
+    'revenue',
+    'views',
+    'subscribersGained',
+    'averageViewDuration',
+    'impressions',
+    'ctr',
+    'getMoreViews',
+    'charts',
+    'numbersTable',
+  ]
+  const revenueOnlyCards = ['revenue', 'getMoreViews', 'charts', 'numbersTable']
   // The DevTools Fetch domain holds the summary's reads, so its short card's place stays on the
   // screen to be measured; the short card then lands as wide and as tall as its place, as far under
-  // the cards row, so nothing under it moves for the short card (creator-analytics#509). Its top on
-  // the page is not compared: the placeholder holds three cards, and the sample channel's history
-  // adds two more when the summary lands.
+  // the card above it, so nothing under it moves for the short card (creator-analytics#509). Its top
+  // on the page is not compared, only its distance under the card above it, though the placeholder
+  // now holds every card's place, the history cards' too (stillstats#133).
   const heldSummaryReads: string[] = []
   listen(({ method, params }) => {
     if (method === 'Fetch.requestPaused') heldSummaryReads.push(String(params.requestId))
   })
-  /** The box of the element at `selector`, its top read from the cards row's bottom. */
+  /**
+   * The box of the element at `selector`, its top read from the bottom of the lowest card, or card
+   * place, above it on the summary's grid.
+   */
   const underCardsBoxOf = (selector: string) =>
     evaluate(`(() => {
-      const box = document.querySelector('${selector}')?.getBoundingClientRect()
-      const cards = document.querySelector('.cards')?.getBoundingClientRect()
-      return box && cards ? { under: box.top - cards.bottom, width: box.width, height: box.height } : null
+      const element = document.querySelector('${selector}')
+      const box = element?.getBoundingClientRect()
+      const grid = element?.closest('.summary-grid')
+      const above = [...(grid?.querySelectorAll('.card, .placeholder-card') ?? [])]
+        .map((card) => card.getBoundingClientRect().bottom)
+        .filter((bottom) => box && bottom <= box.top + 0.5)
+      return box && above.length > 0 ? { under: box.top - Math.max(...above), width: box.width, height: box.height } : null
     })()`) as Promise<{ under: number; width: number; height: number } | null>
   for (const mode of walkModes) {
     await send('Emulation.setEmulatedMedia', {
@@ -7719,10 +7956,10 @@ try {
     const modeName = `${mode.colorScheme === 'dark' ? ' in dark mode' : ''}${mode.phone ? ' at a phone width' : ''}`
     await walk(`state: "Get more views" under the summary's cards${modeName}`, async () => {
       await goTo({ path: '/app/', page: false })
-      let problems = await summaryCardsProblems(mode.phone)
+      let problems = await summaryCardsProblems(everythingCards, mode.phone)
       for (let attempt = 0; attempt < 30 && problems.length > 0; attempt++) {
         await delay(100)
-        problems = await summaryCardsProblems(mode.phone)
+        problems = await summaryCardsProblems(everythingCards, mode.phone)
       }
       if (problems.length > 0) throw new Error(`In Everything, /app/: ${problems.join('; ')}`)
     })
@@ -7767,16 +8004,264 @@ try {
   })
   await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
 
-  // stillstats#105: Revenue only, set by a real pick on Settings' "View" select, then the channel
-  // summary and the video list, a video's detail screen and Settings in it, in each of the walk's
-  // modes, each visit's step naming Revenue only and its mode. A visit fails on a sideways scroll,
+  // stillstats#130: a real drag in edit mode, at 1280px in light mode. Outside edit mode a drag
+  // from the engaged views card to the revenue card moves nothing, saves nothing and finds no drag
+  // handle or resize edge on the page. In edit mode, started by real presses on the sidebar's
+  // "Layout" and "Edit layout", a drag of the engaged views card's handle to the revenue card puts
+  // it in the revenue card's place, the order two right arrow presses make, with focus on it and its
+  // place said; after a real press on "Done" the stub saves that order and the summary draws it. A
+  // drag of its edge, at 1280px and again at 1920px, where a column is wider, snaps its width to
+  // whole columns: 2.4 columns to the right takes it from 4 to 6, 5 to the left stops it at its
+  // minimum of 3, and 20 to the right at the full row, each width read against the grid's columns
+  // and said, and "Done" saves the full row. The card is found by its role and name, and its handle
+  // and its edge by their `data-edit-drag`, as they are hidden from Chrome's accessibility tree. The
+  // names are restated from apps/web/src/layout-edit.ts. The stub's preferences go back to the ones
+  // read on entry after it, so the steps after it walk Everything.
+  {
+    const editBar = 'section[aria-label="Editing layout"]'
+    const editAnnouncement = `document.querySelector('${editBar} [aria-live="polite"]')?.textContent ?? null`
+    type Point = { x: number; y: number }
+    type StoredCards = { type: string; width: number }[] | undefined
+    const storedCards = async () =>
+      ((await preferencesCall('GET')) as { layout?: { cards?: StoredCards } }).layout?.cards
+    /**
+     * A real drag of the mouse's left button from `from` to `to` in `moves` steps, as a creator's
+     * is: Chrome makes the pointer events of each, the left button held (`buttons` 1) through the
+     * moves and let go on the release.
+     */
+    async function mouseDrag(from: Point, to: Point, moves = 10): Promise<void> {
+      await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: from.x, y: from.y })
+      await send('Input.dispatchMouseEvent', {
+        type: 'mousePressed',
+        x: from.x,
+        y: from.y,
+        button: 'left',
+        buttons: 1,
+        clickCount: 1,
+      })
+      for (let move = 1; move <= moves; move++) {
+        await send('Input.dispatchMouseEvent', {
+          type: 'mouseMoved',
+          x: from.x + ((to.x - from.x) * move) / moves,
+          y: from.y + ((to.y - from.y) * move) / moves,
+          button: 'left',
+          buttons: 1,
+        })
+      }
+      await send('Input.dispatchMouseEvent', {
+        type: 'mouseReleased',
+        x: to.x,
+        y: to.y,
+        button: 'left',
+        buttons: 0,
+        clickCount: 1,
+      })
+      await delay(settleMs)
+    }
+    /** The centre of the drag part `part` ("move" or "resize") of the card `card`. */
+    const dragPartCentreOf = async (card: string, part: 'move' | 'resize') => {
+      const centre = (await on(
+        card,
+        `function () {
+          const box = this.querySelector('[data-edit-drag="${part}"]')?.getBoundingClientRect()
+          return box && box.width > 0 ? { x: box.left + box.width / 2, y: box.top + box.height / 2 } : null
+        }`,
+      )) as Point | null
+      if (!centre)
+        throw new Error(`The card holds no ${part === 'move' ? 'handle' : 'edge'} on view`)
+      return centre
+    }
+    /** Back to the entry's preferences, on the channel summary in Everything. */
+    async function everythingFrom(saved: object, where: string): Promise<void> {
+      await preferencesCall('DELETE')
+      if (Object.keys(saved).length > 0) await preferencesCall('PUT', saved)
+      await send('Page.navigate', { url: `${stub.origin}/app/` })
+      await ready()
+      let problems = await gridOrderProblems(everythingCards, false)
+      for (let attempt = 0; attempt < 30 && problems.length > 0; attempt++) {
+        await delay(100)
+        problems = await gridOrderProblems(everythingCards, false)
+      }
+      if (problems.length > 0)
+        throw new Error(`In ${where} before the drag: ${problems.join('; ')}`)
+    }
+    /** Starts edit mode with real presses on "Layout" and "Edit layout". */
+    async function editModeIn(where: string): Promise<void> {
+      await openLayoutDialog(false, where)
+      const editAt = await centreOf(await controlOnceShown('button', 'Edit layout'))
+      await pressAt(editAt.x, editAt.y)
+      await waitFor(
+        `!!document.querySelector('${editBar}')`,
+        `In ${where} no edit mode started`,
+        30,
+      )
+    }
+    /** A real press on "Done", then the stub's saved cards once they differ from `before`. */
+    async function doneSaving(before: StoredCards, where: string): Promise<StoredCards> {
+      const doneAt = await centreOf(await control('button', 'Done'))
+      await pressAt(doneAt.x, doneAt.y)
+      await waitFor(
+        `!document.querySelector('${editBar}')`,
+        `In ${where} "Done" left edit mode on`,
+        30,
+      )
+      let cards = await storedCards()
+      for (
+        let attempt = 0;
+        attempt < 30 && JSON.stringify(cards) === JSON.stringify(before);
+        attempt++
+      ) {
+        await delay(100)
+        cards = await storedCards()
+      }
+      return cards
+    }
+    const saved = (await preferencesCall('GET')) as object
+    try {
+      await walk('state: outside edit mode a drag moves nothing', async () => {
+        const where = 'light mode at 1280px outside edit mode'
+        await everythingFrom(saved, where)
+        const before = await storedCards()
+        const cardCentreOf = async (type: string) =>
+          (await evaluate(`(() => {
+            const box = document.querySelector('.summary-grid > [data-card-type="${type}"]')?.getBoundingClientRect()
+            return box ? { x: box.left + box.width / 2, y: box.top + box.height / 2 } : null
+          })()`)) as Point | null
+        const engagedAt = await cardCentreOf('engagedViews')
+        const revenueAt = await cardCentreOf('revenue')
+        if (!engagedAt || !revenueAt)
+          throw new Error(`In ${where} no engaged views or revenue card`)
+        await mouseDrag(engagedAt, revenueAt)
+        await delay(300)
+        const problems = await gridOrderProblems(everythingCards, false)
+        if (problems.length > 0) throw new Error(`In ${where} after a drag: ${problems.join('; ')}`)
+        const after = await storedCards()
+        if (JSON.stringify(after) !== JSON.stringify(before)) {
+          throw new Error(`In ${where} a drag saved the cards ${JSON.stringify(after)}`)
+        }
+        const parts = (await evaluate(
+          `document.querySelectorAll('[data-edit-drag]').length`,
+        )) as number
+        if (parts !== 0)
+          throw new Error(`In ${where} the page holds ${parts} drag handles and edges`)
+      })
+
+      await walk("state: a drag on a card's handle moves it in edit mode", async () => {
+        const where = 'light mode at 1280px in edit mode'
+        await everythingFrom(saved, where)
+        const before = await storedCards()
+        await editModeIn(where)
+        const engaged = await controlOnceShown('group', 'Engaged views, place 1 of 11')
+        const revenue = await control('group', 'Estimated revenue, place 3 of 11')
+        await mouseDrag(await dragPartCentreOf(engaged, 'move'), await centreOf(revenue))
+        const moved = [
+          'watchTime',
+          'revenue',
+          'engagedViews',
+          'views',
+          'subscribersGained',
+          'averageViewDuration',
+          'impressions',
+          'ctr',
+          'getMoreViews',
+          'charts',
+          'numbersTable',
+        ]
+        let problems = await gridOrderProblems(moved, false)
+        for (let attempt = 0; attempt < 30 && problems.length > 0; attempt++) {
+          await delay(100)
+          problems = await gridOrderProblems(moved, false)
+        }
+        if (problems.length > 0)
+          throw new Error(`In ${where} after the drag: ${problems.join('; ')}`)
+        const focused = await focusedRoleAndName()
+        if (focused !== 'group Engaged views, place 3 of 11') {
+          throw new Error(`In ${where} after the drag focus is on ${focused}, not the moved card`)
+        }
+        const said = await evaluate(editAnnouncement)
+        if (said !== 'Engaged views, place 3 of 11.') {
+          throw new Error(`In ${where} after the drag the live region says ${JSON.stringify(said)}`)
+        }
+        const after = await doneSaving(before, where)
+        const order = after?.map(({ type }) => type)
+        if (JSON.stringify(order) !== JSON.stringify(moved)) {
+          throw new Error(`In ${where} "Done" saved the cards ${JSON.stringify(order)}`)
+        }
+        problems = await gridOrderProblems(moved, false)
+        if (problems.length > 0) throw new Error(`In ${where} after "Done": ${problems.join('; ')}`)
+      })
+
+      for (const [width, size] of [
+        [1280, viewport],
+        [1920, wideAt(1920)],
+      ] as const) {
+        const atWidth = width === 1280 ? '' : ` at ${width}px`
+        await walk(
+          `state: a drag on a card's edge snaps to columns, its minimum and the full row${atWidth}`,
+          async () => {
+            const where = `light mode at ${width}px in edit mode`
+            await send('Emulation.setDeviceMetricsOverride', { ...size, mobile: false })
+            await everythingFrom(saved, where)
+            const before = await storedCards()
+            await editModeIn(where)
+            const engaged = await controlOnceShown('group', 'Engaged views, place 1 of 11')
+            const grid = (await evaluate(`(() => {
+            const grid = document.querySelector('.summary-grid')
+            return { width: grid.getBoundingClientRect().width, gap: parseFloat(getComputedStyle(grid).columnGap) }
+          })()`)) as { width: number; gap: number }
+            const pitch = (grid.width + grid.gap) / 12
+            const column = (grid.width - 11 * grid.gap) / 12
+            for (const [travel, columns] of [
+              [2.4, 6],
+              [-5, 3],
+              [20, 12],
+            ] as const) {
+              const from = await dragPartCentreOf(engaged, 'resize')
+              await mouseDrag(from, { x: from.x + travel * pitch, y: from.y })
+              const boxWidth = (await on(
+                engaged,
+                'function () { return this.getBoundingClientRect().width }',
+              )) as number
+              const expected = columns * column + (columns - 1) * grid.gap
+              if (Math.abs(boxWidth - expected) > 1) {
+                throw new Error(
+                  `In ${where} a drag of ${travel} columns left the card ${px(boxWidth)} wide, not ${columns} columns, ${px(expected)}`,
+                )
+              }
+              const said = await evaluate(editAnnouncement)
+              if (said !== `Engaged views, ${columns} of 12 columns wide.`) {
+                throw new Error(
+                  `In ${where} a drag of ${travel} columns has the live region say ${JSON.stringify(said)}`,
+                )
+              }
+            }
+            const after = await doneSaving(before, where)
+            const stored = after?.find(({ type }) => type === 'engagedViews')?.width
+            if (stored !== 12) {
+              throw new Error(
+                `In ${where} "Done" saved the engaged views card ${String(stored)} wide`,
+              )
+            }
+          },
+        )
+      }
+    } finally {
+      await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
+      await themeBackTo(saved)
+    }
+  }
+
+  // stillstats#105: Revenue only, applied by a real press on the sidebar's "Layout" and then on
+  // "Revenue only" in the layout dialog, its confirmation accepted (stillstats#128), then the
+  // channel summary and the video list, a video's detail screen and Settings in it, in each of the
+  // walk's modes, each visit's step naming Revenue only and its mode. Settings fails when a "View"
+  // select shows, as the switch left it for the layout dialog. A visit fails on a sideways scroll,
   // a card, chart, scroll box or detail head outside the window, a number Revenue only hides shown
   // or the revenue it keeps missing, and, through the walk's report, on any policy violation. The
   // revenue sources are set off first, so the list's columns are known. The stub's preferences go
   // back to the ones read on entry after it, so the replay after it walks Everything. The strings
-  // are restated from apps/web/src (settings.ts, sidebar.ts, cards.ts, VideoDetail.tsx), which the
-  // walk's tsconfig does not compile.
-  const revenueOnlyHint = 'Revenue only shows your estimated revenue and hides the other numbers.'
+  // are restated from apps/web/src (layout-dialog.ts, sidebar.ts, cards.ts, VideoDetail.tsx), which
+  // the walk's tsconfig does not compile.
   const revenueOnlyNav = ['Videos', "What's new", 'Thumbnail preview', 'Get more views']
   const revenueOnlyDetail = `/app/videos/${encodeURIComponent(newestVideo.id)}`
   /**
@@ -7788,16 +8273,16 @@ try {
       const texts = (selector) =>
         [...document.querySelectorAll(selector)].map((each) => (each.textContent ?? '').replace(/[↑↓]/g, '').trim())
       const width = document.documentElement.clientWidth
-      const view = [...document.querySelectorAll('label')].find((label) => label.firstChild?.textContent === 'View')?.querySelector('select')
+      const viewSelect = [...document.querySelectorAll('label')].some((label) => label.firstChild?.textContent === 'View' && label.querySelector('select'))
       return {
         scrollWidth: document.documentElement.scrollWidth,
         width,
-        outside: [...document.querySelectorAll('.cards, .metric-chart, .numbers-table, .video-list-scroll, .video-detail-head')]
+        outside: [...document.querySelectorAll('.cards, .summary-grid, .metric-chart, .numbers-table, .video-list-scroll, .video-detail-head')]
           .map((each) => ({ name: each.className, box: each.getBoundingClientRect() }))
           .filter(({ box }) => box.width > 0 && (box.left < -0.5 || box.right > width + 0.5))
           .map(({ name, box }) => name + ' from ' + Math.round(box.left) + 'px to ' + Math.round(box.right) + 'px'),
         nav: texts('nav[aria-label="Channel screens"] a'),
-        cards: [...document.querySelectorAll('.cards > div')].map((card) => ({
+        cards: [...document.querySelectorAll('.summary-grid .card, .cards > div')].map((card) => ({
           label: card.querySelector('dt')?.textContent ?? null,
           detail: card.querySelector('.card-detail')?.textContent ?? null,
         })),
@@ -7808,7 +8293,7 @@ try {
         headLinks: texts('.video-detail-links a'),
         shortCards: document.querySelectorAll('.short-card').length,
         player: document.querySelector('.video-player, iframe') !== null,
-        view: view ? { value: view.value, hint: document.getElementById(view.getAttribute('aria-describedby') ?? '')?.textContent ?? null } : null,
+        viewSelect,
       }
     })()`)) as {
       scrollWidth: number
@@ -7823,7 +8308,7 @@ try {
       headLinks: string[]
       shortCards: number
       player: boolean
-      view: { value: string; hint: string | null } | null
+      viewSelect: boolean
     }
     const problems: string[] = []
     const expect = (what: string, actual: unknown, expected: unknown) => {
@@ -7841,7 +8326,7 @@ try {
     if (!phone) expect('the "Channel screens" nav lists', read.nav, revenueOnlyNav)
     if (path === '/app/') {
       expect('the cards are', read.cards, [{ label: 'Estimated revenue', detail: null }])
-      problems.push(...(await summaryCardsProblems(phone)))
+      problems.push(...(await summaryCardsProblems(revenueOnlyCards, phone)))
       expect('the charts are', read.charts, ['Estimated revenue'])
       expect("the numbers table's columns are", read.table, ['Date', 'Estimated revenue'])
       expect("the video list's columns are", read.list, ['Video', 'Published', 'Revenue'])
@@ -7855,7 +8340,7 @@ try {
       expect("the numbers table's columns are", read.table, ['Date', 'Estimated revenue'])
       expect('a YouTube player shows:', read.player, false)
     } else {
-      expect('the "View" select reads', read.view, { value: 'revenue', hint: revenueOnlyHint })
+      expect('a "View" select shows:', read.viewSelect, false)
     }
     return problems
   }
@@ -7871,19 +8356,31 @@ try {
   {
     const saved = (await preferencesCall('GET')) as object
     try {
-      await walk('state: Revenue only set in Settings', async () => {
+      await walk('state: Revenue only applied in the layout dialog', async () => {
         await preferencesCall('PUT', { revenueSources: false })
-        await send('Page.navigate', { url: `${stub.origin}/app/settings` })
+        await send('Page.navigate', { url: `${stub.origin}/app/` })
         await ready()
-        await pick(await control('combobox', 'View'), 'revenue')
+        await openLayoutDialog(false, 'light mode at 1280px')
+        acceptDialogs = true
         let view: unknown
-        for (let attempt = 0; attempt < 30 && view !== 'revenue'; attempt++) {
-          view = ((await preferencesCall('GET')) as { view?: unknown }).view
-          if (view !== 'revenue') await delay(100)
+        try {
+          const choiceAt = await centreOf(await controlOnceShown('button', 'Revenue only'))
+          await pressAt(choiceAt.x, choiceAt.y)
+          for (let attempt = 0; attempt < 30 && view !== 'revenue'; attempt++) {
+            view = ((await preferencesCall('GET')) as { view?: unknown }).view
+            if (view !== 'revenue') await delay(100)
+          }
+        } finally {
+          acceptDialogs = false
         }
         if (view !== 'revenue') {
-          throw new Error(`After a pick of Revenue only, the stub saved the view ${String(view)}`)
+          throw new Error(`After a press on Revenue only, the stub saved the view ${String(view)}`)
         }
+        await waitFor(
+          `!(${layoutDialog})`,
+          'After a confirmed Revenue only the layout dialog stayed open',
+          30,
+        )
       })
       for (const mode of walkModes) {
         await send('Emulation.setEmulatedMedia', {

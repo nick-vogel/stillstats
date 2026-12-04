@@ -3,6 +3,7 @@ import { retentionCurveReads, retentionCurves, type Scoped } from '@creator-anal
 import { entitlementOf, historyReadable } from '@creator-analytics/entitlements'
 import type { ReadRefusal, YouTubeGateway } from '@creator-analytics/youtube-gateway'
 import { and, asc, eq, inArray } from 'drizzle-orm'
+import type { UserScope } from './freshness.ts'
 import { publishTimeOf } from './uploads.ts'
 
 /** Why a curves read is refused: the gateway's refusals, or a video the channel does not hold. */
@@ -19,8 +20,8 @@ export type RetentionCurvesRefusal = ReadRefusal | 'video_not_found'
  * No Analytics query: the curves come from the two tables the refresh writes.
  */
 export async function readRetentionCurves(
-  gateway: Pick<YouTubeGateway, 'read' | 'connectionRefusal'>,
-  tx: Scoped<'user'>,
+  gateway: Pick<YouTubeGateway, 'readScoped' | 'connectionRefusal'>,
+  runScope: UserScope,
   channelId: string,
   ids: readonly string[],
 ): Promise<
@@ -28,40 +29,48 @@ export async function readRetentionCurves(
   | { ok: false; refusal: RetentionCurvesRefusal }
   | { ok: false; error: 'sort_without_history' }
 > {
-  const connection = await gateway.connectionRefusal(tx, channelId, 'uploads')
-  if (connection) return { ok: false, refusal: connection }
-  const entitlement = await entitlementOf(tx, channelId)
-  if (!historyReadable(entitlement)) {
-    return { ok: false, error: 'sort_without_history' }
-  }
+  const preflight = await runScope(async (tx) => {
+    const connection = await gateway.connectionRefusal(tx, channelId, 'uploads')
+    if (connection) return { ok: false as const, refusal: connection }
+    const entitlement = await entitlementOf(tx, channelId)
+    if (!historyReadable(entitlement)) {
+      return { ok: false as const, error: 'sort_without_history' as const }
+    }
+    return { ok: true as const, entitlement }
+  })
+  if (!preflight.ok) return preflight
+  const { entitlement } = preflight
 
-  const channel = await gateway.read(tx, channelId, 'uploads', {})
+  const channel = await gateway.readScoped(runScope, channelId, 'uploads', {})
   if (!channel.ok) return channel
   const uploads = new Map(channel.value.uploads.map((upload) => [upload.videoId, upload]))
   if (ids.some((id) => !uploads.has(id))) return { ok: false, refusal: 'video_not_found' }
 
-  const reads = await tx.sql
-    .select({ videoId: retentionCurveReads.videoId, readAt: retentionCurveReads.readAt })
-    .from(retentionCurveReads)
-    .where(eq(retentionCurveReads.channelId, channelId))
+  const { reads, points } = await runScope(async (tx) => {
+    const readRows = await tx.sql
+      .select({ videoId: retentionCurveReads.videoId, readAt: retentionCurveReads.readAt })
+      .from(retentionCurveReads)
+      .where(eq(retentionCurveReads.channelId, channelId))
+    const pointRows =
+      ids.length === 0
+        ? []
+        : await tx.sql
+            .select({
+              videoId: retentionCurves.videoId,
+              elapsedVideoTimeRatio: retentionCurves.elapsedVideoTimeRatio,
+              audienceWatchRatio: retentionCurves.audienceWatchRatio,
+            })
+            .from(retentionCurves)
+            .where(
+              and(
+                eq(retentionCurves.channelId, channelId),
+                inArray(retentionCurves.videoId, [...ids]),
+              ),
+            )
+            .orderBy(asc(retentionCurves.elapsedVideoTimeRatio))
+    return { reads: readRows, points: pointRows }
+  })
   const readAtOf = new Map(reads.map(({ videoId, readAt }) => [videoId, readAt]))
-  const points =
-    ids.length === 0
-      ? []
-      : await tx.sql
-          .select({
-            videoId: retentionCurves.videoId,
-            elapsedVideoTimeRatio: retentionCurves.elapsedVideoTimeRatio,
-            audienceWatchRatio: retentionCurves.audienceWatchRatio,
-          })
-          .from(retentionCurves)
-          .where(
-            and(
-              eq(retentionCurves.channelId, channelId),
-              inArray(retentionCurves.videoId, [...ids]),
-            ),
-          )
-          .orderBy(asc(retentionCurves.elapsedVideoTimeRatio))
 
   const curves = ids.flatMap((id): StoredRetentionCurve[] => {
     const upload = uploads.get(id)

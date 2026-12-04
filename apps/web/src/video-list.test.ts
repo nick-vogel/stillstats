@@ -14,6 +14,7 @@
 // hold the pure parts, which list a mark marks (`markedVideoOf`) and the marked row's class
 // (`listRowClassOf`), not that hovering a row accents its line, that selecting a line marks its row,
 // or that a row click and Back leaves no mark. Nick checks those at /app in a real browser.
+
 import type {
   ListedChannel,
   PageSize,
@@ -21,6 +22,9 @@ import type {
   VideoRow,
 } from '@creator-analytics/api-types'
 import { describe, expect, onTestFinished, test, vi } from 'vitest'
+import { everythingSaved, revenueOnlySaved } from './layout-seeds.ts'
+import { everyMetric, type MetricSet } from './metric-set.ts'
+import { metricSetOf } from './preferences.ts'
 import { revenueText } from './revenue.ts'
 import {
   addressOf,
@@ -53,7 +57,7 @@ import {
   listReadOf,
   listRevenueCurrencyOf,
   listRouteFor,
-  listRouteForViewPreference,
+  listRouteForMetricSet,
   listRowClassOf,
   listRowClicks,
   listRowsExpectedFor,
@@ -1526,8 +1530,12 @@ describe("a list row's mark from the launch chart", () => {
 
 describe('the column switches', () => {
   test('offer revenue only with revenue consent, after views and watch hours', () => {
-    expect(optionalColumnsOf(true, 'everything')).toEqual(['views', 'watchTime', 'revenue'])
-    expect(optionalColumnsOf(false, 'everything')).toEqual(['views', 'watchTime'])
+    expect(optionalColumnsOf(true, metricSetOf(everythingSaved))).toEqual([
+      'views',
+      'watchTime',
+      'revenue',
+    ])
+    expect(optionalColumnsOf(false, metricSetOf(everythingSaved))).toEqual(['views', 'watchTime'])
   })
 
   test.each([
@@ -1537,7 +1545,9 @@ describe('the column switches', () => {
     'switching each switch offered with revenue consent to %s sends only its column and the state %s',
     (on, state) => {
       expect(
-        optionalColumnsOf(true, 'everything').map((column) => columnToggledEvent(column, on)),
+        optionalColumnsOf(true, metricSetOf(everythingSaved)).map((column) =>
+          columnToggledEvent(column, on),
+        ),
       ).toEqual([
         { name: 'list_column_toggled', column: 'views', state },
         { name: 'list_column_toggled', column: 'watchTime', state },
@@ -1833,24 +1843,40 @@ describe("the list's traffic source select and minimum impressions field (creato
   const withHistory = { ...answer, history: { firstDay: '2026-09-01', newestDay: '2026-10-04' } }
 
   test('show where the answer carries the history, and not where it does not, whatever the plan', () => {
-    expect(historyFiltersShownOf(withHistory, 'filters-answered', false, {}, 'everything')).toBe(
-      true,
-    )
-    expect(historyFiltersShownOf(answer, 'filters-answered', true, {}, 'everything')).toBe(false)
+    expect(
+      historyFiltersShownOf(
+        withHistory,
+        'filters-answered',
+        false,
+        {},
+        metricSetOf(everythingSaved),
+      ),
+    ).toBe(true)
+    expect(
+      historyFiltersShownOf(answer, 'filters-answered', true, {}, metricSetOf(everythingSaved)),
+    ).toBe(false)
   })
 
   test("before the channel's first answer, show for a paid channel, so the controls row holds still while the read lands", () => {
-    expect(historyFiltersShownOf(null, 'filters-first-read', true, {}, 'everything')).toBe(true)
-    expect(historyFiltersShownOf(null, 'filters-first-read', false, {}, 'everything')).toBe(false)
-    expect(historyFiltersShownOf(null, null, true, {}, 'everything')).toBe(false)
+    expect(
+      historyFiltersShownOf(null, 'filters-first-read', true, {}, metricSetOf(everythingSaved)),
+    ).toBe(true)
+    expect(
+      historyFiltersShownOf(null, 'filters-first-read', false, {}, metricSetOf(everythingSaved)),
+    ).toBe(false)
+    expect(historyFiltersShownOf(null, null, true, {}, metricSetOf(everythingSaved))).toBe(false)
   })
 
   test("with no answer shown, as after Back from a video or a refused read, keep what the channel's last answer on this page load said", () => {
     rememberListHistoryOf('filters-history', withHistory)
     rememberListHistoryOf('filters-no-history', answer)
 
-    expect(historyFiltersShownOf(null, 'filters-history', false, {}, 'everything')).toBe(true)
-    expect(historyFiltersShownOf(null, 'filters-no-history', true, {}, 'everything')).toBe(false)
+    expect(
+      historyFiltersShownOf(null, 'filters-history', false, {}, metricSetOf(everythingSaved)),
+    ).toBe(true)
+    expect(
+      historyFiltersShownOf(null, 'filters-no-history', true, {}, metricSetOf(everythingSaved)),
+    ).toBe(false)
   })
 
   test('with a traffic source or a minimum in the address, show whatever the channel, so a refused read can be cleared', () => {
@@ -1862,11 +1888,17 @@ describe("the list's traffic source select and minimum impressions field (creato
         'filters-refused',
         false,
         { trafficSource: 'YT_SEARCH' },
-        'everything',
+        metricSetOf(everythingSaved),
       ),
     ).toBe(true)
     expect(
-      historyFiltersShownOf(null, 'filters-refused', false, { minImpressions: 500 }, 'everything'),
+      historyFiltersShownOf(
+        null,
+        'filters-refused',
+        false,
+        { minImpressions: 500 },
+        metricSetOf(everythingSaved),
+      ),
     ).toBe(true)
     expect(
       historyFiltersShownOf(
@@ -1874,11 +1906,17 @@ describe("the list's traffic source select and minimum impressions field (creato
         'filters-refused',
         false,
         { minImpressions: 500 },
-        'everything',
+        metricSetOf(everythingSaved),
       ),
     ).toBe(true)
     expect(
-      historyFiltersShownOf(null, null, false, { trafficSource: 'YT_SEARCH' }, 'everything'),
+      historyFiltersShownOf(
+        null,
+        null,
+        false,
+        { trafficSource: 'YT_SEARCH' },
+        metricSetOf(everythingSaved),
+      ),
     ).toBe(false)
   })
 })
@@ -2200,12 +2238,20 @@ describe('the columns of the list in Revenue only (stillstats#103)', () => {
   const allOn = { views: true, watchTime: true, revenue: true }
 
   test('with revenue consent, the columns after the video are Published and Revenue, with no column a narrow screen adds', () => {
-    const shown = listColumnsShownOf(allOn, { viewPreference: 'revenue', window: 'last28' })
+    const shown = listColumnsShownOf(allOn, {
+      metrics: metricSetOf(revenueOnlySaved),
+      window: 'last28',
+    })
 
     expect(labelsOf(shown)).toEqual(['Published', 'Revenue'])
     expect(shown.some(({ narrowOnly }) => narrowOnly)).toBe(false)
     expect(
-      labelsOf(listColumnsShownOf(allOn, { viewPreference: 'everything', window: 'last28' })),
+      labelsOf(
+        listColumnsShownOf(allOn, {
+          metrics: metricSetOf(everythingSaved),
+          window: 'last28',
+        }),
+      ),
     ).toEqual([
       'Format',
       'Published',
@@ -2223,7 +2269,7 @@ describe('the columns of the list in Revenue only (stillstats#103)', () => {
     expect(
       labelsOf(
         listColumnsShownOf(allOn, {
-          viewPreference: 'revenue',
+          metrics: metricSetOf(revenueOnlySaved),
           window: 'last28',
           sources: true,
           history: true,
@@ -2233,7 +2279,7 @@ describe('the columns of the list in Revenue only (stillstats#103)', () => {
     expect(
       labelsOf(
         listColumnsShownOf(allOn, {
-          viewPreference: 'everything',
+          metrics: metricSetOf(everythingSaved),
           window: 'last28',
           sources: true,
           history: true,
@@ -2244,12 +2290,11 @@ describe('the columns of the list in Revenue only (stillstats#103)', () => {
 
   test('in a window after publish, the list shows the Revenue column, and its currency note for revenue reported', () => {
     for (const window of ['first1', 'first7'] as const) {
-      expect(labelsOf(listColumnsShownOf(allOn, { viewPreference: 'revenue', window }))).toEqual([
-        'Published',
-        'Revenue',
-      ])
+      expect(
+        labelsOf(listColumnsShownOf(allOn, { metrics: metricSetOf(revenueOnlySaved), window })),
+      ).toEqual(['Published', 'Revenue'])
     }
-    const switches = listSwitchesOf({ view: 'revenue' }, true)
+    const switches = listSwitchesOf(revenueOnlySaved, true)
     expect(listCurrencyNoteOf({ ...reported, window: 'first7' }, switches)).toBe(
       revenueText.currencyNote,
     )
@@ -2257,7 +2302,7 @@ describe('the columns of the list in Revenue only (stillstats#103)', () => {
 
   test('the switches show Revenue with consent whatever is saved, and Views and Watch hours never; Everything reads the saved switches', () => {
     const saved = {
-      view: 'revenue',
+      ...revenueOnlySaved,
       revenueColumn: false,
       viewsColumn: true,
       watchTimeColumn: true,
@@ -2265,7 +2310,7 @@ describe('the columns of the list in Revenue only (stillstats#103)', () => {
 
     expect(listSwitchesOf(saved, true)).toEqual({ views: false, watchTime: false, revenue: true })
     expect(listSwitchesOf(saved, false)).toEqual({ views: false, watchTime: false, revenue: false })
-    expect(listSwitchesOf({ ...saved, view: 'everything' }, true)).toEqual({
+    expect(listSwitchesOf({ ...saved, ...everythingSaved }, true)).toEqual({
       views: true,
       watchTime: true,
       revenue: false,
@@ -2273,10 +2318,12 @@ describe('the columns of the list in Revenue only (stillstats#103)', () => {
   })
 
   test('without revenue consent, the list shows Video and Published alone, and no revenue note', () => {
-    const switches = listSwitchesOf({ view: 'revenue' }, false)
+    const switches = listSwitchesOf(revenueOnlySaved, false)
 
     expect(
-      labelsOf(listColumnsShownOf(switches, { viewPreference: 'revenue', sources: true })),
+      labelsOf(
+        listColumnsShownOf(switches, { metrics: metricSetOf(revenueOnlySaved), sources: true }),
+      ),
     ).toEqual(['Published'])
     expect(revenueNoteOf({ ...answer, revenue: { refusal: 'consent_missing' } }, switches)).toBe(
       null,
@@ -2284,18 +2331,18 @@ describe('the columns of the list in Revenue only (stillstats#103)', () => {
   })
 
   test('without revenue consent, a video awaiting processing has no cell after Published, so the row has as many cells as the headings', () => {
-    const switches = listSwitchesOf({ view: 'revenue' }, false)
+    const switches = listSwitchesOf(revenueOnlySaved, false)
 
     expect(
       metricCellsOf({ ...row, awaitingProcessing: true }, switches, {
-        viewPreference: 'revenue',
+        metrics: metricSetOf(revenueOnlySaved),
         sources: true,
       }),
     ).toEqual({ kind: 'numbers', cells: [] })
   })
 
   test('with consent, the note above the list says the channel is outside the YouTube Partner Program, or that no revenue is reported, as in Everything', () => {
-    const switches = listSwitchesOf({ view: 'revenue' }, true)
+    const switches = listSwitchesOf(revenueOnlySaved, true)
 
     expect(revenueNoteOf({ ...answer, revenue: { refusal: 'not_monetized' } }, switches)).toBe(
       revenueText.notMonetized,
@@ -2311,7 +2358,11 @@ describe('the columns of the list in Revenue only (stillstats#103)', () => {
       estimatedAdRevenue: 4,
       estimatedRedPartnerRevenue: 1,
     }
-    const options = { locale: 'en-US', currency: 'USD', viewPreference: 'revenue' } as const
+    const options = {
+      locale: 'en-US',
+      currency: 'USD',
+      metrics: metricSetOf(revenueOnlySaved),
+    } as const
 
     expect(metricCellsOf(earning, allOn, options)).toEqual({
       kind: 'numbers',
@@ -2335,22 +2386,22 @@ describe('the columns of the list in Revenue only (stillstats#103)', () => {
   })
 
   test('the columns between the video and its metrics are Published alone, where Everything has Format and Published', () => {
-    expect(detailColumnsShownOf({ viewPreference: 'revenue' }).map(({ label }) => label)).toEqual([
-      'Published',
-    ])
     expect(
-      detailColumnsShownOf({ viewPreference: 'everything' }).map(({ label }) => label),
+      detailColumnsShownOf({ metrics: metricSetOf(revenueOnlySaved) }).map(({ label }) => label),
+    ).toEqual(['Published'])
+    expect(
+      detailColumnsShownOf({ metrics: metricSetOf(everythingSaved) }).map(({ label }) => label),
     ).toEqual(['Format', 'Published'])
   })
 
   test('the list read carries the view and shows Revenue on a consented channel, and leaves the saved preferences as they are', () => {
-    const saved = { view: 'revenue', revenueColumn: false } as const
+    const saved = { ...revenueOnlySaved, revenueColumn: false } as const
     const read = listReadOf(defaultRoute, consented, saved)
 
-    expect(read.viewPreference).toBe('revenue')
+    expect(read.metrics).toBe(metricSetOf(revenueOnlySaved))
     expect(read.switches.revenue).toBe(true)
-    expect(saved).toEqual({ view: 'revenue', revenueColumn: false })
-    expect(listReadOf(defaultRoute, consented, {}).viewPreference).toBe('everything')
+    expect(saved).toEqual({ ...revenueOnlySaved, revenueColumn: false })
+    expect(listReadOf(defaultRoute, consented, {}).metrics).toBe(metricSetOf(everythingSaved))
   })
 })
 
@@ -2377,12 +2428,12 @@ describe('the route the list reads in Revenue only (stillstats#103)', () => {
     (sort) => {
       const route = listRouteOf(`?sort=${sort}&page=3`)
 
-      expect(listRouteForViewPreference(route, 'revenue')).toEqual({
+      expect(listRouteForMetricSet(route, metricSetOf(revenueOnlySaved))).toEqual({
         ...route,
         sort: '-publishedAt',
         page: 1,
       })
-      expect(listRouteForViewPreference(route, 'everything')).toBe(route)
+      expect(listRouteForMetricSet(route, metricSetOf(everythingSaved))).toBe(route)
     },
   )
 
@@ -2391,14 +2442,14 @@ describe('the route the list reads in Revenue only (stillstats#103)', () => {
     (sort) => {
       const route = listRouteOf(`?sort=${sort}&page=3`)
 
-      expect(listRouteForViewPreference(route, 'revenue')).toBe(route)
+      expect(listRouteForMetricSet(route, metricSetOf(revenueOnlySaved))).toBe(route)
     },
   )
 
   test('a source sort stays with the sources shown, whatever the saved Revenue switch, and runs newest first with them hidden', () => {
     const route = listRouteOf('?sort=-estimatedAdRevenue&page=3')
 
-    const saved = { view: 'revenue', revenueColumn: false } as const
+    const saved = { ...revenueOnlySaved, revenueColumn: false } as const
 
     expect(listReadOf(route, consented, { ...saved, revenueSources: true }).route).toBe(route)
     expect(listReadOf(route, consented, saved).route).toEqual({
@@ -2412,7 +2463,7 @@ describe('the route the list reads in Revenue only (stillstats#103)', () => {
     const sortKeysOf = (sources: boolean) =>
       listColumnsShownOf(
         { views: false, watchTime: false, revenue: true },
-        { viewPreference: 'revenue', window: 'last28', sources },
+        { metrics: metricSetOf(revenueOnlySaved), window: 'last28', sources },
       ).flatMap(({ column }) =>
         listHeadingSortOf(column, 'last28', '-publishedAt') ? [column.sortKey] : [],
       )
@@ -2428,7 +2479,7 @@ describe('the route the list reads in Revenue only (stillstats#103)', () => {
   })
 
   test('the list read of a views sort from the address in Revenue only sorts newest first', () => {
-    const read = listReadOf(listRouteOf('?sort=-views&page=2'), consented, { view: 'revenue' })
+    const read = listReadOf(listRouteOf('?sort=-views&page=2'), consented, revenueOnlySaved)
 
     expect(read.route).toEqual({ ...defaultRoute, sort: '-publishedAt', page: 1 })
     expect(new URLSearchParams(read.query).get('sort')).toBe('-publishedAt')
@@ -2438,13 +2489,16 @@ describe('the route the list reads in Revenue only (stillstats#103)', () => {
     const route = listRouteOf('?trafficSource=YT_SEARCH&minImpressions=500&page=2')
     const { trafficSource: _source, minImpressions: _minimum, ...unfiltered } = route
 
-    expect(listRouteForViewPreference(route, 'revenue')).toEqual({ ...unfiltered, page: 1 })
-    expect(listRouteForViewPreference(route, 'everything')).toBe(route)
+    expect(listRouteForMetricSet(route, metricSetOf(revenueOnlySaved))).toEqual({
+      ...unfiltered,
+      page: 1,
+    })
+    expect(listRouteForMetricSet(route, metricSetOf(everythingSaved))).toBe(route)
   })
 
   test('the list read in Revenue only leaves both filters out of its request', () => {
     const route = listRouteOf('?trafficSource=YT_SEARCH&minImpressions=500&page=2')
-    const query = new URLSearchParams(listReadOf(route, consented, { view: 'revenue' }).query)
+    const query = new URLSearchParams(listReadOf(route, consented, revenueOnlySaved).query)
 
     expect(query.has('trafficSource')).toBe(false)
     expect(query.has('minImpressions')).toBe(false)
@@ -2459,29 +2513,133 @@ describe('the controls of the list in Revenue only (stillstats#103)', () => {
   const withHistory = { ...answer, history: { firstDay: '2026-09-01', newestDay: '2026-10-04' } }
 
   test('offer no column switch, with or without revenue consent, where Everything offers them as before', () => {
-    expect(optionalColumnsOf(true, 'revenue')).toEqual([])
-    expect(optionalColumnsOf(false, 'revenue')).toEqual([])
-    expect(optionalColumnsOf(true, 'everything')).toEqual(['views', 'watchTime', 'revenue'])
+    expect(optionalColumnsOf(true, metricSetOf(revenueOnlySaved))).toEqual([])
+    expect(optionalColumnsOf(false, metricSetOf(revenueOnlySaved))).toEqual([])
+    expect(optionalColumnsOf(true, metricSetOf(everythingSaved))).toEqual([
+      'views',
+      'watchTime',
+      'revenue',
+    ])
   })
 
   test('hide the traffic source select and the minimum impressions field, for a paid channel, an answer with the history and a filter in the address alike', () => {
     rememberListHistoryOf('filters-revenue-only', withHistory)
 
-    expect(historyFiltersShownOf(withHistory, 'filters-revenue-only', true, {}, 'revenue')).toBe(
-      false,
-    )
-    expect(historyFiltersShownOf(null, 'filters-revenue-only', true, {}, 'revenue')).toBe(false)
+    expect(
+      historyFiltersShownOf(
+        withHistory,
+        'filters-revenue-only',
+        true,
+        {},
+        metricSetOf(revenueOnlySaved),
+      ),
+    ).toBe(false)
+    expect(
+      historyFiltersShownOf(null, 'filters-revenue-only', true, {}, metricSetOf(revenueOnlySaved)),
+    ).toBe(false)
     expect(
       historyFiltersShownOf(
         answer,
         'filters-revenue-only',
         true,
         { trafficSource: 'YT_SEARCH', minImpressions: 500 },
-        'revenue',
+        metricSetOf(revenueOnlySaved),
       ),
     ).toBe(false)
-    expect(historyFiltersShownOf(withHistory, 'filters-revenue-only', true, {}, 'everything')).toBe(
-      true,
+    expect(
+      historyFiltersShownOf(
+        withHistory,
+        'filters-revenue-only',
+        true,
+        {},
+        metricSetOf(everythingSaved),
+      ),
+    ).toBe(true)
+  })
+})
+
+// A mixed metric set (stillstats#125): the list shows the columns whose metric is in the set, and
+// the rules Revenue only and Everything follow decide the rest.
+describe('the list with a mixed metric set (stillstats#125)', () => {
+  const consented: ListedChannel = {
+    id: 'c-mixed-set',
+    youtubeChannelId: 'UC1',
+    title: 'A channel',
+    handle: null,
+    revenueConsentedAt: '2026-10-01T00:00:00Z',
+  }
+  const labelsOf = (shown: ReturnType<typeof listColumnsShownOf>) =>
+    shown.map(({ column }) => column.label)
+  const allOn = { views: true, watchTime: true, revenue: true }
+  const engagedAndRevenue: MetricSet = new Set(['engagedViews', 'revenue'])
+  const watchAndRevenue: MetricSet = new Set(['watchTime', 'revenue'])
+  const withHistory = { ...answer, history: { firstDay: '2026-09-01', newestDay: '2026-10-04' } }
+
+  test('with engaged views and revenue, the columns after the video are Format, Published, Engaged views, Revenue and RPM, with no column a narrow screen adds', () => {
+    const shown = listColumnsShownOf(allOn, {
+      metrics: engagedAndRevenue,
+      window: 'last28',
+      history: true,
+    })
+
+    expect(labelsOf(shown)).toEqual(['Format', 'Published', 'Engaged views', 'Revenue', 'RPM'])
+    expect(shown.some(({ narrowOnly }) => narrowOnly)).toBe(false)
+  })
+
+  test('with engaged views and revenue, the saved switches apply inside the set, and only Revenue is offered, with consent', () => {
+    const saved = { viewsColumn: true, watchTimeColumn: true, revenueColumn: false } as const
+
+    expect(listSwitchesOf(saved, true, engagedAndRevenue)).toEqual({
+      views: false,
+      watchTime: false,
+      revenue: false,
+    })
+    expect(optionalColumnsOf(true, engagedAndRevenue)).toEqual(['revenue'])
+    expect(optionalColumnsOf(false, engagedAndRevenue)).toEqual([])
+  })
+
+  test('without engaged views, each column in the set shows switched on whatever is saved, Revenue with consent, and no switch is offered', () => {
+    const saved = { watchTimeColumn: false, revenueColumn: false } as const
+    const switches = listSwitchesOf(saved, true, watchAndRevenue)
+
+    expect(switches).toEqual({ views: false, watchTime: true, revenue: true })
+    expect(listSwitchesOf(saved, false, watchAndRevenue).revenue).toBe(false)
+    expect(optionalColumnsOf(true, watchAndRevenue)).toEqual([])
+    expect(
+      labelsOf(listColumnsShownOf(switches, { metrics: watchAndRevenue, window: 'last28' })),
+    ).toEqual(['Published', 'Watch hours', 'Revenue'])
+    expect(detailColumnsShownOf({ metrics: watchAndRevenue }).map(({ label }) => label)).toEqual([
+      'Published',
+    ])
+  })
+
+  test('an impressions sort runs newest first from the first page, an engaged views sort stays, and the history filters leave the route', () => {
+    const impressions = listRouteOf('?sort=-impressions&page=3')
+    const engaged = listRouteOf('?sort=-engagedViews&page=3')
+    const filtered = listRouteOf('?trafficSource=YT_SEARCH&minImpressions=500&page=2')
+    const { trafficSource: _source, minImpressions: _minimum, ...unfiltered } = filtered
+
+    expect(listRouteForMetricSet(impressions, engagedAndRevenue)).toEqual({
+      ...impressions,
+      sort: '-publishedAt',
+      page: 1,
+    })
+    expect(listRouteForMetricSet(engaged, engagedAndRevenue)).toBe(engaged)
+    expect(listRouteForMetricSet(filtered, engagedAndRevenue)).toEqual({ ...unfiltered, page: 1 })
+  })
+
+  test('the traffic source select and the minimum impressions field are hidden, for an answer with the history', () => {
+    rememberListHistoryOf('filters-mixed-set', withHistory)
+
+    expect(
+      historyFiltersShownOf(withHistory, 'filters-mixed-set', true, {}, engagedAndRevenue),
+    ).toBe(false)
+  })
+
+  test('the list read carries the set its saved preferences give', () => {
+    expect(listReadOf(defaultRoute, consented, revenueOnlySaved).metrics).toBe(
+      metricSetOf(revenueOnlySaved),
     )
+    expect(listReadOf(defaultRoute, consented, {}).metrics).toBe(everyMetric)
   })
 })

@@ -8,13 +8,12 @@ import {
   type WindowChoice,
   windowsAfterPublish,
 } from '@creator-analytics/api-types'
-import type { Scoped } from '@creator-analytics/database'
 import {
   type DateRange,
   type ReadRefusal,
   reportingDayOf,
-  type YouTubeGateway,
 } from '@creator-analytics/youtube-gateway'
+import type { ReadChannelMany } from './freshness.ts'
 import { isOneOf } from './one-of.ts'
 
 // Google's numbers run a few days behind, 48 to 72 hours by the epic's own account, so the last
@@ -114,24 +113,24 @@ export function calendarRangeOf(
 
 /**
  * The days a channel-wide answer covers for its calendar window or lifetime, with the bounds it
- * carries: the channel's snippet read for its creation day, then the last processed day read, then
- * `calendarRangeOf`. A refused read refuses the range, and a custom range outside its bounds is
- * `invalid_range`, before any metric read.
+ * carries: `channelSnippet` and `lastProcessedDay` read together in one batched cache check /
+ * concurrent wave, then `calendarRangeOf`. A refused read refuses the range, and a custom range
+ * outside its bounds is `invalid_range`, before any metric read.
  */
-export async function channelRangeOf(
-  read: YouTubeGateway['read'],
-  tx: Scoped<'user'>,
-  channelId: string,
+export async function channelRangeScoped(
+  readMany: ReadChannelMany,
+  today: string,
   choice: WindowChoice<Exclude<LifetimeOrCalendarWindow, 'custom'>>,
 ): Promise<
   | { ok: true; range: DateRange; processedThrough: string; creationDay: string | null }
   | { ok: false; refusal: ReadRefusal }
   | { ok: false; error: 'invalid_range' }
 > {
-  const snippet = await read(tx, channelId, 'channelSnippet', {})
+  const [snippet, lastProcessed] = await readMany([
+    { name: 'channelSnippet', request: {} },
+    { name: 'lastProcessedDay', request: lastProcessedDaySearch(today) },
+  ] as const)
   if (!snippet.ok) return snippet
-  const today = reportingDayOf(tx.now)
-  const lastProcessed = await read(tx, channelId, 'lastProcessedDay', lastProcessedDaySearch(today))
   if (!lastProcessed.ok) return lastProcessed
   const processedThrough = processedThroughOf(lastProcessed.value, today)
   const { createdAt } = snippet.value

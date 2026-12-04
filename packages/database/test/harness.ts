@@ -24,6 +24,7 @@ import type { DatabaseUrls } from './database-urls.ts'
 export { channelRowCounts } from './channel-rows.ts'
 export { readFeedbackMessages } from './feedback-rows.ts'
 export { fixtureNotes } from './fixtures.ts'
+export { type MigrationDatabase, migrationDatabase, noJobs } from './migration-database.ts'
 export {
   cancelRemoval,
   endGrant,

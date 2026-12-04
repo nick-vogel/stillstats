@@ -41,8 +41,12 @@ export function retentionCurvesRoute(
     if (!ids) return c.json({ error: 'invalid_ids' } satisfies ErrorAnswer, 400)
     const channelId = channelIdOf(c)
     if (!channelId) return refuse(c, 'not_connected')
-    const read = await database.asUser(c.get('user').id, (tx) =>
-      readRetentionCurves(gateway, tx, channelId, ids),
+    const userId = c.get('user').id
+    const read = await readRetentionCurves(
+      gateway,
+      (work) => database.asUser(userId, work),
+      channelId,
+      ids,
     )
     if (!read.ok) {
       // The request is well formed, and turned away for the channel's Entitlement.

@@ -2735,4 +2735,77 @@ describe('seam 1: list requests in flight at once', () => {
       ),
     )
   })
+
+  test('an Analytics outage on a calendar video list stops after one Analytics call', async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startApi(web)
+    const { browser, channelId } = await connectedCreator(api, [upload(1), upload(2)])
+    const userId = await userIdOf(web, creator.email)
+    // Warm only uploads and lastProcessedDay so both videoMetrics and videoContentTypes are cold.
+    await api.gateway.readScoped((work) => web.asUser(userId, work), channelId, 'uploads', {})
+    await api.gateway.readScoped(
+      (work) => web.asUser(userId, work),
+      channelId,
+      'lastProcessedDay',
+      { startDate: '2026-07-10', endDate: '2026-10-07' },
+    )
+    api.google.failAnalytics(500)
+    const before = api.google.analyticsRequests.length
+
+    const failed = await listVideos(browser, channelId, { window: 'last7' })
+
+    expect(failed).toEqual({ status: 502, body: { refusal: 'google_failed' } })
+    expect(api.google.analyticsRequests.length - before).toBe(1)
+  })
+
+  test('a database failure in the background history read on video list emits no unhandled rejection and is not swallowed', async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startApi(web)
+    const { browser, channelId } = await connectedCreator(api, [upload(1)])
+    const userId = await userIdOf(web, creator.email)
+    // Warm uploads + lastProcessedDay so the next call enters Wave 2 with historyPromise running.
+    await listVideos(browser, channelId, { window: 'last28' })
+    api.google.failAnalytics(500)
+
+    const { listVideos: readList } = await import('./video-list.ts')
+    // Scope calls: 1 = preflight, 2 = uploads cache hit, 3 = lastProcessedDay cache hit,
+    // 4 = historyPromise (rejects immediately while Wave 2 runs!).
+    let scopeCalls = 0
+    const failingHistoryScope = <T>(work: Parameters<typeof web.asUser<T>>[1]): Promise<T> => {
+      scopeCalls += 1
+      if (scopeCalls === 4) return Promise.reject(new Error('history read db failure'))
+      return web.asUser(userId, work)
+    }
+
+    const unhandled: unknown[] = []
+    const onUnhandled = (reason: unknown) => unhandled.push(reason)
+    process.on('unhandledRejection', onUnhandled)
+    try {
+      await expect(
+        readList(api.gateway, failingHistoryScope, channelId, {
+          page: 1,
+          window: 'last7',
+          sort: { key: 'publishedAt', direction: 'descending' },
+          format: 'all',
+          visibility: 'public',
+          pageSize: 10,
+          includeScheduled: false,
+          ids: null,
+          trafficSource: null,
+          minImpressions: null,
+          withRetentionCurve: false,
+        }),
+      ).rejects.toThrow('history read db failure')
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect(unhandled).toEqual([])
+    } finally {
+      process.off('unhandledRejection', onUnhandled)
+    }
+  })
 })
