@@ -6,6 +6,7 @@
 import { randomUUID } from 'node:crypto'
 import { subscribeOwner, test } from '@creator-analytics/database/testing'
 import type { FakeUpload } from '@creator-analytics/fake-google'
+import type { RequestRead } from '@creator-analytics/reporter'
 import { describe, expect, vi } from 'vitest'
 import { Browser } from '../test/browser.ts'
 import { channelsOf, connect, signIn, userIdOf } from '../test/flows.ts'
@@ -96,7 +97,7 @@ interface LoggedRequest {
   status: number
   totalMs: number
   channelId?: string
-  reads: { name: string; cache: 'hit' | 'stale' | 'miss'; googleMs: number; databaseMs: number }[]
+  reads: RequestRead[]
 }
 
 /** Every request line the API logged, in order. */

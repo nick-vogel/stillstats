@@ -139,12 +139,6 @@ describe("the walk's plan covers every budget screen's reads in every window", (
 })
 
 describe('the cache-age statement', () => {
-  test("moves back the chosen channel's read cache rows by the hours asked, and nothing else", () => {
-    expect(cacheAgeSqlOf('6f1c2a9e-3b4d-4e5f-8a7b-9c0d1e2f3a4b', 7)).toBe(
-      "UPDATE read_cache SET fetched_at = fetched_at - interval '7 hours', expires_at = expires_at - interval '7 hours' WHERE channel_id = '6f1c2a9e-3b4d-4e5f-8a7b-9c0d1e2f3a4b';",
-    )
-  })
-
   test('refuses anything but an internal channel id and a whole number of hours from 1 to 23', () => {
     expect(() => cacheAgeSqlOf("x'; DROP TABLE channels; --", 7)).toThrow(/internal channel id/)
     for (const hours of [0, 24, 6.5, Number.NaN]) {

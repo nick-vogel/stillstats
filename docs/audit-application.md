@@ -191,6 +191,8 @@ The form's evidence standards apply to every upload, here and in Section 5: at l
 
 Each diagram's source is the SVG beside its PNG, and each box and arrow in the SVG names the files it stands for in a `data-code` attribute. After an SVG changes, rerun `node docs/audit-application/build-diagrams.ts`, which fails on a cited file that no longer exists and renders both PNGs again.
 
+Both diagrams, as submitted, say the gateway caches an answer for 6 hours at most. Since ADR 0025 the uploads list is kept for up to 24 hours and refreshed after six, so that holds for every read but the uploads list. A reply to Google about the cache, or the next application, states the uploads' 24 hours.
+
 The form takes one file a field. Other Supporting Materials takes a file only, no link, and the questions PDF takes its one upload, so the screencast link is at the end of the Section 3 description.
 
 ## Section 7: Attestations and Submission

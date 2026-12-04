@@ -15,7 +15,7 @@ Two other ways to the same end were weighed and rejected:
 - A worker that refreshes each channel's list before its 6 hours end. The list is always current, but it spends quota on channels no one is looking at, against the epic's rule that no read costs more quota than before.
 - Reading only the uploads added since the kept list. It costs the least quota, but a title, privacy or schedule change to an older upload would wait for a full read, and the read would hold a merge rule the gateway has no other use for.
 
-Only a read through `readManyScoped` answers stale, since only it can refresh in the background. A read on a caller's transaction, such as the worker's retention curve refresh, and the cache-only `readCached` treat a value past its window as a miss, as before.
+Only a read through `readManyScoped` answers stale, since only it can refresh in the background. A read on a caller's transaction, such as the worker's retention curve refresh, treats a value past its window as a miss, as before. The cache-only `readCached` answers whatever the cache holds, as it always has, and no caller reads the uploads through it.
 
 The submitted text of the OAuth verification says reads are cached for at most six hours (`docs/oauth-verification.md`). That stays true of every read but the uploads list, and the next verification states the uploads' 24 hours.
 

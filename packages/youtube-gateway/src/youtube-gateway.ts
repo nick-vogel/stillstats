@@ -1,6 +1,6 @@
 import { pacificDayOf } from '@creator-analytics/api-types'
 import { quotaUsage, readCache, reportingJobs, type Scoped } from '@creator-analytics/database'
-import type { Logger, Reporter } from '@creator-analytics/reporter'
+import type { Logger, ReadCacheResult, Reporter } from '@creator-analytics/reporter'
 import {
   type AuthorityRefusal,
   authorityRefusal,
@@ -59,7 +59,7 @@ const reservedShare = 0.1
  */
 export interface ReadTiming {
   name: keyof Reads
-  cache: 'hit' | 'stale' | 'miss'
+  cache: ReadCacheResult
   googleMs: number
   databaseMs: number
 }
@@ -716,7 +716,7 @@ export function createYouTubeGateway({
         ),
       )
     // A read on a caller's transaction cannot refresh in the background, so it waits on Google for
-    // a value past its window, as it did before a read had a stale window.
+    // a value past its window.
     if (cached && !isPastWindow(definition, cached.fetchedAt, tx.now)) {
       const payload = cached.payload as CachedPayload<Reads[typeof name]['value']>
       if ('refusal' in payload) {
@@ -982,7 +982,8 @@ export function createYouTubeGateway({
 
   /**
    * Reads again, in the background, each item a read answered from a value past its cache window.
-   * An item whose read is already in flight is left to it. The caller's answer is already out, so
+   * An item whose read is already in flight is left to it, and refreshes that start together join
+   * one flight in `runWave`, so Google is asked once. The caller's answer is already out, so
    * a refusal is logged and an error reported, and the next read past the window tries again.
    */
   function refreshInBackground(runScope: RunScope, channelId: string, items: ScopedReadItem[]) {
@@ -1598,11 +1599,7 @@ export function createYouTubeGateway({
       }
       if (activeIds.length === 0) return results
       const rows = await tx.sql
-        .select({
-          channelId: readCache.channelId,
-          payload: readCache.payload,
-          fetchedAt: readCache.fetchedAt,
-        })
+        .select({ channelId: readCache.channelId, payload: readCache.payload })
         .from(readCache)
         .where(
           and(
@@ -1612,8 +1609,6 @@ export function createYouTubeGateway({
           ),
         )
       for (const row of rows) {
-        // A cache-only lookup never refreshes, so a value past its window is not answered.
-        if (isPastWindow(definition, row.fetchedAt, tx.now)) continue
         const payload = row.payload as CachedPayload<Reads[typeof name]['value']>
         if ('value' in payload) results.set(row.channelId, payload.value)
       }

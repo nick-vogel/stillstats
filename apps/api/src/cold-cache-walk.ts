@@ -14,12 +14,13 @@ import {
   videoWindows,
   windowsAfterPublish,
 } from '@creator-analytics/api-types'
+import type { ReadCacheResult } from '@creator-analytics/reporter'
 import { isOneOf } from './one-of.ts'
 
 /** One read of a request, as its `Server-Timing` header names it. */
 export interface WalkRead {
   name: string
-  cache: 'hit' | 'stale' | 'miss'
+  cache: ReadCacheResult
   googleMs: number
   databaseMs: number
 }

@@ -94,7 +94,7 @@ describe('the uploads list is kept for 24 hours and refreshed after 6', () => {
     expect(videoIdsOf(refreshed)).toEqual(['kept-1', 'kept-2'])
   })
 
-  test('reads past the window while a refresh runs start no second one, so a kept list costs no more quota than a miss', async ({
+  test('reads past the window that arrive together start one refresh, so a kept list costs no more quota than a miss', async ({
     web,
     clock,
   }) => {
@@ -106,11 +106,12 @@ describe('the uploads list is kept for 24 hours and refreshed after 6', () => {
 
     clock.advance(7 * hourMs)
     const google = holdGoogle(api)
-    const kept = [
-      await api.gateway.readScoped(runScope, channelId, 'uploads', {}),
-      await api.gateway.readScoped(runScope, channelId, 'uploads', {}),
-      await api.gateway.readScoped(runScope, channelId, 'uploads', {}),
-    ]
+    // As a page load sends its reads: the summary, the list and the detail at once.
+    const kept = await Promise.all([
+      api.gateway.readScoped(runScope, channelId, 'uploads', {}),
+      api.gateway.readScoped(runScope, channelId, 'uploads', {}),
+      api.gateway.readScoped(runScope, channelId, 'uploads', {}),
+    ])
     google.release()
     await api.gateway.refreshesSettled()
 

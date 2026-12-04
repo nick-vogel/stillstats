@@ -7,6 +7,7 @@ export {
   type Logger,
   type LogLevel,
   type LogSink,
+  type ReadCacheResult,
   type RequestLogLine,
   type RequestRead,
 } from './logger.ts'
