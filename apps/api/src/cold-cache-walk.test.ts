@@ -459,6 +459,20 @@ describe("the CLI's settings", () => {
     }
   })
 
+  // `pnpm cold-cache-walk` sets the token from the secrets repo whatever the target, so a target
+  // the caller names must not receive it.
+  test("send staging's Access token to staging only, and the cookie alone to any other target", () => {
+    for (const target of ['http://localhost:3000', 'https://example.com']) {
+      const settings = walkSettingsOf(
+        ['--channel', channel, '--target', target, '--out', '/tmp/w.json'],
+        env,
+      )
+      expect(settings.ok && settings.settings.credentials).toEqual({
+        cookie: 'better-auth.session_token=the-session-value',
+      })
+    }
+  })
+
   const refusals: [string, string[], Record<string, string | undefined>, RegExp][] = [
     ['no channel', argv.slice(2), env, /--channel/],
     [

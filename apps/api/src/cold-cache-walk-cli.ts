@@ -14,9 +14,9 @@
  *    `pnpm cold-cache-walk --channel <id> --target https://staging.stillstats.com --out <file>`.
  *    The root script runs the walk through the env wrapper (`scripts/with-env.mjs`), which sets
  *    `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET`, staging's Access service token, from
- *    `creator-analytics/local.env` in the secrets repo. Name the file by its absolute path, and
- *    not one that exists, which is refused. Against a local API, which needs no token, run
- *    `pnpm --filter @creator-analytics/api cold-cache-walk` with the cookie alone.
+ *    `creator-analytics/local.env` in the secrets repo, and sends it to staging only. A relative
+ *    file is the directory you ran pnpm from's, and a file that exists is refused. Against a
+ *    local API, which needs no token, the same command sends the cookie alone.
  * 4. The walk prints the one statement that deletes the channel's `read_cache` rows. Run it as the
  *    superuser in the staging database terminal, then press Enter: the cold pass starts, and the
  *    warm pass follows it with no other step.

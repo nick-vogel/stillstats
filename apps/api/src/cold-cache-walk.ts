@@ -341,9 +341,13 @@ export interface WalkSettings {
 }
 
 export const walkUsage =
-  "Usage: pnpm cold-cache-walk --channel <internal channel id> --target <origin> --out <absolute file>, with STILLSTATS_SESSION_COOKIE set; the root script sets staging's Access token from the secrets repo"
+  "Usage: pnpm cold-cache-walk --channel <internal channel id> --target <origin> --out <file>, with STILLSTATS_SESSION_COOKIE set; the root script sets staging's Access token from the secrets repo"
 
 const localHosts = new Set(['localhost', '127.0.0.1', '[::1]'])
+
+// The one origin behind staging's Access application. `pnpm cold-cache-walk` always sets the token
+// from the secrets repo, so the walk sends it nowhere else, whatever `--target` names.
+const stagingOrigin = 'https://staging.stillstats.com'
 
 /**
  * The CLI's settings, from its arguments and the environment, or a usage line naming the setting
@@ -417,7 +421,9 @@ export function walkSettingsOf(
       out: isAbsolute(out) ? out : resolve(env.INIT_CWD ?? process.cwd(), out),
       credentials: {
         cookie,
-        ...(clientId && clientSecret && { access: { clientId, clientSecret } }),
+        ...(clientId &&
+          clientSecret &&
+          url.origin === stagingOrigin && { access: { clientId, clientSecret } }),
       },
     },
   }
