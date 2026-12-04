@@ -1,0 +1,183 @@
+# Speed baseline
+
+The baseline of creator-analytics#1037 (Make Stillstats faster), written for creator-analytics#1056. Every fix ticket the epic files cites a number from this file. It also feeds the framework decision in stillstats#215: how much of the wait is the browser and its startup, which a client cache and router could change, and how much is the server and Google, which they could not.
+
+Measured on 2026-12-04, from production data between 2026-11-25 01:43 UTC and 2026-12-04 20:02 UTC.
+
+## The sources
+
+- **GlitchTip** (self-hosted), project `stillstats-server`: a trace of every API request since 2026-11-25 01:43 UTC, when `GLITCHTIP_TRACES_SAMPLE_RATE` went to 1.0 on production (the first trace in every group is from that minute). That is 9.8 days at 1.0, past the seven the ticket asks for. GlitchTip gives each route's count, p50 and p95 for the whole period. Its percentiles come in coarse steps (30, 59, 343, 4,806, 9,300 ms recur across routes), so read them as bands, not exact values. Its span breakdown needs DuckDB, which this instance does not run, so the read breakdown comes from the API log line below. Its date filter selects groups, not traces, so it cannot split a route's numbers by date.
+- **The API log line** on main-box (`API request`, creator-analytics#1051): each request's total and each read's name, cache result, Google time and database time. Container logs reach back only to the last deploy, so this covers 2026-12-04 18:16 to 20:02 UTC, 129 requests, all after the stillstats#146 release.
+- **OpenPanel**: every `web_vital`, `answer_shown` and `extension_surface_shown` event. 301 answers from 25 sessions on 22 devices, 183 web vitals, and 711 extension figures, 215 of them timed.
+- **The staging walk** (creator-analytics#1055): see "The cold and warm walk".
+
+Percentiles in this file are computed from the raw events, linear between ranks, except GlitchTip's.
+
+### One release splits the data
+
+stillstats#146 (Cut time to first data displayed by more than 50%) reached production in release 2026.12.4 at 18:07 UTC on 2026-12-04. It went out before the baseline was written, against #1037's rule of no fix before the baseline. It cut the startup chain from four serial round trips to two preloaded reads, split the bundle and gave hashed assets `Cache-Control: public, max-age=31536000, immutable` and compression, and ran a route's Google reads in concurrent waves. Its own benchmark (200 uploads, 40 ms Google latency, 40 ms round trip) took warm `/app/` to first data from 1,267 ms to 369 ms, and cold from 2,703 ms to 583 ms.
+
+So this file reports two periods:
+
+- **Before #146**, 2026-11-25 to 2026-12-04 18:07 UTC: the baseline proper, 298 of the 301 answers and nearly every trace.
+- **After #146**, the two hours since: 3 answers, 2 web vitals and the 129 logged requests. Too few to set a budget on. Enough to show which costs #146 left in place.
+
+## Web vitals (p75 is the budget)
+
+Before #146. The budget is p75 LCP under 2,500 ms and p75 INP under 200 ms.
+
+| Screen | LCP n | LCP p50 | LCP p75 | LCP p95 | INP n | INP p75 |
+|---|---:|---:|---:|---:|---:|---:|
+| `/app/` | 86 | 1,296 | 1,848 | 2,775 | 60 | 40 |
+| `/app/videos/:id` | 10 | 1,010 | 1,127 | 4,022 | 12 | 40 |
+| `/app/retention` | 6 | 516 | 904 | 1,109 | 7 | 60 |
+| `/app/audience` | 0 | | | | 0 | |
+
+Every screen with data already meets the budget at p75. Audience sent no web vital in the period, so it has no number yet. After #146 there is one load of `/app/`, LCP 696 ms and INP 160 ms.
+
+LCP is the wrong measure of the wait here: it fires on the largest paint, which is often the screen's frame with placeholders, so a 1.8 s LCP sits beside a 2.5 s cold answer. The answer times below are the wait a creator feels.
+
+## The time to the answer
+
+`answer_shown`: from navigation start (a load, so the startup chain counts) or from the input (a change) to the rendered answer. Warm means every read came from the cache (`hit`, or `stored` for the retention comparison's stored curves); cold means at least one read went to Google (`miss`). Before #146, in ms:
+
+| Screen | Kind | Cache | n | p50 | p75 | p95 |
+|---|---|---|---:|---:|---:|---:|
+| `/app/` | load | warm | 75 | 919 | 1,292 | 1,903 |
+| `/app/` | load | cold | 33 | 2,536 | 3,122 | 4,817 |
+| `/app/` | change | warm | 118 | 571 | 745 | 1,120 |
+| `/app/` | change | cold | 8 | 2,509 | 4,627 | 5,772 |
+| `/app/videos/:id` | load | warm | 23 | 496 | 872 | 2,619 |
+| `/app/videos/:id` | load | cold | 16 | 2,397 | 2,508 | 2,842 |
+| `/app/audience` | load | warm | 6 | 134 | 289 | 395 |
+| `/app/audience` | load | cold | 4 | 1,895 | 2,150 | 2,463 |
+| `/app/retention` | load | warm | 11 | 416 | 1,082 | 3,110 |
+| `/app/retention` | change | warm | 4 | 1,160 | 1,204 | 1,302 |
+
+The changes on `/app/`, by what changed:
+
+| Trigger | Cache | n | p50 | p75 | p95 |
+|---|---|---:|---:|---:|---:|
+| filter | warm | 70 | 591 | 724 | 1,011 |
+| sort | warm | 26 | 505 | 568 | 1,161 |
+| page | warm | 8 | 478 | 524 | 721 |
+| window | warm | 18 | 908 | 1,130 | 1,307 |
+| window | cold | 8 | 2,509 | 4,627 | 5,772 |
+
+Every cold change was a window change: the filters, sorts and pages always found their reads cached.
+
+After #146, three answers so far: a warm `/app/` load in 598 ms, a cold one in 6,220 ms, and a cold window change in 1,566 ms.
+
+## The API per route
+
+GlitchTip, the whole period at a sample rate of 1.0 (nearly all before #146), the budget screens' routes and the startup reads, in ms:
+
+| Route | n | p50 | p95 |
+|---|---:|---:|---:|
+| `GET /api/channels/:channelId/videos` | 1,235 | 343 | 4,806 |
+| `GET /api/channels/:channelId/summary` | 228 | 663 | 9,300 |
+| `GET /api/channels/:channelId/videos/:videoId` | 54 | 427 | 2,484 |
+| `GET /api/channels/:channelId/audience` | 15 | 59 | 17,996 |
+| `GET /api/channels/:channelId/retention-curves` | 38 | 24 | 177 |
+| `GET /api/channels` | 398 | 30 | 343 |
+| `GET /api/me` | 156 | 7 | 30 |
+| `GET /api/me/entitlements` | 135 | 38 | 73 |
+| `GET /api/me/preferences` | 131 | 30 | 59 |
+| `GET /api/me/support` | 200 | 24 | 59 |
+| `GET /api/client-settings` | 301 | 1 | 2 |
+| `POST /api/events` | 289 | 275 | 1,284 |
+
+A 401 to 404 answer sends no trace (ADR 0023), so the refusals are not in these numbers.
+
+## Where a request's time goes
+
+The API log line after #146, 129 requests, in ms. "In process" is the request's total less its reads' Google and database time: the route's own work, the session read, serialising and compressing the answer.
+
+| Route | n | Total p50 | Total p95 | In process p50 | In process p95 | With a cold read |
+|---|---:|---:|---:|---:|---:|---:|
+| `GET .../videos` | 60 | 400 | 1,239 | 381 | 486 | 20 |
+| `GET .../summary` | 3 | 1,235 | 4,352 | 292 | 302 | 2 |
+| `GET /api/channels` | 12 | 32 | 155 | 32 | 100 | 1 |
+
+The slowest requests, read by read (Google ms, database ms):
+
+- **A cold video list, 5,621 ms.** `uploads` missed and took 5,004 ms of Google time; `videoMetrics` 382 and `videoRevenue` 260 more. The uploads list alone is 89% of the request.
+- **A cold video list in a window after publish, 2,783 ms.** Nine `videoDailyRows` reads and nine `videoDailyRevenueRows` reads, every one a miss at 155 to 387 ms of Google time each. Their Google time adds up to about 4.8 s inside a 2.8 s request, so they run about two at a time.
+- **The same list warm, 885 to 958 ms.** All 20 reads hit, with 2 to 62 ms of database time each, and still close to 900 ms: the in-process time grows with the reads it joins.
+- **A cold channel summary, 4,698 ms.** The same 5,004 ms `uploads` miss, beside six analytics reads of 129 to 678 ms each.
+
+A warm video list spends about 380 ms in process on every request, filter, sort or page alike, where `GET /api/channels` spends 32 ms with the same session read. #146's benchmark measured warm `/summary` plus `/videos` at 42 ms on 200 uploads, so the cost grows with the channel's uploads, which is the suspect: `listVideos` builds every upload's row before it cuts out a page.
+
+## The cold and warm walk
+
+Not run yet. On 2026-12-04 the walk reached staging with a signed-in session, and every read answered 404 `not_connected`: the staging channel's Google connection had lapsed. The cold and warm timings go here once the channel is reconnected and the walk is rerun. Until then, the cold path is read from production: the 63 cold answers above and the cold requests in the API log line.
+
+## The extension
+
+`extension_surface_shown`, from a surface's element appearing to its figure showing, before #146, in ms:
+
+| Surface | Cache | n | p50 | p75 | p95 |
+|---|---|---:|---:|---:|---:|
+| Studio card | warm | 127 | 647 | 811 | 2,550 |
+| Studio card | cold | 23 | 7,287 | 9,426 | 14,110 |
+| Studio content list | warm | 23 | 1,314 | 1,527 | 4,024 |
+| youtube.com feed | warm | 14 | 2,755 | 3,242 | 4,127 |
+| youtube.com channel page | warm | 10 | 3,226 | 3,613 | 6,427 |
+| youtube.com watch page | warm | 9 | 2,398 | 3,277 | 3,589 |
+| youtube.com Shorts | warm | 4 | 28 | 687 | 2,267 |
+
+215 of the 711 events carry a time; the rest came from extension builds before the timing (creator-analytics#1054). After #146: four warm cards at a p75 of 1,760 ms and one cold card at 3,489 ms.
+
+- **creator-analytics#540 (public pages read a channel's pills page by page):** a public page's pill takes 3.2 to 3.6 s at p75 even when every read came from the cache, five times a warm Studio card's 811 ms. That gap is the paging #540 describes, 50 uploads a request, each one rebuilding the whole list (cause 2 below).
+- **creator-analytics#555 (the channel page and Shorts sweeps scan every tile on every tick):** the event times the figure, not the tick, so it cannot prove or rule out the sweep's cost. The channel page's 3,613 ms p75 is the upper bound of what the sweep could add, and it shares the public pages' paging; Shorts, at 687 ms p75, shows no wait to fix. #555 still needs the Chrome performance trace its body asks for.
+
+## The named suspects
+
+Each is proved or ruled out with its number.
+
+1. **The browser keeping no answer: proved.** 49 of the 130 changes before #146 (38%) were the second change of the same control within a minute of the first, a sort or filter toggled back, and so most likely an answer the browser had already shown; they took 43 s. 81 of the 108 `/app/` loads were the same screen and window loaded again in a session, a median 72 s after the first, and took 104 s. Every one went back to the API. The count is an estimate: the events carry what changed, never its value, so a toggle that went on to a third state counts as a return.
+2. **The startup chain: proved before #146, fixed by #146.** A warm `/app/` load took a median 919 ms and a warm change 571 ms. The 348 ms between them is the startup a load pays and a change does not: the chain of client settings, then `me`, then four reads, round trip after round trip, and the bundle. The chain's own server time is small (client settings 1 ms, `me` 7 ms, the four reads 24 to 38 ms at p50), so nearly all of it is round trips and the bundle. #146 removed the chain; its effect needs a week of loads to read.
+3. **The reads awaited one after another in one transaction: proved, partly fixed by #146.** After #146 a cold window change still reads its 18 daily batches about two at a time, 2.8 s for 4.8 s of Google time. Before #146 the cold window change took a median 2,509 ms and a p95 of 5,772 ms.
+4. **The video list rebuilding every upload per page: proved.** About 380 ms in process on every warm `GET .../videos` after #146, 12 times the 32 ms of `GET /api/channels`, and two thirds of a warm change's 571 ms median. It is the one cost every filter, sort and page pays, warm or cold.
+5. **The `quota_usage` row lock: not seen.** No logged request shows a database wait that a lock would explain: the largest database time is 553 ms, on a request whose `uploads` miss wrote its result. The log line times the read's database work and cannot tell a lock wait from a write, so this rules out a frequent wait, not a rare one. stillstats#155 finding 4 keeps the case open.
+6. **The session read on every signed-in request: ruled out.** `GET /api/me` answers at a p50 of 7 ms and `GET /api/channels`, which reads the session and one table, in 32 ms in process. A cookie cache would save at most a few ms a request.
+7. **The single bundle with no cache headers or compression: proved before #146, fixed by #146.** #146 measured the initial JavaScript at 967.8 KB (312.9 KB gzip) before and 617.0 KB (203.4 KB gzip) after. Production now serves six initial JavaScript files, 679,579 bytes, about 223 KB compressed, every one `immutable`, so a repeat visit downloads none of it. Fetched one after another, each on a new connection, the four large ones take 0.9 to 1.0 s; a browser fetches them at once over one connection, in roughly a third of that. The bundle was part of the 348 ms startup gap in suspect 2, not more.
+
+## Ranked causes
+
+Share of the felt wait: the sum of every `answer_shown` time before #146, 353.6 s over 298 answers. The shares overlap (a revisit can also be cold), so they do not add up to 100%.
+
+| Rank | Cause | Share of felt wait | Number | Fix |
+|---:|---|---:|---|---|
+| 1 | Cold Google reads, chiefly the uploads list | 33% (116 s over 61 cold answers) | A cold answer waits a median 1.6 to 1.9 s longer than the same answer warm; one cold `uploads` read is 5.0 s of Google time | drafted, not filed |
+| 2 | The video list rebuilt on every request | 25% (about 380 ms on each of 234 `/app/` answers, measured after #146 and assumed the same before, where `GET .../videos` had a p50 of 343 ms) | 381 ms p50 in process on a warm `GET .../videos` | drafted, not filed |
+| 3 | The browser keeping no answer | 12% for the toggled-back changes, up to 42% with the repeated loads | 49 changes and up to 81 loads went back to the API for an answer already shown | drafted, not filed, also waits on stillstats#215 |
+| 4 | The startup chain and the bundle | 17% before #146 | 348 ms per load | #146, shipped; the bundle-size guard holds it: drafted, not filed |
+| 5 | The `quota_usage` lock, the session read | not measurable / under 1% | | none |
+
+For stillstats#215: of the wait before #146, the part a client cache and router could remove is cause 3, between 12% and 42%, and cause 4, which #146 has already removed without one. Causes 1 and 2, 58% together, are on the server: a client cache cannot make a first look at a window faster, and only a revisit skips the list rebuild. A creator who never returns to an answer gets nothing from a client cache, and every creator gets something from causes 1 and 2.
+
+### The p75 wait, cause by cause
+
+The same causes against the p75 answer on `/app/` before #146, which is where 234 of the 298 answers were:
+
+| Answer | p75 | Server: cold Google reads | Server: list rebuild | Browser: startup and bundle | Browser: no answer kept |
+|---|---:|---:|---:|---:|---:|
+| Warm change | 745 ms | 0 | about 380 ms (51%) | 0 | 38% of changes are returns; a client cache saves their whole 745 ms |
+| Cold change | 4,627 ms | about 3,880 ms (84%) | about 380 ms (8%) | 0 | 0, a first look |
+| Warm load | 1,292 ms | 0 | about 380 ms (29%) | about 348 ms (27%), removed by #146 | up to 75% of loads repeat a window |
+| Cold load | 3,122 ms | about 1,830 ms (59%) | about 380 ms (12%) | about 348 ms (11%), removed by #146 | 0, a first look |
+
+The cold Google share is the cold p75 less the warm p75 of the same answer. The reads awaited in one transaction sit inside the cold Google share (they make it longer, not separate). The session read is under 32 ms of any answer (under 5% of a warm change), and the `quota_usage` lock was not seen.
+
+## Budgets
+
+Proposed here, set when this file merges.
+
+- **API p95 budget for the hot reads, warm:** 1,000 ms for `GET .../videos` and `GET .../summary`, 500 ms for every other budget route. Today a warm video list is 400 ms at p50 and 1,239 ms at p95 after #146, so the rebuild fix has to land to meet it.
+- **The cold-cache target:** a cold answer on any budget screen at p75 under 3,000 ms from the input, so the first look at a window is no more than about three times a warm one. Before #146 a cold `/app/` load was 3,122 ms at p75 and a cold window change 4,627 ms.
+- **The change budget, warm:** p75 under 500 ms for a filter, sort or page change on `/app/`. Before #146 it was 724, 568 and 524 ms.
+
+## Method
+
+The numbers come from the GlitchTip API (`transaction-groups`), OpenPanel's export API (`/export/events`, one event a page, since its first page drops rows), and `dokploy-tools logs api`, read on 2026-12-04 with read-only credentials. The changes counted as returns are the even ones in a run of the same trigger and filter within 60 s in one session; the repeated loads are `/app/` loads whose window the session had already loaded.
