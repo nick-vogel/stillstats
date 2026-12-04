@@ -9,14 +9,15 @@
  * 1. Sign in at https://staging.stillstats.com with the channel to walk, and copy the request's
  *    whole `Cookie` header from the browser's network panel. Note the channel's internal id, the
  *    uuid in the API's channel routes.
- * 2. In the shell, set `STILLSTATS_SESSION_COOKIE` to that header, and `CF_ACCESS_CLIENT_ID` and
- *    `CF_ACCESS_CLIENT_SECRET` to staging's Access service token, the one the staging extension
- *    build reads. The walk does not run through the env wrapper (`scripts/with-env.mjs`), so the
- *    shell must hold the token: copy the two values from `creator-analytics/local.env` in the
- *    secrets repo, decrypted in your own terminal. Against a local API, set the cookie only.
+ * 2. In the shell, set `STILLSTATS_SESSION_COOKIE` to that header. No env file holds a cookie.
  * 3. From the repository root, run
- *    `pnpm --filter @creator-analytics/api cold-cache-walk --channel <id> --target https://staging.stillstats.com --out <file>`.
- *    A relative file is the directory you ran pnpm from's, and a file that exists is refused.
+ *    `pnpm cold-cache-walk --channel <id> --target https://staging.stillstats.com --out <file>`.
+ *    The root script runs the walk through the env wrapper (`scripts/with-env.mjs`), which sets
+ *    `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET`, staging's Access service token, from
+ *    `creator-analytics/local.env` in the secrets repo, and sends it to staging only. A relative
+ *    file lands in the repository root, and a file that exists is refused. Against a local API,
+ *    which needs no token, run `pnpm --filter @creator-analytics/api cold-cache-walk` with the
+ *    cookie alone, which needs no env file.
  * 4. The walk prints the one statement that deletes the channel's `read_cache` rows. Run it as the
  *    superuser in the staging database terminal, then press Enter: the cold pass starts, and the
  *    warm pass follows it with no other step.
