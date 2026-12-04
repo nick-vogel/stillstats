@@ -11,7 +11,8 @@
  * item (stillstats issue 100), one more 2.5rem row 0.25rem below the one before, to about 641px,
  * past 40rem, so 41rem, 656px, held them. The "Layout" item (stillstats issue 128), one more
  * 2.5rem row 1rem below the footer's row before it, took them to about 697px, so 44rem, 704px,
- * holds them; the walk's minimum height step proves it. A phone held sideways, about 340px tall, keeps the header,
+ * held them. In the list (stillstats issue 210), 0.25rem from the rows beside it, it takes 0.75rem
+ * less, about 685px, and 44rem still holds them; the walk's minimum height step proves it. A phone held sideways, about 340px tall, keeps the header,
  * with its Menu (creator-analytics issue 891). The sidebar reads it through matchMedia, and app.css writes it again for the column's rules, which
  * web.test.ts holds equal to it. Its own module, so that test can import it without the browser's
  * types.

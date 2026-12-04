@@ -2393,6 +2393,11 @@ try {
         { from: ['link', 'Retention'], to: ['link', "What's new"], tooltip: "What's new" },
         {
           from: ['link', "What's new"],
+          to: ['button', 'Layout'],
+          tooltip: 'Layout',
+        },
+        {
+          from: ['button', 'Layout'],
           to: ['link', thumbnailPreviewItem],
           tooltip: 'Thumbnail preview',
         },
@@ -2403,11 +2408,6 @@ try {
         },
         {
           from: ['link', getMoreViewsItem],
-          to: ['button', 'Layout'],
-          tooltip: 'Layout',
-        },
-        {
-          from: ['button', 'Layout'],
           to: ['link', 'Send feedback'],
           tooltip: 'Send feedback',
         },
@@ -2697,8 +2697,8 @@ try {
     },
   )
 
-  // creator-analytics#531, #582, #799, stillstats#100, stillstats#128: with the second channel,
-  // "Thumbnail preview", "Get more views", "Layout", "Send feedback" and the support item listed, at 1280px and the column's minimum height
+  // creator-analytics#531, #582, #799, stillstats#100, stillstats#128, stillstats#210: with the second channel,
+  // "Layout", "Thumbnail preview", "Get more views", "Send feedback" and the support item listed, at 1280px and the column's minimum height
   // (`sidebarColumnQuery`), the collapse button's bottom sits inside the window; one pixel
   // shorter, the header shows with its Menu and the account menu, the links are off view until
   // the Menu opens, and no collapse button (creator-analytics#891).
