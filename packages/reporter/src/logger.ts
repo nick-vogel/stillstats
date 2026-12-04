@@ -7,10 +7,13 @@ export type LogSink = (level: LogLevel, line: string) => void
 
 export type LogContext = Readonly<Record<string, unknown>>
 
-/** One gateway read of an API request: its name, whether the cache answered it, and its time. */
+/**
+ * One gateway read of an API request: its name, whether the cache answered it, and its time.
+ * `stale`: the cache answered a value past its window while a read in the background refreshes it.
+ */
 export interface RequestRead {
   name: string
-  cache: 'hit' | 'miss'
+  cache: 'hit' | 'stale' | 'miss'
   googleMs: number
   databaseMs: number
 }

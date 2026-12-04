@@ -159,6 +159,26 @@ describe('with a rate of 1.0', () => {
     expect(traces.map(({ contexts }) => contexts?.trace?.data?.cache)).toEqual(['miss', 'hit'])
   })
 
+  test('a read answered stale is from the cache, so the trace carries hit, as a warm read', async ({
+    web,
+    worker,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startApi(web)
+    const { browser, channelId } = await connectedCreator(api)
+    await subscribeOwner(web, worker, channelId)
+    const path = `/api/channels/${channelId}/retention-curves?ids=${videoId}`
+    await browser.fetch(path)
+
+    // Past the uploads' 6 hours, inside the 24 they are kept (ADR 0025).
+    clock.advance(7 * 60 * 60 * 1000)
+    const { traces } = await traced(browser, [path])
+    await api.gateway.refreshesSettled()
+
+    expect(traces.map(({ contexts }) => contexts?.trace?.data?.cache)).toEqual(['hit'])
+  })
+
   test('a read that comes partly from the cache is mixed, and a read with no gateway read carries no cache result', async ({
     web,
     clock,

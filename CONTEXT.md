@@ -260,6 +260,9 @@ _Avoid_: Error (for a refusal)
 **Freshness**:
 When the API read an answer's numbers from Google (`fetchedAt`), and whether every read came from the cache (`fromCache`). An answer built from several reads carries the freshness of the oldest.
 
+**Stale read**:
+A cached value past its cache window that still answers at once, while one read in the background replaces it. Only the uploads list has one: fresh for 6 hours, kept for 24 (ADR 0025). The `Server-Timing` header and the request line name it `stale`; it counts as from the cache in `fromCache`.
+
 ### Studio extension
 
 **Studio extension**:

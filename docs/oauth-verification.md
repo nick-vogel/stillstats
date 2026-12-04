@@ -98,7 +98,7 @@ For the video list and each video's detail screen, it reads the channel's upload
 - `playlistItems.list` with `part=snippet,contentDetails` on that playlist, 50 items a call, for each upload's video ID, title, thumbnail and publish date;
 - `videos.list` with `part=status,contentDetails` and up to 50 video IDs a call, for each video's privacy status, public, unlisted or private (`status.privacyStatus`), whether it is scheduled (`status.privacyStatus` and `status.publishAt`) and its length (`contentDetails.duration`).
 
-The video list shows each upload by its title, thumbnail and publish date, and leaves scheduled videos out. It shows public videos by default; a switch adds the unlisted and private ones, each marked with its status. The video list and a video's detail screen show each video's length on its thumbnail, and the detail screen labels its audience retention charts with times from it. The product caches the uploads for at most six hours.
+The video list shows each upload by its title, thumbnail and publish date, and leaves scheduled videos out. It shows public videos by default; a switch adds the unlisted and private ones, each marked with its status. The video list and a video's detail screen show each video's length on its thumbnail, and the detail screen labels its audience retention charts with times from it. The product refreshes the uploads after six hours and keeps them for at most 24 (ADR 0025): a load past the six hours shows the kept list while a refresh replaces it.
 
 It reads no other part of the channel or its videos, and calls no Data API method other than `channels.list`, `playlistItems.list` and `videos.list`.
 
@@ -135,6 +135,8 @@ yt-analytics-monetary.readonly: reports.query (channel==MINE) reads estimatedRev
 
 Reads are cached for at most six hours.
 ```
+
+Since ADR 0025 the uploads list is kept for up to 24 hours and refreshed after six, so the last line above holds for every read but that one. The next verification submits it as "Reads are cached for at most six hours, and the uploads list for at most 24 while it refreshes."
 
 The "Additional info" field, as submitted:
 
