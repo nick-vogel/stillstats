@@ -7,7 +7,7 @@ import type {
   RefusalAnswer,
   SummaryRequest,
 } from '@creator-analytics/api-types'
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { type ComponentType, lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { readAnswer } from './api.ts'
 import { MetricCard, ShortCard } from './Cards.tsx'
 import { ChunkErrorBoundary } from './ChunkErrorBoundary.tsx'
@@ -55,6 +55,21 @@ const loadMetricCharts = () =>
     return { default: m.MetricCharts }
   })
 const LazyMetricCharts = lazy(loadMetricCharts)
+
+/**
+ * The component a mount draws a lazy chart with, chosen once for the mount's life: the loaded
+ * module's when its chunk was in before the mount, so a server render or a remount draws at once,
+ * and the lazy one when it was not, which renders at once too after its chunk lands. A later render
+ * never swaps one for the other, since a new element type would mount a new chart and drop the
+ * point the creator had selected on the old one (stillstats#209).
+ */
+function useChartOfMount<Props extends object>(
+  loaded: ComponentType<Props> | null,
+  lazyChart: ComponentType<Props>,
+): ComponentType<Props> {
+  const [chart] = useState(() => loaded ?? lazyChart)
+  return chart
+}
 
 let LoadedLaunchChart: typeof import('./LaunchChart.tsx').LaunchChart | null = null
 const loadLaunchChart = () =>
@@ -127,6 +142,7 @@ function SummaryFiguresView({
   edit: SummaryEdit | undefined
 }) {
   const { choice, shown } = useChartChoice(route, navigate, view.daily)
+  const Charts = useChartOfMount(LoadedMetricCharts, LazyMetricCharts)
   const canUpgrade = useCanUpgrade()
   const { saved } = usePreferences()
   // Each part is a card of its own in the grid, so each waits for the lazy chart chunk behind its
@@ -145,7 +161,7 @@ function SummaryFiguresView({
     return (
       <ChunkErrorBoundary resetKey={`${route.window}:${route.format}`}>
         <Suspense fallback={<MetricChartsPlaceholder route={route} part={part} />}>
-          {LoadedMetricCharts ? <LoadedMetricCharts {...props} /> : <LazyMetricCharts {...props} />}
+          <Charts {...props} />
         </Suspense>
       </ChunkErrorBoundary>
     )
@@ -248,6 +264,7 @@ function AfterPublishPlace({
   onMark: (videoId: string | null) => void
   metrics: MetricSet
 }) {
+  const Chart = useChartOfMount(LoadedLaunchChart, LazyLaunchChart)
   const { window } = route
   const channelId = channel === null ? null : channel.id
   if (list.kind === 'none' || summaryShownFor(window)) return null
@@ -265,25 +282,10 @@ function AfterPublishPlace({
       />
     )
   }
-  if (LoadedLaunchChart) {
-    const SyncLaunchChart = LoadedLaunchChart
-    return (
-      <SyncLaunchChart
-        videos={list.answer.videos}
-        window={window}
-        route={route}
-        navigate={navigate}
-        markedVideoId={markedVideoId}
-        markedBy={markedBy}
-        onMark={onMark}
-        note={delayNoteOf(list.answer.lastProcessedDay)}
-      />
-    )
-  }
   return (
     <ChunkErrorBoundary resetKey={`${route.window}:${route.format}`}>
       <Suspense fallback={<AfterPublishPlaceholder route={route} channel={channel} />}>
-        <LazyLaunchChart
+        <Chart
           videos={list.answer.videos}
           window={window}
           route={route}
