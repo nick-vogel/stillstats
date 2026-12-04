@@ -417,7 +417,9 @@ export function walkSettingsOf(
     settings: {
       channelId: channel,
       target: url.origin,
-      // pnpm runs the script inside apps/api, so a relative file is the directory pnpm ran from's.
+      // pnpm runs the script inside apps/api, so a relative file resolves against INIT_CWD: the
+      // directory pnpm ran from, or the repository root through `pnpm cold-cache-walk`, whose
+      // wrapper starts the inner pnpm there.
       out: isAbsolute(out) ? out : resolve(env.INIT_CWD ?? process.cwd(), out),
       credentials: {
         cookie,
