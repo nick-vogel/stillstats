@@ -175,14 +175,14 @@ describe('profileArgv', () => {
     ])
   })
 
-  it("runs the api package's cold-cache-walk for cold-cache-walk", () => {
-    expect(profileArgv({ profile: 'cold-cache-walk', args: ['--age-hours', '7'] })).toEqual([
+  it("runs the API package's cold-cache-walk for cold-cache-walk", () => {
+    expect(profileArgv({ profile: 'cold-cache-walk', args: ['--out', 'walk.json'] })).toEqual([
       'pnpm',
       '--filter',
       '@creator-analytics/api',
       'cold-cache-walk',
-      '--age-hours',
-      '7',
+      '--out',
+      'walk.json',
     ])
   })
 

@@ -394,9 +394,13 @@ export interface WalkSettings {
 }
 
 export const walkUsage =
-  'Usage: pnpm --filter @creator-analytics/api cold-cache-walk --channel <internal channel id> --target <origin> --out <file> [--age-hours <1 to 22>], with STILLSTATS_SESSION_COOKIE set, and CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET for staging'
+  "Usage: pnpm cold-cache-walk --channel <internal channel id> --target <origin> --out <file> [--age-hours <1 to 22>], with STILLSTATS_SESSION_COOKIE set; the root script sets staging's Access token from the secrets repo"
 
 const localHosts = new Set(['localhost', '127.0.0.1', '[::1]'])
+
+// The one origin behind staging's Access application. `pnpm cold-cache-walk` always sets the token
+// from the secrets repo, so the walk sends it nowhere else, whatever `--target` names.
+const stagingOrigin = 'https://staging.stillstats.com'
 
 /**
  * The CLI's settings, from its arguments and the environment, or a usage line naming the setting
@@ -471,11 +475,15 @@ export function walkSettingsOf(
     settings: {
       channelId: channel,
       target: url.origin,
-      // pnpm runs the script inside apps/api, so a relative file is the directory pnpm ran from's.
+      // pnpm runs the script inside apps/api, so a relative file resolves against INIT_CWD: the
+      // directory pnpm ran from, or the repository root through `pnpm cold-cache-walk`, whose
+      // wrapper starts the inner pnpm there.
       out: isAbsolute(out) ? out : resolve(env.INIT_CWD ?? process.cwd(), out),
       credentials: {
         cookie,
-        ...(clientId && clientSecret && { access: { clientId, clientSecret } }),
+        ...(clientId &&
+          clientSecret &&
+          url.origin === stagingOrigin && { access: { clientId, clientSecret } }),
       },
       ...(ageHours !== undefined && { ageHours }),
     },
