@@ -8,22 +8,22 @@
 
 ## What was verified and how
 
-| Check | Method | Result |
-| --- | --- | --- |
-| Dependencies | `pnpm install --frozen-lockfile` | ok, lockfile unchanged |
-| Lint | `pnpm lint` (biome, 644 files) | green |
-| Typecheck | `pnpm typecheck` | green |
-| Build | `pnpm build` (all workspaces, extension for Chrome and Firefox) | green |
-| Tests | `pnpm test` (Testcontainers Postgres, `TEST_DATABASE_ADMIN_URL` unset) | green: 157 files, 3951 passed, 1 expected fail |
-| Browser walk | `pnpm run --if-present test:browser` | green: no CSP violation in 59 steps |
-| Studio styles unchanged | diff of `render.ts`: `pillStyle`, `rowStyle`, `cellStyle`, `headingStyle`, `figureStyle`, `lineStyle` against `cdc8d98` | byte-identical; `renderEngagedViewsPill` has one caller, `pillPlacer.place` (`public-pages.ts:176`) |
-| Page boundary | `test/page-boundary.test.ts` in the full run; `testing.ts` read for `textContent` and `getAttribute` | green; the new helpers read neither |
-| Added tests red at `$BASE` | scratch worktree at `cdc8d98`, branch's `testing.ts` and the four test files copied in, extension tests run with a scratch vitest config without the database global setup | 16 of 18 red; the two Shorts "no separator" tests green (see Test quality) |
-| Mutation: capsule back on `.pill` | scratch worktree at `3b3cd56`, `padding: 0.15em 0.6em;` added to `.pill` in `publicPillStyle` | 9 red: every no-capsule test |
-| Mutation: lockups get `'dot'` | `'space'` → `'dot'` in `channel-page.ts:50` and `feed.ts:43` | 5 red: the three channel tab and the home feed and sidebar lockup spacing tests |
-| Mutation: separator dropped from the keep key | `${separator}` removed from the key at `public-pages.ts:171` | 0 red across 29 extension files (see Minor) |
-| Mutation: no pill drawn | `pillPlacer.place` returns at once | 14 of 18 added tests red; 4 no-capsule tests stay green (Finding 1) |
-| Live look on youtube.com (AC4: dot spacing, lockup delimiter, watch spacer, theme) | not run: needs Chrome and Firefox on live youtube.com, which is #627's hand check and #143's walk | not run; see Needs Further Investigation A to D |
+| Check                                                                              | Method                                                                                                                                                                     | Result                                                                                              |
+| ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| Dependencies                                                                       | `pnpm install --frozen-lockfile`                                                                                                                                           | ok, lockfile unchanged                                                                              |
+| Lint                                                                               | `pnpm lint` (biome, 644 files)                                                                                                                                             | green                                                                                               |
+| Typecheck                                                                          | `pnpm typecheck`                                                                                                                                                           | green                                                                                               |
+| Build                                                                              | `pnpm build` (all workspaces, extension for Chrome and Firefox)                                                                                                            | green                                                                                               |
+| Tests                                                                              | `pnpm test` (Testcontainers Postgres, `TEST_DATABASE_ADMIN_URL` unset)                                                                                                     | green: 157 files, 3951 passed, 1 expected fail                                                      |
+| Browser walk                                                                       | `pnpm run --if-present test:browser`                                                                                                                                       | green: no CSP violation in 59 steps                                                                 |
+| Studio styles unchanged                                                            | diff of `render.ts`: `pillStyle`, `rowStyle`, `cellStyle`, `headingStyle`, `figureStyle`, `lineStyle` against `cdc8d98`                                                    | byte-identical; `renderEngagedViewsPill` has one caller, `pillPlacer.place` (`public-pages.ts:176`) |
+| Page boundary                                                                      | `test/page-boundary.test.ts` in the full run; `testing.ts` read for `textContent` and `getAttribute`                                                                       | green; the new helpers read neither                                                                 |
+| Added tests red at `$BASE`                                                         | scratch worktree at `cdc8d98`, branch's `testing.ts` and the four test files copied in, extension tests run with a scratch vitest config without the database global setup | 16 of 18 red; the two Shorts "no separator" tests green (see Test quality)                          |
+| Mutation: capsule back on `.pill`                                                  | scratch worktree at `3b3cd56`, `padding: 0.15em 0.6em;` added to `.pill` in `publicPillStyle`                                                                              | 9 red: every no-capsule test                                                                        |
+| Mutation: lockups get `'dot'`                                                      | `'space'` → `'dot'` in `channel-page.ts:50` and `feed.ts:43`                                                                                                               | 5 red: the three channel tab and the home feed and sidebar lockup spacing tests                     |
+| Mutation: separator dropped from the keep key                                      | `${separator}` removed from the key at `public-pages.ts:171`                                                                                                               | 0 red across 29 extension files (see Minor)                                                         |
+| Mutation: no pill drawn                                                            | `pillPlacer.place` returns at once                                                                                                                                         | 14 of 18 added tests red; 4 no-capsule tests stay green (Finding 1)                                 |
+| Live look on youtube.com (AC4: dot spacing, lockup delimiter, watch spacer, theme) | not run: needs Chrome and Firefox on live youtube.com, which is #627's hand check and #143's walk                                                                          | not run; see Needs Further Investigation A to D                                                     |
 
 **Overall:** The change does what #627 asks inside what jsdom can see: the public pill's shadow stylesheet declares no background, border or padding, each line kind opens the pill with its own `aria-hidden` separator inside the host, the Shorts surfaces get none, the visible text, hover and accessible name are untouched, and the Studio styles are byte-identical. Every full check is green. There is nothing CRITICAL, HIGH or MEDIUM; three LOWs remain, all test or comment quality. What jsdom cannot settle (whether a lockup line draws a dot, the watch spacer's width, the search date's own dot beside the host) is AC4's hand check, which is Nick's and gates closing #627, not opening the PR.
 
@@ -38,11 +38,13 @@
 ## Confirmed Issues
 
 ### 1. Four "no capsule" tests pass when the surface draws no pill at all — LOW
+
 - **Location:** `apps/extension/src/surfaces/feed.test.ts:359-365` (home feed), `feed.test.ts:408-414` (search), `feed.test.ts:465-471` (watch sidebar), `apps/extension/src/surfaces/shorts.test.ts:300-305` (Shorts tab); the helper `apps/extension/src/surfaces/testing.ts:52`
 - **Attribution:** introduced in `6336f9d` (`git log -S'capsuleOf' cdc8d98..HEAD` names `6336f9d` and `0840eee`; the helper and the tests do not exist at `cdc8d98`).
 - **Real-world trigger:** none for a user; this is a claim of coverage. A later change that stops the feed or the Shorts tab drawing its pill, or gives it a style of its own, leaves these four green. Capped at LOW: the capsule rule lives in the one shared `publicPillStyle` constant, which the five guarded no-capsule tests (channel tabs, watch page, Shorts player) still pin, and the pill's presence on these pages is pinned by the neighbouring separator tests. Upgrade to MEDIUM if a surface ever gets its own public pill style.
 
 **Evidence**
+
 ```ts
 const pilled = homeTiles().filter((tile) => homeMine.includes(tileId(tile)))
 expect(pilled).toHaveLength(2)
@@ -57,6 +59,7 @@ for (const tile of tiles()) expect(capsuleOf(viewCountOf(tile)?.nextElementSibli
 **Failure mode** — With `pillPlacer.place` made to return at once (no pill drawn anywhere), these four stay green while the other 14 added tests go red. Executed by the test-audit agent in a scratch worktree; the five guarded no-capsule tests went red, because they check the host first: the channel tabs filter on `hostBeside(tile) !== undefined` with `length > 0`, the watch test has `expect(hostBeside()).toBeDefined()`, the Shorts player test has `expect(pillUnderChannelName()).toBeDefined()`.
 
 **Recommended fix** — guard each of the four on the pill before the capsule check, as the neighbouring separator tests do:
+
 ```diff
 -    for (const tile of pilled) expect(capsuleOf(hostBeside(tile))).toEqual([])
 +    for (const tile of pilled) {
@@ -65,6 +68,7 @@ for (const tile of tiles()) expect(capsuleOf(viewCountOf(tile)?.nextElementSibli
 +    }
 ```
 (the same at `feed.test.ts:364`, `:413` and `:470`), and in `shorts.test.ts:304`:
+
 ```diff
 -    for (const tile of tiles()) expect(capsuleOf(viewCountOf(tile)?.nextElementSibling)).toEqual([])
 +    for (const tile of tiles()) {
@@ -74,6 +78,7 @@ for (const tile of tiles()) expect(capsuleOf(viewCountOf(tile)?.nextElementSibli
 ```
 
 **Remediation brief**
+
 - **Design intent:** AC1 of #627 asks that the no-capsule rule be held on each surface's fixture. A no-capsule test states that the pill drawn on that page has no capsule, so it must first prove a pill was drawn there. `capsuleOf` reads the host's shadow stylesheet; it returns `[]` both for "no capsule" and for "no host", and the test has to tell those apart.
 - **Full surface:** `feed.test.ts:364`, `feed.test.ts:413`, `feed.test.ts:470`, `shorts.test.ts:304`. The helpers to use already exist: `pillBeside` and `thePill` in `feed.test.ts` (`:132`, `:158`), `pillBesideTile` in `shorts.test.ts:107`. Do not change `capsuleOf`'s return for a missing host; the five guarded tests and any future caller read `[]` as "no capsule declared".
 - **Must preserve:** the five guarded no-capsule tests (`channel-page.test.ts:294-308`, `watch-page.test.ts:231-236`, `shorts.test.ts:518-523`) unchanged; the test names; the 45-tile count in `shorts.test.ts:303`; `test/page-boundary.test.ts` green (no `textContent` or `getAttribute` read added to `testing.ts`).
@@ -81,11 +86,13 @@ for (const tile of tiles()) expect(capsuleOf(viewCountOf(tile)?.nextElementSibli
 - **Proof:** in a scratch worktree at the fix commit, change `public-pages.ts:166` from `    }): void {` to `    }): void { return`, then run `pnpm exec vitest run apps/extension/src/surfaces/feed.test.ts apps/extension/src/surfaces/shorts.test.ts -t capsule` from the worktree root: every listed test is red (today four of the six are green). At the fix commit itself, unmutated, the same command is green.
 
 ### 2. The public pill's style is a third copy of the pill layout and icon rules, without the reason for the icon's centring — LOW
+
 - **Location:** `apps/extension/src/surfaces/render.ts:146-147` (`publicPillStyle`), copying `render.ts:22-23` (`pillStyle`); `render.ts:113-114` (`figureStyle`) holds the same two rules under `.figure`
 - **Attribution:** introduced in `6336f9d`. At `cdc8d98`, `publicPillStyle` interpolated `${pillStyle}`; the branch replaced that with a copy minus the capsule declarations.
 - **Real-world trigger:** none for a user. A maintainer tuning the icon's alignment in `pillStyle` (whose comment at `render.ts:15-19` is the only place that says why `align-self: center` is there) leaves the public pill behind. Standard 3 names the third copy as a walked-past refactor, and the change opened exactly these lines.
 
 **Evidence**
+
 ```ts
 const pillStyle = `
 .pill { display: inline-flex; align-items: baseline; gap: 0.35em; padding: 0.15em 0.6em; border-radius: 999px; background: color-mix(in srgb, currentColor 12%, transparent); font: inherit; color: inherit; }
@@ -99,6 +106,7 @@ const pillStyle = `
 **Failure mode** — Two pill styles that must lay the mark and words out the same way are held in step by hand; the centring rationale ("a flex container with no baseline item takes its baseline from the icon's bottom edge, which would sit the pill's words about 2px above the text beside it at 13px") sits on the Studio copy only.
 
 **Recommended fix** — split `pillStyle` into the shared layout and the Studio capsule, keeping Studio's emitted CSS unchanged in meaning:
+
 ```diff
 -const pillStyle = `
 -.pill { display: inline-flex; align-items: baseline; gap: 0.35em; padding: 0.15em 0.6em; border-radius: 999px; background: color-mix(in srgb, currentColor 12%, transparent); font: inherit; color: inherit; }
@@ -116,6 +124,7 @@ const pillStyle = `
 and in `publicPillStyle` replace the two `.pill` lines with `${pillLayout}`. Leave `figureStyle` alone in this fix (its selector is `.figure`, and generalising the selector is a separate refactor).
 
 **Remediation brief**
+
 - **Design intent:** every shadow root host gets its own `<style>`; Studio's hosts take `pillStyle` (a capsule), the public page host takes `publicPillStyle` (no capsule, #627). The mark and the words must align the same way in both, which is why the layout should have one home; the capsule is the only thing that differs.
 - **Full surface:** `render.ts:15-23` (`pillStyle` and its comment, which moves to `pillLayout` for the centring sentences and keeps the tint sentence on the capsule), `render.ts:142-148` (`publicPillStyle`). Users of `pillStyle` stay as they are: `rowStyle` (`render.ts:42`), `cellStyle` (`render.ts:59`), `headingStyle` (`render.ts:92`).
 - **Must preserve:** Studio's computed style: every Studio test that reads the pill's declarations through `declaredFor` (`grep -rn "declaredFor(" apps/extension/src/surfaces/*.test.ts`), including the analytics page, Content list and card suites; the cascade order, so the capsule rule follows the layout rule; all nine no-capsule tests green (`publicPillStyle` must not pick up the capsule rule); `test/page-boundary.test.ts`.
@@ -123,6 +132,7 @@ and in `publicPillStyle` replace the two `.pill` lines with `${pillLayout}`. Lea
 - **Proof:** `pnpm exec vitest run apps/extension/src/surfaces/` green before and after, plus `pnpm lint` and `pnpm typecheck`. No red-before-green exists for a pure refactor; the mutation "capsule back on the public pill" (add `padding: 0.15em 0.6em;` to the public pill's rule) must still turn the nine no-capsule tests red after the refactor.
 
 ### 3. Comment hygiene — LOW (aggregated)
+
 - `apps/extension/src/surfaces/public-pages.ts:139-140` — "Each pill opens with the `separator` its line takes, drawn inside the pill so the pill stays that element's next sibling." → "Each pill's host opens with the `separator` its line takes, drawn inside the host before the pill, so the host stays that element's next sibling." (The separator is a sibling of `.pill`, outside the `role="img"` element and its name.)
 - `apps/extension/src/surfaces/render.ts:131-132` — "inline directly after YouTube's view count in a tile's metadata line" → "inline directly after YouTube's view count in a tile's metadata line or the watch page's info line, or after the channel bar in the Shorts player".
 - `apps/extension/src/surfaces/render.ts:139-140` — "The dot's 4px each side is YouTube's usual metadata dot margin" → "The dot's 4px each side is a guess at YouTube's metadata dot margin, not measured (the saved pages carry no styles)".
@@ -140,6 +150,7 @@ and in `publicPillStyle` replace the two `.pill` lines with `${pillLayout}`. Lea
 ### D. A pill that wraps to a second line in a narrow tile starts one no-break space (two on the watch line) in from the line's start — confirm in the hand check on a narrow watch sidebar. The host is `inline-block`, so the separator travels with the pill. The old `margin-inline-start: 0.5em` did the same, so this is no regression; it is cosmetic.
 
 ## Reviewed and Dismissed
+
 - Studio's pill changed — `pillStyle`, `rowStyle`, `cellStyle`, `headingStyle`, `figureStyle` and `lineStyle` are byte-identical to `cdc8d98`; only `publicPillStyle` changed, and only `pillPlacer.place` renders the public pill.
 - The separator changes the pill's accessible name or hover — the separator span is `aria-hidden` and a sibling of `.pill`, which alone carries `title`, `role="img"` and `aria-label`; the existing `pillBeside` and `pillOf` equality tests pass unedited.
 - The separator in the keep key makes pills flicker — every call site passes a constant per page kind (`channel-page.ts:50`, `feed.ts:43` and `:54`, `watch-page.ts:73`, `shorts.ts:143` and `:186`), so the key is stable across passes.
@@ -149,6 +160,7 @@ and in `publicPillStyle` replace the two `.pill` lines with `${pillLayout}`. Lea
 - `separatorBefore` treats the `<style>` as a separator — it returns `undefined` when `.pill`'s previous sibling is the `<style>`, so the `none` tests can go red.
 
 ## Minor / nits
+
 - `render.ts:144` `.separator { font: inherit; color: inherit; }` declares what a span in the shadow root inherits anyway; it can go.
 - The `${separator}` part of the keep key (`public-pages.ts:171`) is pinned by no test (mutation removing it: 0 red) and is unreachable today, since a tile never changes page kind. Harmless; leave it or drop it with Finding 2's pass.
 - `place()` now takes six fields where `separator` is constant per surface (lane review F2.6); passing it to `pillPlacer(surface, separator)` would shorten the calls, but the feed's two page kinds share one placer, so it is not a clear win.
@@ -156,12 +168,15 @@ and in `publicPillStyle` replace the two `.pill` lines with `${pillLayout}`. Lea
 - The surface tests copy the next-sibling check into `hostBeside` in three files beside each file's `pillBeside` (lane review F2.7).
 
 ## Test quality
+
 Tests added: 18 (counting each `test.each` row) · green against `$BASE`: 2, the Shorts "no separator" tests, kept (Reviewed and Dismissed) · tautology shapes found: 1, four no-capsule tests that pass with no pill drawn (Finding 1) · no mocked unit, no call-shaped or snapshot assertion, no expectation computed with the production helper (the separator expectations are literals, not `separatorText`). Mutations: the capsule put back turns all 9 no-capsule tests red; lockups given a dot turn the 5 lockup spacing tests red.
 
 ## Before opening the PR
+
 - **CI readiness:** `pnpm lint`, `pnpm typecheck`, `pnpm build`, `pnpm test` and `pnpm test:browser` green at `3b3cd56`.
 - **Commit hygiene:** clean tree; three commits for #627 plus this review doc.
 - **Likely reviewer asks:** AC4's hand check in Chrome and Firefox, light and dark (NFI A to D ride on it); why the separator is drawn inside the host rather than borrowed from YouTube (Approach decisions).
 
 ## Verdict
+
 Ready to open the PR, with follow-ups. Gate: none in code; no CRITICAL, HIGH or MEDIUM finding is open. Findings 1 to 3 are LOW and can ride along or ship as follow-ups. #627's AC4 hand check (Nick's, in Chrome and Firefox, light and dark) settles NFI A to D and gates closing #627; NFI A and B, if they show YouTube draws dots this branch does not, would change the lockup separator kind or the search placement.

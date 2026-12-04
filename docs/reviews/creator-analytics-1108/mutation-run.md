@@ -4,48 +4,48 @@ Pre-PR review 3 finding 2 asked that every redraw branch and every failed-read g
 
 All 40 mutants are killed.
 
-| Mutant | Before | After |
-| --- | --- | --- |
-| `CL-after-read-bare` | survived | killed |
-| `CL-after-read-guard` | survived | killed |
-| `CL-after-read-heading-guard` | survived | killed |
-| `CL-after-read-heading-keep` | killed | killed |
-| `CL-after-read-heading-bare` | killed | killed |
-| `CL-word-line-after-read-bare` | killed | killed |
-| `CL-kept-word-line-bare` | killed | killed |
-| `CL-kept-word-line-here` | survived | killed |
-| `CL-kept-heading-bare` | killed | killed |
-| `CL-kept-heading-here` | survived | killed |
-| `CL-kept-heading-key` | survived | killed |
-| `CL-kept-heading-ahead` | n/a (new) | killed |
-| `VR-after-read-bare` | killed | killed |
-| `VR-after-read-guard` | survived | killed |
-| `VR-after-compare-bare` | survived | killed |
-| `VR-after-compare-d5` | survived | killed |
-| `VR-after-render-bare` | survived | killed |
-| `VR-after-render-d5` | survived | killed |
-| `AN-no-views-row-bare` | survived | killed |
-| `WP-bare` | survived | killed |
-| `WP-guard` | survived | killed |
-| `SH-tiles-bare` | survived | killed |
-| `SH-tiles-guard` | survived | killed |
-| `SH-tiles-every` | survived | killed |
-| `SH-player-bare` | survived | killed |
-| `SH-player-guard` | survived | killed |
-| `FD-bare` | survived | killed |
-| `FD-guard` | survived | killed |
-| `FD-every` | survived | killed |
-| `CP-bare` | killed | killed |
-| `CP-guard` | survived | killed |
-| `CP-every` | killed | killed |
-| `PW-ahead-noted-wins` | survived | killed |
-| `PW-ahead-bare-ends` | killed | killed |
-| `PW-ahead-redrawn-fold` | survived | killed |
-| `PW-ahead-redrawn-notes` | n/a | killed |
-| `PW-ahead-since` | survived | killed |
-| `PW-ahead-from-cache` | survived | killed |
-| `PW-off-url-clears` | killed | killed |
-| `PW-ahead-left-clears` | n/a (new) | killed |
+| Mutant                         | Before    | After  |
+| ------------------------------ | --------- | ------ |
+| `CL-after-read-bare`           | survived  | killed |
+| `CL-after-read-guard`          | survived  | killed |
+| `CL-after-read-heading-guard`  | survived  | killed |
+| `CL-after-read-heading-keep`   | killed    | killed |
+| `CL-after-read-heading-bare`   | killed    | killed |
+| `CL-word-line-after-read-bare` | killed    | killed |
+| `CL-kept-word-line-bare`       | killed    | killed |
+| `CL-kept-word-line-here`       | survived  | killed |
+| `CL-kept-heading-bare`         | killed    | killed |
+| `CL-kept-heading-here`         | survived  | killed |
+| `CL-kept-heading-key`          | survived  | killed |
+| `CL-kept-heading-ahead`        | n/a (new) | killed |
+| `VR-after-read-bare`           | killed    | killed |
+| `VR-after-read-guard`          | survived  | killed |
+| `VR-after-compare-bare`        | survived  | killed |
+| `VR-after-compare-d5`          | survived  | killed |
+| `VR-after-render-bare`         | survived  | killed |
+| `VR-after-render-d5`           | survived  | killed |
+| `AN-no-views-row-bare`         | survived  | killed |
+| `WP-bare`                      | survived  | killed |
+| `WP-guard`                     | survived  | killed |
+| `SH-tiles-bare`                | survived  | killed |
+| `SH-tiles-guard`               | survived  | killed |
+| `SH-tiles-every`               | survived  | killed |
+| `SH-player-bare`               | survived  | killed |
+| `SH-player-guard`              | survived  | killed |
+| `FD-bare`                      | survived  | killed |
+| `FD-guard`                     | survived  | killed |
+| `FD-every`                     | survived  | killed |
+| `CP-bare`                      | killed    | killed |
+| `CP-guard`                     | survived  | killed |
+| `CP-every`                     | killed    | killed |
+| `PW-ahead-noted-wins`          | survived  | killed |
+| `PW-ahead-bare-ends`           | killed    | killed |
+| `PW-ahead-redrawn-fold`        | survived  | killed |
+| `PW-ahead-redrawn-notes`       | n/a       | killed |
+| `PW-ahead-since`               | survived  | killed |
+| `PW-ahead-from-cache`          | survived  | killed |
+| `PW-off-url-clears`            | killed    | killed |
+| `PW-ahead-left-clears`         | n/a (new) | killed |
 
 `PW-ahead-redrawn-notes` had no match in the before run, as Biome had wrapped its line; its pattern was fixed for the after run. `CL-kept-heading-ahead` is the line `0510ad89` added after the spec review, and `PW-ahead-left-clears` the line pre-PR review 1 finding 1 added.
 

@@ -8,22 +8,22 @@
 
 ## What was verified and how
 
-| Check | Method | Result |
-| --- | --- | --- |
-| Lint | `pnpm lint` | green (253 files) |
-| Typecheck | `pnpm typecheck` | green, every package |
-| Build | `pnpm build` | green (site and web) |
-| Full suite | `pnpm test` (testcontainers Postgres) | green: 50 files, 585 tests. A pg `DeprecationWarning` about concurrent `client.query()` comes from the test harness's `Promise.all` requests on one connection (`apps/api/src/video-list.test.ts:75`), not from production code (no `Promise.all` on a transaction in `apps/api/src`). |
-| Tautology audit | Branch tests copied into a scratch worktree at `6de6c35` and run there | 180 tests ran, 119 red, 61 green. Every green one is unchanged, or tests a test-only helper, or is the scrub test whose only edit is a route string in its input. No tautology shapes. |
-| OpenPanel referrer | Executed: `node docs/reviews/creator-analytics-2/repro/openpanel-referrer.mjs` against the installed `@openpanel/web@1.4.1` | Confirmed: every event carries `__referrer` (Finding 1) |
-| Quota rollback | Executed: `pnpm vitest run --config docs/reviews/creator-analytics-2/repro/quota-rollback.vitest.config.ts` | Confirmed: 2 of 2 red (Finding 2) |
-| Null last processed day | Executed: `node docs/reviews/creator-analytics-2/repro/null-last-processed-day.ts` | Confirmed (Finding 3) |
-| Web state, routing, chart geometry, CSP, events | Read by agent and verified by reading | Findings 4, 6. Race guard, StrictMode events, URL round trip, chart NaN guards, CSP all hold. |
-| Gateway cache keys, revocation before cache, reserve arithmetic, 500-id batching | Read by agent and spot-checked | Hold (see Dismissed) |
-| Em-dashes in shipped copy | `git diff 6de6c35 -- apps packages \| grep '^+.*—'` | none |
-| OAuth verification notes vs gateway | Read `docs/oauth-verification.md` against `packages/youtube-gateway/src/reads/uploads.ts` | Finding 5 |
-| Live Google behaviour | Not run: no live Google call from a review | NFI B |
-| Concurrent production load | Not run: the harness runs every scope on one connection | NFI C |
+| Check                                                                            | Method                                                                                                                      | Result                                                                                                                                                                                                                                                                                 |
+| -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Lint                                                                             | `pnpm lint`                                                                                                                 | green (253 files)                                                                                                                                                                                                                                                                      |
+| Typecheck                                                                        | `pnpm typecheck`                                                                                                            | green, every package                                                                                                                                                                                                                                                                   |
+| Build                                                                            | `pnpm build`                                                                                                                | green (site and web)                                                                                                                                                                                                                                                                   |
+| Full suite                                                                       | `pnpm test` (testcontainers Postgres)                                                                                       | green: 50 files, 585 tests. A pg `DeprecationWarning` about concurrent `client.query()` comes from the test harness's `Promise.all` requests on one connection (`apps/api/src/video-list.test.ts:75`), not from production code (no `Promise.all` on a transaction in `apps/api/src`). |
+| Tautology audit                                                                  | Branch tests copied into a scratch worktree at `6de6c35` and run there                                                      | 180 tests ran, 119 red, 61 green. Every green one is unchanged, or tests a test-only helper, or is the scrub test whose only edit is a route string in its input. No tautology shapes.                                                                                                 |
+| OpenPanel referrer                                                               | Executed: `node docs/reviews/creator-analytics-2/repro/openpanel-referrer.mjs` against the installed `@openpanel/web@1.4.1` | Confirmed: every event carries `__referrer` (Finding 1)                                                                                                                                                                                                                                |
+| Quota rollback                                                                   | Executed: `pnpm vitest run --config docs/reviews/creator-analytics-2/repro/quota-rollback.vitest.config.ts`                 | Confirmed: 2 of 2 red (Finding 2)                                                                                                                                                                                                                                                      |
+| Null last processed day                                                          | Executed: `node docs/reviews/creator-analytics-2/repro/null-last-processed-day.ts`                                          | Confirmed (Finding 3)                                                                                                                                                                                                                                                                  |
+| Web state, routing, chart geometry, CSP, events                                  | Read by agent and verified by reading                                                                                       | Findings 4, 6. Race guard, StrictMode events, URL round trip, chart NaN guards, CSP all hold.                                                                                                                                                                                          |
+| Gateway cache keys, revocation before cache, reserve arithmetic, 500-id batching | Read by agent and spot-checked                                                                                              | Hold (see Dismissed)                                                                                                                                                                                                                                                                   |
+| Em-dashes in shipped copy                                                        | `git diff 6de6c35 -- apps packages \| grep '^+.*—'`                                                                         | none                                                                                                                                                                                                                                                                                   |
+| OAuth verification notes vs gateway                                              | Read `docs/oauth-verification.md` against `packages/youtube-gateway/src/reads/uploads.ts`                                   | Finding 5                                                                                                                                                                                                                                                                              |
+| Live Google behaviour                                                            | Not run: no live Google call from a review                                                                                  | NFI B                                                                                                                                                                                                                                                                                  |
+| Concurrent production load                                                       | Not run: the harness runs every scope on one connection                                                                     | NFI C                                                                                                                                                                                                                                                                                  |
 
 **Overall:** The epic's rules hold almost everywhere: windows, sorts, partial ordering, the format filter, zero fill, refusal codes, cache scoping and the shared types are right and well tested. Two findings break promises the product makes outside the code and gate the PR: product events carry the page's referrer, so a video id and a channel id can reach OpenPanel against the published privacy policy, and an unanswered Google call now rolls back a whole request, losing recorded quota and taking `GET /channels` down. Fix Findings 1 and 2 before the PR opens. Findings 3 to 5 should land in the same PR if cheap. The rest can follow.
 
@@ -43,18 +43,21 @@
 - **Real-world trigger:** On a video's detail screen, the creator cmd-clicks "Back to videos". The new tab's `document.referrer` is the full detail address, under the browser's default `strict-origin-when-cross-origin` policy. Every event from that tab (`video_list_viewed`, `video_window_changed`, ...) carries it, reloads included. A creator with two channels who cmd-clicks a video title sends the list address with `?channel=<uuid>`.
 
 **Evidence** — `@openpanel/web@1.4.1` `dist/index.js` constructor and `@openpanel/sdk@1.3.1` `track`:
+
 ```js
 this.setGlobalProperties({__referrer:document.referrer})
 ...
 properties:{...this.global??{},...i}
 ```
 and the claim it breaks, `apps/web/src/route.ts:28-31`:
+
 ```ts
    * The id of the channel the list is for. Absent: the creator's first channel. No product event
    * carries it: the web app's OpenPanel client tracks no screen view, so it sends no path.
 ```
 
 **Failure mode** — Executed. The repro builds the client as `analytics.ts` does, in a tab whose referrer is a detail address, and sends `video_list_viewed`:
+
 ```
 { "__referrer": "https://stillstats.com/app/videos/dQw4w9WgXcQ?channel=0b6f3c1e-...&window=first7", "__path": "" }
 LEAK: the event carries the video id and the channel id
@@ -62,6 +65,7 @@ LEAK: the event carries the video id and the channel id
 This breaks epic user story 59 ("no event to carry a video id, channel id, user id or email") and the published privacy policy (`apps/site/privacy.html`, "No event carries a channel ID"). OpenPanel is self-hosted (ADR 0007), so the data stays on Nick's server. Rated MEDIUM, not HIGH, for that reason. It gates the PR because the privacy policy is part of the OAuth verification submission.
 
 **Recommended fix**
+
 ```diff
    <head>
      <meta charset="UTF-8" />
@@ -72,6 +76,7 @@ This breaks epic user story 59 ("no event to carry a video id, channel id, user 
 In `apps/web/src/route.ts:28-31`, the comment's reason changes. No event carries the id because the page sends only its origin as a referrer and the client tracks no screen view.
 
 **Remediation brief**
+
 - **Design intent:** Product events carry only their fixed value. The OpenPanel SDK adds `__path`, empty because no screen view is tracked, and `__referrer`, read once from `document.referrer` when the client is built. The referrer of a same-origin navigation follows the source page's referrer policy. With `strict-origin` the referrer is `https://<host>/`, so no address of the app can carry an id into an event.
 - **Full surface:** `apps/web/index.html` (meta tag). `apps/web/src/route.ts:28-31` (comment). `apps/web/test/web.test.ts` (new test beside `the page carries its policy before any script`, line 159). `README.md`, events paragraph: "No event carries a channel id, a user id or an email" gains "a video id" (story 59).
 - **Must preserve:** The CSP meta stays first in `<head>`. The CSP plugin injects it `head-prepend` (`apps/web/vite.config.ts`), and the test at `apps/web/test/web.test.ts:159-165` pins that. Do not use `no-referrer`, because it sends `Origin: null` on a same-origin POST. The thumbnail's own `referrerPolicy="no-referrer"` (`apps/web/src/Thumbnail.tsx:26`) stays. No API code reads `Referer` (`grep -rni referer apps/api/src packages/accounts/src` is empty).
@@ -85,6 +90,7 @@ In `apps/web/src/route.ts:28-31`, the comment's reason changes. No event carries
 - **Real-world trigger:** A network failure or timeout to Google during a cold read: a DNS or connection blip, or a Google outage. On a cold video list, `uploads` spends its Data units, then `lastProcessedDay`'s first Analytics call gets no answer. In `GET /channels`, any channel's name read gets no answer.
 
 **Evidence** — `youtube-gateway.ts:207-221`:
+
 ```ts
   function googleCalls(tx: Scoped<'user' | 'channel'>, clients: Clients): GoogleCalls {
     let answeredCalls = 0
@@ -96,6 +102,7 @@ In `apps/web/src/route.ts:28-31`, the comment's reason changes. No event carries
 `googleCalls` is built per `read()`, but the transaction is per request (`database.asUser`, one `handle.transaction` in `packages/database` `scopes.ts:62`). `withAuthority` adds no savepoint. The throw reaches `app.onError` and a 500.
 
 **Failure mode** — Executed, both red:
+
 ```
 REPRO videos: { status: 500, answeredDataCalls: 3, unitsBefore: 2, unitsAfter: 2 }
  × GET /channels/:id/videos cold, Analytics unreachable: Data units Google answered stay recorded
@@ -106,6 +113,7 @@ REPRO videos: { status: 500, answeredDataCalls: 3, unitsBefore: 2, unitsAfter: 2
 Google charged 3 Data units and none were recorded. The earlier read's cache entry rolls back too, so the retry spends them again. The undercount erodes the 10% reserve without a trace. `GET /channels` going to 500 blanks the signed-in view, Disconnect included, during a Google outage. That contradicts `channel-list.ts:7-8` ("A refused name read still lists the channel"). It is MEDIUM: accounting and availability, with no wrong number shown.
 
 **Recommended fix**
+
 ```diff
    function googleCalls(tx: Scoped<'user' | 'channel'>, clients: Clients): GoogleCalls {
 -    let answeredCalls = 0
@@ -136,6 +144,7 @@ Google charged 3 Data units and none were recorded. The earlier read's cache ent
 The comment edit is a correction of an existing load-bearing comment, not a new one. Also rewrite `GoogleFailure`'s doc (`:44-47`): "Google answered the call with an error, and the call still spent its quota units. Or Google never answered a call." Rewrite `read-definition.ts:13-16`: "A refused call, an error answer, or an unanswered call ends the read with a refusal."
 
 **Remediation brief**
+
 - **Design intent:** Each Google call checks the reserve, then records its units in `quota_usage` whatever Google answers. A route runs all its reads in one transaction, so any throw out of a read discards every unit and cache row the request wrote. A refusal is a value: the route answers it with its status (`refuse()` in `apps/api/src/signed-in.ts`), and the transaction commits.
 - **Full surface:** `packages/youtube-gateway/src/youtube-gateway.ts:44-47, 207-226`. `packages/youtube-gateway/src/read-definition.ts:13-16`. `packages/fake-google/src/index.ts`: add `dropAnalyticsApi(pathname)` beside `dropDataApi` (`:610-612`) and its handler, so the regression tests run in the repo's harness. New tests in `apps/api/src/video-list.test.ts`, next to the dropped-playlistItems test at `:887-906`, and in `apps/api/src/channels.test.ts`. They are the two cases of `docs/reviews/creator-analytics-2/repro/quota-rollback.test.ts`: an answered `uploads` then an unanswered Analytics call keeps the Data units and answers 502 `google_failed`, and an unanswered name read lists the channel with a null title and answers 200.
 - **Must preserve:** A thrown error that is not an unanswered Google call (a programming error, a database error) still throws to `onError` and is reported. `quota_reserved` still refuses before the call. `identifyGrant` (`:233-249`) keeps its throw on an unanswered call: its transaction holds no earlier units. The test at `apps/api/src/video-list.test.ts:887-906` stays green. Declared drop: an unanswered first call no longer reaches `app.onError`, so it no longer goes to GlitchTip through the reporter. It is logged by `logger.error`, the same as an unanswered later call and an error answer are today. The gateway's `logger` (`apps/api/src/modules.ts:53`) does not send to GlitchTip. If outages must page someone, that is a separate decision for every `google_failed` path.
@@ -150,6 +159,7 @@ The comment edit is a correction of an existing load-bearing comment, not a new 
 - **Real-world trigger:** `lastProcessedDay` is null when Google answers no channel row by day in the last 90 days. The API type doc (`packages/api-types/src/videos.ts:117-118`) names the case: "a channel with no activity in that time". **Capped at MEDIUM:** upgrade to HIGH if Google omits zero-activity days from a channel `dimensions=day` report and a connected channel had no views for 90 days. Check by running `reports.query` with `dimensions=day&metrics=views` over a quiet channel's last 90 days (NFI B).
 
 **Evidence** — `calendar-range.ts:30-36`:
+
 ```ts
 /**
  * The last day Google has processed. With no last processed day, Google has processed none of the
@@ -160,12 +170,14 @@ export function processedThroughOf(lastProcessedDay: string | null, today: strin
 }
 ```
 and the web copy, `apps/web/src/video-list.ts:44-47`:
+
 ```ts
 function isProcessed({ publishedAt }: VideoRow, lastProcessedDay: string | null): boolean {
   if (!publishedAt || !lastProcessedDay) return true
 ```
 
 **Failure mode** — Executed on 2026-10-07 with a null last processed day:
+
 ```
 processedThroughOf(null) = 2026-07-09
 partialOf('first28', '2026-06-29', null) = {"partial":{"days":11,"of":28}}
@@ -174,12 +186,14 @@ detail awaitingProcessing for 2026-08-01 = true
 A video whose first 28 days ended on 26 July lists as "11 of 28 days" and sorts below every complete video. A video published in the last 90 days shows zeros on the list and "YouTube has not processed this video yet" on its detail screen. The comment's premise is also false: null means no activity, not "processed none". Two modules apply one rule with different null handling.
 
 **Recommended fix**
+
 - `processedThroughOf(null, today)` returns `addDays(today, -3)`, the 72-hour bound the epic states ("YouTube processes Analytics data 48 to 72 hours late"). Rewrite its doc comment to say exactly that.
 - `VideoRow` in `packages/api-types/src/videos.ts:78` gains `awaitingProcessing: boolean`, documented as in `packages/api-types/src/video-detail.ts:66-70`. The list API computes it with the same `processedThroughOf` rule `video-detail.ts` uses.
 - `apps/web/src/video-list.ts` `metricCellsOf` reads `video.awaitingProcessing`. Delete `reportingDayOf` and `isProcessed` there.
 - Replace the test `with no processed day, a row shows its numbers` (`apps/web/src/video-list.test.ts:92-94`) with tests on the flag. Add API tests for the null case: a window that ended before `today - 3` is complete, and a video published after `today - 3` is awaiting processing on the list and the detail alike.
 
 **Remediation brief**
+
 - **Design intent:** "Processed through" is the one day that decides three things: whether a window after publish is partial (and how many days it has), whether a video is awaiting processing, and where a partial video sorts. It must be computed once, in the API, and both screens must read the API's answer. `lastProcessedDay` itself stays as Google answered it, null included, because the screens show it as YouTube's day.
 - **Full surface:** `apps/api/src/calendar-range.ts:30-36`. `apps/api/src/window-after-publish.ts:25-41`. `apps/api/src/video-detail.ts:35-41`. `apps/api/src/video-list.ts`, where rows are built. `packages/api-types/src/videos.ts:78-100` (`VideoRow`). `apps/api/test/answer-types.ts`, whose row fixtures need the new field. `apps/web/src/video-list.ts:32-47, 197`. `apps/web/src/video-list.test.ts:80-94`.
 - **Must preserve:** With a non-null last processed day, every current result is unchanged. `partialOf('first28','2026-09-25','2026-10-04',...)` is 10 of 28. A publish day after the last processed day is awaiting processing. A scheduled video is awaiting processing (`video-detail.ts` doc). A video with no publish date shows its numbers. Partial videos sort below complete ones in both directions. Suites: `apps/api/src/video-list.test.ts`, `apps/api/src/video-detail.test.ts`, `apps/web/src/video-list.test.ts`, `apps/web/src/processing.test.ts`.
@@ -193,6 +207,7 @@ A video whose first 28 days ended on 26 July lists as "11 of 28 days" and sorts 
 - **Real-world trigger:** The creator picks "First 7 days" on a cold cache. A first7 list on a large channel makes several sequential Analytics queries (13 for 1,200 daily uploads). Until it answers, the Window control says First 7 days, the average viewed note shows, and the rows still show lifetime numbers. A channel switch shows the old channel's videos under the new channel's name. Also, any refusal (`quota_reserved`, `google_failed`) replaces the Window, Format and Sort controls with the alert, so the creator can only go back or reload.
 
 **Evidence** — `VideoList.tsx:142-163`:
+
 ```tsx
   useEffect(
     () =>
@@ -213,6 +228,7 @@ The effect never clears `view`, unlike `VideoDetail.tsx:99-100` and `ChannelSumm
 **Recommended fix** — Follow the detail screen's precedent. Render the controls outside the answer, in every state, refused included. Read the list only on a change of `channelId`, `page`, `window`, `sort` or `format`. Show rows only for the list request they answer: clear the view when that request changes, or store the request's key with the view and render rows only when it matches.
 
 **Remediation brief**
+
 - **Design intent:** A screen never shows a number for a window, sort, format or channel other than the one its controls show. The controls stay mounted while the next answer is read, so keyboard focus stays on the control the creator just used (`VideoDetail.tsx:128`, "Outside the answer, so the control keeps its focus while the next window is read").
 - **Full surface:** `apps/web/src/VideoList.tsx:35-43` (`readVideoList` takes the full `Route` and needs only the four list fields), `:132-163` (effect and render), and the controls block below it. `apps/web/src/VideoDetail.tsx:124-136` (refused branch hides the Window control).
 - **Must preserve:** The page past the last page is replaced, not pushed (`VideoList.tsx:147-149`). That `navigate` must use the route current when the answer lands, or a chart toggle made during the read is undone. Read the latest route through a ref, or compute `routeWithin` from current values. `video_list_viewed` fires once per list opening (`:136-140`). The `aria-live` sort announcement (`:186-189`). A views chart toggle must not blank or re-read the list. The latest-only guard (`apps/web/src/api.ts:14-27`).
@@ -226,6 +242,7 @@ The effect never clears `view`, unlike `VideoDetail.tsx:99-100` and `ChannelSumm
 - **Real-world trigger:** Nick writes the OAuth verification submission's scope justifications and demo video from this doc. Google's reviewer then reads a justification that omits two Data API methods the app calls, and a demo that shows neither the video list nor the product's own consent screen.
 
 **Evidence** — `docs/oauth-verification.md:87, 93`:
+
 ```
 It reads no other part of the channel and calls no other Data API method.
 ...
@@ -238,6 +255,7 @@ against `uploads.ts:40, 56, 78`: `channels.list({ part: ['snippet', 'contentDeta
 **Recommended fix** — Rewrite the three sections against the catalogue in `packages/youtube-gateway/src/catalogue.ts` and `packages/youtube-gateway/src/video-detail-catalogue.ts`. Name each Data API method with its parts. Name the Analytics reads by screen. Add the consent screen click to shot list steps 6 and 10, and add a step that opens the video list and a video's detail screen.
 
 **Remediation brief**
+
 - **Design intent:** This doc is the source for Google's sensitive-scope verification. Every Google method and part the product calls must appear under the scope that authorises it, with what it powers, or the submission misstates the app's use of user data.
 - **Full surface:** `docs/oauth-verification.md:77-99` (scope sections), `:117-150` (before recording, shot list). Cross-check `apps/site/privacy.html:41-55`, which already lists the uploads list and the per-video analytics.
 - **Must preserve:** The narrower-scope arguments (`:89`, `:95`, `:101`) and the Google quotes and links. Approved copy rules apply: no em-dashes.
@@ -251,6 +269,7 @@ against `uploads.ts:40, 56, 78`: `channels.list({ part: ['snippet', 'contentDeta
 - **Real-world trigger:** A deploy or a proxy answers an HTML 502, or the network drops. `response.json()` throws, and `latestOnly` passes `String(reason)` to the screen: "SyntaxError: Unexpected token '<'..." or "TypeError: Failed to fetch". An expired session answers `{error:'unauthenticated'}`, which has no text in `refusals.ts`, so the screen reads "Reading the videos failed: unauthenticated".
 
 **Evidence** — `api.ts:4-7`:
+
 ```ts
 export async function readAnswer<T>(path: string): Promise<T | RefusalAnswer | ErrorAnswer> {
   const response = await fetch(path)
@@ -263,6 +282,7 @@ export async function readAnswer<T>(path: string): Promise<T | RefusalAnswer | E
 **Recommended fix** — `readAnswer` returns `{ error: 'internal' }` when the answer is not JSON or the fetch rejects. `refusals.ts` gains a text for `unauthenticated` that tells the creator to sign in again. The text needs Nick's approval (epic Copy rule).
 
 **Remediation brief**
+
 - **Design intent:** "A refusal or an error arrives as the answer, not as a throw" (`api.ts:3`). Every screen shows a sentence from `refusals.ts`, never an exception.
 - **Full surface:** `apps/web/src/api.ts:4-7`. `apps/web/src/refusals.ts:5-12` and `apps/web/src/refusals.test.ts`.
 - **Must preserve:** JSON refusals and error codes keep their current texts (`refusals.test.ts`). `latestOnly` still drops a stale answer.
@@ -282,6 +302,7 @@ export async function readAnswer<T>(path: string): Promise<T | RefusalAnswer | E
 **Recommended fix** — Add the two tests, mirroring the video list's.
 
 **Remediation brief**
+
 - **Design intent:** Each of the three new channel routes states the tenancy and revocation rules itself, because each wires its own `asUser` scope.
 - **Full surface:** `apps/api/src/video-detail.test.ts`.
 - **Must preserve:** The existing detail tests.
@@ -345,6 +366,7 @@ export async function readAnswer<T>(path: string): Promise<T | RefusalAnswer | E
 ## Test quality
 
 About 230 test declarations added (`test.each` rows add more at runtime). At `6de6c35`, 180 of the branch's new or modified tests ran: 119 red, and every green one is unchanged, tests a test-only helper (`packages/visual-system/test/testing.test.ts`, the new colour helper test), or is the scrub test whose only edit renames a route in its input. Tautology shapes found: 0. No mocks of the unit under test, no call-only assertions, no snapshots, and expected values are typed literals. Weak spots, none a defect:
+
 - `apps/web/src/retention.test.ts:50` builds its expectation from the production `medianY`. Use the literal `M50,50`.
 - `apps/web/src/content-security-policy.test.ts:34-50` exercise a matcher written in the test against a value line 31 already pins. Keep as intent, or fold into line 31's test.
 - `apps/web/src/video-list.test.ts:92-94` pins the null rule Finding 3 replaces.
@@ -363,16 +385,16 @@ About 230 test declarations added (`test.each` rows add more at runtime). At `6d
 
 Scope: all eight findings ("fix all"). Starting HEAD `fe8d50b`, clean tree. Every commit used `--no-verify`. After the last commit, `pnpm typecheck`, `pnpm lint`, `pnpm build` and `pnpm test` (51 files, 595 tests) are green.
 
-| Finding | Commit | Proof | Comments added | Verify verdict |
-| --- | --- | --- | --- | --- |
-| 1 (MEDIUM) | `95a93e6` product events carry the page's full address as their referrer | red→green: `pnpm vitest run apps/web/test/web.test.ts` (new test `the page sends only its origin as a referrer...`). The repro `openpanel-referrer.mjs` stays red by design: it injects the referrer directly. | 0 (1 comment corrected in `route.ts`) | proved by execution |
-| 2 (MEDIUM) | `291f860` an unanswered Google call rolls back the whole request | red→green: `pnpm vitest run --config docs/reviews/creator-analytics-2/repro/quota-rollback.vitest.config.ts` (2 of 2), and the two moved tests in `apps/api/src/video-list.test.ts` and `apps/api/src/channels.test.ts`. Suites: `apps/api`, `packages/youtube-gateway`, `packages/fake-google` green. | 2 (a test's unit count, the fake's interface doc); 3 corrected | fixed; introduced LOW latent (see Known regressions) |
-| 3 (MEDIUM) | `3b1d64e` a channel with no processed day marks old windows partial, and the two screens disagree; follow-up `b668dfc` (test typing for `exactOptionalPropertyTypes`) | red→green: `node docs/reviews/creator-analytics-2/repro/null-last-processed-day.ts` exits 0; 3 new API tests red first. A fourth test (no publish date) passes and goes red under a mutated rule. Suites: `video-list`, `video-detail`, `channel-summary`, `apps/web/src` green. | 1 (test's expected-day reasoning); doc comments moved or corrected | fixed; one pre-existing gap open (see Open items) |
-| 4 (MEDIUM) | `ad5e74e` the list shows the last request's rows under new controls, and a refusal removes the controls; rework `052ab2f` | Not executable: no DOM test tooling. Verified by two disprove agents. `apps/web` suite, typecheck and lint green. Browser check by Nick, 2026-10-09, local build at `052ab2f`: steps 1 to 3 pass (no lifetime rows under First 7 days; a chart mode change sends no `/videos` request; a blocked list request shows the error and the controls stay). | 0 (2 moved) | first pass: half-fixed and introduced MEDIUM (heading sort lost focus); after rework: fixed |
-| 5 (MEDIUM) | `9a7e10b` the OAuth verification notes understate what each scope powers; rework `cefc8c1` | Brief's greps: `playlistItems.list` and `videos.list` present, "calls no other Data API method" absent, shot list names the consent screen and the video list. Every claim checked against the reads by agent. | n/a (doc) | first pass: half-fixed (3 claims wrong); after rework: fixed |
-| 6 (LOW) | `6a4b0de` an answer that is not JSON, or an expired session, shows raw error text | red→green: `pnpm vitest run apps/web/src/api.test.ts apps/web/src/refusals.test.ts` (3 red first). | 1 (test file's Limits line, standard 2) | proved by execution. The `unauthenticated` text is approved by Nick, 2026-10-09 (epic copy rule). |
-| 7 (LOW) | `01672d0` the video detail route has no test for another user's channel or a revoked connection | New tests pass; both go red when the route answers a refusal as an empty 200 (mutation reverted). | 0 | proved by execution |
-| 8 (LOW, comment hygiene) | `3078862` two comments misstate query cost and quota overshoot | Read against the code: 3 per group in first28 (61 + 28 <= 100) and 4 in first7 (91 + 7 <= 100). README entry landed in `95a93e6`. | 0 new; 2 corrected | excluded from verify |
+| Finding                  | Commit                                                                                                                                                                | Proof                                                                                                                                                                                                                                                                                                                                                 | Comments added                                                     | Verify verdict                                                                                    |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
+| 1 (MEDIUM)               | `95a93e6` product events carry the page's full address as their referrer                                                                                              | red→green: `pnpm vitest run apps/web/test/web.test.ts` (new test `the page sends only its origin as a referrer...`). The repro `openpanel-referrer.mjs` stays red by design: it injects the referrer directly.                                                                                                                                        | 0 (1 comment corrected in `route.ts`)                              | proved by execution                                                                               |
+| 2 (MEDIUM)               | `291f860` an unanswered Google call rolls back the whole request                                                                                                      | red→green: `pnpm vitest run --config docs/reviews/creator-analytics-2/repro/quota-rollback.vitest.config.ts` (2 of 2), and the two moved tests in `apps/api/src/video-list.test.ts` and `apps/api/src/channels.test.ts`. Suites: `apps/api`, `packages/youtube-gateway`, `packages/fake-google` green.                                                | 2 (a test's unit count, the fake's interface doc); 3 corrected     | fixed; introduced LOW latent (see Known regressions)                                              |
+| 3 (MEDIUM)               | `3b1d64e` a channel with no processed day marks old windows partial, and the two screens disagree; follow-up `b668dfc` (test typing for `exactOptionalPropertyTypes`) | red→green: `node docs/reviews/creator-analytics-2/repro/null-last-processed-day.ts` exits 0; 3 new API tests red first. A fourth test (no publish date) passes and goes red under a mutated rule. Suites: `video-list`, `video-detail`, `channel-summary`, `apps/web/src` green.                                                                      | 1 (test's expected-day reasoning); doc comments moved or corrected | fixed; one pre-existing gap open (see Open items)                                                 |
+| 4 (MEDIUM)               | `ad5e74e` the list shows the last request's rows under new controls, and a refusal removes the controls; rework `052ab2f`                                             | Not executable: no DOM test tooling. Verified by two disprove agents. `apps/web` suite, typecheck and lint green. Browser check by Nick, 2026-10-09, local build at `052ab2f`: steps 1 to 3 pass (no lifetime rows under First 7 days; a chart mode change sends no `/videos` request; a blocked list request shows the error and the controls stay). | 0 (2 moved)                                                        | first pass: half-fixed and introduced MEDIUM (heading sort lost focus); after rework: fixed       |
+| 5 (MEDIUM)               | `9a7e10b` the OAuth verification notes understate what each scope powers; rework `cefc8c1`                                                                            | Brief's greps: `playlistItems.list` and `videos.list` present, "calls no other Data API method" absent, shot list names the consent screen and the video list. Every claim checked against the reads by agent.                                                                                                                                        | n/a (doc)                                                          | first pass: half-fixed (3 claims wrong); after rework: fixed                                      |
+| 6 (LOW)                  | `6a4b0de` an answer that is not JSON, or an expired session, shows raw error text                                                                                     | red→green: `pnpm vitest run apps/web/src/api.test.ts apps/web/src/refusals.test.ts` (3 red first).                                                                                                                                                                                                                                                    | 1 (test file's Limits line, standard 2)                            | proved by execution. The `unauthenticated` text is approved by Nick, 2026-10-09 (epic copy rule). |
+| 7 (LOW)                  | `01672d0` the video detail route has no test for another user's channel or a revoked connection                                                                       | New tests pass; both go red when the route answers a refusal as an empty 200 (mutation reverted).                                                                                                                                                                                                                                                     | 0                                                                  | proved by execution                                                                               |
+| 8 (LOW, comment hygiene) | `3078862` two comments misstate query cost and quota overshoot                                                                                                        | Read against the code: 3 per group in first28 (61 + 28 <= 100) and 4 in first7 (91 + 7 <= 100). README entry landed in `95a93e6`.                                                                                                                                                                                                                     | 0 new; 2 corrected                                                 | excluded from verify                                                                              |
 
 ### Known regressions, deferred
 

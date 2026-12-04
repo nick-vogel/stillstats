@@ -9,22 +9,22 @@
 
 ## What was verified and how
 
-| Check | Method | Result |
-| --- | --- | --- |
-| Install | `pnpm install --frozen-lockfile` | green, lockfile unchanged |
-| Lint | `pnpm lint` | green (323 files) |
-| Typecheck | `pnpm typecheck` | green, every package |
-| Build | `pnpm build` | green |
-| Full suite | `pnpm test` (Testcontainers Postgres) | green: 70 files, 1,351 tests |
-| Round 1 repro | `pnpm exec vitest run --config docs/reviews/creator-analytics-64/repro/web-display.vitest.config.ts` | 4 of 4 green (findings 1 and 2 of round 1 stay fixed) |
-| Delta tests against `60c0bff` (oracle) | The delta's 9 web test files and 2 API test files copied into a scratch worktree at `60c0bff` and run there (API on Testcontainers) | 20 web tests red, the rest green; every green changed test is a negative guard, a mechanical signature or fixture edit, or a round 1 finding 8 strengthening of code that was already right. See Test quality |
-| Failed save of a switched-on column (Finding 1) | Executed: `pnpm exec vitest run --config docs/reviews/creator-analytics-64/repro/round-2-state.vitest.config.ts -t "finding 1"` | red. The React effect chain that clears the notice was traced by reading `App.tsx`; App has no render seam |
-| Change before the first read (Finding 2) | Executed: same config, `-t "finding 2"` (shows the consequence, green by design); App's wait gating traced by reading | the address sort is replaced once any control changes before the read lands |
-| Format path of the no-revenue rule (Finding 3) | Read: `channel-summary.test.ts:157,193,230` against the mutation in the brief | the format path's stripping is unpinned |
-| Every consumer of the stripped revenue (round 1 F1) | Read by agent: `metric-charts.ts:101,141`, `numbers-table.ts:152`, `NumbersTable.tsx`, `MetricCharts.tsx:144,294`, `ChannelSummaryFigures.tsx:46`, `VideoDetail.tsx:72` | hold |
-| `docs/oauth-verification.md` rows 6 to 12 (round 1 F7) | Read against `AccountMenu.tsx:83`, `account-menu.ts:3`, `profile.ts:8,44`, `Profile.tsx:109-123`, `controls-bar.ts:8`, `windows.ts:13`, `metric-charts.ts:18-20`, `token-vault.ts:604-608` | hold |
-| Em-dashes in shipped copy | `git diff 60c0bff -- apps packages docs/oauth-verification.md \| grep -c '^+.*—'` | 0 |
-| A real browser, App wiring | Not run: no browser in a review, and App has no DOM test seam (CODING_STANDARDS 2) | Findings 1 and 2's App halves are proved by reading |
+| Check                                                  | Method                                                                                                                                                                                     | Result                                                                                                                                                                                                        |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Install                                                | `pnpm install --frozen-lockfile`                                                                                                                                                           | green, lockfile unchanged                                                                                                                                                                                     |
+| Lint                                                   | `pnpm lint`                                                                                                                                                                                | green (323 files)                                                                                                                                                                                             |
+| Typecheck                                              | `pnpm typecheck`                                                                                                                                                                           | green, every package                                                                                                                                                                                          |
+| Build                                                  | `pnpm build`                                                                                                                                                                               | green                                                                                                                                                                                                         |
+| Full suite                                             | `pnpm test` (Testcontainers Postgres)                                                                                                                                                      | green: 70 files, 1,351 tests                                                                                                                                                                                  |
+| Round 1 repro                                          | `pnpm exec vitest run --config docs/reviews/creator-analytics-64/repro/web-display.vitest.config.ts`                                                                                       | 4 of 4 green (findings 1 and 2 of round 1 stay fixed)                                                                                                                                                         |
+| Delta tests against `60c0bff` (oracle)                 | The delta's 9 web test files and 2 API test files copied into a scratch worktree at `60c0bff` and run there (API on Testcontainers)                                                        | 20 web tests red, the rest green; every green changed test is a negative guard, a mechanical signature or fixture edit, or a round 1 finding 8 strengthening of code that was already right. See Test quality |
+| Failed save of a switched-on column (Finding 1)        | Executed: `pnpm exec vitest run --config docs/reviews/creator-analytics-64/repro/round-2-state.vitest.config.ts -t "finding 1"`                                                            | red. The React effect chain that clears the notice was traced by reading `App.tsx`; App has no render seam                                                                                                    |
+| Change before the first read (Finding 2)               | Executed: same config, `-t "finding 2"` (shows the consequence, green by design); App's wait gating traced by reading                                                                      | the address sort is replaced once any control changes before the read lands                                                                                                                                   |
+| Format path of the no-revenue rule (Finding 3)         | Read: `channel-summary.test.ts:157,193,230` against the mutation in the brief                                                                                                              | the format path's stripping is unpinned                                                                                                                                                                       |
+| Every consumer of the stripped revenue (round 1 F1)    | Read by agent: `metric-charts.ts:101,141`, `numbers-table.ts:152`, `NumbersTable.tsx`, `MetricCharts.tsx:144,294`, `ChannelSummaryFigures.tsx:46`, `VideoDetail.tsx:72`                    | hold                                                                                                                                                                                                          |
+| `docs/oauth-verification.md` rows 6 to 12 (round 1 F7) | Read against `AccountMenu.tsx:83`, `account-menu.ts:3`, `profile.ts:8,44`, `Profile.tsx:109-123`, `controls-bar.ts:8`, `windows.ts:13`, `metric-charts.ts:18-20`, `token-vault.ts:604-608` | hold                                                                                                                                                                                                          |
+| Em-dashes in shipped copy                              | `git diff 60c0bff -- apps packages docs/oauth-verification.md \| grep -c '^+.*—'`                                                                                                          | 0                                                                                                                                                                                                             |
+| A real browser, App wiring                             | Not run: no browser in a review, and App has no DOM test seam (CODING_STANDARDS 2)                                                                                                         | Findings 1 and 2's App halves are proved by reading                                                                                                                                                           |
 
 **Overall:** Round 1's remediation holds. Every one of its nine findings meets its intent, all four CI checks pass, and no CRITICAL, HIGH or MEDIUM finding was confirmed. The new findings are small. Two of them sit where round 1's Finding 2 fix, the list resetting a sort whose column is off, meets other screen state. First, a failed save of a switched-on column loses its notice. Second, a change made before the preferences read lands lets the list reset an address sort with the default switches. The other two are test and comment upkeep. The branch can open its PR; all four are LOW and can be fixed now or as follow-ups.
 
@@ -62,6 +62,7 @@ Added by this review:
 - **Real-world trigger:** The creator switches Watch hours on, clicks its heading to sort by it while the save is still on its way, and the save fails. The switch goes back off, which is right. The list then resets the sort to newest first and replaces the address, and the "Your change did not save. Try again." notice, raised on the sorted address, is dropped on the next render. The column vanishes and the order changes with no explanation. A failed save is rare (a server error or a dropped connection), so this stays LOW.
 
 **Evidence**
+
 ```ts
 // apps/web/src/App.tsx:251, in the save's failure handler
 address: revertAddressAfterFailedSave(routeOnView.current, lost, navigate),
@@ -76,6 +77,7 @@ useEffect(() => setFailedSave((failed) => failedSaveOn(failed, address)), [addre
 **Failure mode:** Executed. `docs/reviews/creator-analytics-64/repro/round-2-state.test.ts`, "finding 1", takes the list on `?sort=-estimatedMinutesWatched` and a lost `{ watchTimeColumn: true }`. The notice address `revertAddressAfterFailedSave` answers is `?sort=-estimatedMinutesWatched`, the address the list settles on is `''`, and `failedSaveOn` gives `null` (red). The render order (failure handler, then VideoList's replace effect, then App's address effect) was traced by reading.
 
 **Recommended fix:**
+
 ```diff
 // apps/web/src/video-list.ts, beside listRouteFor
 +export function routeAfterLostSwitches(route: Route, lost: Preferences): Route {
@@ -107,6 +109,7 @@ useEffect(() => setFailedSave((failed) => failedSaveOn(failed, address)), [addre
 `route.ts` cannot import `video-list.ts` (it imports `route.ts`), which is why the list's rule is passed in. Update `revertAddressAfterFailedSave`'s doc comment to say the address is also settled to what the list would read.
 
 **Remediation brief**
+
 - **Design intent:** A failed save reverts the screen to what the server holds, in `saved` and in the address, and raises its notice on the address it leaves on view. The notice lasts until that address changes (`failedSaveOn`) or a later save of the lost keys succeeds (`failedSaveAfterSuccessOf`). The list then reads the address through `listRouteFor`, which replaces any sort the screen cannot show. The revert must therefore leave on view the address the list will settle on, or the list's own replace drops the notice it was meant to carry.
 - **Full surface:** `apps/web/src/video-list.ts:442-452` (add the helper beside `listRouteFor`); `apps/web/src/route.ts:272-285` (the parameter and its doc); `apps/web/src/App.tsx:251` (the one caller; `git grep revertAddressAfterFailedSave` shows no other production caller); the two tests that call it, `apps/web/src/preferences.test.ts:288` ("replaces the address on view with the reverted one...") and `:302` ("leaves the address alone when the failed change is not in it..."), which pass `(route) => route` or the real helper.
 - **Must preserve:** A lost change carried by the address still reverts it (`routeAfterFailedSave`, the two tests above). A lost change neither the address nor the list's sort carries navigates nowhere and answers the address on view, because `listRouteFor` returns the same object when nothing applies (`video-list.test.ts:1036,1048`, `toBe`). A lost `watchTimeColumn: false` or `revenueColumn: false` (a failed switch-off, reverting to on) resets nothing. On a video or the profile, nothing is reset: the list is not mounted, so the address would not be rewritten and a reset would mismatch the notice. The notice's place (`failedSaveNoticePlaceOf`) and the round 1 F4 clearing on reset and sign-out are unchanged.
@@ -121,6 +124,7 @@ useEffect(() => setFailedSave((failed) => failedSaveOn(failed, address)), [addre
 - **Real-world trigger:** A creator whose saved Watch hours switch is on opens a bookmark or a shared address sorted by watch hours, `?sort=-estimatedMinutesWatched`. On a slow connection, they change the page size before `GET /api/me/preferences` answers. The list shows newest first and the address loses the sort. The controls render and work from the first paint (`screenShown` includes `channelWaiting`), so the change is possible. It needs a slow read and an early change, hence LOW.
 
 **Evidence**
+
 ```ts
 // apps/web/src/App.tsx:185-188
 const channelOnView = saved && selected
@@ -133,6 +137,7 @@ The VideoList prop doc (`VideoList.tsx:273-276`) promises the opposite: "Null wh
 **Failure mode:** Executed for the list's half. `round-2-state.test.ts`, "finding 2", shows `listRouteFor(listRouteOf('?sort=-estimatedMinutesWatched'), listColumnsOf({ pageSize: 25 }, true), false)` gives the address `''`. That is correct for the switches it is given; the defect is that App hands the list a channel before the switches are known. Proved by reading App.
 
 **Recommended fix:**
+
 ```diff
 // apps/web/src/App.tsx
    const [saved, setSaved] = useState<Preferences | null>(null)
@@ -158,6 +163,7 @@ The VideoList prop doc (`VideoList.tsx:273-276`) promises the opposite: "Null wh
 Keep `channelOnView`'s type as it is now: if `selected` can be `undefined`, write `preferencesRead ? (selected ?? null) : null` to match its current consumers.
 
 **Remediation brief**
+
 - **Design intent:** `saved` is the screen's view of the preferences, and it changes the moment a control does. Whether the server's preferences are known is a separate fact. The channel screen waits for that fact, so the list's sort reset (`listRouteFor`) and the charts' saved mode run on the real switches, never on the defaults.
 - **Full surface:** `apps/web/src/App.tsx:159` (state), `:185`, `:188`, `:217-225` (both read callbacks). `screenShown` and `shownChannelId` (`:189-190`) follow with no edit. The comments at `App.tsx:183-187` and `VideoList.tsx:273-276` become true and stay.
 - **Must preserve:** A failed preferences read still ends the wait with the defaults. A change before the read still shows at once on the controls (`saved`), and its save still goes out. `preferencesAfterRead` keeps that change once the read lands (`preferences.test.ts:185,192`). `channel === null` still passes the address route through `VideoList` unchanged (`VideoList.tsx:286`). "Reset preferences" and the failed-save revert keep using `saved`.

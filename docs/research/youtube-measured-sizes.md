@@ -38,21 +38,21 @@ the identical box at both desktop widths.
 
 ## Landscape (16:9). Every surface measured ratio 1.778 to 1.786.
 
-| Surface | @1280 | @1440 | @375 |
-|---|---|---|---|
-| Grid card (home feed / channel videos) | **347 x 195** | **347 x 195** | **160 x 90** |
-| Search results | **500 x 281** | **500 x 281** | **375 x 210** |
-| Watch page, suggested | ~~194 x 109~~ **220 x 124** | ~~208 x 117~~ 248 x 139 | 375 x 224 |
+| Surface                                | @1280                       | @1440                   | @375          |
+| -------------------------------------- | --------------------------- | ----------------------- | ------------- |
+| Grid card (home feed / channel videos) | **347 x 195**               | **347 x 195**           | **160 x 90**  |
+| Search results                         | **500 x 281**               | **500 x 281**           | **375 x 210** |
+| Watch page, suggested                  | ~~194 x 109~~ **220 x 124** | ~~208 x 117~~ 248 x 139 | 375 x 224     |
 
 The grid card does not change between 1280 and 1440: YouTube's grid adds a column rather than
 growing the card. The watch-page suggested rail DOES grow with the viewport.
 
 ## Shorts. **Two different aspect ratios, and this is the headline finding.**
 
-| Surface | @1280 | @1440 | @375 | Ratio |
-|---|---|---|---|---|
-| Channel Shorts tab | **214 x 321** | **214 x 321** | **186 x 278** | **0.667 = 2:3** |
-| Watch page, suggested Shorts | 115 x 172 | 123 x 185 | **148 x 263** | 0.667 desktop, **0.563 = 9:16 mobile** |
+| Surface                      | @1280         | @1440         | @375          | Ratio                                  |
+| ---------------------------- | ------------- | ------------- | ------------- | -------------------------------------- |
+| Channel Shorts tab           | **214 x 321** | **214 x 321** | **186 x 278** | **0.667 = 2:3**                        |
+| Watch page, suggested Shorts | 115 x 172     | 123 x 185     | **148 x 263** | 0.667 desktop, **0.563 = 9:16 mobile** |
 
 **A Shorts cover is authored at 9:16 and YouTube crops it to 2:3 in every desktop grid**, taking a
 slice off the top and the bottom. On mobile it survives at 9:16. So a Shorts thumbnail has to be
@@ -61,14 +61,14 @@ renders Shorts at 9:16 shows the creator a frame YouTube will never display on d
 
 ## What the approved design got wrong
 
-| Design tile | Measured reality |
-|---|---|
-| "Home feed, 360 x 202" | 347 x 195. Off by 13px. |
-| "Suggested sidebar, 168 x 94" | 220 x 124 at 1280 (194 x 109 when first measured on 2026-08-10). Off by at least 26px either way. |
-| "Search and notifications, 120 x 68" | Search is 500 x 281 on desktop and 375 x 210 on mobile. Off by a factor of four. |
-| "Shorts shelf, 158 x 281" @ 9:16 | 214 x 321 at **2:3**. Wrong number and wrong ratio. |
-| "Channel page, 120 x 213" @ 9:16 | Same surface as above: 214 x 321 at 2:3. |
-| "Stress test, 72 x 41" / "72 x 128" | Not a YouTube context. Keep as the deliberate stress size. |
+| Design tile                          | Measured reality                                                                                  |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------- |
+| "Home feed, 360 x 202"               | 347 x 195. Off by 13px.                                                                           |
+| "Suggested sidebar, 168 x 94"        | 220 x 124 at 1280 (194 x 109 when first measured on 2026-08-10). Off by at least 26px either way. |
+| "Search and notifications, 120 x 68" | Search is 500 x 281 on desktop and 375 x 210 on mobile. Off by a factor of four.                  |
+| "Shorts shelf, 158 x 281" @ 9:16     | 214 x 321 at **2:3**. Wrong number and wrong ratio.                                               |
+| "Channel page, 120 x 213" @ 9:16     | Same surface as above: 214 x 321 at 2:3.                                                          |
+| "Stress test, 72 x 41" / "72 x 128"  | Not a YouTube context. Keep as the deliberate stress size.                                        |
 
 ## Limits of this measurement, stated so nobody over-trusts it
 

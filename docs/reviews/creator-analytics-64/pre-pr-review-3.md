@@ -9,23 +9,23 @@
 
 ## What was verified and how
 
-| Check | Method | Result |
-| --- | --- | --- |
-| Install | `pnpm install --frozen-lockfile` | green, lockfile unchanged |
-| Lint | `pnpm lint` | green (359 files) |
-| Typecheck | `pnpm typecheck` | green, every package |
-| Build | `pnpm build` | green |
-| Full suite | `pnpm test` (Testcontainers Postgres) | green: 83 files, 1,691 tests |
-| Custom range before the publish day (Finding 1) | Executed: `pnpm exec vitest run --config docs/reviews/creator-analytics-64/repro/round-3-detail.vitest.config.ts` | red. Under `window=custom&from=2025-01-01&to=2025-01-31`, every Since publish row loses `estimatedRevenue` and the answer loses `revenueCurrency`, which `window=lifetime` carries for the same video |
-| Step, then Back and Forward (Finding 2) | Read: `VideoDetail.tsx:398-411` and `:441-449`. `App.tsx:421` mounts `VideoDetail` with no key, so it stays mounted across videos | holds as described |
-| Privacy policy against the preferences table (Finding 3) | Read: `apps/site/privacy.html:91-93` against `packages/database/src/preferences.ts:26-41` | chart mode is stored and not named |
-| Branch tests against `$BASE` (oracle) | 28 modified test files and 4 helpers copied into a scratch worktree at `6f9caa1` and run there (API on Testcontainers). The 32 new files were run as a group | modified: 971 run, 574 red, 397 green. New: every file red (import failure or missing `happy-dom`) except one negative guard. See Test quality |
-| Test shapes in the new files | Read by agent: expectations built from production, mocked units, call-shaped assertions, snapshots, assertion-free tests | Finding 4. No mocked unit, snapshot or assertion-free test |
-| Tenancy, RLS, cache keys, currency on every revenue read, lowercase format filters, visibility before paging, partial videos last, `consent_missing` revenue sort, repeated query refusal, `login_hint` and `prompt` values | Read by agent across `apps/api/src`, `packages/youtube-gateway/src` and `packages/database/src` | hold |
-| Product events | `grep` of every `track(` and `name: '...'` in `apps/web/src` and `apps/site/src`, against `README.md:78-104` | every event is in the README, and none carries an id or email |
-| Em-dashes in shipped copy | `git diff 6f9caa1 -- . ':!docs/reviews' ':!pnpm-lock.yaml' \| grep '^+.*—'` | 0 |
-| No new library | `git diff 6f9caa1 -- package.json apps/*/package.json packages/*/package.json` | one dev dependency, `happy-dom` (#145, for App's render test). Nothing new reaches the bundle |
-| A real browser, the live YouTube API | Not run: a review has no browser and makes no live Google calls. The countries read is grounded in Google's channel reports page (#158), and its test file states that limit | not run |
+| Check                                                                                                                                                                                                                       | Method                                                                                                                                                                       | Result                                                                                                                                                                                                |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Install                                                                                                                                                                                                                     | `pnpm install --frozen-lockfile`                                                                                                                                             | green, lockfile unchanged                                                                                                                                                                             |
+| Lint                                                                                                                                                                                                                        | `pnpm lint`                                                                                                                                                                  | green (359 files)                                                                                                                                                                                     |
+| Typecheck                                                                                                                                                                                                                   | `pnpm typecheck`                                                                                                                                                             | green, every package                                                                                                                                                                                  |
+| Build                                                                                                                                                                                                                       | `pnpm build`                                                                                                                                                                 | green                                                                                                                                                                                                 |
+| Full suite                                                                                                                                                                                                                  | `pnpm test` (Testcontainers Postgres)                                                                                                                                        | green: 83 files, 1,691 tests                                                                                                                                                                          |
+| Custom range before the publish day (Finding 1)                                                                                                                                                                             | Executed: `pnpm exec vitest run --config docs/reviews/creator-analytics-64/repro/round-3-detail.vitest.config.ts`                                                            | red. Under `window=custom&from=2025-01-01&to=2025-01-31`, every Since publish row loses `estimatedRevenue` and the answer loses `revenueCurrency`, which `window=lifetime` carries for the same video |
+| Step, then Back and Forward (Finding 2)                                                                                                                                                                                     | Read: `VideoDetail.tsx:398-411` and `:441-449`. `App.tsx:421` mounts `VideoDetail` with no key, so it stays mounted across videos                                            | holds as described                                                                                                                                                                                    |
+| Privacy policy against the preferences table (Finding 3)                                                                                                                                                                    | Read: `apps/site/privacy.html:91-93` against `packages/database/src/preferences.ts:26-41`                                                                                    | chart mode is stored and not named                                                                                                                                                                    |
+| Branch tests against `$BASE` (oracle)                                                                                                                                                                                       | 28 modified test files and 4 helpers copied into a scratch worktree at `6f9caa1` and run there (API on Testcontainers). The 32 new files were run as a group                 | modified: 971 run, 574 red, 397 green. New: every file red (import failure or missing `happy-dom`) except one negative guard. See Test quality                                                        |
+| Test shapes in the new files                                                                                                                                                                                                | Read by agent: expectations built from production, mocked units, call-shaped assertions, snapshots, assertion-free tests                                                     | Finding 4. No mocked unit, snapshot or assertion-free test                                                                                                                                            |
+| Tenancy, RLS, cache keys, currency on every revenue read, lowercase format filters, visibility before paging, partial videos last, `consent_missing` revenue sort, repeated query refusal, `login_hint` and `prompt` values | Read by agent across `apps/api/src`, `packages/youtube-gateway/src` and `packages/database/src`                                                                              | hold                                                                                                                                                                                                  |
+| Product events                                                                                                                                                                                                              | `grep` of every `track(` and `name: '...'` in `apps/web/src` and `apps/site/src`, against `README.md:78-104`                                                                 | every event is in the README, and none carries an id or email                                                                                                                                         |
+| Em-dashes in shipped copy                                                                                                                                                                                                   | `git diff 6f9caa1 -- . ':!docs/reviews' ':!pnpm-lock.yaml' \| grep '^+.*—'`                                                                                                  | 0                                                                                                                                                                                                     |
+| No new library                                                                                                                                                                                                              | `git diff 6f9caa1 -- package.json apps/*/package.json packages/*/package.json`                                                                                               | one dev dependency, `happy-dom` (#145, for App's render test). Nothing new reaches the bundle                                                                                                         |
+| A real browser, the live YouTube API                                                                                                                                                                                        | Not run: a review has no browser and makes no live Google calls. The countries read is grounded in Google's channel reports page (#158), and its test file states that limit | not run                                                                                                                                                                                               |
 
 **Overall:** The branch holds up. All four CI checks pass. Tenancy, RLS, caching, currency, the event payloads and the copy rules hold. The App render seam added by #145 closes the area that review 2 flagged as most fragile. This round confirms one MEDIUM finding and three LOW ones. The MEDIUM is in the custom date range (#118): a range that ends before a video was published drops revenue from that video's Since publish table, a table the contract says does not depend on the window. Fix it before the PR opens. It is a contained change to one API function. The three LOWs can be fixed now or filed as follow-ups. Finding 3 needs Nick's word-for-word approval of the privacy text.
 
@@ -53,6 +53,7 @@ Added by this review:
 - **Real-world trigger:** a creator with revenue consent picks a past custom range on the channel screen, such as January of last year. The video list still lists every upload, including newer ones with zero numbers. The creator opens a video published after that range, or steps to one with "Next video" (#154). The Since publish table then shows no revenue column for that video, though the same video under any other date range shows one. Rated MEDIUM because revenue is hidden, not misstated.
 
 **Evidence**
+
 ```ts
   const revenue =
     range.startDate > range.endDate
@@ -69,6 +70,7 @@ Added by this review:
 **Failure mode:** the repro reads one video under `window=lifetime` and under `window=custom&from=2025-01-01&to=2025-01-31`. The video was published 2026-09-01, revenue consent is given, and the last processed day is 2026-10-04. Under lifetime, `sincePublish.revenueCurrency` is `'USD'` and each stage carries `estimatedRevenue` (1.5 in `first7` and `first28`). Under the custom range, `revenueCurrency` is gone and `estimatedRevenue` is missing from every row. The API contract (`packages/api-types/src/video-detail.ts:150`) says the stages "do not depend on the window".
 
 **Recommended fix**
+
 ```diff
 -  const revenue =
 -    range.startDate > range.endDate
@@ -96,6 +98,7 @@ Added by this review:
    )
 ```
 Add this helper beside `revenuePartOf`, and import `isRevenueRefusal` from `./revenue-part.ts`. `ReadRefusal`, `RevenueCurrency` and `OneVideoRequest` are already in scope or imported in the file; check before adding them.
+
 ```ts
 async function lifetimeRevenueCurrencyOf(
   readChannel: ReadChannel,
@@ -111,6 +114,7 @@ async function lifetimeRevenueCurrencyOf(
 Rewrite the two comments the diff touches (see Full surface) so they say what the code now does. The recommended diff deliberately carries no comment lines.
 
 **Remediation brief**
+
 - **Design intent:** a video's Since publish rows are the video's own life by stage, the same in every date range. Whether they carry revenue depends only on the channel: revenue consent, and Google answering a revenue read rather than refusing it as `not_monetized`. The detail's window revenue is one way to learn that status. When the window has no day to read, the status has to come from somewhere else, and the lifetime range is the natural source because `readSincePublish` reads it anyway. The gateway refuses a read without revenue consent before its cache or Google, so a channel without consent still spends no revenue query.
 - **Full surface:**
   - `apps/api/src/video-detail.ts:183-201`: the revenue read, the new probe, and the `readSincePublish` call.
@@ -138,6 +142,7 @@ Rewrite the two comments the diff touches (see Full surface) so they say what th
 - **Real-world trigger:** on video A, the creator presses "Next video" to reach B, then the browser's Back to return to A, then Forward to B. `App.tsx:421` mounts `VideoDetail` with no key, so the component and its refs live across all three videos.
 
 **Evidence**
+
 ```ts
   useEffect(() => {
     if (opened.current === video || channelId === null) return
@@ -153,6 +158,7 @@ Rewrite the two comments the diff touches (see Full surface) so they say what th
 **Failure mode:** `stepped.current` is set on a step and never cleared. Back to A sends `video_detail_opened`, because `stepped.current` is `'B'`. Forward to B then sends nothing at all: neither `video_detail_opened` (`stepped.current === 'B'`) nor `video_stepped`. The same history move is counted on one side and silently dropped on the other. README:91 defines the event as "once each time a video's detail screen opens, not on each window or on a step". The opened and stepped counts drift apart by however often creators use the browser's history.
 
 **Recommended fix**
+
 ```diff
    useEffect(() => {
      if (opened.current === video || channelId === null) return
@@ -165,6 +171,7 @@ Rewrite the two comments the diff touches (see Full surface) so they say what th
 ```
 
 **Remediation brief**
+
 - **Design intent:** a step sends `video_stepped` from the stepper (`VideoStepper.tsx:77`), and the step's own arrival suppresses `video_detail_opened` exactly once. Any other arrival at a video, a history move included, is an open.
 - **Full surface:** `apps/web/src/VideoDetail.tsx:404-411` (the effect) and `:400` (the ref's comment, which should say the ref is consumed by the next open). Also check whether README:91 should say that Back and Forward count as opens.
 - **Must preserve:**
@@ -182,6 +189,7 @@ Rewrite the two comments the diff touches (see Full surface) so they say what th
 - **Real-world trigger:** every reader of the public privacy policy, including Google's OAuth verification review. The policy enumerates what is stored.
 
 **Evidence**
+
 ```html
           Your display preferences: page size, which columns and charts show, your currency, and
           whether the video list shows unlisted and private videos.
@@ -193,6 +201,7 @@ Rewrite the two comments the diff touches (see Full surface) so they say what th
 **Recommended fix:** the copy was approved word for word (#61), so Nick approves the new wording before it lands. Draft: "Your display preferences: page size, which columns and charts show, whether the charts show daily numbers or a running total, your currency, and whether the video list shows unlisted and private videos."
 
 **Remediation brief**
+
 - **Design intent:** the privacy policy names every class of stored data. Preferences are one row per user, with typed columns (`packages/database/src/preferences.ts`).
 - **Full surface:**
   - `apps/site/privacy.html:91-93`.
@@ -213,18 +222,21 @@ Rewrite the two comments the diff touches (see Full surface) so they say what th
 - **Real-world trigger:** none at runtime. Each test reads as proof of a rule it cannot fail on (CODING_STANDARDS 2).
 
 **Evidence and failure mode, per test:**
+
 - `profile.test.ts:37`, "offers exactly the currencies Google's Analytics API documents, each once". Its expectation is `[...revenueCurrencies].toSorted()`, the same list `currencyOptionsOf` maps (`profile.ts:37`). Only `toHaveLength(90)` can fail, so swapping one code for another passes. No other test pins the list (`packages/api-types/src/currencies.test.ts` tests only `currencyOf`).
 - `content-security-policy.test.ts:47`, "loads each larger size … a srcset offers from i.ytimg.com (creator-analytics#156)". `hostSourcesAdmit` ignores paths, so the three file names reduce to the existing test at `:33` (`mqdefault.jpg` on the same host). It duplicates a rule already pinned, and it passes unchanged at `$BASE`. The branch never touched `content-security-policy.ts`.
 - `route.test.ts:301`, "a page size change keeps the chosen size in the route, the default, 10, included". It is green at `$BASE`, because a non-window change still goes through `{ ...route, ...change, page: 1 }`. The branch's new route logic, the `'window' in change` path through `controlsOf` that drops the custom range, is pinned elsewhere only for the range.
 - `video-list.test.ts:1068`, "a detail screen's step within 6 hours of the list read, on the same page or across its edge, costs no quota". It is green at `$BASE`, because the base API already served repeated pages from cache. The risk the stepper adds is on the web side: its adjacent-page read (`adjacentPagesOf`, `videoListQueryOf`) sending a query that differs from the list's and so missing the cache. No test covers that.
 
 **Recommended fix:**
+
 - Pin the 90 currency codes literally in `packages/api-types/src/currencies.test.ts`, as the list in `currencies.ts` was checked against Google's documentation, and drop the identity line from `profile.test.ts:41`. Keep its length check, or move it.
 - Delete `content-security-policy.test.ts:47-53`, or replace it with one that feeds every URL `thumbnailSrcSetOf` emits through `hostSourcesAdmit(imageSources, …)`.
 - Rewrite `route.test.ts:301` against the branch's change: `routeWithControl({ ...route, pageSize: 25, visibility: 'all', window: 'custom', range }, { window: 'last7' })` keeps `pageSize` and `visibility` and drops `range`. Delete it instead if `route.test.ts` already pins exactly that.
 - Replace `video-list.test.ts:1068` with a web test: the query `adjacentPagesOf` reads for page n±1 equals `videoListQueryOf` for that page, apart from `page`. Or delete it, if Nick prefers to keep API quota tests to API changes.
 
 **Remediation brief**
+
 - **Design intent:** CODING_STANDARDS 2. A test states one rule and must be able to go red when that rule breaks. A duplicate of a rule already pinned is deleted.
 - **Full surface:** the four sites above, plus `packages/api-types/src/currencies.test.ts` and `apps/web/src/video-step.test.ts`, which take the replacements.
 - **Must preserve:** `profile.test.ts`'s locale-name tests (`:44` on). `content-security-policy.test.ts:33`. `route.test.ts`'s other `routeWithControl` cases.
@@ -234,9 +246,11 @@ Rewrite the two comments the diff touches (see Full surface) so they say what th
 ## Needs Further Investigation
 
 ### A. Returning from a video's detail screen to a window after publish shows the old launch chart for one frame
+
 `App.tsx:200` keeps `summaryPlaceList` after `VideoList` unmounts. On return, `AfterPublishPlace` may draw the last list's launch chart, then the placeholder once `VideoList`'s `onShown` effect reports `reading`, then the new chart. To confirm, use `apps/web/src/app.test.ts`: open the channel screen in `first7`, open a video, go back, and assert no `.launch-chart` renders before the list read settles. If confirmed, it is LOW: reset `summaryPlaceList` when `VideoList` unmounts.
 
 ### B. The 403 warning log on a revenue read may carry an email address
+
 `packages/youtube-gateway/src/youtube-gateway.ts:~301` (#144) logs Google's 403 `message`. `maskSecrets` (`packages/reporter/src/scrub.ts`) masks tokens, channel ids, video paths, query strings and numbers, but not email addresses. To confirm, find a logged Google 403 `reports.query` body, or Google's documented error messages, that names the account. Until then this is theoretical.
 
 Carried from round 1: NFI A (every 403 on a monetary read becomes a cached `not_monetized`; #144 now logs the reason, so the first real 403 settles it) and NFI B (the flaky `video_not_found` test).
@@ -331,28 +345,33 @@ Carried from round 1: NFI A (every 403 on a monetary read becomes a cached `not_
 
 Scope: every confirmed finding, the LOW tail included (epic-loop rule: a round with a MEDIUM-or-higher finding fixes every confirmed finding). Finding 3 was blocked on Nick's word-for-word approval of the privacy copy, per its Escalation line; Nick approved the text on 2026-10-12 and it landed in `a531431`, so all four findings are closed. Full checks after the round, rerun after finding 3: `pnpm lint` (361 files), `pnpm typecheck` and `pnpm build` green. `pnpm test` green: 83 files, 1,695 tests (1,691 at review: +6 new, −2 deleted; finding 3 rewrote one test in place).
 
-| Finding | Commit | Proof | Comments added | Verify verdict |
-| --- | --- | --- | --- | --- |
-| 1 (MEDIUM) | `d60c96f` finding 1: Keep the since publish revenue when a custom range ends before the publish day | red→green: `pnpm exec vitest run --config docs/reviews/creator-analytics-64/repro/round-3-detail.vitest.config.ts`, and the new "with revenue consent, a custom range that ends before the publish day answers the same since publish rows as lifetime, revenue included" in `apps/api/src/video-detail.test.ts`. Two fallback-path tests beside it: a channel outside the YouTube Partner Program (rows without revenue, status 200), and a failed lifetime revenue read (502 `google_failed`, refused at the probe with no later query; red under a mutation that swallows the refusal). `video-detail.test.ts` and `video-revenue.test.ts` green, 91 tests | 1 (the test's why line); 3 existing comments and 2 docs rewritten per the brief | fixed (agent) |
-| 2 (LOW) | `1a5797e` finding 2: Count Back and Forward after a step as video_detail_opened | red→green: "counts an arrival by Back or Forward after a step as an open, and the step alone as a step" in `apps/web/src/app.test.ts` (red with 3 events, the last open missing) | 0 net (the ref's comment rewritten per the brief) | fixed (agent) |
-| 3 (LOW) | `a531431` finding 3: Name the chart mode among the stored display preferences in the privacy policy | red→green: "the privacy policy says it stores display preferences, the chart mode included, until a reset or a deletion, word for word as approved in creator-analytics#64 pre-PR review 3" in `apps/site/test/site.test.ts` (the old pinned sentence rewritten; red before the copy changed). The sentence read against `packages/database/src/preferences.ts:26-41`: every column except `user_id` is named or covered | 1 (the "Approved word for word in creator-analytics#64 pre-PR review 3" marker over the sentence) | fixed after Nick approved the text word for word on 2026-10-12 (`.epic-loop/stage2/approvals.md`) |
-| 4 (LOW) | `73be928` finding 4: Make four tests able to fail on the rule they name | Each replacement goes red under its mutation, then reverted: one code swapped in `revenueCurrencies`; `controlsOf` keeping `range`; the detail's page-2 list query given a stray key. The CSP duplicate and the API quota test are deleted | 0 (2 field docs on the test-only fake API) | proved by execution |
+| Finding    | Commit                                                                                              | Proof                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | Comments added                                                                                    | Verify verdict                                                                                    |
+| ---------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| 1 (MEDIUM) | `d60c96f` finding 1: Keep the since publish revenue when a custom range ends before the publish day | red→green: `pnpm exec vitest run --config docs/reviews/creator-analytics-64/repro/round-3-detail.vitest.config.ts`, and the new "with revenue consent, a custom range that ends before the publish day answers the same since publish rows as lifetime, revenue included" in `apps/api/src/video-detail.test.ts`. Two fallback-path tests beside it: a channel outside the YouTube Partner Program (rows without revenue, status 200), and a failed lifetime revenue read (502 `google_failed`, refused at the probe with no later query; red under a mutation that swallows the refusal). `video-detail.test.ts` and `video-revenue.test.ts` green, 91 tests | 1 (the test's why line); 3 existing comments and 2 docs rewritten per the brief                   | fixed (agent)                                                                                     |
+| 2 (LOW)    | `1a5797e` finding 2: Count Back and Forward after a step as video_detail_opened                     | red→green: "counts an arrival by Back or Forward after a step as an open, and the step alone as a step" in `apps/web/src/app.test.ts` (red with 3 events, the last open missing)                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | 0 net (the ref's comment rewritten per the brief)                                                 | fixed (agent)                                                                                     |
+| 3 (LOW)    | `a531431` finding 3: Name the chart mode among the stored display preferences in the privacy policy | red→green: "the privacy policy says it stores display preferences, the chart mode included, until a reset or a deletion, word for word as approved in creator-analytics#64 pre-PR review 3" in `apps/site/test/site.test.ts` (the old pinned sentence rewritten; red before the copy changed). The sentence read against `packages/database/src/preferences.ts:26-41`: every column except `user_id` is named or covered                                                                                                                                                                                                                                      | 1 (the "Approved word for word in creator-analytics#64 pre-PR review 3" marker over the sentence) | fixed after Nick approved the text word for word on 2026-10-12 (`.epic-loop/stage2/approvals.md`) |
+| 4 (LOW)    | `73be928` finding 4: Make four tests able to fail on the rule they name                             | Each replacement goes red under its mutation, then reverted: one code swapped in `revenueCurrencies`; `controlsOf` keeping `range`; the detail's page-2 list query given a stray key. The CSP duplicate and the API quota test are deleted                                                                                                                                                                                                                                                                                                                                                                                                                    | 0 (2 field docs on the test-only fake API)                                                        | proved by execution                                                                               |
 
 Notes on the round:
+
 - Finding 1 departs from the brief's diff in one place. The brief's helper probed whenever the lifetime range was non-empty. That made a revenue call for a calendar window over a video published after the last processed day, because the lifetime range ends today, not on the last processed day. It broke `apps/api/src/video-revenue.test.ts` "in a calendar window, a video published after the last processed day carries no revenue and makes no revenue call", which the brief's Must preserve names. The probe now runs only for a video with a processed day (`publishDay && publishDay <= processedThrough`), the same condition under which `readSincePublish` makes its own lifetime revenue read. The verify agent confirmed the brief's gate fails exactly that test, and that no case in the finding's scope is left unfixed. Recorded as a run assumption.
 - Finding 4's stepper replacement lives in `apps/web/src/app.test.ts`, not in `apps/web/src/video-step.test.ts` as the brief's surface listed. The detail builds its page queries inside `VideoDetail`'s `useListPages` hook, not in a pure function, so only a render of App observes them. `apps/web/src/fake-api.ts` gained `videos` and `pageCount`, both defaulting to the previous single video and page.
 
 ### Known regressions, deferred
+
 - None. The verify pass reported no introduced defect.
 
 ### Notes from verification, not defects
+
 - Predates this round and is outside the finding's scope: for a video published after the last processed day, the Since publish rows still depend on the window. A first-N or lifetime window answers zero-revenue rows in the saved currency, and a calendar window answers rows without revenue. The processed-day gate above keeps this on purpose. It is recorded as a stage 2 proposal.
 - No committed test asserts that a detail without revenue consent, whose window ends before the publish day, makes zero revenue calls. The verifier's scratch test showed that it holds.
 
 ### Rework briefs
+
 - None. No rework pass was needed.
 
 ## Approach decisions (remediation round 3)
+
 - **Since publish revenue under an empty window (F1):** probe the channel's revenue status with one `videoWindowRevenue` read over the lifetime range (`lifetimeRevenueCurrencyOf`), only for a video with a processed day. Precedent: `sincePublishDaysOf`'s read-then-`isRevenueRefusal` fallback.
 - **Product event once per arrival (F2):** a ref that marks a step is consumed by the next open effect, after the StrictMode `opened` guard.
 - **Testing what App wires (F4):** a rule that lives in a hook is pinned through `app.test.ts` against the fake API, which takes `videos` and `pageCount` when a test needs more than one video or page.

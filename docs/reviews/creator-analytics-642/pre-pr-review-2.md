@@ -9,23 +9,24 @@
 
 ## What was verified and how
 
-| Check | Method | Result |
-| --- | --- | --- |
-| Install | `pnpm install --frozen-lockfile` | already up to date |
-| Lint | `pnpm lint` (Biome) at `df52d00` | green, 680 files |
-| Typecheck | `pnpm typecheck` at `df52d00` | green |
-| Site suite | `pnpm exec vitest run apps/site/test/site.test.ts`, `TEST_DATABASE_ADMIN_URL` unset | green, 70 passed. The suite builds the site from the worktree in `beforeAll` (`site.test.ts:232`), so it read the edited HTML |
-| New test can go red | scratch worktree at `df52d00` with `apps/site/privacy.html` replaced by its `ef4fc77` version, then `pnpm exec vitest run apps/site/test/site.test.ts -t "names the theme's copy"` | red, as it should be: "expected '<h2>Cookies and device storage</h2>…' to contain '<code>theme</code>'". Scratch worktree removed |
-| Approved copy, byte for byte | Python substring check of both approved passages (indentation and wrapping included) against `apps/site/privacy.html` | Passage A and Passage B both present exactly; the HTML approval comment matches; "Last updated November 12, 2026" (`privacy.html:12`) unchanged, as the approval says |
-| Policy claims against the code | finder agent, traced through `apps/web/src/theme.ts`, `theme-script.ts`, `App.tsx`, `preferences.ts`, `apps/web/vite.config.ts` and `docs/deploy.md` | all six claims hold (see Reviewed and Dismissed) |
-| Em-dash in shipped copy | `git diff ef4fc77 -- apps \| grep '^+' \| grep -c '—'` | 0 |
-| Other browser storage the section might deny | `grep -rn 'localStorage\|sessionStorage\|indexedDB'` over `apps/web/src`, `apps/site`, `apps/extension/src`; `@openpanel/web` 1.4.1 read for its storage use | the web app's only storage is the theme copy; OpenPanel writes `sessionStorage` only through `pendingRevenue()`, which nothing calls; the Studio extension keeps storage the section does not name (Needs Further Investigation A) |
-| Build, full suite, browser walk | not re-run | the delta is one static HTML file and one site test; the site suite above builds the site and runs the only tests that read the policy. Review 1 ran all three green at `ef4fc77`, and no code the build, the suite's other files or the walk exercise has changed since |
-| Scratch cleanup | `git worktree list`, `git status --porcelain` | scratch worktree gone; tree clean before this doc |
+| Check                                        | Method                                                                                                                                                                             | Result                                                                                                                                                                                                                                                                   |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Install                                      | `pnpm install --frozen-lockfile`                                                                                                                                                   | already up to date                                                                                                                                                                                                                                                       |
+| Lint                                         | `pnpm lint` (Biome) at `df52d00`                                                                                                                                                   | green, 680 files                                                                                                                                                                                                                                                         |
+| Typecheck                                    | `pnpm typecheck` at `df52d00`                                                                                                                                                      | green                                                                                                                                                                                                                                                                    |
+| Site suite                                   | `pnpm exec vitest run apps/site/test/site.test.ts`, `TEST_DATABASE_ADMIN_URL` unset                                                                                                | green, 70 passed. The suite builds the site from the worktree in `beforeAll` (`site.test.ts:232`), so it read the edited HTML                                                                                                                                            |
+| New test can go red                          | scratch worktree at `df52d00` with `apps/site/privacy.html` replaced by its `ef4fc77` version, then `pnpm exec vitest run apps/site/test/site.test.ts -t "names the theme's copy"` | red, as it should be: "expected '<h2>Cookies and device storage</h2>…' to contain '<code>theme</code>'". Scratch worktree removed                                                                                                                                        |
+| Approved copy, byte for byte                 | Python substring check of both approved passages (indentation and wrapping included) against `apps/site/privacy.html`                                                              | Passage A and Passage B both present exactly; the HTML approval comment matches; "Last updated November 12, 2026" (`privacy.html:12`) unchanged, as the approval says                                                                                                    |
+| Policy claims against the code               | finder agent, traced through `apps/web/src/theme.ts`, `theme-script.ts`, `App.tsx`, `preferences.ts`, `apps/web/vite.config.ts` and `docs/deploy.md`                               | all six claims hold (see Reviewed and Dismissed)                                                                                                                                                                                                                         |
+| Em-dash in shipped copy                      | `git diff ef4fc77 -- apps \| grep '^+' \| grep -c '—'`                                                                                                                             | 0                                                                                                                                                                                                                                                                        |
+| Other browser storage the section might deny | `grep -rn 'localStorage\|sessionStorage\|indexedDB'` over `apps/web/src`, `apps/site`, `apps/extension/src`; `@openpanel/web` 1.4.1 read for its storage use                       | the web app's only storage is the theme copy; OpenPanel writes `sessionStorage` only through `pendingRevenue()`, which nothing calls; the Studio extension keeps storage the section does not name (Needs Further Investigation A)                                       |
+| Build, full suite, browser walk              | not re-run                                                                                                                                                                         | the delta is one static HTML file and one site test; the site suite above builds the site and runs the only tests that read the policy. Review 1 ran all three green at `ef4fc77`, and no code the build, the suite's other files or the walk exercise has changed since |
+| Scratch cleanup                              | `git worktree list`, `git status --porcelain`                                                                                                                                      | scratch worktree gone; tree clean before this doc                                                                                                                                                                                                                        |
 
 **Overall:** The delta does what it set out to do: the privacy policy now names the theme among the display preferences and discloses the browser copy, in exactly the words Nick approved, and the new site test ties the policy to the key the web app writes under, a rule from outside the copy that goes red on the old policy. No new defect. The five LOWs of review 1 stay open, untouched by design (round 1 converged with no remediation), and one of them, sign-out leaving the copy, is now the behaviour the approved policy describes. The PR can open.
 
 ## Approach decisions
+
 - How the page gets its theme: one pure rule, `themeOnViewOf(saved, serverKnown, copyAtLoad)` in `apps/web/src/preferences.ts:130`, and one effect at `apps/web/src/App.tsx:340` that calls `applyTheme` whenever its answer changes; the read, a change, a failed save and a reset each move it by moving `saved` (#691 lane decision). Recommended fixes here change the theme by changing that rule's inputs or its answer, never by a second `applyTheme` call.
 - The dark tokens are written twice in `styles.css`, once under the attribute and once in the media query, and `packages/visual-system/test/styles.test.ts` "the two dark blocks hold the same declarations" keeps them equal (#688 lane decision). Not overturned.
 - The head script is built by `apps/web/theme-script-plugin.ts` from `src/theme-script.ts` as a hashed classic IIFE and injected ahead of the first script or stylesheet (#691 lane decision).
@@ -36,24 +37,26 @@
 
 Review 1 (`pre-pr-review-1.md`, at `ef4fc77`) confirmed 5 findings, all LOW, and carried no remediation closure table: stage 2 round 1 converged on zero MEDIUM-or-higher findings and remediated nothing.
 
-| Prior finding | Status at `df52d00` | Carried as |
-| --- | --- | --- |
-| 1. Sign-out and account deletion leave the theme on the page and in the copy (LOW) | untouched in code; now disclosed by the approved policy ("It stays when you sign out or delete your account", `privacy.html:271`) | 1 |
-| 2. Two tests assert approved copy word for word (LOW) | untouched | 2 |
-| 3. Two account menu tests repeat a rule (LOW) | untouched | 3 |
-| 4. Three walked-past refactors (LOW) | untouched | 4 |
-| 5. Comment hygiene (LOW, aggregated) | untouched | 5, with two new entries |
+| Prior finding                                                                      | Status at `df52d00`                                                                                                               | Carried as              |
+| ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
+| 1. Sign-out and account deletion leave the theme on the page and in the copy (LOW) | untouched in code; now disclosed by the approved policy ("It stays when you sign out or delete your account", `privacy.html:271`) | 1                       |
+| 2. Two tests assert approved copy word for word (LOW)                              | untouched                                                                                                                         | 2                       |
+| 3. Two account menu tests repeat a rule (LOW)                                      | untouched                                                                                                                         | 3                       |
+| 4. Three walked-past refactors (LOW)                                               | untouched                                                                                                                         | 4                       |
+| 5. Comment hygiene (LOW, aggregated)                                               | untouched                                                                                                                         | 5, with two new entries |
 
 Fully fixed: 0. Partially fixed: 0. Untouched: 5, none MEDIUM or higher. Resolved only by a doc edit: none, though Finding 1's behaviour is now written into the policy, which turns its fix into a copy decision (see its brief). Review 1's "Likely reviewer asks" named the policy's silence on the theme and its copy; `df52d00` closes that ask.
 
 ## Confirmed Issues
 
 ### 1. Signing out or deleting the account leaves the creator's theme on the page and in the browser's copy — LOW
+
 - **Location:** `apps/web/src/App.tsx:239` (the theme on view), with the two exits at `apps/web/src/App.tsx:556-563` (`signOut`) and `apps/web/src/App.tsx:465-476` (`deleteYourself`); the policy sentence that now describes it at `apps/site/privacy.html:271-272`
 - **Attribution:** introduced. `git show 5615d76:apps/web/src/App.tsx | grep -n themeOnViewOf` prints nothing; the theme state arrived in `c6dedd6` (#691). Carried from review 1 Finding 1, unchanged in code since `ef4fc77`.
 - **Real-world trigger:** a creator who chose Dark signs out, or deletes their account, on a shared or family computer. The signed-out screen keeps drawing Dark, and every later load of `/app` on that browser draws Dark from the first frame (the head script reads the copy), until another account signs in and its own preferences read lands. CONTEXT.md's Preference entry says preferences "go with the user when the user is deleted"; the copy does not. Cosmetic, no data at risk, so LOW.
 
 **Evidence**
+
 ```ts
 const theme = themeOnViewOf(saved, serverThemeKnown, themeAtLoad)
 ...
@@ -70,6 +73,7 @@ and, new since review 1, the approved policy (`privacy.html:271-272`): "It stays
 **Failure mode** — Both exits only move `session` to signed-out. `saved`, `serverThemeKnown` and `themeAtLoad` are untouched, so `theme` keeps its value, the effect at `:340` does not run, and `data-theme` and `localStorage['theme']` stay. On a reload while signed out, the preferences read never runs (`App.tsx:351` returns unless signed in), so `themeOnViewOf(null, false, copy)` keeps the copy for good. Proved by reading the code path in review 1, and re-traced for sign-out by this round's finder; no harness, as a LOW.
 
 **Recommended fix** — Nick's approval of the policy now describes this behaviour as intended, so the recommendation this round is to **keep the behaviour and close the finding by decision**. If Nick instead wants sign-out and deletion to clear the theme, the code change is review 1's diff below, and it ships only together with re-approved policy copy, because the fix makes `privacy.html:271-272` false:
+
 ```diff
  import {
    ...
@@ -85,6 +89,7 @@ and, new since review 1, the approved policy (`privacy.html:271-272`): "It stays
 ```
 
 **Remediation brief**
+
 - **Design intent:** The page's theme is one derived value, `theme`, and one effect writes it to the root and the copy. The copy exists only to draw the signed-in creator's theme before their preferences read lands. Whether a signed-out browser keeps drawing the last creator's theme is a product choice, and the approved policy currently says it does.
 - **Full surface:** `apps/web/src/App.tsx:239` (the derived `theme`) and the `./preferences.ts` import list at `App.tsx:31-49`; `apps/site/privacy.html:271-272` (the approved sentence "It stays when you sign out or delete your account. To remove it then, clear your browser's data for stillstats.com.", which must be replaced with copy Nick approves word for word). `signOut` (`:556`) and `deleteYourself` (`:465`) need no edit. New tests go in `apps/web/src/app.test.ts`, in `describe('the signed-out screen')` (`:1155`).
 - **Must preserve:** while the session is `loading` and when its read `failed`, the theme stays the copy's (the head script's first frame must not be undone before the session is known). A failed sign-out (`assertAnswered` throws) keeps the signed-in screen and its theme. Every test in `describe('the Theme control on Settings (creator-analytics#691)')` (`app.test.ts:2229`) and `describe('the Theme items in the account menu (creator-analytics#692)')` (`:4330`), `apps/web/src/preferences.test.ts` "theme on view" tests, the walk's theme step, and `apps/site/test/site.test.ts` "the privacy policy's device storage section names the theme's copy by the web app's own key".
@@ -93,11 +98,13 @@ and, new since review 1, the approved policy (`privacy.html:271-272`): "It stays
 - **Escalation:** a remediator must not apply the code diff without newly approved policy copy; without it, the right outcome is "closed by decision".
 
 ### 2. Two tests assert approved copy word for word — LOW
+
 - **Location:** `apps/web/src/app.test.ts:2233-2244` and `apps/web/src/app.test.ts:1596-1609`
 - **Attribution:** `:2233` introduced in `c6dedd6` (#691). `:1596` pre-existing, exposed: the test exists at `5615d76` with the old warning literal, and `c6dedd6` edited it and widened its name to "names the theme", so standard 3 puts it on this change's path. Carried from review 1 Finding 2, unchanged.
 - **Real-world trigger:** none for users. Standard 2 ("No test asserts that fixed copy is present") calls for deleting such assertions on sight: they fail when Nick edits approved copy, never when the code breaks.
 
 **Evidence**
+
 ```ts
 expect(radiosIn(themeGroup(container)).map((radio) => accessibleNameOf(radio, true))).toEqual([
   'Light',
@@ -113,6 +120,7 @@ expect(asked).toEqual([
 **Failure mode** — Both restate a literal from `apps/web/src/settings.ts` (`themeOptions` at `:58-62`, `resetPreferencesWarning` at `:20-21`), so neither states a behaviour rule. The `'System'` in `checkedTheme(container)` beside it does reveal a branch, and stays.
 
 **Recommended fix**
+
 ```diff
 -    expect(radiosIn(themeGroup(container)).map((radio) => accessibleNameOf(radio, true))).toEqual([
 -      'Light',
@@ -134,6 +142,7 @@ expect(asked).toEqual([
 with `resetPreferencesWarning` added to the test file's import from `./settings.ts`.
 
 **Remediation brief**
+
 - **Design intent:** approved copy is held by Nick's approval on its issue and the approval comment in `settings.ts`, not by the suite. A test keeps only what the code decides: that the control renders every option in order, and that the reset asks with the warning before it clears.
 - **Full surface:** `apps/web/src/app.test.ts:2233-2244`, `apps/web/src/app.test.ts:1596-1609`, and the test file's `./settings.ts` import (it already imports `themeOptions` and `themeLabel`).
 - **Must preserve:** the `checkedTheme(container)` and `pageTheme()` assertions in the `:2233` test; the `confirm` stub, the `installFakeApi({ rpmAdsAndPremiumOnly: true })` setup and the click in the `:1596` test, inside `describe('the warning a "Reset preferences" asks first')`.
@@ -141,11 +150,13 @@ with `resetPreferencesWarning` added to the test file's import from `./settings.
 - **Proof:** `pnpm exec vitest run apps/web/src/app.test.ts` green, and `grep -n "the theme, the unlisted switch" apps/web/src/app.test.ts` prints nothing.
 
 ### 3. Two account menu tests repeat a rule another test already states — LOW
+
 - **Location:** `apps/web/src/app.test.ts:4383` ("choosing System removes the attribute and the copy") and `apps/web/src/app.test.ts:4416-4417`
 - **Attribution:** introduced in `1b184be` (#692). Carried from review 1 Finding 3, unchanged.
 - **Real-world trigger:** none for users; standard 2, "A duplicate that covers a rule an existing test already covers. One rule, one test."
 
 **Evidence**
+
 ```ts
 test('choosing System removes the attribute and the copy', async () => {
 ...
@@ -158,6 +169,7 @@ test('choosing System removes the attribute and the copy', async () => {
 **Recommended fix** — Delete the test at `app.test.ts:4383`, and delete the `expect(api.requests.length).toBe(requests)` line at `:4416` with the `requests` capture it reads, keeping `expect(savesOf(api)).toEqual([])`, which names the rule.
 
 **Remediation brief**
+
 - **Design intent:** one rule, one test. The menu tests state what is the menu's own: its group, its checked item, that its press reaches the shared save, that a press on the checked item saves nothing, and that a failed save puts its checked item back.
 - **Full surface:** `apps/web/src/app.test.ts:4383-4394` and `:4408-4419`.
 - **Must preserve:** "a failed save puts the attribute, the copy and the checked item back, and says so as Settings does" (`:4395`): it states #692's revert criterion for the menu's own checked item and stays. "choosing the checked item sends no save" must still go red when the guard at `AccountMenu.tsx:167` is removed (drop `if (chosen !== theme)`).
@@ -165,11 +177,13 @@ test('choosing System removes the attribute and the copy', async () => {
 - **Proof:** `pnpm exec vitest run apps/web/src/app.test.ts` green; then, in a scratch worktree only, remove `if (chosen !== theme)` at `apps/web/src/AccountMenu.tsx:167` and the same command goes red on "choosing the checked item sends no save".
 
 ### 4. Three refactors the change walked past — LOW
+
 - **Location:** `apps/web/src/components/ui/dropdown-menu.tsx:122-131`; `apps/web/src/app.test.ts` helpers `checkedTheme` and `checkedInMenu`; `apps/web/src/app.test.ts:2230`
 - **Attribution:** introduced in `c6dedd6` (#691) and `1b184be` (#692). Carried from review 1 Finding 4, unchanged.
 - **Real-world trigger:** none for users; standard 3, "A reviewer names the refactors the change walked past".
 
 **Evidence**
+
 ```ts
 const themeGroup = settingsThemeGroup
 ```
@@ -179,6 +193,7 @@ const themeGroup = settingsThemeGroup
 **Recommended fix** — (a) hoist `const itemPressLook = cn(itemIconLayout, 'cursor-pointer [&:hover]:underline [&:hover]:decoration-primary')` beside `itemIconLayout` and use it in both items; (b) one `checkedNamesOf(items: Element[])` helper that both call; (c) use `settingsThemeGroup` directly in the Settings describe.
 
 **Remediation brief**
+
 - **Design intent:** behaviour-preserving only. The class lists stay byte-identical in the rendered DOM, which the built CSS test reads through `cn()`.
 - **Full surface:** `apps/web/src/components/ui/dropdown-menu.tsx` (`DropdownMenuItem` and `DropdownMenuRadioItem`); `apps/web/src/app.test.ts` (`checkedTheme`, `checkedInMenu` and their callers in the two theme describes; `themeGroup` at `:2230` and its uses in that describe).
 - **Must preserve:** `apps/web/test/built-css.test.ts` and `apps/web/src/components.test.ts` green; the rendered class string of every menu item unchanged.
@@ -186,6 +201,7 @@ const themeGroup = settingsThemeGroup
 - **Proof:** `pnpm exec vitest run apps/web/src/app.test.ts apps/web/src/components.test.ts apps/web/test/built-css.test.ts` and `pnpm typecheck` green.
 
 ### 5. Comment hygiene — LOW (aggregated)
+
 - `apps/site/test/site.test.ts:1133` (new, `df52d00`) — a 105-column line, "// #120, #202, #338, #488, #539, #657 and #691. The Studio extension section's tests hold the sentences" → rewrap the block from `:1133` at 100 columns, folding the stray short line ":1135 sends rests on the extension's" and the 126-column `:1140` back into the paragraph while there
 - `apps/site/test/site.test.ts:1123-1129` (new, `df52d00`) — the block's "Limits: these tests prove each page carries the links it must, that the Studio extension section names the manifest's hosts, ..." omits the tie `df52d00` added → add after the #137 sentence: "and that the device storage section names the theme's copy by the web app's `themeCopyKey` (#691); whether the copy is kept and removed as the policy says rests on the web app's theme tests in `apps/web/src/app.test.ts` and `apps/web/src/theme.test.ts`."
 - `apps/web/src/theme.ts:3-4` — "It names no DOM type, so the built web app's test, which runs outside the DOM's types, can import its key." → "It names no DOM element type; `Storage` and `localStorage` resolve from @types/node in the built web app's test, which runs outside the DOM's types, so that test can import its key." (The site test now imports the key too, through `apps/site`'s own tsconfig; the corrected sentence still holds.)
@@ -201,9 +217,11 @@ const themeGroup = settingsThemeGroup
 ## Needs Further Investigation
 
 ### A. The policy's device storage section does not name the Studio extension's own storage — Nick's reading of the section's scope would settle it
+
 The section ("Cookies and device storage", `apps/site/privacy.html:254-281`) names two cookies and, since `df52d00`, the theme copy, and closes with "On every other page, no third party stores or reads information on your device". The Studio extension keeps `sign-in-click-pending` in its popup's `localStorage` (`apps/extension/src/popup.ts:154-157`) and an install hold in IndexedDB (`apps/extension/src/held-install.ts:89-134`, `indexedDbInstallHold`, added in `0615edf`), and neither the section nor the extension section (`privacy.html:90-130`) names them. Both live in the extension's origin, not stillstats.com, and no sentence strictly denies them; the new "Stillstats also keeps a copy of your theme" makes the section read more like a complete list than it did. Pre-existing, untouched by this branch, and a copy question rather than a code defect: if Nick reads the section as covering everything Stillstats stores on the device, it becomes a follow-up issue for new approved copy; if he reads it as the website's storage only, it is dismissed.
 
 ## Reviewed and Dismissed
+
 - The new site test is a copy test (standard 2) — dismissed: its expected value is `themeCopyKey`, imported from `apps/web/src/theme.ts`, not a literal restating the policy; it is "a rule over the copy that comes from somewhere other than the copy", the same shape as the policy-names-the-manifest's-hosts test (#137). It asserts only the key, not the approved sentences, and it went red by execution on the `ef4fc77` policy.
 - Policy claim (a), local storage "for stillstats.com" under `theme` — holds: `themeCopyKey = 'theme'` (`apps/web/src/theme.ts:11`); the web app is served under `/app/` on the site's origin (`apps/web/vite.config.ts` `base: '/app/'`, `docs/deploy.md:84`), and production answers only on `https://stillstats.com` (`docs/deploy.md:155-158`).
 - Claim (b), "so that the app's pages show your theme as they load" — holds: the head script applies the copy before the stylesheet (`theme-script.ts:7-11`, `theme-script-plugin.ts:51-63`), and `App.tsx:237` seeds `themeAtLoad` from it; the site's own pages read no storage outside `test/screenshot`.
@@ -217,16 +235,20 @@ The section ("Cookies and device storage", `apps/site/privacy.html:254-281`) nam
 - Every dismissal of review 1 stands; no file they cite has changed since `ef4fc77`.
 
 ## Minor / nits
+
 - "Only while your theme is Light or Dark" (`privacy.html:269-270`) is exact for the theme on view in that browser, not always for the account's stored theme: a browser that last saw Dark keeps `dark` until its next load of the app after another browser chose System, and a tab closed while an optimistic Dark save is in flight leaves `dark` while the server holds System. Both correct themselves on the next load of the app. Approved copy, so no action unless Nick wants the extra precision.
 - Review 1's nits stand unchanged.
 
 ## Test quality
+
 Tests added or changed in the delta: 1 · green against `ef4fc77`'s policy: 0 (red by execution in a scratch worktree) · tautology shapes found: 0. The test reads the built site's real policy and takes its expectation from the web app's key constant, so it goes red if the paragraph is dropped or the key is renamed. Review 1's audit of the branch's other 79 tests stands (69 red at base, 10 green, two copy assertions in Finding 2).
 
 ## Before opening the PR
+
 - **CI readiness:** lint and typecheck green at `df52d00`; the site suite green; build, full suite and browser walk green at `ef4fc77` with no code change since.
 - **Commit hygiene:** the branch is clean. Commit this doc. Nothing to drop.
 - **Likely reviewer asks:** whether sign-out should clear the theme (Finding 1, now a copy decision); whether the device storage section should name the extension's storage (Needs Further Investigation A); the migration's CHECK on a nullable column; why the dark tokens are written twice.
 
 ## Verdict
+
 Ready to open the PR with follow-ups. No CRITICAL, HIGH or MEDIUM finding, in this round or the last. The delta (the privacy policy and its test) introduced no defect; the confirmed list is review 1's five LOWs carried forward, with two comment entries added, which is the expected shrink-to-steady state of a re-review over a two-file delta, not a backfill. Prior findings closed: 0 of 5, all LOW, none MEDIUM or higher; none was "resolved" by a comment edit, though Finding 1's behaviour is now stated by the approved policy, so its recommended outcome is closure by decision. Nothing gates the PR; Findings 2 to 5 can be remediated before it or carried as a follow-up, and Needs Further Investigation A is Nick's call on the policy's scope.
