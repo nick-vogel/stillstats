@@ -70,23 +70,23 @@ on all five profiles that produced one. It is not `NEW`.
 Measured on `badge-shape.ytBadgeShapeHost`, which is the painted chip, exactly as the duration
 badge document measures its own. All 24 measured chips agreed on every row below.
 
-| Property | Value |
-|---|---|
-| Text | `New` |
-| Font size | 12px |
-| Font weight | 500 |
-| Font family | `Roboto, Arial, sans-serif` |
-| Line height | 18px |
-| Letter spacing | normal |
-| Chip height | 20px |
-| Text height inside it | 18px |
-| Chip width | 31.86px, and 32.02px at the 375 mobile profile |
-| Text width inside it | 23.86px, and 24.02px at 375 mobile |
-| Horizontal padding as rendered | 8px total, chip minus text |
-| Corner radius | 4px |
-| Padding | 1px 4px |
-| Corner | top left |
-| `text-transform` | none |
+| Property                       | Value                                          |
+| ------------------------------ | ---------------------------------------------- |
+| Text                           | `New`                                          |
+| Font size                      | 12px                                           |
+| Font weight                    | 500                                            |
+| Font family                    | `Roboto, Arial, sans-serif`                    |
+| Line height                    | 18px                                           |
+| Letter spacing                 | normal                                         |
+| Chip height                    | 20px                                           |
+| Text height inside it          | 18px                                           |
+| Chip width                     | 31.86px, and 32.02px at the 375 mobile profile |
+| Text width inside it           | 23.86px, and 24.02px at 375 mobile             |
+| Horizontal padding as rendered | 8px total, chip minus text                     |
+| Corner radius                  | 4px                                            |
+| Padding                        | 1px 4px                                        |
+| Corner                         | top left                                       |
+| `text-transform`               | none                                           |
 
 **The fill is never on the element the word matches.** `div.ytBadgeShapeText` is transparent on
 every one of the 24 measured chips, and its parent `badge-shape.ytBadgeShapeHost` carries the fill,
@@ -100,14 +100,14 @@ Measured from the thumbnail's top left corner to the CHIP's top left corner, not
 denominator is the tiles in that box group whose cover image had loaded, which is what the harness
 can measure against.
 
-| Tool surface | Measured box | Left | Top | Chip fill | Text colour | Tiles with a badge |
-|---|---|---|---|---|---|---|
-| Watch suggested, landscape @1440 | 248x139 | 4px | 4px | `rgb(255, 255, 255)` | `rgb(15, 15, 15)` | 4 of 31 |
-| Watch suggested, landscape @1280x1080 | 220x124 | 4px | 4px | `rgb(255, 255, 255)` | `rgb(15, 15, 15)` | 4 of 34 |
-| Watch suggested, landscape @375 desktop UA | 427x240 | 8px | 8px | `rgb(255, 255, 255)` | `rgb(15, 15, 15)` | 3 of 9 |
-| Search results, Shorts lockup @1280 | 219x329 | 5px | 5px | `rgba(0, 0, 0, 0.6)` | `rgb(255, 255, 255)` | 6 of 15 |
-| Search results, Shorts lockup @375 mobile | 168x251 | 5px | 5px | `rgba(0, 0, 0, 0.6)` | `rgb(255, 255, 255)` | 3 of 8 |
-| Search results, Shorts lockup @375 desktop UA | 160x239 | 5px | 5px | `rgba(0, 0, 0, 0.6)` | `rgb(255, 255, 255)` | 4 of 5 |
+| Tool surface                                  | Measured box | Left | Top | Chip fill            | Text colour          | Tiles with a badge |
+| --------------------------------------------- | ------------ | ---- | --- | -------------------- | -------------------- | ------------------ |
+| Watch suggested, landscape @1440              | 248x139      | 4px  | 4px | `rgb(255, 255, 255)` | `rgb(15, 15, 15)`    | 4 of 31            |
+| Watch suggested, landscape @1280x1080         | 220x124      | 4px  | 4px | `rgb(255, 255, 255)` | `rgb(15, 15, 15)`    | 4 of 34            |
+| Watch suggested, landscape @375 desktop UA    | 427x240      | 8px  | 8px | `rgb(255, 255, 255)` | `rgb(15, 15, 15)`    | 3 of 9             |
+| Search results, Shorts lockup @1280           | 219x329      | 5px  | 5px | `rgba(0, 0, 0, 0.6)` | `rgb(255, 255, 255)` | 6 of 15            |
+| Search results, Shorts lockup @375 mobile     | 168x251      | 5px  | 5px | `rgba(0, 0, 0, 0.6)` | `rgb(255, 255, 255)` | 3 of 8             |
+| Search results, Shorts lockup @375 desktop UA | 160x239      | 5px  | 5px | `rgba(0, 0, 0, 0.6)` | `rgb(255, 255, 255)` | 4 of 5             |
 
 **Left equals top on every row.** The 427x240 row reads 8.01px on the vertical axis and the 1440
 Shorts lockup read 5.01px in the previous run, which is the same whole number through a fractional
@@ -127,12 +127,12 @@ This section exists because the first run had no reconciliation at all, so a car
 and a page with no badge produced the same output, and the document was written from the second
 reading of the first fact. The harness now publishes all three numbers per surface.
 
-| Kind of chip | Count | What it is |
-|---|---|---|
-| Measured | 24 | A `ytBadgeShapeThumbnail*` chip on a tile whose cover image had loaded |
-| Thumbnail chip, not measurable | 64 | The same variant class, on a tile whose cover image had not loaded yet |
-| Metadata chip, not this badge | 13 | `ytBadgeShapeDefault` or `ytBadgeShapeModern`, 18px tall, near-transparent grey, in a text row beside a title or a channel line |
-| **Total visible `New` chips** | **101** | |
+| Kind of chip                   | Count   | What it is                                                                                                                      |
+| ------------------------------ | ------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Measured                       | 24      | A `ytBadgeShapeThumbnail*` chip on a tile whose cover image had loaded                                                          |
+| Thumbnail chip, not measurable | 64      | The same variant class, on a tile whose cover image had not loaded yet                                                          |
+| Metadata chip, not this badge  | 13      | `ytBadgeShapeDefault` or `ytBadgeShapeModern`, 18px tall, near-transparent grey, in a text row beside a title or a channel line |
+| **Total visible `New` chips**  | **101** |                                                                                                                                 |
 
 **The 64 are real badges and they are not measurable here.** They wear the same
 `ytBadgeShapeThumbnailSpecial` or `ytBadgeShapeThumbnailDefault` class as the 24, but every one of
@@ -152,27 +152,27 @@ Per surface and profile, in full. `Chips` is every visible `New` chip on the pag
 those attributed to a loaded thumbnail cover; the last two columns are the two ways a chip went
 unmeasured.
 
-| Profile | Surface | Cards | Chips | Measured | Thumbnail chip, no cover | Metadata chip |
-|---|---|---|---|---|---|---|
-| @1280 | Grid | 32 | 0 | 0 | 0 | 0 |
-| @1280 | Search | 26 | 7 | 6 | 0 | 1 |
-| @1280 | Watch suggested | 23 | 2 | 0 | 0 | 2 |
-| @1280 | Channel Shorts tab | 48 | 0 | 0 | 0 | 0 |
-| @1440 | Grid | 32 | 0 | 0 | 0 | 0 |
-| @1440 | Search | 15 | 7 | 0 | 6 | 1 |
-| @1440 | Watch suggested | 31 | 30 | 4 | 26 | 0 |
-| @1440 | Channel Shorts tab | 48 | 0 | 0 | 0 | 0 |
-| @375 mobile | Grid | 29 | 0 | 0 | 0 | 0 |
-| @375 mobile | Search | 18 | 3 | 3 | 0 | 0 |
-| @375 mobile | Watch suggested | 13 | 5 | 0 | 0 | 5 |
-| @375 mobile | Channel Shorts tab | 29 | 0 | 0 | 0 | 0 |
-| @375 desktop UA | Grid | 16 | 0 | 0 | 0 | 0 |
-| @375 desktop UA | Search | 19 | 8 | 4 | 3 | 1 |
-| @375 desktop UA | Watch suggested | 9 | 3 | 3 | 0 | 0 |
-| @375 desktop UA | Channel Shorts tab | 12 | 0 | 0 | 0 | 0 |
-| @1280x720 | Watch suggested | 21 | 3 | 0 | 0 | 3 |
-| @1280x1080 | Watch suggested | 34 | 33 | 4 | 29 | 0 |
-| | **Total** | **455** | **101** | **24** | **64** | **13** |
+| Profile         | Surface            | Cards   | Chips   | Measured | Thumbnail chip, no cover | Metadata chip |
+| --------------- | ------------------ | ------- | ------- | -------- | ------------------------ | ------------- |
+| @1280           | Grid               | 32      | 0       | 0        | 0                        | 0             |
+| @1280           | Search             | 26      | 7       | 6        | 0                        | 1             |
+| @1280           | Watch suggested    | 23      | 2       | 0        | 0                        | 2             |
+| @1280           | Channel Shorts tab | 48      | 0       | 0        | 0                        | 0             |
+| @1440           | Grid               | 32      | 0       | 0        | 0                        | 0             |
+| @1440           | Search             | 15      | 7       | 0        | 6                        | 1             |
+| @1440           | Watch suggested    | 31      | 30      | 4        | 26                       | 0             |
+| @1440           | Channel Shorts tab | 48      | 0       | 0        | 0                        | 0             |
+| @375 mobile     | Grid               | 29      | 0       | 0        | 0                        | 0             |
+| @375 mobile     | Search             | 18      | 3       | 3        | 0                        | 0             |
+| @375 mobile     | Watch suggested    | 13      | 5       | 0        | 0                        | 5             |
+| @375 mobile     | Channel Shorts tab | 29      | 0       | 0        | 0                        | 0             |
+| @375 desktop UA | Grid               | 16      | 0       | 0        | 0                        | 0             |
+| @375 desktop UA | Search             | 19      | 8       | 4        | 3                        | 1             |
+| @375 desktop UA | Watch suggested    | 9       | 3       | 3        | 0                        | 0             |
+| @375 desktop UA | Channel Shorts tab | 12      | 0       | 0        | 0                        | 0             |
+| @1280x720       | Watch suggested    | 21      | 3       | 0        | 0                        | 3             |
+| @1280x1080      | Watch suggested    | 34      | 33      | 4        | 29                       | 0             |
+|                 | **Total**          | **455** | **101** | **24**   | **64**                   | **13**        |
 
 All 24 measured chips were attributed by ancestry, three or four levels up, and none by the
 geometric fallback. No chip was attributed to a thumbnail that another chip already held.
@@ -182,10 +182,10 @@ geometric fallback. No chip was attributed to a thumbnail that another chip alre
 An absence here is a result, not a gap, and it now means what it says: the page showed no `New`
 chip of any kind, not that a card climb came back empty.
 
-| Surface | Profiles | Cards scanned | Chips on the page |
-|---|---|---|---|
-| Grid card (channel videos, home feed proxy) | @1280, @1440, @375 mobile, @375 desktop UA | 32, 32, 29, 16 | 0 on all four |
-| Channel Shorts tab | @1280, @1440, @375 mobile, @375 desktop UA | 48, 48, 29, 12 | 0 on all four |
+| Surface                                     | Profiles                                   | Cards scanned  | Chips on the page |
+| ------------------------------------------- | ------------------------------------------ | -------------- | ----------------- |
+| Grid card (channel videos, home feed proxy) | @1280, @1440, @375 mobile, @375 desktop UA | 32, 32, 29, 16 | 0 on all four     |
+| Channel Shorts tab                          | @1280, @1440, @375 mobile, @375 desktop UA | 48, 48, 29, 12 | 0 on all four     |
 
 That is 8 of the 18 surface and profile combinations, 246 cards, and not one chip. The other 10
 combinations all produced at least one.

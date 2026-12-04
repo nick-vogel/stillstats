@@ -10,23 +10,23 @@
 
 ## What was verified and how
 
-| Check | Method | Result |
-| --- | --- | --- |
-| Install | `pnpm install --frozen-lockfile` in the integration worktree | ok, already up to date |
-| Lint | `pnpm lint` | green (828 files) |
-| Typecheck | `pnpm typecheck` | green |
-| Build | `pnpm build` | green |
-| Unit and integration suites | `pnpm test` (Testcontainers Postgres, `TEST_DATABASE_ADMIN_URL` unset) | green: 215 files, 5424 passed, 1 expected fail |
-| Browser walk | `pnpm run --if-present test:browser` (system Chrome) | green: 126 steps, no content security policy violation; the expected 401s on the signed-out tool page |
-| Tautology audit | the 8 changed test files copied into a scratch worktree at `50d69539`, run with `pnpm exec vitest run <files> --reporter=json` twice | 79 added or changed tests: 67 red at base, 12 green (see Test quality) |
-| Finding 1 (focus after Enter) | `docs/reviews/creator-analytics-934/repro/min-field-enter-focus.sh`, which inserts a case into `apps/web/src/app.test.ts` in a scratch worktree at HEAD | red at `a5a8a81c`: focus is on `<body>` after the commit |
-| Finding 1 fix | the recommended diff applied in a scratch worktree, then the repro plus `apps/web/src/app.test.ts` and `apps/web/src/video-list.test.ts` | repro green, 780 of 780 green, web typecheck green |
-| Finding 2 (history sort with no way back) | `pnpm exec vitest run --config docs/reviews/creator-analytics-934/repro/history-sort-dead-end.vitest.config.ts` | red at `a5a8a81c` on both tests |
-| Extension answer unchanged with no new parameters | read `listVideos`, `videoReachOf(…, null)`, `isPartialFor`, `hasNoValue` against base; the extension sends no `trafficSource`, `minImpressions` or history sort (`apps/extension/src/product-api.test.ts:515`, `:586`) | holds (by reading; no differential harness, as every changed branch is gated on a new parameter or key) |
-| Refusal order and quota | read `apps/api/src/routes/videos.ts` and `apps/api/src/video-list.ts:495-510` | route 400s, then the uploads read (`not_connected`), then `consent_missing`, then the two 403s, then the first Analytics read |
-| Em-dashes in shipped copy | grep for `—` and `–` over every added line of `upgrade.ts`, `index.html`, `footer.html`, `VideoList.tsx`, `video-list.ts`, `traffic-sources.ts` | none |
-| Gemini finder | `~/.claude/bin/gemini-review` | not run: exit 14, network error |
-| Controls row on a slow entitlements read, ended channel's first load, select width at 375px | not run: needs a throttled browser session on a signed-in Pro and ended channel | recorded under Needs Further Investigation |
+| Check                                                                                       | Method                                                                                                                                                                                                                 | Result                                                                                                                        |
+| ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Install                                                                                     | `pnpm install --frozen-lockfile` in the integration worktree                                                                                                                                                           | ok, already up to date                                                                                                        |
+| Lint                                                                                        | `pnpm lint`                                                                                                                                                                                                            | green (828 files)                                                                                                             |
+| Typecheck                                                                                   | `pnpm typecheck`                                                                                                                                                                                                       | green                                                                                                                         |
+| Build                                                                                       | `pnpm build`                                                                                                                                                                                                           | green                                                                                                                         |
+| Unit and integration suites                                                                 | `pnpm test` (Testcontainers Postgres, `TEST_DATABASE_ADMIN_URL` unset)                                                                                                                                                 | green: 215 files, 5424 passed, 1 expected fail                                                                                |
+| Browser walk                                                                                | `pnpm run --if-present test:browser` (system Chrome)                                                                                                                                                                   | green: 126 steps, no content security policy violation; the expected 401s on the signed-out tool page                         |
+| Tautology audit                                                                             | the 8 changed test files copied into a scratch worktree at `50d69539`, run with `pnpm exec vitest run <files> --reporter=json` twice                                                                                   | 79 added or changed tests: 67 red at base, 12 green (see Test quality)                                                        |
+| Finding 1 (focus after Enter)                                                               | `docs/reviews/creator-analytics-934/repro/min-field-enter-focus.sh`, which inserts a case into `apps/web/src/app.test.ts` in a scratch worktree at HEAD                                                                | red at `a5a8a81c`: focus is on `<body>` after the commit                                                                      |
+| Finding 1 fix                                                                               | the recommended diff applied in a scratch worktree, then the repro plus `apps/web/src/app.test.ts` and `apps/web/src/video-list.test.ts`                                                                               | repro green, 780 of 780 green, web typecheck green                                                                            |
+| Finding 2 (history sort with no way back)                                                   | `pnpm exec vitest run --config docs/reviews/creator-analytics-934/repro/history-sort-dead-end.vitest.config.ts`                                                                                                        | red at `a5a8a81c` on both tests                                                                                               |
+| Extension answer unchanged with no new parameters                                           | read `listVideos`, `videoReachOf(…, null)`, `isPartialFor`, `hasNoValue` against base; the extension sends no `trafficSource`, `minImpressions` or history sort (`apps/extension/src/product-api.test.ts:515`, `:586`) | holds (by reading; no differential harness, as every changed branch is gated on a new parameter or key)                       |
+| Refusal order and quota                                                                     | read `apps/api/src/routes/videos.ts` and `apps/api/src/video-list.ts:495-510`                                                                                                                                          | route 400s, then the uploads read (`not_connected`), then `consent_missing`, then the two 403s, then the first Analytics read |
+| Em-dashes in shipped copy                                                                   | grep for `—` and `–` over every added line of `upgrade.ts`, `index.html`, `footer.html`, `VideoList.tsx`, `video-list.ts`, `traffic-sources.ts`                                                                        | none                                                                                                                          |
+| Gemini finder                                                                               | `~/.claude/bin/gemini-review`                                                                                                                                                                                          | not run: exit 14, network error                                                                                               |
+| Controls row on a slow entitlements read, ended channel's first load, select width at 375px | not run: needs a throttled browser session on a signed-in Pro and ended channel                                                                                                                                        | recorded under Needs Further Investigation                                                                                    |
 
 **Overall:** The API side holds: the sorts, the per-source reach, the minimum and the refusals do what the epic asks, a request without the new parameters answers as before, and the new API tests state rules and go red at base. Two MEDIUM web findings stop the PR: pressing Enter in the minimum impressions field drops keyboard focus to the page, and a CTR or impressions sort the list cannot show (after a switch to a free channel, or on a paid channel with no stored day yet) leaves the creator with no control that changes the sort. Six LOW findings follow, among them the copy tests that #945's acceptance criteria ask for and the global rule forbids, which is Nick's call. Run one remediation pass over findings 1 and 2, then open the PR; the LOWs can ride the same pass or become tickets.
 
@@ -93,6 +93,7 @@ Not applicable: this is the branch's first review doc. The #944 lane's deferred 
 The JSDoc above `MinImpressionsField` (`VideoList.tsx:114-119`) says "Keyed on that minimum by its parent, so a change of the address resets the text"; change that sentence to say the field takes the minimum in force whenever it changes.
 
 **Remediation brief**
+
 - **Design intent:** the minimum field is uncontrolled: its text is the creator's until Enter or blur commits it, a bad value puts back the minimum in force, and a commit equal to the minimum in force does nothing (assumptions 25 and 32 of #944). Each commit is a navigation and a list read. The traffic source select and the field leave the controls row together, and when they leave holding focus, focus goes to "Videos per page" (`a4a99fd8`).
 - **Full surface:** `apps/web/src/VideoList.tsx:8-17` (the `Ref` import), `:114-119` (JSDoc), `:120-155` (`MinImpressionsField`), `:199` (the key); the parent passes `ref={minimum}` at `:200`, a `useRef<HTMLInputElement>(null)` at `:173`, which already fits `RefObject<HTMLInputElement | null>`. Add app tests in the describe "the history filters leaving the controls row with focus in one" of `apps/web/src/app.test.ts:3452`: the repro case below as a real test, and one that changes the address's minimum while the field is mounted (for example `window.history.pushState` to `?minImpressions=100` plus a `popstate`, as `app.test.ts:4046` does) and reads `100` in the field.
 - **Must preserve:** the address change still resets the field's text (Back, Forward, a channel switch, a link to a list address); nothing pins it today, so the new test above must. The free-channel Enter-on-empty path still unmounts the filters and gives focus to "Videos per page" (`app.test.ts:3493`). The other three tests at `app.test.ts:3481`, `:3510` and `:3522`. A blur after an Enter commit commits nothing (the value then equals the minimum in force). `minImpressionsChangeOf` and its tests at `apps/web/src/video-list.test.ts:919` and `:924`.
@@ -166,6 +167,7 @@ export function routeAfterListAnswerOf(route: Route, answer: VideoListAnswer): R
 Update the JSDoc of `routeAfterListAnswerOf` (`video-list.ts:834-839`) to name the new rule, and the JSDoc of `videoListViewOf` (`:62-65`).
 
 **Remediation brief**
+
 - **Design intent:** the address never names a sort the list cannot say: the list replaces, never pushes, any route the answer shows it cannot sort by (a page past the last, a source sort without revenue, a refused custom range), so Back does not return to it. A history sort needs the stored history; a free channel, an ended one past its purge date, and a paid one with no stored day cannot show the columns, so the sort goes to newest first on page 1 (`routeWithColumnOff` sets the default sort and page 1). The traffic source and minimum stay in the address: a free channel then meets `filter_without_history`, whose controls show to clear (`historyFiltersShownOf`, `59752ecc`).
 - **Full surface:** `apps/web/src/video-list.ts:57-60` (`VideoListView`), `:66-79` (`videoListViewOf`), `:729-731` (beside `routeWithSourcesOff`, add `routeWithHistorySortOff`), `:834-843` (`routeAfterListAnswerOf` and its JSDoc); `apps/web/src/VideoList.tsx:495-500` (the answer handler); `apps/web/src/VideoDetail.tsx:476` lands a `refused` view as the stepper's failure and needs no change, since the `historySort` flag is optional; `historySortKeys` is already imported in `video-list.ts:4`. Tests: `apps/web/src/video-list.test.ts` beside the `routeAfterListAnswerOf` cases (a `-ctr` route and an answer without `history` give `-publishedAt` on page 1; an answer with `history` keeps `-ctr`), beside the refusal cases at `:479-491` (the sort refusal carries the flag, the filter refusal does not), and one app test in `apps/web/src/app.test.ts` that answers the list with `api.failNext('GET <list route>', { status: 403, body: { error: 'sort_without_history' } })` (helper at `apps/web/src/fake-api.ts:402`) on `?sort=-ctr` and reads the list newest first with `-ctr` gone from the address.
 - **Must preserve:** `routeAfterListAnswerOf`'s source-sort rule and its page clamp, which runs only when no sort was rewritten (the existing `routeAfterListAnswerOf` tests in `video-list.test.ts`); the `sort_without_history` text and its test (it still reaches the detail screen's stepper through `VideoDetail.tsx:476`); the `filter_without_history` refusal and its clearable controls (`app.test.ts:3481`, `:3493`); a Pro channel's CTR sort, untouched since its answer carries `history`. The fallback navigates directly, never through `changeControl`, so it sends no `video_sort_changed` and no `repackaging_view_opened`.
@@ -198,6 +200,7 @@ Update the JSDoc of `routeAfterListAnswerOf` (`video-list.ts:834-839`) to name t
 ```
 
 **Remediation brief**
+
 - **Design intent:** as finding 1: only a whole number from 1 or an empty field commits; anything else puts back the minimum in force.
 - **Full surface:** `apps/web/src/VideoList.tsx:131-135`. Apply after finding 1, which changes the same component.
 - **Must preserve:** an empty field still clears (`app.test.ts:3493`); `minImpressionsChangeOf` unchanged.
@@ -218,6 +221,7 @@ Update the JSDoc of `routeAfterListAnswerOf` (`video-list.ts:834-839`) to name t
 **Recommended fix** — one exported helper in `route.ts`, `wholeMinimumOf(text: string): number | undefined` returning `/^[1-9]\d{0,14}$/.test(text) ? Number(text) : undefined`, used by `minImpressionsOfText` and `minImpressionsChangeOf`.
 
 **Remediation brief**
+
 - **Design intent:** the minimum the address carries is exactly the number the creator typed, and the API accepts it.
 - **Full surface:** `apps/web/src/route.ts:166-167`, `apps/web/src/video-list.ts:692-698`. Leave `route.ts:189` (the page) alone unless the same commit names it as a refactor.
 - **Must preserve:** the bad-value table at `apps/web/src/route.test.ts:285` and the round-trip at `:263`; `minImpressionsChangeOf`'s tests at `video-list.test.ts:919`, `:924`.
@@ -246,6 +250,7 @@ and in `traffic-sources.test.ts`, `expect(labelOf(type)).toBe(bar?.name)` and `e
 **Recommended fix** — API: export the map's codes from `video-history.ts` (`export const storedTrafficSourceCodes = [...analyticsTypeOfCode.keys()]`) and map those plus `named` in the test. Web: drop the two identity assertions in the loop and the sorted-values comparison, keep the literal labels, assert the count of options (25) and that values are unique, and delete the test at `:136`.
 
 **Remediation brief**
+
 - **Design intent:** `reachTrafficSourceTypes` is the list the filter offers and the API accepts; it must equal every type a stored code maps onto plus the five named `REPORTING_<code>` types (assumption 12 of #944).
 - **Full surface:** `apps/api/src/video-history.ts:27-51`, `apps/api/src/video-history.test.ts:114-122`, `apps/web/src/traffic-sources.test.ts:106-136`.
 - **Must preserve:** the literal name checks at `traffic-sources.test.ts:110-112` and the first-three order check at `:129-133`; the test at `:29`.
@@ -266,6 +271,7 @@ and in `traffic-sources.test.ts`, `expect(labelOf(type)).toBe(bar?.name)` and `e
 **Recommended fix** — Nick decides at the PR. If the rule wins: keep the placement rules inside these tests (the card key order `['reach', 'comparisons', 'repackaging', 'history', 'next']`, the item and sentence positions beside their neighbours) and drop the word-for-word strings. For the tests outside the AC: the refusal tests observe the branch by asserting the message differs from the generic `Reading the videos failed: <code>`; the empty-list tests keep the locale rule (`1,500`) and drop the sentence; the traffic source label literals at `:110-112` stay as the only non-identity check of finding 5 unless replaced.
 
 **Remediation brief**
+
 - **Design intent:** copy is held by Nick's word-for-word approval on the epic's PR, not by the suite; tests keep the rules over copy (order, placement, no em-dash, a branch observed through its text).
 - **Full surface:** the locations above.
 - **Must preserve:** `upgrade.test.ts:167` (no feature card holds an em-dash) and `site.test.ts:339` (no site page contains an em-dash); the order assertions.
@@ -287,6 +293,7 @@ and in `traffic-sources.test.ts`, `expect(labelOf(type)).toBe(bar?.name)` and `e
 **Recommended fix** — in each test, `api.failNext('<the list route>', { status: 403, body: { error: 'filter_without_history' } })` before `render`, and keep the assertions.
 
 **Remediation brief**
+
 - **Design intent:** a free channel whose address carries a filter sees the refusal and the controls to clear it; clearing the last one moves focus to "Videos per page".
 - **Full surface:** `apps/web/src/app.test.ts:3481-3507`; `failNext` at `apps/web/src/fake-api.ts:402`.
 - **Must preserve:** both tests' assertions; they are review pass 3 finding 1's proof.
@@ -306,22 +313,27 @@ and in `traffic-sources.test.ts`, `expect(labelOf(type)).toBe(bar?.name)` and `e
 ## Needs Further Investigation
 
 ### A. The controls row still moves on a slow entitlements read and on an ended channel's first load — a throttled browser session would confirm it
+
 - **Found by:** Claude
 - The #944 lane's deferred F4.2 and F4.3. `paid={channelPaidOf(entitlements, shownChannelId)}` (`apps/web/src/App.tsx:868`) is false until `/api/me/entitlements` lands, and `EntitlementsAnswer` carries no purge date, so an ended channel before its purge date reads as not paid. To confirm: on a Pro channel and an ended one, at 375px and 1280px, delay `/api/me/entitlements` in devtools and watch whether the traffic source select and minimum field appear between "Videos per page" and the visibility switch after the list lands. MEDIUM if confirmed (layout shift, no wrong number).
 
 ### B. A blur fired as the focused input is removed may commit twice — moot once finding 1 lands
+
 - **Found by:** Claude
 - happy-dom fires no blur on removal; whether Chrome delivers one to the old fiber is unverified. The worst case is a redundant `replaceState` (`historyMoveOf`, `apps/web/src/route.ts:552-558`, replaces when the route is on view). Finding 1's fix removes the removal.
 
 ### C. The minimum hides a partial video by its partial impressions — Nick's call
+
 - **Found by:** Claude
 - In `lifetime`, or any window that starts before the stored history, a video's impressions cover only the held days, and `apps/api/src/video-list.ts:595-601` compares them with the minimum as if whole, though the sort puts the same partial videos last for covering fewer days. The recorded assumptions (16 to 19 of #944) do not cover partial rows. Either state it in the `minImpressions` JSDoc or keep partial rows in, as rows with no `history` are kept.
 
 ### D. An address that already carries a history sort sends no `repackaging_view_opened` — Nick's call
+
 - **Found by:** Claude
 - A bookmarked `?sort=-ctr` page sends nothing; a later click on that heading sends the event as the first step. Assumption 9 of #943 chose clicks only. Whether a loaded address counts as "applies" is a product question for the OpenPanel review on the PR.
 
 ### E. The traffic source select's width with long names at 375px
+
 - **Found by:** Claude
 - `.controls` wraps (`apps/web/src/app.css:830`); happy-dom cannot measure the select with "Direct or unknown sources". Check in the browser at 375px.
 
@@ -370,11 +382,11 @@ Not ready as-is. Gate: findings 1 and 2 (MEDIUM, both introduced) are fixed befo
 
 Scope: CRITICAL, HIGH and MEDIUM (findings 1 and 2). Findings 3, 4, 5, 7 and 8 (LOW) are deliberately deferred to Nick; finding 6 (LOW) waits on his decision on the PR, per its scope note.
 
-| Finding | Commit | Proof | Comments added | Verify verdict |
-| --- | --- | --- | --- | --- |
-| 1 (MEDIUM) | `97fd33e2` creator-analytics#934 pre-PR review 1 finding 1: Pressing Enter with a new minimum drops keyboard focus to the page | red→green: `pnpm exec vitest run apps/web/src/app.test.ts -t 'keeps focus in the minimum field'` (red before the fix, `<body>` focused); `sh docs/reviews/creator-analytics-934/repro/min-field-enter-focus.sh <scratch>` green at `97fd33e2`. The address-reset pin ("a change of the minimum in the address puts the new minimum in the field") goes red with the layout effect removed (mutant in a scratch worktree) | 0 (the existing JSDoc corrected, as the brief asked) | fixed (disprove agent) |
+| Finding    | Commit                                                                                                                                      | Proof                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | Comments added                                        | Verify verdict                                      |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- | --------------------------------------------------- |
+| 1 (MEDIUM) | `97fd33e2` creator-analytics#934 pre-PR review 1 finding 1: Pressing Enter with a new minimum drops keyboard focus to the page              | red→green: `pnpm exec vitest run apps/web/src/app.test.ts -t 'keeps focus in the minimum field'` (red before the fix, `<body>` focused); `sh docs/reviews/creator-analytics-934/repro/min-field-enter-focus.sh <scratch>` green at `97fd33e2`. The address-reset pin ("a change of the minimum in the address puts the new minimum in the field") goes red with the layout effect removed (mutant in a scratch worktree)                                              | 0 (the existing JSDoc corrected, as the brief asked)  | fixed (disprove agent)                              |
 | 2 (MEDIUM) | `97811171` creator-analytics#934 pre-PR review 1 finding 2: A CTR or impressions sort the list cannot show leaves no way to change the sort | red→green: `pnpm exec vitest run --config docs/reviews/creator-analytics-934/repro/history-sort-dead-end.vitest.config.ts` (both tests; see the repro note below) and the new tests in `apps/web/src/video-list.test.ts` (the sort refusal's mark, the two answer-without-history cases) and `apps/web/src/app.test.ts` describe "a CTR or impressions sort the list cannot show" (goes red with the answer handler's fallback removed, mutant in a scratch worktree) | 0 (two existing JSDocs corrected, as the brief asked) | fixed (disprove agent), with two gaps: rework below |
-| 2 rework | `262b75be` creator-analytics#934 pre-PR review 1 finding 2 rework: Pin the history sort fallback's own failure, its replace and its silence | the new fallback-refused test goes red when the fallback drops the traffic source (mutant in a scratch worktree); the verifier's mutants also turned the history-length, track and read-count assertions red | 0 (one existing comment corrected) | fixed (scoped re-verify) |
+| 2 rework   | `262b75be` creator-analytics#934 pre-PR review 1 finding 2 rework: Pin the history sort fallback's own failure, its replace and its silence | the new fallback-refused test goes red when the fallback drops the traffic source (mutant in a scratch worktree); the verifier's mutants also turned the history-length, track and read-count assertions red                                                                                                                                                                                                                                                          | 0 (one existing comment corrected)                    | fixed (scoped re-verify)                            |
 
 Full checks at `262b75be` (production code as at `97811171`, plus one comment): `pnpm lint`, `pnpm typecheck` green; at `97811171`: `pnpm build` green, `pnpm test` green (215 files, 5430 passed, 1 expected fail), `pnpm run --if-present test:browser` green. After the rework, lint, typecheck and `app.test.ts` with `video-list.test.ts` (786 tests) green.
 
@@ -383,11 +395,14 @@ Repro note: `repro/history-sort-dead-end.test.ts`'s last line asserted the `sort
 Verifier notes not acted on: the scoped re-verify suggested asserting the filter refusal's exact text in the fallback-refused test; that is a copy pin (tests-state-a-rule, and finding 6's open decision), and the read-count assertion already tells the two refusals apart. It also could not name a mutant that the traffic source select assertion alone catches; the alert and read-count assertions carry the goal.
 
 ### Known regressions, deferred
+
 - None.
 
 ### Rework briefs
+
 - Finding 2 rework. Achieve: the comment over the list's replace navigation (`apps/web/src/VideoList.tsx:533-534`) names the CTR or impressions sort the answer rule now rewrites; a committed test covers the fallback route itself refused (`?sort=-ctr&trafficSource=YT_SEARCH`, `sort_without_history` then `filter_without_history`: the address keeps the filter, the refusal shows with the select to clear, two reads, no loop); the refusal test pins the replace (history length unchanged) and that only `video_list_viewed` is tracked. Preserve: every production line of `97811171`. Proof: the describe "a CTR or impressions sort the list cannot show" green, and its new assertions red under mutants that push, track, drop the filter or loop.
 
 ### Approach decisions (remediation round 1)
+
 - Minimum impressions field resync: applied as recorded above (the key dropped, a layout effect on the minimum in force writes the uncontrolled input's text; the ref prop narrowed to `RefObject<HTMLInputElement | null>`).
 - A history sort the list cannot show: applied as recorded above. The `sort_without_history` view keeps kind `refused` and carries an optional `historySort: true` mark, so the video screen's stepper needs no change. The answer handler navigates only when `routeWithHistorySortOff` changes the route, mirroring the `routeAfterListAnswerOf` branch below it (`after !== currentRoute.current`), so a marked refusal with nothing to rewrite still shows rather than leaving the list loading. In `routeAfterListAnswerOf` the history rule runs after the source-sort rule and before the page clamp, which still runs only when no sort was rewritten.

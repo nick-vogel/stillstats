@@ -63,17 +63,17 @@ why every record now carries a `suspectFill` flag and every group a count of the
 
 Measured on `badge-shape.ytBadgeShapeHost`, which is the painted chip.
 
-| Property | Value |
-|---|---|
-| Font size | 12px |
-| Font weight | 500 |
-| Chip height | 20px |
-| Text height inside it | 18px |
-| Background | `rgba(0, 0, 0, 0.6)` |
-| Corner radius | 4px |
-| Padding | 1px 4px |
-| Font family | `Roboto, Arial, sans-serif` |
-| Corner | bottom right |
+| Property              | Value                       |
+| --------------------- | --------------------------- |
+| Font size             | 12px                        |
+| Font weight           | 500                         |
+| Chip height           | 20px                        |
+| Text height inside it | 18px                        |
+| Background            | `rgba(0, 0, 0, 0.6)`        |
+| Corner radius         | 4px                         |
+| Padding               | 1px 4px                     |
+| Font family           | `Roboto, Arial, sans-serif` |
+| Corner                | bottom right                |
 
 The chip WIDTH follows the digits, because the padding is fixed: it is the text width plus 4px on
 each side. The text runs 30.45px for `m:ss` and `mm:ss` and 40.44px for `h:mm:ss`, so the chip is
@@ -83,12 +83,12 @@ each side. The text runs 30.45px for `m:ss` and `mm:ss` and 40.44px for `h:mm:ss
 
 Measured from the thumbnail's bottom-right corner to the CHIP's, not to its text.
 
-| Tool surface | Measured box | Right | Bottom |
-|---|---|---|---|
-| Search results, 500 x 281 | 500x281 | 8px | 8px |
-| Home feed, 347 x 195 | 347x195 | 8px | 8px |
-| Suggested, beside a video, 220 x 124 | 220x124 and 248x139 | 4px | 4px |
-| Home feed on a phone, 160 x 90 | 160x90 | 5px | 5px |
+| Tool surface                         | Measured box        | Right | Bottom |
+| ------------------------------------ | ------------------- | ----- | ------ |
+| Search results, 500 x 281            | 500x281             | 8px   | 8px    |
+| Home feed, 347 x 195                 | 347x195             | 8px   | 8px    |
+| Suggested, beside a video, 220 x 124 | 220x124 and 248x139 | 4px   | 4px    |
+| Home feed on a phone, 160 x 90       | 160x90              | 5px   | 5px    |
 
 **Search and the home feed are the same, and the two smaller surfaces each differ.** Three values,
 not two. The correction subtracted the same 4px and 1px from every row, so it did not change how

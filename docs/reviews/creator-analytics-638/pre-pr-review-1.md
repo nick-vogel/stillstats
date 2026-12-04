@@ -8,21 +8,21 @@
 
 ## What was verified and how
 
-| Check | Method | Result |
-| --- | --- | --- |
-| Install | `pnpm install --frozen-lockfile` | green, lockfile unchanged |
-| Lint | `pnpm lint` | green, 671 files including this review's repro |
-| Typecheck | `pnpm typecheck` | green |
-| Build | `pnpm build` | green |
-| Full suite | `pnpm test` (Testcontainers Postgres), `TEST_DATABASE_ADMIN_URL` unset | green: 162 files, 4,109 passed, 1 expected fail |
-| Touched test files | `pnpm exec vitest run apps/web/src/app.test.ts apps/web/src/placeholder.test.ts apps/web/test/web.test.ts` | green: 480 passed |
-| Browser walk at HEAD | `pnpm test:browser` in a scratch worktree at `9cbd27c` | green: no content security policy violation in 62 steps, first run, 73s |
-| Base oracle for the walk | HEAD's `browser-walk.ts` copied over a scratch worktree at `511ab6b`, then `pnpm test:browser` | red in `state: audience grid columns` only: stretched cards at 1280px and 2560px (US states 144px, Gender 68px, and more) and a row-major order. The placeholder step and the second-read step pass at base (see Test quality) |
-| Column use at wide widths (Finding 1) | `docs/reviews/creator-analytics-638/repro/measure-columns.ts` at HEAD and base, 1280 to 3840px | HEAD fills 6 of 7 column boxes from 2560px up, 324.58px blank at the right; base's grid fills all 7 tracks |
-| Mutation: `break-inside: avoid` removed | scratch worktree at `9cbd27c`, the line deleted from `apps/web/src/app.css`, `pnpm test:browser` | red in three steps: the column order, the second read, and the note places. So the walk holds the rule (Dismissed bullet 1) |
-| Fragmented card in the walk's measure | scratch HTML page in headless Chrome with the branch's `.audience-grid` rules | a card split over three columns reads `getClientRects().length` 3, a union box and slack −17, so `slack > 1` alone misses it; the walk's other steps catch it on the real data (row above) |
-| Tautology audit | base oracle above, plus a read of the renamed vitest tests | see Test quality |
-| Real displays at 2560px and wider | not run on hardware | the walk's 2560px emulation and the measurement stand in |
+| Check                                   | Method                                                                                                     | Result                                                                                                                                                                                                                         |
+| --------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Install                                 | `pnpm install --frozen-lockfile`                                                                           | green, lockfile unchanged                                                                                                                                                                                                      |
+| Lint                                    | `pnpm lint`                                                                                                | green, 671 files including this review's repro                                                                                                                                                                                 |
+| Typecheck                               | `pnpm typecheck`                                                                                           | green                                                                                                                                                                                                                          |
+| Build                                   | `pnpm build`                                                                                               | green                                                                                                                                                                                                                          |
+| Full suite                              | `pnpm test` (Testcontainers Postgres), `TEST_DATABASE_ADMIN_URL` unset                                     | green: 162 files, 4,109 passed, 1 expected fail                                                                                                                                                                                |
+| Touched test files                      | `pnpm exec vitest run apps/web/src/app.test.ts apps/web/src/placeholder.test.ts apps/web/test/web.test.ts` | green: 480 passed                                                                                                                                                                                                              |
+| Browser walk at HEAD                    | `pnpm test:browser` in a scratch worktree at `9cbd27c`                                                     | green: no content security policy violation in 62 steps, first run, 73s                                                                                                                                                        |
+| Base oracle for the walk                | HEAD's `browser-walk.ts` copied over a scratch worktree at `511ab6b`, then `pnpm test:browser`             | red in `state: audience grid columns` only: stretched cards at 1280px and 2560px (US states 144px, Gender 68px, and more) and a row-major order. The placeholder step and the second-read step pass at base (see Test quality) |
+| Column use at wide widths (Finding 1)   | `docs/reviews/creator-analytics-638/repro/measure-columns.ts` at HEAD and base, 1280 to 3840px             | HEAD fills 6 of 7 column boxes from 2560px up, 324.58px blank at the right; base's grid fills all 7 tracks                                                                                                                     |
+| Mutation: `break-inside: avoid` removed | scratch worktree at `9cbd27c`, the line deleted from `apps/web/src/app.css`, `pnpm test:browser`           | red in three steps: the column order, the second read, and the note places. So the walk holds the rule (Dismissed bullet 1)                                                                                                    |
+| Fragmented card in the walk's measure   | scratch HTML page in headless Chrome with the branch's `.audience-grid` rules                              | a card split over three columns reads `getClientRects().length` 3, a union box and slack −17, so `slack > 1` alone misses it; the walk's other steps catch it on the real data (row above)                                     |
+| Tautology audit                         | base oracle above, plus a read of the renamed vitest tests                                                 | see Test quality                                                                                                                                                                                                               |
+| Real displays at 2560px and wider       | not run on hardware                                                                                        | the walk's 2560px emulation and the measurement stand in                                                                                                                                                                       |
 
 **Overall:** The branch does what #689 asks. The cards flow into 18rem columns, none stretches, the DOM order reads down the columns, the placeholder sits in the same container, and the second read holds every card's left edge, top and height. Every full check is green, and the walk's new checks go red at base. Three LOW findings remain: a blank trailing column from 2560px up that no comment admits, the `audience-grid` name the change walked past, and comment hygiene. Nothing blocks the PR.
 
@@ -52,11 +52,11 @@ The comment above it says "as many 18rem columns as fit on a full screen". That 
 
 **Failure mode:** multicol balancing picks the shortest column height that fits all 8 unbreakable cards, and that height is at least the tallest card's. The cards then fill the columns in order, so any column boxes left over stay empty. Measured at HEAD (container content width 2256px, from 2560px up):
 
-| Width | Column boxes | Columns with cards | Blank at right |
-| --- | --- | --- | --- |
-| 1280 | 3 | 3 | 0.02px |
-| 1920 | 5 | 5 | 0.02px |
-| 2560 / 3000 / 3840 | 7 | 6 | 324.58px |
+| Width              | Column boxes | Columns with cards | Blank at right |
+| ------------------ | ------------ | ------------------ | -------------- |
+| 1280               | 3            | 3                  | 0.02px         |
+| 1920               | 5            | 5                  | 0.02px         |
+| 2560 / 3000 / 3840 | 7            | 6                  | 324.58px       |
 
 The walk's `columnsOf` counts the distinct left edges of the cards, so its 2560px check (`widest <= wide`) passes on the sample's heights only, 6 against 3. With a tall-first card set it would read 3 against 3 and fail. That is a limit of the check, not a false pass today.
 

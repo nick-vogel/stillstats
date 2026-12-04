@@ -39,16 +39,16 @@ the creator authors, so it is the only piece being judged. The rest is chrome.
 ## Method
 
 Every `<img>` on `ytimg.com` larger than 50x30, grouped by rounded box, each surface scrolled to
-force lazy loading. Finding the *title* inside each card took five revisions, and the four that
+force lazy loading. Finding the _title_ inside each card took five revisions, and the four that
 failed are recorded here because each one produced plausible wrong numbers rather than an error:
 
-| Rule tried | How it failed |
-|---|---|
-| Largest text in the card | Picked the duration badge `1:02:25` on desktop search, and `3.3M views` on mobile Shorts. |
-| ...ignoring text drawn ON the thumbnail | Correct on six surfaces. On mobile Shorts it climbed into the grid row and measured the NEIGHBOURING card's title. |
-| ...preferring text nearest THIS thumbnail | Picked the shelf heading `Latest` and `Shorts remixing this video`. |
-| ...stopping the climb at a single-thumbnail card | Broke desktop search, whose thumbnail anchor holds `8:46` and `Now playing`. |
-| **A title is PROSE: 15+ characters, not a clock, count, date or status word** | Correct on every surface, and the rule that shipped. |
+| Rule tried                                                                    | How it failed                                                                                                      |
+| ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Largest text in the card                                                      | Picked the duration badge `1:02:25` on desktop search, and `3.3M views` on mobile Shorts.                          |
+| ...ignoring text drawn ON the thumbnail                                       | Correct on six surfaces. On mobile Shorts it climbed into the grid row and measured the NEIGHBOURING card's title. |
+| ...preferring text nearest THIS thumbnail                                     | Picked the shelf heading `Latest` and `Shorts remixing this video`.                                                |
+| ...stopping the climb at a single-thumbnail card                              | Broke desktop search, whose thumbnail anchor holds `8:46` and `Now playing`.                                       |
+| **A title is PROSE: 15+ characters, not a clock, count, date or status word** | Correct on every surface, and the rule that shipped.                                                               |
 
 **The line clamp is read from the ancestors, not from the text element.** YouTube puts
 `-webkit-line-clamp` on a wrapper, so reading the text element alone reports `none` everywhere.
@@ -112,14 +112,14 @@ surfaced it.
 
 ## Landscape
 
-| Surface | Thumb box | Title | Line height | Clamp | Placement | Gap | Title column |
-|---|---|---|---|---|---|---|---|
-| Grid card (channel videos, proxy for home feed) @1280 and @1440 | 347 x 195 | **16px / 500** | 22px | **2 lines** | below | 13px | 306px (0.88x) |
-| Search results @1280 and @1440 | 500 x 281 | **18px / 400** | 26px | **2 lines** | **beside** | 16px | 481px (0.96x) |
-| Watch page, suggested @1280 | 220 x 124 | **14px / 500** | 20px | **3 lines** | **beside** | 8px | 121px to 126px (0.55x) |
-| Watch page, suggested @1440 | 248 x 139 | 14px / 500 | 20px | 3 lines | beside | 8px | 126px (0.51x) |
-| Grid card @375, mobile UA | 160 x 90 | **14px / 400** | 17.5px | **3 lines** | **beside** | 8px | 119px (0.744x) |
-| Search results @375, mobile UA | 375 x 210 | 14px / 400 | 17.5px | 2 lines | below | 12px | 215px (0.57x) |
+| Surface                                                         | Thumb box | Title          | Line height | Clamp       | Placement  | Gap  | Title column           |
+| --------------------------------------------------------------- | --------- | -------------- | ----------- | ----------- | ---------- | ---- | ---------------------- |
+| Grid card (channel videos, proxy for home feed) @1280 and @1440 | 347 x 195 | **16px / 500** | 22px        | **2 lines** | below      | 13px | 306px (0.88x)          |
+| Search results @1280 and @1440                                  | 500 x 281 | **18px / 400** | 26px        | **2 lines** | **beside** | 16px | 481px (0.96x)          |
+| Watch page, suggested @1280                                     | 220 x 124 | **14px / 500** | 20px        | **3 lines** | **beside** | 8px  | 121px to 126px (0.55x) |
+| Watch page, suggested @1440                                     | 248 x 139 | 14px / 500     | 20px        | 3 lines     | beside     | 8px  | 126px (0.51x)          |
+| Grid card @375, mobile UA                                       | 160 x 90  | **14px / 400** | 17.5px      | **3 lines** | **beside** | 8px  | 119px (0.744x)         |
+| Search results @375, mobile UA                                  | 375 x 210 | 14px / 400     | 17.5px      | 2 lines     | below      | 12px | 215px (0.57x)          |
 
 **The watch-suggested column is the one unstable number in this file**, reading 121px on two runs and
 126px on two others at the same viewport. Everything else reproduced to the pixel across five runs.
@@ -127,12 +127,12 @@ Treat it as 121px to 126px, and assert it with tolerance rather than as an exact
 
 ## Shorts
 
-| Surface | Thumb box | Title | Line height | Clamp | Placement | Gap | Title column |
-|---|---|---|---|---|---|---|---|
-| Channel Shorts tab @1280 and @1440 | 214 x 321 | **16px / 500** | 22px | 2 lines | below | 9px | 153px (0.715x) |
-| Watch page, suggested Shorts @1280 | 115 x 172 | 16px / 500 | 22px | 2 lines | below | 9px | 70px (0.61x) |
-| Channel Shorts tab @375, mobile UA | 186 x 278 | **14px / 400** | 20px | **3 lines** | **OVERLAY, white** | 32px | 148px (0.795x) |
-| Watch suggested Shorts @375, mobile UA | 148 x 263 | **14px / 400** | 20px | **3 lines** | **OVERLAY, white** | 32px | 111px (0.75x) |
+| Surface                                | Thumb box | Title          | Line height | Clamp       | Placement          | Gap  | Title column   |
+| -------------------------------------- | --------- | -------------- | ----------- | ----------- | ------------------ | ---- | -------------- |
+| Channel Shorts tab @1280 and @1440     | 214 x 321 | **16px / 500** | 22px        | 2 lines     | below              | 9px  | 153px (0.715x) |
+| Watch page, suggested Shorts @1280     | 115 x 172 | 16px / 500     | 22px        | 2 lines     | below              | 9px  | 70px (0.61x)   |
+| Channel Shorts tab @375, mobile UA     | 186 x 278 | **14px / 400** | 20px        | **3 lines** | **OVERLAY, white** | 32px | 148px (0.795x) |
+| Watch suggested Shorts @375, mobile UA | 148 x 263 | **14px / 400** | 20px        | **3 lines** | **OVERLAY, white** | 32px | 111px (0.75x)  |
 
 **Gap means a different distance per placement.** Below: image bottom to title top. Beside: image
 right to title left. **Overlay: image bottom to the title block's BOTTOM**, which is 32px on both
@@ -144,12 +144,12 @@ A white title on a photograph is unreadable without something behind it, so the 
 facts, not one. All four are measured, and the tool cannot render this placement honestly without
 them.
 
-| Fact | Value | Both surfaces? |
-|---|---|---|
-| Bottom anchor | **32px** from the cover's bottom edge to the title block's bottom edge | Yes |
-| Left inset | **8px** from the cover's left edge | Yes |
-| Colour | `rgb(255, 255, 255)` | Yes |
-| Scrim | **`linear-gradient(to top, rgba(0, 0, 0, 0.6) 0px, rgba(0, 0, 0, 0) 100%)`**, full cover height, bottom-aligned | Yes |
+| Fact          | Value                                                                                                           | Both surfaces? |
+| ------------- | --------------------------------------------------------------------------------------------------------------- | -------------- |
+| Bottom anchor | **32px** from the cover's bottom edge to the title block's bottom edge                                          | Yes            |
+| Left inset    | **8px** from the cover's left edge                                                                              | Yes            |
+| Colour        | `rgb(255, 255, 255)`                                                                                            | Yes            |
+| Scrim         | **`linear-gradient(to top, rgba(0, 0, 0, 0.6) 0px, rgba(0, 0, 0, 0) 100%)`**, full cover height, bottom-aligned | Yes            |
 
 **The scrim sits on a real element, not a pseudo-element**: a `div.shortsLockupViewModelHostInlineMetadata`
 that wraps the title. Its reported extent is therefore its own box, not a host's, so "full cover
@@ -163,7 +163,7 @@ on exactly that wrapper. The second read only the elements themselves, and a gra
 `::before` or `::after`, which `querySelectorAll` cannot see. **A preview with no scrim overstates
 legibility**, which is the one direction this tool must never err in.
 
-**The two overlay rows were marked *uncertain* in this file's first version and are now measured.**
+**The two overlay rows were marked _uncertain_ in this file's first version and are now measured.**
 The first harness could not see them because it excluded text drawn on the thumbnail, which is
 correct on every other surface and exactly wrong here. Both rows were then confirmed by a targeted
 probe that dumped every text node in the card, and by the rewritten harness at n=29 and n=3, with
@@ -181,15 +181,15 @@ every published value taken as the group median.
 
 ## What the approved design gets wrong
 
-| Design | Measured reality |
-|---|---|
-| `line-height: 1.3` everywhere | Wrong on every surface. Real ratios are 1.375 (16/22), 1.444 (18/26), 1.429 (14/20) and 1.25 (14/17.5 on mobile). Line height is per surface, not one value. |
-| `font-weight: 500` everywhere | Desktop search is **400** at 18px, and every mobile surface is 400. |
-| 2 line clamp everywhere | Watch suggested, the mobile grid card and **both mobile Shorts surfaces** clamp to **3**. |
-| Every title below its thumbnail | **Four of the nine measured surfaces put it below.** Three put it beside, and **two draw it ON the cover in white.** |
-| Size from tile width by formula | **Wrong on five of the nine measured surfaces, not two.** Applying the design's own `w>=400?18:w>=300?16:w>=180?14:w>=140?12:9` to every row of both tables above: 160 is **14px, not 12px**; 375 is **14px, not 16px**; 214 is **16px, not 14px**; 115 is **16px, not 9px**; and 148 is **14px, not 12px**. It is right on the other four (347, 500, watch-suggested at both 220 and 248, and 186). The earlier "wrong on two" named only the two checked by hand, and **148 is a shipped tile**. |
-| Title column equals the tile width | Never true. It runs 0.51x to 0.96x of the thumbnail width, because an avatar indents it on the grid card and a menu button truncates it on the Shorts card. Both are chrome this tool does not ship. |
-| One title colour | Two: `#0F0F0F` where the title sits outside the image, white where it is drawn on it. |
+| Design                             | Measured reality                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `line-height: 1.3` everywhere      | Wrong on every surface. Real ratios are 1.375 (16/22), 1.444 (18/26), 1.429 (14/20) and 1.25 (14/17.5 on mobile). Line height is per surface, not one value.                                                                                                                                                                                                                                                                                                                                       |
+| `font-weight: 500` everywhere      | Desktop search is **400** at 18px, and every mobile surface is 400.                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| 2 line clamp everywhere            | Watch suggested, the mobile grid card and **both mobile Shorts surfaces** clamp to **3**.                                                                                                                                                                                                                                                                                                                                                                                                          |
+| Every title below its thumbnail    | **Four of the nine measured surfaces put it below.** Three put it beside, and **two draw it ON the cover in white.**                                                                                                                                                                                                                                                                                                                                                                               |
+| Size from tile width by formula    | **Wrong on five of the nine measured surfaces, not two.** Applying the design's own `w>=400?18:w>=300?16:w>=180?14:w>=140?12:9` to every row of both tables above: 160 is **14px, not 12px**; 375 is **14px, not 16px**; 214 is **16px, not 14px**; 115 is **16px, not 9px**; and 148 is **14px, not 12px**. It is right on the other four (347, 500, watch-suggested at both 220 and 248, and 186). The earlier "wrong on two" named only the two checked by hand, and **148 is a shipped tile**. |
+| Title column equals the tile width | Never true. It runs 0.51x to 0.96x of the thumbnail width, because an avatar indents it on the grid card and a menu button truncates it on the Shorts card. Both are chrome this tool does not ship.                                                                                                                                                                                                                                                                                               |
+| One title colour                   | Two: `#0F0F0F` where the title sits outside the image, white where it is drawn on it.                                                                                                                                                                                                                                                                                                                                                                                                              |
 
 ## Limits, stated so nobody over-trusts this
 
