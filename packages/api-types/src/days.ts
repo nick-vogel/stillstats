@@ -68,8 +68,8 @@ export function pacificDayOf(time: Date | string): string {
   return pacificDayFormat.format(typeof time === 'string' ? new Date(time) : time)
 }
 
-// Built once: building a formatter costs far more than formatting, and the video list asks for
-// thousands of publish days a request (stillstats#218).
+// Built once: building a formatter costs far more than formatting with one, and a request can ask
+// for a day per upload (stillstats#218).
 // en-CA formats a date as YYYY-MM-DD.
 const pacificDayFormat = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'America/Los_Angeles',

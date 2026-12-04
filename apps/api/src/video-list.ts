@@ -113,7 +113,10 @@ function isOfVisibility(video: VideoRow, visibility: Visibility): boolean {
 // The metrics `noAddedMetrics` holds, which its type makes every video metric but the percentage.
 const addedMetricNames = Object.keys(noAddedMetrics) as (keyof typeof noAddedMetrics)[]
 
-/** Each upload's publish day (`publishDayOf`), by video id, null for a scheduled video. */
+/**
+ * Each upload's publish day (`publishDayOf`), by video id: a scheduled video's is the day it is
+ * scheduled for, and an upload with neither time has null.
+ */
 type PublishDays = ReadonlyMap<string, string | null>
 
 /**
@@ -125,8 +128,8 @@ function publishDaysOf(uploads: Upload[]): PublishDays {
   return new Map(uploads.map((upload) => [upload.videoId, publishDayOf(upload)]))
 }
 
-/** Each video published by today, with its publish day, by video id. */
-function publishedBy(publishDays: PublishDays, today: string): Map<string, string> {
+/** The publish day of each video published by today, by video id. */
+function publishDaysThrough(publishDays: PublishDays, today: string): Map<string, string> {
   return new Map(
     [...publishDays].flatMap(([videoId, publishDay]): [string, string][] =>
       publishDay && publishDay <= today ? [[videoId, publishDay]] : [],
@@ -141,7 +144,7 @@ function publishedBy(publishDays: PublishDays, today: string): Map<string, strin
  * a channel outside the YouTube Partner Program stops after one revenue call.
  */
 async function daysAfterPublish<Day extends { day: string }>(
-  allPublishDays: PublishDays,
+  publishDays: PublishDays,
   window: WindowAfterPublish,
   today: string,
   readBatch: (
@@ -149,8 +152,8 @@ async function daysAfterPublish<Day extends { day: string }>(
   ) => Promise<readonly ReadResult<Record<string, Day[]>>[]>,
   probeFirst = false,
 ): Promise<{ ok: true; byVideo: Map<string, Day[]> } | { ok: false; refusal: ReadRefusal }> {
-  const publishDays = publishedBy(allPublishDays, today)
-  const published = [...publishDays].map(([videoId, publishDay]) => ({ videoId, publishDay }))
+  const publishedDays = publishDaysThrough(publishDays, today)
+  const published = [...publishedDays].map(([videoId, publishDay]) => ({ videoId, publishDay }))
   const queries = dailyRowsQueriesOf(published, window, today)
   if (queries.length === 0) return { ok: true, byVideo: new Map() }
 
@@ -170,7 +173,7 @@ async function daysAfterPublish<Day extends { day: string }>(
   for (const batch of batches) {
     if (!batch.ok) return batch
     for (const [videoId, days] of Object.entries(batch.value)) {
-      const publishDay = publishDays.get(videoId)
+      const publishDay = publishedDays.get(videoId)
       if (!publishDay) continue
       // The query's days run past the video's own window when another video's window shares them,
       // and a window that runs over several queries answers some of its days in each.
@@ -258,13 +261,13 @@ function reportedOf(
 async function revenueAfterPublish(
   readMany: ReadChannelMany,
   uploads: Upload[],
-  allPublishDays: PublishDays,
+  publishDays: PublishDays,
   window: WindowAfterPublish,
   today: string,
   currency: RevenueCurrency,
 ): Promise<RevenueRead> {
   const days = await daysAfterPublish(
-    allPublishDays,
+    publishDays,
     window,
     today,
     (queries) =>
@@ -283,14 +286,14 @@ async function revenueAfterPublish(
   })
   if (!revenue.ok) return revenue
   if (revenue.byVideo.size > 0) return { ...revenue, reported: true }
-  const publishDays = publishedBy(allPublishDays, today)
-  const ranges = [...publishDays.values()].map((publishDay) =>
+  const publishedDays = publishDaysThrough(publishDays, today)
+  const ranges = [...publishedDays.values()].map((publishDay) =>
     rangeAfterPublish(window, publishDay, today),
   )
   const startDate = ranges.map((range) => range.startDate).toSorted()[0]
   const endDate = ranges.map((range) => range.endDate).toSorted()[ranges.length - 1]
   if (!startDate || !endDate) return { ...revenue, reported: false }
-  const publishedUploads = uploads.filter(({ videoId }) => publishDays.has(videoId))
+  const publishedUploads = uploads.filter(({ videoId }) => publishedDays.has(videoId))
   const batches = uploadBatchesOf(publishedUploads)
   const totals = mergeUploadBatches(
     await readMany(
