@@ -14,6 +14,7 @@ export default defineConfig({
     include: ['{apps,packages}/*/{src,test}/**/*.test.ts', 'scripts/**/*.test.mjs'],
     globalSetup: ['packages/database/test/global-setup.ts'],
     hookTimeout: 120_000,
+    maxWorkers: 2,
     server: {
       deps: {
         inline: [
