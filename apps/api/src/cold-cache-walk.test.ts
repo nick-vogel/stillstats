@@ -139,10 +139,10 @@ describe("the walk's plan covers every budget screen's reads in every window", (
 })
 
 describe('the cache-age statement', () => {
-  test('refuses anything but an internal channel id and a whole number of hours from 1 to 23', () => {
+  test('refuses anything but an internal channel id and a whole number of hours from 1 to 22', () => {
     expect(() => cacheAgeSqlOf("x'; DROP TABLE channels; --", 7)).toThrow(/internal channel id/)
-    for (const hours of [0, 24, 6.5, Number.NaN]) {
-      expect(() => cacheAgeSqlOf('6f1c2a9e-3b4d-4e5f-8a7b-9c0d1e2f3a4b', hours)).toThrow(/1 to 23/)
+    for (const hours of [0, 23, 6.5, Number.NaN]) {
+      expect(() => cacheAgeSqlOf('6f1c2a9e-3b4d-4e5f-8a7b-9c0d1e2f3a4b', hours)).toThrow(/1 to 22/)
     }
   })
 })
@@ -502,10 +502,10 @@ describe("the CLI's settings", () => {
     })
   })
 
-  test('an --age-hours of 1 to 23 is taken as the age, and any other is refused', () => {
+  test('an --age-hours of 1 to 22 is taken as the age, and any other is refused', () => {
     const aged = walkSettingsOf([...argv, '--age-hours', '7'], env)
     expect(aged.ok && aged.settings.ageHours).toBe(7)
-    for (const hours of ['0', '24', '6.5', 'seven']) {
+    for (const hours of ['0', '23', '6.5', 'seven']) {
       const refused = walkSettingsOf([...argv, '--age-hours', hours], env)
       expect(refused.ok ? 'taken' : refused.usage).toMatch(/--age-hours/)
     }

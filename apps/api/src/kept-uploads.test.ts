@@ -5,8 +5,10 @@
 // his own channel on the deployed product shows the list it answers.
 
 import type { WebDatabase } from '@creator-analytics/database'
+import { readCache } from '@creator-analytics/database'
 import { test } from '@creator-analytics/database/testing'
 import type { FakeUpload } from '@creator-analytics/fake-google'
+import { sweepExpiredCache } from '@creator-analytics/youtube-gateway'
 import { describe, expect } from 'vitest'
 import { channelsOf, connect, signIn, userIdOf } from '../test/flows.ts'
 import { type StartedApi, startApi } from '../test/start-api.ts'
@@ -63,7 +65,29 @@ function videoIdsOf(result: { ok: boolean; value?: { uploads: { videoId: string 
   return result.ok ? result.value?.uploads.map(({ videoId }) => videoId) : result
 }
 
-describe('the uploads list is kept for 24 hours and refreshed after 6', () => {
+describe('the uploads list is kept for 23 hours and refreshed after 6', () => {
+  // The sweep runs by hand at the time its schedule would ('0 * * * *', `cacheSweep`), so this
+  // shows what one hourly run leaves in the table, never how late pg-boss starts a run on main-box.
+  test('an uploads list no read replaces has left the table 24 hours after its read, with the sweep run on the hour', async ({
+    web,
+    worker,
+    clock,
+  }) => {
+    const tenPastNoon = new Date('2026-10-07T19:10:00Z')
+    clock.set(tenPastNoon)
+    const api = await startApi(web)
+    const { channelId, runScope } = await connectedCreator(web, api, [upload(1)])
+    await api.gateway.readScoped(runScope, channelId, 'uploads', {})
+
+    // The last run on the hour inside the 24 hours: 23 hours 50 minutes after the read.
+    clock.set(new Date(tenPastNoon.getTime() + 24 * hourMs - 10 * 60 * 1000))
+    await worker.asSystem((tx) => sweepExpiredCache(tx))
+    clock.set(new Date(tenPastNoon.getTime() + 24 * hourMs))
+    const rows = await runScope((tx) => tx.sql.select({ key: readCache.key }).from(readCache))
+
+    expect(rows.filter(({ key }) => key.startsWith('uploads'))).toEqual([])
+  })
+
   test('past its 6 hours, the uploads list answers from the cache without waiting on Google, and one refresh in the background replaces it', async ({
     web,
     clock,

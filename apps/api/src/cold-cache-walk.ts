@@ -196,13 +196,13 @@ export function cacheAgeSqlOf(channelId: string, hours: number): string {
   if (!isInternalChannelId(channelId)) {
     throw new Error('The channel must be an internal channel id, a uuid')
   }
-  if (!isAgeHours(hours)) throw new Error('The age must be a whole number of hours, 1 to 23')
+  if (!isAgeHours(hours)) throw new Error('The age must be a whole number of hours, 1 to 22')
   const interval = `interval '${hours} hours'`
   return `UPDATE read_cache SET fetched_at = fetched_at - ${interval}, expires_at = expires_at - ${interval} WHERE channel_id = '${channelId}';`
 }
 
-/** 1 to 23 whole hours: an age of 24 or more expires every row, which is the clear. */
-const isAgeHours = (hours: number) => Number.isInteger(hours) && hours >= 1 && hours <= 23
+/** 1 to 22 whole hours: an age of 23 or more expires every row, which is the clear. */
+const isAgeHours = (hours: number) => Number.isInteger(hours) && hours >= 1 && hours <= 22
 
 /** A pass over every step: `cold` after a clear, `fill` before an age, `aged` after it. */
 export type WalkPass = 'cold' | 'fill' | 'aged' | 'warm'
@@ -394,7 +394,7 @@ export interface WalkSettings {
 }
 
 export const walkUsage =
-  'Usage: pnpm --filter @creator-analytics/api cold-cache-walk --channel <internal channel id> --target <origin> --out <file> [--age-hours <1 to 23>], with STILLSTATS_SESSION_COOKIE set, and CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET for staging'
+  'Usage: pnpm --filter @creator-analytics/api cold-cache-walk --channel <internal channel id> --target <origin> --out <file> [--age-hours <1 to 22>], with STILLSTATS_SESSION_COOKIE set, and CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET for staging'
 
 const localHosts = new Set(['localhost', '127.0.0.1', '[::1]'])
 
@@ -444,7 +444,7 @@ export function walkSettingsOf(
   if (!out) return refuse('--out must name the file to write.')
   const ageHours = age === undefined ? undefined : Number(age)
   if (ageHours !== undefined && (!/^\d+$/.test(age ?? '') || !isAgeHours(ageHours))) {
-    return refuse('--age-hours must be a whole number of hours, 1 to 23.')
+    return refuse('--age-hours must be a whole number of hours, 1 to 22.')
   }
   const cookie = env.STILLSTATS_SESSION_COOKIE
   if (!cookie)
