@@ -19,7 +19,7 @@ import { isOneOf } from './one-of.ts'
 /** One read of a request, as its `Server-Timing` header names it. */
 export interface WalkRead {
   name: string
-  cache: 'hit' | 'miss'
+  cache: 'hit' | 'stale' | 'miss'
   googleMs: number
   databaseMs: number
 }
@@ -67,7 +67,7 @@ export function timingOfServerTiming(header: string | null): HeaderTiming {
     )
     reads.push({
       name,
-      cache: cache === 'hit' ? 'hit' : 'miss',
+      cache: cache === 'hit' || cache === 'stale' ? cache : 'miss',
       googleMs: google.durationMs,
       databaseMs: database?.durationMs ?? Number.NaN,
     })
@@ -185,6 +185,35 @@ export function cacheClearSqlOf(channelId: string): string {
   return `DELETE FROM read_cache WHERE channel_id = '${channelId}';`
 }
 
+/**
+ * The one statement that moves the channel's read cache back by `hours`, as if the creator came
+ * back that much later: a value past its cache window answers stale or misses, as each read's
+ * windows say (ADR 0025). Fetched and expiry times move together, so every row keeps within the
+ * read cache's 24-hour constraint. Nick runs it as the superuser, as with `cacheClearSqlOf`.
+ */
+export function cacheAgeSqlOf(channelId: string, hours: number): string {
+  if (!isInternalChannelId(channelId)) {
+    throw new Error('The channel must be an internal channel id, a uuid')
+  }
+  if (!isAgeHours(hours)) throw new Error('The age must be a whole number of hours, 1 to 23')
+  const interval = `interval '${hours} hours'`
+  return `UPDATE read_cache SET fetched_at = fetched_at - ${interval}, expires_at = expires_at - ${interval} WHERE channel_id = '${channelId}';`
+}
+
+/** 1 to 23 whole hours: an age of 24 or more expires every row, which is the clear. */
+const isAgeHours = (hours: number) => Number.isInteger(hours) && hours >= 1 && hours <= 23
+
+/** A pass over every step: `cold` after a clear, `fill` before an age, `aged` after it. */
+export type WalkPass = 'cold' | 'fill' | 'aged' | 'warm'
+
+/** The statement Nick runs before the timed pass, what it does, and the pass it starts. */
+export interface CachePreparation {
+  statement: string
+  /** Such as "to clear the channel's read cache". */
+  purpose: string
+  nextPass: WalkPass
+}
+
 /** The credentials the walk sends on every request. It writes neither anywhere. */
 export interface WalkCredentials {
   /** The whole `Cookie` header value of a signed-in browser. */
@@ -195,7 +224,7 @@ export interface WalkCredentials {
 
 /** One request's timing. It names the route's template, never an address, an id or a credential. */
 export interface WalkTiming {
-  pass: 'cold' | 'warm'
+  pass: WalkPass
   screen: WalkStep['screen']
   read: WalkReadName
   route: string
@@ -224,8 +253,13 @@ export interface WalkOptions {
   /** The internal channel id. */
   channelId: string
   credentials: WalkCredentials
-  /** Gets the clear statement, and resolves once it has run. The walk runs nothing itself. */
-  clearCache: (statement: string) => Promise<void>
+  /**
+   * Unset, the walk clears the cache and times a cold pass. Set, it fills the cache with a pass,
+   * moves it back by these hours, and times an aged pass.
+   */
+  ageHours?: number | undefined
+  /** Gets the clear or age statement, and resolves once it has run. The walk runs nothing itself. */
+  prepareCache: (preparation: CachePreparation) => Promise<void>
   /** One progress line per request. */
   log: (line: string) => void
   fetch?: typeof globalThis.fetch
@@ -250,17 +284,20 @@ function refusalOf(status: number, credentials: WalkCredentials): string | undef
 const msOf = (ms: number | null) => (ms === null ? 'no total' : `total ${ms} ms`)
 
 /**
- * Clears the channel's read cache through `clearCache`, once, then walks every step of
- * `walkStepsOf` as the cold pass and again as the warm pass, one request at a time. A video's
- * detail reads the first video of the cold pass's first video list, in both passes. A 401, a 403
- * or a redirect on the first request stops the walk, as every later timing would be a refusal's;
- * any other answer is recorded with its status, and the walk goes on.
+ * Clears the channel's read cache through `prepareCache`, once, then walks every step of
+ * `walkStepsOf` as the cold pass and again as the warm pass, one request at a time. With
+ * `ageHours`, it walks a fill pass first, ages the cache through `prepareCache` in place of the
+ * clear, and walks the aged pass in place of the cold one. A video's detail reads the first video
+ * of the first pass's first video list, in every pass. A 401, a 403 or a redirect on the first
+ * request stops the walk, as every later timing would be a refusal's; any other answer is recorded
+ * with its status, and the walk goes on.
  */
 export async function walk({
   target,
   channelId,
   credentials,
-  clearCache,
+  ageHours,
+  prepareCache,
   log,
   fetch = globalThis.fetch,
 }: WalkOptions): Promise<WalkFile> {
@@ -271,11 +308,24 @@ export async function walk({
     headers.set('cf-access-client-id', credentials.access.clientId)
     headers.set('cf-access-client-secret', credentials.access.clientSecret)
   }
+  const preparation: CachePreparation =
+    ageHours === undefined
+      ? {
+          statement: cacheClearSqlOf(channelId),
+          purpose: "to clear the channel's read cache",
+          nextPass: 'cold',
+        }
+      : {
+          statement: cacheAgeSqlOf(channelId, ageHours),
+          purpose: `to move the channel's read cache back by ${ageHours} hours`,
+          nextPass: 'aged',
+        }
+  const passes: WalkPass[] = ageHours === undefined ? ['cold', 'warm'] : ['fill', 'aged', 'warm']
   const startedAt = new Date().toISOString()
-  await clearCache(cacheClearSqlOf(channelId))
   const timings: WalkTiming[] = []
   let videoId: string | undefined
-  for (const pass of ['cold', 'warm'] as const) {
+  for (const pass of passes) {
+    if (pass === preparation.nextPass) await prepareCache(preparation)
     for (const step of steps) {
       const { screen, read, route, window, query } = step
       if (read === 'videoDetail' && videoId === undefined) {
@@ -305,7 +355,7 @@ export async function walk({
         const refusal = refusalOf(response.status, credentials)
         if (refusal) throw new Error(refusal)
       }
-      if (pass === 'cold' && read === 'videoList' && videoId === undefined && response.ok) {
+      if (pass === passes[0] && read === 'videoList' && videoId === undefined && response.ok) {
         videoId = (JSON.parse(body) as VideoListAnswer).videos[0]?.id
       }
       const { totalMs, reads } = timingOfServerTiming(response.headers.get('server-timing'))
@@ -338,10 +388,12 @@ export interface WalkSettings {
   /** An absolute path. */
   out: string
   credentials: WalkCredentials
+  /** Set, the walk times an aged pass in place of the cold one. */
+  ageHours?: number
 }
 
 export const walkUsage =
-  'Usage: pnpm --filter @creator-analytics/api cold-cache-walk --channel <internal channel id> --target <origin> --out <file>, with STILLSTATS_SESSION_COOKIE set, and CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET for staging'
+  'Usage: pnpm --filter @creator-analytics/api cold-cache-walk --channel <internal channel id> --target <origin> --out <file> [--age-hours <1 to 23>], with STILLSTATS_SESSION_COOKIE set, and CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET for staging'
 
 const localHosts = new Set(['localhost', '127.0.0.1', '[::1]'])
 
@@ -355,7 +407,7 @@ export function walkSettingsOf(
   env: Readonly<Record<string, string | undefined>>,
 ): { ok: true; settings: WalkSettings } | { ok: false; usage: string } {
   const refuse = (reason: string) => ({ ok: false as const, usage: `${reason}\n${walkUsage}` })
-  let values: { channel?: string; target?: string; out?: string }
+  let values: { channel?: string; target?: string; out?: string; 'age-hours'?: string }
   try {
     ;({ values } = parseArgs({
       // pnpm passes on the `--` before a script's arguments.
@@ -364,6 +416,7 @@ export function walkSettingsOf(
         channel: { type: 'string' },
         target: { type: 'string' },
         out: { type: 'string' },
+        'age-hours': { type: 'string' },
       },
       strict: true,
       allowPositionals: false,
@@ -372,7 +425,7 @@ export function walkSettingsOf(
     const option = /'(-[^']*)'/.exec((error as Error).message)?.[1]
     return refuse(option ? `Unknown option ${option.split('=')[0]}.` : 'Unknown argument.')
   }
-  const { channel, target, out } = values
+  const { channel, target, out, 'age-hours': age } = values
   if (!channel || !isInternalChannelId(channel)) {
     return refuse('--channel must be the internal channel id, a uuid.')
   }
@@ -388,6 +441,10 @@ export function walkSettingsOf(
     )
   }
   if (!out) return refuse('--out must name the file to write.')
+  const ageHours = age === undefined ? undefined : Number(age)
+  if (ageHours !== undefined && (!/^\d+$/.test(age ?? '') || !isAgeHours(ageHours))) {
+    return refuse('--age-hours must be a whole number of hours, 1 to 23.')
+  }
   const cookie = env.STILLSTATS_SESSION_COOKIE
   if (!cookie)
     return refuse(
@@ -419,24 +476,25 @@ export function walkSettingsOf(
         cookie,
         ...(clientId && clientSecret && { access: { clientId, clientSecret } }),
       },
+      ...(ageHours !== undefined && { ageHours }),
     },
   }
 }
 
 /**
- * Prints the clear statement and how to run it, and resolves when Nick presses Enter, once it has
- * run. It runs nothing itself.
+ * Prints the clear or age statement and how to run it, and resolves when Nick presses Enter, once
+ * it has run. It runs nothing itself.
  */
-export async function promptClear(
-  statement: string,
+export async function promptPrepare(
+  { statement, purpose, nextPass }: CachePreparation,
   { input, output }: { input: NodeJS.ReadableStream; output: NodeJS.WritableStream },
 ): Promise<void> {
   const lines = createInterface({ input, output, terminal: false })
   try {
     output.write(
-      `Run this as the superuser in the staging database terminal, to clear the channel's read cache:\n\n  ${statement}\n\n`,
+      `Run this as the superuser in the staging database terminal, ${purpose}:\n\n  ${statement}\n\n`,
     )
-    await lines.question('Press Enter once it has run, to start the cold pass. ')
+    await lines.question(`Press Enter once it has run, to start the ${nextPass} pass. `)
     output.write('\n')
   } finally {
     lines.close()

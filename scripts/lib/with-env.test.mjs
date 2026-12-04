@@ -175,6 +175,17 @@ describe('profileArgv', () => {
     ])
   })
 
+  it("runs the api package's cold-cache-walk for cold-cache-walk", () => {
+    expect(profileArgv({ profile: 'cold-cache-walk', args: ['--age-hours', '7'] })).toEqual([
+      'pnpm',
+      '--filter',
+      '@creator-analytics/api',
+      'cold-cache-walk',
+      '--age-hours',
+      '7',
+    ])
+  })
+
   // The wrapper runs a fixed command per profile. A command of the caller's choosing, such as
   // `env`, would print every decrypted value.
   it('refuses a profile it does not know', () => {
