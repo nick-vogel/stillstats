@@ -16,6 +16,7 @@
     "build": "pnpm -r build",
     "build:extension:staging": "node scripts/with-env.mjs build:extension:staging",
     "migrate": "node scripts/with-env.mjs migrate",
+    "cold-cache-walk": "node scripts/with-env.mjs cold-cache-walk",
     "env:check": "node scripts/check-local-env.mjs",
     "check:private": "node scripts/check-private-terms.mjs",
     "flags": "pnpm --silent --filter @creator-analytics/api flags",

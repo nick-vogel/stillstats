@@ -100,6 +100,15 @@ export const PROFILES = Object.freeze({
     'build:staging',
     ...args,
   ],
+  // The staging walk reads staging's Access token, which only the SOPS file holds;
+  // the session cookie comes from the shell, since no env file holds one.
+  'cold-cache-walk': ({ args }) => [
+    'pnpm',
+    '--filter',
+    '@creator-analytics/api',
+    'cold-cache-walk',
+    ...args,
+  ],
 })
 
 /**
@@ -110,6 +119,7 @@ export const PROFILES = Object.freeze({
 export const PACKAGE_ENV_DIRS = Object.freeze({
   migrate: Object.freeze([]),
   'build:extension:staging': Object.freeze(['apps/extension']),
+  'cold-cache-walk': Object.freeze([]),
 })
 
 const STRAY_ENV_FILE = /^\.env(\..+)?$/

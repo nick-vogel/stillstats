@@ -341,7 +341,7 @@ export interface WalkSettings {
 }
 
 export const walkUsage =
-  'Usage: pnpm --filter @creator-analytics/api cold-cache-walk --channel <internal channel id> --target <origin> --out <file>, with STILLSTATS_SESSION_COOKIE set, and CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET for staging'
+  "Usage: pnpm cold-cache-walk --channel <internal channel id> --target <origin> --out <absolute file>, with STILLSTATS_SESSION_COOKIE set; the root script sets staging's Access token from the secrets repo"
 
 const localHosts = new Set(['localhost', '127.0.0.1', '[::1]'])
 
