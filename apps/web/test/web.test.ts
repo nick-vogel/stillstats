@@ -809,7 +809,7 @@ describe('the web app in the visual system', () => {
   )
 
   testWithoutDatabase(
-    'the sheet\'s rules for the sidebar\'s column are written for the width the sidebar renders its column from, and the height its rows need, 44rem with the seven items of the list, "Layout" among them, two channels, "Send feedback" and the support item (creator-analytics#476, #531, #577, #582, #590, #799, #890, #951, stillstats#100, stillstats#128, stillstats#210)',
+    'the sheet\'s rules for the sidebar\'s column are written for the width the sidebar renders its column from, and the height its rows need, 44rem with the six items of the list, two channels, "Layout", "Send feedback" and the support item (creator-analytics#476, #531, #577, #582, #590, #799, #890, #951, stillstats#100, stillstats#128)',
     async () => {
       const own = await webOwnSheet()
       // A printed page hides the sidebar at any width (creator-analytics issue 956).
@@ -826,8 +826,7 @@ describe('the web app in the visual system', () => {
       // preview" among the footer's items, 1rem apart; in the list, 0.25rem apart, it takes less.
       // The "Retention" link takes them to 597.2px (creator-analytics#951), and the "Get more
       // views" item to about 641px (stillstats#100), and the footer's "Layout" item to about 697px
-      // (stillstats#128). In the list, 0.25rem apart, it takes about 685px (stillstats#210). The
-      // walk holds the collapse button inside the window at 704px, 44rem.
+      // (stillstats#128). The walk holds the collapse button inside the window at 704px, 44rem.
       expect(/\(min-height:\s*([\d.]+rem)\)/.exec(sidebarColumnQuery)?.[1]).toBe('44rem')
     },
   )
