@@ -1,4 +1,3 @@
-import { availableParallelism } from 'node:os'
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql'
 import { generateDrizzleJson, generateMigration } from 'drizzle-kit/api'
 import pg from 'pg'
@@ -84,17 +83,23 @@ export default async function setup(project: TestProject) {
   let container: StartedPostgreSqlContainer | undefined
   let adminUrl = process.env.TEST_DATABASE_ADMIN_URL
   if (!adminUrl) {
-    container = await new PostgreSqlContainer('postgres:18-alpine').start()
+    container = await new PostgreSqlContainer('postgres:18-alpine')
+      .withCommand([
+        'postgres',
+        '-c',
+        'fsync=off',
+        '-c',
+        'synchronous_commit=off',
+        '-c',
+        'full_page_writes=off',
+      ])
+      .start()
     adminUrl = container.getConnectionUri()
   }
-  // A worker's VITEST_POOL_ID runs from 1 to the run's worker count, which is the configured
-  // maxWorkers or, unset, one less than the cores (Vitest 5.0.3, resolveMaxWorkers).
-  const workers = Math.max(
-    2,
-    availableParallelism(),
-    project.config.maxWorkers || 0,
-    project.globalConfig.maxWorkers || 0,
-  )
+  // A worker's VITEST_POOL_ID runs from 1 to the project's resolved maxWorkers, which already
+  // holds the --maxWorkers and VITEST_MAX_WORKERS overrides (Vitest 5.1.2, resolveConfig). Never
+  // fewer than two, since worker-databases.test.ts opens the databases of workers 1 and 2.
+  const workers = Math.max(2, project.config.maxWorkers)
   project.provide('workerDatabaseUrls', await prepare(adminUrl, workers))
   return async () => {
     await container?.stop()
