@@ -167,3 +167,23 @@ All 3 added tests were executed against `$BASE` (`537c7dfc`) using an in-memory 
 
 1. Remediate **Finding 1 (MEDIUM)** in `apps/web/src/ControlsBar.tsx` (`FocusDayOnShow` microtask-to-rAF timing hole) and add the corresponding fast-chunk + non-steal regression test in `apps/web/src/custom-range-focus.test.ts`, verifying `docs/reviews/stillstats-209/repro/finding-1-focus-raf-race.test.ts` turns red-to-green.
 2. Run `pnpm test:browser`, `pnpm test`, and `pnpm check:private --range origin/main..HEAD` locally (not runnable inside the sandbox).
+
+## Remediation, 2026-12-04
+
+| Finding | Commit | Proof | Comments added | Verify verdict |
+| --- | --- | --- | --- | --- |
+| 1 (MEDIUM) | `54f53be1` stillstats#209 pre-PR review 1 finding 1: Catch the Popover focus frame that lands after the Calendar mounts | red→green: `pnpm vitest run apps/web/src/custom-range-focus.test.ts` (the repro, moved into the suite as "moves focus onto the day when the chunk lands before the Popover focus frame runs"), and the repro config itself; preserve: `pnpm vitest run apps/web/src/app.test.ts -t "custom range"` 17/17 | 2 kept: the rewritten `FocusDayOnShow` docblock, and the test's note on why it holds the frames | proved by execution |
+
+The brief also asked for a non-steal test (focus outside the Popover, or on another control in it, stays put). It is left out: on `origin/main` there is no `FocusDayOnShow`, so such a test passes before the change and breaks `tests-can-go-red.md`. The `{ once: true }` listener and the `event.target === shown` check carry that guard.
+
+### Known regressions, deferred
+
+None.
+
+### Rework briefs
+
+None.
+
+### Approach decisions (remediation)
+
+- `FocusDayOnShow` covers both chunk timings with the brief's mechanism: focus already on the popup moves at once, and otherwise one `focusin` on the popup itself moves it. No in-repo precedent for a lazy child inside a Popover exists; it follows Base UI's own order (`initialFocus` in a microtask, `enqueueFocus` on the next frame).
