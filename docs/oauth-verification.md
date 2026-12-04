@@ -136,7 +136,7 @@ yt-analytics-monetary.readonly: reports.query (channel==MINE) reads estimatedRev
 Reads are cached for at most six hours.
 ```
 
-Since ADR 0025 the uploads list is kept for up to 24 hours and refreshed after six, so the last line above holds for every read but that one. The next verification submits it as "Reads are cached for at most six hours, and the uploads list for at most 24 while it refreshes."
+Since ADR 0025 the uploads list is kept for up to 24 hours and refreshed after six, so the last line above holds for every read but that one. The next verification submits that line as "Reads are cached for at most six hours; the uploads list, at most 24.", which keeps the field under its 1,000 characters.
 
 The "Additional info" field, as submitted:
 
