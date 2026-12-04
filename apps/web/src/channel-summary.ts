@@ -22,6 +22,7 @@ import {
   impressionsCardOf,
   revenueCardOf,
   revenueReportedIn,
+  subscribersCardOf,
   subscribersGainedCardOf,
   unheldHistoryCardsOf,
   viewsCardOf,
@@ -87,6 +88,11 @@ export type SummaryView =
        * resized reads nothing again.
        */
       cards: SummaryCard[]
+      /**
+       * The Subscribers card, the channel's subscriber total (stillstats#152), whatever the metric
+       * set: it shows no metric, so it is built for any layout that holds it.
+       */
+      subscribersCard: Card
       /**
        * "Get more views", a short card of its own under the cards in every state of the revenue
        * card (stillstats#100, stillstats#123).
@@ -242,6 +248,7 @@ export function summaryViewOf(
   return {
     kind: 'figures',
     cards,
+    subscribersCard: subscribersCardOf(body.subscriberTotal, locale),
     uploadLink: uploadLinkOf('summary_card', options.view ?? 'everything'),
     noFormatNote:
       revenueShown && metrics.has('revenue')

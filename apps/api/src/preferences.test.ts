@@ -134,6 +134,19 @@ describe('seam 1: the signed-in user’s preferences', () => {
     expect(await read(browser)).toEqual({ status: 200, body: everything })
   })
 
+  test('PUT of a layout holding the Subscribers card, at its minimum width, saves it as any card (stillstats#152)', async ({
+    web,
+  }) => {
+    const browser = await signIn(await startApi(web), creator)
+    const layout: Layout = {
+      ...mixedLayout,
+      cards: [...mixedLayout.cards, { type: 'subscribers', width: 3 }],
+    }
+
+    expect(await save(browser, { layout })).toMatchObject({ status: 200 })
+    expect(await read(browser)).toEqual({ status: 200, body: { layout } })
+  })
+
   test.for([
     ['a page size outside 10, 25 and 50', '{"pageSize":20}'],
     ['an unknown preference', '{"fontSize":"large"}'],
@@ -190,10 +203,7 @@ describe('seam 1: the signed-in user’s preferences', () => {
   // The layout is checked against the card catalog (stillstats#126). Each refusal leaves the
   // layout saved before it, so the check is on the layout, not on an unknown key.
   test.for([
-    [
-      'a layout with an unknown card type',
-      layoutBody({ cards: [{ type: 'subscribers', width: 4 }] }),
-    ],
+    ['a layout with an unknown card type', layoutBody({ cards: [{ type: 'notACard', width: 4 }] })],
     [
       'a layout with a card narrower than its minimum',
       layoutBody({ cards: [{ type: 'charts', width: 5 }] }),

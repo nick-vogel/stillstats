@@ -1,10 +1,11 @@
 import { type CardType, cardTypes, gridColumns, type Layout } from '@creator-analytics/api-types'
-import type { SummaryCard, SummaryView } from './channel-summary.ts'
+import type { Card } from './cards.ts'
+import type { SummaryView } from './channel-summary.ts'
 
 /**
  * One child of the channel summary's grid (stillstats#127): a card of the layout, its type, its
- * width in columns and its height in rows, with the built card a metric card draws; or the notes
- * under the cards, a whole row.
+ * width in columns and its height in rows, with the built card a metric card or the Subscribers
+ * card draws; or the notes under the cards, a whole row.
  */
 export interface SummaryGridItem {
   /**
@@ -17,8 +18,8 @@ export interface SummaryGridItem {
   index?: number
   width: number
   rows: number
-  /** The card a metric card draws. */
-  card?: SummaryCard
+  /** The card a metric card or the Subscribers card draws. */
+  card?: Card
 }
 
 /** A grid item at its place: its start column and start row, from 1. */
@@ -70,19 +71,28 @@ type FiguresView = Extract<SummaryView, { kind: 'figures' }>
  * The summary's grid for the current layout and the summary's view: the layout's cards in its
  * order, each at its stored width and at its place. A metric card carries the view's card of its
  * type; the view builds one for every metric card the layout holds, the history cards on a channel
- * with no stored history included (stillstats#133), and one it has none for is left out. The notes
- * under the cards, when any shows, are one whole row just before the first charts or numbers table
- * card, or last with neither, where the summary had them between "Get more views" and the charts.
+ * with no stored history included (stillstats#133), and one it has none for is left out. The
+ * Subscribers card carries the view's Subscribers card, in every metric set (stillstats#152). The
+ * notes under the cards, when any shows, are one whole row just before the first charts or numbers
+ * table card, or last with neither, where the summary had them between "Get more views" and the
+ * charts.
  * In edit mode (`edit`, stillstats#129) each card's key is the draft's.
  */
 export function summaryGridOf(
   layout: Readonly<Layout>,
-  view: Pick<FiguresView, 'cards' | 'currencyNote' | 'noFormatNote' | 'historyNote' | 'purgeNote'>,
+  view: Pick<
+    FiguresView,
+    'cards' | 'subscribersCard' | 'currencyNote' | 'noFormatNote' | 'historyNote' | 'purgeNote'
+  >,
   edit?: { keys: readonly string[] },
 ): Placed<SummaryGridItem>[] {
   const items: SummaryGridItem[] = []
   layout.cards.forEach(({ type, width }, index) => {
     const item = itemOf(type, width, index, edit?.keys[index])
+    if (type === 'subscribers') {
+      items.push({ ...item, card: view.subscribersCard })
+      return
+    }
     if (!isMetricCard(type)) {
       items.push(item)
       return

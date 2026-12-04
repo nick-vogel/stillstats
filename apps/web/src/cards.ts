@@ -12,6 +12,7 @@ import { ctrTextOf, historyText } from './history.ts'
 import { everyMetric, type MetricSet, rpmShownIn } from './metric-set.ts'
 import { timeLabelOf } from './retention.ts'
 import { revenueText, rpmLineOf, rpmOf, wrappableMoneyTextOf } from './revenue.ts'
+import { noDataLabel } from './video-list.ts'
 import { watchHoursTextOf } from './watch-hours.ts'
 
 /**
@@ -57,6 +58,8 @@ export const cardLabels = {
   views: 'Views',
   subscribersGained: 'Subscribers gained',
   averageViewDuration: 'Average view duration',
+  // The spec's name for the card (stillstats#152), for Nick's approval word for word.
+  subscribers: 'Subscribers',
 }
 
 /** The smaller line under engaged views, such as "1,234 views". */
@@ -137,6 +140,24 @@ export function subscribersGainedCardOf(subscribersGained: number, locale?: stri
  */
 export function averageViewDurationCardOf(seconds: number, locale?: string): Card {
   return { label: cardLabels.averageViewDuration, text: timeLabelOf(seconds, locale) }
+}
+
+/**
+ * The channel's subscriber total, YouTube's own figure (stillstats#152): from 1,000 in the locale's
+ * compact notation with up to three significant figures, as "87.6K", since YouTube rounds it down
+ * to three; under 1,000 the exact number. With no total, as when Google answers no statistics, the
+ * app's "No data" as a sentence. No chart of its own, so it never chooses one.
+ */
+export function subscribersCardOf(total: number | undefined, locale?: string): Card {
+  const label = cardLabels.subscribers
+  if (total === undefined) return { label, text: noDataLabel, message: true }
+  const text =
+    total < 1000
+      ? total.toLocaleString(locale)
+      : new Intl.NumberFormat(locale, { notation: 'compact', maximumSignificantDigits: 3 }).format(
+          total,
+        )
+  return { label, text }
 }
 
 export function revenueReportedIn(days: Pick<ChannelDay, 'estimatedRevenue'>[]): boolean {

@@ -124,6 +124,10 @@ _Avoid_: Donation, contribution, supporter
 YouTube's `engagedViews` metric: a view counted under YouTube's previous, stricter methodology. Kept distinct from a view because YouTube aligned public view counting across all formats in August 2026.
 _Avoid_: Real view, quality view
 
+**Subscriber total**:
+The channel's subscriber count as YouTube's API gives it (`statistics.subscriberCount`), rounded down by YouTube to three significant figures above 1,000. Passed through and stored nowhere: it lives only in the read cache (ADR 0006). The Subscribers card shows it.
+_Avoid_: Subscribers, which is ambiguous with subscribers gained
+
 **Watch hours**:
 YouTube's `estimatedMinutesWatched` metric divided by 60, shown with one decimal in the browser's locale, such as 12.3. The API carries the minutes and the screens show hours. Simple arithmetic on the channel's own numbers, not a derived metric (ADR 0013).
 _Avoid_: Watch time hours, viewing hours

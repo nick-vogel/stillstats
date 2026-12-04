@@ -208,4 +208,10 @@ export interface ChannelSummaryAnswer extends Freshness, RangeBounds {
    * history holds at least one day.
    */
   history?: ChannelHistory
+  /**
+   * The channel's subscriber total, YouTube's own figure, rounded down by YouTube to three
+   * significant figures above 1,000, and passed through as given. Absent when Google answers no
+   * statistics, never 0 in its place. Nothing stores it: it lives only in the read cache.
+   */
+  subscriberTotal?: number
 }

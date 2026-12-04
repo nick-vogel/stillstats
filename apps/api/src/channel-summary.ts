@@ -158,7 +158,7 @@ export async function summariseChannel(
 
   const channelRange = await channelRangeScoped(readMany, today, summary)
   if (!channelRange.ok) return channelRange
-  const { range, processedThrough, creationDay } = channelRange
+  const { range, processedThrough, creationDay, subscriberTotal } = channelRange
 
   const creatorContentType = contentTypeOfFormat[format]
   const request = creatorContentType ? { ...range, creatorContentType } : range
@@ -221,6 +221,7 @@ export async function summariseChannel(
       daily: history.daily,
       uploads: uploads.uploads,
       ...(history.history ? { history: history.history } : {}),
+      ...(subscriberTotal === null ? {} : { subscriberTotal }),
       lastProcessedDay: processedThrough,
       creationDay,
       ...freshness(),
