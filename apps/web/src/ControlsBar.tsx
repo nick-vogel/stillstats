@@ -66,9 +66,9 @@ function focusTargetDayIn(popup: HTMLElement | null): HTMLButtonElement | null {
 
 /**
  * Moves focus onto the Calendar's focused day once the lazy Calendar is on the page, when the
- * Popover has already moved focus into itself and so found no day (stillstats#209). It renders
- * nothing, and sits after the Calendar in the same Suspense boundary, so it mounts with it. Focus
- * outside the Popover, as before the Popover's own move, or already on a day, stays where it is.
+ * Popover has already moved focus into itself and so found no day (stillstats#209). It sits after
+ * the Calendar in the same Suspense boundary, so it mounts with it. Focus outside the Popover, as
+ * before the Popover's own move, or already on a day, stays where it is.
  */
 function FocusDayOnShow({ popup }: { popup: RefObject<HTMLDivElement | null> }) {
   useEffect(() => {
@@ -106,11 +106,11 @@ function useCalendarMonths(): 1 | 2 {
  * `twoMonthsQuery` wide and one below it. Escape or a press outside closes the Popover without
  * applying (`dismissedOf`). On a custom range a compact button beside the select names the applied
  * range and reopens the Popover on it, against itself. Focus moves onto the Calendar's focused day
- * as the Popover opens, or as the Calendar's chunk lands after it (`FocusDayOnShow`), and back to the control that opened it as it closes. Opening and closing
- * send no event; Apply sends the window change. The channel screen passes a `ref`, which the video
- * list's heading rows read to sit under the bar, and the metric set (`metrics`), which leaves the
- * windows after publish out of its date range without engaged views (stillstats#102,
- * stillstats#125); every metric by default.
+ * as the Popover opens, or as the Calendar's chunk lands after it (`FocusDayOnShow`), and back to
+ * the control that opened it as it closes. Opening and closing send no event; Apply sends the
+ * window change. The channel screen passes a `ref`, which the video list's heading rows read to sit
+ * under the bar, and the metric set (`metrics`), which leaves the windows after publish out of its
+ * date range without engaged views (stillstats#102, stillstats#125); every metric by default.
  */
 export function ControlsBar({
   route,

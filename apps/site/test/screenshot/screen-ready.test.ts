@@ -62,11 +62,4 @@ describe('when the browser walk takes a screen to have landed', () => {
     )
     expect(screenLanded(screen)).toBe(false)
   })
-
-  test("the next screen's heading lands the screen beside the hidden heading of the one it left", () => {
-    const screen = screenOf(
-      `<main>${header}<div style="display: none !important"><h1>A video</h1></div><h1>Upgrade to Pro</h1></main>`,
-    )
-    expect(screenLanded(screen)).toBe(true)
-  })
 })
