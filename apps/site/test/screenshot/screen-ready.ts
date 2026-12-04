@@ -4,9 +4,16 @@
  * and Native Select carry `placeholder:text-muted-foreground`, and every placeholder already sits
  * in a busy region. The signed-out screen has a heading but no header and no nav. The walk runs this in the
  * page from its source text, so it reads nothing but its argument.
+ *
+ * The heading counts only while it renders (`checkVisibility`): while the next screen's lazy chunk
+ * loads, React keeps the screen it left in the document under `display: none`, and its heading
+ * is no sign the next screen landed (stillstats#209). A visually hidden heading still renders.
  */
-export function screenLanded(document: { querySelector(selector: string): unknown }): boolean {
-  const signedIn =
-    document.querySelector('main header, main nav') && document.querySelector('main h1')
+export function screenLanded(document: {
+  querySelector(selector: string): unknown
+  querySelectorAll(selector: string): Iterable<{ checkVisibility(): boolean }>
+}): boolean {
+  const heading = [...document.querySelectorAll('main h1')].some((h1) => h1.checkVisibility())
+  const signedIn = document.querySelector('main header, main nav') && heading
   return !!signedIn && !document.querySelector('[aria-busy="true"]')
 }
