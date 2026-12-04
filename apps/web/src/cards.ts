@@ -23,9 +23,9 @@ import { watchHoursTextOf } from './watch-hours.ts'
 export interface Card extends Figure {
   detail?: string
   /**
-   * A second smaller line under `detail`: the text it shows, and the words a screen reader reads in
-   * its place, with "times" for the "×" sign. `null` keeps the line's place, empty, at zero engaged
-   * views.
+   * A smaller line under `detail`, or under the number with none: the text it shows, and the words a
+   * screen reader reads in its place, with "times" for the "×" sign or "about" for the "~".
+   * `null` keeps the line's place, empty, at zero engaged views.
    */
   ratio?: RatioLine | null
   /** The text is a sentence, not a number. */
@@ -67,7 +67,10 @@ export function viewsLineOf(views: number, locale?: string): string {
   return `${views.toLocaleString(locale)} ${views === 1 ? 'view' : 'views'}`
 }
 
-/** A line that shows `text`, which a screen reader reads as `spoken`. */
+/**
+ * A line that shows `text`, which a screen reader reads as `spoken`: words in place of a sign it may
+ * not read so, as "times" for the "×" or "about" for the "~".
+ */
 export interface RatioLine {
   text: string
   spoken: string
@@ -143,21 +146,69 @@ export function averageViewDurationCardOf(seconds: number, locale?: string): Car
 }
 
 /**
+ * A number in the locale's compact notation with up to three significant figures, as "87.6K", or
+ * with `long`, in the words a screen reader reads, as "87.6 thousand".
+ */
+function compactOf(value: number, locale?: string, long?: 'long'): string {
+  return new Intl.NumberFormat(locale, {
+    notation: 'compact',
+    maximumSignificantDigits: 3,
+    ...(long && { compactDisplay: long }),
+  }).format(value)
+}
+
+/**
+ * YouTube's own subscriber thresholds, in order: the 1,000 subscribers of the YouTube Partner
+ * Program, then the four Creator Awards' plaques. The list is closed (ADR 0026): a threshold
+ * Stillstats invents would be a target, which ADR 0011 refuses. Sources: Google's Creator Awards
+ * help page (support.google.com/youtube/answer/7682560) and YouTube Partner Program help page
+ * (support.google.com/youtube/answer/72851).
+ */
+const subscriberThresholds = [
+  { at: 1_000 },
+  { at: 100_000, plaque: 'Silver' },
+  { at: 1_000_000, plaque: 'Gold' },
+  { at: 10_000_000, plaque: 'Diamond' },
+  { at: 100_000_000, plaque: 'Red Diamond' },
+] as const
+
+/**
+ * How far the next of YouTube's subscriber thresholds is, the smallest one above the total, as a
+ * plain distance from the total as given: under 1,000 exact, as "412 to 1,000 subscribers"; from
+ * 1,000 compact after a tilde, as "~12.4K to a Silver plaque", which a screen reader reads as "about
+ * 12.4 thousand to a Silver plaque". None from 100,000,000, the last threshold.
+ */
+function thresholdLineOf(total: number, locale?: string): RatioLine | undefined {
+  const next = subscriberThresholds.find(({ at }) => at > total)
+  if (!next) return undefined
+  const distance = next.at - total
+  // The line is stillstats#153's own wording, approved there word for word. Change it only with
+  // Nick.
+  if (!('plaque' in next)) {
+    const exact = new Intl.NumberFormat(locale)
+    const text = `${exact.format(distance)} to ${exact.format(next.at)} subscribers`
+    return { text, spoken: text }
+  }
+  return {
+    text: `~${compactOf(distance, locale)} to a ${next.plaque} plaque`,
+    spoken: `about ${compactOf(distance, locale, 'long')} to a ${next.plaque} plaque`,
+  }
+}
+
+/**
  * The channel's subscriber total, YouTube's own figure (stillstats#152): from 1,000 in the locale's
  * compact notation with up to three significant figures, as "87.6K", since YouTube rounds it down
- * to three; under 1,000 the exact number. With no total, as when Google answers no statistics, the
- * app's "No data" as a sentence. No chart of its own, so it never chooses one.
+ * to three; under 1,000 the exact number. Under it, how far the next of YouTube's own subscriber
+ * thresholds is (stillstats#153, `thresholdLineOf`), with no line from 100,000,000. With no total,
+ * as when Google answers no statistics, the app's "No data" as a sentence, with no line. No chart of
+ * its own, so it never chooses one.
  */
 export function subscribersCardOf(total: number | undefined, locale?: string): Card {
   const label = cardLabels.subscribers
   if (total === undefined) return { label, text: noDataLabel, message: true }
-  const text =
-    total < 1000
-      ? total.toLocaleString(locale)
-      : new Intl.NumberFormat(locale, { notation: 'compact', maximumSignificantDigits: 3 }).format(
-          total,
-        )
-  return { label, text }
+  const text = total < 1000 ? total.toLocaleString(locale) : compactOf(total, locale)
+  const line = thresholdLineOf(total, locale)
+  return line ? { label, text, ratio: line } : { label, text }
 }
 
 export function revenueReportedIn(days: Pick<ChannelDay, 'estimatedRevenue'>[]): boolean {

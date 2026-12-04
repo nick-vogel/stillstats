@@ -128,6 +128,10 @@ _Avoid_: Real view, quality view
 The channel's subscriber count as YouTube's API gives it (`statistics.subscriberCount`), rounded down by YouTube to three significant figures above 1,000. Passed through and stored nowhere: it lives only in the read cache (ADR 0006). The Subscribers card shows it.
 _Avoid_: Subscribers, which is ambiguous with subscribers gained
 
+**Plaque**:
+One of the four YouTube Creator Awards: Silver, Gold, Diamond and Red Diamond, at 100,000, 1,000,000, 10,000,000 and 100,000,000 subscribers. The Subscribers card names the next one the channel has not reached, as a distance from the subscriber total (ADR 0026).
+_Avoid_: Milestone, goal, target
+
 **Watch hours**:
 YouTube's `estimatedMinutesWatched` metric divided by 60, shown with one decimal in the browser's locale, such as 12.3. The API carries the minutes and the screens show hours. Simple arithmetic on the channel's own numbers, not a derived metric (ADR 0013).
 _Avoid_: Watch time hours, viewing hours
