@@ -5,8 +5,12 @@
 // pacificDayOf builds its format once and the list reads each publish day once.
 // Limits: it reads from the fake Google server on the test machine, so it cannot show the time a
 // real channel's list spends on the production or staging box, whose CPU differs, or Google's own
-// time. The staging cold-cache walk (`pnpm cold-cache-walk`) before and after the release measures
-// that, and `answer_shown` on production a week after it.
+// time. Its uploads hold 28 days of rows and its creator gave no revenue consent, so it bounds no
+// window that reads more: first365 over a year of rows measured 242 ms warm, and 384 to 405 ms
+// with revenue consent (`docs/reviews/stillstats-218/repro/video-list-speed-first365.test.ts`,
+// 2026-12-04). The total is the `Server-Timing` total, which ends before the answer is compressed.
+// The staging cold-cache walk (`pnpm cold-cache-walk`) before and after the release measures a real
+// channel, and `answer_shown` on production a week after it.
 import { test } from '@creator-analytics/database/testing'
 import type { FakeUpload } from '@creator-analytics/fake-google'
 import { describe, expect } from 'vitest'
