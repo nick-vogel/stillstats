@@ -2944,11 +2944,11 @@ function layoutChoicesIn(dialog: HTMLElement) {
   }))
 }
 
-/** The sidebar's "Layout" item, in its footer. */
+/** The sidebar's "Layout" item, in its nav (stillstats#210). */
 function sidebarLayoutItemIn(container: HTMLElement): HTMLButtonElement {
-  const footer = sidebarIn(container)?.querySelector<HTMLElement>('[data-slot="sidebar-footer"]')
-  if (!footer) throw new Error('No sidebar footer')
-  return buttonNamed(footer, layoutItemText)
+  const nav = sidebarNavIn(container)
+  if (!nav) throw new Error('No nav in the sidebar')
+  return buttonNamed(nav, layoutItemText)
 }
 
 /**
@@ -6543,7 +6543,7 @@ function inDocumentOrder(elements: Element[]): boolean {
 }
 
 describe('the sidebar from 48rem (creator-analytics#476)', () => {
-  test('holds the wordmark, the three links, the "Thumbnail preview" item and the "Get more views" item, and in its footer the "Layout" item, the "Send feedback" item, the support item, the channel picker, the account menu and the collapse button, in that order (creator-analytics#890, stillstats#128)', async () => {
+  test('holds the wordmark, the screen links, the "Layout" item, the "Thumbnail preview" item and the "Get more views" item, and in its footer the "Send feedback" item, the support item, the channel picker, the account menu and the collapse button, in that order (creator-analytics#890, stillstats#128, stillstats#210)', async () => {
     const api = installFakeApi()
     api.channels = [fakeChannel, anotherChannel]
     api.support = { link: sidebarSupportLink, prompt: true }
@@ -6557,7 +6557,6 @@ describe('the sidebar from 48rem (creator-analytics#476)', () => {
     const nav = sidebarNavIn(container)
     if (!nav) throw new Error('No nav in the sidebar')
     const footerParts = [
-      buttonNamed(footer as HTMLElement, layoutItemText),
       linkNamed(footer as HTMLElement, sendFeedbackText),
       linkNamed(footer as HTMLElement, supportHeading),
       sidebarPickerIn(footer as HTMLElement),
@@ -6567,6 +6566,7 @@ describe('the sidebar from 48rem (creator-analytics#476)', () => {
     expect(footerParts.every((part) => footer.contains(part))).toBe(true)
     expect(footer.querySelector(`a[aria-label="${thumbnailPreviewLabel}"]`)).toBeNull()
     expect(footer.querySelector(`a[aria-label="${getMoreViewsLabel}"]`)).toBeNull()
+    expect(buttonsNamed(footer as HTMLElement, layoutItemText)).toEqual([])
     expect(
       inDocumentOrder([
         wordmark,
@@ -6574,6 +6574,7 @@ describe('the sidebar from 48rem (creator-analytics#476)', () => {
         sidebarLink(container, audienceLinkText),
         sidebarLink(container, retentionLinkText),
         sidebarLink(container, whatsNewLinkText),
+        buttonNamed(nav, layoutItemText),
         linkLabelled(nav, thumbnailPreviewLabel),
         linkLabelled(nav, getMoreViewsLabel),
         footer,
@@ -6956,10 +6957,11 @@ describe('the sidebar while the session is read (creator-analytics#507)', () => 
     expect(sidebar.getAttribute('aria-busy')).toBe('true')
     expect(wordmark?.textContent).toBe('stillstats')
     expect(holdsPlaceholders(sidebarPartIn(container, 'content'))).toBe(true)
-    // One place for each of the nav's six items, "Get more views" last (stillstats#100).
+    // One place for each of the nav's seven items, "Layout" among them (stillstats#210) and "Get
+    // more views" last (stillstats#100).
     expect(
       sidebarPartIn(container, 'content').querySelectorAll('.placeholder-sidebar-row'),
-    ).toHaveLength(6)
+    ).toHaveLength(7)
     const footer = sidebarPartIn(container, 'footer')
     expect(holdsPlaceholders(footer)).toBe(true)
     expect(footer.querySelector('.placeholder-avatar')).not.toBeNull()
