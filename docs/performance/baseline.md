@@ -110,7 +110,47 @@ A warm video list spends about 380 ms in process on every request, filter, sort 
 
 ## The cold and warm walk
 
-Not run yet. On 2026-12-04 the walk reached staging with a signed-in session, and every read answered 404 `not_connected`: the staging channel's Google connection had lapsed. The cold and warm timings go here once the channel is reconnected and the walk is rerun. Until then, the cold path is read from production: the 63 cold answers above and the cold requests in the API log line.
+Run on staging on 2026-12-04, 20:53 to 20:54 UTC, after stillstats#146, on the maintainer's channel just reconnected to Google. The cache was not cleared with the printed statement, since no one ran it as the superuser; the reconnect left the channel with no cached reads except those its first `/app/` load had just made: the uploads list and the `last28` reads. So the cold pass is cold for every other window, and never for the uploads list. Times in ms, from the `Server-Timing` header. A read can miss with no Google time when it refuses (revenue on a channel without it), so "reads to Google" counts only the misses that called Google. Google time can pass the total, because #146 runs a route's reads in waves.
+
+| Read | Window | Cold total | Cold reads to Google | Cold Google time | Warm total | Warm in process |
+|---|---|---:|---:|---:|---:|---:|
+| `/app/` summary | lifetime | 628 | 2 of 9 | 346 | 187 | 182 |
+| `/app/` video list | lifetime | 1,505 | 1 of 5 | 271 | 1,133 | 1,122 |
+| `/app/videos/:id` | lifetime | 607 | 6 of 11 | 1,227 | 30 | 15 |
+| `/app/` summary | last7 | 349 | 2 of 9 | 196 | 118 | 113 |
+| `/app/` video list | last7 | 836 | 1 of 5 | 354 | 554 | 542 |
+| `/app/videos/:id` | last7 | 334 | 5 of 11 | 635 | 38 | 21 |
+| `/app/audience` | last7 | 382 | 8 of 10 | 1,259 | 21 | 19 |
+| `/app/` summary | last28 | 159 | 0 of 9 | 0 | 174 | 167 |
+| `/app/` video list | last28 | 545 | 0 of 5 | 0 | 531 | 512 |
+| `/app/videos/:id` | last28 | 356 | 4 of 11 | 500 | 31 | 14 |
+| `/app/audience` | last28 | 340 | 8 of 10 | 1,164 | 12 | 10 |
+| `/app/` summary | last90 | 436 | 2 of 9 | 217 | 230 | 223 |
+| `/app/` video list | last90 | 785 | 1 of 5 | 242 | 706 | 682 |
+| `/app/videos/:id` | last90 | 37 | 0 of 11 | 0 | 39 | 19 |
+| `/app/audience` | last90 | 423 | 8 of 10 | 1,595 | 15 | 13 |
+| `/app/` summary | last365 | 441 | 2 of 9 | 214 | 204 | 198 |
+| `/app/` video list | last365 | 1,120 | 1 of 5 | 240 | 990 | 975 |
+| `/app/videos/:id` | last365 | 38 | 0 of 11 | 0 | 38 | 18 |
+| `/app/audience` | last365 | 1,254 | 8 of 10 | 3,027 | 16 | 15 |
+| `/app/` video list | first1 | 1,406 | 10 of 14 | 1,771 | 1,076 | 1,045 |
+| `/app/videos/:id` | first1 | 507 | 5 of 12 | 494 | 263 | 243 |
+| `/app/` video list | first7 | 1,531 | 9 of 14 | 1,473 | 1,011 | 984 |
+| `/app/videos/:id` | first7 | 670 | 5 of 12 | 500 | 285 | 266 |
+| `/app/` video list | first28 | 1,438 | 9 of 14 | 1,510 | 1,058 | 1,038 |
+| `/app/videos/:id` | first28 | 388 | 0 of 12 | 0 | 284 | 267 |
+| `/app/` video list | first90 | 1,841 | 9 of 15 | 1,726 | 1,306 | 1,277 |
+| `/app/videos/:id` | first90 | 304 | 0 of 12 | 0 | 309 | 289 |
+| `/app/` video list | first365 | 2,969 | 10 of 17 | 2,954 | 1,905 | 1,876 |
+| `/app/videos/:id` | first365 | 342 | 0 of 12 | 0 | 364 | 332 |
+| `/app/retention` curves | none | 18 | 0 of 1 | 0 | 17 | 9 |
+| `/app/retention` picker | none | 1,149 | 0 of 5 | 0 | 1,188 | 1,175 |
+
+What the walk shows:
+
+- **The list rebuild is larger on staging than on production.** A warm video list spends 512 to 1,876 ms in process, with no Google time and 11 to 31 ms of database time. It is largest in the windows after publish (984 to 1,876 ms), which join a daily row per upload. The retention picker spends 1,175 ms in process warm, on the same uploads. Staging runs on its own box and database, so its size differs from production's 381 ms p50; the two agree on the cause, cause 2.
+- **With the uploads list cached, a cold window adds 0.1 to 1.1 s of Google time to the video list** (first365: 2,969 ms cold, 1,905 warm). Audience is all Google: 340 to 1,254 ms cold, 12 to 21 ms warm. A cold uploads list, which the walk could not reach, adds the 5.0 s the production log shows (cause 1).
+- **Every cold answer the walk made is under the 3,000 ms cold-cache target**, the slowest the first365 video list at 2,969 ms. A cold uploads read is what breaks the target, so stillstats#217 has to rerun the walk with the cache cleared, uploads included.
 
 ## The extension
 
