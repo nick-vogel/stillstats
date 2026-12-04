@@ -294,6 +294,8 @@ function summaryOf(query: URLSearchParams, history: boolean): ChannelSummaryAnsw
     },
     daily,
     uploads: summaryUploadsOf(chosen.range, format),
+    // A fictional sample total, so Everything's Subscribers card draws a figure (stillstats#152).
+    subscriberTotal: 48_300,
     ...rangeBounds,
     ...freshness,
   }

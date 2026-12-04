@@ -222,6 +222,8 @@ describe("what the channel summary shows for the API's answer", () => {
         },
         ...cardsAfterRevenue,
       ],
+      // The answer carries no subscriber total, so the Subscribers card says so (stillstats#152).
+      subscribersCard: { label: 'Subscribers', text: 'No data', message: true },
       uploadLink: getMoreViews,
       noFormatNote: null,
       currencyNote: null,
@@ -279,6 +281,8 @@ describe("what the channel summary shows for the API's answer", () => {
         },
         ...cardsAfterRevenue,
       ],
+      // The answer carries no subscriber total, so the Subscribers card says so (stillstats#152).
+      subscribersCard: { label: 'Subscribers', text: 'No data', message: true },
       uploadLink: getMoreViews,
       noFormatNote: "YouTube ties $5.40 of this channel's revenue to no video or format.",
       currencyNote:

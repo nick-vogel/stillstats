@@ -56,7 +56,8 @@ export type {
  * Google at the HTTP level, for every test that would otherwise call Google. It answers the
  * OpenID discovery document, the OAuth authorization, token, userinfo and revocation endpoints,
  * the signing keys, the RISC configuration and signed security events, the YouTube Data API's
- * `channels.list` with `mine=true`, `playlistItems.list` of the uploads playlist and
+ * `channels.list` with `mine=true` and the parts `id`, `snippet`, `contentDetails` and
+ * `statistics`, `playlistItems.list` of the uploads playlist and
  * `videos.list` with the parts `id`, `status` and `contentDetails`, and the Analytics API's
  * `reports.query` for each report in `reports/`, and the Reporting API's `jobs.list`,
  * `jobs.create`, `jobs.reports.list` and the report files their download URLs name. It answers 400 to a report it does not support,

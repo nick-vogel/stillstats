@@ -20,8 +20,16 @@ export const layoutFormatVersion = 1
 
 /**
  * The groups "Add card" offers the card types in. The analysis group joins with its first card.
+ * The Subscribers card has a group of its own after the metric cards: it shows no metric
+ * (stillstats#152).
  */
-export const cardGroups = ['metric', 'charts', 'numbersTable', 'getMoreViews'] as const
+export const cardGroups = [
+  'metric',
+  'subscribers',
+  'charts',
+  'numbersTable',
+  'getMoreViews',
+] as const
 export type CardGroup = (typeof cardGroups)[number]
 
 /**
@@ -41,8 +49,10 @@ export interface CardTypeDefinition {
  * The card catalog: every card a layout can hold, under its key. Each metric card puts its own
  * metric alone in the set and shows it (stillstats#133). A metric card is 3 rows high, "Get more
  * views" 1, and the charts and the numbers table 1 each, a row the grid grows to their content
- * (stillstats#127). "Get more views" is at least 3 columns wide, so its one line never wraps. "Add
- * card" lists each group's cards in this order.
+ * (stillstats#127). "Get more views" is at least 3 columns wide, so its one line never wraps. The
+ * Subscribers card shows the channel's subscriber total and declares no metric, so it changes no
+ * metric set; it is as small and as high as a metric card (stillstats#152). "Add card" lists each
+ * group's cards in this order.
  */
 export const cardTypes = {
   engagedViews: { metrics: ['engagedViews'], group: 'metric', minWidth: 3, rows: 3 },
@@ -53,6 +63,7 @@ export const cardTypes = {
   averageViewDuration: { metrics: ['averageViewDuration'], group: 'metric', minWidth: 3, rows: 3 },
   impressions: { metrics: ['impressions'], group: 'metric', minWidth: 3, rows: 3 },
   ctr: { metrics: ['ctr'], group: 'metric', minWidth: 3, rows: 3 },
+  subscribers: { metrics: [], group: 'subscribers', minWidth: 3, rows: 3 },
   getMoreViews: { metrics: [], group: 'getMoreViews', minWidth: 3, rows: 1 },
   charts: { metrics: [], group: 'charts', minWidth: 6, rows: 1 },
   numbersTable: { metrics: [], group: 'numbersTable', minWidth: 6, rows: 1 },
@@ -114,9 +125,10 @@ export const maxLayoutCards = 32
  * both off. Each is applied by copying it (`appliedCopyOf`), so a later change here moves no
  * creator's cards. The widths draw the summary the "Get more views" fix left (stillstats#123,
  * stillstats#127), with a row of the views, subscribers gained and average view duration cards
- * under its first (stillstats#133): those six and "Get more views" a third of the row each,
- * impressions and CTR half each, and the charts and the numbers table the whole row. Migration 0051
- * writes the same layouts as JSON.
+ * under its first (stillstats#133): those six and "Get more views" a third of the row each, and the
+ * charts and the numbers table the whole row. Impressions, CTR and the Subscribers card
+ * (stillstats#152) make a row of thirds. Migration 0051 wrote these layouts as JSON before the
+ * Subscribers card, with impressions and CTR half each; a stored copy keeps what it was given.
  */
 export const builtInLayouts: Readonly<Record<BuiltInLayoutKey, Readonly<Layout>>> = {
   everything: {
@@ -128,8 +140,9 @@ export const builtInLayouts: Readonly<Record<BuiltInLayoutKey, Readonly<Layout>>
       { type: 'views', width: 4 },
       { type: 'subscribersGained', width: 4 },
       { type: 'averageViewDuration', width: 4 },
-      { type: 'impressions', width: 6 },
-      { type: 'ctr', width: 6 },
+      { type: 'impressions', width: 4 },
+      { type: 'ctr', width: 4 },
+      { type: 'subscribers', width: 4 },
       { type: 'getMoreViews', width: 4 },
       { type: 'charts', width: 12 },
       { type: 'numbersTable', width: 12 },

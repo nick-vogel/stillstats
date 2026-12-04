@@ -113,16 +113,23 @@ export function calendarRangeOf(
 
 /**
  * The days a channel-wide answer covers for its calendar window or lifetime, with the bounds it
- * carries: `channelSnippet` and `lastProcessedDay` read together in one batched cache check /
- * concurrent wave, then `calendarRangeOf`. A refused read refuses the range, and a custom range
- * outside its bounds is `invalid_range`, before any metric read.
+ * carries and the channel's subscriber total: `channelSnippet` and `lastProcessedDay` read
+ * together in one batched cache check / concurrent wave, then `calendarRangeOf`. A refused read
+ * refuses the range, and a custom range outside its bounds is `invalid_range`, before any metric
+ * read.
  */
 export async function channelRangeScoped(
   readMany: ReadChannelMany,
   today: string,
   choice: WindowChoice<Exclude<LifetimeOrCalendarWindow, 'custom'>>,
 ): Promise<
-  | { ok: true; range: DateRange; processedThrough: string; creationDay: string | null }
+  | {
+      ok: true
+      range: DateRange
+      processedThrough: string
+      creationDay: string | null
+      subscriberTotal: number | null
+    }
   | { ok: false; refusal: ReadRefusal }
   | { ok: false; error: 'invalid_range' }
 > {
@@ -133,10 +140,16 @@ export async function channelRangeScoped(
   if (!snippet.ok) return snippet
   if (!lastProcessed.ok) return lastProcessed
   const processedThrough = processedThroughOf(lastProcessed.value, today)
-  const { createdAt } = snippet.value
+  const { createdAt, subscriberTotal } = snippet.value
   const range = calendarRangeOf(choice, today, createdAt, processedThrough)
   if (!range) return { ok: false, error: 'invalid_range' }
-  return { ok: true, range, processedThrough, creationDay: creationDayOf(createdAt) }
+  return {
+    ok: true,
+    range,
+    processedThrough,
+    creationDay: creationDayOf(createdAt),
+    subscriberTotal,
+  }
 }
 
 /**

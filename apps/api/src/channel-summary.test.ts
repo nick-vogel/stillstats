@@ -353,6 +353,96 @@ const channelWithFormats: FakeChannel = {
   },
 }
 
+/**
+ * The parts of each `channels.list` call that asked for the statistics, from the given index on.
+ * The uploads read makes its own call, for the snippet and the content details.
+ */
+function statisticsCallPartsOf(api: StartedApi, from = 0): string[][] {
+  return api.google.dataApiRequests
+    .slice(from)
+    .filter((url) => url.pathname === '/youtube/v3/channels')
+    .map((url) => url.searchParams.getAll('part').flatMap((part) => part.split(',')))
+    .filter((parts) => parts.includes('statistics'))
+}
+
+describe("seam 1: the channel summary's subscriber total", () => {
+  test('the summary carries the subscriber total of the channel in the route, as Google gives it', async ({
+    web,
+  }) => {
+    const api = await startApi(web)
+    const { browser, channelId } = await connectedCreator(api, {
+      ...channel,
+      subscriberCount: 87600,
+    })
+
+    const summary = await readSummary(browser, channelId)
+
+    expect(summary.status).toBe(200)
+    expect(summary.body.subscriberTotal).toBe(87600)
+  })
+
+  test('one channels.list request, asking for the snippet and the statistics together, serves the creation day and the subscriber total', async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startApi(web)
+    const { browser, channelId } = await connectedCreator(api, {
+      ...channel,
+      subscriberCount: 1_230_000,
+    })
+    // Past the 6 hours the channel list's own read of the snippet stays cached.
+    clock.set(new Date(noonToday.getTime() + 7 * 60 * 60 * 1000))
+    const before = api.google.dataApiRequests.length
+
+    const summary = await readSummary(browser, channelId)
+
+    expect(summary.status).toBe(200)
+    expect(summary.body).toMatchObject({ creationDay: '2019-02-28', subscriberTotal: 1_230_000 })
+    expect(statisticsCallPartsOf(api, before)).toEqual([['snippet', 'statistics']])
+  })
+
+  test('a second summary inside 6 hours answers the same subscriber total with no new channels.list call', async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startApi(web)
+    const { browser, channelId } = await connectedCreator(api, { ...channel, subscriberCount: 588 })
+    clock.set(new Date(noonToday.getTime() + 7 * 60 * 60 * 1000))
+    const first = await readSummary(browser, channelId, { window: 'last28' })
+    const before = api.google.dataApiRequests.length
+    api.google.setChannel('UC-summariser', { ...channel, subscriberCount: 600 })
+    clock.set(new Date(noonToday.getTime() + 12 * 60 * 60 * 1000))
+
+    const second = await readSummary(browser, channelId, { window: 'last7' })
+
+    expect(first.body.subscriberTotal).toBe(588)
+    expect(second.status).toBe(200)
+    expect(second.body.subscriberTotal).toBe(588)
+    expect(statisticsCallPartsOf(api, before)).toEqual([])
+  })
+
+  test('a channel Google answers with no statistics gets no subscriber total in the summary, never 0, until Google answers one', async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startApi(web)
+    const { browser, channelId } = await connectedCreator(api)
+
+    const without = await readSummary(browser, channelId)
+    api.google.setChannel('UC-summariser', { ...channel, subscriberCount: 0 })
+    clock.set(new Date(noonToday.getTime() + 7 * 60 * 60 * 1000))
+    const withZero = await readSummary(browser, channelId)
+
+    expect(without.status).toBe(200)
+    expect(without.body).not.toHaveProperty('subscriberTotal')
+    // A count Google does answer passes through, 0 included.
+    expect(withZero.body.subscriberTotal).toBe(0)
+  })
+})
+
 describe('seam 1: the channel summary of one format', () => {
   test.for([
     [

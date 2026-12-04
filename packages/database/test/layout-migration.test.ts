@@ -1,9 +1,4 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
-// The built-in layouts the web app applies. This package does not depend on the API types, so the
-// test reaches them by path, as pro-ends-migration.test.ts reaches the entitlements package. The
-// comparison keeps the migration's JSON in step with them: a change to a built-in layout fails
-// here until 0051 writes the same.
-import { builtInLayouts } from '../../api-types/src/layouts.ts'
 import { openWebDatabase } from '../src/open.ts'
 import { preferences } from '../src/schema.ts'
 import { type MigrationDatabase, migrationDatabase, noJobs } from './migration-database.ts'
@@ -14,6 +9,42 @@ import { type MigrationDatabase, migrationDatabase, noJobs } from './migration-d
 // nothing, with no error.
 
 const clock = () => new Date('2026-12-20T12:00:00.000Z')
+
+// The two layouts 0051 writes, as its JSON gives them. 0051 shipped in release 2026.12.4, so it
+// never changes, and these stay as it wrote them when a built-in layout changes after it, as
+// Everything did when it gained the Subscribers card (stillstats#152): a stored layout is a copy,
+// and no creator's cards move.
+const revenueOnlyOf0051 = {
+  version: 1,
+  cards: [
+    { type: 'revenue', width: 4 },
+    { type: 'getMoreViews', width: 4 },
+    { type: 'charts', width: 12 },
+    { type: 'numbersTable', width: 12 },
+  ],
+  audience: false,
+  retention: false,
+  from: { builtIn: 'revenue_only' },
+}
+const everythingOf0051 = {
+  version: 1,
+  cards: [
+    { type: 'engagedViews', width: 4 },
+    { type: 'watchTime', width: 4 },
+    { type: 'revenue', width: 4 },
+    { type: 'views', width: 4 },
+    { type: 'subscribersGained', width: 4 },
+    { type: 'averageViewDuration', width: 4 },
+    { type: 'impressions', width: 6 },
+    { type: 'ctr', width: 6 },
+    { type: 'getMoreViews', width: 4 },
+    { type: 'charts', width: 12 },
+    { type: 'numbersTable', width: 12 },
+  ],
+  audience: true,
+  retention: true,
+  from: { builtIn: 'everything' },
+}
 
 const users = {
   revenue: 'layout-revenue',
@@ -86,7 +117,7 @@ describe('migration 0051 under forced row-level security, as staging and product
 
   test('a Revenue only user gets the Revenue only layout and keeps the view', async () => {
     expect(await preferencesOf(users.revenue)).toEqual({
-      layout: builtInLayouts.revenue_only,
+      layout: revenueOnlyOf0051,
       view: 'revenue',
       theme: null,
     })
@@ -94,17 +125,17 @@ describe('migration 0051 under forced row-level security, as staging and product
 
   test('every other user gets Everything: an Everything view, no view, and no preferences at all', async () => {
     expect(await preferencesOf(users.everything)).toEqual({
-      layout: builtInLayouts.everything,
+      layout: everythingOf0051,
       view: 'everything',
       theme: null,
     })
     expect(await preferencesOf(users.noView)).toEqual({
-      layout: builtInLayouts.everything,
+      layout: everythingOf0051,
       view: null,
       theme: 'dark',
     })
     expect(await preferencesOf(users.noRow)).toEqual({
-      layout: builtInLayouts.everything,
+      layout: everythingOf0051,
       view: null,
       theme: null,
     })
