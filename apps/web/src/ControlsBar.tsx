@@ -66,16 +66,25 @@ function focusTargetDayIn(popup: HTMLElement | null): HTMLButtonElement | null {
 
 /**
  * Moves focus onto the Calendar's focused day once the lazy Calendar is on the page, when the
- * Popover has already moved focus into itself and so found no day (stillstats#209). It sits after
- * the Calendar in the same Suspense boundary, so it mounts with it. Focus outside the Popover, as
- * before the Popover's own move, or already on a day, stays where it is.
+ * Popover, which found no day, moved focus onto itself before the Calendar mounted or moves it
+ * there on its next frame (stillstats#209). It sits after the Calendar in the same Suspense
+ * boundary, so it mounts with it. Focus outside the Popover, or on any control in it, stays where
+ * it is.
  */
 function FocusDayOnShow({ popup }: { popup: RefObject<HTMLDivElement | null> }) {
   useEffect(() => {
     const shown = popup.current
+    if (!shown) return
     const active = document.activeElement
-    if (!shown || !active || !shown.contains(active) || active.closest('[role="grid"]')) return
-    focusTargetDayIn(shown)?.focus()
+    if (shown.contains(active)) {
+      if (active === shown) focusTargetDayIn(shown)?.focus()
+      return
+    }
+    const onFocusIn = (event: FocusEvent) => {
+      if (event.target === shown) focusTargetDayIn(shown)?.focus()
+    }
+    shown.addEventListener('focusin', onFocusIn, { once: true })
+    return () => shown.removeEventListener('focusin', onFocusIn)
   }, [popup])
   return null
 }
