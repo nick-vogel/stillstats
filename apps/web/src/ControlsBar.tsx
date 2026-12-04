@@ -1,4 +1,4 @@
-import type { RangeBounds, ViewPreference } from '@creator-analytics/api-types'
+import type { RangeBounds } from '@creator-analytics/api-types'
 import {
   lazy,
   type Ref,
@@ -36,6 +36,7 @@ import {
   twoMonthsQuery,
 } from './custom-range.ts'
 import { ListSelect } from './ListSelect.tsx'
+import { everyMetric, type MetricSet } from './metric-set.ts'
 import type { Navigate, Route } from './route.ts'
 import { SegmentedControl } from './SegmentedControl.tsx'
 
@@ -89,22 +90,22 @@ function useCalendarMonths(): 1 | 2 {
  * range and reopens the Popover on it, against itself. Focus moves onto the Calendar's focused day
  * as the Popover opens, and back to the control that opened it as it closes. Opening and closing
  * send no event; Apply sends the window change. The channel screen passes a `ref`, which the video
- * list's heading rows read to sit under the bar, and the user's view (`viewPreference`), which
- * leaves the windows after publish out of its date range in Revenue only (stillstats#102); Everything
- * by default.
+ * list's heading rows read to sit under the bar, and the metric set (`metrics`), which leaves the
+ * windows after publish out of its date range without engaged views (stillstats#102,
+ * stillstats#125); every metric by default.
  */
 export function ControlsBar({
   route,
   navigate,
   bounds,
   ref,
-  viewPreference = 'everything',
+  metrics = everyMetric,
 }: {
   route: Route
   navigate: Navigate
   bounds: RangeBounds | null
   ref?: Ref<HTMLDivElement>
-  viewPreference?: ViewPreference
+  metrics?: MetricSet
 }) {
   const [draft, setDraft] = useState(untouchedRangeDraft)
   const kept = draftOnViewOf(draft, route)
@@ -155,7 +156,7 @@ export function ControlsBar({
           className="flex-[1_1_12rem]"
           label={dateRangeLabel}
           value={window}
-          options={barWindowOptionsOf(route, viewPreference)}
+          options={barWindowOptionsOf(route, metrics)}
           ref={select}
           onChange={(picked) => {
             setOpenedFrom('select')

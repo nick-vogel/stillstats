@@ -21,6 +21,7 @@ import {
   type AudienceAnswer,
   type AudienceRetentionPoint,
   addDays,
+  appliedCopyOf,
   type ChannelDay,
   type ChannelSummaryAnswer,
   type ChannelsAnswer,
@@ -37,6 +38,8 @@ import {
   publishDayTopSize,
   type RangeBounds,
   type RetentionCurvesAnswer,
+  type SavedLayout,
+  type SavedLayoutsAnswer,
   type SincePublish,
   type SincePublishRow,
   type SummaryUpload,
@@ -276,6 +279,11 @@ function summaryOf(query: URLSearchParams, history: boolean): ChannelSummaryAnsw
     engagedViews: total('engagedViews'),
     views: total('views'),
     estimatedMinutesWatched: total('estimatedMinutesWatched'),
+    // Sample figures in the range of the others. The API answers Google's own, never these sums.
+    subscribersGained: Math.round(total('views') / 150),
+    averageViewDuration: Math.round(
+      (total('estimatedMinutesWatched') * 60) / (total('views') || 1),
+    ),
     revenue: {
       currency: 'USD',
       estimatedRevenue: revenue('estimatedRevenue'),
@@ -880,6 +888,28 @@ function sampleFeedbackMessages(): AdminFeedbackMessage[] {
 const doneRoutePattern = /^\/api\/admin\/feedback\/([^/]+)\/done$/
 
 /**
+ * The one saved layout the sample user holds (stillstats#131), a fictional "Weekly check" of a few
+ * metric cards, so the walk draws the layout dialog's saved rows.
+ */
+const sampleSavedLayout: SavedLayout = {
+  id: '5a1e0000-0000-4000-8000-000000000131',
+  name: 'Weekly check',
+  layout: {
+    version: 1,
+    cards: [
+      { type: 'engagedViews', width: 4 },
+      { type: 'watchTime', width: 4 },
+      { type: 'revenue', width: 4 },
+      { type: 'charts', width: 12 },
+    ],
+    audience: true,
+    retention: true,
+  },
+}
+
+const savedLayoutRoutePattern = /^\/api\/me\/layouts\/([^/]+)$/
+
+/**
  * The upgrade screen's prices, and its comparisons for the sample's uploads, if it subscribed with the history from
  * 56 days before the last processed day to that day: every sample upload is public, so its
  * uploads of the format whose whole window falls in those days, at most 10, and with fewer than 2
@@ -1009,7 +1039,10 @@ export async function startStubApi(
   let history = paidAtStart
   // Pro offered: set only by `setTier('free')`, so the homepage screenshot shows no "Upgrade" item.
   let paidTierOffered = false
-  let preferences: Preferences = {}
+  // A creator who used Stillstats before layouts, as the reset answers, so no walk state lands on the
+  // first-run choice (stillstats#132), which shows only for a user whose preferences hold no layout.
+  let preferences: Preferences = { layout: appliedCopyOf('everything') }
+  let savedLayouts: SavedLayout[] = [sampleSavedLayout]
   let feedbackMessages = sampleFeedbackMessages()
   let secondChannelListed = false
   let sessionOn = true
@@ -1081,9 +1114,34 @@ export async function startStubApi(
       preferences = { ...preferences, ...((await bodyOf(request)) as Preferences) }
       return sendJson(response, 200, preferences)
     }
+    // A reset leaves a copy of the Everything layout alone, as the API's does (stillstats#126).
     if (route === 'DELETE /api/me/preferences') {
-      preferences = {}
-      return sendJson(response, 200, {})
+      preferences = { layout: appliedCopyOf('everything') }
+      return sendJson(response, 200, preferences)
+    }
+    // The saved layouts' routes (stillstats#131), as the API answers them for the one user, with no
+    // check of the name: the walk saves none.
+    if (route === 'GET /api/me/layouts') {
+      return sendJson(response, 200, { layouts: savedLayouts } satisfies SavedLayoutsAnswer)
+    }
+    if (route === 'POST /api/me/layouts') {
+      const created: SavedLayout = {
+        ...((await bodyOf(request)) as Omit<SavedLayout, 'id'>),
+        id: `5a1e0000-0000-4000-8000-${String(savedLayouts.length + 1).padStart(12, '0')}`,
+      }
+      savedLayouts = [...savedLayouts, created]
+      return sendJson(response, 201, created)
+    }
+    const savedLayoutId = savedLayoutRoutePattern.exec(url.pathname)?.[1]
+    const savedLayout = savedLayouts.find((each) => each.id === savedLayoutId)
+    if (request.method === 'PUT' && savedLayout) {
+      const updated = { ...savedLayout, ...((await bodyOf(request)) as Partial<SavedLayout>) }
+      savedLayouts = savedLayouts.map((each) => (each.id === savedLayout.id ? updated : each))
+      return sendJson(response, 200, updated)
+    }
+    if (request.method === 'DELETE' && savedLayout) {
+      savedLayouts = savedLayouts.filter((each) => each.id !== savedLayout.id)
+      return sendJson(response, 200, { layouts: savedLayouts } satisfies SavedLayoutsAnswer)
     }
     if (route === 'POST /api/feedback') {
       response.writeHead(201)

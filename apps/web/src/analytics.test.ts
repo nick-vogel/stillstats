@@ -100,19 +100,41 @@ describe("the web app's OpenPanel client", () => {
     ])
   })
 
-  test('sends a change of the view with the view, and nothing more (stillstats#101)', async () => {
+  // A saved layout is sent as `saved`, never by its name, and a save of one carries nothing at all
+  // (stillstats#131).
+  test('sends an applied layout with its key or saved, and a saved layout with nothing more (stillstats#128, stillstats#131)', async () => {
     installFakeApi()
     const { built, started, track } = await loadAnalytics()
-    const { viewChangedEvent } = await import('./settings.ts')
+    const { layoutAppliedEvent, layoutSavedAsNewEvent, layoutSavedEvent } = await import(
+      './layout-dialog.ts'
+    )
     await started()
 
-    track(viewChangedEvent('revenue'))
-    track(viewChangedEvent('everything'))
+    track(layoutAppliedEvent('revenue_only'))
+    track(layoutAppliedEvent('everything'))
+    track(layoutAppliedEvent('saved'))
+    track(layoutSavedAsNewEvent)
+    track(layoutSavedEvent)
 
     expect(tracksOf(built)).toEqual([
-      ['dashboard_view_changed', { view: 'revenue' }],
-      ['dashboard_view_changed', { view: 'everything' }],
+      ['layout_applied', { layout: 'revenue_only' }],
+      ['layout_applied', { layout: 'everything' }],
+      ['layout_applied', { layout: 'saved' }],
+      ['layout_saved_as_new', {}],
+      ['layout_saved', {}],
     ])
+  })
+
+  // "Start blank" carries nothing at all (stillstats#132).
+  test('sends "Start blank" with nothing more (stillstats#132)', async () => {
+    installFakeApi()
+    const { built, started, track } = await loadAnalytics()
+    const { layoutStartBlankEvent } = await import('./layout-choice.ts')
+    await started()
+
+    track(layoutStartBlankEvent)
+
+    expect(tracksOf(built)).toEqual([['layout_start_blank', {}]])
   })
 
   test('is never built when the client settings carry no client ID', async () => {

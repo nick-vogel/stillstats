@@ -1,6 +1,9 @@
 import {
+  appliedCopyOf,
+  builtInLayoutKeys,
   chartCards,
   chartModes,
+  type Layout,
   type Preferences,
   type PreferencesUpdate,
   pageSizes,
@@ -44,7 +47,32 @@ async function save(browser: Browser, preferences: PreferencesUpdate) {
   return answerOf(await savePreferences(browser, preferences))
 }
 
+// A layout of the creator's own, from no built-in layout: the engaged views card twice and the
+// revenue card, with Audience on and Retention off.
+const mixedLayout: Layout = {
+  version: 1,
+  cards: [
+    { type: 'engagedViews', width: 6 },
+    { type: 'revenue', width: 3 },
+    { type: 'engagedViews', width: 12 },
+  ],
+  audience: true,
+  retention: false,
+}
+
+// The id of a saved layout, as the current layout records the one it came from (stillstats#131).
+// The preferences check only its form, so it needs no saved layout behind it.
+const savedLayoutId = '3f2b8c1e-4d5a-4b6c-9e7f-0a1b2c3d4e5f'
+
+// A PUT body of a layout, with `change` laid over Everything's copy, for the refusals.
+function layoutBody(change: Record<string, unknown>): string {
+  return JSON.stringify({ layout: { ...appliedCopyOf('everything'), ...change } })
+}
+
 describe('seam 1: the signed-in user’s preferences', () => {
+  // A user created after migration 0051, as every user who signs in here is, holds no layout
+  // either: only that user is asked to choose one (stillstats#126). The migration's own test shows
+  // that each user before it got one.
   test('GET with no saved preference answers no value', async ({ web }) => {
     const browser = await signIn(await startApi(web), creator)
 
@@ -61,7 +89,9 @@ describe('seam 1: the signed-in user’s preferences', () => {
     expect(await read(browser)).toEqual(saved)
   })
 
-  test('DELETE clears every saved preference', async ({ web }) => {
+  test('DELETE clears every saved preference and sets the layout back to Everything', async ({
+    web,
+  }) => {
     const browser = await signIn(await startApi(web), creator)
     await save(browser, {
       chartMode: 'aggregate',
@@ -73,6 +103,7 @@ describe('seam 1: the signed-in user’s preferences', () => {
       upgradePromptDismissed: true,
       theme: 'dark',
       view: 'revenue',
+      layout: appliedCopyOf('revenue_only'),
       whatsNewMarker: '2026.11.9',
     })
     // A clear proves nothing unless the values were saved first.
@@ -88,17 +119,19 @@ describe('seam 1: the signed-in user’s preferences', () => {
         upgradePromptDismissed: true,
         theme: 'dark',
         view: 'revenue',
+        layout: appliedCopyOf('revenue_only'),
         whatsNewMarker: '2026.11.9',
       },
     })
 
     const response = await browser.fetch('/api/me/preferences', { method: 'DELETE' })
 
+    const everything = { layout: appliedCopyOf('everything') }
     expect({ status: response.status, body: await response.json() }).toEqual({
       status: 200,
-      body: {},
+      body: everything,
     })
-    expect(await read(browser)).toEqual({ status: 200, body: {} })
+    expect(await read(browser)).toEqual({ status: 200, body: everything })
   })
 
   test.for([
@@ -154,6 +187,67 @@ describe('seam 1: the signed-in user’s preferences', () => {
     },
   )
 
+  // The layout is checked against the card catalog (stillstats#126). Each refusal leaves the
+  // layout saved before it, so the check is on the layout, not on an unknown key.
+  test.for([
+    [
+      'a layout with an unknown card type',
+      layoutBody({ cards: [{ type: 'subscribers', width: 4 }] }),
+    ],
+    [
+      'a layout with a card narrower than its minimum',
+      layoutBody({ cards: [{ type: 'charts', width: 5 }] }),
+    ],
+    [
+      'a layout with a card wider than the grid',
+      layoutBody({ cards: [{ type: 'revenue', width: 13 }] }),
+    ],
+    ['a layout with a fractional width', layoutBody({ cards: [{ type: 'revenue', width: 4.5 }] })],
+    [
+      'a layout with an extra key on a card',
+      layoutBody({ cards: [{ type: 'revenue', width: 4, height: 2 }] }),
+    ],
+    ['a layout of an unknown format version', layoutBody({ version: 2 })],
+    [
+      'a layout with no cards',
+      JSON.stringify({ layout: { version: 1, audience: true, retention: true } }),
+    ],
+    ['a layout with an extra key', layoutBody({ metrics: ['revenue'] })],
+    ['a layout with a string switch', layoutBody({ audience: 'true' })],
+    ['a layout from an unknown built-in layout', layoutBody({ from: { builtIn: 'compact' } })],
+    // A saved layout's id is a lower-case UUID (stillstats#131), and a source names one layout.
+    ['a layout from a malformed saved id', layoutBody({ from: { saved: 'not-a-uuid' } })],
+    ['a layout from a number for a saved id', layoutBody({ from: { saved: 7 } })],
+    [
+      'a layout from an upper-case saved id',
+      layoutBody({ from: { saved: savedLayoutId.toUpperCase() } }),
+    ],
+    [
+      'a layout from both a built-in and a saved layout',
+      layoutBody({ from: { builtIn: 'everything', saved: savedLayoutId } }),
+    ],
+    ['a layout from an empty source', layoutBody({ from: {} })],
+    [
+      'a layout of more than 32 cards',
+      layoutBody({ cards: Array.from({ length: 33 }, () => ({ type: 'revenue', width: 3 })) }),
+    ],
+    ['a null layout', '{"layout":null}'],
+    ['a string for the layout', '{"layout":"everything"}'],
+  ] as const)(
+    'PUT of %s is refused as invalid_preference and keeps the saved layout',
+    async ([, body], { web }) => {
+      const browser = await signIn(await startApi(web), creator)
+      const saved = await save(browser, { layout: appliedCopyOf('revenue_only') })
+      expect(saved).toEqual({ status: 200, body: { layout: appliedCopyOf('revenue_only') } })
+
+      expect(await put(browser, body)).toEqual({
+        status: 400,
+        body: { error: 'invalid_preference' },
+      })
+      expect(await read(browser)).toEqual(saved)
+    },
+  )
+
   // Every value the shared types allow, so the database's checks stay in step with those types.
   // The PUT answers with the row Postgres returned from the save, so each answer is the value read
   // back; "PUT of one value saves it and leaves the other saved values" shows a GET answers the same.
@@ -179,6 +273,9 @@ describe('seam 1: the signed-in user’s preferences', () => {
       ...visibilities.map((visibility) => ({ visibility })),
       ...themes.map((theme) => ({ theme })),
       ...viewPreferences.map((view) => ({ view })),
+      ...builtInLayoutKeys.map((key) => ({ layout: appliedCopyOf(key) })),
+      { layout: mixedLayout },
+      { layout: { ...mixedLayout, from: { saved: savedLayoutId } } },
       { supportPromptDismissed: true },
       { upgradePromptDismissed: true },
       ...appVersionsInTheBuild.map((whatsNewMarker) => ({ whatsNewMarker })),

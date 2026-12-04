@@ -13,6 +13,7 @@ import {
   feedbackMessages,
   preferences,
   quotaUsage,
+  savedLayouts,
   securityEvents,
   sessions,
   subscriptionCancellations,
@@ -422,6 +423,13 @@ describe('the admin scope (creator-analytics#583)', () => {
     })
     await web.asUser(userId, async (scope) => {
       await scope.sql.insert(preferences).values({ userId, pageSize: 50 })
+      await scope.sql.insert(savedLayouts).values({
+        id: randomUUID(),
+        userId,
+        name: 'Weekly check',
+        layout: { version: 1, cards: [], audience: true, retention: true },
+        createdAt: scope.now,
+      })
       await scope.sql.insert(activityDays).values({ userId, day: '2026-11-15' })
       await scope.sql
         .insert(consentStates)

@@ -26,6 +26,7 @@ import { boundsOf } from './custom-range.ts'
 import { Figures } from './Figures.tsx'
 import { loadingText } from './loading.ts'
 import { MetricCharts, useChartChoice } from './MetricCharts.tsx'
+import type { MetricSet } from './metric-set.ts'
 import {
   CardsPlaceholder,
   FiguresPlaceholder,
@@ -36,10 +37,11 @@ import {
 } from './Placeholder.tsx'
 import { createPlayheadStore } from './playhead.ts'
 import {
+  metricSetOf,
   rpmAdsAndPremiumOnlyOf,
+  studioLinkViewOf,
   usePreferences,
   useViewInSavedCurrency,
-  viewPreferenceOf,
 } from './preferences.ts'
 import {
   awaitingProcessingFor,
@@ -143,16 +145,17 @@ function headVideoOf(
 /**
  * "Edit in YouTube Studio", beside "Watch on YouTube": the video's edit page in Studio, where tools
  * such as Mid-Roll Manager work, in a new tab (stillstats#100). A click sends its event, which
- * carries the user's view and no video id, and leaves the rest to the browser.
+ * carries the view (`studioLinkViewOf`) and no video id, and leaves the rest to the browser.
  */
 function EditInStudioLink({
   videoId,
-  viewPreference,
+  studioLinkView,
 }: {
   videoId: string
-  viewPreference: ViewPreference
+  /** The view the link's event reports, for that event alone. */
+  studioLinkView: ViewPreference
 }) {
-  const { text, href, label, event } = editLinkOf(videoId, viewPreference)
+  const { text, href, label, event } = editLinkOf(videoId, studioLinkView)
   return (
     <a href={href} target="_blank" rel="noopener" aria-label={label} onClick={() => track(event)}>
       {text}
@@ -161,9 +164,9 @@ function EditInStudioLink({
 }
 
 /**
- * The video's thumbnail, its title, "Watch on YouTube", "Edit in YouTube Studio" and the stepper, in
- * both views, and "Sponsor report" when its section shows (`sponsorReport`), which is in Everything
- * alone (stillstats#104).
+ * The video's thumbnail, its title, "Watch on YouTube", "Edit in YouTube Studio" and the stepper,
+ * whatever the metric set, and "Sponsor report" when its section shows (`sponsorReport`), which
+ * needs engaged views in the set (stillstats#104, stillstats#125).
  */
 function VideoDetailHead({
   video,
@@ -171,7 +174,7 @@ function VideoDetailHead({
   stepper,
   route,
   navigate,
-  viewPreference,
+  studioLinkView,
   sponsorReport,
 }: {
   video: HeadVideo
@@ -179,8 +182,8 @@ function VideoDetailHead({
   stepper: ReactNode
   route: Route
   navigate: Navigate
-  /** The user's view, which "Edit in YouTube Studio" sends. */
-  viewPreference: ViewPreference
+  /** The view "Edit in YouTube Studio" reports in its event, for that event alone. */
+  studioLinkView: ViewPreference
   /** Whether the head carries the "Sponsor report" link. */
   sponsorReport: boolean
 }) {
@@ -200,7 +203,7 @@ function VideoDetailHead({
         {video.partial && <p className="note">{video.partial}</p>}
         <p className="video-detail-links">
           <a href={youtubeWatchUrlOf(video.id)}>{watchOnYouTubeText}</a>
-          <EditInStudioLink videoId={video.id} viewPreference={viewPreference} />
+          <EditInStudioLink videoId={video.id} studioLinkView={studioLinkView} />
           {sponsorReport && (
             <RouteLink route={routeToSponsorReport(route, video.id)} navigate={navigate}>
               {sponsorReportText}
@@ -214,33 +217,34 @@ function VideoDetailHead({
 }
 
 /**
- * The sections above audience retention, or for a video Google has not processed its text, the
- * same in both views. In Revenue only (`viewPreference`, stillstats#104), the revenue card alone or
- * its message, the currency note, and the revenue chart with its numbers table, with no smaller
- * figures and no since publish table (`sections`).
+ * The sections above audience retention, or for a video Google has not processed its text, whatever
+ * the metric set. The cards and smaller figures follow the set (`metrics`, `headlineOf`), and the
+ * since publish table its section (`sections`): in Revenue only (stillstats#104), the revenue card
+ * alone or its message, the currency note, and the revenue chart with its numbers table, with no
+ * smaller figures and no since publish table.
  */
 function VideoDetailSections({
   answer,
   route,
   navigate,
   onGiveRevenueConsent,
-  viewPreference,
+  metrics,
   sections,
 }: {
   answer: VideoDetailAnswer
   route: Route
   navigate: Navigate
   onGiveRevenueConsent: () => void
-  viewPreference: ViewPreference
+  metrics: MetricSet
   sections: DetailSections
 }) {
   const delayNote = delayNoteOf(answer.lastProcessedDay)
   const adsAndPremiumOnly = rpmAdsAndPremiumOnlyOf(usePreferences().saved)
-  const headline = headlineOf(answer, undefined, { adsAndPremiumOnly, view: viewPreference })
-  const currencyNote = detailCurrencyNoteOf(answer)
+  const headline = headlineOf(answer, undefined, { adsAndPremiumOnly, metrics })
+  const currencyNote = detailCurrencyNoteOf(answer, metrics)
   const days = detailDaysOf(answer)
   // On a screen too small to stack the charts, the cards choose the one that shows.
-  const { choice, shown } = useChartChoice(route, navigate, days, viewPreference)
+  const { choice, shown } = useChartChoice(route, navigate, days)
   if (answer.awaitingProcessing)
     return (
       <>
@@ -260,7 +264,6 @@ function VideoDetailSections({
         navigate={navigate}
         note={delayNote}
         shown={shown}
-        viewPreference={viewPreference}
       />
       {/* From the answer alone, never the window: the same in every date range. */}
       {sections.sincePublish && <SincePublishTable sincePublish={answer.sincePublish} />}
@@ -321,8 +324,10 @@ export function VideoDetailScreen({
   navigate: Navigate
   onGiveRevenueConsent: () => void
 }) {
-  const viewPreference = viewPreferenceOf(usePreferences().saved)
-  const sections = detailSectionsOf(viewPreference)
+  const { saved } = usePreferences()
+  const metrics = metricSetOf(saved)
+  const studioLinkView = studioLinkViewOf(saved)
+  const sections = detailSectionsOf(metrics)
   const head = answer
     ? headVideoOf(answer.video, partialLabelOf(answer))
     : headRow && headVideoOf(headRow, partialLabelOf(headRow))
@@ -357,7 +362,7 @@ export function VideoDetailScreen({
           stepper={stepper('top')}
           route={route}
           navigate={navigate}
-          viewPreference={viewPreference}
+          studioLinkView={studioLinkView}
           sponsorReport={sections.sponsorReport}
         />
       )}
@@ -371,7 +376,7 @@ export function VideoDetailScreen({
             route={route}
             navigate={navigate}
             onGiveRevenueConsent={onGiveRevenueConsent}
-            viewPreference={viewPreference}
+            metrics={metrics}
             sections={sections}
           />
         ) : (
@@ -379,7 +384,7 @@ export function VideoDetailScreen({
             video={video}
             route={route}
             withHead={head === null}
-            viewPreference={viewPreference}
+            metrics={metrics}
             sections={sections}
           />
         )}
@@ -428,21 +433,22 @@ export function VideoDetailScreen({
  * For a video the page's last answer said Google has not processed, as a
  * list row opened from the list says, the head's place and then only the awaiting answer's: its
  * paragraph and the note on how current the numbers are. A video the page knows nothing of, as on
- * a cold open of its address, holds every section. In Revenue only (`viewPreference`,
- * stillstats#104), the places of what lands there: one card, and the one revenue chart, with no
- * smaller figures and no since publish table (`sections`); the awaiting answer's are the same.
+ * a cold open of its address, holds every section. Each place follows the metric set (`metrics`,
+ * stillstats#125) as what lands does: in Revenue only (stillstats#104), one card, and the one
+ * revenue chart, with no smaller figures and no since publish table (`sections`); the awaiting
+ * answer's are the same.
  */
 function VideoDetailPlaceholder({
   video,
   route,
   withHead,
-  viewPreference,
+  metrics,
   sections,
 }: {
   video: string
   route: Route
   withHead: boolean
-  viewPreference: ViewPreference
+  metrics: MetricSet
   sections: DetailSections
 }) {
   const head = withHead && (
@@ -454,6 +460,9 @@ function VideoDetailPlaceholder({
       </div>
     </div>
   )
+  // The smaller figures in the set: average viewed and subscribers gained.
+  const figureCount =
+    (metrics.has('averageViewDuration') ? 1 : 0) + (metrics.has('subscribersGained') ? 1 : 0)
   if (awaitingProcessingFor(video))
     return (
       <>
@@ -465,11 +474,9 @@ function VideoDetailPlaceholder({
   return (
     <>
       {head}
-      <CardsPlaceholder
-        count={detailCardCountOf(sincePublishKnownFor(video), route, viewPreference)}
-      />
-      {viewPreference === 'everything' && <FiguresPlaceholder count={2} smaller />}
-      <MetricChartsPlaceholder route={route} viewPreference={viewPreference} />
+      <CardsPlaceholder count={detailCardCountOf(sincePublishKnownFor(video), route, metrics)} />
+      {figureCount > 0 && <FiguresPlaceholder count={figureCount} smaller />}
+      <MetricChartsPlaceholder route={route} />
       {sections.sincePublish && (
         <div className="video-detail-section">
           <Placeholder shape="heading" />

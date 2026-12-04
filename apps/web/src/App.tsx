@@ -6,6 +6,8 @@ import type {
   BlockAddRequest,
   BlockPreviewAnswer,
   BlockRemovalPreviewAnswer,
+  BuiltInLayoutKey,
+  CardType,
   ChannelsAnswer,
   CheckoutStartAnswer,
   ClientSettingsAnswer,
@@ -13,6 +15,8 @@ import type {
   DeleteMeAnswer,
   DisconnectAnswer,
   EntitlementsAnswer,
+  ErrorAnswer,
+  Layout,
   ListedChannel,
   MeAnswer,
   PaymentActionRequiredAnswer,
@@ -21,19 +25,39 @@ import type {
   PreferencesAnswer,
   PreferencesUpdate,
   RefusalAnswer,
+  SavedLayout,
+  SavedLayoutCreate,
+  SavedLayoutsAnswer,
+  SavedLayoutUpdate,
   SupportAnswer,
   Theme,
 } from '@creator-analytics/api-types'
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { appliedCopyOf, defaultVideoWindow } from '@creator-analytics/api-types'
+import {
+  type KeyboardEvent,
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { SidebarProvider, useSidebarColumn } from '@/components/ui/sidebar'
 import { Toaster } from '@/components/ui/toast'
 import { track } from './analytics.ts'
-import { ChannelSummaryFigures } from './ChannelSummaryFigures.tsx'
+import {
+  ChannelSummaryFigures,
+  type SummaryEdit,
+  type SummaryStart,
+} from './ChannelSummaryFigures.tsx'
 import { ChunkErrorBoundary } from './ChunkErrorBoundary.tsx'
 import { ConsentScreen } from './ConsentScreen.tsx'
 import { ControlsBar, useChannelBounds } from './ControlsBar.tsx'
 import { CanUpgradeContext, canUpgradeOf, channelPaidOf } from './can-upgrade.ts'
 import { channelTitleOf, selectedChannelOf } from './channel-picker.ts'
+import { summaryShownFor } from './channel-summary.ts'
 import {
   type ConsentLanding,
   type ConsentRequest,
@@ -45,20 +69,53 @@ import {
   signInEvent,
   signInPathOf,
 } from './consent.ts'
+import { EditLayoutBar } from './EditLayoutBar.tsx'
 import { Header } from './Header.tsx'
+import { LayoutDialog, useEditOffered } from './LayoutDialog.tsx'
+import { type LayoutNameAnswer, LayoutNameDialog } from './LayoutNameDialog.tsx'
+import { blankLayout, firstRunOf, layoutStartBlankEvent } from './layout-choice.ts'
+import {
+  appliedSavedCopyOf,
+  deleteLayoutQuestionOf,
+  type LayoutPick,
+  layoutAppliedEvent,
+  layoutSavedAsNewEvent,
+  layoutSavedEvent,
+  savedLayoutBodyOf,
+  savedLayoutSourceOf,
+} from './layout-dialog.ts'
+import {
+  addedTo,
+  type EditDraft,
+  type Edited,
+  editDraftOf,
+  editKeyOf,
+  movedIn,
+  movedTo,
+  removedFrom,
+  resizedIn,
+  resizedTo,
+  sameLayout,
+  saveAsNewLayoutText,
+  withScreen,
+} from './layout-edit.ts'
 import {
   type FailedSave,
   failedSaveAfterFailureOf,
   failedSaveAfterSuccessOf,
   failedSaveNotice,
   failedSaveOn,
+  layoutOf,
+  metricSetOf,
   PreferencesContext,
   preferencesAfterFailedSave,
   preferencesAfterRead,
   preferencesResetEvent,
   saveTracker,
+  screenSwitchesOf,
   settledOf,
   sidebarOpenOf,
+  studioLinkViewOf,
   themeOnViewOf,
   toastCloseLabel,
   viewPreferenceOf,
@@ -68,7 +125,9 @@ import { refusalMessageOf } from './refusals.ts'
 import {
   addressOf,
   revertAddressAfterFailedSave,
+  routeToList,
   routeToUpgrade,
+  routeWithControl,
   routeWithoutPreferences,
   useRoute,
 } from './route.ts'
@@ -336,6 +395,55 @@ async function clearPreferences(): Promise<void> {
   assertAnswered(await fetch('/api/me/preferences', { method: 'DELETE' }))
 }
 
+async function readSavedLayouts(): Promise<SavedLayout[]> {
+  const response = await fetch('/api/me/layouts')
+  assertAnswered(response)
+  return ((await response.json()) as SavedLayoutsAnswer).layouts
+}
+
+function jsonRequest(method: 'POST' | 'PUT', body: unknown): RequestInit {
+  return { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }
+}
+
+/**
+ * A saved layout's answer, or the 409 that refused it: `taken` for a name another of the creator's
+ * holds, `full` for a creator who holds the most saved layouts already, which only a create meets.
+ */
+async function savedLayoutAnswerOf(response: Response): Promise<SavedLayout | 'taken' | 'full'> {
+  if (response.status === 409) {
+    const { error } = (await response.json()) as ErrorAnswer
+    if (error === 'layout_name_taken') return 'taken'
+    if (error === 'layout_limit_reached') return 'full'
+  }
+  assertAnswered(response)
+  return (await response.json()) as SavedLayout
+}
+
+async function createSavedLayout(
+  values: SavedLayoutCreate,
+): Promise<SavedLayout | 'taken' | 'full'> {
+  return savedLayoutAnswerOf(await fetch('/api/me/layouts', jsonRequest('POST', values)))
+}
+
+async function updateSavedLayout(
+  id: string,
+  values: SavedLayoutUpdate,
+): Promise<SavedLayout | 'taken' | 'full'> {
+  return savedLayoutAnswerOf(await fetch(`/api/me/layouts/${id}`, jsonRequest('PUT', values)))
+}
+
+/** Deletes the saved layout, answering the ones left. */
+async function deleteSavedLayout(id: string): Promise<SavedLayout[]> {
+  const response = await fetch(`/api/me/layouts/${id}`, { method: 'DELETE' })
+  assertAnswered(response)
+  return ((await response.json()) as SavedLayoutsAnswer).layouts
+}
+
+/** The list with `updated` in the place of the saved layout it replaces. */
+function withSavedLayout(list: SavedLayout[] | null, updated: SavedLayout): SavedLayout[] {
+  return (list ?? []).map((each) => (each.id === updated.id ? updated : each))
+}
+
 async function continueToGoogle(request: ConsentRequest): Promise<void> {
   track(continuedEvent(request))
   await goToGoogle(googleConsentPathOf(request))
@@ -492,6 +600,38 @@ export function App({
       videoId !== null ? { videoId, list: summaryPlaceList, by } : last?.by === by ? null : last,
     )
   const opener = useRef<HTMLElement | null>(null)
+  // The layout dialog (stillstats#128), and the control focus goes back to once it closes: the
+  // "Layout" item that opened it, or the header's Menu button, as the Menu's item hides with its
+  // panel.
+  const [layoutDialogOpen, setLayoutDialogOpen] = useState(false)
+  const layoutReturnFocus = useRef<HTMLElement | null>(null)
+  // The creator's saved layouts (stillstats#131), null until their read lands and none when it
+  // failed, kept from each write's answer; and whether the name dialog of "Save as new layout" is
+  // open. A failed write's notice takes a number of its own, below every save's, for its toast.
+  const [savedLayouts, setSavedLayouts] = useState<SavedLayout[] | null>(null)
+  const [savingAsNew, setSavingAsNew] = useState(false)
+  const layoutWriteFailures = useRef(0)
+  // Whether a "Save layout" PUT is on its way: the ref for a second press before React draws, the
+  // state to disable the button. Edit mode takes no edit meanwhile, so the draft the PUT carries is
+  // the one the current layout gets.
+  const layoutSavingNow = useRef(false)
+  const [layoutSaving, setLayoutSaving] = useState(false)
+  const saveAsNewButton = useRef<HTMLElement | null>(null)
+  // Edit mode (stillstats#129): the draft of the layout the creator edits, null outside it; the
+  // sentence its live region says; and the card focus goes to after each edit, its key or null for
+  // "Add card", with the number of the request, which the grid or the bar takes once.
+  const [editDraft, setEditDraft] = useState<EditDraft | null>(null)
+  const [editAnnouncement, setEditAnnouncement] = useState('')
+  const [editFocus, setEditFocus] = useState<{ key: string | null; request: number }>({
+    key: null,
+    request: 0,
+  })
+  const editFocusTaken = useRef(0)
+  const editInstructionsId = useId()
+  const editOffered = useEditOffered()
+  // The channel screen's visually hidden heading, where focus goes once a pick from the first-run
+  // choice or "Choose default layout" takes the pressed button off the page (stillstats#132).
+  const channelHeading = useRef<HTMLHeadingElement>(null)
   // The channel screen's controls bar, which the video list's heading rows sit under.
   const controlsBar = useRef<HTMLDivElement>(null)
   // The session on view, which a successful Sign out or Delete me ends. A failure writes its alert
@@ -544,9 +684,20 @@ export function App({
     (session.state === 'loading' && !sidebarColumn) ||
     (session.state === 'signed-in' && !(sidebarShown && sidebarColumn))
   const sidebarSupportLink = sidebarSupportLinkOf(support, saved ?? {})
-  // The view, which leaves Audience and Retention out of the sidebar and the Menu in Revenue only
-  // (stillstats#101). Everything until the preferences read lands, as the sidebar is open until then.
-  const view = viewPreferenceOf(saved ?? {})
+  // The switches that lead Audience and Retention into the sidebar and the Menu, both off in Revenue
+  // only (stillstats#101, stillstats#125), the metric set the controls bar reads, and the view the
+  // "Get more views" event reports. Everything until the preferences read lands, as the sidebar is
+  // open until then.
+  // In edit mode the whole app shows the draft at once (stillstats#129): the summary, the list's
+  // columns, the nav and the layout dialog's mark read the draft's layout, and nothing is saved
+  // until "Done".
+  const shownSaved = useMemo(
+    () => (editDraft ? { ...(saved ?? {}), layout: editDraft.layout } : (saved ?? {})),
+    [saved, editDraft],
+  )
+  const screenSwitches = screenSwitchesOf(shownSaved)
+  const metrics = metricSetOf(shownSaved)
+  const studioLinkView = studioLinkViewOf(shownSaved)
   const shownChannelId = channelOnView ? channelOnView.id : null
   // Whether the user may subscribe the channel on view: not until the entitlements answer lands.
   const canUpgrade = canUpgradeOf(entitlements, shownChannelId)
@@ -600,6 +751,13 @@ export function App({
           () => {},
         )
       }
+      // The saved layouts are not in the bootstrap, so they are read here as on any other session:
+      // only the layout dialog and edit mode's save wait on them, never the first data.
+      const showLayoutsError = alertOnFailure()
+      readSavedLayouts().then(setSavedLayouts, (reason: unknown) => {
+        showLayoutsError(reason)
+        setSavedLayouts([])
+      })
       return
     }
     const showError = alertOnFailure()
@@ -609,6 +767,10 @@ export function App({
     })
     readSupport().then(setSupport, () => setSupport(null))
     readEntitlements().then(setEntitlements, () => setEntitlements(null))
+    readSavedLayouts().then(setSavedLayouts, (reason: unknown) => {
+      showError(reason)
+      setSavedLayouts([])
+    })
     readPreferences().then(
       (read) => {
         const reset = resetSinceOpened.current
@@ -631,19 +793,20 @@ export function App({
   const preferences = useMemo(
     () => ({
       saved: saved ?? {},
-      save(change: Preferences) {
+      save(change: Preferences): Promise<boolean> {
         setSaved((current) => ({ ...current, ...change }))
         const id = saves.started(change)
-        writePreferences(() => savePreferences(change)).then(
+        return writePreferences(() => savePreferences(change)).then(
           () => {
             confirmed.current = { ...confirmed.current, ...change }
             setFailedSave((failed) => failedSaveAfterSuccessOf(failed, change))
             if (change.currency !== undefined) showSuccess(currencySavedNotice)
+            return true
           },
           () => {
             // A later save of the same keys holds the screen's values, so only the rest revert.
             const lost = saves.lostOf(id, change)
-            if (Object.keys(lost).length === 0) return
+            if (Object.keys(lost).length === 0) return false
             setSaved((current) =>
               preferencesAfterFailedSave(current ?? {}, lost, confirmed.current),
             )
@@ -658,12 +821,18 @@ export function App({
             setFailedSave((failed) =>
               failedSaveAfterFailureOf(failed, { id, address: shownOn, lost }),
             )
+            return false
           },
         )
       },
       settled,
     }),
     [saved, writePreferences, settled, navigate, saves, showSuccess],
+  )
+  // What every screen reads: the preferences, with edit mode's draft as the layout while it lasts.
+  const shownPreferences = useMemo(
+    () => (editDraft ? { ...preferences, saved: shownSaved } : preferences),
+    [preferences, editDraft, shownSaved],
   )
 
   function openConsentScreen(request: ConsentRequest) {
@@ -859,11 +1028,13 @@ export function App({
     await writePreferences(clearPreferences)
     clearAlertFrom(resetAlert)
     resetSinceOpened.current = true
-    confirmed.current = {}
+    // The server answers a reset with a copy of the Everything layout alone (stillstats#126).
+    const afterReset = { layout: appliedCopyOf('everything') }
+    confirmed.current = afterReset
     setServerPreferencesKnown(true)
     // A change made while the reset ran stays: its save queued behind the reset's, so the server
     // holds it once that lands, and its own failure puts the default back.
-    setSaved((current) => saves.changedSince(mark, current ?? {}))
+    setSaved((current) => ({ ...afterReset, ...saves.changedSince(mark, current ?? {}) }))
     // The reset cleared the support prompt's dismissal too, so the support answer is read again for
     // the sidebar's item. A failed read keeps the answer on view and shows no alert, as support is
     // optional, and dropping it would hide the Settings screen's support section as well.
@@ -924,6 +1095,300 @@ export function App({
     preferences.save({ upgradePromptDismissed: true })
     track(upgradePromptDismissedEvent)
   }
+
+  function openLayoutDialog(returnTo: HTMLElement | null) {
+    layoutReturnFocus.current = returnTo
+    setLayoutDialogOpen(true)
+  }
+
+  // A confirmed apply in the layout dialog saves a copy of the built-in layout, so a later change
+  // to the definition moves no creator's cards (stillstats#126), and sends `layout_applied`. It
+  // writes the view beside it, as Settings' switch did, so the previous release's images, which read
+  // the view, show the same choice. A failed save puts the layout back and says so, as any save does.
+  // A saved layout is applied the same way (stillstats#131): a copy whose source is the saved
+  // layout, so an edit changes the copy alone until "Save layout", with Everything's view, and
+  // `layout_applied` says `saved`, never its name.
+  function applyLayout(pick: LayoutPick) {
+    const applied = appliedLayoutOf(pick)
+    if (!applied) return
+    // An apply in edit mode drops the draft, and the confirmed layout replaces it.
+    setEditDraft(null)
+    preferences.save({ layout: applied.layout, view: applied.view })
+    track(layoutAppliedEvent(pick.kind === 'builtIn' ? pick.key : 'saved'))
+  }
+
+  function appliedLayoutOf(pick: LayoutPick) {
+    if (pick.kind === 'builtIn') {
+      const key: BuiltInLayoutKey = pick.key
+      return {
+        layout: appliedCopyOf(key),
+        view: key === 'revenue_only' ? ('revenue' as const) : ('everything' as const),
+      }
+    }
+    const held = savedLayouts?.find((each) => each.id === pick.id)
+    return held ? { layout: appliedSavedCopyOf(held), view: 'everything' as const } : undefined
+  }
+
+  // A failed write of a saved layout shows the failed save's notice, as a failed preference save
+  // does, and changes nothing on view: the list and edit mode stay as they were.
+  function showLayoutWriteFailure() {
+    layoutWriteFailures.current -= 1
+    const id = layoutWriteFailures.current
+    setSuccessToast(null)
+    setFailedSave((failed) =>
+      failedSaveAfterFailureOf(failed, { id, address: addressOf(routeOnView.current), lost: {} }),
+    )
+  }
+
+  // "Save as new layout" (stillstats#131) saves a copy of the draft, with no source, under the name
+  // the name dialog asks, then ends edit mode as "Done" does, the current layout now from the new
+  // saved layout, so a later "Save layout" updates it. A name already held answers back to the name
+  // dialog. `layout_saved_as_new` goes once the API saved it, with no name.
+  async function saveLayoutAsNew(name: string): Promise<LayoutNameAnswer> {
+    if (!editDraft) return 'done'
+    const layout = savedLayoutBodyOf(editDraft.layout)
+    let created: SavedLayout | 'taken' | 'full'
+    try {
+      created = await createSavedLayout({ name, layout })
+    } catch {
+      showLayoutWriteFailure()
+      return 'failed'
+    }
+    if (created === 'taken' || created === 'full') return created
+    const { id } = created
+    setSavedLayouts((list) => [...(list ?? []), created])
+    // The latest render's, as edit mode's state may have moved while the save ran.
+    finishEditingNow.current(false, { ...layout, from: { saved: id } })
+    track(layoutSavedAsNewEvent)
+    return 'done'
+  }
+
+  // "Save layout" (stillstats#131) updates the saved layout the current layout came from with the
+  // draft's cards and switches, then ends edit mode as "Done" does. `layout_saved` goes once the
+  // API saved it, with no name. A press while one is on its way does nothing.
+  async function saveLayout(source: SavedLayout, draft: Readonly<Layout>) {
+    if (layoutSavingNow.current) return
+    layoutSavingNow.current = true
+    setLayoutSaving(true)
+    try {
+      let updated: SavedLayout | 'taken' | 'full'
+      try {
+        updated = await updateSavedLayout(source.id, { layout: savedLayoutBodyOf(draft) })
+      } catch {
+        showLayoutWriteFailure()
+        return
+      }
+      // Only a rename can be refused for its name, and only a create for the ceiling.
+      if (updated === 'taken' || updated === 'full') return
+      setSavedLayouts((list) => withSavedLayout(list, updated))
+      finishEditingNow.current(true, draft)
+      track(layoutSavedEvent)
+    } finally {
+      layoutSavingNow.current = false
+      setLayoutSaving(false)
+    }
+  }
+
+  // "Rename" in the layout dialog (stillstats#131). No event.
+  async function renameSavedLayout(id: string, name: string): Promise<LayoutNameAnswer> {
+    let updated: SavedLayout | 'taken' | 'full'
+    try {
+      updated = await updateSavedLayout(id, { name })
+    } catch {
+      showLayoutWriteFailure()
+      return 'failed'
+    }
+    if (updated === 'taken' || updated === 'full') return updated
+    setSavedLayouts((list) => withSavedLayout(list, updated))
+    return 'done'
+  }
+
+  // "Delete" in the layout dialog asks first (stillstats#131), as it cannot be undone. The current
+  // layout stays as it is: one from a deleted saved layout shows no mark and no "Save layout". No
+  // event.
+  async function removeSavedLayout(layout: SavedLayout): Promise<boolean> {
+    if (!window.confirm(deleteLayoutQuestionOf(layout.name))) return false
+    try {
+      setSavedLayouts(await deleteSavedLayout(layout.id))
+      return true
+    } catch {
+      showLayoutWriteFailure()
+      return false
+    }
+  }
+
+  function requestEditFocus(key: string | null) {
+    setEditFocus((last) => ({ key, request: last.request + 1 }))
+  }
+
+  // "Edit layout" in the layout dialog starts edit mode on the channel summary (stillstats#129),
+  // so the creator edits where they look: from another screen it goes to the channel screen, and
+  // from a window after publish, which draws no summary, to the last 28 days, as the Audience
+  // screen's move does. Focus goes to the first card, or "Add card" with none. No event.
+  // "Start blank" (stillstats#132) starts it on a draft of `from`, the blank layout, and the empty
+  // grid's "Add card" outside edit mode starts it with a card of `add` added, focus on it.
+  function startEditing({ from, add }: { from?: Layout; add?: CardType } = {}) {
+    const list = routeToList(route)
+    const onSummary = summaryShownFor(list.window)
+      ? list
+      : routeWithControl(list, { window: defaultVideoWindow })
+    if (addressOf(onSummary) !== addressOf(route)) navigate(onSummary)
+    const draft = editDraft ?? editDraftOf(from ?? layoutOf(saved ?? {}))
+    if (add) {
+      applyEdit(addedTo(draft, add))
+      return
+    }
+    setEditDraft(draft)
+    setEditAnnouncement('')
+    requestEditFocus(draft.keys[0] ?? null)
+  }
+
+  // A pick from the first-run choice or "Choose default layout" (stillstats#132) applies the
+  // built-in layout as the layout dialog's apply does, with no confirmation, as there is no layout
+  // on view to replace; then focus goes to the channel's heading, as the pressed button leaves the
+  // page.
+  function chooseLayout(key: BuiltInLayoutKey) {
+    applyLayout({ kind: 'builtIn', key })
+    channelHeading.current?.focus()
+  }
+
+  // "Start blank" (stillstats#132) opens edit mode on an empty grid, saved only at "Done".
+  function startBlank() {
+    track(layoutStartBlankEvent)
+    startEditing({ from: blankLayout() })
+  }
+
+  // The empty grid's "Add card" (stillstats#132) adds as the bar's does in edit mode, and outside it
+  // starts edit mode with the card.
+  function addCard(type: CardType) {
+    if (editDraft) applyEdit(addedTo(editDraft, type))
+    else startEditing({ add: type })
+  }
+
+  function applyEdit(edited: Edited) {
+    if (layoutSavingNow.current) return
+    setEditDraft(edited.draft)
+    setEditAnnouncement(edited.announcement)
+    requestEditFocus(edited.focus)
+  }
+
+  // A drag in edit mode (stillstats#130) makes the draft the keys would: a drag on a card's handle
+  // moves it on release, announced and focused as a key's move is; a drag on its edge sets its
+  // width as the pointer travels, with nothing said and focus where it is, then announces the width
+  // and focuses the card once, on release. A drag the browser takes away puts the width back,
+  // saying nothing. No event, as for the keys.
+  function editMove(index: number, to: number) {
+    if (editDraft) applyEdit(movedTo(editDraft, index, to))
+  }
+  function editResize(index: number, width: number, done: boolean) {
+    if (layoutSavingNow.current) return
+    if (done) {
+      if (editDraft) applyEdit(resizedTo(editDraft, index, width))
+      return
+    }
+    setEditDraft((current) => (current ? resizedTo(current, index, width).draft : current))
+  }
+  function editResizeCancel(index: number, startWidth: number) {
+    setEditDraft((current) => (current ? resizedTo(current, index, startWidth).draft : current))
+  }
+
+  // A key on a focused card in edit mode: a move or a resize, which the browser does nothing else
+  // with. No event.
+  function editKey(index: number, event: KeyboardEvent<HTMLElement>) {
+    const key = editKeyOf(event)
+    if (!editDraft || !key) return
+    event.preventDefault()
+    applyEdit(
+      key.kind === 'move'
+        ? movedIn(editDraft, index, key.step)
+        : resizedIn(editDraft, index, key.step),
+    )
+  }
+
+  // "Done" saves the draft as the current layout when it changed anything, or when the creator
+  // held no layout, with the view beside it, as an apply does, under the edit-mode write lock, and
+  // ends edit mode once the save lands; a failed save says so as any save does and keeps edit mode
+  // and the draft, so "Done" can be pressed again. Focus goes back to the control that opened the
+  // layout dialog. Leaving the channel summary, or a window narrowed below 48rem, ends it at once
+  // with focus where it is, and its failed save puts the layout back, as any save does. "Save
+  // layout" and "Save as new layout" end it at once with `finished`, the draft they saved.
+  async function finishEditing(returnFocus: boolean, finished?: Layout) {
+    const draft = editDraft
+    if (!draft) return
+    const layout = finished ?? draft.layout
+    // A first-run user holds no layout, so the Everything they saw in edit mode is a change to keep.
+    // A failed read holds none either, but cannot tell that user from one with a layout.
+    const changed =
+      (serverPreferencesKnown && saved?.layout === undefined) ||
+      !sameLayout(layout, layoutOf(saved ?? {}))
+    if (returnFocus && !finished && changed) {
+      if (layoutSavingNow.current) return
+      layoutSavingNow.current = true
+      setLayoutSaving(true)
+      try {
+        if (!(await preferences.save({ layout, view: viewPreferenceOf({ layout }) }))) return
+      } finally {
+        layoutSavingNow.current = false
+        setLayoutSaving(false)
+      }
+    }
+    setEditDraft(null)
+    setEditAnnouncement('')
+    setSavingAsNew(false)
+    if (changed && !(returnFocus && !finished)) {
+      preferences.save({ layout, view: viewPreferenceOf({ layout }) })
+    }
+    if (returnFocus) layoutReturnFocus.current?.focus()
+  }
+  const finishEditingNow = useRef(finishEditing)
+  finishEditingNow.current = finishEditing
+  // Whether the channel screen, with its summary, is on view: the last branch of the screens below.
+  const summaryOnView =
+    session.state === 'signed-in' &&
+    !route.settings &&
+    !route.whatsNew &&
+    !route.feedback &&
+    !route.adminFeedback &&
+    !route.adminGrants &&
+    channels?.length !== 0 &&
+    Boolean(screenShown) &&
+    !route.upgrade &&
+    !route.video &&
+    !route.retention &&
+    !route.audience &&
+    summaryShownFor(route.window)
+  const editEnds = editDraft !== null && (!summaryOnView || !editOffered)
+  useEffect(() => {
+    if (editEnds) finishEditingNow.current(false)
+  }, [editEnds])
+  // The saved layout "Save layout" updates: the one the draft came from, while the creator holds it.
+  const layoutSource = editDraft
+    ? savedLayoutSourceOf({ layout: editDraft.layout }, savedLayouts ?? [])
+    : undefined
+  // The first run (stillstats#132): a user whose known preferences hold no layout, outside edit mode.
+  const firstRun = firstRunOf(saved, serverPreferencesKnown, editDraft !== null)
+  const summaryStart: SummaryStart = {
+    firstRun,
+    editOffered,
+    editing: editDraft !== null,
+    onChoose: chooseLayout,
+    onStartBlank: startBlank,
+    onAdd: addCard,
+  }
+  const summaryEdit: SummaryEdit | undefined = editDraft
+    ? {
+        keys: editDraft.keys,
+        count: editDraft.layout.cards.length,
+        instructionsId: editInstructionsId,
+        onKey: editKey,
+        onRemove: (index) => applyEdit(removedFrom(editDraft, index)),
+        onMove: editMove,
+        onResize: editResize,
+        onResizeCancel: editResizeCancel,
+        focus: editFocus,
+        focusTaken: editFocusTaken,
+      }
+    : undefined
 
   // The account menu's theme (creator-analytics#692) takes Settings' save, so the page changes at
   // once through the theme effect above, and a failed save's revert and notice are Settings' own.
@@ -999,7 +1464,9 @@ export function App({
                   onUpgradeOpened: () => track(upgradeLinkClickedEvent('menu')),
                   onHideUpgrade: hideUpgrade,
                   onWhatsNewOpened: () => track(whatsNewOpenedEvent),
-                  view,
+                  switches: screenSwitches,
+                  studioLinkView,
+                  onLayoutOpened: openLayoutDialog,
                 }
               : null
           }
@@ -1027,7 +1494,7 @@ export function App({
         // the column it holds the sidebar's place and an empty screen, in the same elements, so
         // the page has its offset and the wordmark stays the same element once the session lands.
         <div className="signed-in-view" hidden={consentRequest !== null}>
-          <PreferencesContext value={preferences}>
+          <PreferencesContext value={shownPreferences}>
             <CanUpgradeContext value={canUpgrade}>
               {/* Open until the preferences read lands, and then as saved, while the screen still
                 waits for that read, so nothing with numbers moves. */}
@@ -1054,7 +1521,9 @@ export function App({
                     onWhatsNewOpened={() => track(whatsNewOpenedEvent)}
                     theme={theme}
                     onThemeChange={changeTheme}
-                    view={view}
+                    switches={screenSwitches}
+                    studioLinkView={studioLinkView}
+                    onLayoutOpened={openLayoutDialog}
                   />
                 )}
                 <div className="signed-in-screen">
@@ -1194,17 +1663,47 @@ export function App({
                           {/* The screen's top heading; the wordmark and the channel picker name it on
                           sight. */}
                           {selected && (
-                            <h1 className="visually-hidden">{channelTitleOf(selected)}</h1>
+                            <h1 className="visually-hidden" ref={channelHeading} tabIndex={-1}>
+                              {channelTitleOf(selected)}
+                            </h1>
                           )}
                           <ControlsBar
                             route={route}
                             navigate={navigate}
                             bounds={channelBounds}
                             ref={controlsBar}
-                            viewPreference={view}
+                            metrics={metrics}
                           />
+                          {editDraft && (
+                            <EditLayoutBar
+                              layout={editDraft.layout}
+                              announcement={editAnnouncement}
+                              instructionsId={editInstructionsId}
+                              focus={editFocus}
+                              focusTaken={editFocusTaken}
+                              onAdd={(type: CardType) => applyEdit(addedTo(editDraft, type))}
+                              onScreen={(screen, on) => {
+                                if (!layoutSavingNow.current) {
+                                  setEditDraft(withScreen(editDraft, screen, on))
+                                }
+                              }}
+                              onSaveLayout={
+                                layoutSource
+                                  ? () => void saveLayout(layoutSource, editDraft.layout)
+                                  : null
+                              }
+                              saving={layoutSaving}
+                              onSaveAsNew={(button) => {
+                                saveAsNewButton.current = button
+                                setSavingAsNew(true)
+                              }}
+                              onDone={() => void finishEditing(true)}
+                            />
+                          )}
                           <ChannelSummaryFigures
                             channel={channelOnView}
+                            edit={summaryEdit}
+                            start={summaryStart}
                             route={route}
                             navigate={navigate}
                             onGiveRevenueConsent={giveShownChannelRevenueConsent}
@@ -1231,6 +1730,30 @@ export function App({
                 </div>
               </SidebarProvider>
             </CanUpgradeContext>
+            {session.state === 'signed-in' && (
+              <LayoutDialog
+                open={layoutDialogOpen}
+                onOpenChange={setLayoutDialogOpen}
+                returnFocus={layoutReturnFocus}
+                savedLayouts={savedLayouts ?? []}
+                onApply={applyLayout}
+                onRename={renameSavedLayout}
+                onDelete={removeSavedLayout}
+                onEdit={serverPreferencesKnown ? () => startEditing() : null}
+                firstRun={firstRun}
+              />
+            )}
+            {session.state === 'signed-in' && (
+              <LayoutNameDialog
+                open={savingAsNew}
+                onOpenChange={setSavingAsNew}
+                title={saveAsNewLayoutText}
+                initialName=""
+                onSubmit={saveLayoutAsNew}
+                returnFocus={saveAsNewButton}
+                doneFocus={layoutReturnFocus}
+              />
+            )}
           </PreferencesContext>
         </div>
       )}

@@ -6,10 +6,11 @@ import {
   type RevenueRefusal,
   rpmRevenueOf,
   type VideoRevenue,
-  type ViewPreference,
 } from '@creator-analytics/api-types'
 import type { Figure } from './Figures.tsx'
 import { ctrTextOf, historyText } from './history.ts'
+import { everyMetric, type MetricSet, rpmShownIn } from './metric-set.ts'
+import { timeLabelOf } from './retention.ts'
 import { revenueText, rpmLineOf, rpmOf, wrappableMoneyTextOf } from './revenue.ts'
 import { watchHoursTextOf } from './watch-hours.ts'
 
@@ -47,10 +48,15 @@ export type NoConsentCard = Card & { consentButton?: never }
 
 // The card text is approved word for word in creator-analytics#76. Change it only with Nick.
 // The revenue label is approved word for word in creator-analytics#54.
-const labels = {
+export const cardLabels = {
   engagedViews: 'Engaged views',
   watchHours: 'Watch hours',
   estimatedRevenue: 'Estimated revenue',
+  // Drafted for stillstats#133, for Nick's approval word for word: the names the video list's
+  // columns and the sponsor report already give these numbers.
+  views: 'Views',
+  subscribersGained: 'Subscribers gained',
+  averageViewDuration: 'Average view duration',
 }
 
 /** The smaller line under engaged views, such as "1,234 views". */
@@ -95,7 +101,7 @@ export function engagedViewsCardOf(
   locale?: string,
 ): Card {
   return {
-    label: labels.engagedViews,
+    label: cardLabels.engagedViews,
     text: engagedViews.toLocaleString(locale),
     detail: viewsLineOf(views, locale),
     ratio: ratioLineOf(views, engagedViews, locale),
@@ -105,7 +111,32 @@ export function engagedViewsCardOf(
 
 /** YouTube's minutes watched, as watch hours. */
 export function watchHoursCardOf(minutes: number, locale?: string): Card {
-  return { label: labels.watchHours, text: watchHoursTextOf(minutes, locale), chart: 'watchTime' }
+  return {
+    label: cardLabels.watchHours,
+    text: watchHoursTextOf(minutes, locale),
+    chart: 'watchTime',
+  }
+}
+
+/**
+ * The channel's views. No chart of its own, so it never chooses one on a screen too small to stack
+ * the charts.
+ */
+export function viewsCardOf(views: number, locale?: string): Card {
+  return { label: cardLabels.views, text: views.toLocaleString(locale) }
+}
+
+/** The subscribers the channel gained, YouTube's own total. No chart of its own. */
+export function subscribersGainedCardOf(subscribersGained: number, locale?: string): Card {
+  return { label: cardLabels.subscribersGained, text: subscribersGained.toLocaleString(locale) }
+}
+
+/**
+ * YouTube's average view duration, in minutes and seconds, as the retention screen and the sponsor
+ * report show a time. No chart of its own.
+ */
+export function averageViewDurationCardOf(seconds: number, locale?: string): Card {
+  return { label: cardLabels.averageViewDuration, text: timeLabelOf(seconds, locale) }
 }
 
 export function revenueReportedIn(days: Pick<ChannelDay, 'estimatedRevenue'>[]): boolean {
@@ -129,8 +160,8 @@ export interface RpmOptions {
   adsAndPremiumOnly?: boolean
 }
 
-/** The revenue card's options: the RPM switch, and the user's view (stillstats#101). */
-export type CardOptions = RpmOptions & { view?: ViewPreference }
+/** The revenue card's options: the RPM switch and the metric set (stillstats#124). */
+export type CardOptions = RpmOptions & { metrics?: MetricSet }
 
 /**
  * Estimated revenue in the answer's currency, the channel's or one video's, with RPM as the smaller
@@ -139,9 +170,10 @@ export type CardOptions = RpmOptions & { view?: ViewPreference }
  * it. When YouTube reports no revenue over the answer's date range, a message saying so in place of
  * "$0.00": Google answers a channel outside the program with zeros as often as with a 403 (Nick's
  * walk of 2026-10-10), and no YouTube API says whether a channel is in it. With the RPM switch on
- * (`adsAndPremiumOnly`), the RPM line counts only ads and YouTube Premium; off by default. In
- * Revenue only (`view`), the card shows its number with no RPM line, and every message as in
- * Everything, the default (stillstats#102).
+ * (`adsAndPremiumOnly`), the RPM line counts only ads and YouTube Premium; off by default. The RPM
+ * line shows only when the metric set (`metrics`, every metric by default) holds RPM (`rpmShownIn`,
+ * stillstats#124), so never in Revenue only; without it the card shows its number with
+ * no RPM line, and every message as with it (stillstats#102).
  */
 export function revenueCardOf(
   // A channel's revenue fits too: a video's, with the no-format and every-format amounts added.
@@ -149,9 +181,9 @@ export function revenueCardOf(
   engagedViews: number,
   revenueReported: boolean,
   locale?: string,
-  { adsAndPremiumOnly = false, view = 'everything' }: CardOptions = {},
+  { adsAndPremiumOnly = false, metrics = everyMetric }: CardOptions = {},
 ): Card {
-  const label = labels.estimatedRevenue
+  const label = cardLabels.estimatedRevenue
   if (revenue.refusal) {
     return revenue.refusal === 'consent_missing'
       ? {
@@ -163,8 +195,9 @@ export function revenueCardOf(
       : { label, text: revenueText.notMonetized, message: true }
   }
   if (!revenueReported) return noRevenueCardOf()
-  const rpm =
-    view === 'revenue' ? null : rpmOf(rpmRevenueOf(revenue, adsAndPremiumOnly), engagedViews)
+  const rpm = rpmShownIn(metrics)
+    ? rpmOf(rpmRevenueOf(revenue, adsAndPremiumOnly), engagedViews)
+    : null
   return {
     label,
     text: wrappableMoneyTextOf(revenue.estimatedRevenue, revenue.currency, locale),
@@ -181,7 +214,7 @@ export function revenueCardOf(
  * revenue at all (stillstats#104).
  */
 export function noRevenueCardOf(): Card {
-  return { label: labels.estimatedRevenue, text: revenueText.noRevenue, message: true }
+  return { label: cardLabels.estimatedRevenue, text: revenueText.noRevenue, message: true }
 }
 
 /**

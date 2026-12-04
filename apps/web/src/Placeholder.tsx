@@ -1,8 +1,14 @@
-import type { ListedChannel, ViewPreference } from '@creator-analytics/api-types'
+import type { ListedChannel } from '@creator-analytics/api-types'
 import { type CSSProperties, useEffect, useState } from 'react'
 import { launchChartRows } from './launch-chart.ts'
 import { numbersTableRowsOf } from './numbers-table.ts'
-import { chartCardOf, chartModeOf, revenueSourcesOf, usePreferences } from './preferences.ts'
+import {
+  chartCardOf,
+  chartModeOf,
+  metricSetOf,
+  revenueSourcesOf,
+  usePreferences,
+} from './preferences.ts'
 import type { Route } from './route.ts'
 import { listRowsExpectedFor, publishDayTopRowsExpectedFor } from './video-list.ts'
 
@@ -90,15 +96,6 @@ export function CardsPlaceholder({ count }: { count: number }) {
   return <div className="cards">{placeholdersOf(count, 'card')}</div>
 }
 
-/** The place of a short card under the cards, as `ShortCard` lays it out. */
-export function ShortCardPlaceholder() {
-  return (
-    <div className="short-cards">
-      <Placeholder shape="short-card" />
-    </div>
-  )
-}
-
 /** A row of figure placeholders, as `Figures` lays out its figures. */
 export function FiguresPlaceholder({ count, smaller }: { count: number; smaller?: boolean }) {
   return (
@@ -125,44 +122,59 @@ export function TablePlaceholder({ rows }: { rows: number }) {
  * it on a channel with revenue, and the choice is theirs on every channel, a channel without revenue
  * included: there the page moves up the button's and the note's height when the numbers land, a
  * cost accepted for a still page on a channel with revenue (creator-analytics#509). The mode and the
- * card are the ones `MetricCharts` takes from the route and the saved preference. In Revenue only
- * (`viewPreference`), it holds the one revenue chart's place, with no legend and no second chart
- * (stillstats#102); Everything by default.
+ * card are the ones `MetricCharts` takes from the route and the saved preference. The legend and the
+ * second stacked chart hold their places only when the saved metric set (`metricSetOf`,
+ * stillstats#124) holds engaged views; without it, as in Revenue only (stillstats#102), it holds one
+ * chart's place, with no legend and no second chart. With a `part`, as `MetricCharts` takes it on
+ * the channel summary's grid (stillstats#127), it holds that part's places alone: `charts`, up to
+ * the note on how current the numbers are; `table`, the revenue sources button, the table and the
+ * other sources note.
  */
 export function MetricChartsPlaceholder({
   route,
-  viewPreference = 'everything',
+  part,
 }: {
   route: Route
-  viewPreference?: ViewPreference
+  part?: 'charts' | 'table'
 }) {
   const { saved } = usePreferences()
   const mode = chartModeOf(route, saved)
-  const revenueOnly = viewPreference === 'revenue'
+  const engagedViewsShown = metricSetOf(saved).has('engagedViews')
   return (
     <div className="video-detail-section metric-charts">
-      <Placeholder shape="toolbar" />
-      <div className="metric-chart">
-        <Placeholder shape="heading" />
-        {!revenueOnly && (
-          <Placeholder shape="legend" stackedOnly={chartCardOf(route, saved) !== 'engagedViews'} />
-        )}
-        <Placeholder shape="chart" />
-      </div>
-      {!revenueOnly && (
-        <div className="metric-chart placeholder-stacked-only">
-          <Placeholder shape="heading" />
-          <Placeholder shape="chart" />
-        </div>
+      {part !== 'table' && (
+        <>
+          <Placeholder shape="toolbar" />
+          <div className="metric-chart">
+            <Placeholder shape="heading" />
+            {engagedViewsShown && (
+              <Placeholder
+                shape="legend"
+                stackedOnly={chartCardOf(route, saved) !== 'engagedViews'}
+              />
+            )}
+            <Placeholder shape="chart" />
+          </div>
+          {engagedViewsShown && (
+            <div className="metric-chart placeholder-stacked-only">
+              <Placeholder shape="heading" />
+              <Placeholder shape="chart" />
+            </div>
+          )}
+          <Placeholder shape="axis" />
+          {mode === 'aggregate' && <Placeholder shape="total-note" />}
+          <Placeholder shape="note" />
+        </>
       )}
-      <Placeholder shape="axis" />
-      {mode === 'aggregate' && <Placeholder shape="total-note" />}
-      <Placeholder shape="note" />
-      {saved.revenueSources !== undefined && <Placeholder shape="button" />}
-      {/* As many rows tall as the window is expected to show, up to the box's ten body rows, with
-          the sources' heading row when the saved choice shows them. */}
-      <TablePlaceholder rows={numbersTableRowsOf(route, revenueSourcesOf(saved))} />
-      {saved.revenueSources !== undefined && <Placeholder shape="other-sources-note" />}
+      {part !== 'charts' && (
+        <>
+          {saved.revenueSources !== undefined && <Placeholder shape="button" />}
+          {/* As many rows tall as the window is expected to show, up to the box's ten body rows,
+              with the sources' heading row when the saved choice shows them. */}
+          <TablePlaceholder rows={numbersTableRowsOf(route, revenueSourcesOf(saved))} />
+          {saved.revenueSources !== undefined && <Placeholder shape="other-sources-note" />}
+        </>
+      )}
     </div>
   )
 }

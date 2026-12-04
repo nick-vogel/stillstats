@@ -2,16 +2,66 @@
 // none shows the boxes, the smaller views line under the number, how the row wraps at 375 pixels
 // wide, or that a long amount shrinks to fit its card and wraps only after the currency. Nick checks
 // those at /app in a real browser.
+
+import type { Layout } from '@creator-analytics/api-types'
 import { describe, expect, test } from 'vitest'
 import {
+  averageViewDurationCardOf,
   ctrCardOf,
   engagedViewsCardOf,
   ratioLineOf,
   revenueCardOf,
   revenueReportedIn,
+  subscribersGainedCardOf,
+  viewsCardOf,
   viewsLineOf,
   watchHoursCardOf,
 } from './cards.ts'
+import { everythingSaved, revenueOnlySaved } from './layout-seeds.ts'
+import { metricSetOf } from './preferences.ts'
+
+describe('the views, subscribers gained and average view duration cards (stillstats#133)', () => {
+  test("each shows YouTube's number in the locale's digits, with no chart to choose", () => {
+    expect([
+      viewsCardOf(34_000, 'en-US'),
+      subscribersGainedCardOf(1250, 'de-DE'),
+      averageViewDurationCardOf(131, 'en-US'),
+    ]).toEqual([
+      { label: 'Views', text: '34,000' },
+      { label: 'Subscribers gained', text: '1.250' },
+      { label: 'Average view duration', text: '2:11' },
+    ])
+  })
+
+  test('the average view duration shows hours from an hour, and rounds to the second', () => {
+    expect([
+      averageViewDurationCardOf(3725, 'en-US').text,
+      averageViewDurationCardOf(59.6, 'en-US').text,
+      averageViewDurationCardOf(0, 'en-US').text,
+    ]).toEqual(['1:02:05', '1:00', '0:00'])
+  })
+})
+
+describe('the metric set a metric card puts its metric in (stillstats#133)', () => {
+  const layoutOf = (...types: Layout['cards'][number]['type'][]): Layout => ({
+    version: 1,
+    cards: types.map((type) => ({ type, width: 4 })),
+    audience: true,
+    retention: true,
+  })
+
+  test('the engaged views card puts engaged views alone in the set', () => {
+    expect([...metricSetOf({ layout: layoutOf('engagedViews') })]).toEqual(['engagedViews'])
+  })
+
+  test.each(['views', 'subscribersGained', 'averageViewDuration'] as const)(
+    'the %s card puts its own metric alone in the set',
+    (type) => {
+      const set = metricSetOf({ layout: layoutOf('revenue', type) })
+      expect([set.size, set.has('revenue'), set.has(type)]).toEqual([2, true, true])
+    },
+  )
+})
 
 describe('the engaged views card', () => {
   test('shows engaged views, with the views as a smaller line under them', () => {
@@ -229,12 +279,16 @@ describe('the estimated revenue card in each view (stillstats#102)', () => {
       detailChart: 'rpm',
     }
 
-    expect(revenueCardOf(revenue, 9365, true, 'en-US', { view: 'revenue' })).toEqual({
+    expect(
+      revenueCardOf(revenue, 9365, true, 'en-US', { metrics: metricSetOf(revenueOnlySaved) }),
+    ).toEqual({
       label: 'Estimated revenue',
       text: '$42.80',
       chart: 'revenue',
     })
-    expect(revenueCardOf(revenue, 9365, true, 'en-US', { view: 'everything' })).toEqual(withRpm)
+    expect(
+      revenueCardOf(revenue, 9365, true, 'en-US', { metrics: metricSetOf(everythingSaved) }),
+    ).toEqual(withRpm)
     expect(revenueCardOf(revenue, 9365, true, 'en-US')).toEqual(withRpm)
   })
 
@@ -245,17 +299,40 @@ describe('the estimated revenue card in each view (stillstats#102)', () => {
   ] as const)(
     'when %s, the card is its message in both views, while the card with a number loses its RPM line in Revenue only',
     (_, answer, reported) => {
-      expect(revenueCardOf(answer, 9365, reported, 'en-US', { view: 'revenue' })).toEqual(
-        revenueCardOf(answer, 9365, reported, 'en-US', { view: 'everything' }),
+      expect(
+        revenueCardOf(answer, 9365, reported, 'en-US', {
+          metrics: metricSetOf(revenueOnlySaved),
+        }),
+      ).toEqual(
+        revenueCardOf(answer, 9365, reported, 'en-US', {
+          metrics: metricSetOf(everythingSaved),
+        }),
       )
-      expect(revenueCardOf(answer, 9365, reported, 'en-US', { view: 'revenue' })).toMatchObject({
+      expect(
+        revenueCardOf(answer, 9365, reported, 'en-US', {
+          metrics: metricSetOf(revenueOnlySaved),
+        }),
+      ).toMatchObject({
         message: true,
       })
-      expect(revenueCardOf(revenue, 9365, true, 'en-US', { view: 'revenue' })).not.toHaveProperty(
-        'detail',
-      )
+      expect(
+        revenueCardOf(revenue, 9365, true, 'en-US', { metrics: metricSetOf(revenueOnlySaved) }),
+      ).not.toHaveProperty('detail')
     },
   )
+})
+
+describe('the estimated revenue card in a metric set (stillstats#124)', () => {
+  test('drops its RPM line when the set holds revenue without engaged views, and keeps it with both', () => {
+    expect(
+      revenueCardOf(revenue, 9365, true, 'en-US', { metrics: metricSetOf(revenueOnlySaved) }),
+    ).toEqual({ label: 'Estimated revenue', text: '$42.80', chart: 'revenue' })
+    expect(
+      revenueCardOf(revenue, 9365, true, 'en-US', {
+        metrics: new Set(['engagedViews', 'revenue'] as const),
+      }),
+    ).toMatchObject({ detail: 'RPM: $4.57', detailChart: 'rpm' })
+  })
 })
 
 describe('whether YouTube reported revenue over the days', () => {

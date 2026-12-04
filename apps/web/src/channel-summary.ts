@@ -3,6 +3,7 @@ import type {
   ChannelRevenue,
   ChannelSummaryAnswer,
   ErrorAnswer,
+  MetricCardType,
   RefusalAnswer,
   RevenueAmounts,
   SummaryRequest,
@@ -13,6 +14,7 @@ import type {
   Visibility,
 } from '@creator-analytics/api-types'
 import {
+  averageViewDurationCardOf,
   type Card,
   type CardOptions,
   ctrCardOf,
@@ -20,11 +22,14 @@ import {
   impressionsCardOf,
   revenueCardOf,
   revenueReportedIn,
+  subscribersGainedCardOf,
   unheldHistoryCardsOf,
+  viewsCardOf,
   watchHoursCardOf,
   withoutRevenue,
 } from './cards.ts'
 import { daysCarryHistory, historyNoteOf, historyPartialOf, purgeNoteOf } from './history.ts'
+import { everyMetric, historyShownIn, type MetricSet } from './metric-set.ts'
 import type { ViewsTotal } from './numbers-table.ts'
 import { isRangeRefusal, type RefusedRangeView, refusalMessageOf } from './refusals.ts'
 import { noFormatNoteOf, revenueText } from './revenue.ts'
@@ -42,17 +47,17 @@ export function summaryShownFor(window: VideoWindow): window is SummaryWindow {
 }
 
 /**
- * What the summary's place holds in a window and the user's view: the summary in lifetime, the
- * calendar windows and a custom range; in a window after publish, the launch chart or "Publish day"
- * (`summaryShownFor`) in Everything, and nothing in Revenue only, since both show engaged views
- * (stillstats#102).
+ * What the summary's place holds in a window and the metric set (stillstats#124): the summary in
+ * lifetime, the calendar windows and a custom range; in a window after publish, the launch chart or
+ * "Publish day" (`summaryShownFor`) when the set holds engaged views, which both show, and nothing
+ * without them, as in Revenue only (stillstats#102).
  */
 export function summaryPlaceOf(
   window: VideoWindow,
-  viewPreference: ViewPreference,
+  metrics: MetricSet,
 ): 'summary' | 'after-publish' | 'empty' {
   if (summaryShownFor(window)) return 'summary'
-  return viewPreference === 'revenue' ? 'empty' : 'after-publish'
+  return metrics.has('engagedViews') ? 'after-publish' : 'empty'
 }
 
 /**
@@ -67,10 +72,21 @@ export function summaryRequestOf(route: Route, visibility: Visibility): SummaryR
   return summaryShownFor(route.window) ? { window: route.window, format, visibility } : null
 }
 
+/**
+ * One of the summary's metric cards, under the card type that draws it, so the grid finds it by its
+ * type whatever the layout's order and widths (stillstats#127).
+ */
+export type SummaryCard = Card & { type: MetricCardType }
+
 export type SummaryView =
   | {
       kind: 'figures'
-      cards: Card[]
+      /**
+       * The cards of the metric set, each under its card type. They depend only on the metric set,
+       * the RPM switch and the answer, never on the layout's order or widths, so a card moved or
+       * resized reads nothing again.
+       */
+      cards: SummaryCard[]
       /**
        * "Get more views", a short card of its own under the cards in every state of the revenue
        * card (stillstats#100, stillstats#123).
@@ -131,26 +147,35 @@ function sourcesOf({
   return sources
 }
 
-/** The summary's options: the RPM switch, and the user's view (stillstats#101). */
-export type SummaryOptions = CardOptions
+/**
+ * The summary's options: the card's options, the RPM switch and the metric set (stillstats#124),
+ * and the view the "Get more views" event reports (stillstats#101), for that event alone: nothing
+ * the summary shows reads it (stillstats#125).
+ */
+export type SummaryOptions = CardOptions & { view?: ViewPreference }
 
 /**
- * What the summary shows for the API's answer: YouTube's own totals for the channel as three cards,
+ * What the summary shows for the API's answer: YouTube's own totals for the channel as cards,
  * engaged views with views under them and how many times engaged views the views are, watch hours,
- * and estimated revenue with its RPM, or why there is none; "Get more views" under the cards,
- * whatever the revenue card shows (stillstats#100, stillstats#123); the note on the revenue tied to
- * no format and the note on the currency; the days the charts draw, the totals their numbers table
- * ends on, revenue and its currency included when it answered and YouTube reports some over the
- * span the revenue card reads, the last processed day the note under the charts names, and the
- * window's uploads, which the upload markers show. A paid channel with a stored history adds its
- * impressions and CTR cards, their partial label when the range starts before the history start,
- * the note on the history, and the history's totals for the numbers table; an ended channel's, the
- * note on its purge date too. Or a
- * refusal's text and no figure. Every amount of revenue shows in the answer's currency. The RPM
- * follows the RPM switch (`options`), off by default, and "Get more views" sends the user's view
- * (`options.view`), Everything by default. In Revenue only the cards are the revenue card alone,
- * with no RPM line, and no note on the history; the notes on the currency, the no-format revenue and
- * the purge date, the days, the totals and the uploads are as in Everything (stillstats#102).
+ * estimated revenue with its RPM, or why there is none, then views, subscribers gained and average
+ * view duration (stillstats#133); "Get more views" under the cards, whatever the revenue card shows
+ * (stillstats#100, stillstats#123); the note on the revenue tied to no format and the note on the
+ * currency; the days the charts draw, the totals their numbers table ends on, revenue and its
+ * currency included when it answered and YouTube reports some over the span the revenue card
+ * reads, the last processed day the note under the charts names, and the window's uploads, which
+ * the upload markers show. Then the impressions and CTR cards: a paid channel's from its stored
+ * history, with their partial label when the range starts before the history start, the note on
+ * the history, and the history's totals for the numbers table, and an ended channel's note on its
+ * purge date too; with no stored history, as on a free channel, or none of the range's days, each
+ * says so in place of a number, with no note on the history (stillstats#133). Or a refusal's text
+ * and no figure. Every amount of revenue shows in the answer's currency. The RPM follows the RPM
+ * switch (`options`), off by default, and "Get more views" sends the user's view (`options.view`),
+ * Everything by default. Each card shows only when its metric is in the metric set
+ * (`options.metrics`, every metric by default, stillstats#124), in the same order, and the note on
+ * the history only with impressions or CTR in it; the revenue card's RPM line needs engaged views
+ * too. So in Revenue only the cards are the revenue card alone, with no RPM line, and no note on
+ * the history; the notes on the currency, the no-format revenue and the purge date, the days, the
+ * totals and the uploads are as in Everything (stillstats#102).
  */
 export function summaryViewOf(
   body: ChannelSummaryAnswer | RefusalAnswer | ErrorAnswer,
@@ -168,32 +193,62 @@ export function summaryViewOf(
   const revenueShown =
     !revenue.refusal &&
     (body.format === 'all' ? revenueReportedIn(body.daily) : revenue.everyFormatRevenue !== 0)
-  const revenueOnly = options.view === 'revenue'
-  const revenueCard = revenueCardOf(revenue, body.engagedViews, revenueShown, locale, options)
-  const cards: Card[] = revenueOnly
-    ? [revenueCard]
-    : [
-        engagedViewsCardOf(body, locale),
-        watchHoursCardOf(body.estimatedMinutesWatched, locale),
-        revenueCard,
-      ]
+  const { adsAndPremiumOnly = false, metrics = everyMetric } = options
+  const cards: SummaryCard[] = []
+  if (metrics.has('engagedViews')) {
+    cards.push({ type: 'engagedViews', ...engagedViewsCardOf(body, locale) })
+  }
+  if (metrics.has('watchTime')) {
+    cards.push({ type: 'watchTime', ...watchHoursCardOf(body.estimatedMinutesWatched, locale) })
+  }
+  if (metrics.has('revenue')) {
+    cards.push({
+      type: 'revenue',
+      ...revenueCardOf(revenue, body.engagedViews, revenueShown, locale, {
+        adsAndPremiumOnly,
+        metrics,
+      }),
+    })
+  }
+  if (metrics.has('views')) cards.push({ type: 'views', ...viewsCardOf(body.views, locale) })
+  // The previous API image answers neither total, as after a rollback or for a moment during a
+  // deploy, so a missing total leaves its card out rather than show a number YouTube never gave.
+  if (metrics.has('subscribersGained') && typeof body.subscribersGained === 'number') {
+    cards.push({
+      type: 'subscribersGained',
+      ...subscribersGainedCardOf(body.subscribersGained, locale),
+    })
+  }
+  if (metrics.has('averageViewDuration') && typeof body.averageViewDuration === 'number') {
+    cards.push({
+      type: 'averageViewDuration',
+      ...averageViewDurationCardOf(body.averageViewDuration, locale),
+    })
+  }
   const { history } = body
-  // Revenue only shows no impressions or CTR card.
-  if (history && !revenueOnly && !daysCarryHistory(body.daily)) {
-    cards.push(...unheldHistoryCardsOf())
-  } else if (history && !revenueOnly) {
-    const partial = historyPartialOf(body.daily, history)
-    cards.push(impressionsCardOf(history, partial, locale), ctrCardOf(history, partial, locale))
+  const historyShown = historyShownIn(metrics)
+  if (historyShown) {
+    // With no stored history, as on a free channel, the cards say none is stored (stillstats#133).
+    const partial = history ? historyPartialOf(body.daily, history) : null
+    const [impressionsCard, ctrCard] =
+      history && daysCarryHistory(body.daily)
+        ? [impressionsCardOf(history, partial, locale), ctrCardOf(history, partial, locale)]
+        : unheldHistoryCardsOf()
+    if (impressionsCard && metrics.has('impressions')) {
+      cards.push({ type: 'impressions', ...impressionsCard })
+    }
+    if (ctrCard && metrics.has('ctr')) cards.push({ type: 'ctr', ...ctrCard })
   }
   return {
     kind: 'figures',
     cards,
     uploadLink: uploadLinkOf('summary_card', options.view ?? 'everything'),
-    noFormatNote: revenueShown
-      ? noFormatNoteOf(revenue.noFormatRevenue, revenue.currency, locale)
-      : null,
-    currencyNote: revenueShown ? revenueText.currencyNote : null,
-    historyNote: history && !revenueOnly ? historyNoteOf(body.daily, history, locale) : null,
+    noFormatNote:
+      revenueShown && metrics.has('revenue')
+        ? noFormatNoteOf(revenue.noFormatRevenue, revenue.currency, locale)
+        : null,
+    currencyNote: revenueShown && metrics.has('revenue') ? revenueText.currencyNote : null,
+    historyNote: history && historyShown ? historyNoteOf(body.daily, history, locale) : null,
     purgeNote: history ? purgeNoteOf(history, locale) : null,
     daily: revenueShown ? body.daily : body.daily.map(withoutRevenue),
     total: {

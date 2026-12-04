@@ -1,4 +1,4 @@
-import type { ChartCard, ViewPreference } from '@creator-analytics/api-types'
+import type { ChartCard } from '@creator-analytics/api-types'
 import { useSyncExternalStore } from 'react'
 import { track } from './analytics.ts'
 import {
@@ -7,7 +7,7 @@ import {
   chartShownOf,
   chartsDrawnOf,
 } from './metric-charts.ts'
-import { chartCardOf, usePreferences } from './preferences.ts'
+import { chartCardOf, metricSetOf, usePreferences } from './preferences.ts'
 import { type Navigate, type Route, routeWithChartCard } from './route.ts'
 import { stackedChartsQuery } from './stacked-charts.ts'
 import type { ChartDay } from './views-chart.ts'
@@ -57,19 +57,18 @@ function useChartCardChoice(
 }
 
 /**
- * What a screen passes its cards and its charts over the days in the user's view: on a screen too
- * small to stack the charts, the cards' choice and the one chart it shows; on a larger one, or where
- * at most one chart is drawn, as in Revenue only (`viewPreference`, stillstats#102), no choice, and
- * every chart drawn. Everything by default.
+ * What a screen passes its cards and its charts over the days in the saved metric set
+ * (`metricSetOf`, stillstats#124): on a screen too small to stack the charts, the cards' choice and
+ * the one chart it shows; on a larger one, or where at most one chart is drawn, as in Revenue only
+ * (stillstats#102), no choice, and every chart drawn.
  */
 export function useChartChoice(
   route: Route,
   navigate: Navigate,
   days: ChartDay[],
-  viewPreference: ViewPreference = 'everything',
 ): { choice: ChartCardChoice | undefined; shown: ChartCard | null } {
   const stacked = useStackedCharts()
-  const charts = chartsDrawnOf(days, viewPreference)
+  const charts = chartsDrawnOf(days, metricSetOf(usePreferences().saved))
   const choice = useChartCardChoice(route, navigate, charts)
   return stacked || charts.length < 2
     ? { choice: undefined, shown: null }

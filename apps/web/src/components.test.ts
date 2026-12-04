@@ -6,6 +6,7 @@
 // `useStackedCharts`'s server snapshot, every chart stacked, so every render of the metric charts
 // here is the wide layout; none shows the one chart a small screen draws (`stackedChartsQuery`),
 // its heading or its labels.
+
 import { readFileSync } from 'node:fs'
 import {
   type ChannelSummaryAnswer,
@@ -36,12 +37,13 @@ import { chartLabelOf } from './chart-slider.ts'
 import { Devices, OperatingSystems } from './Devices.tsx'
 import { ListSelect } from './ListSelect.tsx'
 import { launchChartText } from './launch-chart.ts'
+import { everythingSaved, layoutSavedOf, revenueOnlySaved } from './layout-seeds.ts'
 import { MetricCharts } from './MetricCharts.tsx'
 import { metricChartsText } from './metric-charts.ts'
 import { NumbersTable } from './NumbersTable.tsx'
 import { newestAverageTextOf, newestHistoryAverageTextOf } from './newest-average.ts'
 import { MetricChartsPlaceholder } from './Placeholder.tsx'
-import { PreferencesContext } from './preferences.ts'
+import { metricSetOf, PreferencesContext } from './preferences.ts'
 import { delayNoteOf, longDateOf } from './processing.ts'
 import { publishDayTopText } from './publish-day-top.ts'
 import { RevenueSourcesButton } from './RevenueSourcesButton.tsx'
@@ -786,6 +788,8 @@ describe("the engaged views card's ratio line", () => {
     engagedViews: 1200,
     views: 1920,
     estimatedMinutesWatched: 0,
+    subscribersGained: 0,
+    averageViewDuration: 0,
     revenue: { refusal: 'consent_missing' },
     daily: [],
     uploads: [],
@@ -1643,9 +1647,8 @@ describe('the metric charts in each view (stillstats#102)', () => {
         note: delayNoteOf('2026-10-04'),
         shown: null,
         uploads,
-        viewPreference,
       }),
-      saved,
+      { ...saved, ...layoutSavedOf(viewPreference) },
     )
   }
   const headingsIn = (markup: string) =>
@@ -1697,8 +1700,8 @@ describe('the metric charts in each view (stillstats#102)', () => {
       markupOf(
         createElement(MetricChartsPlaceholder, {
           route: { ...defaultRoute, chart: 'daily' },
-          viewPreference,
         }),
+        layoutSavedOf(viewPreference),
       )
     const chartsIn = (markup: string) => markup.match(/class="metric-chart[" ]/g) ?? []
 
@@ -1859,6 +1862,8 @@ describe('the RPM column of the numbers table', () => {
     engagedViews: 4600,
     views: 4600,
     estimatedMinutesWatched: 0,
+    subscribersGained: 0,
+    averageViewDuration: 0,
     revenue: { ...revenue, noFormatRevenue: 0, everyFormatRevenue: 21.2, currency: 'USD' },
     daily: earningDays,
     uploads: [],
@@ -2451,7 +2456,11 @@ describe('the video list in Revenue only (stillstats#103)', () => {
         body: { kind: 'videos', answer },
         route: { ...defaultRoute, window: answer.window },
         switches: { views: false, watchTime: false, revenue },
-        columnConditions: { window: answer.window, viewPreference, history: true },
+        columnConditions: {
+          window: answer.window,
+          metrics: metricSetOf(layoutSavedOf(viewPreference)),
+          history: true,
+        },
         navigate: noop,
         changeControl: noop,
         markedVideoId: null,
@@ -2848,7 +2857,7 @@ describe("a video's screen with the previous and next video", () => {
 })
 
 describe("a video's detail screen in each view (stillstats#104)", () => {
-  const revenueOnly: Preferences = { view: 'revenue' }
+  const revenueOnly: Preferences = revenueOnlySaved
   const earningDay: VideoDay = {
     ...day,
     estimatedRevenue: 2,
@@ -2944,7 +2953,7 @@ describe("a video's detail screen in each view (stillstats#104)", () => {
 
   test('in Revenue only, the head keeps its title, "Watch on YouTube", "Edit in YouTube Studio" and both steppers, with no "Sponsor report", which Everything shows', () => {
     const revenue = screenOf(earning, revenueOnly)
-    const everything = screenOf(earning, { view: 'everything' })
+    const everything = screenOf(earning, everythingSaved)
 
     expect(revenue).toContain('<h1 tabindex="-1">A video</h1>')
     expect(revenue).toContain('video-detail-thumbnail')
@@ -2980,7 +2989,7 @@ describe("a video's detail screen in each view (stillstats#104)", () => {
     expect(markup).not.toContain('video-player')
     expect(markup).not.toContain('video-detail-breakdowns')
 
-    const everything = screenOf(earning, { view: 'everything' })
+    const everything = screenOf(earning, everythingSaved)
 
     expect(cardLabelsIn(everything.slice(everything.indexOf('<dl class="cards"')))).toEqual(
       expect.arrayContaining([
@@ -3039,7 +3048,7 @@ describe("a video's detail screen in each view (stillstats#104)", () => {
 
   test("while the video's detail is read in Revenue only, the head shows with no \"Sponsor report\", and the placeholder holds one card's place and the one revenue chart's, with no smaller figures, since publish, retention or breakdowns places", () => {
     const markup = screenOf(null, revenueOnly, listRow)
-    const everything = screenOf(null, { view: 'everything' }, listRow)
+    const everything = screenOf(null, everythingSaved, listRow)
 
     expect(linksIn(markup)).toEqual(['Watch on YouTube', 'Edit in YouTube Studio'])
     expect(steppersIn(markup)).toBe(2)

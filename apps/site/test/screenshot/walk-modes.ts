@@ -19,7 +19,8 @@ export const walkModes: readonly [WalkMode, ...WalkMode[]] = [
 
 /**
  * The web app's view preference (stillstats#101), which the walk's Revenue only pass
- * (stillstats#105) sets in Settings. Restated here, as the walk restates the app's strings.
+ * (stillstats#105) sets by applying Revenue only in the layout dialog (stillstats#128), as the app
+ * writes the view beside the layout. Restated here, as the walk restates the app's strings.
  */
 export type WalkViewPreference = 'everything' | 'revenue'
 

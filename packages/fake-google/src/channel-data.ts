@@ -121,6 +121,10 @@ export interface ChannelNumbers {
   views: number
   /** Default 0. */
   estimatedMinutesWatched?: number
+  /** Default 0. */
+  subscribersGained?: number
+  /** Default 0. In seconds, as Google reports it. */
+  averageViewDuration?: number
 }
 
 /**

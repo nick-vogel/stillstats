@@ -15,6 +15,7 @@ import {
   reportingJobs,
   retentionCurveReads,
   retentionCurves,
+  savedLayouts,
   sponsorReportFigureChoices,
   subscriptions,
 } from '@creator-analytics/database'
@@ -183,6 +184,31 @@ describe('seam 1: user deletion', () => {
       web.asUser(userId, (tx) => tx.sql.select({ userId: preferences.userId }).from(preferences))
     // An absence proves nothing unless the row was there first.
     expect(await readRows()).toEqual([{ userId }])
+
+    await deleteUser(browser)
+
+    expect(await readRows()).toEqual([])
+  })
+
+  // Saved layouts cascade from their user, as the preferences row does (stillstats#131).
+  test('a user deletion leaves no saved layout', async ({ web }) => {
+    const api = await startApi(web)
+    const browser = await signIn(api, creator)
+    const created = await browser.postJson('/api/me/layouts', {
+      name: 'Weekly check',
+      layout: {
+        version: 1,
+        cards: [{ type: 'revenue', width: 4 }],
+        audience: false,
+        retention: false,
+      },
+    })
+    expect(created.status).toBe(201)
+    const userId = await userIdOf(web, creator.email)
+    const readRows = () =>
+      web.asUser(userId, (tx) => tx.sql.select({ name: savedLayouts.name }).from(savedLayouts))
+    // An absence proves nothing unless the row was there first.
+    expect(await readRows()).toEqual([{ name: 'Weekly check' }])
 
     await deleteUser(browser)
 

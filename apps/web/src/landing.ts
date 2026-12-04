@@ -1,5 +1,6 @@
 import type {
   BillingPlan,
+  BuiltInLayoutKey,
   ChartCard,
   ChartMode,
   FeedbackType,
@@ -69,7 +70,28 @@ export type ProductEvent =
       place: StudioLinkPlace
       view: ViewPreference
     }
-  | { name: 'dashboard_view_changed'; view: ViewPreference }
+  /**
+   * A layout applied from the layout dialog (stillstats#128), or with no confirmation from the
+   * first-run choice and "Choose default layout" (stillstats#132): a built-in layout's key, or
+   * `saved` for a saved layout (stillstats#131), and no layout name, channel or user ID. It replaces
+   * `dashboard_view_changed`, which Settings' view switch sent.
+   */
+  | { name: 'layout_applied'; layout: BuiltInLayoutKey | 'saved' }
+  /**
+   * "Start blank" in the first-run choice opened edit mode on an empty grid (stillstats#132): no
+   * property, no channel or user ID.
+   */
+  | { name: 'layout_start_blank' }
+  /**
+   * "Save layout" in edit mode updated the saved layout the current layout came from
+   * (stillstats#131): no layout name, channel or user ID.
+   */
+  | { name: 'layout_saved' }
+  /**
+   * "Save as new layout" in edit mode saved a new named layout (stillstats#131): no layout name,
+   * channel or user ID.
+   */
+  | { name: 'layout_saved_as_new' }
   | { name: 'preferences_reset' }
   | { name: 'support_opened'; surface: SupportSurface }
   | { name: 'support_prompt_dismissed' }

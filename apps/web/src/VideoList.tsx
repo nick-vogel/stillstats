@@ -23,6 +23,7 @@ import { LaunchSwatch } from './LaunchSwatch.tsx'
 import { ListSelect } from './ListSelect.tsx'
 import { launchSwatchPositionsOf } from './launch-chart.ts'
 import { loadingText } from './loading.ts'
+import { everyMetric, historyShownIn } from './metric-set.ts'
 import { newestAverageTextOf, newestHistoryAverageTextOf } from './newest-average.ts'
 import { LoadingStatus, Placeholder } from './Placeholder.tsx'
 import {
@@ -407,10 +408,11 @@ export function Pager({
  * are the list's own, each the address's, then the saved preference, then the default. The column
  * headings sort. The Revenue column, its switch and its sort are there only on a channel with
  * revenue consent. A sort from the address by a watch hours or revenue column that is switched off,
- * revenue without consent included, is replaced by newest first. In Revenue only the list shows
- * the video, its publish date and its revenue (with its sources while they show), offers no column
- * switch, traffic source or minimum impressions, and reads a sort by a column it hides as newest
- * first and the address without those filters (`listRouteForViewPreference`). The list
+ * revenue without consent included, is replaced by newest first. The list shows the columns whose
+ * metric is in the metric set (stillstats#125); in Revenue only the video, its publish date and its
+ * revenue (with its sources while they show), with no column switch, traffic source or minimum
+ * impressions. It reads a sort by a column the set hides as newest first, and the address without
+ * those filters when they are hidden (`listRouteForMetricSet`). The list
  * reads again when the saved currency changes, and only once every save made so far has settled, so
  * revenue never comes back in the currency before the change. Its controls show from the first
  * render and stay usable while a page is read, and its rows hold their place meanwhile. With no
@@ -461,7 +463,7 @@ export function VideoList({
   const channelId = channel === null ? null : channel.id
   const consented = channel !== null && channel.revenueConsentedAt !== null
   const { saved, save, settled } = usePreferences()
-  const { route, viewPreference, switches, sources, pageSize, visibility, query, key, listKey } =
+  const { route, metrics, switches, sources, pageSize, visibility, query, key, listKey } =
     listReadOf(addressRoute, channel, saved)
   const viewed = useRef(false)
   const currentRoute = useRef(route)
@@ -573,9 +575,9 @@ export function VideoList({
     window,
     sources: sourceColumnsShownOf(shown.answer, switches, sources),
     history: shown.answer?.history !== undefined,
-    viewPreference,
+    metrics,
   }
-  const columnSwitches = optionalColumnsOf(consented, viewPreference)
+  const columnSwitches = optionalColumnsOf(consented, metrics)
   const place = summaryPlaceListOf(
     shown,
     channelId,
@@ -640,7 +642,7 @@ export function VideoList({
           }}
         />
         {/* For a channel whose history is readable, and wherever the address sets one to clear. */}
-        {historyFiltersShownOf(shown.answer, channelId, paid, route, viewPreference) && (
+        {historyFiltersShownOf(shown.answer, channelId, paid, route, metrics) && (
           <HistoryFilters
             route={route}
             changeControl={changeControl}
@@ -751,25 +753,27 @@ export function VideoListRows({
     if (!tableShown || !table.current || !bar) return
     return holdHeadingUnderBar(table.current, bar, browserOf(window))
   }, [controlsBar, tableShown])
-  // Revenue only leaves out the sentences and notes on the numbers it hides, and the launch swatch,
-  // as it has no launch chart for the swatch to name a line of.
-  const everything = columnConditions.viewPreference !== 'revenue'
-  const newestAverageText = everything && answer && newestAverageTextOf(answer)
-  const newestHistoryAverageText = everything && answer && newestHistoryAverageTextOf(answer)
+  // The metric set leaves out the sentences and notes on the numbers it hides, and, without engaged
+  // views, the launch swatch, as there is no launch chart for the swatch to name a line of.
+  const { metrics = everyMetric } = columnConditions
+  const engaged = metrics.has('engagedViews')
+  const history = historyShownIn(metrics)
+  const newestAverageText = engaged && answer && newestAverageTextOf(answer)
+  const newestHistoryAverageText = history && answer && newestHistoryAverageTextOf(answer)
   const historyNote =
-    everything &&
+    history &&
     answer?.history &&
     historyNewestNoteOf(
       answer.history,
       answer.videos.some(({ historyPartial }) => historyPartial !== undefined),
     )
-  const averageViewedNote = everything && averageViewedNoteOf(route.window)
+  const averageViewedNote = metrics.has('averageViewDuration') && averageViewedNoteOf(route.window)
   const revenueNote = answer && revenueNoteOf(answer, switches)
   const currencyNote = answer && listCurrencyNoteOf(answer, switches)
   const shownColumns = listColumnsShownOf(switches, columnConditions)
   // Once per page, the same positions the launch chart draws its lines in.
   const launchPositions =
-    everything && body.kind === 'videos'
+    engaged && body.kind === 'videos'
       ? launchSwatchPositionsOf(body.answer.window, body.answer.videos)
       : undefined
   const sourceColumns = shownColumns.filter(({ column }) => column.source)

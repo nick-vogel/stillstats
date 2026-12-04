@@ -1016,6 +1016,35 @@ describe('the fake YouTube APIs', () => {
     },
   )
 
+  test("a channel totals report asked for subscribers gained and average view duration too answers the channel's and each format's, and 0 where a fixture holds none", async () => {
+    const { get } = await signedInChannel([], {
+      totals: {
+        engagedViews: 120,
+        views: 340,
+        estimatedMinutesWatched: 4500,
+        subscribersGained: 12,
+        averageViewDuration: 95,
+      },
+      formats: {
+        shorts: { totals: { engagedViews: 7, views: 9, subscribersGained: 3 } },
+      },
+    })
+    const fiveMetrics =
+      'engagedViews,views,estimatedMinutesWatched,subscribersGained,averageViewDuration'
+
+    const unfiltered = await get('/v2/reports', { ...lifetime, metrics: fiveMetrics })
+    const filtered = await get('/v2/reports', {
+      ...lifetime,
+      metrics: fiveMetrics,
+      filters: 'creatorContentType==shorts',
+    })
+
+    expect([unfiltered, filtered]).toEqual([
+      { status: 200, body: expect.objectContaining({ rows: [[120, 340, 4500, 12, 95]] }) },
+      { status: 200, body: expect.objectContaining({ rows: [[7, 9, 0, 3, 0]] }) },
+    ])
+  })
+
   test('a channel totals report filtered to a format the channel holds no numbers for answers no row', async () => {
     const { get } = await signedInChannel([], { totals: { engagedViews: 120, views: 340 } })
 

@@ -5,9 +5,11 @@
 // charts over one another, one pointer moving the card on all four, the cards as choosers, or where
 // the breakpoint falls on a real screen. The browser walk (apps/site/test/screenshot/browser-walk.ts,
 // `pnpm test:browser`) drives the stacked charts in Chrome; Nick checks their look at /app.
+
 import type { ChannelDay, RevenueCurrency, VideoDay } from '@creator-analytics/api-types'
 import { describe, expect, test } from 'vitest'
 import { revenueCardOf } from './cards.ts'
+import { everythingSaved, revenueOnlySaved } from './layout-seeds.ts'
 import {
   chartMetricChangedEvent,
   chartShownOf,
@@ -21,6 +23,7 @@ import {
   scaleLabelsOf,
   watchHoursHoverOf,
 } from './metric-charts.ts'
+import { metricSetOf } from './preferences.ts'
 
 function day(date: string, engagedViews: number, views: number, minutes: number): VideoDay {
   return { day: date, engagedViews, views, estimatedMinutesWatched: minutes }
@@ -453,29 +456,34 @@ describe('the charts the days draw, which are the cards that can choose one', ()
 
 describe('the charts the days draw in each view (stillstats#102)', () => {
   const held = { impressions: 100, ctr: 0.1 }
+  const revenueOnly = metricSetOf(revenueOnlySaved)
+  const everything = metricSetOf(everythingSaved)
 
-  test('in Revenue only, are the revenue chart alone when the days carry revenue, where Everything draws every chart they carry', () => {
-    expect(chartsDrawnOf(days, 'revenue')).toEqual(['revenue'])
-    expect(chartsDrawnOf(days, 'everything')).toEqual([
+  test('a metric set of engaged views and revenue, without watch time, draws engaged views, revenue and RPM (stillstats#124)', () => {
+    expect(chartsDrawnOf(days, new Set(['engagedViews', 'revenue'] as const))).toEqual([
       'engagedViews',
-      'watchTime',
       'revenue',
       'rpm',
     ])
+  })
+
+  test('in Revenue only, are the revenue chart alone when the days carry revenue, where Everything draws every chart they carry', () => {
+    expect(chartsDrawnOf(days, revenueOnly)).toEqual(['revenue'])
+    expect(chartsDrawnOf(days, everything)).toEqual(['engagedViews', 'watchTime', 'revenue', 'rpm'])
   })
 
   test('in Revenue only, are the revenue chart alone when the days carry the stored history too', () => {
     expect(
       chartsDrawnOf(
         days.map((one) => ({ ...one, ...held })),
-        'revenue',
+        revenueOnly,
       ),
     ).toEqual(['revenue'])
   })
 
   test('in Revenue only, are none when the days carry no revenue, as with no day', () => {
-    expect(chartsDrawnOf([day('2026-09-01', 10, 20, 60)], 'revenue')).toEqual([])
-    expect(chartsDrawnOf([], 'revenue')).toEqual([])
+    expect(chartsDrawnOf([day('2026-09-01', 10, 20, 60)], revenueOnly)).toEqual([])
+    expect(chartsDrawnOf([], revenueOnly)).toEqual([])
   })
 })
 

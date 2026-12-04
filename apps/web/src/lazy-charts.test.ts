@@ -57,6 +57,8 @@ const summaryAnswer: ChannelSummaryAnswer = {
   engagedViews: 220,
   views: 440,
   estimatedMinutesWatched: 660,
+  subscribersGained: 12,
+  averageViewDuration: 90,
   revenue: { refusal: 'consent_missing' },
   daily: [
     { day: '2026-10-01', engagedViews: 100, views: 200, estimatedMinutesWatched: 300 },

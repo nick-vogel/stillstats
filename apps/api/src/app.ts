@@ -47,6 +47,7 @@ import { eventRelayRoute } from './routes/events.ts'
 import { feedbackRoute } from './routes/feedback.ts'
 import { preferencesRoute } from './routes/preferences.ts'
 import { retentionCurvesRoute } from './routes/retention-curves.ts'
+import { savedLayoutsRoute } from './routes/saved-layouts.ts'
 import { sponsorReportRoute } from './routes/sponsor-report.ts'
 import { stripeEventsRoute } from './routes/stripe-events.ts'
 import { supportRoute } from './routes/support.ts'
@@ -331,6 +332,7 @@ export function createApi({
     return c.json({ revokedAtGoogle } satisfies DeleteMeAnswer)
   })
   preferencesRoute(signedIn, { database, appVersions })
+  savedLayoutsRoute(signedIn, { database })
   supportRoute(signedIn, { support, reporter, database })
   billingRoute(signedIn, { billing, database, reporter })
   upgradeRoute(signedIn, { billing, database, gateway, reporter })
