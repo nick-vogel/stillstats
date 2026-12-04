@@ -149,13 +149,13 @@ Share of the felt wait: the sum of every `answer_shown` time before #146, 353.6 
 
 | Rank | Cause | Share of felt wait | Number | Fix |
 |---:|---|---:|---|---|
-| 1 | Cold Google reads, chiefly the uploads list | 33% (116 s over 61 cold answers) | A cold answer waits a median 1.6 to 1.9 s longer than the same answer warm; one cold `uploads` read is 5.0 s of Google time | drafted, not filed |
-| 2 | The video list rebuilt on every request | 25% (about 380 ms on each of 234 `/app/` answers, measured after #146 and assumed the same before, where `GET .../videos` had a p50 of 343 ms) | 381 ms p50 in process on a warm `GET .../videos` | drafted, not filed |
-| 3 | The browser keeping no answer | 12% for the toggled-back changes, up to 42% with the repeated loads | 49 changes and up to 81 loads went back to the API for an answer already shown | drafted, not filed, also waits on stillstats#215 |
-| 4 | The startup chain and the bundle | 17% before #146 | 348 ms per load | #146, shipped; the bundle-size guard holds it: drafted, not filed |
+| 1 | Cold Google reads, chiefly the uploads list | 33% (116 s over 61 cold answers) | A cold answer waits a median 1.6 to 1.9 s longer than the same answer warm; one cold `uploads` read is 5.0 s of Google time | stillstats#217 |
+| 2 | The video list rebuilt on every request | 25% (about 380 ms on each of 234 `/app/` answers, measured after #146 and assumed the same before, where `GET .../videos` had a p50 of 343 ms) | 381 ms p50 in process on a warm `GET .../videos` | stillstats#218 |
+| 3 | The browser keeping no answer | 12% for the toggled-back changes, up to 42% with the repeated loads | 49 changes and up to 81 loads went back to the API for an answer already shown | stillstats#219, in TanStack Query after #217 and #218 (stillstats#215) |
+| 4 | The startup chain and the bundle | 17% before #146 | 348 ms per load | #146, shipped; the bundle-size guard holds it: stillstats#220 |
 | 5 | The `quota_usage` lock, the session read | not measurable / under 1% | | none |
 
-For stillstats#215: of the wait before #146, the part a client cache and router could remove is cause 3, between 12% and 42%, and cause 4, which #146 has already removed without one. Causes 1 and 2, 58% together, are on the server: a client cache cannot make a first look at a window faster, and only a revisit skips the list rebuild. A creator who never returns to an answer gets nothing from a client cache, and every creator gets something from causes 1 and 2.
+For stillstats#215, which decided on these numbers (no framework migration; the browser cache is TanStack Query, after #217 and #218): of the wait before #146, the part a client cache and router could remove is cause 3, between 12% and 42%, and cause 4, which #146 has already removed without one. Causes 1 and 2, 58% together, are on the server: a client cache cannot make a first look at a window faster, and only a revisit skips the list rebuild. A creator who never returns to an answer gets nothing from a client cache, and every creator gets something from causes 1 and 2.
 
 ### The p75 wait, cause by cause
 
@@ -172,11 +172,15 @@ The cold Google share is the cold p75 less the warm p75 of the same answer. The 
 
 ## Budgets
 
-Proposed here, set when this file merges.
+Set on 2026-12-04, from these numbers.
 
 - **API p95 budget for the hot reads, warm:** 1,000 ms for `GET .../videos` and `GET .../summary`, 500 ms for every other budget route. Today a warm video list is 400 ms at p50 and 1,239 ms at p95 after #146, so the rebuild fix has to land to meet it.
 - **The cold-cache target:** a cold answer on any budget screen at p75 under 3,000 ms from the input, so the first look at a window is no more than about three times a warm one. Before #146 a cold `/app/` load was 3,122 ms at p75 and a cold window change 4,627 ms.
 - **The change budget, warm:** p75 under 500 ms for a filter, sort or page change on `/app/`. Before #146 it was 724, 568 and 524 ms.
+
+## The sample rate
+
+`GLITCHTIP_TRACES_SAMPLE_RATE` stays at 1.0 on production for seven more days after the #146 release, to 2026-12-11, so the after-#146 numbers reach a week before it drops to 0.1. Those numbers go into this file then.
 
 ## Method
 
