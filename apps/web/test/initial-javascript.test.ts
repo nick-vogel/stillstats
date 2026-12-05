@@ -1,0 +1,127 @@
+// Limits: the build test weighs the files uncompressed, as the build writes them, and only the
+// ones the page loads or preloads, so an import moved behind a dynamic import passes however large
+// it is. It builds with the released notes, as the API image does, and without the image's
+// GlitchTip DSN, so it reads a few dozen bytes under what production serves. The PR for
+// stillstats#220 shows it red on a build with a 70 KB import added to the entry.
+import { mkdtemp, readFile, stat } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { build } from 'vite'
+import { beforeAll, describe, expect, test, vi } from 'vitest'
+import {
+  initialJavaScriptBudget,
+  initialJavaScriptOverBudget,
+  initialScriptsIn,
+} from './initial-javascript.ts'
+
+let webRoot = ''
+
+beforeAll(async () => {
+  webRoot = await mkdtemp(join(tmpdir(), 'web-initial-javascript-'))
+  // The image build always sets an OpenPanel API URL, so the test builds with a dummy one.
+  vi.stubEnv('VITE_OPENPANEL_API_URL', 'https://openpanel.invalid')
+  // Vitest sets NODE_ENV to test, and `vite build` keeps a NODE_ENV already set (vite.dev, "Env
+  // Variables and Modes", v8.4), so without this the build bundles React's development code and
+  // weighs about 267 KB more than the build production serves.
+  vi.stubEnv('NODE_ENV', 'production')
+  await build({
+    root: fileURLToPath(new URL('..', import.meta.url)),
+    logLevel: 'silent',
+    build: { outDir: webRoot, emptyOutDir: true },
+  })
+  vi.unstubAllEnvs()
+})
+
+describe("the web app's initial JavaScript, as the build writes it", () => {
+  test('stays within its budget', async () => {
+    const scripts = initialScriptsIn(await readFile(join(webRoot, 'index.html'), 'utf8'))
+    const files = await Promise.all(
+      scripts.map(async (file) => ({
+        file,
+        bytes: (await stat(join(webRoot, file.replace(/^\/app\//, '')))).size,
+      })),
+    )
+
+    expect(scripts.some((file) => /\/index-[^/]+\.js$/.test(file))).toBe(true)
+    expect(initialJavaScriptOverBudget(files, initialJavaScriptBudget)).toBeUndefined()
+  })
+})
+
+describe('the scripts a page loads before its first render', () => {
+  test('are every script it names by src and every module it preloads, in page order', () => {
+    const page =
+      '<script src="/app/assets/theme-a.js"></script>' +
+      '<script type="module" crossorigin src="/app/assets/index-b.js"></script>' +
+      '<link rel="modulepreload" crossorigin href="/app/assets/react-vendor-c.js">' +
+      '<link href="/app/assets/shared-d.js" rel="modulepreload">'
+
+    expect(initialScriptsIn(page)).toEqual([
+      '/app/assets/theme-a.js',
+      '/app/assets/index-b.js',
+      '/app/assets/react-vendor-c.js',
+      '/app/assets/shared-d.js',
+    ])
+  })
+
+  test('leave out a stylesheet, an icon, an inline script and a prefetched chunk', () => {
+    const page =
+      '<link rel="icon" href="/favicon.svg" type="image/svg+xml" />' +
+      '<link rel="stylesheet" crossorigin href="/app/assets/index-a.css">' +
+      '<link rel="prefetch" href="/app/assets/VideoDetail-b.js">' +
+      '<script>document.documentElement.dataset.theme = "dark"</script>' +
+      '<script type="module" src="/app/assets/index-c.js"></script>'
+
+    expect(initialScriptsIn(page)).toEqual(['/app/assets/index-c.js'])
+  })
+
+  test('name a script once when the page both loads and preloads it', () => {
+    const page =
+      '<script type="module" src="/app/assets/index-a.js"></script>' +
+      '<link rel="modulepreload" href="/app/assets/index-a.js">'
+
+    expect(initialScriptsIn(page)).toEqual(['/app/assets/index-a.js'])
+  })
+})
+
+describe('the initial JavaScript against its budget', () => {
+  const files = [
+    { file: '/app/assets/shared-a.js', bytes: 40 },
+    { file: '/app/assets/index-b.js', bytes: 50 },
+    { file: '/app/assets/theme-c.js', bytes: 10 },
+  ]
+
+  test('is within it at the budget and under it', () => {
+    expect(initialJavaScriptOverBudget(files, 100)).toBeUndefined()
+    expect(initialJavaScriptOverBudget(files, 1_000)).toBeUndefined()
+  })
+
+  test('one byte over names the total, the budget, the excess, and every file with its size, largest first', () => {
+    expect(initialJavaScriptOverBudget(files, 99)).toBe(
+      [
+        "The web app's initial JavaScript is 100 bytes, 1 over its budget of 99:",
+        '  50  /app/assets/index-b.js',
+        '  40  /app/assets/shared-a.js',
+        '  10  /app/assets/theme-c.js',
+      ].join('\n'),
+    )
+  })
+
+  test('writes sizes with thousands separators, right-aligned', () => {
+    expect(
+      initialJavaScriptOverBudget(
+        [
+          { file: '/app/assets/index-a.js', bytes: 434_580 },
+          { file: '/app/assets/theme-b.js', bytes: 1_212 },
+        ],
+        400_000,
+      ),
+    ).toBe(
+      [
+        "The web app's initial JavaScript is 435,792 bytes, 35,792 over its budget of 400,000:",
+        '  434,580  /app/assets/index-a.js',
+        '    1,212  /app/assets/theme-b.js',
+      ].join('\n'),
+    )
+  })
+})
