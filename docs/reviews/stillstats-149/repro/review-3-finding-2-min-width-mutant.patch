@@ -1,0 +1,13 @@
+diff --git a/packages/api-types/src/layouts.ts b/packages/api-types/src/layouts.ts
+index 0ff649fe..1a6c8972 100644
+--- a/packages/api-types/src/layouts.ts
++++ b/packages/api-types/src/layouts.ts
+@@ -63,7 +63,7 @@ export const cardTypes = {
+   averageViewDuration: { metrics: ['averageViewDuration'], group: 'metric', minWidth: 3, rows: 3 },
+   impressions: { metrics: ['impressions'], group: 'metric', minWidth: 3, rows: 3 },
+   ctr: { metrics: ['ctr'], group: 'metric', minWidth: 3, rows: 3 },
+-  subscribers: { metrics: [], group: 'subscribers', minWidth: 3, rows: 3 },
++  subscribers: { metrics: [], group: 'subscribers', minWidth: 2, rows: 3 },
+   getMoreViews: { metrics: [], group: 'getMoreViews', minWidth: 3, rows: 1 },
+   charts: { metrics: [], group: 'charts', minWidth: 6, rows: 1 },
+   numbersTable: { metrics: [], group: 'numbersTable', minWidth: 6, rows: 1 },

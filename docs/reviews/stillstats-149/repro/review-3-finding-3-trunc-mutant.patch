@@ -1,0 +1,12 @@
+diff --git a/apps/web/src/cards.ts b/apps/web/src/cards.ts
+index 45f68ecc..15dddac8 100644
+--- a/apps/web/src/cards.ts
++++ b/apps/web/src/cards.ts
+@@ -153,6 +153,7 @@ function compactOf(value: number, locale?: string, long?: 'long'): string {
+   return new Intl.NumberFormat(locale, {
+     notation: 'compact',
+     maximumSignificantDigits: 3,
++    roundingMode: 'trunc',
+     ...(long && { compactDisplay: long }),
+   }).format(value)
+ }

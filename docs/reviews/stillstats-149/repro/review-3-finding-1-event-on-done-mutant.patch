@@ -1,0 +1,12 @@
+diff --git a/apps/web/src/App.tsx b/apps/web/src/App.tsx
+index 7683e10c..0ab3b553 100644
+--- a/apps/web/src/App.tsx
++++ b/apps/web/src/App.tsx
+@@ -1316,6 +1316,7 @@ export function App({
+     const draft = editDraft
+     if (!draft) return
+     const layout = finished ?? draft.layout
++    if (layout.cards.some(({ type }) => type === 'subscribers')) track('subscriber_total_shown' as never)
+     // A first-run user holds no layout, so the Everything they saw in edit mode is a change to keep.
+     // A failed read holds none either, but cannot tell that user from one with a layout.
+     const changed =
