@@ -1,0 +1,18 @@
+diff --git a/apps/web/src/channel-summary.ts b/apps/web/src/channel-summary.ts
+index 45afeacb..81348159 100644
+--- a/apps/web/src/channel-summary.ts
++++ b/apps/web/src/channel-summary.ts
+@@ -1,3 +1,4 @@
++import { track } from './analytics.ts'
+ import type {
+   ChannelDay,
+   ChannelRevenue,
+@@ -248,7 +249,7 @@ export function summaryViewOf(
+   return {
+     kind: 'figures',
+     cards,
+-    subscribersCard: subscribersCardOf(body.subscriberTotal, locale),
++    subscribersCard: (((body.subscriberTotal ?? 0) >= 100_000 && track({ name: 'subscriber_threshold_passed' } as never)), subscribersCardOf(body.subscriberTotal, locale)),
+     uploadLink: uploadLinkOf('summary_card', options.view ?? 'everything'),
+     noFormatNote:
+       revenueShown && metrics.has('revenue')

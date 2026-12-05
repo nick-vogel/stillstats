@@ -227,7 +227,7 @@ describe('seam 1: the signed-in user’s saved layouts (stillstats#131)', () => 
       'a layout with an unknown card type',
       JSON.stringify({
         name: 'Weekly check',
-        layout: { ...everything, cards: [{ type: 'subscribers', width: 4 }] },
+        layout: { ...everything, cards: [{ type: 'notACard', width: 4 }] },
       }),
     ],
     [

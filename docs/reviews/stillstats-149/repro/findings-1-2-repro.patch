@@ -1,0 +1,66 @@
+diff --git a/apps/web/src/app.test.ts b/apps/web/src/app.test.ts
+index fd5e0c25..02547647 100644
+--- a/apps/web/src/app.test.ts
++++ b/apps/web/src/app.test.ts
+@@ -14892,3 +14892,61 @@ describe('the timing of the budget screens (creator-analytics#1053)', () => {
+     ])
+   })
+ })
++
++describe('repro: stillstats#149 pre-PR review 1', () => {
++  const subscribersShown = (container: HTMLElement) =>
++    [...container.querySelectorAll('.summary-grid .card dt')].some(
++      (dt) => dt.textContent === 'Subscribers',
++    )
++  const migratedEverything = {
++    layout: {
++      version: 1,
++      cards: [
++        { type: 'engagedViews', width: 4 },
++        { type: 'watchTime', width: 4 },
++        { type: 'revenue', width: 4 },
++        { type: 'views', width: 4 },
++        { type: 'subscribersGained', width: 4 },
++        { type: 'averageViewDuration', width: 4 },
++        { type: 'impressions', width: 6 },
++        { type: 'ctr', width: 6 },
++        { type: 'getMoreViews', width: 4 },
++        { type: 'charts', width: 12 },
++        { type: 'numbersTable', width: 12 },
++      ],
++      audience: true,
++      retention: true,
++      from: { builtIn: 'everything' },
++    },
++  } as Preferences
++
++  test('finding 1: a creator on the Everything copy migration 0051 wrote picks Everything, as the highlight says, and gets no Subscribers card', async () => {
++    const api = installFakeApi(migratedEverything)
++    api.summarySubscriberTotal = 588
++    const { container } = await render()
++    expect(subscribersShown(container)).toBe(false)
++    const confirm = vi.fn(() => true)
++    vi.stubGlobal('confirm', confirm)
++
++    await applyLayout(container, 'Everything')
++
++    expect(confirm).not.toHaveBeenCalled()
++    expect(savesOf(api)).toEqual([])
++    expect(subscribersShown(container)).toBe(false)
++  })
++
++  test('finding 2: the Free-channel setup of the "no Pro note" test offers no Pro anywhere, so a Pro note gated on it could never show', async () => {
++    earningDetailApi(revenueOnlySaved)
++    const first = await render()
++    expect(sidebarIn(first.container)?.textContent).not.toMatch(/Upgrade/)
++    first.unmount()
++
++    const offered = earningDetailApi(revenueOnlySaved)
++    offered.entitlements = entitlementsOf(
++      { canSubscribe: true },
++      { channelId: fakeChannel.id, tier: 'free', canSubscribe: true },
++    )
++    const second = await render()
++    expect(sidebarIn(second.container)?.textContent).toMatch(/Upgrade/)
++  })
++})

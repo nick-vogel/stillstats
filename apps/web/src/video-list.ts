@@ -405,7 +405,9 @@ export const formatLabels: Record<VideoFormat, string> = {
 }
 
 // The no-data text is approved word for word in creator-analytics#84. Change it only with Nick.
-/** The label for a missing value, which the launch chart's day card shares. */
+/**
+ * The label for a missing value, which the launch chart's day card and the Subscribers card share.
+ */
 export const noDataLabel = 'No data'
 
 function hasNoFormat(format: VideoFormat | null): format is null {

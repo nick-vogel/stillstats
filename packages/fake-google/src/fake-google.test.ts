@@ -556,6 +556,36 @@ describe('the fake YouTube APIs', () => {
     ])
   })
 
+  test("channels.list with snippet and statistics answers the channel's subscriber count as Google's string", async () => {
+    const { get } = await signedInChannel([], { subscriberCount: 87600 })
+
+    const listed = await get('/youtube/v3/channels', { part: 'snippet,statistics', mine: 'true' })
+
+    expect(listed.status).toBe(200)
+    expect(listed.body.items).toEqual([
+      {
+        kind: 'youtube#channel',
+        id: 'UC-uploader',
+        snippet: { publishedAt: '2019-03-01T06:00:00Z' },
+        statistics: { subscriberCount: '87600' },
+      },
+    ])
+  })
+
+  test('channels.list with statistics leaves statistics out for a channel that holds no count', async () => {
+    const { get } = await signedInChannel([])
+
+    const listed = await get('/youtube/v3/channels', { part: 'snippet,statistics', mine: 'true' })
+
+    expect(listed.body.items).toEqual([
+      {
+        kind: 'youtube#channel',
+        id: 'UC-uploader',
+        snippet: { publishedAt: '2019-03-01T06:00:00Z' },
+      },
+    ])
+  })
+
   test('playlistItems.list answers 50 uploads a page at maxResults=50', async () => {
     const { page } = await sixtyUploads()
 

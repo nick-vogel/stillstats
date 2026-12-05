@@ -1,6 +1,10 @@
 // Limits: these tests read from the fake Google server, so they cannot prove Google's real channel
 // totals, which days its daily series leaves out, how late its last processed day runs or its real
-// quota accounting. Nick reading his own channel's summary on the deployed product covers those.
+// quota accounting. Nor can they show Google's real `statistics.subscriberCount`: its rounding to
+// three significant figures, what it answers the owner of a channel that hides its count, or
+// whether it ever leaves the part out. Nick reading his own channel's summary on the deployed
+// product covers those: the Subscribers card beside the count on his channel page, and again with
+// the count hidden on YouTube.
 import type { ChannelSummaryAnswer } from '@creator-analytics/api-types'
 import {
   connections,
@@ -352,6 +356,117 @@ const channelWithFormats: FakeChannel = {
     },
   },
 }
+
+/**
+ * The parts of each `channels.list` call that asked for the statistics, from the given index on.
+ * The uploads read makes its own call, for the snippet and the content details.
+ */
+function statisticsCallPartsOf(api: StartedApi, from = 0): string[][] {
+  return api.google.dataApiRequests
+    .slice(from)
+    .filter((url) => url.pathname === '/youtube/v3/channels')
+    .map((url) => url.searchParams.getAll('part').flatMap((part) => part.split(',')))
+    .filter((parts) => parts.includes('statistics'))
+}
+
+describe("seam 1: the channel summary's subscriber total", () => {
+  test("each channel's summary carries its own subscriber total, as Google gives it", async ({
+    web,
+  }) => {
+    const api = await startApi(web)
+    const { browser, channelId } = await connectedCreator(api, {
+      ...channel,
+      subscriberCount: 87600,
+    })
+    const other = await signIn(api, otherCreator)
+    api.google.pickChannel('UC-other-summariser')
+    api.google.setChannel('UC-other-summariser', { ...channel, subscriberCount: 588 })
+    await connect(other)
+    const otherChannelId = (await channelsOf(other)).channels[0]?.id
+    if (!otherChannelId) throw new Error('The other creator has no connected channel')
+
+    const summary = await readSummary(browser, channelId)
+    const otherSummary = await readSummary(other, otherChannelId)
+
+    expect(summary.status).toBe(200)
+    expect(summary.body.subscriberTotal).toBe(87600)
+    expect(otherSummary.body.subscriberTotal).toBe(588)
+  })
+
+  test('one channels.list request, asking for the snippet and the statistics together, serves the creation day and the subscriber total', async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startApi(web)
+    const { browser, channelId } = await connectedCreator(api, {
+      ...channel,
+      subscriberCount: 1_230_000,
+    })
+    // Past the 6 hours the channel list's own read of the snippet stays cached.
+    clock.set(new Date(noonToday.getTime() + 7 * 60 * 60 * 1000))
+    const before = api.google.dataApiRequests.length
+
+    const summary = await readSummary(browser, channelId)
+
+    expect(summary.status).toBe(200)
+    expect(summary.body).toMatchObject({ creationDay: '2019-02-28', subscriberTotal: 1_230_000 })
+    expect(statisticsCallPartsOf(api, before)).toEqual([['snippet', 'statistics']])
+  })
+
+  test('a second summary inside 6 hours answers the same subscriber total with no new channels.list call', async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startApi(web)
+    const { browser, channelId } = await connectedCreator(api, { ...channel, subscriberCount: 588 })
+    clock.set(new Date(noonToday.getTime() + 7 * 60 * 60 * 1000))
+    const first = await readSummary(browser, channelId, { window: 'last28' })
+    const before = api.google.dataApiRequests.length
+    api.google.setChannel('UC-summariser', { ...channel, subscriberCount: 600 })
+    clock.set(new Date(noonToday.getTime() + 12 * 60 * 60 * 1000))
+
+    const second = await readSummary(browser, channelId, { window: 'last7' })
+
+    expect(first.body.subscriberTotal).toBe(588)
+    expect(second.status).toBe(200)
+    expect(second.body.subscriberTotal).toBe(588)
+    expect(statisticsCallPartsOf(api, before)).toEqual([])
+  })
+
+  test('a channel Google answers with no statistics gets no subscriber total in the summary, never 0, until Google answers one', async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startApi(web)
+    const { browser, channelId } = await connectedCreator(api)
+
+    const without = await readSummary(browser, channelId)
+    api.google.setChannel('UC-summariser', { ...channel, subscriberCount: 0 })
+    clock.set(new Date(noonToday.getTime() + 7 * 60 * 60 * 1000))
+    const withZero = await readSummary(browser, channelId)
+
+    expect(without.status).toBe(200)
+    expect(without.body).not.toHaveProperty('subscriberTotal')
+    // A count Google does answer passes through, 0 included.
+    expect(withZero.body.subscriberTotal).toBe(0)
+  })
+
+  test.for(['', ' ', 'abc', '0x10', '1e3'])(
+    'a channel Google answers with the subscriber count %j gets no subscriber total in the summary',
+    async (subscriberCount, { web }) => {
+      const api = await startApi(web)
+      const { browser, channelId } = await connectedCreator(api, { ...channel, subscriberCount })
+
+      const summary = await readSummary(browser, channelId)
+
+      expect(summary.status).toBe(200)
+      expect(summary.body).not.toHaveProperty('subscriberTotal')
+    },
+  )
+})
 
 describe('seam 1: the channel summary of one format', () => {
   test.for([

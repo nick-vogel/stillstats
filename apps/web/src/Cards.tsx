@@ -77,7 +77,8 @@ export function MetricCard({
       )}
       {ratio === null && <dd className="card-detail" aria-hidden="true" />}
       {ratio && (
-        // A screen reader reads the words, with "times" for the "×" sign it may not read so.
+        // A screen reader reads the words, with "times" for the "×" sign or "about" for the "~",
+        // which it may not read so.
         <dd className="card-detail">
           <span aria-hidden="true">{ratio.text}</span>
           <span className="visually-hidden">{ratio.spoken}</span>

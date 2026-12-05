@@ -5914,7 +5914,8 @@ try {
         }
       })()`)
         const expected = {
-          cardCount: 8,
+          // The eight metric cards and the Subscribers card (stillstats#152).
+          cardCount: 9,
           cards: ['Impressions', 'Impressions click-through rate'],
           unheld: ['No stored history in this range', 'No stored history in this range'],
           charts: [],
@@ -6374,11 +6375,11 @@ try {
   // (creator-analytics issue 119, W24). The placeholders are planted on a grid of their own after
   // the summary's, as the summary placeholder lays them out. The sample is a paid channel on
   // Everything, so every format shows its eight metric cards, impressions and CTR last
-  // (creator-analytics#783, stillstats#133).
+  // (creator-analytics#783, stillstats#133), then the Subscribers card (stillstats#152).
   await walk('state: wrapped cards row as tall as its placeholders', async () => {
     const mismatches: string[] = []
     try {
-      const cardCount = 8
+      const cardCount = 9
       for (const [width, perRow] of [
         [560, 1],
         [380, 1],
@@ -7917,6 +7918,7 @@ try {
     'averageViewDuration',
     'impressions',
     'ctr',
+    'subscribers',
     'getMoreViews',
     'charts',
     'numbersTable',
@@ -8151,8 +8153,8 @@ try {
         await everythingFrom(saved, where)
         const before = await storedCards()
         await editModeIn(where)
-        const engaged = await controlOnceShown('group', 'Engaged views, place 1 of 11')
-        const revenue = await control('group', 'Estimated revenue, place 3 of 11')
+        const engaged = await controlOnceShown('group', 'Engaged views, place 1 of 12')
+        const revenue = await control('group', 'Estimated revenue, place 3 of 12')
         await mouseDrag(await dragPartCentreOf(engaged, 'move'), await centreOf(revenue))
         const moved = [
           'watchTime',
@@ -8163,6 +8165,7 @@ try {
           'averageViewDuration',
           'impressions',
           'ctr',
+          'subscribers',
           'getMoreViews',
           'charts',
           'numbersTable',
@@ -8175,11 +8178,11 @@ try {
         if (problems.length > 0)
           throw new Error(`In ${where} after the drag: ${problems.join('; ')}`)
         const focused = await focusedRoleAndName()
-        if (focused !== 'group Engaged views, place 3 of 11') {
+        if (focused !== 'group Engaged views, place 3 of 12') {
           throw new Error(`In ${where} after the drag focus is on ${focused}, not the moved card`)
         }
         const said = await evaluate(editAnnouncement)
-        if (said !== 'Engaged views, place 3 of 11.') {
+        if (said !== 'Engaged views, place 3 of 12.') {
           throw new Error(`In ${where} after the drag the live region says ${JSON.stringify(said)}`)
         }
         const after = await doneSaving(before, where)
@@ -8204,7 +8207,7 @@ try {
             await everythingFrom(saved, where)
             const before = await storedCards()
             await editModeIn(where)
-            const engaged = await controlOnceShown('group', 'Engaged views, place 1 of 11')
+            const engaged = await controlOnceShown('group', 'Engaged views, place 1 of 12')
             const grid = (await evaluate(`(() => {
             const grid = document.querySelector('.summary-grid')
             return { width: grid.getBoundingClientRect().width, gap: parseFloat(getComputedStyle(grid).columnGap) }

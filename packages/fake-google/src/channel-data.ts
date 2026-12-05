@@ -208,6 +208,11 @@ export interface FakeChannel {
   title?: string
   /** The channel's `snippet.customUrl`, its handle, such as `@nick_vogel`. */
   handle?: string
+  /**
+   * The channel's `statistics.subscriberCount`, which Google sends as a string. Absent: the fake
+   * answers no `statistics` part. A string is sent as given, so a test can send a malformed count.
+   */
+  subscriberCount?: number | string
   /** In the uploads playlist's own order. */
   uploads: FakeUpload[]
   /** The channel's totals over any date range. Google omits the row when the channel has none. */

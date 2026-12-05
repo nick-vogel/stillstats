@@ -176,10 +176,16 @@ function summaryOf(
     summaryDays,
     summaryUploads,
     summaryHistory,
+    summarySubscriberTotal,
     fromCache,
   }: Pick<
     FakeApi,
-    'summaryRevenue' | 'summaryDays' | 'summaryUploads' | 'summaryHistory' | 'fromCache'
+    | 'summaryRevenue'
+    | 'summaryDays'
+    | 'summaryUploads'
+    | 'summaryHistory'
+    | 'summarySubscriberTotal'
+    | 'fromCache'
   >,
   query: URLSearchParams,
 ): ChannelSummaryAnswer {
@@ -195,6 +201,7 @@ function summaryOf(
     daily: summaryDays,
     uploads: summaryUploads,
     ...(summaryHistory ? { history: summaryHistory } : {}),
+    ...(summarySubscriberTotal === undefined ? {} : { subscriberTotal: summarySubscriberTotal }),
     ...freshness,
     fromCache,
   }
@@ -460,6 +467,11 @@ export interface FakeApi {
    * the history fields on the days it holds along with it, as the API answers.
    */
   summaryHistory?: ChannelSummaryAnswer['history']
+  /**
+   * The channel's subscriber total, which the channel summary answers in every window: absent
+   * unless set, as when Google answers no statistics.
+   */
+  summarySubscriberTotal?: number
   /**
    * A paid channel's history ends, which the list answers in every window: absent unless set, as
    * for a free channel. Set `videos` with the history fields on every row along with it, as the
