@@ -8,16 +8,18 @@ import { buildHighlights } from './highlights-plugin.ts'
 import { buildSiteShell } from './site-shell-plugin.ts'
 import { themeScript } from './theme-script-plugin.ts'
 
+// The web app test points this at its fixture notes, as the site test does the site's.
+const releaseContentRoot = process.env.RELEASE_CONTENT_ROOT || packageContentRoot
+
 export default defineConfig({
   // The API serves the site at / and the web app under /app.
   base: '/app/',
   plugins: [
     react(),
     tailwindcss(),
-    // The web app test points this at its fixture notes, as the site test does the site's.
-    buildHighlights(process.env.RELEASE_CONTENT_ROOT || packageContentRoot),
+    buildHighlights(releaseContentRoot),
     // The site's header and footer for the signed-out screen, its Releases link from the same notes.
-    buildSiteShell(process.env.RELEASE_CONTENT_ROOT || packageContentRoot),
+    buildSiteShell(releaseContentRoot),
     fonts(),
     // The head script that sets the theme before the first paint (creator-analytics#691).
     themeScript(),

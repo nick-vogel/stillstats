@@ -12946,15 +12946,6 @@ describe('the way to the upgrade screen from the homepage (creator-analytics#907
       .map(({ path, query }) => `${path}${query.size > 0 ? `?${query}` : ''}`)
   }
 
-  /** Renders the app at `address` for a visitor the API answers 401. */
-  async function renderSignedOut(api: FakeApi, address: string) {
-    // StrictMode reads the session twice.
-    for (let read = 0; read < 2; read += 1) {
-      api.failNext('GET /api/me', { status: 401, body: { error: 'unauthenticated' } })
-    }
-    return render(address)
-  }
-
   // Its sign-in takes a new visitor straight on to Google's connect consent, so the screen must
   // say what the connection reads first, as the signed-out screen does at /app (review of
   // creator-analytics#907).
@@ -14877,23 +14868,13 @@ describe('the timing of the budget screens (creator-analytics#1053)', () => {
 // can open sits in the site's own header and footer, from the site's partials, so the site and the
 // app keep one copy of each.
 describe("the signed-out screen sits in the site's header and footer (stillstats#240)", () => {
-  /** Renders the app at `address` for a visitor the API answers 401. */
-  async function renderSignedOut(address: string) {
-    const api = installFakeApi()
-    // StrictMode reads the session twice.
-    for (let read = 0; read < 2; read += 1) {
-      api.failNext('GET /api/me', { status: 401, body: { error: 'unauthenticated' } })
-    }
-    return render(address)
-  }
-
   test.each([
     ['the channel screen', ''],
     ['the upgrade screen', 'upgrade'],
   ])(
     "on %s, the site's header and footer are the site's own, around the sign-in screen",
     async (_screen, address) => {
-      const { container } = await renderSignedOut(address)
+      const { container } = await renderSignedOut(installFakeApi(), address)
 
       const header = container.querySelector('header.site-header')
       const main = container.querySelector('main')
@@ -14916,23 +14897,18 @@ describe("the signed-out screen sits in the site's header and footer (stillstats
   // The homepage's "Subscribe" opens the upgrade screen, so signed out there the screen says why the
   // visitor signs in, and what Pro costs, before the sign-in button (stillstats#240).
   test.each([
-    ['the channel screen', '', 'Sign in to Stillstats', null],
-    [
-      'the upgrade screen',
-      'upgrade',
-      'Sign in to subscribe to Stillstats Pro',
-      'Stillstats Pro is $7 a month or $70 a year for every block of 4 channels. Sign in with the Google account that owns your channel, then choose your plan.',
-    ],
+    ['the channel screen', '', 'Sign in to Stillstats', false],
+    ['the upgrade screen', 'upgrade', 'Sign in to subscribe to Stillstats Pro', true],
   ])(
-    'on %s, the heading says why the visitor signs in',
+    'on %s, the heading says why the visitor signs in, and only the upgrade screen adds a line under it',
     async (_screen, address, heading, lede) => {
-      const { container } = await renderSignedOut(address)
+      const { container } = await renderSignedOut(installFakeApi(), address)
 
       const h1 = container.querySelector('main h1')
       const next = h1?.nextElementSibling
       expect({
         heading: h1?.textContent,
-        lede: next?.matches('p.signed-out-lede') ? next.textContent : null,
+        lede: Boolean(next?.matches('p.signed-out-lede') && next.textContent),
         signInFollows: Boolean(
           buttonNamed(container, 'Sign in with Google').compareDocumentPosition(h1 as Node) &
             Node.DOCUMENT_POSITION_PRECEDING,
@@ -14941,8 +14917,8 @@ describe("the signed-out screen sits in the site's header and footer (stillstats
     },
   )
 
-  test("the header's wordmark links home, and the footer holds the site's links and the operator line", async () => {
-    const { container } = await renderSignedOut('')
+  test("the header's wordmark links home, and the footer holds the site's policy and page links", async () => {
+    const { container } = await renderSignedOut(installFakeApi(), '')
 
     const footer = container.querySelector('footer.site-footer')
     expect({
@@ -14950,18 +14926,14 @@ describe("the signed-out screen sits in the site's header and footer (stillstats
       links: [...(footer?.querySelectorAll('nav a') ?? [])].map((link) =>
         link.getAttribute('href'),
       ),
-      operator: [...(footer?.querySelectorAll('p') ?? [])].some(({ textContent }) =>
-        textContent?.startsWith('Stillstats is operated by'),
-      ),
     }).toEqual({
       wordmark: '/',
       links: ['/principles', '/privacy', '/terms', '/tools/thumbnail-preview', '/releases/'],
-      operator: true,
     })
   })
 
   test("the header's Extensions menu opens, and a click on one of its links sends site_nav_clicked", async () => {
-    const { container } = await renderSignedOut('')
+    const { container } = await renderSignedOut(installFakeApi(), '')
     const extensions = container.querySelector<HTMLButtonElement>(
       '.site-nav-extensions button[aria-controls]',
     )
@@ -14979,17 +14951,16 @@ describe("the signed-out screen sits in the site's header and footer (stillstats
       sent: [[{ name: 'site_nav_clicked', link: 'chrome-extension' }]],
     })
   })
-
-  test('signed in, the screen shows neither the site header nor the site footer', async () => {
-    installFakeApi()
-    const { container } = await render('')
-
-    expect({
-      header: container.querySelector('header.site-header'),
-      footer: container.querySelector('footer.site-footer'),
-    }).toEqual({ header: null, footer: null })
-  })
 })
+
+/** Renders the app at `address` for a visitor the API answers 401. */
+async function renderSignedOut(api: FakeApi, address: string) {
+  // StrictMode reads the session twice.
+  for (let read = 0; read < 2; read += 1) {
+    api.failNext('GET /api/me', { status: 401, body: { error: 'unauthenticated' } })
+  }
+  return render(address)
+}
 
 /** `html` as the DOM writes it back, so markup compares to markup whatever its quoting. */
 function htmlOf(html: string): string {

@@ -42,22 +42,20 @@ export function SignedOut({ notice, onSignIn }: { notice: string | null; onSignI
  */
 export function SiteHeader() {
   useEffect(() => startSiteNav(document, (link) => track({ name: 'site_nav_clicked', link })), [])
-  return (
-    <div
-      className="site-shell"
-      // biome-ignore lint/security/noDangerouslySetInnerHtml: the build's own markup, the site's header partial expanded at build time from the repository (apps/web/site-shell-plugin.ts), never anything a visitor sent.
-      dangerouslySetInnerHTML={{ __html: shell.header }}
-    />
-  )
+  return <SiteShellPart html={shell.header} />
 }
 
 /** The site's footer, as every site page carries it, from the site's own partial (stillstats#240). */
 export function SiteFooter() {
+  return <SiteShellPart html={shell.footer} />
+}
+
+function SiteShellPart({ html }: { html: string }) {
   return (
     <div
       className="site-shell"
-      // biome-ignore lint/security/noDangerouslySetInnerHtml: the build's own markup, the site's footer partial expanded at build time from the repository (apps/web/site-shell-plugin.ts), never anything a visitor sent.
-      dangerouslySetInnerHTML={{ __html: shell.footer }}
+      // biome-ignore lint/security/noDangerouslySetInnerHtml: the build's own markup, the site's partials expanded at build time from the repository (apps/web/site-shell-plugin.ts), never anything a visitor sent.
+      dangerouslySetInnerHTML={{ __html: html }}
     />
   )
 }

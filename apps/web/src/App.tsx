@@ -1436,9 +1436,10 @@ export function App({
     }
   }
 
+  const signedOut = session.state === 'signed-out'
   const signedOutHeading = signedOutHeadingOf(landingOfRoute(route))
   const screen = (
-    <main className={session.state === 'signed-out' ? 'app app-signed-out' : 'app app-signed-in'}>
+    <main className={signedOut ? 'app app-signed-out' : 'app app-signed-in'}>
       {headerShown && (
         // Hidden, not unmounted, behind a consent screen, as the rest of the signed-in view is. It
         // shows while the session is read below the column, with no email yet. It never shows
@@ -1474,12 +1475,12 @@ export function App({
           }
         />
       )}
-      {session.state === 'signed-out' && <h1>{signedOutHeading.heading}</h1>}
-      {session.state === 'signed-out' && signedOutHeading.lede && (
+      {signedOut && <h1>{signedOutHeading.heading}</h1>}
+      {signedOut && signedOutHeading.lede && (
         <p className="signed-out-lede">{signedOutHeading.lede}</p>
       )}
       {error && <p role="alert">{error.text}</p>}
-      {session.state === 'signed-out' && (
+      {signedOut && (
         <SignedOut
           notice={signedOutNotice}
           onSignIn={() => start(() => signInWithGoogle(landingOfRoute(route)))}
@@ -1773,9 +1774,9 @@ export function App({
   // screen keeps its place in the fragment either way, so signing out never remounts it.
   return (
     <>
-      {session.state === 'signed-out' && <SiteHeader />}
+      {signedOut && <SiteHeader />}
       {screen}
-      {session.state === 'signed-out' && <SiteFooter />}
+      {signedOut && <SiteFooter />}
     </>
   )
 }

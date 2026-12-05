@@ -79,7 +79,7 @@
 }
 
 /* The signed-in view, which carries the header, puts its wordmark as far down as the site header's
-   (apps/site/src/styles.css, .site-header's padding-block of 1.75rem), so the wordmark sits at the
+   (apps/site/src/shell.css, .site-header's padding-block of 1.75rem), so the wordmark sits at the
    same place on both. The header centers the wordmark beside the 2.5rem avatar, which moves it down
    by half of the 1.125rem the avatar is taller, so the view starts that much higher. The signed-out
    screen sits under the site's own header instead (stillstats issue 240) and keeps the larger

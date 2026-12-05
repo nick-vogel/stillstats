@@ -24,7 +24,6 @@ export function expandIncludes(html: string): string {
   )
 }
 
-/** The site's header and footer, as every site page carries them. */
 export interface SiteShell {
   header: string
   footer: string
