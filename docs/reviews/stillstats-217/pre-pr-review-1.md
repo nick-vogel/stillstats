@@ -254,3 +254,29 @@ Tests added: 11. Changed: 6, all rename-only. Green against `d226a61e` unmodifie
 - Finding 1 (MEDIUM) needs Nick's decision before the PR opens: accept the extra round of per-video reads and record it in ADR 0025 and the issue, or split a ticket for batch keys that survive a new upload.
 - Finding 4 (comment hygiene) can ride in the same remediation as one commit.
 - A, B and C are follow-ups: A and C settle on the first staging walk after the merge, B is a ticket.
+
+## Remediation, 2026-12-04
+
+Remediation scope: Nick accepted finding 1's cost and asked for findings 2 and 4 in this PR (2026-12-04).
+
+| Finding | Commit | Proof | Comments added | Verify verdict |
+| --- | --- | --- | --- | --- |
+| 1 (MEDIUM) | `09dc73ca` After a new upload, the per-video reads run once more than a miss | red→green: `./node_modules/.bin/vitest run apps/api/src/kept-uploads.test.ts -t 'after a new upload'` (red expecting no extra round: received the two per-video queries for the new ids) | 1 | fixed: cost accepted, recorded in ADR 0025 and pinned at one round (proved by execution) |
+| 2 (LOW) | `ab699b2a` A failed Analytics gate still refreshed a kept uploads list | red→green: `./node_modules/.bin/vitest run apps/api/src/kept-uploads.test.ts -t 'failed Analytics gate'` (red: expected 3 to be +0) | 0 | fixed (proved by execution; request-timing, scoped-reads, channel-summary and the gateway package green) |
+| 3 (MEDIUM) | `9d157170` A kept uploads list stayed in the table up to an hour past 24 hours | red→green: `./node_modules/.bin/vitest run apps/api/src/kept-uploads.test.ts -t 'left the table 24 hours'` | 5 | fixed (proved by execution) |
+| 4 (LOW, aggregated) | `2670b6d4` Four walk comments and lines still described the old way to run it | read against the code; the walk tests green | 0 | fixed: four lines here, the other three by the merge of main at `9a3ae4a2` |
+
+The full suite passes after the round: 272 files, 7015 tests. Finding 1's and 2's repros moved into `apps/api/src/kept-uploads.test.ts` and left `repro/`.
+
+### Known regressions, deferred
+
+None.
+
+### Rework briefs
+
+None.
+
+## Approach decisions
+
+- Finding 1: the extra round of per-video reads after a new upload is accepted, not engineered away. Batch keys that survive a new upload would touch every per-video read's cache key, which is a ticket of its own.
+- Finding 2: the gate covers the deferred half of a stale answer, so a failed `gateMiss` read skips the background refresh while the kept value still answers. This mirrors how the gate already holds back every other miss of the same call.
