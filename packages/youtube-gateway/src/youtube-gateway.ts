@@ -1486,6 +1486,7 @@ export function createYouTubeGateway({
     }
 
     // Step 2: Run cache misses in waves (gate -> primary + first probe -> deferred probes).
+    let gatedOut = false
     if (missesByKey.size > 0) {
       const missEntries = [...missesByKey.entries()]
       const gateName = options?.gateMiss
@@ -1499,7 +1500,6 @@ export function createYouTubeGateway({
         }
       }
 
-      let gatedOut = false
       if (gateEntry) {
         const gateMap = await runWave([gateEntry])
         const gateResult = gateMap.get(gateEntry[0])
@@ -1548,7 +1548,9 @@ export function createYouTubeGateway({
         if (timing) onRead?.(timing)
       }
     }
-    if (staleByKey.size > 0) refreshInBackground(runScope, channelId, [...staleByKey.values()])
+    if (!gatedOut && staleByKey.size > 0) {
+      refreshInBackground(runScope, channelId, [...staleByKey.values()])
+    }
 
     return results as { [I in keyof Items]: ReadResult<Reads[Items[I]['name']]['value']> }
   }

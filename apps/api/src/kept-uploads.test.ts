@@ -179,6 +179,34 @@ describe('the uploads list is kept for 23 hours and refreshed after 6', () => {
     expect(next).toEqual([])
   })
 
+  test('a failed Analytics gate spends no Data API request refreshing an uploads list past its 6 hours', async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startApi(web)
+    const { channelId, runScope } = await connectedCreator(web, api, [upload(1)])
+    await api.gateway.readScoped(runScope, channelId, 'uploads', {})
+
+    clock.advance(7 * hourMs)
+    api.google.failAnalytics(500)
+    const before = api.google.dataApiRequests.length
+    const [totals, kept] = await api.gateway.readManyScoped(
+      runScope,
+      channelId,
+      [
+        { name: 'channelTotals', request: { startDate: '2026-09-10', endDate: '2026-10-03' } },
+        { name: 'uploads', request: {} },
+      ] as const,
+      { gateMiss: 'channelTotals' },
+    )
+    await api.gateway.refreshesSettled()
+
+    expect(totals).toEqual({ ok: false, refusal: 'google_failed' })
+    expect(kept).toMatchObject({ ok: true, fromCache: true, fetchedAt: noonToday })
+    expect(api.google.dataApiRequests.length - before).toBe(0)
+  })
+
   test('a refresh Google does not answer leaves the kept list answering, logs its refusal, and the next read tries again', async ({
     web,
     clock,
