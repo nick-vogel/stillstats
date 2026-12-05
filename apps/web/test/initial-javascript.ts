@@ -9,7 +9,7 @@
 export const initialJavaScriptBudget = 747_537
 
 /** One script the page loads before its first render, by its URL, and its size on disk. */
-export type InitialScript = { file: string; bytes: number }
+export type InitialScript = { url: string; bytes: number }
 
 /** The scripts a page loads before its first render, by `<script src>` and `modulepreload`. */
 export function initialScriptsIn(html: string): string[] {
@@ -35,10 +35,10 @@ export function initialJavaScriptOverBudget(
   const format = (bytes: number) => bytes.toLocaleString('en-US')
   const sizes = [...files]
     .sort((a, b) => b.bytes - a.bytes)
-    .map(({ file, bytes }) => ({ file, size: format(bytes) }))
+    .map(({ url, bytes }) => ({ url, size: format(bytes) }))
   const width = Math.max(...sizes.map(({ size }) => size.length))
   return [
     `The web app's initial JavaScript is ${format(total)} bytes, ${format(total - budget)} over its budget of ${format(budget)}:`,
-    ...sizes.map(({ file, size }) => `  ${size.padStart(width)}  ${file}`),
+    ...sizes.map(({ url, size }) => `  ${size.padStart(width)}  ${url}`),
   ].join('\n')
 }

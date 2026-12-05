@@ -1,8 +1,8 @@
 // Limits: the build test weighs the files uncompressed, as the build writes them, and only the
 // ones the page loads or preloads, so an import moved behind a dynamic import passes however large
-// it is. It builds with the released notes, as the API image does, and without the image's
-// GlitchTip DSN, so it reads a few dozen bytes under what production serves. The PR for
-// stillstats#220 shows it red on a build with a 70 KB import added to the entry.
+// it is. It builds with the released notes, as the API image does, but without the GlitchTip DSN
+// the image's build carries. The PR for stillstats#220 shows it red on a build with a 70 KB import
+// added to the entry.
 import { mkdtemp, readFile, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -23,8 +23,9 @@ beforeAll(async () => {
   // The image build always sets an OpenPanel API URL, so the test builds with a dummy one.
   vi.stubEnv('VITE_OPENPANEL_API_URL', 'https://openpanel.invalid')
   // Vitest sets NODE_ENV to test, and `vite build` keeps a NODE_ENV already set (vite.dev, "Env
-  // Variables and Modes", v8.4), so without this the build bundles React's development code: on
-  // 2026-12-04 its initial JavaScript weighed 947,017 bytes against the production build's 679,749.
+  // Variables and Modes", v8.4), so without this the build bundles React's development code. On
+  // 2026-12-04, at the commit stillstats#220 started from, this build's initial JavaScript weighed
+  // 947,017 bytes without the stub and 679,749 with it.
   vi.stubEnv('NODE_ENV', 'production')
   await build({
     root: fileURLToPath(new URL('..', import.meta.url)),
@@ -38,13 +39,13 @@ describe("the web app's initial JavaScript, as the build writes it", () => {
   test('stays within its budget', async () => {
     const scripts = initialScriptsIn(await readFile(join(webRoot, 'index.html'), 'utf8'))
     const files = await Promise.all(
-      scripts.map(async (file) => ({
-        file,
-        bytes: (await stat(join(webRoot, file.replace(/^\/app\//, '')))).size,
+      scripts.map(async (url) => ({
+        url,
+        bytes: (await stat(join(webRoot, url.replace(/^\/app\//, '')))).size,
       })),
     )
 
-    expect(scripts.some((file) => /\/index-[^/]+\.js$/.test(file))).toBe(true)
+    expect(scripts.some((url) => /\/index-[^/]+\.js$/.test(url))).toBe(true)
     expect(initialJavaScriptOverBudget(files, initialJavaScriptBudget)).toBeUndefined()
   })
 })
@@ -87,9 +88,9 @@ describe('the scripts a page loads before its first render', () => {
 
 describe('the initial JavaScript against its budget', () => {
   const files: InitialScript[] = [
-    { file: '/app/assets/shared-a.js', bytes: 40 },
-    { file: '/app/assets/index-b.js', bytes: 50 },
-    { file: '/app/assets/theme-c.js', bytes: 10 },
+    { url: '/app/assets/shared-a.js', bytes: 40 },
+    { url: '/app/assets/index-b.js', bytes: 50 },
+    { url: '/app/assets/theme-c.js', bytes: 10 },
   ]
 
   test('is within it at the budget and under it', () => {
@@ -112,8 +113,8 @@ describe('the initial JavaScript against its budget', () => {
     expect(
       initialJavaScriptOverBudget(
         [
-          { file: '/app/assets/index-a.js', bytes: 434_580 },
-          { file: '/app/assets/theme-b.js', bytes: 1_212 },
+          { url: '/app/assets/index-a.js', bytes: 434_580 },
+          { url: '/app/assets/theme-b.js', bytes: 1_212 },
         ],
         400_000,
       ),
