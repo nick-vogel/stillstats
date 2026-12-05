@@ -1,8 +1,9 @@
 /**
  * The cold-cache walk (creator-analytics#1055), run by hand for the baseline (#1056). It requests
- * every read each budget screen makes, in every preset window, cold and then warm, and writes each
- * request's timing from its `Server-Timing` header to a new file. It holds no database credential
- * and stores no credential: it reads them from the environment and sends them only to the target.
+ * every read each budget screen makes, in every preset window, cold and then warm, or with
+ * `--age-hours` filled, aged and then warm, and writes each request's timing from its
+ * `Server-Timing` header to a new file. It holds no database credential and stores no credential:
+ * it reads them from the environment and sends them only to the target.
  *
  * To run it against staging:
  *
@@ -22,9 +23,14 @@
  *    superuser in the staging database terminal, then press Enter: the cold pass starts, and the
  *    warm pass follows it with no other step.
  * 5. After a fix lands on staging, run it again from step 3 with a new file, and compare the two.
+ *
+ * With `--age-hours 7` the walk measures a creator who comes back 7 hours later, rather than one
+ * whose cache is empty: it walks a fill pass, prints the one statement that moves the channel's
+ * read cache back by the hours, and after Enter walks the aged pass and the warm pass. A read kept
+ * past its window answers `stale` there (ADR 0025).
  */
 import { existsSync } from 'node:fs'
-import { promptClear, walk, walkSettingsOf, walkUsage, writeWalkFile } from './cold-cache-walk.ts'
+import { promptPrepare, walk, walkSettingsOf, walkUsage, writeWalkFile } from './cold-cache-walk.ts'
 
 const parsed = walkSettingsOf(process.argv.slice(2), process.env)
 if (!parsed.ok) {
@@ -41,8 +47,8 @@ if (existsSync(settings.out)) {
 try {
   const file = await walk({
     ...settings,
-    clearCache: (statement) =>
-      promptClear(statement, { input: process.stdin, output: process.stdout }),
+    prepareCache: (preparation) =>
+      promptPrepare(preparation, { input: process.stdin, output: process.stdout }),
     log: (line) => console.log(line),
   })
   await writeWalkFile(settings.out, file)

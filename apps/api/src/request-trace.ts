@@ -49,10 +49,13 @@ function filtersOf(query: URLSearchParams): string | undefined {
   return names.length > 0 ? names.join(',') : undefined
 }
 
-/** `hit` when every read came from the cache, `miss` when none did, `mixed` otherwise. */
+/**
+ * `hit` when every read came from the cache, `miss` when none did, `mixed` otherwise. A `stale`
+ * read came from the cache and waited on no Google call, so it counts as a hit.
+ */
 export function cacheOf(reads: readonly Pick<ReadTiming, 'cache'>[]): TraceAttributes['cache'] {
   if (reads.length === 0) return undefined
-  if (reads.every(({ cache }) => cache === 'hit')) return 'hit'
+  if (reads.every(({ cache }) => cache !== 'miss')) return 'hit'
   if (reads.every(({ cache }) => cache === 'miss')) return 'miss'
   return 'mixed'
 }

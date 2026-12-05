@@ -15,8 +15,9 @@ import { describe, expect, test } from 'vitest'
 import { channelsOf, connect, signIn } from '../test/flows.ts'
 import { type StartedApi, startApi } from '../test/start-api.ts'
 import {
+  cacheAgeSqlOf,
   cacheClearSqlOf,
-  promptClear,
+  promptPrepare,
   timingOfServerTiming,
   type WalkFile,
   walk,
@@ -40,6 +41,16 @@ describe("the walk's parser reads the API's own Server-Timing", () => {
         { name: 'videoMetrics', cache: 'hit', googleMs: 0, databaseMs: 1.2 },
       ],
     })
+  })
+
+  test('a read answered stale reads back as stale', () => {
+    const header = serverTimingOf(5, [
+      { name: 'uploads', cache: 'stale', googleMs: 0, databaseMs: 2 },
+    ])
+
+    expect(timingOfServerTiming(header).reads).toEqual([
+      { name: 'uploads', cache: 'stale', googleMs: 0, databaseMs: 2 },
+    ])
   })
 
   test('a header with no reads gives its total and no reads', () => {
@@ -124,6 +135,15 @@ describe("the walk's plan covers every budget screen's reads in every window", (
       query: 'window=last7',
     })
     expect(steps).toHaveLength(31)
+  })
+})
+
+describe('the cache-age statement', () => {
+  test('refuses anything but an internal channel id and a whole number of hours from 1 to 22', () => {
+    expect(() => cacheAgeSqlOf("x'; DROP TABLE channels; --", 7)).toThrow(/internal channel id/)
+    for (const hours of [0, 23, 6.5, Number.NaN]) {
+      expect(() => cacheAgeSqlOf('6f1c2a9e-3b4d-4e5f-8a7b-9c0d1e2f3a4b', hours)).toThrow(/1 to 22/)
+    }
   })
 })
 
@@ -222,7 +242,7 @@ describe('the walk against the API', () => {
         target: api.origin,
         channelId,
         credentials: { cookie, access },
-        clearCache: async (statement) => {
+        prepareCache: async ({ statement }) => {
           events.push('clear')
           statements.push(statement)
           await worker.forChannel(channelId, (tx) => tx.sql.execute(sql.raw(statement)))
@@ -308,6 +328,52 @@ describe('the walk against the API', () => {
   )
 
   databaseTest(
+    'with an age, fills the cache, ages it once, then times the aged pass and the warm pass, the uploads answered stale',
+    { timeout: 120_000 },
+    async ({ web, worker, clock }) => {
+      clock.set(noonToday)
+      const api = await startApi(web)
+      const { browser, channelId } = await connectedCreator(api)
+      await subscribeOwner(web, worker, channelId)
+
+      const events: string[] = []
+      const statements: string[] = []
+      const { recording } = recordingFetch(events)
+      const file = await walk({
+        target: api.origin,
+        channelId,
+        credentials: { cookie: browser.cookieHeader, access },
+        ageHours: 7,
+        prepareCache: async ({ statement }) => {
+          events.push('age')
+          statements.push(statement)
+          await worker.forChannel(channelId, (tx) => tx.sql.execute(sql.raw(statement)))
+        },
+        log: () => {},
+        fetch: recording,
+      })
+      await api.gateway.refreshesSettled()
+
+      const steps = walkStepsOf().length
+      expect(file.timings.map(({ pass }) => pass)).toEqual([
+        ...Array<string>(steps).fill('fill'),
+        ...Array<string>(steps).fill('aged'),
+        ...Array<string>(steps).fill('warm'),
+      ])
+      expect(statements).toEqual([cacheAgeSqlOf(channelId, 7)])
+      expect(events.indexOf('age')).toBe(steps)
+      const agedReads = file.timings
+        .filter(({ pass }) => pass === 'aged')
+        .flatMap(({ reads }) => reads)
+      expect(agedReads.find(({ name }) => name === 'uploads')).toMatchObject({
+        cache: 'stale',
+        googleMs: 0,
+      })
+      expect(agedReads.find(({ name }) => name === 'videoMetrics')?.cache).toBe('miss')
+    },
+  )
+
+  databaseTest(
     'stops at the first request when the target refuses the session cookie, naming it but not its value',
     async ({ web, clock }) => {
       clock.set(noonToday)
@@ -322,7 +388,7 @@ describe('the walk against the API', () => {
         target: api.origin,
         channelId,
         credentials: { cookie },
-        clearCache: async () => {},
+        prepareCache: async () => {},
         log: (line) => lines.push(line),
         fetch: recording,
       })
@@ -347,7 +413,7 @@ describe('the walk against the API', () => {
       target: 'https://staging.example.com',
       channelId: '6f1c2a9e-3b4d-4e5f-8a7b-9c0d1e2f3a4b',
       credentials,
-      clearCache: async () => {},
+      prepareCache: async () => {},
       log: (line) => lines.push(line),
       fetch: async () => {
         requests += 1
@@ -434,6 +500,15 @@ describe("the CLI's settings", () => {
         },
       },
     })
+  })
+
+  test('an --age-hours of 1 to 22 is taken as the age, and any other is refused', () => {
+    const aged = walkSettingsOf([...argv, '--age-hours', '7'], env)
+    expect(aged.ok && aged.settings.ageHours).toBe(7)
+    for (const hours of ['0', '23', '6.5', 'seven']) {
+      const refused = walkSettingsOf([...argv, '--age-hours', hours], env)
+      expect(refused.ok ? 'taken' : refused.usage).toMatch(/--age-hours/)
+    }
   })
 
   test('a leading -- from pnpm is passed over, an absolute file is kept, and a local API needs no Access token', () => {
@@ -576,7 +651,7 @@ describe("the CLI's settings", () => {
   )
 })
 
-describe('the clear prompt', () => {
+describe('the prepare prompt', () => {
   test('prints the statement and how to run it, runs nothing, and goes on at Enter', async () => {
     const input = new PassThrough()
     const output = new PassThrough()
@@ -587,7 +662,10 @@ describe('the clear prompt', () => {
     const statement = cacheClearSqlOf('6f1c2a9e-3b4d-4e5f-8a7b-9c0d1e2f3a4b')
     let answered = false
 
-    const prompted = promptClear(statement, { input, output }).then(() => {
+    const prompted = promptPrepare(
+      { statement, purpose: "to clear the channel's read cache", nextPass: 'cold' },
+      { input, output },
+    ).then(() => {
       answered = true
     })
     await new Promise((resolve) => setImmediate(resolve))

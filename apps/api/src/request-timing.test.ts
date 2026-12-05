@@ -6,6 +6,7 @@
 import { randomUUID } from 'node:crypto'
 import { subscribeOwner, test } from '@creator-analytics/database/testing'
 import type { FakeUpload } from '@creator-analytics/fake-google'
+import type { RequestRead } from '@creator-analytics/reporter'
 import { describe, expect, vi } from 'vitest'
 import { Browser } from '../test/browser.ts'
 import { channelsOf, connect, signIn, userIdOf } from '../test/flows.ts'
@@ -96,7 +97,7 @@ interface LoggedRequest {
   status: number
   totalMs: number
   channelId?: string
-  reads: { name: string; cache: 'hit' | 'miss'; googleMs: number; databaseMs: number }[]
+  reads: RequestRead[]
 }
 
 /** Every request line the API logged, in order. */
@@ -289,6 +290,28 @@ describe('seam 2: a cold read and a warm read differ in their cache result', () 
         name: read.name,
         database: true,
       })
+    }
+  })
+
+  test('the same list 7 hours on answers its uploads stale, with no Google time, in the header and the line', async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startApi(web)
+    const { browser, channelId } = await connectedCreator(api)
+    const path = `/api/channels/${channelId}/videos?window=lifetime`
+
+    await timed(api, browser, path)
+    clock.advance(7 * 60 * 60 * 1000)
+    const later = await timed(api, browser, path)
+    await api.gateway.refreshesSettled()
+
+    expectOneBreakdown(later)
+    for (const reads of [later.headerReads, later.line.reads]) {
+      expect(reads.find(({ name }) => name === 'uploads')).toEqual(
+        expect.objectContaining({ cache: 'stale', googleMs: 0 }),
+      )
     }
   })
 })
