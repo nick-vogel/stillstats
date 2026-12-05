@@ -8804,6 +8804,202 @@ describe('the Subscribers card (stillstats#152)', () => {
   })
 })
 
+// The line under the subscriber total (stillstats#153): how far the next of YouTube's five fixed
+// subscriber thresholds is, a plain distance (ADR 0026). The helper that works it out is tested
+// here, through the app, and never on its own.
+describe('the Subscribers card says how far the next threshold is (stillstats#153)', () => {
+  const subscribersCardIn = (container: HTMLElement) => {
+    const card = [...container.querySelectorAll<HTMLElement>('.summary-grid .card')].find(
+      (each) => each.querySelector('dt')?.textContent === 'Subscribers',
+    )
+    if (!card) throw new Error('No Subscribers card')
+    return card
+  }
+  /**
+   * The Subscribers card's figure, and its smaller lines: what each shows, and what a screen reader
+   * reads for each, the shown text hidden from it.
+   */
+  const subscribersLineIn = (container: HTMLElement) => {
+    const card = subscribersCardIn(container)
+    const lines = [...card.querySelectorAll<HTMLElement>('.card-detail')]
+    return {
+      figure: card.querySelector('.card-number, .card-message')?.textContent,
+      shown: lines.map((line) => line.querySelector('[aria-hidden="true"]')?.textContent ?? null),
+      spoken: lines.map((line) => {
+        const copy = line.cloneNode(true) as HTMLElement
+        for (const hidden of copy.querySelectorAll('[aria-hidden="true"]')) hidden.remove()
+        return copy.textContent
+      }),
+    }
+  }
+
+  test.for([
+    {
+      total: 588,
+      figure: '588',
+      shown: '412 to 1,000 subscribers',
+      spoken: '412 to 1,000 subscribers',
+    },
+    {
+      total: 999,
+      figure: '999',
+      shown: '1 to 1,000 subscribers',
+      spoken: '1 to 1,000 subscribers',
+    },
+    {
+      total: 0,
+      figure: '0',
+      shown: '1,000 to 1,000 subscribers',
+      spoken: '1,000 to 1,000 subscribers',
+    },
+    {
+      total: 1_000,
+      figure: '1K',
+      shown: '~99K to a Silver plaque',
+      spoken: 'about 99 thousand to a Silver plaque',
+    },
+    {
+      total: 87_600,
+      figure: '87.6K',
+      shown: '~12.4K to a Silver plaque',
+      spoken: 'about 12.4 thousand to a Silver plaque',
+    },
+    {
+      total: 100_000,
+      figure: '100K',
+      shown: '~900K to a Gold plaque',
+      spoken: 'about 900 thousand to a Gold plaque',
+    },
+    {
+      total: 588_000,
+      figure: '588K',
+      shown: '~412K to a Gold plaque',
+      spoken: 'about 412 thousand to a Gold plaque',
+    },
+    {
+      total: 5_880_000,
+      figure: '5.88M',
+      shown: '~4.12M to a Diamond plaque',
+      spoken: 'about 4.12 million to a Diamond plaque',
+    },
+    {
+      total: 87_600_000,
+      figure: '87.6M',
+      shown: '~12.4M to a Red Diamond plaque',
+      spoken: 'about 12.4 million to a Red Diamond plaque',
+    },
+  ])(
+    'a subscriber total of $total reads "$shown" under the figure, which a screen reader reads as "$spoken"',
+    async ({ total, figure, shown, spoken }) => {
+      installFakeApi(everythingSaved).summarySubscriberTotal = total
+      const { container } = await render()
+
+      expect(subscribersLineIn(container)).toEqual({ figure, shown: [shown], spoken: [spoken] })
+      expect(subscribersCardIn(container).textContent).toContain(shown)
+    },
+  )
+
+  test('under 1,000 the line is exact and holds no tilde, shown or spoken', async () => {
+    installFakeApi(everythingSaved).summarySubscriberTotal = 588
+    const { container } = await render()
+
+    const { shown, spoken } = subscribersLineIn(container)
+    expect([...shown, ...spoken].join(' ')).not.toMatch(/~|about/)
+  })
+
+  test('a line with a tilde never gives a screen reader the bare "~": the shown text is hidden from it', async () => {
+    installFakeApi(everythingSaved).summarySubscriberTotal = 87_600
+    const { container } = await render()
+    const line = subscribersCardIn(container).querySelector<HTMLElement>('.card-detail')
+    if (!line) throw new Error('No line under the subscriber total')
+
+    const withTilde = [...line.querySelectorAll('*')].filter((each) =>
+      [...each.childNodes].some(
+        (node) => node.nodeType === Node.TEXT_NODE && node.textContent?.includes('~'),
+      ),
+    )
+    expect(withTilde).not.toEqual([])
+    for (const each of withTilde) expect(each.closest('[aria-hidden="true"]')).not.toBeNull()
+    expect(subscribersLineIn(container).spoken).toEqual(['about 12.4 thousand to a Silver plaque'])
+  })
+
+  test.for([{ total: 100_000_000 }, { total: 123_000_000 }])(
+    'past the last threshold, at $total, the card shows its figure and no line, with nothing in its place',
+    async ({ total }) => {
+      installFakeApi(everythingSaved).summarySubscriberTotal = total
+      const { container } = await render()
+
+      const card = subscribersCardIn(container)
+      expect(card.querySelector('.card-number')?.textContent).toMatch(/M$/)
+      expect(card.querySelectorAll('.card-detail')).toHaveLength(0)
+      expect([...card.querySelectorAll('dd')].map(({ className }) => className)).toEqual([
+        'card-number',
+      ])
+    },
+  )
+
+  test('with no subscriber total, the card shows "No data" and no line', async () => {
+    installFakeApi(everythingSaved)
+    const { container } = await render()
+
+    expect(subscribersLineIn(container)).toEqual({ figure: 'No data', shown: [], spoken: [] })
+  })
+
+  test("the line is in the browser language's numbers: compact from 1,000, grouped under it", async () => {
+    defaultNumbersTo('fr-FR')
+    installFakeApi(everythingSaved).summarySubscriberTotal = 87_600
+    const compact = await render()
+    const plaque = subscribersLineIn(compact.container)
+    compact.unmount()
+    installFakeApi(everythingSaved).summarySubscriberTotal = 588
+    const exact = await render()
+
+    // fr-FR puts a no-break space before the compact "k".
+    expect(plaque).toEqual({
+      figure: '87,6\u00a0k',
+      shown: ['~12,4\u00a0k to a Silver plaque'],
+      spoken: ['about 12,4 mille to a Silver plaque'],
+    })
+    // fr-FR groups the thousands with a narrow no-break space.
+    expect(subscribersLineIn(exact.container).shown).toEqual(['412 to 1 000 subscribers'])
+  })
+
+  test('the card holds no progress bar, percentage, link or note about the awards: the line is plain text', async () => {
+    installFakeApi(everythingSaved).summarySubscriberTotal = 87_600
+    const { container } = await render()
+    const card = subscribersCardIn(container)
+
+    expect(
+      card.querySelectorAll('progress, meter, a, button, [role="progressbar"], svg'),
+    ).toHaveLength(0)
+    expect(card.textContent).not.toMatch(/%|eligib|review|award|pace|by \d|day|month/i)
+    expect([...card.querySelectorAll('dd')].map(({ className }) => className)).toEqual([
+      'card-number',
+      'card-detail',
+    ])
+  })
+
+  test('passing a threshold between two reads names the next one, and shows no banner or toast and sends no event', async () => {
+    const api = installFakeApi(everythingSaved)
+    api.summarySubscriberTotal = 99_900
+    const { container } = await render()
+    const before = subscribersLineIn(container).shown
+    const bannerBefore = bannerIn(container)
+    vi.mocked(track).mockClear()
+
+    api.summarySubscriberTotal = 100_000
+    await choose(container, 'Date range', 'last90')
+
+    expect(before).toEqual(['~100 to a Silver plaque'])
+    expect(subscribersLineIn(container).shown).toEqual(['~900K to a Gold plaque'])
+    expect(toastText()).toBeNull()
+    expect(bannerIn(container)).toBe(bannerBefore)
+    expect(vi.mocked(track).mock.calls.map(([event]) => event)).not.toContainEqual(
+      expect.stringMatching(/subscri|plaque|threshold|milestone/i),
+    )
+  })
+})
+
 // Drag to move and resize a card (stillstats#130): in edit mode each card holds a drag handle and a
 // resize edge beside its remove control, for the pointer alone; the card stays the keyboard's
 // control. happy-dom lays nothing out, so no point is under a pointer and a column has no width: the
