@@ -8766,6 +8766,10 @@ describe('the Subscribers card (stillstats#152)', () => {
 
   test('adding the Subscribers card leaves the video list, the video detail screen and the sidebar as they were, sends no event, and a Free channel sees it with no Pro note', async () => {
     const api = earningDetailApi(revenueOnlySaved)
+    api.entitlements = entitlementsOf(
+      { canSubscribe: true },
+      { channelId: fakeChannel.id, tier: 'free', canSubscribe: true },
+    )
     api.summaryDays = api.days
     api.summarySubscriberTotal = 588
     const { container } = await render()
