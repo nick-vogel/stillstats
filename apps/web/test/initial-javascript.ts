@@ -8,6 +8,9 @@
  */
 export const initialJavaScriptBudget = 747_537
 
+/** One script the page loads before its first render, by its URL, and its size on disk. */
+export type InitialScript = { file: string; bytes: number }
+
 /** The scripts a page loads before its first render, by `<script src>` and `modulepreload`. */
 export function initialScriptsIn(html: string): string[] {
   const urls = [...html.matchAll(/<script\b[^>]*>|<link\b[^>]*>/g)].flatMap(([tag]) => {
@@ -23,7 +26,7 @@ export function initialScriptsIn(html: string): string[] {
  * shows: the total, the excess, and each file with its size, largest first.
  */
 export function initialJavaScriptOverBudget(
-  files: { file: string; bytes: number }[],
+  files: InitialScript[],
   budget: number,
 ): string | undefined {
   const total = files.reduce((sum, { bytes }) => sum + bytes, 0)

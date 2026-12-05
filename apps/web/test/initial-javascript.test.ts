@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url'
 import { build } from 'vite'
 import { beforeAll, describe, expect, test, vi } from 'vitest'
 import {
+  type InitialScript,
   initialJavaScriptBudget,
   initialJavaScriptOverBudget,
   initialScriptsIn,
@@ -22,8 +23,8 @@ beforeAll(async () => {
   // The image build always sets an OpenPanel API URL, so the test builds with a dummy one.
   vi.stubEnv('VITE_OPENPANEL_API_URL', 'https://openpanel.invalid')
   // Vitest sets NODE_ENV to test, and `vite build` keeps a NODE_ENV already set (vite.dev, "Env
-  // Variables and Modes", v8.4), so without this the build bundles React's development code and
-  // weighs about 267 KB more than the build production serves.
+  // Variables and Modes", v8.4), so without this the build bundles React's development code: on
+  // 2026-12-04 its initial JavaScript weighed 947,017 bytes against the production build's 679,749.
   vi.stubEnv('NODE_ENV', 'production')
   await build({
     root: fileURLToPath(new URL('..', import.meta.url)),
@@ -85,7 +86,7 @@ describe('the scripts a page loads before its first render', () => {
 })
 
 describe('the initial JavaScript against its budget', () => {
-  const files = [
+  const files: InitialScript[] = [
     { file: '/app/assets/shared-a.js', bytes: 40 },
     { file: '/app/assets/index-b.js', bytes: 50 },
     { file: '/app/assets/theme-c.js', bytes: 10 },

@@ -99,6 +99,7 @@ import {
   shadcnDefaultsIn,
   utilityRulesOf,
 } from './built-css.ts'
+import { initialScriptsIn } from './initial-javascript.ts'
 import { shadcnDefaultTheme } from './shadcn-default-theme.ts'
 
 const webDirectory = fileURLToPath(new URL('..', import.meta.url))
@@ -127,15 +128,9 @@ async function servedCss(origin: string): Promise<string> {
 
 /** The scripts the served page loads and preloads, joined into one text. */
 async function servedScripts(origin: string): Promise<string> {
-  const html = await servedPage(origin)
-  const scripts = [...html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/g)].map(([, src = '']) => src)
-  const preloads = [...html.matchAll(/<link\b[^>]*\brel="modulepreload"[^>]*>/g)].map(
-    ([link]) => /\bhref="([^"]+)"/.exec(link)?.[1] ?? '',
-  )
+  const scripts = initialScriptsIn(await servedPage(origin))
   expect(scripts.length).toBeGreaterThan(0)
-  const texts = [...scripts, ...preloads].map(async (url) =>
-    (await fetch(new URL(url, origin))).text(),
-  )
+  const texts = scripts.map(async (url) => (await fetch(new URL(url, origin))).text())
   return (await Promise.all(texts)).join('\n')
 }
 
