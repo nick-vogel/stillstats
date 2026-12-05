@@ -1,3 +1,7 @@
+import shell from 'virtual:site-shell'
+import { startSiteNav } from '@creator-analytics/site/site-nav'
+import { useEffect } from 'react'
+import { track } from './analytics.ts'
 import { signedOutConsent } from './consent.ts'
 
 /**
@@ -27,5 +31,31 @@ export function SignedOut({ notice, onSignIn }: { notice: string | null; onSignI
         <p>{signedOutConsent.closing}</p>
       </section>
     </>
+  )
+}
+
+/**
+ * The site's header, as every site page carries it, from the site's own partial (stillstats#240).
+ * A bare sign-in page with no way home reads as phishing to Safe Browsing, which flagged
+ * stillstats.com as deceptive while the signed-out screen had none. Its navigation runs the site's
+ * own script, and a click on one of its links sends `site_nav_clicked`, as it does on the site.
+ */
+export function SiteHeader() {
+  useEffect(() => startSiteNav(document, (link) => track({ name: 'site_nav_clicked', link })), [])
+  return <SiteShellPart html={shell.header} />
+}
+
+/** The site's footer, as every site page carries it, from the site's own partial (stillstats#240). */
+export function SiteFooter() {
+  return <SiteShellPart html={shell.footer} />
+}
+
+function SiteShellPart({ html }: { html: string }) {
+  return (
+    <div
+      className="site-shell"
+      // biome-ignore lint/security/noDangerouslySetInnerHtml: the build's own markup, the site's partials expanded at build time from the repository (apps/web/site-shell-plugin.ts), never anything a visitor sent.
+      dangerouslySetInnerHTML={{ __html: html }}
+    />
   )
 }

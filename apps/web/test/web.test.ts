@@ -616,7 +616,7 @@ describe('the web app in the visual system', () => {
     async () => {
       const own = await webOwnSheet()
       const site = withoutImports(
-        await readFile(new URL('../../site/src/styles.css', import.meta.url), 'utf8'),
+        await readFile(new URL('../../site/src/shell.css', import.meta.url), 'utf8'),
       )
       const avatar = valueIn(await visualSystemSheet(), '.avatar', 'height')
       const wordmark = valueIn(own, '.app-header .wordmark', 'font-size')
@@ -1151,7 +1151,7 @@ describe('the web app in the visual system', () => {
     async () => {
       const own = await webOwnSheet()
       const site = withoutImports(
-        await readFile(new URL('../../site/src/styles.css', import.meta.url), 'utf8'),
+        await readFile(new URL('../../site/src/shell.css', import.meta.url), 'utf8'),
       )
       const top = valueIn(site, '.site-header', 'padding-block')
       const shown = '.app-signed-in:has(> .signed-in-view:not([hidden]) .sidebar)'

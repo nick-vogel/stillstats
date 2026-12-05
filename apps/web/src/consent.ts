@@ -56,6 +56,25 @@ export const signedOutConsent = {
   closing: 'After you sign in, Google asks you to pick the channel to connect.',
 }
 
+// Approved word for word by Nick on stillstats#240. Signed out, the screen says why the visitor
+// signs in: on the upgrade screen, which the homepage's "Subscribe" opens, it names Pro and its
+// price before the sign-in button, so the homepage never drops a visitor at a bare sign-in.
+export const signedOutHeadings = {
+  channel: { heading: 'Sign in to Stillstats', lede: null },
+  upgrade: {
+    heading: 'Sign in to subscribe to Stillstats Pro',
+    lede: 'Stillstats Pro is $7 a month or $70 a year for every block of 4 channels. Sign in with the Google account that owns your channel, then choose your plan.',
+  },
+} as const
+
+/** The signed-out screen's heading and the line under it, for the screen it lands back on. */
+export function signedOutHeadingOf(landing: ConsentLanding | undefined): {
+  heading: string
+  lede: string | null
+} {
+  return landing === 'upgrade' ? signedOutHeadings.upgrade : signedOutHeadings.channel
+}
+
 /**
  * Sent by every click of the signed-out screen's "Sign in with Google", the web app's last moment
  * before Google on the first-visit path. A returning creator's sign-in sends it too.

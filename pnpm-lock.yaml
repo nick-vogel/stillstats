@@ -173,6 +173,9 @@ importers:
       '@creator-analytics/reporter':
         specifier: workspace:*
         version: link:../../packages/reporter
+      '@creator-analytics/site':
+        specifier: workspace:*
+        version: link:../site
       '@creator-analytics/visual-system':
         specifier: workspace:*
         version: link:../../packages/visual-system

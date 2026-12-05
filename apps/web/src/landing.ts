@@ -13,6 +13,7 @@ import type {
   ViewPreference,
   Visibility,
 } from '@creator-analytics/api-types'
+import type { SiteNavLink } from '@creator-analytics/site/site-nav'
 import type { FreeTool, ToolLinkSource } from './account-menu.ts'
 import type { ConsentRequest } from './consent.ts'
 import type { OptionalColumn } from './preferences.ts'
@@ -27,6 +28,8 @@ import type { PlayerSeekInput, PlayerSeekPlot } from './video-player.ts'
 export type HistorySort = Extract<VideoSort, `${'' | '-'}${'impressions' | 'ctr'}`>
 
 export type ProductEvent =
+  /** A link in the site's header on the signed-out screen, as the site sends it (stillstats#240). */
+  | { name: 'site_nav_clicked'; link: SiteNavLink }
   | { name: 'connect_channel_clicked' }
   | { name: 'disconnect_channel_clicked' }
   | { name: 'delete_user_clicked' }

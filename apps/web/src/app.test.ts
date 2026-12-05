@@ -60,6 +60,7 @@
 // which a browser does not, so the refused page read and refused sort read tests read the refusal
 // message's tabindex as well as where focus is; the browser walk refuses no list read.
 
+import siteShell from 'virtual:site-shell'
 import {
   type AdminFeedbackMessage,
   appliedCopyOf,
@@ -12945,15 +12946,6 @@ describe('the way to the upgrade screen from the homepage (creator-analytics#907
       .map(({ path, query }) => `${path}${query.size > 0 ? `?${query}` : ''}`)
   }
 
-  /** Renders the app at `address` for a visitor the API answers 401. */
-  async function renderSignedOut(api: FakeApi, address: string) {
-    // StrictMode reads the session twice.
-    for (let read = 0; read < 2; read += 1) {
-      api.failNext('GET /api/me', { status: 401, body: { error: 'unauthenticated' } })
-    }
-    return render(address)
-  }
-
   // Its sign-in takes a new visitor straight on to Google's connect consent, so the screen must
   // say what the connection reads first, as the signed-out screen does at /app (review of
   // creator-analytics#907).
@@ -14870,3 +14862,109 @@ describe('the timing of the budget screens (creator-analytics#1053)', () => {
     ])
   })
 })
+
+// stillstats#240: Safe Browsing flagged stillstats.com as deceptive while the signed-out screen was
+// a bare sign-in page with no logo, no way home and no footer. Every address a signed-out visitor
+// can open sits in the site's own header and footer, from the site's partials, so the site and the
+// app keep one copy of each.
+describe("the signed-out screen sits in the site's header and footer (stillstats#240)", () => {
+  test.each([
+    ['the channel screen', ''],
+    ['the upgrade screen', 'upgrade'],
+  ])(
+    "on %s, the site's header and footer are the site's own, around the sign-in screen",
+    async (_screen, address) => {
+      const { container } = await renderSignedOut(installFakeApi(), address)
+
+      const header = container.querySelector('header.site-header')
+      const main = container.querySelector('main')
+      const footer = container.querySelector('footer.site-footer')
+      expect({
+        header: header?.outerHTML,
+        footer: footer?.outerHTML,
+        order: [
+          header?.compareDocumentPosition(main as Node),
+          main?.compareDocumentPosition(footer as Node),
+        ],
+      }).toEqual({
+        header: htmlOf(siteShell.header),
+        footer: htmlOf(siteShell.footer),
+        order: [Node.DOCUMENT_POSITION_FOLLOWING, Node.DOCUMENT_POSITION_FOLLOWING],
+      })
+    },
+  )
+
+  // The homepage's "Subscribe" opens the upgrade screen, so signed out there the screen says why the
+  // visitor signs in, and what Pro costs, before the sign-in button (stillstats#240).
+  test.each([
+    ['the channel screen', '', 'Sign in to Stillstats', false],
+    ['the upgrade screen', 'upgrade', 'Sign in to subscribe to Stillstats Pro', true],
+  ])(
+    'on %s, the heading says why the visitor signs in, and only the upgrade screen adds a line under it',
+    async (_screen, address, heading, lede) => {
+      const { container } = await renderSignedOut(installFakeApi(), address)
+
+      const h1 = container.querySelector('main h1')
+      const next = h1?.nextElementSibling
+      expect({
+        heading: h1?.textContent,
+        lede: Boolean(next?.matches('p.signed-out-lede') && next.textContent),
+        signInFollows: Boolean(
+          buttonNamed(container, 'Sign in with Google').compareDocumentPosition(h1 as Node) &
+            Node.DOCUMENT_POSITION_PRECEDING,
+        ),
+      }).toEqual({ heading, lede, signInFollows: true })
+    },
+  )
+
+  test("the header's wordmark links home, and the footer holds the site's policy and page links", async () => {
+    const { container } = await renderSignedOut(installFakeApi(), '')
+
+    const footer = container.querySelector('footer.site-footer')
+    expect({
+      wordmark: container.querySelector('header.site-header a.wordmark')?.getAttribute('href'),
+      links: [...(footer?.querySelectorAll('nav a') ?? [])].map((link) =>
+        link.getAttribute('href'),
+      ),
+    }).toEqual({
+      wordmark: '/',
+      links: ['/principles', '/privacy', '/terms', '/tools/thumbnail-preview', '/releases/'],
+    })
+  })
+
+  test("the header's Extensions menu opens, and a click on one of its links sends site_nav_clicked", async () => {
+    const { container } = await renderSignedOut(installFakeApi(), '')
+    const extensions = container.querySelector<HTMLButtonElement>(
+      '.site-nav-extensions button[aria-controls]',
+    )
+    const menu = container.querySelector<HTMLElement>('#site-nav-extensions-menu')
+
+    await click(extensions as HTMLButtonElement)
+    const opened = { expanded: extensions?.getAttribute('aria-expanded'), hidden: menu?.hidden }
+    const chrome = menu?.querySelector<HTMLAnchorElement>('a[data-nav-link="chrome-extension"]')
+    chrome?.addEventListener('click', (event) => event.preventDefault())
+    vi.mocked(track).mockClear()
+    await click(chrome as HTMLAnchorElement)
+
+    expect({ opened, sent: vi.mocked(track).mock.calls }).toEqual({
+      opened: { expanded: 'true', hidden: false },
+      sent: [[{ name: 'site_nav_clicked', link: 'chrome-extension' }]],
+    })
+  })
+})
+
+/** Renders the app at `address` for a visitor the API answers 401. */
+async function renderSignedOut(api: FakeApi, address: string) {
+  // StrictMode reads the session twice.
+  for (let read = 0; read < 2; read += 1) {
+    api.failNext('GET /api/me', { status: 401, body: { error: 'unauthenticated' } })
+  }
+  return render(address)
+}
+
+/** `html` as the DOM writes it back, so markup compares to markup whatever its quoting. */
+function htmlOf(html: string): string {
+  const template = document.createElement('template')
+  template.innerHTML = html
+  return template.innerHTML
+}
