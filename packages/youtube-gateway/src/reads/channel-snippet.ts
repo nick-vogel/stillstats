@@ -22,11 +22,11 @@ function subscriberTotalOf(subscriberCount: string | null | undefined): number |
 
 /**
  * The channel's creation date, title, handle and subscriber total, from the `snippet` and
- * `statistics` parts of one channels.list call: 1 unit whatever the parts, from the Data API's
- * quota cost page, checked 2026-12-04. The channels resource page calls the handle's field,
- * `customUrl`, "The channel's custom URL", and says `statistics.subscriberCount` "is rounded down
- * to three significant figures". The key carries a version: a snippet cached before the total was
- * read has none.
+ * `statistics` parts of one channels.list call: 1 unit, from the Data API's quota cost page,
+ * whatever the parts since the revision history's entry of July 29, 2020, both checked 2026-12-04.
+ * The channels resource page calls the handle's field, `customUrl`, "The channel's custom URL", and
+ * says `statistics.subscriberCount` "is rounded down to three significant figures". The key carries
+ * a version: a snippet cached before the total was read has none.
  */
 export const channelSnippet: ReadDefinition<Record<string, never>, ChannelSnippet> = {
   needs: ['youtube.readonly'],

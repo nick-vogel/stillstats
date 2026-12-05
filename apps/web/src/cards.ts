@@ -160,9 +160,9 @@ function compactOf(value: number, locale?: string, long?: 'long'): string {
 /**
  * YouTube's own subscriber thresholds, in order: the 1,000 subscribers of the YouTube Partner
  * Program, then the four Creator Awards' plaques. The list is closed (ADR 0026): a threshold
- * Stillstats invents would be a target, which ADR 0011 refuses. Sources: Google's Creator Awards
- * help page (support.google.com/youtube/answer/7682560) and YouTube Partner Program help page
- * (support.google.com/youtube/answer/72851).
+ * Stillstats invents would be a target, which ADR 0011 refuses. Sources, read 2026-12-04: Google's
+ * Creator Awards help page (support.google.com/youtube/answer/7682560) and YouTube Partner Program
+ * help page (support.google.com/youtube/answer/72851).
  */
 const subscriberThresholds = [
   { at: 1_000 },

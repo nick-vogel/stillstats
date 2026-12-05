@@ -129,7 +129,7 @@ The channel's subscriber count as YouTube's API gives it (`statistics.subscriber
 _Avoid_: Subscribers, which is ambiguous with subscribers gained
 
 **Plaque**:
-One of the four YouTube Creator Awards: Silver, Gold, Diamond and Red Diamond, at 100,000, 1,000,000, 10,000,000 and 100,000,000 subscribers. The Subscribers card names the next one the channel has not reached, as a distance from the subscriber total (ADR 0026).
+One of the four YouTube Creator Awards: Silver, Gold, Diamond and Red Diamond, at 100,000, 1,000,000, 10,000,000 and 100,000,000 subscribers. From 1,000 subscribers the Subscribers card names the next one the channel has not reached, as a distance from the subscriber total; under 1,000 it names 1,000 subscribers, and from 100,000,000 it names nothing (ADR 0026).
 _Avoid_: Milestone, goal, target
 
 **Watch hours**:
