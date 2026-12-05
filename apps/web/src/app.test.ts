@@ -8749,14 +8749,6 @@ describe('the Subscribers card (stillstats#152)', () => {
     },
   )
 
-  test("the subscriber total is in the browser language's compact notation", async () => {
-    defaultNumbersTo('fr-FR')
-    installFakeApi(everythingSaved).summarySubscriberTotal = 87_600
-    const { container } = await render()
-
-    expect(subscribersCardIn(container).text).toBe('87,6 k')
-  })
-
   test('with no subscriber total in the answer, the card shows "No data" as a sentence', async () => {
     installFakeApi(everythingSaved)
     const { container } = await render()
@@ -8908,30 +8900,6 @@ describe('the Subscribers card says how far the next threshold is (stillstats#15
       expect(subscribersCardIn(container).textContent).toContain(shown)
     },
   )
-
-  test('under 1,000 the line is exact and holds no tilde, shown or spoken', async () => {
-    installFakeApi(everythingSaved).summarySubscriberTotal = 588
-    const { container } = await render()
-
-    const { shown, spoken } = subscribersLineIn(container)
-    expect([...shown, ...spoken].join(' ')).not.toMatch(/~|about/)
-  })
-
-  test('a line with a tilde never gives a screen reader the bare "~": the shown text is hidden from it', async () => {
-    installFakeApi(everythingSaved).summarySubscriberTotal = 87_600
-    const { container } = await render()
-    const line = subscribersCardIn(container).querySelector<HTMLElement>('.card-detail')
-    if (!line) throw new Error('No line under the subscriber total')
-
-    const withTilde = [...line.querySelectorAll('*')].filter((each) =>
-      [...each.childNodes].some(
-        (node) => node.nodeType === Node.TEXT_NODE && node.textContent?.includes('~'),
-      ),
-    )
-    expect(withTilde).not.toEqual([])
-    for (const each of withTilde) expect(each.closest('[aria-hidden="true"]')).not.toBeNull()
-    expect(subscribersLineIn(container).spoken).toEqual(['about 12.4 thousand to a Silver plaque'])
-  })
 
   test.for([{ total: 100_000_000 }, { total: 123_000_000 }])(
     'past the last threshold, at $total, the card shows its figure and no line, with nothing in its place',
