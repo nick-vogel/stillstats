@@ -1,0 +1,16 @@
+diff --git a/apps/web/src/ChannelSummaryFigures.tsx b/apps/web/src/ChannelSummaryFigures.tsx
+index 53680382..b12c694b 100644
+--- a/apps/web/src/ChannelSummaryFigures.tsx
++++ b/apps/web/src/ChannelSummaryFigures.tsx
+@@ -171,7 +171,10 @@ function SummaryFiguresView({
+       {({ type, card }) => {
+         if (card) {
+           return (
+-            <MetricCard card={card} choice={choice} onGiveRevenueConsent={onGiveRevenueConsent} />
++            <>
++              <MetricCard card={card} choice={choice} onGiveRevenueConsent={onGiveRevenueConsent} />
++              {canUpgrade && type === 'subscribers' && <p>Pro only: Upgrade</p>}
++            </>
+           )
+         }
+         if (type === 'getMoreViews') return <ShortCard link={view.uploadLink} />
