@@ -8789,10 +8789,10 @@ describe('the Subscribers card (stillstats#152)', () => {
 
     await startEditMode(container)
     await addCardFrom(buttonNamed(editBarIn(container), 'Add card'), 'Subscribers')
-    const eventsWhileEditing = vi.mocked(track).mock.calls.map(([event]) => event)
     await click(buttonNamed(editBarIn(container), 'Done'))
+    const eventsThroughDone = vi.mocked(track).mock.calls.map(([event]) => event)
 
-    expect(eventsWhileEditing).toEqual([])
+    expect(eventsThroughDone).toEqual([])
     expect(savesOf(api).at(-1)).toMatchObject({
       layout: {
         cards: [...(revenueOnlySaved.layout?.cards ?? []), { type: 'subscribers', width: 4 }],
@@ -8998,9 +8998,9 @@ describe('the Subscribers card says how far the next threshold is (stillstats#15
     expect(subscribersLineIn(container).shown).toEqual(['~900K to a Gold plaque'])
     expect(toastText()).toBeNull()
     expect(bannerIn(container)).toBe(bannerBefore)
-    expect(vi.mocked(track).mock.calls.map(([event]) => event)).not.toContainEqual(
-      expect.stringMatching(/subscri|plaque|threshold|milestone/i),
-    )
+    expect(vi.mocked(track).mock.calls.map(([event]) => event)).toEqual([
+      { name: 'video_window_changed', window: 'last90' },
+    ])
   })
 })
 
