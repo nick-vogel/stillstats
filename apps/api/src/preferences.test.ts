@@ -209,6 +209,10 @@ describe('seam 1: the signed-in user’s preferences', () => {
       layoutBody({ cards: [{ type: 'charts', width: 5 }] }),
     ],
     [
+      'a layout with a Subscribers card narrower than its minimum',
+      layoutBody({ cards: [{ type: 'subscribers', width: 2 }] }),
+    ],
+    [
       'a layout with a card wider than the grid',
       layoutBody({ cards: [{ type: 'revenue', width: 13 }] }),
     ],
