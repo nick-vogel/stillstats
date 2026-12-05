@@ -62,9 +62,10 @@ The worked example in step 5 shows every field.
 - `highlights`: the names from the command's `highlights` list, as a list, or `[]` when it is empty. Each name is a file in `packages/releases/highlights/`, without `.md`. A highlight the range added belongs in this note, since the "What's new" screen shows it only once a note lists it.
 - `removes`: `true` when a change in the range removed something, otherwise `false`. A rollback ([deploy.md](deploy.md#rollback)) refuses to go back past a release marked `true`, so mark it whenever older code would break against what this release leaves behind. Look for:
   - a migration in the range that drops a column or a table: `git diff --name-only <base> HEAD -- packages/database/drizzle/`, where `<base>` is the tag or commit the command printed as `base`, then read each new migration for `DROP`;
-  - a removed route, screen or setting.
+  - a removed route, screen or setting;
+  - a new card type in the card catalog: `git diff <base> HEAD -- packages/api-types/src/layouts.ts`. The web app up to 2026.12.4.1 throws on a stored layout that holds a card type it does not know, and its API refuses to save one, so a rollback past the release that ships a new card type breaks the app for every creator whose layout holds it (stillstats#230). This holds until the web app skips a card type it does not know (stillstats#204).
 
-  When it is `true`, the body says what went.
+  When it is `true` because something went, the body says what went. A new card type alone takes nothing away from a creator, so the body says nothing about the rollback.
 
 ## 5. Write the body
 
