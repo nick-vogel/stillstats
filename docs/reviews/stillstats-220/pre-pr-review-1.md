@@ -192,10 +192,10 @@ Ready to merge as it stands. Both acceptance criteria hold: the guard passes on 
 
 ## Remediation, 2026-12-04
 
-| Finding | Commit | Proof | Comments added | Verify verdict |
-| --- | --- | --- | --- | --- |
-| 1 (LOW) | deferred | none run | 0 | deferred: LOW tail, not asked for (eng-pipeline#34) |
-| 2 (LOW) | deferred | none run | 0 | deferred: LOW tail, not asked for (eng-pipeline#34) |
-| 3 (LOW) | deferred | none run | 0 | deferred: LOW tail, not asked for (eng-pipeline#34) |
+| Finding | Commit   | Proof    | Comments added | Verify verdict                                      |
+| ------- | -------- | -------- | -------------- | --------------------------------------------------- |
+| 1 (LOW) | deferred | none run | 0              | deferred: LOW tail, not asked for (eng-pipeline#34) |
+| 2 (LOW) | deferred | none run | 0              | deferred: LOW tail, not asked for (eng-pipeline#34) |
+| 3 (LOW) | deferred | none run | 0              | deferred: LOW tail, not asked for (eng-pipeline#34) |
 
 No finding was at MEDIUM or above, so this round changed no code.
