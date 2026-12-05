@@ -1,0 +1,12 @@
+diff --git a/apps/web/vite.config.ts b/apps/web/vite.config.ts
+index 6499bdf7..0f75b287 100644
+--- a/apps/web/vite.config.ts
++++ b/apps/web/vite.config.ts
+@@ -23,6 +23,7 @@ export default defineConfig({
+   // The shadcn CLI writes its components' imports through `@/` (components.json).
+   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
+   build: {
++    modulePreload: false,
+     rolldownOptions: {
+       output: {
+         // Keep core React/UI vendor code together and consolidate shared modules into a small set
