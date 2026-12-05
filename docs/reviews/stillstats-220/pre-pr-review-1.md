@@ -189,3 +189,13 @@ Tests added: 8, all in `initial-javascript.test.ts`; `web.test.ts` changes a hel
 ## Verdict
 
 Ready to merge as it stands. Both acceptance criteria hold: the guard passes on this head and fails on a 70 KB import in the entry, and the budget is one constant with its baseline cited. Findings 1 to 3 are LOW and none gates the merge; they can land here or as a follow-up under creator-analytics#1037.
+
+## Remediation, 2026-12-04
+
+| Finding | Commit | Proof | Comments added | Verify verdict |
+| --- | --- | --- | --- | --- |
+| 1 (LOW) | deferred | none run | 0 | deferred: LOW tail, not asked for (eng-pipeline#34) |
+| 2 (LOW) | deferred | none run | 0 | deferred: LOW tail, not asked for (eng-pipeline#34) |
+| 3 (LOW) | deferred | none run | 0 | deferred: LOW tail, not asked for (eng-pipeline#34) |
+
+No finding was at MEDIUM or above, so this round changed no code.
