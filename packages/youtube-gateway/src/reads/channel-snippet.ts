@@ -15,13 +15,9 @@ export interface ChannelSnippet {
   subscriberTotal: number | null
 }
 
-/** Google's `subscriberCount`, a uint64 sent as a string; null when missing or not a number. */
+/** Google's `subscriberCount`, a uint64 sent as a string; null unless it is all digits. */
 function subscriberTotalOf(subscriberCount: string | null | undefined): number | null {
-  if (subscriberCount === null || subscriberCount === undefined || subscriberCount === '') {
-    return null
-  }
-  const total = Number(subscriberCount)
-  return Number.isFinite(total) ? total : null
+  return subscriberCount && /^\d+$/.test(subscriberCount) ? Number(subscriberCount) : null
 }
 
 /**

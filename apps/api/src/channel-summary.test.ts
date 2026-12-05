@@ -449,6 +449,19 @@ describe("seam 1: the channel summary's subscriber total", () => {
     // A count Google does answer passes through, 0 included.
     expect(withZero.body.subscriberTotal).toBe(0)
   })
+
+  test.for(['', ' ', 'abc'])(
+    'a channel Google answers with the subscriber count %j gets no subscriber total in the summary',
+    async (subscriberCount, { web }) => {
+      const api = await startApi(web)
+      const { browser, channelId } = await connectedCreator(api, { ...channel, subscriberCount })
+
+      const summary = await readSummary(browser, channelId)
+
+      expect(summary.status).toBe(200)
+      expect(summary.body).not.toHaveProperty('subscriberTotal')
+    },
+  )
 })
 
 describe('seam 1: the channel summary of one format', () => {
