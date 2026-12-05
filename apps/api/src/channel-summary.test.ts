@@ -3,7 +3,8 @@
 // quota accounting. Nor can they show Google's real `statistics.subscriberCount`: its rounding to
 // three significant figures, what it answers the owner of a channel that hides its count, or
 // whether it ever leaves the part out. Nick reading his own channel's summary on the deployed
-// product, the Subscribers card beside the count on his channel page, covers those.
+// product covers those: the Subscribers card beside the count on his channel page, and again with
+// the count hidden on YouTube.
 import type { ChannelSummaryAnswer } from '@creator-analytics/api-types'
 import {
   connections,
