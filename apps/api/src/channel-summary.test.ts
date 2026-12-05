@@ -453,7 +453,7 @@ describe("seam 1: the channel summary's subscriber total", () => {
     expect(withZero.body.subscriberTotal).toBe(0)
   })
 
-  test.for(['', ' ', 'abc'])(
+  test.for(['', ' ', 'abc', '0x10', '1e3'])(
     'a channel Google answers with the subscriber count %j gets no subscriber total in the summary',
     async (subscriberCount, { web }) => {
       const api = await startApi(web)
