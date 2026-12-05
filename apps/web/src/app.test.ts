@@ -8863,6 +8863,12 @@ describe('the Subscribers card says how far the next threshold is (stillstats#15
       spoken: 'about 99 thousand to a Silver plaque',
     },
     {
+      total: 1_230,
+      figure: '1.23K',
+      shown: '~98.8K to a Silver plaque',
+      spoken: 'about 98.8 thousand to a Silver plaque',
+    },
+    {
       total: 87_600,
       figure: '87.6K',
       shown: '~12.4K to a Silver plaque',
