@@ -38,7 +38,7 @@ async function connectedCreator(web: WebDatabase, api: StartedApi, uploads: Fake
   if (!channelId) throw new Error('expected a connected channel')
   const userId = await userIdOf(web, creator.email)
   const runScope = <T>(work: Parameters<typeof web.asUser<T>>[1]) => web.asUser(userId, work)
-  return { channelId, runScope }
+  return { browser, channelId, runScope }
 }
 
 /** Holds every later YouTube API request until `release` is called. */
@@ -141,6 +141,42 @@ describe('the uploads list is kept for 23 hours and refreshed after 6', () => {
 
     expect(kept.map((result) => result.ok && result.fromCache)).toEqual([true, true, true])
     expect(playlistReads(api)).toBe(2 * coldReads)
+  })
+
+  // ADR 0025: each per-video read is keyed on its batch's video ids, so the load that answers the
+  // kept list reads them for the old ids, and the load after the refresh reads them for the new.
+  test('after a new upload, the load after the refresh reads the per-video batches once more, and no other read', async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startApi(web)
+    const { browser, channelId } = await connectedCreator(web, api, [upload(1)])
+    const path = `/api/channels/${channelId}/videos?window=lifetime`
+    const load = async () => {
+      const start = api.google.analyticsRequests.length
+      expect((await browser.fetch(path)).status).toBe(200)
+      await api.gateway.refreshesSettled()
+      return api.google.analyticsRequests
+        .slice(start)
+        .map((query) => ({ dimensions: query.get('dimensions'), filters: query.get('filters') }))
+    }
+    await load()
+    api.google.setChannel('UC-kept', {
+      createdAt: '2020-01-01T00:00:00Z',
+      uploads: [upload(1), upload(2)],
+    })
+
+    clock.advance(7 * hourMs)
+    await load()
+    const afterRefresh = await load()
+    const next = await load()
+
+    expect(afterRefresh).toEqual([
+      { dimensions: 'video', filters: 'video==kept-1,kept-2' },
+      { dimensions: 'video,creatorContentType', filters: 'video==kept-1,kept-2' },
+    ])
+    expect(next).toEqual([])
   })
 
   test('a refresh Google does not answer leaves the kept list answering, logs its refusal, and the next read tries again', async ({
