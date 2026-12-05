@@ -277,7 +277,7 @@ function refusalOf(status: number, credentials: WalkCredentials): string | undef
       : 'The target answered 403 to the first request: it needs the Access service token in CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET.'
   }
   if (status >= 300 && status < 400) {
-    return `The target answered ${status} to the first request, a redirect to sign in: Cloudflare Access did not accept a service token. Set CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET.`
+    return `The target answered ${status} to the first request, a redirect to sign in: Cloudflare Access did not accept a service token. Check CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET in the local env, which pnpm env:check reports.`
   }
   return undefined
 }

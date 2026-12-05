@@ -651,7 +651,7 @@ describe("the CLI's settings", () => {
   )
 })
 
-describe('the clear prompt', () => {
+describe('the prepare prompt', () => {
   test('prints the statement and how to run it, runs nothing, and goes on at Enter', async () => {
     const input = new PassThrough()
     const output = new PassThrough()

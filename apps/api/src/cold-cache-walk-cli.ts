@@ -1,8 +1,9 @@
 /**
  * The cold-cache walk (creator-analytics#1055), run by hand for the baseline (#1056). It requests
- * every read each budget screen makes, in every preset window, cold and then warm, and writes each
- * request's timing from its `Server-Timing` header to a new file. It holds no database credential
- * and stores no credential: it reads them from the environment and sends them only to the target.
+ * every read each budget screen makes, in every preset window, cold and then warm, or with
+ * `--age-hours` filled, aged and then warm, and writes each request's timing from its
+ * `Server-Timing` header to a new file. It holds no database credential and stores no credential:
+ * it reads them from the environment and sends them only to the target.
  *
  * To run it against staging:
  *
