@@ -66,6 +66,7 @@ import {
   googleConsentPathOf,
   landingOfRoute,
   openedEvent,
+  signedOutHeadingOf,
   signInEvent,
   signInPathOf,
 } from './consent.ts'
@@ -132,7 +133,7 @@ import {
   useRoute,
 } from './route.ts'
 import { Sidebar } from './Sidebar.tsx'
-import { SignedOut } from './SignedOut.tsx'
+import { SignedOut, SiteFooter, SiteHeader } from './SignedOut.tsx'
 import {
   currencySavedNotice,
   noChannelText,
@@ -1435,8 +1436,9 @@ export function App({
     }
   }
 
-  return (
-    <main className={session.state === 'signed-out' ? 'app' : 'app app-signed-in'}>
+  const signedOutHeading = signedOutHeadingOf(landingOfRoute(route))
+  const screen = (
+    <main className={session.state === 'signed-out' ? 'app app-signed-out' : 'app app-signed-in'}>
       {headerShown && (
         // Hidden, not unmounted, behind a consent screen, as the rest of the signed-in view is. It
         // shows while the session is read below the column, with no email yet. It never shows
@@ -1472,7 +1474,10 @@ export function App({
           }
         />
       )}
-      {session.state === 'signed-out' && <h1>Stillstats</h1>}
+      {session.state === 'signed-out' && <h1>{signedOutHeading.heading}</h1>}
+      {session.state === 'signed-out' && signedOutHeading.lede && (
+        <p className="signed-out-lede">{signedOutHeading.lede}</p>
+      )}
       {error && <p role="alert">{error.text}</p>}
       {session.state === 'signed-out' && (
         <SignedOut
@@ -1762,5 +1767,15 @@ export function App({
         <ToastShown notice={toastNotice} />
       </Toaster>
     </main>
+  )
+
+  // Signed out, the screen sits between the site's own header and footer (stillstats#240). The
+  // screen keeps its place in the fragment either way, so signing out never remounts it.
+  return (
+    <>
+      {session.state === 'signed-out' && <SiteHeader />}
+      {screen}
+      {session.state === 'signed-out' && <SiteFooter />}
+    </>
   )
 }

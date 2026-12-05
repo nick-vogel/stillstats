@@ -17,3 +17,9 @@ declare module 'virtual:highlights' {
   const highlights: readonly import('./whats-new.ts').BuiltHighlight[]
   export default highlights
 }
+
+/** The site's header and footer, from apps/web/site-shell-plugin.ts (stillstats#240). */
+declare module 'virtual:site-shell' {
+  const shell: import('@creator-analytics/site/shell').SiteShell
+  export default shell
+}

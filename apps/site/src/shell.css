@@ -1,0 +1,243 @@
+/*
+ * The site's header and footer, which every site page and the web app's signed-out screen carry
+ * (stillstats issue 240): the partials in ../partials are the one copy of their markup, and this
+ * sheet the one copy of their look. The site's sheet imports it, and so does the web app's.
+ */
+
+.icon {
+  width: 0.85em;
+  height: 0.85em;
+  margin-inline-start: 0.15em;
+  vertical-align: -0.05em;
+}
+
+.site-header,
+.site-footer-inner {
+  width: 100%;
+  max-width: var(--measure);
+  margin-inline: auto;
+  padding-inline: var(--gutter);
+}
+
+.site-header {
+  position: relative;
+  padding-block: 1.75rem;
+  display: flex;
+  gap: 1.5rem;
+  border-bottom: 1px solid var(--line);
+}
+
+/*
+ * The header's navigation (creator-analytics issue 888): its items share the wordmark's and the
+ * avatar's vertical centre. The header still stretches its wordmark from its top, where the web
+ * app's header lines its own up (creator-analytics issue 119, W3), so the navigation centres itself,
+ * and its line height keeps it shorter than the wordmark, so the header keeps the wordmark's
+ * height. Wide, the links and the Extensions button sit in one row before the avatar; below 48rem
+ * they fold into the Menu button. Each menu shows and hides through `hidden`, so a rule that sets
+ * a menu's display skips a hidden one.
+ */
+.site-nav {
+  display: flex;
+  align-self: center;
+  align-items: center;
+  margin-inline-start: auto;
+  line-height: 1.5;
+}
+
+.site-nav ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.site-nav-list {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+}
+
+.site-nav li {
+  display: flex;
+  align-items: center;
+}
+
+/* A link shows its underline only on hover and on the current page. The line is off rather than
+   see-through: a minifier writes a see-through colour as a hex colour, which the web app's build,
+   which carries this sheet too, holds as a colour outside the visual system's tokens (stillstats
+   issue 240). */
+.site-nav a {
+  display: inline-flex;
+  align-items: center;
+  text-decoration-line: none;
+}
+
+.site-nav a:hover,
+.site-nav a[aria-current="page"] {
+  text-decoration-line: underline;
+  text-decoration-color: var(--accent);
+}
+
+.site-nav-button {
+  display: inline-flex;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.site-nav-extensions {
+  position: relative;
+}
+
+.site-nav-menu,
+.site-nav-panel {
+  position: absolute;
+  z-index: 10;
+  border: 1px solid var(--line);
+  background: var(--bg);
+}
+
+/* Under its button, its right edge on the button's. */
+.site-nav-menu {
+  top: calc(100% + 0.75rem);
+  right: 0;
+  padding: 0.5rem 0;
+  white-space: nowrap;
+  border-radius: 0.75rem;
+}
+
+.site-nav-menu:not([hidden]) {
+  display: grid;
+}
+
+.site-nav-menu a {
+  padding: 0.5rem 1rem;
+}
+
+/* Under the header, at the header's width. */
+.site-nav-panel {
+  top: 100%;
+  left: 0;
+  right: 0;
+  padding: 1rem var(--gutter) 1.25rem;
+  border-radius: 0 0 1rem 1rem;
+}
+
+.site-nav-panel ul {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.site-nav-panel hr {
+  margin: 1rem 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+.site-nav-label {
+  margin: 0 0 0.75rem;
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+}
+
+.site-nav-menu-button,
+.site-nav-panel {
+  display: none;
+}
+
+@media (width < 48rem) {
+  .site-nav-list {
+    display: none;
+  }
+
+  .site-nav-menu-button {
+    display: inline-flex;
+  }
+
+  .site-nav-panel:not([hidden]) {
+    display: block;
+  }
+}
+
+/*
+ * Held empty until main.ts learns the visitor is signed in and puts the avatar in it. Its negative
+ * block margins center it on the shorter wordmark and add no height, so neither the header nor
+ * the page below it moves when the avatar shows.
+ */
+.avatar-place {
+  width: 2.5rem;
+  height: 2.5rem;
+  margin-block: calc((1.625rem - 2.5rem) / 2);
+}
+
+.site-footer {
+  margin-top: clamp(4rem, 10vw, 7rem);
+  border-top: 1px solid var(--line);
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+}
+
+.site-footer-inner {
+  padding-block: 3rem 3.5rem;
+  display: grid;
+  gap: 1rem;
+}
+
+.site-footer-inner p {
+  margin: 0;
+  max-width: 60ch;
+}
+
+.site-footer-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem 2rem;
+  margin-bottom: 1rem;
+  color: var(--ink);
+}
+
+.site-footer-top nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+}
+
+.site-footer-top .wordmark {
+  font-size: 1.25rem;
+}
+
+/* The footer FAQ (#31), which every page carries. */
+
+.faq {
+  display: grid;
+  gap: 0.25rem;
+  margin-bottom: 1.5rem;
+  color: var(--ink);
+  font-size: 1rem;
+}
+
+.faq h2 {
+  margin-bottom: 0.75rem;
+  font-size: 1.375rem;
+  letter-spacing: -0.02em;
+}
+
+.faq details {
+  border-bottom: 1px solid var(--line);
+}
+
+.faq summary {
+  padding-block: 0.9rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.faq details p {
+  margin: 0 0 1rem;
+  color: var(--ink-soft);
+}

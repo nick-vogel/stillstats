@@ -10,5 +10,11 @@
       "@/*": ["./src/*"]
     }
   },
-  "include": ["src", "vite.config.ts", "highlights-plugin.ts", "theme-script-plugin.ts"]
+  "include": [
+    "src",
+    "vite.config.ts",
+    "highlights-plugin.ts",
+    "site-shell-plugin.ts",
+    "theme-script-plugin.ts"
+  ]
 }

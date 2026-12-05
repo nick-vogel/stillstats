@@ -6,6 +6,7 @@
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/utilities.css" layer(utilities) source(".");
 @import "@creator-analytics/visual-system/styles.css";
+@import "@creator-analytics/site/shell.css";
 
 /* Tailwind's and shadcn's names, each set to a visual system token, so a utility paints with the
    token itself (`inline`) and follows its light and dark values, which the visual system's sheet
@@ -60,15 +61,29 @@
   padding: clamp(2.5rem, 7vw, 5rem) var(--gutter);
 }
 
+/* Signed out, the screen sits between the site's header and footer, so it keeps the site's own
+   measure and its text starts where the header's wordmark does (stillstats issue 240). */
+.app-signed-out {
+  --measure: inherit;
+}
+
 .app h1 {
   font-size: clamp(2.25rem, 6vw, 3.5rem);
+}
+
+/* The line under the signed-out heading on the upgrade screen (stillstats issue 240), set as the
+   homepage's lede is (apps/site/src/styles.css, .lede). */
+.app .signed-out-lede {
+  color: var(--ink-soft);
+  font-size: 1.1875rem;
 }
 
 /* The signed-in view, which carries the header, puts its wordmark as far down as the site header's
    (apps/site/src/styles.css, .site-header's padding-block of 1.75rem), so the wordmark sits at the
    same place on both. The header centers the wordmark beside the 2.5rem avatar, which moves it down
    by half of the 1.125rem the avatar is taller, so the view starts that much higher. The signed-out
-   screen has no wordmark and keeps the larger space. */
+   screen sits under the site's own header instead (stillstats issue 240) and keeps the larger
+   space. */
 .app-signed-in {
   padding-top: calc(1.75rem - (2.5rem - 1.375rem) / 2);
 }
@@ -567,6 +582,12 @@
    size and line height of 1 make it 1.375rem tall, which .app-signed-in's top space counts on. */
 .app-header .wordmark {
   font-size: 1.375rem;
+}
+
+/* The site's header and footer around the signed-out screen (stillstats issue 240) lay out as
+   they do on a site page, as if their wrapper were not there. */
+.site-shell {
+  display: contents;
 }
 
 .settings,

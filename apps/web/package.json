@@ -13,6 +13,7 @@
     "@creator-analytics/api-types": "workspace:*",
     "@creator-analytics/releases": "workspace:*",
     "@creator-analytics/reporter": "workspace:*",
+    "@creator-analytics/site": "workspace:*",
     "@creator-analytics/visual-system": "workspace:*",
     "@openpanel/web": "^1.4.4",
     "@sentry/react": "^11.21.0",

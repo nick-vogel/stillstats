@@ -66,6 +66,7 @@ import { apiOriginOf, hostOriginsOf, manifestOf } from '../../extension/src/mani
 import { type PopupLink, type PopupRead, popupViewOf } from '../../extension/src/popup.ts'
 import { settingsName } from '../../web/src/settings-name.ts'
 import { themeCopyKey } from '../../web/src/theme.ts'
+import { siteShell } from '../shell.ts'
 
 const notFoundPath = '/no-such-page'
 
@@ -140,7 +141,13 @@ async function servedLinks(
 }
 
 async function siteOwnSheet(): Promise<string> {
-  return withoutImports(await readFile(new URL('../src/styles.css', import.meta.url), 'utf8'))
+  // The header's, the footer's and the FAQ's rules sit in shell.css, which the web app's signed-out
+  // screen imports too (stillstats#240), so the site's own rules are both files.
+  const sheets = ['../src/shell.css', '../src/styles.css']
+  const read = await Promise.all(
+    sheets.map((sheet) => readFile(new URL(sheet, import.meta.url), 'utf8')),
+  )
+  return withoutImports(read.join('\n'))
 }
 
 /**
@@ -640,6 +647,22 @@ describe('seam 1: the page shell', () => {
       expect(valueIn(own, '.avatar-place', 'margin-block')).toBe(
         `calc((${wordmark} - ${avatar}) / 2)`,
       )
+    },
+  )
+
+  // stillstats#240: the web app's signed-out screen carries siteShell's markup, so it must be the
+  // header and footer the build puts on a page, not a copy that could drift from them.
+  testWithoutDatabase(
+    "siteShell's header and footer are the ones a built page carries, word for word (stillstats#240)",
+    async () => {
+      const shell = siteShell(readReleaseContent(fixtureContentRoot).releases)
+      const page = await readFile(join(siteRoot, 'principles.html'), 'utf8')
+
+      expect({
+        header: page.includes(shell.header),
+        footer: page.includes(shell.footer),
+        releasesLink: shell.footer.includes('<a href="/releases/">Releases</a>'),
+      }).toEqual({ header: true, footer: true, releasesLink: true })
     },
   )
 

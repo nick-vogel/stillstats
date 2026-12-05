@@ -5,6 +5,7 @@ import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import { buildHighlights } from './highlights-plugin.ts'
+import { buildSiteShell } from './site-shell-plugin.ts'
 import { themeScript } from './theme-script-plugin.ts'
 
 export default defineConfig({
@@ -15,6 +16,8 @@ export default defineConfig({
     tailwindcss(),
     // The web app test points this at its fixture notes, as the site test does the site's.
     buildHighlights(process.env.RELEASE_CONTENT_ROOT || packageContentRoot),
+    // The site's header and footer for the signed-out screen, its Releases link from the same notes.
+    buildSiteShell(process.env.RELEASE_CONTENT_ROOT || packageContentRoot),
     fonts(),
     // The head script that sets the theme before the first paint (creator-analytics#691).
     themeScript(),

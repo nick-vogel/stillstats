@@ -48,7 +48,12 @@ function dayOf(date: string): string {
 }
 
 // The footer partial holds this directive where the Releases link goes.
-const footerLinkDirective = '<!-- releases-link -->'
+export const footerLinkDirective = '<!-- releases-link -->'
+
+/** The footer's Releases link, or nothing when there is no release note to link to. */
+export function releasesFooterLinkOf(releases: readonly Release[]): string {
+  return releases.length > 0 ? '<a href="/releases/">Releases</a>' : ''
+}
 
 export interface ReleasePages {
   /** The absolute path of each page the plugin adds, as the build's input and its page list. */
@@ -90,7 +95,7 @@ export function releasePages(root: string, releases: readonly Release[]): Releas
       )
     }
   }
-  const footerLink = releases.length > 0 ? '<a href="/releases/">Releases</a>' : ''
+  const footerLink = releasesFooterLinkOf(releases)
 
   return {
     paths: [...pages.keys()],

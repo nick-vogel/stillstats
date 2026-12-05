@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from 'node:fs'
+import { readdirSync } from 'node:fs'
 import { basename, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { productOrigin } from '@creator-analytics/api-types'
@@ -8,6 +8,7 @@ import { contentSecurityPolicy, fonts } from '@creator-analytics/visual-system/v
 import react from '@vitejs/plugin-react'
 import { defineConfig, type HtmlTagDescriptor, type Plugin } from 'vite'
 import { releasePages } from './release-pages.ts'
+import { expandIncludes } from './shell.ts'
 
 const root = fileURLToPath(new URL('.', import.meta.url))
 
@@ -29,21 +30,6 @@ const pages = [
   ),
   ...releasePagesPlugin.paths,
 ]
-
-const includeDirective = /<!-- include (\S+) -->/g
-
-/** Replaces each include directive with the named file, itself expanded. */
-function expandIncludes(html: string): string {
-  return html.replace(includeDirective, (_, path: string) =>
-    // Whitespace between an included file's tags would read as a space in the page's text, so an
-    // icon inside a link would open a gap before the punctuation after it.
-    expandIncludes(
-      readFileSync(root + path, 'utf8')
-        .trim()
-        .replace(/>\s+</g, '><'),
-    ),
-  )
-}
 
 /**
  * The page shell is one copy of each part: a page writes `<!-- include partials/footer.html -->`,
