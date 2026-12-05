@@ -1,6 +1,6 @@
 import { pacificDayOf } from '@creator-analytics/api-types'
 import { quotaUsage, readCache, reportingJobs, type Scoped } from '@creator-analytics/database'
-import type { Logger, Reporter } from '@creator-analytics/reporter'
+import type { Logger, ReadCacheResult, Reporter } from '@creator-analytics/reporter'
 import {
   type AuthorityRefusal,
   authorityRefusal,
@@ -20,7 +20,7 @@ import { and, eq, gt, inArray, sql } from 'drizzle-orm'
 import { OAuth2Client } from 'google-auth-library'
 import { catalogue, type Reads } from './catalogue.ts'
 import { type ReachRow, reachRowsOf } from './reach-report.ts'
-import type { GoogleCalls } from './read-definition.ts'
+import type { GoogleCalls, ReadDefinition } from './read-definition.ts'
 import {
   mediaResourceOf,
   type ReachReport,
@@ -53,12 +53,13 @@ const reservedShare = 0.1
 /**
  * Where one read's time went, in milliseconds: `googleMs` inside its YouTube API calls, and
  * `databaseMs` the rest of the read, its connection check, cache, quota and token reads. A cache hit
- * spent nothing at Google. A read that ended before Google's answer reached the cache, refused or
- * thrown, is a `miss`.
+ * spent nothing at Google, and neither did a `stale` one: a value past its cache window that
+ * answered at once while a read in the background replaces it (ADR 0025). A read that ended before
+ * Google's answer reached the cache, refused or thrown, is a `miss`.
  */
 export interface ReadTiming {
   name: keyof Reads
-  cache: 'hit' | 'miss'
+  cache: ReadCacheResult
   googleMs: number
   databaseMs: number
 }
@@ -275,6 +276,11 @@ export interface YouTubeGateway {
     channelId: string,
     videoIds: string[],
   ): Promise<ExistingVideosResult>
+  /**
+   * Resolves once every read in the background that `readManyScoped` started so far has ended, the
+   * ones started meanwhile included, so a test can read what they cached.
+   */
+  refreshesSettled(): Promise<void>
 }
 
 interface Clients {
@@ -468,6 +474,18 @@ async function mapBounded<T, R>(
 }
 
 type AnyReadValue = Reads[keyof Reads]['value']
+
+type CacheWindows = Pick<ReadDefinition<never, unknown>, 'cacheWindowMs' | 'staleWindowMs'>
+
+/** When a value read from Google at `now` leaves the cache: past its window and its stale window. */
+function expiresAtOf({ cacheWindowMs, staleWindowMs = 0 }: CacheWindows, now: Date): Date {
+  return new Date(now.getTime() + cacheWindowMs + staleWindowMs)
+}
+
+/** Whether a cached value is past its cache window, so it answers only while it is refreshed. */
+function isPastWindow({ cacheWindowMs }: CacheWindows, fetchedAt: Date, now: Date): boolean {
+  return fetchedAt.getTime() + cacheWindowMs <= now.getTime()
+}
 
 type FlightResult<V = AnyReadValue> =
   | { retry: false; result: ReadResult<V>; googleMs: number }
@@ -697,7 +715,9 @@ export function createYouTubeGateway({
           gt(readCache.expiresAt, tx.now),
         ),
       )
-    if (cached) {
+    // A read on a caller's transaction cannot refresh in the background, so it waits on Google for
+    // a value past its window.
+    if (cached && !isPastWindow(definition, cached.fetchedAt, tx.now)) {
       const payload = cached.payload as CachedPayload<Reads[typeof name]['value']>
       if ('refusal' in payload) {
         return {
@@ -732,7 +752,7 @@ export function createYouTubeGateway({
     const entry = {
       payload,
       fetchedAt: tx.now,
-      expiresAt: new Date(tx.now.getTime() + definition.cacheWindowMs),
+      expiresAt: expiresAtOf(definition, tx.now),
     }
     await tx.sql
       .insert(readCache)
@@ -957,11 +977,70 @@ export function createYouTubeGateway({
     }
   }
 
+  /** The reads `readManyScoped` started in the background, each until it ends. */
+  const refreshes = new Set<Promise<void>>()
+
+  /**
+   * Reads again, in the background, each item a read answered from a value past its cache window.
+   * An item whose read is already in flight is left to it, and refreshes that start together join
+   * one flight in `runWave`, so Google is asked once. The caller's answer is already out, so
+   * a refusal is logged and an error reported, and the next read past the window tries again.
+   */
+  function refreshInBackground(runScope: RunScope, channelId: string, items: ScopedReadItem[]) {
+    const due = items.filter(
+      ({ name, request }) =>
+        !inFlight.has(singleflightKey(channelId, catalogue[name].cacheKey(request as never))),
+    )
+    if (due.length === 0) return
+    const reads = due.map(({ name }) => name).join(',')
+    const refresh: Promise<void> = readManyThrough(runScope, channelId, due, undefined, 'refresh')
+      .then(
+        (results) => {
+          for (const result of results) {
+            if (result.ok || result.refusal === 'not_monetized') continue
+            logger.warn(`A read past its cache window was not refreshed, ${result.refusal}`, {
+              channelId,
+              reads,
+            })
+          }
+        },
+        (error: unknown) => {
+          logger.error(
+            'A read past its cache window failed to refresh',
+            { channelId, reads },
+            error,
+          )
+          reporter?.report({
+            message: 'A read past its cache window failed to refresh',
+            error,
+            context: { channelId, reads },
+          })
+        },
+      )
+      .finally(() => refreshes.delete(refresh))
+    refreshes.add(refresh)
+  }
+
   async function readManyScoped<Items extends readonly ScopedReadItem[]>(
     runScope: RunScope,
     channelId: string,
     items: Items,
     options?: ReadManyOptions,
+  ): Promise<{ [I in keyof Items]: ReadResult<Reads[Items[I]['name']]['value']> }> {
+    return readManyThrough(runScope, channelId, items, options, 'answer')
+  }
+
+  /**
+   * `answer`: a read for a caller, which answers a value past its window while one is kept, and
+   * refreshes it in the background. `refresh`: that background read, which goes to Google for a
+   * value past its window and tells `onRead` nothing, since it belongs to no caller's request.
+   */
+  async function readManyThrough<Items extends readonly ScopedReadItem[]>(
+    runScope: RunScope,
+    channelId: string,
+    items: Items,
+    options: ReadManyOptions | undefined,
+    mode: 'answer' | 'refresh',
   ): Promise<{ [I in keyof Items]: ReadResult<Reads[Items[I]['name']]['value']> }> {
     type AnyResult = ReadResult<Reads[keyof Reads]['value']>
     type MissEntry = [string, { item: ScopedReadItem; indices: number[] }]
@@ -998,12 +1077,13 @@ export function createYouTubeGateway({
                 ),
               )
       const cachedByKey = new Map(cachedRows.map((row) => [row.key, row]))
-      return { refusals, cachedByKey }
+      return { refusals, cachedByKey, now: tx.now }
     })
     const perItemDbMs = (performance.now() - cacheLookupStarted) / items.length
 
     const probeGroup = options?.probeMissGroup
     let cachedProbeRefusal: AnyResult | undefined
+    const staleByKey = new Map<string, ScopedReadItem>()
     const missesByKey = new Map<string, { item: ScopedReadItem; indices: number[] }>()
     for (let i = 0; i < items.length; i++) {
       const item = items[i]
@@ -1018,7 +1098,11 @@ export function createYouTubeGateway({
         continue
       }
       const cached = cacheLookup.cachedByKey.get(key)
-      if (cached) {
+      const stale =
+        cached !== undefined &&
+        isPastWindow(catalogue[item.name], cached.fetchedAt, cacheLookup.now)
+      if (cached && (!stale || mode === 'answer')) {
+        if (stale) staleByKey.set(key, item)
         const payload = cached.payload as CachedPayload<Reads[typeof item.name]['value']>
         const result: AnyResult =
           'refusal' in payload
@@ -1035,7 +1119,12 @@ export function createYouTubeGateway({
                 fromCache: true,
               }
         results[i] = result
-        timings[i] = { name: item.name, cache: 'hit', googleMs: 0, databaseMs: perItemDbMs }
+        timings[i] = {
+          name: item.name,
+          cache: stale ? 'stale' : 'hit',
+          googleMs: 0,
+          databaseMs: perItemDbMs,
+        }
         if (probeGroup?.has(item.name) && !result.ok && !cachedProbeRefusal) {
           cachedProbeRefusal = result
         }
@@ -1304,7 +1393,7 @@ export function createYouTubeGateway({
                 const entry = {
                   payload: outcome.payload,
                   fetchedAt: tx.now,
-                  expiresAt: new Date(tx.now.getTime() + definition.cacheWindowMs),
+                  expiresAt: expiresAtOf(definition, tx.now),
                 }
                 await tx.sql
                   .insert(readCache)
@@ -1397,6 +1486,7 @@ export function createYouTubeGateway({
     }
 
     // Step 2: Run cache misses in waves (gate -> primary + first probe -> deferred probes).
+    let gatedOut = false
     if (missesByKey.size > 0) {
       const missEntries = [...missesByKey.entries()]
       const gateName = options?.gateMiss
@@ -1410,7 +1500,6 @@ export function createYouTubeGateway({
         }
       }
 
-      let gatedOut = false
       if (gateEntry) {
         const gateMap = await runWave([gateEntry])
         const gateResult = gateMap.get(gateEntry[0])
@@ -1454,8 +1543,13 @@ export function createYouTubeGateway({
     }
 
     // Emit timings in deterministic input order so cold and warm reads always match.
-    for (const timing of timings) {
-      if (timing) onRead?.(timing)
+    if (mode === 'answer') {
+      for (const timing of timings) {
+        if (timing) onRead?.(timing)
+      }
+    }
+    if (!gatedOut && staleByKey.size > 0) {
+      refreshInBackground(runScope, channelId, [...staleByKey.values()])
     }
 
     return results as { [I in keyof Items]: ReadResult<Reads[Items[I]['name']]['value']> }
@@ -1548,6 +1642,10 @@ export function createYouTubeGateway({
     },
 
     readManyScoped,
+
+    async refreshesSettled() {
+      while (refreshes.size > 0) await Promise.all(refreshes)
+    },
 
     async ensureReportingJob(tx, channelId) {
       const [stored] = await tx.sql

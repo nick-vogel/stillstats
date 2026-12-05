@@ -65,14 +65,18 @@ export function utcDayOf(time: Date): string {
  * 2026-10-07, and its quota day turns at the same midnight. A channel has no time zone of its own.
  */
 export function pacificDayOf(time: Date | string): string {
-  // en-CA formats a date as YYYY-MM-DD.
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'America/Los_Angeles',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(typeof time === 'string' ? new Date(time) : time)
+  return pacificDayFormat.format(typeof time === 'string' ? new Date(time) : time)
 }
+
+// Built once: building a formatter costs far more than formatting with one, and a request can ask
+// for a day per upload (stillstats#218).
+// en-CA formats a date as YYYY-MM-DD.
+const pacificDayFormat = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'America/Los_Angeles',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+})
 
 /**
  * The days Google has processed for a video: from its publish day, as day 1, through

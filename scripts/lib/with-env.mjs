@@ -89,7 +89,8 @@ export function childEnv({ env, dotenv, sopsFile }) {
 /**
  * Each profile's fixed command, as an argument list, with pnpm's appended
  * arguments last. Each runs its package's own script through `pnpm --filter`,
- * the script CI and the images run bare with their own env.
+ * the script CI and the images run bare with their own env, all but the walk,
+ * which only runs here.
  */
 export const PROFILES = Object.freeze({
   migrate: ({ args }) => ['pnpm', '--filter', '@creator-analytics/database', 'migrate', ...args],
@@ -98,6 +99,15 @@ export const PROFILES = Object.freeze({
     '--filter',
     '@creator-analytics/extension',
     'build:staging',
+    ...args,
+  ],
+  // The staging walk takes staging's Access token from the env files, and the
+  // session cookie from the shell, since no env file holds one.
+  'cold-cache-walk': ({ args }) => [
+    'pnpm',
+    '--filter',
+    '@creator-analytics/api',
+    'cold-cache-walk',
     ...args,
   ],
 })
@@ -110,6 +120,7 @@ export const PROFILES = Object.freeze({
 export const PACKAGE_ENV_DIRS = Object.freeze({
   migrate: Object.freeze([]),
   'build:extension:staging': Object.freeze(['apps/extension']),
+  'cold-cache-walk': Object.freeze([]),
 })
 
 const STRAY_ENV_FILE = /^\.env(\..+)?$/

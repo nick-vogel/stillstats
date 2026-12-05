@@ -114,15 +114,26 @@ function isOfVisibility(video: VideoRow, visibility: Visibility): boolean {
 const addedMetricNames = Object.keys(noAddedMetrics) as (keyof typeof noAddedMetrics)[]
 
 /**
- * Each published video's publish day, by video id: one entry a video, so a video the uploads list
- * repeats is read once.
+ * Each upload's publish day (`publishDayOf`), by video id: a scheduled video's is the day it is
+ * scheduled for, and an upload with neither time has null.
  */
-function publishDaysOf(uploads: Upload[], today: string): Map<string, string> {
+type PublishDays = ReadonlyMap<string, string | null>
+
+/**
+ * Each upload's publish day, by video id, read once a request: the list asks for each one several
+ * times, and reading it from the upload costs a date parse and a time zone format each time
+ * (stillstats#218). One entry a video, so a video the uploads list repeats is read once.
+ */
+function publishDaysOf(uploads: Upload[]): PublishDays {
+  return new Map(uploads.map((upload) => [upload.videoId, publishDayOf(upload)]))
+}
+
+/** The publish day of each video published by today, by video id. */
+function publishDaysThrough(publishDays: PublishDays, today: string): Map<string, string> {
   return new Map(
-    uploads.flatMap((upload): [string, string][] => {
-      const publishDay = publishDayOf(upload)
-      return publishDay && publishDay <= today ? [[upload.videoId, publishDay]] : []
-    }),
+    [...publishDays].flatMap(([videoId, publishDay]): [string, string][] =>
+      publishDay && publishDay <= today ? [[videoId, publishDay]] : [],
+    ),
   )
 }
 
@@ -133,7 +144,7 @@ function publishDaysOf(uploads: Upload[], today: string): Map<string, string> {
  * a channel outside the YouTube Partner Program stops after one revenue call.
  */
 async function daysAfterPublish<Day extends { day: string }>(
-  uploads: Upload[],
+  publishDays: PublishDays,
   window: WindowAfterPublish,
   today: string,
   readBatch: (
@@ -141,8 +152,8 @@ async function daysAfterPublish<Day extends { day: string }>(
   ) => Promise<readonly ReadResult<Record<string, Day[]>>[]>,
   probeFirst = false,
 ): Promise<{ ok: true; byVideo: Map<string, Day[]> } | { ok: false; refusal: ReadRefusal }> {
-  const publishDays = publishDaysOf(uploads, today)
-  const published = [...publishDays].map(([videoId, publishDay]) => ({ videoId, publishDay }))
+  const publishedDays = publishDaysThrough(publishDays, today)
+  const published = [...publishedDays].map(([videoId, publishDay]) => ({ videoId, publishDay }))
   const queries = dailyRowsQueriesOf(published, window, today)
   if (queries.length === 0) return { ok: true, byVideo: new Map() }
 
@@ -162,7 +173,7 @@ async function daysAfterPublish<Day extends { day: string }>(
   for (const batch of batches) {
     if (!batch.ok) return batch
     for (const [videoId, days] of Object.entries(batch.value)) {
-      const publishDay = publishDays.get(videoId)
+      const publishDay = publishedDays.get(videoId)
       if (!publishDay) continue
       // The query's days run past the video's own window when another video's window shares them,
       // and a window that runs over several queries answers some of its days in each.
@@ -193,7 +204,7 @@ function addedUp<Day, Sum>(
  */
 async function metricsAfterPublish(
   readMany: ReadChannelMany,
-  uploads: Upload[],
+  publishDays: PublishDays,
   window: WindowAfterPublish,
   today: string,
 ): Promise<
@@ -205,7 +216,7 @@ async function metricsAfterPublish(
   | { ok: false; refusal: ReadRefusal }
 > {
   const days = await daysAfterPublish(
-    uploads,
+    publishDays,
     window,
     today,
     (queries) =>
@@ -250,12 +261,13 @@ function reportedOf(
 async function revenueAfterPublish(
   readMany: ReadChannelMany,
   uploads: Upload[],
+  publishDays: PublishDays,
   window: WindowAfterPublish,
   today: string,
   currency: RevenueCurrency,
 ): Promise<RevenueRead> {
   const days = await daysAfterPublish(
-    uploads,
+    publishDays,
     window,
     today,
     (queries) =>
@@ -274,14 +286,14 @@ async function revenueAfterPublish(
   })
   if (!revenue.ok) return revenue
   if (revenue.byVideo.size > 0) return { ...revenue, reported: true }
-  const publishDays = publishDaysOf(uploads, today)
-  const ranges = [...publishDays.values()].map((publishDay) =>
+  const publishedDays = publishDaysThrough(publishDays, today)
+  const ranges = [...publishedDays.values()].map((publishDay) =>
     rangeAfterPublish(window, publishDay, today),
   )
   const startDate = ranges.map((range) => range.startDate).toSorted()[0]
   const endDate = ranges.map((range) => range.endDate).toSorted()[ranges.length - 1]
   if (!startDate || !endDate) return { ...revenue, reported: false }
-  const publishedUploads = uploads.filter(({ videoId }) => publishDays.has(videoId))
+  const publishedUploads = uploads.filter(({ videoId }) => publishedDays.has(videoId))
   const batches = uploadBatchesOf(publishedUploads)
   const totals = mergeUploadBatches(
     await readMany(
@@ -433,7 +445,7 @@ function newestAverageOf(
  * or one whose history holds no day.
  */
 function historyPartOf(
-  uploads: Upload[],
+  publishDays: PublishDays,
   rows: VideoRow[],
   span: { afterPublish: WindowAfterPublish } | { calendar: DateRange },
   formatFilter: VideoFormatFilter,
@@ -443,9 +455,8 @@ function historyPartOf(
   rows: VideoRow[]
   answer: Pick<VideoListAnswer, 'history' | 'newestHistoryAverage'>
 } {
-  const publishDays = new Map(uploads.map((upload) => [upload.videoId, publishDayOf(upload)]))
   const countedByVideo = new Map(
-    uploads.map((upload) => [upload.videoId, countedDaysOf(span, publishDayOf(upload))]),
+    [...publishDays].map(([videoId, publishDay]) => [videoId, countedDaysOf(span, publishDay)]),
   )
   if (!history) return { rows, answer: {} }
   const average =
@@ -549,15 +560,16 @@ export async function listVideos(
 
   const currency = currencyOf(saved)
   const batches = uploadBatchesOf(uploads)
+  const publishDays = publishDaysOf(uploads)
   const lifetime = rangeOf('lifetime', today, createdAt, processedThrough)
 
   // Kick off DB history + drawable-curves reads in parallel with Google reads, with rejection
   // handlers attached immediately so a DB error can never become an unhandled rejection or be
   // swallowed behind a Google refusal.
   const historyWindows = new Map(
-    uploads.flatMap((upload): [string, DateRange][] => {
-      const range = countedDaysOf(span, publishDayOf(upload))
-      return range ? [[upload.videoId, range]] : []
+    [...publishDays].flatMap(([videoId, publishDay]): [string, DateRange][] => {
+      const range = countedDaysOf(span, publishDay)
+      return range ? [[videoId, range]] : []
     }),
   )
   const historyRead = startBackground(
@@ -589,13 +601,13 @@ export async function listVideos(
   if ('afterPublish' in span) {
     // Window after publish: probe daily metrics first so an Analytics outage stops after 1 unit,
     // then run revenue and content types concurrently.
-    metrics = await metricsAfterPublish(readMany, uploads, span.afterPublish, today)
+    metrics = await metricsAfterPublish(readMany, publishDays, span.afterPublish, today)
     if (!metrics.ok) {
       await unwrapBackground()
       return metrics
     }
     const [revRes, ctReads] = await Promise.all([
-      revenueAfterPublish(readMany, uploads, span.afterPublish, today, currency),
+      revenueAfterPublish(readMany, uploads, publishDays, span.afterPublish, today, currency),
       readMany(
         batches.map((videoIds) => ({
           name: 'videoContentTypes' as const,
@@ -666,29 +678,30 @@ export async function listVideos(
         }
 
   const none = isAfterPublish ? noAddedMetrics : noMetrics
-  const rows = uploads.map(
-    (upload): VideoRow => ({
+  const rows = uploads.map((upload): VideoRow => {
+    const publishDay = publishDays.get(upload.videoId) ?? null
+    return {
       ...videoOf(upload),
       privacy: upload.privacy,
       format: formatOf(contentTypes.byVideo.get(upload.videoId)),
       ...(metrics.byVideo.get(upload.videoId) ?? none),
       ...rowRevenueOf(upload.videoId),
-      ...(isAfterPublish ? partialOf(window, publishDayOf(upload), processedThrough) : {}),
+      ...(isAfterPublish ? partialOf(window, publishDay, processedThrough) : {}),
       ...(metrics.daysByVideo && isAfterPublish
         ? {
             engagedViewsByDay: engagedViewsByDayOf(
               window,
-              publishDayOf(upload),
+              publishDay,
               processedThrough,
               metrics.daysByVideo.get(upload.videoId) ?? [],
             ),
           }
         : {}),
-      awaitingProcessing: isAwaitingProcessing(publishDayOf(upload), processedThrough),
-    }),
-  )
+      awaitingProcessing: isAwaitingProcessing(publishDay, processedThrough),
+    }
+  })
   const { history, drawable } = await unwrapBackground()
-  const historyPart = historyPartOf(uploads, rows, span, formatFilter, trafficSource, history)
+  const historyPart = historyPartOf(publishDays, rows, span, formatFilter, trafficSource, history)
   const listed = historyPart.rows.filter(
     (video) =>
       (ids

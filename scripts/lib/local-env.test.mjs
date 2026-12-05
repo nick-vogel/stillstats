@@ -169,8 +169,16 @@ describe('the scripts that need values run through the env wrapper', () => {
   // rather than a snapshot.
   it('wraps the scripts that need values and leaves the CI scripts bare', () => {
     expect(
-      ['migrate', 'build:extension:staging', 'lint', 'typecheck', 'test', 'build'].map(wrapped),
-    ).toEqual([true, true, false, false, false, false])
+      [
+        'migrate',
+        'build:extension:staging',
+        'cold-cache-walk',
+        'lint',
+        'typecheck',
+        'test',
+        'build',
+      ].map(wrapped),
+    ).toEqual([true, true, true, false, false, false, false])
   })
 })
 

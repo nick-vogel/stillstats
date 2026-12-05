@@ -29,7 +29,14 @@ export interface GoogleCalls {
 export interface ReadDefinition<R, V> {
   needs: ScopeName[]
   cacheKey(request: R): string
-  /** Inside the 24-hour retention window, which the read cache's constraint enforces. */
+  /** How long a cached value answers before the read goes to Google again. */
   cacheWindowMs: number
+  /**
+   * How much longer, past `cacheWindowMs`, a cached value still answers at once while one read in
+   * the background replaces it (ADR 0025). Unset, none: past its window the read waits on Google.
+   * With `cacheWindowMs`, inside the 24-hour retention window, which the read cache's constraint
+   * enforces.
+   */
+  staleWindowMs?: number
   fetch(google: GoogleCalls, request: R): Promise<V>
 }
