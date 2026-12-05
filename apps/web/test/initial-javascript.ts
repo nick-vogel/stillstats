@@ -23,7 +23,7 @@ export function initialScriptsIn(html: string): string[] {
 
 /**
  * Undefined when the files together weigh no more than `budget`, else the message a failed build
- * shows: the total, the excess, and each file with its size, largest first.
+ * shows: the total, the excess over the budget, and each file with its size, largest first.
  */
 export function initialJavaScriptOverBudget(
   files: InitialScript[],
