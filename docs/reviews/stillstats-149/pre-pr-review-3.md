@@ -459,13 +459,21 @@ Scope: Confirmed findings 1 to 8, all of them, LOW tail included at Nick's reque
 
 Phase 1 typecheck caught finding 5's first test shape (`test.for([[''], ...])` destructured to `string \| undefined` under `exactOptionalPropertyTypes`); fixed in the same commit by autosquash, re-run red against the old gateway and green after.
 
+Phase 2 verify (one `pr-review-finder` agent on findings 5 and 6, the two whose fixes were not wholly proved by a mutant): 5 fixed, with the note that only the `" "` row went red at the old gateway and that the dropped `Number.isFinite` check lets a 309-digit count become `Infinity`; 6 half-fixed, the human step did not cover a hidden count. One rework pass, then one scoped re-verify: both reworks fixed, nothing introduced.
+
+| Rework | Commit                                                                 | Proof                                                                                                                          | Comments added                        | Re-verify verdict |
+| ------ | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------- | ----------------- |
+| 5      | `4ef9d370` the hex and exponent counts the fix was for had no test     | red→green: against the gateway at `20afede6` the rows fail on `" "`, `"0x10"` and `"1e3"` (3 failed, 3 passed); at HEAD 6 pass | 0                                     | fixed             |
+| 6      | `728748dc` the human step did not cover a channel that hides its count | none executable; biome clean                                                                                                   | 0 new (the header sentence rewritten) | fixed             |
+
 ### Known regressions, deferred
 
-- None.
+- None. The `Infinity` reading of a count over 308 digits is not reachable through the API: rows of 310 and 400 digits pass the no-total assertion with or without a finite check (run by the remediator and again by the re-verify agent), so the check was not restored. The re-verify agent noted a 20-digit count passes through as 1e20, which is a count, Google's uint64, and in the intent.
 
 ### Rework briefs
 
-- None.
+- Finding 5: pin the headline readings the fix closes, `"0x10"` and `"1e3"`, as rows that fail against the `Number()` gateway; preserve the digits-only rule, `"0"` giving 0 and the existing rows; proof, the rows run red against `20afede6`'s gateway and green at HEAD.
+- Finding 6: the header's human step covers the hidden-count limit as well as the rounding; preserve the header's existing limits and the test bodies; proof, biome check on the file stays clean.
 
 ### Approach decisions (round 3 remediation)
 
