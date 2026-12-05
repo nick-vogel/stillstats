@@ -366,7 +366,7 @@ function statisticsCallPartsOf(api: StartedApi, from = 0): string[][] {
 }
 
 describe("seam 1: the channel summary's subscriber total", () => {
-  test('the summary carries the subscriber total of the channel in the route, as Google gives it', async ({
+  test("each channel's summary carries its own subscriber total, as Google gives it", async ({
     web,
   }) => {
     const api = await startApi(web)
@@ -374,11 +374,19 @@ describe("seam 1: the channel summary's subscriber total", () => {
       ...channel,
       subscriberCount: 87600,
     })
+    const other = await signIn(api, otherCreator)
+    api.google.pickChannel('UC-other-summariser')
+    api.google.setChannel('UC-other-summariser', { ...channel, subscriberCount: 588 })
+    await connect(other)
+    const otherChannelId = (await channelsOf(other)).channels[0]?.id
+    if (!otherChannelId) throw new Error('The other creator has no connected channel')
 
     const summary = await readSummary(browser, channelId)
+    const otherSummary = await readSummary(other, otherChannelId)
 
     expect(summary.status).toBe(200)
     expect(summary.body.subscriberTotal).toBe(87600)
+    expect(otherSummary.body.subscriberTotal).toBe(588)
   })
 
   test('one channels.list request, asking for the snippet and the statistics together, serves the creation day and the subscriber total', async ({
