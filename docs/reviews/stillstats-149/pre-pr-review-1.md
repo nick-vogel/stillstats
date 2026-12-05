@@ -248,3 +248,26 @@ Tests added: 34, counting `test.for` rows (API 4, preferences 1, fake-google 2, 
 ## Verdict
 
 Not ready as-is. Gate: fix findings 1 and 2 before the PR opens. Findings 3 to 6 are LOW and can ride along or become follow-ups.
+
+## Remediation — 2026-12-04
+
+| Finding | Commit | Proof | Comments added | Verify verdict |
+| --- | --- | --- | --- | --- |
+| 1 (MEDIUM) | `ac1ac66a` stillstats#149 pre-PR review 1 finding 1: the What's new highlight told a creator on Everything to pick Everything, which does nothing | red→green: `grep -c 'pick Everything' packages/releases/highlights/subscribers-card.md` printed 1, then 0; `release-content.test.ts` green (59) | 0 | proved by execution |
+| 2 (MEDIUM) | `baf067ec` stillstats#149 pre-PR review 1 finding 2: the Free channel's no Pro note check could not go red, since its fake offered no Pro | red→green: with `repro/finding-2-pro-note-mutant.patch` in a scratch worktree, `pnpm exec vitest run apps/web/src/app.test.ts -t "a Free channel sees it with no Pro note"` passed on the old test and fails on the new one (`expected 'Subscribers588412 to 1,000 subscriber…' not to match /Pro\|Upgrade/`); without the mutant the new test passes | 0 | proved by execution |
+| 3 (LOW) | — deferred | — | — | LOW tail, left for Nick (eng-pipeline#34) |
+| 4 (LOW) | — deferred | — | — | LOW tail, left for Nick (eng-pipeline#34) |
+| 5 (LOW) | — deferred | — | — | LOW tail, left for Nick (eng-pipeline#34) |
+| 6 (LOW) | — deferred | — | — | LOW tail, left for Nick (eng-pipeline#34) |
+
+Preserve suites after both fixes: `pnpm exec vitest run apps/web/src/app.test.ts packages/releases/test/release-content.test.ts` from the repo root, 2 files, 797 tests passed; `pnpm typecheck` passed; `pnpm check:private --range origin/main..HEAD` passed. No fix touched a shared computation core, so no verify agent ran.
+
+### Known regressions, deferred
+
+- None.
+
+### Rework briefs
+
+- None; no rework pass was needed.
+
+Both fixes followed the Approach decisions above as recorded: the copy changed and the layout dialog did not, and the Free-channel test was strengthened with `entitlementsOf` rather than deleted.
