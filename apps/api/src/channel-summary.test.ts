@@ -1,6 +1,9 @@
 // Limits: these tests read from the fake Google server, so they cannot prove Google's real channel
 // totals, which days its daily series leaves out, how late its last processed day runs or its real
-// quota accounting. Nick reading his own channel's summary on the deployed product covers those.
+// quota accounting. Nor can they show Google's real `statistics.subscriberCount`: its rounding to
+// three significant figures, what it answers the owner of a channel that hides its count, or
+// whether it ever leaves the part out. Nick reading his own channel's summary on the deployed
+// product, the Subscribers card beside the count on his channel page, covers those.
 import type { ChannelSummaryAnswer } from '@creator-analytics/api-types'
 import {
   connections,
