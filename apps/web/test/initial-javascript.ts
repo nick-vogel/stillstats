@@ -13,10 +13,10 @@ export type InitialScript = { url: string; bytes: number }
 
 /** The scripts a page loads before its first render, by `<script src>` and `modulepreload`. */
 export function initialScriptsIn(html: string): string[] {
-  const urls = [...html.matchAll(/<script\b[^>]*>|<link\b[^>]*>/g)].flatMap(([tag]) => {
-    if (tag.startsWith('<script')) return /\bsrc="([^"]+)"/.exec(tag)?.[1] ?? []
-    if (!/\brel="modulepreload"/.test(tag)) return []
-    return /\bhref="([^"]+)"/.exec(tag)?.[1] ?? []
+  const urls = [...html.matchAll(/<(script|link)\b[^>]*>/gi)].flatMap(([tag, name = '']) => {
+    if (name.toLowerCase() === 'script') return /\bsrc="([^"]+)"/i.exec(tag)?.[1] ?? []
+    if (!/\brel="modulepreload"/i.test(tag)) return []
+    return /\bhref="([^"]+)"/i.exec(tag)?.[1] ?? []
   })
   return [...new Set(urls)]
 }

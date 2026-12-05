@@ -77,6 +77,14 @@ describe('the scripts a page loads before its first render', () => {
     expect(initialScriptsIn(page)).toEqual(['/app/assets/index-c.js'])
   })
 
+  test('are read in upper case too, as a browser reads tag and attribute names in any case', () => {
+    const page =
+      '<SCRIPT SRC="/app/assets/theme-a.js"></SCRIPT>' +
+      '<LINK REL="ModulePreload" HREF="/app/assets/shared-b.js">'
+
+    expect(initialScriptsIn(page)).toEqual(['/app/assets/theme-a.js', '/app/assets/shared-b.js'])
+  })
+
   test('name a script once when the page both loads and preloads it', () => {
     const page =
       '<script type="module" src="/app/assets/index-a.js"></script>' +
