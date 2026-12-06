@@ -28,8 +28,11 @@ export interface SummaryGridItem {
   card?: Card
 }
 
-/** A grid item at its place: its start column and start row, from 1. */
-export type Placed<Item> = Item & { column: number; row: number }
+/**
+ * A grid item at its place: its start column and start row, from 1, and the height in rows of the
+ * row it sits in, its tallest item's, which the item is drawn at (stillstats#254).
+ */
+export type Placed<Item> = Item & { column: number; row: number; rowRows: number }
 
 function itemOf(
   type: CardType,
@@ -41,30 +44,52 @@ function itemOf(
 }
 
 /**
+ * Whether a card of this type shares a row with cards of other heights: a metric card or the
+ * Subscribers card (stillstats#254).
+ */
+function sharesRowOf(type: CardType | 'notes'): boolean {
+  return type === 'subscribers' || (type !== 'notes' && isMetricCard(type))
+}
+
+/**
  * Each item at its place on the 12-column grid. The items flow in order and wrap: one starts a new
  * row when it does not fit in the columns left in the row, or when its height in rows differs from
- * the row's items, so "Get more views", one row high, sits under a lone revenue card, not beside it.
- * A row's next row starts after its height. #129 and #130 move a card by this one rule.
+ * a row item's, unless it and every item in the row are metric cards or the Subscribers card
+ * (stillstats#254). So "Get more views", one row high, sits under a lone revenue card, not beside
+ * it. A row is as tall as its tallest item, and its next row starts after it. #129 and #130 move a
+ * card by this one rule.
  */
-export function placementsOf<Item extends { width: number; rows: number }>(
-  items: readonly Item[],
-): Placed<Item>[] {
+export function placementsOf<
+  Item extends { type: CardType | 'notes'; width: number; rows: number },
+>(items: readonly Item[]): Placed<Item>[] {
+  const placed: Placed<Item>[] = []
   let column = 1
   let row = 1
-  // The height of the row's items, 0 while the row is empty.
-  let rowRows = 0
-  return items.map((item) => {
+  // The row's items at their places, empty before the first.
+  let rowItems: Placed<Item>[] = []
+  // Gives each of the row's items the row's height, its tallest item's, and returns it.
+  const closeRow = () => {
+    const rowRows = Math.max(...rowItems.map((each) => each.rows))
+    for (const each of rowItems) each.rowRows = rowRows
+    return rowRows
+  }
+  for (const item of items) {
     const width = Math.min(item.width, gridColumns)
-    if (rowRows !== 0 && (column + width - 1 > gridColumns || item.rows !== rowRows)) {
-      row += rowRows
+    const joins =
+      rowItems.every((each) => each.rows === item.rows) ||
+      (sharesRowOf(item.type) && rowItems.every((each) => sharesRowOf(each.type)))
+    if (rowItems.length > 0 && (column + width - 1 > gridColumns || !joins)) {
+      row += closeRow()
       column = 1
-      rowRows = 0
+      rowItems = []
     }
-    const placed = { ...item, column, row }
+    const each = { ...item, column, row, rowRows: item.rows }
+    placed.push(each)
+    rowItems.push(each)
     column += width
-    rowRows = item.rows
-    return placed
-  })
+  }
+  if (rowItems.length > 0) closeRow()
+  return placed
 }
 
 type FiguresView = Extract<SummaryView, { kind: 'figures' }>

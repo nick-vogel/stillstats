@@ -36,8 +36,9 @@ export interface GridEdit {
 
 /**
  * The channel summary's grid (stillstats#127): one child per item, in order, each carrying its card
- * type and its width, height, start column and start row as custom properties, which the stylesheet
- * places it by on a wide screen; a phone stacks the children in the same order. React sets the
+ * type and its width, its row's height, start column and start row as custom properties, which
+ * the stylesheet places it by on a wide screen, so a card shorter than its row spans the row
+ * (stillstats#254); a phone stacks the children in the same order. React sets the
  * properties through the CSSOM, so the content security policy has nothing to allow. A metric
  * card's child is a `dl` around its `MetricCard`; the notes' child carries no card type. In edit
  * mode (`edit`, stillstats#129) each card's child is a focusable `div` named by its card name and
@@ -74,7 +75,7 @@ export function SummaryGrid({
       {items.map((item) => {
         const style = {
           '--card-width': item.width,
-          '--card-rows': item.rows,
+          '--card-rows': item.rowRows,
           '--card-column': item.column,
           '--card-row': item.row,
         } as CSSProperties
