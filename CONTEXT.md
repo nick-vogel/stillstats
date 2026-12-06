@@ -63,7 +63,7 @@ One piece of a **Layout** on the channel summary: a metric card, the charts, the
 _Avoid_: Block (the Pro term), widget, tile
 
 **Grid**:
-Where the channel summary draws its **Layout**'s cards: 12 columns on a wide screen, where the cards flow in the layout's order, each at its width, and wrap to a new row when one does not fit; and one column on a phone, in the same order. Each card is its type's height in rows, and a row grows to fit what its cards hold, as the charts' and the numbers table's do.
+Where the channel summary draws its **Layout**'s cards: 12 columns on a wide screen, where the cards flow in the layout's order, each at its width, and wrap to a new row when one does not fit; and one column on a phone, in the same order. Each card is its type's height in rows. Metric cards and the Subscribers card of different heights share a row, which takes the tallest one's height, and each of them is drawn that tall; "Get more views" never shares a row with a card of another height, and the charts and the numbers table keep their own rows. A row grows to fit what its cards hold, as the charts' and the numbers table's do.
 _Avoid_: Dashboard, canvas, board
 
 **Edit mode**:
