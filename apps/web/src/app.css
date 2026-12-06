@@ -979,6 +979,13 @@
   cursor: pointer;
 }
 
+/* In edit mode the card's remove control covers its top end, 0.5rem to 2.5rem in from its edge,
+   level with the label's line, so the info button stands 0.5rem clear of it: 2.5rem and the 0.5rem
+   less the card's 1.25rem inline padding. A press on either then lands on that control alone. */
+.summary-grid-editing .card-info {
+  margin-inline-end: 1.75rem;
+}
+
 .card-info:hover,
 .card-info[data-popup-open] {
   color: var(--ink);

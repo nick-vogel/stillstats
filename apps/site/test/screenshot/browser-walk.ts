@@ -167,7 +167,9 @@
 // top once it lands (stillstats#255, which settles stillstats#167); and at 1440px and 375px a real
 // press on "About this revenue" and on "About the stored history" opens each card's toggletip,
 // holding its note, inside the window, a real Escape closes it with focus back on its button, and
-// a real Enter on the button opens it again. After those, at 1280px in light mode, it drags with
+// a real Enter on the button opens it again; and in edit mode, at 1440px and 900px, it fails when
+// the revenue, impressions or CTR card's info button and remove control share any of their boxes,
+// or a press at either's centre lands elsewhere. After those, at 1280px in light mode, it drags with
 // the real mouse (stillstats#130): outside edit mode a drag moves nothing and saves nothing; in edit mode a drag
 // of a card's handle onto another card puts it in that card's place, as the arrow keys would, with
 // focus on it and its place said, and "Done" saves that order; and a drag of its edge, at 1280px
@@ -8248,6 +8250,60 @@ try {
     }
     const saved = (await preferencesCall('GET')) as object
     try {
+      // stillstats#255: with the summary rhythm on, in edit mode, in Everything on the paid sample
+      // channel, the revenue, impressions and CTR cards' info buttons and their remove controls
+      // share no part of their boxes, and, the card scrolled into view, a press at the centre of
+      // each lands on that control, at
+      // 1440px, where the cards are plain, and at 900px, where they choose their chart.
+      for (const [width, size] of [
+        [1440, wideAt(1440)],
+        [900, wideAt(900)],
+      ] as const) {
+        await walk(
+          `state: a card's info button and remove control apart in edit mode at ${width}px`,
+          () =>
+            withSummaryRhythm(async () => {
+              const where = `light mode at ${width}px in edit mode with the summary rhythm on`
+              await send('Emulation.setDeviceMetricsOverride', { ...size, mobile: false })
+              await goTo({ path: '/app/', page: false })
+              await editModeIn(where)
+              for (const type of ['revenue', 'impressions', 'ctr']) {
+                const read = (await evaluate(`(() => {
+                const card = document.querySelector('.summary-grid-editing[data-card-type="${type}"]')
+                const info = card?.querySelector('.card-info')
+                const remove = card?.querySelector('.summary-grid-remove')
+                if (!info || !remove) return null
+                // elementFromPoint finds nothing outside the window.
+                card.scrollIntoView({ block: 'center', behavior: 'instant' })
+                const hit = (control, selector) => {
+                  const box = control.getBoundingClientRect()
+                  return document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)?.closest(selector) === control
+                }
+                const a = info.getBoundingClientRect()
+                const b = remove.getBoundingClientRect()
+                return {
+                  apart: a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top,
+                  infoHit: hit(info, '.card-info'),
+                  removeHit: hit(remove, '.summary-grid-remove'),
+                  info: { left: a.left, top: a.top, right: a.right, bottom: a.bottom },
+                  remove: { left: b.left, top: b.top, right: b.right, bottom: b.bottom },
+                }
+              })()`)) as { apart: boolean; infoHit: boolean; removeHit: boolean } | null
+                if (read === null) {
+                  throw new Error(
+                    `In ${where} the ${type} card has no info button or remove control`,
+                  )
+                }
+                if (!read.apart || !read.infoHit || !read.removeHit) {
+                  throw new Error(
+                    `In ${where} the ${type} card's info button and remove control overlap: ${JSON.stringify(read)}`,
+                  )
+                }
+              }
+            }),
+        )
+      }
+
       await walk('state: outside edit mode a drag moves nothing', async () => {
         const where = 'light mode at 1280px outside edit mode'
         await everythingFrom(saved, where)
