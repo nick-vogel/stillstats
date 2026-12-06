@@ -10,7 +10,7 @@ import { deploymentOf } from '@creator-analytics/releases'
 import { fixtureContentRoot } from '@creator-analytics/releases/testing'
 import { describe, expect } from 'vitest'
 import { startApi } from '../test/start-api.ts'
-import { flagsOf } from './flags.ts'
+import { flagsOf, flagsOfEnvironment } from './flags.ts'
 import { clientSettingsOf } from './routes/client-settings.ts'
 
 const commit = '89abcdef0123456789abcdef0123456789abcdef'
@@ -130,8 +130,22 @@ describe('the client settings', () => {
     expect((await read(origin)).body.openPanelClientId).toBeNull()
   })
 
-  // The registry is empty until a flagged epic's first ticket adds its release flag, so these read
-  // a test registry through the same read function the API uses.
+  test.for(['production', 'staging'] as const)(
+    "on %s, carry release_summary_rhythm from the environment's committed values file",
+    async (environment, { web }) => {
+      const deployment = deploymentOf({
+        STILLSTATS_ENVIRONMENT: environment,
+        RELEASE_CONTENT_ROOT: fixtureContentRoot,
+      })
+      const { origin } = await startApi(web, {
+        clientSettings: clientSettingsOf(deployment, {}, flagsOfEnvironment(environment)),
+      })
+
+      expect(typeof (await read(origin)).body.flags.release_summary_rhythm).toBe('boolean')
+    },
+  )
+
+  // A test registry keeps the read function's cases independent of which flags the real one holds.
   const registry = [
     { name: 'release_new_chart', kind: 'release', default: false, epic: 'stillstats#900' },
     { name: 'ops_slow_query', kind: 'ops', default: false },
