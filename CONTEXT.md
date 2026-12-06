@@ -59,7 +59,7 @@ A **Layout** the creator saved under a name they chose, theirs alone, which no o
 _Avoid_: Custom layout, preset, template, favourite
 
 **Card**:
-One piece of a **Layout** on the channel summary: a metric card, the charts, the numbers table, or "Get more views". The metric cards are engaged views, views, watch hours, revenue, subscribers gained, average view duration, impressions and CTR, and each puts its own metric, and only that one, in the **Metric set**. On a channel with no stored history, such as a free one, the impressions and CTR cards say none is stored in place of a number. The card catalog names each card type: its group for "Add card", its minimum width in columns, its fixed height in rows of the **Grid**, and, for a metric card, its metric. Its widest is the full row.
+One piece of a **Layout** on the channel summary: a metric card, the charts, the numbers table, or "Get more views". The metric cards are engaged views, views, watch hours, revenue, subscribers gained, average view duration, impressions and CTR, and each puts its own metric, and only that one, in the **Metric set**. On a channel with no stored history, such as a free one, the impressions and CTR cards say none is stored in place of a number. The card catalog names each card type: its group for "Add card", its minimum width in columns, its fixed height in rows of the **Grid**, and, for a metric card, its metric. A metric card is one that declares a metric, whatever its group: the subscribers gained card is one, listed in "Add card" under "Subscribers". Its widest is the full row.
 _Avoid_: Block (the Pro term), widget, tile
 
 **Grid**:

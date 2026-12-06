@@ -20,9 +20,9 @@ export const layoutFormatVersion = 1
 
 /**
  * The groups "Add card" offers the card types in. The analysis group joins with its first card.
- * The Subscribers group comes after the metric cards and holds the Subscribers card (stillstats#152)
- * and the subscribers gained card (stillstats#243). A card's group places it in "Add card" alone:
- * a metric card is one that declares a metric, whatever its group.
+ * The Subscribers group, after the `metric` group, is named for the Subscribers card
+ * (stillstats#152). A card's group places it in "Add card" alone: a metric card is one that
+ * declares a metric, whatever its group (stillstats#243).
  */
 export const cardGroups = [
   'metric',
@@ -53,8 +53,7 @@ export interface CardTypeDefinition {
  * (stillstats#127). "Get more views" is at least 3 columns wide, so its one line never wraps. The
  * Subscribers card shows the channel's subscriber total and declares no metric, so it changes no
  * metric set; it is as small and as high as a metric card (stillstats#152). "Add card" lists each
- * group's cards in this order, so the Subscribers card comes before the subscribers gained card
- * (stillstats#243).
+ * group's cards in this order.
  */
 export const cardTypes = {
   engagedViews: { metrics: ['engagedViews'], group: 'metric', minWidth: 3, rows: 3 },

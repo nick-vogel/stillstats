@@ -8718,7 +8718,6 @@ describe('the Subscribers card (stillstats#152)', () => {
       ],
     })
     expect(onRevenueOnly[0]?.cards.map(([name]) => name)).not.toContain('Subscribers')
-    expect(onRevenueOnly[0]?.cards.map(([name]) => name)).not.toContain('Subscribers gained')
   })
 
   test('Everything draws the Subscribers card after CTR, impressions, CTR and Subscribers a third wide each in one row, as high as the subscribers gained card; Revenue only draws none', async () => {

@@ -31,8 +31,7 @@ export const editInstructions =
 export const cardGroupLabels: Record<CardGroup, string> = {
   metric: 'Metric cards',
   // Drafted for stillstats#152, for Nick's approval word for word: named after the Subscribers
-  // card, as the other groups outside the metric cards are named after theirs. It also holds the
-  // subscribers gained card (stillstats#243).
+  // card, as the other groups outside the metric cards are named after theirs.
   subscribers: 'Subscribers',
   charts: 'Charts',
   numbersTable: 'Numbers table',
