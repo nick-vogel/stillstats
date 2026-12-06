@@ -1,10 +1,12 @@
 import { ExternalLink } from 'lucide-react'
 import type { CSSProperties } from 'react'
 import { track } from './analytics.ts'
+import type { CardNote } from './card-notes.ts'
 import type { Card, NoConsentCard } from './cards.ts'
 import type { ChartCardChoice } from './metric-charts.ts'
 import { QuietButton } from './QuietButton.tsx'
 import type { StudioLink } from './studio-links.ts'
+import { Toggletip } from './Toggletip.tsx'
 
 type ConsentProps = { onGiveRevenueConsent: () => void } | { onGiveRevenueConsent?: undefined }
 
@@ -16,14 +18,21 @@ type ConsentProps = { onGiveRevenueConsent: () => void } | { onGiveRevenueConsen
  * days draw chooses it: its label is a button stretched over the whole card, pressed when its chart
  * is the one that shows. A smaller line with a chart of its own, the revenue card's RPM line, is a
  * second button raised above the label's, pressed when its chart shows. The card is marked when
- * either of its charts shows. Its `dt` and `dd` sit in a `div`, so it goes inside a `dl`: `Cards`'
- * row, or the channel summary grid's card (stillstats#127).
+ * either of its charts shows. With a `note` (stillstats#255), its head ends in the note's info
+ * button, which opens the note as a toggletip; without one it has none. Its `dt` and `dd` sit in a
+ * `div`, so it goes inside a `dl`: `Cards`' row, or the channel summary grid's card
+ * (stillstats#127).
  */
 export function MetricCard({
   card: { label, text, detail, ratio, message, consentButton, chart, detailChart },
   choice,
+  note,
   onGiveRevenueConsent,
-}: { card: Card; choice?: ChartCardChoice | undefined } & ConsentProps) {
+}: {
+  card: Card
+  choice?: ChartCardChoice | undefined
+  note?: CardNote | null | undefined
+} & ConsentProps) {
   const chooses = chart && choice?.charts.includes(chart) ? chart : undefined
   const chosen = chooses !== undefined && choice?.chosen === chooses
   const detailChooses =
@@ -50,6 +59,7 @@ export function MetricCard({
             {label}
           </button>
         )}
+        {note && <Toggletip note={note} />}
       </dt>
       {message ? (
         <dd className="card-message">{text}</dd>

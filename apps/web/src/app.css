@@ -950,6 +950,61 @@
   border-radius: 0.25rem;
 }
 
+/* A card's note behind its info button (stillstats issue 255): the button ends the label's line, a
+   1.5rem target whose negative block margin keeps it inside the line, so the card's head and its
+   height stay as they are. It sits above a chooser label's stretched ::after, as the RPM line
+   does, so a press on it opens the note and chooses no chart. The open note's paragraphs are at the
+   notes' size, a reading width wide at most. No transition (ADR 0011). */
+.card dt:has(> .card-info) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.card-info {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin-block: calc((0.875rem * 1.6 - 1.5rem) / 2);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.card-info:hover,
+.card-info[data-popup-open] {
+  color: var(--ink);
+}
+
+.card-info:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.card-info svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.card-info-popup {
+  display: grid;
+  gap: 0.5rem;
+  width: min(24rem, calc(100vw - 2 * var(--gutter)));
+  font-size: 0.9375rem;
+}
+
+.card-info-popup p {
+  margin: 0;
+}
+
 /* A sentence in place of the number, such as why there is no revenue, and its link. */
 .card .card-message {
   font: 400 1rem / 1.5 var(--font-body);

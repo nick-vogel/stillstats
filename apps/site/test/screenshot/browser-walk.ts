@@ -161,8 +161,14 @@
 // (stillstats#123). The summary is the layout's cards on its 12-column grid (stillstats#127), the
 // widths read against the grid, and in both layouts it fails on a card out of the layout's order,
 // and at 375px on a grid child not as wide as the grid, not at its left, or not below the one
-// before it. Between the two, at 1280px in light mode, it drags with the real mouse
-// (stillstats#130): outside edit mode a drag moves nothing and saves nothing; in edit mode a drag
+// before it. Between the two layouts, with the summary rhythm on (`release_summary_rhythm`, stillstats#244), which the
+// stub serves for those steps alone, in Everything in light mode on the paid sample channel: at
+// 1440px it fails when the charts' top in the summary's placeholder, its read held, is not their
+// top once it lands (stillstats#255, which settles stillstats#167); and at 1440px and 375px a real
+// press on "About this revenue" and on "About the stored history" opens each card's toggletip,
+// holding its note, inside the window, a real Escape closes it with focus back on its button, and
+// a real Enter on the button opens it again. After those, at 1280px in light mode, it drags with
+// the real mouse (stillstats#130): outside edit mode a drag moves nothing and saves nothing; in edit mode a drag
 // of a card's handle onto another card puts it in that card's place, as the arrow keys would, with
 // focus on it and its place said, and "Done" saves that order; and a drag of its edge, at 1280px
 // and 1920px, snaps its width to whole columns, stopping at its minimum and at the full row.
@@ -207,6 +213,8 @@ import {
   audienceGapRem,
   packAudienceCards,
 } from '../../../web/src/audience-columns.ts'
+import { cardNoteNames } from '../../../web/src/card-notes.ts'
+import { revenueText } from '../../../web/src/revenue.ts'
 import { settingsName } from '../../../web/src/settings-name.ts'
 import { sidebarColumnQuery } from '../../../web/src/sidebar-column.ts'
 import { themeCopyKey } from '../../../web/src/theme.ts'
@@ -8005,6 +8013,126 @@ try {
     features: [{ name: 'prefers-color-scheme', value: walkModes[0].colorScheme }],
   })
   await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
+
+  /**
+   * Runs `act` with `release_summary_rhythm` on (stillstats#244), which the stub serves for these
+   * steps alone (`setFlags`), so every other step walks the page with it off. The web app reads the
+   * flag at load, so `act` navigates after it is set; after `act` the flag goes off, the summary's
+   * reads are let go, the window is 1280px again and the page loads again with the flag off.
+   */
+  async function withSummaryRhythm(act: () => Promise<void>): Promise<void> {
+    stub.setFlags({ release_summary_rhythm: true })
+    try {
+      await act()
+    } finally {
+      stub.setFlags({})
+      await send('Fetch.disable')
+      await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
+      await goTo({ path: '/app/', page: false })
+    }
+  }
+
+  // stillstats#255, which settles stillstats#167: with the summary rhythm on, at 1440px in light
+  // mode, in Everything, on the paid sample channel, whose currency, no-format and history notes
+  // show, the charts' top in the summary's placeholder, its read held by the DevTools Fetch domain,
+  // is their top once the read lands. No notes row comes in above them as the summary lands.
+  await walk('state: the charts land in their place with the summary rhythm on', () =>
+    withSummaryRhythm(async () => {
+      await send('Emulation.setDeviceMetricsOverride', { ...wideAt(1440), mobile: false })
+      // The charts' grid child in the placeholder, or in the landed summary's grid.
+      const chartsIn = (placeholder: boolean) =>
+        `[...document.querySelectorAll('.summary-grid > [data-card-type="charts"]')].find((each) => (each.closest('.placeholders') !== null) === ${placeholder})`
+      const chartsTop = (placeholder: boolean) =>
+        evaluate(`${chartsIn(placeholder)}?.getBoundingClientRect().top ?? null`) as Promise<
+          number | null
+        >
+      heldSummaryReads.length = 0
+      await send('Fetch.enable', { patterns: [{ urlPattern: '*/api/channels/*/summary*' }] })
+      await send('Page.navigate', { url: `${stub.origin}/app/` })
+      await waitFor(
+        `${chartsIn(true)} !== undefined`,
+        'The summary placeholder held no place for the charts',
+      )
+      for (let attempt = 0; attempt < 100 && heldSummaryReads.length === 0; attempt++) {
+        await delay(50)
+      }
+      if (heldSummaryReads.length === 0) throw new Error('The summary read was never held')
+      const place = await chartsTop(true)
+      await send('Fetch.disable')
+      await waitFor(`${chartsIn(false)} !== undefined`, 'The charts never landed')
+      const landed = await chartsTop(false)
+      if (place === null || landed === null || Math.abs(place - landed) > 0.5) {
+        throw new Error(
+          `The charts' top moved as the summary landed: ${JSON.stringify({ place, landed })}`,
+        )
+      }
+    }),
+  )
+
+  // stillstats#255: with the summary rhythm on, at 1440px and at 375px in light mode, in
+  // Everything, on the paid sample channel, a real press on the revenue card's "About this revenue"
+  // opens its toggletip, a dialog of that name holding the note on the currency first, inside the
+  // window; a real Escape closes it with focus back on the button; a real Enter on the focused
+  // button opens it again, and Escape closes it, focus back on the button. Then the same on the
+  // impressions card's "About the stored history". At 375px the cards choose their chart, so the
+  // press also shows the button sits above the label's stretched button.
+  for (const [width, metrics] of [
+    ['1440px', wideAt(1440)],
+    ['375px', narrow],
+  ] as const) {
+    await walk(`state: a card's toggletip opens and closes at ${width}`, () =>
+      withSummaryRhythm(async () => {
+        await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+        await goTo({ path: '/app/', page: false })
+        // Each button's name, and whether its toggletip's first paragraph is the note it holds first.
+        const toggletips: [string, (text: string) => boolean][] = [
+          [cardNoteNames.revenue, (text) => text === revenueText.currencyNote],
+          [cardNoteNames.history, (text) => /impressions and click-through rate/i.test(text)],
+        ]
+        for (const [name, isFirstNote] of toggletips) {
+          const button = await controlOnceShown('button', name)
+          await on(button, `function () { this.scrollIntoView({ block: 'center' }) }`)
+          await delay(settleMs)
+          const popup = `document.querySelector('[role="dialog"][aria-label="${name}"]')`
+          const opened = async (how: string) => {
+            await waitFor(`${popup} !== null`, `${how} on "${name}" opened no toggletip`, 30)
+            const read = (await evaluate(`(() => {
+              const box = ${popup}.getBoundingClientRect()
+              return {
+                text: ${popup}.querySelector('p')?.textContent ?? null,
+                inside: box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight,
+                box: { left: box.left, top: box.top, right: box.right, bottom: box.bottom },
+                window: { width: innerWidth, height: innerHeight },
+              }
+            })()`)) as { text: string | null; inside: boolean }
+            if (read.text === null || !isFirstNote(read.text)) {
+              throw new Error(`"${name}" opened on ${JSON.stringify(read.text)} first`)
+            }
+            if (!read.inside) {
+              throw new Error(
+                `"${name}"'s toggletip is not inside the window: ${JSON.stringify(read)}`,
+              )
+            }
+          }
+          const closedOnEscape = async () => {
+            await pressKey('Escape', 27)
+            await waitFor(`${popup} === null`, `Escape left "${name}"'s toggletip open`, 30)
+            const focused = await focusedRoleAndName()
+            if (focused !== `button ${name}`) {
+              throw new Error(`After Escape on "${name}"'s toggletip, focus is on ${focused}`)
+            }
+          }
+          const at = await centreOf(button)
+          await pressAt(at.x, at.y)
+          await opened('A press')
+          await closedOnEscape()
+          await pressKey('Enter', 13, { text: '\r' })
+          await opened('Enter')
+          await closedOnEscape()
+        }
+      }),
+    )
+  }
 
   // stillstats#130: a real drag in edit mode, at 1280px in light mode. Outside edit mode a drag
   // from the engaged views card to the revenue card moves nothing, saves nothing and finds no drag

@@ -102,7 +102,8 @@ type FiguresView = Extract<SummaryView, { kind: 'figures' }>
  * Subscribers card carries the view's Subscribers card, in every metric set (stillstats#152). The
  * notes under the cards, when any shows, are one whole row just before the first charts or numbers
  * table card, or last with neither, where the summary had them between "Get more views" and the
- * charts.
+ * charts. With `notesRow` false, as with `release_summary_rhythm` on (stillstats#255), the grid
+ * holds no notes item: the notes are on their cards and the purge note follows the grid.
  * In edit mode (`edit`, stillstats#129) each card's key is the draft's.
  */
 export function summaryGridOf(
@@ -112,6 +113,7 @@ export function summaryGridOf(
     'cards' | 'subscribersCard' | 'currencyNote' | 'noFormatNote' | 'historyNote' | 'purgeNote'
   >,
   edit?: { keys: readonly string[] },
+  { notesRow = true }: { notesRow?: boolean } = {},
 ): Placed<SummaryGridItem>[] {
   const items: SummaryGridItem[] = []
   layout.cards.forEach(({ type, width }, index) => {
@@ -128,7 +130,7 @@ export function summaryGridOf(
     if (card) items.push({ ...item, card })
   })
   const { currencyNote, noFormatNote, historyNote, purgeNote } = view
-  if (currencyNote || noFormatNote || historyNote || purgeNote) {
+  if (notesRow && (currencyNote || noFormatNote || historyNote || purgeNote)) {
     const notes: SummaryGridItem = { key: 'notes', type: 'notes', width: gridColumns, rows: 1 }
     const charts = items.findIndex(({ type }) => type === 'charts' || type === 'numbersTable')
     items.splice(charts === -1 ? items.length : charts, 0, notes)

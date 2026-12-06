@@ -58,6 +58,7 @@ import { ControlsBar, useChannelBounds } from './ControlsBar.tsx'
 import { CanUpgradeContext, canUpgradeOf, channelPaidOf } from './can-upgrade.ts'
 import { channelTitleOf, selectedChannelOf } from './channel-picker.ts'
 import { summaryShownFor } from './channel-summary.ts'
+import { flagOf } from './client-settings.ts'
 import {
   type ConsentLanding,
   type ConsentRequest,
@@ -1717,6 +1718,7 @@ export function App({
                             markedVideoId={markedVideoId}
                             markedBy={markedBy}
                             onMark={markVideoBy('chart')}
+                            summaryRhythm={flagOf(clientSettings, 'release_summary_rhythm')}
                           />
                           <VideoList
                             channel={channelOnView}

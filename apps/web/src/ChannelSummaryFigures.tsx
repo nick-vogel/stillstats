@@ -12,6 +12,7 @@ import { readAnswer } from './api.ts'
 import { MetricCard, ShortCard } from './Cards.tsx'
 import { ChunkErrorBoundary } from './ChunkErrorBoundary.tsx'
 import { useCanUpgrade } from './can-upgrade.ts'
+import { cardNoteOf } from './card-notes.ts'
 import {
   type SummaryView,
   summaryPlaceOf,
@@ -124,9 +125,11 @@ export interface SummaryStart {
  * charts, with the processed note under them, and the numbers table. The notes sit in a row of
  * their own before the charts: the note on the currency when revenue shows, the note on the revenue
  * tied to no format when there is any, the note on a paid channel's stored history, and an ended
- * channel's note on its purge date, with the subscribe-again link to Settings for its owner. On a
- * screen too small to stack the charts, the cards choose the one that shows, where more than one is
- * drawn.
+ * channel's note on its purge date, with the subscribe-again link to Settings for its owner. With
+ * `summaryRhythm` (`release_summary_rhythm`, stillstats#255) the grid holds no notes row: each card's
+ * note is in its toggletip (`cardNoteOf`), and the purge note, with its link, follows the grid, so
+ * the screen's gap puts it 1.5rem under the grid's last card. On a screen too small to stack the
+ * charts, the cards choose the one that shows, where more than one is drawn.
  */
 function SummaryFiguresView({
   view,
@@ -134,12 +137,14 @@ function SummaryFiguresView({
   navigate,
   onGiveRevenueConsent,
   edit,
+  summaryRhythm,
 }: {
   view: Extract<SummaryView, { kind: 'figures' }>
   route: Route
   navigate: Navigate
   onGiveRevenueConsent: () => void
   edit: SummaryEdit | undefined
+  summaryRhythm: boolean
 }) {
   const { choice, shown } = useChartChoice(route, navigate, view.daily)
   const Charts = useChartOfMount(LoadedMetricCharts, LazyMetricCharts)
@@ -166,12 +171,35 @@ function SummaryFiguresView({
       </ChunkErrorBoundary>
     )
   }
-  return (
-    <SummaryGrid items={summaryGridOf(layoutOf(saved), view, edit)} edit={edit}>
+  const purgeNote = view.purgeNote && (
+    <p className="note">
+      {view.purgeNote}
+      {/* The owner of an ended channel, which is free, alone may subscribe it again, on Settings'
+          plan buttons. */}
+      {canUpgrade && (
+        <>
+          {' '}
+          <RouteLink route={routeToSettings(route)} navigate={navigate}>
+            {endedText.subscribeAgain}
+          </RouteLink>
+        </>
+      )}
+    </p>
+  )
+  const grid = (
+    <SummaryGrid
+      items={summaryGridOf(layoutOf(saved), view, edit, { notesRow: !summaryRhythm })}
+      edit={edit}
+    >
       {({ type, card }) => {
         if (card) {
           return (
-            <MetricCard card={card} choice={choice} onGiveRevenueConsent={onGiveRevenueConsent} />
+            <MetricCard
+              card={card}
+              choice={choice}
+              note={summaryRhythm && type !== 'notes' ? cardNoteOf(view, type) : null}
+              onGiveRevenueConsent={onGiveRevenueConsent}
+            />
           )
         }
         if (type === 'getMoreViews') return <ShortCard link={view.uploadLink} />
@@ -183,25 +211,19 @@ function SummaryFiguresView({
             {view.currencyNote && <p className="note">{view.currencyNote}</p>}
             {view.noFormatNote && <p className="note">{view.noFormatNote}</p>}
             {view.historyNote && <p className="note">{view.historyNote}</p>}
-            {view.purgeNote && (
-              <p className="note">
-                {view.purgeNote}
-                {/* The owner of an ended channel, which is free, alone may subscribe it again, on
-                    Settings' plan buttons. */}
-                {canUpgrade && (
-                  <>
-                    {' '}
-                    <RouteLink route={routeToSettings(route)} navigate={navigate}>
-                      {endedText.subscribeAgain}
-                    </RouteLink>
-                  </>
-                )}
-              </p>
-            )}
+            {purgeNote}
           </>
         )
       }}
     </SummaryGrid>
+  )
+  if (!summaryRhythm) return grid
+  // The purge note is the summary's last child, after the grid, in the signed-in screen's grid.
+  return (
+    <>
+      {grid}
+      {purgeNote}
+    </>
   )
 }
 
@@ -303,7 +325,8 @@ function AfterPublishPlace({
 /**
  * YouTube's own totals for the channel over the route's window and format as cards, the note on the
  * currency under them when revenue shows, the note on the revenue tied to no format when there is
- * any, and its charts, with the processed note under them. In a window after publish it asks the API
+ * any, and its charts, with the processed note under them; with `summaryRhythm` the notes are on
+ * their cards and the purge note ends the summary (stillstats#255). In a window after publish it asks the API
  * for nothing, and in its place shows the launch chart or, under "Publish day", the top by publish
  * day engaged views, both from the video list's answer (`list`). The list's row marked
  * (`markedVideoId`) accents its line, and a line selected on the chart marks its row (`onMark`); the
@@ -330,6 +353,7 @@ export function ChannelSummaryFigures({
   onMark,
   edit,
   start,
+  summaryRhythm = false,
 }: {
   channel: ListedChannel | null
   route: Route
@@ -338,6 +362,11 @@ export function ChannelSummaryFigures({
   edit?: SummaryEdit | undefined
   /** The first-run choice and the empty grid's state and handlers, which App gives. */
   start?: SummaryStart | undefined
+  /**
+   * Whether `release_summary_rhythm` is on (stillstats#244), which App reads: off when absent, as
+   * outside App. The one way the flag reaches the summary.
+   */
+  summaryRhythm?: boolean | undefined
   /** Opens the revenue consent screen for the channel on view. */
   onGiveRevenueConsent: () => void
   /** What the video list shows, which the summary's place draws in a window after publish. */
@@ -427,6 +456,7 @@ export function ChannelSummaryFigures({
           navigate={navigate}
           onGiveRevenueConsent={onGiveRevenueConsent}
           edit={edit}
+          summaryRhythm={summaryRhythm}
         />
       )}
     </>
