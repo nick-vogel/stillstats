@@ -6,6 +6,7 @@ import { mkdir, mkdtemp, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AppBootstrap, ClientSettingsAnswer } from '@creator-analytics/api-types'
+import { suiteFlags } from '@creator-analytics/api-types/testing'
 import { test } from '@creator-analytics/database/testing'
 import { describe, expect } from 'vitest'
 import { channelsOf, connect, signIn } from '../test/flows.ts'
@@ -120,7 +121,7 @@ describe('web app assets and entry HTML bootstrap', () => {
       commit: null,
       releasePath: null,
       openPanelClientId: null,
-      flags: {},
+      flags: suiteFlags(process.env.STILLSTATS_SUITE_FLAGS),
     })
     expect(readMetaJson<AppBootstrap>(html, 'stillstats-bootstrap')).toEqual({ signedIn: false })
     expect(preloadHrefsOf(html)).toEqual([])

@@ -1,6 +1,6 @@
 // The suite's flag values, which the API's test harness and the web app's fake API answer by
-// default. These tests read a test registry, since the real one is empty until a flagged epic's
-// first ticket adds its release flag.
+// default. Most of these tests read a test registry, so their cases do not depend on which flags
+// the real one holds.
 
 import { describe, expect, test } from 'vitest'
 import type { FlagDefinition } from '../src/flags.ts'
@@ -17,6 +17,10 @@ describe("the suite's flags", () => {
       release_new_chart: false,
       ops_slow_query: false,
     })
+  })
+
+  test('with STILLSTATS_SUITE_FLAGS unset, hold the real registry at its defaults', () => {
+    expect(suiteFlags(undefined)).toEqual({ release_summary_rhythm: false })
   })
 
   test("with STILLSTATS_SUITE_FLAGS set to a values file's JSON, hold its values", () => {

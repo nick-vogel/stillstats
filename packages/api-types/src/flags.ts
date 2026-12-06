@@ -25,9 +25,10 @@ export type FlagDefinition = ReleaseFlag | OpsFlag
 
 /**
  * The registry: every flag Stillstats has. The API reads each one's value, and the web app reads
- * the values from the client settings. Empty until a flagged epic's first ticket adds its release
- * flag here.
+ * the values from the client settings. Each release flag leaves with its epic's removal ticket.
  */
-export const flags = [] as const satisfies readonly FlagDefinition[]
+export const flags = [
+  { name: 'release_summary_rhythm', kind: 'release', default: false, epic: 'stillstats#244' },
+] as const satisfies readonly FlagDefinition[]
 
 export type FlagName = (typeof flags)[number]['name']
