@@ -1,6 +1,5 @@
 // @vitest-environment happy-dom
-// Limits: the API's flag registry is empty until a flagged epic's first ticket adds its release
-// flag, so no feature of the app sits behind a flag yet. These tests render a test feature behind a
+// Limits: no feature of the app sits behind a flag yet. These tests render a test feature behind a
 // test flag, with the client settings read from the fake API as main.tsx reads them. The API's own
 // tests hold the values the real answer carries.
 import { act, createElement } from 'react'
@@ -70,6 +69,14 @@ describe('a feature behind a flag', () => {
     api.failNext('GET /api/client-settings')
 
     expect((await renderFeature()).textContent).toBe('')
+  })
+
+  test('reads a flag the registry holds by its name alone', async () => {
+    const api = installFakeApi()
+    api.clientSettings = { ...api.clientSettings, flags: { release_summary_rhythm: true } }
+    const settings = await readClientSettings()
+
+    expect(flagOf(settings, 'release_summary_rhythm')).toBe(true)
   })
 
   test('reads only a name the registry holds: any other name is a type error', async () => {
