@@ -8054,13 +8054,18 @@ describe('edit mode with the keyboard (stillstats#129)', () => {
           ['Watch hours', false],
           ['Estimated revenue', true],
           ['Views', false],
-          ['Subscribers gained', false],
           ['Average view duration', false],
           ['Impressions', false],
           ['Impressions click-through rate', false],
         ],
       },
-      { label: 'Subscribers', cards: [['Subscribers', false]] },
+      {
+        label: 'Subscribers',
+        cards: [
+          ['Subscribers', false],
+          ['Subscribers gained', false],
+        ],
+      },
       { label: 'Charts', cards: [['Charts', true]] },
       { label: 'Numbers table', cards: [['Numbers table', true]] },
       { label: 'Get more views', cards: [['Get more views', true]] },
@@ -8437,7 +8442,8 @@ describe('edit mode with the keyboard (stillstats#129)', () => {
 })
 
 // The rest of the metric cards (stillstats#133): views, subscribers gained and average view
-// duration each have a metric card of their own, which "Add card" offers under "Metric cards" and
+// duration each have a metric card of their own, which "Add card" offers under "Metric cards", the
+// subscribers gained card under "Subscribers" beside the Subscribers card (stillstats#243), and
 // Everything holds, and each puts only its own metric in the metric set. On a channel whose summary
 // carries no stored history, a free one, the impressions and CTR cards say none is stored.
 describe('the rest of the metric cards (stillstats#133)', () => {
@@ -8564,7 +8570,7 @@ describe('the rest of the metric cards (stillstats#133)', () => {
     )
   })
 
-  test('"Add card" on Everything lists the views, subscribers gained and average view duration cards under "Metric cards", each disabled as Everything holds it', async () => {
+  test('"Add card" on Everything lists the views and average view duration cards under "Metric cards", each disabled as Everything holds it', async () => {
     installFakeApi(everythingSaved).summaryDays = earningDetailApi().days
     const { container } = await render()
     await startEditMode(container)
@@ -8583,7 +8589,6 @@ describe('the rest of the metric cards (stillstats#133)', () => {
       ['Watch hours', true],
       ['Estimated revenue', true],
       ['Views', true],
-      ['Subscribers gained', true],
       ['Average view duration', true],
       ['Impressions', true],
       ['Impressions click-through rate', true],
@@ -8645,8 +8650,9 @@ describe('the rest of the metric cards (stillstats#133)', () => {
 })
 
 // The Subscribers card (stillstats#152): the channel's subscriber total, YouTube's own figure, on a
-// card of its own that declares no metric. "Add card" offers it in a group of its own after the
-// metric cards, Everything holds it and Revenue only does not.
+// card of its own that declares no metric. "Add card" offers it in the Subscribers group after the
+// metric cards, with the subscribers gained card after it (stillstats#243). Everything holds it and
+// Revenue only does not.
 describe('the Subscribers card (stillstats#152)', () => {
   /** Each summary card as its label and its number or message. */
   const summaryCardsIn = (container: HTMLElement) =>
@@ -8684,7 +8690,7 @@ describe('the Subscribers card (stillstats#152)', () => {
     }))
   }
 
-  test('"Add card" lists the Subscribers card in a group of its own right after the metric cards: offered on Revenue only, disabled on Everything, which holds it', async () => {
+  test('"Add card" lists the Subscribers card, then the subscribers gained card, in the Subscribers group right after the metric cards: offered on Revenue only, disabled on Everything, which holds both', async () => {
     installFakeApi(revenueOnlySaved)
     const revenueOnly = await render()
     const onRevenueOnly = await addCardGroupsIn(revenueOnly.container)
@@ -8700,8 +8706,17 @@ describe('the Subscribers card (stillstats#152)', () => {
       'Numbers table',
       'Get more views',
     ])
-    expect(onRevenueOnly[1]?.cards).toEqual([['Subscribers', false]])
-    expect(onEverything[1]).toEqual({ label: 'Subscribers', cards: [['Subscribers', true]] })
+    expect(onRevenueOnly[1]?.cards).toEqual([
+      ['Subscribers', false],
+      ['Subscribers gained', false],
+    ])
+    expect(onEverything[1]).toEqual({
+      label: 'Subscribers',
+      cards: [
+        ['Subscribers', true],
+        ['Subscribers gained', true],
+      ],
+    })
     expect(onRevenueOnly[0]?.cards.map(([name]) => name)).not.toContain('Subscribers')
   })
 
