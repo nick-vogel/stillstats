@@ -132,6 +132,7 @@ export {
   cardTypes,
   gridColumns,
   isLayout,
+  isMetricCard,
   type Layout,
   type LayoutCard,
   type LayoutSource,

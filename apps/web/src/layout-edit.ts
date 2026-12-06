@@ -30,8 +30,9 @@ export const editInstructions =
   'Arrow keys move the card. Shift and the left or right arrow change its width.'
 export const cardGroupLabels: Record<CardGroup, string> = {
   metric: 'Metric cards',
-  // Drafted for stillstats#152, for Nick's approval word for word: named after its one card, as
-  // the other groups outside the metric cards are.
+  // Drafted for stillstats#152, for Nick's approval word for word: named after the Subscribers
+  // card, as the other groups outside the metric cards are named after theirs. It also holds the
+  // subscribers gained card (stillstats#243).
   subscribers: 'Subscribers',
   charts: 'Charts',
   numbersTable: 'Numbers table',

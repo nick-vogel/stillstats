@@ -1,4 +1,10 @@
-import { type CardType, cardTypes, gridColumns, type Layout } from '@creator-analytics/api-types'
+import {
+  type CardType,
+  cardTypes,
+  gridColumns,
+  isMetricCard,
+  type Layout,
+} from '@creator-analytics/api-types'
 import type { Card } from './cards.ts'
 import type { SummaryView } from './channel-summary.ts'
 
@@ -24,10 +30,6 @@ export interface SummaryGridItem {
 
 /** A grid item at its place: its start column and start row, from 1. */
 export type Placed<Item> = Item & { column: number; row: number }
-
-function isMetricCard(type: CardType): boolean {
-  return cardTypes[type].group === 'metric'
-}
 
 function itemOf(
   type: CardType,

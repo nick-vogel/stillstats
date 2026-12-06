@@ -20,8 +20,9 @@ export const layoutFormatVersion = 1
 
 /**
  * The groups "Add card" offers the card types in. The analysis group joins with its first card.
- * The Subscribers card has a group of its own after the metric cards: it shows no metric
- * (stillstats#152).
+ * The Subscribers group comes after the metric cards and holds the Subscribers card (stillstats#152)
+ * and the subscribers gained card (stillstats#243). A card's group places it in "Add card" alone:
+ * a metric card is one that declares a metric, whatever its group.
  */
 export const cardGroups = [
   'metric',
@@ -35,8 +36,8 @@ export type CardGroup = (typeof cardGroups)[number]
 /**
  * What one card type is: the metrics it puts in the metric set, none for a card that shows no
  * metric of its own, its group for "Add card", its minimum width in columns, and its fixed height
- * in the grid's rows. Its widest is the whole row. A metric card, one in the `metric` group, shows
- * the first of its `metrics`.
+ * in the grid's rows. Its widest is the whole row. A metric card, one that declares a metric,
+ * shows the first of its `metrics`.
  */
 export interface CardTypeDefinition {
   readonly metrics: readonly Metric[]
@@ -52,28 +53,39 @@ export interface CardTypeDefinition {
  * (stillstats#127). "Get more views" is at least 3 columns wide, so its one line never wraps. The
  * Subscribers card shows the channel's subscriber total and declares no metric, so it changes no
  * metric set; it is as small and as high as a metric card (stillstats#152). "Add card" lists each
- * group's cards in this order.
+ * group's cards in this order, so the Subscribers card comes before the subscribers gained card
+ * (stillstats#243).
  */
 export const cardTypes = {
   engagedViews: { metrics: ['engagedViews'], group: 'metric', minWidth: 3, rows: 3 },
   watchTime: { metrics: ['watchTime'], group: 'metric', minWidth: 3, rows: 3 },
   revenue: { metrics: ['revenue'], group: 'metric', minWidth: 3, rows: 3 },
   views: { metrics: ['views'], group: 'metric', minWidth: 3, rows: 3 },
-  subscribersGained: { metrics: ['subscribersGained'], group: 'metric', minWidth: 3, rows: 3 },
   averageViewDuration: { metrics: ['averageViewDuration'], group: 'metric', minWidth: 3, rows: 3 },
   impressions: { metrics: ['impressions'], group: 'metric', minWidth: 3, rows: 3 },
   ctr: { metrics: ['ctr'], group: 'metric', minWidth: 3, rows: 3 },
   subscribers: { metrics: [], group: 'subscribers', minWidth: 3, rows: 3 },
+  subscribersGained: {
+    metrics: ['subscribersGained'],
+    group: 'subscribers',
+    minWidth: 3,
+    rows: 3,
+  },
   getMoreViews: { metrics: [], group: 'getMoreViews', minWidth: 3, rows: 1 },
   charts: { metrics: [], group: 'charts', minWidth: 6, rows: 1 },
   numbersTable: { metrics: [], group: 'numbersTable', minWidth: 6, rows: 1 },
 } as const satisfies Record<string, CardTypeDefinition>
 export type CardType = keyof typeof cardTypes
 
-/** The card types of the `metric` group, each named by the metric it shows. */
+/** The metric cards: the card types that declare a metric, each named by the metric it shows. */
 export type MetricCardType = {
-  [Type in CardType]: (typeof cardTypes)[Type]['group'] extends 'metric' ? Type : never
+  [Type in CardType]: (typeof cardTypes)[Type]['metrics'] extends readonly [] ? never : Type
 }[CardType]
+
+/** Whether a card type is a metric card: one that declares a metric, whatever its group. */
+export function isMetricCard(type: CardType): type is MetricCardType {
+  return cardTypes[type].metrics.length > 0
+}
 
 /** The keys of the built-in layouts, the ones the app defines in code. */
 export const builtInLayoutKeys = ['everything', 'revenue_only'] as const
