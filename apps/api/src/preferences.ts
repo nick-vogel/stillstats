@@ -1,4 +1,5 @@
 import {
+  answeredPreferenceDefaults,
   appliedCopyOf,
   chartCards,
   chartGroupings,
@@ -67,22 +68,15 @@ export function preferencesOf(
   return valid ? Object.fromEntries(entries) : undefined
 }
 
-// The two preferences the answer carries even when unsaved: the API reads them for the channel
-// summary, and the answer gives the same values to the web app (stillstats#245).
-const answeredDefaults = {
-  compareToEarlierRange: true,
-  chartGrouping: 'day',
-} as const satisfies Preferences
-
 // The dismissals' times stay in the database: the answer says only that a prompt was dismissed.
 function savedValuesOf(row: typeof preferences.$inferSelect | undefined): Preferences {
-  if (!row) return { ...answeredDefaults }
+  if (!row) return { ...answeredPreferenceDefaults }
   const { userId: _userId, supportPromptDismissedAt, upgradePromptDismissedAt, ...values } = row
   const saved: Preferences = Object.fromEntries(
     Object.entries(values).filter(([, value]) => value !== null),
   )
   return {
-    ...answeredDefaults,
+    ...answeredPreferenceDefaults,
     ...saved,
     ...(supportPromptDismissedAt === null ? {} : { supportPromptDismissed: true }),
     ...(upgradePromptDismissedAt === null ? {} : { upgradePromptDismissed: true }),

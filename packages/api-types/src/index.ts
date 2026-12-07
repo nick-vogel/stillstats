@@ -145,6 +145,7 @@ export {
 export type { DeleteMeAnswer, MeAnswer } from './me.ts'
 export { productOrigin } from './origin.ts'
 export {
+  answeredPreferenceDefaults,
   type ChartCard,
   type ChartGrouping,
   type ChartMode,

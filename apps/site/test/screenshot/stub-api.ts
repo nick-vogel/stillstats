@@ -21,6 +21,7 @@ import {
   type AudienceAnswer,
   type AudienceRetentionPoint,
   addDays,
+  answeredPreferenceDefaults,
   appliedCopyOf,
   type ChannelDay,
   type ChannelSummaryAnswer,
@@ -1050,6 +1051,8 @@ export async function startStubApi(
   // A creator who used Stillstats before layouts, as the reset answers, so no walk state lands on the
   // first-run choice (stillstats#132), which shows only for a user whose preferences hold no layout.
   let preferences: Preferences = { layout: appliedCopyOf('everything') }
+  // The preferences as the API answers them: the saved ones, with the two it always carries.
+  const preferencesAnswer = (): Preferences => ({ ...answeredPreferenceDefaults, ...preferences })
   let savedLayouts: SavedLayout[] = [sampleSavedLayout]
   let feedbackMessages = sampleFeedbackMessages()
   let secondChannelListed = false
@@ -1091,7 +1094,9 @@ export async function startStubApi(
       const channels = secondChannelListed ? [sampleChannel, sampleSecondChannel] : [sampleChannel]
       return sendJson(response, 200, { channels } satisfies ChannelsAnswer)
     }
-    if (route === 'GET /api/me/preferences') return sendJson(response, 200, preferences)
+    if (route === 'GET /api/me/preferences') {
+      return sendJson(response, 200, preferencesAnswer())
+    }
     if (route === 'GET /api/me/support') return sendJson(response, 200, sampleSupport)
     // Every channel the sample user's own and free, with no block and no grant. Unless Pro is offered
     // (`setTier('free')`), none to subscribe, as with Pro not configured, so Settings draws as it
@@ -1122,12 +1127,12 @@ export async function startStubApi(
     }
     if (route === 'PUT /api/me/preferences') {
       preferences = { ...preferences, ...((await bodyOf(request)) as Preferences) }
-      return sendJson(response, 200, preferences)
+      return sendJson(response, 200, preferencesAnswer())
     }
     // A reset leaves a copy of the Everything layout alone, as the API's does (stillstats#126).
     if (route === 'DELETE /api/me/preferences') {
       preferences = { layout: appliedCopyOf('everything') }
-      return sendJson(response, 200, preferences)
+      return sendJson(response, 200, preferencesAnswer())
     }
     // The saved layouts' routes (stillstats#131), as the API answers them for the one user, with no
     // check of the name: the walk saves none.

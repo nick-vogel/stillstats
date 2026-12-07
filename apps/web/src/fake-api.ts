@@ -12,6 +12,7 @@ import {
   type AudienceWindow,
   adminFeedbackPageSize,
   adminGrantMaxBlocks,
+  answeredPreferenceDefaults,
   appliedCopyOf,
   type BlockPreviewAnswer,
   type BlockRemovalPreviewAnswer,
@@ -931,7 +932,7 @@ function answerOf(api: FakeApi, { method, path, query, body }: FakeRequest): Ans
   if (route === 'GET /api/me') return ok(api.me)
   if (route === 'DELETE /api/me') return ok({ revokedAtGoogle: true })
   if (route === 'GET /api/channels') return ok({ channels: api.channels })
-  if (route === 'GET /api/me/preferences') return ok(api.preferences)
+  if (route === 'GET /api/me/preferences') return ok(preferencesAnswerOf(api.preferences))
   if (route === 'GET /api/me/support') {
     const dismissed = api.preferences.supportPromptDismissed === true
     return ok(dismissed ? { ...api.support, prompt: false } : api.support)
@@ -947,11 +948,11 @@ function answerOf(api: FakeApi, { method, path, query, body }: FakeRequest): Ans
   if (removalAnswer) return removalAnswer
   if (route === 'PUT /api/me/preferences') {
     api.preferences = { ...api.preferences, ...(body as Preferences) }
-    return ok(api.preferences)
+    return ok(preferencesAnswerOf(api.preferences))
   }
   if (route === 'DELETE /api/me/preferences') {
     api.preferences = { layout: appliedCopyOf('everything') }
-    return ok(api.preferences)
+    return ok(preferencesAnswerOf(api.preferences))
   }
   const savedLayoutsAnswer = savedLayoutsAnswerOf(api, { method, path, query, body })
   if (savedLayoutsAnswer) return savedLayoutsAnswer
@@ -1029,12 +1030,17 @@ function responseOf({ status, body }: Answer): Response {
   return { ok: status < 400, status, json: async () => body } as Response
 }
 
+// The preferences as the API answers them: the saved ones, with the two it always carries.
+function preferencesAnswerOf(saved: Preferences): Preferences {
+  return { ...answeredPreferenceDefaults, ...saved }
+}
+
 /**
  * Puts the fake API in place of `fetch`, answering as the server does for a signed-in creator with
  * one channel and `preferences` saved. The test's `afterEach` undoes it with `vi.unstubAllGlobals`.
  * The creator is one who used Stillstats before layouts: the server holds a copy of Everything
  * under `preferences`, unless they give a layout of their own. A first-run test (stillstats#132)
- * sets `api.preferences = {}` before it renders, as the API answers a user created since.
+ * sets `api.preferences = {}` before it renders, as the API holds none for a user created since.
  */
 export function installFakeApi(preferences: Preferences = {}): FakeApi {
   const settles = new Map<string, Array<(request: FakeRequest) => Promise<Answer>>>()
