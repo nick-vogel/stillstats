@@ -8705,54 +8705,94 @@ try {
     }
     const saved = (await preferencesCall('GET')) as object
     try {
-      // stillstats#255: with the summary rhythm on, in edit mode, in Everything on the paid sample
-      // channel, the revenue, impressions and CTR cards' info buttons and their remove controls
-      // share no part of their boxes, and, the card scrolled into view, a press at the centre of
-      // each lands on that control, at
-      // 1440px, where the cards are plain, and at 900px, where they choose their chart.
-      for (const [width, size] of [
-        [1440, wideAt(1440)],
-        [900, wideAt(900)],
+      // stillstats#255: with the summary rhythm on, in edit mode, on the paid sample channel, the
+      // revenue, impressions and CTR cards' info buttons and their remove controls share no part of
+      // their boxes, and, the card scrolled into view, a press at the centre of each lands on that
+      // control. In Everything, at 1440px, where the cards are plain and 4 columns wide, and at
+      // 900px, where they choose their chart. Neither reaches a narrow 3-column card: 900px drops
+      // the screen to one column, and 1440px holds 4-column cards. So in a copy of Everything with
+      // those three cards at 3 columns, at 950px, where they choose their chart, and at 960px and
+      // 1024px, where they are plain: the 12-column screen's narrowest widths, where the label and
+      // the info button do not fit side by side beside the remove control (stillstats#315).
+      const threeColumnNotes = ['revenue', 'impressions', 'ctr']
+      const everythingThreeColumnNotes = (() => {
+        const { from: _from, ...layout } = appliedCopyOf('everything')
+        return {
+          ...layout,
+          cards: layout.cards.map((card) =>
+            threeColumnNotes.includes(card.type) ? { ...card, width: 3 } : card,
+          ),
+        }
+      })()
+      /**
+       * Fails unless each noted card is `columns` wide, when given, and its info button and remove
+       * control are apart, each pressable.
+       */
+      async function infoAndRemoveApart(where: string, columns: number | null): Promise<void> {
+        for (const type of threeColumnNotes) {
+          const read = (await evaluate(`(() => {
+            const card = document.querySelector('.summary-grid-editing[data-card-type="${type}"]')
+            const info = card?.querySelector('.card-info')
+            const remove = card?.querySelector('.summary-grid-remove')
+            if (!info || !remove) return null
+            // elementFromPoint finds nothing outside the window.
+            card.scrollIntoView({ block: 'center', behavior: 'instant' })
+            const hit = (control, selector) => {
+              const box = control.getBoundingClientRect()
+              return document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)?.closest(selector) === control
+            }
+            const a = info.getBoundingClientRect()
+            const b = remove.getBoundingClientRect()
+            return {
+              columns: Number(card.style.getPropertyValue('--card-width')),
+              apart: a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top,
+              infoHit: hit(info, '.card-info'),
+              removeHit: hit(remove, '.summary-grid-remove'),
+              info: { left: a.left, top: a.top, right: a.right, bottom: a.bottom },
+              remove: { left: b.left, top: b.top, right: b.right, bottom: b.bottom },
+            }
+          })()`)) as {
+            columns: number
+            apart: boolean
+            infoHit: boolean
+            removeHit: boolean
+          } | null
+          if (read === null) {
+            throw new Error(`In ${where} the ${type} card has no info button or remove control`)
+          }
+          if (columns !== null && read.columns !== columns) {
+            throw new Error(`In ${where} the ${type} card is ${read.columns} columns wide`)
+          }
+          if (!read.apart || !read.infoHit || !read.removeHit) {
+            throw new Error(
+              `In ${where} the ${type} card's info button and remove control overlap: ${JSON.stringify(read)}`,
+            )
+          }
+        }
+      }
+      for (const [width, size, layout] of [
+        [1440, wideAt(1440), null],
+        [900, wideAt(900), null],
+        [950, wideAt(950), everythingThreeColumnNotes],
+        [960, wideAt(960), everythingThreeColumnNotes],
+        [1024, wideAt(1024), everythingThreeColumnNotes],
       ] as const) {
+        const cards = layout ? ' with 3-column cards' : ''
         await walk(
-          `state: a card's info button and remove control apart in edit mode at ${width}px`,
+          `state: a card's info button and remove control apart in edit mode at ${width}px${cards}`,
           () =>
             withSummaryRhythm(async () => {
-              const where = `light mode at ${width}px in edit mode with the summary rhythm on`
+              const where = `light mode at ${width}px${cards} in edit mode with the summary rhythm on`
               await send('Emulation.setDeviceMetricsOverride', { ...size, mobile: false })
-              await goTo({ path: '/app/', page: false })
-              await editModeIn(where)
-              for (const type of ['revenue', 'impressions', 'ctr']) {
-                const read = (await evaluate(`(() => {
-                const card = document.querySelector('.summary-grid-editing[data-card-type="${type}"]')
-                const info = card?.querySelector('.card-info')
-                const remove = card?.querySelector('.summary-grid-remove')
-                if (!info || !remove) return null
-                // elementFromPoint finds nothing outside the window.
-                card.scrollIntoView({ block: 'center', behavior: 'instant' })
-                const hit = (control, selector) => {
-                  const box = control.getBoundingClientRect()
-                  return document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)?.closest(selector) === control
-                }
-                const a = info.getBoundingClientRect()
-                const b = remove.getBoundingClientRect()
-                return {
-                  apart: a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top,
-                  infoHit: hit(info, '.card-info'),
-                  removeHit: hit(remove, '.summary-grid-remove'),
-                  info: { left: a.left, top: a.top, right: a.right, bottom: a.bottom },
-                  remove: { left: b.left, top: b.top, right: b.right, bottom: b.bottom },
-                }
-              })()`)) as { apart: boolean; infoHit: boolean; removeHit: boolean } | null
-                if (read === null) {
-                  throw new Error(
-                    `In ${where} the ${type} card has no info button or remove control`,
-                  )
-                }
-                if (!read.apart || !read.infoHit || !read.removeHit) {
-                  throw new Error(
-                    `In ${where} the ${type} card's info button and remove control overlap: ${JSON.stringify(read)}`,
-                  )
+              try {
+                if (layout) await preferencesCall('PUT', { layout })
+                await goTo({ path: '/app/', page: false })
+                await editModeIn(where)
+                await infoAndRemoveApart(where, layout ? 3 : null)
+              } finally {
+                if (layout) {
+                  await preferencesCall('DELETE')
+                  if (Object.keys(saved).length > 0) await preferencesCall('PUT', saved)
                 }
               }
             }),

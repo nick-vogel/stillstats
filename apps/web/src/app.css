@@ -982,10 +982,15 @@
 }
 
 /* In edit mode the card's remove control covers its top end, 0.5rem to 2.5rem in from its edge,
-   level with the label's line, so the info button stands 0.5rem clear of it: 2.5rem and the 0.5rem
-   less the card's 1.25rem inline padding. A press on either then lands on that control alone. */
-.summary-grid-editing .card-info {
-  margin-inline-end: 1.75rem;
+   level with the label's line, so the card's head keeps that place clear: 2.5rem and a 0.5rem gap
+   less the card's 1.25rem inline padding. The reserve is on the head, not the info button, and the
+   head may wrap: where the label and the button fit side by side, the button still ends the label's
+   line 0.5rem clear of the remove control, and on a card too narrow for both, as a 3-column card on
+   the narrowest 12-column screens is, the button wraps under the label, clear of the control. A
+   press on either then lands on that control alone (stillstats issue 315). */
+.summary-grid-editing .card dt:has(> .card-info) {
+  flex-wrap: wrap;
+  padding-inline-end: 1.75rem;
 }
 
 .card-info:hover,
@@ -1136,9 +1141,13 @@
    a metric card's dl inside it, placed as any child is, with the visual system's focus ring in the
    card's radius. Its remove control sits at the card's top end, over its corner, a 2rem square
    framed in the line on the page's background. A metric card the summary has no card for shows
-   its name alone in a card's place. No transition or animation (ADR 0011). */
+   its name alone in a card's place. No transition or animation (ADR 0011). The box's own stacking
+   context, as a chooser card's is (creator-analytics issue 268), keeps the remove control's
+   z-index 2 above the info button's 1 inside the card, and the whole card under the sticky
+   controls bar's z-index 1 (stillstats issue 315). */
 .summary-grid-editing {
   position: relative;
+  z-index: 0;
 }
 
 .summary-grid-editing:focus-visible {
@@ -1152,6 +1161,7 @@
 
 .summary-grid-remove {
   position: absolute;
+  z-index: 2;
   top: 0.5rem;
   inset-inline-end: 0.5rem;
   display: grid;
