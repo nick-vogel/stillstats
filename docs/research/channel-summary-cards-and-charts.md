@@ -126,11 +126,11 @@ The default is the spec's to set. Few's definition of the form argues for a shor
 
 The heights, from `app.css` at `37b15ae2` (padding 2rem, border 2px, the label 0.875rem at 1.6, the gaps 0.25rem, the number 1.75rem at 1.2, each smaller line 0.9375rem at 1.4), with #244's rule that a card is as tall as its lines. These are worked from the stylesheet, not measured in a browser:
 
-| Card | Without a comparison | With #245's comparison line |
-| --- | --- | --- |
-| A short card (label and number) | about 5.9rem | about 7.4rem |
-| A tall card (engaged views: number, views line, ratio line) | about 9.0rem | about 10.6rem |
-| Two short cards stacked, with the 1rem gap | about 12.8rem | about 15.9rem |
+| Card                                                        | Without a comparison | With #245's comparison line |
+| ----------------------------------------------------------- | -------------------- | --------------------------- |
+| A short card (label and number)                             | about 5.9rem         | about 7.4rem                |
+| A tall card (engaged views: number, views line, ratio line) | about 9.0rem         | about 10.6rem               |
+| Two short cards stacked, with the 1rem gap                  | about 12.8rem        | about 15.9rem               |
 
 Two short cards stacked are taller than the tall card they would sit beside, with or without comparisons, so the row grows by about 4 to 5rem. The packing saves a column and spends a row. With comparisons on by default, most cards carry a second line on most ranges, so the short card the packing needs is the rare case.
 
