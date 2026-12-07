@@ -14,9 +14,12 @@ import type {
   Visibility,
 } from '@creator-analytics/api-types'
 import {
+  averageViewDurationChangeOf,
   type ChangeFigure,
   changeLineOf,
   countChangeOf,
+  ctrChangeOf,
+  impressionsChangeOf,
   revenueChangeOf,
   watchHoursChangeOf,
 } from './card-change.ts'
@@ -260,6 +263,7 @@ export function summaryViewOf(
     cards.push({
       type: 'averageViewDuration',
       ...averageViewDurationCardOf(body.averageViewDuration, locale),
+      ...changeOf(averageViewDurationChangeOf(body.averageViewDuration)),
     })
   }
   const { history } = body
@@ -267,14 +271,29 @@ export function summaryViewOf(
   if (historyShown) {
     // With no stored history, as on a free channel, the cards say none is stored (stillstats#133).
     const partial = history ? historyPartialOf(body.daily, history) : null
-    const [impressionsCard, ctrCard] =
-      history && daysCarryHistory(body.daily)
-        ? [impressionsCardOf(history, partial, locale), ctrCardOf(history, partial, locale)]
-        : unheldHistoryCardsOf()
+    const held = history && daysCarryHistory(body.daily)
+    const [impressionsCard, ctrCard] = held
+      ? [impressionsCardOf(history, partial, locale), ctrCardOf(history, partial, locale)]
+      : unheldHistoryCardsOf()
+    // A history card with no figure of its own, a sentence in its place, keeps its change line
+    // empty, as does one whose range the history holds only part of against an earlier range it
+    // holds whole: no change is worked out from part of a range (stillstats#245).
+    const earlierHeld = earlier?.totals?.history && !earlier.totals.history.refusal
+    const historyChangeOf = (card: Card, figure: ChangeFigure | null) =>
+      card.message || !figure || (partial !== null && earlierHeld)
+        ? earlier && { change: null }
+        : changeOf(figure)
     if (impressionsCard && metrics.has('impressions')) {
-      cards.push({ type: 'impressions', ...impressionsCard })
+      cards.push({
+        type: 'impressions',
+        ...impressionsCard,
+        ...historyChangeOf(impressionsCard, held ? impressionsChangeOf(history.impressions) : null),
+      })
     }
-    if (ctrCard && metrics.has('ctr')) cards.push({ type: 'ctr', ...ctrCard })
+    if (ctrCard && metrics.has('ctr')) {
+      const ctr = held && history.ctr !== null ? ctrChangeOf(history.ctr) : null
+      cards.push({ type: 'ctr', ...ctrCard, ...historyChangeOf(ctrCard, ctr) })
+    }
   }
   return {
     kind: 'figures',
