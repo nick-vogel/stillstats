@@ -178,6 +178,7 @@ function summaryOf(
     summaryUploads,
     summaryHistory,
     summarySubscriberTotal,
+    summaryEarlier,
     fromCache,
   }: Pick<
     FakeApi,
@@ -186,6 +187,7 @@ function summaryOf(
     | 'summaryUploads'
     | 'summaryHistory'
     | 'summarySubscriberTotal'
+    | 'summaryEarlier'
     | 'fromCache'
   >,
   query: URLSearchParams,
@@ -203,6 +205,7 @@ function summaryOf(
     uploads: summaryUploads,
     ...(summaryHistory ? { history: summaryHistory } : {}),
     ...(summarySubscriberTotal === undefined ? {} : { subscriberTotal: summarySubscriberTotal }),
+    ...(summaryEarlier ? { earlier: summaryEarlier } : {}),
     ...freshness,
     fromCache,
   }
@@ -473,6 +476,11 @@ export interface FakeApi {
    * unless set, as when Google answers no statistics.
    */
   summarySubscriberTotal?: number
+  /**
+   * The earlier range the channel summary answers in every window, which the cards' change reads
+   * (stillstats#248): absent unless set, as with the comparison off.
+   */
+  summaryEarlier?: ChannelSummaryAnswer['earlier']
   /**
    * A paid channel's history ends, which the list answers in every window: absent unless set, as
    * for a free channel. Set `videos` with the history fields on every row along with it, as the

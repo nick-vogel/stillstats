@@ -183,6 +183,14 @@ _Avoid_: Report job, export
 A window of days that ends at the last day Google has processed and starts its length before it: the last 7, 28, 90 or 365 days, so each holds its full count of days with numbers. The last day Google has processed is the latest day Google answers a row for, or four days before today when that is later: today is the reporting day in Pacific Time, and four days back is the last day surely past Google's 72-hour delay. A calendar window never starts before the channel's creation day. A custom range is a calendar window too: any start day and end day the creator picks, from the channel's creation day to the last day Google has processed, one day at least (the start equal to the end). It lives in the address only (`window=custom&from=…&to=…`) and is never a preference.
 _Avoid_: Rolling window
 
+**Earlier range**:
+The days a calendar window or a custom range is set against: the same number of days, ending the day before the range starts, in Pacific reporting days. Lifetime has none. It is whole or nothing: when it would start before the channel's creation day, the channel is newer than it, and nothing is worked out from the part it covers.
+_Avoid_: Previous period, comparison range, baseline
+
+**Change**:
+A metric card's line under its figure that sets the figure against the **Earlier range**'s: the difference in the card's own unit, then that difference as a percent of the earlier figure, such as "+1,204 (+10.8%)", in plain text with no colour, arrow or grade (ADR 0011). It is on by default, a **Preference** turns it off, and it is never on lifetime. The Subscribers card and "Get more views" have none.
+_Avoid_: Delta, trend, comparison (the **Comparison row** and the **Retention comparison** are other things)
+
 **Window after publish**:
 A window that runs from each video's own publish day: the publish day, or the first 7, 28, 90 or 365 days, with the publish day as day 1. Only a video has a publish day, so the channel summary has no window after publish. A video whose window Google has not processed to its end is partial and carries the days it has, for example 10 of 28. It follows every complete video in a metric sort, so it is never ranked as if complete.
 _Avoid_: Launch window, first week

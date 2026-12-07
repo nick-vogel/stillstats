@@ -1725,6 +1725,12 @@ export function App({
                             onMark={markVideoBy('chart')}
                             summaryRhythm={flagOf(clientSettings, 'release_summary_rhythm')}
                             grouped={flagOf(clientSettings, 'release_chart_grouping')}
+                            cardComparison={
+                              // Until stillstats#259 removes the rhythm flag, the change rides on
+                              // it, so it never lands on the old fixed-height cards.
+                              flagOf(clientSettings, 'release_card_comparison') &&
+                              flagOf(clientSettings, 'release_summary_rhythm')
+                            }
                           />
                           <VideoList
                             channel={channelOnView}

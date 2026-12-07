@@ -17,14 +17,15 @@ type ConsentProps = { onGiveRevenueConsent: () => void } | { onGiveRevenueConsen
  * screen at once. With a `choice`, on a screen too small to stack the charts, a card whose chart the
  * days draw chooses it: its label is a button stretched over the whole card, pressed when its chart
  * is the one that shows. A smaller line with a chart of its own, the revenue card's RPM line, is a
- * second button raised above the label's, pressed when its chart shows. The card is marked when
+ * second button raised above the label's, pressed when its chart shows. Its **Change** line, when it
+ * has one, sits right under the number (stillstats#248). The card is marked when
  * either of its charts shows. With a `note` (stillstats#255), its head ends in the note's info
  * button, which opens the note as a toggletip; without one it has none. Its `dt` and `dd` sit in a
  * `div`, so it goes inside a `dl`: `Cards`' row, or the channel summary grid's card
  * (stillstats#127).
  */
 export function MetricCard({
-  card: { label, text, detail, ratio, message, consentButton, chart, detailChart },
+  card: { label, text, change, detail, ratio, message, consentButton, chart, detailChart },
   choice,
   note,
   onGiveRevenueConsent,
@@ -67,6 +68,14 @@ export function MetricCard({
         // Its length in characters, so the stylesheet shrinks a long amount to the card.
         <dd className="card-number" style={{ '--chars': text.length } as CSSProperties}>
           {text}
+        </dd>
+      )}
+      {change === null && <dd className="card-detail card-change" aria-hidden="true" />}
+      {change && (
+        // A screen reader reads the change in words, with the earlier range it is against.
+        <dd className="card-detail card-change">
+          <span aria-hidden="true">{change.text}</span>
+          <span className="visually-hidden">{change.spoken}</span>
         </dd>
       )}
       {detail && (
