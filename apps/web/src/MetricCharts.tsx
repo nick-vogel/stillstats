@@ -256,7 +256,10 @@ function MetricPlot({
  * for it, the segment into a partial one dashed, its hover card and its table row saying how many
  * of its days it holds. The upload markers and their day lines show under Day alone. With `shown`
  * null, every chart the days have shows, stacked on one x axis, and one cursor shows a card
- * on each; with a card, only that chart shows. The revenue chart shows only when the days carry
+ * on each; with a set, only its charts show, stacked the same way. With `toggled`
+ * (`release_chart_toggles`, stillstats#290), the section is marked so each chart below the first
+ * plots at 6rem at every screen size, where without it only a screen large enough to stack them
+ * does. The revenue chart shows only when the days carry
  * revenue and the total names its currency, which its amounts show in, and the RPM chart after it
  * exactly then. The mode is the address's, then the saved preference, then daily (`chartModeOf`).
  * A change saves the preference and writes the address together. The total is YouTube's own over the window, for the table's total row.
@@ -287,14 +290,19 @@ export function MetricCharts({
   uploads,
   part,
   grouped = false,
+  toggled = false,
 }: {
   days: ChartDay[]
   total: ViewsTotal
   route: Route
   navigate: Navigate
   note?: string | null
-  /** The one chart a screen too small to stack them shows, or null for all of them. */
-  shown: ChartCard | null
+  /**
+   * The charts that show, in the fixed chart order, or null for every chart drawn: with
+   * `release_chart_toggles` off, the one chart a screen too small to stack them shows, else null;
+   * with it on (stillstats#290), the charts the cards toggled on.
+   */
+  shown: readonly ChartCard[] | null
   /** The window's uploads, which the upload markers show under the axis and the plots' lines mark. */
   uploads?: SummaryUpload[]
   /** The one part to show, the charts or the numbers table, or both without one. */
@@ -304,6 +312,11 @@ export function MetricCharts({
    * detail, whose charts stay daily.
    */
   grouped?: boolean
+  /**
+   * Whether `release_chart_toggles` is on (stillstats#290): off when absent, as on the video detail.
+   * With it on, each chart below the first plots at 6rem at every screen size (app.css).
+   */
+  toggled?: boolean
 }) {
   const { mode, changeMode } = useChartMode(route, navigate)
   const offered = useMemo<ChartGrouping[]>(
@@ -354,7 +367,7 @@ export function MetricCharts({
   }
 
   const plots = plotsOf(charts, total.currency, adsAndPremiumOnly).filter(
-    ({ card }) => drawn.includes(card) && (shown === null || card === shown),
+    ({ card }) => drawn.includes(card) && (shown === null || shown.includes(card)),
   )
 
   const modes = <ChartModes mode={mode} onChange={changeMode} />
@@ -435,7 +448,9 @@ export function MetricCharts({
   )
 
   return (
-    <section className="video-detail-section metric-charts">
+    <section
+      className={`video-detail-section metric-charts${toggled ? ' metric-charts-toggled' : ''}`}
+    >
       {part !== 'table' && chartsShown && chartsPart}
       {part !== 'charts' && tableShown && tablePart}
     </section>

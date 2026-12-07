@@ -1,9 +1,11 @@
 import type { ListedChannel } from '@creator-analytics/api-types'
-import { type CSSProperties, useEffect, useState } from 'react'
+import { type CSSProperties, Fragment, useEffect, useState } from 'react'
 import { launchChartRows } from './launch-chart.ts'
+import { chartsHeldOf } from './metric-charts.ts'
 import { numbersTableRowsOf } from './numbers-table.ts'
 import {
   chartCardOf,
+  chartChoiceOf,
   chartModeOf,
   metricSetOf,
   revenueSourcesOf,
@@ -21,6 +23,7 @@ export type PlaceholderShape =
   | 'toolbar'
   | 'legend'
   | 'chart'
+  | 'upload-markers'
   | 'axis'
   | 'table'
   | 'since-publish-table'
@@ -129,20 +132,52 @@ export function TablePlaceholder({ rows }: { rows: number }) {
  * the channel summary's grid (stillstats#127), it holds that part's places alone: `charts`, up to
  * the note on how current the numbers are; `table`, the revenue sources button, the table and the
  * other sources note.
+ * With `toggles` (`release_chart_toggles`, stillstats#290), at every screen size, it holds a place
+ * for each chart the saved choice shows (`chartsHeldOf`), the first at 10rem and each after it at
+ * 6rem (app.css), the engaged views legend in engaged views' place alone. With engaged views in the
+ * metric set it holds the upload marker rows' places too: the row under the axis, and the mirror row
+ * under the first chart's place when it holds more than one, since it cannot know before the answer
+ * whether the window holds an upload. A window with none moves up by the rows when the numbers land,
+ * the cost creator-analytics#509 accepted for the revenue sources button.
  */
 export function MetricChartsPlaceholder({
   route,
   part,
+  toggles = false,
 }: {
   route: Route
   part?: 'charts' | 'table'
+  toggles?: boolean
 }) {
   const { saved } = usePreferences()
   const mode = chartModeOf(route, saved)
-  const engagedViewsShown = metricSetOf(saved).has('engagedViews')
+  const metrics = metricSetOf(saved)
+  const engagedViewsShown = metrics.has('engagedViews')
+  const held = toggles ? chartsHeldOf(chartChoiceOf(route, saved), metrics) : []
   return (
-    <div className="video-detail-section metric-charts">
-      {part !== 'table' && (
+    <div className={`video-detail-section metric-charts${toggles ? ' metric-charts-toggled' : ''}`}>
+      {part !== 'table' && toggles && (
+        <>
+          <Placeholder shape="toolbar" />
+          {held.map((card, index) => (
+            <Fragment key={card}>
+              <div className="metric-chart">
+                <Placeholder shape="heading" />
+                {card === 'engagedViews' && <Placeholder shape="legend" />}
+                <Placeholder shape="chart" />
+              </div>
+              {engagedViewsShown && index === 0 && held.length > 1 && (
+                <Placeholder shape="upload-markers" />
+              )}
+            </Fragment>
+          ))}
+          <Placeholder shape="axis" />
+          {engagedViewsShown && <Placeholder shape="upload-markers" />}
+          {mode === 'aggregate' && <Placeholder shape="total-note" />}
+          <Placeholder shape="note" />
+        </>
+      )}
+      {part !== 'table' && !toggles && (
         <>
           <Placeholder shape="toolbar" />
           <div className="metric-chart">

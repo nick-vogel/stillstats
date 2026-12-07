@@ -3,14 +3,29 @@ import { useSyncExternalStore } from 'react'
 import { track } from './analytics.ts'
 import {
   type ChartCardChoice,
+  chartChoiceToggledOf,
   chartMetricChangedEvent,
   chartShownOf,
   chartsDrawnOf,
+  chartsShownOf,
+  chartToggledEvent,
 } from './metric-charts.ts'
-import { chartCardOf, chartChoiceSaveOf, metricSetOf, usePreferences } from './preferences.ts'
+import {
+  chartCardOf,
+  chartChoiceOf,
+  chartChoiceSaveOf,
+  metricSetOf,
+  usePreferences,
+} from './preferences.ts'
 import { type Navigate, type Route, routeWithChartChoice } from './route.ts'
 import { stackedChartsQuery } from './stacked-charts.ts'
 import type { ChartDay } from './views-chart.ts'
+
+// The cards' chart choice, in two behaviours under `release_chart_toggles` (stillstats#290). With
+// the flag off, `useChartChoice`: on a screen too small to stack the charts, a card chooses the one
+// chart that shows, and on a larger one every chart shows. With it on, `useChartToggles`: at every
+// screen size, each card toggles its chart in or out of the stack, which shows the chosen charts in
+// the fixed chart order. A video's detail screen keeps `useChartChoice` until stillstats#292.
 
 function subscribeToViewport(onChange: () => void): () => void {
   const query = window.matchMedia(stackedChartsQuery)
@@ -39,7 +54,7 @@ function useChartCardChoice(
   route: Route,
   navigate: Navigate,
   charts: ChartCard[],
-): ChartCardChoice {
+): ChartCardChoice & { chosen: ChartCard } {
   const { saved, save } = usePreferences()
   const chosen = chartShownOf(
     chartCardOf(route, saved),
@@ -54,24 +69,53 @@ function useChartCardChoice(
     track(chartMetricChangedEvent(card))
   }
 
-  return { chosen, choose, charts }
+  return { chosen, shown: [chosen], choose, charts }
 }
 
 /**
- * What a screen passes its cards and its charts over the days in the saved metric set
- * (`metricSetOf`, stillstats#124): on a screen too small to stack the charts, the cards' choice and
- * the one chart it shows; on a larger one, or where at most one chart is drawn, as in Revenue only
- * (stillstats#102), no choice, and every chart drawn.
+ * With `release_chart_toggles` off, what a screen passes its cards and its charts over the days in
+ * the saved metric set (`metricSetOf`, stillstats#124): on a screen too small to stack the charts,
+ * the cards' choice and the one chart it shows, a set of one; on a larger one, or where at most one
+ * chart is drawn, as in Revenue only (stillstats#102), no choice, and every chart drawn (null).
  */
 export function useChartChoice(
   route: Route,
   navigate: Navigate,
   days: ChartDay[],
-): { choice: ChartCardChoice | undefined; shown: ChartCard | null } {
+): { choice: ChartCardChoice | undefined; shown: readonly ChartCard[] | null } {
   const stacked = useStackedCharts()
   const charts = chartsDrawnOf(days, metricSetOf(usePreferences().saved))
   const choice = useChartCardChoice(route, navigate, charts)
   return stacked || charts.length < 2
     ? { choice: undefined, shown: null }
-    : { choice, shown: choice.chosen }
+    : { choice, shown: choice.shown }
+}
+
+/**
+ * With `release_chart_toggles` on (stillstats#290), what the channel summary passes its cards and
+ * its charts, at every screen size: the charts shown (`chartsShownOf`), the chosen charts the days
+ * draw in the saved metric set, or the layout's default, and the cards' toggles. The cards toggle
+ * only while the layout holds the charts card (`chartsCard`); without it, no choice. A press saves
+ * the set (`chartChoiceToggledOf`), writes the address and sends `chart_toggled` with the metric and
+ * whether it is now on, together.
+ */
+export function useChartToggles(
+  route: Route,
+  navigate: Navigate,
+  days: ChartDay[],
+  chartsCard: boolean,
+): { choice: ChartCardChoice | undefined; shown: ChartCard[] } {
+  const { saved, save } = usePreferences()
+  const drawn = chartsDrawnOf(days, metricSetOf(saved))
+  const chosen = chartChoiceOf(route, saved)
+  const shown = chartsShownOf(chosen, drawn)
+
+  function choose(card: ChartCard) {
+    const next = chartChoiceToggledOf(card, chosen, drawn)
+    save(chartChoiceSaveOf(next))
+    navigate(routeWithChartChoice(route, next))
+    track(chartToggledEvent(card, !shown.includes(card)))
+  }
+
+  return { choice: chartsCard ? { shown, choose, charts: drawn } : undefined, shown }
 }
