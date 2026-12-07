@@ -362,6 +362,7 @@ export function ChannelSummaryFigures({
   edit,
   start,
   summaryRhythm = false,
+  cardComparison = false,
 }: {
   channel: ListedChannel | null
   route: Route
@@ -375,6 +376,11 @@ export function ChannelSummaryFigures({
    * outside App. The one way the flag reaches the summary.
    */
   summaryRhythm?: boolean | undefined
+  /**
+   * Whether the cards show their **Change** (stillstats#248): `release_card_comparison` with
+   * `release_summary_rhythm`, which App reads; off when absent, as outside App.
+   */
+  cardComparison?: boolean | undefined
   /** Opens the revenue consent screen for the channel on view. */
   onGiveRevenueConsent: () => void
   /** What the video list shows, which the summary's place draws in a window after publish. */
@@ -407,9 +413,14 @@ export function ChannelSummaryFigures({
   const view = useMemo<SummaryView | null>(
     () =>
       read?.kind === 'read'
-        ? summaryViewOf(read.body, undefined, { adsAndPremiumOnly, metrics, view: studioLinkView })
+        ? summaryViewOf(read.body, undefined, {
+            adsAndPremiumOnly,
+            metrics,
+            view: studioLinkView,
+            compare: cardComparison,
+          })
         : read,
-    [read, adsAndPremiumOnly, metrics, studioLinkView],
+    [read, adsAndPremiumOnly, metrics, studioLinkView, cardComparison],
   )
 
   const landed = useRangeFallback(view, route, navigate)

@@ -14,6 +14,15 @@ import type {
   Visibility,
 } from '@creator-analytics/api-types'
 import {
+  type ChangeFigure,
+  changeLineOf,
+  engagedViewsChangeOf,
+  revenueChangeOf,
+  subscribersGainedChangeOf,
+  viewsChangeOf,
+  watchHoursChangeOf,
+} from './card-change.ts'
+import {
   averageViewDurationCardOf,
   type Card,
   type CardOptions,
@@ -155,10 +164,12 @@ function sourcesOf({
 
 /**
  * The summary's options: the card's options, the RPM switch and the metric set (stillstats#124),
- * and the view the "Get more views" event reports (stillstats#101), for that event alone: nothing
- * the summary shows reads it (stillstats#125).
+ * the view the "Get more views" event reports (stillstats#101), for that event alone: nothing the
+ * summary shows reads it (stillstats#125), and `compare`, whether the cards show their **Change**:
+ * `release_card_comparison` and, until stillstats#259, `release_summary_rhythm` (stillstats#248).
+ * Off by default.
  */
-export type SummaryOptions = CardOptions & { view?: ViewPreference }
+export type SummaryOptions = CardOptions & { view?: ViewPreference; compare?: boolean }
 
 /**
  * What the summary shows for the API's answer: YouTube's own totals for the channel as cards,
@@ -199,30 +210,52 @@ export function summaryViewOf(
   const revenueShown =
     !revenue.refusal &&
     (body.format === 'all' ? revenueReportedIn(body.daily) : revenue.everyFormatRevenue !== 0)
-  const { adsAndPremiumOnly = false, metrics = everyMetric } = options
+  const { adsAndPremiumOnly = false, metrics = everyMetric, compare = false } = options
+  // The change line of a comparing card, with the comparison on and an earlier range answered.
+  const earlier = compare ? body.earlier : undefined
+  const changeOf = (figure: ChangeFigure) =>
+    earlier ? { change: changeLineOf(earlier, figure, locale) } : {}
   const cards: SummaryCard[] = []
   if (metrics.has('engagedViews')) {
-    cards.push({ type: 'engagedViews', ...engagedViewsCardOf(body, locale) })
-  }
-  if (metrics.has('watchTime')) {
-    cards.push({ type: 'watchTime', ...watchHoursCardOf(body.estimatedMinutesWatched, locale) })
-  }
-  if (metrics.has('revenue')) {
     cards.push({
-      type: 'revenue',
-      ...revenueCardOf(revenue, body.engagedViews, revenueShown, locale, {
-        adsAndPremiumOnly,
-        metrics,
-      }),
+      type: 'engagedViews',
+      ...engagedViewsCardOf(body, locale),
+      ...changeOf(engagedViewsChangeOf(body.engagedViews)),
     })
   }
-  if (metrics.has('views')) cards.push({ type: 'views', ...viewsCardOf(body.views, locale) })
+  if (metrics.has('watchTime')) {
+    cards.push({
+      type: 'watchTime',
+      ...watchHoursCardOf(body.estimatedMinutesWatched, locale),
+      ...changeOf(watchHoursChangeOf(body.estimatedMinutesWatched)),
+    })
+  }
+  if (metrics.has('revenue')) {
+    const card = revenueCardOf(revenue, body.engagedViews, revenueShown, locale, {
+      adsAndPremiumOnly,
+      metrics,
+    })
+    // A card with no figure of its own, a sentence in its place, keeps its change line empty.
+    const change =
+      card.message || revenue.refusal
+        ? earlier && { change: null }
+        : changeOf(revenueChangeOf(revenue.estimatedRevenue, revenue.currency))
+    cards.push({ type: 'revenue', ...card, ...change })
+  }
+  if (metrics.has('views')) {
+    cards.push({
+      type: 'views',
+      ...viewsCardOf(body.views, locale),
+      ...changeOf(viewsChangeOf(body.views)),
+    })
+  }
   // The previous API image answers neither total, as after a rollback or for a moment during a
   // deploy, so a missing total leaves its card out rather than show a number YouTube never gave.
   if (metrics.has('subscribersGained') && typeof body.subscribersGained === 'number') {
     cards.push({
       type: 'subscribersGained',
       ...subscribersGainedCardOf(body.subscribersGained, locale),
+      ...changeOf(subscribersGainedChangeOf(body.subscribersGained)),
     })
   }
   if (metrics.has('averageViewDuration') && typeof body.averageViewDuration === 'number') {

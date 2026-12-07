@@ -21,6 +21,12 @@ import { watchHoursTextOf } from './watch-hours.ts'
  * consent.
  */
 export interface Card extends Figure {
+  /**
+   * The **Change** line right under the number (`changeLineOf`, stillstats#248): its text and the
+   * words a screen reader reads. `null` keeps the line, empty, on a card that shows no figure of its
+   * own. Absent with no earlier range, as on lifetime or with the comparison off.
+   */
+  change?: RatioLine | null
   detail?: string
   /**
    * A smaller line under `detail`, or under the number with none: the text it shows, and the words a
