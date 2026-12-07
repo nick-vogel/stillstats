@@ -148,6 +148,19 @@ function openToggletips(): { name: string | null; texts: (string | null)[] }[] {
   }))
 }
 
+/**
+ * The open toggletips' accessible descriptions, as a screen reader gets them: the text of each
+ * element the dialog's `aria-describedby` names, in its order.
+ */
+function openToggletipDescriptions(): (string | null | undefined)[][] {
+  return [...document.querySelectorAll<HTMLElement>('[role="dialog"]')].map((dialog) =>
+    (dialog.getAttribute('aria-describedby') ?? '')
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((id) => document.getElementById(id)?.textContent),
+  )
+}
+
 /** How many times `text` shows in the document. */
 function timesShown(text: string): number {
   return document.body.textContent?.split(text).length - 1
@@ -254,6 +267,21 @@ describe("the summary's notes on their cards (stillstats#255)", () => {
       await press('Escape')
     }
     expect(openToggletips()).toEqual([])
+  })
+
+  test("each toggletip is described by its note's text, in order, so a screen reader reads the note as it opens", async () => {
+    everyNoteApi()
+    const container = await render()
+
+    await click(infoButton(container, 'revenue', 'About this revenue'))
+    expect(openToggletipDescriptions()).toEqual([[currencyNote, noFormatNote]])
+    await press('Escape')
+
+    for (const type of ['impressions', 'ctr'] as const) {
+      await click(infoButton(container, type, 'About the stored history'))
+      expect(openToggletipDescriptions()).toEqual([[historyNote]])
+      await press('Escape')
+    }
   })
 
   test('only the revenue, impressions and CTR cards carry an info button, each with its approved name', async () => {
