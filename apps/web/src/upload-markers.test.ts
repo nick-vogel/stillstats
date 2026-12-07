@@ -50,17 +50,13 @@ describe("an upload's text alternative", () => {
 })
 
 describe('where the upload markers sit', () => {
-  test("each marker sits at its publish day's index in the days, its place across the plot that index over the last index", () => {
+  test("each marker's place across the plot is its publish day's index in the days over the last index", () => {
     const markers = uploadMarkersOf(
       [upload('c', '2026-10-04'), upload('b', '2026-10-01'), upload('a', '2026-09-28')],
       week,
     )
 
-    expect(markers.map(({ index, place }) => [index, place])).toEqual([
-      [0, 0],
-      [3, 0.5],
-      [6, 1],
-    ])
+    expect(markers.map(({ place }) => place)).toEqual([0, 0.5, 1])
   })
 
   test('the markers run oldest first, the order the left and right keys move through', () => {
@@ -75,7 +71,7 @@ describe('where the upload markers sit', () => {
   test('a window of one day draws its marker at the middle, where the plots draw its point', () => {
     const markers = uploadMarkersOf([upload('a', '2026-10-04')], pointsOf('2026-10-04'))
 
-    expect(markers).toMatchObject([{ index: 0, place: 0.5 }])
+    expect(markers).toMatchObject([{ place: 0.5 }])
   })
 
   test('an upload on a day the days do not hold has no marker', () => {
@@ -99,7 +95,6 @@ describe('a single upload on its day', () => {
     expect(marker).toEqual({
       kind: 'single',
       day: '2026-10-01',
-      index: 3,
       place: 0.5,
       shape,
       text: uploadTextOf(upload('a', '2026-10-01', format)),
@@ -123,7 +118,6 @@ describe('more uploads on one day', () => {
     expect(markers[1]).toMatchObject({
       kind: 'tile',
       day: '2026-10-01',
-      index: 3,
       place: 0.5,
       count: 2,
       text: '2 uploads',
@@ -186,7 +180,7 @@ describe("markers whose boxes would overlap at the track's width", () => {
     expect(markers.map(({ kind }) => kind)).toEqual(['single', 'single'])
   })
 
-  test('a joined tile sits at the middle of the days it covers and reports its first and last day', () => {
+  test('a joined tile sits at the middle of the days it covers and reports its first day', () => {
     // Days 0 and 2 sit a third of the track apart, two thirds of a marker width at a span of 2.
     const markers = uploadMarkersOf([upload('b', '2026-09-30'), upload('a', '2026-09-28')], week, {
       span: 2,
@@ -196,19 +190,9 @@ describe("markers whose boxes would overlap at the track's width", () => {
       expect.objectContaining({
         kind: 'tile',
         day: '2026-09-28',
-        lastDay: '2026-09-30',
-        index: 0,
         place: 1 / 6,
       }),
     ])
-  })
-
-  test('a tile of one day reports that day as its last', () => {
-    const [tile] = uploadMarkersOf([upload('b', '2026-10-01'), upload('a', '2026-10-01')], week, {
-      span: 12,
-    })
-
-    expect(tile).toMatchObject({ kind: 'tile', day: '2026-10-01', lastDay: '2026-10-01' })
   })
 
   test("a day's tile and a nearby single join into one tile counting both", () => {
@@ -222,7 +206,6 @@ describe("markers whose boxes would overlap at the track's width", () => {
       expect.objectContaining({
         kind: 'tile',
         day: '2026-10-01',
-        lastDay: '2026-10-02',
         count: 3,
         text: '3 uploads',
       }),
@@ -257,7 +240,6 @@ describe("markers whose boxes would overlap at the track's width", () => {
       expect.objectContaining({
         kind: 'tile',
         day: '2026-09-28',
-        lastDay: '2026-09-30',
         count: 3,
         place: 1 / 6,
       }),
@@ -375,11 +357,20 @@ describe('the markers under a grouping (stillstats#280)', () => {
       weeks,
     )
 
-    expect(markers.map(({ kind, day, index, place }) => [kind, day, index, place])).toEqual([
-      ['tile', '2026-09-15', 1, 1 / 3],
-      ['single', '2026-09-30', 3, 1],
+    expect(markers.map(({ kind, day, place }) => [kind, day, place])).toEqual([
+      ['tile', '2026-09-15', 1 / 3],
+      ['single', '2026-09-30', 1],
     ])
-    expect(markers[0]).toMatchObject({ lastDay: '2026-09-17', count: 2, text: '2 uploads' })
+    expect(markers[0]).toMatchObject({ count: 2, text: '2 uploads' })
+  })
+
+  test('an upload on a day of a partial first period that the range does not hold has no marker', () => {
+    // Wednesday 9 September to Sunday 4 October: the first week holds 5 of its 7 days, not Monday 7.
+    const partial = periodsOf(rangeOf('2026-09-09', 26), 'week')
+
+    expect(
+      uploadMarkersOf([upload('b', '2026-09-09'), upload('a', '2026-09-07')], partial),
+    ).toEqual([expect.objectContaining({ kind: 'single', day: '2026-09-09', place: 0 })])
   })
 
   test("the upload days' lines are one for each period that holds an upload, at its point", () => {

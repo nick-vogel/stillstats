@@ -199,8 +199,9 @@ function TileMarker({
 
 /**
  * A faint dashed line at the x of each point that holds an upload day, a day or under a grouping a
- * period (`uploadDayPlacesOf`), drawn in a plot's box under its chart, so the series and the cursor paint over it. It takes no pointer and stays off the
- * accessibility tree: the marker row says the uploads.
+ * period (`uploadDayPlacesOf`), drawn in a plot's box under its chart, so the series and the cursor
+ * paint over it. It takes no pointer and stays off the accessibility tree: the marker row says the
+ * uploads.
  */
 export function UploadDayLines({ places }: { places: number[] }) {
   return places.map((place) => (

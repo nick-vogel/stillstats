@@ -3,9 +3,9 @@
 // `release_chart_grouping` on in the client settings unless a test turns it off, and read the
 // grouping through the numbers table, the "Group by" control, the engaged views chart's slider,
 // whose value text and live region need no layout, and the upload markers' row and card. The fake
-// answers the days a test gives it whatever the window, so a test's days stand for the range the API
-// resolves. happy-dom lays nothing out and TanStack Charts draws nothing here, so no test shows a dashed segment on screen,
-// where the control sits beside the chart mode, how the table's "N of M days" reads at a narrow
+// answers the days a test gives it whatever the window, so a test's days stand for the range the
+// API resolves. happy-dom lays nothing out and TanStack Charts draws nothing here, so no test shows
+// a dashed segment on screen, where the control sits beside the chart mode, how the table's "N of M days" reads at a narrow
 // width, or where an upload marker lands against a drawn point: the marker tests read the place
 // the row writes, and markers never join, since the track has no width here. metric-plot.test.ts
 // reads the dashed segment off the chart's scene, and the browser walk (`pnpm test:browser`) checks

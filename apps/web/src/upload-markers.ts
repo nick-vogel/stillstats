@@ -23,15 +23,10 @@ export interface MarkerPoint {
   days: readonly string[]
 }
 
-/**
- * Where a marker sits: its publish day (a tile's first), the index of the point that holds that
- * day, and its place across the plot.
- */
+/** Where a marker sits: its publish day (a tile's earliest), and its place across the plot. */
 interface MarkerPlace {
   /** YYYY-MM-DD, the publish day. */
   day: string
-  /** The index of the point that holds the day, the x every plot draws that point at. */
-  index: number
   /** From 0 at the plot's left edge to 1 at its right edge. */
   place: number
 }
@@ -40,15 +35,12 @@ interface MarkerPlace {
  * One marker under the charts: a single upload, drawn as its format's shape and opening its video,
  * or a tile for a point of more uploads (a day, or a period under a grouping), or for markers on
  * nearby points that would overlap, with their count, which opens a card of their rows. A tile's
- * `day` is its earliest publish day, its `index` its first point's, and its place the middle of the
- * points it covers.
+ * `day` is its earliest publish day, and its place the middle of the points it covers.
  */
 export type UploadMarker =
   | (MarkerPlace & { kind: 'single'; shape: MarkerShape; text: string; videoId: string })
   | (MarkerPlace & {
       kind: 'tile'
-      /** YYYY-MM-DD, its latest publish day: its `day` for a tile of one day. */
-      lastDay: string
       count: number
       text: string
       rows: TileRow[]
@@ -194,8 +186,8 @@ export function uploadMarkersOf(
         return index !== undefined && index >= first && index <= last
       })
       // Every group holds an upload: each starts as a point an upload's day maps to.
-      const days = grouped.map(({ publishDay }) => publishDay).toSorted()
-      const where = { day: days[0] as string, index: first, place }
+      const day = grouped.map(({ publishDay }) => publishDay).toSorted()[0] as string
+      const where = { day, place }
       const [only] = grouped
       if (only && grouped.length === 1) {
         return {
@@ -209,7 +201,6 @@ export function uploadMarkersOf(
       return {
         ...where,
         kind: 'tile',
-        lastDay: days.at(-1) as string,
         count: grouped.length,
         text: tileTextOf(grouped.length),
         rows: grouped.map((upload) => ({
