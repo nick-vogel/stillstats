@@ -74,6 +74,7 @@ import {
   sampleSupport,
   sampleUser,
   sampleVideos,
+  subscribersLostOn,
   videoDayOf,
   videoReachOf,
 } from './sample-channel.ts'
@@ -245,11 +246,18 @@ function summaryOf(query: URLSearchParams, history: boolean): ChannelSummaryAnsw
     const rows = videos.flatMap((video) => videoDayOf(video, day) ?? [])
     const sum = (key: keyof (typeof rows)[number]) => rows.reduce((all, row) => all + row[key], 0)
     const noFormat = format === 'all' ? noFormatRevenueOn(day) : 0
+    const views = sum('views')
+    const minutes = sum('estimatedMinutesWatched')
     return {
       day,
       engagedViews: sum('engagedViews'),
-      views: sum('views'),
-      estimatedMinutesWatched: sum('estimatedMinutesWatched'),
+      views,
+      estimatedMinutesWatched: minutes,
+      subscribersGained: sum('subscribersGained'),
+      // The sample ties no unsubscribes to a format, so one format's days lose none.
+      subscribersLost: format === 'all' ? subscribersLostOn(day) : 0,
+      // A sample figure from the day's minutes and views. The API answers Google's own, never this.
+      averageViewDuration: views === 0 ? 0 : Math.round((minutes * 60) / views),
       estimatedRevenue: cents(sum('estimatedRevenue') + noFormat),
       estimatedAdRevenue: cents(sum('estimatedAdRevenue')),
       estimatedRedPartnerRevenue: cents(sum('estimatedRedPartnerRevenue')),
@@ -294,6 +302,18 @@ function summaryOf(query: URLSearchParams, history: boolean): ChannelSummaryAnsw
       everyFormatRevenue,
     },
     daily,
+    ...(format === 'all'
+      ? {}
+      : {
+          everyFormatSubscribers: daysOf(chosen.range).map((day) => ({
+            day,
+            subscribersGained: sampleVideos.reduce(
+              (all, video) => all + (videoDayOf(video, day)?.subscribersGained ?? 0),
+              0,
+            ),
+            subscribersLost: subscribersLostOn(day),
+          })),
+        }),
     uploads: summaryUploadsOf(chosen.range, format),
     // A fictional sample total, so Everything's Subscribers card draws a figure (stillstats#152).
     subscriberTotal: 48_300,
