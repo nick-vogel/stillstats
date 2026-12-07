@@ -230,6 +230,7 @@ describe('the query string written for a video list route', () => {
       format: 'short',
       chart: 'aggregate',
       chartCard: 'watchTime',
+      chartGrouping: 'month',
       pageSize: 50,
       visibility: 'all',
       channel: 'c-2',
@@ -526,13 +527,14 @@ describe('the route after a column is switched off', () => {
 })
 
 describe('the route after a reset of the preferences', () => {
-  test('drops the chart mode, chart card, page size and visibility, so each shows its default, and keeps the rest', () => {
+  test('drops the chart mode, chart card, chart grouping, page size and visibility, so each shows its default, and keeps the rest', () => {
     const route = routeOf(
       'settings',
-      '?channel=c-2&window=last90&page=3&chart=aggregate&card=revenue&pageSize=25&visibility=all',
+      '?channel=c-2&window=last90&page=3&chart=aggregate&card=revenue&group=week&pageSize=25&visibility=all',
     )
 
     expect(route.chartCard).toBe('revenue')
+    expect(route.chartGrouping).toBe('week')
     expect(routeWithoutPreferences(route)).toStrictEqual({
       ...defaultRoute,
       channel: 'c-2',

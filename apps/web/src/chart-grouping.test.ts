@@ -1,0 +1,387 @@
+// @vitest-environment happy-dom
+// Limits: these tests render App in happy-dom against a fake API (`fake-api.ts`) with
+// `release_chart_grouping` on in the client settings unless a test turns it off, and read the
+// grouping through the numbers table, the "Group by" control and the engaged views chart's slider,
+// whose value text and live region need no layout. The fake answers the days a test gives it
+// whatever the window, so a test's days stand for the range the API resolves. happy-dom lays
+// nothing out and TanStack Charts draws nothing here, so no test shows a dashed segment on screen,
+// where the control sits beside the chart mode, or how the table's "N of M days" reads at a
+// narrow width; metric-plot.test.ts reads the dashed segment off the chart's scene, and the browser
+// walk (`pnpm test:browser`) checks it in Chrome under Week on Last 28 days. Nick checks the look at
+// /app. The rows' names are in happy-dom's default locale, en-US, as the app's other dates are in
+// the reader's.
+
+import { addDays, type ChannelDay, type Preferences } from '@creator-analytics/api-types'
+import { act } from 'react'
+import { afterEach, describe, expect, test, vi } from 'vitest'
+import { type FakeApi, installFakeApi, type RenderedApp, renderApp, settle } from './fake-api.ts'
+
+vi.mock('./analytics.ts', () => ({ track: vi.fn() }))
+
+let rendered: RenderedApp | null = null
+
+afterEach(() => {
+  rendered?.unmount()
+  rendered = null
+  vi.unstubAllGlobals()
+  localStorage.clear()
+})
+
+/** `count` days from `from`, each with one engaged view unless `numbers` gives a day its own. */
+function daysOf(
+  from: string,
+  count: number,
+  numbers: (day: string) => Partial<ChannelDay> = () => ({}),
+): ChannelDay[] {
+  return Array.from({ length: count }, (_, i) => {
+    const day = addDays(from, i)
+    return { day, engagedViews: 1, views: 2, estimatedMinutesWatched: 60, ...numbers(day) }
+  })
+}
+
+/** The fake API answering `days`, with `release_chart_grouping` on unless `flag` is false. */
+function groupingApi(days: ChannelDay[], saved: Preferences = {}, flag = true): FakeApi {
+  const api = installFakeApi(saved)
+  if (flag) {
+    api.clientSettings = {
+      ...api.clientSettings,
+      flags: { ...api.clientSettings.flags, release_chart_grouping: true },
+    }
+  }
+  api.summaryDays = days
+  return api
+}
+
+/** A paid channel's answer with revenue in dollars over `days`. */
+function earningApi(days: ChannelDay[], saved: Preferences = {}): FakeApi {
+  const api = groupingApi(days, saved)
+  api.channels = api.channels.map((channel) => ({
+    ...channel,
+    revenueConsentedAt: '2026-10-01T00:00:00.000Z',
+  }))
+  api.summaryRevenue = {
+    estimatedRevenue: 2,
+    estimatedAdRevenue: 1,
+    estimatedRedPartnerRevenue: 0,
+    currency: 'USD',
+    noFormatRevenue: 0,
+    everyFormatRevenue: 2,
+  }
+  return api
+}
+
+async function render(address = ''): Promise<HTMLElement> {
+  rendered = await renderApp(address)
+  return rendered.container
+}
+
+async function click(element: HTMLElement): Promise<void> {
+  await act(async () => element.click())
+  await settle()
+}
+
+/** The "Group by" radio group, found by the label it is named by, or null when it is hidden. */
+function groupByIn(container: HTMLElement): HTMLElement | null {
+  const groups = [...container.querySelectorAll<HTMLElement>('[role="radiogroup"]')]
+  return (
+    groups.find(
+      (group) =>
+        document.getElementById(group.getAttribute('aria-labelledby') ?? '')?.textContent ===
+        'Group by',
+    ) ?? null
+  )
+}
+
+/** The groupings the control offers, by their names, or null with no control. */
+function offersIn(container: HTMLElement): string[] | null {
+  const group = groupByIn(container)
+  return group
+    ? [...group.querySelectorAll('[role="radio"]')].map(({ textContent }) => textContent ?? '')
+    : null
+}
+
+/** The grouping the control shows checked. */
+function checkedIn(container: HTMLElement): string | null {
+  return (
+    groupByIn(container)?.querySelector('[role="radio"][aria-checked="true"]')?.textContent ?? null
+  )
+}
+
+async function chooseGrouping(container: HTMLElement, name: string): Promise<void> {
+  const radio = [
+    ...(groupByIn(container)?.querySelectorAll<HTMLElement>('[role="radio"]') ?? []),
+  ].find(({ textContent }) => textContent === name)
+  if (!radio) throw new Error(`No grouping named ${name}`)
+  await click(radio)
+}
+
+function captionIn(container: HTMLElement): string | null {
+  return container.querySelector('.numbers-table caption')?.textContent ?? null
+}
+
+/**
+ * The numbers table's rows, newest first as it sorts by default, each as its text reads, a partial
+ * period's "N of M days" included: its name, and its cells by their column's heading.
+ */
+function rowsIn(container: HTMLElement) {
+  const headings = [...container.querySelectorAll('.numbers-table thead th')].map(
+    ({ textContent }) => (textContent ?? '').replace(/[↑↓]/g, ''),
+  )
+  return [...container.querySelectorAll('.numbers-table tbody tr')].map((row) => ({
+    name: row.querySelector('th')?.textContent ?? '',
+    cells: Object.fromEntries(
+      [...row.querySelectorAll('td')].map((cell, index) => [
+        headings[index + 1],
+        cell.textContent ?? '',
+      ]),
+    ),
+  }))
+}
+
+/** Each row's name and engaged views, newest first. */
+function engagedViewsByRow(container: HTMLElement): [string, string | undefined][] {
+  return rowsIn(container).map(({ name, cells }) => [name, cells['Engaged views']])
+}
+
+describe('the groupings the "Group by" control offers', () => {
+  const lastDay = '2026-10-04'
+  const rangeOf = (count: number) => `from=${addDays(lastDay, 1 - count)}&to=${lastDay}`
+
+  test.each([
+    ['Last 7 days', '?window=last7', 7, null],
+    ['Last 28 days', '?window=last28', 28, ['Day', 'Week']],
+    ['Last 90 days', '?window=last90', 90, ['Day', 'Week', 'Month']],
+    ['Last 365 days', '?window=last365', 365, ['Day', 'Week', 'Month', 'Quarter']],
+    ['Lifetime, over 180 days', '?window=lifetime', 400, ['Day', 'Week', 'Month', 'Quarter']],
+    ['Lifetime, over 50 days', '?window=lifetime', 50, ['Day', 'Week']],
+    ['a custom range of 13 days', `?window=custom&${rangeOf(13)}`, 13, null],
+    ['a custom range of 14 days', `?window=custom&${rangeOf(14)}`, 14, ['Day', 'Week']],
+    ['a custom range of 59 days', `?window=custom&${rangeOf(59)}`, 59, ['Day', 'Week']],
+    ['a custom range of 60 days', `?window=custom&${rangeOf(60)}`, 60, ['Day', 'Week', 'Month']],
+    ['a custom range of 179 days', `?window=custom&${rangeOf(179)}`, 179, ['Day', 'Week', 'Month']],
+    [
+      'a custom range of 180 days',
+      `?window=custom&${rangeOf(180)}`,
+      180,
+      ['Day', 'Week', 'Month', 'Quarter'],
+    ],
+  ])(
+    'on %s are those it holds two periods of, hidden when only Day',
+    async (_range, address, count, offers) => {
+      groupingApi(daysOf(addDays(lastDay, 1 - count), count))
+      const container = await render(address)
+
+      expect(offersIn(container)).toEqual(offers)
+    },
+  )
+
+  test('with the flag off, there is no control and the charts and table stay daily, whatever is saved', async () => {
+    groupingApi(daysOf('2026-09-07', 28), { chartGrouping: 'week' }, false)
+    const container = await render('?window=last28&group=week')
+
+    expect(offersIn(container)).toBeNull()
+    expect(captionIn(container)).toBe('Numbers by day')
+    expect(rowsIn(container)).toHaveLength(28)
+  })
+})
+
+describe('the grouping in force', () => {
+  const days = daysOf('2026-07-07', 90)
+
+  test("is the address's over the saved preference", async () => {
+    groupingApi(days, { chartGrouping: 'month' })
+    const container = await render('?window=last90&group=week')
+
+    expect(checkedIn(container)).toBe('Week')
+    expect(captionIn(container)).toBe('Numbers by week')
+  })
+
+  test('is the saved preference with none in the address', async () => {
+    groupingApi(days, { chartGrouping: 'month' })
+    const container = await render('?window=last90')
+
+    expect(checkedIn(container)).toBe('Month')
+    expect(captionIn(container)).toBe('Numbers by month')
+  })
+
+  test('is Day with neither', async () => {
+    groupingApi(days)
+    const container = await render('?window=last90')
+
+    expect(checkedIn(container)).toBe('Day')
+    expect(captionIn(container)).toBe('Numbers by day')
+  })
+
+  test('on a range too short for the saved one, is the largest the range offers, and leaves the preference saved', async () => {
+    const api = groupingApi(daysOf('2026-09-07', 28), { chartGrouping: 'quarter' })
+    const container = await render('?window=last28')
+
+    expect(checkedIn(container)).toBe('Week')
+    expect(captionIn(container)).toBe('Numbers by week')
+    expect(api.requests.filter(({ method }) => method === 'PUT')).toEqual([])
+    expect(api.preferences.chartGrouping).toBe('quarter')
+  })
+
+  test('once chosen, saves the preference and writes the address', async () => {
+    const api = groupingApi(days)
+    const container = await render('?window=last90')
+
+    await chooseGrouping(container, 'Month')
+
+    expect(checkedIn(container)).toBe('Month')
+    expect(api.preferences.chartGrouping).toBe('month')
+    expect(rendered?.address()).toBe('?window=last90&group=month')
+  })
+
+  test('after "Reset preferences", is Day again on screen, whatever the address and the preference held', async () => {
+    vi.stubGlobal('confirm', () => true)
+    groupingApi(days, { chartGrouping: 'month' })
+    const container = await render('settings?window=last90&group=week')
+    await click(
+      [...container.querySelectorAll<HTMLButtonElement>('button')].find(
+        ({ textContent }) => textContent === 'Reset preferences',
+      ) as HTMLButtonElement,
+    )
+
+    await act(async () =>
+      window.history.pushState(null, '', `/${rendered?.address().replace('settings', '')}`),
+    )
+    await act(async () => window.dispatchEvent(new PopStateEvent('popstate')))
+    await settle()
+
+    expect(rendered?.address()).toBe('?window=last90')
+    expect(checkedIn(container)).toBe('Day')
+    expect(captionIn(container)).toBe('Numbers by day')
+  })
+})
+
+describe('the numbers table under a grouping', () => {
+  test('sums each Monday-to-Sunday week, a partial first and last week saying how many of its days it holds', async () => {
+    // Wednesday 2 September to Tuesday 22 September, each day's engaged views its day of the month.
+    groupingApi(daysOf('2026-09-02', 21, (day) => ({ engagedViews: Number(day.slice(8)) })))
+    const container = await render('?window=lifetime&group=week')
+
+    expect(engagedViewsByRow(container)).toEqual([
+      ['Week of Sep 21, 2 of 7 days', '43'],
+      ['Week of Sep 14', '119'],
+      ['Week of Sep 7', '70'],
+      ['Week of Aug 31, 5 of 7 days', '20'],
+    ])
+  })
+
+  test('sums each calendar month, never scaling a partial one up', async () => {
+    // 15 February to 4 October 2026, one engaged view a day.
+    groupingApi(daysOf('2026-02-15', 232))
+    const container = await render('?window=lifetime&group=month')
+
+    expect(engagedViewsByRow(container)).toEqual([
+      ['Oct 2026, 4 of 31 days', '4'],
+      ['Sep 2026', '30'],
+      ['Aug 2026', '31'],
+      ['Jul 2026', '31'],
+      ['Jun 2026', '30'],
+      ['May 2026', '31'],
+      ['Apr 2026', '30'],
+      ['Mar 2026', '31'],
+      ['Feb 2026, 14 of 28 days', '14'],
+    ])
+  })
+
+  test('sums each calendar quarter', async () => {
+    groupingApi(daysOf('2026-02-15', 232))
+    const container = await render('?window=lifetime&group=quarter')
+
+    expect(captionIn(container)).toBe('Numbers by quarter')
+    expect(engagedViewsByRow(container)).toEqual([
+      ['Q4 2026, 4 of 92 days', '4'],
+      ['Q3 2026', '92'],
+      ['Q2 2026', '91'],
+      ['Q1 2026, 45 of 90 days', '45'],
+    ])
+  })
+
+  test("works each period's RPM and CTR out from its own sums, never an average of its days'", async () => {
+    // Two full weeks from Monday 7 September. In the first, a day of 100 engaged views and $1 and
+    // a day of 300 and $1: $5.00 RPM, where the days' RPMs average $6.67. Their impressions, 100 at
+    // 10% and 300 at 2%, give 4.0% CTR, where the days' CTRs average 6.0%.
+    const firstWeek: Record<string, Partial<ChannelDay>> = {
+      '2026-09-07': { engagedViews: 100, estimatedRevenue: 1, impressions: 100, ctr: 0.1 },
+      '2026-09-08': { engagedViews: 300, estimatedRevenue: 1, impressions: 300, ctr: 0.02 },
+    }
+    earningApi(
+      daysOf('2026-09-07', 14, (day) => ({
+        engagedViews: 0,
+        estimatedRevenue: 0,
+        estimatedAdRevenue: 0,
+        estimatedRedPartnerRevenue: 0,
+        impressions: 0,
+        ctr: null,
+        ...firstWeek[day],
+      })),
+    )
+    const container = await render('?window=last28&group=week')
+    const [, first] = rowsIn(container)
+
+    expect(first?.name).toBe('Week of Sep 7')
+    expect([first?.cells.RPM, first?.cells.CTR, first?.cells.Impressions]).toEqual([
+      '$5.00',
+      '4.0%',
+      '400',
+    ])
+  })
+
+  test('counts only the days the stored history holds for impressions and CTR in the period the history starts in, and says how many', async () => {
+    // Two full weeks from Monday 7 September; the history starts on Wednesday 9 September.
+    groupingApi(
+      daysOf('2026-09-07', 14, (day) =>
+        day >= '2026-09-09' ? { impressions: 100, ctr: day === '2026-09-09' ? 0.1 : 0 } : {},
+      ),
+    )
+    const container = await render('?window=lifetime&group=week')
+
+    expect(
+      rowsIn(container).map(({ name, cells }) => [name, cells.Impressions, cells.CTR]),
+    ).toEqual([
+      ['Week of Sep 14', '700', '0.0%'],
+      ['Week of Sep 7', '500, 5 of 7 days', '2.0%, 5 of 7 days'],
+    ])
+  })
+})
+
+describe('the charts under a grouping', () => {
+  /** The engaged views chart's slider at its last point: its value text and what it announces. */
+  async function lastPointOf(container: HTMLElement) {
+    const plot = container.querySelector<HTMLElement>('.metric-chart .chart-plot')
+    if (!plot) throw new Error('No metric chart plot')
+    await act(async () => plot.focus())
+    await act(async () => {
+      plot.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }))
+    })
+    return {
+      title: plot.getAttribute('aria-valuetext'),
+      values: container.querySelector('.metric-chart p.visually-hidden[aria-live="polite"] > span')
+        ?.textContent,
+    }
+  }
+
+  test('in running total mode, each point is the running total at its period’s end, and a partial one says how many days it holds', async () => {
+    // Wednesday 2 September to Tuesday 22 September, each day's engaged views its day of the month.
+    groupingApi(daysOf('2026-09-02', 21, (day) => ({ engagedViews: Number(day.slice(8)) })))
+    const container = await render('?window=lifetime&group=week&chart=aggregate')
+
+    expect(await lastPointOf(container)).toEqual({
+      title: 'Week of Sep 21',
+      values: 'Engaged views 252, Views 42, 2 of 7 days',
+    })
+  })
+
+  test('daily, each point is its period’s own sum', async () => {
+    groupingApi(daysOf('2026-09-02', 21, (day) => ({ engagedViews: Number(day.slice(8)) })))
+    const container = await render('?window=lifetime&group=week&chart=daily')
+
+    expect(await lastPointOf(container)).toEqual({
+      title: 'Week of Sep 21',
+      values: 'Engaged views 43, Views 4, 2 of 7 days',
+    })
+  })
+})

@@ -1,7 +1,20 @@
-import type { ChartCard, RevenueCurrency, SummaryUpload } from '@creator-analytics/api-types'
+import type {
+  ChartCard,
+  ChartGrouping,
+  RevenueCurrency,
+  SummaryUpload,
+} from '@creator-analytics/api-types'
 import { Fragment, type ReactNode, useMemo } from 'react'
-import { ChartModes, useChartMode } from './ChartModes.tsx'
+import { ChartGroupings, ChartModes, useChartGrouping, useChartMode } from './ChartModes.tsx'
 import { type ChartCursorGroup, CursorPlot, useChartCursor } from './CursorPlot.tsx'
+import {
+  chartGroupingText,
+  groupingsOfferedOf,
+  type Period,
+  periodHoverOf,
+  periodNameOf,
+  periodsOf,
+} from './chart-grouping.ts'
 import type { HoverCard } from './chart-slider.ts'
 import { historyStartIndexOf, historyText } from './history.ts'
 import {
@@ -24,7 +37,12 @@ import {
   yDomainOf,
 } from './metric-plot.ts'
 import { NumbersTable } from './NumbersTable.tsx'
-import { defaultViewsSort, type ViewsTotal, viewsTableOf } from './numbers-table.ts'
+import {
+  defaultViewsSort,
+  isHistoryColumn,
+  type ViewsTotal,
+  viewsTableOf,
+} from './numbers-table.ts'
 import { metricSetOf, rpmAdsAndPremiumOnlyOf, usePreferences } from './preferences.ts'
 import { revenueText } from './revenue.ts'
 import type { Navigate, Route } from './route.ts'
@@ -36,7 +54,6 @@ import {
 } from './UploadMarkers.tsx'
 import { placeOf } from './upload-markers.ts'
 import {
-  axisLabelOf,
   type ChartDay,
   type ChartPoint,
   dayAfterPublishOf,
@@ -52,8 +69,9 @@ const text = {
   dateColumn: 'Date',
   dayColumn: 'Day',
   // The numbers table's total row is approved word for word in creator-analytics#67, its caption
-  // by Nick on 2026-10-10 for the creator-analytics#64 PR.
-  tableCaption: 'Numbers by day',
+  // by Nick on 2026-10-10 for the creator-analytics#64 PR, and its captions under a grouping in
+  // stillstats#249.
+  tableCaptions: chartGroupingText.tableCaptions,
   totalRow: 'Total',
   // Approved word for word in creator-analytics#76. Change it only with Nick.
   watchHoursColumn: 'Watch hours',
@@ -157,7 +175,10 @@ function plotsOf(
   return plots
 }
 
-const historyCharts: ChartCard[] = ['impressions', 'ctr']
+/** A drawn point with the period it stands for, which names it and says how much of it it holds. */
+interface PeriodPoint extends ChartPoint {
+  period: Period
+}
 
 function MetricPlot({
   plot,
@@ -166,7 +187,7 @@ function MetricPlot({
   overlay,
 }: {
   plot: Plot
-  points: ChartPoint[]
+  points: PeriodPoint[]
   group: ChartCursorGroup
   /** Drawn in the plot's box under its chart: the upload days' lines, or nothing. */
   overlay?: ReactNode
@@ -177,9 +198,16 @@ function MetricPlot({
   const { cursor } = group
   // The definition's identity is the library's update boundary, so it changes only with its lines.
   const definition = useMemo(
-    () => metricPlotDefinitionOf({ points, series, domain: [bottom, top], cursor }),
+    () =>
+      metricPlotDefinitionOf({
+        points,
+        series,
+        domain: [bottom, top],
+        cursor,
+      }),
     [points, series, bottom, top, cursor],
   )
+  const history = isHistoryColumn(plot.card)
   return (
     <div className="metric-chart">
       <h2>{heading}</h2>
@@ -205,7 +233,7 @@ function MetricPlot({
         <CursorPlot
           heading={heading}
           points={points}
-          cardOf={({ day }) => plot.cardOf(day)}
+          cardOf={({ day, period }) => periodHoverOf(plot.cardOf(day), period, history)}
           definition={definition}
           group={group}
           overlay={overlay}
@@ -219,7 +247,14 @@ function MetricPlot({
  * Engaged views and views, watch hours, estimated revenue and RPM over the window's days, daily or
  * as a running total under one toggle, with the note under the charts and their numbers table under
  * them, and the line on other sources under the table when the days carry revenue. The toggle
- * changes the charts only: the numbers table under them stays daily in both modes. With `shown`
+ * changes the charts only: the numbers table under them stays each point's own numbers in both
+ * modes. With `grouped` (`release_chart_grouping`, stillstats#249), "Group by" beside the toggle
+ * offers the groupings the range holds two periods of (`groupingsOfferedOf`), hidden when it offers
+ * Day alone; the grouping in force is the address's, then the saved preference, then Day, or the
+ * largest offered when the range cannot hold that one (`useChartGrouping`). The charts, their axis
+ * and the numbers table then read the range's periods (`periodsOf`): a point per period, named
+ * for it, the segment into a partial one dashed, its hover card and its table row saying how many
+ * of its days it holds. The upload markers and their day lines show under Day alone. With `shown`
  * null, every chart the days have shows, stacked on one x axis, and one cursor shows a card
  * on each; with a card, only that chart shows. The revenue chart shows only when the days carry
  * revenue and the total names its currency, which its amounts show in, and the RPM chart after it
@@ -251,6 +286,7 @@ export function MetricCharts({
   shown,
   uploads,
   part,
+  grouped = false,
 }: {
   days: ChartDay[]
   total: ViewsTotal
@@ -263,54 +299,87 @@ export function MetricCharts({
   uploads?: SummaryUpload[]
   /** The one part to show, the charts or the numbers table, or both without one. */
   part?: 'charts' | 'table'
+  /**
+   * Whether `release_chart_grouping` is on (stillstats#249): off when absent, as on the video
+   * detail, whose charts stay daily.
+   */
+  grouped?: boolean
 }) {
   const { mode, changeMode } = useChartMode(route, navigate)
+  const offered = useMemo<ChartGrouping[]>(
+    () => (grouped ? groupingsOfferedOf(days.length) : ['day']),
+    [grouped, days],
+  )
+  const { grouping, changeGrouping } = useChartGrouping(route, navigate, offered)
   const { saved } = usePreferences()
   const adsAndPremiumOnly = rpmAdsAndPremiumOnlyOf(saved)
   const metrics = metricSetOf(saved)
-  // Kept across renders, so each plot's definition changes only with the days, the mode or the RPM
-  // switch.
+  // Kept across renders, so each plot's definition changes only with the days, the grouping, the
+  // mode or the RPM switch.
+  const periods = useMemo(() => periodsOf(days, grouping), [days, grouping])
+  const pointDays = useMemo(() => periods.map(({ point }) => point), [periods])
   const charts = useMemo(
-    () => metricChartsOf(days, mode, { adsAndPremiumOnly }),
-    [days, mode, adsAndPremiumOnly],
+    () => metricChartsOf(pointDays, mode, { adsAndPremiumOnly }),
+    [pointDays, mode, adsAndPremiumOnly],
   )
-  // Each day's x is its index, kept with the charts.
-  const xs = useMemo(() => charts?.points.map((_, index) => index) ?? [], [charts])
+  const points = useMemo(
+    () =>
+      charts?.points.map((point, index) => {
+        const period = periods[index] as Period
+        return { ...point, period, partial: period.partial !== null }
+      }) ?? [],
+    [charts, periods],
+  )
+  // Each point's x is its index, kept with the charts.
+  const xs = useMemo(() => points.map((_, index) => index), [points])
   // One cursor for every chart, created here so a pointer, tap or key on any plot moves them all.
   const group = useChartCursor(xs)
   const drawn = chartsDrawnOf(days, metrics)
-  // The upload markers and their day lines sit under the engaged views chart, so they show with it.
-  const shownUploads = drawn.includes('engagedViews') ? uploads : undefined
+  // The upload markers and their day lines sit under the engaged views chart, so they show with it,
+  // and only under Day until stillstats#280 places them on a period's point.
+  const shownUploads = drawn.includes('engagedViews') && grouping === 'day' ? uploads : undefined
   const dayPlaces = useUploadDayPlaces(shownUploads, days)
-  const historyStart = historyStartIndexOf(days)
+  const historyStart = historyStartIndexOf(pointDays)
   const first = days[0]
   const last = days.at(-1)
+  const firstPeriod = periods[0]
+  const lastPeriod = periods.at(-1)
   const chartsShown = drawn.length > 0 || metrics.has('engagedViews') || metrics.has('watchTime')
   const tableShown =
-    viewsTableOf(days, total, defaultViewsSort, undefined, { metrics }).columns.length > 1
+    viewsTableOf(periods, total, defaultViewsSort, undefined, { metrics }).columns.length > 1
   if (!(part !== 'table' && chartsShown) && !(part !== 'charts' && tableShown)) return null
   const noteLine = note && <p className="note">{note}</p>
-  if (!charts || !first || !last) return part === 'table' ? null : noteLine || null
+  if (!charts || !first || !last || !firstPeriod || !lastPeriod) {
+    return part === 'table' ? null : noteLine || null
+  }
 
   const plots = plotsOf(charts, total.currency, adsAndPremiumOnly).filter(
     ({ card }) => drawn.includes(card) && (shown === null || card === shown),
   )
 
+  const modes = <ChartModes mode={mode} onChange={changeMode} />
   const chartsPart = (
     <>
-      <ChartModes mode={mode} onChange={changeMode} />
+      {offered.length > 1 ? (
+        <div className="metric-charts-toolbar">
+          {modes}
+          <ChartGroupings grouping={grouping} offered={offered} onChange={changeGrouping} />
+        </div>
+      ) : (
+        modes
+      )}
       {plots.map((plot, index) => (
         <Fragment key={plot.card}>
           <MetricPlot
             plot={plot}
-            points={charts.points}
+            points={points}
             group={group}
             overlay={
               <>
                 {dayPlaces && <UploadDayLines places={dayPlaces} />}
-                {historyStart !== null && historyCharts.includes(plot.card) && (
+                {historyStart !== null && isHistoryColumn(plot.card) && (
                   <HistoryStartLine
-                    place={placeOf(historyStart, days.length)}
+                    place={placeOf(historyStart, points.length)}
                     label={historyText.startMarker}
                   />
                 )}
@@ -329,8 +398,8 @@ export function MetricCharts({
         </Fragment>
       ))}
       <div className="metric-charts-axis" aria-hidden="true">
-        <span>{axisLabelOf(first)}</span>
-        {last !== first && <span>{axisLabelOf(last)}</span>}
+        <span>{periodNameOf(firstPeriod)}</span>
+        {lastPeriod !== firstPeriod && <span>{periodNameOf(lastPeriod)}</span>}
       </div>
       {shownUploads && (
         <UploadMarkers uploads={shownUploads} days={days} route={route} navigate={navigate} />
@@ -342,10 +411,10 @@ export function MetricCharts({
   const tablePart = (
     <>
       <NumbersTable
-        days={days}
+        periods={periods}
         total={total}
         text={{
-          caption: text.tableCaption,
+          caption: text.tableCaptions[grouping],
           headings: {
             day: dayAfterPublishOf(first) === undefined ? text.dateColumn : text.dayColumn,
             engagedViews: seriesNames.engagedViews,
