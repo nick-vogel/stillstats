@@ -303,7 +303,7 @@ describe('the summary placeholder holds the places the landed charts take, with 
     }
   }
 
-  test('under a saved Week grouping, with release_chart_grouping on, it holds no upload marker row, as none lands', async () => {
+  test('under a saved Week grouping, with release_chart_grouping on, it holds both upload marker rows, as both land at the week points (stillstats#280)', async () => {
     const api = togglesApi({ chartChoice: ['engagedViews', 'watchTime'], chartGrouping: 'week' })
     api.clientSettings = {
       ...api.clientSettings,
@@ -321,7 +321,7 @@ describe('the summary placeholder holds the places the landed charts take, with 
 
     const { held, landed } = await heldThenLanded(api)
 
-    expect(landed).toEqual({ charts: 2, legends: 1, markerRows: 0 })
+    expect(landed).toEqual({ charts: 2, legends: 1, markerRows: 2 })
     expect(held).toEqual(landed)
   })
 

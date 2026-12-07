@@ -162,8 +162,9 @@
 // widths read against the grid, and in both layouts it fails on a card out of the layout's order,
 // and at 375px on a grid child not as wide as the grid, not at its left, or not below the one
 // before it. Between the two layouts, with the chart grouping on (`release_chart_grouping`,
-// stillstats#249) for one step, it fails when Last 28 days under Week draws the engaged views line's
-// segment into the partial last week solid. Then, with the summary rhythm on
+// stillstats#249) for two steps, it fails when Last 28 days under Week draws the engaged views line's
+// segment into the partial last week solid, or, on any plot, an upload marker or upload line off the
+// point of a week that holds an upload (stillstats#280). Then, with the summary rhythm on
 // (`release_summary_rhythm`, stillstats#244), which the stub serves for those steps alone, in
 // Everything in light mode on the paid sample channel: at
 // 1440px and 375px, the summary's read held, it fails when a card's left edge, top or height, or the
@@ -221,6 +222,7 @@ import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 import {
   appliedCopyOf,
+  type ChannelSummaryAnswer,
   type LayoutCard,
   type VideoDetailAnswer,
   type VideoListAnswer,
@@ -8125,6 +8127,87 @@ try {
       }
     },
   )
+
+  // stillstats#280: with `release_chart_grouping` on, which the stub serves for this step alone, in
+  // Everything in light mode at 1440px, Last 28 days under Week on the sample channel. The walk
+  // reads the summary from the stub over HTTP, as the app does, to know which week holds each
+  // upload. Each plot draws its points across its chart's full width (the plots draw no margin), so
+  // a week's point sits at its index over the last index of that width. On every plot, each marker
+  // in both rows sits at the point of a week that holds an upload, one marker for each such week in
+  // order, and the plot's upload lines sit at the same points.
+  await walk('state: under Week on Last 28 days, each upload marker sits on its week', async () => {
+    const summary = (await (
+      await fetch(`${stub.origin}/api/channels/${sampleChannel.id}/summary?window=last28`)
+    ).json()) as ChannelSummaryAnswer
+    const days = summary.daily.map(({ day }) => day)
+    const mondayOf = (day: string) => {
+      const date = new Date(`${day}T00:00:00Z`)
+      date.setUTCDate(date.getUTCDate() - ((date.getUTCDay() + 6) % 7))
+      return date.toISOString().slice(0, 10)
+    }
+    const weeks = [...new Set(days.map(mondayOf))]
+    const held = [
+      ...new Set(
+        summary.uploads
+          .filter(({ publishDay }) => days.includes(publishDay))
+          .map(({ publishDay }) => weeks.indexOf(mondayOf(publishDay))),
+      ),
+    ].toSorted((a, b) => a - b)
+    if (weeks.length < 2 || held.length < 2) {
+      throw new Error(
+        `Last 28 days holds ${weeks.length} weeks and uploads in ${held.length}, too few to place`,
+      )
+    }
+    stub.setFlags({ release_chart_grouping: true })
+    try {
+      await send('Emulation.setDeviceMetricsOverride', { ...wideAt(1440), mobile: false })
+      await goTo({ path: '/app/?window=last28&group=week', page: false })
+      await waitFor(
+        `document.querySelectorAll('fieldset.upload-markers .upload-marker').length > 0`,
+        'No upload marker under Week',
+      )
+      const drawn = (await evaluate(`(() => {
+        const section = document.querySelector('section.metric-charts')
+        const centreOf = (element) => {
+          const box = element.getBoundingClientRect()
+          return box.left + box.width / 2
+        }
+        const xsOf = (elements) => [...elements].map(centreOf).sort((a, b) => a - b)
+        return {
+          plots: [...section.querySelectorAll('.metric-chart .chart-plot')].map((plot) => {
+            const { left, width } = plot.querySelector('.cursor-plot-chart svg').getBoundingClientRect()
+            return { left, width, lines: xsOf(plot.querySelectorAll('.upload-day-line')) }
+          }),
+          rows: [...section.querySelectorAll('.upload-markers')].map((row) =>
+            xsOf(row.querySelectorAll('.upload-marker')),
+          ),
+        }
+      })()`)) as { plots: { left: number; width: number; lines: number[] }[]; rows: number[][] }
+      const misplaced: string[] = []
+      drawn.plots.forEach((plot, at) => {
+        const points = held.map((week) => plot.left + (plot.width * week) / (weeks.length - 1))
+        const off = (xs: number[]) =>
+          xs.length !== points.length || xs.some((x, k) => Math.abs(x - (points[k] ?? 0)) >= 1)
+        if (off(plot.lines)) {
+          misplaced.push(`plot ${at + 1}'s lines at ${plot.lines}, its points at ${points}`)
+        }
+        drawn.rows.forEach((row, index) => {
+          if (off(row)) {
+            misplaced.push(`row ${index + 1} at ${row}, plot ${at + 1}'s points at ${points}`)
+          }
+        })
+      })
+      if (drawn.plots.length === 0 || drawn.rows.length === 0 || misplaced.length > 0) {
+        throw new Error(
+          `Under Week the upload markers are off their weeks' points: ${drawn.plots.length} plots, ${drawn.rows.length} rows; ${misplaced.join('; ')}`,
+        )
+      }
+    } finally {
+      stub.setFlags({})
+      await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
+      await goTo({ path: '/app/', page: false })
+    }
+  })
 
   // stillstats#257, which settles stillstats#135 and stillstats#247 and widens stillstats#255's
   // step on the charts' top (stillstats#167). In Everything in light mode, with the summary's read

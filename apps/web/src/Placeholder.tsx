@@ -1,13 +1,11 @@
 import type { ListedChannel } from '@creator-analytics/api-types'
 import { type CSSProperties, Fragment, useEffect, useState } from 'react'
-import { groupingExpectedOf } from './chart-grouping.ts'
 import { launchChartRows } from './launch-chart.ts'
 import { chartsHeldOf } from './metric-charts.ts'
 import { numbersTableRowsOf } from './numbers-table.ts'
 import {
   chartCardOf,
   chartChoiceOf,
-  chartGroupingOf,
   chartModeOf,
   metricSetOf,
   revenueSourcesOf,
@@ -137,12 +135,11 @@ export function TablePlaceholder({ rows }: { rows: number }) {
  * With `toggles` (`release_chart_toggles`, stillstats#290), at every screen size, it holds a place
  * for each chart the saved choice shows (`chartsHeldOf`), the first at 10rem and each after it at
  * 6rem (app.css), the engaged views legend in engaged views' place alone. With engaged views in the
- * metric set, and under Day, it holds the upload marker rows' places too: the row under the axis,
- * and the mirror row under the first chart's place when it holds more than one, since it cannot know
- * before the answer whether the window holds an upload. A window with none moves up by the rows when
- * the numbers land, the cost creator-analytics#509 accepted for the revenue sources button. With
- * `grouped` (`release_chart_grouping`, stillstats#249), the grouping is the one the window is
- * expected to have in force (`groupingExpectedOf`), as the charts draw the rows under Day alone.
+ * metric set it holds the upload marker rows' places too, under every grouping, as the charts draw
+ * them at a period's point (stillstats#280): the row under the axis, and the mirror row under the
+ * first chart's place when it holds more than one, since it cannot know before the answer whether
+ * the window holds an upload. A window with none moves up by the rows when the numbers land, the
+ * cost creator-analytics#509 accepted for the revenue sources button.
  * Without `revenueConsented`, the channel on view's revenue consent, it holds no revenue or RPM
  * chart's place, as none lands; a channel with consent but no revenue, or without the stored
  * history, moves up by the places of those charts when the numbers land, since only the answer
@@ -152,22 +149,17 @@ export function MetricChartsPlaceholder({
   route,
   part,
   toggles = false,
-  grouped = false,
   revenueConsented = true,
 }: {
   route: Route
   part?: 'charts' | 'table'
   toggles?: boolean
-  grouped?: boolean
   revenueConsented?: boolean
 }) {
   const { saved } = usePreferences()
   const mode = chartModeOf(route, saved)
   const metrics = metricSetOf(saved)
   const engagedViewsShown = metrics.has('engagedViews')
-  const markerRowsHeld =
-    engagedViewsShown &&
-    (!grouped || groupingExpectedOf(route, chartGroupingOf(route, saved)) === 'day')
   const held = toggles ? chartsHeldOf(chartChoiceOf(route, saved), metrics, revenueConsented) : []
   return (
     <div className={`video-detail-section metric-charts${toggles ? ' metric-charts-toggled' : ''}`}>
@@ -181,13 +173,13 @@ export function MetricChartsPlaceholder({
                 {card === 'engagedViews' && <Placeholder shape="legend" />}
                 <Placeholder shape="chart" />
               </div>
-              {markerRowsHeld && index === 0 && held.length > 1 && (
+              {engagedViewsShown && index === 0 && held.length > 1 && (
                 <Placeholder shape="upload-markers" />
               )}
             </Fragment>
           ))}
           <Placeholder shape="axis" />
-          {markerRowsHeld && <Placeholder shape="upload-markers" />}
+          {engagedViewsShown && <Placeholder shape="upload-markers" />}
           {mode === 'aggregate' && <Placeholder shape="total-note" />}
           <Placeholder shape="note" />
         </>

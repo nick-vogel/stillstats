@@ -189,7 +189,6 @@ function SummaryFiguresView({
               route={route}
               part={part}
               toggles={chartToggles}
-              grouped={grouped}
               revenueConsented={revenueConsented}
             />
           }
@@ -268,20 +267,17 @@ function SummaryFiguresView({
  * grid's section gaps (stillstats#256), and each card's place is its type's height, as the landed
  * card is (stillstats#257). With `toggles` (`release_chart_toggles`, stillstats#290), the charts'
  * place holds the charts the saved choice shows, the revenue and RPM charts only with
- * `revenueConsented`, and with `grouped` (`release_chart_grouping`) the upload marker rows only
- * under the grouping expected in force.
+ * `revenueConsented`.
  */
 function ChannelSummaryPlaceholder({
   route,
   rhythm,
   toggles,
-  grouped,
   revenueConsented,
 }: {
   route: Route
   rhythm: boolean
   toggles: boolean
-  grouped: boolean
   revenueConsented: boolean
 }) {
   const { saved } = usePreferences()
@@ -296,7 +292,6 @@ function ChannelSummaryPlaceholder({
               route={route}
               part="charts"
               toggles={toggles}
-              grouped={grouped}
               revenueConsented={revenueConsented}
             />
           ) : type === 'numbersTable' ? (
@@ -304,7 +299,6 @@ function ChannelSummaryPlaceholder({
               route={route}
               part="table"
               toggles={toggles}
-              grouped={grouped}
               revenueConsented={revenueConsented}
             />
           ) : (
@@ -535,7 +529,6 @@ export function ChannelSummaryFigures({
           route={route}
           rhythm={summaryRhythm}
           toggles={chartToggles}
-          grouped={grouped}
           revenueConsented={revenueConsented}
         />
       ) : landed.kind === 'refused' ? (

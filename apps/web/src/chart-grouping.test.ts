@@ -1,15 +1,17 @@
 // @vitest-environment happy-dom
 // Limits: these tests render App in happy-dom against a fake API (`fake-api.ts`) with
 // `release_chart_grouping` on in the client settings unless a test turns it off, and read the
-// grouping through the numbers table, the "Group by" control and the engaged views chart's slider,
-// whose value text and live region need no layout. The fake answers the days a test gives it
-// whatever the window, so a test's days stand for the range the API resolves. happy-dom lays
-// nothing out and TanStack Charts draws nothing here, so no test shows a dashed segment on screen,
-// where the control sits beside the chart mode, or how the table's "N of M days" reads at a
-// narrow width; metric-plot.test.ts reads the dashed segment off the chart's scene, and the browser
-// walk (`pnpm test:browser`) checks it in Chrome under Week on Last 28 days. Nick checks the look at
-// /app. The rows' names are in happy-dom's default locale, en-US, as the app's other dates are in
-// the reader's.
+// grouping through the numbers table, the "Group by" control, the engaged views chart's slider,
+// whose value text and live region need no layout, and the upload markers' row and card. The fake
+// answers the days a test gives it whatever the window, so a test's days stand for the range the
+// API resolves. happy-dom lays nothing out and TanStack Charts draws nothing here, so no test shows
+// a dashed segment on screen, where the control sits beside the chart mode, how the table's "N of M
+// days" reads at a narrow width, or where an upload marker lands against a drawn point: the marker
+// tests read the place the row writes, and markers never join, since the track has no width here.
+// metric-plot.test.ts reads the dashed segment off the chart's scene, and the browser walk (`pnpm
+// test:browser`) checks it in Chrome under Week on Last 28 days, and each marker and upload line on
+// its week's point there (stillstats#280). Nick checks the look at /app. The rows' names are in
+// happy-dom's default locale, en-US, as the app's other dates are in the reader's.
 
 import { addDays, type ChannelDay, type Preferences } from '@creator-analytics/api-types'
 import { act } from 'react'
@@ -383,5 +385,46 @@ describe('the charts under a grouping', () => {
       title: 'Week of Sep 21',
       values: 'Engaged views 43, Views 4, 2 of 7 days',
     })
+  })
+})
+
+describe('the upload markers under a grouping (stillstats#280)', () => {
+  /** The markers of the row under the axis, the fieldset "Uploads". */
+  function markersIn(container: HTMLElement): HTMLElement[] {
+    return [...container.querySelectorAll<HTMLElement>('fieldset.upload-markers .upload-marker')]
+  }
+
+  test('under Week, two uploads in one week share one tile, whose card lists both newest first, each dated by its own publish day', async () => {
+    // Monday 7 September to Sunday 4 October: four whole weeks, the uploads both in the second.
+    const api = groupingApi(daysOf('2026-09-07', 28))
+    api.summaryUploads = [
+      { id: 'video-2', title: 'A Short', publishDay: '2026-09-17', format: 'short' },
+      { id: 'video-1', title: 'A video', publishDay: '2026-09-15', format: 'video' },
+    ]
+    const container = await render('?window=last28&group=week')
+    const markers = markersIn(container)
+
+    expect(markers.map((marker) => marker.getAttribute('aria-label'))).toEqual(['2 uploads'])
+    const [tile] = markers
+    if (!tile) throw new Error('No tile')
+    await click(tile)
+
+    expect(
+      [...document.querySelectorAll('.upload-marker-row')].map(({ textContent }) => textContent),
+    ).toEqual(['Short: A ShortSep 17, 2026', 'Video: A videoSep 15, 2026'])
+  })
+
+  test("under Month, the marker and every plot's upload line sit at the upload's month's point", async () => {
+    // 1 August to 31 October: three whole months, the upload in the second, the middle point.
+    const api = groupingApi(daysOf('2026-08-01', 92))
+    api.summaryUploads = [
+      { id: 'video-1', title: 'A video', publishDay: '2026-09-30', format: 'video' },
+    ]
+    const container = await render('?window=lifetime&group=month')
+
+    expect(markersIn(container).map((marker) => marker.style.left)).toEqual(['50%'])
+    const lines = [...container.querySelectorAll<HTMLElement>('.metric-chart .upload-day-line')]
+    expect(lines.length).toBe(container.querySelectorAll('.metric-chart').length)
+    expect(new Set(lines.map((line) => line.style.left))).toEqual(new Set(['50%']))
   })
 })
