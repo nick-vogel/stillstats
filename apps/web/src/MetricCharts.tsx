@@ -1,4 +1,9 @@
-import type { ChartCard, RevenueCurrency, SummaryUpload } from '@creator-analytics/api-types'
+import type {
+  ChartCard,
+  ChartGrouping,
+  RevenueCurrency,
+  SummaryUpload,
+} from '@creator-analytics/api-types'
 import { Fragment, type ReactNode, useMemo } from 'react'
 import { ChartGroupings, ChartModes, useChartGrouping, useChartMode } from './ChartModes.tsx'
 import { type ChartCursorGroup, CursorPlot, useChartCursor } from './CursorPlot.tsx'
@@ -301,7 +306,10 @@ export function MetricCharts({
   grouped?: boolean
 }) {
   const { mode, changeMode } = useChartMode(route, navigate)
-  const offered = useMemo(() => groupingsOfferedOf(grouped ? days.length : 1), [grouped, days])
+  const offered = useMemo<ChartGrouping[]>(
+    () => (grouped ? groupingsOfferedOf(days.length) : ['day']),
+    [grouped, days],
+  )
   const { grouping, changeGrouping } = useChartGrouping(route, navigate, offered)
   const { saved } = usePreferences()
   const adsAndPremiumOnly = rpmAdsAndPremiumOnlyOf(saved)

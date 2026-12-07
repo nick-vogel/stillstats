@@ -1724,7 +1724,7 @@ export function App({
                             markedBy={markedBy}
                             onMark={markVideoBy('chart')}
                             summaryRhythm={flagOf(clientSettings, 'release_summary_rhythm')}
-                            chartGrouping={flagOf(clientSettings, 'release_chart_grouping')}
+                            grouped={flagOf(clientSettings, 'release_chart_grouping')}
                           />
                           <VideoList
                             channel={channelOnView}

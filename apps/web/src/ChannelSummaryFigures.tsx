@@ -131,7 +131,7 @@ export interface SummaryStart {
  * the screen's gap puts it 1.5rem under the grid's last card, and each metric card and the
  * Subscribers card is as tall as the lines its type can show, a row as its tallest card
  * (stillstats#257). On a screen too small to stack the charts, the cards choose the one that shows,
- * where more than one is drawn. With `chartGrouping` (`release_chart_grouping`, stillstats#249) the
+ * where more than one is drawn. With `grouped` (`release_chart_grouping`, stillstats#249) the
  * charts and the numbers table group their days by the grouping in force.
  */
 function SummaryFiguresView({
@@ -141,7 +141,7 @@ function SummaryFiguresView({
   onGiveRevenueConsent,
   edit,
   summaryRhythm,
-  chartGrouping,
+  grouped,
 }: {
   view: Extract<SummaryView, { kind: 'figures' }>
   route: Route
@@ -149,7 +149,7 @@ function SummaryFiguresView({
   onGiveRevenueConsent: () => void
   edit: SummaryEdit | undefined
   summaryRhythm: boolean
-  chartGrouping: boolean
+  grouped: boolean
 }) {
   const { choice, shown } = useChartChoice(route, navigate, view.daily)
   const Charts = useChartOfMount(LoadedMetricCharts, LazyMetricCharts)
@@ -167,7 +167,7 @@ function SummaryFiguresView({
       shown,
       uploads: view.uploads,
       part,
-      grouped: chartGrouping,
+      grouped,
     }
     return (
       <ChunkErrorBoundary resetKey={`${route.window}:${route.format}`}>
@@ -366,7 +366,7 @@ export function ChannelSummaryFigures({
   edit,
   start,
   summaryRhythm = false,
-  chartGrouping = false,
+  grouped = false,
 }: {
   channel: ListedChannel | null
   route: Route
@@ -384,7 +384,7 @@ export function ChannelSummaryFigures({
    * Whether `release_chart_grouping` is on (stillstats#249), which App reads: off when absent, as
    * outside App. The one way the flag reaches the charts.
    */
-  chartGrouping?: boolean | undefined
+  grouped?: boolean | undefined
   /** Opens the revenue consent screen for the channel on view. */
   onGiveRevenueConsent: () => void
   /** What the video list shows, which the summary's place draws in a window after publish. */
@@ -475,7 +475,7 @@ export function ChannelSummaryFigures({
           onGiveRevenueConsent={onGiveRevenueConsent}
           edit={edit}
           summaryRhythm={summaryRhythm}
-          chartGrouping={chartGrouping}
+          grouped={grouped}
         />
       )}
     </>

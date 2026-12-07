@@ -6,7 +6,7 @@ import {
   daysFrom,
 } from '@creator-analytics/api-types'
 import type { HoverCard } from './chart-slider.ts'
-import { dayCtrOf, impressionsOf } from './history.ts'
+import { dayCtrOf, daysCarryHistory, impressionsOf } from './history.ts'
 import type { Option } from './ListSelect.tsx'
 import { heldDaysLabelOf } from './processing.ts'
 import {
@@ -193,7 +193,7 @@ export function periodsOf(days: ChartDay[], grouping: ChartGrouping): Period[] {
     if (last?.start === start) last.days.push(day)
     else groups.push({ start, days: [day] })
   }
-  const history = days.some((day) => impressionsOf(day) !== null)
+  const history = daysCarryHistory(days)
   return groups.map(({ start, days: held }) => {
     const length = rules.lengthOf(start)
     const historyHeld = held.filter((day) => impressionsOf(day) !== null).length

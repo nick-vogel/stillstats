@@ -14,7 +14,7 @@ import { ctrTextOf, daysCarryHistory } from './history.ts'
 import { everyMetric, type MetricSet, rpmShownIn } from './metric-set.ts'
 import { moneyTextOf, rpmOf } from './revenue.ts'
 import { isSourceColumn, sortAnnouncementOf, type TableSort } from './tables.ts'
-import { type ChartDay, daysCarryRevenue, type NumberColumn, numberColumns } from './views-chart.ts'
+import { daysCarryRevenue, type NumberColumn, numberColumns } from './views-chart.ts'
 import { watchHoursTextOf } from './watch-hours.ts'
 
 /**
@@ -141,12 +141,11 @@ export interface ViewsTable {
   total: Partial<Record<ValueColumn, string>>
 }
 
-interface DayInWindow {
-  day: ChartDay
-  /** The day's place in the window: its first day is 0. */
-  place: number
+interface PeriodInWindow {
   /** The period the row stands for: the day itself under Day. */
   period: Period
+  /** The period's place in the window: its first period is 0. */
+  place: number
 }
 
 /** The revenue amounts of a day or the total, a missing one as 0. */
@@ -181,13 +180,13 @@ function columnValueOf(
  * for a day with no RPM.
  */
 function sortValueOf(
-  { day, place }: DayInWindow,
+  { period, place }: PeriodInWindow,
   column: ViewsColumn,
   adsAndPremiumOnly: boolean,
 ): number | null {
-  // The dates, and the days after publish, run in the window's order, so its place sorts both.
+  // The periods, and the days after publish, run in the window's order, so its place sorts both.
   if (column === 'day') return place
-  return columnValueOf(day, column, adsAndPremiumOnly)
+  return columnValueOf(period.point, column, adsAndPremiumOnly)
 }
 
 function numberTextsOf(
@@ -212,14 +211,14 @@ function compareValues(a: number | null, b: number | null, sign: number): number
 }
 
 function sorted(
-  days: DayInWindow[],
+  periods: PeriodInWindow[],
   { column, direction }: ViewsSort,
   adsAndPremiumOnly: boolean,
-): DayInWindow[] {
+): PeriodInWindow[] {
   const sign = direction === 'ascending' ? 1 : -1
-  const sortKeyOf = (day: DayInWindow) => sortValueOf(day, column, adsAndPremiumOnly)
-  // A tie keeps the newest day first, so the order never depends on the sort before it.
-  return days.toSorted(
+  const sortKeyOf = (row: PeriodInWindow) => sortValueOf(row, column, adsAndPremiumOnly)
+  // A tie keeps the newest period first, so the order never depends on the sort before it.
+  return periods.toSorted(
     (a, b) => compareValues(sortKeyOf(a), sortKeyOf(b), sign) || b.place - a.place,
   )
 }
@@ -260,15 +259,15 @@ export function viewsTableOf(
   const sort = (columns as string[]).includes(asked.column) ? asked : defaultViewsSort
   const historyShown = cells.some(({ column }) => isHistoryColumn(column))
   const rows = sorted(
-    periods.map((period, place) => ({ day: period.point, place, period })),
+    periods.map((period, place) => ({ period, place })),
     sort,
     adsAndPremiumOnly,
-  ).map(({ day, period }) => ({
+  ).map(({ period }) => ({
     key: period.start,
     day: periodNameOf(period, locale),
     ...(period.partial ? { partial: period.partial } : {}),
     ...(historyShown && period.historyPartial ? { historyPartial: period.historyPartial } : {}),
-    ...numberTextsOf(day, cells, adsAndPremiumOnly, locale),
+    ...numberTextsOf(period.point, cells, adsAndPremiumOnly, locale),
   }))
   return { columns, sort, rows, total: numberTextsOf(total, cells, adsAndPremiumOnly, locale) }
 }
