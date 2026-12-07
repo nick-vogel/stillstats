@@ -1,4 +1,4 @@
-import type { VideoNumbers } from '../channel-data.ts'
+import type { ChannelNumbers, VideoNumbers } from '../channel-data.ts'
 import {
   acceptsContentTypeFilter,
   asksChannel,
@@ -6,9 +6,35 @@ import {
   contentTypeFilterOf,
   metricHeader,
   type Report,
-  videoMetricNamesOf,
+  videoMetricNames,
 } from './report.ts'
 import { reportedDays, rowsOf } from './rows.ts'
+
+type DayMetric = keyof VideoNumbers | keyof ChannelNumbers
+
+/**
+ * The metrics a channel day answers: the video numbers, which the last processed day's query asks
+ * for, and the channel summary's subscribers lost and average view duration.
+ */
+const dayMetricNames: DayMetric[] = [...videoMetricNames, 'subscribersLost', 'averageViewDuration']
+
+/** The numbers a channel day holds; every other metric is 0. */
+const heldDayMetrics: (keyof ChannelNumbers)[] = [
+  'engagedViews',
+  'views',
+  'estimatedMinutesWatched',
+  'subscribersGained',
+  'subscribersLost',
+  'averageViewDuration',
+]
+
+/** The query's metrics, when each is one a channel day answers. */
+function dayMetricNamesOf(query: URLSearchParams): DayMetric[] | undefined {
+  const metrics = (query.get('metrics') ?? '').split(',')
+  return metrics.every((metric) => (dayMetricNames as string[]).includes(metric))
+    ? (metrics as DayMetric[])
+    : undefined
+}
 
 const dayMs = 24 * 60 * 60 * 1000
 
@@ -23,22 +49,22 @@ function daysBetween(startDate: string, endDate: string): string[] {
 
 /**
  * The channel's numbers for each day of a range, `dimensions=day`: the channel's own days when it
- * holds them, and otherwise every day with zeros. With a `creatorContentType==` filter, the
- * format's own days, and none when it holds none.
+ * holds them, each metric a day leaves unset 0, and otherwise every day with zeros. With a
+ * `creatorContentType==` filter, the format's own days, and none when it holds none.
  */
 export const dailyTotals: Report = {
   matches: (query) =>
-    asksChannel(query, 'day') && acceptsContentTypeFilter(query) && !!videoMetricNamesOf(query),
+    asksChannel(query, 'day') && acceptsContentTypeFilter(query) && !!dayMetricNamesOf(query),
   needsMonetaryScope: () => false,
   answer(asked) {
     const { query } = asked
-    const metrics = videoMetricNamesOf(query) ?? []
+    const metrics = dayMetricNamesOf(query) ?? []
     const contentType = contentTypeFilterOf(query)
     const heldDays = channelNumbersOf(asked, contentType)?.days
     const zeroEveryDay = contentType === null && heldDays === undefined
-    const numberOf = (day: string, metric: keyof VideoNumbers) =>
-      metric === 'engagedViews' || metric === 'views' || metric === 'estimatedMinutesWatched'
-        ? (heldDays?.[day]?.[metric] ?? 0)
+    const numberOf = (day: string, metric: DayMetric) =>
+      (heldDayMetrics as DayMetric[]).includes(metric)
+        ? (heldDays?.[day]?.[metric as keyof ChannelNumbers] ?? 0)
         : 0
     const range = daysBetween(query.get('startDate') ?? '', query.get('endDate') ?? '')
     const days = reportedDays(

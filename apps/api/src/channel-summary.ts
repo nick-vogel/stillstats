@@ -12,6 +12,7 @@ import {
 } from '@creator-analytics/api-types'
 import {
   type ChannelDayRevenue,
+  type ChannelDayTotals,
   type ChannelTotals,
   type ChannelUploads,
   type DateRange,
@@ -38,6 +39,16 @@ export const contentTypeOfFormat: Record<VideoFormatFilter, FilterContentType | 
   video: 'videoOnDemand',
   short: 'shorts',
   live: 'liveStream',
+}
+
+/** The numbers of a day YouTube reports none for: zeros, as the answer promises. */
+const noChannelDay: Omit<ChannelDayTotals, 'day'> = {
+  engagedViews: 0,
+  views: 0,
+  estimatedMinutesWatched: 0,
+  subscribersGained: 0,
+  subscribersLost: 0,
+  averageViewDuration: 0,
 }
 
 type RevenuePart =
@@ -177,8 +188,10 @@ async function uploadsPartOf(
 /**
  * The whole channel, or one format of it, over a calendar window or lifetime: its totals, the
  * subscribers gained and the average view duration among them, read in one query, its daily series
- * and revenue, the uploads published in it (`uploadsPartOf`) and, for a paid channel, its
- * impressions and CTR history (`withHistoryOf`). One format's history counts the videos of that
+ * and revenue, with a format chosen the whole channel's subscribers gained and lost by day
+ * (`everyFormatSubscribers`, since YouTube ties almost no unsubscribes to a format), the uploads
+ * published in it (`uploadsPartOf`) and, for a paid channel, its impressions and CTR history
+ * (`withHistoryOf`). One format's history counts the videos of that
  * lifetime format; a video outside the uploads counts only in every format. A custom range outside
  * its bounds (`customRangeOf`) is refused with `invalid_range` before any metric read. With
  * `compare` (the route's release flags, stillstats#248) and the user's stored
@@ -224,12 +237,15 @@ export async function summariseChannel(
       ? { ...earlierPlan.read, ...(creatorContentType ? { creatorContentType } : {}) }
       : null
 
-  // Wave 2: read totals, daily series, all three revenue reads, uploads, and the earlier range's
-  // totals and revenue when it is read, in ONE batched cache check. `gateMiss: 'channelTotals'`
-  // guarantees a failing Analytics API stops before spending any Data API quota on `uploads` or
-  // extra Analytics calls; once `channelTotals` answers, the rest run concurrently (and `uploads`
-  // joins any concurrent `/videos` load via singleflight). The earlier revenue comes last among the
-  // probe group's reads, so the summary's own revenue read is the probe whenever it misses.
+  // Wave 2: read totals, daily series, all three revenue reads, uploads, the series of every
+  // format, and the earlier range's totals and revenue when it is read, in ONE batched cache check.
+  // `gateMiss: 'channelTotals'` guarantees a failing Analytics API stops before spending any Data
+  // API quota on `uploads` or extra Analytics calls; once `channelTotals` answers, the rest run
+  // concurrently (and `uploads` joins any concurrent `/videos` load via singleflight). The earlier
+  // revenue comes last among the probe group's reads, so the summary's own revenue read is the
+  // probe whenever it misses. The series of every format holds a fixed place so the earlier reads
+  // stay the only optional tail: with no format chosen it is the summary's own series, the same
+  // cache key, which the gateway reads once and answers to both places.
   const earlierReads = earlierRequest
     ? ([
         { name: 'earlierChannelTotals', request: earlierRequest },
@@ -243,6 +259,7 @@ export async function summariseChannel(
     revenueDays,
     revenueByFormat,
     channelUploads,
+    everyFormatRead,
     earlierTotals,
     earlierRevenue,
   ] = await readMany(
@@ -256,16 +273,20 @@ export async function summariseChannel(
         request: { startDate: range.startDate, endDate: range.endDate, currency },
       },
       { name: 'uploads', request: {} },
+      { name: 'channelDailySeries', request: range },
       ...earlierReads,
     ] as const,
     { gateMiss: 'channelTotals', probeMissGroup: summaryRevenueProbe },
   )
   if (!totals.ok) return totals
   if (!series.ok) return series
+  // With a format chosen, the whole channel's subscribers gained and lost by day.
+  const everyFormatSeries = creatorContentType ? everyFormatRead : undefined
+  if (everyFormatSeries && !everyFormatSeries.ok) return everyFormatSeries
   const revenue = revenuePartOf(revenueTotals, revenueDays, revenueByFormat, currency)
   if (!revenue.ok) return revenue
 
-  const daily = everyDayOf(range, processedThrough, series.value)
+  const daily = everyDayOf(range, processedThrough, series.value, noChannelDay)
   const dailyDays = new Set(daily.map(({ day }) => day))
   const uploads = await uploadsPartOf(
     readMany,
@@ -303,6 +324,20 @@ export async function summariseChannel(
       ...totals.value,
       revenue: revenue.revenue,
       daily: history.daily,
+      ...(everyFormatSeries
+        ? {
+            everyFormatSubscribers: everyDayOf(
+              range,
+              processedThrough,
+              everyFormatSeries.value,
+              noChannelDay,
+            ).map(({ day, subscribersGained, subscribersLost }) => ({
+              day,
+              subscribersGained,
+              subscribersLost,
+            })),
+          }
+        : {}),
       uploads: uploads.uploads,
       ...(history.history ? { history: history.history } : {}),
       ...(subscriberTotal === null ? {} : { subscriberTotal }),

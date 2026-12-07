@@ -278,6 +278,22 @@ export function noFormatRevenueOn(day: string): number {
   return cents(0.85 + 0.35 * Math.sin(daysFrom(creationDay, day)))
 }
 
+/**
+ * The day, among the last 7 of the sample, when the whole channel loses more subscribers than it
+ * gains, so every preset window holds a day of net subscribers below zero.
+ */
+export const losingDay = '2026-10-11'
+
+/**
+ * The whole channel's subscribers lost on `day`: up to two a day, and a run of them on `losingDay`,
+ * made up from the day alone with no draw on the seeded generator, so the rest of the sample stays
+ * the same. YouTube ties almost no unsubscribes to a format, so the sample ties none to one.
+ */
+export function subscribersLostOn(day: string): number {
+  if (day < creationDay || day > lastProcessedDay) return 0
+  return (day === losingDay ? 8 : 0) + (daysFrom(creationDay, day) % 3)
+}
+
 /** The video's numbers on `day`, or none before its publish day or after the last processed day. */
 export function videoDayOf(video: SampleVideo, day: string): SampleDay | undefined {
   return video.days[daysFrom(video.publishDay, day)]
