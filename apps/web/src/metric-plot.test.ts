@@ -263,15 +263,19 @@ describe('a plot with a partial period, under a grouping (stillstats#249)', () =
   const days = [dayOf(4, 4), dayOf(8, 8), dayOf(8, 8), dayOf(2, 2)]
 
   /** The engaged views line's pieces: the days each runs through, by place, and its dash. */
+  const sceneWith = (partial: boolean[]) =>
+    createChartScene(
+      metricPlotDefinitionOf({
+        points: days.map((day, i) => ({ day, partial: partial[i] === true })),
+        series: stackedSeries.engagedViews,
+        domain: [0, 8],
+        cursor: createChartCursor<number, number>(),
+      }),
+      size,
+    )
+
   function engagedViewsPieces(partial: boolean[]) {
-    const definition = metricPlotDefinitionOf({
-      points: pointsOf(days),
-      series: stackedSeries.engagedViews,
-      domain: [0, 8],
-      cursor: createChartCursor<number, number>(),
-      partial,
-    })
-    const scene = createChartScene(definition, size)
+    const scene = sceneWith(partial)
     // The days sit a third of the width apart: 0, 133, 267 and 400.
     return linesOf(scene.nodes)
       .filter(({ style }) => style?.stroke === 'var(--accent)')
@@ -290,14 +294,7 @@ describe('a plot with a partial period, under a grouping (stillstats#249)', () =
   })
 
   test('holds a point at every period, a partial one too, so the shared cursor shows its card there', () => {
-    const definition = metricPlotDefinitionOf({
-      points: pointsOf(days),
-      series: stackedSeries.engagedViews,
-      domain: [0, 8],
-      cursor: createChartCursor<number, number>(),
-      partial: [true, false, false, true],
-    })
-    const scene = createChartScene(definition, size)
+    const scene = sceneWith([true, false, false, true])
 
     expect([...new Set(scene.points.map(({ xValue }) => xValue))].sort()).toEqual([0, 1, 2, 3])
   })

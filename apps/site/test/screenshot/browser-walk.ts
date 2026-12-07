@@ -163,8 +163,9 @@
 // and at 375px on a grid child not as wide as the grid, not at its left, or not below the one
 // before it. Between the two layouts, with the chart grouping on (`release_chart_grouping`,
 // stillstats#249) for one step, it fails when Last 28 days under Week draws the engaged views line's
-// segment into the partial last week solid. Then, with the summary rhythm on (`release_summary_rhythm`, stillstats#244), which the
-// stub serves for those steps alone, in Everything in light mode on the paid sample channel: at
+// segment into the partial last week solid. Then, with the summary rhythm on
+// (`release_summary_rhythm`, stillstats#244), which the stub serves for those steps alone, in
+// Everything in light mode on the paid sample channel: at
 // 1440px and 375px, the summary's read held, it fails when a card's left edge, top or height, or the
 // charts' top, in the placeholder is not the landed card's (stillstats#257,
 // which widens stillstats#255's step on the charts, settling stillstats#167), when a label-and-number

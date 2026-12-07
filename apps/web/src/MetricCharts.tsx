@@ -195,7 +195,6 @@ function MetricPlot({
         series,
         domain: [bottom, top],
         cursor,
-        partial: points.map(({ period }) => period.partial !== null),
       }),
     [points, series, bottom, top, cursor],
   )
@@ -313,7 +312,10 @@ export function MetricCharts({
   )
   const points = useMemo(
     () =>
-      charts?.points.map((point, index) => ({ ...point, period: periods[index] as Period })) ?? [],
+      charts?.points.map((point, index) => {
+        const period = periods[index] as Period
+        return { ...point, period, partial: period.partial !== null }
+      }) ?? [],
     [charts, periods],
   )
   // Each point's x is its index, kept with the charts.
@@ -332,7 +334,7 @@ export function MetricCharts({
   const lastPeriod = periods.at(-1)
   const chartsShown = drawn.length > 0 || metrics.has('engagedViews') || metrics.has('watchTime')
   const tableShown =
-    viewsTableOf(days, total, defaultViewsSort, undefined, { metrics }).columns.length > 1
+    viewsTableOf(periods, total, defaultViewsSort, undefined, { metrics }).columns.length > 1
   if (!(part !== 'table' && chartsShown) && !(part !== 'charts' && tableShown)) return null
   const noteLine = note && <p className="note">{note}</p>
   if (!charts || !first || !last || !firstPeriod || !lastPeriod) {
@@ -345,10 +347,14 @@ export function MetricCharts({
 
   const chartsPart = (
     <>
-      <div className="metric-charts-toolbar">
+      {offered.length > 1 ? (
+        <div className="metric-charts-toolbar">
+          <ChartModes mode={mode} onChange={changeMode} />
+          <ChartGroupings grouping={grouping} offered={offered} onChange={changeGrouping} />
+        </div>
+      ) : (
         <ChartModes mode={mode} onChange={changeMode} />
-        <ChartGroupings grouping={grouping} offered={offered} onChange={changeGrouping} />
-      </div>
+      )}
       {plots.map((plot, index) => (
         <Fragment key={plot.card}>
           <MetricPlot
@@ -392,7 +398,6 @@ export function MetricCharts({
   const tablePart = (
     <>
       <NumbersTable
-        days={pointDays}
         periods={periods}
         total={total}
         text={{

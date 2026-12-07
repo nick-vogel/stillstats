@@ -2,6 +2,7 @@ import { type CSSProperties, useId, useState } from 'react'
 import type { Period } from './chart-grouping.ts'
 import {
   defaultViewsSort,
+  isHistoryColumn,
   numbersTableBoxRowsOf,
   tableSortLabelOf,
   type ViewsColumn,
@@ -18,7 +19,19 @@ import {
 import { RevenueSourcesButton } from './RevenueSourcesButton.tsx'
 import { SortableHeading } from './SortableHeading.tsx'
 import { headingSortOf, isSourceColumn, revenueSourcesText } from './tables.ts'
-import type { ChartDay } from './views-chart.ts'
+
+/**
+ * "4 of 7 days" after a period's name or figure, spaced from it by its margin on screen and by a
+ * comma a screen reader reads, so the two never run together as one number.
+ */
+function HeldDays({ label }: { label: string }) {
+  return (
+    <span className="numbers-table-held">
+      <span className="visually-hidden">, </span>
+      {label}
+    </span>
+  )
+}
 
 export interface NumbersTableText {
   caption: string
@@ -27,26 +40,25 @@ export interface NumbersTableText {
 }
 
 /**
- * The charts' numbers, always in view: a box ten body rows high that scrolls under its heading rows,
- * sorted by any heading, the sort announced to a screen reader. Its rows are always each day's own
- * numbers, or each period's under a grouping, and its foot always YouTube's own total, which stays last whatever the sort and in view
- * at the box's bottom: the charts' mode never changes the table. With revenue, a button above it
- * shows or hides the revenue source columns, which then sit under their own heading. The sort lives
- * only here: it is not in the address and sends no event. Its columns are those of the saved
- * metric set (`metricSetOf`, stillstats#124): in Revenue only, the date and the revenue alone, with
- * the same button and source columns (stillstats#102). Under a grouping (stillstats#249) its rows
- * are the periods (`periods`), each named for its period, with "4 of 7 days" under the name of one
- * the range holds only part of, and under the impressions and CTR of one the history holds less of.
+ * The charts' numbers, always in view: a box ten body rows high that scrolls under its heading
+ * rows, sorted by any heading, the sort announced to a screen reader. Its rows are always each
+ * day's own numbers, or each period's under a grouping, and its foot always YouTube's own total,
+ * which stays last whatever the sort and in view at the box's bottom: the charts' mode never
+ * changes the table. With revenue, a button above it shows or hides the revenue source columns,
+ * which then sit under their own heading. The sort lives only here: it is not in the address and
+ * sends no event. Its columns are those of the saved metric set (`metricSetOf`, stillstats#124): in
+ * Revenue only, the date and the revenue alone, with the same button and source columns
+ * (stillstats#102). Its rows are the periods `periodsOf` gives (stillstats#249), each named for its
+ * period, with "4 of 7 days" after the name of one the range holds only part of, and after the
+ * impressions and CTR of one the history holds less of.
  */
 export function NumbersTable({
-  days,
   periods,
   total,
   text,
 }: {
-  days: ChartDay[]
-  /** The periods `days` stand for under a grouping, one per day. */
-  periods?: Period[]
+  /** The rows' periods (`periodsOf`): each day on its own under Day. */
+  periods: Period[]
   total: ViewsTotal
   text: NumbersTableText
 }) {
@@ -58,11 +70,10 @@ export function NumbersTable({
     sort,
     rows,
     total: totalRow,
-  } = viewsTableOf(days, total, asked, undefined, {
+  } = viewsTableOf(periods, total, asked, undefined, {
     sources: revenueSourcesOf(saved),
     adsAndPremiumOnly: rpmAdsAndPremiumOnlyOf(saved),
     metrics: metricSetOf(saved),
-    periods,
   })
   const [, ...valueColumns] = columns
   const sourceColumns = columns.filter(isSourceColumn)
@@ -116,13 +127,13 @@ export function NumbersTable({
               <tr key={row.day}>
                 <th scope="row">
                   {row.day}
-                  {row.partial && <span className="numbers-table-held">{row.partial}</span>}
+                  {row.partial && <HeldDays label={row.partial} />}
                 </th>
                 {valueColumns.map((column) => (
                   <td key={column}>
                     {row[column]}
-                    {row.historyPartial && (column === 'impressions' || column === 'ctr') && (
-                      <span className="numbers-table-held">{row.historyPartial}</span>
+                    {row.historyPartial && isHistoryColumn(column) && (
+                      <HeldDays label={row.historyPartial} />
                     )}
                   </td>
                 ))}

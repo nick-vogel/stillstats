@@ -14,13 +14,7 @@ import { ctrTextOf, daysCarryHistory } from './history.ts'
 import { everyMetric, type MetricSet, rpmShownIn } from './metric-set.ts'
 import { moneyTextOf, rpmOf } from './revenue.ts'
 import { isSourceColumn, sortAnnouncementOf, type TableSort } from './tables.ts'
-import {
-  axisLabelOf,
-  type ChartDay,
-  daysCarryRevenue,
-  type NumberColumn,
-  numberColumns,
-} from './views-chart.ts'
+import { type ChartDay, daysCarryRevenue, type NumberColumn, numberColumns } from './views-chart.ts'
 import { watchHoursTextOf } from './watch-hours.ts'
 
 /**
@@ -34,6 +28,11 @@ export type RevenueColumn = (typeof revenueColumns)[number]
 /** The stored history's columns: a paid channel's impressions and their CTR. */
 export const historyColumns = ['impressions', 'ctr'] as const
 export type HistoryColumn = (typeof historyColumns)[number]
+
+/** Whether a column is one of the stored history's, impressions or CTR. */
+export function isHistoryColumn(column: string): column is HistoryColumn {
+  return (historyColumns as readonly string[]).includes(column)
+}
 
 /** The columns that hold a number: every day's, then the history's, then the revenue's. */
 export type ValueColumn = NumberColumn | HistoryColumn | RevenueColumn
@@ -143,8 +142,8 @@ interface DayInWindow {
   day: ChartDay
   /** The day's place in the window: its first day is 0. */
   place: number
-  /** The period the row stands for under a grouping, which names it. */
-  period?: Period | undefined
+  /** The period the row stands for: the day itself under Day. */
+  period: Period
 }
 
 /** The revenue amounts of a day or the total, a missing one as 0. */
@@ -167,7 +166,7 @@ function columnValueOf(
   column: ValueColumn,
   adsAndPremiumOnly: boolean,
 ): number | null {
-  if (column === 'impressions' || column === 'ctr') return numbers[column] ?? null
+  if (isHistoryColumn(column)) return numbers[column] ?? null
   if (column === 'rpm')
     return rpmOf(rpmRevenueOf(amountsOf(numbers), adsAndPremiumOnly), numbers.engagedViews)
   if (column !== 'otherSources') return numbers[column] ?? 0
@@ -232,12 +231,12 @@ function sorted(
  * empty on a day it does not hold, the total row the history's over the range. Each value column
  * shows only when its metric is in the metric set (`metrics`, stillstats#124), every metric by
  * default: Revenue only's set gives the date and the revenue alone, with the source columns under
- * the same rule (stillstats#102). Under a grouping (stillstats#249), `days` are the periods' points
- * and `periods` the periods they stand for, in the same order: each row is named for its period and
- * carries how much of it the range and the history hold.
+ * the same rule (stillstats#102). Its rows are the periods `periodsOf` groups the days into
+ * (stillstats#249), each day on its own under Day: each row is named for its period and, under a
+ * grouping, carries how much of it the range and the history hold.
  */
 export function viewsTableOf(
-  days: ChartDay[],
+  periods: Period[],
   total: ViewsTotal,
   asked: ViewsSort,
   locale?: string,
@@ -245,14 +244,9 @@ export function viewsTableOf(
     sources = false,
     adsAndPremiumOnly = false,
     metrics = everyMetric,
-    periods,
-  }: {
-    sources?: boolean
-    adsAndPremiumOnly?: boolean
-    metrics?: MetricSet
-    periods?: Period[] | undefined
-  } = {},
+  }: { sources?: boolean; adsAndPremiumOnly?: boolean; metrics?: MetricSet } = {},
 ): ViewsTable {
+  const days = periods.map(({ point }) => point)
   const cells = valueCellsOf(
     daysCarryRevenue(days) ? total.currency : undefined,
     daysCarryHistory(days),
@@ -261,15 +255,15 @@ export function viewsTableOf(
     .filter(({ column }) => columnShownIn(column, metrics))
   const columns: ViewsTable['columns'] = ['day', ...cells.map(({ column }) => column)]
   const sort = (columns as string[]).includes(asked.column) ? asked : defaultViewsSort
-  const historyShown = cells.some(({ column }) => column === 'impressions' || column === 'ctr')
+  const historyShown = cells.some(({ column }) => isHistoryColumn(column))
   const rows = sorted(
-    days.map((day, place) => ({ day, place, period: periods?.[place] })),
+    periods.map((period, place) => ({ day: period.point, place, period })),
     sort,
     adsAndPremiumOnly,
   ).map(({ day, period }) => ({
-    day: period ? period.name : axisLabelOf(day, locale),
-    ...(period?.partial ? { partial: period.partial } : {}),
-    ...(historyShown && period?.historyPartial ? { historyPartial: period.historyPartial } : {}),
+    day: period.name,
+    ...(period.partial ? { partial: period.partial } : {}),
+    ...(historyShown && period.historyPartial ? { historyPartial: period.historyPartial } : {}),
     ...numberTextsOf(day, cells, adsAndPremiumOnly, locale),
   }))
   return { columns, sort, rows, total: numberTextsOf(total, cells, adsAndPremiumOnly, locale) }

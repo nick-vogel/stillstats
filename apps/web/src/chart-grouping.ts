@@ -31,6 +31,7 @@ export const chartGroupingText = {
     quarter: 'Numbers by quarter',
   } satisfies Record<ChartGrouping, string>,
   weekOf: (day: string) => `Week of ${day}`,
+  quarterOf: (quarter: number, year: string) => `Q${quarter} ${year}`,
 }
 
 /**
@@ -115,7 +116,7 @@ function periodNameOf(
     return chartGroupingText.weekOf(format({ day: 'numeric', month: 'short' }))
   if (grouping === 'month') return format({ month: 'short', year: 'numeric' })
   const quarter = Math.floor(date.getUTCMonth() / 3) + 1
-  return `Q${quarter} ${format({ year: 'numeric' })}`
+  return chartGroupingText.quarterOf(quarter, format({ year: 'numeric' }))
 }
 
 /** "4 of 7 days": the days a period holds of its length. */

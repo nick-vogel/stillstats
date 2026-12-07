@@ -120,37 +120,27 @@ function captionIn(container: HTMLElement): string | null {
 }
 
 /**
- * The numbers table's rows, newest first as it sorts by default: each row's name, its "N of M days"
- * when it has one, and its cells by their column's heading, a cell's own "N of M days" after a
- * bar.
+ * The numbers table's rows, newest first as it sorts by default, each as its text reads, a partial
+ * period's "N of M days" included: its name, and its cells by their column's heading.
  */
 function rowsIn(container: HTMLElement) {
   const headings = [...container.querySelectorAll('.numbers-table thead th')].map(
     ({ textContent }) => (textContent ?? '').replace(/[↑↓]/g, ''),
   )
-  return [...container.querySelectorAll('.numbers-table tbody tr')].map((row) => {
-    const name = row.querySelector('th')
-    const held = name?.querySelector('.numbers-table-held')?.textContent ?? null
-    const cells = Object.fromEntries(
-      [...row.querySelectorAll('td')].map((cell, index) => {
-        const cellHeld = cell.querySelector('.numbers-table-held')?.textContent
-        const value = cellHeld
-          ? (cell.textContent ?? '').slice(0, -cellHeld.length)
-          : (cell.textContent ?? '')
-        return [headings[index + 1], cellHeld ? `${value} | ${cellHeld}` : value]
-      }),
-    )
-    return {
-      name: (name?.textContent ?? '').slice(0, held ? -held.length : undefined),
-      held,
-      cells,
-    }
-  })
+  return [...container.querySelectorAll('.numbers-table tbody tr')].map((row) => ({
+    name: row.querySelector('th')?.textContent ?? '',
+    cells: Object.fromEntries(
+      [...row.querySelectorAll('td')].map((cell, index) => [
+        headings[index + 1],
+        cell.textContent ?? '',
+      ]),
+    ),
+  }))
 }
 
 /** Each row's name and engaged views, newest first. */
-function engagedViewsByRow(container: HTMLElement): [string, string | null, string | undefined][] {
-  return rowsIn(container).map(({ name, held, cells }) => [name, held, cells['Engaged views']])
+function engagedViewsByRow(container: HTMLElement): [string, string | undefined][] {
+  return rowsIn(container).map(({ name, cells }) => [name, cells['Engaged views']])
 }
 
 describe('the groupings the "Group by" control offers', () => {
@@ -272,10 +262,10 @@ describe('the numbers table under a grouping', () => {
     const container = await render('?window=lifetime&group=week')
 
     expect(engagedViewsByRow(container)).toEqual([
-      ['Week of Sep 21', '2 of 7 days', '43'],
-      ['Week of Sep 14', null, '119'],
-      ['Week of Sep 7', null, '70'],
-      ['Week of Aug 31', '5 of 7 days', '20'],
+      ['Week of Sep 21, 2 of 7 days', '43'],
+      ['Week of Sep 14', '119'],
+      ['Week of Sep 7', '70'],
+      ['Week of Aug 31, 5 of 7 days', '20'],
     ])
   })
 
@@ -285,15 +275,15 @@ describe('the numbers table under a grouping', () => {
     const container = await render('?window=lifetime&group=month')
 
     expect(engagedViewsByRow(container)).toEqual([
-      ['Oct 2026', '4 of 31 days', '4'],
-      ['Sep 2026', null, '30'],
-      ['Aug 2026', null, '31'],
-      ['Jul 2026', null, '31'],
-      ['Jun 2026', null, '30'],
-      ['May 2026', null, '31'],
-      ['Apr 2026', null, '30'],
-      ['Mar 2026', null, '31'],
-      ['Feb 2026', '14 of 28 days', '14'],
+      ['Oct 2026, 4 of 31 days', '4'],
+      ['Sep 2026', '30'],
+      ['Aug 2026', '31'],
+      ['Jul 2026', '31'],
+      ['Jun 2026', '30'],
+      ['May 2026', '31'],
+      ['Apr 2026', '30'],
+      ['Mar 2026', '31'],
+      ['Feb 2026, 14 of 28 days', '14'],
     ])
   })
 
@@ -303,10 +293,10 @@ describe('the numbers table under a grouping', () => {
 
     expect(captionIn(container)).toBe('Numbers by quarter')
     expect(engagedViewsByRow(container)).toEqual([
-      ['Q4 2026', '4 of 92 days', '4'],
-      ['Q3 2026', null, '92'],
-      ['Q2 2026', null, '91'],
-      ['Q1 2026', '45 of 90 days', '45'],
+      ['Q4 2026, 4 of 92 days', '4'],
+      ['Q3 2026', '92'],
+      ['Q2 2026', '91'],
+      ['Q1 2026, 45 of 90 days', '45'],
     ])
   })
 
@@ -350,10 +340,10 @@ describe('the numbers table under a grouping', () => {
     const container = await render('?window=lifetime&group=week')
 
     expect(
-      rowsIn(container).map(({ name, held, cells }) => [name, held, cells.Impressions, cells.CTR]),
+      rowsIn(container).map(({ name, cells }) => [name, cells.Impressions, cells.CTR]),
     ).toEqual([
-      ['Week of Sep 14', null, '700', '0.0%'],
-      ['Week of Sep 7', null, '500 | 5 of 7 days', '2.0% | 5 of 7 days'],
+      ['Week of Sep 14', '700', '0.0%'],
+      ['Week of Sep 7', '500, 5 of 7 days', '2.0%, 5 of 7 days'],
     ])
   })
 })

@@ -74,7 +74,7 @@ export function useChartGrouping(
   return { grouping, changeGrouping }
 }
 
-/** The "Group by" control: one segment per grouping the range offers, hidden when only Day is. */
+/** The "Group by" control: one segment per grouping the range offers. */
 export function ChartGroupings({
   grouping,
   offered,
@@ -84,7 +84,6 @@ export function ChartGroupings({
   offered: readonly ChartGrouping[]
   onChange: (grouping: ChartGrouping) => void
 }) {
-  if (offered.length < 2) return null
   return (
     <SegmentedControl
       label={chartGroupingText.label}

@@ -301,8 +301,8 @@ export function routeOf(path: string, search: string): Route {
 /**
  * The query string of a route, with each default of the list left out: empty for the default route
  * of the first channel, so /app/ stays the list's address. A chart mode, a chart card, a chart
- * grouping, a page size and a visibility are written whenever the route has one, the default included, because a
- * value in the address wins over a saved one.
+ * grouping, a page size and a visibility are written whenever the route has one, the default
+ * included, because a value in the address wins over a saved one.
  */
 export function searchOf(route: Route): string {
   const query = new URLSearchParams(route.channel ? { channel: route.channel } : {})
