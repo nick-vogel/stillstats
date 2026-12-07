@@ -188,7 +188,7 @@ The days a calendar window or a custom range is set against: the same number of 
 _Avoid_: Previous period, comparison range, baseline
 
 **Change**:
-A metric card's line under its figure that sets the figure against the **Earlier range**'s: the difference in the card's own unit, then that difference as a percent of the earlier figure, such as "+1,204 (+10.8%)", in plain text with no colour, arrow or grade (ADR 0011). It is on by default, a **Preference** turns it off, and it is never on lifetime. The Subscribers card and "Get more views" have none.
+A metric card's line under its figure that sets the figure against the **Earlier range**'s: the difference in the card's own unit, then that difference as a percent of the earlier figure, such as "+1,204 (+10.8%)"; on the CTR card the difference in percentage points, "+1.0 pt", and on the average view duration card the difference in minutes and seconds, "+0:12", each with no percent; in plain text with no colour, arrow or grade (ADR 0011). It is on by default, a **Preference** turns it off, and it is never on lifetime. The Subscribers card and "Get more views" have none.
 _Avoid_: Delta, trend, comparison (the **Comparison row** and the **Retention comparison** are other things)
 
 **Window after publish**:
