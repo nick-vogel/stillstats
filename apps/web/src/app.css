@@ -2243,6 +2243,15 @@
   border-top: 2px dashed var(--ink-soft);
 }
 
+/* The chart mode and, under release_chart_grouping, the "Group by" control beside it, on one row
+   that wraps on a narrow screen, their buttons level along the bottom. */
+.metric-charts-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem 1.5rem;
+}
+
 .metric-charts-modes {
   display: flex;
   gap: 0.5rem;
@@ -2636,6 +2645,15 @@
 .numbers-table tfoot th,
 .numbers-table tfoot td {
   background: var(--bg);
+}
+
+/* "4 of 7 days" after a partial period's name, or after its impressions or CTR, in the muted ink
+   the headings use (stillstats issue 249). */
+.numbers-table-held {
+  margin-inline-start: 0.5rem;
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  white-space: nowrap;
 }
 
 /* Its line above it, as the line under the last day scrolls away behind it. */
