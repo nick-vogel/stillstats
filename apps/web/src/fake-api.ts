@@ -12,7 +12,6 @@ import {
   type AudienceWindow,
   adminFeedbackPageSize,
   adminGrantMaxBlocks,
-  answeredPreferenceDefaults,
   appliedCopyOf,
   type BlockPreviewAnswer,
   type BlockRemovalPreviewAnswer,
@@ -28,6 +27,7 @@ import {
   type OperatingSystem,
   type Preferences,
   type PublishDayVideo,
+  preferencesAnswerOf,
   type RangeBounds,
   type RetentionCurvesAnswer,
   type SavedLayout,
@@ -1028,11 +1028,6 @@ function sponsorReportOf({ sponsorReport, sponsorChoice }: FakeApi): SponsorRepo
 function responseOf({ status, body }: Answer): Response {
   // A plain object, not a Response, so the body is read in a microtask the test's `act` flushes.
   return { ok: status < 400, status, json: async () => body } as Response
-}
-
-// The preferences as the API answers them: the saved ones, with the two it always carries.
-function preferencesAnswerOf(saved: Preferences): Preferences {
-  return { ...answeredPreferenceDefaults, ...saved }
 }
 
 /**

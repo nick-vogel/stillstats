@@ -120,6 +120,11 @@ export const answeredPreferenceDefaults = {
   chartGrouping: 'day',
 } as const satisfies Preferences
 
+/** The preferences as the API answers them: the saved ones, with the two it always carries. */
+export function preferencesAnswerOf(saved: Preferences): PreferencesAnswer {
+  return { ...answeredPreferenceDefaults, ...saved }
+}
+
 /**
  * GET, PUT and DELETE /api/me/preferences: the values now saved, with the comparison switch and the
  * chart grouping at their defaults when unsaved. DELETE answers a copy of the Everything layout,

@@ -1,5 +1,4 @@
 import {
-  answeredPreferenceDefaults,
   appliedCopyOf,
   chartCards,
   chartGroupings,
@@ -10,6 +9,7 @@ import {
   type Preferences,
   type PreferencesUpdate,
   pageSizes,
+  preferencesAnswerOf,
   type RevenueCurrency,
   themes,
   viewPreferences,
@@ -70,17 +70,16 @@ export function preferencesOf(
 
 // The dismissals' times stay in the database: the answer says only that a prompt was dismissed.
 function savedValuesOf(row: typeof preferences.$inferSelect | undefined): Preferences {
-  if (!row) return { ...answeredPreferenceDefaults }
+  if (!row) return preferencesAnswerOf({})
   const { userId: _userId, supportPromptDismissedAt, upgradePromptDismissedAt, ...values } = row
   const saved: Preferences = Object.fromEntries(
     Object.entries(values).filter(([, value]) => value !== null),
   )
-  return {
-    ...answeredPreferenceDefaults,
+  return preferencesAnswerOf({
     ...saved,
     ...(supportPromptDismissedAt === null ? {} : { supportPromptDismissed: true }),
     ...(upgradePromptDismissedAt === null ? {} : { upgradePromptDismissed: true }),
-  }
+  })
 }
 
 // The row's columns for the values given. The server stamps each dismissal's time; the web app

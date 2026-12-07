@@ -3,7 +3,11 @@
 // in happy-dom rather than deploying a new asset hash to a live browser; Nick checks open-tab
 // recovery after a real staging deploy.
 import { CSPProvider } from '@base-ui/react/csp-provider'
-import type { AppBootstrap, ClientSettingsAnswer } from '@creator-analytics/api-types'
+import {
+  type AppBootstrap,
+  type ClientSettingsAnswer,
+  preferencesAnswerOf,
+} from '@creator-analytics/api-types'
 import { act, createElement, StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
@@ -53,7 +57,7 @@ describe('lazy chunk load failure recovery', () => {
       },
       channels: [channel],
       channelsNeedNames: false,
-      preferences: api.preferences,
+      preferences: preferencesAnswerOf(api.preferences),
       support: api.support,
       entitlements: api.entitlements,
     }

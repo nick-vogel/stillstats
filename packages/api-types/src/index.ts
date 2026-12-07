@@ -157,6 +157,7 @@ export {
   type PreferencesAnswer,
   type PreferencesUpdate,
   pageSizes,
+  preferencesAnswerOf,
   type Theme,
   themes,
   type ViewPreference,
