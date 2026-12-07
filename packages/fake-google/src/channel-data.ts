@@ -123,6 +123,8 @@ export interface ChannelNumbers {
   estimatedMinutesWatched?: number
   /** Default 0. */
   subscribersGained?: number
+  /** Default 0. */
+  subscribersLost?: number
   /** Default 0. In seconds, as Google reports it. */
   averageViewDuration?: number
 }
@@ -219,8 +221,8 @@ export interface FakeChannel {
   totals?: ChannelNumbers
   /**
    * The channel's numbers by day, YYYY-MM-DD. When set, a `dimensions=day` report answers these
-   * days only, as Google leaves out a day it has no row for, and every other metric is zero. When
-   * unset, it answers every day, each zero.
+   * days only, as Google leaves out a day it has no row for, each metric a day leaves unset zero.
+   * When unset, it answers every day, each zero.
    */
   days?: Record<string, ChannelNumbers>
   /**

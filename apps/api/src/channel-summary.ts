@@ -10,6 +10,7 @@ import type {
 } from '@creator-analytics/api-types'
 import {
   type ChannelDayRevenue,
+  type ChannelDayTotals,
   type ChannelUploads,
   type FilterContentType,
   type ReadRefusal,
@@ -34,6 +35,16 @@ export const contentTypeOfFormat: Record<VideoFormatFilter, FilterContentType | 
   video: 'videoOnDemand',
   short: 'shorts',
   live: 'liveStream',
+}
+
+/** The numbers of a day YouTube reports none for: zeros, as the answer promises. */
+const noChannelDay: Omit<ChannelDayTotals, 'day'> = {
+  engagedViews: 0,
+  views: 0,
+  estimatedMinutesWatched: 0,
+  subscribersGained: 0,
+  subscribersLost: 0,
+  averageViewDuration: 0,
 }
 
 type RevenuePart =
@@ -132,8 +143,10 @@ async function uploadsPartOf(
 /**
  * The whole channel, or one format of it, over a calendar window or lifetime: its totals, the
  * subscribers gained and the average view duration among them, read in one query, its daily series
- * and revenue, the uploads published in it (`uploadsPartOf`) and, for a paid channel, its
- * impressions and CTR history (`withHistoryOf`). One format's history counts the videos of that
+ * and revenue, with a format chosen the whole channel's subscribers gained and lost by day
+ * (`everyFormatSubscribers`, since YouTube ties almost no unsubscribes to a format), the uploads
+ * published in it (`uploadsPartOf`) and, for a paid channel, its impressions and CTR history
+ * (`withHistoryOf`). One format's history counts the videos of that
  * lifetime format; a video outside the uploads counts only in every format. A custom range outside
  * its bounds (`customRangeOf`) is refused with `invalid_range` before any metric read.
  */
@@ -168,27 +181,41 @@ export async function summariseChannel(
   // check. `gateMiss: 'channelTotals'` guarantees a failing Analytics API stops before spending any
   // Data API quota on `uploads` or extra Analytics calls; once `channelTotals` answers, the rest
   // run concurrently (and `uploads` joins any concurrent `/videos` load via singleflight).
-  const [totals, series, revenueTotals, revenueDays, revenueByFormat, channelUploads] =
-    await readMany(
-      [
-        { name: 'channelTotals', request },
-        { name: 'channelDailySeries', request },
-        { name: 'channelRevenue', request: inCurrency },
-        { name: 'channelDailyRevenue', request: inCurrency },
-        {
-          name: 'channelRevenueByFormat',
-          request: { startDate: range.startDate, endDate: range.endDate, currency },
-        },
-        { name: 'uploads', request: {} },
-      ] as const,
-      { gateMiss: 'channelTotals', probeMissGroup: summaryRevenueProbe },
-    )
+  // With a format chosen, the series of every format joins the batch for the whole channel's
+  // subscribers, sharing the cache entry of the every-format summary's own series.
+  const everyFormatSeriesRead = creatorContentType
+    ? [{ name: 'channelDailySeries', request: range } as const]
+    : []
+  const [
+    totals,
+    series,
+    revenueTotals,
+    revenueDays,
+    revenueByFormat,
+    channelUploads,
+    everyFormatSeries,
+  ] = await readMany(
+    [
+      { name: 'channelTotals', request },
+      { name: 'channelDailySeries', request },
+      { name: 'channelRevenue', request: inCurrency },
+      { name: 'channelDailyRevenue', request: inCurrency },
+      {
+        name: 'channelRevenueByFormat',
+        request: { startDate: range.startDate, endDate: range.endDate, currency },
+      },
+      { name: 'uploads', request: {} },
+      ...everyFormatSeriesRead,
+    ] as const,
+    { gateMiss: 'channelTotals', probeMissGroup: summaryRevenueProbe },
+  )
   if (!totals.ok) return totals
   if (!series.ok) return series
+  if (everyFormatSeries && !everyFormatSeries.ok) return everyFormatSeries
   const revenue = revenuePartOf(revenueTotals, revenueDays, revenueByFormat, currency)
   if (!revenue.ok) return revenue
 
-  const daily = everyDayOf(range, processedThrough, series.value)
+  const daily = everyDayOf(range, processedThrough, series.value, noChannelDay)
   const dailyDays = new Set(daily.map(({ day }) => day))
   const uploads = await uploadsPartOf(
     readMany,
@@ -219,6 +246,20 @@ export async function summariseChannel(
       ...totals.value,
       revenue: revenue.revenue,
       daily: history.daily,
+      ...(everyFormatSeries
+        ? {
+            everyFormatSubscribers: everyDayOf(
+              range,
+              processedThrough,
+              everyFormatSeries.value,
+              noChannelDay,
+            ).map(({ day, subscribersGained, subscribersLost }) => ({
+              day,
+              subscribersGained,
+              subscribersLost,
+            })),
+          }
+        : {}),
       uploads: uploads.uploads,
       ...(history.history ? { history: history.history } : {}),
       ...(subscriberTotal === null ? {} : { subscriberTotal }),

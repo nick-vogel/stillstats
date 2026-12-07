@@ -1105,6 +1105,59 @@ describe('the fake YouTube APIs', () => {
     expect(report.body.rows).toEqual([['2026-10-03', 4, 6]])
   })
 
+  test("a dimensions=day channel report asked for subscribers gained, subscribers lost and average view duration too answers the channel's and each format's held days, and 0 where a fixture holds none", async () => {
+    const { get } = await signedInChannel([], {
+      days: {
+        '2026-10-03': {
+          engagedViews: 4,
+          views: 6,
+          estimatedMinutesWatched: 30,
+          subscribersGained: 5,
+          subscribersLost: 2,
+          averageViewDuration: 41,
+        },
+        '2026-10-04': { engagedViews: 1, views: 2, subscribersGained: 1, subscribersLost: 3 },
+        '2026-10-05': { engagedViews: 7, views: 8 },
+      },
+      formats: {
+        shorts: {
+          days: {
+            '2026-10-04': {
+              engagedViews: 2,
+              views: 3,
+              subscribersGained: 2,
+              averageViewDuration: 17,
+            },
+          },
+        },
+      },
+    })
+    const sixMetrics =
+      'engagedViews,views,estimatedMinutesWatched,subscribersGained,subscribersLost,averageViewDuration'
+
+    const unfiltered = await get('/v2/reports', {
+      ...lifetime,
+      startDate: '2026-10-03',
+      dimensions: 'day',
+      metrics: sixMetrics,
+    })
+    const filtered = await get('/v2/reports', {
+      ...lifetime,
+      startDate: '2026-10-03',
+      dimensions: 'day',
+      metrics: sixMetrics,
+      filters: 'creatorContentType==shorts',
+    })
+
+    expect([unfiltered.status, filtered.status]).toEqual([200, 200])
+    expect((unfiltered.body.rows as unknown[][]).toSorted()).toEqual([
+      ['2026-10-03', 4, 6, 30, 5, 2, 41],
+      ['2026-10-04', 1, 2, 0, 1, 3, 0],
+      ['2026-10-05', 7, 8, 0, 0, 0, 0],
+    ])
+    expect(filtered.body.rows).toEqual([['2026-10-04', 2, 3, 0, 2, 0, 17]])
+  })
+
   test("an estimated revenue report filtered to a content type answers that format's revenue", async () => {
     const { google, get } = await signedInChannel(
       [],
