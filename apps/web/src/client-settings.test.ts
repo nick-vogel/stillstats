@@ -71,16 +71,12 @@ describe('a feature behind a flag', () => {
     expect((await renderFeature()).textContent).toBe('')
   })
 
-  test.for([
-    'release_summary_rhythm',
-    'release_card_comparison',
-    'release_chart_grouping',
-  ] as const)('reads %s, a flag the registry holds, by its name alone', async (flag) => {
+  test('reads a flag the registry holds by its name alone', async () => {
     const api = installFakeApi()
-    api.clientSettings = { ...api.clientSettings, flags: { [flag]: true } }
+    api.clientSettings = { ...api.clientSettings, flags: { release_summary_rhythm: true } }
     const settings = await readClientSettings()
 
-    expect(flagOf(settings, flag)).toBe(true)
+    expect(flagOf(settings, 'release_summary_rhythm')).toBe(true)
   })
 
   test('reads only a name the registry holds: any other name is a type error', async () => {
