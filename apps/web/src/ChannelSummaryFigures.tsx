@@ -12,6 +12,7 @@ import { readAnswer } from './api.ts'
 import { MetricCard, ShortCard } from './Cards.tsx'
 import { ChunkErrorBoundary } from './ChunkErrorBoundary.tsx'
 import { useCanUpgrade } from './can-upgrade.ts'
+import { changeShownOf } from './card-change.ts'
 import { cardNoteOf } from './card-notes.ts'
 import {
   type SummaryView,
@@ -142,6 +143,7 @@ function SummaryFiguresView({
   edit,
   summaryRhythm,
   grouped,
+  compare,
 }: {
   view: Extract<SummaryView, { kind: 'figures' }>
   route: Route
@@ -150,6 +152,8 @@ function SummaryFiguresView({
   edit: SummaryEdit | undefined
   summaryRhythm: boolean
   grouped: boolean
+  /** Whether the cards hold the **Change** line's place (`changeShownOf`, stillstats#277). */
+  compare: boolean
 }) {
   const { choice, shown } = useChartChoice(route, navigate, view.daily)
   const Charts = useChartOfMount(LoadedMetricCharts, LazyMetricCharts)
@@ -200,12 +204,14 @@ function SummaryFiguresView({
       })}
       edit={edit}
       rhythm={summaryRhythm}
+      compare={compare}
     >
-      {({ type, card }) => {
+      {({ type, card, width }) => {
         if (card) {
           return (
             <MetricCard
               card={card}
+              columns={width}
               choice={choice}
               note={summaryRhythm && type !== 'notes' ? cardNoteOf(view, type) : null}
               onGiveRevenueConsent={onGiveRevenueConsent}
@@ -244,13 +250,26 @@ function SummaryFiguresView({
  * and the charts' and the numbers table's each for its own. The history cards hold theirs too, as
  * they land with or without a stored history (stillstats#133). With `rhythm` it holds the landed
  * grid's section gaps (stillstats#256), and each card's place is its type's height, as the landed
- * card is (stillstats#257).
+ * card is (stillstats#257), with the **Change** line's place where the landed cards hold it
+ * (`compare`, stillstats#277).
  */
-function ChannelSummaryPlaceholder({ route, rhythm }: { route: Route; rhythm: boolean }) {
+function ChannelSummaryPlaceholder({
+  route,
+  rhythm,
+  compare,
+}: {
+  route: Route
+  rhythm: boolean
+  compare: boolean
+}) {
   const { saved } = usePreferences()
   return (
     <div className="placeholders" aria-busy="true">
-      <SummaryGrid items={summaryPlacesOf(layoutOf(saved), { rhythm })} rhythm={rhythm}>
+      <SummaryGrid
+        items={summaryPlacesOf(layoutOf(saved), { rhythm })}
+        rhythm={rhythm}
+        compare={compare}
+      >
         {({ type }) =>
           type === 'getMoreViews' ? (
             <Placeholder shape="short-card" />
@@ -387,8 +406,10 @@ export function ChannelSummaryFigures({
    */
   grouped?: boolean | undefined
   /**
-   * Whether the cards show their **Change** (stillstats#248): `release_card_comparison` with
-   * `release_summary_rhythm`, which App reads; off when absent, as outside App.
+   * Whether the card comparison is on (stillstats#248): `release_card_comparison` with
+   * `release_summary_rhythm`, which App reads; off when absent, as outside App. The cards hold the
+   * **Change** line where it is on, the window has an earlier range and the creator's preference
+   * is on (`changeShownOf`, stillstats#277).
    */
   cardComparison?: boolean | undefined
   /** Opens the revenue consent screen for the channel on view. */
@@ -408,6 +429,9 @@ export function ChannelSummaryFigures({
   // The uploads follow the video list's visibility switch, so a change of it reads again.
   const visibility = visibilityOf(route, saved)
   const summary = summaryRequestOf(route, visibility)
+  // Whether the cards hold the change line's place, known before the summary lands, so the
+  // placeholder holds it too (stillstats#277).
+  const compare = changeShownOf(cardComparison, window, saved)
   // The cards are built from the answer at render, so a change of the RPM switch, the metric set or
   // the view builds them again and reads nothing. The metric set is a shared set (`metricSetOf`),
   // the same object while it holds the same metrics, so the view is built again only when it changes.
@@ -427,10 +451,10 @@ export function ChannelSummaryFigures({
             adsAndPremiumOnly,
             metrics,
             view: studioLinkView,
-            compare: cardComparison,
+            compare,
           })
         : read,
-    [read, adsAndPremiumOnly, metrics, studioLinkView, cardComparison],
+    [read, adsAndPremiumOnly, metrics, studioLinkView, compare],
   )
 
   const landed = useRangeFallback(view, route, navigate)
@@ -475,7 +499,7 @@ export function ChannelSummaryFigures({
           metrics={metrics}
         />
       ) : !landed ? (
-        <ChannelSummaryPlaceholder route={route} rhythm={summaryRhythm} />
+        <ChannelSummaryPlaceholder route={route} rhythm={summaryRhythm} compare={compare} />
       ) : landed.kind === 'refused' ? (
         <p role="alert">{landed.message}</p>
       ) : (
@@ -487,6 +511,7 @@ export function ChannelSummaryFigures({
           edit={edit}
           summaryRhythm={summaryRhythm}
           grouped={grouped}
+          compare={compare}
         />
       )}
     </>

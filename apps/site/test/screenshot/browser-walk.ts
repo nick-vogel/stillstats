@@ -175,7 +175,13 @@
 // say no history is stored, are not as tall as their row's other cards, or taller than the paid
 // channel's impressions card; and with the rhythm off, at 1440px and 375px, when a card's place in
 // the held placeholder is not where it lands (stillstats#135), or a metric card or the Subscribers
-// card is other than a card's place tall. At 1440px and 375px a real
+// card is other than a card's place tall. With the card comparison on as well
+// (`release_card_comparison`, stillstats#277), the summary's read held, it fails when a card's left
+// edge, top or height in the placeholder is not the landed card's, on Last 28 days and on Lifetime
+// at 1440px and 375px; at 1440px when a comparing card of the first two rows on Last 28 days is not
+// one line taller than on Lifetime, or, with the comparison preference off, not Lifetime's height; and on Last 365 days, at
+// 3, 4, 5 and 6 columns on a 640px grid and at 320px, when a change line is taller than one line or
+// wider than its card. At 1440px and 375px a real
 // press on "About this revenue" and on "About the stored history" opens each card's toggletip,
 // holding its note, inside the window, a real Escape closes it with focus back on its button, and
 // a real Enter on the button opens it again; at 1440px and 375px, in Everything and with the
@@ -8197,19 +8203,20 @@ try {
       })
     }
     /**
-     * Loads the channel summary with its read held, reads the placeholder's boxes, lets the read go
-     * and reads the landed grid's until they are the placeholder's or 10 seconds pass, as the charts'
-     * chunk can land after the numbers. Returns the landed boxes and how they differ from the
-     * placeholder's, the charts' top counted only with `charts`.
+     * Loads the channel summary at `path`, /app/ by default, with its read held, reads the
+     * placeholder's boxes, lets the read go and reads the landed grid's until they are the
+     * placeholder's or 10 seconds pass, as the charts' chunk can land after the numbers. Returns the
+     * landed boxes and how they differ from the placeholder's, the charts' top counted only with
+     * `charts`.
      */
     async function summaryLanding(
       where: string,
-      { charts = true }: { charts?: boolean } = {},
+      { charts = true, path = '/app/' }: { charts?: boolean; path?: string } = {},
     ): Promise<{ landed: SummaryBox[]; problems: string[] }> {
       heldSummaryReads.length = 0
       await send('Fetch.enable', { patterns: [{ urlPattern: '*/api/channels/*/summary*' }] })
       try {
-        await send('Page.navigate', { url: `${stub.origin}/app/` })
+        await send('Page.navigate', { url: `${stub.origin}${path}` })
         await waitFor(
           `document.querySelector('.placeholders .summary-grid > [data-card-type="numbersTable"]') !== null`,
           `${where} the summary placeholder held no place for the numbers table`,
@@ -8386,6 +8393,173 @@ try {
             stub.setTier('paid')
           }
         }),
+    )
+
+    // stillstats#277: with the card comparison on (`release_card_comparison` with
+    // `release_summary_rhythm`), in Everything on the paid sample channel, with the summary's read
+    // held by the DevTools Fetch domain, every card's left edge, top and height are where the
+    // placeholder held them, on Last 28 days, where the comparing cards hold the change line, and on
+    // Lifetime, where they do not, at 1440px and 375px. At 1440px each comparing card of the first
+    // two rows on Last 28 days is one line, the change line's place, taller than on Lifetime, and
+    // with the stored compareToEarlierRange off, set through the preferences API as the switch
+    // will, as tall as on Lifetime. Then, on Last 365 days, whose changes are the sample channel's widest, the change
+    // line of every comparing card that has one is one line and shows all its text: at each width
+    // in columns where the line's text changes (3, 4, 5 and 6), each card at that width on a grid
+    // at its narrowest, 40rem, and every card as wide as the grid at 320px, the narrowest window.
+    /** Runs `act` with the card comparison on, then as `withSummaryRhythm` leaves the page. */
+    async function withCardComparison(act: () => Promise<void>): Promise<void> {
+      stub.setFlags({ release_summary_rhythm: true, release_card_comparison: true })
+      try {
+        await act()
+      } finally {
+        stub.setFlags({})
+        await send('Fetch.disable')
+        await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
+        await goTo({ path: '/app/', page: false })
+      }
+    }
+    for (const [width, metrics] of widths) {
+      await walk(
+        `state: the summary lands in its placeholder's places with the card comparison on at ${width}`,
+        () =>
+          withCardComparison(async () => {
+            await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+            const problems: string[] = []
+            for (const [name, path] of [
+              ['Last 28 days', '/app/?window=last28'],
+              ['Lifetime', '/app/?window=lifetime'],
+            ] as const) {
+              const landing = await summaryLanding(`On ${name} at ${width}`, { path })
+              problems.push(...landing.problems.map((problem) => `on ${name} ${problem}`))
+            }
+            if (problems.length > 0) {
+              throw new Error(`With the card comparison on at ${width}: ${problems.join('; ')}`)
+            }
+          }),
+      )
+    }
+
+    await walk(
+      "state: a comparing card holds the change line's place on a calendar window with the preference on",
+      () =>
+        withCardComparison(async () => {
+          await send('Emulation.setDeviceMetricsOverride', { ...wideAt(1440), mobile: false })
+          const where = 'With the card comparison on at 1440px'
+          // The change line's place, --card-line-place: one line at 0.9375rem and the gap above it.
+          const line = 0.25 * 16 + 0.9375 * 16 * 1.4
+          // The comparing cards of the first two rows, which share a row with comparing cards alone,
+          // so each card's height is its own type's place.
+          const comparing = [
+            'engagedViews',
+            'watchTime',
+            'revenue',
+            'views',
+            'subscribersGained',
+            'averageViewDuration',
+          ]
+          const heightsOn = async (path: string) => {
+            const { landed } = await summaryLanding(where, { path })
+            return comparing.map((type) => boxOf(landed, type, where).height)
+          }
+          const saved = (await preferencesCall('GET')) as object
+          try {
+            const lifetime = await heightsOn('/app/?window=lifetime')
+            const compared = await heightsOn('/app/?window=last28')
+            await preferencesCall('PUT', { compareToEarlierRange: false })
+            const off = await heightsOn('/app/?window=last28')
+            const problems: string[] = []
+            comparing.forEach((type, index) => {
+              const held = lifetime[index] as number
+              const on = compared[index] as number
+              const without = off[index] as number
+              if (Math.abs(on - held - line) > 0.5) {
+                problems.push(
+                  `${type} is ${at(on)} on Last 28 days and ${at(held)} on Lifetime, not ${at(line)} taller`,
+                )
+              }
+              if (Math.abs(without - held) > 0.5) {
+                problems.push(
+                  `with the preference off ${type} is ${at(without)} on Last 28 days, not Lifetime's ${at(held)}`,
+                )
+              }
+            })
+            if (problems.length > 0) throw new Error(`${where}: ${problems.join('; ')}`)
+          } finally {
+            await preferencesCall('DELETE')
+            if (Object.keys(saved).length > 0) await preferencesCall('PUT', saved)
+          }
+        }),
+    )
+
+    await walk("state: the change line is one line at each comparing card's narrowest width", () =>
+      withCardComparison(async () => {
+        const comparing = rowSharers.filter((type) => type !== 'subscribers')
+        /**
+         * How each landed change line breaks its one line, one problem each: taller than one line,
+         * or wider than its card, which the stylesheet cuts short.
+         */
+        const lineProblems = async (where: string): Promise<string[]> => {
+          type ChangeLineBox = { type: string; text: string; height: number; over: number }
+          let read: ChangeLineBox[] | null = null
+          for (let attempt = 0; attempt < 100 && (read === null || read.length === 0); attempt++) {
+            await delay(100)
+            read = (await evaluate(`(() => {
+              const grid = ${landedGrid}
+              if (!grid) return null
+              return [...grid.querySelectorAll(':scope > [data-card-type] .card-change')]
+                .filter((line) => line.textContent !== '')
+                .map((line) => ({
+                  type: line.closest('[data-card-type]').dataset.cardType,
+                  text: line.querySelector('[aria-hidden="true"]')?.textContent ?? '',
+                  height: line.getBoundingClientRect().height,
+                  over: line.scrollWidth - line.clientWidth,
+                }))
+            })()`)) as ChangeLineBox[] | null
+          }
+          if (!read || read.length === 0) return [`${where} no card shows a change line`]
+          const oneLine = 0.9375 * 16 * 1.4
+          return (read as ChangeLineBox[])
+            .filter(({ height, over }) => Math.abs(height - oneLine) > 0.5 || over > 0)
+            .map(
+              ({ type, text, height, over }) =>
+                `${where} ${type}'s "${text}" is ${at(height)} tall and ${at(over)} too wide`,
+            )
+        }
+        const saved = (await preferencesCall('GET')) as {
+          layout?: { cards: { type: string; width: number }[] }
+        }
+        const problems: string[] = []
+        try {
+          // The signed-in screen is 40rem, the grid's narrowest with 12 columns, in a 696px window.
+          await send('Emulation.setDeviceMetricsOverride', { ...wideAt(696), mobile: false })
+          for (const columns of [3, 4, 5, 6]) {
+            const layout = appliedCopyOf('everything')
+            layout.cards = layout.cards.map((card) =>
+              comparing.includes(card.type) ? { ...card, width: columns } : card,
+            )
+            await preferencesCall('PUT', { layout })
+            await goTo({ path: '/app/?window=last365', page: false })
+            const grid = (await evaluate(
+              `${landedGrid}?.getBoundingClientRect().width ?? 0`,
+            )) as number
+            if (Math.abs(grid - 640) > 0.5) {
+              throw new Error(`At 696px the summary's grid is ${at(grid)}, not 640px`)
+            }
+            problems.push(...(await lineProblems(`at ${columns} columns on a 640px grid`)))
+          }
+          await preferencesCall('DELETE')
+          if (saved.layout) await preferencesCall('PUT', { layout: saved.layout })
+          await send('Emulation.setDeviceMetricsOverride', { ...wideAt(320), mobile: false })
+          await goTo({ path: '/app/?window=last365', page: false })
+          problems.push(...(await lineProblems('at 320px')))
+        } finally {
+          await preferencesCall('DELETE')
+          if (Object.keys(saved).length > 0) await preferencesCall('PUT', saved)
+        }
+        if (problems.length > 0) {
+          throw new Error(`On Last 365 days with the card comparison on: ${problems.join('; ')}`)
+        }
+      }),
     )
   }
 

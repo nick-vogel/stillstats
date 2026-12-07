@@ -2,10 +2,14 @@ import {
   type ChannelSummaryEarlier,
   daysFrom,
   type EarlierTotals,
+  gridColumns,
+  type Preferences,
   type RevenueCurrency,
+  type VideoWindow,
 } from '@creator-analytics/api-types'
 import type { RatioLine } from './cards.ts'
 import { wrappableMoneyTextOf } from './revenue.ts'
+import { isCalendarWindow } from './route.ts'
 import { watchHoursTextOf } from './watch-hours.ts'
 
 // Every text here is approved by Nick word for word on 2026-12-07, in stillstats#248. Change it only
@@ -39,6 +43,63 @@ function earlierDaysOf({ from, to }: ChannelSummaryEarlier): number {
   return daysFrom(from, to) + 1
 }
 
+/**
+ * A **Change** line: its text and the words a screen reader reads, and, when the text is a number
+ * then a percent in brackets, the bracketed percent, which a card too narrow for both shows alone
+ * (`changeTextAt`, stillstats#277).
+ */
+export interface ChangeLine extends RatioLine {
+  percent?: string
+}
+
+/**
+ * Whether the summary's cards hold the **Change** line's place (stillstats#277): with the card
+ * comparison on (`release_card_comparison` with, until stillstats#259, `release_summary_rhythm`),
+ * on a window with an **Earlier range**, a calendar window or a custom range, never lifetime or a
+ * window after publish, and
+ * with the creator's `compareToEarlierRange` preference on, as the API reads it. Each is known
+ * before the summary lands, so the placeholder and the landed cards hold the same place, and the
+ * answer's earlier part never decides it.
+ */
+export function changeShownOf(
+  cardComparison: boolean,
+  window: VideoWindow,
+  saved: Preferences,
+): boolean {
+  return cardComparison && isCalendarWindow(window) && saved.compareToEarlierRange !== false
+}
+
+/**
+ * The most characters of the change line one line holds on a card `columns` wide, at the card's
+ * narrowest. Measured in headless Chrome on 2026-12-07 (stillstats#277): the line's JetBrains Mono
+ * at 0.9375rem advances 9px a character, digits, signs and dashes alike; from the signed-in
+ * screen's 40rem the grid has 12 columns with 1rem gaps, so a card is narrowest at a 640px grid,
+ * less its 1.25rem padding and 1px border each side; below 40rem every card is the grid's whole
+ * width, 257px inside at the narrowest window, 320px. So 11 characters at 3 columns, 17 at 4, 23 at
+ * 5, and 28 from 6 on, as a phone's card is narrower than those.
+ */
+function changeCharactersAt(columns: number): number {
+  const advance = 9
+  const grid = 640
+  const gap = 16
+  const edges = 2 * 20 + 2
+  const phoneInside = 257
+  const column = (grid - (gridColumns - 1) * gap) / gridColumns
+  const inside = columns * column + (columns - 1) * gap - edges
+  return Math.floor(Math.min(inside, phoneInside) / advance)
+}
+
+/**
+ * The change line's text on a card `columns` wide: the whole text where it fits on one line at the
+ * card's narrowest, else the bracketed percent alone, such as "(+10.8%)" (stillstats#277). A line
+ * with no percent, a sentence in the change's place, keeps its text, which the stylesheet cuts
+ * short on one line. Without `columns`, outside the summary's grid, the whole text.
+ */
+export function changeTextAt({ text, percent }: ChangeLine, columns?: number): string {
+  if (columns === undefined || percent === undefined) return text
+  return text.length <= changeCharactersAt(columns) ? text : percent
+}
+
 /** "the previous 28 days", or "the previous day" for a one-day range. */
 function previousOf(days: number, locale?: string): string {
   return days === 1 ? 'the previous day' : `the previous ${days.toLocaleString(locale)} days`
@@ -70,7 +131,7 @@ export function changeLineOf(
   earlier: ChannelSummaryEarlier,
   { current, earlierOf, textOf, measure }: ChangeFigure,
   locale?: string,
-): RatioLine {
+): ChangeLine {
   const days = earlierDaysOf(earlier)
   const previous = previousOf(days, locale)
   if (earlier.refusal === 'too_new') {
@@ -86,19 +147,21 @@ export function changeLineOf(
   const size = textOf(Math.abs(difference), locale)
   const sign = signOf(difference)
   if (difference === 0) {
-    const percent = before === 0 ? enDash : percentOf(0, locale)
-    return { text: `${size} (${percent})`, spoken: `No change from ${previous}` }
+    const percent = `(${before === 0 ? enDash : percentOf(0, locale)})`
+    return { text: `${size} ${percent}`, percent, spoken: `No change from ${previous}` }
   }
   const more = difference > 0 ? 'more' : measure === 'count' ? 'fewer' : 'less'
   if (before === 0) {
     return {
       text: `${sign}${size} (${enDash})`,
+      percent: `(${enDash})`,
       spoken: `${size} ${more} than ${previous}, which had none`,
     }
   }
   const percent = percentOf(Math.abs(difference) / Math.abs(before), locale)
   return {
     text: `${sign}${size} (${sign}${percent})`,
+    percent: `(${sign}${percent})`,
     spoken: `${difference > 0 ? 'Up' : 'Down'} ${percent}, ${size} ${more} than ${previous}`,
   }
 }

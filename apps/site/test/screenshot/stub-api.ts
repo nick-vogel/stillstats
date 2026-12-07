@@ -24,6 +24,7 @@ import {
   appliedCopyOf,
   type ChannelDay,
   type ChannelSummaryAnswer,
+  type ChannelSummaryEarlier,
   type ChannelsAnswer,
   type ClientSettingsAnswer,
   type CustomRange,
@@ -236,12 +237,13 @@ function withRowReach(row: VideoRow, video: SampleVideo, counted: CustomRange): 
   return { ...row, ...reach }
 }
 
-function summaryOf(query: URLSearchParams, history: boolean): ChannelSummaryAnswer | null {
-  const chosen = windowOf(query)
-  const format = formatOf(query)
-  if (!chosen || !format) return null
+/**
+ * The sample channel's figures over `range` in `format`: its days, its totals and its revenue, as the
+ * summary answers them for the range, or its earlier range's (`earlierOf`).
+ */
+function figuresOver(range: CustomRange, format: VideoFormatFilter) {
   const videos = sampleVideos.filter((video) => ofFormat(video, format))
-  const daily: ChannelDay[] = daysOf(chosen.range).map((day) => {
+  const daily: ChannelDay[] = daysOf(range).map((day) => {
     const rows = videos.flatMap((video) => videoDayOf(video, day) ?? [])
     const sum = (key: keyof (typeof rows)[number]) => rows.reduce((all, row) => all + row[key], 0)
     const noFormat = format === 'all' ? noFormatRevenueOn(day) : 0
@@ -259,6 +261,61 @@ function summaryOf(query: URLSearchParams, history: boolean): ChannelSummaryAnsw
     daily.reduce((all, day) => all + day[key], 0)
   const revenue = (key: 'estimatedRevenue' | 'estimatedAdRevenue' | 'estimatedRedPartnerRevenue') =>
     cents(daily.reduce((all, day) => all + (day[key] ?? 0), 0))
+  return {
+    videos,
+    daily,
+    engagedViews: total('engagedViews'),
+    views: total('views'),
+    estimatedMinutesWatched: total('estimatedMinutesWatched'),
+    // Sample figures in the range of the others. The API answers Google's own, never these sums.
+    subscribersGained: Math.round(total('views') / 150),
+    averageViewDuration: Math.round(
+      (total('estimatedMinutesWatched') * 60) / (total('views') || 1),
+    ),
+    estimatedRevenue: revenue('estimatedRevenue'),
+    estimatedAdRevenue: revenue('estimatedAdRevenue'),
+    estimatedRedPartnerRevenue: revenue('estimatedRedPartnerRevenue'),
+  }
+}
+
+/**
+ * The earlier range of `range` (stillstats#248), as the API answers it: the same number of days
+ * ending the day before its start, `too_new` when it starts before the channel's creation day, else
+ * its totals in the same format and currency.
+ */
+function earlierOf(range: CustomRange, format: VideoFormatFilter): ChannelSummaryEarlier {
+  const days = daysFrom(range.from, range.to) + 1
+  const from = addDays(range.from, -days)
+  const to = addDays(range.from, -1)
+  if (from < creationDay) return { from, to, refusal: 'too_new' }
+  const figures = figuresOver({ from, to }, format)
+  return {
+    from,
+    to,
+    totals: {
+      engagedViews: figures.engagedViews,
+      views: figures.views,
+      estimatedMinutesWatched: figures.estimatedMinutesWatched,
+      subscribersGained: figures.subscribersGained,
+      averageViewDuration: figures.averageViewDuration,
+      revenue: { estimatedRevenue: figures.estimatedRevenue, currency: 'USD' },
+    },
+  }
+}
+
+/**
+ * The summary's answer, with its earlier range (`earlierOf`) when `compare`, the API's card flags
+ * on with the stored `compareToEarlierRange` on, on any window but lifetime.
+ */
+function summaryOf(
+  query: URLSearchParams,
+  history: boolean,
+  compare: boolean,
+): ChannelSummaryAnswer | null {
+  const chosen = windowOf(query)
+  const format = formatOf(query)
+  if (!chosen || !format) return null
+  const { videos, daily, ...figures } = figuresOver(chosen.range, format)
   const noFormatRevenue = cents(
     daysOf(chosen.range).reduce((all, day) => all + noFormatRevenueOn(day), 0),
   )
@@ -277,19 +334,16 @@ function summaryOf(query: URLSearchParams, history: boolean): ChannelSummaryAnsw
   const answer: ChannelSummaryAnswer = {
     window: chosen.window,
     format,
-    engagedViews: total('engagedViews'),
-    views: total('views'),
-    estimatedMinutesWatched: total('estimatedMinutesWatched'),
-    // Sample figures in the range of the others. The API answers Google's own, never these sums.
-    subscribersGained: Math.round(total('views') / 150),
-    averageViewDuration: Math.round(
-      (total('estimatedMinutesWatched') * 60) / (total('views') || 1),
-    ),
+    engagedViews: figures.engagedViews,
+    views: figures.views,
+    estimatedMinutesWatched: figures.estimatedMinutesWatched,
+    subscribersGained: figures.subscribersGained,
+    averageViewDuration: figures.averageViewDuration,
     revenue: {
       currency: 'USD',
-      estimatedRevenue: revenue('estimatedRevenue'),
-      estimatedAdRevenue: revenue('estimatedAdRevenue'),
-      estimatedRedPartnerRevenue: revenue('estimatedRedPartnerRevenue'),
+      estimatedRevenue: figures.estimatedRevenue,
+      estimatedAdRevenue: figures.estimatedAdRevenue,
+      estimatedRedPartnerRevenue: figures.estimatedRedPartnerRevenue,
       noFormatRevenue,
       everyFormatRevenue,
     },
@@ -299,6 +353,9 @@ function summaryOf(query: URLSearchParams, history: boolean): ChannelSummaryAnsw
     subscriberTotal: 48_300,
     ...rangeBounds,
     ...freshness,
+    ...(compare && chosen.window !== 'lifetime'
+      ? { earlier: earlierOf(chosen.range, format) }
+      : {}),
   }
   return history ? withHistory(answer, videos) : answer
 }
@@ -1175,7 +1232,13 @@ export async function startStubApi(
       return sendJson(response, 200, changed)
     }
     if (route === `GET ${channelPath}/summary`) {
-      const answer = summaryOf(url.searchParams, history)
+      // As the API reads the earlier range (stillstats#248): both card flags on, and the stored
+      // preference on.
+      const compare =
+        flags.release_card_comparison === true &&
+        flags.release_summary_rhythm === true &&
+        preferences.compareToEarlierRange !== false
+      const answer = summaryOf(url.searchParams, history, compare)
       return answer ? sendJson(response, 200, answer) : missing()
     }
     if (route === `GET ${channelPath}/videos`) {

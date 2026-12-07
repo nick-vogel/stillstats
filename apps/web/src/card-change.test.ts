@@ -6,7 +6,11 @@
 // with no colour or emphasis, where it sits, or that it holds one line: the browser walk and Nick's
 // check of the summary at 1440x900 and 375px with the flags on in staging cover those.
 
-import type { ChannelSummaryEarlier, EarlierTotals } from '@creator-analytics/api-types'
+import {
+  appliedCopyOf,
+  type ChannelSummaryEarlier,
+  type EarlierTotals,
+} from '@creator-analytics/api-types'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { type FakeApi, installFakeApi, type RenderedApp, renderApp } from './fake-api.ts'
 import { everythingSaved } from './layout-seeds.ts'
@@ -311,6 +315,91 @@ describe("the five comparing cards' change against the earlier range (stillstats
       comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) }, flags)
 
       const lines = await changeLinesIn()
+
+      expect(Object.keys(lines).length).toBeGreaterThan(0)
+      expect(Object.values(lines).every((line) => line === null)).toBe(true)
+    },
+  )
+})
+
+// stillstats#277: the change line's place. happy-dom lays nothing out, so no test here sees the
+// place itself, that the placeholder holds it, or that the line takes one line at a card's width:
+// the browser walk measures those in Chrome, and Nick's check of the summary at 1440x900 and 375px
+// with the flags on in staging covers what the sample channel's figures do not.
+describe("the change line's place and its text at a card's width (stillstats#277)", () => {
+  /** A creator on Everything with each card of `types` at `width` columns. */
+  function everythingWith(types: string[], width: number) {
+    const layout = appliedCopyOf('everything')
+    return {
+      ...everythingSaved,
+      layout: {
+        ...layout,
+        cards: layout.cards.map((card) => (types.includes(card.type) ? { ...card, width } : card)),
+      },
+    }
+  }
+
+  test.for([
+    {
+      width: 3,
+      lines: {
+        engagedViews: {
+          shown: '(+20.0%)',
+          spoken: 'Up 20.0%, 200 more than the previous 28 days',
+        },
+        revenue: { shown: '(+9.6%)', spoken: 'Up 9.6%, $0.48 more than the previous 28 days' },
+      },
+    },
+    {
+      width: 4,
+      lines: {
+        engagedViews: {
+          shown: '+200 (+20.0%)',
+          spoken: 'Up 20.0%, 200 more than the previous 28 days',
+        },
+        revenue: {
+          shown: '+$0.48 (+9.6%)',
+          spoken: 'Up 9.6%, $0.48 more than the previous 28 days',
+        },
+      },
+    },
+  ])(
+    'a card $width columns wide shows the percent alone where the number and the percent do not both fit, and a screen reader reads the whole change',
+    async ({ width, lines }) => {
+      const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
+      api.preferences = everythingWith(['engagedViews', 'revenue'], width)
+
+      const { engagedViews, revenue } = await changeLinesIn()
+
+      expect({ engagedViews, revenue }).toEqual(lines)
+    },
+  )
+
+  test('a zero base at a width where both do not fit shows the en dash alone in its brackets', async () => {
+    const api = comparingApi({ ...previous28, totals: totalsOf(0, 0, 0, 0, 0) })
+    api.summaryRevenue = {
+      ...api.summaryRevenue,
+      estimatedRevenue: 12_345.67,
+      everyFormatRevenue: 12_345.67,
+    }
+    api.preferences = everythingWith(['revenue'], 3)
+
+    expect((await changeLinesIn()).revenue).toEqual({
+      shown: '(–)',
+      spoken: '$12,345.67 more than the previous 28 days, which had none',
+    })
+  })
+
+  test.for([
+    ['with the compareToEarlierRange preference off', '?window=last28', false],
+    ['on Lifetime', '?window=lifetime', true],
+  ] as const)(
+    '%s no card shows a change, even when the answer carries an earlier range',
+    async ([_case, address, compare]) => {
+      const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
+      api.preferences = { ...api.preferences, compareToEarlierRange: compare }
+
+      const lines = await changeLinesIn(address)
 
       expect(Object.keys(lines).length).toBeGreaterThan(0)
       expect(Object.values(lines).every((line) => line === null)).toBe(true)

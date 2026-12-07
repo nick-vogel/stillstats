@@ -868,8 +868,19 @@
 /* The ratio line, the engaged views card's second smaller line, wraps on a card narrower than about
    18rem, so it keeps the place of two lines on any card, and the card is as tall whether it wraps
    or not (creator-analytics issue 242). */
-.card .card-detail + .card-detail {
+.card .card-detail:not(.card-change) + .card-detail {
   min-height: var(--card-ratio-place);
+}
+
+/* The change line (stillstats issue 248) never wraps (stillstats issue 277): at a card's width
+   where its number and percent do not both fit, it shows the percent alone (changeTextAt), and a
+   sentence in its place longer than the card is cut short on its one line, the whole of it read to
+   a screen reader. The ratio line's rule above skips it, so the views line or the RPM line under it
+   keeps one line's place, not two. */
+.card .card-change {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* On a screen too small to stack the charts, a card that chooses its chart: the label's button
@@ -1096,11 +1107,32 @@
   --card-number-place: calc(1.75rem * 1.2);
   --card-line-place: calc(0.25rem + 0.9375rem * 1.4);
   --card-lines-place: 0px;
+  --card-change-place: 0px;
   --card-type-place: calc(
     var(--card-head-place) +
     var(--card-number-place) +
+    var(--card-change-place) +
     var(--card-lines-place)
   );
+}
+
+/* The Change line's place (stillstats issue 277): one line with the gap above it, on each metric
+   card type that compares its figure, never the Subscribers card or "Get more views", reserved
+   where the grid carries data-compare, which the placeholder's grid and the landed grid both read
+   from the window and the creator's preference, never from the answer (changeShownOf). A card
+   whose change is a sentence, or empty, holds the same one line. */
+.summary-grid[data-rhythm][data-compare]
+  > :where(
+    [data-card-type="engagedViews"],
+    [data-card-type="watchTime"],
+    [data-card-type="revenue"],
+    [data-card-type="views"],
+    [data-card-type="subscribersGained"],
+    [data-card-type="averageViewDuration"],
+    [data-card-type="impressions"],
+    [data-card-type="ctr"]
+  ) {
+  --card-change-place: var(--card-line-place);
 }
 
 .summary-grid[data-rhythm]
