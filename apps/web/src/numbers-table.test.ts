@@ -222,7 +222,7 @@ describe('the rows of the numbers table', () => {
       'en-US',
     )
 
-    expect(rows).toEqual([
+    expect(rows).toMatchObject([
       {
         day: 'Sep 1, 2026',
         engagedViews: '1,200',
@@ -430,7 +430,7 @@ describe('the revenue columns of the numbers table', () => {
       sources,
     )
 
-    expect(rows[0]).toEqual({
+    expect(rows[0]).toMatchObject({
       day: 'Sep 1, 2026',
       engagedViews: '1',
       views: '1',
@@ -802,4 +802,20 @@ describe('the columns of the numbers table in each view (stillstats#102)', () =>
       expect(rows.map(({ day }) => day)).toEqual(['Sep 3, 2026', 'Sep 2, 2026', 'Sep 1, 2026'])
     },
   )
+})
+
+describe("the numbers table's row names", () => {
+  // Monday 30 November and Tuesday 1 December 2026.
+  const days = [day('2026-11-30', 1, 1), day('2026-12-01', 1, 1)]
+
+  test.each([
+    ['day', ['1 Dec 2026', '30 Nov 2026']],
+    ['week', ['Week of 30 Nov']],
+    ['month', ['Dec 2026', 'Nov 2026']],
+    ['quarter', ['Q4 2026']],
+  ] as const)('under %s, name each row in the table’s locale, newest first', (grouping, names) => {
+    const { rows } = viewsTableOf(periodsOf(days, grouping), total, defaultViewsSort, 'en-GB')
+
+    expect(rows.map(({ day }) => day)).toEqual(names)
+  })
 })

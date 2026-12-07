@@ -7,6 +7,7 @@ import {
   groupingsOfferedOf,
   type Period,
   periodHoverOf,
+  periodNameOf,
   periodsOf,
 } from './chart-grouping.ts'
 import type { HoverCard } from './chart-slider.ts'
@@ -31,7 +32,12 @@ import {
   yDomainOf,
 } from './metric-plot.ts'
 import { NumbersTable } from './NumbersTable.tsx'
-import { defaultViewsSort, type ViewsTotal, viewsTableOf } from './numbers-table.ts'
+import {
+  defaultViewsSort,
+  isHistoryColumn,
+  type ViewsTotal,
+  viewsTableOf,
+} from './numbers-table.ts'
 import { metricSetOf, rpmAdsAndPremiumOnlyOf, usePreferences } from './preferences.ts'
 import { revenueText } from './revenue.ts'
 import type { Navigate, Route } from './route.ts'
@@ -164,8 +170,6 @@ function plotsOf(
   return plots
 }
 
-const historyCharts: ChartCard[] = ['impressions', 'ctr']
-
 /** A drawn point with the period it stands for, which names it and says how much of it it holds. */
 interface PeriodPoint extends ChartPoint {
   period: Period
@@ -198,7 +202,7 @@ function MetricPlot({
       }),
     [points, series, bottom, top, cursor],
   )
-  const history = historyCharts.includes(plot.card)
+  const history = isHistoryColumn(plot.card)
   return (
     <div className="metric-chart">
       <h2>{heading}</h2>
@@ -364,7 +368,7 @@ export function MetricCharts({
             overlay={
               <>
                 {dayPlaces && <UploadDayLines places={dayPlaces} />}
-                {historyStart !== null && historyCharts.includes(plot.card) && (
+                {historyStart !== null && isHistoryColumn(plot.card) && (
                   <HistoryStartLine
                     place={placeOf(historyStart, points.length)}
                     label={historyText.startMarker}
@@ -385,8 +389,8 @@ export function MetricCharts({
         </Fragment>
       ))}
       <div className="metric-charts-axis" aria-hidden="true">
-        <span>{firstPeriod.name}</span>
-        {lastPeriod !== firstPeriod && <span>{lastPeriod.name}</span>}
+        <span>{periodNameOf(firstPeriod)}</span>
+        {lastPeriod !== firstPeriod && <span>{periodNameOf(lastPeriod)}</span>}
       </div>
       {shownUploads && (
         <UploadMarkers uploads={shownUploads} days={days} route={route} navigate={navigate} />

@@ -8,7 +8,7 @@ import {
   videoWindowDays,
   type WindowChoice,
 } from '@creator-analytics/api-types'
-import type { Period } from './chart-grouping.ts'
+import { type Period, periodNameOf } from './chart-grouping.ts'
 import { rangeDaysOf } from './custom-range.ts'
 import { ctrTextOf, daysCarryHistory } from './history.ts'
 import { everyMetric, type MetricSet, rpmShownIn } from './metric-set.ts'
@@ -29,7 +29,6 @@ export type RevenueColumn = (typeof revenueColumns)[number]
 export const historyColumns = ['impressions', 'ctr'] as const
 export type HistoryColumn = (typeof historyColumns)[number]
 
-/** Whether a column is one of the stored history's, impressions or CTR. */
 export function isHistoryColumn(column: string): column is HistoryColumn {
   return (historyColumns as readonly string[]).includes(column)
 }
@@ -121,9 +120,13 @@ export type ViewsTotal = Record<NumberColumn, number> &
  * grouping, how much of its period the row holds ("4 of 7 days"), and how much of it the stored
  * history holds for its impressions and CTR, when less.
  */
-export type ViewsRow = { day: string; partial?: string; historyPartial?: string } & Partial<
-  Record<ValueColumn, string>
->
+export type ViewsRow = {
+  /** The row's own key: its period's first day, as two weeks a year apart share a name. */
+  key: string
+  day: string
+  partial?: string
+  historyPartial?: string
+} & Partial<Record<ValueColumn, string>>
 
 export interface ViewsTable {
   /** The columns the table shows, in order: the day, then its numbers. */
@@ -261,7 +264,8 @@ export function viewsTableOf(
     sort,
     adsAndPremiumOnly,
   ).map(({ day, period }) => ({
-    day: period.name,
+    key: period.start,
+    day: periodNameOf(period, locale),
     ...(period.partial ? { partial: period.partial } : {}),
     ...(historyShown && period.historyPartial ? { historyPartial: period.historyPartial } : {}),
     ...numberTextsOf(day, cells, adsAndPremiumOnly, locale),

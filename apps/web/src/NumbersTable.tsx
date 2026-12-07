@@ -124,7 +124,7 @@ export function NumbersTable({
           </thead>
           <tbody>
             {rows.map((row) => (
-              <tr key={row.day}>
+              <tr key={row.key}>
                 <th scope="row">
                   {row.day}
                   {row.partial && <HeldDays label={row.partial} />}

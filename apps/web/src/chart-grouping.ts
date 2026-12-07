@@ -70,10 +70,6 @@ function dateOf(day: string): Date {
   return new Date(`${day}T00:00:00Z`)
 }
 
-function twoDigits(value: number): string {
-  return String(value).padStart(2, '0')
-}
-
 /** The first day of the month `months` months after the month of `day`. */
 function monthStartOf(day: string, months = 0): string {
   const date = dateOf(day)
@@ -81,42 +77,46 @@ function monthStartOf(day: string, months = 0): string {
   return start.toISOString().slice(0, 10)
 }
 
-/** The first day of the calendar quarter that holds `day`. */
-function quarterStartOf(day: string): string {
-  const date = dateOf(day)
-  const month = date.getUTCMonth() - (date.getUTCMonth() % 3)
-  return `${date.getUTCFullYear()}-${twoDigits(month + 1)}-01`
+/** A date in the reader's locale, its calendar fields the Pacific reporting day's own. */
+function dateTextOf(day: string, options: Intl.DateTimeFormatOptions, locale?: string): string {
+  return dateOf(day).toLocaleDateString(locale, { ...options, timeZone: 'UTC' })
 }
 
-/** A period's first day, and its length in days. */
-function periodOf(
-  day: string,
-  grouping: Exclude<ChartGrouping, 'day'>,
-): { start: string; length: number } {
-  if (grouping === 'week') {
-    // getUTCDay counts from Sunday, 0; a week runs Monday to Sunday.
-    const sinceMonday = (dateOf(day).getUTCDay() + 6) % 7
-    return { start: addDays(day, -sinceMonday), length: 7 }
+type Grouped = Exclude<ChartGrouping, 'day'>
+
+/**
+ * Each grouping's periods: the first day of the period that holds a day, how many days a period
+ * from that first day runs, and its name in the reader's locale.
+ */
+const periodRules: Record<
+  Grouped,
+  {
+    startOf: (day: string) => string
+    lengthOf: (start: string) => number
+    nameOf: (start: string, locale?: string) => string
   }
-  const start = grouping === 'month' ? monthStartOf(day) : quarterStartOf(day)
-  const months = grouping === 'month' ? 1 : 3
-  return { start, length: daysFrom(start, monthStartOf(start, months)) }
-}
-
-/** A period's name in the numbers table, the hover cards and the x axis, in the reader's locale. */
-function periodNameOf(
-  start: string,
-  grouping: Exclude<ChartGrouping, 'day'>,
-  locale?: string,
-): string {
-  const date = dateOf(start)
-  const format = (options: Intl.DateTimeFormatOptions) =>
-    date.toLocaleDateString(locale, { ...options, timeZone: 'UTC' })
-  if (grouping === 'week')
-    return chartGroupingText.weekOf(format({ day: 'numeric', month: 'short' }))
-  if (grouping === 'month') return format({ month: 'short', year: 'numeric' })
-  const quarter = Math.floor(date.getUTCMonth() / 3) + 1
-  return chartGroupingText.quarterOf(quarter, format({ year: 'numeric' }))
+> = {
+  week: {
+    // getUTCDay counts from Sunday, 0; a week runs Monday to Sunday.
+    startOf: (day) => addDays(day, -((dateOf(day).getUTCDay() + 6) % 7)),
+    lengthOf: () => 7,
+    nameOf: (start, locale) =>
+      chartGroupingText.weekOf(dateTextOf(start, { day: 'numeric', month: 'short' }, locale)),
+  },
+  month: {
+    startOf: (day) => monthStartOf(day),
+    lengthOf: (start) => daysFrom(start, monthStartOf(start, 1)),
+    nameOf: (start, locale) => dateTextOf(start, { month: 'short', year: 'numeric' }, locale),
+  },
+  quarter: {
+    startOf: (day) => monthStartOf(day, -(dateOf(day).getUTCMonth() % 3)),
+    lengthOf: (start) => daysFrom(start, monthStartOf(start, 3)),
+    nameOf: (start, locale) =>
+      chartGroupingText.quarterOf(
+        Math.floor(dateOf(start).getUTCMonth() / 3) + 1,
+        dateTextOf(start, { year: 'numeric' }, locale),
+      ),
+  },
 }
 
 /** "4 of 7 days": the days a period holds of its length. */
@@ -131,8 +131,9 @@ export interface Period {
    * sum the sum of its days, CTR the clicks over the impressions of the days the history holds.
    */
   point: ChartDay
-  /** Its name: "Week of 1 Dec", "Dec 2026", "Q4 2026". */
-  name: string
+  /** Its first day, before the range's first day for a partial first period; the day under Day. */
+  start: string
+  grouping: ChartGrouping
   /** "4 of 7 days" when the range holds only part of the period, else null. */
   partial: string | null
   /**
@@ -158,7 +159,11 @@ function pointOf(days: ChartDay[]): ChartDay {
     const numbers: Partial<Record<Column, number>> = day
     for (const column of columns) sums[column] += numbers[column] ?? 0
   }
-  const { impressions: _impressions, ctr: _ctr, ...first } = days[0] as ChannelDay
+  const {
+    impressions: _impressions,
+    ctr: _ctr,
+    ...first
+  } = days[0] as ChartDay & Pick<ChannelDay, 'impressions' | 'ctr'>
   const held = days.filter((day) => impressionsOf(day) !== null)
   if (held.length === 0) return { ...first, ...sums }
   const impressions = held.reduce((sum, day) => sum + (impressionsOf(day) ?? 0), 0)
@@ -175,33 +180,46 @@ function pointOf(days: ChartDay[]): ChartDay {
  * Day. The range is the days' own, first to last, as the API sends every day of it, so only the
  * first and the last period can be partial. The charts and the numbers table both read it.
  */
-export function periodsOf(days: ChartDay[], grouping: ChartGrouping, locale?: string): Period[] {
+export function periodsOf(days: ChartDay[], grouping: ChartGrouping): Period[] {
   if (grouping === 'day') {
     return days.map((day) => ({
       point: day,
-      name: axisLabelOf(day, locale),
+      start: day.day,
+      grouping,
       partial: null,
       historyPartial: null,
     }))
   }
-  const groups: { start: string; length: number; days: ChartDay[] }[] = []
+  const rules = periodRules[grouping]
+  const groups: { start: string; days: ChartDay[] }[] = []
   for (const day of days) {
-    const { start, length } = periodOf(day.day, grouping)
+    const start = rules.startOf(day.day)
     const last = groups.at(-1)
     if (last?.start === start) last.days.push(day)
-    else groups.push({ start, length, days: [day] })
+    else groups.push({ start, days: [day] })
   }
   const history = days.some((day) => impressionsOf(day) !== null)
-  return groups.map(({ start, length, days: held }) => {
+  return groups.map(({ start, days: held }) => {
+    const length = rules.lengthOf(start)
     const historyHeld = held.filter((day) => impressionsOf(day) !== null).length
     return {
       point: pointOf(held),
-      name: periodNameOf(start, grouping, locale),
+      start,
+      grouping,
       partial: held.length < length ? heldLabelOf(held.length, length) : null,
       historyPartial:
         history && historyHeld < held.length ? heldLabelOf(historyHeld, length) : null,
     }
   })
+}
+
+/**
+ * A period's name in the numbers table, the hover cards and the x axis, in the reader's locale:
+ * "Week of 1 Dec", "Dec 2026", "Q4 2026", or the day's own place on the axis under Day.
+ */
+export function periodNameOf(period: Period, locale?: string): string {
+  if (period.grouping === 'day') return axisLabelOf(period.point, locale)
+  return periodRules[period.grouping].nameOf(period.start, locale)
 }
 
 /**
@@ -212,7 +230,7 @@ export function periodsOf(days: ChartDay[], grouping: ChartGrouping, locale?: st
 export function periodHoverOf(card: HoverCard, period: Period, history = false): HoverCard {
   const held = (history && period.historyPartial) || period.partial
   return {
-    title: period.name,
+    title: periodNameOf(period),
     values: held ? [...card.values, { label: held, value: '' }] : card.values,
   }
 }
