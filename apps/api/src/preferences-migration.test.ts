@@ -9,10 +9,11 @@ import { readPreferences } from './preferences.ts'
 
 // stillstats#276: the migration that adds the comparison switch and the chart grouping runs on a
 // database whose users already hold preferences rows, with row-level security forced as staging
-// and production run it. Those users read the two defaults through the API's own read, as a user
-// created after it does.
+// and production run it. Such a user reads the two defaults through the API's own read, as a user
+// created after it does. A user with no row runs the same read as one created since, which
+// preferences.test.ts covers.
 
-const users = { withRow: 'comparison-with-row', noRow: 'comparison-no-row' }
+const userId = 'comparison-with-row'
 
 describe('the comparison switch and the chart grouping, for a user from before their migration', () => {
   let database: MigrationDatabase
@@ -22,15 +23,11 @@ describe('the comparison switch and the chart grouping, for a user from before t
 
     // Setup only: the rows the release before left, written past the policies.
     await database.asAdmin(async (setup) => {
-      for (const id of Object.values(users)) {
-        await setup.query('insert into users (id, name, email) values ($1, $1, $2)', [
-          id,
-          `${id}@example.com`,
-        ])
-      }
-      await setup.query("insert into preferences (user_id, theme) values ($1, 'dark')", [
-        users.withRow,
+      await setup.query('insert into users (id, name, email) values ($1, $1, $2)', [
+        userId,
+        `${userId}@example.com`,
       ])
+      await setup.query("insert into preferences (user_id, theme) values ($1, 'dark')", [userId])
     })
 
     await database.migrateOn()
@@ -40,7 +37,7 @@ describe('the comparison switch and the chart grouping, for a user from before t
     await database?.drop()
   })
 
-  async function preferencesOf(userId: string) {
+  async function preferences() {
     return database.asApp(async (app) => {
       const web = await openWebDatabase(app, { jobs: noJobs, clock: () => new Date() })
       return web.asUser(userId, readPreferences)
@@ -48,15 +45,8 @@ describe('the comparison switch and the chart grouping, for a user from before t
   }
 
   test('a user with a preferences row keeps it and reads the switch on and the grouping by day', async () => {
-    expect(await preferencesOf(users.withRow)).toEqual({
+    expect(await preferences()).toEqual({
       theme: 'dark',
-      compareToEarlierRange: true,
-      chartGrouping: 'day',
-    })
-  }, 60_000)
-
-  test('a user with no preferences row reads the switch on and the grouping by day', async () => {
-    expect(await preferencesOf(users.noRow)).toEqual({
       compareToEarlierRange: true,
       chartGrouping: 'day',
     })

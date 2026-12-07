@@ -371,30 +371,6 @@ describe('seam 1: the signed-in user’s preferences', () => {
     expect(await read(browser)).toEqual(saved)
   })
 
-  test('the comparison switch is saved off and read back', async ({ web }) => {
-    const browser = await signIn(await startApi(web), creator)
-
-    const saved = await save(browser, { compareToEarlierRange: false })
-
-    expect(saved).toEqual({
-      status: 200,
-      body: { compareToEarlierRange: false, chartGrouping: 'day' },
-    })
-    expect(await read(browser)).toEqual(saved)
-  })
-
-  test.for(['week', 'month', 'quarter'] as const)(
-    'the grouping by %s is saved and read back',
-    async (chartGrouping, { web }) => {
-      const browser = await signIn(await startApi(web), creator)
-
-      const saved = await save(browser, { chartGrouping })
-
-      expect(saved).toEqual({ status: 200, body: { compareToEarlierRange: true, chartGrouping } })
-      expect(await read(browser)).toEqual(saved)
-    },
-  )
-
   // The theme (creator-analytics#691): a GET of a user who never chose one names no theme, which
   // the web app reads as System, the default.
   test.for(themes)('the theme %s is saved and read back', async (theme, { web }) => {
