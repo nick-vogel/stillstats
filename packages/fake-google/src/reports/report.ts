@@ -66,6 +66,7 @@ export function channelNumbersOf(
   | Pick<
       FakeFormatNumbers,
       | 'totals'
+      | 'totalsByRange'
       | 'days'
       | 'countries'
       | 'devices'
@@ -77,6 +78,11 @@ export function channelNumbersOf(
   | undefined {
   const channel = channelOf(asked)
   return contentType ? channel?.formats?.[contentType] : channel
+}
+
+/** The key of a query's date range in a fixture's `totalsByRange` or `byRange`. */
+export function rangeKeyOf(query: URLSearchParams): string {
+  return `${query.get('startDate')}..${query.get('endDate')}`
 }
 
 // The filters parameter "can specify up to 500 IDs", from the Analytics API's reports.query page,

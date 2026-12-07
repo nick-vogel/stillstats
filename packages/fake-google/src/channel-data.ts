@@ -152,6 +152,11 @@ export interface RevenueNumbers {
 export interface FakeFormatNumbers extends Partial<RevenueNumbers> {
   /** The format's totals over any date range. Google omits the row when it has none. */
   totals?: ChannelNumbers
+  /**
+   * The format's totals over one date range, keyed `<startDate>..<endDate>`, which a totals report
+   * over exactly that range answers in place of `totals`.
+   */
+  totalsByRange?: Record<string, ChannelNumbers>
   /** The format's numbers by day, YYYY-MM-DD. A filtered report answers these days only. */
   days?: Record<string, ChannelNumbers>
   /**
@@ -159,6 +164,11 @@ export interface FakeFormatNumbers extends Partial<RevenueNumbers> {
    * these days only. The revenue fields beside it are over any date range.
    */
   revenueDays?: Record<string, RevenueNumbers>
+  /**
+   * The format's revenue over one date range, keyed `<startDate>..<endDate>`, which a filtered
+   * revenue report over exactly that range answers in place of the revenue fields beside it.
+   */
+  revenueByRange?: Record<string, RevenueNumbers>
   /**
    * The format's engaged views and views by `country`, ISO 3166-1 alpha-2, `ZZ` for a country
    * YouTube could not identify, over any date range. A report answers every row held, a row of 0
@@ -197,6 +207,11 @@ export interface FakeRevenue extends RevenueNumbers {
   /** By day, YYYY-MM-DD. A `dimensions=day` revenue report answers these days only. */
   days?: Record<string, RevenueNumbers>
   /**
+   * Over one date range, keyed `<startDate>..<endDate>`, which a revenue report with no dimension
+   * over exactly that range answers in place of the total and its sources.
+   */
+  byRange?: Record<string, RevenueNumbers>
+  /**
    * The revenue YouTube ties to no video or format: the `creatorContentTypeUnspecified` row, with
    * zero views, of a report by `creatorContentType`. Absent: no such row.
    */
@@ -219,6 +234,11 @@ export interface FakeChannel {
   uploads: FakeUpload[]
   /** The channel's totals over any date range. Google omits the row when the channel has none. */
   totals?: ChannelNumbers
+  /**
+   * The channel's totals over one date range, keyed `<startDate>..<endDate>`, which a totals report
+   * over exactly that range answers in place of `totals`.
+   */
+  totalsByRange?: Record<string, ChannelNumbers>
   /**
    * The channel's numbers by day, YYYY-MM-DD. When set, a `dimensions=day` report answers these
    * days only, as Google leaves out a day it has no row for, each metric a day leaves unset zero.
