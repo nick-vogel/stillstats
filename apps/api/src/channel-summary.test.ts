@@ -1975,6 +1975,35 @@ describe('seam 1: the earlier range of the channel summary', () => {
     expect(revenueQueriesOf(api)).toHaveLength(1)
   })
 
+  test("a not_monetized from the earlier revenue read stays cached 6 hours, as the range's own does, so it no longer answers the range's own revenue after that", async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startComparingApi(web)
+    const { browser, channelId } = await earningCreator(api)
+    // The range's own reads are read again at 23.9 hours, so one second past 24 hours only the
+    // earlier range's two entries have expired, and only the earlier revenue read meets the 403.
+    await readSummary(browser, channelId, { window: 'last7' })
+    clock.set(new Date(noonToday.getTime() + 23.9 * hourMs))
+    await readSummary(browser, channelId, { window: 'last7' })
+    clock.set(new Date(noonToday.getTime() + 24 * hourMs + 1000))
+    api.google.setPartnerProgram('UC-summariser', false)
+    await readSummary(browser, channelId, { window: 'last7' })
+    api.google.setPartnerProgram('UC-summariser', true)
+    // Past the range's own revenue entries, read at 23.9 hours, and past 6 hours of the refusal.
+    clock.set(new Date(noonToday.getTime() + 30.5 * hourMs))
+
+    const summary = await readSummary(browser, channelId, { window: 'last7' })
+
+    expect(summary.body.revenue).toMatchObject({
+      estimatedRevenue: channelRevenue.estimatedRevenue,
+    })
+    expect(summary.body.earlier?.totals?.revenue).toMatchObject({
+      estimatedRevenue: expect.any(Number),
+    })
+  })
+
   test('without revenue consent, the earlier part carries consent_missing as its revenue, and no revenue call', async ({
     web,
     clock,
