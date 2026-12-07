@@ -1,5 +1,5 @@
 import type { ChannelHistory, VideoListHistory } from '@creator-analytics/api-types'
-import { dayCountOf, longDateOf } from './processing.ts'
+import { heldDaysLabelOf, longDateOf } from './processing.ts'
 import type { ChartDay } from './views-chart.ts'
 
 // Drafted for creator-analytics#783. Every string here was approved by Nick word for word on 2026-11-19.
@@ -93,7 +93,7 @@ function gapInside(daily: ChartDay[], history: ChannelHistory): boolean {
 export function historyPartialOf(daily: ChartDay[], history: ChannelHistory): string | null {
   if (!startsBeforeHistory(daily, history) && !gapInside(daily, history)) return null
   const held = daily.filter((day) => impressionsOf(day) !== null).length
-  return `${held} of ${dayCountOf(daily.length)}`
+  return heldDaysLabelOf(held, daily.length)
 }
 
 /**

@@ -349,15 +349,16 @@ export function MetricCharts({
     ({ card }) => drawn.includes(card) && (shown === null || card === shown),
   )
 
+  const modes = <ChartModes mode={mode} onChange={changeMode} />
   const chartsPart = (
     <>
       {offered.length > 1 ? (
         <div className="metric-charts-toolbar">
-          <ChartModes mode={mode} onChange={changeMode} />
+          {modes}
           <ChartGroupings grouping={grouping} offered={offered} onChange={changeGrouping} />
         </div>
       ) : (
-        <ChartModes mode={mode} onChange={changeMode} />
+        modes
       )}
       {plots.map((plot, index) => (
         <Fragment key={plot.card}>

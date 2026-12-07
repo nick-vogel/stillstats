@@ -8,7 +8,7 @@ import {
 import type { HoverCard } from './chart-slider.ts'
 import { dayCtrOf, impressionsOf } from './history.ts'
 import type { Option } from './ListSelect.tsx'
-import { dayCountOf } from './processing.ts'
+import { heldDaysLabelOf } from './processing.ts'
 import {
   axisLabelOf,
   type ChartDay,
@@ -119,11 +119,6 @@ const periodRules: Record<
   },
 }
 
-/** "4 of 7 days": the days a period holds of its length. */
-function heldLabelOf(held: number, length: number): string {
-  return `${held} of ${dayCountOf(length)}`
-}
-
 /** One period of a grouped series: its figures as one point, and how much of it the range holds. */
 export interface Period {
   /**
@@ -206,9 +201,9 @@ export function periodsOf(days: ChartDay[], grouping: ChartGrouping): Period[] {
       point: pointOf(held),
       start,
       grouping,
-      partial: held.length < length ? heldLabelOf(held.length, length) : null,
+      partial: held.length < length ? heldDaysLabelOf(held.length, length) : null,
       historyPartial:
-        history && historyHeld < held.length ? heldLabelOf(historyHeld, length) : null,
+        history && historyHeld < held.length ? heldDaysLabelOf(historyHeld, length) : null,
     }
   })
 }
