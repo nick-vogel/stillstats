@@ -8,6 +8,7 @@ import {
   videoWindowDays,
   type WindowChoice,
 } from '@creator-analytics/api-types'
+import type { Period } from './chart-grouping.ts'
 import { rangeDaysOf } from './custom-range.ts'
 import { ctrTextOf, daysCarryHistory } from './history.ts'
 import { everyMetric, type MetricSet, rpmShownIn } from './metric-set.ts'
@@ -116,8 +117,14 @@ export type ViewsTotal = Record<NumberColumn, number> &
   Partial<RevenueAmounts> &
   Pick<ChannelDay, 'impressions' | 'ctr'> & { currency?: RevenueCurrency }
 
-/** One row of the table, as the screen shows it: a text for each of the table's columns. */
-export type ViewsRow = { day: string } & Partial<Record<ValueColumn, string>>
+/**
+ * One row of the table, as the screen shows it: a text for each of the table's columns, and under a
+ * grouping, how much of its period the row holds ("4 of 7 days"), and how much of it the stored
+ * history holds for its impressions and CTR, when less.
+ */
+export type ViewsRow = { day: string; partial?: string; historyPartial?: string } & Partial<
+  Record<ValueColumn, string>
+>
 
 export interface ViewsTable {
   /** The columns the table shows, in order: the day, then its numbers. */
@@ -136,6 +143,8 @@ interface DayInWindow {
   day: ChartDay
   /** The day's place in the window: its first day is 0. */
   place: number
+  /** The period the row stands for under a grouping, which names it. */
+  period?: Period | undefined
 }
 
 /** The revenue amounts of a day or the total, a missing one as 0. */
@@ -223,7 +232,9 @@ function sorted(
  * empty on a day it does not hold, the total row the history's over the range. Each value column
  * shows only when its metric is in the metric set (`metrics`, stillstats#124), every metric by
  * default: Revenue only's set gives the date and the revenue alone, with the source columns under
- * the same rule (stillstats#102).
+ * the same rule (stillstats#102). Under a grouping (stillstats#249), `days` are the periods' points
+ * and `periods` the periods they stand for, in the same order: each row is named for its period and
+ * carries how much of it the range and the history hold.
  */
 export function viewsTableOf(
   days: ChartDay[],
@@ -234,7 +245,13 @@ export function viewsTableOf(
     sources = false,
     adsAndPremiumOnly = false,
     metrics = everyMetric,
-  }: { sources?: boolean; adsAndPremiumOnly?: boolean; metrics?: MetricSet } = {},
+    periods,
+  }: {
+    sources?: boolean
+    adsAndPremiumOnly?: boolean
+    metrics?: MetricSet
+    periods?: Period[] | undefined
+  } = {},
 ): ViewsTable {
   const cells = valueCellsOf(
     daysCarryRevenue(days) ? total.currency : undefined,
@@ -244,12 +261,15 @@ export function viewsTableOf(
     .filter(({ column }) => columnShownIn(column, metrics))
   const columns: ViewsTable['columns'] = ['day', ...cells.map(({ column }) => column)]
   const sort = (columns as string[]).includes(asked.column) ? asked : defaultViewsSort
+  const historyShown = cells.some(({ column }) => column === 'impressions' || column === 'ctr')
   const rows = sorted(
-    days.map((day, place) => ({ day, place })),
+    days.map((day, place) => ({ day, place, period: periods?.[place] })),
     sort,
     adsAndPremiumOnly,
-  ).map(({ day }) => ({
-    day: axisLabelOf(day, locale),
+  ).map(({ day, period }) => ({
+    day: period ? period.name : axisLabelOf(day, locale),
+    ...(period?.partial ? { partial: period.partial } : {}),
+    ...(historyShown && period?.historyPartial ? { historyPartial: period.historyPartial } : {}),
     ...numberTextsOf(day, cells, adsAndPremiumOnly, locale),
   }))
   return { columns, sort, rows, total: numberTextsOf(total, cells, adsAndPremiumOnly, locale) }

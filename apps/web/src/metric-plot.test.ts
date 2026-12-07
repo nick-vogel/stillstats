@@ -258,3 +258,47 @@ describe('the impressions and CTR plots', () => {
     expect(lines.map(({ points }) => points.map(([x]) => Math.round(x)))).toEqual([[267, 400]])
   })
 })
+
+describe('a plot with a partial period, under a grouping (stillstats#249)', () => {
+  const days = [dayOf(4, 4), dayOf(8, 8), dayOf(8, 8), dayOf(2, 2)]
+
+  /** The engaged views line's pieces: the days each runs through, by place, and its dash. */
+  function engagedViewsPieces(partial: boolean[]) {
+    const definition = metricPlotDefinitionOf({
+      points: pointsOf(days),
+      series: stackedSeries.engagedViews,
+      domain: [0, 8],
+      cursor: createChartCursor<number, number>(),
+      partial,
+    })
+    const scene = createChartScene(definition, size)
+    // The days sit a third of the width apart: 0, 133, 267 and 400.
+    return linesOf(scene.nodes)
+      .filter(({ style }) => style?.stroke === 'var(--accent)')
+      .map(({ points, style }) => ({
+        places: points.map(([x]) => Math.round((x / size.width) * 3)),
+        dash: (style as { strokeDasharray?: string } | undefined)?.strokeDasharray,
+      }))
+  }
+
+  test('dashes the segment into a partial last period and the one out of a partial first, and draws the rest solid', () => {
+    expect(engagedViewsPieces([true, false, false, true])).toEqual([
+      { places: [1, 2], dash: undefined },
+      { places: [0, 1], dash: '2 4' },
+      { places: [2, 3], dash: '2 4' },
+    ])
+  })
+
+  test('holds a point at every period, a partial one too, so the shared cursor shows its card there', () => {
+    const definition = metricPlotDefinitionOf({
+      points: pointsOf(days),
+      series: stackedSeries.engagedViews,
+      domain: [0, 8],
+      cursor: createChartCursor<number, number>(),
+      partial: [true, false, false, true],
+    })
+    const scene = createChartScene(definition, size)
+
+    expect([...new Set(scene.points.map(({ xValue }) => xValue))].sort()).toEqual([0, 1, 2, 3])
+  })
+})

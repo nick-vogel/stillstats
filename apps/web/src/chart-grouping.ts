@@ -1,0 +1,217 @@
+import {
+  addDays,
+  type ChannelDay,
+  type ChartGrouping,
+  chartGroupings,
+  daysFrom,
+} from '@creator-analytics/api-types'
+import type { HoverCard } from './chart-slider.ts'
+import { dayCtrOf, impressionsOf } from './history.ts'
+import type { Option } from './ListSelect.tsx'
+import { dayCountOf } from './processing.ts'
+import {
+  axisLabelOf,
+  type ChartDay,
+  daysCarryRevenue,
+  numberColumns,
+  revenueAmountColumns,
+} from './views-chart.ts'
+
+// Approved by Nick word for word on 2026-12-07, in stillstats#249. Change them only with Nick.
+export const chartGroupingText = {
+  label: 'Group by',
+  groupings: { day: 'Day', week: 'Week', month: 'Month', quarter: 'Quarter' } satisfies Record<
+    ChartGrouping,
+    string
+  >,
+  tableCaptions: {
+    day: 'Numbers by day',
+    week: 'Numbers by week',
+    month: 'Numbers by month',
+    quarter: 'Numbers by quarter',
+  } satisfies Record<ChartGrouping, string>,
+  weekOf: (day: string) => `Week of ${day}`,
+}
+
+/**
+ * The fewest days a range holds for a grouping to be offered: enough for at least two of its
+ * periods (stillstats#245's thresholds).
+ */
+const fewestDays: Record<ChartGrouping, number> = { day: 1, week: 14, month: 60, quarter: 180 }
+
+/**
+ * The groupings a range of `dayCount` days offers, in order: Day always, Week from 14 days, Month
+ * from 60 and Quarter from 180. A calendar window, Lifetime and a custom range alike follow their
+ * own length.
+ */
+export function groupingsOfferedOf(dayCount: number): ChartGrouping[] {
+  return chartGroupings.filter((grouping) => dayCount >= fewestDays[grouping])
+}
+
+/**
+ * The grouping the charts and the numbers table use: the one chosen, or, when the range cannot hold
+ * it, the largest the range offers. The chosen one stays saved for a range that can.
+ */
+export function groupingInForceOf(
+  chosen: ChartGrouping,
+  offered: readonly ChartGrouping[],
+): ChartGrouping {
+  return offered.includes(chosen) ? chosen : (offered.at(-1) ?? 'day')
+}
+
+/** The "Group by" control's options: the groupings the range offers. */
+export function groupingOptionsOf(offered: readonly ChartGrouping[]): Option<ChartGrouping>[] {
+  return offered.map((value) => ({ value, label: chartGroupingText.groupings[value] }))
+}
+
+/** A Pacific reporting day as a date at midnight UTC, so its calendar fields are the day's own. */
+function dateOf(day: string): Date {
+  return new Date(`${day}T00:00:00Z`)
+}
+
+function twoDigits(value: number): string {
+  return String(value).padStart(2, '0')
+}
+
+/** The first day of the month `months` months after the month of `day`. */
+function monthStartOf(day: string, months = 0): string {
+  const date = dateOf(day)
+  const start = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + months, 1))
+  return start.toISOString().slice(0, 10)
+}
+
+/** The first day of the calendar quarter that holds `day`. */
+function quarterStartOf(day: string): string {
+  const date = dateOf(day)
+  const month = date.getUTCMonth() - (date.getUTCMonth() % 3)
+  return `${date.getUTCFullYear()}-${twoDigits(month + 1)}-01`
+}
+
+/** A period's first day, and its length in days. */
+function periodOf(
+  day: string,
+  grouping: Exclude<ChartGrouping, 'day'>,
+): { start: string; length: number } {
+  if (grouping === 'week') {
+    // getUTCDay counts from Sunday, 0; a week runs Monday to Sunday.
+    const sinceMonday = (dateOf(day).getUTCDay() + 6) % 7
+    return { start: addDays(day, -sinceMonday), length: 7 }
+  }
+  const start = grouping === 'month' ? monthStartOf(day) : quarterStartOf(day)
+  const months = grouping === 'month' ? 1 : 3
+  return { start, length: daysFrom(start, monthStartOf(start, months)) }
+}
+
+/** A period's name in the numbers table, the hover cards and the x axis, in the reader's locale. */
+function periodNameOf(
+  start: string,
+  grouping: Exclude<ChartGrouping, 'day'>,
+  locale?: string,
+): string {
+  const date = dateOf(start)
+  const format = (options: Intl.DateTimeFormatOptions) =>
+    date.toLocaleDateString(locale, { ...options, timeZone: 'UTC' })
+  if (grouping === 'week')
+    return chartGroupingText.weekOf(format({ day: 'numeric', month: 'short' }))
+  if (grouping === 'month') return format({ month: 'short', year: 'numeric' })
+  const quarter = Math.floor(date.getUTCMonth() / 3) + 1
+  return `Q${quarter} ${format({ year: 'numeric' })}`
+}
+
+/** "4 of 7 days": the days a period holds of its length. */
+function heldLabelOf(held: number, length: number): string {
+  return `${held} of ${dayCountOf(length)}`
+}
+
+/** One period of a grouped series: its figures as one point, and how much of it the range holds. */
+export interface Period {
+  /**
+   * The period's figures as one chart point, its day the first day the range holds of it: each
+   * sum the sum of its days, CTR the clicks over the impressions of the days the history holds.
+   */
+  point: ChartDay
+  /** Its name: "Week of 1 Dec", "Dec 2026", "Q4 2026". */
+  name: string
+  /** "4 of 7 days" when the range holds only part of the period, else null. */
+  partial: string | null
+  /**
+   * "3 of 7 days" for its impressions and CTR when the stored history holds fewer of its days than
+   * the range does, as in the period the **History start** falls in; else null.
+   */
+  historyPartial: string | null
+}
+
+/**
+ * A period's figures as one point, by the grouping rule per metric (ADR 0013): engaged views, views,
+ * watch time and each revenue amount the sum of its days; impressions the sum of the days the
+ * history holds, and CTR their clicks over their impressions, none with no impressions. Nothing is
+ * averaged, and nothing is scaled up to a full period.
+ */
+function pointOf(days: ChartDay[]): ChartDay {
+  const columns = daysCarryRevenue(days)
+    ? [...numberColumns, ...revenueAmountColumns]
+    : numberColumns
+  type Column = (typeof columns)[number]
+  const sums = Object.fromEntries(columns.map((column) => [column, 0])) as Record<Column, number>
+  for (const day of days) {
+    const numbers: Partial<Record<Column, number>> = day
+    for (const column of columns) sums[column] += numbers[column] ?? 0
+  }
+  const { impressions: _impressions, ctr: _ctr, ...first } = days[0] as ChannelDay
+  const held = days.filter((day) => impressionsOf(day) !== null)
+  if (held.length === 0) return { ...first, ...sums }
+  const impressions = held.reduce((sum, day) => sum + (impressionsOf(day) ?? 0), 0)
+  const clicks = held.reduce(
+    (sum, day) => sum + (impressionsOf(day) ?? 0) * (dayCtrOf(day) ?? 0),
+    0,
+  )
+  return { ...first, ...sums, impressions, ctr: impressions === 0 ? null : clicks / impressions }
+}
+
+/**
+ * The grouping of a daily series into periods: each Monday-to-Sunday week, calendar month or
+ * calendar quarter the days fall in, every day a Pacific reporting day, or each day on its own under
+ * Day. The range is the days' own, first to last, as the API sends every day of it, so only the
+ * first and the last period can be partial. The charts and the numbers table both read it.
+ */
+export function periodsOf(days: ChartDay[], grouping: ChartGrouping, locale?: string): Period[] {
+  if (grouping === 'day') {
+    return days.map((day) => ({
+      point: day,
+      name: axisLabelOf(day, locale),
+      partial: null,
+      historyPartial: null,
+    }))
+  }
+  const groups: { start: string; length: number; days: ChartDay[] }[] = []
+  for (const day of days) {
+    const { start, length } = periodOf(day.day, grouping)
+    const last = groups.at(-1)
+    if (last?.start === start) last.days.push(day)
+    else groups.push({ start, length, days: [day] })
+  }
+  const history = days.some((day) => impressionsOf(day) !== null)
+  return groups.map(({ start, length, days: held }) => {
+    const historyHeld = held.filter((day) => impressionsOf(day) !== null).length
+    return {
+      point: pointOf(held),
+      name: periodNameOf(start, grouping, locale),
+      partial: held.length < length ? heldLabelOf(held.length, length) : null,
+      historyPartial:
+        history && historyHeld < held.length ? heldLabelOf(historyHeld, length) : null,
+    }
+  })
+}
+
+/**
+ * A hover card at a period's point: titled with the period's name, then a line that says how much
+ * of the period it holds when it holds only part of it. The impressions and CTR charts (`history`)
+ * say how much the stored history holds when it holds less than the range does.
+ */
+export function periodHoverOf(card: HoverCard, period: Period, history = false): HoverCard {
+  const held = (history && period.historyPartial) || period.partial
+  return {
+    title: period.name,
+    values: held ? [...card.values, { label: held, value: '' }] : card.values,
+  }
+}
