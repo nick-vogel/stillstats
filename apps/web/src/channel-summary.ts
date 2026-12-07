@@ -39,7 +39,13 @@ import {
   watchHoursCardOf,
   withoutRevenue,
 } from './cards.ts'
-import { daysCarryHistory, historyNoteOf, historyPartialOf, purgeNoteOf } from './history.ts'
+import {
+  daysCarryHistory,
+  historyNoteOf,
+  historyPartialOf,
+  impressionsOf,
+  purgeNoteOf,
+} from './history.ts'
 import { everyMetric, historyShownIn, type MetricSet } from './metric-set.ts'
 import type { ViewsTotal } from './numbers-table.ts'
 import { isRangeRefusal, type RefusedRangeView, refusalMessageOf } from './refusals.ts'
@@ -276,11 +282,13 @@ export function summaryViewOf(
       ? [impressionsCardOf(history, partial, locale), ctrCardOf(history, partial, locale)]
       : unheldHistoryCardsOf()
     // A history card with no figure of its own, a sentence in its place, keeps its change line
-    // empty, as does one whose range the history holds only part of against an earlier range it
-    // holds whole: no change is worked out from part of a range (stillstats#245).
+    // empty, as does one whose range the history lacks a day of, before its start, in a gap or at
+    // the end it has not delivered yet, against an earlier range it holds whole: no change is
+    // worked out from part of a range (stillstats#245).
     const earlierHeld = earlier?.totals?.history && !earlier.totals.history.refusal
+    const rangeHeld = body.daily.every((day) => impressionsOf(day) !== null)
     const historyChangeOf = (card: Card, figure: ChangeFigure | null) =>
-      card.message || !figure || (partial !== null && earlierHeld)
+      card.message || !figure || (!rangeHeld && earlierHeld)
         ? earlier && { change: null }
         : changeOf(figure)
     if (impressionsCard && metrics.has('impressions')) {
