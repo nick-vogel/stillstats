@@ -181,7 +181,7 @@ async function uploadsPartOf(
  * impressions and CTR history (`withHistoryOf`). One format's history counts the videos of that
  * lifetime format; a video outside the uploads counts only in every format. A custom range outside
  * its bounds (`customRangeOf`) is refused with `invalid_range` before any metric read. With
- * `compare` (`release_card_comparison`, stillstats#248) and the user's stored
+ * `compare` (the route's release flags, stillstats#248) and the user's stored
  * `compareToEarlierRange` on, its earlier part too (`earlierPlanOf`), read in the same wave, in the
  * same format and currency.
  */
