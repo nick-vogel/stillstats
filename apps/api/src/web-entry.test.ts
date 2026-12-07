@@ -9,7 +9,7 @@ import type { AppBootstrap, ClientSettingsAnswer } from '@creator-analytics/api-
 import { suiteFlags } from '@creator-analytics/api-types/testing'
 import { test } from '@creator-analytics/database/testing'
 import { describe, expect } from 'vitest'
-import { channelsOf, connect, signIn } from '../test/flows.ts'
+import { channelsOf, connect, savePreferences, signIn } from '../test/flows.ts'
 import { startApi, webRootWithIndex } from '../test/start-api.ts'
 import { preloadUrlsFor } from './web-entry.ts'
 
@@ -268,6 +268,28 @@ describe('web app assets and entry HTML bootstrap', () => {
         canSubscribe: true,
       },
     })
+  })
+
+  // stillstats#276: the web app reads the bootstrap's preferences before any GET, so the comparison
+  // switch and the grouping come with it as the preferences answer gives them.
+  test("the bootstrap's preferences carry the comparison switch and the grouping, unsaved and saved", async ({
+    web,
+  }) => {
+    const api = await startApi(web, { webRoot: await webRootWithFullIndex() })
+    const browser = await signIn(api, creator)
+    const preferencesOf = async (): Promise<unknown> => {
+      const bootstrap = readMetaJson<AppBootstrap>(
+        await (await browser.fetch('/app/')).text(),
+        'stillstats-bootstrap',
+      )
+      return bootstrap?.signedIn ? bootstrap.preferences : undefined
+    }
+
+    expect(await preferencesOf()).toEqual({ compareToEarlierRange: true, chartGrouping: 'day' })
+
+    await savePreferences(browser, { compareToEarlierRange: false, chartGrouping: 'month' })
+
+    expect(await preferencesOf()).toEqual({ compareToEarlierRange: false, chartGrouping: 'month' })
   })
 
   test('a malformed percent-encoding on /app/videos/:id keeps bootstrap intact and emits no preloads', async ({
