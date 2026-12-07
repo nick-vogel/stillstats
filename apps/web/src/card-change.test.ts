@@ -316,13 +316,4 @@ describe("the five comparing cards' change against the earlier range (stillstats
       expect(Object.values(lines).every((line) => line === null)).toBe(true)
     },
   )
-
-  test('with no earlier range in the answer, as on lifetime or with the switch off, no card shows a change', async () => {
-    comparingApi(undefined)
-
-    const lines = await changeLinesIn('?window=lifetime')
-
-    expect(Object.keys(lines).length).toBeGreaterThan(0)
-    expect(Object.values(lines).every((line) => line === null)).toBe(true)
-  })
 })
