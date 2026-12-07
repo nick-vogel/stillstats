@@ -43,7 +43,7 @@ The product's own screen that says what a connection or a revenue consent reads,
 _Avoid_: Google's consent screen (Google's own page, where the creator grants the scopes), permission dialog
 
 **Preference**:
-A choice a user saves outside any channel: a display choice, such as the **Layout**, the page size, the chart mode, the currency or the theme (Light, Dark or System), the dismissal of the sidebar's support prompt, the dismissal of the sidebar's "Upgrade" item, or the "What's new" marker, the newest app version whose highlights the user has seen. It holds no YouTube data. A value in the address wins over a display choice for that view, and a preference wins over the default. "Reset preferences" clears them all, the dismissals and the marker included, and sets the layout to a copy of Everything. They go with the user when the user is deleted.
+A choice a user saves outside any channel: a display choice, such as the **Layout**, the page size, the chart mode, whether the metric cards show their change against the same number of days just before the range (on by default), the charts' grouping by day, week, month or quarter (by day by default), the currency or the theme (Light, Dark or System), the dismissal of the sidebar's support prompt, the dismissal of the sidebar's "Upgrade" item, or the "What's new" marker, the newest app version whose highlights the user has seen. It holds no YouTube data. A value in the address wins over a display choice for that view, and a preference wins over the default. "Reset preferences" clears them all, the dismissals and the marker included, and sets the layout to a copy of Everything. They go with the user when the user is deleted.
 _Avoid_: User settings
 
 **Layout**:

@@ -35,6 +35,7 @@ import {
   type PartialWindow,
   type Preferences,
   type PublishDayVideo,
+  preferencesAnswerOf,
   publishDayTopSize,
   type RangeBounds,
   type RetentionCurvesAnswer,
@@ -1091,7 +1092,9 @@ export async function startStubApi(
       const channels = secondChannelListed ? [sampleChannel, sampleSecondChannel] : [sampleChannel]
       return sendJson(response, 200, { channels } satisfies ChannelsAnswer)
     }
-    if (route === 'GET /api/me/preferences') return sendJson(response, 200, preferences)
+    if (route === 'GET /api/me/preferences') {
+      return sendJson(response, 200, preferencesAnswerOf(preferences))
+    }
     if (route === 'GET /api/me/support') return sendJson(response, 200, sampleSupport)
     // Every channel the sample user's own and free, with no block and no grant. Unless Pro is offered
     // (`setTier('free')`), none to subscribe, as with Pro not configured, so Settings draws as it
@@ -1122,12 +1125,12 @@ export async function startStubApi(
     }
     if (route === 'PUT /api/me/preferences') {
       preferences = { ...preferences, ...((await bodyOf(request)) as Preferences) }
-      return sendJson(response, 200, preferences)
+      return sendJson(response, 200, preferencesAnswerOf(preferences))
     }
     // A reset leaves a copy of the Everything layout alone, as the API's does (stillstats#126).
     if (route === 'DELETE /api/me/preferences') {
       preferences = { layout: appliedCopyOf('everything') }
-      return sendJson(response, 200, preferences)
+      return sendJson(response, 200, preferencesAnswerOf(preferences))
     }
     // The saved layouts' routes (stillstats#131), as the API answers them for the one user, with no
     // check of the name: the walk saves none.
