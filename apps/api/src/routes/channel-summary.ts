@@ -11,6 +11,7 @@ import {
 import type { Hono } from 'hono'
 import { recordActivityDay } from '../activity-days.ts'
 import { summariseChannel } from '../channel-summary.ts'
+import type { Flags } from '../flags.ts'
 import { isOneOf } from '../one-of.ts'
 import {
   answerFailedRead,
@@ -48,11 +49,17 @@ function summaryRequestOf(
   return { ok: true, request: { ...parsed.query, visibility } }
 }
 
-/** GET /api/channels/:channelId/summary. */
+/**
+ * GET /api/channels/:channelId/summary. It reads the earlier range only with
+ * `release_card_comparison` on and, until stillstats#259 removes it, `release_summary_rhythm` too,
+ * so the change never lands on the old fixed-height cards (stillstats#248).
+ */
 export function channelSummaryRoute(
   signedIn: Hono<SignedIn>,
   { database, gateway }: ChannelReading,
+  flags: Pick<Flags, 'read'>,
 ): void {
+  const compare = flags.read('release_card_comparison') && flags.read('release_summary_rhythm')
   signedIn.get('/channels/:channelId/summary', recordActivityDay(database), async (c) => {
     const single = singleQueryOf(c.req.queries(), repeatedSummaryRefusals)
     if (!single.ok) {
@@ -68,6 +75,7 @@ export function channelSummaryRoute(
       (work) => database.asUser(userId, work),
       channelId,
       parsed.request,
+      { compare },
     )
     if (!summary.ok) return answerFailedRead(c, summary)
     return c.json(summary.answer satisfies ChannelSummaryAnswer)

@@ -14,10 +14,10 @@ import type {
   ChannelRevenueRequest,
   InCurrency,
 } from './reads/channel-metrics.ts'
-import { channelRevenue, type Revenue } from './reads/channel-revenue.ts'
+import { channelRevenue, earlierChannelRevenue, type Revenue } from './reads/channel-revenue.ts'
 import { channelRevenueByFormat, type RevenueByFormat } from './reads/channel-revenue-by-format.ts'
 import { type ChannelSnippet, channelSnippet } from './reads/channel-snippet.ts'
-import { type ChannelTotals, channelTotals } from './reads/channel-totals.ts'
+import { type ChannelTotals, channelTotals, earlierChannelTotals } from './reads/channel-totals.ts'
 import { channelUsStates, type UsStateNumbers } from './reads/channel-us-states.ts'
 import {
   channelAgeGroups,
@@ -61,6 +61,10 @@ export interface Reads extends VideoDetailReads {
   videoContentTypes: { request: VideoRangeRequest; value: ContentTypeByVideo }
   lastProcessedDay: { request: DateRange; value: string | null }
   channelTotals: { request: ChannelRangeRequest; value: ChannelTotals }
+  /** `channelTotals` over a summary's earlier range, cached for 24 hours. */
+  earlierChannelTotals: { request: ChannelRangeRequest; value: ChannelTotals }
+  /** `channelRevenue` over a summary's earlier range, cached for 24 hours. */
+  earlierChannelRevenue: { request: ChannelRevenueRequest; value: Revenue }
   channelDailySeries: { request: ChannelRangeRequest; value: ChannelDayTotals[] }
   channelCountries: { request: ChannelRangeRequest; value: CountryNumbers }
   /** Every format: Google answers wrong numbers to a format filter on this read. */
@@ -99,6 +103,8 @@ export const catalogue: {
   lastProcessedDay,
   ...videoDetailCatalogue,
   channelTotals,
+  earlierChannelTotals,
+  earlierChannelRevenue,
   channelDailySeries,
   channelCountries,
   channelUsStates,

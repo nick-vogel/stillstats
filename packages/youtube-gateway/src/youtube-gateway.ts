@@ -475,10 +475,23 @@ async function mapBounded<T, R>(
 
 type AnyReadValue = Reads[keyof Reads]['value']
 
-type CacheWindows = Pick<ReadDefinition<never, unknown>, 'cacheWindowMs' | 'staleWindowMs'>
+type CacheWindows = Pick<
+  ReadDefinition<never, unknown>,
+  'cacheWindowMs' | 'staleWindowMs' | 'refusalWindowMs'
+>
 
-/** When a value read from Google at `now` leaves the cache: past its window and its stale window. */
-function expiresAtOf({ cacheWindowMs, staleWindowMs = 0 }: CacheWindows, now: Date): Date {
+/**
+ * When a payload read from Google at `now` leaves the cache: a refusal past its refusal window when
+ * the read has one, anything else past its window and its stale window.
+ */
+function expiresAtOf(
+  { cacheWindowMs, staleWindowMs = 0, refusalWindowMs }: CacheWindows,
+  payload: CachedPayload<unknown>,
+  now: Date,
+): Date {
+  if ('refusal' in payload && refusalWindowMs !== undefined) {
+    return new Date(now.getTime() + refusalWindowMs)
+  }
   return new Date(now.getTime() + cacheWindowMs + staleWindowMs)
 }
 
@@ -752,7 +765,7 @@ export function createYouTubeGateway({
     const entry = {
       payload,
       fetchedAt: tx.now,
-      expiresAt: expiresAtOf(definition, tx.now),
+      expiresAt: expiresAtOf(definition, payload, tx.now),
     }
     await tx.sql
       .insert(readCache)
@@ -1393,7 +1406,7 @@ export function createYouTubeGateway({
                 const entry = {
                   payload: outcome.payload,
                   fetchedAt: tx.now,
-                  expiresAt: expiresAtOf(definition, tx.now),
+                  expiresAt: expiresAtOf(definition, outcome.payload, tx.now),
                 }
                 await tx.sql
                   .insert(readCache)
