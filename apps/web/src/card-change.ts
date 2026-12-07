@@ -139,14 +139,14 @@ export function watchHoursChangeOf(minutes: number): ChangeFigure {
 }
 
 /**
- * The revenue card's figure for its change: its estimated revenue alone, in its currency. The
- * earlier totals hold none when the earlier revenue was refused, or is in another currency.
+ * The revenue card's figure for its change: its estimated revenue alone, in its currency, which the
+ * API reads the earlier revenue in too. The earlier totals hold none when the earlier revenue was
+ * refused.
  */
 export function revenueChangeOf(estimatedRevenue: number, currency: RevenueCurrency): ChangeFigure {
   return {
     current: estimatedRevenue,
-    earlierOf: ({ revenue }) =>
-      revenue.refusal || revenue.currency !== currency ? undefined : revenue.estimatedRevenue,
+    earlierOf: ({ revenue }) => (revenue.refusal ? undefined : revenue.estimatedRevenue),
     textOf: (value, locale) => wrappableMoneyTextOf(value, currency, locale),
     measure: 'amount',
   }
