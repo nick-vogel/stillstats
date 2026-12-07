@@ -5,13 +5,13 @@
 // whose value text and live region need no layout, and the upload markers' row and card. The fake
 // answers the days a test gives it whatever the window, so a test's days stand for the range the
 // API resolves. happy-dom lays nothing out and TanStack Charts draws nothing here, so no test shows
-// a dashed segment on screen, where the control sits beside the chart mode, how the table's "N of M days" reads at a narrow
-// width, or where an upload marker lands against a drawn point: the marker tests read the place
-// the row writes, and markers never join, since the track has no width here. metric-plot.test.ts
-// reads the dashed segment off the chart's scene, and the browser walk (`pnpm test:browser`) checks
-// it in Chrome under Week on Last 28 days, and each marker and upload line on its week's point
-// there (stillstats#280). Nick checks the look at /app. The rows' names are in happy-dom's
-// default locale, en-US, as the app's other dates are in the reader's.
+// a dashed segment on screen, where the control sits beside the chart mode, how the table's "N of M
+// days" reads at a narrow width, or where an upload marker lands against a drawn point: the marker
+// tests read the place the row writes, and markers never join, since the track has no width here.
+// metric-plot.test.ts reads the dashed segment off the chart's scene, and the browser walk (`pnpm
+// test:browser`) checks it in Chrome under Week on Last 28 days, and each marker and upload line on
+// its week's point there (stillstats#280). Nick checks the look at /app. The rows' names are in
+// happy-dom's default locale, en-US, as the app's other dates are in the reader's.
 
 import { addDays, type ChannelDay, type Preferences } from '@creator-analytics/api-types'
 import { act } from 'react'
