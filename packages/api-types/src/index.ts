@@ -146,14 +146,17 @@ export type { DeleteMeAnswer, MeAnswer } from './me.ts'
 export { productOrigin } from './origin.ts'
 export {
   type ChartCard,
+  type ChartGrouping,
   type ChartMode,
   chartCards,
+  chartGroupings,
   chartModes,
   type PageSize,
   type Preferences,
   type PreferencesAnswer,
   type PreferencesUpdate,
   pageSizes,
+  preferencesAnswerOf,
   type Theme,
   themes,
   type ViewPreference,

@@ -2,6 +2,7 @@ import {
   appliedCopyOf,
   builtInLayoutKeys,
   chartCards,
+  chartGroupings,
   chartModes,
   type Layout,
   type Preferences,
@@ -69,14 +70,19 @@ function layoutBody(change: Record<string, unknown>): string {
   return JSON.stringify({ layout: { ...appliedCopyOf('everything'), ...change } })
 }
 
+// Written out rather than read from the API types, so a change to the defaults shows here.
+const answerDefaults = { compareToEarlierRange: true, chartGrouping: 'day' } as const
+
 describe('seam 1: the signed-in user’s preferences', () => {
   // A user created after migration 0051, as every user who signs in here is, holds no layout
   // either: only that user is asked to choose one (stillstats#126). The migration's own test shows
   // that each user before it got one.
-  test('GET with no saved preference answers no value', async ({ web }) => {
+  test('GET with no saved preference answers only the comparison switch on and the grouping by day', async ({
+    web,
+  }) => {
     const browser = await signIn(await startApi(web), creator)
 
-    expect(await read(browser)).toEqual({ status: 200, body: {} })
+    expect(await read(browser)).toEqual({ status: 200, body: answerDefaults })
   })
 
   test('PUT of one value saves it and leaves the other saved values', async ({ web }) => {
@@ -85,15 +91,20 @@ describe('seam 1: the signed-in user’s preferences', () => {
 
     const saved = await save(browser, { pageSize: 50 })
 
-    expect(saved).toEqual({ status: 200, body: { chartMode: 'aggregate', pageSize: 50 } })
+    expect(saved).toEqual({
+      status: 200,
+      body: { ...answerDefaults, chartMode: 'aggregate', pageSize: 50 },
+    })
     expect(await read(browser)).toEqual(saved)
   })
 
-  test('DELETE clears every saved preference and sets the layout back to Everything', async ({
+  test('DELETE clears every saved preference, so the comparison switch is on and the grouping by day, and sets the layout back to Everything', async ({
     web,
   }) => {
     const browser = await signIn(await startApi(web), creator)
     await save(browser, {
+      compareToEarlierRange: false,
+      chartGrouping: 'quarter',
       chartMode: 'aggregate',
       currency: 'EUR',
       revenueSources: true,
@@ -110,6 +121,8 @@ describe('seam 1: the signed-in user’s preferences', () => {
     expect(await read(browser)).toEqual({
       status: 200,
       body: {
+        compareToEarlierRange: false,
+        chartGrouping: 'quarter',
         chartMode: 'aggregate',
         currency: 'EUR',
         revenueSources: true,
@@ -126,7 +139,7 @@ describe('seam 1: the signed-in user’s preferences', () => {
 
     const response = await browser.fetch('/api/me/preferences', { method: 'DELETE' })
 
-    const everything = { layout: appliedCopyOf('everything') }
+    const everything = { ...answerDefaults, layout: appliedCopyOf('everything') }
     expect({ status: response.status, body: await response.json() }).toEqual({
       status: 200,
       body: everything,
@@ -144,7 +157,7 @@ describe('seam 1: the signed-in user’s preferences', () => {
     }
 
     expect(await save(browser, { layout })).toMatchObject({ status: 200 })
-    expect(await read(browser)).toEqual({ status: 200, body: { layout } })
+    expect(await read(browser)).toEqual({ status: 200, body: { ...answerDefaults, layout } })
   })
 
   test.for([
@@ -157,6 +170,13 @@ describe('seam 1: the signed-in user’s preferences', () => {
     ['a string for the revenue sources', '{"revenueSources":"true"}'],
     ['a string for the RPM switch', '{"rpmAdsAndPremiumOnly":"true"}'],
     ['a string for the sidebar', '{"sidebarOpen":"false"}'],
+    ['a string for the comparison switch', '{"compareToEarlierRange":"false"}'],
+    ['a number for the comparison switch', '{"compareToEarlierRange":0}'],
+    ['a null comparison switch', '{"compareToEarlierRange":null}'],
+    ['a grouping outside day, week, month and quarter', '{"chartGrouping":"year"}'],
+    ['a grouping in another case', '{"chartGrouping":"Week"}'],
+    ['a null grouping', '{"chartGrouping":null}'],
+    ['a number for the grouping', '{"chartGrouping":7}'],
     ['a lower-case currency', '{"currency":"eur"}'],
     ['a currency ISO 4217 does not name', '{"currency":"ABC"}'],
     // ISO 4217 names ISK, and the runtime knows it, but Google's Analytics API does not take it.
@@ -196,7 +216,10 @@ describe('seam 1: the signed-in user’s preferences', () => {
         status: 400,
         body: { error: 'invalid_preference' },
       })
-      expect(await read(browser)).toEqual({ status: 200, body: { chartMode: 'aggregate' } })
+      expect(await read(browser)).toEqual({
+        status: 200,
+        body: { ...answerDefaults, chartMode: 'aggregate' },
+      })
     },
   )
 
@@ -252,7 +275,10 @@ describe('seam 1: the signed-in user’s preferences', () => {
     async ([, body], { web }) => {
       const browser = await signIn(await startApi(web), creator)
       const saved = await save(browser, { layout: appliedCopyOf('revenue_only') })
-      expect(saved).toEqual({ status: 200, body: { layout: appliedCopyOf('revenue_only') } })
+      expect(saved).toEqual({
+        status: 200,
+        body: { ...answerDefaults, layout: appliedCopyOf('revenue_only') },
+      })
 
       expect(await put(browser, body)).toEqual({
         status: 400,
@@ -280,9 +306,11 @@ describe('seam 1: the signed-in user’s preferences', () => {
         { revenueSources: on },
         { rpmAdsAndPremiumOnly: on },
         { sidebarOpen: on },
+        { compareToEarlierRange: on },
       ]),
       ...chartModes.map((chartMode) => ({ chartMode })),
       ...chartCards.map((chartCard) => ({ chartCard })),
+      ...chartGroupings.map((chartGrouping) => ({ chartGrouping })),
       ...revenueCurrencies.map((currency) => ({ currency })),
       ...visibilities.map((visibility) => ({ visibility })),
       ...themes.map((theme) => ({ theme })),
@@ -312,7 +340,7 @@ describe('seam 1: the signed-in user’s preferences', () => {
 
     const saved = await put(browser, '{"whatsNewMarker":"2026.11.9"}')
 
-    expect(saved).toEqual({ status: 200, body: { whatsNewMarker: '2026.11.9' } })
+    expect(saved).toEqual({ status: 200, body: { ...answerDefaults, whatsNewMarker: '2026.11.9' } })
     expect(await read(browser)).toEqual(saved)
   })
 
@@ -324,7 +352,7 @@ describe('seam 1: the signed-in user’s preferences', () => {
 
     expect(await put(browser, '{"whatsNewMarker":"2026.11.8"}')).toEqual({
       status: 200,
-      body: { whatsNewMarker: '2026.11.8' },
+      body: { ...answerDefaults, whatsNewMarker: '2026.11.8' },
     })
     expect(await put(browser, '{"whatsNewMarker":"2026.11.9"}')).toEqual({
       status: 400,
@@ -339,7 +367,7 @@ describe('seam 1: the signed-in user’s preferences', () => {
 
     const saved = await save(browser, { rpmAdsAndPremiumOnly: true })
 
-    expect(saved).toEqual({ status: 200, body: { rpmAdsAndPremiumOnly: true } })
+    expect(saved).toEqual({ status: 200, body: { ...answerDefaults, rpmAdsAndPremiumOnly: true } })
     expect(await read(browser)).toEqual(saved)
   })
 
@@ -347,11 +375,11 @@ describe('seam 1: the signed-in user’s preferences', () => {
   // the web app reads as System, the default.
   test.for(themes)('the theme %s is saved and read back', async (theme, { web }) => {
     const browser = await signIn(await startApi(web), creator)
-    expect(await read(browser)).toEqual({ status: 200, body: {} })
+    expect(await read(browser)).toEqual({ status: 200, body: answerDefaults })
 
     const saved = await save(browser, { theme })
 
-    expect(saved).toEqual({ status: 200, body: { theme } })
+    expect(saved).toEqual({ status: 200, body: { ...answerDefaults, theme } })
     expect(await read(browser)).toEqual(saved)
   })
 
@@ -362,12 +390,15 @@ describe('seam 1: the signed-in user’s preferences', () => {
     await save(browser, { chartCard: 'rpm', revenueSources: true })
     expect(await read(browser)).toEqual({
       status: 200,
-      body: { chartCard: 'rpm', revenueSources: true },
+      body: { ...answerDefaults, chartCard: 'rpm', revenueSources: true },
     })
 
     const saved = await save(browser, { view })
 
-    expect(saved).toEqual({ status: 200, body: { chartCard: 'rpm', revenueSources: true, view } })
+    expect(saved).toEqual({
+      status: 200,
+      body: { ...answerDefaults, chartCard: 'rpm', revenueSources: true, view },
+    })
     expect(await read(browser)).toEqual(saved)
   })
 
@@ -377,9 +408,12 @@ describe('seam 1: the signed-in user’s preferences', () => {
 
     expect(await put(browser, '{"chartCard":"rpm"}')).toEqual({
       status: 200,
-      body: { chartCard: 'rpm' },
+      body: { ...answerDefaults, chartCard: 'rpm' },
     })
-    expect(await read(browser)).toEqual({ status: 200, body: { chartCard: 'rpm' } })
+    expect(await read(browser)).toEqual({
+      status: 200,
+      body: { ...answerDefaults, chartCard: 'rpm' },
+    })
   })
 
   // Google documents VEF, which the runtime's own list of currencies no longer holds.
@@ -390,9 +424,12 @@ describe('seam 1: the signed-in user’s preferences', () => {
 
     expect(await put(browser, '{"currency":"VEF"}')).toEqual({
       status: 200,
-      body: { currency: 'VEF' },
+      body: { ...answerDefaults, currency: 'VEF' },
     })
-    expect(await read(browser)).toEqual({ status: 200, body: { currency: 'VEF' } })
+    expect(await read(browser)).toEqual({
+      status: 200,
+      body: { ...answerDefaults, currency: 'VEF' },
+    })
   })
 
   test("one creator's saved preferences do not show in another creator's", async ({ web }) => {
@@ -400,10 +437,13 @@ describe('seam 1: the signed-in user’s preferences', () => {
     const browser = await signIn(api, creator)
     await save(browser, { chartMode: 'aggregate' })
     // An absence proves nothing unless the value was saved first.
-    expect(await read(browser)).toEqual({ status: 200, body: { chartMode: 'aggregate' } })
+    expect(await read(browser)).toEqual({
+      status: 200,
+      body: { ...answerDefaults, chartMode: 'aggregate' },
+    })
 
     const other = await signIn(api, otherCreator)
 
-    expect(await read(other)).toEqual({ status: 200, body: {} })
+    expect(await read(other)).toEqual({ status: 200, body: answerDefaults })
   })
 })

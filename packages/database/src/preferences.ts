@@ -8,6 +8,7 @@ import { users } from './auth.ts'
 const pageSizes = [10, 25, 50] as const
 const chartModes = ['daily', 'aggregate'] as const
 const chartCards = ['engagedViews', 'watchTime', 'revenue', 'rpm', 'impressions', 'ctr'] as const
+const chartGroupings = ['day', 'week', 'month', 'quarter'] as const
 const visibilities = ['public', 'all'] as const
 const themes = ['light', 'dark', 'system'] as const
 const views = ['everything', 'revenue'] as const
@@ -38,6 +39,10 @@ export const preferences = pgTable(
     rpmAdsAndPremiumOnly: boolean('rpm_ads_and_premium_only'),
     chartMode: text('chart_mode', { enum: chartModes }),
     chartCard: text('chart_card', { enum: chartCards }),
+    /** Whether each metric card shows its change against the earlier range. Null means on. */
+    compareToEarlierRange: boolean('compare_to_earlier_range'),
+    /** How the channel summary's charts group their days. Null means by day. */
+    chartGrouping: text('chart_grouping', { enum: chartGroupings }),
     currency: text('currency'),
     visibility: text('visibility', { enum: visibilities }),
     sidebarOpen: boolean('sidebar_open'),
@@ -63,6 +68,7 @@ export const preferences = pgTable(
     check('preferences_page_size', sql`${t.pageSize} in (${sql.raw(pageSizes.join(', '))})`),
     check('preferences_chart_mode', sql`${t.chartMode} in (${oneOf(chartModes)})`),
     check('preferences_chart_card', sql`${t.chartCard} in (${oneOf(chartCards)})`),
+    check('preferences_chart_grouping', sql`${t.chartGrouping} in (${oneOf(chartGroupings)})`),
     check('preferences_visibility', sql`${t.visibility} in (${oneOf(visibilities)})`),
     check('preferences_theme', sql`${t.theme} in (${oneOf(themes)})`),
     check('preferences_view', sql`${t.view} in (${oneOf(views)})`),

@@ -2,7 +2,11 @@
 // Limits: these tests run in happy-dom against fake-api.ts rather than a real browser with live
 // network preloads; Nick checks real /app/ hydration and chart rendering in a signed-in browser.
 import { CSPProvider } from '@base-ui/react/csp-provider'
-import type { AppBootstrap, ClientSettingsAnswer } from '@creator-analytics/api-types'
+import {
+  type AppBootstrap,
+  type ClientSettingsAnswer,
+  preferencesAnswerOf,
+} from '@creator-analytics/api-types'
 import { act, createElement, StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
@@ -119,7 +123,7 @@ describe('App initialBootstrap hydration', () => {
       },
       channels: [channel],
       channelsNeedNames: false,
-      preferences: api.preferences,
+      preferences: preferencesAnswerOf(api.preferences),
       support: api.support,
       entitlements: api.entitlements,
     }
@@ -153,7 +157,7 @@ describe('App initialBootstrap hydration', () => {
       },
       channels: [{ ...channel, title: null, handle: null }],
       channelsNeedNames: true,
-      preferences: api.preferences,
+      preferences: preferencesAnswerOf(api.preferences),
       support: api.support,
       entitlements: api.entitlements,
     }

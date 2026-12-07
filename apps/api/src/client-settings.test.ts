@@ -130,9 +130,22 @@ describe('the client settings', () => {
     expect((await read(origin)).body.openPanelClientId).toBeNull()
   })
 
-  test.for(['production', 'staging'] as const)(
-    "on %s, carry release_chart_toggles and release_summary_rhythm from the environment's committed values file",
-    async (environment, { web }) => {
+  // A values file that leaves out a flag of the registry stops the API at start, so each flag
+  // read here as a boolean is one its environment's committed file holds.
+  test.for(
+    (['production', 'staging'] as const).flatMap((environment) =>
+      (
+        [
+          'release_summary_rhythm',
+          'release_card_comparison',
+          'release_chart_grouping',
+          'release_chart_toggles',
+        ] as const
+      ).map((flag) => [environment, flag] as const),
+    ),
+  )(
+    "on %s, carry %s from the environment's committed values file",
+    async ([environment, flag], { web }) => {
       const deployment = deploymentOf({
         STILLSTATS_ENVIRONMENT: environment,
         RELEASE_CONTENT_ROOT: fixtureContentRoot,
@@ -141,9 +154,7 @@ describe('the client settings', () => {
         clientSettings: clientSettingsOf(deployment, {}, flagsOfEnvironment(environment)),
       })
 
-      const { flags } = (await read(origin)).body
-      expect(typeof flags.release_chart_toggles).toBe('boolean')
-      expect(typeof flags.release_summary_rhythm).toBe('boolean')
+      expect(typeof (await read(origin)).body.flags[flag]).toBe('boolean')
     },
   )
 

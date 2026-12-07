@@ -9,6 +9,13 @@ export type PageSize = (typeof pageSizes)[number]
 export const chartModes = ['daily', 'aggregate'] as const
 export type ChartMode = (typeof chartModes)[number]
 
+/**
+ * How the channel summary's charts group their days into points: each day, or each Monday-to-Sunday
+ * week, calendar month or calendar quarter.
+ */
+export const chartGroupings = ['day', 'week', 'month', 'quarter'] as const
+export type ChartGrouping = (typeof chartGroupings)[number]
+
 /** The card whose chart shows on a screen too small to stack the charts. */
 export const chartCards = [
   'engagedViews',
@@ -38,7 +45,7 @@ export type ViewPreference = (typeof viewPreferences)[number]
 /**
  * A user's preferences, saved on the server outside any channel: the display choices, the
  * dismissals of the sidebar's support and upgrade prompts, and the "What's new" marker. An absent
- * key means the default.
+ * key means the default, but the answer always carries the two keys `preferencesAnswerOf` adds.
  */
 export interface Preferences {
   pageSize?: PageSize
@@ -57,6 +64,13 @@ export interface Preferences {
   rpmAdsAndPremiumOnly?: boolean
   chartMode?: ChartMode
   chartCard?: ChartCard
+  /**
+   * Whether each metric card shows its change against the earlier range, the same number of days
+   * just before the chosen range. On by default.
+   */
+  compareToEarlierRange?: boolean
+  /** How the channel summary's charts group their days. By day by default. */
+  chartGrouping?: ChartGrouping
   /** The currency revenue shows in, one of the codes Google's Analytics API documents. */
   currency?: RevenueCurrency
   visibility?: Visibility
@@ -98,8 +112,23 @@ export interface Preferences {
 }
 
 /**
- * GET, PUT and DELETE /api/me/preferences: the values now saved. DELETE answers a copy of the
- * Everything layout alone, the one value a reset leaves.
+ * The two preferences every answer carries, at these values when unsaved, since the API reads them
+ * for the channel summary (stillstats#245).
+ */
+const answeredPreferenceDefaults = {
+  compareToEarlierRange: true,
+  chartGrouping: 'day',
+} as const satisfies Preferences
+
+/** The preferences as the API answers them: the saved ones, with the two it always carries. */
+export function preferencesAnswerOf(saved: Preferences): PreferencesAnswer {
+  return { ...answeredPreferenceDefaults, ...saved }
+}
+
+/**
+ * GET, PUT and DELETE /api/me/preferences: the values now saved, with the comparison switch and the
+ * chart grouping at their defaults when unsaved. DELETE answers a copy of the Everything layout,
+ * the one value a reset leaves, with those two at their defaults.
  */
 export type PreferencesAnswer = Preferences
 
