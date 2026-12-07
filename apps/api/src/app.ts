@@ -35,6 +35,7 @@ import { namedChannelsOf } from './channel-list.ts'
 import { type CloudflareAccess, cloudflareAccessCheck } from './cloudflare-access.ts'
 import type { EventLimit } from './event-limit.ts'
 import type { FeedbackNotifier } from './feedback-notice.ts'
+import { flagsOf } from './flags.ts'
 import { requestTiming } from './request-timing.ts'
 import { requestTrace } from './request-trace.ts'
 import type { SecurityEventReader } from './risc.ts'
@@ -390,7 +391,8 @@ export function createApi({
   videoDetailRoute(signedIn, { database, gateway })
   retentionCurvesRoute(signedIn, { database, gateway })
   sponsorReportRoute(signedIn, { database, gateway })
-  channelSummaryRoute(signedIn, { database, gateway })
+  // The flags' values are the client settings' own, so the API and the web app read one set.
+  channelSummaryRoute(signedIn, { database, gateway }, flagsOf(clientSettings.flags))
   audienceRoute(signedIn, { database, gateway })
   eventRelayRoute(signedIn, { eventRelay, eventLimit })
   // One transaction: the revoked connection, the deletion request with its jobs and the ended

@@ -1,7 +1,9 @@
 import type { RevenueCurrency } from './currencies.ts'
 import type { Freshness } from './freshness.ts'
 import type { Visibility } from './preferences.ts'
+import type { Refusal } from './refusals.ts'
 import type {
+  CustomRange,
   CustomRangeQuery,
   RangeBounds,
   VideoFormat,
@@ -168,6 +170,58 @@ export interface ChannelHistory {
 }
 
 /**
+ * The earlier range's estimated revenue, YouTube's own total, in the currency of the summary's
+ * revenue.
+ */
+export interface EarlierRevenue {
+  estimatedRevenue: number
+  currency: RevenueCurrency
+  /** Never present, as on `ChannelRevenue`, so `refusal` tells this from a `RevenueRefusal`. */
+  refusal?: never
+}
+
+/**
+ * The earlier range's totals, YouTube's own for the channel or the summary's format, each read as
+ * the summary reads its own.
+ */
+export interface EarlierTotals {
+  engagedViews: number
+  views: number
+  estimatedMinutesWatched: number
+  subscribersGained: number
+  /** In seconds, YouTube's own (ADR 0013). */
+  averageViewDuration: number
+  /** Its estimated revenue, or why it carries none, as the summary's `revenue` says. */
+  revenue: EarlierRevenue | RevenueRefusal
+}
+
+/**
+ * Why the summary carries no earlier totals: `too_new` when the earlier range starts before the
+ * channel's creation day, as a range is whole or nothing, or the refusal of the earlier read alone,
+ * such as `google_failed` or `quota_reserved`. A revenue refusal of the earlier revenue read alone
+ * is the totals' `revenue`, not this.
+ */
+export type EarlierRefusal =
+  | 'too_new'
+  | Extract<
+      Refusal,
+      | 'not_connected'
+      | 'connection_revoked'
+      | 'consent_missing'
+      | 'quota_reserved'
+      | 'google_failed'
+      | 'not_monetized'
+    >
+
+/**
+ * The **Earlier range** of a calendar window or a custom range of N days: the N days ending the
+ * day before its start, in Pacific reporting days (stillstats#248). Its days, and either its totals
+ * or why there are none.
+ */
+export type ChannelSummaryEarlier = CustomRange &
+  ({ totals: EarlierTotals; refusal?: never } | { refusal: EarlierRefusal; totals?: never })
+
+/**
  * GET /api/channels/:channelId/summary: the whole channel over the window. Freshness is that of
  * the oldest read.
  */
@@ -214,4 +268,11 @@ export interface ChannelSummaryAnswer extends Freshness, RangeBounds {
    * statistics, never 0 in its place. Nothing stores it: it lives only in the read cache.
    */
   subscriberTotal?: number
+  /**
+   * The earlier range's days and totals, which the cards' **Change** reads (stillstats#248).
+   * Present only with `release_card_comparison` and `release_summary_rhythm` on and the user's
+   * `compareToEarlierRange` preference on, on a calendar window or a custom range: never on
+   * lifetime. Its refusal never refuses the summary.
+   */
+  earlier?: ChannelSummaryEarlier
 }

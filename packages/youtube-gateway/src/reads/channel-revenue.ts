@@ -27,3 +27,13 @@ export const channelRevenue: ReadDefinition<ChannelRevenueRequest, Revenue> = {
   cacheWindowMs: 6 * hourMs,
   fetch: (google, request) => channelMetrics(google, request, revenueMetricNames),
 }
+
+/**
+ * `channelRevenue` over the earlier range a channel summary compares with (stillstats#248), cached
+ * for 24 hours as `earlierChannelTotals` is, under its own key.
+ */
+export const earlierChannelRevenue: ReadDefinition<ChannelRevenueRequest, Revenue> = {
+  ...channelRevenue,
+  cacheKey: (request) => revenueKeyOf('earlierChannelRevenue', request),
+  cacheWindowMs: 24 * hourMs,
+}

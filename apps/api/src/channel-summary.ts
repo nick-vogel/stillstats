@@ -1,16 +1,20 @@
-import type {
-  ChannelRevenue,
-  ChannelSummaryAnswer,
-  RevenueCurrency,
-  SummaryRequest,
-  SummaryUpload,
-  VideoFormat,
-  VideoFormatFilter,
-  Visibility,
+import {
+  type ChannelRevenue,
+  type ChannelSummaryAnswer,
+  type ChannelSummaryEarlier,
+  currencyOf,
+  type RevenueCurrency,
+  type SummaryRequest,
+  type SummaryUpload,
+  type VideoFormat,
+  type VideoFormatFilter,
+  type Visibility,
 } from '@creator-analytics/api-types'
 import {
   type ChannelDayRevenue,
+  type ChannelTotals,
   type ChannelUploads,
+  type DateRange,
   type FilterContentType,
   type ReadRefusal,
   type ReadResult,
@@ -18,11 +22,11 @@ import {
   reportingDayOf,
   type YouTubeGateway,
 } from '@creator-analytics/youtube-gateway'
-import { channelRangeScoped, rangeOf } from './calendar-range.ts'
+import { channelRangeScoped, earlierRangeOf, rangeOf } from './calendar-range.ts'
 import { withHistoryOf } from './channel-history.ts'
 import { everyDayOf, withRevenueOf } from './daily-series.ts'
 import { type ReadChannelMany, scopedFreshnessTracker, type UserScope } from './freshness.ts'
-import { readCurrency } from './preferences.ts'
+import { readPreferences } from './preferences.ts'
 import { refusedRevenue } from './revenue-part.ts'
 import { mergeUploadBatches, publishDayOf, publishTimeOf, uploadBatchesOf } from './uploads.ts'
 import { formatOf, isOfFormat } from './video-format.ts'
@@ -44,6 +48,7 @@ const summaryRevenueProbe = new Set([
   'channelRevenue',
   'channelDailyRevenue',
   'channelRevenueByFormat',
+  'earlierChannelRevenue',
 ] as const)
 
 /**
@@ -69,6 +74,46 @@ function revenuePartOf(
     },
     days: days.value,
   }
+}
+
+/**
+ * The summary's earlier part (stillstats#248): the earlier range's days and its totals, with its
+ * revenue or the revenue's own refusal, as `revenuePartOf` leaves the summary standing on one. Any
+ * other refusal of either read refuses the earlier part alone, never the summary.
+ */
+function earlierPartOf(
+  range: DateRange,
+  totals: ReadResult<ChannelTotals>,
+  revenue: ReadResult<Revenue>,
+  currency: RevenueCurrency,
+): ChannelSummaryEarlier {
+  const days = { from: range.startDate, to: range.endDate }
+  if (!totals.ok) return { ...days, refusal: totals.refusal }
+  const revenuePart = revenue.ok
+    ? { ok: true as const, revenue: { estimatedRevenue: revenue.value.estimatedRevenue, currency } }
+    : refusedRevenue(revenue.refusal)
+  if (!revenuePart.ok) return { ...days, refusal: revenuePart.refusal }
+  return { ...days, totals: { ...totals.value, revenue: revenuePart.revenue } }
+}
+
+/**
+ * What the summary reads of its earlier range (stillstats#248): nothing with `compare` off, which
+ * the release flags and the user's stored preference set, or on lifetime; for a range whose earlier
+ * range starts before the channel's creation day, its days and `too_new`, with no read, as a range
+ * is whole or nothing; otherwise the earlier range, to read.
+ */
+function earlierPlanOf(
+  window: SummaryRequest['window'],
+  range: DateRange,
+  creationDay: string | null,
+  compare: boolean,
+): { read: DateRange } | { tooNew: ChannelSummaryEarlier } | null {
+  if (!compare || window === 'lifetime') return null
+  const earlier = earlierRangeOf(range)
+  if (creationDay && earlier.startDate < creationDay) {
+    return { tooNew: { from: earlier.startDate, to: earlier.endDate, refusal: 'too_new' } }
+  }
+  return { read: earlier }
 }
 
 /**
@@ -135,13 +180,17 @@ async function uploadsPartOf(
  * and revenue, the uploads published in it (`uploadsPartOf`) and, for a paid channel, its
  * impressions and CTR history (`withHistoryOf`). One format's history counts the videos of that
  * lifetime format; a video outside the uploads counts only in every format. A custom range outside
- * its bounds (`customRangeOf`) is refused with `invalid_range` before any metric read.
+ * its bounds (`customRangeOf`) is refused with `invalid_range` before any metric read. With
+ * `compare` (`release_card_comparison`, stillstats#248) and the user's stored
+ * `compareToEarlierRange` on, its earlier part too (`earlierPlanOf`), read in the same wave, in the
+ * same format and currency.
  */
 export async function summariseChannel(
   gateway: YouTubeGateway,
   runScope: UserScope,
   channelId: string,
   summary: SummaryRequest,
+  { compare = false }: { compare?: boolean } = {},
 ): Promise<
   | { ok: true; answer: ChannelSummaryAnswer }
   | { ok: false; refusal: ReadRefusal }
@@ -150,10 +199,11 @@ export async function summariseChannel(
   const { readMany, freshness } = scopedFreshnessTracker(gateway, runScope, channelId)
   const { window, format, visibility } = summary
 
-  const { now, currency } = await runScope(async (tx) => ({
+  const { now, preferences } = await runScope(async (tx) => ({
     now: tx.now,
-    currency: await readCurrency(tx),
+    preferences: await readPreferences(tx),
   }))
+  const currency = currencyOf(preferences)
   const today = reportingDayOf(now)
 
   const channelRange = await channelRangeScoped(readMany, today, summary)
@@ -163,26 +213,53 @@ export async function summariseChannel(
   const creatorContentType = contentTypeOfFormat[format]
   const request = creatorContentType ? { ...range, creatorContentType } : range
   const inCurrency = { ...request, currency }
+  const earlierPlan = earlierPlanOf(
+    window,
+    range,
+    creationDay,
+    compare && preferences.compareToEarlierRange !== false,
+  )
+  const earlierRequest =
+    earlierPlan && 'read' in earlierPlan
+      ? { ...earlierPlan.read, ...(creatorContentType ? { creatorContentType } : {}) }
+      : null
 
-  // Wave 2: read totals, daily series, all three revenue reads, and uploads in ONE batched cache
-  // check. `gateMiss: 'channelTotals'` guarantees a failing Analytics API stops before spending any
-  // Data API quota on `uploads` or extra Analytics calls; once `channelTotals` answers, the rest
-  // run concurrently (and `uploads` joins any concurrent `/videos` load via singleflight).
-  const [totals, series, revenueTotals, revenueDays, revenueByFormat, channelUploads] =
-    await readMany(
-      [
-        { name: 'channelTotals', request },
-        { name: 'channelDailySeries', request },
-        { name: 'channelRevenue', request: inCurrency },
-        { name: 'channelDailyRevenue', request: inCurrency },
-        {
-          name: 'channelRevenueByFormat',
-          request: { startDate: range.startDate, endDate: range.endDate, currency },
-        },
-        { name: 'uploads', request: {} },
-      ] as const,
-      { gateMiss: 'channelTotals', probeMissGroup: summaryRevenueProbe },
-    )
+  // Wave 2: read totals, daily series, all three revenue reads, uploads, and the earlier range's
+  // totals and revenue when it is read, in ONE batched cache check. `gateMiss: 'channelTotals'`
+  // guarantees a failing Analytics API stops before spending any Data API quota on `uploads` or
+  // extra Analytics calls; once `channelTotals` answers, the rest run concurrently (and `uploads`
+  // joins any concurrent `/videos` load via singleflight). The earlier revenue comes last among the
+  // probe group's reads, so the summary's own revenue read is the probe whenever it misses.
+  const earlierReads = earlierRequest
+    ? ([
+        { name: 'earlierChannelTotals', request: earlierRequest },
+        { name: 'earlierChannelRevenue', request: { ...earlierRequest, currency } },
+      ] as const)
+    : ([] as const)
+  const [
+    totals,
+    series,
+    revenueTotals,
+    revenueDays,
+    revenueByFormat,
+    channelUploads,
+    earlierTotals,
+    earlierRevenue,
+  ] = await readMany(
+    [
+      { name: 'channelTotals', request },
+      { name: 'channelDailySeries', request },
+      { name: 'channelRevenue', request: inCurrency },
+      { name: 'channelDailyRevenue', request: inCurrency },
+      {
+        name: 'channelRevenueByFormat',
+        request: { startDate: range.startDate, endDate: range.endDate, currency },
+      },
+      { name: 'uploads', request: {} },
+      ...earlierReads,
+    ] as const,
+    { gateMiss: 'channelTotals', probeMissGroup: summaryRevenueProbe },
+  )
   if (!totals.ok) return totals
   if (!series.ok) return series
   const revenue = revenuePartOf(revenueTotals, revenueDays, revenueByFormat, currency)
@@ -211,6 +288,13 @@ export async function summariseChannel(
     }),
   )
 
+  const earlier =
+    earlierPlan && 'tooNew' in earlierPlan
+      ? earlierPlan.tooNew
+      : earlierRequest && earlierTotals && earlierRevenue
+        ? earlierPartOf(earlierRequest, earlierTotals, earlierRevenue, currency)
+        : undefined
+
   return {
     ok: true,
     answer: {
@@ -224,6 +308,7 @@ export async function summariseChannel(
       ...(subscriberTotal === null ? {} : { subscriberTotal }),
       lastProcessedDay: processedThrough,
       creationDay,
+      ...(earlier ? { earlier } : {}),
       ...freshness(),
     },
   }
