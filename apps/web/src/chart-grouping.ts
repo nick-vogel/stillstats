@@ -128,6 +128,8 @@ export interface Period {
   point: ChartDay
   /** Its first day, before the range's first day for a partial first period; the day under Day. */
   start: string
+  /** The days of the range it holds, oldest first: the upload markers sit at its point for each. */
+  days: string[]
   grouping: ChartGrouping
   /** "4 of 7 days" when the range holds only part of the period, else null. */
   partial: string | null
@@ -173,13 +175,15 @@ function pointOf(days: ChartDay[]): ChartDay {
  * The grouping of a daily series into periods: each Monday-to-Sunday week, calendar month or
  * calendar quarter the days fall in, every day a Pacific reporting day, or each day on its own under
  * Day. The range is the days' own, first to last, as the API sends every day of it, so only the
- * first and the last period can be partial. The charts and the numbers table both read it.
+ * first and the last period can be partial. The charts, the numbers table and the upload markers
+ * read it.
  */
 export function periodsOf(days: ChartDay[], grouping: ChartGrouping): Period[] {
   if (grouping === 'day') {
     return days.map((day) => ({
       point: day,
       start: day.day,
+      days: [day.day],
       grouping,
       partial: null,
       historyPartial: null,
@@ -200,6 +204,7 @@ export function periodsOf(days: ChartDay[], grouping: ChartGrouping): Period[] {
     return {
       point: pointOf(held),
       start,
+      days: held.map(({ day }) => day),
       grouping,
       partial: held.length < length ? heldDaysLabelOf(held.length, length) : null,
       historyPartial:
