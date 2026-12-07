@@ -131,7 +131,7 @@ describe('the client settings', () => {
   })
 
   test.for(['production', 'staging'] as const)(
-    "on %s, carry release_summary_rhythm from the environment's committed values file",
+    "on %s, carry release_chart_toggles and release_summary_rhythm from the environment's committed values file",
     async (environment, { web }) => {
       const deployment = deploymentOf({
         STILLSTATS_ENVIRONMENT: environment,
@@ -141,7 +141,9 @@ describe('the client settings', () => {
         clientSettings: clientSettingsOf(deployment, {}, flagsOfEnvironment(environment)),
       })
 
-      expect(typeof (await read(origin)).body.flags.release_summary_rhythm).toBe('boolean')
+      const { flags } = (await read(origin)).body
+      expect(typeof flags.release_chart_toggles).toBe('boolean')
+      expect(typeof flags.release_summary_rhythm).toBe('boolean')
     },
   )
 

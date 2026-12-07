@@ -28,6 +28,7 @@ export type FlagDefinition = ReleaseFlag | OpsFlag
  * the values from the client settings. Each release flag leaves with its epic's removal ticket.
  */
 export const flags = [
+  { name: 'release_chart_toggles', kind: 'release', default: false, epic: 'stillstats#246' },
   { name: 'release_summary_rhythm', kind: 'release', default: false, epic: 'stillstats#244' },
 ] as const satisfies readonly FlagDefinition[]
 
