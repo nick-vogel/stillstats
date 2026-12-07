@@ -19,7 +19,7 @@ import {
   routeToUpgrade,
   routeToVideo,
   routeToWhatsNew,
-  routeWithChartCard,
+  routeWithChartChoice,
   routeWithChartMode,
   routeWithColumnOff,
   routeWithControl,
@@ -127,19 +127,33 @@ describe('the video list route read from the query string', () => {
     },
   )
 
+  // One chart, as every link made before the chart choice became a set carries (stillstats#289).
   test.each(['engagedViews', 'watchTime', 'revenue', 'rpm'] as const)(
-    'reads the chart card %s',
+    'reads the chart card %s as a chart choice of that chart alone',
     (card) => {
-      expect(listRouteOf(`?card=${card}`).chartCard).toBe(card)
+      expect(listRouteOf(`?card=${card}`).chartChoice).toEqual([card])
     },
   )
 
+  test('reads several charts as that chart choice, in the fixed chart order', () => {
+    expect(listRouteOf('?card=revenue,engagedViews').chartChoice).toEqual([
+      'engagedViews',
+      'revenue',
+    ])
+    expect(listRouteOf('?card=ctr,watchTime,rpm').chartChoice).toEqual(['watchTime', 'rpm', 'ctr'])
+  })
+
+  test('skips a chart name the app does not know, and reads a repeated chart once', () => {
+    expect(listRouteOf('?card=views,rpm').chartChoice).toEqual(['rpm'])
+    expect(listRouteOf('?card=rpm,Revenue,rpm').chartChoice).toEqual(['rpm'])
+  })
+
   // No card in the address leaves the card to the saved preference, then the default.
-  test.each(['?card=views', '?card=', '?card=Revenue', '?chart=daily'])(
+  test.each(['?card=views', '?card=', '?card=Revenue', '?card=,', '?chart=daily'])(
     'reads %s as no chart card, where it reads ?card=watchTime as watch hours',
     (search) => {
-      expect(listRouteOf('?card=watchTime').chartCard).toBe('watchTime')
-      expect(listRouteOf(search)).not.toHaveProperty('chartCard')
+      expect(listRouteOf('?card=watchTime').chartChoice).toEqual(['watchTime'])
+      expect(listRouteOf(search)).not.toHaveProperty('chartChoice')
     },
   )
 
@@ -204,9 +218,17 @@ describe('the query string written for a video list route', () => {
   test.each(['engagedViews', 'watchTime', 'revenue', 'rpm'] as const)(
     'carries the chart card %s',
     (chartCard) => {
-      expect(searchOf({ ...defaultRoute, chartCard })).toBe(`?card=${chartCard}`)
+      expect(searchOf({ ...defaultRoute, chartChoice: [chartCard] })).toBe(`?card=${chartCard}`)
     },
   )
+
+  // The address form of every chart turned off is left to stillstats#291, so it writes no card.
+  test('carries several charts comma-separated, in the fixed chart order, and no card for a choice of no chart', () => {
+    expect(searchOf({ ...defaultRoute, chartChoice: ['rpm', 'engagedViews', 'ctr'] })).toBe(
+      '?card=engagedViews,rpm,ctr',
+    )
+    expect(searchOf({ ...defaultRoute, chartChoice: [] })).toBe('')
+  })
 
   test('carries the page size, the default, 10, included', () => {
     expect(searchOf({ ...defaultRoute, pageSize: 25 })).toBe('?pageSize=25')
@@ -223,17 +245,17 @@ describe('the query string written for a video list route', () => {
   })
 
   test('reads back a channel with its controls and page as written', () => {
-    const route = {
+    const route: Route = {
       page: 4,
       window: 'last7',
       sort: 'views',
       format: 'short',
       chart: 'aggregate',
-      chartCard: 'watchTime',
+      chartChoice: ['watchTime', 'impressions'],
       pageSize: 50,
       visibility: 'all',
       channel: 'c-2',
-    } as const
+    }
     expect(listRouteOf(searchOf(route))).toStrictEqual(route)
   })
 
@@ -473,11 +495,14 @@ describe('the route after a card chooses the chart', () => {
   } as const
 
   test('keeps the page, the chart mode and every control, on the list', () => {
-    expect(routeWithChartCard(route, 'revenue')).toStrictEqual({ ...route, chartCard: 'revenue' })
+    expect(routeWithChartChoice(route, ['revenue'])).toStrictEqual({
+      ...route,
+      chartChoice: ['revenue'],
+    })
   })
 
   test('keeps the video, on its detail screen', () => {
-    expect(routeWithChartCard({ ...route, video: 'dQw4w9WgXcQ' }, 'watchTime').video).toBe(
+    expect(routeWithChartChoice({ ...route, video: 'dQw4w9WgXcQ' }, ['watchTime']).video).toBe(
       'dQw4w9WgXcQ',
     )
   })
@@ -532,7 +557,7 @@ describe('the route after a reset of the preferences', () => {
       '?channel=c-2&window=last90&page=3&chart=aggregate&card=revenue&pageSize=25&visibility=all',
     )
 
-    expect(route.chartCard).toBe('revenue')
+    expect(route.chartChoice).toEqual(['revenue'])
     expect(routeWithoutPreferences(route)).toStrictEqual({
       ...defaultRoute,
       channel: 'c-2',

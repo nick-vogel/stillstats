@@ -3,11 +3,13 @@
 // back in a new session on another device. Nick checks both at /app in a real browser. App's
 // wiring of these rules, a failed save's revert and its notice, is `app.test.ts`'s.
 
-import type { Preferences } from '@creator-analytics/api-types'
+import type { ChartCard, Preferences } from '@creator-analytics/api-types'
 import { describe, expect, test } from 'vitest'
 import { layoutSavedOf } from './layout-seeds.ts'
 import {
   chartCardOf,
+  chartChoiceOf,
+  chartChoiceSaveOf,
   chartModeOf,
   columnPreferenceOf,
   type FailedSave,
@@ -83,6 +85,70 @@ describe('the chart card, which chooses the chart a small screen shows', () => {
 
   test('is the default, engaged views, with no address value and no saved card', () => {
     expect(chartCardOf(defaultRoute, {})).toBe('engagedViews')
+  })
+
+  // A choice of several, made with release_chart_toggles on, then shown with it off (stillstats#289).
+  test("is the chart choice's first chart in the fixed chart order", () => {
+    expect(chartCardOf(defaultRoute, { chartChoice: ['rpm', 'watchTime'], chartCard: 'ctr' })).toBe(
+      'watchTime',
+    )
+    expect(chartCardOf(listRouteOf('?card=ctr,revenue'), {})).toBe('revenue')
+  })
+
+  test('is the default, engaged views, for a saved choice of no chart', () => {
+    expect(chartCardOf(defaultRoute, { chartChoice: [], chartCard: 'rpm' })).toBe('engagedViews')
+  })
+})
+
+// The chart choice became a set in stillstats#289. The old single chart card, which the previous
+// release still writes and reads, stands in for a set nobody saved.
+describe('the chart choice, the set of charts the creator chose', () => {
+  test('is the saved set', () => {
+    expect(chartChoiceOf(defaultRoute, { chartChoice: ['watchTime', 'ctr'] })).toEqual([
+      'watchTime',
+      'ctr',
+    ])
+  })
+
+  test('is the saved set over a different saved chart card', () => {
+    expect(chartChoiceOf(defaultRoute, { chartChoice: ['ctr'], chartCard: 'revenue' })).toEqual([
+      'ctr',
+    ])
+  })
+
+  test('is the saved chart card as a set of one when no set is saved', () => {
+    expect(chartChoiceOf(defaultRoute, { chartCard: 'revenue' })).toEqual(['revenue'])
+  })
+
+  test('is no choice when neither a set nor a chart card is saved', () => {
+    expect(chartChoiceOf(defaultRoute, {})).toBeUndefined()
+  })
+
+  test('is a saved set of no chart, not the old chart card', () => {
+    expect(chartChoiceOf(defaultRoute, { chartChoice: [], chartCard: 'rpm' })).toEqual([])
+  })
+
+  test("is the address's set over a saved set and a saved chart card", () => {
+    const saved: Preferences = { chartChoice: ['ctr'], chartCard: 'revenue' }
+    expect(chartChoiceOf(listRouteOf('?card=rpm,watchTime'), saved)).toEqual(['watchTime', 'rpm'])
+  })
+})
+
+describe('the save of a chart choice', () => {
+  test('writes the set in the fixed chart order, and its first chart as the chart card', () => {
+    expect(chartChoiceSaveOf(['ctr', 'revenue', 'watchTime'])).toEqual({
+      chartChoice: ['watchTime', 'revenue', 'ctr'],
+      chartCard: 'watchTime',
+    })
+  })
+
+  test('writes a set of one as that chart in both', () => {
+    expect(chartChoiceSaveOf(['rpm'])).toEqual({ chartChoice: ['rpm'], chartCard: 'rpm' })
+  })
+
+  // The API refuses a null chart card, and the previous release then keeps its last chart.
+  test('writes no chart card for a set of no chart', () => {
+    expect(chartChoiceSaveOf([])).toEqual({ chartChoice: [] })
   })
 })
 
@@ -415,6 +481,11 @@ describe('the preferences a save started after a reset carries', () => {
 describe('the screen after a save of a value the address carries failed', () => {
   // These pin the address's revert; the list's own settling is `routeAfterLostSwitches`'s.
   const readsTheRevertAsIs = (route: Route) => route
+  // Two arrays of one chart, as the change and the address hold their own, and a choice of no chart
+  // saved after RPM, which left the old chart card at RPM.
+  const watchTimeChosen: ChartCard[] = ['watchTime']
+  const watchTimeInTheAddress: ChartCard[] = ['watchTime']
+  const noChart: ChartCard[] = []
 
   test.each([
     {
@@ -425,9 +496,9 @@ describe('the screen after a save of a value the address carries failed', () => 
       expected: 'public',
     },
     {
-      change: { chartCard: 'watchTime' },
-      route: { ...defaultRoute, chartCard: 'watchTime' },
-      confirmed: {},
+      change: { chartChoice: watchTimeChosen, chartCard: 'watchTime' },
+      route: { ...defaultRoute, chartChoice: watchTimeInTheAddress },
+      confirmed: { chartChoice: noChart, chartCard: 'rpm' },
       shown: (route: Route, saved: Preferences) => chartCardOf(route, saved),
       expected: 'engagedViews',
     },

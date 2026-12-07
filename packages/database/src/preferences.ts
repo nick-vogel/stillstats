@@ -38,6 +38,17 @@ export const preferences = pgTable(
     revenueSources: boolean('revenue_sources'),
     rpmAdsAndPremiumOnly: boolean('rpm_ads_and_premium_only'),
     chartMode: text('chart_mode', { enum: chartModes }),
+    /**
+     * The chart choice, a JSON array of chart names the API checks against its chart names before
+     * it saves one, so a new chart needs no migration. Null means no set saved, and the web app
+     * reads the chart card as a set of one (stillstats#289).
+     */
+    chartChoice: jsonb('chart_choice').$type<string[]>(),
+    /**
+     * The one chart of a screen too small to stack the charts. Kept, and still written as the
+     * chart choice's first chart, for the previous release's web app, which reads it; the web app
+     * reads the chart choice. The contract ticket stillstats#298 stops writing it.
+     */
     chartCard: text('chart_card', { enum: chartCards }),
     /** Whether each metric card shows its change against the earlier range. Null means on. */
     compareToEarlierRange: boolean('compare_to_earlier_range'),
@@ -68,6 +79,7 @@ export const preferences = pgTable(
     check('preferences_page_size', sql`${t.pageSize} in (${sql.raw(pageSizes.join(', '))})`),
     check('preferences_chart_mode', sql`${t.chartMode} in (${oneOf(chartModes)})`),
     check('preferences_chart_card', sql`${t.chartCard} in (${oneOf(chartCards)})`),
+    check('preferences_chart_choice', sql`jsonb_typeof(${t.chartChoice}) = 'array'`),
     check('preferences_chart_grouping', sql`${t.chartGrouping} in (${oneOf(chartGroupings)})`),
     check('preferences_visibility', sql`${t.visibility} in (${oneOf(visibilities)})`),
     check('preferences_theme', sql`${t.theme} in (${oneOf(themes)})`),

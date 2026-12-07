@@ -16,7 +16,10 @@ export type ChartMode = (typeof chartModes)[number]
 export const chartGroupings = ['day', 'week', 'month', 'quarter'] as const
 export type ChartGrouping = (typeof chartGroupings)[number]
 
-/** The card whose chart shows on a screen too small to stack the charts. */
+/**
+ * The charts' cards, in the fixed chart order: the order the charts stack in, the address and the
+ * saved chart choice list them in, and the one-chart screen picks the first of a choice by.
+ */
 export const chartCards = [
   'engagedViews',
   'watchTime',
@@ -63,6 +66,19 @@ export interface Preferences {
    */
   rpmAdsAndPremiumOnly?: boolean
   chartMode?: ChartMode
+  /**
+   * The chart choice: the set of charts the creator chose, in the fixed chart order of
+   * `chartCards`. An empty set means every chart turned off. Unsaved, the web app reads the old
+   * `chartCard` as a set of one (stillstats#289).
+   */
+  chartChoice?: ChartCard[]
+  /**
+   * The one chart a screen too small to stack the charts showed, before the chart choice became a
+   * set. The web app reads the chart choice instead, and keeps writing the choice's first chart in
+   * the fixed chart order here only so the previous release's web app, which reads this key, opens
+   * on a chart the creator chose. The contract ticket stillstats#298 stops writing it, as the view
+   * was kept beside the layout until stillstats#126's remove release.
+   */
   chartCard?: ChartCard
   /**
    * Whether each metric card shows its change against the earlier range, the same number of days
