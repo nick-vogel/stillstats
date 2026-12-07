@@ -32,7 +32,11 @@ import type {
   SupportAnswer,
   Theme,
 } from '@creator-analytics/api-types'
-import { appliedCopyOf, defaultVideoWindow } from '@creator-analytics/api-types'
+import {
+  appliedCopyOf,
+  defaultVideoWindow,
+  preferencesAnswerOf,
+} from '@creator-analytics/api-types'
 import {
   type KeyboardEvent,
   lazy,
@@ -1030,8 +1034,9 @@ export function App({
     await writePreferences(clearPreferences)
     clearAlertFrom(resetAlert)
     resetSinceOpened.current = true
-    // The server answers a reset with a copy of the Everything layout alone (stillstats#126).
-    const afterReset = { layout: appliedCopyOf('everything') }
+    // The server answers a reset with a copy of the Everything layout (stillstats#126), and the
+    // comparison switch and the chart grouping at their defaults (stillstats#245).
+    const afterReset = preferencesAnswerOf({ layout: appliedCopyOf('everything') })
     confirmed.current = afterReset
     setServerPreferencesKnown(true)
     // A change made while the reset ran stays: its save queued behind the reset's, so the server
@@ -1719,6 +1724,7 @@ export function App({
                             markedBy={markedBy}
                             onMark={markVideoBy('chart')}
                             summaryRhythm={flagOf(clientSettings, 'release_summary_rhythm')}
+                            grouped={flagOf(clientSettings, 'release_chart_grouping')}
                             cardComparison={
                               // Until stillstats#259 removes the rhythm flag, the change rides on
                               // it, so it never lands on the old fixed-height cards.

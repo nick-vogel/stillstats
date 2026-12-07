@@ -35,6 +35,12 @@ const strokes: Record<SeriesLook, { stroke: string; strokeDasharray?: string }> 
 }
 
 /**
+ * The dash of a line's segment into a partial period (stillstats#249), finer than the views line's,
+ * so a dashed views line still shows where its partial segment starts.
+ */
+const partialDash = '2 4'
+
+/**
  * The RPM chart's one line: the whole estimated revenue's RPM, or with the RPM switch on
  * (`adsAndPremiumOnly`), the ads and YouTube Premium RPM.
  */
@@ -95,6 +101,9 @@ function rowOf(series: MetricSeries[], day: ChartDay, i: number): Row {
  * day, which owns the focus at the gap: the card then shows the day with no value. A day whose
  * neighbours both fall in a gap is a line of one point, which the library draws as nothing, so a
  * decorative dot marks it, and its one point keeps the focus.
+ * A point that stands for a partial period (its `partial`, under a grouping) is joined to its
+ * neighbour by a dashed segment rather than the solid line, drawn as a decorative line of its own,
+ * so the line no one sees along the bottom edge owns the focus at every point there too.
  */
 export function metricPlotDefinitionOf({
   points,
@@ -111,10 +120,30 @@ export function metricPlotDefinitionOf({
   const [bottom, top] = domain
   const single = points.length === 1 ? points[0] : undefined
   const edges = single ? [rowOf(series, single.day, -1), rowOf(series, single.day, 1)] : []
+  const partialSegmentEnds = single
+    ? []
+    : points.flatMap((point, i) => (i > 0 && (points[i - 1]?.partial || point.partial) ? [i] : []))
   const lines = series.flatMap(({ key, look }) => {
     const options = { x: 'i', y: key, strokeWidth: 2, ...strokes[look] } as const
-    const line = lineY(rows, { ...options, id: key })
-    if (single) return [decorative(lineY(edges, { ...options, id: `${key}-across` })), line]
+    if (single) {
+      return [
+        decorative(lineY(edges, { ...options, id: `${key}-across` })),
+        lineY(rows, { ...options, id: key }),
+      ]
+    }
+    const solidRows = partialSegmentEnds.length
+      ? rows.map((row, i) => (points[i]?.partial ? { ...row, [key]: null } : row))
+      : rows
+    const line = lineY(solidRows, { ...options, id: key })
+    const dashed = partialSegmentEnds.map((i) =>
+      decorative(
+        lineY(rows.slice(i - 1, i + 1), {
+          ...options,
+          id: `${key}-partial-${i}`,
+          strokeDasharray: partialDash,
+        }),
+      ),
+    )
     const alone = rows.filter(
       (row, i) => row[key] !== null && rows[i - 1]?.[key] == null && rows[i + 1]?.[key] == null,
     )
@@ -125,10 +154,12 @@ export function metricPlotDefinitionOf({
           ),
         ]
       : []
-    return [line, ...dots]
+    return [line, ...dashed, ...dots]
   })
-  const gapped = rows.some((row) => series.some(({ key }) => row[key] === null))
-  const everyDay = gapped
+  // A line with a gap, or one whose partial segments leave its own line a gap at a partial point.
+  const brokenLine =
+    partialSegmentEnds.length > 0 || rows.some((row) => series.some(({ key }) => row[key] === null))
+  const everyDay = brokenLine
     ? [
         lineY(
           rows.map(({ i }) => ({ i, bottom })),

@@ -161,8 +161,11 @@
 // (stillstats#123). The summary is the layout's cards on its 12-column grid (stillstats#127), the
 // widths read against the grid, and in both layouts it fails on a card out of the layout's order,
 // and at 375px on a grid child not as wide as the grid, not at its left, or not below the one
-// before it. Between the two layouts, with the summary rhythm on (`release_summary_rhythm`, stillstats#244), which the
-// stub serves for those steps alone, in Everything in light mode on the paid sample channel: at
+// before it. Between the two layouts, with the chart grouping on (`release_chart_grouping`,
+// stillstats#249) for one step, it fails when Last 28 days under Week draws the engaged views line's
+// segment into the partial last week solid. Then, with the summary rhythm on
+// (`release_summary_rhythm`, stillstats#244), which the stub serves for those steps alone, in
+// Everything in light mode on the paid sample channel: at
 // 1440px and 375px, the summary's read held, it fails when a card's left edge, top or height, or the
 // charts' top, in the placeholder is not the landed card's (stillstats#257,
 // which widens stillstats#255's step on the charts, settling stillstats#167), when a label-and-number
@@ -8050,6 +8053,71 @@ try {
       await goTo({ path: '/app/', page: false })
     }
   }
+
+  // stillstats#249: with `release_chart_grouping` on, which the stub serves for this step alone, in
+  // Everything in light mode at 1440px, Last 28 days under Week on the sample channel runs from
+  // Wednesday 16 September to Tuesday 13 October, so its first week holds 5 of its 7 days and its
+  // last 2. On the engaged views chart, Chrome draws the engaged views line's segment into the last
+  // week dashed, ending at the plot's right edge, and the segment before it solid. The web app
+  // reads the flag at load, so the step loads the page after it is set, and loads it again with the
+  // flag off after.
+  await walk(
+    'state: under Week on Last 28 days, the segment into a partial last week is dashed',
+    async () => {
+      stub.setFlags({ release_chart_grouping: true })
+      try {
+        await send('Emulation.setDeviceMetricsOverride', { ...wideAt(1440), mobile: false })
+        await goTo({ path: '/app/?window=last28&group=week', page: false })
+        const plot = `document.querySelector('.metric-chart .cursor-plot-chart svg')`
+        await waitFor(
+          `(${plot}?.querySelectorAll('path, polyline').length ?? 0) > 0`,
+          'The engaged views chart drew no line under Week',
+        )
+        const segments = (await evaluate(`(() => {
+        const svg = ${plot}
+        const box = svg.getBoundingClientRect()
+        const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()
+        const probe = document.createElement('span')
+        probe.style.color = accent
+        document.body.append(probe)
+        const accentColour = getComputedStyle(probe).color
+        probe.remove()
+        return [...svg.querySelectorAll('path, polyline')]
+          .filter((line) => getComputedStyle(line).stroke === accentColour)
+          .map((line) => {
+            const shape = line.getBoundingClientRect()
+            return {
+              dash: getComputedStyle(line).strokeDasharray,
+              left: shape.left - box.left,
+              right: shape.right - box.left,
+              width: box.width,
+            }
+          })
+      })()`)) as { dash: string; left: number; right: number; width: number }[]
+        const into = segments.filter(({ right, width }) => Math.abs(right - width) < 2)
+        const dashedIntoLast = into.some(({ dash }) => dash !== 'none' && dash !== '')
+        const solidIntoLast = into.some(({ dash }) => dash === 'none' || dash === '')
+        if (!dashedIntoLast || solidIntoLast) {
+          throw new Error(
+            `The engaged views line's pieces under Week: ${JSON.stringify(segments)}, none dashed into the last week alone`,
+          )
+        }
+        if (
+          !segments.some(
+            ({ dash, right, width }) => (dash === 'none' || dash === '') && right < width - 2,
+          )
+        ) {
+          throw new Error(
+            `The engaged views line has no solid piece under Week: ${JSON.stringify(segments)}`,
+          )
+        }
+      } finally {
+        stub.setFlags({})
+        await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
+        await goTo({ path: '/app/', page: false })
+      }
+    },
+  )
 
   // stillstats#257, which settles stillstats#135 and stillstats#247 and widens stillstats#255's
   // step on the charts' top (stillstats#167). In Everything in light mode, with the summary's read
