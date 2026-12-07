@@ -984,13 +984,21 @@
 /* In edit mode the card's remove control covers its top end, 0.5rem to 2.5rem in from its edge,
    level with the label's line, so the card's head keeps that place clear: 2.5rem and a 0.5rem gap
    less the card's 1.25rem inline padding. The reserve is on the head, not the info button, and the
-   head may wrap: where the label and the button fit side by side, the button still ends the label's
-   line 0.5rem clear of the remove control, and on a card too narrow for both, as a 3-column card on
-   the narrowest 12-column screens is, the button wraps under the label, clear of the control. A
-   press on either then lands on that control alone (stillstats issue 315). */
+   head may wrap: where the label's widest word and the button fit side by side, the label wraps its
+   words beside the button, as it does outside edit mode, and the button still ends its line 0.5rem
+   clear of the remove control; on a card too narrow for that, as a 3-column card on the narrowest
+   12-column screens is, the button wraps under the label, clear of the control. The label's zero
+   basis is what limits the wrap to that card: a wrapping row breaks by each item's base size, held
+   at least at its widest word, and the label's whole line would wrap the button wherever the label
+   does not fit on one line. A press on either then lands on that control alone (stillstats issue
+   315). */
 .summary-grid-editing .card dt:has(> .card-info) {
   flex-wrap: wrap;
   padding-inline-end: 1.75rem;
+}
+
+.summary-grid-editing .card dt:has(> .card-info) > :not(.card-info) {
+  flex: 1 1 0;
 }
 
 .card-info:hover,

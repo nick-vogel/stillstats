@@ -8713,7 +8713,12 @@ try {
       // the screen to one column, and 1440px holds 4-column cards. So in a copy of Everything with
       // those three cards at 3 columns, at 950px, where they choose their chart, and at 960px and
       // 1024px, where they are plain: the 12-column screen's narrowest widths, where the label and
-      // the info button do not fit side by side beside the remove control (stillstats#315).
+      // the info button do not fit side by side beside the remove control (stillstats#315). The
+      // button leaves the label's line only there: wherever the label's widest word, the gap and
+      // the button fit in the head, the button stays on the label's line, as it does outside edit
+      // mode, so the card is no taller. Everything at 1024px holds the 4-column CTR card whose
+      // whole label does not fit beside the button but whose widest word does (stillstats#315
+      // review pass 1 finding 1).
       const threeColumnNotes = ['revenue', 'impressions', 'ctr']
       const everythingThreeColumnNotes = (() => {
         const { from: _from, ...layout } = appliedCopyOf('everything')
@@ -8726,7 +8731,8 @@ try {
       })()
       /**
        * Fails unless each noted card is `columns` wide, when given, and its info button and remove
-       * control are apart, each pressable.
+       * control are apart, each pressable, and the button is on the label's line wherever the
+       * label's widest word fits beside it.
        */
       async function infoAndRemoveApart(where: string, columns: number | null): Promise<void> {
         for (const type of threeColumnNotes) {
@@ -8743,9 +8749,32 @@ try {
             }
             const a = info.getBoundingClientRect()
             const b = remove.getBoundingClientRect()
+            // The label's words, every text in the head outside the info button.
+            const head = info.parentElement
+            const label = document.createRange()
+            const words = []
+            const texts = document.createTreeWalker(head, NodeFilter.SHOW_TEXT)
+            for (let text = texts.nextNode(); text; text = texts.nextNode()) {
+              if (info.contains(text)) continue
+              if (words.length === 0) label.setStart(text, 0)
+              label.setEnd(text, text.length)
+              for (const word of text.data.matchAll(/\\S+/g)) {
+                const range = document.createRange()
+                range.setStart(text, word.index)
+                range.setEnd(text, word.index + word[0].length)
+                words.push(range.getBoundingClientRect().width)
+              }
+            }
+            const style = getComputedStyle(head)
+            const room = head.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+            const lines = label.getBoundingClientRect()
+            const middle = (a.top + a.bottom) / 2
             return {
               columns: Number(card.style.getPropertyValue('--card-width')),
               apart: a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top,
+              // A 1px margin, so a word that fits only by rounding asks nothing.
+              wordFits: Math.max(...words) + parseFloat(style.columnGap) + a.width <= room - 1,
+              besideLabel: middle > lines.top && middle < lines.bottom,
               infoHit: hit(info, '.card-info'),
               removeHit: hit(remove, '.summary-grid-remove'),
               info: { left: a.left, top: a.top, right: a.right, bottom: a.bottom },
@@ -8754,6 +8783,8 @@ try {
           })()`)) as {
             columns: number
             apart: boolean
+            wordFits: boolean
+            besideLabel: boolean
             infoHit: boolean
             removeHit: boolean
           } | null
@@ -8768,11 +8799,17 @@ try {
               `In ${where} the ${type} card's info button and remove control overlap: ${JSON.stringify(read)}`,
             )
           }
+          if (read.wordFits && !read.besideLabel) {
+            throw new Error(
+              `In ${where} the ${type} card's info button leaves the label's line though the label's widest word fits beside it: ${JSON.stringify(read)}`,
+            )
+          }
         }
       }
       for (const [width, size, layout] of [
         [1440, wideAt(1440), null],
         [900, wideAt(900), null],
+        [1024, wideAt(1024), null],
         [950, wideAt(950), everythingThreeColumnNotes],
         [960, wideAt(960), everythingThreeColumnNotes],
         [1024, wideAt(1024), everythingThreeColumnNotes],
