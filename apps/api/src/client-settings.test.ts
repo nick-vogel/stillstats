@@ -135,7 +135,12 @@ describe('the client settings', () => {
   test.for(
     (['production', 'staging'] as const).flatMap((environment) =>
       (
-        ['release_summary_rhythm', 'release_card_comparison', 'release_chart_grouping'] as const
+        [
+          'release_summary_rhythm',
+          'release_card_comparison',
+          'release_chart_grouping',
+          'release_chart_toggles',
+        ] as const
       ).map((flag) => [environment, flag] as const),
     ),
   )(
