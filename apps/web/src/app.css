@@ -802,9 +802,10 @@
 /* The place a card's number keeps: two lines at its least 1.125rem, at its line height of 1.2.
    A card's place: its padding and border around its label and the gap under it, its number's
    place, and the two smaller lines under that with the gap above each, the views line and the
-   ratio line's place of two lines (.card .card-detail + .card-detail). Every card keeps it as its
-   least height, and the card placeholder is that tall, so a row of cards is as tall as its
-   placeholders however the grid wraps (creator-analytics issue 119, W24). The short card's place:
+   ratio line's place of two lines (.card .card-detail:not(.card-change) + .card-detail). Every
+   card keeps it as its least height, and the card placeholder is that tall, so a row of cards is
+   as tall as its placeholders however the grid wraps (creator-analytics issue 119, W24). The short
+   card's place:
    its 1rem line at the body's line height of 1.5, its padding and its border, which its placeholder
    is as tall as. A video's row of cards and the channel summary's grid both read them. With
    release_summary_rhythm on, the summary's cards take their type's place instead (below .summary-grid,
