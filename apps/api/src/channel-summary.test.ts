@@ -4,13 +4,18 @@
 // three significant figures, what it answers the owner of a channel that hides its count, or
 // whether it ever leaves the part out. Nick reading his own channel's summary on the deployed
 // product covers those: the Subscribers card beside the count on his channel page, and again with
-// the count hidden on YouTube.
+// the count hidden on YouTube. Nor can a recorded answer show whether Google takes the daily
+// series' six metrics, subscribers lost and average view duration among them, in one
+// `dimensions=day` query, for every format and with each format's filter: the live check of
+// 2026-12-07 recorded in `channel-daily-series.ts` showed it does, and Nick reading his own
+// channel's summary on the deployed product covers any change since.
 import type { ChannelSummaryAnswer, ClientSettingsAnswer } from '@creator-analytics/api-types'
 import { suiteFlags } from '@creator-analytics/api-types/testing'
 import {
   connections,
   deletionRequests,
   quotaUsage,
+  readCache,
   type WebDatabase,
 } from '@creator-analytics/database'
 import { test } from '@creator-analytics/database/testing'
@@ -112,6 +117,37 @@ function totalsQueriesOf(api: StartedApi) {
       query.get('metrics') ===
         'engagedViews,views,estimatedMinutesWatched,subscribersGained,averageViewDuration',
   )
+}
+
+/** The metrics the channel's daily series asks Google for, in the order it asks for them. */
+const dayMetrics =
+  'engagedViews,views,estimatedMinutesWatched,subscribersGained,subscribersLost,averageViewDuration'
+
+/**
+ * The Analytics queries that asked for the channel's day by day numbers, with `dimensions=day`, its
+ * subscribers and average view duration too: every format's with no filter, one format's with a
+ * `creatorContentType==` filter.
+ */
+function dailyQueriesOf(api: StartedApi, { filtered }: { filtered: boolean }) {
+  return api.google.analyticsRequests.filter(
+    (query) =>
+      query.get('dimensions') === 'day' &&
+      query.get('metrics') === dayMetrics &&
+      query.has('filters') === filtered,
+  )
+}
+
+/** A day of the summary's daily series with no numbers from YouTube. */
+function zeroDay(day: string) {
+  return {
+    day,
+    engagedViews: 0,
+    views: 0,
+    estimatedMinutesWatched: 0,
+    subscribersGained: 0,
+    subscribersLost: 0,
+    averageViewDuration: 0,
+  }
 }
 
 describe('seam 1: the channel summary over a calendar window or lifetime', () => {
@@ -219,7 +255,7 @@ describe('seam 1: the channel summary over a calendar window or lifetime', () =>
     expect(api.google.analyticsRequests).toHaveLength(0)
   })
 
-  test('the daily series runs from the first day of the window to the last processed day, with its watch time, and zeros for a day YouTube leaves out', async ({
+  test("the daily series runs from the first day of the window to the last processed day, with its watch time, subscribers gained and lost and YouTube's own average view duration, and zeros for a day YouTube leaves out", async ({
     web,
     clock,
   }) => {
@@ -229,9 +265,21 @@ describe('seam 1: the channel summary over a calendar window or lifetime', () =>
       ...channel,
       days: {
         '2026-09-27': { engagedViews: 1, views: 2, estimatedMinutesWatched: 3 },
-        '2026-10-01': { engagedViews: 5, views: 9, estimatedMinutesWatched: 42 },
-        '2026-10-03': { engagedViews: 7, views: 11 },
-        '2026-10-04': { engagedViews: 3, views: 4, estimatedMinutesWatched: 12 },
+        '2026-10-01': {
+          engagedViews: 5,
+          views: 9,
+          estimatedMinutesWatched: 42,
+          subscribersGained: 4,
+          subscribersLost: 1,
+          averageViewDuration: 280,
+        },
+        '2026-10-03': { engagedViews: 7, views: 11, subscribersGained: 1, subscribersLost: 6 },
+        '2026-10-04': {
+          engagedViews: 3,
+          views: 4,
+          estimatedMinutesWatched: 12,
+          averageViewDuration: 180,
+        },
         '2026-10-05': { engagedViews: 8, views: 8, estimatedMinutesWatched: 20 },
       },
     })
@@ -241,14 +289,96 @@ describe('seam 1: the channel summary over a calendar window or lifetime', () =>
 
     expect(summary.body.lastProcessedDay).toBe('2026-10-04')
     expect(summary.body.daily).toEqual([
-      { day: '2026-09-28', engagedViews: 0, views: 0, estimatedMinutesWatched: 0 },
-      { day: '2026-09-29', engagedViews: 0, views: 0, estimatedMinutesWatched: 0 },
-      { day: '2026-09-30', engagedViews: 0, views: 0, estimatedMinutesWatched: 0 },
-      { day: '2026-10-01', engagedViews: 5, views: 9, estimatedMinutesWatched: 42 },
-      { day: '2026-10-02', engagedViews: 0, views: 0, estimatedMinutesWatched: 0 },
-      { day: '2026-10-03', engagedViews: 7, views: 11, estimatedMinutesWatched: 0 },
-      { day: '2026-10-04', engagedViews: 3, views: 4, estimatedMinutesWatched: 12 },
+      zeroDay('2026-09-28'),
+      zeroDay('2026-09-29'),
+      zeroDay('2026-09-30'),
+      {
+        day: '2026-10-01',
+        engagedViews: 5,
+        views: 9,
+        estimatedMinutesWatched: 42,
+        subscribersGained: 4,
+        subscribersLost: 1,
+        averageViewDuration: 280,
+      },
+      zeroDay('2026-10-02'),
+      {
+        day: '2026-10-03',
+        engagedViews: 7,
+        views: 11,
+        estimatedMinutesWatched: 0,
+        subscribersGained: 1,
+        subscribersLost: 6,
+        averageViewDuration: 0,
+      },
+      {
+        day: '2026-10-04',
+        engagedViews: 3,
+        views: 4,
+        estimatedMinutesWatched: 12,
+        subscribersGained: 0,
+        subscribersLost: 0,
+        averageViewDuration: 180,
+      },
     ])
+    // The new figures ride in the one day by day query the series already sends, the six metrics
+    // in the order the 2026-12-07 live check sent them.
+    const asksEngagedViewsByDay = api.google.analyticsRequests.filter(
+      (query) =>
+        query.get('dimensions') === 'day' &&
+        query.get('metrics')?.startsWith('engagedViews,views,estimatedMinutesWatched'),
+    )
+    expect(asksEngagedViewsByDay).toHaveLength(1)
+    expect(asksEngagedViewsByDay).toEqual(dailyQueriesOf(api, { filtered: false }))
+  })
+
+  // The key the channel's daily series was cached under before its days carried subscribers and
+  // average view duration: the read's name, then the range.
+  test('a daily series cached before its days carried subscribers gained and lost and average view duration is read again from Google', async ({
+    web,
+    worker,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startApi(web)
+    const { browser, channelId } = await connectedCreator(api, {
+      ...channel,
+      days: {
+        '2026-10-01': {
+          engagedViews: 5,
+          views: 9,
+          estimatedMinutesWatched: 42,
+          subscribersGained: 2,
+          subscribersLost: 3,
+          averageViewDuration: 280,
+        },
+      },
+    })
+    // With no row after 2026-10-01, the last 7 days end four days before today, on 2026-10-03.
+    await worker.forChannel(channelId, (tx) =>
+      tx.sql.insert(readCache).values({
+        channelId,
+        key: 'channelDailySeries:v2:2026-09-27:2026-10-03',
+        payload: {
+          value: [{ day: '2026-10-01', engagedViews: 99, views: 99, estimatedMinutesWatched: 99 }],
+        },
+        fetchedAt: tx.now,
+        expiresAt: new Date(tx.now.getTime() + 6 * 60 * 60 * 1000),
+      }),
+    )
+
+    const summary = await readSummary(browser, channelId, { window: 'last7' })
+
+    expect(summary.body.daily).toContainEqual({
+      day: '2026-10-01',
+      engagedViews: 5,
+      views: 9,
+      estimatedMinutesWatched: 42,
+      subscribersGained: 2,
+      subscribersLost: 3,
+      averageViewDuration: 280,
+    })
+    expect(dailyQueriesOf(api, { filtered: false })).toHaveLength(1)
   })
 
   test('with a last processed day four days before today, an active channel gets no zero day after it: the daily series and the summary end there', async ({
@@ -289,12 +419,9 @@ describe('seam 1: the channel summary over a calendar window or lifetime', () =>
 
     expect(summary.body.lastProcessedDay).toBe('2026-10-03')
     expect(summary.body.daily).toEqual(
-      ['09-27', '09-28', '09-29', '09-30', '10-01', '10-02', '10-03'].map((day) => ({
-        day: `2026-${day}`,
-        engagedViews: 0,
-        views: 0,
-        estimatedMinutesWatched: 0,
-      })),
+      ['09-27', '09-28', '09-29', '09-30', '10-01', '10-02', '10-03'].map((day) =>
+        zeroDay(`2026-${day}`),
+      ),
     )
   })
 
@@ -323,7 +450,16 @@ describe('seam 1: the channel summary over a calendar window or lifetime', () =>
  */
 const channelWithFormats: FakeChannel = {
   ...channel,
-  days: { '2026-10-03': { engagedViews: 70, views: 110, estimatedMinutesWatched: 140 } },
+  days: {
+    '2026-10-03': {
+      engagedViews: 70,
+      views: 110,
+      estimatedMinutesWatched: 140,
+      subscribersGained: 12,
+      subscribersLost: 15,
+      averageViewDuration: 190,
+    },
+  },
   formats: {
     videoOnDemand: {
       totals: {
@@ -333,7 +469,16 @@ const channelWithFormats: FakeChannel = {
         subscribersGained: 20,
         averageViewDuration: 240,
       },
-      days: { '2026-10-03': { engagedViews: 30, views: 90, estimatedMinutesWatched: 60 } },
+      days: {
+        '2026-10-03': {
+          engagedViews: 30,
+          views: 90,
+          estimatedMinutesWatched: 60,
+          subscribersGained: 6,
+          subscribersLost: 2,
+          averageViewDuration: 250,
+        },
+      },
       estimatedRevenue: 9.5,
       estimatedAdRevenue: 8,
       estimatedRedPartnerRevenue: 1,
@@ -341,7 +486,14 @@ const channelWithFormats: FakeChannel = {
     },
     shorts: {
       totals: { engagedViews: 800, views: 2300, subscribersGained: 31, averageViewDuration: 28 },
-      days: { '2026-10-03': { engagedViews: 35, views: 15 } },
+      days: {
+        '2026-10-03': {
+          engagedViews: 35,
+          views: 15,
+          subscribersGained: 3,
+          averageViewDuration: 21,
+        },
+      },
       estimatedRevenue: 1.25,
       estimatedAdRevenue: 1,
       estimatedRedPartnerRevenue: 0.25,
@@ -486,6 +638,9 @@ describe('seam 1: the channel summary of one format', () => {
         engagedViews: 30,
         views: 90,
         estimatedMinutesWatched: 60,
+        subscribersGained: 6,
+        subscribersLost: 2,
+        averageViewDuration: 250,
         estimatedRevenue: 0.9,
         estimatedAdRevenue: 0.75,
         estimatedRedPartnerRevenue: 0,
@@ -506,6 +661,9 @@ describe('seam 1: the channel summary of one format', () => {
         engagedViews: 35,
         views: 15,
         estimatedMinutesWatched: 0,
+        subscribersGained: 3,
+        subscribersLost: 0,
+        averageViewDuration: 21,
         estimatedRevenue: 0.2,
         estimatedAdRevenue: 0.15,
         estimatedRedPartnerRevenue: 0,
@@ -526,13 +684,16 @@ describe('seam 1: the channel summary of one format', () => {
         engagedViews: 5,
         views: 5,
         estimatedMinutesWatched: 0,
+        subscribersGained: 0,
+        subscribersLost: 0,
+        averageViewDuration: 0,
         estimatedRevenue: 0.1,
         estimatedAdRevenue: 0.1,
         estimatedRedPartnerRevenue: 0,
       },
     ],
   ] as const)(
-    "a %s summary answers that format's totals, its subscribers gained and average view duration among them, its daily series and revenue sources, read with Google's lowercase %s filter, the revenue tied to no format over the window, and the revenue of every format",
+    "a %s summary answers that format's totals, its subscribers gained and average view duration among them, its daily series with each day's subscribers gained and lost and average view duration, and revenue sources, read with Google's lowercase %s filter, the revenue tied to no format over the window, and the revenue of every format",
     // The content type names the filter in the title; the fake answers a format only under it.
     async ([format, _contentType, totals, revenue, day], { web, clock }) => {
       clock.set(noonToday)
@@ -579,8 +740,71 @@ describe('seam 1: the channel summary of one format', () => {
         engagedViews: 70,
         views: 110,
         estimatedMinutesWatched: 140,
+        subscribersGained: 12,
+        subscribersLost: 15,
+        averageViewDuration: 190,
       })
     }
+  })
+
+  test.for(['video', 'short', 'live'] as const)(
+    "a %s summary carries the whole channel's subscribers gained and lost on each of its days, a losing day among them and zeros for a day YouTube leaves out, read with no filter",
+    async (format, { web, clock }) => {
+      clock.set(noonToday)
+      const api = await startApi(web)
+      const { browser, channelId } = await connectedCreator(api, {
+        ...channelWithFormats,
+        days: {
+          ...channelWithFormats.days,
+          '2026-10-01': { engagedViews: 9, views: 9, subscribersGained: 4, subscribersLost: 1 },
+        },
+      })
+
+      const summary = await readSummary(browser, channelId, { window: 'last7', format })
+
+      expect(summary.status).toBe(200)
+      // With no row after 2026-10-03, the last 7 days end four days before today, on 2026-10-03.
+      // Every format's 2026-10-03 loses 15 and gains 12; no format's own day says so.
+      expect(summary.body.everyFormatSubscribers).toEqual([
+        { day: '2026-09-27', subscribersGained: 0, subscribersLost: 0 },
+        { day: '2026-09-28', subscribersGained: 0, subscribersLost: 0 },
+        { day: '2026-09-29', subscribersGained: 0, subscribersLost: 0 },
+        { day: '2026-09-30', subscribersGained: 0, subscribersLost: 0 },
+        { day: '2026-10-01', subscribersGained: 4, subscribersLost: 1 },
+        { day: '2026-10-02', subscribersGained: 0, subscribersLost: 0 },
+        { day: '2026-10-03', subscribersGained: 12, subscribersLost: 15 },
+      ])
+      expect(summary.body.everyFormatSubscribers?.map(({ day }) => day)).toEqual(
+        summary.body.daily.map(({ day }) => day),
+      )
+      // On a cold cache, one day by day query of every format beside the format's own.
+      expect(dailyQueriesOf(api, { filtered: false })).toHaveLength(1)
+      expect(dailyQueriesOf(api, { filtered: true })).toHaveLength(1)
+    },
+  )
+
+  test("only a format's summary carries the whole channel's subscribers, and after every format's summary, inside the cache window, it reads them from the cache with no new day by day query of every format", async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startApi(web)
+    const { browser, channelId } = await connectedCreator(api, channelWithFormats)
+    api.google.setLastProcessedDay('2026-10-04')
+
+    const unset = await readSummary(browser, channelId, { window: 'last7' })
+    const all = await readSummary(browser, channelId, { window: 'last7', format: 'all' })
+    const shorts = await readSummary(browser, channelId, { window: 'last7', format: 'short' })
+
+    expect(unset.body).not.toHaveProperty('everyFormatSubscribers')
+    expect(all.body).not.toHaveProperty('everyFormatSubscribers')
+    expect(shorts.body.everyFormatSubscribers).toContainEqual({
+      day: '2026-10-03',
+      subscribersGained: 12,
+      subscribersLost: 15,
+    })
+    expect(dailyQueriesOf(api, { filtered: false })).toHaveLength(1)
+    expect(dailyQueriesOf(api, { filtered: true })).toHaveLength(1)
   })
 
   test('an unknown format is refused with invalid_format before any read', async ({ web }) => {
@@ -1000,9 +1224,9 @@ describe('seam 1: the channel summary over a custom range', () => {
       totalsQueriesOf(api).map((query) => [query.get('startDate'), query.get('endDate')]),
     ).toEqual([['2026-09-20', '2026-09-22']])
     expect(summary.body.daily).toEqual([
-      { day: '2026-09-20', engagedViews: 0, views: 0, estimatedMinutesWatched: 0 },
-      { day: '2026-09-21', engagedViews: 5, views: 9, estimatedMinutesWatched: 42 },
-      { day: '2026-09-22', engagedViews: 0, views: 0, estimatedMinutesWatched: 0 },
+      zeroDay('2026-09-20'),
+      { ...zeroDay('2026-09-21'), engagedViews: 5, views: 9, estimatedMinutesWatched: 42 },
+      zeroDay('2026-09-22'),
     ])
   })
 
@@ -1202,6 +1426,9 @@ describe('seam 1: revenue in the channel summary', () => {
       engagedViews: 0,
       views: 0,
       estimatedMinutesWatched: 0,
+      subscribersGained: 0,
+      subscribersLost: 0,
+      averageViewDuration: 0,
       estimatedRevenue: 0,
       estimatedAdRevenue: 0,
       estimatedRedPartnerRevenue: 0,
@@ -1215,6 +1442,9 @@ describe('seam 1: revenue in the channel summary', () => {
         engagedViews: 0,
         views: 0,
         estimatedMinutesWatched: 0,
+        subscribersGained: 0,
+        subscribersLost: 0,
+        averageViewDuration: 0,
         estimatedRevenue: 0,
         estimatedAdRevenue: 0,
         estimatedRedPartnerRevenue: 0,
@@ -1224,6 +1454,9 @@ describe('seam 1: revenue in the channel summary', () => {
         engagedViews: 0,
         views: 0,
         estimatedMinutesWatched: 0,
+        subscribersGained: 0,
+        subscribersLost: 0,
+        averageViewDuration: 0,
         estimatedRevenue: 2.5,
         estimatedAdRevenue: 2,
         estimatedRedPartnerRevenue: 0.25,
@@ -1233,6 +1466,9 @@ describe('seam 1: revenue in the channel summary', () => {
         engagedViews: 0,
         views: 0,
         estimatedMinutesWatched: 0,
+        subscribersGained: 0,
+        subscribersLost: 0,
+        averageViewDuration: 0,
         estimatedRevenue: 1,
         estimatedAdRevenue: 0,
         estimatedRedPartnerRevenue: 0,
@@ -1242,6 +1478,9 @@ describe('seam 1: revenue in the channel summary', () => {
         engagedViews: 0,
         views: 0,
         estimatedMinutesWatched: 0,
+        subscribersGained: 0,
+        subscribersLost: 0,
+        averageViewDuration: 0,
         estimatedRevenue: 0,
         estimatedAdRevenue: 0,
         estimatedRedPartnerRevenue: 0,
@@ -1263,12 +1502,7 @@ describe('seam 1: revenue in the channel summary', () => {
 
     expect(summary.status).toBe(200)
     expect(summary.body.revenue).toEqual({ refusal: 'consent_missing' })
-    expect(summary.body.daily[0]).toEqual({
-      day: '2026-09-28',
-      engagedViews: 0,
-      views: 0,
-      estimatedMinutesWatched: 0,
-    })
+    expect(summary.body.daily[0]).toEqual(zeroDay('2026-09-28'))
     expect(revenueQueriesOf(api)).toEqual([])
   })
 
@@ -1692,7 +1926,7 @@ describe('seam 1: the channel summary spends quota once per cache window', () =>
       const isDailySeries =
         url.pathname === '/v2/reports' &&
         url.searchParams.get('dimensions') === 'day' &&
-        url.searchParams.get('metrics') === 'engagedViews,views,estimatedMinutesWatched'
+        url.searchParams.get('metrics') === dayMetrics
       const isUploadsData =
         (url.pathname === '/youtube/v3/channels' &&
           url.searchParams.getAll('part').join(',').includes('contentDetails')) ||
