@@ -5,6 +5,7 @@
 // in Chrome, and Nick's VoiceOver pass covers the reading.
 import type { SummaryUpload } from '@creator-analytics/api-types'
 import { describe, expect, test } from 'vitest'
+import { periodsOf } from './chart-grouping.ts'
 import {
   holdTrackWidthOn,
   markerKeyStepOf,
@@ -14,9 +15,9 @@ import {
   uploadTextOf,
 } from './upload-markers.ts'
 
-/** Each day of a window, oldest first, as the summary's daily series runs. */
-function daysOf(...days: string[]): { day: string }[] {
-  return days.map((day) => ({ day }))
+/** The plots' points under Day: each day of a window its own point, oldest first. */
+function daysOf(...days: string[]): { days: string[] }[] {
+  return days.map((day) => ({ days: [day] }))
 }
 
 const week = daysOf(
@@ -351,6 +352,62 @@ describe("the upload days' lines on every plot (creator-analytics#763)", () => {
 
   test('a window of one day draws its line at the middle, where the plots draw its point', () => {
     expect(uploadDayPlacesOf([upload('a', '2026-10-01')], daysOf('2026-10-01'))).toEqual([0.5])
+  })
+})
+
+describe('the markers under a grouping (stillstats#280)', () => {
+  /** `count` days of a range from `from`, as the summary's daily series runs. */
+  function rangeOf(from: string, count: number) {
+    return Array.from({ length: count }, (_, i) => {
+      const day = new Date(Date.parse(`${from}T00:00:00Z`) + i * 86_400_000)
+      return {
+        day: day.toISOString().slice(0, 10),
+        engagedViews: 1,
+        views: 1,
+        estimatedMinutesWatched: 1,
+      }
+    })
+  }
+
+  // Monday 7 September to Sunday 4 October 2026: four whole weeks.
+  const weeks = periodsOf(rangeOf('2026-09-07', 28), 'week')
+
+  test("uploads on different days of one week share one tile with their count, at the week's point", () => {
+    const markers = uploadMarkersOf(
+      [upload('c', '2026-09-30'), upload('b', '2026-09-17'), upload('a', '2026-09-15')],
+      weeks,
+    )
+
+    expect(markers.map(({ kind, day, index, place }) => [kind, day, index, place])).toEqual([
+      ['tile', '2026-09-15', 1, 1 / 3],
+      ['single', '2026-09-30', 3, 1],
+    ])
+    expect(markers[0]).toMatchObject({ lastDay: '2026-09-17', count: 2, text: '2 uploads' })
+  })
+
+  test("under Month, a marker sits at its month's point: the month's index over the last index", () => {
+    // 1 August to 31 October 2026: three whole months.
+    const months = periodsOf(rangeOf('2026-08-01', 92), 'month')
+
+    expect(uploadMarkersOf([upload('a', '2026-09-30')], months)).toMatchObject([
+      { kind: 'single', day: '2026-09-30', index: 1, place: 0.5 },
+    ])
+  })
+
+  test('an upload in a partial first period, on a day before the range, has no marker', () => {
+    // Wednesday 9 September to Sunday 4 October: the first week holds 5 of its 7 days.
+    const partial = periodsOf(rangeOf('2026-09-09', 26), 'week')
+
+    expect(uploadMarkersOf([upload('a', '2026-09-07')], partial)).toEqual([])
+  })
+
+  test("the upload days' lines are one for each period that holds an upload, at its point", () => {
+    expect(
+      uploadDayPlacesOf(
+        [upload('c', '2026-09-30'), upload('b', '2026-09-17'), upload('a', '2026-09-15')],
+        weeks,
+      ),
+    ).toEqual([1 / 3, 1])
   })
 })
 

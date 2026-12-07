@@ -14,6 +14,7 @@ import { followInPlace, RouteLink } from './RouteLink.tsx'
 import { hrefOf, type Navigate, type Route, routeToVideo } from './route.ts'
 import {
   holdTrackWidthOn,
+  type MarkerPoint,
   type MarkerShape,
   markerKeyStepOf,
   markerSpanOf,
@@ -230,12 +231,12 @@ export function HistoryStartLine({ place, label }: { place: number; label: strin
   )
 }
 
-/** The places of the upload days' lines, kept with the uploads and the days. */
+/** The places of the upload days' lines, kept with the uploads and the plots' points. */
 export function useUploadDayPlaces(
   uploads: SummaryUpload[] | undefined,
-  days: { day: string }[],
+  points: readonly MarkerPoint[],
 ): number[] | null {
-  return useMemo(() => (uploads ? uploadDayPlacesOf(uploads, days) : null), [uploads, days])
+  return useMemo(() => (uploads ? uploadDayPlacesOf(uploads, points) : null), [uploads, points])
 }
 
 /** A press on a marker in the aria-hidden row keeps focus out of it: the click still follows. */
@@ -244,24 +245,25 @@ function keepFocusOut(event: MouseEvent<HTMLElement>) {
 }
 
 /**
- * The upload markers under the charts' axis: one on each publish day of the window's uploads, at
- * the day's x on every plot, and markers that would overlap at the track's drawn width joined into
- * one tile, which a resize joins or splits again. The row is one Tab stop: the arrows move focus
- * between markers, Home and End to the first and the last, and the focused marker shows its
- * tooltip. With `mirror`, it is the second row, under the first of the stacked plots: the same
- * markers for the pointer only, aria-hidden and out of the Tab order, so a screen reader hears each
- * upload once, from the row under the axis. With no upload in the window, there is no row, so no
- * empty Tab stop.
+ * The upload markers under the charts' axis: one on each point that holds a publish day of the
+ * window's uploads, a day or under a grouping a period, at that point's x on every plot, and markers
+ * that would overlap at the track's drawn width joined into one tile, which a resize joins or splits
+ * again. The row is one Tab stop: the arrows move focus between markers, Home and End to the first
+ * and the last, and the focused marker shows its tooltip. With `mirror`, it is the second row,
+ * under the first of the stacked plots: the same markers for the pointer only, aria-hidden and out
+ * of the Tab order, so a screen reader hears each upload once, from the row under the axis. With no
+ * upload in the window, there is no row, so no empty Tab stop.
  */
 export function UploadMarkers({
   uploads,
-  days,
+  points,
   route,
   navigate,
   mirror = false,
 }: {
   uploads: SummaryUpload[]
-  days: { day: string }[]
+  /** The plots' points, each by the days it stands for (`Period`). */
+  points: readonly MarkerPoint[]
   route: Route
   navigate: Navigate
   /** The pointer-only row under the first plot, rather than the fieldset under the axis. */
@@ -269,9 +271,9 @@ export function UploadMarkers({
 }) {
   const track = useRef<HTMLDivElement>(null)
   // How many marker widths fit across the track as drawn: null until measured, as in SSR markup and
-  // a layout-free test, where only uploads on one day share a tile.
+  // a layout-free test, where only uploads on one point share a tile.
   const [span, setSpan] = useState<number | null>(null)
-  const markers = useMemo(() => uploadMarkersOf(uploads, days, { span }), [uploads, days, span])
+  const markers = useMemo(() => uploadMarkersOf(uploads, points, { span }), [uploads, points, span])
   const [focused, setFocused] = useState(0)
   const elements = useRef<(HTMLElement | null)[]>([])
   const shown = markers.length > 0

@@ -16,13 +16,21 @@ export interface TileRow {
 }
 
 /**
- * Where a marker sits: its publish day (a tile's first), that day's index in the days, and its
- * place across the plot.
+ * One of the plots' points, by the days of the range it stands for: its own day under Day, or the
+ * days a period holds under a grouping (`Period`, stillstats#280).
+ */
+export interface MarkerPoint {
+  days: readonly string[]
+}
+
+/**
+ * Where a marker sits: its publish day (a tile's first), the index of the point that holds that
+ * day, and its place across the plot.
  */
 interface MarkerPlace {
   /** YYYY-MM-DD, the publish day. */
   day: string
-  /** The day's index in the days, the x every plot draws the day at. */
+  /** The index of the point that holds the day, the x every plot draws that point at. */
   index: number
   /** From 0 at the plot's left edge to 1 at its right edge. */
   place: number
@@ -30,15 +38,16 @@ interface MarkerPlace {
 
 /**
  * One marker under the charts: a single upload, drawn as its format's shape and opening its video,
- * or a tile for a day of more uploads, or for markers on nearby days that would overlap, with their
- * count, which opens a card of their rows. A tile's `day` and `index` are its first day's, and its
- * place the middle of the days it covers.
+ * or a tile for a point of more uploads (a day, or a period under a grouping), or for markers on
+ * nearby points that would overlap, with their count, which opens a card of their rows. A tile's
+ * `day` is its earliest publish day, its `index` its first point's, and its place the middle of the
+ * points it covers.
  */
 export type UploadMarker =
   | (MarkerPlace & { kind: 'single'; shape: MarkerShape; text: string; videoId: string })
   | (MarkerPlace & {
       kind: 'tile'
-      /** YYYY-MM-DD, the last day it covers: its `day` for a tile of one day. */
+      /** YYYY-MM-DD, its latest publish day: its `day` for a tile of one day. */
       lastDay: string
       count: number
       text: string
@@ -88,21 +97,33 @@ export function placeOf(index: number, count: number): number {
   return count === 1 ? 0.5 : index / (count - 1)
 }
 
-/** A run of neighbouring publish days whose uploads share one marker, from `first` to `last`. */
+/**
+ * A run of neighbouring points whose uploads share one marker, from the point at index `first` to
+ * the one at `last`.
+ */
 interface MarkerGroup {
-  first: MarkerPlace
-  last: MarkerPlace
-  /** The middle of the first and the last day's places, where the marker sits. */
+  first: number
+  last: number
+  /** The middle of the first and the last point's places, where the marker sits. */
   place: number
 }
 
+/** Each day of the range by the index of the point that holds it. */
+function pointIndexesOf(points: readonly MarkerPoint[]): Map<string, number> {
+  return new Map(points.flatMap(({ days }, index) => days.map((day) => [day, index] as const)))
+}
+
 /**
- * The day groups joined until no two neighbours overlap: the closest neighbouring pair whose
+ * The point groups joined until no two neighbours overlap: the closest neighbouring pair whose
  * centres sit less than one marker width apart, the leftmost on a tie, joins into one group, and
  * again, so a joined group that still overlaps a further neighbour joins it too. `span` is how
  * many marker widths fit across the track (`uploadMarkerRem`).
  */
-function joinedOf(groups: MarkerGroup[], span: number): MarkerGroup[] {
+function joinedOf(
+  groups: MarkerGroup[],
+  span: number,
+  placeAt: (index: number) => number,
+): MarkerGroup[] {
   const joined = [...groups]
   for (;;) {
     let closest = -1
@@ -123,7 +144,7 @@ function joinedOf(groups: MarkerGroup[], span: number): MarkerGroup[] {
     joined.splice(closest, 2, {
       first: a.first,
       last: b.last,
-      place: (a.first.place + b.last.place) / 2,
+      place: (placeAt(a.first) + placeAt(b.last)) / 2,
     })
   }
 }
@@ -133,64 +154,64 @@ export interface MarkerRoom {
   /**
    * How many marker widths fit across the track as drawn, its width over `uploadMarkerRem` in px.
    * Null (or 0) when the track is not laid out, as SSR markup and a layout-free test are, and then
-   * only uploads on one day share a tile.
+   * only uploads on one point share a tile.
    */
   span?: number | null
   locale?: string
 }
 
 /**
- * The markers of the uploads among the days, oldest first: one for each publish day, a single
- * upload's shape or a tile with the count of a day of more, and with `span`, markers that would
- * overlap at the track's width joined into one tile, which can cover nearby days. A tile's rows keep
- * the uploads' order, which the summary's answer runs newest first, each dated by its own publish
- * day. An upload on a day the days do not hold has no marker.
+ * The markers of the uploads among the plots' points, oldest first: one for each point that holds a
+ * publish day, a single upload's shape or a tile with the count of a point of more (a day under Day,
+ * a period under a grouping), and with `span`, markers that would overlap at the track's width
+ * joined into one tile, which can cover nearby points. A tile's rows keep the uploads' order, which
+ * the summary's answer runs newest first, each dated by its own publish day. An upload on a day no
+ * point holds has no marker.
  */
 export function uploadMarkersOf(
   uploads: SummaryUpload[],
-  days: { day: string }[],
+  points: readonly MarkerPoint[],
   { span = null, locale }: MarkerRoom = {},
 ): UploadMarker[] {
-  const indexOf = new Map(days.map(({ day }, index) => [day, index]))
-  const groups = [
-    ...new Set(uploads.map(({ publishDay }) => publishDay).filter((day) => indexOf.has(day))),
-  ]
-    .map((day): MarkerGroup => {
-      const index = indexOf.get(day) ?? 0
-      const where = { day, index, place: placeOf(index, days.length) }
-      return { first: where, last: where, place: where.place }
-    })
-    .toSorted((a, b) => a.first.index - b.first.index)
-  return (span ? joinedOf(groups, span) : groups).map(({ first, last, place }): UploadMarker => {
-    const grouped = uploads.filter(({ publishDay }) => {
-      const index = indexOf.get(publishDay)
-      return index !== undefined && index >= first.index && index <= last.index
-    })
-    const where = { day: first.day, index: first.index, place }
-    const [only] = grouped
-    if (only && grouped.length === 1) {
+  const indexOf = pointIndexesOf(points)
+  const placeAt = (index: number) => placeOf(index, points.length)
+  const groups = [...new Set(uploads.flatMap(({ publishDay }) => indexOf.get(publishDay) ?? []))]
+    .toSorted((a, b) => a - b)
+    .map((index): MarkerGroup => ({ first: index, last: index, place: placeAt(index) }))
+  return (span ? joinedOf(groups, span, placeAt) : groups).map(
+    ({ first, last, place }): UploadMarker => {
+      const grouped = uploads.filter(({ publishDay }) => {
+        const index = indexOf.get(publishDay)
+        return index !== undefined && index >= first && index <= last
+      })
+      // Every group holds an upload: each starts as a point an upload's day maps to.
+      const days = grouped.map(({ publishDay }) => publishDay).toSorted()
+      const where = { day: days[0] as string, index: first, place }
+      const [only] = grouped
+      if (only && grouped.length === 1) {
+        return {
+          ...where,
+          kind: 'single',
+          shape: shapeOf(only.format),
+          text: uploadTextOf(only),
+          videoId: only.id,
+        }
+      }
       return {
         ...where,
-        kind: 'single',
-        shape: shapeOf(only.format),
-        text: uploadTextOf(only),
-        videoId: only.id,
+        kind: 'tile',
+        lastDay: days.at(-1) as string,
+        count: grouped.length,
+        text: tileTextOf(grouped.length),
+        rows: grouped.map((upload) => ({
+          videoId: upload.id,
+          shape: shapeOf(upload.format),
+          text: uploadTextOf(upload),
+          date: dateOf(upload.publishDay, locale),
+        })),
       }
-    }
-    return {
-      ...where,
-      kind: 'tile',
-      lastDay: last.day,
-      count: grouped.length,
-      text: tileTextOf(grouped.length),
-      rows: grouped.map((upload) => ({
-        videoId: upload.id,
-        shape: shapeOf(upload.format),
-        text: uploadTextOf(upload),
-        date: dateOf(upload.publishDay, locale),
-      })),
-    }
-  })
+    },
+  )
 }
 
 /**
@@ -202,20 +223,18 @@ export function markerSpanOf(widthPx: number, remPx: number): number | null {
 }
 
 /**
- * The place across the plot (0 to 1, as `placeOf` gives a marker's) of each distinct publish day
- * among the days, oldest first, where every plot draws an upload day's line. It ignores joining: a
- * tile covering nearby days draws one line for each. An upload on a day the days do not hold draws
- * none.
+ * The place across the plot (0 to 1, as `placeOf` gives a marker's) of each point that holds a
+ * publish day, oldest first, where every plot draws an upload day's line: one for each day under
+ * Day, one for each period under a grouping. It ignores joining: a tile covering nearby points draws
+ * one line for each. An upload on a day no point holds draws none.
  */
-export function uploadDayPlacesOf(uploads: SummaryUpload[], days: { day: string }[]): number[] {
-  const indexOf = new Map(days.map(({ day }, index) => [day, index]))
-  const indexes = new Set(
-    uploads.flatMap(({ publishDay }) => {
-      const index = indexOf.get(publishDay)
-      return index === undefined ? [] : [index]
-    }),
-  )
-  return [...indexes].toSorted((a, b) => a - b).map((index) => placeOf(index, days.length))
+export function uploadDayPlacesOf(
+  uploads: SummaryUpload[],
+  points: readonly MarkerPoint[],
+): number[] {
+  const indexOf = pointIndexesOf(points)
+  const indexes = new Set(uploads.flatMap(({ publishDay }) => indexOf.get(publishDay) ?? []))
+  return [...indexes].toSorted((a, b) => a - b).map((index) => placeOf(index, points.length))
 }
 
 /** The marker track, read as its border box, subpixel. */
