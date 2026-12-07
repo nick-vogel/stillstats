@@ -1,7 +1,7 @@
 import type { CardType } from '@creator-analytics/api-types'
 
-// The info buttons' names, proposed for Nick's approval word for word (stillstats#255). Each
-// button names its toggletip too.
+// The info buttons' names. Approved word for word in stillstats#255. Change them only with Nick.
+// Each button names its toggletip too.
 export const cardNoteNames = {
   revenue: 'About this revenue',
   history: 'About the stored history',
