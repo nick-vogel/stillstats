@@ -167,7 +167,11 @@
 // top once it lands (stillstats#255, which settles stillstats#167); and at 1440px and 375px a real
 // press on "About this revenue" and on "About the stored history" opens each card's toggletip,
 // holding its note, inside the window, a real Escape closes it with focus back on its button, and
-// a real Enter on the button opens it again; and in edit mode, at 1440px and 900px, it fails when
+// a real Enter on the button opens it again; at 1440px and 375px, in Everything and with the
+// numbers table before the charts, it fails when the charts or the numbers table starts other than
+// 1.5rem below what precedes it, or any other grid child other than 1rem, or two side by side are
+// other than 1rem apart (stillstats#256, which settles stillstats#166), and, with the rhythm off,
+// when any of those gaps is other than 1rem; and in edit mode, at 1440px and 900px, it fails when
 // the revenue, impressions or CTR card's info button and remove control share any of their boxes,
 // or a press at either's centre lands elsewhere. After those, at 1280px in light mode, it drags with
 // the real mouse (stillstats#130): outside edit mode a drag moves nothing and saves nothing; in edit mode a drag
@@ -197,7 +201,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
-import type { VideoDetailAnswer, VideoListAnswer } from '@creator-analytics/api-types'
+import {
+  appliedCopyOf,
+  type LayoutCard,
+  type VideoDetailAnswer,
+  type VideoListAnswer,
+} from '@creator-analytics/api-types'
 import {
   BLUE_FILTER_WEIGHTS,
   type GrayscaleWeights,
@@ -8134,6 +8143,143 @@ try {
         }
       }),
     )
+  }
+
+  // stillstats#256, which settles stillstats#166: the summary's two gaps, at 1440px and at 375px in
+  // light mode, on the paid sample channel, in Everything, in Everything with the numbers table
+  // before the charts, and in Everything with the charts 8 wide beside "Get more views". Each
+  // visible child of the landed grid starts a gap below the largest bottom among the children that
+  // end above it, whichever they are, so the reading holds with the notes row and without it, and
+  // in any order: with the summary rhythm on, 1.5rem for the charts and the numbers table, which
+  // start a section, and 1rem for every other child; with it off, 1rem for every child. At 1440px
+  // the children of one grid row share a top, so a card beside a section's start starts 1.5rem
+  // down with it, and two children side by side are 1rem apart, in both.
+  {
+    type GridChildBox = {
+      type: string | null
+      row: string
+      top: number
+      bottom: number
+      left: number
+      right: number
+    }
+    const sectionStarts = ['charts', 'numbersTable']
+    const everythingSwapped = (() => {
+      const { from: _from, ...layout } = appliedCopyOf('everything')
+      const cards = [...layout.cards]
+      const charts = cards.findIndex(({ type }) => type === 'charts')
+      const table = cards.findIndex(({ type }) => type === 'numbersTable')
+      ;[cards[charts], cards[table]] = [cards[table], cards[charts]] as [LayoutCard, LayoutCard]
+      return { ...layout, cards }
+    })()
+    const everythingNarrowCharts = (() => {
+      const { from: _from, ...layout } = appliedCopyOf('everything')
+      return {
+        ...layout,
+        cards: layout.cards.map((card) => (card.type === 'charts' ? { ...card, width: 8 } : card)),
+      }
+    })()
+    /** How the landed summary grid's gaps break the rule, as one line each. */
+    async function summaryGapProblems(rhythm: boolean, phone: boolean): Promise<string[]> {
+      const children = (await evaluate(`(() => {
+        const grid = [...document.querySelectorAll('.summary-grid')].find((each) => each.closest('.placeholders') === null)
+        if (!grid) return null
+        return [...grid.children]
+          .map((child) => ({ type: child.dataset.cardType ?? null, row: child.style.getPropertyValue('--card-row'), box: child.getBoundingClientRect() }))
+          .filter(({ box }) => box.height > 0)
+          .map(({ type, row, box }) => ({ type, row, top: box.top, bottom: box.bottom, left: box.left, right: box.right }))
+      })()`)) as GridChildBox[] | null
+      if (!children) return ['no landed summary grid shows']
+      const problems: string[] = []
+      const measured = new Set<string>()
+      let besides = 0
+      for (const child of children) {
+        const name = child.type ?? 'the notes'
+        const above = children
+          .filter((other) => other.bottom <= child.top + 0.5)
+          .map(({ bottom }) => bottom)
+        if (above.length > 0) {
+          measured.add(name)
+          const gap = child.top - Math.max(...above)
+          // On a phone each child is a row of its own; from 40rem a row's children start together.
+          const rowMates = phone ? [child] : children.filter((other) => other.row === child.row)
+          const startsSection = rowMates.some((each) => sectionStarts.includes(each.type ?? ''))
+          const expected = rhythm && startsSection ? 24 : 16
+          if (Math.abs(gap - expected) > 0.5) {
+            problems.push(`${name} starts ${px(gap)} below what precedes it, not ${expected}px`)
+          }
+        }
+        const before = children
+          .filter((other) => Math.abs(other.top - child.top) < 0.5 && other.right <= child.left)
+          .map(({ right }) => right)
+        if (before.length > 0) {
+          besides += 1
+          const gap = child.left - Math.max(...before)
+          if (Math.abs(gap - 16) > 0.5) {
+            problems.push(`${name} is ${px(gap)} beside the card before it, not 16px`)
+          }
+        }
+      }
+      if (!phone) {
+        for (const child of children) {
+          const first = children.find((other) => other.row === child.row)
+          if (first && first !== child && Math.abs(first.top - child.top) > 0.5) {
+            problems.push(
+              `${child.type ?? 'the notes'} starts ${px(child.top - first.top)} below ${first.type ?? 'the notes'} in its row`,
+            )
+          }
+        }
+      }
+      for (const type of sectionStarts) {
+        if (!measured.has(type)) problems.push(`nothing precedes ${type} to measure it against`)
+      }
+      if (!phone && besides === 0) problems.push('no two cards sit side by side')
+      return problems
+    }
+    for (const rhythm of [true, false]) {
+      for (const [width, metrics] of [
+        ['1440px', wideAt(1440)],
+        ['375px', narrow],
+      ] as const) {
+        const check = async () => {
+          await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+          const saved = (await preferencesCall('GET')) as object
+          try {
+            for (const [name, layout] of [
+              ['Everything', null],
+              ['the numbers table before the charts', everythingSwapped],
+              ['the charts beside "Get more views"', everythingNarrowCharts],
+            ] as const) {
+              if (layout) await preferencesCall('PUT', { layout })
+              await goTo({ path: '/app/', page: false })
+              let problems = await summaryGapProblems(rhythm, width === '375px')
+              for (let attempt = 0; attempt < 30 && problems.length > 0; attempt++) {
+                await delay(100)
+                problems = await summaryGapProblems(rhythm, width === '375px')
+              }
+              if (problems.length > 0) throw new Error(`In ${name}: ${problems.join('; ')}`)
+            }
+          } finally {
+            await preferencesCall('DELETE')
+            if (Object.keys(saved).length > 0) await preferencesCall('PUT', saved)
+          }
+        }
+        const state = `state: the summary's gaps with the summary rhythm ${rhythm ? 'on' : 'off'} at ${width}`
+        await walk(
+          state,
+          rhythm
+            ? () => withSummaryRhythm(check)
+            : async () => {
+                try {
+                  await check()
+                } finally {
+                  await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
+                  await goTo({ path: '/app/', page: false })
+                }
+              },
+        )
+      }
+    }
   }
 
   // stillstats#130: a real drag in edit mode, at 1280px in light mode. Outside edit mode a drag

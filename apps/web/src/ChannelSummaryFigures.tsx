@@ -190,6 +190,7 @@ function SummaryFiguresView({
     <SummaryGrid
       items={summaryGridOf(layoutOf(saved), view, edit, { notesRow: !summaryRhythm })}
       edit={edit}
+      rhythm={summaryRhythm}
     >
       {({ type, card }) => {
         if (card) {
@@ -232,13 +233,14 @@ function SummaryFiguresView({
  * (`summaryPlacesOf`), at the landed grid's places, so the page holds still when the cards land
  * (creator-analytics#509): a card's place for a metric card, the short card's for "Get more views",
  * and the charts' and the numbers table's each for its own. The history cards hold theirs too, as
- * they land with or without a stored history (stillstats#133).
+ * they land with or without a stored history (stillstats#133). With `rhythm` it holds the landed
+ * grid's section gaps (stillstats#256).
  */
-function ChannelSummaryPlaceholder({ route }: { route: Route }) {
+function ChannelSummaryPlaceholder({ route, rhythm }: { route: Route; rhythm: boolean }) {
   const { saved } = usePreferences()
   return (
     <div className="placeholders" aria-busy="true">
-      <SummaryGrid items={summaryPlacesOf(layoutOf(saved))}>
+      <SummaryGrid items={summaryPlacesOf(layoutOf(saved))} rhythm={rhythm}>
         {({ type }) =>
           type === 'getMoreViews' ? (
             <Placeholder shape="short-card" />
@@ -446,7 +448,7 @@ export function ChannelSummaryFigures({
           metrics={metrics}
         />
       ) : !landed ? (
-        <ChannelSummaryPlaceholder route={route} />
+        <ChannelSummaryPlaceholder route={route} rhythm={summaryRhythm} />
       ) : landed.kind === 'refused' ? (
         <p role="alert">{landed.message}</p>
       ) : (

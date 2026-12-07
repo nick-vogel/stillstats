@@ -46,19 +46,34 @@ export interface GridEdit {
  * it), then its drag handle and its resize edge (stillstats#130), and then its remove control; a key
  * acts only when the card itself has focus, not a control inside it, such as the charts' mode
  * buttons. The handle and the edge are for the pointer alone, hidden from assistive technology and
- * out of the focus order, as the card is the keyboard's control.
+ * out of the focus order, as the card is the keyboard's control. With `rhythm`
+ * (`release_summary_rhythm`, stillstats#256) the grid carries `data-rhythm`, under which the
+ * stylesheet sets a section's start 1.5rem below what precedes it, and each child of a row after
+ * the first that holds a section's start carries `data-section-row`, so on a wide screen the cards
+ * beside that start move down with it.
  */
 export function SummaryGrid({
   items,
   children,
   edit,
+  rhythm = false,
 }: {
   items: Placed<SummaryGridItem>[]
   /** What the item's child holds. */
   children: (item: Placed<SummaryGridItem>) => ReactNode
   edit?: GridEdit | undefined
+  /** Whether `release_summary_rhythm` is on: off when absent. */
+  rhythm?: boolean | undefined
 }) {
   const grid = useRef<HTMLDivElement>(null)
+  // The rows after the first that hold a section's start, the charts or the numbers table.
+  const sectionRows = new Set(
+    rhythm
+      ? items
+          .filter(({ type, row }) => row > 1 && (type === 'charts' || type === 'numbersTable'))
+          .map(({ row }) => row)
+      : [],
+  )
   // After every render, as the summary can land after edit mode starts.
   useEffect(() => {
     if (!edit || edit.focus.key === null) return
@@ -71,7 +86,7 @@ export function SummaryGrid({
     card.focus()
   })
   return (
-    <div className="summary-grid" ref={grid}>
+    <div className="summary-grid" ref={grid} data-rhythm={rhythm ? '' : undefined}>
       {items.map((item) => {
         const style = {
           '--card-width': item.width,
@@ -79,6 +94,7 @@ export function SummaryGrid({
           '--card-column': item.column,
           '--card-row': item.row,
         } as CSSProperties
+        const sectionRow = sectionRows.has(item.row) ? '' : undefined
         if (item.type === 'notes') {
           return (
             <div key={item.key} className="summary-grid-notes" style={style}>
@@ -94,6 +110,7 @@ export function SummaryGrid({
               key={item.key}
               className="summary-grid-editing"
               data-card-type={item.type}
+              data-section-row={sectionRow}
               data-edit-key={item.key}
               style={style}
               // biome-ignore lint/a11y/noNoninteractiveTabindex: a card in edit mode is a control, moved and resized by its keys.
@@ -133,7 +150,12 @@ export function SummaryGrid({
         }
         const Child = item.card ? 'dl' : 'div'
         return (
-          <Child key={item.key} data-card-type={item.type} style={style}>
+          <Child
+            key={item.key}
+            data-card-type={item.type}
+            data-section-row={sectionRow}
+            style={style}
+          >
             {children(item)}
           </Child>
         )
