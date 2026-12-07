@@ -6,7 +6,7 @@ Read on 2026-12-05 and 2026-12-06. The code named here is `main` at `37b15ae2`. 
 
 ## The recommendation
 
-**Each card toggles its own chart, and the charts a creator turns on stack on one x axis, at every screen size.**
+**Each card toggles its own chart, and the charts a creator turns on stack on one x axis, at every screen size.** Nick chose this pattern on 2026-12-06.
 
 - Every metric card's label is a toggle button, pressed while its chart shows, as the cards choose a chart below the stacked-charts breakpoint today, but with more than one pressed at once. The revenue card's RPM line toggles the RPM chart, as it chooses it today.
 - The charts shown stack in the fixed chart order, not the order they were pressed, so the same choice always draws the same summary. The first keeps its 10rem and each after it its 6rem, with the upload markers under the first, as the stack draws today.
