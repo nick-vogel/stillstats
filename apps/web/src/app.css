@@ -1038,7 +1038,16 @@
    place; "Get more views" grows its one row to the short card's place, and the charts and the
    numbers table theirs to their content. The 1rem gap is the row of cards'. Each card's box is a
    grid, so its one child fills its place, and a card whose part draws nothing, such as the charts
-   in Revenue only with no revenue, takes no row. */
+   in Revenue only with no revenue, takes no row.
+
+   With release_summary_rhythm on (data-rhythm, stillstats issue 256, until stillstats issue 259
+   removes the flag) the grid has two gaps: 1rem between the cards of a section, beside and under
+   each other, and 1.5rem, the screen's own gap, at a section's boundary, into the charts and into
+   the numbers table. The grid knows a section's start from the item's type, not its place, so a
+   creator's own order keeps the rule. The row and column gaps stay 1rem, so edit mode's resize
+   pitch does not change, and a section's start takes 0.5rem more as a top margin, which its row,
+   an auto track at every width, grows by. The placeholder draws through the same grid, so it holds
+   the same gaps. The purge note follows the grid, at the screen's gap. */
 .summary-grid {
   --grid-row: calc((var(--card-place) - 2 * 1rem) / 3);
   display: grid;
@@ -1054,6 +1063,11 @@
 
 .summary-grid > :empty {
   display: none;
+}
+
+.summary-grid[data-rhythm]
+  > :is([data-card-type="charts"], [data-card-type="numbersTable"]):not(:first-child) {
+  margin-top: 0.5rem;
 }
 
 /* The notes under the cards, a row of their own before the charts, at the screen's 1.5rem gap
