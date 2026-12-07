@@ -8146,15 +8146,18 @@ try {
   }
 
   // stillstats#256, which settles stillstats#166: the summary's two gaps, at 1440px and at 375px in
-  // light mode, on the paid sample channel, in Everything and in Everything with the numbers table
-  // before the charts. Each visible child of the landed grid starts a gap below the largest bottom
-  // among the children that end above it, whichever they are, so the reading holds with the notes
-  // row and without it, and in any order: with the summary rhythm on, 1.5rem for the charts and the
-  // numbers table, which start a section, and 1rem for every other child; with it off, 1rem for
-  // every child. At 1440px two children side by side are 1rem apart, in both.
+  // light mode, on the paid sample channel, in Everything, in Everything with the numbers table
+  // before the charts, and in Everything with the charts 8 wide beside "Get more views". Each
+  // visible child of the landed grid starts a gap below the largest bottom among the children that
+  // end above it, whichever they are, so the reading holds with the notes row and without it, and
+  // in any order: with the summary rhythm on, 1.5rem for the charts and the numbers table, which
+  // start a section, and 1rem for every other child; with it off, 1rem for every child. At 1440px
+  // the children of one grid row share a top, so a card beside a section's start starts 1.5rem
+  // down with it, and two children side by side are 1rem apart, in both.
   {
     type GridChildBox = {
       type: string | null
+      row: string
       top: number
       bottom: number
       left: number
@@ -8169,15 +8172,22 @@ try {
       ;[cards[charts], cards[table]] = [cards[table], cards[charts]] as [LayoutCard, LayoutCard]
       return { ...layout, cards }
     })()
+    const everythingNarrowCharts = (() => {
+      const { from: _from, ...layout } = appliedCopyOf('everything')
+      return {
+        ...layout,
+        cards: layout.cards.map((card) => (card.type === 'charts' ? { ...card, width: 8 } : card)),
+      }
+    })()
     /** How the landed summary grid's gaps break the rule, as one line each. */
     async function summaryGapProblems(rhythm: boolean, phone: boolean): Promise<string[]> {
       const children = (await evaluate(`(() => {
         const grid = [...document.querySelectorAll('.summary-grid')].find((each) => each.closest('.placeholders') === null)
         if (!grid) return null
         return [...grid.children]
-          .map((child) => ({ type: child.dataset.cardType ?? null, box: child.getBoundingClientRect() }))
+          .map((child) => ({ type: child.dataset.cardType ?? null, row: child.style.getPropertyValue('--card-row'), box: child.getBoundingClientRect() }))
           .filter(({ box }) => box.height > 0)
-          .map(({ type, box }) => ({ type, top: box.top, bottom: box.bottom, left: box.left, right: box.right }))
+          .map(({ type, row, box }) => ({ type, row, top: box.top, bottom: box.bottom, left: box.left, right: box.right }))
       })()`)) as GridChildBox[] | null
       if (!children) return ['no landed summary grid shows']
       const problems: string[] = []
@@ -8191,7 +8201,10 @@ try {
         if (above.length > 0) {
           measured.add(name)
           const gap = child.top - Math.max(...above)
-          const expected = rhythm && sectionStarts.includes(child.type ?? '') ? 24 : 16
+          // On a phone each child is a row of its own; from 40rem a row's children start together.
+          const rowMates = phone ? [child] : children.filter((other) => other.row === child.row)
+          const startsSection = rowMates.some((each) => sectionStarts.includes(each.type ?? ''))
+          const expected = rhythm && startsSection ? 24 : 16
           if (Math.abs(gap - expected) > 0.5) {
             problems.push(`${name} starts ${px(gap)} below what precedes it, not ${expected}px`)
           }
@@ -8204,6 +8217,16 @@ try {
           const gap = child.left - Math.max(...before)
           if (Math.abs(gap - 16) > 0.5) {
             problems.push(`${name} is ${px(gap)} beside the card before it, not 16px`)
+          }
+        }
+      }
+      if (!phone) {
+        for (const child of children) {
+          const first = children.find((other) => other.row === child.row)
+          if (first && first !== child && Math.abs(first.top - child.top) > 0.5) {
+            problems.push(
+              `${child.type ?? 'the notes'} starts ${px(child.top - first.top)} below ${first.type ?? 'the notes'} in its row`,
+            )
           }
         }
       }
@@ -8225,6 +8248,7 @@ try {
             for (const [name, layout] of [
               ['Everything', null],
               ['the numbers table before the charts', everythingSwapped],
+              ['the charts beside "Get more views"', everythingNarrowCharts],
             ] as const) {
               if (layout) await preferencesCall('PUT', { layout })
               await goTo({ path: '/app/', page: false })

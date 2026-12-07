@@ -1046,7 +1046,9 @@
    the numbers table. The grid knows a section's start from the item's type, not its place, so a
    creator's own order keeps the rule. The row and column gaps stay 1rem, so edit mode's resize
    pitch does not change, and a section's start takes 0.5rem more as a top margin, which its row,
-   an auto track at every width, grows by. The placeholder draws through the same grid, so it holds
+   an auto track at every width, grows by. From 40rem every child of that row takes the margin
+   (data-section-row, from the placement), so a card beside the start, such as "Get more views"
+   beside charts 8 wide, keeps the row's one top. The placeholder draws through the same grid, so it holds
    the same gaps. The purge note follows the grid, at the screen's gap. */
 .summary-grid {
   --grid-row: calc((var(--card-place) - 2 * 1rem) / 3);
@@ -1066,7 +1068,7 @@
 }
 
 .summary-grid[data-rhythm]
-  > :is([data-card-type="charts"], [data-card-type="numbersTable"]):not(:first-child) {
+  > :where([data-card-type="charts"], [data-card-type="numbersTable"]):not(:first-child) {
   margin-top: 0.5rem;
 }
 
@@ -1213,6 +1215,14 @@
   .summary-grid > * {
     grid-column: var(--card-column) / span var(--card-width);
     grid-row: var(--card-row) / span var(--card-rows);
+  }
+
+  .summary-grid[data-rhythm] > :not([data-section-row]) {
+    margin-top: 0;
+  }
+
+  .summary-grid[data-rhythm] > [data-section-row] {
+    margin-top: 0.5rem;
   }
 
   .summary-grid-edge {
