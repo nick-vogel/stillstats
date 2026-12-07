@@ -113,6 +113,15 @@ function pointIndexesOf(points: readonly MarkerPoint[]): Map<string, number> {
   return new Map(points.flatMap(({ days }, index) => days.map((day) => [day, index] as const)))
 }
 
+/** The index of each point that holds a publish day, oldest first, once each. */
+function uploadPointIndexesOf(
+  uploads: SummaryUpload[],
+  indexOf: ReadonlyMap<string, number>,
+): number[] {
+  const indexes = new Set(uploads.flatMap(({ publishDay }) => indexOf.get(publishDay) ?? []))
+  return [...indexes].toSorted((a, b) => a - b)
+}
+
 /**
  * The point groups joined until no two neighbours overlap: the closest neighbouring pair whose
  * centres sit less than one marker width apart, the leftmost on a tie, joins into one group, and
@@ -175,9 +184,9 @@ export function uploadMarkersOf(
 ): UploadMarker[] {
   const indexOf = pointIndexesOf(points)
   const placeAt = (index: number) => placeOf(index, points.length)
-  const groups = [...new Set(uploads.flatMap(({ publishDay }) => indexOf.get(publishDay) ?? []))]
-    .toSorted((a, b) => a - b)
-    .map((index): MarkerGroup => ({ first: index, last: index, place: placeAt(index) }))
+  const groups = uploadPointIndexesOf(uploads, indexOf).map(
+    (index): MarkerGroup => ({ first: index, last: index, place: placeAt(index) }),
+  )
   return (span ? joinedOf(groups, span, placeAt) : groups).map(
     ({ first, last, place }): UploadMarker => {
       const grouped = uploads.filter(({ publishDay }) => {
@@ -232,9 +241,9 @@ export function uploadDayPlacesOf(
   uploads: SummaryUpload[],
   points: readonly MarkerPoint[],
 ): number[] {
-  const indexOf = pointIndexesOf(points)
-  const indexes = new Set(uploads.flatMap(({ publishDay }) => indexOf.get(publishDay) ?? []))
-  return [...indexes].toSorted((a, b) => a - b).map((index) => placeOf(index, points.length))
+  return uploadPointIndexesOf(uploads, pointIndexesOf(points)).map((index) =>
+    placeOf(index, points.length),
+  )
 }
 
 /** The marker track, read as its border box, subpixel. */
