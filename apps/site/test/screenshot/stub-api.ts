@@ -961,6 +961,11 @@ export interface StubApi {
   /** Answers as the tier from now on. */
   setTier(tier: StubTier): void
   /**
+   * Answers GET /api/client-settings with these flags from now on, `{}` as it starts. The web app
+   * reads the client settings once, at load, so they take effect on the next navigation.
+   */
+  setFlags(flags: Record<string, boolean>): void
+  /**
    * Keeps the sample user signed in from now on, as it starts, or signs it out: while off,
    * GET /api/me answers 401, as the API does for a request with no session.
    */
@@ -1039,6 +1044,7 @@ export async function startStubApi(
   { history: paidAtStart = false }: { history?: boolean } = {},
 ): Promise<StubApi> {
   let history = paidAtStart
+  let flags: Record<string, boolean> = {}
   // Pro offered: set only by `setTier('free')`, so the homepage screenshot shows no "Upgrade" item.
   let paidTierOffered = false
   // A creator who used Stillstats before layouts, as the reset answers, so no walk state lands on the
@@ -1072,7 +1078,9 @@ export async function startStubApi(
     if (route === 'GET /sample/youtube-iframe-api.js') {
       return send(response, 200, contentTypes['.js'] ?? '', await readFile(fakeYouTubeIframeApi))
     }
-    if (route === 'GET /api/client-settings') return sendJson(response, 200, clientSettings)
+    if (route === 'GET /api/client-settings') {
+      return sendJson(response, 200, { ...clientSettings, flags })
+    }
     if (route === 'GET /api/me') {
       sessionReads += 1
       return sessionOn
@@ -1208,6 +1216,9 @@ export async function startStubApi(
     setTier: (tier) => {
       history = tier === 'paid'
       paidTierOffered = tier === 'free'
+    },
+    setFlags: (next) => {
+      flags = next
     },
     signedIn: (on) => {
       sessionOn = on
