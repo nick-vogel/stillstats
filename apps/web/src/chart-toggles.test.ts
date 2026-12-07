@@ -9,7 +9,12 @@
 // (`pnpm test:browser`) measures all three in Chrome at 1440x900 and 375px. With the flag off, the
 // summary's chart choice is app.test.ts's, whose tests this ticket leaves unchanged.
 
-import type { ChannelDay, Layout, Preferences } from '@creator-analytics/api-types'
+import {
+  addDays,
+  type ChannelDay,
+  type Layout,
+  type Preferences,
+} from '@creator-analytics/api-types'
 import { act } from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { track } from './analytics.ts'
@@ -262,5 +267,61 @@ describe('the cards toggle a stack of charts with release_chart_toggles on (stil
     const container = await render()
 
     expect(container.querySelector('.metric-charts.metric-charts-toggled')).not.toBeNull()
+  })
+})
+
+// The placeholder holds what the landed charts take, so nothing moves when the numbers land: the
+// chart places with the engaged views legend, and the upload marker rows (stillstats#290 review
+// pass 1). happy-dom lays nothing out, so these count the places, and the browser walk measures them.
+describe('the summary placeholder holds the places the landed charts take, with release_chart_toggles on', () => {
+  /** The charts' places held while the summary is read, then the landed charts', by their parts. */
+  async function heldThenLanded(api: FakeApi) {
+    const reads = [
+      api.hold('GET /api/channels/c-1/summary'),
+      api.hold('GET /api/channels/c-1/summary'),
+    ]
+    const container = await render()
+    const held = container.querySelector('.placeholders')
+    const placesIn = (charts: Element | null, legend: string, markers: string) => ({
+      charts: charts?.querySelectorAll('.metric-chart').length,
+      legends: charts?.querySelectorAll(legend).length,
+      markerRows: charts?.querySelectorAll(markers).length,
+    })
+    const before = placesIn(held, '.placeholder-legend', '.placeholder-upload-markers')
+    await act(async () => {
+      for (const read of reads) read.release()
+    })
+    await settle()
+    expect(container.querySelector('.placeholders')).toBeNull()
+    return {
+      held: before,
+      landed: placesIn(
+        container.querySelector('.metric-charts'),
+        '.views-chart-legend',
+        '.upload-markers-track',
+      ),
+    }
+  }
+
+  test('under a saved Week grouping, with release_chart_grouping on, it holds no upload marker row, as none lands', async () => {
+    const api = togglesApi({ chartChoice: ['engagedViews', 'watchTime'], chartGrouping: 'week' })
+    api.clientSettings = {
+      ...api.clientSettings,
+      flags: { ...api.clientSettings.flags, release_chart_grouping: true },
+    }
+    api.summaryDays = Array.from({ length: 28 }, (_, i) => ({
+      day: addDays('2026-09-13', i),
+      engagedViews: 1,
+      views: 2,
+      estimatedMinutesWatched: 60,
+    }))
+    api.summaryUploads = [
+      { id: 'video-1', title: 'A video', publishDay: '2026-09-20', format: 'video' },
+    ]
+
+    const { held, landed } = await heldThenLanded(api)
+
+    expect(landed).toEqual({ charts: 2, legends: 1, markerRows: 0 })
+    expect(held).toEqual(landed)
   })
 })

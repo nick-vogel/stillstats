@@ -181,7 +181,14 @@ function SummaryFiguresView({
     return (
       <ChunkErrorBoundary resetKey={`${route.window}:${route.format}`}>
         <Suspense
-          fallback={<MetricChartsPlaceholder route={route} part={part} toggles={chartToggles} />}
+          fallback={
+            <MetricChartsPlaceholder
+              route={route}
+              part={part}
+              toggles={chartToggles}
+              grouped={grouped}
+            />
+          }
         >
           <Charts {...props} />
         </Suspense>
@@ -256,16 +263,19 @@ function SummaryFiguresView({
  * they land with or without a stored history (stillstats#133). With `rhythm` it holds the landed
  * grid's section gaps (stillstats#256), and each card's place is its type's height, as the landed
  * card is (stillstats#257). With `toggles` (`release_chart_toggles`, stillstats#290), the charts'
- * place holds the charts the saved choice shows.
+ * place holds the charts the saved choice shows, and with `grouped` (`release_chart_grouping`) the
+ * upload marker rows only under the grouping expected in force.
  */
 function ChannelSummaryPlaceholder({
   route,
   rhythm,
   toggles,
+  grouped,
 }: {
   route: Route
   rhythm: boolean
   toggles: boolean
+  grouped: boolean
 }) {
   const { saved } = usePreferences()
   return (
@@ -275,9 +285,19 @@ function ChannelSummaryPlaceholder({
           type === 'getMoreViews' ? (
             <Placeholder shape="short-card" />
           ) : type === 'charts' ? (
-            <MetricChartsPlaceholder route={route} part="charts" toggles={toggles} />
+            <MetricChartsPlaceholder
+              route={route}
+              part="charts"
+              toggles={toggles}
+              grouped={grouped}
+            />
           ) : type === 'numbersTable' ? (
-            <MetricChartsPlaceholder route={route} part="table" toggles={toggles} />
+            <MetricChartsPlaceholder
+              route={route}
+              part="table"
+              toggles={toggles}
+              grouped={grouped}
+            />
           ) : (
             <Placeholder shape="card" />
           )
@@ -501,7 +521,12 @@ export function ChannelSummaryFigures({
           metrics={metrics}
         />
       ) : !landed ? (
-        <ChannelSummaryPlaceholder route={route} rhythm={summaryRhythm} toggles={chartToggles} />
+        <ChannelSummaryPlaceholder
+          route={route}
+          rhythm={summaryRhythm}
+          toggles={chartToggles}
+          grouped={grouped}
+        />
       ) : landed.kind === 'refused' ? (
         <p role="alert">{landed.message}</p>
       ) : (

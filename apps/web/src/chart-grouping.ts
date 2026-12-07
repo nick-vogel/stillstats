@@ -4,8 +4,11 @@ import {
   type ChartGrouping,
   chartGroupings,
   daysFrom,
+  videoWindowDays,
+  type WindowChoice,
 } from '@creator-analytics/api-types'
 import type { HoverCard } from './chart-slider.ts'
+import { rangeDaysOf } from './custom-range.ts'
 import { dayCtrOf, daysCarryHistory, impressionsOf } from './history.ts'
 import type { Option } from './ListSelect.tsx'
 import { heldDaysLabelOf } from './processing.ts'
@@ -58,6 +61,23 @@ export function groupingInForceOf(
   offered: readonly ChartGrouping[],
 ): ChartGrouping {
   return offered.includes(chosen) ? chosen : (offered.at(-1) ?? 'day')
+}
+
+/**
+ * The grouping in force a window is expected to have before its days land, so a placeholder holds
+ * what the charts then draw (stillstats#290): the one `chosen`, or the largest the window's length
+ * offers, a custom range's its own count of days. Lifetime, whose days come only with the answer,
+ * is taken to offer every grouping, and a channel younger than its window offers fewer once its
+ * days land.
+ */
+export function groupingExpectedOf(choice: WindowChoice, chosen: ChartGrouping): ChartGrouping {
+  const days =
+    choice.window === 'lifetime'
+      ? Number.POSITIVE_INFINITY
+      : choice.window === 'custom'
+        ? rangeDaysOf(choice.range)
+        : videoWindowDays[choice.window]
+  return groupingInForceOf(chosen, groupingsOfferedOf(days))
 }
 
 /** The "Group by" control's options: the groupings the range offers. */
