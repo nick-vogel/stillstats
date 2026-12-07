@@ -128,8 +128,10 @@ export interface SummaryStart {
  * channel's note on its purge date, with the subscribe-again link to Settings for its owner. With
  * `summaryRhythm` (`release_summary_rhythm`, stillstats#255) the grid holds no notes row: each card's
  * note is in its toggletip (`cardNoteOf`), and the purge note, with its link, follows the grid, so
- * the screen's gap puts it 1.5rem under the grid's last card. On a screen too small to stack the
- * charts, the cards choose the one that shows, where more than one is drawn.
+ * the screen's gap puts it 1.5rem under the grid's last card, and each metric card and the
+ * Subscribers card is as tall as the lines its type can show, a row as its tallest card
+ * (stillstats#257). On a screen too small to stack the charts, the cards choose the one that shows,
+ * where more than one is drawn.
  */
 function SummaryFiguresView({
   view,
@@ -188,7 +190,10 @@ function SummaryFiguresView({
   )
   const grid = (
     <SummaryGrid
-      items={summaryGridOf(layoutOf(saved), view, edit, { notesRow: !summaryRhythm })}
+      items={summaryGridOf(layoutOf(saved), view, edit, {
+        notesRow: !summaryRhythm,
+        rhythm: summaryRhythm,
+      })}
       edit={edit}
       rhythm={summaryRhythm}
     >
@@ -234,13 +239,14 @@ function SummaryFiguresView({
  * (creator-analytics#509): a card's place for a metric card, the short card's for "Get more views",
  * and the charts' and the numbers table's each for its own. The history cards hold theirs too, as
  * they land with or without a stored history (stillstats#133). With `rhythm` it holds the landed
- * grid's section gaps (stillstats#256).
+ * grid's section gaps (stillstats#256), and each card's place is its type's height, as the landed
+ * card is (stillstats#257).
  */
 function ChannelSummaryPlaceholder({ route, rhythm }: { route: Route; rhythm: boolean }) {
   const { saved } = usePreferences()
   return (
     <div className="placeholders" aria-busy="true">
-      <SummaryGrid items={summaryPlacesOf(layoutOf(saved))} rhythm={rhythm}>
+      <SummaryGrid items={summaryPlacesOf(layoutOf(saved), { rhythm })} rhythm={rhythm}>
         {({ type }) =>
           type === 'getMoreViews' ? (
             <Placeholder shape="short-card" />
