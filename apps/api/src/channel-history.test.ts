@@ -323,7 +323,7 @@ describe("seam 1: the earlier range's impressions and CTR come from the stored h
     },
   )
 
-  test("a free channel's earlier part carries no impressions or CTR, whatever is stored", async ({
+  test('the earlier part carries impressions and CTR exactly when the summary carries its own history: none while the channel is free, whatever is stored, and both once it is paid', async ({
     web,
     worker,
     clock,
@@ -333,10 +333,19 @@ describe("seam 1: the earlier range's impressions and CTR come from the stored h
     const { browser, channelId } = await connectedCreator(api)
     await storeHistory(worker, channelId)
     await storeEarlierHistory(worker, channelId, earlierDays)
+    const free = await readSummary(browser, channelId, {})
+    await subscribeOwner(web, worker, channelId)
 
-    const summary = await readSummary(browser, channelId, {})
+    const paid = await readSummary(browser, channelId, {})
 
-    expect(summary.body.earlier?.totals).toBeDefined()
-    expect(summary.body.earlier?.totals).not.toHaveProperty('history')
+    expect(
+      [free, paid].map(({ body }) => [
+        'history' in body,
+        'history' in (body.earlier?.totals ?? {}),
+      ]),
+    ).toEqual([
+      [false, false],
+      [true, true],
+    ])
   })
 })
