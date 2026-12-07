@@ -277,7 +277,7 @@ describe('web app assets and entry HTML bootstrap', () => {
   }) => {
     const api = await startApi(web, { webRoot: await webRootWithFullIndex() })
     const browser = await signIn(api, creator)
-    const preferencesOf = async (): Promise<unknown> => {
+    const bootstrapPreferences = async (): Promise<unknown> => {
       const bootstrap = readMetaJson<AppBootstrap>(
         await (await browser.fetch('/app/')).text(),
         'stillstats-bootstrap',
@@ -285,11 +285,17 @@ describe('web app assets and entry HTML bootstrap', () => {
       return bootstrap?.signedIn ? bootstrap.preferences : undefined
     }
 
-    expect(await preferencesOf()).toEqual({ compareToEarlierRange: true, chartGrouping: 'day' })
+    expect(await bootstrapPreferences()).toEqual({
+      compareToEarlierRange: true,
+      chartGrouping: 'day',
+    })
 
     await savePreferences(browser, { compareToEarlierRange: false, chartGrouping: 'month' })
 
-    expect(await preferencesOf()).toEqual({ compareToEarlierRange: false, chartGrouping: 'month' })
+    expect(await bootstrapPreferences()).toEqual({
+      compareToEarlierRange: false,
+      chartGrouping: 'month',
+    })
   })
 
   test('a malformed percent-encoding on /app/videos/:id keeps bootstrap intact and emits no preloads', async ({

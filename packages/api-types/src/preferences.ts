@@ -45,7 +45,7 @@ export type ViewPreference = (typeof viewPreferences)[number]
 /**
  * A user's preferences, saved on the server outside any channel: the display choices, the
  * dismissals of the sidebar's support and upgrade prompts, and the "What's new" marker. An absent
- * key means the default, but the answer always carries `answeredPreferenceDefaults`' two keys.
+ * key means the default, but the answer always carries the two keys `preferencesAnswerOf` adds.
  */
 export interface Preferences {
   pageSize?: PageSize
@@ -115,7 +115,7 @@ export interface Preferences {
  * The two preferences every answer carries, at these values when unsaved, since the API reads them
  * for the channel summary (stillstats#245).
  */
-export const answeredPreferenceDefaults = {
+const answeredPreferenceDefaults = {
   compareToEarlierRange: true,
   chartGrouping: 'day',
 } as const satisfies Preferences

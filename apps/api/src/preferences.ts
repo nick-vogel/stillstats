@@ -69,7 +69,7 @@ export function preferencesOf(
 }
 
 // The dismissals' times stay in the database: the answer says only that a prompt was dismissed.
-function savedValuesOf(row: typeof preferences.$inferSelect | undefined): Preferences {
+function answerOf(row: typeof preferences.$inferSelect | undefined): Preferences {
   if (!row) return preferencesAnswerOf({})
   const { userId: _userId, supportPromptDismissedAt, upgradePromptDismissedAt, ...values } = row
   const saved: Preferences = Object.fromEntries(
@@ -100,7 +100,7 @@ const isScopeUsersRow = eq(preferences.userId, setting('app.user_id'))
  */
 export async function readPreferences(tx: Scoped<'user'>): Promise<Preferences> {
   const [row] = await tx.sql.select().from(preferences).where(isScopeUsersRow)
-  return savedValuesOf(row)
+  return answerOf(row)
 }
 
 /** The scope's user's currency for revenue reads, from their saved preferences. */
@@ -120,7 +120,7 @@ export async function savePreferences(
     .values({ userId: setting('app.user_id'), ...columns })
     .onConflictDoUpdate({ target: preferences.userId, set: columns })
     .returning()
-  return savedValuesOf(row)
+  return answerOf(row)
 }
 
 /**
