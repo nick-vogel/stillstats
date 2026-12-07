@@ -49,6 +49,8 @@ export {
   type ChannelSummaryAnswer,
   type ChannelSummaryEarlier,
   type ChannelSummaryQuery,
+  type EarlierHistory,
+  type EarlierHistoryRefusal,
   type EarlierRefusal,
   type EarlierRevenue,
   type EarlierTotals,

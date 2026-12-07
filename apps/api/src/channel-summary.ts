@@ -23,7 +23,7 @@ import {
   type YouTubeGateway,
 } from '@creator-analytics/youtube-gateway'
 import { channelRangeScoped, earlierRangeOf, rangeOf } from './calendar-range.ts'
-import { withHistoryOf } from './channel-history.ts'
+import { earlierHistoryOf, withHistoryOf } from './channel-history.ts'
 import { everyDayOf, withRevenueOf } from './daily-series.ts'
 import { type ReadChannelMany, scopedFreshnessTracker, type UserScope } from './freshness.ts'
 import { readPreferences } from './preferences.ts'
@@ -183,7 +183,8 @@ async function uploadsPartOf(
  * its bounds (`customRangeOf`) is refused with `invalid_range` before any metric read. With
  * `compare` (the route's release flags, stillstats#248) and the user's stored
  * `compareToEarlierRange` on, its earlier part too (`earlierPlanOf`), read in the same wave, in the
- * same format and currency.
+ * same format and currency, with its impressions and CTR from the stored history when the summary
+ * carries its own (`earlierHistoryOf`).
  */
 export async function summariseChannel(
   gateway: YouTubeGateway,
@@ -281,19 +282,27 @@ export async function summariseChannel(
   if (!uploads.ok) return uploads
 
   const withRevenue = 'days' in revenue ? withRevenueOf(daily, revenue.days) : daily
-  const history = await runScope((tx) =>
-    withHistoryOf(tx, channelId, withRevenue, (videoId) => {
-      const videoFormat = uploads.formatByVideo.get(videoId)
-      return format === 'all' || (videoFormat !== undefined && isOfFormat(videoFormat, format))
-    }),
-  )
-
-  const earlier =
+  const earlierPart =
     earlierPlan && 'tooNew' in earlierPlan
       ? earlierPlan.tooNew
       : earlierRequest && earlierTotals && earlierRevenue
         ? earlierPartOf(earlierRequest, earlierTotals, earlierRevenue, currency)
         : undefined
+  const countsVideo = (videoId: string) => {
+    const videoFormat = uploads.formatByVideo.get(videoId)
+    return format === 'all' || (videoFormat !== undefined && isOfFormat(videoFormat, format))
+  }
+  // The earlier impressions and CTR come from the stored history, as the summary's own do, so they
+  // cost no YouTube read (stillstats#278).
+  const { history, earlier } = await runScope(async (tx) => {
+    const own = await withHistoryOf(tx, channelId, withRevenue, countsVideo)
+    if (!own.history || !earlierPart?.totals) return { history: own, earlier: earlierPart }
+    const earlierHistory = await earlierHistoryOf(tx, channelId, earlierPart, countsVideo)
+    return {
+      history: own,
+      earlier: { ...earlierPart, totals: { ...earlierPart.totals, history: earlierHistory } },
+    }
+  })
 
   return {
     ok: true,

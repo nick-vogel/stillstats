@@ -5,8 +5,7 @@
 // whether it ever leaves the part out. Nick reading his own channel's summary on the deployed
 // product covers those: the Subscribers card beside the count on his channel page, and again with
 // the count hidden on YouTube.
-import type { ChannelSummaryAnswer, ClientSettingsAnswer } from '@creator-analytics/api-types'
-import { suiteFlags } from '@creator-analytics/api-types/testing'
+import type { ChannelSummaryAnswer } from '@creator-analytics/api-types'
 import {
   connections,
   deletionRequests,
@@ -28,7 +27,7 @@ import {
   signIn,
   userIdOf,
 } from '../test/flows.ts'
-import { type StartedApi, startApi } from '../test/start-api.ts'
+import { productionWithFlags, type StartedApi, startApi } from '../test/start-api.ts'
 
 // Emails no other test file signs in with. Test files run in parallel against one database, and
 // two files that sign in the same emails in a different order deadlock on the unique email index.
@@ -1752,23 +1751,11 @@ describe('seam 1: the channel summary spends quota once per cache window', () =>
 // that Google's real totals for two ranges differ as the fixture's do: Nick reading his own
 // channel's change against Studio's figures for the two ranges on staging covers that.
 
-/** Production's client settings with the suite's flags, and these flags as given. */
-function settingsWithFlags(flags: Record<string, boolean>): ClientSettingsAnswer {
-  return {
-    environment: 'production',
-    version: null,
-    commit: null,
-    releasePath: null,
-    openPanelClientId: null,
-    flags: { ...suiteFlags(process.env.STILLSTATS_SUITE_FLAGS), ...flags },
-  }
-}
-
 const comparing = { release_card_comparison: true, release_summary_rhythm: true }
 
 /** The API with the earlier read's two flags on, or as `flags` sets them. */
 function startComparingApi(web: WebDatabase, flags: Record<string, boolean> = comparing) {
-  return startApi(web, { clientSettings: settingsWithFlags(flags) })
+  return startApi(web, { clientSettings: productionWithFlags(flags) })
 }
 
 /** The Analytics queries over the range from `from` to `to`. */

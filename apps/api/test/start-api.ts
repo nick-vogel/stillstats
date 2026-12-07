@@ -90,6 +90,11 @@ const productionWithNothingSet: ClientSettingsAnswer = {
   flags: suiteFlags(process.env.STILLSTATS_SUITE_FLAGS),
 }
 
+/** Production's client settings with the suite's flags, and these flags as given. */
+export function productionWithFlags(flags: Record<string, boolean>): ClientSettingsAnswer {
+  return { ...productionWithNothingSet, flags: { ...productionWithNothingSet.flags, ...flags } }
+}
+
 /** The app versions of the release package's fixture build: 2026.11.9 and 2026.11.9.1. */
 const fixtureAppVersions: ReadonlySet<string> = new Set(
   readReleaseContent(fixtureContentRoot)
