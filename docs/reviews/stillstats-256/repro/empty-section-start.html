@@ -1,0 +1,27 @@
+<!doctype html>
+<meta charset="utf-8">
+<link rel="stylesheet" href="../../../../apps/web/src/app.css">
+<style>body{margin:0}</style>
+<div class="signed-in-screen-host" style="width:900px; container: signed-in-screen / inline-size; --card-place: 10rem; --short-card-place: 3rem">
+  <div id="wide" class="summary-grid" data-rhythm >
+    <dl data-card-type="metric" style="--card-width:12;--card-rows:1;--card-column:1;--card-row:1"><div style="height:5rem">a</div></dl>
+    <div data-card-type="getMoreViews" data-section-row style="--card-width:4;--card-rows:1;--card-column:1;--card-row:2"><div style="height:3rem">get more views</div></div>
+    <div data-card-type="charts" data-section-row style="--card-width:8;--card-rows:1;--card-column:5;--card-row:2"></div>
+  </div>
+</div>
+<div class="signed-in-screen-host" style="width:375px; container: signed-in-screen / inline-size; --card-place: 10rem; --short-card-place: 3rem">
+  <div id="phone" class="summary-grid" data-rhythm style="width:375px">
+    <dl data-card-type="metric" style="--card-width:4;--card-rows:3;--card-column:1;--card-row:1"></dl>
+    <div data-card-type="numbersTable" style="--card-width:12;--card-rows:1;--card-column:1;--card-row:1"><div style="height:5rem">table</div></div>
+  </div>
+</div>
+<script>
+const topOf = (el) => el.getBoundingClientRect().top
+const w = document.querySelectorAll('#wide > *')
+const p = document.querySelectorAll('#phone > *')
+const gridTop = (id) => document.getElementById(id).getBoundingClientRect().top
+document.title = JSON.stringify({
+  wideGapGetMoreViewsBelowCard: topOf(w[1]) - w[0].getBoundingClientRect().bottom,
+  phoneTableOffsetFromGridTop: topOf(p[1]) - gridTop('phone'),
+})
+</script>
