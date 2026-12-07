@@ -364,19 +364,22 @@ export function chartToggledEvent(metric: ChartCard, on: boolean): ProductEvent 
 
 /**
  * With `release_chart_toggles` on (stillstats#290), the charts whose places the placeholder holds
- * before the answer lands: `chartsShownOf` over the charts whose metric is in the metric set. The
- * answer decides whether the revenue, RPM, impressions and CTR charts draw, so their places hold
- * whatever lands, as the cards' placeholder holds the revenue and history cards' places
- * (stillstats#133).
+ * before the answer lands: `chartsShownOf` over the charts whose metric is in the metric set, the
+ * revenue and RPM charts only on a channel with revenue consent (`revenueConsented`), as no answer
+ * without it carries revenue. Otherwise the answer decides whether the revenue, RPM, impressions
+ * and CTR charts draw, so their places hold whatever lands, as the cards' placeholder holds the
+ * revenue and history cards' places (stillstats#133).
  */
 export function chartsHeldOf(
   choice: readonly ChartCard[] | undefined,
   metrics: MetricSet,
+  revenueConsented: boolean,
 ): ChartCard[] {
   const inSet = chartsInSetOf(metrics)
+  const earning = (card: ChartCard) => card === 'revenue' || card === 'rpm'
   return chartsShownOf(
     choice,
-    chartCards.filter((card) => inSet[card]),
+    chartCards.filter((card) => inSet[card] && (revenueConsented || !earning(card))),
   )
 }
 

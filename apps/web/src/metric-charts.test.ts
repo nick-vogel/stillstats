@@ -656,15 +656,15 @@ describe('the charts the placeholder holds places for with the toggles (stillsta
   const revenueOnly = metricSetOf(revenueOnlySaved)
 
   test("with no choice, holds Everything's default, engaged views", () => {
-    expect(chartsHeldOf(undefined, everything)).toEqual(['engagedViews'])
+    expect(chartsHeldOf(undefined, everything, true)).toEqual(['engagedViews'])
   })
 
   test("with no choice, holds Revenue only's default, revenue", () => {
-    expect(chartsHeldOf(undefined, revenueOnly)).toEqual(['revenue'])
+    expect(chartsHeldOf(undefined, revenueOnly, true)).toEqual(['revenue'])
   })
 
   test('holds the revenue and CTR places of a saved choice, which the answer decides', () => {
-    expect(chartsHeldOf(['engagedViews', 'revenue', 'ctr'], everything)).toEqual([
+    expect(chartsHeldOf(['engagedViews', 'revenue', 'ctr'], everything, true)).toEqual([
       'engagedViews',
       'revenue',
       'ctr',
@@ -672,6 +672,13 @@ describe('the charts the placeholder holds places for with the toggles (stillsta
   })
 
   test('holds only the chosen charts in the metric set', () => {
-    expect(chartsHeldOf(['engagedViews', 'revenue'], revenueOnly)).toEqual(['revenue'])
+    expect(chartsHeldOf(['engagedViews', 'revenue'], revenueOnly, true)).toEqual(['revenue'])
+  })
+
+  test('on a channel without revenue consent, holds no revenue or RPM place, as none draws', () => {
+    expect(chartsHeldOf(['engagedViews', 'revenue', 'rpm', 'ctr'], everything, false)).toEqual([
+      'engagedViews',
+      'ctr',
+    ])
   })
 })

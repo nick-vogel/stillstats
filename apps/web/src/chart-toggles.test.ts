@@ -324,4 +324,16 @@ describe('the summary placeholder holds the places the landed charts take, with 
     expect(landed).toEqual({ charts: 2, legends: 1, markerRows: 0 })
     expect(held).toEqual(landed)
   })
+
+  test('a saved choice of revenue and RPM on a channel without revenue consent holds engaged views alone, as it lands', async () => {
+    const api = togglesApi({ chartChoice: ['revenue', 'rpm'], chartCard: 'revenue' })
+    api.summaryUploads = [
+      { id: 'video-1', title: 'A video', publishDay: '2026-10-03', format: 'video' },
+    ]
+
+    const { held, landed } = await heldThenLanded(api)
+
+    expect(landed).toEqual({ charts: 1, legends: 1, markerRows: 1 })
+    expect(held).toEqual(landed)
+  })
 })

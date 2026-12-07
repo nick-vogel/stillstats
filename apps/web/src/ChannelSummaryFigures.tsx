@@ -145,6 +145,7 @@ function SummaryFiguresView({
   summaryRhythm,
   grouped,
   chartToggles,
+  revenueConsented,
 }: {
   view: Extract<SummaryView, { kind: 'figures' }>
   route: Route
@@ -154,6 +155,8 @@ function SummaryFiguresView({
   summaryRhythm: boolean
   grouped: boolean
   chartToggles: boolean
+  /** Whether the channel on view has revenue consent, which the charts' placeholder reads. */
+  revenueConsented: boolean
 }) {
   const { saved } = usePreferences()
   const chartsCard = layoutOf(saved).cards.some(({ type }) => type === 'charts')
@@ -187,6 +190,7 @@ function SummaryFiguresView({
               part={part}
               toggles={chartToggles}
               grouped={grouped}
+              revenueConsented={revenueConsented}
             />
           }
         >
@@ -263,19 +267,22 @@ function SummaryFiguresView({
  * they land with or without a stored history (stillstats#133). With `rhythm` it holds the landed
  * grid's section gaps (stillstats#256), and each card's place is its type's height, as the landed
  * card is (stillstats#257). With `toggles` (`release_chart_toggles`, stillstats#290), the charts'
- * place holds the charts the saved choice shows, and with `grouped` (`release_chart_grouping`) the
- * upload marker rows only under the grouping expected in force.
+ * place holds the charts the saved choice shows, the revenue and RPM charts only with
+ * `revenueConsented`, and with `grouped` (`release_chart_grouping`) the upload marker rows only
+ * under the grouping expected in force.
  */
 function ChannelSummaryPlaceholder({
   route,
   rhythm,
   toggles,
   grouped,
+  revenueConsented,
 }: {
   route: Route
   rhythm: boolean
   toggles: boolean
   grouped: boolean
+  revenueConsented: boolean
 }) {
   const { saved } = usePreferences()
   return (
@@ -290,6 +297,7 @@ function ChannelSummaryPlaceholder({
               part="charts"
               toggles={toggles}
               grouped={grouped}
+              revenueConsented={revenueConsented}
             />
           ) : type === 'numbersTable' ? (
             <MetricChartsPlaceholder
@@ -297,6 +305,7 @@ function ChannelSummaryPlaceholder({
               part="table"
               toggles={toggles}
               grouped={grouped}
+              revenueConsented={revenueConsented}
             />
           ) : (
             <Placeholder shape="card" />
@@ -449,6 +458,7 @@ export function ChannelSummaryFigures({
 }) {
   const [read, setRead] = useState<SummaryRead | { kind: 'refused'; message: string } | null>(null)
   const channelId = channel === null ? null : channel.id
+  const revenueConsented = channel !== null && channel.revenueConsentedAt !== null
   const { window, range, format } = route
   const { saved } = usePreferences()
   // The uploads follow the video list's visibility switch, so a change of it reads again.
@@ -526,6 +536,7 @@ export function ChannelSummaryFigures({
           rhythm={summaryRhythm}
           toggles={chartToggles}
           grouped={grouped}
+          revenueConsented={revenueConsented}
         />
       ) : landed.kind === 'refused' ? (
         <p role="alert">{landed.message}</p>
@@ -539,6 +550,7 @@ export function ChannelSummaryFigures({
           summaryRhythm={summaryRhythm}
           grouped={grouped}
           chartToggles={chartToggles}
+          revenueConsented={revenueConsented}
         />
       )}
     </>

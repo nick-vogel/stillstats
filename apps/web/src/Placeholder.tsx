@@ -143,17 +143,23 @@ export function TablePlaceholder({ rows }: { rows: number }) {
  * the numbers land, the cost creator-analytics#509 accepted for the revenue sources button. With
  * `grouped` (`release_chart_grouping`, stillstats#249), the grouping is the one the window is
  * expected to have in force (`groupingExpectedOf`), as the charts draw the rows under Day alone.
+ * Without `revenueConsented`, the channel on view's revenue consent, it holds no revenue or RPM
+ * chart's place, as none lands; a channel with consent but no revenue, or without the stored
+ * history, moves up by the places of those charts when the numbers land, since only the answer
+ * tells.
  */
 export function MetricChartsPlaceholder({
   route,
   part,
   toggles = false,
   grouped = false,
+  revenueConsented = true,
 }: {
   route: Route
   part?: 'charts' | 'table'
   toggles?: boolean
   grouped?: boolean
+  revenueConsented?: boolean
 }) {
   const { saved } = usePreferences()
   const mode = chartModeOf(route, saved)
@@ -162,7 +168,7 @@ export function MetricChartsPlaceholder({
   const markerRowsHeld =
     engagedViewsShown &&
     (!grouped || groupingExpectedOf(route, chartGroupingOf(route, saved)) === 'day')
-  const held = toggles ? chartsHeldOf(chartChoiceOf(route, saved), metrics) : []
+  const held = toggles ? chartsHeldOf(chartChoiceOf(route, saved), metrics, revenueConsented) : []
   return (
     <div className={`video-detail-section metric-charts${toggles ? ' metric-charts-toggled' : ''}`}>
       {part !== 'table' && toggles && (
