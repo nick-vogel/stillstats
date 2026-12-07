@@ -806,7 +806,9 @@
    least height, and the card placeholder is that tall, so a row of cards is as tall as its
    placeholders however the grid wraps (creator-analytics issue 119, W24). The short card's place:
    its 1rem line at the body's line height of 1.5, its padding and its border, which its placeholder
-   is as tall as. A video's row of cards and the channel summary's grid both read them. */
+   is as tall as. A video's row of cards and the channel summary's grid both read them. With
+   release_summary_rhythm on, the summary's cards take their type's place instead (below .summary-grid,
+   stillstats issue 257, until stillstats issue 259 removes the flag). */
 .cards,
 .summary-grid {
   --card-number-place: calc(2 * 1.125rem * 1.2);
@@ -1049,7 +1051,10 @@
    an auto track at every width, grows by. From 40rem every child of that row takes the margin
    (data-section-row, from the placement), so a card beside the start, such as "Get more views"
    beside charts 8 wide, keeps the row's one top. The placeholder draws through the same grid, so it holds
-   the same gaps. The purge note follows the grid, at the screen's gap. */
+   the same gaps. The purge note follows the grid, at the screen's gap. With the flag on, a card is as
+   tall as the lines its type can show and a row as its tallest card (stillstats issue 257): a metric
+   card or the Subscribers card is one row high (summary-grid.ts), a row the grid grows to its
+   content, so its height is its type's place, below. */
 .summary-grid {
   --grid-row: calc((var(--card-place) - 2 * 1rem) / 3);
   display: grid;
@@ -1070,6 +1075,54 @@
 .summary-grid[data-rhythm]
   > :where([data-card-type="charts"], [data-card-type="numbersTable"]):not(:first-child) {
   margin-top: 0.5rem;
+}
+
+/* A card's place by its type with release_summary_rhythm on (stillstats issue 257, until stillstats
+   issue 259): its head, its number's place, and the place of each smaller line its type can show,
+   whether it shows or not, with the 0.25rem gap above each; never a line no card of the type shows.
+   Views, subscribers gained, average view duration and watch hours show a label and a number alone.
+   Revenue keeps its RPM line's place, and impressions and CTR their "N of M days" line's, one line
+   each. Engaged views keeps its views line's and its ratio line's two lines (creator-analytics issue
+   242), and the Subscribers card its threshold line's two lines, which wrap on a narrow card. The
+   number's place is one line at its 1.75rem: no figure but an amount with a currency code wraps, and
+   the sample channel's widest, "$1,479.81", 9 characters at the number's least 1.125rem, takes
+   97.2px, within the 106px inside the narrowest card, 3 columns at the grid's 40rem, so its size,
+   a share of the card's width, keeps it on one line at every width. The landed card takes its
+   type's place as its least height and stretches to its row, as the placeholder does, so the
+   placeholder holds each card where it lands. A message in place of a number keeps the place and
+   grows the row when it is longer. Set on the grid's child, so the landed card, edit mode's and the
+   placeholder read the same place. */
+.summary-grid[data-rhythm] > * {
+  --card-number-place: calc(1.75rem * 1.2);
+  --card-line-place: calc(0.25rem + 0.9375rem * 1.4);
+  --card-lines-place: 0px;
+  --card-type-place: calc(
+    var(--card-head-place) +
+    var(--card-number-place) +
+    var(--card-lines-place)
+  );
+}
+
+.summary-grid[data-rhythm]
+  > :where([data-card-type="revenue"], [data-card-type="impressions"], [data-card-type="ctr"]) {
+  --card-lines-place: var(--card-line-place);
+}
+
+.summary-grid[data-rhythm] > [data-card-type="engagedViews"] {
+  --card-lines-place: calc(var(--card-line-place) + 0.25rem + var(--card-ratio-place));
+}
+
+.summary-grid[data-rhythm] > [data-card-type="subscribers"] {
+  --card-lines-place: calc(0.25rem + var(--card-ratio-place));
+}
+
+.summary-grid[data-rhythm] .card {
+  min-height: var(--card-type-place);
+}
+
+.summary-grid[data-rhythm] .placeholder-card {
+  height: auto;
+  min-height: var(--card-type-place);
 }
 
 /* The notes under the cards, a row of their own before the charts, at the screen's 1.5rem gap
@@ -2602,7 +2655,9 @@
 }
 
 /* One card's place (--card-place, .cards and .summary-grid), which every card keeps as its least
-   height, so a row of cards is as tall as its placeholders at any width. */
+   height, so a row of cards is as tall as its placeholders at any width. With
+   release_summary_rhythm on, the summary's card placeholder is its type's place instead, stretched
+   to its row as the card is (.summary-grid[data-rhythm], stillstats issue 257). */
 .placeholder-card {
   height: var(--card-place);
   border-radius: 1rem;

@@ -163,8 +163,16 @@
 // and at 375px on a grid child not as wide as the grid, not at its left, or not below the one
 // before it. Between the two layouts, with the summary rhythm on (`release_summary_rhythm`, stillstats#244), which the
 // stub serves for those steps alone, in Everything in light mode on the paid sample channel: at
-// 1440px it fails when the charts' top in the summary's placeholder, its read held, is not their
-// top once it lands (stillstats#255, which settles stillstats#167); and at 1440px and 375px a real
+// 1440px and 375px, the summary's read held, it fails when a card's left edge, top or height, or the
+// charts' top, in the placeholder is not the landed card's (stillstats#257,
+// which widens stillstats#255's step on the charts, settling stillstats#167), when a label-and-number
+// card at 1440px is not shorter than the engaged views card, the cards of a row differ in height,
+// or the charts start below 900px, and when the watch hours card at 375px is taller than its
+// content (stillstats#247); on the free sample channel, when the impressions and CTR cards, which
+// say no history is stored, are not as tall as their row's other cards, or taller than the paid
+// channel's impressions card; and with the rhythm off, at 1440px and 375px, when a card's place in
+// the held placeholder is not where it lands (stillstats#135), or a metric card or the Subscribers
+// card is other than a card's place tall. At 1440px and 375px a real
 // press on "About this revenue" and on "About the stored history" opens each card's toggletip,
 // holding its note, inside the window, a real Escape closes it with focus back on its button, and
 // a real Enter on the button opens it again; at 1440px and 375px, in Everything and with the
@@ -8043,42 +8051,275 @@ try {
     }
   }
 
-  // stillstats#255, which settles stillstats#167: with the summary rhythm on, at 1440px in light
-  // mode, in Everything, on the paid sample channel, whose currency, no-format and history notes
-  // show, the charts' top in the summary's placeholder, its read held by the DevTools Fetch domain,
-  // is their top once the read lands. No notes row comes in above them as the summary lands.
-  await walk('state: the charts land in their place with the summary rhythm on', () =>
-    withSummaryRhythm(async () => {
-      await send('Emulation.setDeviceMetricsOverride', { ...wideAt(1440), mobile: false })
-      // The charts' grid child in the placeholder, or in the landed summary's grid.
-      const chartsIn = (placeholder: boolean) =>
-        `[...document.querySelectorAll('.summary-grid > [data-card-type="charts"]')].find((each) => (each.closest('.placeholders') !== null) === ${placeholder})`
-      const chartsTop = (placeholder: boolean) =>
-        evaluate(`${chartsIn(placeholder)}?.getBoundingClientRect().top ?? null`) as Promise<
-          number | null
-        >
+  // stillstats#257, which settles stillstats#135 and stillstats#247 and widens stillstats#255's
+  // step on the charts' top (stillstats#167). In Everything in light mode, with the summary's read
+  // held by the DevTools Fetch domain, each grid child of the summary's placeholder that carries a
+  // card type is where the landed grid's is once the read lands: its card's left edge, top on the
+  // page and height, and the charts' top alone, as their height is their content's. The numbers
+  // table's top is not compared: the charts' placeholder holds no place for the revenue, RPM,
+  // impressions and CTR charts (creator-analytics#509), so the table lands under taller charts than
+  // the placeholder held, a move left for a later issue. With the summary rhythm off, on the paid sample channel, whose currency, no-format
+  // and history notes show, at 1440px and 375px: the placeholder holds every card of the layout
+  // since stillstats#133 (stillstats#135), and every metric card and the Subscribers card is a card's
+  // place tall, the --card-place the grid gives, as before stillstats#257. With it on, the same held
+  // read at 1440px and 375px; at 1440x900 a label-and-number card, views, is shorter than the
+  // engaged views card, the cards of each row share one height, and the charts start within the
+  // window's first 900px; and at 375px the watch hours card is as tall as its content
+  // (stillstats#247). On the free sample channel, with it on, the same held read at 1440px and
+  // 375px, and at 1440px the impressions and CTR cards, which say no history is stored, are as tall
+  // as their row's other cards and no taller than the paid channel's impressions card.
+  {
+    type SummaryBox = { type: string; left: number; top: number; height: number }
+    // The charts and the numbers table, whose height is their content's: the charts' top alone
+    // counts, and nothing of the numbers table's.
+    const sectionCards = ['charts', 'numbersTable']
+    // The metric cards and the Subscribers card, each as tall as its type's lines with the rhythm on.
+    const rowSharers = everythingCards.filter(
+      (type) => type !== 'getMoreViews' && !sectionCards.includes(type),
+    )
+    const widths = [
+      ['1440px', wideAt(1440)],
+      ['375px', narrow],
+    ] as const
+    const at = (value: number) => `${value.toFixed(1)}px`
+    /** The landed summary grid, as an expression. */
+    const landedGrid = `[...document.querySelectorAll('.summary-grid')].find((each) => each.closest('.placeholders') === null)`
+    /**
+     * Each grid child of the summary's placeholder, or of its landed grid, that carries a card type,
+     * in order: its card's left edge, top on the page and height, or the child's own for the charts
+     * and the numbers table. Null with no such grid on view.
+     */
+    const summaryBoxesOf = (placeholder: boolean) =>
+      evaluate(`(() => {
+        const grid = [...document.querySelectorAll('.summary-grid')].find((each) => (each.closest('.placeholders') !== null) === ${placeholder})
+        if (!grid) return null
+        return [...grid.children].filter((child) => child.dataset.cardType).map((child) => {
+          const type = child.dataset.cardType
+          const card = ${JSON.stringify(sectionCards)}.includes(type)
+            ? child
+            : child.querySelector('.card, .short-card, .placeholder-card, .placeholder-short-card') ?? child
+          const box = card.getBoundingClientRect()
+          return { type, left: box.left, top: box.top + scrollY, height: box.height }
+        })
+      })()`) as Promise<SummaryBox[] | null>
+    /**
+     * How the landed grid's boxes differ from the placeholder's, one line each; the charts' top only
+     * with `charts`, and the numbers table's never.
+     */
+    const landingProblems = (
+      place: SummaryBox[],
+      landed: SummaryBox[] | null,
+      charts: boolean,
+    ): string[] => {
+      if (!landed) return ['no landed summary grid shows']
+      const typesOf = (boxes: SummaryBox[]) => boxes.map(({ type }) => type).join(', ')
+      if (typesOf(place) !== typesOf(landed)) {
+        return [`the placeholder holds ${typesOf(place)} where ${typesOf(landed)} land`]
+      }
+      return place.flatMap((held, index) => {
+        const card = landed[index] as SummaryBox
+        const section = sectionCards.includes(held.type)
+        if (held.type === 'numbersTable' || (section && !charts)) return []
+        const keys = section ? (['top'] as const) : (['left', 'top', 'height'] as const)
+        return keys
+          .filter((key) => Math.abs(held[key] - card[key]) > 0.5)
+          .map(
+            (key) => `${held.type}'s ${key} is ${at(held[key])} held and ${at(card[key])} landed`,
+          )
+      })
+    }
+    /**
+     * Loads the channel summary with its read held, reads the placeholder's boxes, lets the read go
+     * and reads the landed grid's until they are the placeholder's or 10 seconds pass, as the charts'
+     * chunk can land after the numbers. Returns the landed boxes and how they differ from the
+     * placeholder's, the charts' top counted only with `charts`.
+     */
+    async function summaryLanding(
+      where: string,
+      { charts = true }: { charts?: boolean } = {},
+    ): Promise<{ landed: SummaryBox[]; problems: string[] }> {
       heldSummaryReads.length = 0
       await send('Fetch.enable', { patterns: [{ urlPattern: '*/api/channels/*/summary*' }] })
-      await send('Page.navigate', { url: `${stub.origin}/app/` })
-      await waitFor(
-        `${chartsIn(true)} !== undefined`,
-        'The summary placeholder held no place for the charts',
-      )
-      for (let attempt = 0; attempt < 100 && heldSummaryReads.length === 0; attempt++) {
-        await delay(50)
-      }
-      if (heldSummaryReads.length === 0) throw new Error('The summary read was never held')
-      const place = await chartsTop(true)
-      await send('Fetch.disable')
-      await waitFor(`${chartsIn(false)} !== undefined`, 'The charts never landed')
-      const landed = await chartsTop(false)
-      if (place === null || landed === null || Math.abs(place - landed) > 0.5) {
-        throw new Error(
-          `The charts' top moved as the summary landed: ${JSON.stringify({ place, landed })}`,
+      try {
+        await send('Page.navigate', { url: `${stub.origin}/app/` })
+        await waitFor(
+          `document.querySelector('.placeholders .summary-grid > [data-card-type="numbersTable"]') !== null`,
+          `${where} the summary placeholder held no place for the numbers table`,
         )
+        for (let attempt = 0; attempt < 100 && heldSummaryReads.length === 0; attempt++) {
+          await delay(50)
+        }
+        if (heldSummaryReads.length === 0) {
+          throw new Error(`${where} the summary read was never held`)
+        }
+        const place = await summaryBoxesOf(true)
+        if (!place) throw new Error(`${where} no summary placeholder shows`)
+        await send('Fetch.disable')
+        let landed = await summaryBoxesOf(false)
+        let problems = landingProblems(place, landed, charts)
+        for (let attempt = 0; attempt < 100 && problems.length > 0; attempt++) {
+          await delay(100)
+          landed = await summaryBoxesOf(false)
+          problems = landingProblems(place, landed, charts)
+        }
+        if (!landed) throw new Error(`${where} the summary never landed`)
+        return {
+          landed,
+          problems: problems.map((problem) => `the summary moved as it landed: ${problem}`),
+        }
+      } finally {
+        await send('Fetch.disable')
       }
-    }),
-  )
+    }
+    /** The landed box of the card of `type`, failing when there is none. */
+    const boxOf = (landed: SummaryBox[], type: string, where: string): SummaryBox => {
+      const box = landed.find((each) => each.type === type)
+      if (!box) throw new Error(`${where} no ${type} card landed`)
+      return box
+    }
+    /** Runs `act` with the summary rhythm off, then loads the summary again at 1280px. */
+    async function withSummaryRhythmOff(act: () => Promise<void>): Promise<void> {
+      try {
+        await act()
+      } finally {
+        await send('Fetch.disable')
+        await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
+        await goTo({ path: '/app/', page: false })
+      }
+    }
+
+    for (const [width, metrics] of widths) {
+      await walk(
+        `state: the summary lands in its placeholder's places with the summary rhythm off at ${width}`,
+        () =>
+          withSummaryRhythmOff(async () => {
+            const where = `With the summary rhythm off at ${width}`
+            await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+            // The notes row comes in above the charts as the summary lands with the rhythm off
+            // (stillstats#167), so only the cards are compared.
+            const { landed, problems } = await summaryLanding(where, { charts: false })
+            // A card's place, --card-place, read from a box the grid gives that height.
+            const place = (await evaluate(`(() => {
+              const grid = ${landedGrid}
+              if (!grid) return null
+              const probe = document.createElement('div')
+              // Shown, as the grid hides an empty child.
+              probe.style.display = 'block'
+              probe.style.position = 'absolute'
+              probe.style.height = 'var(--card-place)'
+              grid.append(probe)
+              const height = probe.getBoundingClientRect().height
+              probe.remove()
+              return height
+            })()`)) as number | null
+            if (place === null || place === 0) throw new Error(`${where} no card's place reads`)
+            const off = rowSharers
+              .map((type) => boxOf(landed, type, where))
+              .filter(({ height }) => Math.abs(height - place) > 0.5)
+              .map(({ type, height }) => `${type} is ${at(height)}`)
+            if (off.length > 0) {
+              problems.push(`a card is not a card's place, ${at(place)}, tall: ${off.join(', ')}`)
+            }
+            if (problems.length > 0) throw new Error(`${where}: ${problems.join('; ')}`)
+          }),
+      )
+    }
+
+    for (const [width, metrics] of widths) {
+      await walk(
+        `state: the summary's cards are as tall as their type's lines with the summary rhythm on at ${width}`,
+        () =>
+          withSummaryRhythm(async () => {
+            const where = `With the summary rhythm on at ${width}`
+            await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+            const { landed, problems } = await summaryLanding(where)
+            if (width === '1440px') {
+              const views = boxOf(landed, 'views', where)
+              const engaged = boxOf(landed, 'engagedViews', where)
+              if (views.height >= engaged.height - 0.5) {
+                problems.push(
+                  `the views card is ${at(views.height)}, not shorter than the engaged views card's ${at(engaged.height)}`,
+                )
+              }
+              // The cards of one grid row share a top at this width.
+              for (const card of landed.filter(({ type }) => !sectionCards.includes(type))) {
+                const first = landed.find((other) => Math.abs(other.top - card.top) < 0.5)
+                if (first && first !== card && Math.abs(first.height - card.height) > 0.5) {
+                  problems.push(
+                    `${card.type} is ${at(card.height)} in a row with ${first.type} at ${at(first.height)}`,
+                  )
+                }
+              }
+              const charts = boxOf(landed, 'charts', where)
+              if (charts.top > 900)
+                problems.push(`the charts start at ${at(charts.top)}, below 900px`)
+            } else {
+              const watch = (await evaluate(`(() => {
+                const card = ${landedGrid}?.querySelector(':scope > [data-card-type="watchTime"] .card')
+                if (!card) return null
+                const style = getComputedStyle(card)
+                const edges = ['paddingTop', 'paddingBottom', 'borderTopWidth', 'borderBottomWidth']
+                  .reduce((sum, key) => sum + Number.parseFloat(style[key]), 0)
+                const top = card.querySelector('dt').getBoundingClientRect().top
+                const bottom = Math.max(...[...card.querySelectorAll('dd')].map((dd) => dd.getBoundingClientRect().bottom))
+                return { height: card.getBoundingClientRect().height, content: edges + bottom - top }
+              })()`)) as { height: number; content: number } | null
+              if (!watch) throw new Error(`${where} no watch hours card landed`)
+              if (Math.abs(watch.height - watch.content) > 0.5) {
+                problems.push(
+                  `the watch hours card is ${at(watch.height)}, its content ${at(watch.content)}`,
+                )
+              }
+            }
+            if (problems.length > 0) throw new Error(`${where}: ${problems.join('; ')}`)
+          }),
+      )
+    }
+
+    await walk(
+      "state: the free sample channel's cards are as tall as their type's lines with the summary rhythm on",
+      () =>
+        withSummaryRhythm(async () => {
+          try {
+            await send('Emulation.setDeviceMetricsOverride', { ...wideAt(1440), mobile: false })
+            const paid = await summaryLanding('On the paid sample channel at 1440px')
+            const ceiling = boxOf(paid.landed, 'impressions', 'On the paid sample channel').height
+            const problems: string[] = []
+            stub.setTier('free')
+            for (const [width, metrics] of widths) {
+              const where = `On the free sample channel with the summary rhythm on at ${width}`
+              await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+              const landing = await summaryLanding(where)
+              const { landed } = landing
+              problems.push(...landing.problems.map((problem) => `at ${width} ${problem}`))
+              for (const type of ['impressions', 'ctr']) {
+                const message = await evaluate(
+                  `${landedGrid}?.querySelector(':scope > [data-card-type="${type}"] .card-message')?.textContent ?? null`,
+                )
+                if (message === null) throw new Error(`${where} the ${type} card shows a number`)
+                if (width !== '1440px') continue
+                const card = boxOf(landed, type, where)
+                const mates = landed.filter(
+                  (other) =>
+                    rowSharers.includes(other.type) && Math.abs(other.top - card.top) < 0.5,
+                )
+                const off = mates.filter(({ height }) => Math.abs(height - card.height) > 0.5)
+                if (off.length > 0 || card.height > ceiling + 0.5) {
+                  problems.push(
+                    `at ${width} the ${type} card is ${at(card.height)}, its row ${off.map((each) => `${each.type} ${at(each.height)}`).join(', ') || 'as tall'}, the paid channel's impressions card ${at(ceiling)}`,
+                  )
+                }
+              }
+            }
+            if (problems.length > 0) {
+              throw new Error(`On the free sample channel: ${problems.join('; ')}`)
+            }
+          } finally {
+            stub.setTier('paid')
+          }
+        }),
+    )
+  }
 
   // stillstats#255: with the summary rhythm on, at 1440px and at 375px in light mode, in
   // Everything, on the paid sample channel, a real press on the revenue card's "About this revenue"
