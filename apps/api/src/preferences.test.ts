@@ -70,8 +70,7 @@ function layoutBody(change: Record<string, unknown>): string {
   return JSON.stringify({ layout: { ...appliedCopyOf('everything'), ...change } })
 }
 
-// The two preferences the answer carries even when unsaved (stillstats#276): the API reads them
-// for the channel summary, so the answer gives their defaults rather than leave them to each reader.
+// Written out rather than read from the API types, so a change to the defaults shows here.
 const answerDefaults = { compareToEarlierRange: true, chartGrouping: 'day' } as const
 
 describe('seam 1: the signed-in user’s preferences', () => {
@@ -372,8 +371,6 @@ describe('seam 1: the signed-in user’s preferences', () => {
     expect(await read(browser)).toEqual(saved)
   })
 
-  // The channel summary's two preferences (stillstats#245), each saved without the other, so a
-  // save of one is seen to leave the other at its default.
   test('the comparison switch is saved off and read back', async ({ web }) => {
     const browser = await signIn(await startApi(web), creator)
 
