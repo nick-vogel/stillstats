@@ -56,10 +56,9 @@ export interface ChangeLine extends RatioLine {
  * Whether the summary's cards hold the **Change** line's place (stillstats#277): with the card
  * comparison on (`release_card_comparison` with, until stillstats#259, `release_summary_rhythm`),
  * on a window with an **Earlier range**, a calendar window or a custom range, never lifetime or a
- * window after publish, and
- * with the creator's `compareToEarlierRange` preference on, as the API reads it. Each is known
- * before the summary lands, so the placeholder and the landed cards hold the same place, and the
- * answer's earlier part never decides it.
+ * window after publish, and with the creator's `compareToEarlierRange` preference on, as the API
+ * reads it. Each is known before the summary lands, so the placeholder and the landed cards hold
+ * the same place, and the answer's earlier part never decides it.
  */
 export function changeShownOf(
   cardComparison: boolean,
@@ -93,7 +92,10 @@ function changeCharactersAt(columns: number): number {
  * The change line's text on a card `columns` wide: the whole text where it fits on one line at the
  * card's narrowest, else the bracketed percent alone, such as "(+10.8%)" (stillstats#277). A line
  * with no percent, a sentence in the change's place, keeps its text, which the stylesheet cuts
- * short on one line. Without `columns`, outside the summary's grid, the whole text.
+ * short on one line. Without `columns`, outside the summary's grid, the whole text. Each change is
+ * set against its width, not the sample channel's widest change: that one, Last 365 days' "+16,173.4
+ * (+129.1%)", 19 characters, fits no card under 5 columns, so a rule fixed by it would drop the
+ * number from every card of the Everything layout, 4 columns wide, on every window.
  */
 export function changeTextAt({ text, percent }: ChangeLine, columns?: number): string {
   if (columns === undefined || percent === undefined) return text

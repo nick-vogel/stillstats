@@ -26,7 +26,8 @@ export interface Card extends Figure {
    * The **Change** line right under the number (`changeLineOf`, stillstats#248): its text, its
    * bracketed percent and the words a screen reader reads. `null` keeps the line, empty, on a card
    * that shows no figure of its own. Absent where the summary holds no place for it
-   * (`changeShownOf`), as on lifetime or with the comparison off.
+   * (`changeShownOf`), as on lifetime or with the comparison off, and where the answer carries no
+   * earlier range, as from an API image before it, when the card holds the place empty.
    */
   change?: ChangeLine | null
   detail?: string

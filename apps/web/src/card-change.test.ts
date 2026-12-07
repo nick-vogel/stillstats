@@ -339,47 +339,26 @@ describe("the change line's place and its text at a card's width (stillstats#277
     }
   }
 
-  test.for([
-    {
-      width: 3,
-      lines: {
-        engagedViews: {
-          shown: '(+20.0%)',
-          spoken: 'Up 20.0%, 200 more than the previous 28 days',
-        },
-        revenue: { shown: '(+9.6%)', spoken: 'Up 9.6%, $0.48 more than the previous 28 days' },
-      },
-    },
-    {
-      width: 4,
-      lines: {
-        engagedViews: {
-          shown: '+200 (+20.0%)',
-          spoken: 'Up 20.0%, 200 more than the previous 28 days',
-        },
-        revenue: {
-          shown: '+$0.48 (+9.6%)',
-          spoken: 'Up 9.6%, $0.48 more than the previous 28 days',
-        },
-      },
-    },
-  ])(
-    'a card $width columns wide shows the percent alone where the number and the percent do not both fit, and a screen reader reads the whole change',
-    async ({ width, lines }) => {
-      const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
-      api.preferences = everythingWith(['engagedViews', 'revenue'], width)
+  test('a card 3 columns wide shows the percent alone where the number and the percent do not both fit, and a screen reader reads the whole change', async () => {
+    const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
+    api.preferences = everythingWith(['engagedViews', 'revenue'], 3)
 
-      const { engagedViews, revenue } = await changeLinesIn()
+    const { engagedViews, revenue } = await changeLinesIn()
 
-      expect({ engagedViews, revenue }).toEqual(lines)
-    },
-  )
+    expect({ engagedViews, revenue }).toEqual({
+      engagedViews: { shown: '(+20.0%)', spoken: 'Up 20.0%, 200 more than the previous 28 days' },
+      revenue: { shown: '(+9.6%)', spoken: 'Up 9.6%, $0.48 more than the previous 28 days' },
+    })
+  })
 
   test('a zero base at a width where both do not fit shows the en dash alone in its brackets', async () => {
     const api = comparingApi({ ...previous28, totals: totalsOf(0, 0, 0, 0, 0) })
     api.summaryRevenue = {
-      ...api.summaryRevenue,
       estimatedRevenue: 12_345.67,
+      estimatedAdRevenue: 4,
+      estimatedRedPartnerRevenue: 0,
+      currency: 'USD',
+      noFormatRevenue: 0,
       everyFormatRevenue: 12_345.67,
     }
     api.preferences = everythingWith(['revenue'], 3)

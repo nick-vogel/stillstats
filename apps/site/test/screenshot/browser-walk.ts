@@ -179,9 +179,9 @@
 // (`release_card_comparison`, stillstats#277), the summary's read held, it fails when a card's left
 // edge, top or height in the placeholder is not the landed card's, on Last 28 days and on Lifetime
 // at 1440px and 375px; at 1440px when a comparing card of the first two rows on Last 28 days is not
-// one line taller than on Lifetime, or, with the comparison preference off, not Lifetime's height; and on Last 365 days, at
-// 3, 4, 5 and 6 columns on a 640px grid and at 320px, when a change line is taller than one line or
-// wider than its card. At 1440px and 375px a real
+// one line taller than on Lifetime, or, with the comparison preference off, not Lifetime's height;
+// and on Last 365 days, at 3, 4, 5 and 6 columns on a 640px grid and at 320px, when a change line
+// is taller than one line or wider than its card. At 1440px and 375px a real
 // press on "About this revenue" and on "About the stored history" opens each card's toggletip,
 // holding its note, inside the window, a real Escape closes it with focus back on its button, and
 // a real Enter on the button opens it again; at 1440px and 375px, in Everything and with the
@@ -8402,10 +8402,11 @@ try {
     // Lifetime, where they do not, at 1440px and 375px. At 1440px each comparing card of the first
     // two rows on Last 28 days is one line, the change line's place, taller than on Lifetime, and
     // with the stored compareToEarlierRange off, set through the preferences API as the switch
-    // will, as tall as on Lifetime. Then, on Last 365 days, whose changes are the sample channel's widest, the change
-    // line of every comparing card that has one is one line and shows all its text: at each width
-    // in columns where the line's text changes (3, 4, 5 and 6), each card at that width on a grid
-    // at its narrowest, 40rem, and every card as wide as the grid at 320px, the narrowest window.
+    // will, as tall as on Lifetime. Then, on Last 365 days, whose changes are the sample channel's
+    // widest, the change line of every comparing card that has one is one line and shows all its
+    // text: at each width in columns where the line's room changes (3, 4, 5 and 6), each card at
+    // that width on a grid at its narrowest, 40rem, and every card as wide as the grid at 320px, the
+    // narrowest window.
     /** Runs `act` with the card comparison on, then as `withSummaryRhythm` leaves the page. */
     async function withCardComparison(act: () => Promise<void>): Promise<void> {
       stub.setFlags({ release_summary_rhythm: true, release_card_comparison: true })
