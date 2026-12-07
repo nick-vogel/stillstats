@@ -221,7 +221,7 @@ describe("a step's route", () => {
     sort: '-views',
     format: 'short',
     chart: 'aggregate',
-    chartCard: 'watchTime',
+    chartChoice: ['watchTime'],
     pageSize: 25,
     visibility: 'all',
   }

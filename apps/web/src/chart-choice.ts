@@ -7,8 +7,8 @@ import {
   chartShownOf,
   chartsDrawnOf,
 } from './metric-charts.ts'
-import { chartCardOf, metricSetOf, usePreferences } from './preferences.ts'
-import { type Navigate, type Route, routeWithChartCard } from './route.ts'
+import { chartCardOf, chartChoiceSaveOf, metricSetOf, usePreferences } from './preferences.ts'
+import { type Navigate, type Route, routeWithChartChoice } from './route.ts'
 import { stackedChartsQuery } from './stacked-charts.ts'
 import type { ChartDay } from './views-chart.ts'
 
@@ -29,10 +29,11 @@ function useStackedCharts(): boolean {
 }
 
 /**
- * On a screen too small to stack the charts, the card whose chart shows: the address's, then the
- * saved preference, then engaged views, and engaged views in place of a revenue or RPM chart that
- * does not show. Only the cards of the charts drawn (`charts`) choose. A card choosing another chart
- * saves the preference, writes the address and sends `chart_metric_changed`, together.
+ * On a screen too small to stack the charts, the card whose chart shows: the chart choice's first
+ * chart (`chartCardOf`), then engaged views, and engaged views in place of a revenue or RPM chart
+ * that does not show. Only the cards of the charts drawn (`charts`) choose. A card choosing another
+ * chart saves a chart choice of that chart alone, writes the address and sends
+ * `chart_metric_changed`, together.
  */
 function useChartCardChoice(
   route: Route,
@@ -48,8 +49,8 @@ function useChartCardChoice(
 
   function choose(card: ChartCard) {
     if (card === chosen) return
-    save({ chartCard: card })
-    navigate(routeWithChartCard(route, card))
+    save(chartChoiceSaveOf([card]))
+    navigate(routeWithChartChoice(route, [card]))
     track(chartMetricChangedEvent(card))
   }
 

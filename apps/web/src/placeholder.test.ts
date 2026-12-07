@@ -76,12 +76,19 @@ test("below the stacked charts the charts placeholder holds the engaged views le
   const stackedOnly = 'class="placeholder placeholder-legend placeholder-stacked-only"'
 
   expect(legendOn(chartsPlaceholderOn(defaultRoute))).toBe(always)
-  expect(legendOn(chartsPlaceholderOn({ ...defaultRoute, chartCard: 'engagedViews' }))).toBe(always)
-  expect(legendOn(chartsPlaceholderOn({ ...defaultRoute, chartCard: 'watchTime' }))).toBe(
+  expect(legendOn(chartsPlaceholderOn({ ...defaultRoute, chartChoice: ['engagedViews'] }))).toBe(
+    always,
+  )
+  expect(legendOn(chartsPlaceholderOn({ ...defaultRoute, chartChoice: ['watchTime'] }))).toBe(
     stackedOnly,
   )
   expect(legendOn(chartsPlaceholderOn(defaultRoute, { chartCard: 'watchTime' }))).toBe(stackedOnly)
-  expect(legendOn(chartsPlaceholderOn({ ...defaultRoute, chartCard: 'revenue' }))).toBe(stackedOnly)
+  expect(legendOn(chartsPlaceholderOn(defaultRoute, { chartChoice: ['watchTime', 'rpm'] }))).toBe(
+    stackedOnly,
+  )
+  expect(legendOn(chartsPlaceholderOn({ ...defaultRoute, chartChoice: ['revenue'] }))).toBe(
+    stackedOnly,
+  )
 })
 
 test("the charts placeholder holds the revenue sources button's place once a revenue sources choice is saved, shown or hidden, and none with nothing saved", () => {
