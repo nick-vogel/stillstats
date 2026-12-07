@@ -43,7 +43,7 @@ The product's own screen that says what a connection or a revenue consent reads,
 _Avoid_: Google's consent screen (Google's own page, where the creator grants the scopes), permission dialog
 
 **Preference**:
-A choice a user saves outside any channel: a display choice, such as the **Layout**, the page size, the chart mode, whether the metric cards show their change against the same number of days just before the range (on by default), the charts' grouping by day, week, month or quarter (by day by default), the currency or the theme (Light, Dark or System), the dismissal of the sidebar's support prompt, the dismissal of the sidebar's "Upgrade" item, or the "What's new" marker, the newest app version whose highlights the user has seen. It holds no YouTube data. A value in the address wins over a display choice for that view, and a preference wins over the default. "Reset preferences" clears them all, the dismissals and the marker included, and sets the layout to a copy of Everything. They go with the user when the user is deleted.
+A choice a user saves outside any channel: a display choice, such as the **Layout**, the page size, the chart mode, whether the metric cards show their change against the same number of days just before the range (on by default), the charts' **Grouping** (by day by default), the currency or the theme (Light, Dark or System), the dismissal of the sidebar's support prompt, the dismissal of the sidebar's "Upgrade" item, or the "What's new" marker, the newest app version whose highlights the user has seen. It holds no YouTube data. A value in the address wins over a display choice for that view, and a preference wins over the default. "Reset preferences" clears them all, the dismissals and the marker included, and sets the layout to a copy of Everything. They go with the user when the user is deleted.
 _Avoid_: User settings
 
 **Layout**:
@@ -202,6 +202,10 @@ _Avoid_: Freshness (when the API read the numbers from Google, a different thing
 **History start**:
 The first day a channel's stored history holds. A calendar window, lifetime or a window after publish that starts before it is partial: it carries the "N of M days" label and a note that gives this day. A channel summary range with a gap after it, the days of a Free period, carries the label too.
 _Avoid_: Backfill, first day (unqualified)
+
+**Grouping**:
+How the channel summary's charts and its numbers table group a range's days into points: by day, or by Monday-to-Sunday week, calendar month or calendar quarter, every day a Pacific reporting day. A grouping is offered when the range holds enough days for at least two of its periods: a week from 14 days, a month from 60, a quarter from 180. A grouped point is the sum of its days, its RPM and CTR worked out from the period's own sums, never an average. A first or last period the range covers only in part, or one the **History start** falls in for impressions and CTR, carries the "N of M days" label and is never scaled up to a full one.
+_Avoid_: Bucket, interval, aggregation (the running total is a chart mode, a different thing)
 
 **Since publish**:
 One video's six stages side by side: each window after publish, each the sum of the video's own daily rows from one query, partial as a window after publish is, then its lifetime, YouTube's own total and never a sum. It does not depend on the window the screen shows.

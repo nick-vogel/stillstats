@@ -33,6 +33,7 @@ import { ControlsBar } from './ControlsBar.tsx'
 import { Countries } from './Countries.tsx'
 import { CustomRangeCalendar } from './CustomRangeCalendar.tsx'
 import { summaryViewOf } from './channel-summary.ts'
+import { periodsOf } from './chart-grouping.ts'
 import { chartLabelOf } from './chart-slider.ts'
 import { Devices, OperatingSystems } from './Devices.tsx'
 import { ListSelect } from './ListSelect.tsx'
@@ -1972,7 +1973,7 @@ describe('the numbers table', () => {
   const tableOf = (saved: Preferences) =>
     markupOf(
       createElement(NumbersTable, {
-        days,
+        periods: periodsOf(days, 'day'),
         total: {
           engagedViews: 1,
           views: 1,

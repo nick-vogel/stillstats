@@ -1,8 +1,10 @@
-import { type ChartMode, chartModes } from '@creator-analytics/api-types'
+import { type ChartGrouping, type ChartMode, chartModes } from '@creator-analytics/api-types'
 import { track } from './analytics.ts'
+import { chartGroupingText, groupingInForceOf, groupingOptionsOf } from './chart-grouping.ts'
 import { metricChartsText } from './metric-charts.ts'
-import { chartModeOf, usePreferences } from './preferences.ts'
-import { type Navigate, type Route, routeWithChartMode } from './route.ts'
+import { chartGroupingOf, chartModeOf, usePreferences } from './preferences.ts'
+import { type Navigate, type Route, routeWithChartGrouping, routeWithChartMode } from './route.ts'
+import { SegmentedControl } from './SegmentedControl.tsx'
 import { chartModeChangedEvent } from './views-chart.ts'
 
 /**
@@ -46,5 +48,48 @@ export function ChartModes({
         </button>
       ))}
     </fieldset>
+  )
+}
+
+/**
+ * The charts' grouping in force over a range that offers `offered`: the address's, then the saved
+ * preference, then Day (`chartGroupingOf`), or the largest offered when the range cannot hold that
+ * one, which leaves the saved preference as it is. A change saves the preference and writes the
+ * address together.
+ */
+export function useChartGrouping(
+  route: Route,
+  navigate: Navigate,
+  offered: readonly ChartGrouping[],
+) {
+  const { saved, save } = usePreferences()
+  const grouping = groupingInForceOf(chartGroupingOf(route, saved), offered)
+
+  function changeGrouping(next: ChartGrouping) {
+    if (next === grouping) return
+    save({ chartGrouping: next })
+    navigate(routeWithChartGrouping(route, next))
+  }
+
+  return { grouping, changeGrouping }
+}
+
+/** The "Group by" control: one segment per grouping the range offers. */
+export function ChartGroupings({
+  grouping,
+  offered,
+  onChange,
+}: {
+  grouping: ChartGrouping
+  offered: readonly ChartGrouping[]
+  onChange: (grouping: ChartGrouping) => void
+}) {
+  return (
+    <SegmentedControl
+      label={chartGroupingText.label}
+      value={grouping}
+      options={groupingOptionsOf(offered)}
+      onChange={onChange}
+    />
   )
 }

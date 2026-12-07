@@ -131,7 +131,8 @@ export interface SummaryStart {
  * the screen's gap puts it 1.5rem under the grid's last card, and each metric card and the
  * Subscribers card is as tall as the lines its type can show, a row as its tallest card
  * (stillstats#257). On a screen too small to stack the charts, the cards choose the one that shows,
- * where more than one is drawn.
+ * where more than one is drawn. With `grouped` (`release_chart_grouping`, stillstats#249) the
+ * charts and the numbers table group their days by the grouping in force.
  */
 function SummaryFiguresView({
   view,
@@ -140,6 +141,7 @@ function SummaryFiguresView({
   onGiveRevenueConsent,
   edit,
   summaryRhythm,
+  grouped,
 }: {
   view: Extract<SummaryView, { kind: 'figures' }>
   route: Route
@@ -147,6 +149,7 @@ function SummaryFiguresView({
   onGiveRevenueConsent: () => void
   edit: SummaryEdit | undefined
   summaryRhythm: boolean
+  grouped: boolean
 }) {
   const { choice, shown } = useChartChoice(route, navigate, view.daily)
   const Charts = useChartOfMount(LoadedMetricCharts, LazyMetricCharts)
@@ -164,6 +167,7 @@ function SummaryFiguresView({
       shown,
       uploads: view.uploads,
       part,
+      grouped,
     }
     return (
       <ChunkErrorBoundary resetKey={`${route.window}:${route.format}`}>
@@ -362,6 +366,7 @@ export function ChannelSummaryFigures({
   edit,
   start,
   summaryRhythm = false,
+  grouped = false,
   cardComparison = false,
 }: {
   channel: ListedChannel | null
@@ -376,6 +381,11 @@ export function ChannelSummaryFigures({
    * outside App. The one way the flag reaches the summary.
    */
   summaryRhythm?: boolean | undefined
+  /**
+   * Whether `release_chart_grouping` is on (stillstats#249), which App reads: off when absent, as
+   * outside App. The one way the flag reaches the charts.
+   */
+  grouped?: boolean | undefined
   /**
    * Whether the cards show their **Change** (stillstats#248): `release_card_comparison` with
    * `release_summary_rhythm`, which App reads; off when absent, as outside App.
@@ -476,6 +486,7 @@ export function ChannelSummaryFigures({
           onGiveRevenueConsent={onGiveRevenueConsent}
           edit={edit}
           summaryRhythm={summaryRhythm}
+          grouped={grouped}
         />
       )}
     </>

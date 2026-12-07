@@ -2,6 +2,7 @@ import {
   builtInLayouts,
   builtInSourceOf,
   type ChartCard,
+  type ChartGrouping,
   type ChartMode,
   chartCards,
   currencyOf,
@@ -35,6 +36,7 @@ export const preferenceDefaults: Required<
     Preferences,
     | 'chartMode'
     | 'chartCard'
+    | 'chartGrouping'
     | 'pageSize'
     | 'visibility'
     | 'viewsColumn'
@@ -49,6 +51,7 @@ export const preferenceDefaults: Required<
 > = {
   chartMode: 'daily',
   chartCard: 'engagedViews',
+  chartGrouping: 'day',
   pageSize: 10,
   visibility: 'public',
   viewsColumn: false,
@@ -64,6 +67,14 @@ export const preferenceDefaults: Required<
 
 export function chartModeOf(route: Route, saved: Preferences): ChartMode {
   return settingOf(route.chart, saved.chartMode, preferenceDefaults.chartMode)
+}
+
+/**
+ * The charts' grouping the creator chose: the address's, then the saved preference, then Day. A
+ * range too short for it uses another (`groupingInForceOf`).
+ */
+export function chartGroupingOf(route: Route, saved: Preferences): ChartGrouping {
+  return settingOf(route.chartGrouping, saved.chartGrouping, preferenceDefaults.chartGrouping)
 }
 
 /**

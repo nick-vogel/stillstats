@@ -12,6 +12,11 @@ export type ChartDay = ChannelDay | VideoDay
 /** A day as the chart draws it, in its mode. The plot places it by its index. */
 export interface ChartPoint {
   day: ChartDay
+  /**
+   * Whether the point stands for a period the range holds only part of, under a grouping
+   * (stillstats#249): the segment into it is dashed. Absent: a whole one.
+   */
+  partial?: boolean
 }
 
 export interface ViewsLines {

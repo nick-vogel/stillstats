@@ -11,6 +11,7 @@
 import type { ChannelDay, VideoDay } from '@creator-analytics/api-types'
 import { describe, expect, test } from 'vitest'
 import { revenueCardOf } from './cards.ts'
+import { periodsOf } from './chart-grouping.ts'
 import { layoutSavedOf, revenueOnlySaved } from './layout-seeds.ts'
 import {
   defaultViewsSort,
@@ -23,6 +24,15 @@ import {
 } from './numbers-table.ts'
 import { metricSetOf } from './preferences.ts'
 import { headingSortOf } from './tables.ts'
+import type { ChartDay } from './views-chart.ts'
+
+/** The table over `days`, each day its own row, as under Day. */
+function dailyTableOf(
+  days: ChartDay[],
+  ...rest: Parameters<typeof viewsTableOf> extends [unknown, ...infer Rest] ? Rest : never
+) {
+  return viewsTableOf(periodsOf(days, 'day'), ...rest)
+}
 
 function day(
   date: string,
@@ -54,7 +64,7 @@ const total = { engagedViews: 45, views: 70, estimatedMinutesWatched: 200 }
 
 describe('the order of the numbers table', () => {
   test('is newest day first by default', () => {
-    const { rows } = viewsTableOf(days, total, defaultViewsSort, 'en-US')
+    const { rows } = dailyTableOf(days, total, defaultViewsSort, 'en-US')
 
     expect(rows.map(({ day }) => day)).toEqual(['Sep 3, 2026', 'Sep 2, 2026', 'Sep 1, 2026'])
   })
@@ -64,7 +74,7 @@ describe('the order of the numbers table', () => {
     ['views', ['50', '40', '0']],
     ['estimatedMinutesWatched', ['1.5', '1.0', '0.0']],
   ] as const)('sorted by %s descending, runs from the highest down', (column, texts) => {
-    const { rows } = viewsTableOf(days, total, { column, direction: 'descending' }, 'en-US')
+    const { rows } = dailyTableOf(days, total, { column, direction: 'descending' }, 'en-US')
 
     expect(rows.map((row) => row[column])).toEqual(texts)
   })
@@ -75,7 +85,7 @@ describe('the order of the numbers table', () => {
     ['estimatedMinutesWatched', ['0.0', '1.0', '1.5']],
     ['day', ['Sep 1, 2026', 'Sep 2, 2026', 'Sep 3, 2026']],
   ] as const)('sorted by %s ascending, runs from the lowest or earliest up', (column, texts) => {
-    const { rows } = viewsTableOf(days, total, { column, direction: 'ascending' }, 'en-US')
+    const { rows } = dailyTableOf(days, total, { column, direction: 'ascending' }, 'en-US')
 
     expect(rows.map((row) => row[column])).toEqual(texts)
   })
@@ -88,10 +98,10 @@ describe('the order of the numbers table', () => {
     ]
 
     expect(
-      viewsTableOf(afterPublish, total, defaultViewsSort, 'en-US').rows.map(({ day }) => day),
+      dailyTableOf(afterPublish, total, defaultViewsSort, 'en-US').rows.map(({ day }) => day),
     ).toEqual(['Day 11', 'Day 10', 'Day 9'])
     expect(
-      viewsTableOf(
+      dailyTableOf(
         afterPublish,
         total,
         { column: 'day', direction: 'ascending' },
@@ -101,7 +111,7 @@ describe('the order of the numbers table', () => {
   })
 
   test('sorts the dates by their place in the window, not by their text', () => {
-    const { rows } = viewsTableOf(
+    const { rows } = dailyTableOf(
       [day('2026-09-09', 1, 1), day('2026-09-10', 1, 1)],
       total,
       { column: 'day', direction: 'ascending' },
@@ -112,7 +122,7 @@ describe('the order of the numbers table', () => {
   })
 
   test('sorts a number column by its value, not by its text', () => {
-    const { rows } = viewsTableOf(
+    const { rows } = dailyTableOf(
       [day('2026-09-01', 900, 900), day('2026-09-02', 1200, 1200)],
       total,
       { column: 'views', direction: 'descending' },
@@ -123,7 +133,7 @@ describe('the order of the numbers table', () => {
   })
 
   test('sorts watch hours by their minutes, not by the hours they round to', () => {
-    const { rows } = viewsTableOf(
+    const { rows } = dailyTableOf(
       [watched(day('2026-09-01', 1, 1), 62), watched(day('2026-09-02', 1, 1), 61)],
       total,
       { column: 'estimatedMinutesWatched', direction: 'descending' },
@@ -141,7 +151,7 @@ describe('the order of the numbers table', () => {
 
     for (const direction of ['ascending', 'descending'] as const) {
       expect(
-        viewsTableOf(tied, total, { column: 'views', direction }, 'en-US').rows.map(
+        dailyTableOf(tied, total, { column: 'views', direction }, 'en-US').rows.map(
           ({ day }) => day,
         ),
       ).toEqual(['Sep 2, 2026', 'Sep 1, 2026'])
@@ -173,7 +183,7 @@ describe('the total row of the numbers table', () => {
   test("is YouTube's own total, not the sum of the days", () => {
     // The days add up to 40 engaged views, 90 views and 150 minutes; YouTube's total over the
     // window differs.
-    const { total: row } = viewsTableOf(
+    const { total: row } = dailyTableOf(
       days,
       { engagedViews: 1200, views: 3400, estimatedMinutesWatched: 74_070 },
       defaultViewsSort,
@@ -190,7 +200,7 @@ describe('the total row of the numbers table', () => {
   test('stays apart from the rows whatever the sort', () => {
     for (const column of viewsColumns) {
       for (const direction of ['ascending', 'descending'] as const) {
-        const { rows, total: row } = viewsTableOf(days, total, { column, direction }, 'en-US')
+        const { rows, total: row } = dailyTableOf(days, total, { column, direction }, 'en-US')
 
         expect(rows.map(({ day }) => day).toSorted()).toEqual([
           'Sep 1, 2026',
@@ -205,14 +215,14 @@ describe('the total row of the numbers table', () => {
 
 describe('the rows of the numbers table', () => {
   test('are each day as YouTube reports it, its watch time in hours', () => {
-    const { rows } = viewsTableOf(
+    const { rows } = dailyTableOf(
       [watched(day('2026-09-01', 1200, 3400), 738), day('2026-09-02', 0, 0)],
       total,
       { column: 'day', direction: 'ascending' },
       'en-US',
     )
 
-    expect(rows).toEqual([
+    expect(rows).toMatchObject([
       {
         day: 'Sep 1, 2026',
         engagedViews: '1,200',
@@ -328,7 +338,7 @@ describe('the revenue columns of the numbers table', () => {
   const sources = { sources: true }
 
   test('show after the number columns when the days carry revenue, RPM after the revenue, the sources hidden by default', () => {
-    expect(viewsTableOf(earning, earningTotal, defaultViewsSort, 'en-US').columns).toEqual([
+    expect(dailyTableOf(earning, earningTotal, defaultViewsSort, 'en-US').columns).toEqual([
       'day',
       'engagedViews',
       'views',
@@ -339,7 +349,7 @@ describe('the revenue columns of the numbers table', () => {
   })
 
   test('with the sources shown, show ads, YouTube Premium and other sources after the revenue and RPM', () => {
-    expect(viewsTableOf(earning, earningTotal, defaultViewsSort, 'en-US', sources).columns).toEqual(
+    expect(dailyTableOf(earning, earningTotal, defaultViewsSort, 'en-US', sources).columns).toEqual(
       [
         'day',
         'engagedViews',
@@ -355,7 +365,7 @@ describe('the revenue columns of the numbers table', () => {
   })
 
   test('sorted by a source column that is hidden, run newest day first and say so', () => {
-    const { rows, sort } = viewsTableOf(
+    const { rows, sort } = dailyTableOf(
       earning,
       earningTotal,
       { column: 'estimatedAdRevenue', direction: 'descending' },
@@ -369,7 +379,7 @@ describe('the revenue columns of the numbers table', () => {
   test('are absent when the total names no currency for the revenue, RPM among them', () => {
     const { currency: _, ...noCurrency } = earningTotal
 
-    expect(viewsTableOf(earning, noCurrency, defaultViewsSort, 'en-US').columns).toEqual([
+    expect(dailyTableOf(earning, noCurrency, defaultViewsSort, 'en-US').columns).toEqual([
       'day',
       'engagedViews',
       'views',
@@ -378,7 +388,7 @@ describe('the revenue columns of the numbers table', () => {
   })
 
   test("show every revenue cell and the total row in the total's currency, as the locale writes it", () => {
-    const { rows, total: row } = viewsTableOf(
+    const { rows, total: row } = dailyTableOf(
       earning,
       { ...earningTotal, currency: 'EUR' },
       { column: 'day', direction: 'ascending' },
@@ -403,7 +413,7 @@ describe('the revenue columns of the numbers table', () => {
   })
 
   test('are absent when the days carry no revenue, RPM among them', () => {
-    expect(viewsTableOf(days, total, defaultViewsSort, 'en-US').columns).toEqual([
+    expect(dailyTableOf(days, total, defaultViewsSort, 'en-US').columns).toEqual([
       'day',
       'engagedViews',
       'views',
@@ -412,7 +422,7 @@ describe('the revenue columns of the numbers table', () => {
   })
 
   test("show each day's revenue, ads and YouTube Premium in USD, and other sources as the rest", () => {
-    const { rows } = viewsTableOf(
+    const { rows } = dailyTableOf(
       earning,
       earningTotal,
       { column: 'day', direction: 'ascending' },
@@ -420,7 +430,7 @@ describe('the revenue columns of the numbers table', () => {
       sources,
     )
 
-    expect(rows[0]).toEqual({
+    expect(rows[0]).toMatchObject({
       day: 'Sep 1, 2026',
       engagedViews: '1',
       views: '1',
@@ -434,7 +444,7 @@ describe('the revenue columns of the numbers table', () => {
   })
 
   test("the total row is YouTube's own revenue totals, other sources the rest of them", () => {
-    const { total: row } = viewsTableOf(earning, earningTotal, defaultViewsSort, 'en-US', sources)
+    const { total: row } = dailyTableOf(earning, earningTotal, defaultViewsSort, 'en-US', sources)
 
     expect(row).toMatchObject({
       estimatedRevenue: '$1,234.50',
@@ -450,7 +460,7 @@ describe('the revenue columns of the numbers table', () => {
     ['estimatedRedPartnerRevenue', ['$9.00', '$1.00', '$0.50']],
     ['otherSources', ['$100.00', '$7.00', '$1.00']],
   ] as const)('sorted by %s descending, runs from the highest amount down', (column, texts) => {
-    const { rows } = viewsTableOf(
+    const { rows } = dailyTableOf(
       earning,
       earningTotal,
       { column, direction: 'descending' },
@@ -493,7 +503,7 @@ describe('the RPM column of the numbers table', () => {
   const oldestFirst = { column: 'day', direction: 'ascending' } as const
 
   test("is each day's own revenue per 1,000 engaged views, empty on a day with no engaged views", () => {
-    const { rows } = viewsTableOf(ratedDays, ratedTotal, oldestFirst, 'en-US')
+    const { rows } = dailyTableOf(ratedDays, ratedTotal, oldestFirst, 'en-US')
 
     expect(rows.map(({ day, rpm }) => [day, rpm])).toEqual([
       ['Sep 1, 2026', '$4.57'],
@@ -504,7 +514,7 @@ describe('the RPM column of the numbers table', () => {
   })
 
   test('is in the currency of the total, as the locale writes it', () => {
-    const { rows } = viewsTableOf(
+    const { rows } = dailyTableOf(
       ratedDays,
       { ...ratedTotal, currency: 'EUR' },
       oldestFirst,
@@ -515,7 +525,7 @@ describe('the RPM column of the numbers table', () => {
   })
 
   test("in the total row, is the window's RPM, the revenue card's own", () => {
-    const { total: row } = viewsTableOf(ratedDays, ratedTotal, oldestFirst, 'en-US')
+    const { total: row } = dailyTableOf(ratedDays, ratedTotal, oldestFirst, 'en-US')
     const card = revenueCardOf(revenue, ratedTotal.engagedViews, true, 'en-US')
 
     expect(row.rpm).toBe('$4.61')
@@ -523,7 +533,7 @@ describe('the RPM column of the numbers table', () => {
   })
 
   test('in the total row, is empty with no engaged views over the window', () => {
-    const { total: row } = viewsTableOf(
+    const { total: row } = dailyTableOf(
       ratedDays,
       { ...ratedTotal, engagedViews: 0 },
       oldestFirst,
@@ -537,7 +547,7 @@ describe('the RPM column of the numbers table', () => {
     ['descending', ['$8.00', '$4.57', '$0.25', '']],
     ['ascending', ['$0.25', '$4.57', '$8.00', '']],
   ] as const)('sorted %s, runs by its number, the day with no RPM last', (direction, texts) => {
-    const { rows } = viewsTableOf(ratedDays, ratedTotal, { column: 'rpm', direction }, 'en-US')
+    const { rows } = dailyTableOf(ratedDays, ratedTotal, { column: 'rpm', direction }, 'en-US')
 
     expect(rows.map(({ rpm }) => rpm)).toEqual(texts)
   })
@@ -547,7 +557,7 @@ describe('the RPM column of the numbers table', () => {
 
     for (const direction of ['ascending', 'descending'] as const) {
       expect(
-        viewsTableOf(unrated, ratedTotal, { column: 'rpm', direction }, 'en-US').rows.map(
+        dailyTableOf(unrated, ratedTotal, { column: 'rpm', direction }, 'en-US').rows.map(
           ({ day }) => day,
         ),
       ).toEqual(['Sep 2, 2026', 'Sep 1, 2026'])
@@ -557,7 +567,7 @@ describe('the RPM column of the numbers table', () => {
   test('shows with the sources hidden or shown', () => {
     for (const sources of [false, true]) {
       expect(
-        viewsTableOf(ratedDays, ratedTotal, oldestFirst, 'en-US', { sources }).columns,
+        dailyTableOf(ratedDays, ratedTotal, oldestFirst, 'en-US', { sources }).columns,
       ).toContain('rpm')
     }
   })
@@ -602,7 +612,7 @@ describe('the RPM column of the numbers table', () => {
       ...sourcedRevenue,
     }
     const tableOf = (adsAndPremiumOnly: boolean, sort: ViewsSort = oldestFirst) =>
-      viewsTableOf(sourcedDays, sourcedTotal, sort, 'en-US', { adsAndPremiumOnly })
+      dailyTableOf(sourcedDays, sourcedTotal, sort, 'en-US', { adsAndPremiumOnly })
 
     test("is each day's ads and YouTube Premium per 1,000 engaged views, empty with no engaged views", () => {
       expect(tableOf(true).rows.map(({ rpm }) => rpm)).toEqual(['$3.00', '', '$5.00', '$4.00'])
@@ -618,7 +628,7 @@ describe('the RPM column of the numbers table', () => {
     })
 
     test('in the total row, is empty with no engaged views over the window', () => {
-      const { total: row } = viewsTableOf(
+      const { total: row } = dailyTableOf(
         sourcedDays,
         { ...sourcedTotal, engagedViews: 0 },
         oldestFirst,
@@ -662,7 +672,7 @@ describe('the impressions and CTR columns of the numbers table', () => {
   const historyTotal = { ...total, impressions: 1200, ctr: 0.042 }
 
   test("show after the number columns when the days carry the stored history, each day's own, empty on a day the history does not hold or with no CTR", () => {
-    const table = viewsTableOf(history, historyTotal, defaultViewsSort, 'en-US')
+    const table = dailyTableOf(history, historyTotal, defaultViewsSort, 'en-US')
 
     expect(table.columns).toEqual([
       'day',
@@ -680,13 +690,13 @@ describe('the impressions and CTR columns of the numbers table', () => {
   })
 
   test("the total row is the history's own over the range", () => {
-    const table = viewsTableOf(history, historyTotal, defaultViewsSort, 'en-US')
+    const table = dailyTableOf(history, historyTotal, defaultViewsSort, 'en-US')
 
     expect([table.total.impressions, table.total.ctr]).toEqual(['1,200', '4.2%'])
   })
 
   test('are absent when the days carry no stored history', () => {
-    expect(viewsTableOf(days, total, defaultViewsSort, 'en-US').columns).not.toContain(
+    expect(dailyTableOf(days, total, defaultViewsSort, 'en-US').columns).not.toContain(
       'impressions',
     )
   })
@@ -725,13 +735,13 @@ describe('the columns of the numbers table in each view (stillstats#102)', () =>
     const metrics = new Set(['engagedViews', 'revenue'] as const)
 
     expect(
-      viewsTableOf(earning, earningTotal, defaultViewsSort, 'en-US', { metrics }).columns,
+      dailyTableOf(earning, earningTotal, defaultViewsSort, 'en-US', { metrics }).columns,
     ).toEqual(['day', 'engagedViews', 'estimatedRevenue', 'rpm'])
   })
 
   test('in Revenue only, show the date and the revenue, where Everything shows every column the days carry', () => {
     const columnsIn = (view: 'everything' | 'revenue') =>
-      viewsTableOf(earning, earningTotal, defaultViewsSort, 'en-US', {
+      dailyTableOf(earning, earningTotal, defaultViewsSort, 'en-US', {
         metrics: metricSetOf(layoutSavedOf(view)),
       }).columns
 
@@ -750,7 +760,7 @@ describe('the columns of the numbers table in each view (stillstats#102)', () =>
 
   test('in Revenue only with the sources shown, show ads, YouTube Premium and other sources after the revenue', () => {
     expect(
-      viewsTableOf(earning, earningTotal, defaultViewsSort, 'en-US', {
+      dailyTableOf(earning, earningTotal, defaultViewsSort, 'en-US', {
         metrics: metricSetOf(revenueOnlySaved),
         sources: true,
       }).columns,
@@ -764,7 +774,7 @@ describe('the columns of the numbers table in each view (stillstats#102)', () =>
   })
 
   test("in Revenue only, the total row holds the revenue columns' totals and no other", () => {
-    const { total } = viewsTableOf(earning, earningTotal, defaultViewsSort, 'en-US', {
+    const { total } = dailyTableOf(earning, earningTotal, defaultViewsSort, 'en-US', {
       metrics: metricSetOf(revenueOnlySaved),
       sources: true,
     })
@@ -780,7 +790,7 @@ describe('the columns of the numbers table in each view (stillstats#102)', () =>
   test.each(['rpm', 'engagedViews', 'impressions'] as const)(
     'in Revenue only, a sort by the hidden %s column runs newest day first',
     (column) => {
-      const { rows, sort } = viewsTableOf(
+      const { rows, sort } = dailyTableOf(
         earning,
         earningTotal,
         { column, direction: 'descending' },
@@ -792,4 +802,20 @@ describe('the columns of the numbers table in each view (stillstats#102)', () =>
       expect(rows.map(({ day }) => day)).toEqual(['Sep 3, 2026', 'Sep 2, 2026', 'Sep 1, 2026'])
     },
   )
+})
+
+describe("the numbers table's row names", () => {
+  // Monday 30 November and Tuesday 1 December 2026.
+  const days = [day('2026-11-30', 1, 1), day('2026-12-01', 1, 1)]
+
+  test.each([
+    ['day', ['1 Dec 2026', '30 Nov 2026']],
+    ['week', ['Week of 30 Nov']],
+    ['month', ['Dec 2026', 'Nov 2026']],
+    ['quarter', ['Q4 2026']],
+  ] as const)('under %s, name each row in the table’s locale, newest first', (grouping, names) => {
+    const { rows } = viewsTableOf(periodsOf(days, grouping), total, defaultViewsSort, 'en-GB')
+
+    expect(rows.map(({ day }) => day)).toEqual(names)
+  })
 })
