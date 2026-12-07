@@ -8043,13 +8043,16 @@ try {
   await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
 
   /**
-   * Runs `act` with `release_summary_rhythm` on (stillstats#244), which the stub serves for these
-   * steps alone (`setFlags`), so every other step walks the page with it off. The web app reads the
-   * flag at load, so `act` navigates after it is set; after `act` the flag goes off, the summary's
-   * reads are let go, the window is 1280px again and the page loads again with the flag off.
+   * Runs `act` with `flags` on, which the stub serves for those steps alone (`setFlags`), so every
+   * other step walks the page with them off. The web app reads the flags at load, so `act` navigates
+   * after they are set; after `act` they go off, any held read is let go, the window is 1280px again
+   * and the page loads again with them off.
    */
-  async function withSummaryRhythm(act: () => Promise<void>): Promise<void> {
-    stub.setFlags({ release_summary_rhythm: true })
+  async function withFlags(
+    flags: Record<string, boolean>,
+    act: () => Promise<void>,
+  ): Promise<void> {
+    stub.setFlags(flags)
     try {
       await act()
     } finally {
@@ -8060,6 +8063,10 @@ try {
     }
   }
 
+  /** Runs `act` with `release_summary_rhythm` on (stillstats#244), as `withFlags` does. */
+  const withSummaryRhythm = (act: () => Promise<void>) =>
+    withFlags({ release_summary_rhythm: true }, act)
+
   // stillstats#249: with `release_chart_grouping` on, which the stub serves for this step alone, in
   // Everything in light mode at 1440px, Last 28 days under Week on the sample channel runs from
   // Wednesday 16 September to Tuesday 13 October, so its first week holds 5 of its 7 days and its
@@ -8069,9 +8076,8 @@ try {
   // flag off after.
   await walk(
     'state: under Week on Last 28 days, the segment into a partial last week is dashed',
-    async () => {
-      stub.setFlags({ release_chart_grouping: true })
-      try {
+    () =>
+      withFlags({ release_chart_grouping: true }, async () => {
         await send('Emulation.setDeviceMetricsOverride', { ...wideAt(1440), mobile: false })
         await goTo({ path: '/app/?window=last28&group=week', page: false })
         const plot = `document.querySelector('.metric-chart .cursor-plot-chart svg')`
@@ -8117,12 +8123,7 @@ try {
             `The engaged views line has no solid piece under Week: ${JSON.stringify(segments)}`,
           )
         }
-      } finally {
-        stub.setFlags({})
-        await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
-        await goTo({ path: '/app/', page: false })
-      }
-    },
+      }),
   )
 
   // stillstats#257, which settles stillstats#135 and stillstats#247 and widens stillstats#255's
@@ -8407,18 +8408,11 @@ try {
     // text: at each width in columns where the line's room changes (3, 4, 5 and 6), each card at
     // that width on a grid at its narrowest, 40rem, and every card as wide as the grid at 320px, the
     // narrowest window.
-    /** Runs `act` with the card comparison on, then as `withSummaryRhythm` leaves the page. */
-    async function withCardComparison(act: () => Promise<void>): Promise<void> {
-      stub.setFlags({ release_summary_rhythm: true, release_card_comparison: true })
-      try {
-        await act()
-      } finally {
-        stub.setFlags({})
-        await send('Fetch.disable')
-        await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
-        await goTo({ path: '/app/', page: false })
-      }
-    }
+    /** Runs `act` with the card comparison on, as `withFlags` does. */
+    const withCardComparison = (act: () => Promise<void>) =>
+      withFlags({ release_summary_rhythm: true, release_card_comparison: true }, act)
+    /** One line of a card's smaller lines, the change line's: 0.9375rem at a line height of 1.4. */
+    const smallerLine = 0.9375 * 16 * 1.4
     for (const [width, metrics] of widths) {
       await walk(
         `state: the summary lands in its placeholder's places with the card comparison on at ${width}`,
@@ -8446,8 +8440,8 @@ try {
         withCardComparison(async () => {
           await send('Emulation.setDeviceMetricsOverride', { ...wideAt(1440), mobile: false })
           const where = 'With the card comparison on at 1440px'
-          // The change line's place, --card-line-place: one line at 0.9375rem and the gap above it.
-          const line = 0.25 * 16 + 0.9375 * 16 * 1.4
+          // The change line's place, --card-line-place: its one line and the gap above it.
+          const line = 0.25 * 16 + smallerLine
           // The comparing cards of the first two rows, which share a row with comparing cards alone,
           // so each card's height is its own type's place.
           const comparing = [
@@ -8518,9 +8512,8 @@ try {
             })()`)) as ChangeLineBox[] | null
           }
           if (!read || read.length === 0) return [`${where} no card shows a change line`]
-          const oneLine = 0.9375 * 16 * 1.4
           return (read as ChangeLineBox[])
-            .filter(({ height, over }) => Math.abs(height - oneLine) > 0.5 || over > 0)
+            .filter(({ height, over }) => Math.abs(height - smallerLine) > 0.5 || over > 0)
             .map(
               ({ type, text, height, over }) =>
                 `${where} ${type}'s "${text}" is ${at(height)} tall and ${at(over)} too wide`,

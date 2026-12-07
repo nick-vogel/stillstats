@@ -429,8 +429,6 @@ export function ChannelSummaryFigures({
   // The uploads follow the video list's visibility switch, so a change of it reads again.
   const visibility = visibilityOf(route, saved)
   const summary = summaryRequestOf(route, visibility)
-  // Whether the cards hold the change line's place, known before the summary lands, so the
-  // placeholder holds it too (stillstats#277).
   const compare = changeShownOf(cardComparison, window, saved)
   // The cards are built from the answer at render, so a change of the RPM switch, the metric set or
   // the view builds them again and reads nothing. The metric set is a shared set (`metricSetOf`),
