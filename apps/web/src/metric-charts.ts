@@ -1,6 +1,7 @@
 import {
   type ChartCard,
   type ChartMode,
+  chartCards,
   type RevenueCurrency,
   rpmRevenueOf,
 } from '@creator-analytics/api-types'
@@ -273,16 +274,6 @@ export function ctrHoverOf(day: ChartDay, locale?: string): HoverCard {
   }
 }
 
-/** The order the charts stack in. */
-const chartCardOrder: ChartCard[] = [
-  'engagedViews',
-  'watchTime',
-  'revenue',
-  'rpm',
-  'impressions',
-  'ctr',
-]
-
 /**
  * The charts the days draw in the metric set (`metrics`, stillstats#124), which are the cards a
  * screen too small to stack them lets choose, each only when its metric is in the set: none with no
@@ -304,7 +295,8 @@ export function chartsDrawnOf(days: ChartDay[], metrics: MetricSet = everyMetric
     impressions: held && metrics.has('impressions'),
     ctr: held && metrics.has('ctr'),
   }
-  return chartCardOrder.filter((card) => drawn[card])
+  // The charts stack in the fixed chart order.
+  return chartCards.filter((card) => drawn[card])
 }
 
 /**

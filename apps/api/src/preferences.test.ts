@@ -288,6 +288,32 @@ describe('seam 1: the signed-in user’s preferences', () => {
     },
   )
 
+  // The chart choice is a set of the charts the app knows (stillstats#289). Each refusal leaves the
+  // choice saved before it, so the check is on the set, not on an unknown key.
+  test.for([
+    ['a chart choice naming a chart the app does not know', '{"chartChoice":["views"]}'],
+    ['a chart choice naming a chart twice', '{"chartChoice":["rpm","rpm"]}'],
+    ['a string for the chart choice', '{"chartChoice":"rpm"}'],
+    ['a null chart choice', '{"chartChoice":null}'],
+    ['a number inside the chart choice', '{"chartChoice":[3]}'],
+  ] as const)(
+    'PUT of %s is refused as invalid_preference and keeps the saved chart choice',
+    async ([, body], { web }) => {
+      const browser = await signIn(await startApi(web), creator)
+      const saved = await save(browser, { chartChoice: ['watchTime', 'ctr'] })
+      expect(saved).toEqual({
+        status: 200,
+        body: { ...answerDefaults, chartChoice: ['watchTime', 'ctr'] },
+      })
+
+      expect(await put(browser, body)).toEqual({
+        status: 400,
+        body: { error: 'invalid_preference' },
+      })
+      expect(await read(browser)).toEqual(saved)
+    },
+  )
+
   // Every value the shared types allow, so the database's checks stay in step with those types.
   // The PUT answers with the row Postgres returned from the save, so each answer is the value read
   // back; "PUT of one value saves it and leaves the other saved values" shows a GET answers the same.
@@ -310,6 +336,9 @@ describe('seam 1: the signed-in user’s preferences', () => {
       ]),
       ...chartModes.map((chartMode) => ({ chartMode })),
       ...chartCards.map((chartCard) => ({ chartCard })),
+      { chartChoice: [] },
+      ...chartCards.map((card) => ({ chartChoice: [card] })),
+      { chartChoice: [...chartCards] },
       ...chartGroupings.map((chartGrouping) => ({ chartGrouping })),
       ...revenueCurrencies.map((currency) => ({ currency })),
       ...visibilities.map((visibility) => ({ visibility })),
@@ -414,6 +443,22 @@ describe('seam 1: the signed-in user’s preferences', () => {
       status: 200,
       body: { ...answerDefaults, chartCard: 'rpm' },
     })
+  })
+
+  // The chart choice (stillstats#289) is saved beside the old chart card, which the previous
+  // release reads, and the two read back together.
+  test('a chart choice and the chart card saved together are read back together', async ({
+    web,
+  }) => {
+    const browser = await signIn(await startApi(web), creator)
+
+    const saved = await put(browser, '{"chartChoice":["watchTime","rpm"],"chartCard":"watchTime"}')
+
+    expect(saved).toEqual({
+      status: 200,
+      body: { ...answerDefaults, chartChoice: ['watchTime', 'rpm'], chartCard: 'watchTime' },
+    })
+    expect(await read(browser)).toEqual(saved)
   })
 
   // Google documents VEF, which the runtime's own list of currencies no longer holds.

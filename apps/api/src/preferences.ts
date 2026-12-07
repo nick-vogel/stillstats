@@ -23,6 +23,16 @@ function isBoolean(value: unknown): boolean {
   return typeof value === 'boolean'
 }
 
+// A set of the charts the app knows, none twice. The order is not checked: the web app writes the
+// fixed chart order, and reads the set back in it.
+function isChartChoice(value: unknown): boolean {
+  return (
+    Array.isArray(value) &&
+    value.every((chart) => isOneOf(chartCards, chart)) &&
+    new Set(value).size === value.length
+  )
+}
+
 // The app versions of the build's release notes, which the "What's new" marker must be one of.
 function isValueOf(
   appVersions: ReadonlySet<string>,
@@ -36,6 +46,7 @@ function isValueOf(
     rpmAdsAndPremiumOnly: isBoolean,
     chartMode: (value) => isOneOf(chartModes, value),
     chartCard: (value) => isOneOf(chartCards, value),
+    chartChoice: isChartChoice,
     compareToEarlierRange: isBoolean,
     chartGrouping: (value) => isOneOf(chartGroupings, value),
     currency: isRevenueCurrency,
