@@ -16,10 +16,8 @@ import type {
 import {
   type ChangeFigure,
   changeLineOf,
-  engagedViewsChangeOf,
+  countChangeOf,
   revenueChangeOf,
-  subscribersGainedChangeOf,
-  viewsChangeOf,
   watchHoursChangeOf,
 } from './card-change.ts'
 import {
@@ -220,7 +218,7 @@ export function summaryViewOf(
     cards.push({
       type: 'engagedViews',
       ...engagedViewsCardOf(body, locale),
-      ...changeOf(engagedViewsChangeOf(body.engagedViews)),
+      ...changeOf(countChangeOf('engagedViews', body.engagedViews)),
     })
   }
   if (metrics.has('watchTime')) {
@@ -246,7 +244,7 @@ export function summaryViewOf(
     cards.push({
       type: 'views',
       ...viewsCardOf(body.views, locale),
-      ...changeOf(viewsChangeOf(body.views)),
+      ...changeOf(countChangeOf('views', body.views)),
     })
   }
   // The previous API image answers neither total, as after a rollback or for a moment during a
@@ -255,7 +253,7 @@ export function summaryViewOf(
     cards.push({
       type: 'subscribersGained',
       ...subscribersGainedCardOf(body.subscribersGained, locale),
-      ...changeOf(subscribersGainedChangeOf(body.subscribersGained)),
+      ...changeOf(countChangeOf('subscribersGained', body.subscribersGained)),
     })
   }
   if (metrics.has('averageViewDuration') && typeof body.averageViewDuration === 'number') {

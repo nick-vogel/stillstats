@@ -117,29 +117,15 @@ function countTextOf(value: number, locale?: string): string {
   return value.toLocaleString(locale)
 }
 
-/** The engaged views card's figure for its change: its engaged views alone. */
-export function engagedViewsChangeOf(current: number): ChangeFigure {
-  return {
-    current,
-    earlierOf: (totals) => totals.engagedViews,
-    textOf: countTextOf,
-    measure: 'count',
-  }
-}
-
-/** The views card's figure for its change. */
-export function viewsChangeOf(current: number): ChangeFigure {
-  return { current, earlierOf: (totals) => totals.views, textOf: countTextOf, measure: 'count' }
-}
-
-/** The subscribers gained card's figure for its change. */
-export function subscribersGainedChangeOf(current: number): ChangeFigure {
-  return {
-    current,
-    earlierOf: (totals) => totals.subscribersGained,
-    textOf: countTextOf,
-    measure: 'count',
-  }
+/**
+ * A count card's figure for its change: engaged views (its engaged views alone), views or
+ * subscribers gained.
+ */
+export function countChangeOf(
+  total: 'engagedViews' | 'views' | 'subscribersGained',
+  current: number,
+): ChangeFigure {
+  return { current, earlierOf: (totals) => totals[total], textOf: countTextOf, measure: 'count' }
 }
 
 /** The watch hours card's figure for its change: the minutes, written as the card's hours. */
