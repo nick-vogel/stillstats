@@ -92,11 +92,14 @@ function changeCharactersAt(columns: number): number {
 /**
  * The change line's text on a card `columns` wide: the whole text where it fits on one line at the
  * card's narrowest, else the bracketed percent alone, such as "(+10.8%)" (stillstats#277). A line
- * with no percent, a sentence in the change's place, keeps its text, which the stylesheet cuts
- * short on one line. Without `columns`, outside the summary's grid, the whole text. Each change is
- * set against its width, not the sample channel's widest change: that one, Last 365 days' "+16,173.4
- * (+129.1%)", 19 characters, fits no card under 5 columns, so a rule fixed by it would drop the
- * number from every card of the Everything layout, 4 columns wide, on every window.
+ * with no percent, "Too new" or "Unavailable", keeps its text. The stylesheet cuts short on one
+ * line only a percent too long even alone, from 1,000,000% up on a card 3 columns wide. Without
+ * `columns`, outside the summary's grid, the whole text. Each change is set against its width, not
+ * the sample channel's widest change: that one, Last 365 days' "+16,173.4 (+129.1%)", 19
+ * characters, fits no card under 5 columns, so a rule fixed by it would drop the number from every
+ * card of the Everything layout, 4 columns wide, on every window. Nick accepted this on 2026-12-09
+ * (stillstats#277), with a phone's 4-column card showing the percent alone where the whole change
+ * would fit, as its room is its narrowest, 40rem's.
  */
 export function changeTextAt({ text, percent }: ChangeLine, columns?: number): string {
   if (columns === undefined || percent === undefined) return text
@@ -122,11 +125,12 @@ function signOf(difference: number): string {
 /**
  * The **Change** line of a card that compares its figure with the earlier range's (stillstats#248):
  * the signed difference in the card's own unit, then the percent change of the earlier figure in
- * brackets (`percentOf`), such as "+1,204 (+10.8%)"; with an en dash in the percent's place
- * when the earlier figure is zero. A screen reader reads it in words, with the earlier range: "Up
- * 10.8%, 1,204 more than the previous 28 days". When the channel is newer than the earlier range,
- * or the earlier read was refused, or the earlier totals hold no figure for the card, a sentence
- * saying so in its place. The percent is of the earlier figure's size, so a rise from a negative
+ * brackets (`percentOf`), such as "+1,204 (+10.8%)"; with an en dash in the percent's place when
+ * the earlier figure is zero. A screen reader reads it in words, with the earlier range: "Up 10.8%,
+ * 1,204 more than the previous 28 days". When the channel is newer than the earlier range, or the
+ * earlier read was refused, or the earlier totals hold no figure for the card, a short form saying
+ * so in its place, "Too new" or "Unavailable", which fits the narrowest card (stillstats#277), and
+ * the whole sentence to a screen reader. The percent is of the earlier figure's size, so a rise from a negative
  * revenue, which an adjustment can leave, still reads as up. No colour, arrow or emphasis (ADR
  * 0011): the line is plain text.
  */
@@ -138,13 +142,11 @@ export function changeLineOf(
   const days = earlierDaysOf(earlier)
   const previous = previousOf(days, locale)
   if (earlier.refusal === 'too_new') {
-    const text = `Channel is newer than ${previous}`
-    return { text, spoken: text }
+    return { text: 'Too new', spoken: `Channel is newer than ${previous}` }
   }
   const before = earlier.totals && earlierOf(earlier.totals)
   if (before === undefined) {
-    const text = `${previousTitleOf(days, locale)} unavailable`
-    return { text, spoken: text }
+    return { text: 'Unavailable', spoken: `${previousTitleOf(days, locale)} unavailable` }
   }
   const difference = current - before
   const size = textOf(Math.abs(difference), locale)

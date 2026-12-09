@@ -185,8 +185,8 @@
 // edge, top or height in the placeholder is not the landed card's, on Last 28 days and on Lifetime
 // at 1440px and 375px; at 1440px when a comparing card of the first two rows on Last 28 days is not
 // one line taller than on Lifetime, or, with the comparison preference off, not Lifetime's height;
-// and on Last 365 days, at 3, 4, 5 and 6 columns on a 640px grid and at 320px, when a change line
-// is taller than one line or wider than its card. At 1440px and 375px a real
+// and on Last 365 days and the channel's too-new first 28 days, at 3, 4, 5 and 6 columns on a
+// 640px grid and at 320px, when a change line is taller than one line or wider than its card. At 1440px and 375px a real
 // press on "About this revenue" and on "About the stored history" opens each card's toggletip,
 // holding its note, inside the window, a real Escape closes it with focus back on its button, and
 // a real Enter on the button opens it again; at 1440px and 375px, in Everything and with the
@@ -8498,10 +8498,10 @@ try {
     // two rows on Last 28 days is one line, the change line's place, taller than on Lifetime, and
     // with the stored compareToEarlierRange off, set through the preferences API as the switch
     // will, as tall as on Lifetime. Then, on Last 365 days, whose changes are the sample channel's
-    // widest, the change line of every comparing card that has one is one line and shows all its
-    // text: at each width in columns where the line's room changes (3, 4, 5 and 6), each card at
-    // that width on a grid at its narrowest, 40rem, and every card as wide as the grid at 320px, the
-    // narrowest window.
+    // widest, and on the channel's first 28 days, where every card says it is too new, the change
+    // line of every comparing card that has one is one line and shows all its text: at each width
+    // in columns where the line's room changes (3, 4, 5 and 6), each card at that width on a grid
+    // at its narrowest, 40rem, and every card as wide as the grid at 320px, the narrowest window.
     /** Runs `act` with the card comparison on, as `withFlags` does. */
     const withCardComparison = (act: () => Promise<void>) =>
       withFlags({ release_summary_rhythm: true, release_card_comparison: true }, act)
@@ -8616,6 +8616,12 @@ try {
         const saved = (await preferencesCall('GET')) as {
           layout?: { cards: { type: string; width: number }[] }
         }
+        // Last 365 days, whose changes are the sample channel's widest, and the channel's first 28
+        // days, whose earlier range starts before the channel, so every card says it is too new.
+        const ranges = [
+          ['Last 365 days', '/app/?window=last365'],
+          ["the channel's first 28 days", '/app/?window=custom&from=2024-08-20&to=2024-09-16'],
+        ] as const
         const problems: string[] = []
         try {
           // The signed-in screen is 40rem, the grid's narrowest with 12 columns, in a 696px window.
@@ -8626,26 +8632,32 @@ try {
               comparing.includes(card.type) ? { ...card, width: columns } : card,
             )
             await preferencesCall('PUT', { layout })
-            await goTo({ path: '/app/?window=last365', page: false })
-            const grid = (await evaluate(
-              `${landedGrid}?.getBoundingClientRect().width ?? 0`,
-            )) as number
-            if (Math.abs(grid - 640) > 0.5) {
-              throw new Error(`At 696px the summary's grid is ${at(grid)}, not 640px`)
+            for (const [name, path] of ranges) {
+              await goTo({ path, page: false })
+              const grid = (await evaluate(
+                `${landedGrid}?.getBoundingClientRect().width ?? 0`,
+              )) as number
+              if (Math.abs(grid - 640) > 0.5) {
+                throw new Error(`At 696px the summary's grid is ${at(grid)}, not 640px`)
+              }
+              problems.push(
+                ...(await lineProblems(`on ${name} at ${columns} columns on a 640px grid`)),
+              )
             }
-            problems.push(...(await lineProblems(`at ${columns} columns on a 640px grid`)))
           }
           await preferencesCall('DELETE')
           if (saved.layout) await preferencesCall('PUT', { layout: saved.layout })
           await send('Emulation.setDeviceMetricsOverride', { ...wideAt(320), mobile: false })
-          await goTo({ path: '/app/?window=last365', page: false })
-          problems.push(...(await lineProblems('at 320px')))
+          for (const [name, path] of ranges) {
+            await goTo({ path, page: false })
+            problems.push(...(await lineProblems(`on ${name} at 320px`)))
+          }
         } finally {
           await preferencesCall('DELETE')
           if (Object.keys(saved).length > 0) await preferencesCall('PUT', saved)
         }
         if (problems.length > 0) {
-          throw new Error(`On Last 365 days with the card comparison on: ${problems.join('; ')}`)
+          throw new Error(`With the card comparison on: ${problems.join('; ')}`)
         }
       }),
     )

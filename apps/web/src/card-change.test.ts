@@ -119,8 +119,6 @@ function comparingLines(lines: Record<string, Line | null>) {
   return { engagedViews, watchTime, revenue, views, subscribersGained }
 }
 
-const same = (text: string): Line => ({ shown: text, spoken: text })
-
 describe("the five comparing cards' change against the earlier range (stillstats#248)", () => {
   test.for([
     {
@@ -222,39 +220,48 @@ describe("the five comparing cards' change against the earlier range (stillstats
     {
       case: 'a channel newer than the earlier range',
       refusal: 'too_new',
-      text: 'Channel is newer than the previous 28 days',
+      line: { shown: 'Too new', spoken: 'Channel is newer than the previous 28 days' },
     },
     {
       case: 'a refused earlier read',
       refusal: 'google_failed',
-      text: 'Previous 28 days unavailable',
+      line: { shown: 'Unavailable', spoken: 'Previous 28 days unavailable' },
     },
     {
       case: 'an earlier read refused for the quota',
       refusal: 'quota_reserved',
-      text: 'Previous 28 days unavailable',
+      line: { shown: 'Unavailable', spoken: 'Previous 28 days unavailable' },
     },
-  ] as const)('for $case, each card says so in its change line', async ({ refusal, text }) => {
-    comparingApi({ ...previous28, refusal })
+  ] as const)(
+    'for $case, each card shows its short form in its change line, and a screen reader reads the whole sentence',
+    async ({ refusal, line }) => {
+      comparingApi({ ...previous28, refusal })
 
-    expect(comparingLines(await changeLinesIn())).toEqual({
-      engagedViews: same(text),
-      watchTime: same(text),
-      revenue: same(text),
-      views: same(text),
-      subscribersGained: same(text),
-    })
-  })
+      expect(comparingLines(await changeLinesIn())).toEqual({
+        engagedViews: line,
+        watchTime: line,
+        revenue: line,
+        views: line,
+        subscribersGained: line,
+      })
+    },
+  )
 
   test.for([
-    { refusal: 'too_new', text: 'Channel is newer than the previous day' },
-    { refusal: 'google_failed', text: 'Previous day unavailable' },
+    {
+      refusal: 'too_new',
+      line: { shown: 'Too new', spoken: 'Channel is newer than the previous day' },
+    },
+    {
+      refusal: 'google_failed',
+      line: { shown: 'Unavailable', spoken: 'Previous day unavailable' },
+    },
   ] as const)(
-    'an earlier range of one day is "the previous day": $text',
-    async ({ refusal, text }) => {
+    'an earlier range of one day is "the previous day" to a screen reader: $line.spoken',
+    async ({ refusal, line }) => {
       comparingApi({ from: '2026-10-03', to: '2026-10-03', refusal })
 
-      expect((await changeLinesIn()).engagedViews).toEqual(same(text))
+      expect((await changeLinesIn()).engagedViews).toEqual(line)
     },
   )
 
@@ -301,7 +308,7 @@ describe("the five comparing cards' change against the earlier range (stillstats
     const lines = await changeLinesIn()
 
     expect([lines.revenue, lines.views?.shown]).toEqual([
-      same('Previous 28 days unavailable'),
+      { shown: 'Unavailable', spoken: 'Previous 28 days unavailable' },
       '+300 (+25.0%)',
     ])
   })

@@ -874,9 +874,9 @@
 }
 
 /* The change line (stillstats issue 248) never wraps (stillstats issue 277): at a card's width
-   where its number and percent do not both fit, it shows the percent alone (changeTextAt), and a
-   sentence in its place longer than the card is cut short on its one line, the whole of it read to
-   a screen reader. The ratio line's rule above skips it, so the views line or the RPM line under it
+   where its number and percent do not both fit, it shows the percent alone (changeTextAt), and in
+   place of a sentence its short form. Only a percent too long even alone, from 1,000,000% up on a
+   card 3 columns wide, is cut short on its one line, the whole change read to a screen reader. The ratio line's rule above skips it, so the views line or the RPM line under it
    keeps one line's place, not two. */
 .card .card-change {
   overflow: hidden;
