@@ -229,3 +229,16 @@ Three proven breaks: two MEDIUM, one LOW. All three are behind `release_card_com
 
 - **Merge blockers:** finding 1 (the stored-history sentence is cut short at both approval sizes; its short form needs Nick's word) and finding 2 (a lag comparison with no day count on the card, against the decision's own premise).
 - **Follow-up:** finding 3 (a range with no views shows a fall in average view duration).
+
+## Remediation, 2026-12-09
+
+| Finding    | Commit                                                                                                                            | Proof                                                                                                                                              | Comments added | Verify verdict                                                                                                        |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- | --------------------------------------------------------------------------------------------------------------------- |
+| 1 (MEDIUM) | not fixed                                                                                                                         | not run                                                                                                                                            | 0              | blocked: the short form is copy, which waits on Nick's word on stillstats#278, and the lane is told to invent no copy |
+| 2 (MEDIUM) | `fa05e098` stillstats#278 pre-PR review 1 finding 2: Say how many days the impressions and CTR cards count while the history lags | red→green: `pnpm exec vitest run apps/web/src/card-change.test.ts` and `node docs/reviews/stillstats-278/repro/lag-change-carries-no-day-count.ts` | 0              | proved by execution                                                                                                   |
+| 3 (LOW)    | not fixed                                                                                                                         | not run                                                                                                                                            | 0              | deferred by design: a LOW                                                                                             |
+
+## Approach decisions
+
+- The count on a card compared over the history's lag: the "N of M days" label every partial span uses (`heldDaysLabelOf`), in the smaller line the impressions and CTR cards already keep for `partial`. `historyChangeOf` still reads `partial`, never the count.
+- Finding 1's mechanism, once Nick words the short form: the base's rule for a change sentence, a short form shown with the whole sentence spoken, as "Too new" and "Unavailable" (stillstats#277); and the walk's stub API answers the earlier history as the API does.
