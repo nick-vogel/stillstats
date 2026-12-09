@@ -35,6 +35,7 @@ import {
 } from './Placeholder.tsx'
 import { PublishDayTop } from './PublishDayTop.tsx'
 import {
+  compareToEarlierRangeOf,
   layoutOf,
   metricSetOf,
   rpmAdsAndPremiumOnlyOf,
@@ -482,7 +483,7 @@ export function ChannelSummaryFigures({
   const channelId = channel === null ? null : channel.id
   const revenueConsented = channel !== null && channel.revenueConsentedAt !== null
   const { window, range, format } = route
-  const { saved, confirmed } = usePreferences()
+  const { saved, confirmed, confirmedNow, settled } = usePreferences()
   // The uploads follow the video list's visibility switch, so a change of it reads again.
   const visibility = visibilityOf(route, saved)
   const summary = summaryRequestOf(route, visibility)
@@ -490,18 +491,45 @@ export function ChannelSummaryFigures({
   // The cards' place follows `compare`, the creator's choice as it shows; the summary's read
   // follows the server's. A turn on reads the summary again for its earlier part once the server
   // has confirmed it after confirming it off, while the creator still has it on, so a save that
-  // fails or is overtaken reads nothing (stillstats#279).
+  // fails or is overtaken reads nothing. The answer on screen shows no change while a turn off's
+  // save is out, as it may land, until that save has settled (stillstats#279).
   const confirmedCompare = changeShownOf(cardComparison, window, confirmed ?? saved)
   const compareNow = useRef(compare)
   useEffect(() => {
     compareNow.current = compare
   })
-  const [compareTurns, setCompareTurns] = useState({ needsRead: !confirmedCompare, turnsOn: 0 })
-  if (!confirmedCompare && !compareTurns.needsRead) {
-    setCompareTurns({ needsRead: true, turnsOn: compareTurns.turnsOn })
-  } else if (confirmedCompare && compare && compareTurns.needsRead) {
-    setCompareTurns({ needsRead: false, turnsOn: compareTurns.turnsOn + 1 })
+  const [compareTurns, setCompareTurns] = useState({
+    compare,
+    offs: 0,
+    offsSettled: 0,
+    needsRead: !confirmedCompare,
+    turnsOn: 0,
+  })
+  let turns = compareTurns
+  if (compare !== turns.compare) {
+    turns = { ...turns, compare, offs: turns.offs + (compare ? 0 : 1) }
   }
+  if (!confirmedCompare && !turns.needsRead) {
+    turns = { ...turns, needsRead: true }
+  } else if (confirmedCompare && compare && turns.needsRead) {
+    turns = { ...turns, needsRead: false, turnsOn: turns.turnsOn + 1 }
+  }
+  if (turns !== compareTurns) setCompareTurns(turns)
+  // An off that landed reads again on the next on, even when the on's save lands in the same render
+  // as the off's, so `confirmed` never shows it off.
+  useEffect(() => {
+    const offs = compareTurns.offs
+    if (offs === 0) return
+    void settled().then(() => {
+      const offLanded = !compareToEarlierRangeOf(confirmedNow?.() ?? {})
+      setCompareTurns((now) => ({
+        ...now,
+        offsSettled: Math.max(now.offsSettled, offs),
+        needsRead: now.needsRead || offLanded,
+      }))
+    })
+  }, [compareTurns.offs, settled, confirmedNow])
+  const offPending = compareTurns.offsSettled < compareTurns.offs
   // The cards are built from the answer at render, so a change of the RPM switch, the metric set or
   // the view builds them again and reads nothing. The metric set is a shared set (`metricSetOf`),
   // the same object while it holds the same metrics, so the view is built again only when it changes.
@@ -528,7 +556,11 @@ export function ChannelSummaryFigures({
             // An answer read before the change last turned on carries the earlier part of a turn
             // since turned off, if any, so its change never shows; the place stays held (`compare`
             // below) until the answer read for this turn lands.
-            compare: compare && !compareTurns.needsRead && read.turn === compareTurns.turnsOn,
+            compare:
+              compare &&
+              !compareTurns.needsRead &&
+              !offPending &&
+              read.turn === compareTurns.turnsOn,
           })
         : read,
     [
@@ -539,6 +571,7 @@ export function ChannelSummaryFigures({
       compare,
       compareTurns.needsRead,
       compareTurns.turnsOn,
+      offPending,
     ],
   )
 

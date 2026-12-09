@@ -371,6 +371,11 @@ export interface SavedPreferences {
   saved: Preferences
   /** The values the server last confirmed, which `saved` runs ahead of while a save is out. */
   confirmed?: Preferences
+  /**
+   * The values the server holds this moment, which `confirmed` shows only at the next render: a
+   * caller that awaits `settled()` reads here whether a save it waited on landed.
+   */
+  confirmedNow?: () => Preferences
   /** Saves the values given, and leaves every other saved preference as it was. */
   save(change: Preferences): void
   /**

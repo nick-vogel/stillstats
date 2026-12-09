@@ -648,6 +648,26 @@ describe('the switch in the controls bar that turns the change on and off (still
     expect(rendered.container.querySelector('.summary-grid')).not.toBeNull()
   })
 
+  test('pressed off and on again before the off save lands, the change shows nothing until the summary read again lands', async () => {
+    const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
+    rendered = await renderApp('?window=last28')
+    const shown = changeSwitch()
+    if (!shown) throw new Error('No switch in the controls bar')
+    const offSave = api.hold('PUT /api/me/preferences')
+
+    await press(shown)
+    await press(shown)
+
+    expect(changeSwitch()?.checked).toBe(true)
+    expect(Object.values(linesOnView()).every((line) => line === null)).toBe(true)
+
+    api.summaryEarlier = { ...previous28, totals: totalsOf(1100, 1200, 600, 40, 5) }
+    await act(async () => offSave.release())
+    await settle()
+
+    expect(comparingLines(linesOnView()).engagedViews?.shown).toBe('+100 (+9.1%)')
+  })
+
   test('a press sends the change switch event with its new state', async () => {
     comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
     rendered = await renderApp('?window=last28')

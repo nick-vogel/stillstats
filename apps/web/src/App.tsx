@@ -554,6 +554,7 @@ export function App({
   // The values the server last confirmed, which a failed save goes back to.
   const confirmed = useRef<Preferences>(signedInBootstrap?.preferences ?? {})
   const [confirmedSaved, setConfirmedSaved] = useState<Preferences>(() => confirmed.current)
+  const [confirmedNow] = useState(() => () => confirmed.current)
   // Whether a reset has succeeded since the screen opened, so a first read that lands after it,
   // with the values the server held before it, puts none of them back.
   const resetSinceOpened = useRef(false)
@@ -809,6 +810,7 @@ export function App({
     () => ({
       saved: saved ?? {},
       confirmed: confirmedSaved,
+      confirmedNow,
       save(change: Preferences): Promise<boolean> {
         setSaved((current) => ({ ...current, ...change }))
         const id = saves.started(change)
@@ -844,7 +846,7 @@ export function App({
       },
       settled,
     }),
-    [saved, confirmedSaved, writePreferences, settled, navigate, saves, showSuccess],
+    [saved, confirmedSaved, confirmedNow, writePreferences, settled, navigate, saves, showSuccess],
   )
   // What every screen reads: the preferences, with edit mode's draft as the layout while it lasts.
   const shownPreferences = useMemo(
