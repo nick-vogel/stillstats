@@ -206,3 +206,25 @@ Update `setConfirmedSaved(confirmed.current)` right after each of the three assi
 ## Verdict
 
 Not ready to open the PR — **3 MEDIUM** breaks (merge blockers), 0 CRITICAL, 0 HIGH, 0 LOW. All three stem from driving summary re-reads from optimistic `saved.compareToEarlierRange` rather than server-confirmed state and resolve together via the single unified mechanism in Finding 1.
+
+## Remediation, 2026-12-09
+
+Scope: the three MEDIUM findings, one cluster with one mechanism. No LOW finding was confirmed.
+
+| Finding    | Commit                                                                                                                                                             | Proof                                                                                                                                                                                                                                                                                                                                                                    | Comments added                                                                                                                                                         | Verify verdict      |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| 1 (MEDIUM) | `d2836943` stillstats#279 pre-PR review 1 finding 1: A turn on whose save fails still reads the summary, and can replace it with an alert                          | red then green: "a turn on whose save fails reads nothing again, and the landed summary stays" in `pnpm exec vitest run apps/web/src/card-change.test.ts`, red with "expected 2 to be 1" before the fix; `pnpm exec vitest run --config docs/reviews/stillstats-279/repro/vitest.config.ts --root .` passes 3 of 3 after it; the web suite passes (85 files, 3102 tests) | 2: why the cards' place and the summary's read follow different sources, and what `confirmed` holds against `saved`; the old 3-line `compareTurns` comment is replaced | proved by execution |
+| 2 (MEDIUM) | `7aca6c17` stillstats#279 pre-PR review 1 finding 2: Pressed on then off before the first save lands, the summary is read while the server still has the switch on | red then green: "pressed on then off before the first save lands, it reads nothing again", red with "expected 2 to be 1" before finding 1's fix                                                                                                                                                                                                                          | 0                                                                                                                                                                      | proved by execution |
+| 3 (MEDIUM) | `1a9a22a8` stillstats#279 pre-PR review 1 finding 3: A turn off whose save fails blanks the change it showed and reads the summary again                           | red then green: "a turn off whose save fails keeps the change it showed, and reads nothing again", red with "expected 2 to be 1" before finding 1's fix                                                                                                                                                                                                                  | 0                                                                                                                                                                      | proved by execution |
+
+### Known regressions, deferred
+
+None.
+
+### Rework briefs
+
+None.
+
+### Approach decisions, this round
+
+- The switch's re-read (findings 1 to 3): one gate on the server-confirmed preferences. App publishes `confirmed` beside `saved` in the preferences context, set wherever its confirmed ref already is (the first read, a save's success, a reset); the summary keeps the cards' place on `saved` and starts a turn only once `confirmed` has the switch on after having it off, while `saved` still has it on. Mirrors the confirmed ref App already keeps for a failed save's revert. The residual case the brief names, a re-read already out when the creator turns the switch off and that read failing outright, is left as the summary's alert, as on any failed summary read.
