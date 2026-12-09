@@ -174,7 +174,11 @@
 // or the charts start below 900px, and when the watch hours card at 375px is taller than its
 // content (stillstats#247); on the free sample channel, when the impressions and CTR cards, which
 // say no history is stored, are not as tall as their row's other cards, or taller than the paid
-// channel's impressions card; and with the rhythm off, at 1440px and 375px, when a card's place in
+// channel's impressions card; with the same held read, when a card whose label or smaller line wraps
+// past the lines its type keeps lands taller than its placeholder (stillstats#317): in Everything at
+// 1100px and 740px on the paid and the free sample channel, and with the metric cards and the
+// Subscribers card 3 columns wide at 1280px, 1100px, 1000px and 960px, or when the paid channel's
+// CTR card there is too wide to wrap its label; and with the rhythm off, at 1440px and 375px, when a card's place in
 // the held placeholder is not where it lands (stillstats#135), or a metric card or the Subscribers
 // card is other than a card's place tall. At 1440px and 375px a real
 // press on "About this revenue" and on "About the stored history" opens each card's toggletip,
@@ -8475,6 +8479,71 @@ try {
           } finally {
             stub.setTier('paid')
           }
+        }),
+    )
+
+    // stillstats#317: with the summary rhythm on, the same held read at the widths between 1440px
+    // and 375px where a card's label or a smaller line wraps past the lines its type keeps, so the
+    // card lands taller than its placeholder unless its place keeps the wrapped lines at that width.
+    // On the paid sample channel in Everything at 1100px and 740px, where the CTR card's label wraps
+    // beside its info button; in a creator's own layout of Everything's cards with every metric card
+    // and the Subscribers card 3 columns wide, the catalog's least, at 1280px, 1100px, 1000px and
+    // 960px, where the labels, the ratio line and the threshold line wrap too, with "Get more views"
+    // left out, as its own wrap is not this one; and on the free sample channel in Everything at
+    // 1100px and 740px, whose cards say no history is stored. At each paid width the step also
+    // reads the CTR card's width, so a sidebar or grid change that leaves it too wide to wrap its
+    // label (about 265px) fails the step rather than letting it pass without testing the wrap.
+    await walk(
+      "state: a card whose lines wrap lands in its placeholder's place with the summary rhythm on",
+      () =>
+        withSummaryRhythm(async () => {
+          const saved = (await preferencesCall('GET')) as object
+          const { from: _from, ...everything } = appliedCopyOf('everything')
+          const threeWide = {
+            ...everything,
+            cards: everything.cards
+              .filter(({ type }) => type !== 'getMoreViews')
+              .map((card) => (rowSharers.includes(card.type) ? { ...card, width: 3 } : card)),
+          }
+          const runs = [
+            ['Everything', null, 'paid', [1100, 740]],
+            ['Everything', null, 'free', [1100, 740]],
+            ["a creator's own layout of 3-wide cards", threeWide, 'paid', [1280, 1100, 1000, 960]],
+          ] as const
+          const problems: string[] = []
+          try {
+            for (const [name, layout, tier, windows] of runs) {
+              stub.setTier(tier)
+              await preferencesCall('DELETE')
+              if (layout) await preferencesCall('PUT', { ...saved, layout })
+              else if (Object.keys(saved).length > 0) await preferencesCall('PUT', saved)
+              for (const windowWidth of windows) {
+                const where = `On the ${tier} sample channel in ${name} at ${windowWidth}px`
+                await send('Emulation.setDeviceMetricsOverride', {
+                  ...wideAt(windowWidth),
+                  mobile: false,
+                })
+                const landing = await summaryLanding(where)
+                const ctr = (await evaluate(
+                  `${landedGrid}?.querySelector(':scope > [data-card-type="ctr"] .card')?.getBoundingClientRect().width ?? null`,
+                )) as number | null
+                if (ctr === null) throw new Error(`${where} no ctr card landed`)
+                if (tier === 'paid' && ctr > 265) {
+                  problems.push(
+                    `${where} the CTR card is ${at(ctr)} wide, too wide to wrap its label, so nothing wraps to test`,
+                  )
+                }
+                problems.push(
+                  ...landing.problems.map((problem) => `${where} (CTR card ${at(ctr)}) ${problem}`),
+                )
+              }
+            }
+          } finally {
+            stub.setTier('paid')
+            await preferencesCall('DELETE')
+            if (Object.keys(saved).length > 0) await preferencesCall('PUT', saved)
+          }
+          if (problems.length > 0) throw new Error(problems.join('; '))
         }),
     )
 
