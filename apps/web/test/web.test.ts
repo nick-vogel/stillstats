@@ -2190,6 +2190,9 @@ describe('the web app in the visual system', () => {
         'head-text': '.video-detail-head > div:not(.placeholder)',
         'audience-card': '.audience-column > [data-slot="card"]',
         'video-breakdown': '.video-detail-breakdowns > .video-detail-section',
+        // A summary card's place at its width with the summary rhythm on, which its placeholder
+        // holds (stillstats#317).
+        'summary-card': '.summary-grid[data-rhythm] > [data-card-type="ctr"]',
       }
 
       for (const [name, box] of Object.entries(containers)) {

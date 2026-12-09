@@ -802,13 +802,14 @@
 /* The place a card's number keeps: two lines at its least 1.125rem, at its line height of 1.2.
    A card's place: its padding and border around its label and the gap under it, its number's
    place, and the two smaller lines under that with the gap above each, the views line and the
-   ratio line's place of two lines (.card .card-detail + .card-detail). Every card keeps it as its
-   least height, and the card placeholder is that tall, so a row of cards is as tall as its
-   placeholders however the grid wraps (creator-analytics issue 119, W24). The short card's place:
+   ratio line's place of two lines (.card .card-detail:not(.card-change) + .card-detail). Every
+   card keeps it as its least height, and the card placeholder is that tall, so a row of cards is
+   as tall as its placeholders however the grid wraps (creator-analytics issue 119, W24). The short
+   card's place:
    its 1rem line at the body's line height of 1.5, its padding and its border, which its placeholder
    is as tall as. A video's row of cards and the channel summary's grid both read them. With
-   release_summary_rhythm on, the summary's cards take their type's place instead (below .summary-grid,
-   stillstats issue 257, until stillstats issue 259 removes the flag). */
+   release_summary_rhythm on, the summary's cards take their type's place at their width instead
+   (below .summary-grid, stillstats issues 257 and 317, until stillstats issue 259 removes the flag). */
 .cards,
 .summary-grid {
   --card-number-place: calc(2 * 1.125rem * 1.2);
@@ -868,8 +869,19 @@
 /* The ratio line, the engaged views card's second smaller line, wraps on a card narrower than about
    18rem, so it keeps the place of two lines on any card, and the card is as tall whether it wraps
    or not (creator-analytics issue 242). */
-.card .card-detail + .card-detail {
+.card .card-detail:not(.card-change) + .card-detail {
   min-height: var(--card-ratio-place);
+}
+
+/* The change line (stillstats issue 248) never wraps (stillstats issue 277): at a card's width
+   where its number and percent do not both fit, it shows the percent alone (changeTextAt), and in
+   place of a sentence its short form. Only a percent too long even alone, from 1,000,000% up on a
+   card 3 columns wide, is cut short on its one line, the whole change read to a screen reader. The ratio line's rule above skips it, so the views line or the RPM line under it
+   keeps one line's place, not two. */
+.card .card-change {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* On a screen too small to stack the charts, a card that chooses its chart: the label's button
@@ -1095,25 +1107,48 @@
    whether it shows or not, with the 0.25rem gap above each; never a line no card of the type shows.
    Views, subscribers gained, average view duration and watch hours show a label and a number alone.
    Revenue keeps its RPM line's place, and impressions and CTR their "N of M days" line's, one line
-   each. Engaged views keeps its views line's and its ratio line's two lines (creator-analytics issue
-   242), and the Subscribers card its threshold line's two lines, which wrap on a narrow card. The
+   each on a wide card. Engaged views keeps its views line's and its ratio line's two lines
+   (creator-analytics issue 242), and the Subscribers card its threshold line's two lines. The
    number's place is one line at its 1.75rem: no figure but an amount with a currency code wraps, and
    the sample channel's widest, "$1,479.81", 9 characters at the number's least 1.125rem, takes
    97.2px, within the 106px inside the narrowest card, 3 columns at the grid's 40rem, so its size,
-   a share of the card's width, keeps it on one line at every width. The landed card takes its
-   type's place as its least height and stretches to its row, as the placeholder does, so the
-   placeholder holds each card where it lands. A message in place of a number keeps the place and
-   grows the row when it is longer. Set on the grid's child, so the landed card, edit mode's and the
-   placeholder read the same place. */
+   a share of the card's width, keeps it on one line at every width. The label and the smaller lines
+   take the number's rule too: a line that cannot hold on the lines its type keeps at a card's width
+   keeps its wrapped lines' place below that width (below, stillstats issue 317). The landed card
+   takes its type's place at its width as its least height and stretches to its row, as the
+   placeholder does, so the placeholder holds each card where it lands. A message in place of a
+   number keeps the place and grows the row when it is longer. Set on the grid's child, so the
+   landed card, edit mode's and the placeholder read the same place. */
 .summary-grid[data-rhythm] > * {
   --card-number-place: calc(1.75rem * 1.2);
   --card-line-place: calc(0.25rem + 0.9375rem * 1.4);
   --card-lines-place: 0px;
+  --card-change-place: 0px;
   --card-type-place: calc(
     var(--card-head-place) +
     var(--card-number-place) +
+    var(--card-change-place) +
     var(--card-lines-place)
   );
+}
+
+/* The Change line's place (stillstats issue 277): one line with the gap above it, on each metric
+   card type that compares its figure, never the Subscribers card or "Get more views", reserved
+   where the grid carries data-compare, which the placeholder's grid and the landed grid both read
+   from the window and the creator's preference, never from the answer (changeShownOf). A card
+   whose change is a sentence, or empty, holds the same one line. */
+.summary-grid[data-rhythm][data-compare]
+  > :where(
+    [data-card-type="engagedViews"],
+    [data-card-type="watchTime"],
+    [data-card-type="revenue"],
+    [data-card-type="views"],
+    [data-card-type="subscribersGained"],
+    [data-card-type="averageViewDuration"],
+    [data-card-type="impressions"],
+    [data-card-type="ctr"]
+  ) {
+  --card-change-place: var(--card-line-place);
 }
 
 .summary-grid[data-rhythm]
@@ -1129,13 +1164,109 @@
   --card-lines-place: calc(0.25rem + var(--card-ratio-place));
 }
 
-.summary-grid[data-rhythm] .card {
-  min-height: var(--card-type-place);
+/* A card's place at its width (stillstats issue 317). The placeholder knows a card's type and width
+   and nothing of its data, so a line that wraps past the lines its type keeps would land the card
+   taller than its placeholder and move everything under its row. Each row sharer's grid child is a
+   named size container, and below the widths measured here, card widths with the Switzer and
+   JetBrains Mono fonts, the card and its placeholder add the wrapped lines' place, a label line of
+   0.875rem at 1.6 or a smaller line of 0.9375rem at 1.4, to the type's place. Each threshold errs
+   wide, as a place larger than the content moves nothing: the landed card takes it as its least
+   height too.
+   - 16.75rem: CTR's label, "Impressions click-through rate" beside its 1.5rem info button and the
+     0.5rem gap (.card dt:has(> .card-info)), takes two lines on a card 265.5px wide or less.
+   - 13.5rem: revenue's, impressions' and CTR's smaller line, the type's longest, 19 characters, as
+     "1,234 of 5,678 days" or an RPM in a long currency: 9px a character in JetBrains Mono at
+     0.9375rem, inside the card's 2.5rem padding and 2px border, takes two lines on a card under
+     213px. The sample's "18 of 28 days" and RPM hold on one line down to 158.75px; the place holds
+     the type's longest line, as a card's height is its type's, not its data's.
+   - 12.25rem: revenue's label, "Estimated revenue" beside its info button, takes two lines at 192px.
+   - 11.75rem: CTR's label takes three lines at 185px; "Average view duration" takes two at
+     182.75px; the engaged views card's ratio line, "Views are 1.4× engaged views", takes three at
+     167.75px.
+   - 11rem: "Subscribers gained" takes two lines at 164.25px, and the Subscribers card's threshold
+     line, "~51.7K to a Silver plaque", three at 158.75px.
+   - 9.5rem: the ratio line takes four lines, and the views line, "46,479 views", two, at 149.75px.
+   The rule's own limits: a line longer than the text its threshold was measured from, such as a
+   label reworded longer, still wraps past its place and moves the page by one line, as does a
+   fallback font wider than Switzer while the fonts load, since the thresholds are those fonts'
+   metrics written in rem. Edit mode, whose info button takes 1.75rem more of the label's line, has
+   no threshold of its own: it draws no placeholder, so nothing moves as it lands, and its card grows
+   by its content there. The container is named and queried by name, so .card's own inline-size
+   container still answers the number's 100cqi. Only the metric cards and the Subscribers card are
+   containers: the charts, the numbers table and "Get more views" stay outside, as a container
+   around the charts would answer any unnamed query inside them. */
+.summary-grid[data-rhythm] > [data-card-type="engagedViews"],
+.summary-grid[data-rhythm] > [data-card-type="watchTime"],
+.summary-grid[data-rhythm] > [data-card-type="revenue"],
+.summary-grid[data-rhythm] > [data-card-type="views"],
+.summary-grid[data-rhythm] > [data-card-type="subscribersGained"],
+.summary-grid[data-rhythm] > [data-card-type="averageViewDuration"],
+.summary-grid[data-rhythm] > [data-card-type="impressions"],
+.summary-grid[data-rhythm] > [data-card-type="ctr"],
+.summary-grid[data-rhythm] > [data-card-type="subscribers"] {
+  container: summary-card / inline-size;
+}
+
+.summary-grid[data-rhythm] :is(.card, .placeholder-card) {
+  --card-head-line: calc(0.875rem * 1.6);
+  --card-detail-line: calc(0.9375rem * 1.4);
+  min-height: calc(var(--card-type-place) + var(--card-wrap-place, 0px));
 }
 
 .summary-grid[data-rhythm] .placeholder-card {
   height: auto;
-  min-height: var(--card-type-place);
+}
+
+@container summary-card (max-width: 16.75rem) {
+  [data-card-type="ctr"] :is(.card, .placeholder-card) {
+    --card-wrap-place: var(--card-head-line);
+  }
+}
+
+@container summary-card (max-width: 13.5rem) {
+  :is([data-card-type="revenue"], [data-card-type="impressions"]) :is(.card, .placeholder-card) {
+    --card-wrap-place: var(--card-detail-line);
+  }
+
+  [data-card-type="ctr"] :is(.card, .placeholder-card) {
+    --card-wrap-place: calc(var(--card-head-line) + var(--card-detail-line));
+  }
+}
+
+@container summary-card (max-width: 12.25rem) {
+  [data-card-type="revenue"] :is(.card, .placeholder-card) {
+    --card-wrap-place: calc(var(--card-head-line) + var(--card-detail-line));
+  }
+}
+
+@container summary-card (max-width: 11.75rem) {
+  [data-card-type="ctr"] :is(.card, .placeholder-card) {
+    --card-wrap-place: calc(2 * var(--card-head-line) + var(--card-detail-line));
+  }
+
+  [data-card-type="averageViewDuration"] :is(.card, .placeholder-card) {
+    --card-wrap-place: var(--card-head-line);
+  }
+
+  [data-card-type="engagedViews"] :is(.card, .placeholder-card) {
+    --card-wrap-place: calc(2 * var(--card-detail-line));
+  }
+}
+
+@container summary-card (max-width: 11rem) {
+  [data-card-type="subscribersGained"] :is(.card, .placeholder-card) {
+    --card-wrap-place: var(--card-head-line);
+  }
+
+  [data-card-type="subscribers"] :is(.card, .placeholder-card) {
+    --card-wrap-place: var(--card-detail-line);
+  }
+}
+
+@container summary-card (max-width: 9.5rem) {
+  [data-card-type="engagedViews"] :is(.card, .placeholder-card) {
+    --card-wrap-place: calc(3 * var(--card-detail-line));
+  }
 }
 
 /* The notes under the cards, a row of their own before the charts, at the screen's 1.5rem gap
@@ -2692,8 +2823,9 @@
 
 /* One card's place (--card-place, .cards and .summary-grid), which every card keeps as its least
    height, so a row of cards is as tall as its placeholders at any width. With
-   release_summary_rhythm on, the summary's card placeholder is its type's place instead, stretched
-   to its row as the card is (.summary-grid[data-rhythm], stillstats issue 257). */
+   release_summary_rhythm on, the summary's card placeholder is its type's place at its width
+   instead, stretched to its row as the card is (.summary-grid[data-rhythm], stillstats issues 257
+   and 317). */
 .placeholder-card {
   height: var(--card-place);
   border-radius: 1rem;

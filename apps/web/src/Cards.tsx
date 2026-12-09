@@ -1,6 +1,7 @@
 import { ExternalLink } from 'lucide-react'
 import type { CSSProperties } from 'react'
 import { track } from './analytics.ts'
+import { changeTextAt } from './card-change.ts'
 import type { CardNote } from './card-notes.ts'
 import type { Card, NoConsentCard } from './cards.ts'
 import type { ChartCardChoice } from './metric-charts.ts'
@@ -21,7 +22,8 @@ type ConsentProps = { onGiveRevenueConsent: () => void } | { onGiveRevenueConsen
  * stretched over the whole card, pressed when its chart is among the charts shown
  * (`choice.shown`). A smaller line with a chart of its own, the revenue card's RPM line, is a
  * second button raised above the label's, pressed when its chart shows. Its **Change** line, when it
- * has one, sits right under the number (stillstats#248). The card is marked when
+ * has one, sits right under the number (stillstats#248), as the text that fits on one line at its
+ * width in the summary's grid, `columns` (`changeTextAt`, stillstats#277). The card is marked when
  * either of its charts shows. With a `note` (stillstats#255), its head ends in the note's info
  * button, which opens the note as a toggletip; without one it has none. Its `dt` and `dd` sit in a
  * `div`, so it goes inside a `dl`: `Cards`' row, or the channel summary grid's card
@@ -31,11 +33,14 @@ export function MetricCard({
   card: { label, text, change, detail, ratio, message, consentButton, chart, detailChart },
   choice,
   note,
+  columns,
   onGiveRevenueConsent,
 }: {
   card: Card
   choice?: ChartCardChoice | undefined
   note?: CardNote | null | undefined
+  /** The card's width in the summary's grid, in columns; none outside it. */
+  columns?: number | undefined
 } & ConsentProps) {
   const chooses = chart && choice?.charts.includes(chart) ? chart : undefined
   const chosen = chooses !== undefined && choice?.shown.includes(chooses) === true
@@ -82,7 +87,7 @@ export function MetricCard({
       {change && (
         // A screen reader reads the change in words, with the earlier range it is against.
         <dd className="card-detail card-change">
-          <span aria-hidden="true">{change.text}</span>
+          <span aria-hidden="true">{changeTextAt(change, columns)}</span>
           <span className="visually-hidden">{change.spoken}</span>
         </dd>
       )}
