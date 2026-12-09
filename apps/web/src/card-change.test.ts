@@ -6,7 +6,11 @@
 // with no colour or emphasis, where it sits, or that it holds one line: the browser walk and Nick's
 // check of the summary at 1440x900 and 375px with the flags on in staging cover those.
 
-import type { ChannelSummaryEarlier, EarlierTotals } from '@creator-analytics/api-types'
+import {
+  appliedCopyOf,
+  type ChannelSummaryEarlier,
+  type EarlierTotals,
+} from '@creator-analytics/api-types'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { type FakeApi, installFakeApi, type RenderedApp, renderApp } from './fake-api.ts'
 import { everythingSaved } from './layout-seeds.ts'
@@ -115,8 +119,6 @@ function comparingLines(lines: Record<string, Line | null>) {
   return { engagedViews, watchTime, revenue, views, subscribersGained }
 }
 
-const same = (text: string): Line => ({ shown: text, spoken: text })
-
 describe("the five comparing cards' change against the earlier range (stillstats#248)", () => {
   test.for([
     {
@@ -218,39 +220,48 @@ describe("the five comparing cards' change against the earlier range (stillstats
     {
       case: 'a channel newer than the earlier range',
       refusal: 'too_new',
-      text: 'Channel is newer than the previous 28 days',
+      line: { shown: 'Too new', spoken: 'Channel is newer than the previous 28 days' },
     },
     {
       case: 'a refused earlier read',
       refusal: 'google_failed',
-      text: 'Previous 28 days unavailable',
+      line: { shown: 'Unavailable', spoken: 'Previous 28 days unavailable' },
     },
     {
       case: 'an earlier read refused for the quota',
       refusal: 'quota_reserved',
-      text: 'Previous 28 days unavailable',
+      line: { shown: 'Unavailable', spoken: 'Previous 28 days unavailable' },
     },
-  ] as const)('for $case, each card says so in its change line', async ({ refusal, text }) => {
-    comparingApi({ ...previous28, refusal })
+  ] as const)(
+    'for $case, each card shows its short form in its change line, and a screen reader reads the whole sentence',
+    async ({ refusal, line }) => {
+      comparingApi({ ...previous28, refusal })
 
-    expect(comparingLines(await changeLinesIn())).toEqual({
-      engagedViews: same(text),
-      watchTime: same(text),
-      revenue: same(text),
-      views: same(text),
-      subscribersGained: same(text),
-    })
-  })
+      expect(comparingLines(await changeLinesIn())).toEqual({
+        engagedViews: line,
+        watchTime: line,
+        revenue: line,
+        views: line,
+        subscribersGained: line,
+      })
+    },
+  )
 
   test.for([
-    { refusal: 'too_new', text: 'Channel is newer than the previous day' },
-    { refusal: 'google_failed', text: 'Previous day unavailable' },
+    {
+      refusal: 'too_new',
+      line: { shown: 'Too new', spoken: 'Channel is newer than the previous day' },
+    },
+    {
+      refusal: 'google_failed',
+      line: { shown: 'Unavailable', spoken: 'Previous day unavailable' },
+    },
   ] as const)(
-    'an earlier range of one day is "the previous day": $text',
-    async ({ refusal, text }) => {
+    'an earlier range of one day is "the previous day" to a screen reader: $line.spoken',
+    async ({ refusal, line }) => {
       comparingApi({ from: '2026-10-03', to: '2026-10-03', refusal })
 
-      expect((await changeLinesIn()).engagedViews).toEqual(same(text))
+      expect((await changeLinesIn()).engagedViews).toEqual(line)
     },
   )
 
@@ -297,7 +308,7 @@ describe("the five comparing cards' change against the earlier range (stillstats
     const lines = await changeLinesIn()
 
     expect([lines.revenue, lines.views?.shown]).toEqual([
-      same('Previous 28 days unavailable'),
+      { shown: 'Unavailable', spoken: 'Previous 28 days unavailable' },
       '+300 (+25.0%)',
     ])
   })
@@ -349,6 +360,9 @@ function ratioTotalsOf(
     ...(history ? { history } : {}),
   }
 }
+
+/** A line that shows and reads the same text, or, with '', an empty line. */
+const same = (text: string): Line => ({ shown: text, spoken: text })
 
 /** The three cards' lines this ticket adds. */
 function ratioLines(lines: Record<string, Line | null>) {
@@ -473,17 +487,17 @@ describe("the impressions, CTR and average view duration cards' change (stillsta
   })
 
   test.for([
-    { refusal: 'too_new', text: 'Channel is newer than the previous 28 days' },
-    { refusal: 'google_failed', text: 'Previous 28 days unavailable' },
+    { refusal: 'too_new', shown: 'Too new', spoken: 'Channel is newer than the previous 28 days' },
+    { refusal: 'google_failed', shown: 'Unavailable', spoken: 'Previous 28 days unavailable' },
   ] as const)(
     'for a $refusal earlier read, the three cards say so as the sum cards do',
-    async ({ refusal, text }) => {
+    async ({ refusal, shown, spoken }) => {
       paidComparingApi({ ...previous28, refusal })
 
       expect(ratioLines(await changeLinesIn())).toEqual({
-        impressions: same(text),
-        ctr: same(text),
-        averageViewDuration: same(text),
+        impressions: { shown, spoken },
+        ctr: { shown, spoken },
+        averageViewDuration: { shown, spoken },
       })
     },
   )
@@ -621,4 +635,91 @@ describe("the impressions, CTR and average view duration cards' change (stillsta
 
     expect([lines.impressions, lines.ctr]).toEqual([same(''), same('')])
   })
+})
+
+// stillstats#277: the change line's place. happy-dom lays nothing out, so no test here sees the
+// place itself, that the placeholder holds it, or that the line takes one line at a card's width:
+// the browser walk measures those in Chrome, and Nick's check of the summary at 1440x900 and 375px
+// with the flags on in staging covers what the sample channel's figures do not.
+describe("the change line's place and its text at a card's width (stillstats#277)", () => {
+  /** A creator on Everything with each card of `types` at `width` columns. */
+  function everythingWith(types: string[], width: number) {
+    const layout = appliedCopyOf('everything')
+    return {
+      ...everythingSaved,
+      layout: {
+        ...layout,
+        cards: layout.cards.map((card) => (types.includes(card.type) ? { ...card, width } : card)),
+      },
+    }
+  }
+
+  test('a card 3 columns wide shows the percent alone where the number and the percent do not both fit, and a screen reader reads the whole change', async () => {
+    const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
+    api.preferences = everythingWith(['engagedViews', 'revenue'], 3)
+
+    const { engagedViews, revenue } = await changeLinesIn()
+
+    expect({ engagedViews, revenue }).toEqual({
+      engagedViews: { shown: '(+20.0%)', spoken: 'Up 20.0%, 200 more than the previous 28 days' },
+      revenue: { shown: '(+9.6%)', spoken: 'Up 9.6%, $0.48 more than the previous 28 days' },
+    })
+  })
+
+  test('from 100% up the percent has no decimal place, in the line and to a screen reader, and below 100% it keeps one', async () => {
+    comparingApi({ ...previous28, totals: totalsOf(600, 1200, 370, 40, 2.7402) })
+
+    const { engagedViews, watchTime, revenue } = await changeLinesIn()
+
+    expect({ engagedViews, watchTime, revenue }).toEqual({
+      engagedViews: {
+        shown: '+600 (+100%)',
+        spoken: 'Up 100%, 600 more than the previous 28 days',
+      },
+      watchTime: { shown: '+6.1 (+99.5%)', spoken: 'Up 99.5%, 6.1 more than the previous 28 days' },
+      // 99.98%, which one decimal place would write as 100.0%.
+      revenue: { shown: '+$2.74 (+100%)', spoken: 'Up 100%, $2.74 more than the previous 28 days' },
+    })
+  })
+
+  test('a rise of more than 10,000% shows whole as the percent alone on a card 3 columns wide', async () => {
+    const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1, 600, 40, 5) })
+    api.preferences = everythingWith(['views'], 3)
+
+    expect((await changeLinesIn()).views?.shown).toBe('(+149,900%)')
+  })
+
+  test('a zero base at a width where both do not fit shows the en dash alone in its brackets', async () => {
+    const api = comparingApi({ ...previous28, totals: totalsOf(0, 0, 0, 0, 0) })
+    api.summaryRevenue = {
+      estimatedRevenue: 12_345.67,
+      estimatedAdRevenue: 4,
+      estimatedRedPartnerRevenue: 0,
+      currency: 'USD',
+      noFormatRevenue: 0,
+      everyFormatRevenue: 12_345.67,
+    }
+    api.preferences = everythingWith(['revenue'], 3)
+
+    expect((await changeLinesIn()).revenue).toEqual({
+      shown: '(–)',
+      spoken: '$12,345.67 more than the previous 28 days, which had none',
+    })
+  })
+
+  test.for([
+    ['with the compareToEarlierRange preference off', '?window=last28', false],
+    ['on Lifetime', '?window=lifetime', true],
+  ] as const)(
+    '%s no card shows a change, even when the answer carries an earlier range',
+    async ([_case, address, compare]) => {
+      const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
+      api.preferences = { ...api.preferences, compareToEarlierRange: compare }
+
+      const lines = await changeLinesIn(address)
+
+      expect(Object.keys(lines).length).toBeGreaterThan(0)
+      expect(Object.values(lines).every((line) => line === null)).toBe(true)
+    },
+  )
 })

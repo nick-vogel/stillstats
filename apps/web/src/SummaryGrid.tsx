@@ -50,13 +50,15 @@ export interface GridEdit {
  * (`release_summary_rhythm`, stillstats#256) the grid carries `data-rhythm`, under which the
  * stylesheet sets a section's start 1.5rem below what precedes it, and each child of a row after
  * the first that holds a section's start carries `data-section-row`, so on a wide screen the cards
- * beside that start move down with it.
+ * beside that start move down with it. With `compare` the grid carries `data-compare`, under which
+ * the stylesheet gives each comparing card type the **Change** line's place (stillstats#277).
  */
 export function SummaryGrid({
   items,
   children,
   edit,
   rhythm = false,
+  compare = false,
 }: {
   items: Placed<SummaryGridItem>[]
   /** What the item's child holds. */
@@ -64,6 +66,11 @@ export function SummaryGrid({
   edit?: GridEdit | undefined
   /** Whether `release_summary_rhythm` is on: off when absent. */
   rhythm?: boolean | undefined
+  /**
+   * Whether the cards hold the **Change** line's place (`changeShownOf`, stillstats#277): off when
+   * absent.
+   */
+  compare?: boolean | undefined
 }) {
   const grid = useRef<HTMLDivElement>(null)
   // The rows after the first that hold a section's start, the charts or the numbers table.
@@ -86,7 +93,12 @@ export function SummaryGrid({
     card.focus()
   })
   return (
-    <div className="summary-grid" ref={grid} data-rhythm={rhythm ? '' : undefined}>
+    <div
+      className="summary-grid"
+      ref={grid}
+      data-rhythm={rhythm ? '' : undefined}
+      data-compare={compare ? '' : undefined}
+    >
       {items.map((item) => {
         const style = {
           '--card-width': item.width,

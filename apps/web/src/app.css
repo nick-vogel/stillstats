@@ -802,9 +802,10 @@
 /* The place a card's number keeps: two lines at its least 1.125rem, at its line height of 1.2.
    A card's place: its padding and border around its label and the gap under it, its number's
    place, and the two smaller lines under that with the gap above each, the views line and the
-   ratio line's place of two lines (.card .card-detail + .card-detail). Every card keeps it as its
-   least height, and the card placeholder is that tall, so a row of cards is as tall as its
-   placeholders however the grid wraps (creator-analytics issue 119, W24). The short card's place:
+   ratio line's place of two lines (.card .card-detail:not(.card-change) + .card-detail). Every
+   card keeps it as its least height, and the card placeholder is that tall, so a row of cards is
+   as tall as its placeholders however the grid wraps (creator-analytics issue 119, W24). The short
+   card's place:
    its 1rem line at the body's line height of 1.5, its padding and its border, which its placeholder
    is as tall as. A video's row of cards and the channel summary's grid both read them. With
    release_summary_rhythm on, the summary's cards take their type's place at their width instead
@@ -868,8 +869,19 @@
 /* The ratio line, the engaged views card's second smaller line, wraps on a card narrower than about
    18rem, so it keeps the place of two lines on any card, and the card is as tall whether it wraps
    or not (creator-analytics issue 242). */
-.card .card-detail + .card-detail {
+.card .card-detail:not(.card-change) + .card-detail {
   min-height: var(--card-ratio-place);
+}
+
+/* The change line (stillstats issue 248) never wraps (stillstats issue 277): at a card's width
+   where its number and percent do not both fit, it shows the percent alone (changeTextAt), and in
+   place of a sentence its short form. Only a percent too long even alone, from 1,000,000% up on a
+   card 3 columns wide, is cut short on its one line, the whole change read to a screen reader. The ratio line's rule above skips it, so the views line or the RPM line under it
+   keeps one line's place, not two. */
+.card .card-change {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* On a screen too small to stack the charts, a card that chooses its chart: the label's button
@@ -1111,11 +1123,32 @@
   --card-number-place: calc(1.75rem * 1.2);
   --card-line-place: calc(0.25rem + 0.9375rem * 1.4);
   --card-lines-place: 0px;
+  --card-change-place: 0px;
   --card-type-place: calc(
     var(--card-head-place) +
     var(--card-number-place) +
+    var(--card-change-place) +
     var(--card-lines-place)
   );
+}
+
+/* The Change line's place (stillstats issue 277): one line with the gap above it, on each metric
+   card type that compares its figure, never the Subscribers card or "Get more views", reserved
+   where the grid carries data-compare, which the placeholder's grid and the landed grid both read
+   from the window and the creator's preference, never from the answer (changeShownOf). A card
+   whose change is a sentence, or empty, holds the same one line. */
+.summary-grid[data-rhythm][data-compare]
+  > :where(
+    [data-card-type="engagedViews"],
+    [data-card-type="watchTime"],
+    [data-card-type="revenue"],
+    [data-card-type="views"],
+    [data-card-type="subscribersGained"],
+    [data-card-type="averageViewDuration"],
+    [data-card-type="impressions"],
+    [data-card-type="ctr"]
+  ) {
+  --card-change-place: var(--card-line-place);
 }
 
 .summary-grid[data-rhythm]
