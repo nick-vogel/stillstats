@@ -202,7 +202,12 @@
 // other than those three charts in the fixed chart order, the first at 10rem and the others at 6rem
 // with their axis labels inside, on one left edge and one width, and, the summary's read held, when
 // the charts' top or height or the numbers table's top in the placeholder is not where it lands,
-// for the default and for a saved choice of three. After those, at 1280px in light mode, it drags with
+// for the default and for a saved choice of three; and on a video's detail screen (stillstats#292),
+// when the default shows other than engaged views alone, when a real press on the watch hours label
+// does not save a choice of two, and, the video's read held, when the placeholder holds other than
+// two chart places or the charts part, from the section's top to the note under the axis, is not
+// as tall as it lands.
+// After those, at 1280px in light mode, it drags with
 // the real mouse (stillstats#130): outside edit mode a drag moves nothing and saves nothing; in edit mode a drag
 // of a card's handle onto another card puts it in that card's place, as the arrow keys would, with
 // focus on it and its place said, and "Done" saves that order; and a drag of its edge, at 1280px
@@ -8940,6 +8945,107 @@ try {
               three,
             )
             if (problems.length > 0) throw new Error(problems.join('; '))
+          }),
+      )
+    }
+
+    // stillstats#292: on a video's detail screen, at 1440x900 and 375px, the default shows engaged
+    // views alone, and a real press on the watch hours label saves a choice of two. With the
+    // video's read held through the Fetch domain, a load of its address with no chart choice in it
+    // holds two chart places, and the charts part's height is the placeholder's when the numbers
+    // land. The detail's charts and numbers table share one section, so the charts part runs from
+    // the section's top to the bottom of the note on how current the numbers are. The section's
+    // own top is not compared: the cards and what sits between them and the charts move it as they
+    // land, and the revenue sources button under the note moves the table, the cost
+    // creator-analytics#509 accepted, neither of them the charts'.
+    const detailPath = `/app/videos/${encodeURIComponent(newestVideo.id)}`
+    for (const [width, metrics] of widths) {
+      await walk(
+        `state: a video's charts land in their placeholder's places with the chart toggles on at ${width}`,
+        () =>
+          withChartToggles(async () => {
+            const where = `On a video's detail screen with the chart toggles on at ${width},`
+            await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+            await goTo({ path: detailPath, page: false })
+            await chartsShownAre([toggleHeadings.engagedViews], `${where} by default`)
+            await pressToggle(toggleHeadings.watchTime)
+            const two = [toggleHeadings.engagedViews, toggleHeadings.watchTime]
+            await chartsShownAre(two, `${where} after a press on watch hours`)
+            let saved = (await preferencesCall('GET')) as { chartChoice?: string[] }
+            for (let attempt = 0; attempt < 30 && saved.chartChoice?.length !== 2; attempt++) {
+              await delay(100)
+              saved = (await preferencesCall('GET')) as { chartChoice?: string[] }
+            }
+            if (saved.chartChoice?.join(',') !== 'engagedViews,watchTime') {
+              throw new Error(
+                `${where} the press saved the chart choice ${JSON.stringify(saved.chartChoice)}`,
+              )
+            }
+            /**
+             * The charts part's height in the section, held or landed: from the section's top to
+             * the bottom of the note on how current the numbers are, the last of the charts part.
+             */
+            const chartsPartOf = (section: string, note: string) =>
+              evaluate(`(() => {
+                const section = document.querySelector('${section}')
+                const note = section?.querySelector(':scope > ${note}')
+                return section && note
+                  ? { chartsHeight: note.getBoundingClientRect().bottom - section.getBoundingClientRect().top }
+                  : null
+              })()`) as Promise<{ chartsHeight: number } | null>
+            heldSummaryReads.length = 0
+            await send('Fetch.enable', {
+              patterns: [
+                { urlPattern: `*/api/channels/*/videos/${encodeURIComponent(newestVideo.id)}*` },
+              ],
+            })
+            try {
+              await send('Page.navigate', { url: `${stub.origin}${detailPath}` })
+              await waitFor(
+                `document.querySelector('[aria-busy="true"] .metric-charts') !== null`,
+                `${where} the detail placeholder held no place for the charts`,
+              )
+              for (let attempt = 0; attempt < 100 && heldSummaryReads.length === 0; attempt++) {
+                await delay(50)
+              }
+              if (heldSummaryReads.length === 0) {
+                throw new Error(`${where} the video's read was never held`)
+              }
+              const problems: string[] = []
+              const placesHeld = await evaluate(
+                `document.querySelectorAll('[aria-busy="true"] .metric-charts .metric-chart').length`,
+              )
+              if (placesHeld !== two.length) {
+                problems.push(
+                  `${where} the placeholder holds ${String(placesHeld)} chart places, not ${two.length}`,
+                )
+              }
+              const held = await chartsPartOf(
+                '[aria-busy="true"] .metric-charts',
+                '.placeholder-note',
+              )
+              if (!held) throw new Error(`${where} the placeholder holds no charts part`)
+              await send('Fetch.disable')
+              await chartsShownAre(two, where)
+              const offOf = (landed: typeof held | null) =>
+                landed
+                  ? (Object.keys(held) as (keyof typeof held)[])
+                      .filter((key) => Math.abs(held[key] - landed[key]) > 0.5)
+                      .map((key) => `${key} is ${at(held[key])} held and ${at(landed[key])} landed`)
+                  : ['no landed charts part']
+              const landed = () => chartsPartOf('section.metric-charts', 'p.note')
+              let off = offOf(await landed())
+              for (let attempt = 0; attempt < 100 && off.length > 0; attempt++) {
+                await delay(100)
+                off = offOf(await landed())
+              }
+              problems.push(
+                ...off.map((each) => `${where} the charts moved as they landed: ${each}`),
+              )
+              if (problems.length > 0) throw new Error(problems.join('; '))
+            } finally {
+              await send('Fetch.disable')
+            }
           }),
       )
     }

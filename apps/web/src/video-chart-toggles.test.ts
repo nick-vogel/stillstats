@@ -1,0 +1,315 @@
+// @vitest-environment happy-dom
+// Limits: these tests render App in happy-dom against a fake API (`fake-api.ts`) with
+// `release_chart_toggles` on in the client settings, open a video's detail screen, and read the
+// charts shown through their headings, the cards' toggles through their buttons' names and
+// `aria-pressed`, the saved choice through the last preferences save, the address, and the events
+// `track` sends. happy-dom lays nothing out and TanStack Charts draws nothing here, so no test shows
+// a chart's height or the placeholder holding the charts' places when the numbers land: the browser
+// walk (`pnpm test:browser`) measures the detail's charts landing in their places in Chrome at
+// 1440x900 and 375px. With the flag off, the detail's chart choice is app.test.ts's, whose tests
+// this ticket leaves unchanged.
+
+import type { ChannelDay, Preferences } from '@creator-analytics/api-types'
+import { act } from 'react'
+import { afterEach, describe, expect, test, vi } from 'vitest'
+import { track } from './analytics.ts'
+import {
+  type FakeApi,
+  fakeVideo,
+  installFakeApi,
+  type RenderedApp,
+  renderApp,
+  settle,
+} from './fake-api.ts'
+import { revenueOnlySaved } from './layout-seeds.ts'
+
+vi.mock('./analytics.ts', () => ({ track: vi.fn() }))
+
+let rendered: RenderedApp | null = null
+
+afterEach(() => {
+  rendered?.unmount()
+  rendered = null
+  setViewport({ width: 1024, height: 768 })
+  vi.mocked(track).mockClear()
+  localStorage.clear()
+})
+
+function setViewport(viewport: { width: number; height: number }): void {
+  ;(
+    window as unknown as { happyDOM: { setViewport(size: typeof viewport): void } }
+  ).happyDOM.setViewport(viewport)
+}
+
+const amounts = (estimatedRevenue: number) => ({
+  estimatedRevenue,
+  estimatedAdRevenue: estimatedRevenue / 2,
+  estimatedRedPartnerRevenue: 0,
+})
+
+/**
+ * The fake API with `release_chart_toggles` on and the preferences `saved`: a paid channel with
+ * revenue consent, whose video earned in dollars on both its days and has the stored history, so
+ * the detail screen draws its four charts and shows its impressions and CTR cards. The summary's
+ * days carry revenue and the history too, so all six of the summary's charts draw.
+ */
+function paidDetailApi(saved: Preferences = {}): FakeApi {
+  const api = installFakeApi(saved)
+  api.clientSettings = {
+    ...api.clientSettings,
+    flags: { ...api.clientSettings.flags, release_chart_toggles: true },
+  }
+  api.channels = api.channels.map((channel) => ({
+    ...channel,
+    revenueConsentedAt: '2026-10-01T00:00:00.000Z',
+  }))
+  api.days = [
+    {
+      day: '2026-10-03',
+      engagedViews: 600,
+      views: 700,
+      estimatedMinutesWatched: 300,
+      ...amounts(3),
+    },
+    {
+      day: '2026-10-04',
+      engagedViews: 600,
+      views: 800,
+      estimatedMinutesWatched: 438,
+      ...amounts(2.48),
+    },
+  ]
+  api.detailRevenue = { ...amounts(5.48), currency: 'USD' }
+  api.trafficSources = [
+    { type: 'YT_SEARCH', engagedViews: 1000, views: 1200, impressions: 3000, ctr: 0.021 },
+  ]
+  api.detailHistory = {
+    impressions: 3000,
+    ctr: 0.021,
+    firstDay: '2026-10-03',
+    newestDay: '2026-10-04',
+  }
+  api.summaryRevenue = {
+    estimatedRevenue: 5.48,
+    estimatedAdRevenue: 2.74,
+    estimatedRedPartnerRevenue: 0,
+    currency: 'USD',
+    noFormatRevenue: 0,
+    everyFormatRevenue: 5.48,
+  }
+  const earned = (day: ChannelDay, estimatedRevenue: number): ChannelDay => ({
+    ...day,
+    ...amounts(estimatedRevenue),
+    impressions: 100,
+    ctr: 0.1,
+  })
+  api.summaryDays = [
+    earned({ day: '2026-10-03', engagedViews: 600, views: 700, estimatedMinutesWatched: 300 }, 3),
+    earned(
+      { day: '2026-10-04', engagedViews: 600, views: 800, estimatedMinutesWatched: 438 },
+      2.48,
+    ),
+  ]
+  api.summaryHistory = {
+    impressions: 200,
+    ctr: 0.1,
+    firstDay: '2026-10-03',
+    newestDay: '2026-10-04',
+  }
+  return api
+}
+
+const videoAddress = 'videos/video-1'
+
+async function render(address = videoAddress): Promise<HTMLElement> {
+  rendered = await renderApp(address)
+  return rendered.container
+}
+
+async function click(element: HTMLElement): Promise<void> {
+  await act(async () => element.click())
+  await settle()
+}
+
+function headingsIn(container: HTMLElement): (string | null)[] {
+  return [...container.querySelectorAll('.metric-chart h2')].map(({ textContent }) => textContent)
+}
+
+/** The detail's headline cards, which sit first in its sections. */
+function detailCardsIn(container: HTMLElement): HTMLElement[] {
+  return [...container.querySelectorAll<HTMLElement>('.video-detail-sections > .cards > div')]
+}
+
+/** The summary's or the detail's card toggle named `name`: a card's label, or the RPM line. */
+function toggleNamed(container: HTMLElement, name: string): HTMLButtonElement | null {
+  return (
+    [
+      ...container.querySelectorAll<HTMLButtonElement>(
+        '.summary-grid button.card-choose, .summary-grid button.card-choose-detail, .video-detail-sections > .cards button.card-choose, .video-detail-sections > .cards button.card-choose-detail',
+      ),
+    ].find(({ textContent }) => textContent === name || textContent?.startsWith(`${name}:`)) ?? null
+  )
+}
+
+function pressedIn(container: HTMLElement, name: string): string | null | undefined {
+  return toggleNamed(container, name)?.getAttribute('aria-pressed')
+}
+
+async function press(container: HTMLElement, name: string): Promise<void> {
+  const toggle = toggleNamed(container, name)
+  if (!toggle) throw new Error(`No toggle named ${name}`)
+  await click(toggle)
+}
+
+function lastSaveOf(api: FakeApi): unknown {
+  return api.requests
+    .filter(({ method, path }) => `${method} ${path}` === 'PUT /api/me/preferences')
+    .at(-1)?.body
+}
+
+describe("a video's detail screen toggles its charts with release_chart_toggles on (stillstats#292)", () => {
+  test('engaged views shows alone by default, and its cards and RPM line toggle the four charts in the fixed order', async () => {
+    paidDetailApi()
+    const container = await render()
+    expect(headingsIn(container)).toEqual(['Engaged views and views'])
+    expect(pressedIn(container, 'Engaged views')).toBe('true')
+    expect(pressedIn(container, 'Watch hours')).toBe('false')
+
+    await press(container, 'Watch hours')
+
+    expect(headingsIn(container)).toEqual(['Engaged views and views', 'Watch hours'])
+    expect(pressedIn(container, 'Watch hours')).toBe('true')
+
+    await press(container, 'RPM')
+    await press(container, 'Estimated revenue')
+
+    expect(headingsIn(container)).toEqual([
+      'Engaged views and views',
+      'Watch hours',
+      'Estimated revenue',
+      'RPM',
+    ])
+
+    await press(container, 'Watch hours')
+
+    expect(headingsIn(container)).toEqual(['Engaged views and views', 'Estimated revenue', 'RPM'])
+    expect(pressedIn(container, 'Watch hours')).toBe('false')
+  })
+
+  test('its impressions and CTR cards are plain cards, beside cards that toggle', async () => {
+    paidDetailApi()
+    const container = await render()
+    const cardOf = (label: string) =>
+      detailCardsIn(container).find((card) => card.querySelector('dt')?.textContent === label)
+
+    expect(toggleNamed(container, 'Engaged views')).not.toBeNull()
+    for (const label of ['Impressions', 'Impressions click-through rate']) {
+      const card = cardOf(label)
+      expect(card?.className).toBe('card')
+      expect(card?.querySelector('button.card-choose, button.card-choose-detail')).toBeNull()
+    }
+  })
+
+  test('a choice made on the summary shows on the detail screen, skipping what it cannot draw, and a press there keeps it', async () => {
+    const api = paidDetailApi()
+    const container = await render('')
+
+    await press(container, 'Impressions click-through rate')
+    await press(container, 'Watch hours')
+    const link = [...container.querySelectorAll('a')].find(
+      ({ textContent }) => textContent === fakeVideo.title,
+    )
+    if (!link) throw new Error('No link to the video')
+    await click(link)
+
+    expect(rendered?.address()).toMatch(/^videos\/video-1\b/)
+    expect(headingsIn(container)).toEqual(['Engaged views and views', 'Watch hours'])
+
+    await press(container, 'Estimated revenue')
+
+    expect(lastSaveOf(api)).toMatchObject({
+      chartChoice: ['engagedViews', 'watchTime', 'revenue', 'ctr'],
+    })
+  })
+
+  test('a press saves the set, writes the address and sends chart_toggled on, and a second press sends it off, never chart_metric_changed', async () => {
+    const api = paidDetailApi()
+    const container = await render()
+
+    await press(container, 'Watch hours')
+
+    expect(lastSaveOf(api)).toEqual({
+      chartChoice: ['engagedViews', 'watchTime'],
+      chartCard: 'engagedViews',
+    })
+    expect(rendered?.address()).toBe('videos/video-1?card=engagedViews,watchTime')
+    expect(vi.mocked(track)).toHaveBeenLastCalledWith({
+      name: 'chart_toggled',
+      metric: 'watchTime',
+      on: true,
+    })
+
+    await press(container, 'Watch hours')
+
+    expect(vi.mocked(track)).toHaveBeenLastCalledWith({
+      name: 'chart_toggled',
+      metric: 'watchTime',
+      on: false,
+    })
+    expect(vi.mocked(track)).not.toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'chart_metric_changed' }),
+    )
+  })
+
+  // The views line itself is the detail's today. This stays as the guard that a summary-only drop
+  // of the views line (stillstats#293) keeps the line and the heading on the detail screen, which
+  // has no views card.
+  test('the engaged views chart keeps its views line and heading, alone and stacked over watch hours', async () => {
+    paidDetailApi()
+    const container = await render()
+    const legendOf = () =>
+      [...container.querySelectorAll('.metric-chart .views-chart-legend')].map(
+        ({ textContent }) => textContent,
+      )
+
+    expect(headingsIn(container)).toEqual(['Engaged views and views'])
+    expect(legendOf()).toHaveLength(1)
+    expect(legendOf()[0]).toMatch(/Engaged views.*Views/)
+
+    await press(container, 'Watch hours')
+
+    expect(headingsIn(container)).toEqual(['Engaged views and views', 'Watch hours'])
+    expect(legendOf()).toHaveLength(1)
+    expect(legendOf()[0]).toMatch(/Engaged views.*Views/)
+  })
+
+  test.each([
+    ['impressions and CTR, which the screen never draws', ['impressions', 'ctr']],
+    ['the empty set', []],
+  ] as const)('a saved choice of %s shows engaged views alone', async (_, chartChoice) => {
+    paidDetailApi({ chartChoice: [...chartChoice] })
+    const container = await render()
+
+    expect(headingsIn(container)).toEqual(['Engaged views and views'])
+    expect(pressedIn(container, 'Engaged views')).toBe('true')
+  })
+
+  test('at a 375px viewport a press shows two charts, as the stacked-charts breakpoint does not apply', async () => {
+    setViewport({ width: 375, height: 812 })
+    paidDetailApi()
+    const container = await render()
+
+    await press(container, 'Watch hours')
+
+    expect(headingsIn(container)).toEqual(['Engaged views and views', 'Watch hours'])
+    expect(container.querySelector('.metric-charts.metric-charts-toggled')).not.toBeNull()
+  })
+
+  test('Revenue only shows the revenue chart alone, its label a pressed toggle', async () => {
+    paidDetailApi(revenueOnlySaved)
+    const container = await render()
+
+    expect(headingsIn(container)).toEqual(['Estimated revenue'])
+    expect(pressedIn(container, 'Estimated revenue')).toBe('true')
+  })
+})

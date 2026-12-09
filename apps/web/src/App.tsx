@@ -1649,6 +1649,7 @@ export function App({
                           route={route}
                           navigate={navigate}
                           onGiveRevenueConsent={giveShownChannelRevenueConsent}
+                          chartToggles={flagOf(clientSettings, 'release_chart_toggles')}
                         />
                       </Suspense>
                     ) : screenShown && route.retention ? (

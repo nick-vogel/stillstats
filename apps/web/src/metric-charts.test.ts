@@ -28,6 +28,7 @@ import {
   watchHoursHoverOf,
 } from './metric-charts.ts'
 import { metricSetOf } from './preferences.ts'
+import { detailCharts } from './video-detail.ts'
 
 function day(date: string, engagedViews: number, views: number, minutes: number): VideoDay {
   return { day: date, engagedViews, views, estimatedMinutesWatched: minutes }
@@ -679,6 +680,22 @@ describe('the charts the placeholder holds places for with the toggles (stillsta
     expect(chartsHeldOf(['engagedViews', 'revenue', 'rpm', 'ctr'], everything, false)).toEqual([
       'engagedViews',
       'ctr',
+    ])
+  })
+})
+
+describe("the charts a video's detail screen's placeholder holds places for with the toggles (stillstats#292)", () => {
+  const everything = metricSetOf(everythingSaved)
+
+  test('holds the chosen charts the screen draws, and no impressions place', () => {
+    expect(
+      chartsHeldOf(['watchTime', 'revenue', 'impressions'], everything, true, detailCharts),
+    ).toEqual(['watchTime', 'revenue'])
+  })
+
+  test('a choice of only impressions and CTR, which the screen never draws, holds engaged views', () => {
+    expect(chartsHeldOf(['impressions', 'ctr'], everything, true, detailCharts)).toEqual([
+      'engagedViews',
     ])
   })
 })

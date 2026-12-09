@@ -1,4 +1,4 @@
-import type { ChartCard } from '@creator-analytics/api-types'
+import { type ChartCard, chartCards } from '@creator-analytics/api-types'
 import { useSyncExternalStore } from 'react'
 import { track } from './analytics.ts'
 import {
@@ -25,7 +25,8 @@ import type { ChartDay } from './views-chart.ts'
 // the flag off, `useChartChoice`: on a screen too small to stack the charts, a card chooses the one
 // chart that shows, and on a larger one every chart shows. With it on, `useChartToggles`: at every
 // screen size, each card toggles its chart in or out of the stack, which shows the chosen charts in
-// the fixed chart order. A video's detail screen keeps `useChartChoice` until stillstats#292.
+// the fixed chart order. The channel summary and a video's detail screen (stillstats#292) both call
+// the two hooks on every render and use the one the flag picks.
 
 function subscribeToViewport(onChange: () => void): () => void {
   const query = window.matchMedia(stackedChartsQuery)
@@ -92,21 +93,25 @@ export function useChartChoice(
 }
 
 /**
- * With `release_chart_toggles` on (stillstats#290), what the channel summary passes its cards and
- * its charts, at every screen size: the charts shown (`chartsShownOf`), the chosen charts the days
- * draw in the saved metric set, or the layout's default, and the cards' toggles. The cards toggle
- * only while the layout holds the charts card (`chartsCard`); without it, no choice. A press saves
- * the set (`chartChoiceToggledOf`), writes the address and sends `chart_toggled` with the metric and
- * whether it is now on, together.
+ * With `release_chart_toggles` on (stillstats#290), what the channel summary and a video's detail
+ * screen (stillstats#292) pass their cards and their charts, at every screen size: the charts shown
+ * (`chartsShownOf`), the chosen charts the days draw in the saved metric set among the screen's own
+ * `charts`, or the screen's default, and the cards' toggles. The summary passes every chart; the
+ * detail screen its `detailCharts`, so a chosen chart it cannot draw is skipped there, and a press
+ * there keeps it chosen for the summary. The cards toggle only while the screen holds the charts
+ * card (`chartsCard`): on the summary, while its layout does; the detail screen always does.
+ * Without it, no choice. A press saves the set (`chartChoiceToggledOf`), writes the address and
+ * sends `chart_toggled` with the metric and whether it is now on, together.
  */
 export function useChartToggles(
   route: Route,
   navigate: Navigate,
   days: ChartDay[],
   chartsCard: boolean,
+  charts: readonly ChartCard[] = chartCards,
 ): { choice: ChartCardChoice | undefined; shown: ChartCard[] } {
   const { saved, save } = usePreferences()
-  const drawn = chartsDrawnOf(days, metricSetOf(saved))
+  const drawn = chartsDrawnOf(days, metricSetOf(saved)).filter((card) => charts.includes(card))
   const chosen = chartChoiceOf(route, saved)
   const shown = chartsShownOf(chosen, drawn)
 
