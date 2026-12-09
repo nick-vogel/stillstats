@@ -22,7 +22,7 @@ import {
   summaryShownFor,
   summaryViewOf,
 } from './channel-summary.ts'
-import { useChartChoice } from './chart-choice.ts'
+import { useChartChoice, useChartToggles } from './chart-choice.ts'
 import { endedText } from './history.ts'
 import { EmptyGrid, LayoutChoice } from './LayoutChoice.tsx'
 import { loadingText } from './loading.ts'
@@ -132,7 +132,9 @@ export interface SummaryStart {
  * the screen's gap puts it 1.5rem under the grid's last card, and each metric card and the
  * Subscribers card is as tall as the lines its type can show, a row as its tallest card
  * (stillstats#257). On a screen too small to stack the charts, the cards choose the one that shows,
- * where more than one is drawn. With `grouped` (`release_chart_grouping`, stillstats#249) the
+ * where more than one is drawn. With `chartToggles` (`release_chart_toggles`, stillstats#290), at
+ * every screen size, the cards toggle the charts that show while the layout holds the charts card
+ * (`useChartToggles`). With `grouped` (`release_chart_grouping`, stillstats#249) the
  * charts and the numbers table group their days by the grouping in force.
  */
 function SummaryFiguresView({
@@ -143,6 +145,8 @@ function SummaryFiguresView({
   edit,
   summaryRhythm,
   grouped,
+  chartToggles,
+  revenueConsented,
   compare,
 }: {
   view: Extract<SummaryView, { kind: 'figures' }>
@@ -152,13 +156,20 @@ function SummaryFiguresView({
   edit: SummaryEdit | undefined
   summaryRhythm: boolean
   grouped: boolean
+  chartToggles: boolean
+  /** Whether the channel on view has revenue consent, which the charts' placeholder reads. */
+  revenueConsented: boolean
   /** Whether the cards hold the **Change** line's place (`changeShownOf`, stillstats#277). */
   compare: boolean
 }) {
-  const { choice, shown } = useChartChoice(route, navigate, view.daily)
+  const { saved } = usePreferences()
+  const chartsCard = layoutOf(saved).cards.some(({ type }) => type === 'charts')
+  // Both are called on every render, so the hook order never changes with the flag; one is used.
+  const stackChoice = useChartChoice(route, navigate, view.daily)
+  const toggles = useChartToggles(route, navigate, view.daily, chartsCard)
+  const { choice, shown } = chartToggles ? toggles : stackChoice
   const Charts = useChartOfMount(LoadedMetricCharts, LazyMetricCharts)
   const canUpgrade = useCanUpgrade()
-  const { saved } = usePreferences()
   // Each part is a card of its own in the grid, so each waits for the lazy chart chunk behind its
   // own boundary, holding its own placeholder's place (stillstats#146).
   const charts = (part: 'charts' | 'table') => {
@@ -172,10 +183,20 @@ function SummaryFiguresView({
       uploads: view.uploads,
       part,
       grouped,
+      toggled: chartToggles,
     }
     return (
       <ChunkErrorBoundary resetKey={`${route.window}:${route.format}`}>
-        <Suspense fallback={<MetricChartsPlaceholder route={route} part={part} />}>
+        <Suspense
+          fallback={
+            <MetricChartsPlaceholder
+              route={route}
+              part={part}
+              toggles={chartToggles}
+              revenueConsented={revenueConsented}
+            />
+          }
+        >
           <Charts {...props} />
         </Suspense>
       </ChunkErrorBoundary>
@@ -251,15 +272,21 @@ function SummaryFiguresView({
  * they land with or without a stored history (stillstats#133). With `rhythm` it holds the landed
  * grid's section gaps (stillstats#256), and each card's place is its type's height, as the landed
  * card is (stillstats#257), with the **Change** line's place where the landed cards hold it
- * (`compare`, stillstats#277).
+ * (`compare`, stillstats#277). With `toggles` (`release_chart_toggles`, stillstats#290), the charts'
+ * place holds the charts the saved choice shows, the revenue and RPM charts only with
+ * `revenueConsented`.
  */
 function ChannelSummaryPlaceholder({
   route,
   rhythm,
+  toggles,
+  revenueConsented,
   compare,
 }: {
   route: Route
   rhythm: boolean
+  toggles: boolean
+  revenueConsented: boolean
   compare: boolean
 }) {
   const { saved } = usePreferences()
@@ -274,9 +301,19 @@ function ChannelSummaryPlaceholder({
           type === 'getMoreViews' ? (
             <Placeholder shape="short-card" />
           ) : type === 'charts' ? (
-            <MetricChartsPlaceholder route={route} part="charts" />
+            <MetricChartsPlaceholder
+              route={route}
+              part="charts"
+              toggles={toggles}
+              revenueConsented={revenueConsented}
+            />
           ) : type === 'numbersTable' ? (
-            <MetricChartsPlaceholder route={route} part="table" />
+            <MetricChartsPlaceholder
+              route={route}
+              part="table"
+              toggles={toggles}
+              revenueConsented={revenueConsented}
+            />
           ) : (
             <Placeholder shape="card" />
           )
@@ -386,6 +423,7 @@ export function ChannelSummaryFigures({
   start,
   summaryRhythm = false,
   grouped = false,
+  chartToggles = false,
   cardComparison = false,
 }: {
   channel: ListedChannel | null
@@ -406,6 +444,11 @@ export function ChannelSummaryFigures({
    */
   grouped?: boolean | undefined
   /**
+   * Whether `release_chart_toggles` is on (stillstats#290), which App reads: off when absent, as
+   * outside App. The one way the flag reaches the summary.
+   */
+  chartToggles?: boolean | undefined
+  /**
    * Whether the card comparison is on (stillstats#248): `release_card_comparison` with
    * `release_summary_rhythm`, which App reads; off when absent, as outside App. The cards hold the
    * **Change** line where it is on, the window has an earlier range and the creator's preference
@@ -424,6 +467,7 @@ export function ChannelSummaryFigures({
 }) {
   const [read, setRead] = useState<SummaryRead | { kind: 'refused'; message: string } | null>(null)
   const channelId = channel === null ? null : channel.id
+  const revenueConsented = channel !== null && channel.revenueConsentedAt !== null
   const { window, range, format } = route
   const { saved } = usePreferences()
   // The uploads follow the video list's visibility switch, so a change of it reads again.
@@ -497,7 +541,13 @@ export function ChannelSummaryFigures({
           metrics={metrics}
         />
       ) : !landed ? (
-        <ChannelSummaryPlaceholder route={route} rhythm={summaryRhythm} compare={compare} />
+        <ChannelSummaryPlaceholder
+          route={route}
+          rhythm={summaryRhythm}
+          toggles={chartToggles}
+          revenueConsented={revenueConsented}
+          compare={compare}
+        />
       ) : landed.kind === 'refused' ? (
         <p role="alert">{landed.message}</p>
       ) : (
@@ -509,6 +559,8 @@ export function ChannelSummaryFigures({
           edit={edit}
           summaryRhythm={summaryRhythm}
           grouped={grouped}
+          chartToggles={chartToggles}
+          revenueConsented={revenueConsented}
           compare={compare}
         />
       )}

@@ -2680,7 +2680,7 @@ describe('the RPM chart and its chooser (creator-analytics#356)', () => {
       expect(
         api.requests.filter(({ method, path }) => `${method} ${path}` === savePreferences).at(-1)
           ?.body,
-      ).toEqual({ chartCard: 'rpm' })
+      ).toEqual({ chartCard: 'rpm', chartChoice: ['rpm'] })
       expect(address()).toBe('videos/video-1?card=rpm')
       expect(vi.mocked(track)).toHaveBeenCalledWith({ name: 'chart_metric_changed', metric: 'rpm' })
     })
@@ -2691,6 +2691,16 @@ describe('the RPM chart and its chooser (creator-analytics#356)', () => {
 
       expect(headingsIn(container)).toEqual(['RPM'])
       expect(rpmLineIn(container).getAttribute('aria-pressed')).toBe('true')
+    })
+
+    // A choice of several, made with release_chart_toggles on (stillstats#289), shows its first
+    // chart in the fixed chart order where only one chart shows.
+    test('a saved chart choice of RPM and watch hours shows the watch hours chart alone', async () => {
+      earningDetailApi({ chartChoice: ['rpm', 'watchTime'] })
+      const { container } = await render('videos/video-1')
+
+      expect(headingsIn(container)).toEqual(['Watch hours'])
+      expect(rpmLineIn(container).getAttribute('aria-pressed')).toBe('false')
     })
 
     test('?card=rpm on a page without revenue shows engaged views alone', async () => {

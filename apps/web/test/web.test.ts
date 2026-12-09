@@ -2190,6 +2190,9 @@ describe('the web app in the visual system', () => {
         'head-text': '.video-detail-head > div:not(.placeholder)',
         'audience-card': '.audience-column > [data-slot="card"]',
         'video-breakdown': '.video-detail-breakdowns > .video-detail-section',
+        // A summary card's place at its width with the summary rhythm on, which its placeholder
+        // holds (stillstats#317).
+        'summary-card': '.summary-grid[data-rhythm] > [data-card-type="ctr"]',
       }
 
       for (const [name, box] of Object.entries(containers)) {
@@ -2263,6 +2266,43 @@ describe('the web app in the visual system', () => {
     expect(valueIn(own, '.cursor-plot', 'height')).toBe('10rem')
     expect(valueIn(own, '.chart svg', 'height')).toBe('10rem')
   })
+
+  // With release_chart_toggles on (stillstats#290), the charts' section is marked toggled, and the
+  // stacked-charts breakpoint does not apply: each chart below the first plots at 6rem at every
+  // screen size, and its place in the placeholder holds the same.
+  const belowFirstToggled = {
+    plot: '.metric-charts-toggled .metric-chart ~ .metric-chart .cursor-plot',
+    svg: '.metric-charts-toggled .metric-chart ~ .metric-chart .chart svg',
+    placeholder: '.metric-charts-toggled .metric-chart ~ .metric-chart .placeholder-chart',
+  }
+
+  testWithoutDatabase(
+    'with the chart toggles, each chart below the first plots at 6rem at every screen size, and its place holds the same (stillstats#290)',
+    async () => {
+      const own = await webOwnSheet()
+
+      expect(valueIn(own, belowFirstToggled.plot, 'height')).toBe('6rem')
+      expect(valueIn(own, belowFirstToggled.svg, 'height')).toBe('6rem')
+      expect(valueIn(own, belowFirstToggled.placeholder, 'height')).toBe('6rem')
+      expect(valueIn(own, belowFirstToggled.placeholder, 'height')).toBe(
+        valueIn(own, belowFirstToggled.plot, 'height'),
+      )
+    },
+  )
+
+  testWithoutDatabase(
+    "the charts placeholder's upload marker row is as tall as the row it holds the place of (stillstats#290)",
+    async () => {
+      const own = await webOwnSheet()
+
+      expect(valueIn(own, '.placeholder-upload-markers', 'height')).toBe(
+        valueIn(own, '.upload-markers-track', 'height'),
+      )
+      expect(valueIn(own, '.placeholder-upload-markers', 'margin-inline-start')).toBe(
+        valueIn(own, '.upload-markers', 'padding-inline-start'),
+      )
+    },
+  )
 
   // The label's button stretches an absolute ::after over the whole card. The RPM line's own button
   // sits above it, so a press on the line chooses RPM, not revenue. The browser walk presses it.

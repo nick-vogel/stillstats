@@ -4,6 +4,7 @@ import {
   type ChartCard,
   type ChartGrouping,
   type ChartMode,
+  chartCards,
   currencyOf,
   defaultCurrency,
   type Layout,
@@ -76,9 +77,34 @@ export function chartGroupingOf(route: Route, saved: Preferences): ChartGrouping
   return settingOf(route.chartGrouping, saved.chartGrouping, preferenceDefaults.chartGrouping)
 }
 
-/** The card whose chart shows on a screen too small to stack the charts. */
+/**
+ * The chart choice, the set of charts the creator chose: the address's, then the saved set, then
+ * the saved chart card as a set of one, which is all a choice made before the set holds
+ * (stillstats#289). Undefined when none of them names a choice. A saved set of no chart is a choice,
+ * every chart turned off.
+ */
+export function chartChoiceOf(route: Route, saved: Preferences): ChartCard[] | undefined {
+  return route.chartChoice ?? saved.chartChoice ?? (saved.chartCard && [saved.chartCard])
+}
+
+/**
+ * The card whose chart shows on a screen too small to stack the charts: the chart choice's first
+ * chart in the fixed chart order, else engaged views.
+ */
 export function chartCardOf(route: Route, saved: Preferences): ChartCard {
-  return settingOf(route.chartCard, saved.chartCard, preferenceDefaults.chartCard)
+  const choice = chartChoiceOf(route, saved) ?? []
+  return chartCards.find((card) => choice.includes(card)) ?? preferenceDefaults.chartCard
+}
+
+/**
+ * The preferences a chart choice saves: the set in the fixed chart order, and its first chart as
+ * the old chart card, which the previous release reads, until stillstats#298 stops writing it. A
+ * set of no chart writes no chart card, as the API refuses a null one, so the old one stays.
+ */
+export function chartChoiceSaveOf(charts: readonly ChartCard[]): Preferences {
+  const chartChoice = chartCards.filter((card) => charts.includes(card))
+  const [chartCard] = chartChoice
+  return chartCard ? { chartChoice, chartCard } : { chartChoice }
 }
 
 export function pageSizeOf(route: Route, saved: Preferences): PageSize {
