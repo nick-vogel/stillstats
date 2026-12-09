@@ -298,6 +298,47 @@ describe('web app assets and entry HTML bootstrap', () => {
     })
   })
 
+  // stillstats#279: the server's preload of the summary is the API's own summary read, which reads
+  // the stored comparison switch, so the preloaded answer matches what the screen asks for.
+  test.for([
+    [false, 'no earlier part'],
+    [true, 'its earlier part'],
+  ] as const)(
+    'with the comparison switch saved %s, the preloaded summary carries %s',
+    async ([compareToEarlierRange, _part], { web }) => {
+      const api = await startApi(web, {
+        webRoot: await webRootWithFullIndex(),
+        clientSettings: {
+          environment: 'production',
+          version: null,
+          commit: null,
+          releasePath: null,
+          openPanelClientId: null,
+          flags: {
+            ...suiteFlags(process.env.STILLSTATS_SUITE_FLAGS),
+            release_card_comparison: true,
+            release_summary_rhythm: true,
+          },
+        },
+      })
+      const browser = await signIn(api, creator)
+      api.google.pickChannel(youtubeChannelId)
+      api.google.setChannel(youtubeChannelId, {
+        title: 'Channel',
+        createdAt: '2020-01-01T00:00:00Z',
+        uploads: [],
+      })
+      await connect(browser)
+      await savePreferences(browser, { compareToEarlierRange })
+
+      const [summaryPreload] = preloadHrefsOf(await (await browser.fetch('/app/')).text())
+      if (!summaryPreload?.includes('/summary?')) throw new Error('No summary preload')
+      const preloaded = (await (await browser.fetch(summaryPreload)).json()) as object
+
+      expect('earlier' in preloaded).toBe(compareToEarlierRange)
+    },
+  )
+
   test('a malformed percent-encoding on /app/videos/:id keeps bootstrap intact and emits no preloads', async ({
     web,
   }) => {

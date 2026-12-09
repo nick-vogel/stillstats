@@ -14,7 +14,7 @@ import {
   type ViewPreference,
   type Visibility,
 } from '@creator-analytics/api-types'
-import { createContext, type DependencyList, use, useEffect } from 'react'
+import { createContext, type DependencyList, use, useEffect, useRef } from 'react'
 import { latestOnly } from './api.ts'
 import type { ProductEvent } from './landing.ts'
 import {
@@ -37,6 +37,7 @@ export const preferenceDefaults: Required<
     | 'chartMode'
     | 'chartCard'
     | 'chartGrouping'
+    | 'compareToEarlierRange'
     | 'pageSize'
     | 'visibility'
     | 'viewsColumn'
@@ -52,6 +53,7 @@ export const preferenceDefaults: Required<
   chartMode: 'daily',
   chartCard: 'engagedViews',
   chartGrouping: 'day',
+  compareToEarlierRange: true,
   pageSize: 10,
   visibility: 'public',
   viewsColumn: false,
@@ -75,6 +77,14 @@ export function chartModeOf(route: Route, saved: Preferences): ChartMode {
  */
 export function chartGroupingOf(route: Route, saved: Preferences): ChartGrouping {
   return settingOf(route.chartGrouping, saved.chartGrouping, preferenceDefaults.chartGrouping)
+}
+
+/**
+ * Whether the summary's cards show their **Change**: the saved switch, else on (stillstats#279). The
+ * address carries none, and the API reads the same saved value for the earlier read.
+ */
+export function compareToEarlierRangeOf(saved: Preferences): boolean {
+  return saved.compareToEarlierRange ?? preferenceDefaults.compareToEarlierRange
 }
 
 /**
@@ -382,23 +392,34 @@ export function usePreferences(): SavedPreferences {
  * API reads the currency from the saved preferences, not the query. Each read waits until every save
  * made so far has settled, so revenue never comes back in the currency before a change. The last
  * view clears at once, so none of its numbers shows while the next one is read. A null `read`
- * reads nothing.
+ * reads nothing. A change of `keptDeps` alone reads again with the last view kept on screen until
+ * the read lands, as when the summary's change switch turns on (stillstats#279): the view's
+ * figures still hold, and the read adds to them.
  */
 export function useViewInSavedCurrency<V>(
   read: (() => Promise<V>) | null,
   setView: (view: NoInfer<V> | { kind: 'refused'; message: string } | null) => void,
   deps: DependencyList,
+  keptDeps: DependencyList = [],
 ): void {
   const { saved, settled } = usePreferences()
   const currency = currencyOf(saved)
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `deps` name what `read` reads, and the currency is read by the API
+  // The deps of the last read that cleared the view, or null when nothing was read since.
+  const cleared = useRef<DependencyList | null>(null)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `deps` and `keptDeps` name what `read` reads, and the currency is read by the API
   useEffect(() => {
-    if (!read) return
-    setView(null)
+    if (!read) {
+      cleared.current = null
+      return
+    }
+    const clearing = [...deps, currency, settled]
+    const last = cleared.current
+    if (!last || clearing.some((each, index) => !Object.is(each, last[index]))) setView(null)
+    cleared.current = clearing
     return latestOnly(settled().then(read), setView, (message) =>
       setView({ kind: 'refused', message }),
     )
-  }, [...deps, currency, settled])
+  }, [...deps, currency, settled, ...keptDeps])
 }
 
 export const preferencesResetEvent: ProductEvent = { name: 'preferences_reset' }

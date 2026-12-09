@@ -51,6 +51,7 @@ import {
 import { SidebarProvider, useSidebarColumn } from '@/components/ui/sidebar'
 import { Toaster } from '@/components/ui/toast'
 import { track } from './analytics.ts'
+import { ChangeSwitch } from './ChangeSwitch.tsx'
 import {
   ChannelSummaryFigures,
   type SummaryEdit,
@@ -704,6 +705,12 @@ export function App({
   const screenSwitches = screenSwitchesOf(shownSaved)
   const metrics = metricSetOf(shownSaved)
   const studioLinkView = studioLinkViewOf(shownSaved)
+  // Whether the summary's cards compare with the earlier range (stillstats#248). Until
+  // stillstats#259 removes the rhythm flag, the change rides on it, so it never lands on the old
+  // fixed-height cards.
+  const cardComparison =
+    flagOf(clientSettings, 'release_card_comparison') &&
+    flagOf(clientSettings, 'release_summary_rhythm')
   const shownChannelId = channelOnView ? channelOnView.id : null
   // Whether the user may subscribe the channel on view: not until the entitlements answer lands.
   const canUpgrade = canUpgradeOf(entitlements, shownChannelId)
@@ -1685,7 +1692,9 @@ export function App({
                             bounds={channelBounds}
                             ref={controlsBar}
                             metrics={metrics}
-                          />
+                          >
+                            {cardComparison && <ChangeSwitch route={route} />}
+                          </ControlsBar>
                           {editDraft && (
                             <EditLayoutBar
                               layout={editDraft.layout}
@@ -1726,12 +1735,7 @@ export function App({
                             summaryRhythm={flagOf(clientSettings, 'release_summary_rhythm')}
                             grouped={flagOf(clientSettings, 'release_chart_grouping')}
                             chartToggles={flagOf(clientSettings, 'release_chart_toggles')}
-                            cardComparison={
-                              // Until stillstats#259 removes the rhythm flag, the change rides on
-                              // it, so it never lands on the old fixed-height cards.
-                              flagOf(clientSettings, 'release_card_comparison') &&
-                              flagOf(clientSettings, 'release_summary_rhythm')
-                            }
+                            cardComparison={cardComparison}
                           />
                           <VideoList
                             channel={channelOnView}

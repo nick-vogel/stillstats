@@ -11,9 +11,19 @@ import {
   type ChannelSummaryEarlier,
   type EarlierTotals,
 } from '@creator-analytics/api-types'
+import { act } from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { type FakeApi, installFakeApi, type RenderedApp, renderApp } from './fake-api.ts'
+import { track } from './analytics.ts'
+import {
+  type FakeApi,
+  fakeChannel,
+  installFakeApi,
+  type RenderedApp,
+  renderApp,
+  settle,
+} from './fake-api.ts'
 import { everythingSaved } from './layout-seeds.ts'
+import { videosLinkText } from './sidebar.ts'
 
 vi.mock('./analytics.ts', () => ({ track: vi.fn() }))
 
@@ -93,6 +103,12 @@ type Line = { shown: string; spoken: string }
  */
 async function changeLinesIn(address = '?window=last28'): Promise<Record<string, Line | null>> {
   rendered = await renderApp(address)
+  return linesOnView()
+}
+
+/** Each card's change line on the app already rendered, as `changeLinesIn` reads it. */
+async function linesOnView(): Promise<Record<string, Line | null>> {
+  if (!rendered) throw new Error('No app rendered')
   const children = rendered.container.querySelectorAll<HTMLElement>(
     '.summary-grid > [data-card-type]',
   )
@@ -414,4 +430,160 @@ describe("the change line's place and its text at a card's width (stillstats#277
       expect(Object.values(lines).every((line) => line === null)).toBe(true)
     },
   )
+})
+
+describe('the switch in the controls bar that turns the change on and off (stillstats#279)', () => {
+  const summaryRead = `GET /api/channels/${fakeChannel.id}/summary`
+
+  /** The switch in the controls bar, its name and whether it is on, or null with none. */
+  function changeSwitch(): HTMLInputElement | null {
+    return (
+      rendered?.container.querySelector<HTMLInputElement>('.controls-bar input[role="switch"]') ??
+      null
+    )
+  }
+
+  function changeSwitchName(): string | null {
+    return changeSwitch()?.closest('label')?.textContent ?? null
+  }
+
+  async function press(element: HTMLElement): Promise<void> {
+    await act(async () => element.click())
+    await settle()
+  }
+
+  function summaryReadsOf(api: FakeApi): number {
+    return api.requests.filter(({ method, path }) => `${method} ${path}` === summaryRead).length
+  }
+
+  function savesOf(api: FakeApi): unknown[] {
+    return api.requests
+      .filter(({ method, path }) => method === 'PUT' && path === '/api/me/preferences')
+      .map(({ body }) => body)
+  }
+
+  test.for([
+    ['Last 7 days', '?window=last7', 'Compare to the previous 7 days'],
+    ['Last 28 days', '?window=last28', 'Compare to the previous 28 days'],
+    ['Last 90 days', '?window=last90', 'Compare to the previous 90 days'],
+    ['Last 365 days', '?window=last365', 'Compare to the previous 365 days'],
+    [
+      'a custom range of 10 days',
+      '?window=custom&from=2026-09-01&to=2026-09-10',
+      'Compare to the previous 10 days',
+    ],
+    [
+      'a one-day range',
+      '?window=custom&from=2026-09-05&to=2026-09-05',
+      'Compare to the previous day',
+    ],
+  ] as const)('on %s the switch names its earlier range', async ([_case, address, name]) => {
+    comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
+    rendered = await renderApp(address)
+
+    expect(changeSwitchName()).toBe(name)
+    expect(changeSwitch()?.checked).toBe(true)
+  })
+
+  test.for([
+    ['on Lifetime', '?window=lifetime', bothFlags],
+    ['in a window after publish', '?window=first28', bothFlags],
+    ['with the card comparison flag off', '?window=last28', { release_summary_rhythm: true }],
+    ['with the summary rhythm flag off', '?window=last28', { release_card_comparison: true }],
+  ] as const)('there is no switch %s', async ([_case, address, flags]) => {
+    comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) }, flags)
+    rendered = await renderApp(address)
+
+    expect(rendered.container.querySelector('.controls-bar')).not.toBeNull()
+    expect(changeSwitch()).toBeNull()
+  })
+
+  test('pressing it off saves the preference and takes every change line away at once, with no read again', async () => {
+    const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
+    rendered = await renderApp('?window=last28')
+    const reads = summaryReadsOf(api)
+    const switchOn = changeSwitch()
+    if (!switchOn) throw new Error('No switch in the controls bar')
+    expect(comparingLines(await linesOnView()).engagedViews?.shown).toBe('+200 (+20.0%)')
+
+    await press(switchOn)
+
+    expect(changeSwitch()?.checked).toBe(false)
+    expect(savesOf(api)).toEqual([{ compareToEarlierRange: false }])
+    expect(api.preferences.compareToEarlierRange).toBe(false)
+    const lines = await linesOnView()
+    expect(Object.values(lines).every((line) => line === null)).toBe(true)
+    expect(summaryReadsOf(api)).toBe(reads)
+  })
+
+  test('pressing it on saves the preference and reads the summary again with the cards kept on view, and the change fills when the read lands', async () => {
+    const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
+    api.preferences = { ...api.preferences, compareToEarlierRange: false }
+    rendered = await renderApp('?window=last28')
+    const reads = summaryReadsOf(api)
+    const switchOff = changeSwitch()
+    if (!switchOff) throw new Error('No switch in the controls bar')
+    expect(Object.values(await linesOnView()).every((line) => line === null)).toBe(true)
+    const read = api.hold(summaryRead)
+
+    await press(switchOff)
+
+    expect(changeSwitch()?.checked).toBe(true)
+    expect(savesOf(api)).toEqual([{ compareToEarlierRange: true }])
+    // The cards stay on view with their figures while the summary is read again, with no change
+    // yet. The line's place they hold meanwhile is layout, which the browser walk measures.
+    expect(rendered.container.querySelector('.placeholders')).toBeNull()
+    const engagedViews = rendered.container.querySelector(
+      '.summary-grid > [data-card-type="engagedViews"] .card dd',
+    )
+    expect(engagedViews?.textContent).toBe('1,200')
+    expect(Object.values(await linesOnView()).every((line) => line === null)).toBe(true)
+    expect(summaryReadsOf(api)).toBe(reads + 1)
+
+    await act(async () => read.release())
+    await settle()
+
+    expect(comparingLines(await linesOnView())).toMatchObject({
+      engagedViews: { shown: '+200 (+20.0%)' },
+      views: { shown: '+300 (+25.0%)' },
+    })
+  })
+
+  test('a press sends the change switch event with its new state', async () => {
+    comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
+    rendered = await renderApp('?window=last28')
+    vi.mocked(track).mockClear()
+
+    const shown = changeSwitch()
+    if (!shown) throw new Error('No switch in the controls bar')
+    await press(shown)
+    await press(shown)
+
+    expect(vi.mocked(track).mock.calls).toEqual([
+      [{ name: 'card_change_toggled', state: 'off' }],
+      [{ name: 'card_change_toggled', state: 'on' }],
+    ])
+  })
+
+  test('"Reset preferences" turns it back on, on screen and in the stored preference', async () => {
+    vi.stubGlobal('confirm', () => true)
+    const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
+    api.preferences = { ...api.preferences, compareToEarlierRange: false }
+    rendered = await renderApp('settings')
+    const reset = [...rendered.container.querySelectorAll('button')].find(
+      ({ textContent }) => textContent === 'Reset preferences',
+    )
+    if (!reset) throw new Error('No "Reset preferences" button')
+
+    await press(reset)
+    const videos = [...rendered.container.querySelectorAll<HTMLAnchorElement>('a')].find(
+      ({ textContent }) => textContent === videosLinkText,
+    )
+    if (!videos) throw new Error('No link to the channel screen')
+    await press(videos)
+
+    expect(changeSwitch()?.checked).toBe(true)
+    expect(api.preferences.compareToEarlierRange).not.toBe(false)
+    expect(comparingLines(await linesOnView()).engagedViews?.shown).toBe('+200 (+20.0%)')
+  })
 })

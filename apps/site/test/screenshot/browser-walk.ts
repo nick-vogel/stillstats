@@ -8580,6 +8580,107 @@ try {
         }),
     )
 
+    // stillstats#279: with the card comparison on, in Everything on the paid sample channel on Last
+    // 28 days, at 1440px and 375px, pressing the switch in the controls bar off makes each comparing
+    // card one change line's place shorter at once and reads nothing again, and pressing it on gives
+    // each card its height back while the summary's read again is held by the DevTools Fetch domain,
+    // before any change line fills, then keeps it once the read lands and the lines fill.
+    for (const [width, metrics] of widths) {
+      await walk(
+        `state: the change switch makes each comparing card shorter and gives its height back before the read lands at ${width}`,
+        () =>
+          withCardComparison(async () => {
+            await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+            const where = `With the card comparison on at ${width}`
+            const line = 0.25 * 16 + smallerLine
+            const comparing = [
+              'engagedViews',
+              'watchTime',
+              'revenue',
+              'views',
+              'subscribersGained',
+              'averageViewDuration',
+            ]
+            const changeSwitch = `document.querySelector('.controls-bar input[role="switch"]')`
+            const filledLines = `(${landedGrid}?.querySelectorAll('.card-change:not(:empty)').length ?? 0)`
+            const heightsNow = async () => {
+              const landed = await summaryBoxesOf(false)
+              if (!landed) throw new Error(`${where} no landed summary grid shows`)
+              return comparing.map((type) => boxOf(landed, type, where).height)
+            }
+            /** The heights once each is `expected`'s, or the last read within about five seconds. */
+            const heightsOnce = async (expected: number[]) => {
+              let heights = await heightsNow()
+              const off = () =>
+                heights.some((each, i) => Math.abs(each - (expected[i] as number)) > 0.5)
+              for (let attempt = 0; attempt < 50 && off(); attempt++) {
+                await delay(100)
+                heights = await heightsNow()
+              }
+              return heights
+            }
+            const differ = (label: string, got: number[], expected: number[]) =>
+              comparing.flatMap((type, i) =>
+                Math.abs((got[i] as number) - (expected[i] as number)) > 0.5
+                  ? [
+                      `${label} ${type} is ${at(got[i] as number)}, not ${at(expected[i] as number)}`,
+                    ]
+                  : [],
+              )
+            const saved = (await preferencesCall('GET')) as object
+            const problems: string[] = []
+            try {
+              await preferencesCall('DELETE')
+              const { landed, problems: landing } = await summaryLanding(where, {
+                path: '/app/?window=last28',
+              })
+              problems.push(...landing)
+              const on = comparing.map((type) => boxOf(landed, type, where).height)
+              const shorter = on.map((height) => height - line)
+              if ((await evaluate(`${changeSwitch}?.checked ?? null`)) !== true) {
+                throw new Error(`${where} no switch on in the controls bar`)
+              }
+              heldSummaryReads.length = 0
+              await send('Fetch.enable', {
+                patterns: [{ urlPattern: '*/api/channels/*/summary*' }],
+              })
+              await evaluate(`${changeSwitch}.click()`)
+              problems.push(...differ('pressed off,', await heightsOnce(shorter), shorter))
+              await delay(500)
+              if (heldSummaryReads.length > 0) {
+                problems.push('pressed off, the summary was read again')
+              }
+              await evaluate(`${changeSwitch}.click()`)
+              for (let attempt = 0; attempt < 100 && heldSummaryReads.length === 0; attempt++) {
+                await delay(50)
+              }
+              if (heldSummaryReads.length === 0) {
+                throw new Error(`${where} pressed on, the summary was never read again`)
+              }
+              const held = await heightsOnce(on)
+              if (((await evaluate(filledLines)) as number) > 0) {
+                problems.push('pressed on, a change line filled while the read was held')
+              }
+              problems.push(...differ('pressed on with the read held,', held, on))
+              await send('Fetch.disable')
+              for (let attempt = 0; attempt < 50; attempt++) {
+                if (((await evaluate(filledLines)) as number) > 0) break
+                await delay(100)
+              }
+              if (((await evaluate(filledLines)) as number) === 0) {
+                problems.push('pressed on, no change line filled once the read landed')
+              }
+              problems.push(...differ('once the read landed,', await heightsNow(), on))
+            } finally {
+              await send('Fetch.disable')
+              await preferencesCall('DELETE')
+              if (Object.keys(saved).length > 0) await preferencesCall('PUT', saved)
+            }
+            if (problems.length > 0) throw new Error(`${where}: ${problems.join('; ')}`)
+          }),
+      )
+    }
+
     await walk("state: the change line is one line at each comparing card's narrowest width", () =>
       withCardComparison(async () => {
         const comparing = rowSharers.filter((type) => type !== 'subscribers')

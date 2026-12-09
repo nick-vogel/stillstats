@@ -474,6 +474,13 @@ export function ChannelSummaryFigures({
   const visibility = visibilityOf(route, saved)
   const summary = summaryRequestOf(route, visibility)
   const compare = changeShownOf(cardComparison, window, saved)
+  // How many times the change has turned on since the screen opened: each turn reads the summary
+  // again for its earlier part, with the cards kept on view, and a turn off reads nothing
+  // (stillstats#279).
+  const [compareTurns, setCompareTurns] = useState({ compare, on: 0 })
+  if (compareTurns.compare !== compare) {
+    setCompareTurns({ compare, on: compareTurns.on + (compare ? 1 : 0) })
+  }
   // The cards are built from the answer at render, so a change of the RPM switch, the metric set or
   // the view builds them again and reads nothing. The metric set is a shared set (`metricSetOf`),
   // the same object while it holds the same metrics, so the view is built again only when it changes.
@@ -485,6 +492,7 @@ export function ChannelSummaryFigures({
     summary && channelId !== null ? () => readSummary(channelId, summary) : null,
     setRead,
     [channelId, window, range?.from, range?.to, format, visibility],
+    [compareTurns.on],
   )
   const view = useMemo<SummaryView | null>(
     () =>

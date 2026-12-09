@@ -179,6 +179,7 @@ function summaryOf(
     summaryHistory,
     summarySubscriberTotal,
     summaryEarlier,
+    preferences,
     fromCache,
   }: Pick<
     FakeApi,
@@ -188,6 +189,7 @@ function summaryOf(
     | 'summaryHistory'
     | 'summarySubscriberTotal'
     | 'summaryEarlier'
+    | 'preferences'
     | 'fromCache'
   >,
   query: URLSearchParams,
@@ -205,7 +207,9 @@ function summaryOf(
     uploads: summaryUploads,
     ...(summaryHistory ? { history: summaryHistory } : {}),
     ...(summarySubscriberTotal === undefined ? {} : { subscriberTotal: summarySubscriberTotal }),
-    ...(summaryEarlier ? { earlier: summaryEarlier } : {}),
+    ...(summaryEarlier && preferences.compareToEarlierRange !== false
+      ? { earlier: summaryEarlier }
+      : {}),
     ...freshness,
     fromCache,
   }
@@ -477,7 +481,8 @@ export interface FakeApi {
    */
   summarySubscriberTotal?: number
   /**
-   * The earlier range the channel summary answers in every window, which the cards' change reads
+   * The earlier range the channel summary answers in every window while the stored
+   * `compareToEarlierRange` is on, as the API reads it, which the cards' change reads
    * (stillstats#248): absent unless set, as with the comparison off.
    */
   summaryEarlier?: ChannelSummaryAnswer['earlier']
