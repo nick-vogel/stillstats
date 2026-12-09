@@ -553,6 +553,7 @@ export function App({
   const [preferencesRead, setPreferencesRead] = useState(() => signedInBootstrap !== null)
   // The values the server last confirmed, which a failed save goes back to.
   const confirmed = useRef<Preferences>(signedInBootstrap?.preferences ?? {})
+  const [confirmedSaved, setConfirmedSaved] = useState<Preferences>(() => confirmed.current)
   // Whether a reset has succeeded since the screen opened, so a first read that lands after it,
   // with the values the server held before it, puts none of them back.
   const resetSinceOpened = useRef(false)
@@ -788,6 +789,7 @@ export function App({
       (read) => {
         const reset = resetSinceOpened.current
         confirmed.current = preferencesAfterRead(read, confirmed.current, reset)
+        setConfirmedSaved(confirmed.current)
         setSaved((current) => preferencesAfterRead(read, current, reset))
         setServerPreferencesKnown(true)
         setPreferencesRead(true)
@@ -806,12 +808,14 @@ export function App({
   const preferences = useMemo(
     () => ({
       saved: saved ?? {},
+      confirmed: confirmedSaved,
       save(change: Preferences): Promise<boolean> {
         setSaved((current) => ({ ...current, ...change }))
         const id = saves.started(change)
         return writePreferences(() => savePreferences(change)).then(
           () => {
             confirmed.current = { ...confirmed.current, ...change }
+            setConfirmedSaved(confirmed.current)
             setFailedSave((failed) => failedSaveAfterSuccessOf(failed, change))
             if (change.currency !== undefined) showSuccess(currencySavedNotice)
             return true
@@ -840,7 +844,7 @@ export function App({
       },
       settled,
     }),
-    [saved, writePreferences, settled, navigate, saves, showSuccess],
+    [saved, confirmedSaved, writePreferences, settled, navigate, saves, showSuccess],
   )
   // What every screen reads: the preferences, with edit mode's draft as the layout while it lasts.
   const shownPreferences = useMemo(
@@ -1045,6 +1049,7 @@ export function App({
     // comparison switch and the chart grouping at their defaults (stillstats#245).
     const afterReset = preferencesAnswerOf({ layout: appliedCopyOf('everything') })
     confirmed.current = afterReset
+    setConfirmedSaved(afterReset)
     setServerPreferencesKnown(true)
     // A change made while the reset ran stays: its save queued behind the reset's, so the server
     // holds it once that lands, and its own failure puts the default back.

@@ -482,17 +482,21 @@ export function ChannelSummaryFigures({
   const channelId = channel === null ? null : channel.id
   const revenueConsented = channel !== null && channel.revenueConsentedAt !== null
   const { window, range, format } = route
-  const { saved } = usePreferences()
+  const { saved, confirmed } = usePreferences()
   // The uploads follow the video list's visibility switch, so a change of it reads again.
   const visibility = visibilityOf(route, saved)
   const summary = summaryRequestOf(route, visibility)
   const compare = changeShownOf(cardComparison, window, saved)
-  // How many times the change has turned on since the screen opened: each turn reads the summary
-  // again for its earlier part, with the cards kept on view, and a turn off reads nothing
-  // (stillstats#279).
-  const [compareTurns, setCompareTurns] = useState({ compare, turnsOn: 0 })
-  if (compareTurns.compare !== compare) {
-    setCompareTurns({ compare, turnsOn: compareTurns.turnsOn + (compare ? 1 : 0) })
+  // The cards' place follows `compare`, the creator's choice as it shows; the summary's read
+  // follows the server's. A turn on reads the summary again for its earlier part once the server
+  // has confirmed it after confirming it off, while the creator still has it on, so a save that
+  // fails or is overtaken reads nothing (stillstats#279).
+  const confirmedCompare = changeShownOf(cardComparison, window, confirmed ?? saved)
+  const [compareTurns, setCompareTurns] = useState({ needsRead: !confirmedCompare, turnsOn: 0 })
+  if (!confirmedCompare && !compareTurns.needsRead) {
+    setCompareTurns({ needsRead: true, turnsOn: compareTurns.turnsOn })
+  } else if (confirmedCompare && compare && compareTurns.needsRead) {
+    setCompareTurns({ needsRead: false, turnsOn: compareTurns.turnsOn + 1 })
   }
   // The cards are built from the answer at render, so a change of the RPM switch, the metric set or
   // the view builds them again and reads nothing. The metric set is a shared set (`metricSetOf`),
@@ -519,10 +523,18 @@ export function ChannelSummaryFigures({
             // An answer read before the change last turned on carries the earlier part of a turn
             // since turned off, if any, so its change never shows; the place stays held (`compare`
             // below) until the answer read for this turn lands.
-            compare: compare && read.turn === compareTurns.turnsOn,
+            compare: compare && !compareTurns.needsRead && read.turn === compareTurns.turnsOn,
           })
         : read,
-    [read, adsAndPremiumOnly, metrics, studioLinkView, compare, compareTurns.turnsOn],
+    [
+      read,
+      adsAndPremiumOnly,
+      metrics,
+      studioLinkView,
+      compare,
+      compareTurns.needsRead,
+      compareTurns.turnsOn,
+    ],
   )
 
   const landed = useRangeFallback(view, route, navigate)

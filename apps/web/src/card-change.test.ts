@@ -23,6 +23,7 @@ import {
   settle,
 } from './fake-api.ts'
 import { everythingSaved } from './layout-seeds.ts'
+import { failedSaveNotice } from './preferences.ts'
 import { videosLinkText } from './sidebar.ts'
 
 vi.mock('./analytics.ts', () => ({ track: vi.fn() }))
@@ -565,6 +566,24 @@ describe('the switch in the controls bar that turns the change on and off (still
     await settle()
 
     expect(comparingLines(linesOnView()).engagedViews?.shown).toBe('+100 (+9.1%)')
+  })
+
+  test('a turn on whose save fails reads nothing again, and the landed summary stays', async () => {
+    const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
+    api.preferences = { ...api.preferences, compareToEarlierRange: false }
+    rendered = await renderApp('?window=last28')
+    const reads = summaryReadsOf(api)
+    const shown = changeSwitch()
+    if (!shown) throw new Error('No switch in the controls bar')
+    api.failNext('PUT /api/me/preferences')
+    api.failNext(summaryRead)
+
+    await press(shown)
+
+    expect(changeSwitch()?.checked).toBe(false)
+    expect(document.body.textContent).toContain(failedSaveNotice)
+    expect(summaryReadsOf(api)).toBe(reads)
+    expect(rendered.container.querySelector('.summary-grid')).not.toBeNull()
   })
 
   test('a press sends the change switch event with its new state', async () => {

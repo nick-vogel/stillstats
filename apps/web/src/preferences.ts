@@ -369,6 +369,8 @@ export function columnPreferenceOf(column: OptionalColumn, on: boolean): Prefere
 
 export interface SavedPreferences {
   saved: Preferences
+  /** The values the server last confirmed, which `saved` runs ahead of while a save is out. */
+  confirmed?: Preferences
   /** Saves the values given, and leaves every other saved preference as it was. */
   save(change: Preferences): void
   /**
