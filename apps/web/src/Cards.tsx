@@ -51,7 +51,12 @@ export function MetricCard({
     >
       <dt>
         {chooses === undefined ? (
-          label
+          note ? (
+            // In a span, so the edit-mode head can size the label as an item of its own (app.css).
+            <span>{label}</span>
+          ) : (
+            label
+          )
         ) : (
           <button
             type="button"
