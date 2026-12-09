@@ -662,6 +662,23 @@ describe('the switch in the controls bar that turns the change on and off (still
     expect(rendered.container.querySelector('.summary-grid')).not.toBeNull()
   })
 
+  test('a refresh of the change that fails keeps the figures on view, with no change line', async () => {
+    const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
+    api.preferences = { ...api.preferences, compareToEarlierRange: false }
+    rendered = await renderApp('?window=last28')
+    const reads = summaryReadsOf(api)
+    const shown = changeSwitch()
+    if (!shown) throw new Error('No switch in the controls bar')
+    api.failNext(summaryRead)
+
+    await press(shown)
+
+    expect(summaryReadsOf(api)).toBe(reads + 1)
+    expect(rendered.container.querySelector('.summary-grid [data-card-type]')).not.toBeNull()
+    expect(rendered.container.querySelector('.summary-grid .placeholder-card')).toBeNull()
+    expect(Object.values(linesOnView()).every((line) => line === null)).toBe(true)
+  })
+
   test("pressed while a new window is read, the switch sends no read, and the window's read fills the cards", async () => {
     const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
     rendered = await renderApp('?window=last28')
@@ -875,6 +892,8 @@ describe('the summary read over every short run of window, switch, save and read
     const reads = () => api.requests.filter(isRead).slice(readsBefore)
     const saves = () => api.requests.filter(isSave).slice(savesBefore)
     const placeholders = () => container.querySelector('.summary-grid .placeholder-card') !== null
+    const figures = () =>
+      container.querySelector('.summary-grid [data-card-type]') !== null && !placeholders()
     const where = (step: string) => `${steps.join(', ')} (at ${step})`
 
     function noteSent(step: string): void {
@@ -941,7 +960,7 @@ describe('the summary read over every short run of window, switch, save and read
     }
 
     for (const step of steps) {
-      const before = { placeholders: placeholders(), reads: reads().length }
+      const before = { placeholders: placeholders(), figures: figures(), reads: reads().length }
       if (step === 'window' || step === 'back') {
         const next =
           step === 'window'
@@ -968,6 +987,11 @@ describe('the summary read over every short run of window, switch, save and read
       }
       noteSent(step)
       checkLines(step)
+      if (step === 'read fails' && before.figures) {
+        // Once a window's figures have landed, only a refresh of the change is read over them, and
+        // its failure never takes them away.
+        expect(figures(), `${where(step)}: a failed refresh took the figures away`).toBe(true)
+      }
       if (step === 'switch' && before.placeholders) {
         // A press while the window is read sends nothing: the read out is the one that fills it.
         expect(reads().length, `${where(step)}: a read sent for the switch alone`).toBe(
