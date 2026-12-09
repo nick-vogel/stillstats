@@ -2,14 +2,19 @@ import {
   type ChannelSummaryEarlier,
   daysFrom,
   type EarlierTotals,
+  gridColumns,
+  type Preferences,
   type RevenueCurrency,
+  type VideoWindow,
 } from '@creator-analytics/api-types'
 import type { RatioLine } from './cards.ts'
 import { wrappableMoneyTextOf } from './revenue.ts'
+import { isCalendarWindow } from './route.ts'
 import { watchHoursTextOf } from './watch-hours.ts'
 
-// Every text here is approved by Nick word for word on 2026-12-07, in stillstats#248. Change it only
-// with Nick.
+// Every text here is approved by Nick word for word on 2026-12-07, in stillstats#248, and the short
+// forms "Too new" and "Unavailable" and the whole percent from 100% up on 2026-12-09, in
+// stillstats#277. Change it only with Nick.
 
 /** A true minus sign, never the hyphen-minus. */
 const minus = '−'
@@ -39,6 +44,68 @@ function earlierDaysOf({ from, to }: ChannelSummaryEarlier): number {
   return daysFrom(from, to) + 1
 }
 
+/**
+ * A **Change** line: its text and the words a screen reader reads, and, when the text is a number
+ * then a percent in brackets, the bracketed percent, which a card too narrow for both shows alone
+ * (`changeTextAt`, stillstats#277).
+ */
+export interface ChangeLine extends RatioLine {
+  percent?: string
+}
+
+/**
+ * Whether the summary's cards hold the **Change** line's place (stillstats#277): with the card
+ * comparison on (`release_card_comparison` with, until stillstats#259, `release_summary_rhythm`),
+ * on a window with an **Earlier range**, a calendar window or a custom range, never lifetime or a
+ * window after publish, and with the creator's `compareToEarlierRange` preference on, as the API
+ * reads it. Each is known before the summary lands, so the placeholder and the landed cards hold
+ * the same place, and the answer's earlier part never decides it.
+ */
+export function changeShownOf(
+  cardComparison: boolean,
+  window: VideoWindow,
+  saved: Preferences,
+): boolean {
+  return cardComparison && isCalendarWindow(window) && saved.compareToEarlierRange !== false
+}
+
+/**
+ * The most characters of the change line one line holds on a card `columns` wide, at the card's
+ * narrowest. Measured in headless Chrome on 2026-12-07 (stillstats#277): the line's JetBrains Mono
+ * at 0.9375rem advances 9px a character, digits, signs and dashes alike; from the signed-in
+ * screen's 40rem the grid has 12 columns with 1rem gaps, so a card is narrowest at a 640px grid,
+ * less its 1.25rem padding and 1px border each side; below 40rem every card is the grid's whole
+ * width, 257px inside at the narrowest window, 320px. So 11 characters at 3 columns, 17 at 4, 23 at
+ * 5, and 28 from 6 on, as a phone's card is narrower than those.
+ */
+function changeCharactersAt(columns: number): number {
+  const advance = 9
+  const grid = 640
+  const gap = 16
+  const edges = 2 * 20 + 2
+  const phoneInside = 257
+  const column = (grid - (gridColumns - 1) * gap) / gridColumns
+  const inside = columns * column + (columns - 1) * gap - edges
+  return Math.floor(Math.min(inside, phoneInside) / advance)
+}
+
+/**
+ * The change line's text on a card `columns` wide: the whole text where it fits on one line at the
+ * card's narrowest, else the bracketed percent alone, such as "(+10.8%)" (stillstats#277). A line
+ * with no percent, "Too new" or "Unavailable", keeps its text. The stylesheet cuts short on one
+ * line only a percent too long even alone, from 1,000,000% up on a card 3 columns wide. Without
+ * `columns`, outside the summary's grid, the whole text. Each change is set against its width, not
+ * the sample channel's widest change: that one, Last 365 days' "+16,173.4 (+129.1%)", 19
+ * characters, fits no card under 5 columns, so a rule fixed by it would drop the number from every
+ * card of the Everything layout, 4 columns wide, on every window. Nick accepted this on 2026-12-09
+ * (stillstats#277), with a phone's 4-column card showing the percent alone where the whole change
+ * would fit, as its room is its narrowest, 40rem's.
+ */
+export function changeTextAt({ text, percent }: ChangeLine, columns?: number): string {
+  if (columns === undefined || percent === undefined) return text
+  return text.length <= changeCharactersAt(columns) ? text : percent
+}
+
 /** "the previous 28 days", or "the previous day" for a one-day range. */
 function previousOf(days: number, locale?: string): string {
   return days === 1 ? 'the previous day' : `the previous ${days.toLocaleString(locale)} days`
@@ -58,11 +125,12 @@ function signOf(difference: number): string {
 /**
  * The **Change** line of a card that compares its figure with the earlier range's (stillstats#248):
  * the signed difference in the card's own unit, then the percent change of the earlier figure in
- * brackets with one decimal place, such as "+1,204 (+10.8%)"; with an en dash in the percent's place
- * when the earlier figure is zero. A screen reader reads it in words, with the earlier range: "Up
- * 10.8%, 1,204 more than the previous 28 days". When the channel is newer than the earlier range,
- * or the earlier read was refused, or the earlier totals hold no figure for the card, a sentence
- * saying so in its place. The percent is of the earlier figure's size, so a rise from a negative
+ * brackets (`percentOf`), such as "+1,204 (+10.8%)"; with an en dash in the percent's place when
+ * the earlier figure is zero. A screen reader reads it in words, with the earlier range: "Up 10.8%,
+ * 1,204 more than the previous 28 days". When the channel is newer than the earlier range, or the
+ * earlier read was refused, or the earlier totals hold no figure for the card, a short form saying
+ * so in its place, "Too new" or "Unavailable", which fits the narrowest card (stillstats#277), and
+ * the whole sentence to a screen reader. The percent is of the earlier figure's size, so a rise from a negative
  * revenue, which an adjustment can leave, still reads as up. No colour, arrow or emphasis (ADR
  * 0011): the line is plain text.
  */
@@ -70,45 +138,50 @@ export function changeLineOf(
   earlier: ChannelSummaryEarlier,
   { current, earlierOf, textOf, measure }: ChangeFigure,
   locale?: string,
-): RatioLine {
+): ChangeLine {
   const days = earlierDaysOf(earlier)
   const previous = previousOf(days, locale)
   if (earlier.refusal === 'too_new') {
-    const text = `Channel is newer than ${previous}`
-    return { text, spoken: text }
+    return { text: 'Too new', spoken: `Channel is newer than ${previous}` }
   }
   const before = earlier.totals && earlierOf(earlier.totals)
   if (before === undefined) {
-    const text = `${previousTitleOf(days, locale)} unavailable`
-    return { text, spoken: text }
+    return { text: 'Unavailable', spoken: `${previousTitleOf(days, locale)} unavailable` }
   }
   const difference = current - before
   const size = textOf(Math.abs(difference), locale)
   const sign = signOf(difference)
   if (difference === 0) {
-    const percent = before === 0 ? enDash : percentOf(0, locale)
-    return { text: `${size} (${percent})`, spoken: `No change from ${previous}` }
+    const percent = `(${before === 0 ? enDash : percentOf(0, locale)})`
+    return { text: `${size} ${percent}`, percent, spoken: `No change from ${previous}` }
   }
   const more = difference > 0 ? 'more' : measure === 'count' ? 'fewer' : 'less'
   if (before === 0) {
     return {
       text: `${sign}${size} (${enDash})`,
+      percent: `(${enDash})`,
       spoken: `${size} ${more} than ${previous}, which had none`,
     }
   }
   const percent = percentOf(Math.abs(difference) / Math.abs(before), locale)
   return {
     text: `${sign}${size} (${sign}${percent})`,
+    percent: `(${sign}${percent})`,
     spoken: `${difference > 0 ? 'Up' : 'Down'} ${percent}, ${size} ${more} than ${previous}`,
   }
 }
 
-/** A share as a percent with one decimal place, as the locale writes it, never signed. */
+/**
+ * A share as a percent, as the locale writes it, never signed: with one decimal place below 100%,
+ * and whole from 100% up, such as "12,346%", so a large rise fits the narrowest card (stillstats#277).
+ */
 function percentOf(share: number, locale?: string): string {
+  // Rounded as one decimal place writes it, so 99.96% is a whole "100%", never "100.0%".
+  const decimals = Math.round(share * 1000) >= 1000 ? 0 : 1
   return new Intl.NumberFormat(locale, {
     style: 'percent',
-    minimumFractionDigits: 1,
-    maximumFractionDigits: 1,
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
   }).format(share)
 }
 
