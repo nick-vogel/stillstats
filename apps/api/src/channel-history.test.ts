@@ -358,10 +358,11 @@ describe("seam 1: the earlier range's impressions and CTR come from the stored h
     web: Parameters<typeof startApi>[0],
     worker: WorkerDatabase,
     days: string[],
+    subscription: Parameters<typeof subscribeOwner>[3] = {},
   ) {
     const api = await startApi(web, { clientSettings: productionWithFlags(comparing) })
     const { browser, channelId } = await connectedCreator(api)
-    await subscribeOwner(web, worker, channelId)
+    await subscribeOwner(web, worker, channelId, subscription)
     await storeEarlierHistory(worker, channelId, days)
     await worker.forChannel(channelId, async (tx) => {
       const row = { channelId, trafficSourceType: 5, videoId: 'v-video' }
@@ -437,6 +438,22 @@ describe("seam 1: the earlier range's impressions and CTR come from the stored h
         .insert(reachHistoryDays)
         .values({ channelId, day: '2026-10-05', reportCreatedAt: tx.now }),
     )
+
+    const summary = await readSummary(browser, channelId, {})
+
+    expect(summary.body.earlier?.totals?.history).toMatchObject({ impressions: 1400 })
+  })
+
+  test("an ended channel's history delivers no more days, so days at the range's end it lacks are not a lag, and the earlier part counts the whole earlier range", async ({
+    web,
+    worker,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const { browser, channelId } = await paidWithLaggingHistory(web, worker, earlierDays, {
+      status: 'canceled',
+      purgeAfter: new Date('2026-11-06T01:00:00Z'),
+    })
 
     const summary = await readSummary(browser, channelId, {})
 

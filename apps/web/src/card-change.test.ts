@@ -580,4 +580,45 @@ describe("the impressions, CTR and average view duration cards' change (stillsta
 
     expect([lines.impressions, lines.ctr]).toEqual([same(''), same('')])
   })
+
+  test('a range the history holds every day of compares impressions and CTR, whatever later days it holds', async () => {
+    const api = paidComparingApi({
+      ...previous28,
+      totals: ratioTotalsOf({ impressions: 11146, ctr: 0.042 }, 200),
+    })
+    api.summaryHistory = {
+      impressions: 12350,
+      ctr: 0.052,
+      firstDay: '2026-01-01',
+      newestDay: '2026-12-07',
+    }
+
+    const lines = await changeLinesIn()
+
+    expect([lines.impressions?.shown, lines.ctr?.shown]).toEqual(['+1,204 (+10.8%)', '+1.0 pt'])
+  })
+
+  test("an ended channel's range whose last days its history lacks keeps the impressions and CTR lines empty, as its history delivers no more days", async () => {
+    const api = paidComparingApi({
+      ...previous28,
+      totals: ratioTotalsOf({ impressions: 11146, ctr: 0.042 }, 200),
+    })
+    const [day] = api.summaryDays
+    if (!day) throw new Error('The fake summary has no day')
+    api.summaryDays = [
+      { ...day, day: '2026-10-03' },
+      { day: '2026-10-04', engagedViews: 0, views: 0, estimatedMinutesWatched: 0 },
+    ]
+    api.summaryHistory = {
+      impressions: 12350,
+      ctr: 0.052,
+      firstDay: '2026-01-01',
+      newestDay: '2026-10-03',
+      purgeDate: '2026-11-06',
+    }
+
+    const lines = await changeLinesIn()
+
+    expect([lines.impressions, lines.ctr]).toEqual([same(''), same('')])
+  })
 })
