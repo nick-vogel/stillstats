@@ -104,8 +104,11 @@ function changeCharactersAt(columns: number): number {
 /**
  * The change line's text on a card `columns` wide: the whole text where it fits on one line at the
  * card's narrowest, else the bracketed percent alone, such as "(+10.8%)" (stillstats#277). A line
- * with no percent, "Too new" or "Unavailable", keeps its text. The stylesheet cuts short on one
- * line only a percent too long even alone, from 1,000,000% up on a card 3 columns wide. Without
+ * with no percent keeps its text: "Too new", "Unavailable", the CTR and average view duration
+ * changes and the lone en dash, which fit the narrowest card, and "No stored history for the
+ * previous 28 days" (stillstats#278), which has no short form yet. The stylesheet cuts short on one
+ * line a percent too long even alone, from 1,000,000% up on a card 3 columns wide, and that
+ * sentence on a card too narrow for it. Without
  * `columns`, outside the summary's grid, the whole text. Each change is set against its width, not
  * the sample channel's widest change: that one, Last 365 days' "+16,173.4 (+129.1%)", 19
  * characters, fits no card under 5 columns, so a rule fixed by it would drop the number from every
