@@ -396,18 +396,23 @@ export function usePreferences(): SavedPreferences {
  * view clears at once, so none of its numbers shows while the next one is read. A null `read`
  * reads nothing. A change of `keptDeps` alone reads again with the last view kept on screen until
  * the read lands, as when the summary's change switch turns on (stillstats#279): the view's
- * figures still hold, and the read adds to them.
+ * figures still hold, and the read adds to them. Such a read starts only if `keptWanted` still
+ * answers true once the saves before it have settled, as a later save can turn off what it reads.
  */
 export function useViewInSavedCurrency<V>(
   read: (() => Promise<V>) | null,
   setView: (view: NoInfer<V> | { kind: 'refused'; message: string } | null) => void,
   deps: DependencyList,
   keptDeps: DependencyList = [],
+  keptWanted: () => boolean = () => true,
 ): void {
   const { saved, settled } = usePreferences()
   const currency = currencyOf(saved)
   // The deps of the last read that cleared the view, or null when nothing was read since.
   const cleared = useRef<DependencyList | null>(null)
+  // The `keptDeps` of the last read, so a run with none of the deps changed, as StrictMode's second
+  // mount, reads as the run before it did, never as a kept read.
+  const kept = useRef<DependencyList>(keptDeps)
   // biome-ignore lint/correctness/useExhaustiveDependencies: `deps` and `keptDeps` name what `read` reads, and the currency is read by the API
   useEffect(() => {
     if (!read) {
@@ -416,10 +421,20 @@ export function useViewInSavedCurrency<V>(
     }
     const clearing = [...deps, currency, settled]
     const last = cleared.current
-    if (!last || clearing.some((each, index) => !Object.is(each, last[index]))) setView(null)
+    const clears = !last || clearing.some((each, index) => !Object.is(each, last[index]))
+    const keeps = !clears && keptDeps.some((each, index) => !Object.is(each, kept.current[index]))
+    if (clears) setView(null)
     cleared.current = clearing
-    return latestOnly(settled().then(read), setView, (message) =>
-      setView({ kind: 'refused', message }),
+    kept.current = keptDeps
+    const reading = settled().then(async () =>
+      !keeps || keptWanted() ? { view: await read() } : null,
+    )
+    return latestOnly(
+      reading,
+      (result) => {
+        if (result) setView(result.view)
+      },
+      (message) => setView({ kind: 'refused', message }),
     )
   }, [...deps, currency, settled, ...keptDeps])
 }

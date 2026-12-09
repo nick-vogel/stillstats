@@ -621,6 +621,33 @@ describe('the switch in the controls bar that turns the change on and off (still
     expect(comparingLines(linesOnView()).engagedViews?.shown).toBe('+200 (+20.0%)')
   })
 
+  test('turned off while its read waits behind another save, the change reads nothing, and the landed summary stays', async () => {
+    const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
+    api.preferences = { ...api.preferences, compareToEarlierRange: false }
+    rendered = await renderApp('?window=last28')
+    const reads = summaryReadsOf(api)
+    const shown = changeSwitch()
+    const views = [...rendered.container.querySelectorAll('label.list-switch')]
+      .find((label) => label.textContent === 'Views')
+      ?.querySelector('input')
+    if (!shown || !views) throw new Error('No change switch or Views switch')
+    const onSave = api.hold('PUT /api/me/preferences')
+    const viewsSave = api.hold('PUT /api/me/preferences')
+
+    await press(shown)
+    await press(views)
+    await act(async () => onSave.release())
+    await settle()
+    await press(shown)
+    api.failNext(summaryRead)
+    await act(async () => viewsSave.release())
+    await settle()
+
+    expect(changeSwitch()?.checked).toBe(false)
+    expect(summaryReadsOf(api)).toBe(reads)
+    expect(rendered.container.querySelector('.summary-grid')).not.toBeNull()
+  })
+
   test('a press sends the change switch event with its new state', async () => {
     comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
     rendered = await renderApp('?window=last28')

@@ -7,7 +7,7 @@ import type {
   RefusalAnswer,
   SummaryRequest,
 } from '@creator-analytics/api-types'
-import { type ComponentType, lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { type ComponentType, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { readAnswer } from './api.ts'
 import { MetricCard, ShortCard } from './Cards.tsx'
 import { ChunkErrorBoundary } from './ChunkErrorBoundary.tsx'
@@ -492,6 +492,10 @@ export function ChannelSummaryFigures({
   // has confirmed it after confirming it off, while the creator still has it on, so a save that
   // fails or is overtaken reads nothing (stillstats#279).
   const confirmedCompare = changeShownOf(cardComparison, window, confirmed ?? saved)
+  const compareNow = useRef(compare)
+  useEffect(() => {
+    compareNow.current = compare
+  })
   const [compareTurns, setCompareTurns] = useState({ needsRead: !confirmedCompare, turnsOn: 0 })
   if (!confirmedCompare && !compareTurns.needsRead) {
     setCompareTurns({ needsRead: true, turnsOn: compareTurns.turnsOn })
@@ -512,6 +516,7 @@ export function ChannelSummaryFigures({
     setRead,
     [channelId, window, range?.from, range?.to, format, visibility],
     [compareTurns.turnsOn],
+    () => compareNow.current,
   )
   const view = useMemo<SummaryView | null>(
     () =>
