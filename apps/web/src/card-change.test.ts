@@ -107,7 +107,7 @@ async function changeLinesIn(address = '?window=last28'): Promise<Record<string,
 }
 
 /** Each card's change line on the app already rendered, as `changeLinesIn` reads it. */
-async function linesOnView(): Promise<Record<string, Line | null>> {
+function linesOnView(): Record<string, Line | null> {
   if (!rendered) throw new Error('No app rendered')
   const children = rendered.container.querySelectorAll<HTMLElement>(
     '.summary-grid > [data-card-type]',
@@ -435,7 +435,7 @@ describe("the change line's place and its text at a card's width (stillstats#277
 describe('the switch in the controls bar that turns the change on and off (stillstats#279)', () => {
   const summaryRead = `GET /api/channels/${fakeChannel.id}/summary`
 
-  /** The switch in the controls bar, its name and whether it is on, or null with none. */
+  /** The switch in the controls bar, or null with none. */
   function changeSwitch(): HTMLInputElement | null {
     return (
       rendered?.container.querySelector<HTMLInputElement>('.controls-bar input[role="switch"]') ??
@@ -504,14 +504,13 @@ describe('the switch in the controls bar that turns the change on and off (still
     const reads = summaryReadsOf(api)
     const switchOn = changeSwitch()
     if (!switchOn) throw new Error('No switch in the controls bar')
-    expect(comparingLines(await linesOnView()).engagedViews?.shown).toBe('+200 (+20.0%)')
+    expect(comparingLines(linesOnView()).engagedViews?.shown).toBe('+200 (+20.0%)')
 
     await press(switchOn)
 
     expect(changeSwitch()?.checked).toBe(false)
     expect(savesOf(api)).toEqual([{ compareToEarlierRange: false }])
-    expect(api.preferences.compareToEarlierRange).toBe(false)
-    const lines = await linesOnView()
+    const lines = linesOnView()
     expect(Object.values(lines).every((line) => line === null)).toBe(true)
     expect(summaryReadsOf(api)).toBe(reads)
   })
@@ -523,7 +522,7 @@ describe('the switch in the controls bar that turns the change on and off (still
     const reads = summaryReadsOf(api)
     const switchOff = changeSwitch()
     if (!switchOff) throw new Error('No switch in the controls bar')
-    expect(Object.values(await linesOnView()).every((line) => line === null)).toBe(true)
+    expect(Object.values(linesOnView()).every((line) => line === null)).toBe(true)
     const read = api.hold(summaryRead)
 
     await press(switchOff)
@@ -537,16 +536,35 @@ describe('the switch in the controls bar that turns the change on and off (still
       '.summary-grid > [data-card-type="engagedViews"] .card dd',
     )
     expect(engagedViews?.textContent).toBe('1,200')
-    expect(Object.values(await linesOnView()).every((line) => line === null)).toBe(true)
+    expect(Object.values(linesOnView()).every((line) => line === null)).toBe(true)
     expect(summaryReadsOf(api)).toBe(reads + 1)
 
     await act(async () => read.release())
     await settle()
 
-    expect(comparingLines(await linesOnView())).toMatchObject({
+    expect(comparingLines(linesOnView())).toMatchObject({
       engagedViews: { shown: '+200 (+20.0%)' },
       views: { shown: '+300 (+25.0%)' },
     })
+  })
+
+  test('pressed off and on again, the change fills from the summary read again, never from the answer before it', async () => {
+    const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
+    rendered = await renderApp('?window=last28')
+    const shown = changeSwitch()
+    if (!shown) throw new Error('No switch in the controls bar')
+    await press(shown)
+    api.summaryEarlier = { ...previous28, totals: totalsOf(1100, 1200, 600, 40, 5) }
+    const read = api.hold(summaryRead)
+
+    await press(shown)
+
+    expect(Object.values(linesOnView()).every((line) => line === null)).toBe(true)
+
+    await act(async () => read.release())
+    await settle()
+
+    expect(comparingLines(linesOnView()).engagedViews?.shown).toBe('+100 (+9.1%)')
   })
 
   test('a press sends the change switch event with its new state', async () => {
@@ -582,8 +600,9 @@ describe('the switch in the controls bar that turns the change on and off (still
     if (!videos) throw new Error('No link to the channel screen')
     await press(videos)
 
+    // The stored half is the API's DELETE, which apps/api/src/preferences.test.ts holds; here the
+    // fake answers the earlier part only once its stored switch is on again.
     expect(changeSwitch()?.checked).toBe(true)
-    expect(api.preferences.compareToEarlierRange).not.toBe(false)
-    expect(comparingLines(await linesOnView()).engagedViews?.shown).toBe('+200 (+20.0%)')
+    expect(comparingLines(linesOnView()).engagedViews?.shown).toBe('+200 (+20.0%)')
   })
 })

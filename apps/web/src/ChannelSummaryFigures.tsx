@@ -86,20 +86,33 @@ export async function preloadLaunchChart(): Promise<void> {
   await loadLaunchChart()
 }
 
-/** The summary's answer, or the API's refusal, which the view is built from at render. */
-type SummaryRead = { kind: 'read'; body: ChannelSummaryAnswer | RefusalAnswer | ErrorAnswer }
+/**
+ * The summary's answer, or the API's refusal, which the view is built from at render, and the turn
+ * of the change switch it was read for (`compareTurns`, stillstats#279).
+ */
+type SummaryRead = {
+  kind: 'read'
+  body: ChannelSummaryAnswer | RefusalAnswer | ErrorAnswer
+  turn: number
+}
 
 /**
- * Reads the summary's answer. The view is built from it at render (`summaryViewOf`), not here, so a
- * change of the metric set, the RPM switch or the view reads nothing again (stillstats#129): an add
- * or a remove in edit mode keeps the grid drawn, and focus where it is.
+ * Reads the summary's answer for the change switch's `turn`. The view is built from it at render
+ * (`summaryViewOf`), not here, so a change of the metric set, the RPM switch or the view reads
+ * nothing again (stillstats#129): an add or a remove in edit mode keeps the grid drawn, and focus
+ * where it is.
  */
-async function readSummary(channelId: string, query: SummaryRequest): Promise<SummaryRead> {
+async function readSummary(
+  channelId: string,
+  query: SummaryRequest,
+  turn: number,
+): Promise<SummaryRead> {
   return {
     kind: 'read',
     body: await readAnswer<ChannelSummaryAnswer>(
       `/api/channels/${channelId}/summary?${summaryQueryOf(query)}`,
     ),
+    turn,
   }
 }
 
@@ -489,7 +502,7 @@ export function ChannelSummaryFigures({
   // The view the "Get more views" event reports, for that event alone (`studio_link_opened`).
   const studioLinkView = studioLinkViewOf(saved)
   useViewInSavedCurrency(
-    summary && channelId !== null ? () => readSummary(channelId, summary) : null,
+    summary && channelId !== null ? () => readSummary(channelId, summary, compareTurns.on) : null,
     setRead,
     [channelId, window, range?.from, range?.to, format, visibility],
     [compareTurns.on],
@@ -501,10 +514,13 @@ export function ChannelSummaryFigures({
             adsAndPremiumOnly,
             metrics,
             view: studioLinkView,
-            compare,
+            // An answer read before the change last turned on carries the earlier part of a turn
+            // since turned off, if any, so its change never shows; the place stays held (`compare`
+            // below) until the answer read for this turn lands.
+            compare: compare && read.turn === compareTurns.on,
           })
         : read,
-    [read, adsAndPremiumOnly, metrics, studioLinkView, compare],
+    [read, adsAndPremiumOnly, metrics, studioLinkView, compare, compareTurns.on],
   )
 
   const landed = useRangeFallback(view, route, navigate)

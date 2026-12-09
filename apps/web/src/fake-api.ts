@@ -73,6 +73,7 @@ import './VideoDetail.tsx'
 import './WhatsNew.tsx'
 import { readClientSettings } from './client-settings.ts'
 import { boundsOf } from './custom-range.ts'
+import { compareToEarlierRangeOf } from './preferences.ts'
 
 export const fakeChannel: ListedChannel = {
   id: 'c-1',
@@ -207,9 +208,7 @@ function summaryOf(
     uploads: summaryUploads,
     ...(summaryHistory ? { history: summaryHistory } : {}),
     ...(summarySubscriberTotal === undefined ? {} : { subscriberTotal: summarySubscriberTotal }),
-    ...(summaryEarlier && preferences.compareToEarlierRange !== false
-      ? { earlier: summaryEarlier }
-      : {}),
+    ...(summaryEarlier && compareToEarlierRangeOf(preferences) ? { earlier: summaryEarlier } : {}),
     ...freshness,
     fromCache,
   }

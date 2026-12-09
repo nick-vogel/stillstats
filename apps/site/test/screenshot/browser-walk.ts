@@ -7982,6 +7982,13 @@ try {
   listen(({ method, params }) => {
     if (method === 'Fetch.requestPaused') heldSummaryReads.push(String(params.requestId))
   })
+  /** Waits up to five seconds for a summary read to be held, and throws `never` when none is. */
+  async function awaitHeldSummaryRead(never: string): Promise<void> {
+    for (let attempt = 0; attempt < 100 && heldSummaryReads.length === 0; attempt++) {
+      await delay(50)
+    }
+    if (heldSummaryReads.length === 0) throw new Error(never)
+  }
   /**
    * The box of the element at `selector`, its top read from the bottom of the lowest card, or card
    * place, above it on the summary's grid.
@@ -8023,10 +8030,7 @@ try {
           `document.querySelector('.placeholder-short-card') !== null`,
           'The summary placeholder held no place for the short card',
         )
-        for (let attempt = 0; attempt < 100 && heldSummaryReads.length === 0; attempt++) {
-          await delay(50)
-        }
-        if (heldSummaryReads.length === 0) throw new Error('The summary read was never held')
+        await awaitHeldSummaryRead('The summary read was never held')
         const place = await underCardsBoxOf('.placeholder-short-card')
         await send('Fetch.disable')
         await waitFor(
@@ -8316,12 +8320,7 @@ try {
           `document.querySelector('.placeholders .summary-grid > [data-card-type="numbersTable"]') !== null`,
           `${where} the summary placeholder held no place for the numbers table`,
         )
-        for (let attempt = 0; attempt < 100 && heldSummaryReads.length === 0; attempt++) {
-          await delay(50)
-        }
-        if (heldSummaryReads.length === 0) {
-          throw new Error(`${where} the summary read was never held`)
-        }
+        await awaitHeldSummaryRead(`${where} the summary read was never held`)
         const place = await summaryBoxesOf(true)
         if (!place) throw new Error(`${where} no summary placeholder shows`)
         await send('Fetch.disable')
@@ -8507,6 +8506,20 @@ try {
       withFlags({ release_summary_rhythm: true, release_card_comparison: true }, act)
     /** One line of a card's smaller lines, the change line's: 0.9375rem at a line height of 1.4. */
     const smallerLine = 0.9375 * 16 * 1.4
+    /** The change line's place, --card-line-place: its one line and the gap above it. */
+    const changeLinePlace = 0.25 * 16 + smallerLine
+    /**
+     * The comparing cards of Everything's first two rows, which share a row with comparing cards
+     * alone at 1440px, so each card's height is its own type's place.
+     */
+    const firstRowsComparing = [
+      'engagedViews',
+      'watchTime',
+      'revenue',
+      'views',
+      'subscribersGained',
+      'averageViewDuration',
+    ]
     for (const [width, metrics] of widths) {
       await walk(
         `state: the summary lands in its placeholder's places with the card comparison on at ${width}`,
@@ -8534,18 +8547,8 @@ try {
         withCardComparison(async () => {
           await send('Emulation.setDeviceMetricsOverride', { ...wideAt(1440), mobile: false })
           const where = 'With the card comparison on at 1440px'
-          // The change line's place, --card-line-place: its one line and the gap above it.
-          const line = 0.25 * 16 + smallerLine
-          // The comparing cards of the first two rows, which share a row with comparing cards alone,
-          // so each card's height is its own type's place.
-          const comparing = [
-            'engagedViews',
-            'watchTime',
-            'revenue',
-            'views',
-            'subscribersGained',
-            'averageViewDuration',
-          ]
+          const line = changeLinePlace
+          const comparing = firstRowsComparing
           const heightsOn = async (path: string) => {
             const { landed } = await summaryLanding(where, { path })
             return comparing.map((type) => boxOf(landed, type, where).height)
@@ -8592,15 +8595,8 @@ try {
           withCardComparison(async () => {
             await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
             const where = `With the card comparison on at ${width}`
-            const line = 0.25 * 16 + smallerLine
-            const comparing = [
-              'engagedViews',
-              'watchTime',
-              'revenue',
-              'views',
-              'subscribersGained',
-              'averageViewDuration',
-            ]
+            const line = changeLinePlace
+            const comparing = firstRowsComparing
             const changeSwitch = `document.querySelector('.controls-bar input[role="switch"]')`
             const filledLines = `(${landedGrid}?.querySelectorAll('.card-change:not(:empty)').length ?? 0)`
             const heightsNow = async () => {
@@ -8651,12 +8647,7 @@ try {
                 problems.push('pressed off, the summary was read again')
               }
               await evaluate(`${changeSwitch}.click()`)
-              for (let attempt = 0; attempt < 100 && heldSummaryReads.length === 0; attempt++) {
-                await delay(50)
-              }
-              if (heldSummaryReads.length === 0) {
-                throw new Error(`${where} pressed on, the summary was never read again`)
-              }
+              await awaitHeldSummaryRead(`${where} pressed on, the summary was never read again`)
               const held = await heightsOnce(on)
               if (((await evaluate(filledLines)) as number) > 0) {
                 problems.push('pressed on, a change line filled while the read was held')
@@ -8971,11 +8962,7 @@ try {
                   `document.querySelector('.placeholders .summary-grid > [data-card-type="numbersTable"]') !== null`,
                   `${where} the summary placeholder held no place for the numbers table`,
                 )
-                for (let attempt = 0; attempt < 100 && heldSummaryReads.length === 0; attempt++) {
-                  await delay(50)
-                }
-                if (heldSummaryReads.length === 0)
-                  throw new Error(`${where} the summary read was never held`)
+                await awaitHeldSummaryRead(`${where} the summary read was never held`)
                 const placesHeld = await evaluate(
                   `document.querySelectorAll('.placeholders .metric-charts .metric-chart').length`,
                 )

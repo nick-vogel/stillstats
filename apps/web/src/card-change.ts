@@ -80,7 +80,7 @@ export function changeShownOf(
  * word for word on 2026-12-07, in stillstats#279.
  */
 export function changeSwitchNameOf({ window, range }: Route, locale?: string): string | null {
-  if (window === 'lifetime' || !isCalendarWindow(window)) return null
+  if (!isCalendarWindow(window)) return null
   const days =
     window === 'custom' ? range && daysFrom(range.from, range.to) + 1 : videoWindowDays[window]
   return days === undefined ? null : `Compare to ${previousOf(days, locale)}`
