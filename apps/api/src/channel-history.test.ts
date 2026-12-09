@@ -348,4 +348,66 @@ describe("seam 1: the earlier range's impressions and CTR come from the stored h
       [true, true],
     ])
   })
+
+  /**
+   * A paid channel whose history holds the earlier `days` given, with 1,000 more of the video's
+   * impressions at 50% on 2026-09-29, and the range's first two days, 2026-10-01 and 2026-10-02,
+   * with the video's 100 impressions at 10% on each: its last two days are not delivered yet.
+   */
+  async function paidWithLaggingHistory(
+    web: Parameters<typeof startApi>[0],
+    worker: WorkerDatabase,
+    days: string[],
+  ) {
+    const api = await startApi(web, { clientSettings: productionWithFlags(comparing) })
+    const { browser, channelId } = await connectedCreator(api)
+    await subscribeOwner(web, worker, channelId)
+    await storeEarlierHistory(worker, channelId, days)
+    await worker.forChannel(channelId, async (tx) => {
+      const row = { channelId, trafficSourceType: 5, videoId: 'v-video' }
+      await tx.sql.insert(reachHistory).values([
+        { ...row, day: '2026-09-29', impressions: 1000, ctr: 0.5 },
+        { ...row, day: '2026-10-01', impressions: 100, ctr: 0.1 },
+        { ...row, day: '2026-10-02', impressions: 100, ctr: 0.1 },
+      ])
+      await tx.sql
+        .insert(reachHistoryDays)
+        .values(
+          ['2026-10-01', '2026-10-02'].map((day) => ({ channelId, day, reportCreatedAt: tx.now })),
+        )
+    })
+    return { browser, channelId }
+  }
+
+  test("while the history has not delivered the range's last days, the earlier part counts the same days of the earlier range, day 1 to day 1", async ({
+    web,
+    worker,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const { browser, channelId } = await paidWithLaggingHistory(web, worker, earlierDays)
+
+    const summary = await readSummary(browser, channelId, {})
+
+    // The range's days 1 and 2 against 2026-09-27 and 2026-09-28: 2026-09-29's 1,000 count not.
+    expect(summary.body.history).toMatchObject({ impressions: 200 })
+    expect(summary.body.earlier?.totals?.history).toEqual({ impressions: 400, ctr: 0.1875 })
+  })
+
+  test("while the history has not delivered the range's last days, an earlier range it holds only the matching days of still compares", async ({
+    web,
+    worker,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const { browser, channelId } = await paidWithLaggingHistory(
+      web,
+      worker,
+      earlierDays.slice(0, 2),
+    )
+
+    const summary = await readSummary(browser, channelId, {})
+
+    expect(summary.body.earlier?.totals?.history).toEqual({ impressions: 400, ctr: 0.1875 })
+  })
 })

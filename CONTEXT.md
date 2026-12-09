@@ -184,7 +184,7 @@ A window of days that ends at the last day Google has processed and starts its l
 _Avoid_: Rolling window
 
 **Earlier range**:
-The days a calendar window or a custom range is set against: the same number of days, ending the day before the range starts, in Pacific reporting days. Lifetime has none. It is whole or nothing: when it would start before the channel's creation day, the channel is newer than it, and nothing is worked out from the part it covers.
+The days a calendar window or a custom range is set against: the same number of days, ending the day before the range starts, in Pacific reporting days. Lifetime has none. It is whole or nothing: when it would start before the channel's creation day, the channel is newer than it, and nothing is worked out from the part it covers. Impressions and CTR, from the stored history, are whole or nothing too, with one exception: while the history has not yet delivered the range's last days, they compare the days it holds with the same days of the earlier range, day 1 to day 1.
 _Avoid_: Previous period, comparison range, baseline
 
 **Change**:

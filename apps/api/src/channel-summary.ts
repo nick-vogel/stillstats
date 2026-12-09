@@ -24,7 +24,7 @@ import {
   type YouTubeGateway,
 } from '@creator-analytics/youtube-gateway'
 import { channelRangeScoped, earlierRangeOf, rangeOf } from './calendar-range.ts'
-import { earlierHistoryOf, withHistoryOf } from './channel-history.ts'
+import { earlierHistoryDaysOf, earlierHistoryOf, withHistoryOf } from './channel-history.ts'
 import { everyDayOf, withRevenueOf } from './daily-series.ts'
 import { type ReadChannelMany, scopedFreshnessTracker, type UserScope } from './freshness.ts'
 import { readPreferences } from './preferences.ts'
@@ -197,7 +197,8 @@ async function uploadsPartOf(
  * `compare` (the route's release flags, stillstats#248) and the user's stored
  * `compareToEarlierRange` on, its earlier part too (`earlierPlanOf`), read in the same wave, in the
  * same format and currency, with its impressions and CTR from the stored history when the summary
- * carries its own (`earlierHistoryOf`).
+ * carries its own (`earlierHistoryOf`), over the same days as the summary's own
+ * (`earlierHistoryDaysOf`).
  */
 export async function summariseChannel(
   gateway: YouTubeGateway,
@@ -318,7 +319,12 @@ export async function summariseChannel(
   const { history, earlier } = await runScope(async (tx) => {
     const own = await withHistoryOf(tx, channelId, withRevenue, countsVideo)
     if (!own.history || !earlierPart?.totals) return { history: own, earlier: earlierPart }
-    const earlierHistory = await earlierHistoryOf(tx, channelId, earlierPart, countsVideo)
+    const earlierHistory = await earlierHistoryOf(
+      tx,
+      channelId,
+      earlierHistoryDaysOf(earlierPart, own.daily),
+      countsVideo,
+    )
     return {
       history: own,
       earlier: { ...earlierPart, totals: { ...earlierPart.totals, history: earlierHistory } },

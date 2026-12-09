@@ -72,8 +72,7 @@ function signOf(difference: number): string {
  * range, or the earlier read was refused, or the earlier totals hold no figure for the card, or the
  * stored history does not hold the earlier range, a sentence saying so in its place; with no earlier
  * figure to set against, an en dash alone, which a screen reader reads as "No figure for the
- * previous 28 days". No colour, arrow or emphasis (ADR 0011): the line is
- * plain text.
+ * previous 28 days". No colour, arrow or emphasis (ADR 0011): the line is plain text.
  */
 export function changeLineOf(
   earlier: ChannelSummaryEarlier,

@@ -532,7 +532,7 @@ describe("the impressions, CTR and average view duration cards' change (stillsta
     expect([lines.impressions, lines.ctr]).toEqual([same(''), same('')])
   })
 
-  test('a range whose last days the history has not delivered yet, against an earlier range it holds whole, keeps the impressions and CTR lines empty too', async () => {
+  test('a range whose last days the history has not delivered yet compares impressions and CTR, which the API counts over the same days of the earlier range', async () => {
     const api = paidComparingApi({
       ...previous28,
       totals: ratioTotalsOf({ impressions: 11146, ctr: 0.042 }, 200),
@@ -546,6 +546,6 @@ describe("the impressions, CTR and average view duration cards' change (stillsta
 
     const lines = await changeLinesIn()
 
-    expect([lines.impressions, lines.ctr]).toEqual([same(''), same('')])
+    expect([lines.impressions?.shown, lines.ctr?.shown]).toEqual(['+1,204 (+10.8%)', '+1.0 pt'])
   })
 })

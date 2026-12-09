@@ -1,4 +1,5 @@
 import {
+  addDays,
   type ChannelDay,
   type ChannelHistory,
   daysFrom,
@@ -112,10 +113,27 @@ export async function withHistoryOf<Day extends ChannelDay>(
 }
 
 /**
- * The earlier range's impressions and channel CTR from the history, of the videos `countsVideo`
- * counts (stillstats#278), or `history_not_held` when the history lacks any of its days, as a range
- * is whole or nothing. Read only for a summary that carries its own history (`withHistoryOf`), so
- * the channel's history is readable.
+ * The days of the earlier range its impressions and CTR count: all of them, or, while the history
+ * has not yet delivered the range's last days, the same days as the range's, day 1 to day 1, up to
+ * the one that matches the newest day the history holds in the range (`daily`, with the history
+ * laid on, oldest first). So both figures count the same days (Nick, 2026-12-09, stillstats#278).
+ */
+export function earlierHistoryDaysOf(
+  earlier: { from: string; to: string },
+  daily: ChannelDay[],
+): { from: string; to: string } {
+  const first = daily[0]?.day
+  const newestHeld = daily.findLast(({ impressions }) => impressions !== undefined)?.day
+  if (first === undefined || newestHeld === undefined) return earlier
+  const to = addDays(earlier.from, daysFrom(first, newestHeld))
+  return { from: earlier.from, to: to < earlier.to ? to : earlier.to }
+}
+
+/**
+ * The impressions and channel CTR of the earlier range's days given (`earlierHistoryDaysOf`), of
+ * the videos `countsVideo` counts (stillstats#278), or `history_not_held` when the history lacks
+ * any of them, as a range is whole or nothing. Read only for a summary that carries its own history
+ * (`withHistoryOf`), so the channel's history is readable.
  */
 export async function earlierHistoryOf(
   tx: Scoped<'user'>,
