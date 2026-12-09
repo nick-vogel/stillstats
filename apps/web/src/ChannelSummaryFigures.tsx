@@ -490,9 +490,9 @@ export function ChannelSummaryFigures({
   // How many times the change has turned on since the screen opened: each turn reads the summary
   // again for its earlier part, with the cards kept on view, and a turn off reads nothing
   // (stillstats#279).
-  const [compareTurns, setCompareTurns] = useState({ compare, on: 0 })
+  const [compareTurns, setCompareTurns] = useState({ compare, turnsOn: 0 })
   if (compareTurns.compare !== compare) {
-    setCompareTurns({ compare, on: compareTurns.on + (compare ? 1 : 0) })
+    setCompareTurns({ compare, turnsOn: compareTurns.turnsOn + (compare ? 1 : 0) })
   }
   // The cards are built from the answer at render, so a change of the RPM switch, the metric set or
   // the view builds them again and reads nothing. The metric set is a shared set (`metricSetOf`),
@@ -502,10 +502,12 @@ export function ChannelSummaryFigures({
   // The view the "Get more views" event reports, for that event alone (`studio_link_opened`).
   const studioLinkView = studioLinkViewOf(saved)
   useViewInSavedCurrency(
-    summary && channelId !== null ? () => readSummary(channelId, summary, compareTurns.on) : null,
+    summary && channelId !== null
+      ? () => readSummary(channelId, summary, compareTurns.turnsOn)
+      : null,
     setRead,
     [channelId, window, range?.from, range?.to, format, visibility],
-    [compareTurns.on],
+    [compareTurns.turnsOn],
   )
   const view = useMemo<SummaryView | null>(
     () =>
@@ -517,10 +519,10 @@ export function ChannelSummaryFigures({
             // An answer read before the change last turned on carries the earlier part of a turn
             // since turned off, if any, so its change never shows; the place stays held (`compare`
             // below) until the answer read for this turn lands.
-            compare: compare && read.turn === compareTurns.on,
+            compare: compare && read.turn === compareTurns.turnsOn,
           })
         : read,
-    [read, adsAndPremiumOnly, metrics, studioLinkView, compare, compareTurns.on],
+    [read, adsAndPremiumOnly, metrics, studioLinkView, compare, compareTurns.turnsOn],
   )
 
   const landed = useRangeFallback(view, route, navigate)

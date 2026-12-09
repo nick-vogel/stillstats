@@ -8510,7 +8510,7 @@ try {
     const changeLinePlace = 0.25 * 16 + smallerLine
     /**
      * The comparing cards of Everything's first two rows, which share a row with comparing cards
-     * alone at 1440px, so each card's height is its own type's place.
+     * alone at 1440px and sit alone on a row at 375px, so each card's height is its own type's place.
      */
     const firstRowsComparing = [
       'engagedViews',
@@ -8547,11 +8547,9 @@ try {
         withCardComparison(async () => {
           await send('Emulation.setDeviceMetricsOverride', { ...wideAt(1440), mobile: false })
           const where = 'With the card comparison on at 1440px'
-          const line = changeLinePlace
-          const comparing = firstRowsComparing
           const heightsOn = async (path: string) => {
             const { landed } = await summaryLanding(where, { path })
-            return comparing.map((type) => boxOf(landed, type, where).height)
+            return firstRowsComparing.map((type) => boxOf(landed, type, where).height)
           }
           const saved = (await preferencesCall('GET')) as object
           try {
@@ -8560,13 +8558,13 @@ try {
             await preferencesCall('PUT', { compareToEarlierRange: false })
             const off = await heightsOn('/app/?window=last28')
             const problems: string[] = []
-            comparing.forEach((type, index) => {
+            firstRowsComparing.forEach((type, index) => {
               const held = lifetime[index] as number
               const on = compared[index] as number
               const without = off[index] as number
-              if (Math.abs(on - held - line) > 0.5) {
+              if (Math.abs(on - held - changeLinePlace) > 0.5) {
                 problems.push(
-                  `${type} is ${at(on)} on Last 28 days and ${at(held)} on Lifetime, not ${at(line)} taller`,
+                  `${type} is ${at(on)} on Last 28 days and ${at(held)} on Lifetime, not ${at(changeLinePlace)} taller`,
                 )
               }
               if (Math.abs(without - held) > 0.5) {
@@ -8595,14 +8593,12 @@ try {
           withCardComparison(async () => {
             await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
             const where = `With the card comparison on at ${width}`
-            const line = changeLinePlace
-            const comparing = firstRowsComparing
             const changeSwitch = `document.querySelector('.controls-bar input[role="switch"]')`
             const filledLines = `(${landedGrid}?.querySelectorAll('.card-change:not(:empty)').length ?? 0)`
             const heightsNow = async () => {
               const landed = await summaryBoxesOf(false)
               if (!landed) throw new Error(`${where} no landed summary grid shows`)
-              return comparing.map((type) => boxOf(landed, type, where).height)
+              return firstRowsComparing.map((type) => boxOf(landed, type, where).height)
             }
             /** The heights once each is `expected`'s, or the last read within about five seconds. */
             const heightsOnce = async (expected: number[]) => {
@@ -8616,7 +8612,7 @@ try {
               return heights
             }
             const differ = (label: string, got: number[], expected: number[]) =>
-              comparing.flatMap((type, i) =>
+              firstRowsComparing.flatMap((type, i) =>
                 Math.abs((got[i] as number) - (expected[i] as number)) > 0.5
                   ? [
                       `${label} ${type} is ${at(got[i] as number)}, not ${at(expected[i] as number)}`,
@@ -8631,8 +8627,8 @@ try {
                 path: '/app/?window=last28',
               })
               problems.push(...landing)
-              const on = comparing.map((type) => boxOf(landed, type, where).height)
-              const shorter = on.map((height) => height - line)
+              const on = firstRowsComparing.map((type) => boxOf(landed, type, where).height)
+              const shorter = on.map((height) => height - changeLinePlace)
               if ((await evaluate(`${changeSwitch}?.checked ?? null`)) !== true) {
                 throw new Error(`${where} no switch on in the controls bar`)
               }
