@@ -71,7 +71,8 @@ function signOf(difference: number): string {
  * stillstats#278), which the card's `lineOf` writes. When the channel is newer than the earlier
  * range, or the earlier read was refused, or the earlier totals hold no figure for the card, or the
  * stored history does not hold the earlier range, a sentence saying so in its place; with no earlier
- * figure to set against, an en dash alone. No colour, arrow or emphasis (ADR 0011): the line is
+ * figure to set against, an en dash alone, which a screen reader reads as "No figure for the
+ * previous 28 days". No colour, arrow or emphasis (ADR 0011): the line is
  * plain text.
  */
 export function changeLineOf(
@@ -94,8 +95,7 @@ export function changeLineOf(
     const text = `No stored history for ${previous}`
     return { text, spoken: text }
   }
-  // No words are approved for the dash alone, so a screen reader reads the dash as shown.
-  if (before === null) return { text: enDash, spoken: enDash }
+  if (before === null) return { text: enDash, spoken: `No figure for ${previous}` }
   return lineOf(current, before, previous, locale)
 }
 

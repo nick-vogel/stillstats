@@ -438,8 +438,21 @@ describe("the impressions, CTR and average view duration cards' change (stillsta
         shown: '+12,350 (–)',
         spoken: '12,350 more than the previous 28 days, which had none',
       },
-      ctr: same('–'),
-      averageViewDuration: same('–'),
+      ctr: { shown: '–', spoken: 'No figure for the previous 28 days' },
+      averageViewDuration: { shown: '–', spoken: 'No figure for the previous 28 days' },
+    })
+  })
+
+  test('with no earlier figure over a one-day range, the dash reads "the previous day"', async () => {
+    paidComparingApi({
+      from: '2026-10-03',
+      to: '2026-10-03',
+      totals: ratioTotalsOf({ impressions: 0, ctr: null }, 0, 0),
+    })
+
+    expect((await changeLinesIn()).averageViewDuration).toEqual({
+      shown: '–',
+      spoken: 'No figure for the previous day',
     })
   })
 
