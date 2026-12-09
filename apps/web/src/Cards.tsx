@@ -16,7 +16,8 @@ type ConsentProps = { onGiveRevenueConsent: () => void } | { onGiveRevenueConsen
  * message shows its sentence in place of the number, and its button that opens the revenue consent
  * screen at once. With a `choice`, a card whose chart the days draw chooses it: on a screen too
  * small to stack the charts with `release_chart_toggles` off, or at every size with it on and the
- * charts card in the layout (stillstats#290), where a press toggles its chart. Its label is a button
+ * charts card in the layout (stillstats#290), or on a video's detail screen, which always holds
+ * its charts (stillstats#292), where a press toggles its chart. Its label is a button
  * stretched over the whole card, pressed when its chart is among the charts shown
  * (`choice.shown`). A smaller line with a chart of its own, the revenue card's RPM line, is a
  * second button raised above the label's, pressed when its chart shows. Its **Change** line, when it

@@ -1,4 +1,5 @@
 import {
+  type ChartCard,
   type ErrorAnswer,
   pacificDayOf,
   type RefusalAnswer,
@@ -33,6 +34,14 @@ export type VideoDetailView =
   | { kind: 'detail'; answer: VideoDetailAnswer }
   | { kind: 'refused'; message: string }
   | RefusedRangeView
+
+/**
+ * The charts a video's detail screen draws with `release_chart_toggles` on (stillstats#292), in the
+ * fixed chart order: engaged views, watch hours, revenue and RPM. A video's days carry no stored
+ * history, so the impressions and CTR charts never draw there, and no other chart joins them (the
+ * epic stillstats#246 leaves per-video charts out). A chosen chart outside these is skipped there.
+ */
+export const detailCharts: readonly ChartCard[] = ['engagedViews', 'watchTime', 'revenue', 'rpm']
 
 /** The query the detail is read with: the window, and a custom range's start and end after it. */
 export function videoDetailQueryOf({ window, range }: WindowChoice) {

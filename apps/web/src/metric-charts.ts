@@ -368,18 +368,23 @@ export function chartToggledEvent(metric: ChartCard, on: boolean): ProductEvent 
  * revenue and RPM charts only on a channel with revenue consent (`revenueConsented`), as no answer
  * without it carries revenue. Otherwise the answer decides whether the revenue, RPM, impressions
  * and CTR charts draw, so their places hold whatever lands, as the cards' placeholder holds the
- * revenue and history cards' places (stillstats#133).
+ * revenue and history cards' places (stillstats#133). Only the screen's own `charts` count, every
+ * chart by default, and a video's detail screen's `detailCharts` there (stillstats#292), so a
+ * choice of charts the screen never draws holds its default's place.
  */
 export function chartsHeldOf(
   choice: readonly ChartCard[] | undefined,
   metrics: MetricSet,
   revenueConsented: boolean,
+  charts: readonly ChartCard[] = chartCards,
 ): ChartCard[] {
   const inSet = chartsInSetOf(metrics)
   const earning = (card: ChartCard) => card === 'revenue' || card === 'rpm'
   return chartsShownOf(
     choice,
-    chartCards.filter((card) => inSet[card] && (revenueConsented || !earning(card))),
+    chartCards.filter(
+      (card) => charts.includes(card) && inSet[card] && (revenueConsented || !earning(card)),
+    ),
   )
 }
 
