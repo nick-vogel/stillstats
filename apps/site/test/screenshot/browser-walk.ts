@@ -9048,7 +9048,12 @@ try {
       if (problems.length > 0)
         throw new Error(`In ${where} before the drag: ${problems.join('; ')}`)
     }
-    /** Starts edit mode with real presses on "Layout" and "Edit layout". */
+    /**
+     * Starts edit mode with real presses on "Layout" and "Edit layout", then waits for the layout
+     * dialog's backdrop to unmount. "Edit layout" starts edit mode in the press that closes the
+     * dialog, so the edit bar can draw while the backdrop still covers the cards, and a hit test or
+     * a real mouse on a card lands on the backdrop until the close completes (stillstats#332).
+     */
     async function editModeIn(where: string): Promise<void> {
       await openLayoutDialog(false, where)
       const editAt = await centreOf(await controlOnceShown('button', 'Edit layout'))
@@ -9056,6 +9061,11 @@ try {
       await waitFor(
         `!!document.querySelector('${editBar}')`,
         `In ${where} no edit mode started`,
+        30,
+      )
+      await waitFor(
+        `!document.querySelector('[data-slot="dialog-overlay"]')`,
+        `In ${where} the layout dialog's backdrop stayed on after "Edit layout"`,
         30,
       )
     }
