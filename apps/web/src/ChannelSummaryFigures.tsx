@@ -1,14 +1,15 @@
-import type {
-  BuiltInLayoutKey,
-  CardType,
-  ChannelSummaryAnswer,
-  ErrorAnswer,
-  ListedChannel,
-  RefusalAnswer,
-  SummaryRequest,
+import {
+  type BuiltInLayoutKey,
+  type CardType,
+  type ChannelSummaryAnswer,
+  currencyOf,
+  type ErrorAnswer,
+  type ListedChannel,
+  type RefusalAnswer,
+  type SummaryRequest,
 } from '@creator-analytics/api-types'
 import { type ComponentType, lazy, Suspense, useEffect, useMemo, useState } from 'react'
-import { readAnswer } from './api.ts'
+import { latestOnly, readAnswer } from './api.ts'
 import { MetricCard, ShortCard } from './Cards.tsx'
 import { ChunkErrorBoundary } from './ChunkErrorBoundary.tsx'
 import { useCanUpgrade } from './can-upgrade.ts'
@@ -95,6 +96,8 @@ type SummaryRead = {
   kind: 'read'
   body: ChannelSummaryAnswer | RefusalAnswer | ErrorAnswer
   turn: number
+  /** The channel, query and currency read, so a refresh of the change fills only its own window. */
+  key: string
 }
 
 /**
@@ -107,6 +110,7 @@ async function readSummary(
   channelId: string,
   query: SummaryRequest,
   turn: number,
+  key: string,
 ): Promise<SummaryRead> {
   return {
     kind: 'read',
@@ -114,6 +118,7 @@ async function readSummary(
       `/api/channels/${channelId}/summary?${summaryQueryOf(query)}`,
     ),
     turn,
+    key,
   }
 }
 
@@ -533,15 +538,47 @@ export function ChannelSummaryFigures({
   const metrics = metricSetOf(saved)
   // The view the "Get more views" event reports, for that event alone (`studio_link_opened`).
   const studioLinkView = studioLinkViewOf(saved)
+  const readKey =
+    summary && channelId !== null
+      ? `${channelId}?${summaryQueryOf(summary)}&currency=${currencyOf(saved)}`
+      : ''
   useViewInSavedCurrency(
     summary && channelId !== null
-      ? () => readSummary(channelId, summary, compareTurns.turnsOn)
+      ? () => readSummary(channelId, summary, compareTurns.turnsOn, readKey)
       : null,
     setRead,
     [channelId, window, range?.from, range?.to, format, visibility],
-    [compareTurns.turnsOn],
-    compare,
   )
+  // The window's read above never waits on the switch, and the switch never cancels it. A turn on
+  // the server has confirmed reads the summary again for its earlier part, with the cards kept,
+  // once the window's answer has landed: the refresh is owed while the answer on screen is from an
+  // earlier turn, held back while the switch shows off, and started again when it shows on, as a
+  // failed off puts it. A refresh that fails keeps the cards, with no change line (stillstats#279).
+  const refreshOwed =
+    compare &&
+    !compareTurns.needsRead &&
+    read?.kind === 'read' &&
+    read.key === readKey &&
+    read.turn !== compareTurns.turnsOn
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `readKey` names the channel and query the refresh reads, and `read` changes on each answer
+  useEffect(() => {
+    if (!refreshOwed || !summary || channelId === null) return
+    const turn = compareTurns.turnsOn
+    let current = true
+    const stop = latestOnly(
+      settled().then(async () =>
+        current ? await readSummary(channelId, summary, turn, readKey) : null,
+      ),
+      (refreshed) => {
+        if (refreshed) setRead(refreshed)
+      },
+      () => {},
+    )
+    return () => {
+      current = false
+      stop()
+    }
+  }, [refreshOwed, readKey, compareTurns.turnsOn, settled])
   const view = useMemo<SummaryView | null>(
     () =>
       read?.kind === 'read'

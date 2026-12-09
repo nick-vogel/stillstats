@@ -662,6 +662,26 @@ describe('the switch in the controls bar that turns the change on and off (still
     expect(rendered.container.querySelector('.summary-grid')).not.toBeNull()
   })
 
+  test("pressed while a new window is read, the switch sends no read, and the window's read fills the cards", async () => {
+    const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
+    rendered = await renderApp('?window=last28')
+    const reads = summaryReadsOf(api)
+    const windowRead = api.hold(summaryRead)
+    await chooseWindow('last7')
+    const shown = changeSwitch()
+    if (!shown) throw new Error('No switch in the controls bar')
+
+    await press(shown)
+
+    expect(summaryReadsOf(api)).toBe(reads + 1)
+
+    await act(async () => windowRead.release())
+    await settle()
+
+    expect(summaryReadsOf(api)).toBe(reads + 1)
+    expect(rendered.container.querySelector('.summary-grid .placeholder-card')).toBeNull()
+  })
+
   test("back to a window before the other window's read lands, the summary fills, with the flags off as with them on", async () => {
     for (const flags of [{}, bothFlags]) {
       const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) }, flags)

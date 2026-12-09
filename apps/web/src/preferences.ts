@@ -14,7 +14,7 @@ import {
   type ViewPreference,
   type Visibility,
 } from '@creator-analytics/api-types'
-import { createContext, type DependencyList, use, useEffect, useRef } from 'react'
+import { createContext, type DependencyList, use, useEffect } from 'react'
 import { latestOnly } from './api.ts'
 import type { ProductEvent } from './landing.ts'
 import {
@@ -399,63 +399,23 @@ export function usePreferences(): SavedPreferences {
  * API reads the currency from the saved preferences, not the query. Each read waits until every save
  * made so far has settled, so revenue never comes back in the currency before a change. The last
  * view clears at once, so none of its numbers shows while the next one is read. A null `read`
- * reads nothing. A change of `keptDeps` alone reads again with the last view kept on screen until
- * the read lands, as when the summary's change switch turns on (stillstats#279): the view's
- * figures still hold, and the read adds to them. A read stays owed until one lands for the deps as
- * they stand: one for `deps` starts whatever `keptWanted` says, and one for `keptDeps` alone starts
- * only while `keptWanted` is true, so turning it off holds that read back, and turning it on again
- * before a read lands starts it.
+ * reads nothing.
  */
 export function useViewInSavedCurrency<V>(
   read: (() => Promise<V>) | null,
   setView: (view: NoInfer<V> | { kind: 'refused'; message: string } | null) => void,
   deps: DependencyList,
-  keptDeps: DependencyList = [],
-  keptWanted = true,
 ): void {
   const { saved, settled } = usePreferences()
   const currency = currencyOf(saved)
-  // The deps the view on screen was read for, or null when none has landed since `read` was null.
-  const landed = useRef<{ clearing: DependencyList; kept: DependencyList } | null>(null)
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `deps` and `keptDeps` name what `read` reads, and the currency is read by the API
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `deps` name what `read` reads, and the currency is read by the API
   useEffect(() => {
-    if (!read) {
-      landed.current = null
-      return
-    }
-    const clearing = [...deps, currency, settled]
-    const kept = keptDeps
-    const was = landed.current
-    const viewOwed = !was || differs(clearing, was.clearing)
-    const keptOwed = !viewOwed && differs(kept, was.kept)
-    if (viewOwed) {
-      // The view is gone, so going back to the deps it was read for has to read them again.
-      setView(null)
-      landed.current = null
-    } else if (!keptOwed || !keptWanted) return
-    // A run that a later one replaced while it waited on the saves reads nothing.
-    let current = true
-    const stop = latestOnly(
-      settled().then(async () => (current ? { view: await read() } : null)),
-      (result) => {
-        if (!result) return
-        landed.current = { clearing, kept }
-        setView(result.view)
-      },
-      (message) => {
-        landed.current = { clearing, kept }
-        setView({ kind: 'refused', message })
-      },
+    if (!read) return
+    setView(null)
+    return latestOnly(settled().then(read), setView, (message) =>
+      setView({ kind: 'refused', message }),
     )
-    return () => {
-      current = false
-      stop()
-    }
-  }, [...deps, currency, settled, ...keptDeps, keptWanted])
-}
-
-function differs(now: DependencyList, before: DependencyList): boolean {
-  return now.some((each, index) => !Object.is(each, before[index]))
+  }, [...deps, currency, settled])
 }
 
 export const preferencesResetEvent: ProductEvent = { name: 'preferences_reset' }
