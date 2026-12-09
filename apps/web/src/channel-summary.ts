@@ -48,6 +48,7 @@ import {
 } from './history.ts'
 import { everyMetric, historyShownIn, type MetricSet } from './metric-set.ts'
 import type { ViewsTotal } from './numbers-table.ts'
+import { heldDaysLabelOf } from './processing.ts'
 import { isRangeRefusal, type RefusedRangeView, refusalMessageOf } from './refusals.ts'
 import { noFormatNoteOf, revenueText } from './revenue.ts'
 import { isWindowAfterPublish, type Route } from './route.ts'
@@ -278,9 +279,6 @@ export function summaryViewOf(
     // With no stored history, as on a free channel, the cards say none is stored (stillstats#133).
     const partial = history ? historyPartialOf(body.daily, history) : null
     const held = history && daysCarryHistory(body.daily)
-    const [impressionsCard, ctrCard] = held
-      ? [impressionsCardOf(history, partial, locale), ctrCardOf(history, partial, locale)]
-      : unheldHistoryCardsOf()
     // A history card with no figure of its own, a sentence in its place, keeps its change line
     // empty, as does one whose range the history lacks a day of against an earlier range it holds:
     // no change is worked out from part of a range (stillstats#245). Days at the range's end it
@@ -297,6 +295,13 @@ export function summaryViewOf(
       lastDay !== undefined &&
       newestHeld < lastDay &&
       (history.newestDay > newestHeld || history.purgeDate !== undefined)
+    const heldDays = body.daily.filter((day) => impressionsOf(day) !== null).length
+    const lagCompared =
+      earlierHeld && partial === null && !endNotLag && heldDays < body.daily.length
+    const counted = lagCompared ? heldDaysLabelOf(heldDays, body.daily.length) : partial
+    const [impressionsCard, ctrCard] = held
+      ? [impressionsCardOf(history, counted, locale), ctrCardOf(history, counted, locale)]
+      : unheldHistoryCardsOf()
     const historyChangeOf = (card: Card, figure: ChangeFigure | null) =>
       card.message || !figure || ((partial !== null || endNotLag) && earlierHeld)
         ? earlier && { change: null }
