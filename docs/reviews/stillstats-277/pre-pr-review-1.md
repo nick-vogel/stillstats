@@ -199,3 +199,25 @@ Two proven breaks: one MEDIUM, one LOW.
 - **Follow-up:** finding 2 (LOW).
 
 Both fixes add text, so both wait on Nick's approval of that text before a remediator commits.
+
+## Remediation, 2026-12-09
+
+Scope: both findings, after Nick's decision on 2026-12-09 in stillstats#277. On the card, the too-new sentence shows "Too new" and the unavailable sentence shows "Unavailable", and a screen reader still reads the whole sentence. From 100% up the percent has no decimal place, and below 100% it keeps one. Nick also accepted that each change is checked against its own card's width, and that the phone's 4-column card shows the percent alone.
+
+| Finding    | Commit                                                                                                                                                   | Proof                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | Comments added                                                                                                | Verify verdict      |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | ------------------- |
+| 1 (MEDIUM) | `357671f` stillstats#277 pre-PR review 1 finding 1: A sentence in the change's place is cut short with an ellipsis on every default card, at every width | red then green: the refusal and one-day tests in `pnpm exec vitest run apps/web/src/card-change.test.ts` expect the short form shown and the whole sentence spoken, red before the fix and green after (22 passed); `RELEASE_CONTENT_ROOT="$PWD/apps/web/test/fixtures" pnpm --filter @creator-analytics/web build && node docs/reviews/stillstats-277/repro/cut-change-line.ts sentences` ends "No change line is cut." and exits 0; the browser walk's one-line step now also loads the channel's first 28 days | 0, the existing `changeLineOf` and `changeTextAt` docs and the `app.css` change-line comment updated to match | proved by execution |
+| 2 (LOW)    | `085a6d0` stillstats#277 pre-PR review 1 finding 2: A rise of 10,000% or more is cut short on a 3-column card at the grid's narrowest                    | red then green: "from 100% up the percent has no decimal place, in the line and to a screen reader, and below 100% it keeps one" and "a rise of more than 10,000% shows whole as the percent alone on a card 3 columns wide" in `apps/web/src/card-change.test.ts`, red with "+600 (+100.0%)" and "(+149,900.0%)" before the fix; `node docs/reviews/stillstats-277/repro/cut-change-line.ts percent` shows "(+12,400%)" whole at 696px and exits 0                                                               | 1, in `percentOf`: a share that rounds to 100.0% is written whole                                             | proved by execution |
+
+### Known regressions, deferred
+
+None.
+
+### Rework briefs
+
+None.
+
+### Approach decisions, this round
+
+- The change line's text (finding 1): a sentence in the change's place gets a short form on the card and keeps the whole sentence in `spoken`, as the percent-alone form already did through `changeTextAt`. The stylesheet's ellipsis stays only for a percent too long even alone, from 1,000,000% up on a 3-column card.
+- The percent (finding 2): one rule for every width and for `spoken` alike, decided in `percentOf` from the share as one decimal place rounds it, rather than a field per width.
