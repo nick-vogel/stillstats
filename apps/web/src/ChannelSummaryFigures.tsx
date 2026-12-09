@@ -569,8 +569,12 @@ export function ChannelSummaryFigures({
       settled().then(async () =>
         current ? await readSummary(channelId, summary, turn, readKey) : null,
       ),
+      // A refusal or an error arrives as the answer (`readAnswer`), so only a summary replaces the
+      // one on view.
       (refreshed) => {
-        if (refreshed) setRead(refreshed)
+        if (refreshed && !('refusal' in refreshed.body) && !('error' in refreshed.body)) {
+          setRead(refreshed)
+        }
       },
       () => {},
     )
