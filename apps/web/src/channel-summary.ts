@@ -163,8 +163,8 @@ function sourcesOf({
 /**
  * The summary's options: the card's options, the RPM switch and the metric set (stillstats#124),
  * the view the "Get more views" event reports (stillstats#101), for that event alone: nothing the
- * summary shows reads it (stillstats#125), and `compare`, whether the cards show their **Change**:
- * `release_card_comparison` and, until stillstats#259, `release_summary_rhythm` (stillstats#248).
+ * summary shows reads it (stillstats#125), and `compare`, whether the cards hold their **Change**
+ * line (`changeShownOf`, stillstats#277), which they show only then, whatever the answer holds.
  * Off by default.
  */
 export type SummaryOptions = CardOptions & { view?: ViewPreference; compare?: boolean }

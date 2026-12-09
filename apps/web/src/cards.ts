@@ -7,6 +7,7 @@ import {
   rpmRevenueOf,
   type VideoRevenue,
 } from '@creator-analytics/api-types'
+import type { ChangeLine } from './card-change.ts'
 import type { Figure } from './Figures.tsx'
 import { ctrTextOf, historyText } from './history.ts'
 import { everyMetric, type MetricSet, rpmShownIn } from './metric-set.ts'
@@ -22,11 +23,13 @@ import { watchHoursTextOf } from './watch-hours.ts'
  */
 export interface Card extends Figure {
   /**
-   * The **Change** line right under the number (`changeLineOf`, stillstats#248): its text and the
-   * words a screen reader reads. `null` keeps the line, empty, on a card that shows no figure of its
-   * own. Absent with no earlier range, as on lifetime or with the comparison off.
+   * The **Change** line right under the number (`changeLineOf`, stillstats#248): its text, its
+   * bracketed percent and the words a screen reader reads. `null` keeps the line, empty, on a card
+   * that shows no figure of its own. Absent where the summary holds no place for it
+   * (`changeShownOf`), as on lifetime or with the comparison off, and where the answer carries no
+   * earlier range, as from an API image before it, when the card holds the place empty.
    */
-  change?: RatioLine | null
+  change?: ChangeLine | null
   detail?: string
   /**
    * A smaller line under `detail`, or under the number with none: the text it shows, and the words a
