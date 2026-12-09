@@ -14,6 +14,7 @@ import {
 import { act } from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { track } from './analytics.ts'
+import { dateRangeLabel } from './controls-bar.ts'
 import {
   type FakeApi,
   fakeChannel,
@@ -457,6 +458,19 @@ describe('the switch in the controls bar that turns the change on and off (still
     return api.requests.filter(({ method, path }) => `${method} ${path}` === summaryRead).length
   }
 
+  /** Picks a window in the controls bar's Date range select, as `video-player.test.ts` does. */
+  async function chooseWindow(value: string): Promise<void> {
+    const select = [...(rendered?.container.querySelectorAll('label') ?? [])]
+      .find((label) => label.firstChild?.textContent === dateRangeLabel)
+      ?.querySelector('select')
+    if (!select) throw new Error(`No ${dateRangeLabel} select`)
+    await act(async () => {
+      select.value = value
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    await settle()
+  }
+
   function savesOf(api: FakeApi): unknown[] {
     return api.requests
       .filter(({ method, path }) => method === 'PUT' && path === '/api/me/preferences')
@@ -646,6 +660,36 @@ describe('the switch in the controls bar that turns the change on and off (still
     expect(changeSwitch()?.checked).toBe(false)
     expect(summaryReadsOf(api)).toBe(reads)
     expect(rendered.container.querySelector('.summary-grid')).not.toBeNull()
+  })
+
+  test('turned on and off again while the new window is read, the summary still fills for that window', async () => {
+    const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
+    api.preferences = { ...api.preferences, compareToEarlierRange: false }
+    rendered = await renderApp('?window=last28')
+    const windowRead = api.hold(summaryRead)
+    await chooseWindow('last90')
+    const shown = changeSwitch()
+    const views = [...rendered.container.querySelectorAll('label.list-switch')]
+      .find((label) => label.textContent === 'Views')
+      ?.querySelector('input')
+    if (!shown || !views) throw new Error('No change switch or Views switch')
+    expect(rendered.container.querySelector('.summary-grid .placeholder-card')).not.toBeNull()
+    const onSave = api.hold('PUT /api/me/preferences')
+    const viewsSave = api.hold('PUT /api/me/preferences')
+
+    await press(shown)
+    await press(views)
+    await act(async () => onSave.release())
+    await settle()
+    await press(shown)
+    await act(async () => viewsSave.release())
+    await settle()
+    await act(async () => windowRead.release())
+    await settle()
+
+    expect(changeSwitch()?.checked).toBe(false)
+    expect(rendered.container.querySelector('.summary-grid .placeholder-card')).toBeNull()
+    expect(rendered.container.querySelector('.summary-grid [data-card-type]')).not.toBeNull()
   })
 
   test('pressed off and on again before the off save lands, the change shows nothing until the summary read again lands', async () => {

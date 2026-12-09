@@ -401,8 +401,10 @@ export function usePreferences(): SavedPreferences {
  * view clears at once, so none of its numbers shows while the next one is read. A null `read`
  * reads nothing. A change of `keptDeps` alone reads again with the last view kept on screen until
  * the read lands, as when the summary's change switch turns on (stillstats#279): the view's
- * figures still hold, and the read adds to them. Such a read starts only if `keptWanted` still
- * answers true once the saves before it have settled, as a later save can turn off what it reads.
+ * figures still hold, and the read adds to them. A read stays owed until one lands for the deps as
+ * they stand: one for `deps` starts whatever `keptWanted` says, and one for `keptDeps` alone starts
+ * only if `keptWanted` still answers true once the saves before it have settled, as a later save
+ * can turn off what it reads.
  */
 export function useViewInSavedCurrency<V>(
   read: (() => Promise<V>) | null,
@@ -413,35 +415,46 @@ export function useViewInSavedCurrency<V>(
 ): void {
   const { saved, settled } = usePreferences()
   const currency = currencyOf(saved)
-  // The deps of the last read that cleared the view, or null when nothing was read since.
-  const cleared = useRef<DependencyList | null>(null)
-  // The `keptDeps` of the last read, so a run with none of the deps changed, as StrictMode's second
-  // mount, reads as the run before it did, never as a kept read.
-  const kept = useRef<DependencyList>(keptDeps)
+  // The deps the view on screen was read for, or null when none has landed since `read` was null.
+  const landed = useRef<{ clearing: DependencyList; kept: DependencyList } | null>(null)
   // biome-ignore lint/correctness/useExhaustiveDependencies: `deps` and `keptDeps` name what `read` reads, and the currency is read by the API
   useEffect(() => {
     if (!read) {
-      cleared.current = null
+      landed.current = null
       return
     }
     const clearing = [...deps, currency, settled]
-    const last = cleared.current
-    const clears = !last || clearing.some((each, index) => !Object.is(each, last[index]))
-    const keeps = !clears && keptDeps.some((each, index) => !Object.is(each, kept.current[index]))
-    if (clears) setView(null)
-    cleared.current = clearing
-    kept.current = keptDeps
-    const reading = settled().then(async () =>
-      !keeps || keptWanted() ? { view: await read() } : null,
-    )
-    return latestOnly(
-      reading,
+    const kept = keptDeps
+    const was = landed.current
+    const viewOwed = !was || differs(clearing, was.clearing)
+    const keptOwed = !viewOwed && differs(kept, was.kept)
+    if (viewOwed) setView(null)
+    else if (!keptOwed) return
+    // A run that a later one replaced while it waited on the saves reads nothing.
+    let current = true
+    const stop = latestOnly(
+      settled().then(async () =>
+        current && (viewOwed || keptWanted()) ? { view: await read() } : null,
+      ),
       (result) => {
-        if (result) setView(result.view)
+        if (!result) return
+        landed.current = { clearing, kept }
+        setView(result.view)
       },
-      (message) => setView({ kind: 'refused', message }),
+      (message) => {
+        landed.current = { clearing, kept }
+        setView({ kind: 'refused', message })
+      },
     )
+    return () => {
+      current = false
+      stop()
+    }
   }, [...deps, currency, settled, ...keptDeps])
+}
+
+function differs(now: DependencyList, before: DependencyList): boolean {
+  return now.some((each, index) => !Object.is(each, before[index]))
 }
 
 export const preferencesResetEvent: ProductEvent = { name: 'preferences_reset' }
