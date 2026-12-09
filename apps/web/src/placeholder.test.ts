@@ -15,6 +15,7 @@ import { audienceQueryOf, audienceRequestOf } from './audience.ts'
 import { fullAudienceRows, rememberAudienceRowsOf } from './audience-rows.ts'
 import { LaunchChart } from './LaunchChart.tsx'
 import { launchChartText } from './launch-chart.ts'
+import { revenueOnlySaved } from './layout-seeds.ts'
 import {
   AfterPublishPlaceholder,
   LoadingStatus,
@@ -42,15 +43,84 @@ test('the bar rows placeholder holds as many bar rows as it is given, and three 
 })
 
 /** The charts placeholder's markup on `route`, with `saved` as the saved preferences. */
-function chartsPlaceholderOn(route: Route, saved: Preferences = {}): string {
+function chartsPlaceholderOn(route: Route, saved: Preferences = {}, toggles = false): string {
   return renderToStaticMarkup(
     createElement(
       PreferencesContext,
       { value: { saved, save: () => {}, settled: async () => {} } },
-      createElement(MetricChartsPlaceholder, { route }),
+      createElement(MetricChartsPlaceholder, { route, toggles }),
     ),
   )
 }
+
+// With release_chart_toggles on (stillstats#290), the charts placeholder holds the places of the
+// charts the saved choice shows, at 10rem then 6rem (app.css, which web.test.ts holds).
+describe('the charts placeholder with the chart toggles (stillstats#290)', () => {
+  /** Each chart place's parts, by their shapes, in order, and the marker rows' places by index. */
+  function placesIn(markup: string) {
+    const section = /<div class="([^"]*)"/.exec(markup)?.[1]
+    const places = markup
+      .split('<div class="metric-chart')
+      .slice(1)
+      .map((place) =>
+        [...place.matchAll(/class="placeholder placeholder-([\w-]+)"/g)]
+          .map(([, shape]) => shape)
+          .filter((shape) => shape === 'heading' || shape === 'legend' || shape === 'chart'),
+      )
+    return {
+      section,
+      places: places.map((shapes) => shapes.slice(0, shapes.indexOf('chart') + 1)),
+      markerRows: (markup.match(/placeholder-upload-markers/g) ?? []).length,
+      stackedOnly: markup.includes('placeholder-stacked-only'),
+    }
+  }
+
+  test('nothing saved holds one chart place, with the legend, and the marker row under the axis', () => {
+    const markup = chartsPlaceholderOn(defaultRoute, {}, true)
+
+    expect(placesIn(markup)).toEqual({
+      section: 'video-detail-section metric-charts metric-charts-toggled',
+      places: [['heading', 'legend', 'chart']],
+      markerRows: 1,
+      stackedOnly: false,
+    })
+    expect(markup.indexOf('placeholder-axis')).toBeLessThan(
+      markup.indexOf('placeholder-upload-markers'),
+    )
+  })
+
+  test('a saved choice of engaged views, revenue and CTR holds three, the legend in the first only, and a marker row under the first', () => {
+    const markup = chartsPlaceholderOn(
+      defaultRoute,
+      { chartChoice: ['engagedViews', 'revenue', 'ctr'] },
+      true,
+    )
+
+    expect(placesIn(markup)).toEqual({
+      section: 'video-detail-section metric-charts metric-charts-toggled',
+      places: [
+        ['heading', 'legend', 'chart'],
+        ['heading', 'chart'],
+        ['heading', 'chart'],
+      ],
+      markerRows: 2,
+      stackedOnly: false,
+    })
+    const mirror = markup.indexOf('placeholder-upload-markers')
+    const charts = [...markup.matchAll(/class="metric-chart"/g)].map(({ index }) => index)
+    expect(mirror).toBeGreaterThan(charts[0] ?? Number.POSITIVE_INFINITY)
+    expect(mirror).toBeLessThan(charts[1] ?? -1)
+  })
+
+  test('Revenue only holds one chart place with no legend and no marker row', () => {
+    expect(placesIn(chartsPlaceholderOn(defaultRoute, revenueOnlySaved, true))).toEqual({
+      section: 'video-detail-section metric-charts metric-charts-toggled',
+      places: [['heading', 'chart']],
+      markerRows: 0,
+      stackedOnly: false,
+    })
+  })
+})
 
 test('the charts placeholder holds the running total note in running total mode alone', () => {
   const note = 'placeholder-total-note'

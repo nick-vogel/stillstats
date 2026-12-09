@@ -3229,6 +3229,23 @@
   }
 }
 
+/* With release_chart_toggles on (stillstats issue 290), the cards choose the charts that show,
+   so the stacked-charts query above does not apply: the first chart shown plots at 10rem and each
+   after it at 6rem at every screen size, and the placeholder's places the same. A chart appears
+   and disappears with no transition (ADR 0011). */
+.metric-charts-toggled .metric-chart ~ .metric-chart .cursor-plot,
+.metric-charts-toggled .metric-chart ~ .metric-chart .chart svg,
+.metric-charts-toggled .metric-chart ~ .metric-chart .placeholder-chart {
+  height: 6rem;
+}
+
+/* An upload marker row's place in the charts placeholder with the toggles on (stillstats issue
+   290): the row's track height, after the scale labels' 3rem, as .upload-markers lays it out. */
+.placeholder-upload-markers {
+  height: 1.5rem;
+  margin-inline-start: 3rem;
+}
+
 /* The list's notes, rows and pager, which wait on a page's read while the controls above stay. */
 .video-list-rows {
   display: grid;
