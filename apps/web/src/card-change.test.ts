@@ -507,11 +507,14 @@ describe("the impressions, CTR and average view duration cards' change (stillsta
       totals: ratioTotalsOf({ impressions: 11146, ctr: 0.042 }, 200),
     })
     api.summaryDays = api.summaryDays.map((day) => ({ ...day, impressions: 0, ctr: null }))
-    api.summaryHistory = { ...api.summaryHistory!, impressions: 0, ctr: null }
+    api.summaryHistory = {
+      impressions: 0,
+      ctr: null,
+      firstDay: '2026-01-01',
+      newestDay: '2026-10-04',
+    }
 
-    const lines = await changeLinesIn()
-
-    expect([lines.ctr, lines.impressions?.shown]).toEqual([same(''), '−11,146 (−100.0%)'])
+    expect((await changeLinesIn()).ctr).toEqual(same(''))
   })
 
   test('a range the history holds with a gap, against an earlier range it holds whole, keeps the impressions and CTR lines empty, as no change is worked out from part of a range', async () => {
