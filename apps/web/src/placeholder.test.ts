@@ -43,14 +43,30 @@ test('the bar rows placeholder holds as many bar rows as it is given, and three 
 })
 
 /** The charts placeholder's markup on `route`, with `saved` as the saved preferences. */
-function chartsPlaceholderOn(route: Route, saved: Preferences = {}, toggles = false): string {
+function chartsPlaceholderOn(
+  route: Route,
+  saved: Preferences = {},
+  toggles = false,
+  revenueConsented = true,
+): string {
   return renderToStaticMarkup(
     createElement(
       PreferencesContext,
       { value: { saved, save: () => {}, settled: async () => {} } },
-      createElement(MetricChartsPlaceholder, { route, toggles }),
+      createElement(MetricChartsPlaceholder, { route, toggles, revenueConsented }),
     ),
   )
+}
+
+/** The names the placeholder's heading toggle places hold, hidden, in order (stillstats#291). */
+function togglePlacesIn(markup: string): string[] | null {
+  const row = /<div class="chart-toggles placeholder-chart-toggles"[^>]*>(.*?)<\/div>/.exec(markup)
+  if (!row) return null
+  return [
+    ...(row[1] ?? '').matchAll(
+      /<span class="button button-quiet chart-toggle placeholder-chart-toggle">([^<]*)<\/span>/g,
+    ),
+  ].map(([, name]) => name ?? '')
 }
 
 // With release_chart_toggles on (stillstats#290), the charts placeholder holds the places of the
@@ -119,6 +135,59 @@ describe('the charts placeholder with the chart toggles (stillstats#290)', () =>
       markerRows: 0,
       stackedOnly: false,
     })
+  })
+})
+
+// stillstats#291: the placeholder holds the places of the charts card's heading toggles, one per
+// chart the page expects to draw, and the empty state's line for the saved empty set.
+describe("the charts placeholder's heading toggles and empty state (stillstats#291)", () => {
+  test('nothing saved, in Everything, holds a toggle place for each of the six charts in the fixed order, before the toolbar, and one chart place', () => {
+    const markup = chartsPlaceholderOn(defaultRoute, {}, true)
+
+    expect(togglePlacesIn(markup)).toEqual([
+      'Engaged views and views',
+      'Watch hours',
+      'Estimated revenue',
+      'RPM',
+      'Impressions',
+      'Impressions click-through rate',
+    ])
+    expect(markup).toMatch(
+      /<div class="chart-toggles placeholder-chart-toggles" aria-hidden="true">/,
+    )
+    expect(markup.indexOf('placeholder-chart-toggles')).toBeLessThan(
+      markup.indexOf('placeholder-toolbar'),
+    )
+    expect(markup.match(/class="metric-chart"/g)).toHaveLength(1)
+    expect(markup).not.toContain('placeholder-charts-empty')
+    // With the flag off, neither the row nor the empty line, whatever is saved.
+    expect(togglePlacesIn(chartsPlaceholderOn(defaultRoute, {}, false))).toBe(null)
+    expect(chartsPlaceholderOn(defaultRoute, { chartChoice: [] }, false)).not.toContain(
+      'charts-empty',
+    )
+  })
+
+  test('without revenue consent, holds no revenue or RPM toggle place, and in Revenue only no toggle row, as no chart is expected', () => {
+    expect(togglePlacesIn(chartsPlaceholderOn(defaultRoute, {}, true, false))).toEqual([
+      'Engaged views and views',
+      'Watch hours',
+      'Impressions',
+      'Impressions click-through rate',
+    ])
+    expect(togglePlacesIn(chartsPlaceholderOn(defaultRoute, revenueOnlySaved, true, false))).toBe(
+      null,
+    )
+  })
+
+  test('the saved empty set holds the toggle places, the toolbar, the empty line and the note, and no chart, axis or marker row', () => {
+    const markup = chartsPlaceholderOn(defaultRoute, { chartChoice: [] }, true)
+    const shapes = [...markup.matchAll(/class="placeholder placeholder-([\w-]+)"/g)].map(
+      ([, shape]) => shape,
+    )
+
+    expect(togglePlacesIn(markup)).toHaveLength(6)
+    expect(shapes).toEqual(['toolbar', 'charts-empty', 'note', 'table'])
+    expect(markup).not.toContain('class="metric-chart"')
   })
 })
 
@@ -576,6 +645,27 @@ describe("the video detail's charts placeholder with the chart toggles (stillsta
       markerRows: 0,
       stackedOnly: false,
     })
+  })
+
+  test('holds a toggle place for each of its four charts with revenue consent, and two without (stillstats#291)', () => {
+    expect(togglePlacesIn(chartsSectionOf({}, channelOf(true)))).toEqual([
+      'Engaged views and views',
+      'Watch hours',
+      'Estimated revenue',
+      'RPM',
+    ])
+    expect(togglePlacesIn(chartsSectionOf({}, channelOf(false)))).toEqual([
+      'Engaged views and views',
+      'Watch hours',
+    ])
+  })
+
+  test('the saved empty set holds the empty line in place of the charts (stillstats#291)', () => {
+    const section = chartsSectionOf({ chartChoice: [] }, channelOf(true))
+
+    expect(placesIn(section).charts).toBe(0)
+    expect(section).toContain('placeholder-charts-empty')
+    expect(section).not.toContain('placeholder-axis')
   })
 
   test('the same saved choice holds watch hours alone without revenue consent', () => {

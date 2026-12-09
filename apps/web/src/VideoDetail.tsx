@@ -226,8 +226,10 @@ function VideoDetailHead({
  * smaller figures and no since publish table. With `chartToggles` (`release_chart_toggles`,
  * stillstats#292), at every screen size, the engaged views, watch hours, revenue and RPM cards
  * toggle their charts in or out of the stack, as on the channel summary (`useChartToggles` over
- * `detailCharts`), and the stacked-charts breakpoint does not apply; without it, on a screen too
- * small to stack the charts, the cards choose the one that shows (`useChartChoice`).
+ * `detailCharts`), and the stacked-charts breakpoint does not apply. The charts card's heading
+ * repeats those toggles, and every chart turned off shows its empty state, as on the summary
+ * (stillstats#291). Without it, on a screen too small to stack the charts, the cards choose the one
+ * that shows (`useChartChoice`).
  */
 function VideoDetailSections({
   answer,
@@ -276,6 +278,7 @@ function VideoDetailSections({
         note={delayNote}
         shown={shown}
         toggled={chartToggles}
+        choice={chartToggles ? choice : undefined}
       />
       {/* From the answer alone, never the window: the same in every date range. */}
       {sections.sincePublish && <SincePublishTable sincePublish={answer.sincePublish} />}

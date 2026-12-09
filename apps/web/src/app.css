@@ -3371,6 +3371,56 @@
   height: 6rem;
 }
 
+/* The charts card's heading toggles with release_chart_toggles on (stillstats issue 291): one
+   button per chart that draws, on a row that wraps on a narrow screen, sized and pressed as the
+   "Show numbers as" buttons. A chart appears and disappears with no transition (ADR 0011). */
+.chart-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.app .chart-toggles .button {
+  padding: 0.5rem 1rem;
+  font-size: 0.9375rem;
+}
+
+.chart-toggles .button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+/* A heading toggle's place in the charts placeholder: the toggle's own classes and its chart's
+   name, hidden in the fill, so it takes the landed toggle's box and the row wraps where the landed one does.
+   It never reacts to the pointer, so the quiet button's hover never shows on it. */
+.placeholder-chart-toggles {
+  pointer-events: none;
+}
+
+/* Its text takes the fill's colour, as the build would write a transparent one as a colour outside
+   the visual system's tokens; the quiet button's border is already the fill's colour. */
+.chart-toggles .placeholder-chart-toggle {
+  background: var(--line);
+  color: var(--line);
+}
+
+/* The empty state's line, every chart turned off: one line of 0.9375rem text, and its place in the
+   placeholder as tall. */
+.charts-empty {
+  font-size: 0.9375rem;
+  line-height: 1.6;
+}
+
+.placeholder-charts-empty {
+  width: min(16rem, 100%);
+  height: calc(0.9375rem * 1.6);
+}
+
 /* An upload marker row's place in the charts placeholder with the toggles on (stillstats issue
    290): the row's track height, after the scale labels' 3rem, as .upload-markers lays it out. */
 .placeholder-upload-markers {

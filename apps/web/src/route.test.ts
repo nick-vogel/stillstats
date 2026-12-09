@@ -222,7 +222,7 @@ describe('the query string written for a video list route', () => {
     },
   )
 
-  // The address form of every chart turned off is left to stillstats#291, so it writes no card.
+  // Every chart turned off has no address form (stillstats#291): the saved empty set holds it.
   test('carries several charts comma-separated, in the fixed chart order, and no card for a choice of no chart', () => {
     expect(searchOf({ ...defaultRoute, chartChoice: ['rpm', 'engagedViews', 'ctr'] })).toBe(
       '?card=engagedViews,rpm,ctr',

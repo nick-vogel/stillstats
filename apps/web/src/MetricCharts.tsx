@@ -6,6 +6,7 @@ import type {
 } from '@creator-analytics/api-types'
 import { Fragment, type ReactNode, useMemo } from 'react'
 import { ChartGroupings, ChartModes, useChartGrouping, useChartMode } from './ChartModes.tsx'
+import { ChartToggles } from './ChartToggles.tsx'
 import { type ChartCursorGroup, CursorPlot, useChartCursor } from './CursorPlot.tsx'
 import {
   chartGroupingText,
@@ -18,6 +19,7 @@ import {
 import type { HoverCard } from './chart-slider.ts'
 import { historyStartIndexOf, historyText } from './history.ts'
 import {
+  type ChartCardChoice,
   chartsDrawnOf,
   ctrHoverOf,
   impressionsHoverOf,
@@ -260,7 +262,11 @@ function MetricPlot({
  * on each; with a set, only its charts show, stacked the same way. With `toggled`
  * (`release_chart_toggles`, stillstats#290), the section is marked so each chart below the first
  * plots at 6rem at every screen size, where without it only a screen large enough to stack them
- * does. The revenue chart shows only when the days carry
+ * does; with a `choice` too, the charts part opens with the charts card's heading toggles, one per
+ * chart drawn (`ChartToggles`, stillstats#291), and with every chart turned off while the days draw
+ * one, it holds its empty state: the toggles, the modes, the line "Choose a card to show its chart"
+ * and the processed note, with no plot, axis, upload markers or running total note. The revenue
+ * chart shows only when the days carry
  * revenue and the total names its currency, which its amounts show in, and the RPM chart after it
  * exactly then. The mode is the address's, then the saved preference, then daily (`chartModeOf`).
  * A change saves the preference and writes the address together. The total is YouTube's own over the window, for the table's total row.
@@ -292,6 +298,7 @@ export function MetricCharts({
   part,
   grouped = false,
   toggled = false,
+  choice,
 }: {
   days: ChartDay[]
   total: ViewsTotal
@@ -319,6 +326,11 @@ export function MetricCharts({
    * at 6rem at every screen size (app.css).
    */
   toggled?: boolean
+  /**
+   * With `toggled`, the screen's chart choice (`useChartToggles`), whose toggles the charts part's
+   * heading repeats (stillstats#291); absent where the cards toggle nothing.
+   */
+  choice?: ChartCardChoice | undefined
 }) {
   const { mode, changeMode } = useChartMode(route, navigate)
   const offered = useMemo<ChartGrouping[]>(
@@ -372,8 +384,9 @@ export function MetricCharts({
   )
 
   const modes = <ChartModes mode={mode} onChange={changeMode} />
-  const chartsPart = (
+  const toolbar = (
     <>
+      {toggled && choice && <ChartToggles choice={choice} />}
       {offered.length > 1 ? (
         <div className="metric-charts-toolbar">
           {modes}
@@ -382,6 +395,19 @@ export function MetricCharts({
       ) : (
         modes
       )}
+    </>
+  )
+  // Every chart turned off, while the days draw one (stillstats#291): the empty state.
+  const empty = toggled && drawn.length > 0 && shown !== null && shown.length === 0
+  const chartsPart = empty ? (
+    <>
+      {toolbar}
+      <p className="charts-empty">{text.emptyCharts}</p>
+      {noteLine}
+    </>
+  ) : (
+    <>
+      {toolbar}
       {plots.map((plot, index) => (
         <Fragment key={plot.card}>
           <MetricPlot
