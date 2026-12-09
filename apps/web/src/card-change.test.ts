@@ -816,3 +816,211 @@ describe('the switch in the controls bar that turns the change on and off (still
     expect(comparingLines(linesOnView()).engagedViews?.shown).toBe('+200 (+20.0%)')
   })
 })
+
+describe('the summary read over every short run of window, switch, save and read events (stillstats#279)', () => {
+  // Each run renders the summary at Last 28 days with every later summary read and preference
+  // save held, plays its events in order, then lands whatever is still held, oldest first. The
+  // invariants are checked after every event: the races CodeRabbit found on PR #339 were each a
+  // sequence of two to four of these.
+  type Step =
+    | 'window'
+    | 'back'
+    | 'switch'
+    | 'save lands'
+    | 'save fails'
+    | 'read lands'
+    | 'read fails'
+  const cycle = ['last28', 'last7', 'last90']
+  const summaryRead = `GET /api/channels/${fakeChannel.id}/summary`
+
+  /** Every run of 1 to `length` steps from `alphabet` that starts with one of `firsts`. */
+  function runsOf(alphabet: Step[], firsts: Step[], length: number): Step[][] {
+    let runs: Step[][] = firsts.map((first) => [first])
+    const all = [...runs]
+    for (let size = 2; size <= length; size += 1) {
+      runs = runs.flatMap((run) => alphabet.map((step) => [...run, step]))
+      all.push(...runs)
+    }
+    return all
+  }
+
+  async function play(
+    steps: Step[],
+    flags: Record<string, boolean>,
+    compareSaved: boolean,
+  ): Promise<void> {
+    const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) }, flags)
+    api.preferences = { ...api.preferences, compareToEarlierRange: compareSaved }
+    rendered = await renderApp('?window=last28')
+    const container = rendered.container
+    const isRead = ({ method, path }: { method: string; path: string }) =>
+      `${method} ${path}` === summaryRead
+    const isSave = ({ method, path }: { method: string; path: string }) =>
+      method === 'PUT' && path === '/api/me/preferences'
+    const readsBefore = api.requests.filter(isRead).length
+    const savesBefore = api.requests.filter(isSave).length
+    const readHolds = Array.from({ length: 24 }, () => api.hold(summaryRead))
+    const saveHolds = Array.from({ length: 24 }, () => api.hold('PUT /api/me/preferences'))
+    let readsSettled = 0
+    let savesSettled = 0
+    let windowMoves = 0
+    let current = 'last28'
+    let previous: string | null = null
+    // Each read sent, with its query and the window moves made before it was sent.
+    const sent: { query: string; moves: number; answered: boolean }[] = []
+    // The reads sent before an off save last landed, whose answers cannot show a change.
+    let offLandedAt: number | null = null
+    let answeredSinceOff = false
+
+    const reads = () => api.requests.filter(isRead).slice(readsBefore)
+    const saves = () => api.requests.filter(isSave).slice(savesBefore)
+    const placeholders = () => container.querySelector('.summary-grid .placeholder-card') !== null
+    const where = (step: string) => `${steps.join(', ')} (at ${step})`
+
+    function noteSent(step: string): void {
+      for (const read of reads().slice(sent.length)) {
+        const query = read.query.toString()
+        const twin = sent.find(
+          (each) => !each.answered && each.query === query && each.moves === windowMoves,
+        )
+        // A read for the window on screen is never sent again while one is out, unless the
+        // window moved away and back in between.
+        expect(twin, `${where(step)}: a second read of ${query} while one is out`).toBeUndefined()
+        sent.push({ query, moves: windowMoves, answered: false })
+      }
+    }
+
+    function checkLines(step: string): void {
+      if (offLandedAt === null || answeredSinceOff) return
+      // After an off lands, no change shows until a read sent after it has landed.
+      const shown = Object.values(linesOnView()).filter((line) => line !== null)
+      expect(shown, `${where(step)}: a change line from before the off`).toEqual([])
+    }
+
+    async function chooseWindow(value: string): Promise<void> {
+      const select = [...container.querySelectorAll('label')]
+        .find((label) => label.firstChild?.textContent === dateRangeLabel)
+        ?.querySelector('select')
+      if (!select) throw new Error(`No ${dateRangeLabel} select`)
+      await act(async () => {
+        select.value = value
+        select.dispatchEvent(new Event('change', { bubbles: true }))
+      })
+      await settle()
+    }
+
+    async function settleRead(fails: boolean): Promise<boolean> {
+      if (readsSettled >= reads().length) return false
+      const index = readsSettled
+      readsSettled += 1
+      const hold = readHolds[index]
+      if (!hold) throw new Error('Too few held reads')
+      await act(async () => (fails ? hold.fail() : hold.release()))
+      await settle()
+      const read = sent[index]
+      if (read) read.answered = true
+      if (!fails && offLandedAt !== null && index >= offLandedAt) answeredSinceOff = true
+      return true
+    }
+
+    async function settleSave(fails: boolean): Promise<boolean> {
+      if (savesSettled >= saves().length) return false
+      const index = savesSettled
+      savesSettled += 1
+      const hold = saveHolds[index]
+      if (!hold) throw new Error('Too few held saves')
+      const body = saves()[index]?.body as { compareToEarlierRange?: boolean } | undefined
+      const readsOut = reads().length
+      await act(async () => (fails ? hold.fail() : hold.release()))
+      if (!fails && body?.compareToEarlierRange === false) {
+        offLandedAt = readsOut
+        answeredSinceOff = false
+      }
+      await settle()
+      return true
+    }
+
+    for (const step of steps) {
+      const before = { placeholders: placeholders(), reads: reads().length }
+      if (step === 'window' || step === 'back') {
+        const next =
+          step === 'window'
+            ? (cycle[(cycle.indexOf(current) + 1) % cycle.length] ?? 'last28')
+            : previous
+        if (next !== null) {
+          previous = current
+          current = next
+          windowMoves += 1
+          await chooseWindow(next)
+        }
+      } else if (step === 'switch') {
+        const shown = container.querySelector<HTMLInputElement>(
+          '.controls-bar input[role="switch"]',
+        )
+        if (shown) {
+          await act(async () => shown.click())
+          await settle()
+        }
+      } else if (step === 'save lands' || step === 'save fails') {
+        await settleSave(step === 'save fails')
+      } else {
+        await settleRead(step === 'read fails')
+      }
+      noteSent(step)
+      checkLines(step)
+      if (step === 'switch' && before.placeholders) {
+        // A press while the window is read sends nothing: the read out is the one that fills it.
+        expect(reads().length, `${where(step)}: a read sent for the switch alone`).toBe(
+          before.reads,
+        )
+      }
+    }
+
+    for (let round = 0; round < 40; round += 1) {
+      const landed = (await settleSave(false)) || (await settleRead(false))
+      noteSent('the end')
+      checkLines('the end')
+      if (!landed) break
+    }
+
+    // A window with no view landed has a read out or an alert: once everything lands, the cards
+    // hold figures or the summary's alert.
+    expect(placeholders(), `${where('the end')}: the cards stay placeholders`).toBe(false)
+    if (!flags.release_card_comparison) {
+      // With the flags off, the summary is read once for each window, as before stillstats#279.
+      expect(reads().length, `${where('the end')}: reads with the flags off`).toBe(windowMoves)
+    }
+  }
+
+  const everyStep: Step[] = [
+    'window',
+    'back',
+    'switch',
+    'save lands',
+    'save fails',
+    'read lands',
+    'read fails',
+  ]
+
+  test.for(runsOf(everyStep, ['window', 'switch'], 3).map((steps) => [steps.join(', ')] as const))(
+    'with the flags on and the switch saved on: %s',
+    async ([run]) => {
+      await play(run.split(', ') as Step[], bothFlags, true)
+    },
+  )
+
+  test.for(runsOf(everyStep, ['window', 'switch'], 3).map((steps) => [steps.join(', ')] as const))(
+    'with the flags on and the switch saved off: %s',
+    async ([run]) => {
+      await play(run.split(', ') as Step[], bothFlags, false)
+    },
+  )
+
+  test.for(
+    runsOf(['window', 'back', 'read lands', 'read fails'], ['window'], 3).map(
+      (steps) => [steps.join(', ')] as const,
+    ),
+  )('with the flags off: %s', async ([run]) => {
+    await play(run.split(', ') as Step[], {}, true)
+  })
+})
