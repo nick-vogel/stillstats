@@ -11,9 +11,13 @@ import { describe, expect, test } from 'vitest'
 import { revenueCardOf } from './cards.ts'
 import { everythingSaved, revenueOnlySaved } from './layout-seeds.ts'
 import {
+  chartChoiceToggledOf,
   chartMetricChangedEvent,
   chartShownOf,
   chartsDrawnOf,
+  chartsHeldOf,
+  chartsShownOf,
+  chartToggledEvent,
   ctrHoverOf,
   dayRpmOf,
   impressionsHoverOf,
@@ -566,4 +570,115 @@ describe('the event a card choosing a chart sends', () => {
       expect(chartMetricChangedEvent(metric)).toEqual({ name: 'chart_metric_changed', metric })
     },
   )
+})
+
+// With release_chart_toggles on (stillstats#290), the cards toggle a stack of charts.
+describe('the charts shown with the toggles (stillstats#290)', () => {
+  const everyChart = ['engagedViews', 'watchTime', 'revenue', 'rpm', 'impressions', 'ctr'] as const
+  const noRevenue = ['engagedViews', 'watchTime', 'impressions', 'ctr'] as const
+
+  test("with no choice, are Everything's default, engaged views alone", () => {
+    expect(chartsShownOf(undefined, everyChart)).toEqual(['engagedViews'])
+  })
+
+  test("with no choice, are Revenue only's default, the revenue chart alone", () => {
+    expect(chartsShownOf(undefined, ['revenue'])).toEqual(['revenue'])
+  })
+
+  test('are the chosen charts in the fixed chart order, whatever the press order', () => {
+    expect(chartsShownOf(['ctr', 'watchTime', 'engagedViews'], everyChart)).toEqual([
+      'engagedViews',
+      'watchTime',
+      'ctr',
+    ])
+  })
+
+  test('are the default when nothing chosen draws', () => {
+    expect(chartsShownOf(['revenue'], noRevenue)).toEqual(['engagedViews'])
+  })
+
+  test('are the chosen charts that draw, leaving out the ones that do not', () => {
+    expect(chartsShownOf(['revenue', 'watchTime'], noRevenue)).toEqual(['watchTime'])
+  })
+
+  test('are the default for an empty choice, until stillstats#291 draws its empty state', () => {
+    expect(chartsShownOf([], everyChart)).toEqual(['engagedViews'])
+  })
+
+  test('are none when nothing draws', () => {
+    expect(chartsShownOf(['engagedViews'], [])).toEqual([])
+    expect(chartsShownOf(undefined, [])).toEqual([])
+  })
+})
+
+describe('the choice a press saves with the toggles (stillstats#290)', () => {
+  const everyChart = ['engagedViews', 'watchTime', 'revenue', 'rpm', 'impressions', 'ctr'] as const
+  const noRevenue = ['engagedViews', 'watchTime', 'impressions', 'ctr'] as const
+
+  test('a press on watch hours with nothing saved adds it to the default', () => {
+    expect(chartChoiceToggledOf('watchTime', undefined, everyChart)).toEqual([
+      'engagedViews',
+      'watchTime',
+    ])
+  })
+
+  test('a second press on watch hours takes it out', () => {
+    expect(chartChoiceToggledOf('watchTime', ['engagedViews', 'watchTime'], everyChart)).toEqual([
+      'engagedViews',
+    ])
+  })
+
+  test('a press on the only chart shown saves the empty set', () => {
+    expect(chartChoiceToggledOf('engagedViews', undefined, everyChart)).toEqual([])
+  })
+
+  test('keeps a chosen chart this screen cannot draw, in the fixed chart order', () => {
+    expect(chartChoiceToggledOf('watchTime', ['revenue'], noRevenue)).toEqual([
+      'engagedViews',
+      'watchTime',
+      'revenue',
+    ])
+  })
+})
+
+describe('the event a chart toggle sends (stillstats#290)', () => {
+  test.each([true, false])('a press sends the metric and on: %s', (on) => {
+    expect(chartToggledEvent('watchTime', on)).toEqual({
+      name: 'chart_toggled',
+      metric: 'watchTime',
+      on,
+    })
+  })
+})
+
+describe('the charts the placeholder holds places for with the toggles (stillstats#290)', () => {
+  const everything = metricSetOf(everythingSaved)
+  const revenueOnly = metricSetOf(revenueOnlySaved)
+
+  test("with no choice, holds Everything's default, engaged views", () => {
+    expect(chartsHeldOf(undefined, everything, true)).toEqual(['engagedViews'])
+  })
+
+  test("with no choice, holds Revenue only's default, revenue", () => {
+    expect(chartsHeldOf(undefined, revenueOnly, true)).toEqual(['revenue'])
+  })
+
+  test('holds the revenue and CTR places of a saved choice, which the answer decides', () => {
+    expect(chartsHeldOf(['engagedViews', 'revenue', 'ctr'], everything, true)).toEqual([
+      'engagedViews',
+      'revenue',
+      'ctr',
+    ])
+  })
+
+  test('holds only the chosen charts in the metric set', () => {
+    expect(chartsHeldOf(['engagedViews', 'revenue'], revenueOnly, true)).toEqual(['revenue'])
+  })
+
+  test('on a channel without revenue consent, holds no revenue or RPM place, as none draws', () => {
+    expect(chartsHeldOf(['engagedViews', 'revenue', 'rpm', 'ctr'], everything, false)).toEqual([
+      'engagedViews',
+      'ctr',
+    ])
+  })
 })

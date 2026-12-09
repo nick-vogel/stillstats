@@ -185,7 +185,14 @@
 // other than 1rem apart (stillstats#256, which settles stillstats#166), and, with the rhythm off,
 // when any of those gaps is other than 1rem; and in edit mode, at 1440px and 900px, it fails when
 // the revenue, impressions or CTR card's info button and remove control share any of their boxes,
-// or a press at either's centre lands elsewhere. After those, at 1280px in light mode, it drags with
+// or a press at either's centre lands elsewhere. With the chart toggles on (`release_chart_toggles`,
+// stillstats#290), which the stub serves for those steps alone beside the summary rhythm, in
+// Everything on the paid sample channel at 1440x900 and 375px, it fails when the default shows
+// other than engaged views alone at 10rem, when real presses on the watch hours and CTR labels show
+// other than those three charts in the fixed chart order, the first at 10rem and the others at 6rem
+// with their axis labels inside, on one left edge and one width, and, the summary's read held, when
+// the charts' top or height or the numbers table's top in the placeholder is not where it lands,
+// for the default and for a saved choice of three. After those, at 1280px in light mode, it drags with
 // the real mouse (stillstats#130): outside edit mode a drag moves nothing and saves nothing; in edit mode a drag
 // of a card's handle onto another card puts it in that card's place, as the arrow keys would, with
 // focus on it and its place said, and "Done" saves that order; and a drag of its edge, at 1280px
@@ -8470,6 +8477,223 @@ try {
           }
         }),
     )
+
+    // stillstats#290: with `release_chart_toggles` on, which the stub serves for these steps alone,
+    // with `release_summary_rhythm` on beside it, so the notes row does not come in above the charts
+    // as the summary lands (stillstats#167). In Everything in light mode on the paid sample channel,
+    // which has revenue and a stored history, so all six charts draw. The saved chart choice is
+    // cleared before and after, so the steps start from the default and the steps after them keep it.
+    /**
+     * Runs `act` with the chart toggles on and no chart choice saved; after `act` the flags go off,
+     * the summary's reads are let go, the saved preferences are as before with no chart choice, the
+     * window is 1280px again and the page loads again with the flags off.
+     */
+    async function withChartToggles(act: () => Promise<void>): Promise<void> {
+      stub.setFlags({ release_chart_toggles: true, release_summary_rhythm: true })
+      const {
+        chartChoice: _choice,
+        chartCard: _card,
+        ...kept
+      } = (await preferencesCall('GET')) as Record<string, unknown>
+      const clearChoice = async () => {
+        await preferencesCall('DELETE')
+        if (Object.keys(kept).length > 0) await preferencesCall('PUT', kept)
+      }
+      await clearChoice()
+      try {
+        await act()
+      } finally {
+        stub.setFlags({})
+        await send('Fetch.disable')
+        await clearChoice()
+        await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
+        await goTo({ path: '/app/', page: false })
+      }
+    }
+    /** The headings of the landed charts, in order. */
+    const chartHeadingsShown = () =>
+      evaluate(
+        `[...document.querySelectorAll('section.metric-charts .metric-chart h2')].map(({ textContent }) => textContent)`,
+      ) as Promise<string[]>
+    /** Waits until the landed charts are `headings`, in that order. */
+    async function chartsShownAre(headings: string[], what: string): Promise<void> {
+      let shown = await chartHeadingsShown()
+      for (let attempt = 0; attempt < 50 && shown.join('|') !== headings.join('|'); attempt++) {
+        await delay(100)
+        shown = await chartHeadingsShown()
+      }
+      if (shown.join('|') !== headings.join('|')) {
+        throw new Error(
+          `${what}: the charts shown are ${JSON.stringify(shown)}, not ${JSON.stringify(headings)}`,
+        )
+      }
+    }
+    /** A real press on the card toggle named `name`, the card's label, centred in the window. */
+    async function pressToggle(name: string): Promise<void> {
+      const toggle = await control('button', name)
+      if ((await on(toggle, `function () { return this.hasAttribute('aria-pressed') }`)) !== true) {
+        throw new Error(`The button "${name}" is no toggle`)
+      }
+      await on(toggle, `function () { this.scrollIntoView({ block: 'center' }) }`)
+      await delay(settleMs)
+      const { x, y } = await centreOf(toggle)
+      await pressAt(x, y)
+    }
+    const toggleHeadings = {
+      engagedViews: 'Engaged views and views',
+      watchTime: 'Watch hours',
+      revenue: 'Estimated revenue',
+      ctr: 'Impressions click-through rate',
+    }
+
+    // At 1440x900 and 375px, the default shows engaged views alone at 10rem; real presses on the
+    // watch hours and CTR labels show three charts in the fixed chart order, the first at 10rem
+    // and the others at 6rem, each with its axis labels inside its plot, the three plots sharing
+    // one left edge and one width.
+    for (const [width, metrics] of widths) {
+      await walk(`state: the cards toggle a stack of charts at ${width}`, () =>
+        withChartToggles(async () => {
+          const where = `With the chart toggles on at ${width}`
+          await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+          await goTo({ path: '/app/', page: false })
+          await chartsShownAre([toggleHeadings.engagedViews], `${where}, by default`)
+          const [alone] = await slidersNamed(labelsOf([toggleHeadings.engagedViews]))
+          await plotHeightWithLabels(alone ?? '', 10, `${where}, the default engaged views chart`)
+
+          await pressToggle(toggleHeadings.watchTime)
+          await pressToggle(toggleHeadings.ctr)
+          const three = [toggleHeadings.engagedViews, toggleHeadings.watchTime, toggleHeadings.ctr]
+          await chartsShownAre(three, `${where}, after presses on watch hours and CTR`)
+          const sliders = await slidersNamed(labelsOf(three))
+          for (const [index, slider] of sliders.entries()) {
+            await plotHeightWithLabels(
+              slider,
+              index === 0 ? 10 : 6,
+              `${where}, the ${three[index]} chart`,
+            )
+          }
+          const plots: { left: number; width: number }[] = []
+          for (const slider of sliders) {
+            plots.push(
+              (await on(
+                slider,
+                `function () { const { left, width } = this.getBoundingClientRect(); return { left, width } }`,
+              )) as { left: number; width: number },
+            )
+          }
+          const [first] = plots
+          if (
+            !first ||
+            plots.some(
+              ({ left, width: plotWidth }) =>
+                Math.abs(left - first.left) > 0.5 || Math.abs(plotWidth - first.width) > 0.5,
+            )
+          ) {
+            throw new Error(
+              `${where}, the three plots do not share their left edge and width: ${JSON.stringify(plots)}`,
+            )
+          }
+        }),
+      )
+    }
+
+    // With the summary's read held through the Fetch domain, at 1440px and 375px, the charts card's
+    // top and height and the numbers table's top are the placeholder's when the numbers land, for
+    // the default and for a saved choice of three, engaged views, revenue and CTR, saved by real
+    // presses on the revenue and CTR labels, then read from the saved preference by a load of /app/
+    // with no chart choice in its address.
+    for (const [width, metrics] of widths) {
+      await walk(
+        `state: the charts land in their placeholder's places with the chart toggles on at ${width}`,
+        () =>
+          withChartToggles(async () => {
+            await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+            const problems: string[] = []
+            /** The charts' and the numbers table's held boxes against their landed ones. */
+            async function chartsLanding(where: string, headings: string[]): Promise<void> {
+              heldSummaryReads.length = 0
+              await send('Fetch.enable', {
+                patterns: [{ urlPattern: '*/api/channels/*/summary*' }],
+              })
+              try {
+                await send('Page.navigate', { url: `${stub.origin}/app/` })
+                await waitFor(
+                  `document.querySelector('.placeholders .summary-grid > [data-card-type="numbersTable"]') !== null`,
+                  `${where} the summary placeholder held no place for the numbers table`,
+                )
+                for (let attempt = 0; attempt < 100 && heldSummaryReads.length === 0; attempt++) {
+                  await delay(50)
+                }
+                if (heldSummaryReads.length === 0)
+                  throw new Error(`${where} the summary read was never held`)
+                const placesHeld = await evaluate(
+                  `document.querySelectorAll('.placeholders .metric-charts .metric-chart').length`,
+                )
+                if (placesHeld !== headings.length) {
+                  problems.push(
+                    `${where} the placeholder holds ${String(placesHeld)} chart places, not ${headings.length}`,
+                  )
+                }
+                const place = await summaryBoxesOf(true)
+                if (!place) throw new Error(`${where} no summary placeholder shows`)
+                await send('Fetch.disable')
+                await chartsShownAre(headings, where)
+                const compared = (boxes: SummaryBox[] | null) => {
+                  const charts = boxes?.find(({ type }) => type === 'charts')
+                  const table = boxes?.find(({ type }) => type === 'numbersTable')
+                  return charts && table
+                    ? { chartsTop: charts.top, chartsHeight: charts.height, tableTop: table.top }
+                    : null
+                }
+                const held = compared(place)
+                if (!held)
+                  throw new Error(`${where} the placeholder holds no charts or numbers table`)
+                const offOf = (landed: ReturnType<typeof compared>) =>
+                  landed
+                    ? (Object.keys(held) as (keyof typeof held)[])
+                        .filter((key) => Math.abs(held[key] - landed[key]) > 0.5)
+                        .map(
+                          (key) => `${key} is ${at(held[key])} held and ${at(landed[key])} landed`,
+                        )
+                    : ['no landed charts or numbers table']
+                let off = offOf(compared(await summaryBoxesOf(false)))
+                for (let attempt = 0; attempt < 100 && off.length > 0; attempt++) {
+                  await delay(100)
+                  off = offOf(compared(await summaryBoxesOf(false)))
+                }
+                problems.push(
+                  ...off.map((each) => `${where} the summary moved as it landed: ${each}`),
+                )
+              } finally {
+                await send('Fetch.disable')
+              }
+            }
+
+            await chartsLanding(`With the chart toggles on at ${width}, by default,`, [
+              toggleHeadings.engagedViews,
+            ])
+            await pressToggle(toggleHeadings.revenue)
+            await pressToggle(toggleHeadings.ctr)
+            const three = [toggleHeadings.engagedViews, toggleHeadings.revenue, toggleHeadings.ctr]
+            await chartsShownAre(three, `With the chart toggles on at ${width}, after the presses`)
+            let saved = (await preferencesCall('GET')) as { chartChoice?: string[] }
+            for (let attempt = 0; attempt < 30 && saved.chartChoice?.length !== 3; attempt++) {
+              await delay(100)
+              saved = (await preferencesCall('GET')) as { chartChoice?: string[] }
+            }
+            if (saved.chartChoice?.join(',') !== 'engagedViews,revenue,ctr') {
+              throw new Error(
+                `The presses saved the chart choice ${JSON.stringify(saved.chartChoice)}`,
+              )
+            }
+            await chartsLanding(
+              `With the chart toggles on at ${width}, on a saved choice of three,`,
+              three,
+            )
+            if (problems.length > 0) throw new Error(problems.join('; '))
+          }),
+      )
+    }
   }
 
   // stillstats#255: with the summary rhythm on, at 1440px and at 375px in light mode, in
