@@ -118,11 +118,17 @@ export async function withHistoryOf<Day extends ChannelDay>(
  * has not yet delivered the range's last days, the same days as the range's, day 1 to day 1, up to
  * the one that matches the newest day the history holds in the range (`daily`, with the history
  * laid on, oldest first). So both figures count the same days (Nick, 2026-12-09, stillstats#278).
+ * Days at the range's end the history lacks while it holds a later day (`newestDay`) are a gap, as
+ * of a Free period, not a lag, so the earlier range counts whole.
  */
-export function earlierHistoryDaysOf(earlier: CustomRange, daily: ChannelDay[]): CustomRange {
+export function earlierHistoryDaysOf(
+  earlier: CustomRange,
+  daily: ChannelDay[],
+  newestDay: string,
+): CustomRange {
   const first = daily[0]?.day
   const newestHeld = daily.findLast(({ impressions }) => impressions !== undefined)?.day
-  if (first === undefined || newestHeld === undefined) return earlier
+  if (first === undefined || newestHeld === undefined || newestDay > newestHeld) return earlier
   const to = addDays(earlier.from, daysFrom(first, newestHeld))
   return { from: earlier.from, to: to < earlier.to ? to : earlier.to }
 }

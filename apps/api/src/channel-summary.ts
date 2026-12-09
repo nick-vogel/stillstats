@@ -320,7 +320,7 @@ export async function summariseChannel(
     const earlierHistory = await earlierHistoryOf(
       tx,
       channelId,
-      earlierHistoryDaysOf(earlierPart, own.daily),
+      earlierHistoryDaysOf(earlierPart, own.daily, own.history.newestDay),
       countsVideo,
     )
     return {

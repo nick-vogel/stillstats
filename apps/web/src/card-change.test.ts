@@ -546,9 +546,38 @@ describe("the impressions, CTR and average view duration cards' change (stillsta
       { ...day, day: '2026-10-03' },
       { day: '2026-10-04', engagedViews: 0, views: 0, estimatedMinutesWatched: 0 },
     ]
+    api.summaryHistory = {
+      impressions: 12350,
+      ctr: 0.052,
+      firstDay: '2026-01-01',
+      newestDay: '2026-10-03',
+    }
 
     const lines = await changeLinesIn()
 
     expect([lines.impressions?.shown, lines.ctr?.shown]).toEqual(['+1,204 (+10.8%)', '+1.0 pt'])
+  })
+
+  test('a range whose last days the history lacks while it holds a later day, a gap and not a lag, keeps the impressions and CTR lines empty against an earlier range it holds', async () => {
+    const api = paidComparingApi({
+      ...previous28,
+      totals: ratioTotalsOf({ impressions: 11146, ctr: 0.042 }, 200),
+    })
+    const [day] = api.summaryDays
+    if (!day) throw new Error('The fake summary has no day')
+    api.summaryDays = [
+      { ...day, day: '2026-10-03' },
+      { day: '2026-10-04', engagedViews: 0, views: 0, estimatedMinutesWatched: 0 },
+    ]
+    api.summaryHistory = {
+      impressions: 12350,
+      ctr: 0.052,
+      firstDay: '2026-01-01',
+      newestDay: '2026-10-05',
+    }
+
+    const lines = await changeLinesIn()
+
+    expect([lines.impressions, lines.ctr]).toEqual([same(''), same('')])
   })
 })

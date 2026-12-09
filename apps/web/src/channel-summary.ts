@@ -39,7 +39,13 @@ import {
   watchHoursCardOf,
   withoutRevenue,
 } from './cards.ts'
-import { daysCarryHistory, historyNoteOf, historyPartialOf, purgeNoteOf } from './history.ts'
+import {
+  daysCarryHistory,
+  historyNoteOf,
+  historyPartialOf,
+  impressionsOf,
+  purgeNoteOf,
+} from './history.ts'
 import { everyMetric, historyShownIn, type MetricSet } from './metric-set.ts'
 import type { ViewsTotal } from './numbers-table.ts'
 import { isRangeRefusal, type RefusedRangeView, refusalMessageOf } from './refusals.ts'
@@ -276,14 +282,17 @@ export function summaryViewOf(
       ? [impressionsCardOf(history, partial, locale), ctrCardOf(history, partial, locale)]
       : unheldHistoryCardsOf()
     // A history card with no figure of its own, a sentence in its place, keeps its change line
-    // empty, as does a partial one ("N of M days"), whose range the history lacks a day of before
-    // its start or in a gap, against an earlier range it holds: no change is worked out from part
-    // of a range (stillstats#245). Days at the range's end the history has not delivered yet do
-    // not make it partial, and the API counts the earlier range over the same days, day 1 to day
-    // 1 (Nick, 2026-12-09, stillstats#278).
+    // empty, as does one whose range the history lacks a day of, before its start, in a gap, or at
+    // its end while it holds a later day, against an earlier range it holds: no change is worked
+    // out from part of a range (stillstats#245). Days at the range's end the history has not
+    // delivered yet are a lag, and the API counts the earlier range over the same days, day 1 to
+    // day 1 (Nick, 2026-12-09, stillstats#278).
     const earlierHeld = earlier?.totals?.history && !earlier.totals.history.refusal
+    const newestHeld = body.daily.findLast((day) => impressionsOf(day) !== null)?.day
+    const gapAtEnd =
+      history !== undefined && newestHeld !== undefined && history.newestDay > newestHeld
     const historyChangeOf = (card: Card, figure: ChangeFigure | null) =>
-      card.message || !figure || (partial !== null && earlierHeld)
+      card.message || !figure || ((partial !== null || gapAtEnd) && earlierHeld)
         ? earlier && { change: null }
         : changeOf(figure)
     if (impressionsCard && metrics.has('impressions')) {

@@ -410,4 +410,36 @@ describe("seam 1: the earlier range's impressions and CTR come from the stored h
 
     expect(summary.body.earlier?.totals?.history).toEqual({ impressions: 400, ctr: 0.1875 })
   })
+
+  test("while the history has not delivered the range's last days, an earlier range it lacks one of the matching days of carries why it has no impressions or CTR", async ({
+    web,
+    worker,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const { browser, channelId } = await paidWithLaggingHistory(web, worker, earlierDays.slice(1))
+
+    const summary = await readSummary(browser, channelId, {})
+
+    expect(summary.body.earlier?.totals?.history).toEqual({ refusal: 'history_not_held' })
+  })
+
+  test("days at the range's end the history lacks while it holds a later day are a gap, not a lag, so the earlier part counts the whole earlier range", async ({
+    web,
+    worker,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const { browser, channelId } = await paidWithLaggingHistory(web, worker, earlierDays)
+    // A Free period over 2026-10-03 and 2026-10-04, and the history held again from 2026-10-05.
+    await worker.forChannel(channelId, (tx) =>
+      tx.sql
+        .insert(reachHistoryDays)
+        .values({ channelId, day: '2026-10-05', reportCreatedAt: tx.now }),
+    )
+
+    const summary = await readSummary(browser, channelId, {})
+
+    expect(summary.body.earlier?.totals?.history).toMatchObject({ impressions: 1400 })
+  })
 })
