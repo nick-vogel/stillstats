@@ -428,8 +428,11 @@ export function useViewInSavedCurrency<V>(
     const was = landed.current
     const viewOwed = !was || differs(clearing, was.clearing)
     const keptOwed = !viewOwed && differs(kept, was.kept)
-    if (viewOwed) setView(null)
-    else if (!keptOwed || !keptWanted) return
+    if (viewOwed) {
+      // The view is gone, so going back to the deps it was read for has to read them again.
+      setView(null)
+      landed.current = null
+    } else if (!keptOwed || !keptWanted) return
     // A run that a later one replaced while it waited on the saves reads nothing.
     let current = true
     const stop = latestOnly(

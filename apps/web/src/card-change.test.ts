@@ -662,6 +662,25 @@ describe('the switch in the controls bar that turns the change on and off (still
     expect(rendered.container.querySelector('.summary-grid')).not.toBeNull()
   })
 
+  test("back to a window before the other window's read lands, the summary fills, with the flags off as with them on", async () => {
+    for (const flags of [{}, bothFlags]) {
+      const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) }, flags)
+      rendered = await renderApp('?window=last28')
+      const reads = summaryReadsOf(api)
+      const otherRead = api.hold(summaryRead)
+
+      await chooseWindow('last7')
+      await chooseWindow('last28')
+      await act(async () => otherRead.release())
+      await settle()
+
+      expect(summaryReadsOf(api)).toBe(reads + 2)
+      expect(rendered.container.querySelector('.summary-grid .placeholder-card')).toBeNull()
+      rendered.unmount()
+      rendered = null
+    }
+  })
+
   test('turned on and off again while the new window is read, the summary still fills for that window', async () => {
     const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
     api.preferences = { ...api.preferences, compareToEarlierRange: false }
