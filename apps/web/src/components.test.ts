@@ -1445,7 +1445,10 @@ describe('the upload marker row under the metric charts', () => {
     { id: 'vid-1', title: 'First', publishDay: '2026-09-01', format: 'video' },
   ]
 
-  function chartsWith(shown: 'engagedViews' | null, rowUploads?: SummaryUpload[]): string {
+  function chartsWith(
+    shown: readonly ['engagedViews'] | null,
+    rowUploads?: SummaryUpload[],
+  ): string {
     return markupOf(
       createElement(MetricCharts, {
         days,
@@ -1466,7 +1469,7 @@ describe('the upload marker row under the metric charts', () => {
 
   test.each([
     ['every chart stacked', null],
-    ['one chart shown', 'engagedViews'],
+    ['one chart shown', ['engagedViews']],
   ] as const)(
     'with %s, the row sits right under the axis and above the numbers table',
     (_, shown) => {
@@ -1600,7 +1603,7 @@ describe('the upload marker row under the metric charts', () => {
   })
 
   test('with one chart shown, there is one marker row, the fieldset under the axis (creator-analytics#763)', () => {
-    const markup = chartsWith('engagedViews', uploads)
+    const markup = chartsWith(['engagedViews'], uploads)
 
     expect(markup.match(/class="upload-markers(?: [^"]*)?"/g)).toEqual(['class="upload-markers"'])
   })

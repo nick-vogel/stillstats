@@ -140,6 +140,22 @@ export interface ChannelDay extends Partial<RevenueAmounts> {
   engagedViews: number
   views: number
   estimatedMinutesWatched: number
+  /**
+   * YouTube's own subscribers gained on the day, of the format asked for. Optional so a day of an
+   * answer from before the field still reads.
+   */
+  subscribersGained?: number
+  /**
+   * YouTube's own subscribers lost on the day, of the format asked for. Optional so a day of an
+   * answer from before the field still reads.
+   */
+  subscribersLost?: number
+  /**
+   * YouTube's own average view duration on the day, in seconds, never worked out from the watch
+   * time and the views (ADR 0013). Optional so a day of an answer from before the field still
+   * reads.
+   */
+  averageViewDuration?: number
   /** Thumbnail impressions on the day, from the stored history. */
   impressions?: number
   /** The day's impressions click-through rate, from 0 to 1; null on a day with no impressions. */
@@ -277,6 +293,13 @@ export interface ChannelSummaryAnswer extends Freshness, RangeBounds {
    * reports no numbers for has zeros.
    */
   daily: ChannelDay[]
+  /**
+   * With a format chosen, the whole channel's subscribers gained and lost on each day of `daily`, in
+   * the same order, YouTube's own figures for every format: YouTube ties almost no unsubscribes to a
+   * format, so net subscribers counts every format (epic #246). Absent with no format, which reads
+   * them in `daily` and costs no extra query.
+   */
+  everyFormatSubscribers?: { day: string; subscribersGained: number; subscribersLost: number }[]
   /**
    * Each upload published on a day of `daily`, of the format and the visibility asked for, newest
    * first by publish time, ties by id, as the video list's newest first. A scheduled upload is

@@ -14,9 +14,11 @@ type ConsentProps = { onGiveRevenueConsent: () => void } | { onGiveRevenueConsen
  * One headline number in its box: the label, the number, and its smaller lines under it. A number
  * too long for its card at full size, such as "UZS 62,193,167.99", shrinks to fit it. A card with a
  * message shows its sentence in place of the number, and its button that opens the revenue consent
- * screen at once. With a `choice`, on a screen too small to stack the charts, a card whose chart the
- * days draw chooses it: its label is a button stretched over the whole card, pressed when its chart
- * is the one that shows. A smaller line with a chart of its own, the revenue card's RPM line, is a
+ * screen at once. With a `choice`, a card whose chart the days draw chooses it: on a screen too
+ * small to stack the charts with `release_chart_toggles` off, or at every size with it on and the
+ * charts card in the layout (stillstats#290), where a press toggles its chart. Its label is a button
+ * stretched over the whole card, pressed when its chart is among the charts shown
+ * (`choice.shown`). A smaller line with a chart of its own, the revenue card's RPM line, is a
  * second button raised above the label's, pressed when its chart shows. Its **Change** line, when it
  * has one, sits right under the number (stillstats#248). The card is marked when
  * either of its charts shows. With a `note` (stillstats#255), its head ends in the note's info
@@ -35,10 +37,10 @@ export function MetricCard({
   note?: CardNote | null | undefined
 } & ConsentProps) {
   const chooses = chart && choice?.charts.includes(chart) ? chart : undefined
-  const chosen = chooses !== undefined && choice?.chosen === chooses
+  const chosen = chooses !== undefined && choice?.shown.includes(chooses) === true
   const detailChooses =
     detailChart && choice?.charts.includes(detailChart) ? detailChart : undefined
-  const detailChosen = detailChooses !== undefined && choice?.chosen === detailChooses
+  const detailChosen = detailChooses !== undefined && choice?.shown.includes(detailChooses) === true
   return (
     <div
       className={
@@ -49,7 +51,12 @@ export function MetricCard({
     >
       <dt>
         {chooses === undefined ? (
-          label
+          note ? (
+            // In a span, so the edit-mode head can size the label as an item of its own (app.css).
+            <span>{label}</span>
+          ) : (
+            label
+          )
         ) : (
           <button
             type="button"

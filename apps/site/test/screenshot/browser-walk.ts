@@ -162,8 +162,9 @@
 // widths read against the grid, and in both layouts it fails on a card out of the layout's order,
 // and at 375px on a grid child not as wide as the grid, not at its left, or not below the one
 // before it. Between the two layouts, with the chart grouping on (`release_chart_grouping`,
-// stillstats#249) for one step, it fails when Last 28 days under Week draws the engaged views line's
-// segment into the partial last week solid. Then, with the summary rhythm on
+// stillstats#249) for two steps, it fails when Last 28 days under Week draws the engaged views line's
+// segment into the partial last week solid, or, on any plot, an upload marker or upload line off the
+// point of a week that holds an upload (stillstats#280). Then, with the summary rhythm on
 // (`release_summary_rhythm`, stillstats#244), which the stub serves for those steps alone, in
 // Everything in light mode on the paid sample channel: at
 // 1440px and 375px, the summary's read held, it fails when a card's left edge, top or height, or the
@@ -173,7 +174,11 @@
 // or the charts start below 900px, and when the watch hours card at 375px is taller than its
 // content (stillstats#247); on the free sample channel, when the impressions and CTR cards, which
 // say no history is stored, are not as tall as their row's other cards, or taller than the paid
-// channel's impressions card; and with the rhythm off, at 1440px and 375px, when a card's place in
+// channel's impressions card; with the same held read, when a card whose label or smaller line wraps
+// past the lines its type keeps lands taller than its placeholder (stillstats#317): in Everything at
+// 1100px and 740px on the paid and the free sample channel, and with the metric cards and the
+// Subscribers card 3 columns wide at 1280px, 1100px, 1000px and 960px, or when the paid channel's
+// CTR card there is too wide to wrap its label; and with the rhythm off, at 1440px and 375px, when a card's place in
 // the held placeholder is not where it lands (stillstats#135), or a metric card or the Subscribers
 // card is other than a card's place tall. At 1440px and 375px a real
 // press on "About this revenue" and on "About the stored history" opens each card's toggletip,
@@ -184,7 +189,14 @@
 // other than 1rem apart (stillstats#256, which settles stillstats#166), and, with the rhythm off,
 // when any of those gaps is other than 1rem; and in edit mode, at 1440px and 900px, it fails when
 // the revenue, impressions or CTR card's info button and remove control share any of their boxes,
-// or a press at either's centre lands elsewhere. After those, at 1280px in light mode, it drags with
+// or a press at either's centre lands elsewhere. With the chart toggles on (`release_chart_toggles`,
+// stillstats#290), which the stub serves for those steps alone beside the summary rhythm, in
+// Everything on the paid sample channel at 1440x900 and 375px, it fails when the default shows
+// other than engaged views alone at 10rem, when real presses on the watch hours and CTR labels show
+// other than those three charts in the fixed chart order, the first at 10rem and the others at 6rem
+// with their axis labels inside, on one left edge and one width, and, the summary's read held, when
+// the charts' top or height or the numbers table's top in the placeholder is not where it lands,
+// for the default and for a saved choice of three. After those, at 1280px in light mode, it drags with
 // the real mouse (stillstats#130): outside edit mode a drag moves nothing and saves nothing; in edit mode a drag
 // of a card's handle onto another card puts it in that card's place, as the arrow keys would, with
 // focus on it and its place said, and "Done" saves that order; and a drag of its edge, at 1280px
@@ -214,6 +226,7 @@ import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 import {
   appliedCopyOf,
+  type ChannelSummaryAnswer,
   type LayoutCard,
   type VideoDetailAnswer,
   type VideoListAnswer,
@@ -8119,6 +8132,87 @@ try {
     },
   )
 
+  // stillstats#280: with `release_chart_grouping` on, which the stub serves for this step alone, in
+  // Everything in light mode at 1440px, Last 28 days under Week on the sample channel. The walk
+  // reads the summary from the stub over HTTP, as the app does, to know which week holds each
+  // upload. Each plot draws its points across its chart's full width (the plots draw no margin), so
+  // a week's point sits at its index over the last index of that width. On every plot, each marker
+  // in both rows sits at the point of a week that holds an upload, one marker for each such week in
+  // order, and the plot's upload lines sit at the same points.
+  await walk('state: under Week on Last 28 days, each upload marker sits on its week', async () => {
+    const summary = (await (
+      await fetch(`${stub.origin}/api/channels/${sampleChannel.id}/summary?window=last28`)
+    ).json()) as ChannelSummaryAnswer
+    const days = summary.daily.map(({ day }) => day)
+    const mondayOf = (day: string) => {
+      const date = new Date(`${day}T00:00:00Z`)
+      date.setUTCDate(date.getUTCDate() - ((date.getUTCDay() + 6) % 7))
+      return date.toISOString().slice(0, 10)
+    }
+    const weeks = [...new Set(days.map(mondayOf))]
+    const held = [
+      ...new Set(
+        summary.uploads
+          .filter(({ publishDay }) => days.includes(publishDay))
+          .map(({ publishDay }) => weeks.indexOf(mondayOf(publishDay))),
+      ),
+    ].toSorted((a, b) => a - b)
+    if (weeks.length < 2 || held.length < 2) {
+      throw new Error(
+        `Last 28 days holds ${weeks.length} weeks and uploads in ${held.length}, too few to place`,
+      )
+    }
+    stub.setFlags({ release_chart_grouping: true })
+    try {
+      await send('Emulation.setDeviceMetricsOverride', { ...wideAt(1440), mobile: false })
+      await goTo({ path: '/app/?window=last28&group=week', page: false })
+      await waitFor(
+        `document.querySelectorAll('fieldset.upload-markers .upload-marker').length > 0`,
+        'No upload marker under Week',
+      )
+      const drawn = (await evaluate(`(() => {
+        const section = document.querySelector('section.metric-charts')
+        const centreOf = (element) => {
+          const box = element.getBoundingClientRect()
+          return box.left + box.width / 2
+        }
+        const xsOf = (elements) => [...elements].map(centreOf).sort((a, b) => a - b)
+        return {
+          plots: [...section.querySelectorAll('.metric-chart .chart-plot')].map((plot) => {
+            const { left, width } = plot.querySelector('.cursor-plot-chart svg').getBoundingClientRect()
+            return { left, width, lines: xsOf(plot.querySelectorAll('.upload-day-line')) }
+          }),
+          rows: [...section.querySelectorAll('.upload-markers')].map((row) =>
+            xsOf(row.querySelectorAll('.upload-marker')),
+          ),
+        }
+      })()`)) as { plots: { left: number; width: number; lines: number[] }[]; rows: number[][] }
+      const misplaced: string[] = []
+      drawn.plots.forEach((plot, at) => {
+        const points = held.map((week) => plot.left + (plot.width * week) / (weeks.length - 1))
+        const off = (xs: number[]) =>
+          xs.length !== points.length || xs.some((x, k) => Math.abs(x - (points[k] ?? 0)) >= 1)
+        if (off(plot.lines)) {
+          misplaced.push(`plot ${at + 1}'s lines at ${plot.lines}, its points at ${points}`)
+        }
+        drawn.rows.forEach((row, index) => {
+          if (off(row)) {
+            misplaced.push(`row ${index + 1} at ${row}, plot ${at + 1}'s points at ${points}`)
+          }
+        })
+      })
+      if (drawn.plots.length === 0 || drawn.rows.length === 0 || misplaced.length > 0) {
+        throw new Error(
+          `Under Week the upload markers are off their weeks' points: ${drawn.plots.length} plots, ${drawn.rows.length} rows; ${misplaced.join('; ')}`,
+        )
+      }
+    } finally {
+      stub.setFlags({})
+      await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
+      await goTo({ path: '/app/', page: false })
+    }
+  })
+
   // stillstats#257, which settles stillstats#135 and stillstats#247 and widens stillstats#255's
   // step on the charts' top (stillstats#167). In Everything in light mode, with the summary's read
   // held by the DevTools Fetch domain, each grid child of the summary's placeholder that carries a
@@ -8387,6 +8481,288 @@ try {
           }
         }),
     )
+
+    // stillstats#317: with the summary rhythm on, the same held read at the widths between 1440px
+    // and 375px where a card's label or a smaller line wraps past the lines its type keeps, so the
+    // card lands taller than its placeholder unless its place keeps the wrapped lines at that width.
+    // On the paid sample channel in Everything at 1100px and 740px, where the CTR card's label wraps
+    // beside its info button; in a creator's own layout of Everything's cards with every metric card
+    // and the Subscribers card 3 columns wide, the catalog's least, at 1280px, 1100px, 1000px and
+    // 960px, where the labels, the ratio line and the threshold line wrap too, with "Get more views"
+    // left out, as its own wrap is not this one; and on the free sample channel in Everything at
+    // 1100px and 740px, whose cards say no history is stored. At each paid width the step also
+    // reads the CTR card's width, so a sidebar or grid change that leaves it too wide to wrap its
+    // label (about 265px) fails the step rather than letting it pass without testing the wrap.
+    await walk(
+      "state: a card whose lines wrap lands in its placeholder's place with the summary rhythm on",
+      () =>
+        withSummaryRhythm(async () => {
+          const saved = (await preferencesCall('GET')) as object
+          const { from: _from, ...everything } = appliedCopyOf('everything')
+          const threeWide = {
+            ...everything,
+            cards: everything.cards
+              .filter(({ type }) => type !== 'getMoreViews')
+              .map((card) => (rowSharers.includes(card.type) ? { ...card, width: 3 } : card)),
+          }
+          const runs = [
+            ['Everything', null, 'paid', [1100, 740]],
+            ['Everything', null, 'free', [1100, 740]],
+            ["a creator's own layout of 3-wide cards", threeWide, 'paid', [1280, 1100, 1000, 960]],
+          ] as const
+          const problems: string[] = []
+          try {
+            for (const [name, layout, tier, windows] of runs) {
+              stub.setTier(tier)
+              await preferencesCall('DELETE')
+              if (layout) await preferencesCall('PUT', { ...saved, layout })
+              else if (Object.keys(saved).length > 0) await preferencesCall('PUT', saved)
+              for (const windowWidth of windows) {
+                const where = `On the ${tier} sample channel in ${name} at ${windowWidth}px`
+                await send('Emulation.setDeviceMetricsOverride', {
+                  ...wideAt(windowWidth),
+                  mobile: false,
+                })
+                const landing = await summaryLanding(where)
+                const ctr = (await evaluate(
+                  `${landedGrid}?.querySelector(':scope > [data-card-type="ctr"] .card')?.getBoundingClientRect().width ?? null`,
+                )) as number | null
+                if (ctr === null) throw new Error(`${where} no ctr card landed`)
+                if (tier === 'paid' && ctr > 265) {
+                  problems.push(
+                    `${where} the CTR card is ${at(ctr)} wide, too wide to wrap its label, so nothing wraps to test`,
+                  )
+                }
+                problems.push(
+                  ...landing.problems.map((problem) => `${where} (CTR card ${at(ctr)}) ${problem}`),
+                )
+              }
+            }
+          } finally {
+            stub.setTier('paid')
+            await preferencesCall('DELETE')
+            if (Object.keys(saved).length > 0) await preferencesCall('PUT', saved)
+          }
+          if (problems.length > 0) throw new Error(problems.join('; '))
+        }),
+    )
+
+    // stillstats#290: with `release_chart_toggles` on, which the stub serves for these steps alone,
+    // with `release_summary_rhythm` on beside it, so the notes row does not come in above the charts
+    // as the summary lands (stillstats#167). In Everything in light mode on the paid sample channel,
+    // which has revenue and a stored history, so all six charts draw. The saved chart choice is
+    // cleared before and after, so the steps start from the default and the steps after them keep it.
+    /**
+     * Runs `act` with the chart toggles on and no chart choice saved; after `act` the flags go off,
+     * the summary's reads are let go, the saved preferences are as before with no chart choice, the
+     * window is 1280px again and the page loads again with the flags off.
+     */
+    async function withChartToggles(act: () => Promise<void>): Promise<void> {
+      stub.setFlags({ release_chart_toggles: true, release_summary_rhythm: true })
+      const {
+        chartChoice: _choice,
+        chartCard: _card,
+        ...kept
+      } = (await preferencesCall('GET')) as Record<string, unknown>
+      const clearChoice = async () => {
+        await preferencesCall('DELETE')
+        if (Object.keys(kept).length > 0) await preferencesCall('PUT', kept)
+      }
+      await clearChoice()
+      try {
+        await act()
+      } finally {
+        stub.setFlags({})
+        await send('Fetch.disable')
+        await clearChoice()
+        await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
+        await goTo({ path: '/app/', page: false })
+      }
+    }
+    /** The headings of the landed charts, in order. */
+    const chartHeadingsShown = () =>
+      evaluate(
+        `[...document.querySelectorAll('section.metric-charts .metric-chart h2')].map(({ textContent }) => textContent)`,
+      ) as Promise<string[]>
+    /** Waits until the landed charts are `headings`, in that order. */
+    async function chartsShownAre(headings: string[], what: string): Promise<void> {
+      let shown = await chartHeadingsShown()
+      for (let attempt = 0; attempt < 50 && shown.join('|') !== headings.join('|'); attempt++) {
+        await delay(100)
+        shown = await chartHeadingsShown()
+      }
+      if (shown.join('|') !== headings.join('|')) {
+        throw new Error(
+          `${what}: the charts shown are ${JSON.stringify(shown)}, not ${JSON.stringify(headings)}`,
+        )
+      }
+    }
+    /** A real press on the card toggle named `name`, the card's label, centred in the window. */
+    async function pressToggle(name: string): Promise<void> {
+      const toggle = await control('button', name)
+      if ((await on(toggle, `function () { return this.hasAttribute('aria-pressed') }`)) !== true) {
+        throw new Error(`The button "${name}" is no toggle`)
+      }
+      await on(toggle, `function () { this.scrollIntoView({ block: 'center' }) }`)
+      await delay(settleMs)
+      const { x, y } = await centreOf(toggle)
+      await pressAt(x, y)
+    }
+    const toggleHeadings = {
+      engagedViews: 'Engaged views and views',
+      watchTime: 'Watch hours',
+      revenue: 'Estimated revenue',
+      ctr: 'Impressions click-through rate',
+    }
+
+    // At 1440x900 and 375px, the default shows engaged views alone at 10rem; real presses on the
+    // watch hours and CTR labels show three charts in the fixed chart order, the first at 10rem
+    // and the others at 6rem, each with its axis labels inside its plot, the three plots sharing
+    // one left edge and one width.
+    for (const [width, metrics] of widths) {
+      await walk(`state: the cards toggle a stack of charts at ${width}`, () =>
+        withChartToggles(async () => {
+          const where = `With the chart toggles on at ${width}`
+          await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+          await goTo({ path: '/app/', page: false })
+          await chartsShownAre([toggleHeadings.engagedViews], `${where}, by default`)
+          const [alone] = await slidersNamed(labelsOf([toggleHeadings.engagedViews]))
+          await plotHeightWithLabels(alone ?? '', 10, `${where}, the default engaged views chart`)
+
+          await pressToggle(toggleHeadings.watchTime)
+          await pressToggle(toggleHeadings.ctr)
+          const three = [toggleHeadings.engagedViews, toggleHeadings.watchTime, toggleHeadings.ctr]
+          await chartsShownAre(three, `${where}, after presses on watch hours and CTR`)
+          const sliders = await slidersNamed(labelsOf(three))
+          for (const [index, slider] of sliders.entries()) {
+            await plotHeightWithLabels(
+              slider,
+              index === 0 ? 10 : 6,
+              `${where}, the ${three[index]} chart`,
+            )
+          }
+          const plots: { left: number; width: number }[] = []
+          for (const slider of sliders) {
+            plots.push(
+              (await on(
+                slider,
+                `function () { const { left, width } = this.getBoundingClientRect(); return { left, width } }`,
+              )) as { left: number; width: number },
+            )
+          }
+          const [first] = plots
+          if (
+            !first ||
+            plots.some(
+              ({ left, width: plotWidth }) =>
+                Math.abs(left - first.left) > 0.5 || Math.abs(plotWidth - first.width) > 0.5,
+            )
+          ) {
+            throw new Error(
+              `${where}, the three plots do not share their left edge and width: ${JSON.stringify(plots)}`,
+            )
+          }
+        }),
+      )
+    }
+
+    // With the summary's read held through the Fetch domain, at 1440px and 375px, the charts card's
+    // top and height and the numbers table's top are the placeholder's when the numbers land, for
+    // the default and for a saved choice of three, engaged views, revenue and CTR, saved by real
+    // presses on the revenue and CTR labels, then read from the saved preference by a load of /app/
+    // with no chart choice in its address.
+    for (const [width, metrics] of widths) {
+      await walk(
+        `state: the charts land in their placeholder's places with the chart toggles on at ${width}`,
+        () =>
+          withChartToggles(async () => {
+            await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+            const problems: string[] = []
+            /** The charts' and the numbers table's held boxes against their landed ones. */
+            async function chartsLanding(where: string, headings: string[]): Promise<void> {
+              heldSummaryReads.length = 0
+              await send('Fetch.enable', {
+                patterns: [{ urlPattern: '*/api/channels/*/summary*' }],
+              })
+              try {
+                await send('Page.navigate', { url: `${stub.origin}/app/` })
+                await waitFor(
+                  `document.querySelector('.placeholders .summary-grid > [data-card-type="numbersTable"]') !== null`,
+                  `${where} the summary placeholder held no place for the numbers table`,
+                )
+                for (let attempt = 0; attempt < 100 && heldSummaryReads.length === 0; attempt++) {
+                  await delay(50)
+                }
+                if (heldSummaryReads.length === 0)
+                  throw new Error(`${where} the summary read was never held`)
+                const placesHeld = await evaluate(
+                  `document.querySelectorAll('.placeholders .metric-charts .metric-chart').length`,
+                )
+                if (placesHeld !== headings.length) {
+                  problems.push(
+                    `${where} the placeholder holds ${String(placesHeld)} chart places, not ${headings.length}`,
+                  )
+                }
+                const place = await summaryBoxesOf(true)
+                if (!place) throw new Error(`${where} no summary placeholder shows`)
+                await send('Fetch.disable')
+                await chartsShownAre(headings, where)
+                const compared = (boxes: SummaryBox[] | null) => {
+                  const charts = boxes?.find(({ type }) => type === 'charts')
+                  const table = boxes?.find(({ type }) => type === 'numbersTable')
+                  return charts && table
+                    ? { chartsTop: charts.top, chartsHeight: charts.height, tableTop: table.top }
+                    : null
+                }
+                const held = compared(place)
+                if (!held)
+                  throw new Error(`${where} the placeholder holds no charts or numbers table`)
+                const offOf = (landed: ReturnType<typeof compared>) =>
+                  landed
+                    ? (Object.keys(held) as (keyof typeof held)[])
+                        .filter((key) => Math.abs(held[key] - landed[key]) > 0.5)
+                        .map(
+                          (key) => `${key} is ${at(held[key])} held and ${at(landed[key])} landed`,
+                        )
+                    : ['no landed charts or numbers table']
+                let off = offOf(compared(await summaryBoxesOf(false)))
+                for (let attempt = 0; attempt < 100 && off.length > 0; attempt++) {
+                  await delay(100)
+                  off = offOf(compared(await summaryBoxesOf(false)))
+                }
+                problems.push(
+                  ...off.map((each) => `${where} the summary moved as it landed: ${each}`),
+                )
+              } finally {
+                await send('Fetch.disable')
+              }
+            }
+
+            await chartsLanding(`With the chart toggles on at ${width}, by default,`, [
+              toggleHeadings.engagedViews,
+            ])
+            await pressToggle(toggleHeadings.revenue)
+            await pressToggle(toggleHeadings.ctr)
+            const three = [toggleHeadings.engagedViews, toggleHeadings.revenue, toggleHeadings.ctr]
+            await chartsShownAre(three, `With the chart toggles on at ${width}, after the presses`)
+            let saved = (await preferencesCall('GET')) as { chartChoice?: string[] }
+            for (let attempt = 0; attempt < 30 && saved.chartChoice?.length !== 3; attempt++) {
+              await delay(100)
+              saved = (await preferencesCall('GET')) as { chartChoice?: string[] }
+            }
+            if (saved.chartChoice?.join(',') !== 'engagedViews,revenue,ctr') {
+              throw new Error(
+                `The presses saved the chart choice ${JSON.stringify(saved.chartChoice)}`,
+              )
+            }
+            await chartsLanding(
+              `With the chart toggles on at ${width}, on a saved choice of three,`,
+              three,
+            )
+            if (problems.length > 0) throw new Error(problems.join('; '))
+          }),
+      )
+    }
   }
 
   // stillstats#255: with the summary rhythm on, at 1440px and at 375px in light mode, in
@@ -8705,54 +9081,131 @@ try {
     }
     const saved = (await preferencesCall('GET')) as object
     try {
-      // stillstats#255: with the summary rhythm on, in edit mode, in Everything on the paid sample
-      // channel, the revenue, impressions and CTR cards' info buttons and their remove controls
-      // share no part of their boxes, and, the card scrolled into view, a press at the centre of
-      // each lands on that control, at
-      // 1440px, where the cards are plain, and at 900px, where they choose their chart.
-      for (const [width, size] of [
-        [1440, wideAt(1440)],
-        [900, wideAt(900)],
+      // stillstats#255: with the summary rhythm on, in edit mode, on the paid sample channel, the
+      // revenue, impressions and CTR cards' info buttons and their remove controls share no part of
+      // their boxes, and, the card scrolled into view, a press at the centre of each lands on that
+      // control. In Everything, at 1440px, where the cards are plain and 4 columns wide, and at
+      // 900px, where they choose their chart. Neither reaches a narrow 3-column card: 900px drops
+      // the screen to one column, and 1440px holds 4-column cards. So in a copy of Everything with
+      // those three cards at 3 columns, at 950px, where they choose their chart, and at 960px and
+      // 1024px, where they are plain: the 12-column screen's narrowest widths, where the label and
+      // the info button do not fit side by side beside the remove control (stillstats#315). The
+      // button leaves the label's line only there: wherever the label's widest word, the gap and
+      // the button fit in the head, the button stays on the label's line, as it does outside edit
+      // mode, so the card is no taller. Everything at 1024px holds the 4-column CTR card whose
+      // whole label does not fit beside the button but whose widest word does (stillstats#315
+      // review pass 1 finding 1).
+      const threeColumnNotes = ['revenue', 'impressions', 'ctr']
+      const everythingThreeColumnNotes = (() => {
+        const { from: _from, ...layout } = appliedCopyOf('everything')
+        return {
+          ...layout,
+          cards: layout.cards.map((card) =>
+            threeColumnNotes.includes(card.type) ? { ...card, width: 3 } : card,
+          ),
+        }
+      })()
+      /**
+       * Fails unless each noted card is `columns` wide, when given, and its info button and remove
+       * control are apart, each pressable, and the button is on the label's line wherever the
+       * label's widest word fits beside it.
+       */
+      async function infoAndRemoveApart(where: string, columns: number | null): Promise<void> {
+        for (const type of threeColumnNotes) {
+          const read = (await evaluate(`(() => {
+            const card = document.querySelector('.summary-grid-editing[data-card-type="${type}"]')
+            const info = card?.querySelector('.card-info')
+            const remove = card?.querySelector('.summary-grid-remove')
+            if (!info || !remove) return null
+            // elementFromPoint finds nothing outside the window.
+            card.scrollIntoView({ block: 'center', behavior: 'instant' })
+            const hit = (control, selector) => {
+              const box = control.getBoundingClientRect()
+              return document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)?.closest(selector) === control
+            }
+            const a = info.getBoundingClientRect()
+            const b = remove.getBoundingClientRect()
+            // The label's words, every text in the head outside the info button.
+            const head = info.parentElement
+            const label = document.createRange()
+            const words = []
+            const texts = document.createTreeWalker(head, NodeFilter.SHOW_TEXT)
+            for (let text = texts.nextNode(); text; text = texts.nextNode()) {
+              if (info.contains(text)) continue
+              if (words.length === 0) label.setStart(text, 0)
+              label.setEnd(text, text.length)
+              for (const word of text.data.matchAll(/\\S+/g)) {
+                const range = document.createRange()
+                range.setStart(text, word.index)
+                range.setEnd(text, word.index + word[0].length)
+                words.push(range.getBoundingClientRect().width)
+              }
+            }
+            const style = getComputedStyle(head)
+            const room = head.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+            const lines = label.getBoundingClientRect()
+            const middle = (a.top + a.bottom) / 2
+            return {
+              columns: Number(card.style.getPropertyValue('--card-width')),
+              apart: a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top,
+              // A 1px margin, so a word that fits only by rounding asks nothing.
+              wordFits: Math.max(...words) + parseFloat(style.columnGap) + a.width <= room - 1,
+              besideLabel: middle > lines.top && middle < lines.bottom,
+              infoHit: hit(info, '.card-info'),
+              removeHit: hit(remove, '.summary-grid-remove'),
+              info: { left: a.left, top: a.top, right: a.right, bottom: a.bottom },
+              remove: { left: b.left, top: b.top, right: b.right, bottom: b.bottom },
+            }
+          })()`)) as {
+            columns: number
+            apart: boolean
+            wordFits: boolean
+            besideLabel: boolean
+            infoHit: boolean
+            removeHit: boolean
+          } | null
+          if (read === null) {
+            throw new Error(`In ${where} the ${type} card has no info button or remove control`)
+          }
+          if (columns !== null && read.columns !== columns) {
+            throw new Error(`In ${where} the ${type} card is ${read.columns} columns wide`)
+          }
+          if (!read.apart || !read.infoHit || !read.removeHit) {
+            throw new Error(
+              `In ${where} the ${type} card's info button and remove control overlap: ${JSON.stringify(read)}`,
+            )
+          }
+          if (read.wordFits && !read.besideLabel) {
+            throw new Error(
+              `In ${where} the ${type} card's info button leaves the label's line though the label's widest word fits beside it: ${JSON.stringify(read)}`,
+            )
+          }
+        }
+      }
+      for (const [width, size, layout] of [
+        [1440, wideAt(1440), null],
+        [900, wideAt(900), null],
+        [1024, wideAt(1024), null],
+        [950, wideAt(950), everythingThreeColumnNotes],
+        [960, wideAt(960), everythingThreeColumnNotes],
+        [1024, wideAt(1024), everythingThreeColumnNotes],
       ] as const) {
+        const cards = layout ? ' with 3-column cards' : ''
         await walk(
-          `state: a card's info button and remove control apart in edit mode at ${width}px`,
+          `state: a card's info button and remove control apart in edit mode at ${width}px${cards}`,
           () =>
             withSummaryRhythm(async () => {
-              const where = `light mode at ${width}px in edit mode with the summary rhythm on`
+              const where = `light mode at ${width}px${cards} in edit mode with the summary rhythm on`
               await send('Emulation.setDeviceMetricsOverride', { ...size, mobile: false })
-              await goTo({ path: '/app/', page: false })
-              await editModeIn(where)
-              for (const type of ['revenue', 'impressions', 'ctr']) {
-                const read = (await evaluate(`(() => {
-                const card = document.querySelector('.summary-grid-editing[data-card-type="${type}"]')
-                const info = card?.querySelector('.card-info')
-                const remove = card?.querySelector('.summary-grid-remove')
-                if (!info || !remove) return null
-                // elementFromPoint finds nothing outside the window.
-                card.scrollIntoView({ block: 'center', behavior: 'instant' })
-                const hit = (control, selector) => {
-                  const box = control.getBoundingClientRect()
-                  return document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)?.closest(selector) === control
-                }
-                const a = info.getBoundingClientRect()
-                const b = remove.getBoundingClientRect()
-                return {
-                  apart: a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top,
-                  infoHit: hit(info, '.card-info'),
-                  removeHit: hit(remove, '.summary-grid-remove'),
-                  info: { left: a.left, top: a.top, right: a.right, bottom: a.bottom },
-                  remove: { left: b.left, top: b.top, right: b.right, bottom: b.bottom },
-                }
-              })()`)) as { apart: boolean; infoHit: boolean; removeHit: boolean } | null
-                if (read === null) {
-                  throw new Error(
-                    `In ${where} the ${type} card has no info button or remove control`,
-                  )
-                }
-                if (!read.apart || !read.infoHit || !read.removeHit) {
-                  throw new Error(
-                    `In ${where} the ${type} card's info button and remove control overlap: ${JSON.stringify(read)}`,
-                  )
+              try {
+                if (layout) await preferencesCall('PUT', { layout })
+                await goTo({ path: '/app/', page: false })
+                await editModeIn(where)
+                await infoAndRemoveApart(where, layout ? 3 : null)
+              } finally {
+                if (layout) {
+                  await preferencesCall('DELETE')
+                  if (Object.keys(saved).length > 0) await preferencesCall('PUT', saved)
                 }
               }
             }),

@@ -254,15 +254,19 @@ function MetricPlot({
  * largest offered when the range cannot hold that one (`useChartGrouping`). The charts, their axis
  * and the numbers table then read the range's periods (`periodsOf`): a point per period, named
  * for it, the segment into a partial one dashed, its hover card and its table row saying how many
- * of its days it holds. The upload markers and their day lines show under Day alone. With `shown`
- * null, every chart the days have shows, stacked on one x axis, and one cursor shows a card
- * on each; with a card, only that chart shows. The revenue chart shows only when the days carry
+ * of its days it holds, and the upload markers and their day lines sit at the point of the period
+ * that holds their publish day, uploads in one period sharing one tile (stillstats#280). With
+ * `shown` null, every chart the days have shows, stacked on one x axis, and one cursor shows a card
+ * on each; with a set, only its charts show, stacked the same way. With `toggled`
+ * (`release_chart_toggles`, stillstats#290), the section is marked so each chart below the first
+ * plots at 6rem at every screen size, where without it only a screen large enough to stack them
+ * does. The revenue chart shows only when the days carry
  * revenue and the total names its currency, which its amounts show in, and the RPM chart after it
  * exactly then. The mode is the address's, then the saved preference, then daily (`chartModeOf`).
  * A change saves the preference and writes the address together. The total is YouTube's own over the window, for the table's total row.
  * With `uploads`, the channel summary's, the upload marker row sits right under the axis, whatever
- * the mode and the chart shown, every plot draws a faint line at each upload day, and with the
- * charts stacked a second, pointer-only row sits under the first plot, so a wide screen shows the
+ * the mode and the chart shown, every plot draws a faint line at each upload day's point, and with
+ * the charts stacked a second, pointer-only row sits under the first plot, so a wide screen shows the
  * uploads at the top too; a screen that passes none, such as the video detail, draws no row and no
  * line.
  * With no day, it shows the note alone. It shows only the charts `chartsDrawnOf` draws in the saved
@@ -287,14 +291,19 @@ export function MetricCharts({
   uploads,
   part,
   grouped = false,
+  toggled = false,
 }: {
   days: ChartDay[]
   total: ViewsTotal
   route: Route
   navigate: Navigate
   note?: string | null
-  /** The one chart a screen too small to stack them shows, or null for all of them. */
-  shown: ChartCard | null
+  /**
+   * The charts that show, in the fixed chart order, or null for every chart drawn: with
+   * `release_chart_toggles` off, the one chart a screen too small to stack them shows, else null;
+   * with it on (stillstats#290), the charts the cards toggled on.
+   */
+  shown: readonly ChartCard[] | null
   /** The window's uploads, which the upload markers show under the axis and the plots' lines mark. */
   uploads?: SummaryUpload[]
   /** The one part to show, the charts or the numbers table, or both without one. */
@@ -304,6 +313,11 @@ export function MetricCharts({
    * detail, whose charts stay daily.
    */
   grouped?: boolean
+  /**
+   * Whether `release_chart_toggles` is on (stillstats#290): off when absent, as on the video detail.
+   * With it on, each chart below the first plots at 6rem at every screen size (app.css).
+   */
+  toggled?: boolean
 }) {
   const { mode, changeMode } = useChartMode(route, navigate)
   const offered = useMemo<ChartGrouping[]>(
@@ -335,10 +349,9 @@ export function MetricCharts({
   // One cursor for every chart, created here so a pointer, tap or key on any plot moves them all.
   const group = useChartCursor(xs)
   const drawn = chartsDrawnOf(days, metrics)
-  // The upload markers and their day lines sit under the engaged views chart, so they show with it,
-  // and only under Day until stillstats#280 places them on a period's point.
-  const shownUploads = drawn.includes('engagedViews') && grouping === 'day' ? uploads : undefined
-  const dayPlaces = useUploadDayPlaces(shownUploads, days)
+  // The upload markers and their day lines sit under the engaged views chart, so they show with it.
+  const shownUploads = drawn.includes('engagedViews') ? uploads : undefined
+  const dayPlaces = useUploadDayPlaces(shownUploads, periods)
   const historyStart = historyStartIndexOf(pointDays)
   const first = days[0]
   const last = days.at(-1)
@@ -354,7 +367,7 @@ export function MetricCharts({
   }
 
   const plots = plotsOf(charts, total.currency, adsAndPremiumOnly).filter(
-    ({ card }) => drawn.includes(card) && (shown === null || card === shown),
+    ({ card }) => drawn.includes(card) && (shown === null || shown.includes(card)),
   )
 
   const modes = <ChartModes mode={mode} onChange={changeMode} />
@@ -389,7 +402,7 @@ export function MetricCharts({
           {shownUploads && index === 0 && plots.length > 1 && (
             <UploadMarkers
               uploads={shownUploads}
-              days={days}
+              points={periods}
               route={route}
               navigate={navigate}
               mirror
@@ -402,7 +415,7 @@ export function MetricCharts({
         {lastPeriod !== firstPeriod && <span>{periodNameOf(lastPeriod)}</span>}
       </div>
       {shownUploads && (
-        <UploadMarkers uploads={shownUploads} days={days} route={route} navigate={navigate} />
+        <UploadMarkers uploads={shownUploads} points={periods} route={route} navigate={navigate} />
       )}
       {mode === 'aggregate' && <p className="note">{text.runningTotalNote}</p>}
       {noteLine}
@@ -435,7 +448,9 @@ export function MetricCharts({
   )
 
   return (
-    <section className="video-detail-section metric-charts">
+    <section
+      className={`video-detail-section metric-charts${toggled ? ' metric-charts-toggled' : ''}`}
+    >
       {part !== 'table' && chartsShown && chartsPart}
       {part !== 'charts' && tableShown && tablePart}
     </section>

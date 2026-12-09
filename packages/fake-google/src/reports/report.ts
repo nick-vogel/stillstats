@@ -1,6 +1,7 @@
 import { pacificDayOf } from '@creator-analytics/api-types'
 import {
   type Asked,
+  type ChannelNumbers,
   channelOf,
   type FakeChannel,
   type FakeFormatNumbers,
@@ -114,17 +115,22 @@ export function lifetimeUploadsOf(asked: Asked): FakeUpload[] {
   return channel && coversLifetime(asked.query, channel) ? channel.uploads : []
 }
 
-export type Metric = keyof VideoNumbers | keyof RevenueNumbers | 'viewerPercentage'
+export type Metric =
+  | keyof VideoNumbers
+  | keyof ChannelNumbers
+  | keyof RevenueNumbers
+  | 'viewerPercentage'
 
 // Google's metrics page names no data type for estimatedMinutesWatched or the revenue metrics
 // (checked 2026-10-09); the fake answers whole minutes, and revenue with its cents. It names
 // viewerPercentage a percentage, which the fake answers with its decimals. Average view duration
-// is whole seconds, and likes, comments and shares are counts.
+// is whole seconds, and subscribers lost, likes, comments and shares are counts.
 const dataTypes: Record<Metric, 'INTEGER' | 'FLOAT'> = {
   engagedViews: 'INTEGER',
   views: 'INTEGER',
   averageViewPercentage: 'FLOAT',
   subscribersGained: 'INTEGER',
+  subscribersLost: 'INTEGER',
   estimatedMinutesWatched: 'INTEGER',
   averageViewDuration: 'INTEGER',
   likes: 'INTEGER',
