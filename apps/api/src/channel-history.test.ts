@@ -350,11 +350,12 @@ describe("seam 1: the earlier range's impressions and CTR come from the stored h
   })
 
   /**
-   * A paid channel whose history holds the earlier `days` given, with 1,000 more of the video's
-   * impressions at 50% on 2026-09-29, and the range's first two days, 2026-10-01 and 2026-10-02,
-   * with the video's 100 impressions at 10% on each: its last two days are not delivered yet.
+   * A channel subscribed as `subscription` gives, paid by default, whose history holds the earlier
+   * `days` given, with 1,000 more of the video's impressions at 50% on 2026-09-29, and the range's
+   * first two days, 2026-10-01 and 2026-10-02, with the video's 100 impressions at 10% on each, and
+   * none of its last two days: a lag while the channel is paid.
    */
-  async function paidWithLaggingHistory(
+  async function historyShortAtTheEnd(
     web: Parameters<typeof startApi>[0],
     worker: WorkerDatabase,
     days: string[],
@@ -386,7 +387,7 @@ describe("seam 1: the earlier range's impressions and CTR come from the stored h
     clock,
   }) => {
     clock.set(noonToday)
-    const { browser, channelId } = await paidWithLaggingHistory(web, worker, earlierDays)
+    const { browser, channelId } = await historyShortAtTheEnd(web, worker, earlierDays)
 
     const summary = await readSummary(browser, channelId, {})
 
@@ -401,11 +402,7 @@ describe("seam 1: the earlier range's impressions and CTR come from the stored h
     clock,
   }) => {
     clock.set(noonToday)
-    const { browser, channelId } = await paidWithLaggingHistory(
-      web,
-      worker,
-      earlierDays.slice(0, 2),
-    )
+    const { browser, channelId } = await historyShortAtTheEnd(web, worker, earlierDays.slice(0, 2))
 
     const summary = await readSummary(browser, channelId, {})
 
@@ -418,7 +415,7 @@ describe("seam 1: the earlier range's impressions and CTR come from the stored h
     clock,
   }) => {
     clock.set(noonToday)
-    const { browser, channelId } = await paidWithLaggingHistory(web, worker, earlierDays.slice(1))
+    const { browser, channelId } = await historyShortAtTheEnd(web, worker, earlierDays.slice(1))
 
     const summary = await readSummary(browser, channelId, {})
 
@@ -431,7 +428,7 @@ describe("seam 1: the earlier range's impressions and CTR come from the stored h
     clock,
   }) => {
     clock.set(noonToday)
-    const { browser, channelId } = await paidWithLaggingHistory(web, worker, earlierDays)
+    const { browser, channelId } = await historyShortAtTheEnd(web, worker, earlierDays)
     // A Free period over 2026-10-03 and 2026-10-04, and the history held again from 2026-10-05.
     await worker.forChannel(channelId, (tx) =>
       tx.sql
@@ -450,7 +447,7 @@ describe("seam 1: the earlier range's impressions and CTR come from the stored h
     clock,
   }) => {
     clock.set(noonToday)
-    const { browser, channelId } = await paidWithLaggingHistory(web, worker, earlierDays, {
+    const { browser, channelId } = await historyShortAtTheEnd(web, worker, earlierDays, {
       status: 'canceled',
       purgeAfter: new Date('2026-11-06T01:00:00Z'),
     })
