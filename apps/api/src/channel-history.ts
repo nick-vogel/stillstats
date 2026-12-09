@@ -2,6 +2,7 @@ import {
   addDays,
   type ChannelDay,
   type ChannelHistory,
+  type CustomRange,
   daysFrom,
   type EarlierHistory,
   type EarlierHistoryRefusal,
@@ -118,10 +119,7 @@ export async function withHistoryOf<Day extends ChannelDay>(
  * the one that matches the newest day the history holds in the range (`daily`, with the history
  * laid on, oldest first). So both figures count the same days (Nick, 2026-12-09, stillstats#278).
  */
-export function earlierHistoryDaysOf(
-  earlier: { from: string; to: string },
-  daily: ChannelDay[],
-): { from: string; to: string } {
+export function earlierHistoryDaysOf(earlier: CustomRange, daily: ChannelDay[]): CustomRange {
   const first = daily[0]?.day
   const newestHeld = daily.findLast(({ impressions }) => impressions !== undefined)?.day
   if (first === undefined || newestHeld === undefined) return earlier
@@ -138,7 +136,7 @@ export function earlierHistoryDaysOf(
 export async function earlierHistoryOf(
   tx: Scoped<'user'>,
   channelId: string,
-  { from, to }: { from: string; to: string },
+  { from, to }: CustomRange,
   countsVideo: (videoId: string) => boolean,
 ): Promise<EarlierHistory | EarlierHistoryRefusal> {
   const { byDay, total } = await reachOver(tx, channelId, from, to, countsVideo)

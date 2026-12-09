@@ -314,8 +314,6 @@ export async function summariseChannel(
     const videoFormat = uploads.formatByVideo.get(videoId)
     return format === 'all' || (videoFormat !== undefined && isOfFormat(videoFormat, format))
   }
-  // The earlier impressions and CTR come from the stored history, as the summary's own do, so they
-  // cost no YouTube read (stillstats#278).
   const { history, earlier } = await runScope(async (tx) => {
     const own = await withHistoryOf(tx, channelId, withRevenue, countsVideo)
     if (!own.history || !earlierPart?.totals) return { history: own, earlier: earlierPart }
