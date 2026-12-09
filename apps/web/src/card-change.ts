@@ -12,8 +12,9 @@ import { wrappableMoneyTextOf } from './revenue.ts'
 import { isCalendarWindow } from './route.ts'
 import { watchHoursTextOf } from './watch-hours.ts'
 
-// Every text here is approved by Nick word for word on 2026-12-07, in stillstats#248. Change it only
-// with Nick.
+// Every text here is approved by Nick word for word on 2026-12-07, in stillstats#248, and the short
+// forms "Too new" and "Unavailable" and the whole percent from 100% up on 2026-12-09, in
+// stillstats#277. Change it only with Nick.
 
 /** A true minus sign, never the hyphen-minus. */
 const minus = '−'
@@ -121,7 +122,7 @@ function signOf(difference: number): string {
 /**
  * The **Change** line of a card that compares its figure with the earlier range's (stillstats#248):
  * the signed difference in the card's own unit, then the percent change of the earlier figure in
- * brackets with one decimal place, such as "+1,204 (+10.8%)"; with an en dash in the percent's place
+ * brackets (`percentOf`), such as "+1,204 (+10.8%)"; with an en dash in the percent's place
  * when the earlier figure is zero. A screen reader reads it in words, with the earlier range: "Up
  * 10.8%, 1,204 more than the previous 28 days". When the channel is newer than the earlier range,
  * or the earlier read was refused, or the earlier totals hold no figure for the card, a sentence
@@ -168,12 +169,17 @@ export function changeLineOf(
   }
 }
 
-/** A share as a percent with one decimal place, as the locale writes it, never signed. */
+/**
+ * A share as a percent, as the locale writes it, never signed: with one decimal place below 100%,
+ * and whole from 100% up, such as "12,346%", so a large rise fits the narrowest card (stillstats#277).
+ */
 function percentOf(share: number, locale?: string): string {
+  // Rounded as one decimal place writes it, so 99.96% is a whole "100%", never "100.0%".
+  const decimals = Math.round(share * 1000) >= 1000 ? 0 : 1
   return new Intl.NumberFormat(locale, {
     style: 'percent',
-    minimumFractionDigits: 1,
-    maximumFractionDigits: 1,
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
   }).format(share)
 }
 

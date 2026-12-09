@@ -351,6 +351,29 @@ describe("the change line's place and its text at a card's width (stillstats#277
     })
   })
 
+  test('from 100% up the percent has no decimal place, in the line and to a screen reader, and below 100% it keeps one', async () => {
+    comparingApi({ ...previous28, totals: totalsOf(600, 1200, 370, 40, 2.7402) })
+
+    const { engagedViews, watchTime, revenue } = await changeLinesIn()
+
+    expect({ engagedViews, watchTime, revenue }).toEqual({
+      engagedViews: {
+        shown: '+600 (+100%)',
+        spoken: 'Up 100%, 600 more than the previous 28 days',
+      },
+      watchTime: { shown: '+6.1 (+99.5%)', spoken: 'Up 99.5%, 6.1 more than the previous 28 days' },
+      // 99.98%, which one decimal place would write as 100.0%.
+      revenue: { shown: '+$2.74 (+100%)', spoken: 'Up 100%, $2.74 more than the previous 28 days' },
+    })
+  })
+
+  test('a rise of more than 10,000% shows whole as the percent alone on a card 3 columns wide', async () => {
+    const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1, 600, 40, 5) })
+    api.preferences = everythingWith(['views'], 3)
+
+    expect((await changeLinesIn()).views?.shown).toBe('(+149,900%)')
+  })
+
   test('a zero base at a width where both do not fit shows the en dash alone in its brackets', async () => {
     const api = comparingApi({ ...previous28, totals: totalsOf(0, 0, 0, 0, 0) })
     api.summaryRevenue = {
