@@ -692,6 +692,32 @@ describe('the switch in the controls bar that turns the change on and off (still
     expect(rendered.container.querySelector('.summary-grid [data-card-type]')).not.toBeNull()
   })
 
+  test('turned off while its read waits behind another save, and that off save fails, the change fills from the read it held back', async () => {
+    const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
+    api.preferences = { ...api.preferences, compareToEarlierRange: false }
+    rendered = await renderApp('?window=last28')
+    const shown = changeSwitch()
+    const views = [...rendered.container.querySelectorAll('label.list-switch')]
+      .find((label) => label.textContent === 'Views')
+      ?.querySelector('input')
+    if (!shown || !views) throw new Error('No change switch or Views switch')
+    const onSave = api.hold('PUT /api/me/preferences')
+    const viewsSave = api.hold('PUT /api/me/preferences')
+    api.failNext('PUT /api/me/preferences')
+
+    await press(shown)
+    await press(views)
+    await act(async () => onSave.release())
+    await settle()
+    await press(shown)
+    await act(async () => viewsSave.release())
+    await settle()
+
+    expect(changeSwitch()?.checked).toBe(true)
+    expect(document.body.textContent).toContain(failedSaveNotice)
+    expect(comparingLines(linesOnView()).engagedViews?.shown).toBe('+200 (+20.0%)')
+  })
+
   test('pressed off and on again before the off save lands, the change shows nothing until the summary read again lands', async () => {
     const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
     rendered = await renderApp('?window=last28')

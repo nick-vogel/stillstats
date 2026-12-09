@@ -403,15 +403,15 @@ export function usePreferences(): SavedPreferences {
  * the read lands, as when the summary's change switch turns on (stillstats#279): the view's
  * figures still hold, and the read adds to them. A read stays owed until one lands for the deps as
  * they stand: one for `deps` starts whatever `keptWanted` says, and one for `keptDeps` alone starts
- * only if `keptWanted` still answers true once the saves before it have settled, as a later save
- * can turn off what it reads.
+ * only while `keptWanted` is true, so turning it off holds that read back, and turning it on again
+ * before a read lands starts it.
  */
 export function useViewInSavedCurrency<V>(
   read: (() => Promise<V>) | null,
   setView: (view: NoInfer<V> | { kind: 'refused'; message: string } | null) => void,
   deps: DependencyList,
   keptDeps: DependencyList = [],
-  keptWanted: () => boolean = () => true,
+  keptWanted = true,
 ): void {
   const { saved, settled } = usePreferences()
   const currency = currencyOf(saved)
@@ -429,13 +429,11 @@ export function useViewInSavedCurrency<V>(
     const viewOwed = !was || differs(clearing, was.clearing)
     const keptOwed = !viewOwed && differs(kept, was.kept)
     if (viewOwed) setView(null)
-    else if (!keptOwed) return
+    else if (!keptOwed || !keptWanted) return
     // A run that a later one replaced while it waited on the saves reads nothing.
     let current = true
     const stop = latestOnly(
-      settled().then(async () =>
-        current && (viewOwed || keptWanted()) ? { view: await read() } : null,
-      ),
+      settled().then(async () => (current ? { view: await read() } : null)),
       (result) => {
         if (!result) return
         landed.current = { clearing, kept }
@@ -450,7 +448,7 @@ export function useViewInSavedCurrency<V>(
       current = false
       stop()
     }
-  }, [...deps, currency, settled, ...keptDeps])
+  }, [...deps, currency, settled, ...keptDeps, keptWanted])
 }
 
 function differs(now: DependencyList, before: DependencyList): boolean {
