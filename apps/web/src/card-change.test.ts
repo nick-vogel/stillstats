@@ -604,6 +604,23 @@ describe('the switch in the controls bar that turns the change on and off (still
     expect(summaryReadsOf(api)).toBe(reads)
   })
 
+  test('a turn off whose save fails keeps the change it showed, and reads nothing again', async () => {
+    const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
+    rendered = await renderApp('?window=last28')
+    const reads = summaryReadsOf(api)
+    const shown = changeSwitch()
+    if (!shown) throw new Error('No switch in the controls bar')
+    api.failNext('PUT /api/me/preferences')
+    api.failNext(summaryRead)
+
+    await press(shown)
+
+    expect(changeSwitch()?.checked).toBe(true)
+    expect(document.body.textContent).toContain(failedSaveNotice)
+    expect(summaryReadsOf(api)).toBe(reads)
+    expect(comparingLines(linesOnView()).engagedViews?.shown).toBe('+200 (+20.0%)')
+  })
+
   test('a press sends the change switch event with its new state', async () => {
     comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
     rendered = await renderApp('?window=last28')
