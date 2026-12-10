@@ -10,6 +10,7 @@ import {
   type VideoFormatFilter,
 } from '@creator-analytics/api-types'
 import { cardLabels, type RpmOptions } from './cards.ts'
+import { groupingsOfferedOf } from './chart-grouping.ts'
 import type { HoverCard } from './chart-slider.ts'
 import { ctrTextOf, dayCtrOf, daysCarryHistory, historyText, impressionsOf } from './history.ts'
 import type { ProductEvent } from './landing.ts'
@@ -585,6 +586,25 @@ export function chartsDrawnOf(
       (summaryCharts || !summaryOnlyCharts.includes(card)) &&
       (grouping === 'day' || !dayOnlyCharts.includes(card)),
   )
+}
+
+/**
+ * The groupings the charts offer over `days` with `release_chart_grouping` on: those the range holds
+ * two periods of (`groupingsOfferedOf`), less each one under which no chart draws while Day draws
+ * one, as when the average view duration chart is the only chart in the set (stillstats#295). Such
+ * a grouping would empty the charts card, its "Group by" control with it, and leave no way back to
+ * Day.
+ */
+export function chartGroupingsOfferedOf(
+  days: ChartDay[],
+  metrics: MetricSet,
+  summaryCharts: boolean,
+  subscribersCard: boolean,
+): ChartGrouping[] {
+  const drawnBy = (grouping: ChartGrouping) =>
+    chartsDrawnOf(days, metrics, summaryCharts, subscribersCard, grouping).length > 0
+  const byDay = drawnBy('day')
+  return groupingsOfferedOf(days.length).filter((grouping) => !byDay || drawnBy(grouping))
 }
 
 /**

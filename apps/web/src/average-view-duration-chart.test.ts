@@ -8,7 +8,7 @@
 // or the chart's height: metric-charts.test.ts holds the line's scale and labels as pure rules, and
 // the browser walk (`pnpm test:browser`) drives the toggled stack in Chrome.
 
-import { addDays, type Preferences } from '@creator-analytics/api-types'
+import { addDays, type Layout, type Preferences } from '@creator-analytics/api-types'
 import { act } from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { track } from './analytics.ts'
@@ -89,6 +89,18 @@ function buttonNamed(container: HTMLElement, name: string): HTMLButtonElement {
   )
   if (!button) throw new Error(`No button named ${name}`)
   return button
+}
+
+/** The groupings the "Group by" control offers, by their names, or null with no control. */
+function groupingsOfferedIn(container: HTMLElement): string[] | null {
+  const group = [...container.querySelectorAll<HTMLElement>('[role="radiogroup"]')].find(
+    (each) =>
+      document.getElementById(each.getAttribute('aria-labelledby') ?? '')?.textContent ===
+      'Group by',
+  )
+  return group
+    ? [...group.querySelectorAll('[role="radio"]')].map(({ textContent }) => textContent ?? '')
+    : null
 }
 
 function lastSaveOf(api: FakeApi): unknown {
@@ -248,6 +260,36 @@ describe('the average view duration chart with release_chart_toggles on (stillst
 
     expect(pressedIn(byDay, 'Average view duration')).toBe('true')
     expect(headingsIn(byDay)).toEqual(['Average view duration'])
+  })
+
+  test('with the average view duration card the only chart in the layout, the "Group by" control offers no Week, so the charts card never loses its chart and its control, and a Week in the address draws by day', async () => {
+    const cards: Layout['cards'] = [
+      { type: 'averageViewDuration', width: 4 },
+      { type: 'charts', width: 12 },
+    ]
+    const api = timedApi({ layout: { version: 1, cards, audience: true, retention: true } })
+    api.clientSettings = {
+      ...api.clientSettings,
+      flags: { ...api.clientSettings.flags, release_chart_grouping: true },
+    }
+    api.summaryDays = Array.from({ length: 21 }, (_, i) => ({
+      day: addDays('2026-09-02', i),
+      engagedViews: 1,
+      views: 2,
+      estimatedMinutesWatched: 60,
+      averageViewDuration: 100,
+    }))
+    const byDay = await render('?window=lifetime')
+
+    expect(headingsIn(byDay)).toEqual(['Average view duration'])
+    expect(groupingsOfferedIn(byDay)).toBeNull()
+    rendered?.unmount()
+
+    const container = await render('?window=lifetime&group=week')
+
+    expect(headingsIn(container)).toEqual(['Average view duration'])
+    expect(pressedIn(container, 'Average view duration')).toBe('true')
+    expect(groupingsOfferedIn(container)).toBeNull()
   })
 })
 

@@ -12,7 +12,6 @@ import { ChartToggles } from './ChartToggles.tsx'
 import { type ChartCursorGroup, CursorPlot, useChartCursor } from './CursorPlot.tsx'
 import {
   chartGroupingText,
-  groupingsOfferedOf,
   type Period,
   periodHoverOf,
   periodNameOf,
@@ -23,6 +22,7 @@ import { historyStartIndexOf, historyText } from './history.ts'
 import {
   averageViewDurationHoverOf,
   type ChartCardChoice,
+  chartGroupingsOfferedOf,
   chartHeadingOf,
   chartHeadingsOf,
   chartsDrawnOf,
@@ -376,9 +376,10 @@ function MetricPlot({
  * them, and the line on other sources under the table when the days carry revenue. The toggle
  * changes the charts only: the numbers table under them stays each point's own numbers in both
  * modes. With `grouped` (`release_chart_grouping`, stillstats#249), "Group by" beside the toggle
- * offers the groupings the range holds two periods of (`groupingsOfferedOf`), hidden when it offers
- * Day alone; the grouping in force is the address's, then the saved preference, then Day, or the
- * largest offered when the range cannot hold that one (`useChartGrouping`). The charts, their axis
+ * offers the groupings the range holds two periods of, less each under which no chart draws while
+ * Day draws one (`chartGroupingsOfferedOf`, stillstats#295), hidden when it offers Day alone; the
+ * grouping in force is the address's, then the saved preference, then Day, or the largest offered
+ * when the range cannot hold that one (`useChartGrouping`). The charts, their axis
  * and the numbers table then read the range's periods (`periodsOf`): a point per period, named
  * for it, the segment into a partial one dashed, its hover card and its table row saying how many
  * of its days it holds, and the upload markers and their day lines sit at the point of the period
@@ -487,14 +488,15 @@ export function MetricCharts({
   choice?: ChartCardChoice | undefined
 }) {
   const { mode, changeMode } = useChartMode(route, navigate)
-  const offered = useMemo<ChartGrouping[]>(
-    () => (grouped ? groupingsOfferedOf(days.length) : ['day']),
-    [grouped, days],
-  )
-  const { grouping, changeGrouping } = useChartGrouping(route, navigate, offered)
   const { saved } = usePreferences()
   const adsAndPremiumOnly = rpmAdsAndPremiumOnlyOf(saved)
   const metrics = metricSetOf(saved)
+  const offered = useMemo<ChartGrouping[]>(
+    () =>
+      grouped ? chartGroupingsOfferedOf(days, metrics, summaryCharts, subscribersCard) : ['day'],
+    [grouped, days, metrics, summaryCharts, subscribersCard],
+  )
+  const { grouping, changeGrouping } = useChartGrouping(route, navigate, offered)
   // Kept across renders, so each plot's definition changes only with the days, the grouping, the
   // mode or the RPM switch.
   const periods = useMemo(() => periodsOf(days, grouping), [days, grouping])

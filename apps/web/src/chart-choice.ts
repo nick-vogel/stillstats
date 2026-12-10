@@ -1,10 +1,11 @@
 import { type ChartCard, type ChartGrouping, chartCards } from '@creator-analytics/api-types'
 import { useSyncExternalStore } from 'react'
 import { track } from './analytics.ts'
-import { groupingInForceOf, groupingsOfferedOf } from './chart-grouping.ts'
+import { groupingInForceOf } from './chart-grouping.ts'
 import {
   type ChartCardChoice,
   chartChoiceToggledOf,
+  chartGroupingsOfferedOf,
   chartMetricChangedEvent,
   chartShownOf,
   chartsDrawnOf,
@@ -126,13 +127,16 @@ export function useChartToggles(
   grouped = false,
 ): { choice: ChartCardChoice | undefined; shown: ChartCard[] } {
   const { saved, save } = usePreferences()
-  const offered: ChartGrouping[] = grouped ? groupingsOfferedOf(days.length) : ['day']
+  const metrics = metricSetOf(saved)
+  const offered: ChartGrouping[] = grouped
+    ? chartGroupingsOfferedOf(days, metrics, true, subscribersCard)
+    : ['day']
   const grouping = groupingInForceOf(chartGroupingOf(route, saved), offered)
   // With the toggles, the summary's charts include the views chart (stillstats#293), the
   // subscriber charts (stillstats#294) and the average view duration chart (stillstats#295); the
   // detail screen's `charts` leave them out.
-  const drawn = chartsDrawnOf(days, metricSetOf(saved), true, subscribersCard, grouping).filter(
-    (card) => charts.includes(card),
+  const drawn = chartsDrawnOf(days, metrics, true, subscribersCard, grouping).filter((card) =>
+    charts.includes(card),
   )
   const chosen = chartChoiceOf(route, saved)
   const shown = chartsShownOf(chosen, drawn)
