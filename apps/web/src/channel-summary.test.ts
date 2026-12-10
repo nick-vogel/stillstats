@@ -122,7 +122,8 @@ const labelsAfterRevenue = [
  * The cards after revenue for `answer` with every metric in the set: its views, subscribers gained
  * and average view duration, and, as it carries no stored history, the impressions and CTR cards
  * saying none is stored (stillstats#133). The views card toggles the views chart with
- * release_chart_toggles on (stillstats#293), and the subscribers gained card its own (stillstats#294).
+ * release_chart_toggles on (stillstats#293), the subscribers gained card its own (stillstats#294),
+ * and the average view duration card its own (stillstats#295).
  */
 const cardsAfterRevenue = [
   { type: 'views', label: 'Views', text: '34,000', chart: 'views' },
@@ -132,7 +133,12 @@ const cardsAfterRevenue = [
     text: '3,150',
     chart: 'subscribersGained',
   },
-  { type: 'averageViewDuration', label: 'Average view duration', text: '2:11' },
+  {
+    type: 'averageViewDuration',
+    label: 'Average view duration',
+    text: '2:11',
+    chart: 'averageViewDuration',
+  },
   {
     type: 'impressions',
     label: 'Impressions',
@@ -687,10 +693,15 @@ describe('the channel summary in Revenue only (stillstats#102)', () => {
   test.each([
     [
       'averageViewDuration',
-      { type: 'averageViewDuration', label: 'Average view duration', text: '2:11' },
+      {
+        type: 'averageViewDuration',
+        label: 'Average view duration',
+        text: '2:11',
+        chart: 'averageViewDuration',
+      },
     ],
   ] as const)(
-    "a metric set of %s alone shows that metric's card alone, YouTube's own number for the channel, with no chart to choose (stillstats#133)",
+    "a metric set of %s alone shows that metric's card alone, YouTube's own number for the channel, with its own chart (stillstats#133, stillstats#295)",
     (metric, card) => {
       const view = summaryViewOf({ ...answer, revenue, daily: earningDaily }, 'en-US', {
         metrics: new Set([metric]),

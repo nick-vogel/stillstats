@@ -171,8 +171,10 @@ export interface SummaryStart {
  * every screen size, the cards toggle the charts that show while the layout holds the charts card
  * (`useChartToggles`), the views card among them, whose views chart takes the views line off the
  * engaged views chart (`summaryCharts`, stillstats#293), and the subscribers gained card and the
- * Subscribers card, whose net subscribers chart draws while the layout holds it (stillstats#294). With `grouped` (`release_chart_grouping`, stillstats#249) the
- * charts and the numbers table group their days by the grouping in force.
+ * Subscribers card, whose net subscribers chart draws while the layout holds it (stillstats#294),
+ * and the average view duration card, whose chart draws under the Day grouping alone
+ * (stillstats#295). With `grouped` (`release_chart_grouping`, stillstats#249) the charts and the
+ * numbers table group their days by the grouping in force.
  */
 function SummaryFiguresView({
   view,
@@ -212,6 +214,7 @@ function SummaryFiguresView({
     chartsCard,
     chartCards,
     subscribersCard,
+    grouped,
   )
   const { choice, shown } = chartToggles ? toggles : stackChoice
   const Charts = useChartOfMount(LoadedMetricCharts, LazyMetricCharts)

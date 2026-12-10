@@ -42,9 +42,10 @@ describe("the Subscribers card's chart", () => {
 })
 
 describe('the views, subscribers gained and average view duration cards (stillstats#133)', () => {
-  // The views card toggles the views chart with release_chart_toggles on (stillstats#293), and the
-  // subscribers gained card its own chart (stillstats#294).
-  test("each shows YouTube's number in the locale's digits, and the views and subscribers gained cards have a chart", () => {
+  // The views card toggles the views chart with release_chart_toggles on (stillstats#293), the
+  // subscribers gained card its own chart (stillstats#294), and the average view duration card its
+  // own (stillstats#295).
+  test("each shows YouTube's number in the locale's digits, and each has its own chart", () => {
     expect([
       viewsCardOf(34_000, 'en-US'),
       subscribersGainedCardOf(1250, 'de-DE'),
@@ -52,7 +53,7 @@ describe('the views, subscribers gained and average view duration cards (stillst
     ]).toEqual([
       { label: 'Views', text: '34,000', chart: 'views' },
       { label: 'Subscribers gained', text: '1.250', chart: 'subscribersGained' },
-      { label: 'Average view duration', text: '2:11' },
+      { label: 'Average view duration', text: '2:11', chart: 'averageViewDuration' },
     ])
   })
 

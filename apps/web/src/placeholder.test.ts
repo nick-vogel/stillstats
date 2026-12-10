@@ -189,7 +189,7 @@ describe('the charts placeholder with the chart toggles (stillstats#290)', () =>
 // stillstats#291: the placeholder holds the places of the charts card's heading toggles, one per
 // chart the page expects to draw, and the empty state's line for the saved empty set.
 describe("the charts placeholder's heading toggles and empty state (stillstats#291)", () => {
-  test('nothing saved, in Everything, holds a toggle place for each of the eight charts in the fixed order, before the toolbar, and one chart place', () => {
+  test('nothing saved, in Everything, holds a toggle place for each of the nine charts in the fixed order, before the toolbar, and one chart place', () => {
     const markup = chartsPlaceholderOn(defaultRoute, {}, true)
 
     expect(togglePlacesIn(markup)).toEqual([
@@ -199,6 +199,7 @@ describe("the charts placeholder's heading toggles and empty state (stillstats#2
       'RPM',
       'Views',
       'Subscribers gained',
+      'Average view duration',
       'Impressions',
       'Impressions click-through rate',
     ])
@@ -223,6 +224,7 @@ describe("the charts placeholder's heading toggles and empty state (stillstats#2
       'Watch hours',
       'Views',
       'Subscribers gained',
+      'Average view duration',
       'Impressions',
       'Impressions click-through rate',
     ])
@@ -237,7 +239,7 @@ describe("the charts placeholder's heading toggles and empty state (stillstats#2
       ([, shape]) => shape,
     )
 
-    expect(togglePlacesIn(markup)).toHaveLength(8)
+    expect(togglePlacesIn(markup)).toHaveLength(9)
     expect(shapes).toEqual(['toolbar', 'charts-empty', 'note', 'table'])
     expect(markup).not.toContain('class="metric-chart"')
   })
