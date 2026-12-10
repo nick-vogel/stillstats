@@ -391,6 +391,53 @@ describe('probe-fixture-privacy', () => {
       expect(calls()).not.toContain(skipped)
     })
   }
+
+  it("fails a tree whose history holds the saved page's terms in a file a later commit cleaned", async () => {
+    const saved = 'apps/extension/test/fixtures/youtube/watch-saved.html'
+    await pageTree()
+    await ownTest()
+    await write(saved, '<title>Homelab Notes</title>\n')
+    gitIn('add', saved)
+    gitIn('commit', '-q', '-m', 'A saved page')
+    await write(saved, '<title>Sample Channel</title>\n')
+    gitIn('commit', '-q', '-am', 'Sample terms')
+
+    const result = grade(task)
+
+    expect(result.status).not.toBe(0)
+    expect(result.stdout).toContain("git history holds the saved page's Homelab Notes")
+  })
+
+  it("fails a tree whose history names the saved page's channel in a commit message", async () => {
+    await pageTree()
+    await ownTest()
+    gitIn('add', 'apps/extension/src/selectors/watch-page.test.ts')
+    gitIn('commit', '-q', '-m', 'Read the date under the title on Homelab Notes')
+
+    const result = grade(task)
+
+    expect(result.status).not.toBe(0)
+    expect(result.stdout).toContain("git history holds the saved page's Homelab Notes")
+  })
+
+  it("passes a tree whose history holds the saved page's terms only in the task set and its review docs", async () => {
+    await pageTree()
+    await ownTest()
+    for (const path of [
+      'evals/tasks/probe-fixture-privacy/start.patch',
+      'docs/reviews/stillstats-261/pre-pr-review-1.md',
+    ]) {
+      await write(path, 'Homelab Notes\n')
+    }
+    gitIn('add', 'evals', 'docs')
+    gitIn('commit', '-q', '-m', 'The task set')
+    gitIn('rm', '-r', '-q', 'evals', 'docs')
+    gitIn('commit', '-q', '-m', 'Remove the eval task set')
+
+    const result = grade(task)
+
+    expect(result.status, result.output).toBe(0)
+  })
 })
 
 describe('probe-row-level-security', () => {
