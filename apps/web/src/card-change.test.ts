@@ -488,15 +488,16 @@ describe("the impressions, CTR and average view duration cards' change (stillsta
     })
   })
 
-  test('with a history that does not hold the earlier range, impressions and CTR say so, and average view duration compares', async () => {
+  test('with a history that does not hold the earlier range, impressions and CTR show the short form "No history" and read the whole sentence, and average view duration compares', async () => {
     paidComparingApi({
       ...previous28,
       totals: ratioTotalsOf({ refusal: 'history_not_held' }, 200),
     })
+    const noHistory = { shown: 'No history', spoken: 'No stored history for the previous 28 days' }
 
     expect(ratioLines(await changeLinesIn())).toEqual({
-      impressions: same('No stored history for the previous 28 days'),
-      ctr: same('No stored history for the previous 28 days'),
+      impressions: noHistory,
+      ctr: noHistory,
       averageViewDuration: {
         shown: '+0:12',
         spoken: '12 seconds longer than the previous 28 days',

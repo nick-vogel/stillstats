@@ -186,7 +186,8 @@
 // at 1440px and 375px; at 1440px when a comparing card of the first two rows on Last 28 days is not
 // one line taller than on Lifetime, or, with the comparison preference off, not Lifetime's height;
 // and on Last 365 days and the channel's too-new first 28 days, at 3, 4, 5 and 6 columns on a
-// 640px grid and at 320px, when a change line is taller than one line or wider than its card. At 1440px and 375px a real
+// 640px grid and at 1440px, 375px and 320px, when a change line is taller than one line or wider than
+// its card, or on Last 365 days when the impressions or CTR line is not "No history". At 1440px and 375px a real
 // press on "About this revenue" and on "About the stored history" opens each card's toggletip,
 // holding its note, inside the window, a real Escape closes it with focus back on its button, and
 // a real Enter on the button opens it again; at 1440px and 375px, in Everything and with the
@@ -8545,10 +8546,11 @@ try {
     // two rows on Last 28 days is one line, the change line's place, taller than on Lifetime, and
     // with the stored compareToEarlierRange off, set through the preferences API as the switch
     // will, as tall as on Lifetime. Then, on Last 365 days, whose changes are the sample channel's
-    // widest, and on the channel's first 28 days, where every card says it is too new, the change
-    // line of every comparing card that has one is one line and shows all its text: at each width
-    // in columns where the line's room changes (3, 4, 5 and 6), each card at that width on a grid
-    // at its narrowest, 40rem, and every card as wide as the grid at 320px, the narrowest window.
+    // widest and whose impressions and CTR say "No history", and on the channel's first 28 days,
+    // where every card says it is too new, the change line of every comparing card that has one is
+    // one line and shows all its text: at each width in columns where the line's room changes (3, 4,
+    // 5 and 6), each card at that width on a grid at its narrowest, 40rem, and in the Everything
+    // layout at 1440px and 375px, the approval sizes, and at 320px, the narrowest window.
     /** Runs `act` with the card comparison on, as `withFlags` does. */
     const withCardComparison = (act: () => Promise<void>) =>
       withFlags({ release_summary_rhythm: true, release_card_comparison: true }, act)
@@ -8761,18 +8763,30 @@ try {
             })()`)) as ChangeLineBox[] | null
           }
           if (!read || read.length === 0) return [`${where} no card shows a change line`]
-          return (read as ChangeLineBox[])
-            .filter(({ height, over }) => Math.abs(height - smallerLine) > 0.5 || over > 0)
-            .map(
-              ({ type, text, height, over }) =>
-                `${where} ${type}'s "${text}" is ${at(height)} tall and ${at(over)} too wide`,
-            )
+          const boxes = read as ChangeLineBox[]
+          // On Last 365 days the earlier range starts before the paid sample channel's history, so
+          // the impressions and CTR cards' line is the short form "No history" (stillstats#278).
+          const unreached = where.includes('Last 365 days')
+            ? ['impressions', 'ctr'].filter(
+                (type) => boxes.find((box) => box.type === type)?.text !== 'No history',
+              )
+            : []
+          return [
+            ...unreached.map((type) => `${where} ${type}'s line is not "No history"`),
+            ...boxes
+              .filter(({ height, over }) => Math.abs(height - smallerLine) > 0.5 || over > 0)
+              .map(
+                ({ type, text, height, over }) =>
+                  `${where} ${type}'s "${text}" is ${at(height)} tall and ${at(over)} too wide`,
+              ),
+          ]
         }
         const saved = (await preferencesCall('GET')) as {
           layout?: { cards: { type: string; width: number }[] }
         }
-        // Last 365 days, whose changes are the sample channel's widest, and the channel's first 28
-        // days, whose earlier range starts before the channel, so every card says it is too new.
+        // Last 365 days, whose changes are the sample channel's widest and whose earlier range
+        // starts before the stored history, and the channel's first 28 days, whose earlier range
+        // starts before the channel, so every card says it is too new.
         const ranges = [
           ['Last 365 days', '/app/?window=last365'],
           ["the channel's first 28 days", '/app/?window=custom&from=2024-08-20&to=2024-09-16'],
@@ -8802,10 +8816,12 @@ try {
           }
           await preferencesCall('DELETE')
           if (saved.layout) await preferencesCall('PUT', { layout: saved.layout })
-          await send('Emulation.setDeviceMetricsOverride', { ...wideAt(320), mobile: false })
-          for (const [name, path] of ranges) {
-            await goTo({ path, page: false })
-            problems.push(...(await lineProblems(`on ${name} at 320px`)))
+          for (const [width, metrics] of [...widths, ['320px', wideAt(320)]] as const) {
+            await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+            for (const [name, path] of ranges) {
+              await goTo({ path, page: false })
+              problems.push(...(await lineProblems(`on ${name} at ${width}`)))
+            }
           }
         } finally {
           await preferencesCall('DELETE')

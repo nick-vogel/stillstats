@@ -19,8 +19,9 @@ import { watchHoursTextOf } from './watch-hours.ts'
 
 // Every text here is approved by Nick word for word on 2026-12-07, in stillstats#248 and
 // stillstats#278, and the short forms "Too new" and "Unavailable" and the whole percent from 100% up
-// on 2026-12-09, in stillstats#277, and "No figure for the previous 28 days" on 2026-12-09, in
-// stillstats#278. Change it only with Nick.
+// on 2026-12-09, in stillstats#277, "No figure for the previous 28 days" on 2026-12-09, in
+// stillstats#278, and the short form "No history" on 2026-12-10, in stillstats#278. Change it only
+// with Nick.
 
 /** A true minus sign, never the hyphen-minus. */
 const minus = '−'
@@ -126,11 +127,9 @@ function changeCharactersAt(columns: number): number {
 /**
  * The change line's text on a card `columns` wide: the whole text where it fits on one line at the
  * card's narrowest, else the bracketed percent alone, such as "(+10.8%)" (stillstats#277). A line
- * with no percent keeps its text: "Too new", "Unavailable", the CTR and average view duration
- * changes and the lone en dash, which fit the narrowest card, and "No stored history for the
- * previous 28 days" (stillstats#278), which has no short form yet. The stylesheet cuts short on one
- * line a percent too long even alone, from 1,000,000% up on a card 3 columns wide, and that
- * sentence on a card too narrow for it. Without
+ * with no percent keeps its text: "Too new", "Unavailable", "No history", the CTR and average view
+ * duration changes and the lone en dash, which fit the narrowest card. The stylesheet cuts short on
+ * one line a percent too long even alone, from 1,000,000% up on a card 3 columns wide. Without
  * `columns`, outside the summary's grid, the whole text. Each change is set against its width, not
  * the sample channel's widest change: that one, Last 365 days' "+16,173.4 (+129.1%)", 19
  * characters, fits no card under 5 columns, so a rule fixed by it would drop the number from every
@@ -165,8 +164,8 @@ function signOf(difference: number): string {
  * range, or the earlier read was refused, or the earlier totals hold no figure for the card, a short
  * form saying so in its place, "Too new" or "Unavailable", which fits the narrowest card
  * (stillstats#277), and the whole sentence to a screen reader. When the stored history does not
- * hold the earlier range, the sentence "No stored history for the previous 28 days", which has no
- * short form. With no earlier figure to set against, an en dash alone, which a screen reader reads
+ * hold the earlier range, likewise "No history", read as "No stored history for the previous 28
+ * days" (stillstats#278). With no earlier figure to set against, an en dash alone, which a screen reader reads
  * as "No figure for the previous 28 days". No colour, arrow or emphasis (ADR 0011): the line is
  * plain text.
  */
@@ -185,8 +184,7 @@ export function changeLineOf(
     return { text: 'Unavailable', spoken: `${previousTitleOf(days, locale)} unavailable` }
   }
   if (before === 'history_not_held') {
-    const text = `No stored history for ${previous}`
-    return { text, spoken: text }
+    return { text: 'No history', spoken: `No stored history for ${previous}` }
   }
   if (before === null) return { text: enDash, spoken: `No figure for ${previous}` }
   return lineOf(current, before, previous, locale)
