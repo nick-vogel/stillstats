@@ -50,6 +50,7 @@ function chartsPlaceholderOn(
   revenueConsented = true,
   part?: 'charts' | 'table',
   subscribersCard = false,
+  grouped = false,
 ): string {
   return renderToStaticMarkup(
     createElement(
@@ -61,6 +62,7 @@ function chartsPlaceholderOn(
         toggles,
         revenueConsented,
         subscribersCard,
+        grouped,
       }),
     ),
   )
@@ -272,6 +274,108 @@ describe("the charts placeholder's heading toggles and empty state (stillstats#2
     const without = chartsPlaceholderOn(defaultRoute, { ...saved }, true, true, 'charts')
     expect(togglePlacesIn(without)).not.toContain('Net subscribers')
     expect(chartShapesOf(without)).toEqual(['heading', 'chart'])
+  })
+})
+
+// stillstats#357: with both the toggles and the grouping on, the toolbar's place is the landed
+// toolbar's markup, each name hidden, wherever the range is expected to offer more than Day.
+describe("the charts placeholder's toolbar under the grouping (stillstats#357)", () => {
+  /** The toolbar place's modes, label and segments, by their hidden names, or null without one. */
+  function toolbarPlaceIn(markup: string) {
+    const start = markup.indexOf(
+      '<div class="metric-charts-toolbar placeholder-metric-charts-toolbar" aria-hidden="true">',
+    )
+    if (start === -1) return null
+    // Up to the next shape's place, the first chart's heading or the empty state's line.
+    const place = markup.slice(start, markup.indexOf('<div class="placeholder ', start))
+    const modes = /<span class="metric-charts-modes">(.*?)<\/span><div/.exec(place)?.[1] ?? ''
+    const control = place.slice(place.indexOf('<div', 1))
+    return {
+      modes: [...modes.matchAll(/<span class="button button-quiet">([^<]*)<\/span>/g)].map(
+        ([, name]) => name,
+      ),
+      label: /<span data-slot="segmented-control-label"[^>]*>([^<]*)<\/span>/.exec(control)?.[1],
+      segments: [
+        ...control.matchAll(/<span data-slot="radio-group-item"[^>]*>([^<]*)<\/span>/g),
+      ].map(([, name]) => name),
+      radios: /role="radio|<input/.test(place),
+    }
+  }
+  const shapesOf = (markup: string) =>
+    [...markup.matchAll(/class="placeholder placeholder-([\w-]+)"/g)].map(([, shape]) => shape)
+
+  test('over 28 days, holds the modes and the "Group by" control with Day and Week, hidden, in place of the plain toolbar', () => {
+    const markup = chartsPlaceholderOn(
+      { ...defaultRoute, window: 'last28' },
+      {},
+      true,
+      true,
+      'charts',
+      false,
+      true,
+    )
+
+    expect(toolbarPlaceIn(markup)).toEqual({
+      modes: ['Daily', 'Running total'],
+      label: 'Group by',
+      segments: ['Day', 'Week'],
+      radios: false,
+    })
+    expect(shapesOf(markup)).not.toContain('toolbar')
+  })
+
+  // AC 4: with either flag off, the summary is as at the tip.
+  test('with either flag off, holds no grouping place, and the markup is as without the grouping', () => {
+    const route = { ...defaultRoute, window: 'last28' } as const
+    for (const toggles of [true, false]) {
+      for (const saved of [{}, { chartChoice: [] }, { chartGrouping: 'week' }] as Preferences[]) {
+        const without = chartsPlaceholderOn(route, { ...saved }, toggles, true, 'charts')
+        const flagged = chartsPlaceholderOn(
+          route,
+          { ...saved },
+          toggles,
+          true,
+          'charts',
+          false,
+          !toggles,
+        )
+        expect(flagged).toBe(without)
+        expect(toolbarPlaceIn(flagged)).toBeNull()
+      }
+    }
+    // Both on, the grouping place shows, so the flags are what turns it off.
+    expect(
+      toolbarPlaceIn(chartsPlaceholderOn(route, {}, true, true, 'charts', false, true)),
+    ).not.toBeNull()
+  })
+
+  test('over 365 days, holds the four segments, and over 7 days, which offer Day alone, the plain toolbar', () => {
+    const placeOver = (window: 'last7' | 'last365') =>
+      chartsPlaceholderOn({ ...defaultRoute, window }, {}, true, true, 'charts', false, true)
+
+    expect(toolbarPlaceIn(placeOver('last365'))?.segments).toEqual([
+      'Day',
+      'Week',
+      'Month',
+      'Quarter',
+    ])
+    expect(toolbarPlaceIn(placeOver('last7'))).toBeNull()
+    expect(shapesOf(placeOver('last7'))).toContain('toolbar')
+  })
+
+  test('the saved empty set holds the same toolbar place as the charts', () => {
+    const markup = chartsPlaceholderOn(
+      { ...defaultRoute, window: 'last28' },
+      { chartChoice: [] },
+      true,
+      true,
+      'charts',
+      false,
+      true,
+    )
+
+    expect(toolbarPlaceIn(markup)?.segments).toEqual(['Day', 'Week'])
+    expect(shapesOf(markup)).toEqual(['charts-empty', 'note'])
   })
 })
 

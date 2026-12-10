@@ -228,7 +228,13 @@
 // note, and with every format, or either then holds a note (stillstats#350); and at 1440x900 on a
 // video's detail screen with only impressions and CTR saved, when the engaged views label or
 // heading toggle reads on Chrome's accessibility tree as other than a button of its name, pressed
-// and disabled, or a real press on the label changes the saved choice (stillstats#351).
+// and disabled, or a real press on the label changes the saved choice (stillstats#351); and with
+// the chart grouping on beside the toggles, the summary's read held, at 1440x900 and 375px on the
+// last 28 days with engaged views and average view duration chosen in the address, when the charts'
+// top or height or the numbers table's top in the placeholder is not where it lands, under Week,
+// where the average view duration chart draws by day alone, and under Day, where it draws, and on
+// the last 365 days when the toolbar's held place is not as tall as the landed toolbar under Day,
+// Week, Month or Quarter (stillstats#357).
 // After those, at 1280px in light mode, it drags with
 // the real mouse (stillstats#130): outside edit mode a drag moves nothing and saves nothing; in edit mode a drag
 // of a card's handle onto another card puts it in that card's place, as the arrow keys would, with
@@ -8904,12 +8910,16 @@ try {
     // which has revenue and a stored history, so all six charts draw. The saved chart choice is
     // cleared before and after, so the steps start from the default and the steps after them keep it.
     /**
-     * Runs `act` with the chart toggles on and no chart choice saved; after `act` the flags go off,
+     * Runs `act` with the chart toggles on, and `flags` beside them, and no chart choice saved;
+     * after `act` the flags go off,
      * the summary's reads are let go, the saved preferences are as before with no chart choice, the
      * window is 1280px again and the page loads again with the flags off.
      */
-    async function withChartToggles(act: () => Promise<void>): Promise<void> {
-      stub.setFlags({ release_chart_toggles: true, release_summary_rhythm: true })
+    async function withChartToggles(
+      act: () => Promise<void>,
+      flags: Record<string, boolean> = {},
+    ): Promise<void> {
+      stub.setFlags({ release_chart_toggles: true, release_summary_rhythm: true, ...flags })
       const {
         chartChoice: _choice,
         chartCard: _card,
@@ -9325,6 +9335,64 @@ try {
             }
             if (problems.length > 0) throw new Error(problems.join('; '))
           }),
+      )
+    }
+
+    // stillstats#357: with the chart grouping on beside the toggles, the summary's read held through
+    // the Fetch domain, at 1440x900 and 375px, the charts card's top and height and the numbers
+    // table's top are the placeholder's when the numbers land, on the last 28 days with engaged views
+    // and average view duration chosen in the address: under Week, where the average view duration
+    // chart draws by day alone so neither it nor its place shows, and under Day, where both draw.
+    // On the last 365 days, which offer all four groupings, the toolbar's held place is as tall as
+    // the landed toolbar, with its "Group by" control, under each grouping.
+    for (const [width, metrics] of widths) {
+      await walk(
+        `state: the charts hold the places of the grouping in force as the numbers land at ${width}`,
+        () =>
+          withChartToggles(
+            async () => {
+              await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+              const problems: string[] = []
+              for (const [grouping, headings] of [
+                ['week', [toggleHeadings.engagedViews]],
+                ['day', [toggleHeadings.engagedViews, 'Average view duration']],
+              ] as const) {
+                await chartsLanding(
+                  `With the chart toggles and the grouping on at ${width}, under ${grouping}, with engaged views and average view duration chosen,`,
+                  [...headings],
+                  problems,
+                  {
+                    path: `/app/?window=last28&group=${grouping}&card=engagedViews,averageViewDuration`,
+                  },
+                )
+              }
+              const toolbarHeight = (placeholder: boolean) =>
+                evaluate(`(() => {
+                  const toolbar = [...document.querySelectorAll('.metric-charts-toolbar')].find(
+                    (each) => (each.closest('.placeholders') !== null) === ${placeholder},
+                  )
+                  return toolbar ? toolbar.getBoundingClientRect().height : null
+                })()`) as Promise<number | null>
+              for (const grouping of ['day', 'week', 'month', 'quarter'] as const) {
+                const where = `With the chart toggles and the grouping on at ${width}, on the last 365 days under ${grouping},`
+                let held: number | null = null
+                await chartsLanding(where, [toggleHeadings.engagedViews], problems, {
+                  path: `/app/?window=last365&group=${grouping}`,
+                  whileHeld: async () => {
+                    held = await toolbarHeight(true)
+                  },
+                })
+                const landed = await toolbarHeight(false)
+                if (held === null || landed === null || Math.abs(held - landed) > 0.5) {
+                  problems.push(
+                    `${where} the toolbar's place is ${held === null ? 'missing' : at(held)} held and the toolbar ${landed === null ? 'missing' : at(landed)} landed`,
+                  )
+                }
+              }
+              if (problems.length > 0) throw new Error(problems.join('; '))
+            },
+            { release_chart_grouping: true },
+          ),
       )
     }
 

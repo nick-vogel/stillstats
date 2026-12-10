@@ -5,6 +5,7 @@ import {
   type ChartGrouping,
   type ChartMode,
   chartCards,
+  chartGroupings,
   type RevenueCurrency,
   rpmRevenueOf,
   type VideoFormatFilter,
@@ -615,6 +616,28 @@ export function chartGroupingsOfferedOf(
 }
 
 /**
+ * With `release_chart_toggles` and `release_chart_grouping` on, the groupings the page expects the
+ * charts to offer before the answer lands, so the placeholder holds the grouping in force and the
+ * "Group by" control's place (stillstats#357): those a range of `dayCount` days holds two periods of
+ * (`groupingsOfferedOf`), every grouping for Lifetime (`null`), whose days come with the answer, less
+ * each one under which no expected chart draws while Day draws one, as `chartGroupingsOfferedOf`
+ * narrows them over the charts expected (`chartsExpectedOf`) in place of the charts drawn.
+ */
+export function chartGroupingsExpectedOf(
+  dayCount: number | null,
+  metrics: MetricSet,
+  revenueConsented: boolean,
+  charts: readonly ChartCard[] = chartCards,
+  subscribersCard = false,
+): ChartGrouping[] {
+  const expectedBy = (grouping: ChartGrouping) =>
+    chartsExpectedOf(metrics, revenueConsented, charts, subscribersCard, grouping).length > 0
+  const byDay = expectedBy('day')
+  const offered = dayCount === null ? [...chartGroupings] : groupingsOfferedOf(dayCount)
+  return offered.filter((grouping) => !byDay || expectedBy(grouping))
+}
+
+/**
  * With `release_chart_toggles` on (stillstats#290), the charts that show: the chosen charts that
  * draw (`drawn`), in the fixed chart order whatever the press order. The empty set, every chart
  * turned off, is a choice of its own and shows none, the charts card's empty state (stillstats#291).
@@ -678,32 +701,41 @@ export function chartToggledEvent(metric: ChartCard, on: boolean): ProductEvent 
  * With `release_chart_toggles` on, the charts the page expects to draw before the answer lands, in
  * the fixed chart order, whose toggles the placeholder's row holds the places of (stillstats#291):
  * the charts whose metric is in the metric set, the revenue and RPM charts only on a channel with
- * revenue consent (`revenueConsented`), as no answer without it carries revenue. Otherwise the
- * answer decides whether the revenue, RPM, impressions and CTR charts draw, so their places hold
- * whatever lands, as the cards' placeholder holds the revenue and history cards' places
- * (stillstats#133). Only the screen's own `charts` count, every chart by default, and a video's
- * detail screen's `detailCharts` there (stillstats#292). With none, the placeholder holds no charts
- * place at all, as no chart lands (stillstats#333). The net subscribers chart counts with the
- * Subscribers card in the layout (`subscribersCard`, stillstats#294), whatever the answer.
+ * revenue consent (`revenueConsented`), as no answer without it carries revenue, and the charts that
+ * draw by day alone (`dayOnlyCharts`) only under the Day grouping (`grouping`, the grouping the page
+ * expects to be in force, Day by default; stillstats#357), as `chartsDrawnOf` draws them. The
+ * revenue consent and the grouping are what the placeholder can know; the answer decides whether
+ * the revenue, RPM, impressions and CTR charts draw, so their places hold whatever lands, as the
+ * cards' placeholder holds the revenue and history cards' places (stillstats#133). Only the
+ * screen's own `charts` count, every chart by default, and a video's detail screen's `detailCharts`
+ * there (stillstats#292). With none, the placeholder holds no charts place at all, as no chart
+ * lands (stillstats#333). The net subscribers chart counts with the Subscribers card in the layout
+ * (`subscribersCard`, stillstats#294), whatever the answer.
  */
 export function chartsExpectedOf(
   metrics: MetricSet,
   revenueConsented: boolean,
   charts: readonly ChartCard[] = chartCards,
   subscribersCard = false,
+  grouping: ChartGrouping = 'day',
 ): ChartCard[] {
   const inSet = chartsInSetOf(metrics, subscribersCard)
   const earning = (card: ChartCard) => card === 'revenue' || card === 'rpm'
   return chartCards.filter(
-    (card) => charts.includes(card) && inSet[card] && (revenueConsented || !earning(card)),
+    (card) =>
+      charts.includes(card) &&
+      inSet[card] &&
+      (revenueConsented || !earning(card)) &&
+      (grouping === 'day' || !dayOnlyCharts.includes(card)),
   )
 }
 
 /**
  * With `release_chart_toggles` on (stillstats#290), the charts whose places the placeholder holds
- * before the answer lands: `chartsShownOf` over the charts the page expects to draw
- * (`chartsExpectedOf`), one rule for the placeholder and the landed charts. So a choice of charts
- * the screen never draws holds its default's place, and the saved empty set none (stillstats#291).
+ * before the answer lands under `grouping` (stillstats#357): `chartsShownOf` over the charts the
+ * page expects to draw (`chartsExpectedOf`), one rule for the placeholder and the landed charts. So
+ * a choice of charts the screen never draws, or draws by day alone under another grouping, holds its
+ * default's place, and the saved empty set none (stillstats#291).
  */
 export function chartsHeldOf(
   choice: readonly ChartCard[] | undefined,
@@ -711,8 +743,12 @@ export function chartsHeldOf(
   revenueConsented: boolean,
   charts: readonly ChartCard[] = chartCards,
   subscribersCard = false,
+  grouping: ChartGrouping = 'day',
 ): ChartCard[] {
-  return chartsShownOf(choice, chartsExpectedOf(metrics, revenueConsented, charts, subscribersCard))
+  return chartsShownOf(
+    choice,
+    chartsExpectedOf(metrics, revenueConsented, charts, subscribersCard, grouping),
+  )
 }
 
 /**

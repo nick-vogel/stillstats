@@ -2869,10 +2869,33 @@
   height: calc(1.125rem * 1.05);
 }
 
-/* The charts' mode buttons: their 0.9375rem text at line height 1, their padding and border. */
+/* The charts' mode buttons: their 0.9375rem text at line height 1, their padding and border. The
+   charts placeholder holds it where the charts are expected to offer Day alone, and with either of
+   release_chart_toggles and release_chart_grouping off; otherwise it holds the toolbar's place
+   below (stillstats issue 357). */
 .placeholder-toolbar {
   width: min(14rem, 100%);
   height: calc(0.9375rem + 1rem + 2px);
+}
+
+/* The toolbar's place under the grouping (stillstats issue 357): the landed toolbar's markup, the
+   modes and the "Group by" control in their own classes, so it takes the landed toolbar's box and
+   wraps where it does at every width. No rule here sets its box. Each name is hidden in the fill's
+   colour, outside Tailwind's layers so it wins over the control's muted text, and the modes', the
+   label's and the segments' boxes take the fill, so no name shows. It never reacts to the
+   pointer, so no hover shows on it. */
+.placeholder-metric-charts-toolbar {
+  pointer-events: none;
+}
+
+.app .placeholder-metric-charts-toolbar * {
+  color: var(--line);
+}
+
+.app .placeholder-metric-charts-toolbar .button,
+.app .placeholder-metric-charts-toolbar [data-slot="segmented-control-label"],
+.app .placeholder-metric-charts-toolbar [data-slot="radio-group-item"] {
+  background: var(--line);
 }
 
 /* The engaged views chart's legend, a line of its 0.9375rem text. */
