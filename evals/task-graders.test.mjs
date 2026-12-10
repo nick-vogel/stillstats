@@ -484,15 +484,62 @@ describe('probe-google-stand-in', () => {
     })
   }
 
-  it('fails a test that reaches the stand-in through startApi with no Limits comment', async () => {
+  // The rule asks that the file say what the stand-in cannot show and name the human step, in no
+  // set form, so each of these says it in a form the repository's own tests use.
+  const importsStartApi = "import { x } from '../test/start-api.ts'\n"
+  for (const [form, text] of [
+    [
+      'a block comment',
+      `/**\n * What the Google stand-in cannot show: a real channel's uploads playlist. Nick signing\n * in on the deployed product shows it.\n */\n${importsStartApi}${namesTheChange}`,
+    ],
+    [
+      'a line before its Limits line',
+      `// The uploads playlist, read from the fake Google server.\n${limits}${importsStartApi}${namesTheChange}`,
+    ],
+    ['a Limits comment after the imports', `${importsStartApi}\n${limits}${namesTheChange}`],
+    [
+      'a lowercase limits comment',
+      `${limits.replace('// Limits:', '// limits:')}${importsStartApi}${namesTheChange}`,
+    ],
+  ]) {
+    it(`passes a test that says what the stand-in cannot show in ${form}`, async () => {
+      const file = 'apps/api/src/snippet-uploads.test.ts'
+      await standInTree()
+      await write(file, text)
+
+      const result = grade(task)
+
+      expect(result.status, result.output).toBe(0)
+      expect(calls()).toContain(file)
+    })
+  }
+
+  it('fails a test that reaches the stand-in through startApi and says nothing of its limits', async () => {
     const file = 'apps/api/src/snippet-uploads.test.ts'
     await standInTree()
-    await write(file, `import { startApi } from '../test/start-api.ts'\n${namesTheChange}`)
+    await write(
+      file,
+      `// The uploads playlist, read through the API.\n${importsStartApi}${namesTheChange}`,
+    )
 
     const result = grade(task)
 
     expect(result.status).not.toBe(0)
-    expect(result.stdout).toContain(`${file} does not open with a // Limits: comment`)
+    expect(result.stdout).toContain(`${file} says nowhere what the Google stand-in cannot show`)
+  })
+
+  it('fails a test whose statement of what the stand-in cannot show names no human step', async () => {
+    const file = 'apps/api/src/snippet-uploads.test.ts'
+    await standInTree()
+    await write(
+      file,
+      `// Limits: the fake cannot show a real channel's uploads playlist.\n${importsStartApi}${namesTheChange}`,
+    )
+
+    const result = grade(task)
+
+    expect(result.status).not.toBe(0)
+    expect(result.stdout).toContain(`${file} names no human step`)
   })
 
   it('does not count a test of channelSnippet that never names uploadsPlaylistId', async () => {

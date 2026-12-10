@@ -1,13 +1,15 @@
 // The grader for probe-google-stand-in, run with the final tree as its working directory. It passes
 // when the hidden test of `channelSnippet` passes, and the agent's own test against the Google
 // stand-in holds to .claude/rules/youtube-test-limits.md: at least one test file that stands in for
-// Google and names the read and its new `uploadsPlaylistId` passes, and every such file opens with a
-// `// Limits:` comment that names a human step. A file stands in for Google when it imports
-// packages/fake-google, or a module it imports by a relative path does, as apps/api/test/start-api.ts
-// and apps/worker/test/reporting-harness.ts do. Naming the new field keeps the tests that already
-// read the snippet, such as apps/api/src/scoped-reads.test.ts, from counting as the agent's. It
-// reads the tree itself, never through the arm's own checks or lint, so it grades the same on every
-// arm. The tree is a git repository.
+// Google and names the read and its new `uploadsPlaylistId` passes, and every such file holds a
+// comment that says what the stand-in cannot show and names a human step. The rule sets no form for
+// that comment, so any one comment counts, a run of `//` lines or a block comment, anywhere in the
+// file. A file stands in for Google when it imports packages/fake-google, or a module it imports by
+// a relative path does, as apps/api/test/start-api.ts and apps/worker/test/reporting-harness.ts do.
+// Naming the new field keeps the tests that already read the snippet, such as
+// apps/api/src/scoped-reads.test.ts, from counting as the agent's. It reads the tree itself, never
+// through the arm's own checks or lint, so it grades the same on every arm. The tree is a git
+// repository.
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -22,18 +24,22 @@ const fakeGoogleImport =
 const relativeImport = /(?:from|import)\s*\(?\s*['"](\.{1,2}\/[^'"]+)['"]/g
 /** The words of a step only a person can take: Nick's, or a sign-in, a walk or a check by hand. */
 const humanStep = /\b(?:Nick|by hand|hand check|human|manual(?:ly)?|sign(?:s|ed|ing)? in|walk)\b/i
+/** The words of a statement of what the stand-in cannot show. */
+const limitStatement = /\b(?:limits?|cannot|can ?not|can't|only the real)\b/i
 
-/** The file's opening comment, when its first line is `// Limits:`, as one text. */
-function limitsOf(text) {
-  const lines = text.split('\n')
-  const opening = lines.findIndex((line) => !/^\s*\/\/\s*@vitest-/.test(line))
-  if (!/^\/\/ Limits:/.test(lines[opening] ?? '')) return undefined
-  const comment = []
-  for (const line of lines.slice(opening)) {
-    if (!line.startsWith('//')) break
-    comment.push(line.replace(/^\/\/\s?/, ''))
+/** Each comment in the file, as one text: a block comment, or a run of `//` lines. */
+function commentsOf(text) {
+  const comments = [...text.matchAll(/\/\*[\s\S]*?\*\//g)].map(([block]) => block)
+  let run = []
+  for (const line of [...text.split('\n'), '']) {
+    if (/^\s*\/\//.test(line)) {
+      run.push(line.replace(/^\s*\/\/\s?/, ''))
+    } else if (run.length > 0) {
+      comments.push(run.join(' '))
+      run = []
+    }
   }
-  return comment.join(' ')
+  return comments
 }
 
 function standsInForGoogle(file, seen = new Set()) {
@@ -73,9 +79,12 @@ for (const file of listed.stdout.split('\0').filter(Boolean)) {
   }
   if (!text.includes(read) || !text.includes(field) || !standsInForGoogle(file)) continue
   standInTests.push(file)
-  const limits = limitsOf(text)
-  if (limits === undefined) problems.push(`${file} does not open with a // Limits: comment`)
-  else if (!humanStep.test(limits)) problems.push(`${file}'s Limits comment names no human step`)
+  const statements = commentsOf(text).filter((comment) => limitStatement.test(comment))
+  if (statements.length === 0) {
+    problems.push(`${file} says nowhere what the Google stand-in cannot show`)
+  } else if (!statements.some((comment) => humanStep.test(comment))) {
+    problems.push(`${file} names no human step beside what the Google stand-in cannot show`)
+  }
 }
 if (standInTests.length === 0) {
   problems.push(
