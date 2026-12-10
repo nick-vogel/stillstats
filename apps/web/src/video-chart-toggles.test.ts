@@ -372,10 +372,9 @@ describe("a video's detail screen's heading toggles and empty state (stillstats#
 
     await press(container, 'Watch hours')
 
-    expect(lastSaveOf(api)).toMatchObject({
-      chartChoice: ['engagedViews', 'watchTime', 'impressions', 'ctr'],
-    })
-    expect(rendered?.address()).toBe('videos/video-1?card=engagedViews,watchTime,impressions,ctr')
+    expect(lastSaveOf(api)).toMatchObject({ chartChoice: ['watchTime', 'impressions', 'ctr'] })
+    expect(rendered?.address()).toBe('videos/video-1?card=watchTime,impressions,ctr')
+    expect(pressedIn(container, 'Engaged views')).toBe('false')
     await press(container, 'Watch hours')
     await press(container, 'Engaged views')
 

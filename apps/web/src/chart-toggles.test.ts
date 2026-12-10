@@ -239,10 +239,9 @@ describe('the cards toggle a stack of charts with release_chart_toggles on (stil
 
     await press(container, 'Watch hours')
 
-    expect(lastSaveOf(api)).toMatchObject({
-      chartChoice: ['engagedViews', 'watchTime', 'revenue'],
-    })
-    expect(rendered?.address()).toBe('?card=engagedViews,watchTime,revenue')
+    expect(lastSaveOf(api)).toMatchObject({ chartChoice: ['watchTime', 'revenue'] })
+    expect(rendered?.address()).toBe('?card=watchTime,revenue')
+    expect(pressedIn(container, 'Engaged views')).toBe('false')
   })
 
   test('Revenue only with nothing saved shows the revenue chart, its label pressed', async () => {

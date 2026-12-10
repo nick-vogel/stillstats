@@ -753,9 +753,9 @@ describe('the choice a press saves with the toggles (stillstats#290)', () => {
     expect(chartChoiceToggledOf('engagedViews', undefined, everyChart)).toEqual([])
   })
 
-  test('keeps a chosen chart this screen cannot draw, in the fixed chart order', () => {
+  // stillstats#342: the default shown in place of the choice is not chosen, so it is not saved.
+  test('a press that turns a chart on keeps a chosen chart this screen cannot draw, and leaves out the default shown in its place', () => {
     expect(chartChoiceToggledOf('watchTime', ['revenue'], noRevenue)).toEqual([
-      'engagedViews',
       'watchTime',
       'revenue',
     ])

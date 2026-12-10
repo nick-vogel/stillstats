@@ -407,12 +407,12 @@ export function chartsShownOf(
 
 /**
  * With `release_chart_toggles` on (stillstats#290), the chart choice a press on `card` saves: the
- * charts shown now with `card` added, or taken out when it shows, plus every chosen chart this
- * screen cannot draw, in the fixed chart order. A press turns only its own chart on or off: the
- * channel summary and a video's detail screen share the choice, so a chart one screen cannot draw
- * stays chosen for the other (stillstats#342). The result is the empty set only when the press
- * takes out the last chosen chart (stillstats#291). A press on the default shown in place of a
- * choice this screen cannot draw saves that choice unchanged, so the default shows again.
+ * saved choice with `card` added, or taken out when it shows, in the fixed chart order. With
+ * nothing saved, the charts shown, the default, stand in for the choice. A press turns only its
+ * own chart on or off: the channel summary and a video's detail screen share the choice, so a
+ * chart one screen cannot draw stays chosen for the other, and the default shown in place of a
+ * choice this screen cannot draw is not saved beside it (stillstats#342). The result is the empty
+ * set only when the press takes out the last chosen chart (stillstats#291).
  */
 export function chartChoiceToggledOf(
   card: ChartCard,
@@ -420,10 +420,9 @@ export function chartChoiceToggledOf(
   drawn: readonly ChartCard[],
 ): ChartCard[] {
   const shown = chartsShownOf(choice, drawn)
-  const kept = (choice ?? []).filter((chosen) => !drawn.includes(chosen))
   const on = !shown.includes(card)
-  const shownNext = chartCards.filter((chart) => (chart === card ? on : shown.includes(chart)))
-  return chartCards.filter((chart) => shownNext.includes(chart) || kept.includes(chart))
+  const chosen = choice ?? shown
+  return chartCards.filter((chart) => (chart === card ? on : chosen.includes(chart)))
 }
 
 /** The event a card toggling its chart sends (stillstats#290): the metric, and whether it is on. */
