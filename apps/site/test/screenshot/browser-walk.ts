@@ -642,10 +642,19 @@ try {
     return `${String(node?.role?.value ?? '')} ${String(node?.name?.value ?? '')}`
   }
 
-  async function on(objectId: string, functionDeclaration: string): Promise<unknown> {
+  /**
+   * Calls `functionDeclaration` on the element of `objectId`, with `args` as its arguments, so a
+   * value reaches the page as data, never as code built into the declaration.
+   */
+  async function on(
+    objectId: string,
+    functionDeclaration: string,
+    ...args: unknown[]
+  ): Promise<unknown> {
     const { result: value, exceptionDetails } = (await send('Runtime.callFunctionOn', {
       objectId,
       functionDeclaration,
+      arguments: args.map((arg) => ({ value: arg })),
       awaitPromise: true,
       returnByValue: true,
     })) as { result: { value: unknown }; exceptionDetails?: { text: string } }
@@ -8809,7 +8818,8 @@ try {
         }
         const within = await on(
           object.objectId,
-          `function () { return this.closest(${JSON.stringify(scope)}) !== null }`,
+          'function (scope) { return this.closest(scope) !== null }',
+          scope,
         )
         if (within === true) return object.objectId
       }
