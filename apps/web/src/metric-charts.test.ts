@@ -21,11 +21,13 @@ import {
   chartToggledEvent,
   ctrHoverOf,
   dayRpmOf,
+  engagedViewsHoverOf,
   impressionsHoverOf,
   metricChartsOf,
   revenueHoverOf,
   rpmHoverOf,
   scaleLabelsOf,
+  viewsHoverOf,
   watchHoursHoverOf,
 } from './metric-charts.ts'
 import { metricSetOf } from './preferences.ts'
@@ -77,6 +79,8 @@ describe('the stacked charts in each mode', () => {
     expect(metricChartsOf(days, 'daily')).toEqual({
       points: [{ day: days[0] }, { day: days[1] }, { day: days[2] }],
       engagedViews: { top: 40 },
+      engagedViewsOnly: { top: 30 },
+      views: { top: 40 },
       watchTime: { top: 240 },
       revenue: { top: 2 },
       rpm: { top: 200 },
@@ -109,6 +113,28 @@ describe('the stacked charts in each mode', () => {
       { top: 0 },
       { top: 0 },
     ])
+  })
+})
+
+// stillstats#293: the views chart, and the summary's engaged views chart without its views line,
+// each on its own scale.
+describe('the views chart and the engaged views line alone', () => {
+  const viewed = [day('2026-09-01', 600, 700, 0), day('2026-09-02', 600, 800, 0)]
+
+  test('daily, the views scale to the highest day of views, and engaged views alone to theirs', () => {
+    const charts = metricChartsOf(viewed, 'daily')
+
+    expect([charts?.views, charts?.engagedViewsOnly, charts?.engagedViews]).toEqual([
+      { top: 800 },
+      { top: 600 },
+      { top: 800 },
+    ])
+  })
+
+  test('as a running total, each scales to its sum over the days', () => {
+    const charts = metricChartsOf(viewed, 'aggregate')
+
+    expect([charts?.views, charts?.engagedViewsOnly]).toEqual([{ top: 1500 }, { top: 1200 }])
   })
 })
 
@@ -316,6 +342,8 @@ describe("the charts' scale labels", () => {
   test('are compact at the top, with the revenue in its currency, and zero at the bottom', () => {
     expect(labelsOf(large, 'USD', 'en-US')).toEqual({
       engagedViews: { top: '12M', bottom: '0' },
+      engagedViewsOnly: { top: '12M', bottom: '0' },
+      views: { top: '1K', bottom: '0' },
       watchTime: { top: '1.2K', bottom: '0' },
       revenue: { top: '$12K', bottom: '0' },
       rpm: { top: '$1', bottom: '0' },
@@ -327,6 +355,8 @@ describe("the charts' scale labels", () => {
   test('are compact as another locale writes them', () => {
     expect(labelsOf(large, 'EUR', 'fr-FR')).toEqual({
       engagedViews: { top: '12\u00a0M', bottom: '0' },
+      engagedViewsOnly: { top: '12\u00a0M', bottom: '0' },
+      views: { top: '1\u00a0k', bottom: '0' },
       watchTime: { top: '1,2\u00a0k', bottom: '0' },
       revenue: { top: '12\u00a0k\u00a0€', bottom: '0' },
       rpm: { top: '1\u00a0€', bottom: '0' },
@@ -446,6 +476,36 @@ describe("the watch hours, revenue and RPM charts' hover cards", () => {
   })
 })
 
+// stillstats#293: the views chart's hover card, and the summary's engaged views chart's without
+// the views line.
+describe("the views and engaged views alone charts' hover cards", () => {
+  const viewed = [day('2026-09-01', 600, 700, 0), day('2026-09-02', 600, 800, 0)]
+
+  test("on a calendar day, the views card shows the date and that day's views", () => {
+    expect(viewsHoverOf(day('2026-09-01', 600, 700, 0), 'en-US')).toEqual({
+      title: 'Sep 1, 2026',
+      values: [{ label: 'Views', value: '700' }],
+    })
+  })
+
+  test("on a calendar day, the engaged views alone card shows the day's engaged views and no views", () => {
+    expect(engagedViewsHoverOf(day('2026-09-01', 600, 700, 0), 'en-US')).toEqual({
+      title: 'Sep 1, 2026',
+      values: [{ label: 'Engaged views', value: '600' }],
+    })
+  })
+
+  test('as a running total, each reads the sum up to that day', () => {
+    const [, second] = metricChartsOf(viewed, 'aggregate')?.points ?? []
+    if (!second) throw new Error('no second point')
+
+    expect([
+      viewsHoverOf(second.day, 'en-US').values,
+      engagedViewsHoverOf(second.day, 'en-US').values,
+    ]).toEqual([[{ label: 'Views', value: '1,500' }], [{ label: 'Engaged views', value: '1,200' }]])
+  })
+})
+
 describe('the charts the days draw, which are the cards that can choose one', () => {
   test('are all four, RPM after revenue, when the days carry revenue', () => {
     expect(chartsDrawnOf(days)).toEqual(['engagedViews', 'watchTime', 'revenue', 'rpm'])
@@ -457,6 +517,64 @@ describe('the charts the days draw, which are the cards that can choose one', ()
 
   test('are none with no day, even when the summary answered with revenue', () => {
     expect(chartsDrawnOf([])).toEqual([])
+  })
+})
+
+// stillstats#293: the views chart draws on the channel summary with release_chart_toggles on alone.
+describe("the charts the days draw on the channel summary's toggled stack (stillstats#293)", () => {
+  const held = { impressions: 100, ctr: 0.1 }
+  const everything = metricSetOf(everythingSaved)
+
+  // Without the toggles, as on the stack with the flag off and a video's detail screen, none.
+  test('add the views chart after RPM, with the toggles alone', () => {
+    expect(chartsDrawnOf(days, everything, true)).toEqual([
+      'engagedViews',
+      'watchTime',
+      'revenue',
+      'rpm',
+      'views',
+    ])
+    expect(chartsDrawnOf(days, everything)).toEqual(['engagedViews', 'watchTime', 'revenue', 'rpm'])
+  })
+
+  test('add the views chart before impressions and CTR', () => {
+    expect(
+      chartsDrawnOf(
+        days.map((one) => ({ ...one, ...held })),
+        everything,
+        true,
+      ),
+    ).toEqual(['engagedViews', 'watchTime', 'revenue', 'rpm', 'views', 'impressions', 'ctr'])
+  })
+
+  test('draw the views chart only with the views in the metric set and a day', () => {
+    expect(chartsDrawnOf(days, new Set(['views', 'watchTime'] as const), true)).toEqual([
+      'watchTime',
+      'views',
+    ])
+    expect(chartsDrawnOf(days, metricSetOf(revenueOnlySaved), true)).toEqual(['revenue'])
+    expect(chartsDrawnOf(days, new Set(['engagedViews', 'watchTime'] as const), true)).toEqual([
+      'engagedViews',
+      'watchTime',
+    ])
+    expect(chartsDrawnOf([], everything, true)).toEqual([])
+  })
+
+  test('show a chosen views chart in its place in the fixed chart order', () => {
+    const drawn = chartsDrawnOf(days, everything, true)
+
+    expect(chartsShownOf(['ctr', 'views'], drawn)).toEqual(['views'])
+    expect(chartsShownOf(['ctr', 'views', 'watchTime'], [...drawn, 'ctr'])).toEqual([
+      'watchTime',
+      'views',
+      'ctr',
+    ])
+  })
+
+  test('a press on views with nothing saved adds it to the default', () => {
+    expect(chartChoiceToggledOf('views', undefined, chartsDrawnOf(days, everything, true))).toEqual(
+      ['engagedViews', 'views'],
+    )
   })
 })
 
@@ -702,12 +820,13 @@ describe('the charts expected before the answer lands with the toggles (stillsta
   const everything = metricSetOf(everythingSaved)
   const revenueOnly = metricSetOf(revenueOnlySaved)
 
-  test('in Everything with revenue consent, are the six, in the fixed chart order', () => {
+  test('in Everything with revenue consent, are the seven, in the fixed chart order', () => {
     expect(chartsExpectedOf(everything, true)).toEqual([
       'engagedViews',
       'watchTime',
       'revenue',
       'rpm',
+      'views',
       'impressions',
       'ctr',
     ])
@@ -717,6 +836,7 @@ describe('the charts expected before the answer lands with the toggles (stillsta
     expect(chartsExpectedOf(everything, false)).toEqual([
       'engagedViews',
       'watchTime',
+      'views',
       'impressions',
       'ctr',
     ])
@@ -733,6 +853,12 @@ describe('the charts expected before the answer lands with the toggles (stillsta
       'revenue',
       'rpm',
     ])
+  })
+
+  // A video's detail screen never draws the views chart, so there it holds the default's place.
+  test("the placeholder holds a saved views chart's place on the summary alone (stillstats#293)", () => {
+    expect(chartsHeldOf(['views'], everything, true)).toEqual(['views'])
+    expect(chartsHeldOf(['views'], everything, true, detailCharts)).toEqual(['engagedViews'])
   })
 
   test('the placeholder holds no chart for the saved empty set', () => {

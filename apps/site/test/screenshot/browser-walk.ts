@@ -8975,8 +8975,11 @@ try {
       }
       throw new Error(`${what}: "${name}" in ${scope} is aria-pressed ${String(state)}`)
     }
+    // The summary's engaged views chart draws engaged views alone with the toggles on, and a video's
+    // detail screen's keeps its views line and its heading (stillstats#293).
     const toggleHeadings = {
-      engagedViews: 'Engaged views and views',
+      engagedViews: 'Engaged views',
+      detailEngagedViews: 'Engaged views and views',
       watchTime: 'Watch hours',
       revenue: 'Estimated revenue',
       ctr: 'Impressions click-through rate',
@@ -9249,9 +9252,9 @@ try {
             const where = `On a video's detail screen with the chart toggles on at ${width},`
             await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
             await goTo({ path: detailPath, page: false })
-            await chartsShownAre([toggleHeadings.engagedViews], `${where} by default`)
+            await chartsShownAre([toggleHeadings.detailEngagedViews], `${where} by default`)
             await pressCardToggle(toggleHeadings.watchTime)
-            const two = [toggleHeadings.engagedViews, toggleHeadings.watchTime]
+            const two = [toggleHeadings.detailEngagedViews, toggleHeadings.watchTime]
             await chartsShownAre(two, `${where} after a press on watch hours`)
             let saved = (await preferencesCall('GET')) as { chartChoice?: string[] }
             for (let attempt = 0; attempt < 30 && saved.chartChoice?.length !== 2; attempt++) {

@@ -10,6 +10,8 @@ import {
   type Layout,
   type PageSize,
   type Preferences,
+  type SingleChartCard,
+  singleChartCards,
   type Theme,
   type ViewPreference,
   type Visibility,
@@ -98,22 +100,25 @@ export function chartChoiceOf(route: Route, saved: Preferences): ChartCard[] | u
 }
 
 /**
- * The card whose chart shows on a screen too small to stack the charts: the chart choice's first
- * chart in the fixed chart order, else engaged views.
+ * The card whose chart shows on a screen too small to stack the charts, with
+ * `release_chart_toggles` off: the chart choice's first chart in the fixed chart order among the
+ * charts that screen draws (`singleChartCards`), else engaged views. So a choice of the views chart,
+ * made with the flag on, never leaves it on a chart it cannot draw (stillstats#293).
  */
-export function chartCardOf(route: Route, saved: Preferences): ChartCard {
+export function chartCardOf(route: Route, saved: Preferences): SingleChartCard {
   const choice = chartChoiceOf(route, saved) ?? []
-  return chartCards.find((card) => choice.includes(card)) ?? preferenceDefaults.chartCard
+  return singleChartCards.find((card) => choice.includes(card)) ?? preferenceDefaults.chartCard
 }
 
 /**
- * The preferences a chart choice saves: the set in the fixed chart order, and its first chart as
- * the old chart card, which the previous release reads, until stillstats#298 stops writing it. A
- * set of no chart writes no chart card, as the API refuses a null one, so the old one stays.
+ * The preferences a chart choice saves: the set in the fixed chart order, and as the old chart card,
+ * which the previous release reads until stillstats#298 stops writing it, its first chart that
+ * release draws (`singleChartCards`, stillstats#293). A set holding none of those, of no chart or of
+ * the views chart alone, writes no chart card, as the API refuses a null one, so the old one stays.
  */
 export function chartChoiceSaveOf(charts: readonly ChartCard[]): Preferences {
   const chartChoice = chartCards.filter((card) => charts.includes(card))
-  const [chartCard] = chartChoice
+  const chartCard = singleChartCards.find((card) => chartChoice.includes(card))
   return chartCard ? { chartChoice, chartCard } : { chartChoice }
 }
 

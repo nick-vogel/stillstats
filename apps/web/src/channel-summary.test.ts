@@ -121,10 +121,11 @@ const labelsAfterRevenue = [
 /**
  * The cards after revenue for `answer` with every metric in the set: its views, subscribers gained
  * and average view duration, and, as it carries no stored history, the impressions and CTR cards
- * saying none is stored (stillstats#133).
+ * saying none is stored (stillstats#133). The views card toggles the views chart with
+ * release_chart_toggles on (stillstats#293).
  */
 const cardsAfterRevenue = [
-  { type: 'views', label: 'Views', text: '34,000' },
+  { type: 'views', label: 'Views', text: '34,000', chart: 'views' },
   { type: 'subscribersGained', label: 'Subscribers gained', text: '3,150' },
   { type: 'averageViewDuration', label: 'Average view duration', text: '2:11' },
   {
@@ -618,8 +619,17 @@ describe('the channel summary in Revenue only (stillstats#102)', () => {
     ])
   })
 
+  // The views card toggles the views chart with release_chart_toggles on (stillstats#293).
+  test("a metric set of views alone shows the views card alone, YouTube's own number for the channel, its chart the views chart (stillstats#133, stillstats#293)", () => {
+    const view = summaryViewOf({ ...answer, revenue, daily: earningDaily }, 'en-US', {
+      metrics: new Set(['views'] as const),
+    })
+    if (view.kind !== 'figures') throw new Error(view.kind)
+
+    expect(view.cards).toEqual([{ type: 'views', label: 'Views', text: '34,000', chart: 'views' }])
+  })
+
   test.each([
-    ['views', { type: 'views', label: 'Views', text: '34,000' }],
     [
       'subscribersGained',
       { type: 'subscribersGained', label: 'Subscribers gained', text: '3,150' },

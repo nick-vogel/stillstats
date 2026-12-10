@@ -17,6 +17,7 @@ import {
   type ChartDay,
   type ChartPoint,
   daysCarryRevenue,
+  seriesNames,
   viewsChartOf,
 } from './views-chart.ts'
 import { axisWatchHoursTextOf, watchHoursTextOf } from './watch-hours.ts'
@@ -29,9 +30,14 @@ export const metricChartsText = {
     revenue: 'Estimated revenue',
     // Approved word for word on 2026-11-04, in creator-analytics#356.
     rpm: 'RPM',
+    // The views card's label and the numbers table's column (stillstats#293).
+    views: seriesNames.views,
     impressions: historyText.impressions,
     ctr: historyText.ctr,
   } satisfies Record<ChartCard, string>,
+  // The channel summary's engaged views chart with the toggles on, which draws no views line, as the
+  // views chart draws the views (stillstats#293). Approved by Nick on 2026-12-07 (stillstats#246).
+  engagedViewsAloneHeading: 'Engaged views',
   modes: { daily: 'Daily', aggregate: 'Running total' } satisfies Record<ChartMode, string>,
   modesLabel: 'Show numbers as',
   runningTotalNote:
@@ -40,6 +46,18 @@ export const metricChartsText = {
   // The charts card's line with every chart turned off. Approved word for word by Nick on
   // 2026-12-07 (stillstats#291). Change it only with Nick.
   emptyCharts: 'Choose a card to show its chart',
+}
+
+/**
+ * Each chart's heading on a screen, which its heading toggle repeats (stillstats#291): with
+ * `summaryCharts`, the channel summary's charts with `release_chart_toggles` on, the engaged views
+ * chart draws engaged views alone and is headed "Engaged views" (stillstats#293); elsewhere, as on
+ * a video's detail screen, it keeps its views line and "Engaged views and views".
+ */
+export function chartHeadingsOf(summaryCharts: boolean): Record<ChartCard, string> {
+  return summaryCharts
+    ? { ...metricChartsText.headings, engagedViews: metricChartsText.engagedViewsAloneHeading }
+    : metricChartsText.headings
 }
 
 /**
@@ -71,6 +89,13 @@ export interface MetricLines {
   /** The drawn days, one array for every chart, so one point reads them all. */
   points: ChartPoint[]
   engagedViews: EngagedViewsLines
+  /**
+   * Engaged views alone, the channel summary's engaged views chart with the toggles on, which draws
+   * no views line and so scales to the highest engaged views day (stillstats#293).
+   */
+  engagedViewsOnly: MetricLine
+  /** The views chart's line (stillstats#293). */
+  views: MetricLine
   /** The top is in minutes, as the days carry them, and shows as watch hours. */
   watchTime: MetricLine
   /**
@@ -145,6 +170,8 @@ export function metricChartsOf(
   return {
     points: views.points,
     engagedViews: { top: views.top },
+    engagedViewsOnly: lineOf(drawn.map(({ engagedViews }) => engagedViews)),
+    views: lineOf(drawn.map(({ views }) => views)),
     watchTime: lineOf(drawn.map(({ estimatedMinutesWatched }) => estimatedMinutesWatched)),
     revenue: earning ? lineOf(drawn.map(revenueOf)) : null,
     rpm: earning
@@ -178,13 +205,16 @@ export function scaleLabelsOf(
   locale?: string,
 ): {
   engagedViews: ScaleLabels
+  engagedViewsOnly: ScaleLabels
+  views: ScaleLabels
   watchTime: ScaleLabels
   revenue: ScaleLabels | null
   rpm: ScaleLabels | null
   impressions: ScaleLabels | null
   ctr: ScaleLabels | null
 } {
-  const { engagedViews, watchTime, revenue, rpm, impressions, ctr } = charts
+  const { engagedViews, engagedViewsOnly, views, watchTime, revenue, rpm, impressions, ctr } =
+    charts
   const zero = axisCountTextOf(0, locale)
   const moneyLabelsOf = (line: MetricLine | null): ScaleLabels | null =>
     line && currency
@@ -195,11 +225,32 @@ export function scaleLabelsOf(
       : null
   return {
     engagedViews: { top: axisCountTextOf(engagedViews.top, locale), bottom: zero },
+    engagedViewsOnly: { top: axisCountTextOf(engagedViewsOnly.top, locale), bottom: zero },
+    views: { top: axisCountTextOf(views.top, locale), bottom: zero },
     watchTime: { top: axisWatchHoursTextOf(watchTime.top, locale), bottom: zero },
     revenue: moneyLabelsOf(revenue),
     rpm: moneyLabelsOf(rpm),
     impressions: impressions && { top: axisCountTextOf(impressions.top, locale), bottom: zero },
     ctr: ctr && { top: ctrTextOf(ctr.top, locale), bottom: ctrTextOf(0, locale) },
+  }
+}
+
+/** The views chart's hover card at a day as the chart draws it (stillstats#293). */
+export function viewsHoverOf(day: ChartDay, locale?: string): HoverCard {
+  return {
+    title: axisLabelOf(day, locale),
+    values: [{ label: seriesNames.views, value: day.views.toLocaleString(locale) }],
+  }
+}
+
+/**
+ * The hover card of the channel summary's engaged views chart with the toggles on, which draws no
+ * views line: the day's engaged views alone (stillstats#293).
+ */
+export function engagedViewsHoverOf(day: ChartDay, locale?: string): HoverCard {
+  return {
+    title: axisLabelOf(day, locale),
+    values: [{ label: seriesNames.engagedViews, value: day.engagedViews.toLocaleString(locale) }],
   }
 }
 
@@ -285,6 +336,7 @@ function chartsInSetOf(metrics: MetricSet): Record<ChartCard, boolean> {
     watchTime: metrics.has('watchTime'),
     revenue: metrics.has('revenue'),
     rpm: rpmShownIn(metrics),
+    views: metrics.has('views'),
     impressions: metrics.has('impressions'),
     ctr: metrics.has('ctr'),
   }
@@ -302,6 +354,7 @@ function chartsOnDaysOf(days: ChartDay[]): Record<ChartCard, boolean> {
     watchTime: true,
     revenue: earning,
     rpm: earning,
+    views: true,
     impressions: held,
     ctr: held,
   }
@@ -314,14 +367,23 @@ function chartsOnDaysOf(days: ChartDay[]): Record<ChartCard, boolean> {
  * charts only when they carry the stored history. The engaged views chart's views line rides with
  * engaged views, and RPM needs revenue and engaged views both (`rpmShownIn`). Revenue only's set
  * draws the revenue chart alone when the days carry revenue, and none without it (stillstats#102);
- * every metric by default.
+ * every metric by default. The views chart, after RPM, draws only with `summaryCharts`, the channel
+ * summary's stack with `release_chart_toggles` on, and with the views in the set (stillstats#293):
+ * the stack with the flag off and a video's detail screen keep the views line on the engaged views
+ * chart instead.
  */
-export function chartsDrawnOf(days: ChartDay[], metrics: MetricSet = everyMetric): ChartCard[] {
+export function chartsDrawnOf(
+  days: ChartDay[],
+  metrics: MetricSet = everyMetric,
+  summaryCharts = false,
+): ChartCard[] {
   if (days.length === 0) return []
   const inSet = chartsInSetOf(metrics)
   const onDays = chartsOnDaysOf(days)
   // The charts stack in the fixed chart order.
-  return chartCards.filter((card) => inSet[card] && onDays[card])
+  return chartCards.filter(
+    (card) => inSet[card] && onDays[card] && (card !== 'views' || summaryCharts),
+  )
 }
 
 /**

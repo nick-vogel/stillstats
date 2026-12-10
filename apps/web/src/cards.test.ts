@@ -21,13 +21,14 @@ import { everythingSaved, revenueOnlySaved } from './layout-seeds.ts'
 import { metricSetOf } from './preferences.ts'
 
 describe('the views, subscribers gained and average view duration cards (stillstats#133)', () => {
-  test("each shows YouTube's number in the locale's digits, with no chart to choose", () => {
+  // The views card toggles the views chart with release_chart_toggles on (stillstats#293).
+  test("each shows YouTube's number in the locale's digits, and only the views card has a chart", () => {
     expect([
       viewsCardOf(34_000, 'en-US'),
       subscribersGainedCardOf(1250, 'de-DE'),
       averageViewDurationCardOf(131, 'en-US'),
     ]).toEqual([
-      { label: 'Views', text: '34,000' },
+      { label: 'Views', text: '34,000', chart: 'views' },
       { label: 'Subscribers gained', text: '1.250' },
       { label: 'Average view duration', text: '2:11' },
     ])

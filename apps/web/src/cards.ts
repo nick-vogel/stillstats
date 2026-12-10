@@ -42,8 +42,10 @@ export interface Card extends Figure {
   /** The text of a button under the message, which opens the revenue consent screen. */
   consentButton?: string
   /**
-   * The chart the card chooses on a screen too small to stack the charts. A card with a message has
-   * none, so it never chooses a chart.
+   * The chart the card chooses on a screen too small to stack the charts, or with
+   * `release_chart_toggles` on, toggles. It chooses only while the screen draws that chart
+   * (`ChartCardChoice.charts`), so the views card's views chart only on the channel summary with
+   * the flag on (stillstats#293). A card with a message has none, so it never chooses a chart.
    */
   chart?: ChartCard
   /**
@@ -134,11 +136,12 @@ export function watchHoursCardOf(minutes: number, locale?: string): Card {
 }
 
 /**
- * The channel's views. No chart of its own, so it never chooses one on a screen too small to stack
- * the charts.
+ * The channel's views, whose chart, the views chart, it toggles with `release_chart_toggles` on
+ * (stillstats#293). With it off it never chooses one on a screen too small to stack the charts, as
+ * that screen's charts (`chartsDrawnOf` without `summaryCharts`) never hold the views chart.
  */
 export function viewsCardOf(views: number, locale?: string): Card {
-  return { label: cardLabels.views, text: views.toLocaleString(locale) }
+  return { label: cardLabels.views, text: views.toLocaleString(locale), chart: 'views' }
 }
 
 /** The subscribers the channel gained, YouTube's own total. No chart of its own. */

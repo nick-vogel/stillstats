@@ -9,6 +9,7 @@ import {
   type PreferencesUpdate,
   pageSizes,
   revenueCurrencies,
+  singleChartCards,
   themes,
   viewPreferences,
   visibilities,
@@ -291,7 +292,7 @@ describe('seam 1: the signed-in user’s preferences', () => {
   // The chart choice is a set of the charts the app knows (stillstats#289). Each refusal leaves the
   // choice saved before it, so the check is on the set, not on an unknown key.
   test.for([
-    ['a chart choice naming a chart the app does not know', '{"chartChoice":["views"]}'],
+    ['a chart choice naming a chart the app does not know', '{"chartChoice":["likes"]}'],
     ['a chart choice naming a chart twice', '{"chartChoice":["rpm","rpm"]}'],
     ['a string for the chart choice', '{"chartChoice":"rpm"}'],
     ['a null chart choice', '{"chartChoice":null}'],
@@ -335,7 +336,7 @@ describe('seam 1: the signed-in user’s preferences', () => {
         { compareToEarlierRange: on },
       ]),
       ...chartModes.map((chartMode) => ({ chartMode })),
-      ...chartCards.map((chartCard) => ({ chartCard })),
+      ...singleChartCards.map((chartCard) => ({ chartCard })),
       { chartChoice: [] },
       ...chartCards.map((card) => ({ chartChoice: [card] })),
       { chartChoice: [...chartCards] },
@@ -443,6 +444,23 @@ describe('seam 1: the signed-in user’s preferences', () => {
       status: 200,
       body: { ...answerDefaults, chartCard: 'rpm' },
     })
+  })
+
+  // The old chart card takes only the six charts the previous release and the database's check
+  // know; a chart choice takes the views chart (stillstats#293).
+  test('a chart choice of the views chart is saved, and the views chart as the old chart card is refused', async ({
+    web,
+  }) => {
+    const browser = await signIn(await startApi(web), creator)
+
+    const saved = await put(browser, '{"chartChoice":["views"]}')
+
+    expect(saved).toEqual({ status: 200, body: { ...answerDefaults, chartChoice: ['views'] } })
+    expect(await put(browser, '{"chartCard":"views"}')).toEqual({
+      status: 400,
+      body: { error: 'invalid_preference' },
+    })
+    expect(await read(browser)).toEqual(saved)
   })
 
   // The chart choice (stillstats#289) is saved beside the old chart card, which the previous
