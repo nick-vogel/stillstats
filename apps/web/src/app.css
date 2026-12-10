@@ -2250,6 +2250,20 @@
   white-space: nowrap;
 }
 
+/* The net subscribers plot's line at zero (stillstats issue 294), at zero's place, which the app
+   sets as its top: a solid line the full width of the plot in the axis's ink, above the bottom
+   edge when a day is below zero. Like the history start it sits under the series and the cursor
+   and takes no pointer. */
+.zero-line {
+  position: absolute;
+  inset-inline: 0;
+  height: 0;
+  border-block-start: 1px solid currentColor;
+  opacity: 0.6;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
 /* The charts stack on one x axis. */
 .metric-chart {
   display: grid;
@@ -2989,9 +3003,14 @@
    to 2. A shorter month can drop a line just short of a step, so what follows can move up a line
    there.
    .placeholder-total-note holds the 93 character running total note under the charts: 3 lines
-   below 321px (20.0625rem), 2 from it and 1 from 616px (38.5rem). */
+   below 321px (20.0625rem), 2 from it and 1 from 616px (38.5rem).
+   .placeholder-net-every-format-note holds the 33 character note under the net subscribers
+   chart's heading with a format chosen, "These numbers count every format.": 1 line at every
+   width, as the note is 264px wide and the chart's box never narrower than 299px from a 280px
+   screen to a 1440px one (stillstats issue 350). */
 .placeholder-note,
-.placeholder-total-note {
+.placeholder-total-note,
+.placeholder-net-every-format-note {
   width: min(24rem, 100%);
   height: calc(var(--lines) * 0.9375rem * 1.6 + 1rem);
 }
@@ -3002,6 +3021,10 @@
 
 .placeholder-total-note {
   --lines: 3;
+}
+
+.placeholder-net-every-format-note {
+  --lines: 1;
 }
 
 @container signed-in-screen (min-width: 18.3125rem) {
@@ -3393,6 +3416,14 @@
   border-color: var(--accent);
   background: var(--accent);
   color: var(--on-accent);
+}
+
+/* The screen's fallback, the default shown in place of a choice it cannot draw, keeps its pressed
+   look, but takes no pointer cursor, as a press on it does nothing (stillstats issue 351). */
+.card-choose[aria-disabled="true"],
+.card-choose-detail[aria-disabled="true"],
+.chart-toggles .button[aria-disabled="true"] {
+  cursor: default;
 }
 
 /* A heading toggle's place in the charts placeholder: the toggle's own classes and its chart's

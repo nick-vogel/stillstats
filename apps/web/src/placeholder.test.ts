@@ -48,12 +48,20 @@ function chartsPlaceholderOn(
   saved: Preferences = {},
   toggles = false,
   revenueConsented = true,
+  part?: 'charts' | 'table',
+  subscribersCard = false,
 ): string {
   return renderToStaticMarkup(
     createElement(
       PreferencesContext,
       { value: { saved, save: () => {}, settled: async () => {} } },
-      createElement(MetricChartsPlaceholder, { route, toggles, revenueConsented }),
+      createElement(MetricChartsPlaceholder, {
+        route,
+        ...(part ? { part } : {}),
+        toggles,
+        revenueConsented,
+        subscribersCard,
+      }),
     ),
   )
 }
@@ -91,12 +99,13 @@ describe('the charts placeholder with the chart toggles (stillstats#290)', () =>
     }
   }
 
-  test('nothing saved holds one chart place, with the legend, and the marker row under the axis', () => {
+  // The summary's engaged views chart lands with no legend with the toggles on (stillstats#293).
+  test('nothing saved holds one chart place, with no legend, and the marker row under the axis', () => {
     const markup = chartsPlaceholderOn(defaultRoute, {}, true)
 
     expect(placesIn(markup)).toEqual({
       section: 'video-detail-section metric-charts metric-charts-toggled',
-      places: [['heading', 'legend', 'chart']],
+      places: [['heading', 'chart']],
       markerRows: 1,
       stackedOnly: false,
     })
@@ -105,7 +114,7 @@ describe('the charts placeholder with the chart toggles (stillstats#290)', () =>
     )
   })
 
-  test('a saved choice of engaged views, revenue and CTR holds three, the legend in the first only, and a marker row under the first', () => {
+  test('a saved choice of engaged views, revenue and CTR holds three, with no legend, and a marker row under the first', () => {
     const markup = chartsPlaceholderOn(
       defaultRoute,
       { chartChoice: ['engagedViews', 'revenue', 'ctr'] },
@@ -115,7 +124,7 @@ describe('the charts placeholder with the chart toggles (stillstats#290)', () =>
     expect(placesIn(markup)).toEqual({
       section: 'video-detail-section metric-charts metric-charts-toggled',
       places: [
-        ['heading', 'legend', 'chart'],
+        ['heading', 'chart'],
         ['heading', 'chart'],
         ['heading', 'chart'],
       ],
@@ -128,27 +137,69 @@ describe('the charts placeholder with the chart toggles (stillstats#290)', () =>
     expect(mirror).toBeLessThan(charts[1] ?? -1)
   })
 
-  test('Revenue only holds one chart place with no legend and no marker row', () => {
-    expect(placesIn(chartsPlaceholderOn(defaultRoute, revenueOnlySaved, true))).toEqual({
+  test('a saved choice of engaged views and views holds two places, and a marker row under the first (stillstats#293)', () => {
+    expect(
+      placesIn(chartsPlaceholderOn(defaultRoute, { chartChoice: ['engagedViews', 'views'] }, true)),
+    ).toEqual({
       section: 'video-detail-section metric-charts metric-charts-toggled',
-      places: [['heading', 'chart']],
-      markerRows: 0,
+      places: [
+        ['heading', 'chart'],
+        ['heading', 'chart'],
+      ],
+      markerRows: 2,
       stackedOnly: false,
     })
+  })
+
+  // stillstats#334: the marker row sits under the first chart shown, whatever chart that is.
+  test('Revenue only holds one chart place with no legend, and the marker row under the axis', () => {
+    const markup = chartsPlaceholderOn(defaultRoute, revenueOnlySaved, true)
+
+    expect(placesIn(markup)).toEqual({
+      section: 'video-detail-section metric-charts metric-charts-toggled',
+      places: [['heading', 'chart']],
+      markerRows: 1,
+      stackedOnly: false,
+    })
+    expect(markup.indexOf('placeholder-axis')).toBeLessThan(
+      markup.indexOf('placeholder-upload-markers'),
+    )
+  })
+
+  // stillstats#333: without revenue consent no chart and no numbers table column can draw in
+  // Revenue only, so the landed charts render nothing, and the placeholder holds nothing either.
+  test('Revenue only without revenue consent holds nothing, in either part, as nothing lands, where the flag off holds the toolbar, one chart, the axis, the note and the table', () => {
+    for (const part of [undefined, 'charts', 'table'] as const) {
+      expect(chartsPlaceholderOn(defaultRoute, revenueOnlySaved, true, false, part)).toBe('')
+    }
+
+    const shapesOf = (markup: string) =>
+      [...markup.matchAll(/class="placeholder placeholder-([\w-]+)"/g)].map(([, shape]) => shape)
+    expect(shapesOf(chartsPlaceholderOn(defaultRoute, revenueOnlySaved, false, false))).toEqual([
+      'toolbar',
+      'heading',
+      'chart',
+      'axis',
+      'note',
+      'table',
+    ])
   })
 })
 
 // stillstats#291: the placeholder holds the places of the charts card's heading toggles, one per
 // chart the page expects to draw, and the empty state's line for the saved empty set.
 describe("the charts placeholder's heading toggles and empty state (stillstats#291)", () => {
-  test('nothing saved, in Everything, holds a toggle place for each of the six charts in the fixed order, before the toolbar, and one chart place', () => {
+  test('nothing saved, in Everything, holds a toggle place for each of the nine charts in the fixed order, before the toolbar, and one chart place', () => {
     const markup = chartsPlaceholderOn(defaultRoute, {}, true)
 
     expect(togglePlacesIn(markup)).toEqual([
-      'Engaged views and views',
+      'Engaged views',
       'Watch hours',
       'Estimated revenue',
       'RPM',
+      'Views',
+      'Subscribers gained',
+      'Average view duration',
       'Impressions',
       'Impressions click-through rate',
     ])
@@ -169,8 +220,11 @@ describe("the charts placeholder's heading toggles and empty state (stillstats#2
 
   test('without revenue consent, holds no revenue or RPM toggle place, and in Revenue only no toggle row, as no chart is expected', () => {
     expect(togglePlacesIn(chartsPlaceholderOn(defaultRoute, {}, true, false))).toEqual([
-      'Engaged views and views',
+      'Engaged views',
       'Watch hours',
+      'Views',
+      'Subscribers gained',
+      'Average view duration',
       'Impressions',
       'Impressions click-through rate',
     ])
@@ -185,9 +239,39 @@ describe("the charts placeholder's heading toggles and empty state (stillstats#2
       ([, shape]) => shape,
     )
 
-    expect(togglePlacesIn(markup)).toHaveLength(6)
+    expect(togglePlacesIn(markup)).toHaveLength(9)
     expect(shapes).toEqual(['toolbar', 'charts-empty', 'note', 'table'])
     expect(markup).not.toContain('class="metric-chart"')
+  })
+
+  // stillstats#294: the net subscribers chart lands only with the Subscribers card in the layout,
+  // and with a format chosen under its note that it counts every format.
+  test('with the Subscribers card in the layout, holds the net subscribers toggle place last, and a saved net chart its place, with a note place under a format', () => {
+    const saved: Preferences = { chartChoice: ['subscribers'] }
+    const all = chartsPlaceholderOn(defaultRoute, { ...saved }, true, true, 'charts', true)
+    const short = chartsPlaceholderOn(
+      { ...defaultRoute, format: 'short' },
+      { ...saved },
+      true,
+      true,
+      'charts',
+      true,
+    )
+    /** The shapes from the first chart place's heading to the axis, the chart places'. */
+    const chartShapesOf = (markup: string) => {
+      const shapes = [...markup.matchAll(/class="placeholder placeholder-([\w-]+)"/g)].map(
+        ([, shape]) => shape,
+      )
+      return shapes.slice(shapes.indexOf('heading'), shapes.indexOf('axis'))
+    }
+
+    expect(togglePlacesIn(all)?.at(-1)).toBe('Net subscribers')
+    expect(chartShapesOf(all)).toEqual(['heading', 'chart'])
+    expect(chartShapesOf(short)).toEqual(['heading', 'net-every-format-note', 'chart'])
+    // Without the card, the saved net chart holds the default's place, and no toggle place.
+    const without = chartsPlaceholderOn(defaultRoute, { ...saved }, true, true, 'charts')
+    expect(togglePlacesIn(without)).not.toContain('Net subscribers')
+    expect(chartShapesOf(without)).toEqual(['heading', 'chart'])
   })
 })
 
@@ -595,9 +679,9 @@ describe("the video detail's charts placeholder with the chart toggles (stillsta
     revenueConsentedAt: consented ? '2026-10-01T00:00:00.000Z' : null,
   })
 
-  /** The detail placeholder's charts section, from its tag to the numbers table's place. */
-  function chartsSectionOf(saved: Preferences, channel: ListedChannel): string {
-    const markup = renderToStaticMarkup(
+  /** The detail placeholder's markup, with the chart toggles on. */
+  function detailOf(saved: Preferences, channel: ListedChannel): string {
+    return renderToStaticMarkup(
       createElement(
         PreferencesContext,
         { value: { saved, save: () => {}, settled: async () => {} } },
@@ -611,6 +695,11 @@ describe("the video detail's charts placeholder with the chart toggles (stillsta
         }),
       ),
     )
+  }
+
+  /** The detail placeholder's charts section, from its tag to the numbers table's place. */
+  function chartsSectionOf(saved: Preferences, channel: ListedChannel): string {
+    const markup = detailOf(saved, channel)
     const start = markup.indexOf('<div class="video-detail-section metric-charts')
     return markup.slice(start, markup.indexOf('placeholder-table', start))
   }
@@ -666,6 +755,11 @@ describe("the video detail's charts placeholder with the chart toggles (stillsta
     expect(placesIn(section).charts).toBe(0)
     expect(section).toContain('placeholder-charts-empty')
     expect(section).not.toContain('placeholder-axis')
+  })
+
+  test('Revenue only holds the revenue chart place with revenue consent, and no charts section without it, as none lands (stillstats#333)', () => {
+    expect(placesIn(chartsSectionOf(revenueOnlySaved, channelOf(true))).charts).toBe(1)
+    expect(detailOf(revenueOnlySaved, channelOf(false))).not.toContain('metric-charts')
   })
 
   test('the same saved choice holds watch hours alone without revenue consent', () => {

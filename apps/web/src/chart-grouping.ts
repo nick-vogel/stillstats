@@ -9,13 +9,7 @@ import type { HoverCard } from './chart-slider.ts'
 import { dayCtrOf, daysCarryHistory, impressionsOf } from './history.ts'
 import type { Option } from './ListSelect.tsx'
 import { heldDaysLabelOf } from './processing.ts'
-import {
-  axisLabelOf,
-  type ChartDay,
-  daysCarryRevenue,
-  numberColumns,
-  revenueAmountColumns,
-} from './views-chart.ts'
+import { axisLabelOf, type ChartDay, summedColumnsOf } from './views-chart.ts'
 
 // Approved by Nick word for word on 2026-12-07, in stillstats#249. Change them only with Nick.
 export const chartGroupingText = {
@@ -142,14 +136,13 @@ export interface Period {
 
 /**
  * A period's figures as one point, by the grouping rule per metric (ADR 0013): engaged views, views,
- * watch time and each revenue amount the sum of its days; impressions the sum of the days the
+ * watch time, each revenue amount, and subscribers gained and net subscribers (stillstats#294) the
+ * sum of its days; impressions the sum of the days the
  * history holds, and CTR their clicks over their impressions, none with no impressions. Nothing is
  * averaged, and nothing is scaled up to a full period.
  */
 function pointOf(days: ChartDay[]): ChartDay {
-  const columns = daysCarryRevenue(days)
-    ? [...numberColumns, ...revenueAmountColumns]
-    : numberColumns
+  const columns = summedColumnsOf(days)
   type Column = (typeof columns)[number]
   const sums = Object.fromEntries(columns.map((column) => [column, 0])) as Record<Column, number>
   for (const day of days) {

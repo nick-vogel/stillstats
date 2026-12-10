@@ -51,6 +51,23 @@ const noChannelDay: Omit<ChannelDayTotals, 'day'> = {
   averageViewDuration: 0,
 }
 
+/**
+ * The whole channel's subscribers gained and lost on each day of `daily`, in the same order: every
+ * format's row for the day, or zeros when its series holds none, as a revenue row is laid on the
+ * days (`withRevenueOf`). The two series are cached apart, so on Lifetime, which runs to Google's
+ * latest row, either can run a day past the other; `daily` sets the days.
+ */
+function everyFormatSubscribersOf(
+  daily: { day: string }[],
+  everyFormat: ChannelDayTotals[],
+): NonNullable<ChannelSummaryAnswer['everyFormatSubscribers']> {
+  const rowOf = new Map(everyFormat.map((row) => [row.day, row]))
+  return daily.map(({ day }) => {
+    const { subscribersGained, subscribersLost } = rowOf.get(day) ?? noChannelDay
+    return { day, subscribersGained, subscribersLost }
+  })
+}
+
 type RevenuePart =
   | { ok: true; revenue: ChannelRevenue; days: ChannelDayRevenue[] }
   | ReturnType<typeof refusedRevenue>
@@ -189,7 +206,8 @@ async function uploadsPartOf(
  * The whole channel, or one format of it, over a calendar window or lifetime: its totals, the
  * subscribers gained and the average view duration among them, read in one query, its daily series
  * and revenue, with a format chosen the whole channel's subscribers gained and lost by day
- * (`everyFormatSubscribers`, since YouTube ties almost no unsubscribes to a format), the uploads
+ * (`everyFormatSubscribers`, since YouTube ties almost no unsubscribes to a format, laid on the days
+ * of the daily series, and left out when its read is refused, which never refuses the summary), the uploads
  * published in it (`uploadsPartOf`) and, for a paid channel, its impressions and CTR history
  * (`withHistoryOf`). One format's history counts the videos of that
  * lifetime format; a video outside the uploads counts only in every format. A custom range outside
@@ -280,9 +298,9 @@ export async function summariseChannel(
   )
   if (!totals.ok) return totals
   if (!series.ok) return series
-  // With a format chosen, the whole channel's subscribers gained and lost by day.
-  const everyFormatSeries = creatorContentType ? everyFormatRead : undefined
-  if (everyFormatSeries && !everyFormatSeries.ok) return everyFormatSeries
+  // With a format chosen, the whole channel's subscribers gained and lost by day. A refusal of that
+  // read leaves the summary standing without them, as only the net subscribers chart reads them.
+  const everyFormatSeries = creatorContentType && everyFormatRead.ok ? everyFormatRead : undefined
   const revenue = revenuePartOf(revenueTotals, revenueDays, revenueByFormat, currency)
   if (!revenue.ok) return revenue
 
@@ -325,18 +343,7 @@ export async function summariseChannel(
       revenue: revenue.revenue,
       daily: history.daily,
       ...(everyFormatSeries
-        ? {
-            everyFormatSubscribers: everyDayOf(
-              range,
-              processedThrough,
-              everyFormatSeries.value,
-              noChannelDay,
-            ).map(({ day, subscribersGained, subscribersLost }) => ({
-              day,
-              subscribersGained,
-              subscribersLost,
-            })),
-          }
+        ? { everyFormatSubscribers: everyFormatSubscribersOf(daily, everyFormatSeries.value) }
         : {}),
       uploads: uploads.uploads,
       ...(history.history ? { history: history.history } : {}),

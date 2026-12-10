@@ -1986,6 +1986,11 @@ describe('the web app in the visual system', () => {
       ],
     ],
     [
+      "net subscribers chart's every-format note",
+      '.placeholder-net-every-format-note',
+      [[null, '1']],
+    ],
+    [
       "launch chart's first-10 note",
       '.placeholder-first-rows-note',
       [

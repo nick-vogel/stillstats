@@ -17,6 +17,7 @@ import {
   defaultViewsSort,
   numbersTableBoxRowsOf,
   numbersTableRowsOf,
+  tableExpectedIn,
   tableSortLabelOf,
   type ViewsSort,
   viewsColumns,
@@ -817,5 +818,19 @@ describe("the numbers table's row names", () => {
     const { rows } = viewsTableOf(periodsOf(days, grouping), total, defaultViewsSort, 'en-GB')
 
     expect(rows.map(({ day }) => day)).toEqual(names)
+  })
+})
+
+// stillstats#333: whether the table is expected to show a column beside the day, before the answer
+// lands, as the charts placeholder holds the table's place only then.
+describe('the numbers table expected before the answer (stillstats#333)', () => {
+  test('in Everything, a column beside the day is expected with revenue consent and without it', () => {
+    expect(tableExpectedIn(metricSetOf(layoutSavedOf('everything')), true)).toBe(true)
+    expect(tableExpectedIn(metricSetOf(layoutSavedOf('everything')), false)).toBe(true)
+  })
+
+  test('in Revenue only, the revenue columns are expected with revenue consent, and no column without it', () => {
+    expect(tableExpectedIn(metricSetOf(revenueOnlySaved), true)).toBe(true)
+    expect(tableExpectedIn(metricSetOf(revenueOnlySaved), false)).toBe(false)
   })
 })

@@ -42,8 +42,10 @@ export interface Card extends Figure {
   /** The text of a button under the message, which opens the revenue consent screen. */
   consentButton?: string
   /**
-   * The chart the card chooses on a screen too small to stack the charts. A card with a message has
-   * none, so it never chooses a chart.
+   * The chart the card chooses on a screen too small to stack the charts, or with
+   * `release_chart_toggles` on, toggles. It chooses only while the screen draws that chart
+   * (`ChartCardChoice.charts`), so the views card's views chart only on the channel summary with
+   * the flag on (stillstats#293). A card with a message has none, so it never chooses a chart.
    */
   chart?: ChartCard
   /**
@@ -134,24 +136,39 @@ export function watchHoursCardOf(minutes: number, locale?: string): Card {
 }
 
 /**
- * The channel's views. No chart of its own, so it never chooses one on a screen too small to stack
- * the charts.
+ * The channel's views, whose chart, the views chart, it toggles with `release_chart_toggles` on
+ * (stillstats#293). With it off it never chooses one on a screen too small to stack the charts, as
+ * that screen's charts (`chartsDrawnOf` without `summaryCharts`) never hold the views chart.
  */
 export function viewsCardOf(views: number, locale?: string): Card {
-  return { label: cardLabels.views, text: views.toLocaleString(locale) }
+  return { label: cardLabels.views, text: views.toLocaleString(locale), chart: 'views' }
 }
 
-/** The subscribers the channel gained, YouTube's own total. No chart of its own. */
+/**
+ * The subscribers the channel gained, YouTube's own total, whose chart, the subscribers gained
+ * chart, it toggles with `release_chart_toggles` on (stillstats#294). With it off it never chooses
+ * one, as that screen's charts (`chartsDrawnOf` without `summaryCharts`) never hold it.
+ */
 export function subscribersGainedCardOf(subscribersGained: number, locale?: string): Card {
-  return { label: cardLabels.subscribersGained, text: subscribersGained.toLocaleString(locale) }
+  return {
+    label: cardLabels.subscribersGained,
+    text: subscribersGained.toLocaleString(locale),
+    chart: 'subscribersGained',
+  }
 }
 
 /**
  * YouTube's average view duration, in minutes and seconds, as the retention screen and the sponsor
- * report show a time. No chart of its own.
+ * report show a time, whose chart, the average view duration chart, it toggles with
+ * `release_chart_toggles` on (stillstats#295). With it off it never chooses one, as that screen's
+ * charts (`chartsDrawnOf` without `summaryCharts`) never hold it.
  */
 export function averageViewDurationCardOf(seconds: number, locale?: string): Card {
-  return { label: cardLabels.averageViewDuration, text: timeLabelOf(seconds, locale) }
+  return {
+    label: cardLabels.averageViewDuration,
+    text: timeLabelOf(seconds, locale),
+    chart: 'averageViewDuration',
+  }
 }
 
 /**
@@ -208,16 +225,18 @@ function thresholdLineOf(total: number, locale?: string): RatioLine | undefined 
  * The channel's subscriber total, YouTube's own figure (stillstats#152): from 1,000 in the locale's
  * compact notation with up to three significant figures, as "87.6K", since YouTube rounds it down
  * to three; under 1,000 the exact number. Under it, how far the next of YouTube's own subscriber
- * thresholds is (stillstats#153, `thresholdLineOf`), with no line from 100,000,000. With no total,
- * as when Google answers no statistics, the app's "No data" as a sentence, with no line. No chart of
- * its own, so it never chooses one.
+ * thresholds is (stillstats#153, `thresholdLineOf`), with no line from 100,000,000. Its chart is
+ * the net subscribers chart, which it toggles with `release_chart_toggles` on (stillstats#294), and
+ * with it off never chooses, as no chart that screen draws is it. With no total, as when Google
+ * answers no statistics, the app's "No data" as a sentence, with no line and no chart.
  */
 export function subscribersCardOf(total: number | undefined, locale?: string): Card {
   const label = cardLabels.subscribers
   if (total === undefined) return { label, text: noDataLabel, message: true }
   const text = total < 1000 ? total.toLocaleString(locale) : compactOf(total, locale)
   const line = thresholdLineOf(total, locale)
-  return line ? { label, text, ratio: line } : { label, text }
+  const chart = 'subscribers'
+  return line ? { label, text, ratio: line, chart } : { label, text, chart }
 }
 
 export function revenueReportedIn(days: Pick<ChannelDay, 'estimatedRevenue'>[]): boolean {

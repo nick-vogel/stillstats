@@ -40,7 +40,7 @@ import { ListSelect } from './ListSelect.tsx'
 import { launchChartText } from './launch-chart.ts'
 import { everythingSaved, layoutSavedOf, revenueOnlySaved } from './layout-seeds.ts'
 import { MetricCharts } from './MetricCharts.tsx'
-import { metricChartsText } from './metric-charts.ts'
+import { chartHeadingsOf, metricChartsText } from './metric-charts.ts'
 import { NumbersTable } from './NumbersTable.tsx'
 import { newestAverageTextOf, newestHistoryAverageTextOf } from './newest-average.ts'
 import { MetricChartsPlaceholder } from './Placeholder.tsx'
@@ -878,10 +878,13 @@ describe("the stacked charts' headings and scale labels", () => {
     estimatedRedPartnerRevenue: 0,
   })
 
-  function chartsOf(days: ChartDay[]): string {
+  function chartsOf(days: ChartDay[], summaryCharts = false): string {
     return markupOf(
       createElement(MetricCharts, {
         days,
+        summaryCharts,
+        // The layout holds the Subscribers card wherever the summary's charts draw (stillstats#294).
+        subscribersCard: summaryCharts,
         total: {
           engagedViews: days.reduce((sum, { engagedViews }) => sum + engagedViews, 0),
           views: days.length,
@@ -961,33 +964,61 @@ describe("the stacked charts' headings and scale labels", () => {
 
   // Pinned before creator-analytics#369 moved the stacked charts onto TanStack Charts, so the port
   // keeps each chart's heading, its approved name and its slider.
-  test('each stacked chart keeps its heading and a slider with its approved name and no point', () => {
-    // A paid channel's days, which carry the stored history, so every chart draws.
-    const held = { impressions: 10, ctr: 0.1 }
-    const markup = chartsOf([
-      { ...dayOf('2026-09-01', 1, 3), ...held },
-      { ...dayOf('2026-09-02', 2, 1), ...held },
-    ])
-    const charts = markup.split('<div class="metric-chart">').slice(1)
-    const sliderOf = (chart: string) => {
-      const slider = /<[a-z]+ [^>]*role="slider"[^>]*>/.exec(chart)?.[0] ?? ''
-      const attribute = (name: string) => new RegExp(`${name}="([^"]*)"`).exec(slider)?.[1]
-      return { label: attribute('aria-label'), valueText: attribute('aria-valuetext') }
-    }
+  // Without `summaryCharts`, as with release_chart_toggles off and on a video's detail screen, no
+  // views chart draws; with it, the views chart draws, and engaged views alone (stillstats#293), and
+  // the subscribers gained and net subscribers charts (stillstats#294), and the average view
+  // duration chart (stillstats#295).
+  const { views, subscribersGained, subscribers, averageViewDuration } = metricChartsText.headings
+  test.each([
+    [
+      'without summaryCharts',
+      false,
+      Object.values(metricChartsText.headings).filter(
+        (heading) =>
+          ![views, subscribersGained, subscribers, averageViewDuration].includes(heading),
+      ),
+    ],
+    ['with summaryCharts', true, Object.values(chartHeadingsOf(true))],
+  ])(
+    '%s, each stacked chart keeps its heading and a slider with its approved name and no point',
+    (_name, summaryCharts, headings) => {
+      // A paid channel's days, which carry the stored history, the subscribers and the average
+      // view duration, so every chart draws.
+      const held = {
+        impressions: 10,
+        ctr: 0.1,
+        subscribersGained: 2,
+        netSubscribers: -1,
+        averageViewDuration: 95,
+      }
+      const markup = chartsOf(
+        [
+          { ...dayOf('2026-09-01', 1, 3), ...held },
+          { ...dayOf('2026-09-02', 2, 1), ...held },
+        ],
+        summaryCharts,
+      )
+      const charts = markup.split('<div class="metric-chart">').slice(1)
+      const sliderOf = (chart: string) => {
+        const slider = /<[a-z]+ [^>]*role="slider"[^>]*>/.exec(chart)?.[0] ?? ''
+        const attribute = (name: string) => new RegExp(`${name}="([^"]*)"`).exec(slider)?.[1]
+        return { label: attribute('aria-label'), valueText: attribute('aria-valuetext') }
+      }
 
-    expect(
-      charts.map((chart) => ({
-        heading: /<h2>([^<]*)<\/h2>/.exec(chart)?.[1],
-        ...sliderOf(chart),
-      })),
-    ).toEqual(
-      Object.values(metricChartsText.headings).map((heading) => ({
-        heading,
-        label: chartLabelOf(heading),
-        valueText: 'No point selected',
-      })),
-    )
-  })
+      expect(
+        charts.map((chart) => ({
+          heading: /<h2>([^<]*)<\/h2>/.exec(chart)?.[1],
+          ...sliderOf(chart),
+        })),
+      ).toEqual(
+        headings.map((heading) => ({
+          heading,
+          label: chartLabelOf(heading),
+          valueText: 'No point selected',
+        })),
+      )
+    },
+  )
 })
 
 describe("the channel summary's place in a window after publish", () => {

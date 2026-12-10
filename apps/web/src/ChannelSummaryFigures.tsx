@@ -2,6 +2,7 @@ import {
   type BuiltInLayoutKey,
   type CardType,
   type ChannelSummaryAnswer,
+  chartCards,
   currencyOf,
   type ErrorAnswer,
   type ListedChannel,
@@ -42,6 +43,7 @@ import {
   metricSetOf,
   rpmAdsAndPremiumOnlyOf,
   studioLinkViewOf,
+  subscribersCardIn,
   usePreferences,
   useViewInSavedCurrency,
   visibilityOf,
@@ -167,8 +169,12 @@ export interface SummaryStart {
  * (stillstats#257). On a screen too small to stack the charts, the cards choose the one that shows,
  * where more than one is drawn. With `chartToggles` (`release_chart_toggles`, stillstats#290), at
  * every screen size, the cards toggle the charts that show while the layout holds the charts card
- * (`useChartToggles`). With `grouped` (`release_chart_grouping`, stillstats#249) the
- * charts and the numbers table group their days by the grouping in force.
+ * (`useChartToggles`), the views card among them, whose views chart takes the views line off the
+ * engaged views chart (`summaryCharts`, stillstats#293), and the subscribers gained card and the
+ * Subscribers card, whose net subscribers chart draws while the layout holds it (stillstats#294),
+ * and the average view duration card, whose chart draws under the Day grouping alone
+ * (stillstats#295). With `grouped` (`release_chart_grouping`, stillstats#249) the charts and the
+ * numbers table group their days by the grouping in force.
  */
 function SummaryFiguresView({
   view,
@@ -197,9 +203,19 @@ function SummaryFiguresView({
 }) {
   const { saved } = usePreferences()
   const chartsCard = layoutOf(saved).cards.some(({ type }) => type === 'charts')
+  // The net subscribers chart draws only while the layout holds the Subscribers card (stillstats#294).
+  const subscribersCard = subscribersCardIn(saved)
   // Both are called on every render, so the hook order never changes with the flag; one is used.
   const stackChoice = useChartChoice(route, navigate, view.daily)
-  const toggles = useChartToggles(route, navigate, view.daily, chartsCard)
+  const toggles = useChartToggles(
+    route,
+    navigate,
+    view.daily,
+    chartsCard,
+    chartCards,
+    subscribersCard,
+    grouped,
+  )
   const { choice, shown } = chartToggles ? toggles : stackChoice
   const Charts = useChartOfMount(LoadedMetricCharts, LazyMetricCharts)
   const canUpgrade = useCanUpgrade()
@@ -217,6 +233,11 @@ function SummaryFiguresView({
       part,
       grouped,
       toggled: chartToggles,
+      // The views chart, and engaged views alone, with the flag on alone (stillstats#293), and the
+      // subscriber charts (stillstats#294).
+      summaryCharts: chartToggles,
+      subscribersCard,
+      netSubscribersEveryFormat: view.netSubscribersEveryFormat,
       // The charts card's heading toggles (stillstats#291), with the flag on alone.
       choice: chartToggles ? choice : undefined,
     }
@@ -229,6 +250,7 @@ function SummaryFiguresView({
               part={part}
               toggles={chartToggles}
               revenueConsented={revenueConsented}
+              subscribersCard={subscribersCard}
             />
           }
         >
@@ -309,7 +331,7 @@ function SummaryFiguresView({
  * card is (stillstats#257), with the **Change** line's place where the landed cards hold it
  * (`compare`, stillstats#277). With `toggles` (`release_chart_toggles`, stillstats#290), the charts'
  * place holds the charts the saved choice shows, the revenue and RPM charts only with
- * `revenueConsented`.
+ * `revenueConsented`, and the net subscribers chart only with the Subscribers card in the layout.
  */
 function ChannelSummaryPlaceholder({
   route,
@@ -325,6 +347,7 @@ function ChannelSummaryPlaceholder({
   compare: boolean
 }) {
   const { saved } = usePreferences()
+  const subscribersCard = subscribersCardIn(saved)
   return (
     <div className="placeholders" aria-busy="true">
       <SummaryGrid
@@ -341,6 +364,7 @@ function ChannelSummaryPlaceholder({
               part="charts"
               toggles={toggles}
               revenueConsented={revenueConsented}
+              subscribersCard={subscribersCard}
             />
           ) : type === 'numbersTable' ? (
             <MetricChartsPlaceholder
@@ -348,6 +372,7 @@ function ChannelSummaryPlaceholder({
               part="table"
               toggles={toggles}
               revenueConsented={revenueConsented}
+              subscribersCard={subscribersCard}
             />
           ) : (
             <Placeholder shape="card" />

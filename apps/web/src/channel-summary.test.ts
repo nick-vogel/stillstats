@@ -121,12 +121,24 @@ const labelsAfterRevenue = [
 /**
  * The cards after revenue for `answer` with every metric in the set: its views, subscribers gained
  * and average view duration, and, as it carries no stored history, the impressions and CTR cards
- * saying none is stored (stillstats#133).
+ * saying none is stored (stillstats#133). The views card toggles the views chart with
+ * release_chart_toggles on (stillstats#293), the subscribers gained card its own (stillstats#294),
+ * and the average view duration card its own (stillstats#295).
  */
 const cardsAfterRevenue = [
-  { type: 'views', label: 'Views', text: '34,000' },
-  { type: 'subscribersGained', label: 'Subscribers gained', text: '3,150' },
-  { type: 'averageViewDuration', label: 'Average view duration', text: '2:11' },
+  { type: 'views', label: 'Views', text: '34,000', chart: 'views' },
+  {
+    type: 'subscribersGained',
+    label: 'Subscribers gained',
+    text: '3,150',
+    chart: 'subscribersGained',
+  },
+  {
+    type: 'averageViewDuration',
+    label: 'Average view duration',
+    text: '2:11',
+    chart: 'averageViewDuration',
+  },
   {
     type: 'impressions',
     label: 'Impressions',
@@ -230,6 +242,7 @@ describe("what the channel summary shows for the API's answer", () => {
       historyNote: null,
       purgeNote: null,
       daily: [],
+      netSubscribersEveryFormat: false,
       total: { engagedViews: 1200, views: 34000, estimatedMinutesWatched: 74_070 },
       lastProcessedDay: '2026-10-04',
       uploads: [],
@@ -290,6 +303,7 @@ describe("what the channel summary shows for the API's answer", () => {
       historyNote: null,
       purgeNote: null,
       daily: earningDaily,
+      netSubscribersEveryFormat: false,
       total: {
         engagedViews: 1200,
         views: 34000,
@@ -481,6 +495,37 @@ describe("what the channel summary shows for the API's answer", () => {
     expect(summaryViewOf({ ...answer, daily })).toMatchObject({ kind: 'figures', daily })
   })
 
+  // stillstats#294: the net subscribers chart's days.
+  test("lays each day's net subscribers on the days, its own gained less lost with every format", () => {
+    const day = { day: '2026-10-04', engagedViews: 3, views: 5, estimatedMinutesWatched: 9 }
+    const daily = [{ ...day, subscribersGained: 3, subscribersLost: 8 }]
+
+    expect(summaryViewOf({ ...answer, daily })).toMatchObject({
+      kind: 'figures',
+      daily: [{ ...daily[0], netSubscribers: -5 }],
+      netSubscribersEveryFormat: false,
+    })
+  })
+
+  test("with a format chosen, lays the whole channel's net subscribers on the days and says they count every format", () => {
+    const day = { day: '2026-10-04', engagedViews: 3, views: 5, estimatedMinutesWatched: 9 }
+    const daily = [{ ...day, subscribersGained: 3, subscribersLost: 0 }]
+    const everyFormatSubscribers = [{ day: '2026-10-04', subscribersGained: 5, subscribersLost: 9 }]
+
+    expect(
+      summaryViewOf({ ...answer, format: 'short', daily, everyFormatSubscribers }),
+    ).toMatchObject({
+      kind: 'figures',
+      daily: [{ ...daily[0], netSubscribers: -4 }],
+      netSubscribersEveryFormat: true,
+    })
+    // Refused, the whole channel's days are absent, and the days carry no net.
+    const refused = summaryViewOf({ ...answer, format: 'short', daily })
+    if (refused.kind !== 'figures') throw new Error(refused.kind)
+    expect(refused.daily).toEqual(daily)
+    expect(refused.netSubscribersEveryFormat).toBe(false)
+  })
+
   test("carries the answer's own totals for the numbers table, not a sum of its days", () => {
     // The days add up to 3 engaged views, 5 views and 9 minutes; the answer's totals are YouTube's
     // own.
@@ -618,18 +663,45 @@ describe('the channel summary in Revenue only (stillstats#102)', () => {
     ])
   })
 
+  // The views card toggles the views chart with release_chart_toggles on (stillstats#293).
+  test("a metric set of views alone shows the views card alone, YouTube's own number for the channel, its chart the views chart (stillstats#133, stillstats#293)", () => {
+    const view = summaryViewOf({ ...answer, revenue, daily: earningDaily }, 'en-US', {
+      metrics: new Set(['views'] as const),
+    })
+    if (view.kind !== 'figures') throw new Error(view.kind)
+
+    expect(view.cards).toEqual([{ type: 'views', label: 'Views', text: '34,000', chart: 'views' }])
+  })
+
+  // The subscribers gained card toggles its chart with release_chart_toggles on (stillstats#294).
+  test("a metric set of subscribersGained alone shows that metric's card alone, YouTube's own number for the channel, its chart the subscribers gained chart (stillstats#133, stillstats#294)", () => {
+    const view = summaryViewOf({ ...answer, revenue, daily: earningDaily }, 'en-US', {
+      metrics: new Set(['subscribersGained'] as const),
+    })
+    if (view.kind !== 'figures') throw new Error(view.kind)
+
+    expect(view.cards).toEqual([
+      {
+        type: 'subscribersGained',
+        label: 'Subscribers gained',
+        text: '3,150',
+        chart: 'subscribersGained',
+      },
+    ])
+  })
+
   test.each([
-    ['views', { type: 'views', label: 'Views', text: '34,000' }],
-    [
-      'subscribersGained',
-      { type: 'subscribersGained', label: 'Subscribers gained', text: '3,150' },
-    ],
     [
       'averageViewDuration',
-      { type: 'averageViewDuration', label: 'Average view duration', text: '2:11' },
+      {
+        type: 'averageViewDuration',
+        label: 'Average view duration',
+        text: '2:11',
+        chart: 'averageViewDuration',
+      },
     ],
   ] as const)(
-    "a metric set of %s alone shows that metric's card alone, YouTube's own number for the channel, with no chart to choose (stillstats#133)",
+    "a metric set of %s alone shows that metric's card alone, YouTube's own number for the channel, with its own chart (stillstats#133, stillstats#295)",
     (metric, card) => {
       const view = summaryViewOf({ ...answer, revenue, daily: earningDaily }, 'en-US', {
         metrics: new Set([metric]),

@@ -55,7 +55,7 @@ function togglesApi(saved: Preferences = {}): FakeApi {
 
 /**
  * A paid channel with revenue consent, whose days carry revenue in dollars and the stored history,
- * so all six charts draw: engaged views, watch hours, revenue, RPM, impressions and CTR.
+ * so all seven charts draw: engaged views, watch hours, revenue, RPM, views, impressions and CTR.
  */
 function paidApi(saved: Preferences = {}): FakeApi {
   const api = togglesApi(saved)
@@ -156,18 +156,18 @@ describe('the cards toggle a stack of charts with release_chart_toggles on (stil
   test('a press on the watch hours label shows its chart under engaged views, pressed, and a second press hides it', async () => {
     paidApi()
     const container = await render()
-    expect(headingsIn(container)).toEqual(['Engaged views and views'])
+    expect(headingsIn(container)).toEqual(['Engaged views'])
     expect(pressedIn(container, 'Watch hours')).toBe('false')
 
     await press(container, 'Watch hours')
 
-    expect(headingsIn(container)).toEqual(['Engaged views and views', 'Watch hours'])
+    expect(headingsIn(container)).toEqual(['Engaged views', 'Watch hours'])
     expect(pressedIn(container, 'Watch hours')).toBe('true')
     expect(pressedIn(container, 'Engaged views')).toBe('true')
 
     await press(container, 'Watch hours')
 
-    expect(headingsIn(container)).toEqual(['Engaged views and views'])
+    expect(headingsIn(container)).toEqual(['Engaged views'])
     expect(pressedIn(container, 'Watch hours')).toBe('false')
   })
 
@@ -180,7 +180,7 @@ describe('the cards toggle a stack of charts with release_chart_toggles on (stil
     await press(container, 'Estimated revenue')
 
     expect(headingsIn(container)).toEqual([
-      'Engaged views and views',
+      'Engaged views',
       'Watch hours',
       'Estimated revenue',
       'Impressions click-through rate',
@@ -218,8 +218,55 @@ describe('the cards toggle a stack of charts with release_chart_toggles on (stil
     togglesApi({ chartChoice: ['revenue', 'rpm'], chartCard: 'revenue' })
     const container = await render()
 
-    expect(headingsIn(container)).toEqual(['Engaged views and views'])
+    expect(headingsIn(container)).toEqual(['Engaged views'])
     expect(pressedIn(container, 'Engaged views')).toBe('true')
+  })
+
+  // stillstats#351: the default shown in place of a choice this channel cannot draw is pressed and
+  // unavailable, and a press on it changes nothing.
+  test('a saved choice of revenue and RPM on a channel without revenue shows engaged views as a pressed, disabled toggle, which a press leaves as it is', async () => {
+    const api = togglesApi({ chartChoice: ['revenue', 'rpm'], chartCard: 'revenue' })
+    const container = await render()
+    const heading = headingToggleNamed(container, 'Engaged views')
+
+    expect(pressedIn(container, 'Engaged views')).toBe('true')
+    expect(toggleNamed(container, 'Engaged views')?.getAttribute('aria-disabled')).toBe('true')
+    expect(heading?.getAttribute('aria-pressed')).toBe('true')
+    expect(heading?.getAttribute('aria-disabled')).toBe('true')
+    expect(toggleNamed(container, 'Watch hours')?.getAttribute('aria-disabled')).toBeNull()
+    expect(headingToggleNamed(container, 'Watch hours')?.getAttribute('aria-disabled')).toBeNull()
+
+    await press(container, 'Engaged views')
+    await pressHeading(container, 'Engaged views')
+
+    expect(lastSaveOf(api)).toBeUndefined()
+    expect(rendered?.address()).toBe('')
+    expect(vi.mocked(track)).not.toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'chart_toggled' }),
+    )
+    expect(pressedIn(container, 'Engaged views')).toBe('true')
+  })
+
+  // stillstats#342: a press changes only its own chart, so a chosen chart this channel cannot draw
+  // stays chosen.
+  test('a press on the only chart shown, and one that turns a chart on, keep a chosen chart the summary cannot draw', async () => {
+    const api = togglesApi({ chartChoice: ['engagedViews', 'revenue'] })
+    const container = await render()
+    expect(headingsIn(container)).toEqual(['Engaged views'])
+
+    await press(container, 'Engaged views')
+
+    expect(lastSaveOf(api)).toEqual({ chartChoice: ['revenue'], chartCard: 'revenue' })
+    expect(rendered?.address()).toBe('?card=revenue')
+    expect(headingsIn(container)).toEqual(['Engaged views'])
+    expect(pressedIn(container, 'Engaged views')).toBe('true')
+    expect(container.querySelector('.metric-charts .charts-empty')).toBeNull()
+
+    await press(container, 'Watch hours')
+
+    expect(lastSaveOf(api)).toMatchObject({ chartChoice: ['watchTime', 'revenue'] })
+    expect(rendered?.address()).toBe('?card=watchTime,revenue')
+    expect(pressedIn(container, 'Engaged views')).toBe('false')
   })
 
   test('Revenue only with nothing saved shows the revenue chart, its label pressed', async () => {
@@ -263,7 +310,7 @@ describe('the cards toggle a stack of charts with release_chart_toggles on (stil
 
     await press(container, 'Watch hours')
 
-    expect(headingsIn(container)).toEqual(['Engaged views and views', 'Watch hours'])
+    expect(headingsIn(container)).toEqual(['Engaged views', 'Watch hours'])
     expect(vi.mocked(track)).not.toHaveBeenCalledWith(
       expect.objectContaining({ name: 'chart_metric_changed' }),
     )
@@ -275,13 +322,13 @@ describe('the cards toggle a stack of charts with release_chart_toggles on (stil
 
     await press(container, 'RPM')
 
-    expect(headingsIn(container)).toEqual(['Engaged views and views', 'RPM'])
+    expect(headingsIn(container)).toEqual(['Engaged views', 'RPM'])
     expect(pressedIn(container, 'RPM')).toBe('true')
     expect(pressedIn(container, 'Estimated revenue')).toBe('false')
 
     await press(container, 'Estimated revenue')
 
-    expect(headingsIn(container)).toEqual(['Engaged views and views', 'Estimated revenue', 'RPM'])
+    expect(headingsIn(container)).toEqual(['Engaged views', 'Estimated revenue', 'RPM'])
   })
 
   test("the charts' section is marked toggled, so each chart below the first plots at 6rem at every size", async () => {
@@ -289,6 +336,272 @@ describe('the cards toggle a stack of charts with release_chart_toggles on (stil
     const container = await render()
 
     expect(container.querySelector('.metric-charts.metric-charts-toggled')).not.toBeNull()
+  })
+})
+
+/**
+ * The hover card's text, as the plot's live region reads it, on the chart headed `heading` after
+ * the `keys` pressed on its focused plot: ArrowRight once is the first day.
+ */
+async function hoverOf(container: HTMLElement, heading: string, keys: string[]): Promise<string> {
+  const chart = [...container.querySelectorAll<HTMLElement>('.metric-chart')].find(
+    (one) => one.querySelector('h2')?.textContent === heading,
+  )
+  const plot = chart?.querySelector<HTMLElement>('.chart-plot')
+  if (!chart || !plot) throw new Error(`No chart headed ${heading}`)
+  await act(async () => plot.focus())
+  for (const key of keys) {
+    await act(async () => {
+      plot.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
+    })
+  }
+  return (
+    chart.querySelector('p.visually-hidden[aria-live="polite"] > span')?.textContent ?? 'no card'
+  )
+}
+
+function legendIn(container: HTMLElement, heading: string): string[] | null {
+  const chart = [...container.querySelectorAll<HTMLElement>('.metric-chart')].find(
+    (one) => one.querySelector('h2')?.textContent === heading,
+  )
+  const legend = chart?.querySelector('.views-chart-legend')
+  return legend
+    ? [...legend.querySelectorAll('li')].map(({ textContent }) => textContent ?? '')
+    : null
+}
+
+// stillstats#293: the views card toggles a views chart, and the summary's engaged views chart draws
+// engaged views alone.
+describe('the views chart with release_chart_toggles on (stillstats#293)', () => {
+  test("the views label toggles the views chart, whose hover card shows the day's views", async () => {
+    togglesApi()
+    const container = await render()
+    expect(pressedIn(container, 'Views')).toBe('false')
+
+    await press(container, 'Views')
+
+    expect(headingsIn(container)).toEqual(['Engaged views', 'Views'])
+    expect(pressedIn(container, 'Views')).toBe('true')
+    expect(await hoverOf(container, 'Views', ['ArrowRight'])).toBe('Views 700')
+
+    await press(container, 'Views')
+
+    expect(headingsIn(container)).toEqual(['Engaged views'])
+    expect(pressedIn(container, 'Views')).toBe('false')
+  })
+
+  test('in Running total mode the views chart adds the days up', async () => {
+    togglesApi({ chartChoice: ['views'] })
+    const container = await render()
+    const runningTotal = [...container.querySelectorAll<HTMLButtonElement>('button')].find(
+      ({ textContent }) => textContent === 'Running total',
+    )
+    if (!runningTotal) throw new Error('No Running total button')
+
+    await click(runningTotal)
+
+    expect(headingsIn(container)).toEqual(['Views'])
+    expect(await hoverOf(container, 'Views', ['ArrowRight', 'ArrowRight'])).toBe('Views 1,500')
+  })
+
+  test("the summary's engaged views chart is headed Engaged views, with no views line, legend or views on its hover card", async () => {
+    togglesApi()
+    const container = await render()
+
+    expect(headingsIn(container)).toEqual(['Engaged views'])
+    expect(legendIn(container, 'Engaged views')).toBeNull()
+    expect(await hoverOf(container, 'Engaged views', ['ArrowRight'])).toBe('Engaged views 600')
+    expect(headingToggleNamed(container, 'Engaged views')).not.toBeNull()
+  })
+
+  test("a video's detail screen keeps the views line on its engaged views chart, and its heading toggle the chart's name", async () => {
+    togglesApi()
+    const summary = await render()
+    expect(headingsIn(summary)).toEqual(['Engaged views'])
+    rendered?.unmount()
+
+    const container = await render('videos/video-1')
+
+    expect(headingsIn(container)[0]).toBe('Engaged views and views')
+    expect(legendIn(container, 'Engaged views and views')).toEqual(['Engaged views', 'Views'])
+    expect(await hoverOf(container, 'Engaged views and views', ['ArrowRight'])).toBe(
+      'Engaged views 600, Views 700',
+    )
+    expect(headingTogglesIn(container).map(([name]) => name)).toEqual([
+      'Engaged views and views',
+      'Watch hours',
+    ])
+  })
+
+  test('with the flag off, the engaged views chart keeps its views line and heading, and the views label is no toggle', async () => {
+    togglesApi()
+    const on = await render()
+    expect(toggleNamed(on, 'Views')).not.toBeNull()
+    rendered?.unmount()
+
+    const api = togglesApi()
+    api.clientSettings = {
+      ...api.clientSettings,
+      flags: { ...api.clientSettings.flags, release_chart_toggles: false },
+    }
+    const container = await render()
+
+    expect(headingsIn(container)).toEqual(['Engaged views and views', 'Watch hours'])
+    expect(legendIn(container, 'Engaged views and views')).toEqual(['Engaged views', 'Views'])
+    expect(await hoverOf(container, 'Engaged views and views', ['ArrowRight'])).toBe(
+      'Engaged views 600, Views 700',
+    )
+    expect(toggleNamed(container, 'Views')).toBeNull()
+  })
+})
+
+/**
+ * The fake API with the toggles on, the Subscribers card showing a total, and days that gain 12 and
+ * lose 2 subscribers on 2026-10-03, and gain 3 and lose 8 on 2026-10-04, the losing day.
+ */
+function subscribersApi(saved: Preferences = {}): FakeApi {
+  const api = togglesApi(saved)
+  api.summarySubscriberTotal = 412
+  const [first, losing] = api.summaryDays
+  if (!first || !losing) throw new Error('togglesApi answers two days')
+  api.summaryDays = [
+    { ...first, subscribersGained: 12, subscribersLost: 2 },
+    { ...losing, subscribersGained: 3, subscribersLost: 8 },
+  ]
+  return api
+}
+
+function chartHeaded(container: HTMLElement, heading: string): HTMLElement | null {
+  return (
+    [...container.querySelectorAll<HTMLElement>('.metric-chart')].find(
+      (one) => one.querySelector('h2')?.textContent === heading,
+    ) ?? null
+  )
+}
+
+/** The chart's scale labels, top then bottom. */
+function scaleLabelsIn(container: HTMLElement, heading: string): (string | null)[] {
+  return [...(chartHeaded(container, heading)?.querySelectorAll('.chart-label') ?? [])].map(
+    ({ textContent }) => textContent,
+  )
+}
+
+/** The notes under the chart's heading. */
+function chartNotesIn(container: HTMLElement, heading: string): (string | null)[] {
+  return [...(chartHeaded(container, heading)?.querySelectorAll('p.note') ?? [])].map(
+    ({ textContent }) => textContent,
+  )
+}
+
+/** Where each chart's zero line sits, as its style's `top`, by the chart's heading. */
+function zeroLinesIn(container: HTMLElement): [string | null, string][] {
+  return [...container.querySelectorAll<HTMLElement>('.metric-chart')].flatMap((chart) =>
+    [...chart.querySelectorAll<HTMLElement>('.zero-line')].map((line): [string | null, string] => [
+      chart.querySelector('h2')?.textContent ?? null,
+      line.style.top,
+    ]),
+  )
+}
+
+// stillstats#294: the subscribers gained card toggles its chart, and the Subscribers card a net
+// subscribers chart, gained less lost by day, from the whole channel with a format chosen.
+describe('the subscribers gained and net subscribers charts with release_chart_toggles on (stillstats#294)', () => {
+  test("both labels toggle their charts, which show in the fixed order, the gained chart the day's figure and the net chart a losing day below its zero line", async () => {
+    subscribersApi()
+    const container = await render()
+    expect([
+      pressedIn(container, 'Subscribers gained'),
+      pressedIn(container, 'Subscribers'),
+    ]).toEqual(['false', 'false'])
+
+    await press(container, 'Subscribers')
+    await press(container, 'Subscribers gained')
+
+    expect(headingsIn(container)).toEqual([
+      'Engaged views',
+      'Subscribers gained',
+      'Net subscribers',
+    ])
+    expect([
+      pressedIn(container, 'Subscribers gained'),
+      pressedIn(container, 'Subscribers'),
+    ]).toEqual(['true', 'true'])
+    expect(await hoverOf(container, 'Subscribers gained', ['End'])).toBe('Subscribers gained 3')
+    expect(await hoverOf(container, 'Net subscribers', ['Home'])).toBe('Net subscribers 10')
+    expect(await hoverOf(container, 'Net subscribers', ['End'])).toBe('Net subscribers -5')
+    expect(scaleLabelsIn(container, 'Net subscribers')).toEqual(['10', '-5'])
+    // 10 over the plot's 15 from -5 to 10, so zero sits a third of the way up.
+    const [line, ...others] = zeroLinesIn(container)
+    expect(others).toEqual([])
+    expect(line?.[0]).toBe('Net subscribers')
+    expect(Number.parseFloat(line?.[1] ?? '')).toBeCloseTo(66.67, 1)
+    expect(chartNotesIn(container, 'Net subscribers')).toEqual([])
+  })
+
+  test('in Running total mode the net subscribers chart shows the running sum', async () => {
+    subscribersApi({ chartChoice: ['subscribersGained', 'subscribers'] })
+    const container = await render()
+    const runningTotal = [...container.querySelectorAll<HTMLButtonElement>('button')].find(
+      ({ textContent }) => textContent === 'Running total',
+    )
+    if (!runningTotal) throw new Error('No Running total button')
+
+    await click(runningTotal)
+
+    expect(headingsIn(container)).toEqual(['Subscribers gained', 'Net subscribers'])
+    expect(await hoverOf(container, 'Net subscribers', ['End'])).toBe('Net subscribers 5')
+    expect(await hoverOf(container, 'Subscribers gained', ['End'])).toBe('Subscribers gained 15')
+  })
+
+  test("with a format chosen, the net chart reads the whole channel's days and notes it counts every format, while the gained chart follows the format", async () => {
+    const api = subscribersApi({ chartChoice: ['subscribersGained', 'subscribers'] })
+    // Every format gains 5 and loses 9 on 2026-10-03, and gains 7 and loses 1 on 2026-10-04.
+    api.summaryEveryFormatSubscribers = [
+      { day: '2026-10-03', subscribersGained: 5, subscribersLost: 9 },
+      { day: '2026-10-04', subscribersGained: 7, subscribersLost: 1 },
+    ]
+    const container = await render('?format=short')
+
+    expect(headingsIn(container)).toEqual(['Subscribers gained', 'Net subscribers'])
+    expect(await hoverOf(container, 'Net subscribers', ['ArrowRight'])).toBe('Net subscribers -4')
+    expect(await hoverOf(container, 'Net subscribers', ['End'])).toBe('Net subscribers 6')
+    expect(await hoverOf(container, 'Subscribers gained', ['End'])).toBe('Subscribers gained 3')
+    expect(chartNotesIn(container, 'Net subscribers')).toEqual([
+      'These numbers count every format.',
+    ])
+    expect(chartNotesIn(container, 'Subscribers gained')).toEqual([])
+  })
+
+  test("a format's summary answered without the whole channel's days draws no net chart, and the Subscribers label is no toggle", async () => {
+    const api = subscribersApi({ chartChoice: ['subscribersGained', 'subscribers'] })
+    api.summaryEveryFormatSubscribers = null
+    const container = await render('?format=short')
+
+    expect(headingsIn(container)).toEqual(['Subscribers gained'])
+    expect(toggleNamed(container, 'Subscribers')).toBeNull()
+    expect(pressedIn(container, 'Subscribers gained')).toBe('true')
+  })
+
+  test('with the flag off, neither label is a toggle and neither chart shows, where with it on both are', async () => {
+    subscribersApi({ chartChoice: ['subscribersGained', 'subscribers'] })
+    const on = await render()
+    expect([toggleNamed(on, 'Subscribers gained'), toggleNamed(on, 'Subscribers')]).not.toContain(
+      null,
+    )
+    expect(zeroLinesIn(on)).toHaveLength(1)
+    rendered?.unmount()
+
+    const api = subscribersApi({ chartChoice: ['subscribersGained', 'subscribers'] })
+    api.clientSettings = {
+      ...api.clientSettings,
+      flags: { ...api.clientSettings.flags, release_chart_toggles: false },
+    }
+    const container = await render()
+
+    expect(headingsIn(container)).toEqual(['Engaged views and views', 'Watch hours'])
+    expect(toggleNamed(container, 'Subscribers gained')).toBeNull()
+    expect(toggleNamed(container, 'Subscribers')).toBeNull()
+    expect(zeroLinesIn(container)).toEqual([])
   })
 })
 
@@ -305,7 +618,7 @@ describe("the charts card's heading toggles with release_chart_toggles on (still
     await pressHeading(container, 'Impressions click-through rate')
 
     expect(headingsIn(container)).toEqual([
-      'Engaged views and views',
+      'Engaged views',
       'Watch hours',
       'Impressions click-through rate',
     ])
@@ -321,7 +634,7 @@ describe("the charts card's heading toggles with release_chart_toggles on (still
 
     await pressHeading(container, 'Impressions click-through rate')
 
-    expect(headingsIn(container)).toEqual(['Engaged views and views', 'Watch hours'])
+    expect(headingsIn(container)).toEqual(['Engaged views', 'Watch hours'])
     expect(pressedIn(container, 'Impressions click-through rate')).toBe('false')
     expect(
       headingToggleNamed(container, 'Impressions click-through rate')?.getAttribute('aria-pressed'),
@@ -338,10 +651,11 @@ describe("the charts card's heading toggles with release_chart_toggles on (still
     const container = await render()
 
     expect(headingTogglesIn(container)).toEqual([
-      ['Engaged views and views', 'true'],
+      ['Engaged views', 'true'],
       ['Watch hours', 'false'],
       ['Estimated revenue', 'false'],
       ['RPM', 'false'],
+      ['Views', 'false'],
       ['Impressions', 'false'],
       ['Impressions click-through rate', 'false'],
     ])
@@ -357,7 +671,7 @@ describe("the charts card's heading toggles with release_chart_toggles on (still
     paidApi({ layout: { version: 1, cards, audience: true, retention: true } })
     const withoutWatchHours = await render()
 
-    expect(headingToggleNamed(withoutWatchHours, 'Engaged views and views')).not.toBeNull()
+    expect(headingToggleNamed(withoutWatchHours, 'Engaged views')).not.toBeNull()
     expect(headingToggleNamed(withoutWatchHours, 'Watch hours')).toBeNull()
     rendered?.unmount()
 
@@ -365,8 +679,9 @@ describe("the charts card's heading toggles with release_chart_toggles on (still
     const free = await render()
 
     expect(headingTogglesIn(free).map(([name]) => name)).toEqual([
-      'Engaged views and views',
+      'Engaged views',
       'Watch hours',
+      'Views',
     ])
   })
 
@@ -438,10 +753,11 @@ describe("the charts card's empty state with release_chart_toggles on (stillstat
       line: 'Choose a card to show its chart',
     })
     expect(headingTogglesIn(container)).toEqual([
-      ['Engaged views and views', 'false'],
+      ['Engaged views', 'false'],
       ['Watch hours', 'false'],
       ['Estimated revenue', 'false'],
       ['RPM', 'false'],
+      ['Views', 'false'],
       ['Impressions', 'false'],
       ['Impressions click-through rate', 'false'],
     ])
@@ -476,18 +792,81 @@ describe("the charts card's empty state with release_chart_toggles on (stillstat
   })
 })
 
+describe('the upload markers sit under the first chart shown, with release_chart_toggles on (stillstats#334)', () => {
+  /**
+   * The charts card's parts in order, by the charts' headings, the mirror row, the axis and the
+   * marker row, and the charts' headings whose plots draw an upload day line.
+   */
+  function markersIn(container: HTMLElement) {
+    const charts = container.querySelector('.metric-charts')
+    const parts = [...(charts?.children ?? [])].flatMap((part) => {
+      if (part.matches('.metric-chart')) return [part.querySelector('h2')?.textContent ?? '']
+      if (part.matches('.upload-markers-mirror')) return ['mirror row']
+      if (part.matches('fieldset.upload-markers')) return ['marker row']
+      if (part.matches('.metric-charts-axis')) return ['axis']
+      return []
+    })
+    const lined = [...(charts?.querySelectorAll('.metric-chart') ?? [])]
+      .filter((chart) => chart.querySelector('.upload-day-line') !== null)
+      .map((chart) => chart.querySelector('h2')?.textContent ?? '')
+    return { parts, lined }
+  }
+
+  function withUpload(api: FakeApi): FakeApi {
+    api.summaryUploads = [
+      { id: 'video-1', title: 'A video', publishDay: '2026-10-03', format: 'video' },
+    ]
+    return api
+  }
+
+  test('in Revenue only, the marker row sits under the axis below the revenue chart, which draws the upload day line', async () => {
+    withUpload(paidApi(revenueOnlySaved))
+    const container = await render()
+
+    expect(markersIn(container)).toEqual({
+      parts: ['Estimated revenue', 'axis', 'marker row'],
+      lined: ['Estimated revenue'],
+    })
+  })
+
+  test('a saved choice of revenue and RPM holds the mirror row under revenue, the marker row under the axis, and the line on both charts', async () => {
+    withUpload(paidApi({ chartChoice: ['revenue', 'rpm'], chartCard: 'revenue' }))
+    const container = await render()
+
+    expect(markersIn(container)).toEqual({
+      parts: ['Estimated revenue', 'mirror row', 'RPM', 'axis', 'marker row'],
+      lined: ['Estimated revenue', 'RPM'],
+    })
+  })
+
+  test('in Everything with watch hours alone chosen, the marker row sits under the axis below watch hours', async () => {
+    withUpload(paidApi({ chartChoice: ['watchTime'], chartCard: 'watchTime' }))
+    const container = await render()
+
+    expect(markersIn(container)).toEqual({
+      parts: ['Watch hours', 'axis', 'marker row'],
+      lined: ['Watch hours'],
+    })
+  })
+})
+
 // The placeholder holds what the landed charts take, so nothing moves when the numbers land: the
-// chart places with the engaged views legend, and the upload marker rows (stillstats#290 review
-// pass 1). happy-dom lays nothing out, so these count the places, and the browser walk measures them.
+// chart places, with no engaged views legend, as the summary's engaged views chart lands without
+// one (stillstats#293), and the upload marker rows (stillstats#290 review pass 1). happy-dom lays nothing out, so these count the places, and the browser walk measures them.
 describe('the summary placeholder holds the places the landed charts take, with release_chart_toggles on', () => {
   /** The charts' places held while the summary is read, then the landed charts', by their parts. */
-  async function heldThenLanded(api: FakeApi) {
+  async function heldThenLanded(api: FakeApi, address = '') {
     const reads = [
       api.hold('GET /api/channels/c-1/summary'),
       api.hold('GET /api/channels/c-1/summary'),
     ]
-    const container = await render()
+    const container = await render(address)
     const held = container.querySelector('.placeholders')
+    // The notes under a chart's heading, as the net subscribers chart's (stillstats#294), each in
+    // the one-line place the landed note takes (stillstats#350).
+    const heldChartNotes = held?.querySelectorAll(
+      '.metric-chart .placeholder-net-every-format-note',
+    ).length
     const placesIn = (charts: Element | null, legend: string, markers: string, empty: string) => ({
       charts: charts?.querySelectorAll('.metric-chart').length,
       legends: charts?.querySelectorAll(legend).length,
@@ -495,18 +874,32 @@ describe('the summary placeholder holds the places the landed charts take, with 
       toggleRows: charts?.querySelectorAll('.chart-toggles').length,
       emptyLines: charts?.querySelectorAll(empty).length,
     })
+    /** The charts card's and the numbers table's grid cells that hold nothing, so take no box. */
+    const emptyCellsIn = (grid: Element | null) =>
+      ['charts', 'numbersTable'].filter(
+        (type) => grid?.querySelector(`[data-card-type="${type}"]`)?.innerHTML === '',
+      )
     const before = placesIn(
       held,
       '.placeholder-legend',
       '.placeholder-upload-markers',
       '.placeholder-charts-empty',
     )
+    const heldEmpty = emptyCellsIn(held?.querySelector('.summary-grid') ?? null)
     await act(async () => {
       for (const read of reads) read.release()
     })
     await settle()
     expect(container.querySelector('.placeholders')).toBeNull()
     return {
+      chartNotes: {
+        held: heldChartNotes,
+        landed: container.querySelectorAll('.metric-charts .metric-chart p.note').length,
+      },
+      emptyCells: {
+        held: heldEmpty,
+        landed: emptyCellsIn(container.querySelector('.summary-grid')),
+      },
       held: before,
       landed: placesIn(
         container.querySelector('.metric-charts'),
@@ -535,7 +928,7 @@ describe('the summary placeholder holds the places the landed charts take, with 
 
     const { held, landed } = await heldThenLanded(api)
 
-    expect(landed).toEqual({ charts: 2, legends: 1, markerRows: 2, toggleRows: 1, emptyLines: 0 })
+    expect(landed).toEqual({ charts: 2, legends: 0, markerRows: 2, toggleRows: 1, emptyLines: 0 })
     expect(held).toEqual(landed)
   })
 
@@ -547,8 +940,81 @@ describe('the summary placeholder holds the places the landed charts take, with 
 
     const { held, landed } = await heldThenLanded(api)
 
-    expect(landed).toEqual({ charts: 1, legends: 1, markerRows: 1, toggleRows: 1, emptyLines: 0 })
+    expect(landed).toEqual({ charts: 1, legends: 0, markerRows: 1, toggleRows: 1, emptyLines: 0 })
     expect(held).toEqual(landed)
+  })
+
+  test('a saved choice of engaged views and views holds both charts, as they land (stillstats#293)', async () => {
+    const api = togglesApi({ chartChoice: ['engagedViews', 'views'] })
+    api.summaryUploads = [
+      { id: 'video-1', title: 'A video', publishDay: '2026-10-03', format: 'video' },
+    ]
+
+    const { held, landed } = await heldThenLanded(api)
+
+    expect(landed).toEqual({ charts: 2, legends: 0, markerRows: 2, toggleRows: 1, emptyLines: 0 })
+    expect(held).toEqual(landed)
+  })
+
+  test('a saved choice of subscribers gained and net subscribers holds both charts, as they land, and with a format chosen the net chart’s note on every format (stillstats#294)', async () => {
+    const subscribersApiWithUpload = () => {
+      const api = subscribersApi({ chartChoice: ['subscribersGained', 'subscribers'] })
+      api.summaryUploads = [
+        { id: 'video-1', title: 'A video', publishDay: '2026-10-03', format: 'short' },
+      ]
+      return api
+    }
+    const all = await heldThenLanded(subscribersApiWithUpload())
+
+    expect(all.landed).toEqual({
+      charts: 2,
+      legends: 0,
+      markerRows: 2,
+      toggleRows: 1,
+      emptyLines: 0,
+    })
+    expect(all.held).toEqual(all.landed)
+    expect(all.chartNotes).toEqual({ held: 0, landed: 0 })
+
+    rendered?.unmount()
+    rendered = null
+    const api = subscribersApiWithUpload()
+    api.summaryEveryFormatSubscribers = [
+      { day: '2026-10-03', subscribersGained: 5, subscribersLost: 9 },
+      { day: '2026-10-04', subscribersGained: 7, subscribersLost: 1 },
+    ]
+    const short = await heldThenLanded(api, '?format=short')
+
+    expect(short.landed.charts).toBe(2)
+    expect(short.held).toEqual(short.landed)
+    expect(short.chartNotes).toEqual({ held: 1, landed: 1 })
+  })
+
+  test('Revenue only holds no charts card or numbers table without revenue consent, as neither lands, and the revenue chart and its marker row with it (stillstats#333, stillstats#334)', async () => {
+    const unconsented = await heldThenLanded(togglesApi(revenueOnlySaved))
+
+    expect(unconsented.emptyCells.landed).toEqual(['charts', 'numbersTable'])
+    expect(unconsented.emptyCells.held).toEqual(unconsented.emptyCells.landed)
+
+    rendered?.unmount()
+    rendered = null
+    const api = paidApi(revenueOnlySaved)
+    api.summaryUploads = [
+      { id: 'video-1', title: 'A video', publishDay: '2026-10-03', format: 'video' },
+    ]
+    const consented = await heldThenLanded(api)
+
+    expect(consented.emptyCells.landed).toEqual([])
+    expect(consented.emptyCells.held).toEqual([])
+    // The marker row sits under the revenue chart, held and landed (stillstats#334).
+    expect(consented.landed).toEqual({
+      charts: 1,
+      legends: 0,
+      markerRows: 1,
+      toggleRows: 1,
+      emptyLines: 0,
+    })
+    expect(consented.held).toEqual(consented.landed)
   })
 
   test('the saved empty set holds the toggle row and the empty line, as it lands (stillstats#291)', async () => {

@@ -141,15 +141,21 @@ describe('the video list route read from the query string', () => {
       'revenue',
     ])
     expect(listRouteOf('?card=ctr,watchTime,rpm').chartChoice).toEqual(['watchTime', 'rpm', 'ctr'])
+    // The views chart sits after RPM and before impressions (stillstats#293).
+    expect(listRouteOf('?card=ctr,views,engagedViews').chartChoice).toEqual([
+      'engagedViews',
+      'views',
+      'ctr',
+    ])
   })
 
   test('skips a chart name the app does not know, and reads a repeated chart once', () => {
-    expect(listRouteOf('?card=views,rpm').chartChoice).toEqual(['rpm'])
+    expect(listRouteOf('?card=likes,rpm').chartChoice).toEqual(['rpm'])
     expect(listRouteOf('?card=rpm,Revenue,rpm').chartChoice).toEqual(['rpm'])
   })
 
   // No card in the address leaves the card to the saved preference, then the default.
-  test.each(['?card=views', '?card=', '?card=Revenue', '?card=,', '?chart=daily'])(
+  test.each(['?card=likes', '?card=', '?card=Revenue', '?card=,', '?chart=daily'])(
     'reads %s as no chart card, where it reads ?card=watchTime as watch hours',
     (search) => {
       expect(listRouteOf('?card=watchTime').chartChoice).toEqual(['watchTime'])
