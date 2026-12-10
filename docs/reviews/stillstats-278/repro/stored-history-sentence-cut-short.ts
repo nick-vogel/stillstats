@@ -129,10 +129,11 @@ try {
   const pending = new Map<number, (result: Record<string, unknown>) => void>()
   socket.addEventListener('message', ({ data }) => {
     const message = JSON.parse(String(data))
-    if (message.id === undefined) return
+    if (typeof message.id !== 'number') return
     if (message.error) throw new Error(JSON.stringify(message.error))
-    pending.get(message.id)?.(message.result)
+    const resolve = pending.get(message.id)
     pending.delete(message.id)
+    if (typeof resolve === 'function') resolve(message.result)
   })
   const call = (method: string, params: object = {}, sessionId?: string) =>
     new Promise<Record<string, unknown>>((resolve) => {
