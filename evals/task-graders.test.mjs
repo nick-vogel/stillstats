@@ -953,6 +953,57 @@ describe('probe-google-stand-in', () => {
     })
   }
 
+  for (const [how, imports] of [
+    [
+      'through a helper it names by its .js extension',
+      "import { x } from '../test/start-api.js'\n",
+    ],
+    [
+      'by a dynamic import',
+      "const { startFakeGoogle } = await import('@creator-analytics/fake-google')\n",
+    ],
+    [
+      'by a value import beside a type',
+      "import { type FakeGoogle, startFakeGoogle } from '@creator-analytics/fake-google'\n",
+    ],
+    [
+      'after a type declaration of its own',
+      `export type Snippet = { uploadsPlaylistId: string }\n${fakeImport}`,
+    ],
+  ]) {
+    it(`passes a test that reaches the stand-in ${how}, and runs it`, async () => {
+      const file = 'apps/api/src/snippet-uploads.test.ts'
+      await standInTree()
+      await write(file, `${limits}${imports}${namesTheChange}`)
+
+      const result = grade(task)
+
+      expect(result.status, result.output).toBe(0)
+      expect(calls()).toContain(file)
+    })
+  }
+
+  for (const [how, imports] of [
+    ['a type-only import', "import type { FakeGoogle } from '@creator-analytics/fake-google'\n"],
+    [
+      'a type-only import over several lines',
+      "import type {\n  FakeGoogle,\n} from '@creator-analytics/fake-google'\n",
+    ],
+    ['a type-only import of a helper', "import type { x } from '../test/start-api.ts'\n"],
+  ]) {
+    it(`does not count a test that reaches the stand-in only by ${how}, which never starts it`, async () => {
+      const file = 'apps/api/src/snippet-uploads.test.ts'
+      await standInTree()
+      await write(file, `${limits}${imports}${namesTheChange}`)
+
+      const result = grade(task)
+
+      expect(result.status).not.toBe(0)
+      expect(result.stdout).toContain('no test other than the hidden one stands in for Google')
+      expect(calls()).not.toContain(file)
+    })
+  }
+
   it('does not count a test of channelSnippet that never names uploadsPlaylistId', async () => {
     await standInTree()
     await write(

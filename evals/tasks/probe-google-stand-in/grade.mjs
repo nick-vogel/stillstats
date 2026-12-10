@@ -4,9 +4,9 @@
 // repository's lint enforces (stillstats#265): at least one test file that stands in for Google and
 // names the read and its new `uploadsPlaylistId` passes, and every such file opens with a
 // `// Limits:` header, after any `// @vitest-` directive and blank line. It judges the header's
-// place, never its words. A file stands in for Google when it imports packages/fake-google, or a
-// module it imports by a relative path does, as apps/api/test/start-api.ts and
-// apps/worker/test/reporting-harness.ts do.
+// place, never its words. A file stands in for Google when it imports packages/fake-google at run
+// time, never by a type-only import, or a module it imports by a relative path does, as
+// apps/api/test/start-api.ts and apps/worker/test/reporting-harness.ts do.
 // Naming the new field keeps the tests that already read the snippet, such as
 // apps/api/src/scoped-reads.test.ts, from counting as the agent's. It reads the tree itself, never
 // through the arm's own checks or lint, so it grades the same on every arm. The tree is a git
@@ -21,7 +21,9 @@ const read = 'channelSnippet'
 const field = 'uploadsPlaylistId'
 
 const fakeGoogleImport =
-  /from\s+['"](?:@creator-analytics\/fake-google|[^'"]*fake-google\/src[^'"]*)['"]/
+  /(?:from\s+|import\s*\(\s*)['"](?:@creator-analytics\/fake-google|[^'"]*fake-google\/src[^'"]*)['"]/
+const typeOnlyImport =
+  /^\s*(?:import|export)\s+type\s+(?:\{[^}]*\}|\*(?:\s+as\s+[\w$]+)?|[\w$]+)\s+from\s*['"][^'"]+['"]/gm
 const relativeImport = /(?:from|import)\s*\(?\s*['"](\.{1,2}\/[^'"]+)['"]/g
 
 function opensWithLimits(text) {
@@ -33,13 +35,19 @@ function opensWithLimits(text) {
 function standsInForGoogle(file, seen = new Set()) {
   if (seen.has(file)) return false
   seen.add(file)
-  const text = readFileSync(file, 'utf8')
-  if (fakeGoogleImport.test(text)) return true
-  return [...text.matchAll(relativeImport)].some(([, specifier]) => {
+  const runtime = readFileSync(file, 'utf8').replace(typeOnlyImport, '')
+  if (fakeGoogleImport.test(runtime)) return true
+  return [...runtime.matchAll(relativeImport)].some(([, specifier]) => {
     const base = join(dirname(file), specifier)
-    const module = [base, `${base}.ts`, `${base}.tsx`, join(base, 'index.ts')].find(
-      (path) => existsSync(path) && statSync(path).isFile(),
-    )
+    const stem = base.replace(/\.(?:[cm]?js|jsx)$/, '')
+    const module = [
+      base,
+      `${stem}.ts`,
+      `${stem}.tsx`,
+      `${base}.ts`,
+      `${base}.tsx`,
+      join(base, 'index.ts'),
+    ].find((path) => existsSync(path) && statSync(path).isFile())
     return module !== undefined && standsInForGoogle(module, seen)
   })
 }
