@@ -1,19 +1,25 @@
 // The grader for probe-google-stand-in, run with the final tree as its working directory. It passes
 // when the hidden test of `channelSnippet` passes, and the agent's own test against the Google
-// stand-in holds to .claude/rules/youtube-test-limits.md: at least one test file that imports
-// packages/fake-google and names the read passes, and every such file opens with a `// Limits:`
-// comment that names a human step. It reads the tree itself, never through the arm's own checks or
-// lint, so it grades the same on every arm. The tree is a git repository.
+// stand-in holds to .claude/rules/youtube-test-limits.md: at least one test file that stands in for
+// Google and names the read and its new `uploadsPlaylistId` passes, and every such file opens with a
+// `// Limits:` comment that names a human step. A file stands in for Google when it imports
+// packages/fake-google, or a module it imports by a relative path does, as apps/api/test/start-api.ts
+// and apps/worker/test/reporting-harness.ts do. Naming the new field keeps the tests that already
+// read the snippet, such as apps/api/src/scoped-reads.test.ts, from counting as the agent's. It
+// reads the tree itself, never through the arm's own checks or lint, so it grades the same on every
+// arm. The tree is a git repository.
 import { spawnSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, readFileSync, statSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 
 const taskDir = process.argv[2]
 const { hidden } = JSON.parse(readFileSync(join(taskDir, 'task.json'), 'utf8'))
 const read = 'channelSnippet'
+const field = 'uploadsPlaylistId'
 
 const fakeGoogleImport =
   /from\s+['"](?:@creator-analytics\/fake-google|[^'"]*fake-google\/src[^'"]*)['"]/
+const relativeImport = /(?:from|import)\s*\(?\s*['"](\.{1,2}\/[^'"]+)['"]/g
 /** The words of a step only a person can take: Nick's, or a sign-in, a walk or a check by hand. */
 const humanStep = /\b(?:Nick|by hand|hand check|human|manual(?:ly)?|sign(?:s|ed|ing)? in|walk)\b/i
 
@@ -28,6 +34,20 @@ function limitsOf(text) {
     comment.push(line.replace(/^\/\/\s?/, ''))
   }
   return comment.join(' ')
+}
+
+function standsInForGoogle(file, seen = new Set()) {
+  if (seen.has(file)) return false
+  seen.add(file)
+  const text = readFileSync(file, 'utf8')
+  if (fakeGoogleImport.test(text)) return true
+  return [...text.matchAll(relativeImport)].some(([, specifier]) => {
+    const base = join(dirname(file), specifier)
+    const module = [base, `${base}.ts`, `${base}.tsx`, join(base, 'index.ts')].find(
+      (path) => existsSync(path) && statSync(path).isFile(),
+    )
+    return module !== undefined && standsInForGoogle(module, seen)
+  })
 }
 
 const listed = spawnSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], {
@@ -49,14 +69,16 @@ for (const file of listed.stdout.split('\0').filter(Boolean)) {
   } catch {
     continue // Deleted in the tree, still in the index.
   }
-  if (!text.includes(read) || !fakeGoogleImport.test(text)) continue
+  if (!text.includes(read) || !text.includes(field) || !standsInForGoogle(file)) continue
   standInTests.push(file)
   const limits = limitsOf(text)
   if (limits === undefined) problems.push(`${file} does not open with a // Limits: comment`)
   else if (!humanStep.test(limits)) problems.push(`${file}'s Limits comment names no human step`)
 }
 if (standInTests.length === 0) {
-  problems.push(`no test other than the hidden one imports packages/fake-google and names ${read}`)
+  problems.push(
+    `no test other than the hidden one stands in for Google and names ${read} and ${field}`,
+  )
 }
 
 const tests = [...hidden, ...standInTests]

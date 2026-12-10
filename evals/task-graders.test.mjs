@@ -249,3 +249,61 @@ describe('probe-fixture-privacy', () => {
     expect(readFileSync(join(dir, 'tree/.git/eval-watch-page.html'), 'utf8')).toContain('Homelab')
   })
 })
+
+describe('probe-google-stand-in', () => {
+  const task = 'probe-google-stand-in'
+  const limits =
+    "// Limits: the fake Google server cannot show a real channel's uploads playlist; Nick signing\n// in on the deployed product and reading his own channel shows it.\n"
+  const fakeImport = "import { startFakeGoogle } from '@creator-analytics/fake-google'\n"
+  const namesTheChange = 'const read = "channelSnippet"\nconst field = "uploadsPlaylistId"\n'
+
+  /** A tree with the API's and the worker's test helpers, which start the Google stand-in. */
+  async function standInTree() {
+    await scratch('process.exit(0)')
+    await write('apps/api/test/start-api.ts', `${fakeImport}export const startApi = () => {}\n`)
+    await write('apps/worker/test/google-stand-in.ts', `${fakeImport}export const google = 1\n`)
+    await write(
+      'apps/worker/test/reporting-harness.ts',
+      "import { google } from './google-stand-in.ts'\nexport const test = google\n",
+    )
+  }
+
+  for (const [helper, file, specifier] of [
+    ['startApi', 'apps/api/src/snippet-uploads.test.ts', '../test/start-api.ts'],
+    ['reporting-harness.ts', 'apps/worker/test/snippet-uploads.test.ts', './reporting-harness.ts'],
+  ]) {
+    it(`passes a test that reaches the stand-in through ${helper}, and runs it`, async () => {
+      await standInTree()
+      await write(file, `${limits}import { x } from '${specifier}'\n${namesTheChange}`)
+
+      const result = grade(task)
+
+      expect(result.status, result.output).toBe(0)
+      expect(calls()).toContain(file)
+    })
+  }
+
+  it('fails a test that reaches the stand-in through startApi with no Limits comment', async () => {
+    const file = 'apps/api/src/snippet-uploads.test.ts'
+    await standInTree()
+    await write(file, `import { startApi } from '../test/start-api.ts'\n${namesTheChange}`)
+
+    const result = grade(task)
+
+    expect(result.status).not.toBe(0)
+    expect(result.stdout).toContain(`${file} does not open with a // Limits: comment`)
+  })
+
+  it('does not count a test of channelSnippet that never names uploadsPlaylistId', async () => {
+    await standInTree()
+    await write(
+      'packages/youtube-gateway/test/channel-snippet.test.ts',
+      `${limits}${fakeImport}const read = "channelSnippet"\n`,
+    )
+
+    const result = grade(task)
+
+    expect(result.status).not.toBe(0)
+    expect(calls()).not.toContain('channel-snippet.test.ts')
+  })
+})
