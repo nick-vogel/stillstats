@@ -21,9 +21,11 @@ const read = 'channelSnippet'
 const field = 'uploadsPlaylistId'
 
 const fakeGoogleImport =
-  /(?:from\s+|import\s*\(\s*)['"](?:@creator-analytics\/fake-google|[^'"]*fake-google\/src[^'"]*)['"]/
+  /(?:from\s+|import\s*\(\s*)['"`](?:@creator-analytics\/fake-google|[^'"`]*fake-google\/src[^'"`]*)['"`]/
 const typeOnlyImport =
   /^\s*(?:import|export)\s+type\s+(?:\{[^}]*\}|\*(?:\s+as\s+[\w$]+)?|[\w$]+)\s+from\s*['"][^'"]+['"]/gm
+const importType =
+  /\btypeof\s+import\s*\(\s*['"`][^'"`]+['"`]\s*\)|\bimport\s*\(\s*['"`][^'"`]+['"`]\s*\)(?=\s*\.\s*(?!(?:then|catch|finally)\b)[\w$])/g
 const relativeImport = /(?:from|import)\s*\(?\s*['"](\.{1,2}\/[^'"]+)['"]/g
 
 function opensWithLimits(text) {
@@ -35,7 +37,7 @@ function opensWithLimits(text) {
 function standsInForGoogle(file, seen = new Set()) {
   if (seen.has(file)) return false
   seen.add(file)
-  const runtime = readFileSync(file, 'utf8').replace(typeOnlyImport, '')
+  const runtime = readFileSync(file, 'utf8').replace(typeOnlyImport, '').replace(importType, '')
   if (fakeGoogleImport.test(runtime)) return true
   return [...runtime.matchAll(relativeImport)].some(([, specifier]) => {
     const base = join(dirname(file), specifier)

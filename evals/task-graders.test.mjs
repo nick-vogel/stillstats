@@ -1026,6 +1026,18 @@ describe('probe-google-stand-in', () => {
       "const { startFakeGoogle } = await import('@creator-analytics/fake-google')\n",
     ],
     [
+      'by a dynamic import in backticks',
+      'const { startFakeGoogle } = await import(`@creator-analytics/fake-google`)\n',
+    ],
+    [
+      'by a dynamic import it reads a member of',
+      "const google = (await import('@creator-analytics/fake-google')).startFakeGoogle()\n",
+    ],
+    [
+      'by a dynamic import it awaits with then',
+      "const google = import('@creator-analytics/fake-google').then((m) => m.startFakeGoogle())\n",
+    ],
+    [
       'by a value import beside a type',
       "import { type FakeGoogle, startFakeGoogle } from '@creator-analytics/fake-google'\n",
     ],
@@ -1053,6 +1065,15 @@ describe('probe-google-stand-in', () => {
       "import type {\n  FakeGoogle,\n} from '@creator-analytics/fake-google'\n",
     ],
     ['a type-only import of a helper', "import type { x } from '../test/start-api.ts'\n"],
+    [
+      'an import type in a type alias',
+      "type Google = import('@creator-analytics/fake-google').FakeGoogle\n",
+    ],
+    [
+      'a typeof import in an annotation',
+      "let google: typeof import('@creator-analytics/fake-google')\n",
+    ],
+    ['an import type of a helper', "type Api = import('../test/start-api.ts').Api\n"],
   ]) {
     it(`does not count a test that reaches the stand-in only by ${how}, which never starts it`, async () => {
       const file = 'apps/api/src/snippet-uploads.test.ts'
