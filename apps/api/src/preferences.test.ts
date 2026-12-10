@@ -1,3 +1,7 @@
+// Limits: these tests stand in for Google with packages/fake-google, so they cannot observe live
+// Google consent or the scopes a real sign-in grants; they check only how preferences are
+// validated and saved. The human step is Nick signing in on the deployed product and reading his
+// own channel.
 import {
   appliedCopyOf,
   builtInLayoutKeys,
