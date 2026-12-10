@@ -251,6 +251,7 @@ function SummaryFiguresView({
               toggles={chartToggles}
               revenueConsented={revenueConsented}
               subscribersCard={subscribersCard}
+              grouped={grouped}
             />
           }
         >
@@ -332,17 +333,21 @@ function SummaryFiguresView({
  * (`compare`, stillstats#277). With `toggles` (`release_chart_toggles`, stillstats#290), the charts'
  * place holds the charts the saved choice shows, the revenue and RPM charts only with
  * `revenueConsented`, and the net subscribers chart only with the Subscribers card in the layout.
+ * With `grouped` too (`release_chart_grouping`, stillstats#357), it holds the places of the grouping
+ * it expects to be in force, and the toolbar's with its "Group by" control.
  */
 function ChannelSummaryPlaceholder({
   route,
   rhythm,
   toggles,
+  grouped,
   revenueConsented,
   compare,
 }: {
   route: Route
   rhythm: boolean
   toggles: boolean
+  grouped: boolean
   revenueConsented: boolean
   compare: boolean
 }) {
@@ -365,6 +370,7 @@ function ChannelSummaryPlaceholder({
               toggles={toggles}
               revenueConsented={revenueConsented}
               subscribersCard={subscribersCard}
+              grouped={grouped}
             />
           ) : type === 'numbersTable' ? (
             <MetricChartsPlaceholder
@@ -373,6 +379,7 @@ function ChannelSummaryPlaceholder({
               toggles={toggles}
               revenueConsented={revenueConsented}
               subscribersCard={subscribersCard}
+              grouped={grouped}
             />
           ) : (
             <Placeholder shape="card" />
@@ -699,6 +706,7 @@ export function ChannelSummaryFigures({
           route={route}
           rhythm={summaryRhythm}
           toggles={chartToggles}
+          grouped={grouped}
           revenueConsented={revenueConsented}
           compare={compare}
         />

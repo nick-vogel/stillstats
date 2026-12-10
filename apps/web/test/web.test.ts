@@ -2341,6 +2341,42 @@ describe('the web app in the visual system', () => {
     },
   )
 
+  // stillstats#357: the toolbar's place under the grouping is the landed toolbar's markup, its names
+  // hidden in the fill, so it takes the landed toolbar's box at every width.
+  testWithoutDatabase(
+    "the toolbar's place under the grouping hides its names in the fill, takes no pointer and keeps the landed toolbar's boxes (stillstats#357)",
+    async () => {
+      const own = await webOwnSheet()
+      const place = '.app .placeholder-metric-charts-toolbar'
+
+      expect(valueIn(own, '.placeholder-metric-charts-toolbar', 'pointer-events')).toBe('none')
+      // Every name in it, the label's and the segments' included, which Tailwind's muted colour
+      // classes would otherwise colour, takes the fill's colour.
+      expect(valueIn(own, `${place} *`, 'color')).toBe('var(--line)')
+      for (const box of [
+        `${place} .button`,
+        `${place} [data-slot="segmented-control-label"]`,
+        `${place} [data-slot="radio-group-item"]`,
+      ]) {
+        expect(valueIn(own, box, 'background')).toBe(valueIn(own, '.placeholder', 'background'))
+      }
+      const ownBox = rulesIn(own)
+        .filter(({ selector }) =>
+          selector
+            .split(',')
+            .some((listed) => listed.trim().includes('placeholder-metric-charts-toolbar')),
+        )
+        .flatMap(({ body }) => body.split(';'))
+        .map((declaration) => declaration.split(':')[0]?.trim() ?? '')
+        .filter((name) =>
+          /^(padding|margin|gap|font|line-height|border|width|height|inline-size|display)/.test(
+            name,
+          ),
+        )
+      expect(ownBox).toEqual([])
+    },
+  )
+
   testWithoutDatabase(
     "the empty state's line is one line of 0.9375rem text, and its place as tall (stillstats#291)",
     async () => {

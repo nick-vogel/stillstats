@@ -22,6 +22,7 @@ import {
   type ViewsSort,
   viewsColumns,
   viewsTableOf,
+  windowDaysOf,
 } from './numbers-table.ts'
 import { metricSetOf } from './preferences.ts'
 import { headingSortOf } from './tables.ts'
@@ -271,6 +272,29 @@ describe('the rows the numbers table holds a place for while its numbers are rea
 
   test('lifetime holds the whole box, since its days come only with the answer', () => {
     expect(numbersTableRowsOf({ window: 'lifetime' }, false)).toBe(12)
+  })
+})
+
+// stillstats#357: the days a window is expected to hold, which the charts placeholder works the
+// groupings offered out from.
+describe('the days a window is expected to hold', () => {
+  test.each([
+    ['last7', 7],
+    ['last28', 28],
+    ['last90', 90],
+    ['last365', 365],
+  ] as const)('%s holds %i', (window, days) => {
+    expect(windowDaysOf({ window })).toBe(days)
+  })
+
+  test('a custom range holds its own count of days', () => {
+    expect(
+      windowDaysOf({ window: 'custom', range: { from: '2026-09-01', to: '2026-09-14' } }),
+    ).toBe(14)
+  })
+
+  test('lifetime holds no count before the answer, whose days come with it', () => {
+    expect(windowDaysOf({ window: 'lifetime' })).toBeNull()
   })
 })
 

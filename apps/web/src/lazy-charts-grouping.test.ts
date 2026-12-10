@@ -1,0 +1,116 @@
+// @vitest-environment happy-dom
+// stillstats#357: while the charts chunk loads, the summary's Suspense fallback holds the places of
+// the grouping in force, as the summary placeholder does, so the card neither grows when the
+// numbers land nor shrinks when the chunk lands. Limits: this holds the chunk back with a mock that
+// renders the real MetricCharts once released, in happy-dom, which lays nothing out, so it counts
+// the places; the browser walk measures the toolbar's height in Chrome.
+import type { Preferences } from '@creator-analytics/api-types'
+import { addDays } from '@creator-analytics/api-types'
+import { act, createElement, use } from 'react'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { installFakeApi, type RenderedApp, renderApp, settle } from './fake-api.ts'
+
+const chunk = vi.hoisted(() => {
+  let pending = true
+  let release = () => {}
+  let blocker = Promise.resolve()
+  return {
+    isPending: () => pending,
+    promise: () => blocker,
+    reset() {
+      pending = true
+      blocker = new Promise<void>((resolve) => {
+        release = resolve
+      })
+    },
+    release() {
+      pending = false
+      release()
+    },
+  }
+})
+
+vi.mock('./analytics.ts', () => ({ track: vi.fn() }))
+
+vi.mock('./MetricCharts.tsx', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./MetricCharts.tsx')>()
+  return {
+    ...actual,
+    MetricCharts: (props: Parameters<typeof actual.MetricCharts>[0]) => {
+      if (chunk.isPending()) use(chunk.promise())
+      return createElement(actual.MetricCharts, props)
+    },
+  }
+})
+
+let rendered: RenderedApp | null = null
+
+beforeEach(() => {
+  chunk.reset()
+})
+
+afterEach(() => {
+  chunk.release()
+  rendered?.unmount()
+  rendered = null
+  localStorage.clear()
+})
+
+/**
+ * The charts card's places the grouping decides: its charts, whether a heading toggle names the
+ * average view duration chart, which draws by day alone (stillstats#295), and its toolbar's parts.
+ * The other toggles are left out, as the answer decides which of them land (stillstats#133).
+ */
+function placesIn(container: HTMLElement) {
+  const charts = container.querySelector('.summary-grid .metric-charts')
+  const toolbar = charts?.querySelector('.metric-charts-toolbar')
+  return {
+    charts: charts?.querySelectorAll('.metric-chart').length,
+    averageViewDurationToggle: [...(charts?.querySelectorAll('.chart-toggles .button') ?? [])].some(
+      ({ textContent }) => textContent === 'Average view duration',
+    ),
+    modes: charts?.querySelectorAll('.metric-charts-modes .button').length ?? 0,
+    segments: toolbar ? toolbar.querySelectorAll('[data-slot="radio-group-item"]').length : null,
+  }
+}
+
+describe('the charts fallback while the chunk loads, with release_chart_toggles and release_chart_grouping on (stillstats#357)', () => {
+  test('under a saved Week, it holds the places the charts land in: one chart, no average view duration toggle, and the toolbar with Day and Week', async () => {
+    const saved: Preferences = {
+      chartChoice: ['engagedViews', 'averageViewDuration'],
+      chartGrouping: 'week',
+    }
+    const api = installFakeApi(saved)
+    api.clientSettings = {
+      ...api.clientSettings,
+      flags: {
+        ...api.clientSettings.flags,
+        release_chart_toggles: true,
+        release_chart_grouping: true,
+      },
+    }
+    api.summaryDays = Array.from({ length: 28 }, (_, i) => ({
+      day: addDays('2026-09-13', i),
+      engagedViews: 10 + i,
+      views: 20 + i,
+      estimatedMinutesWatched: 60,
+      averageViewDuration: 100 + i,
+    }))
+
+    rendered = await renderApp()
+    const { container } = rendered
+    expect(container.querySelector('.placeholders')).toBeNull()
+    expect(
+      container.querySelector('.summary-grid .metric-charts .placeholder-chart'),
+    ).not.toBeNull()
+    const held = placesIn(container)
+
+    await act(async () => chunk.release())
+    await settle()
+    expect(container.querySelector('.summary-grid .metric-charts .placeholder-chart')).toBeNull()
+    const landed = placesIn(container)
+
+    expect(landed).toEqual({ charts: 1, averageViewDurationToggle: false, modes: 2, segments: 2 })
+    expect(held).toEqual(landed)
+  })
+})
