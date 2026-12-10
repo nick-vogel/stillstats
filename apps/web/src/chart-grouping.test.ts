@@ -16,6 +16,7 @@
 import { addDays, type ChannelDay, type Preferences } from '@creator-analytics/api-types'
 import { act } from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
+import { periodsOf } from './chart-grouping.ts'
 import { type FakeApi, installFakeApi, type RenderedApp, renderApp, settle } from './fake-api.ts'
 
 vi.mock('./analytics.ts', () => ({ track: vi.fn() }))
@@ -385,6 +386,30 @@ describe('the charts under a grouping', () => {
       title: 'Week of Sep 21',
       values: 'Engaged views 43, Views 4, 2 of 7 days',
     })
+  })
+})
+
+// stillstats#294: a period's subscribers gained and net subscribers are the sums of its days.
+describe("a period's subscribers", () => {
+  test('are the sums of its days, a losing day taking the net down, and absent when its days carry none', () => {
+    // Monday 7 September to Wednesday 9 September, one week.
+    const subscribers = [
+      { subscribersGained: 12, netSubscribers: 10 },
+      { subscribersGained: 3, netSubscribers: -5 },
+      { subscribersGained: 4, netSubscribers: 3 },
+    ]
+    const days = daysOf('2026-09-07', 3).map((day, i) => ({ ...day, ...subscribers[i] }))
+
+    expect(
+      periodsOf(days, 'week').map(({ point }) =>
+        'subscribersGained' in point ? [point.subscribersGained, point.netSubscribers] : null,
+      ),
+    ).toEqual([[19, 8]])
+    // Days that carry none give a period none.
+    const [period] = periodsOf(daysOf('2026-09-07', 3), 'week')
+
+    expect(period?.point).not.toHaveProperty('subscribersGained')
+    expect(period?.point).not.toHaveProperty('netSubscribers')
   })
 })
 

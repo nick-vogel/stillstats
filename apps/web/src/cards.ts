@@ -144,9 +144,17 @@ export function viewsCardOf(views: number, locale?: string): Card {
   return { label: cardLabels.views, text: views.toLocaleString(locale), chart: 'views' }
 }
 
-/** The subscribers the channel gained, YouTube's own total. No chart of its own. */
+/**
+ * The subscribers the channel gained, YouTube's own total, whose chart, the subscribers gained
+ * chart, it toggles with `release_chart_toggles` on (stillstats#294). With it off it never chooses
+ * one, as that screen's charts (`chartsDrawnOf` without `summaryCharts`) never hold it.
+ */
 export function subscribersGainedCardOf(subscribersGained: number, locale?: string): Card {
-  return { label: cardLabels.subscribersGained, text: subscribersGained.toLocaleString(locale) }
+  return {
+    label: cardLabels.subscribersGained,
+    text: subscribersGained.toLocaleString(locale),
+    chart: 'subscribersGained',
+  }
 }
 
 /**
@@ -211,16 +219,18 @@ function thresholdLineOf(total: number, locale?: string): RatioLine | undefined 
  * The channel's subscriber total, YouTube's own figure (stillstats#152): from 1,000 in the locale's
  * compact notation with up to three significant figures, as "87.6K", since YouTube rounds it down
  * to three; under 1,000 the exact number. Under it, how far the next of YouTube's own subscriber
- * thresholds is (stillstats#153, `thresholdLineOf`), with no line from 100,000,000. With no total,
- * as when Google answers no statistics, the app's "No data" as a sentence, with no line. No chart of
- * its own, so it never chooses one.
+ * thresholds is (stillstats#153, `thresholdLineOf`), with no line from 100,000,000. Its chart is
+ * the net subscribers chart, which it toggles with `release_chart_toggles` on (stillstats#294), and
+ * with it off never chooses, as no chart that screen draws is it. With no total, as when Google
+ * answers no statistics, the app's "No data" as a sentence, with no line and no chart.
  */
 export function subscribersCardOf(total: number | undefined, locale?: string): Card {
   const label = cardLabels.subscribers
   if (total === undefined) return { label, text: noDataLabel, message: true }
   const text = total < 1000 ? total.toLocaleString(locale) : compactOf(total, locale)
   const line = thresholdLineOf(total, locale)
-  return line ? { label, text, ratio: line } : { label, text }
+  const chart = 'subscribers'
+  return line ? { label, text, ratio: line, chart } : { label, text, chart }
 }
 
 export function revenueReportedIn(days: Pick<ChannelDay, 'estimatedRevenue'>[]): boolean {

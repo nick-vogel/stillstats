@@ -2,7 +2,13 @@ import type { ChannelDay, VideoDay } from '@creator-analytics/api-types'
 import { createChartCursor } from '@tanstack/charts/cursor'
 import { createChartScene } from '@tanstack/charts/scene'
 import { describe, expect, test } from 'vitest'
-import { metricPlotDefinitionOf, rpmSeriesOf, stackedSeries, yDomainOf } from './metric-plot.ts'
+import {
+  metricPlotDefinitionOf,
+  rpmSeriesOf,
+  stackedSeries,
+  yDomainOf,
+  zeroPlaceOf,
+} from './metric-plot.ts'
 import type { ChartPoint } from './views-chart.ts'
 
 const size = { width: 400, height: 160 }
@@ -69,6 +75,21 @@ describe("a stacked chart's y domain", () => {
 
   test('has a height of one with only zeros, so the line lies on the bottom edge', () => {
     expect(yDomainOf(0)).toEqual([0, 1])
+  })
+})
+
+// stillstats#294: the net subscribers chart's zero line, drawn over the plot's box.
+describe("a stacked chart's zero line", () => {
+  test('sits a third of the way up from the bottom edge when the lowest day is half the top below zero', () => {
+    expect(zeroPlaceOf([-5, 10])).toBeCloseTo(2 / 3)
+  })
+
+  test('sits on the bottom edge when no day is below zero', () => {
+    expect(zeroPlaceOf([0, 10])).toBe(1)
+  })
+
+  test('sits on the top edge when every day is below zero', () => {
+    expect(zeroPlaceOf(yDomainOf(0, -4))).toBe(0)
   })
 })
 

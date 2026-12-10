@@ -180,6 +180,7 @@ function summaryOf(
     summaryHistory,
     summarySubscriberTotal,
     summaryEarlier,
+    summaryEveryFormatSubscribers,
     preferences,
     fromCache,
   }: Pick<
@@ -190,14 +191,21 @@ function summaryOf(
     | 'summaryHistory'
     | 'summarySubscriberTotal'
     | 'summaryEarlier'
+    | 'summaryEveryFormatSubscribers'
     | 'preferences'
     | 'fromCache'
   >,
   query: URLSearchParams,
 ): ChannelSummaryAnswer {
+  // The query's format only once a test sets the whole channel's subscribers, so every other test's
+  // answer stays every format's.
+  const format =
+    summaryEveryFormatSubscribers === undefined
+      ? 'all'
+      : (videoFormatFilters.find((each) => each === query.get('format')) ?? 'all')
   return {
     window: windowOf(query, summaryWindows),
-    format: 'all',
+    format,
     engagedViews: 1200,
     views: 1500,
     estimatedMinutesWatched: 738,
@@ -208,6 +216,9 @@ function summaryOf(
     uploads: summaryUploads,
     ...(summaryHistory ? { history: summaryHistory } : {}),
     ...(summarySubscriberTotal === undefined ? {} : { subscriberTotal: summarySubscriberTotal }),
+    ...(format !== 'all' && summaryEveryFormatSubscribers
+      ? { everyFormatSubscribers: summaryEveryFormatSubscribers }
+      : {}),
     ...(summaryEarlier && compareToEarlierRangeOf(preferences) ? { earlier: summaryEarlier } : {}),
     ...freshness,
     fromCache,
@@ -468,6 +479,13 @@ export interface FakeApi {
   summaryDays: ChannelSummaryAnswer['daily']
   /** The uploads the channel summary answers in every window: none unless set, so no marker draws. */
   summaryUploads: ChannelSummaryAnswer['uploads']
+  /**
+   * The whole channel's subscribers gained and lost by day, which a format's summary answers
+   * (stillstats#294). Unset, the summary answers every format whatever the query; set, it answers
+   * the query's format, and with a format these days, or with null none, as when their read was
+   * refused.
+   */
+  summaryEveryFormatSubscribers?: ChannelSummaryAnswer['everyFormatSubscribers'] | null
   /**
    * A paid channel's stored history, which the channel summary answers in every window: absent
    * unless set, as for a free channel; with `purgeDate`, an ended channel's. Set `summaryDays` with

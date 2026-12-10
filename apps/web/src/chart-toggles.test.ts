@@ -430,6 +430,156 @@ describe('the views chart with release_chart_toggles on (stillstats#293)', () =>
   })
 })
 
+/**
+ * The fake API with the toggles on, the Subscribers card showing a total, and days that gain 12 and
+ * lose 2 subscribers on 2026-10-03, and gain 3 and lose 8 on 2026-10-04, the losing day.
+ */
+function subscribersApi(saved: Preferences = {}): FakeApi {
+  const api = togglesApi(saved)
+  api.summarySubscriberTotal = 412
+  const [first, losing] = api.summaryDays
+  if (!first || !losing) throw new Error('togglesApi answers two days')
+  api.summaryDays = [
+    { ...first, subscribersGained: 12, subscribersLost: 2 },
+    { ...losing, subscribersGained: 3, subscribersLost: 8 },
+  ]
+  return api
+}
+
+function chartHeaded(container: HTMLElement, heading: string): HTMLElement | null {
+  return (
+    [...container.querySelectorAll<HTMLElement>('.metric-chart')].find(
+      (one) => one.querySelector('h2')?.textContent === heading,
+    ) ?? null
+  )
+}
+
+/** The chart's scale labels, top then bottom. */
+function scaleLabelsIn(container: HTMLElement, heading: string): (string | null)[] {
+  return [...(chartHeaded(container, heading)?.querySelectorAll('.chart-label') ?? [])].map(
+    ({ textContent }) => textContent,
+  )
+}
+
+/** The notes under the chart's heading. */
+function chartNotesIn(container: HTMLElement, heading: string): (string | null)[] {
+  return [...(chartHeaded(container, heading)?.querySelectorAll('p.note') ?? [])].map(
+    ({ textContent }) => textContent,
+  )
+}
+
+/** Where each chart's zero line sits, as its style's `top`, by the chart's heading. */
+function zeroLinesIn(container: HTMLElement): [string | null, string][] {
+  return [...container.querySelectorAll<HTMLElement>('.metric-chart')].flatMap((chart) =>
+    [...chart.querySelectorAll<HTMLElement>('.zero-line')].map((line): [string | null, string] => [
+      chart.querySelector('h2')?.textContent ?? null,
+      line.style.top,
+    ]),
+  )
+}
+
+// stillstats#294: the subscribers gained card toggles its chart, and the Subscribers card a net
+// subscribers chart, gained less lost by day, from the whole channel with a format chosen.
+describe('the subscribers gained and net subscribers charts with release_chart_toggles on (stillstats#294)', () => {
+  test("both labels toggle their charts, which show in the fixed order, the gained chart the day's figure and the net chart a losing day below its zero line", async () => {
+    subscribersApi()
+    const container = await render()
+    expect([
+      pressedIn(container, 'Subscribers gained'),
+      pressedIn(container, 'Subscribers'),
+    ]).toEqual(['false', 'false'])
+
+    await press(container, 'Subscribers')
+    await press(container, 'Subscribers gained')
+
+    expect(headingsIn(container)).toEqual([
+      'Engaged views',
+      'Subscribers gained',
+      'Net subscribers',
+    ])
+    expect([
+      pressedIn(container, 'Subscribers gained'),
+      pressedIn(container, 'Subscribers'),
+    ]).toEqual(['true', 'true'])
+    expect(await hoverOf(container, 'Subscribers gained', ['End'])).toBe('Subscribers gained 3')
+    expect(await hoverOf(container, 'Net subscribers', ['Home'])).toBe('Net subscribers 10')
+    expect(await hoverOf(container, 'Net subscribers', ['End'])).toBe('Net subscribers -5')
+    expect(scaleLabelsIn(container, 'Net subscribers')).toEqual(['10', '-5'])
+    // 10 over the plot's 15 from -5 to 10, so zero sits a third of the way up.
+    const [line, ...others] = zeroLinesIn(container)
+    expect(others).toEqual([])
+    expect(line?.[0]).toBe('Net subscribers')
+    expect(Number.parseFloat(line?.[1] ?? '')).toBeCloseTo(66.67, 1)
+    expect(chartNotesIn(container, 'Net subscribers')).toEqual([])
+  })
+
+  test('in Running total mode the net subscribers chart shows the running sum', async () => {
+    subscribersApi({ chartChoice: ['subscribersGained', 'subscribers'] })
+    const container = await render()
+    const runningTotal = [...container.querySelectorAll<HTMLButtonElement>('button')].find(
+      ({ textContent }) => textContent === 'Running total',
+    )
+    if (!runningTotal) throw new Error('No Running total button')
+
+    await click(runningTotal)
+
+    expect(headingsIn(container)).toEqual(['Subscribers gained', 'Net subscribers'])
+    expect(await hoverOf(container, 'Net subscribers', ['End'])).toBe('Net subscribers 5')
+    expect(await hoverOf(container, 'Subscribers gained', ['End'])).toBe('Subscribers gained 15')
+  })
+
+  test("with a format chosen, the net chart reads the whole channel's days and notes it counts every format, while the gained chart follows the format", async () => {
+    const api = subscribersApi({ chartChoice: ['subscribersGained', 'subscribers'] })
+    // Every format gains 5 and loses 9 on 2026-10-03, and gains 7 and loses 1 on 2026-10-04.
+    api.summaryEveryFormatSubscribers = [
+      { day: '2026-10-03', subscribersGained: 5, subscribersLost: 9 },
+      { day: '2026-10-04', subscribersGained: 7, subscribersLost: 1 },
+    ]
+    const container = await render('?format=short')
+
+    expect(headingsIn(container)).toEqual(['Subscribers gained', 'Net subscribers'])
+    expect(await hoverOf(container, 'Net subscribers', ['ArrowRight'])).toBe('Net subscribers -4')
+    expect(await hoverOf(container, 'Net subscribers', ['End'])).toBe('Net subscribers 6')
+    expect(await hoverOf(container, 'Subscribers gained', ['End'])).toBe('Subscribers gained 3')
+    expect(chartNotesIn(container, 'Net subscribers')).toEqual([
+      'These numbers count every format.',
+    ])
+    expect(chartNotesIn(container, 'Subscribers gained')).toEqual([])
+  })
+
+  test("a format's summary answered without the whole channel's days draws no net chart, and the Subscribers label is no toggle", async () => {
+    const api = subscribersApi({ chartChoice: ['subscribersGained', 'subscribers'] })
+    api.summaryEveryFormatSubscribers = null
+    const container = await render('?format=short')
+
+    expect(headingsIn(container)).toEqual(['Subscribers gained'])
+    expect(toggleNamed(container, 'Subscribers')).toBeNull()
+    expect(pressedIn(container, 'Subscribers gained')).toBe('true')
+  })
+
+  test('with the flag off, neither label is a toggle and neither chart shows, where with it on both are', async () => {
+    subscribersApi({ chartChoice: ['subscribersGained', 'subscribers'] })
+    const on = await render()
+    expect([toggleNamed(on, 'Subscribers gained'), toggleNamed(on, 'Subscribers')]).not.toContain(
+      null,
+    )
+    expect(zeroLinesIn(on)).toHaveLength(1)
+    rendered?.unmount()
+
+    const api = subscribersApi({ chartChoice: ['subscribersGained', 'subscribers'] })
+    api.clientSettings = {
+      ...api.clientSettings,
+      flags: { ...api.clientSettings.flags, release_chart_toggles: false },
+    }
+    const container = await render()
+
+    expect(headingsIn(container)).toEqual(['Engaged views and views', 'Watch hours'])
+    expect(toggleNamed(container, 'Subscribers gained')).toBeNull()
+    expect(toggleNamed(container, 'Subscribers')).toBeNull()
+    expect(zeroLinesIn(container)).toEqual([])
+  })
+})
+
 // stillstats#291: the charts card's heading repeats the cards' toggles, in the same state.
 describe("the charts card's heading toggles with release_chart_toggles on (stillstats#291)", () => {
   test('a press on a card label or on a heading toggle shows the same state in both, and each sends chart_toggled', async () => {
@@ -680,13 +830,15 @@ describe('the upload markers sit under the first chart shown, with release_chart
 // one (stillstats#293), and the upload marker rows (stillstats#290 review pass 1). happy-dom lays nothing out, so these count the places, and the browser walk measures them.
 describe('the summary placeholder holds the places the landed charts take, with release_chart_toggles on', () => {
   /** The charts' places held while the summary is read, then the landed charts', by their parts. */
-  async function heldThenLanded(api: FakeApi) {
+  async function heldThenLanded(api: FakeApi, address = '') {
     const reads = [
       api.hold('GET /api/channels/c-1/summary'),
       api.hold('GET /api/channels/c-1/summary'),
     ]
-    const container = await render()
+    const container = await render(address)
     const held = container.querySelector('.placeholders')
+    // The notes under a chart's heading, as the net subscribers chart's (stillstats#294).
+    const heldChartNotes = held?.querySelectorAll('.metric-chart .placeholder-note').length
     const placesIn = (charts: Element | null, legend: string, markers: string, empty: string) => ({
       charts: charts?.querySelectorAll('.metric-chart').length,
       legends: charts?.querySelectorAll(legend).length,
@@ -712,6 +864,10 @@ describe('the summary placeholder holds the places the landed charts take, with 
     await settle()
     expect(container.querySelector('.placeholders')).toBeNull()
     return {
+      chartNotes: {
+        held: heldChartNotes,
+        landed: container.querySelectorAll('.metric-charts .metric-chart p.note').length,
+      },
       emptyCells: {
         held: heldEmpty,
         landed: emptyCellsIn(container.querySelector('.summary-grid')),
@@ -770,6 +926,40 @@ describe('the summary placeholder holds the places the landed charts take, with 
 
     expect(landed).toEqual({ charts: 2, legends: 0, markerRows: 2, toggleRows: 1, emptyLines: 0 })
     expect(held).toEqual(landed)
+  })
+
+  test('a saved choice of subscribers gained and net subscribers holds both charts, as they land, and with a format chosen the net chart’s note on every format (stillstats#294)', async () => {
+    const subscribersApiWithUpload = () => {
+      const api = subscribersApi({ chartChoice: ['subscribersGained', 'subscribers'] })
+      api.summaryUploads = [
+        { id: 'video-1', title: 'A video', publishDay: '2026-10-03', format: 'short' },
+      ]
+      return api
+    }
+    const all = await heldThenLanded(subscribersApiWithUpload())
+
+    expect(all.landed).toEqual({
+      charts: 2,
+      legends: 0,
+      markerRows: 2,
+      toggleRows: 1,
+      emptyLines: 0,
+    })
+    expect(all.held).toEqual(all.landed)
+    expect(all.chartNotes).toEqual({ held: 0, landed: 0 })
+
+    rendered?.unmount()
+    rendered = null
+    const api = subscribersApiWithUpload()
+    api.summaryEveryFormatSubscribers = [
+      { day: '2026-10-03', subscribersGained: 5, subscribersLost: 9 },
+      { day: '2026-10-04', subscribersGained: 7, subscribersLost: 1 },
+    ]
+    const short = await heldThenLanded(api, '?format=short')
+
+    expect(short.landed.charts).toBe(2)
+    expect(short.held).toEqual(short.landed)
+    expect(short.chartNotes).toEqual({ held: 1, landed: 1 })
   })
 
   test('Revenue only holds no charts card or numbers table without revenue consent, as neither lands, and the revenue chart and its marker row with it (stillstats#333, stillstats#334)', async () => {

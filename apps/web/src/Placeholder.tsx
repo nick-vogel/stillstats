@@ -148,7 +148,9 @@ export function TablePlaceholder({ rows }: { rows: number }) {
  * chart's place, as none lands; a channel with consent but no revenue, or without the stored
  * history, moves up by the places of those charts when the numbers land, since only the answer
  * tells. Only the screen's own `charts` hold a place, every chart by default; a video's detail
- * screen passes its `detailCharts` (stillstats#292). Without `uploadMarkers`, as on the detail,
+ * screen passes its `detailCharts` (stillstats#292). The net subscribers chart holds a place only
+ * with `subscribersCard`, the layout holding the Subscribers card, and with a format chosen, the
+ * place of its note that it counts every format too (stillstats#294). Without `uploadMarkers`, as on the detail,
  * which draws no upload marker, it holds neither marker row.
  * With `toggles` and a chart the page expects to draw (`chartsExpectedOf`), it first holds the
  * place of the charts card's heading toggles, one per expected chart (stillstats#291); for the
@@ -167,6 +169,7 @@ export function MetricChartsPlaceholder({
   revenueConsented = true,
   charts,
   uploadMarkers = true,
+  subscribersCard = false,
 }: {
   route: Route
   part?: 'charts' | 'table'
@@ -174,18 +177,22 @@ export function MetricChartsPlaceholder({
   revenueConsented?: boolean
   charts?: readonly ChartCard[]
   uploadMarkers?: boolean
+  /** Whether the layout holds the Subscribers card, whose net subscribers chart then lands. */
+  subscribersCard?: boolean
 }) {
   const { saved } = usePreferences()
   const mode = chartModeOf(route, saved)
   const metrics = metricSetOf(saved)
   const engagedViewsShown = metrics.has('engagedViews')
-  const expected = toggles ? chartsExpectedOf(metrics, revenueConsented, charts) : []
+  const expected = toggles
+    ? chartsExpectedOf(metrics, revenueConsented, charts, subscribersCard)
+    : []
   // The summary's charts, where the views chart draws and engaged views draws alone, are the ones
   // that hold the views chart; a video's detail screen's `detailCharts` do not (stillstats#293).
   const summaryCharts = (charts ?? chartCards).includes('views')
   const headings = chartHeadingsOf(summaryCharts)
   const held = toggles
-    ? chartsHeldOf(chartChoiceOf(route, saved), metrics, revenueConsented, charts)
+    ? chartsHeldOf(chartChoiceOf(route, saved), metrics, revenueConsented, charts, subscribersCard)
     : []
   // With the toggles on, a part holds a place only where the page expects it to draw, as the landed
   // charts draw it (stillstats#333); with the flag off, every part holds its places.
@@ -223,6 +230,8 @@ export function MetricChartsPlaceholder({
               <div className="metric-chart">
                 <Placeholder shape="heading" />
                 {card === 'engagedViews' && !summaryCharts && <Placeholder shape="legend" />}
+                {/* The net subscribers chart's note that it counts every format (stillstats#294). */}
+                {card === 'subscribers' && route.format !== 'all' && <Placeholder shape="note" />}
                 <Placeholder shape="chart" />
               </div>
               {markersShown && index === 0 && held.length > 1 && (

@@ -13,7 +13,12 @@ import { scaleLinear } from '@tanstack/charts/scales/linear'
 import { dayCtrOf, impressionsOf } from './history.ts'
 import { dayRpmOf, revenueOf } from './metric-charts.ts'
 import { cursorPlotOf } from './plot-definition.ts'
-import type { ChartDay, ChartPoint } from './views-chart.ts'
+import {
+  type ChartDay,
+  type ChartPoint,
+  netSubscribersOf,
+  subscribersGainedOf,
+} from './views-chart.ts'
 
 /** How a series' line looks: the accent, or soft ink dashed, so neither reads by colour alone. */
 type SeriesLook = 'accent' | 'soft-dashed'
@@ -71,9 +76,12 @@ export const stackedSeries: Record<ChartCard, MetricSeries[]> = {
   revenue: [{ key: 'revenue', numberOf: revenueOf, look: 'accent' }],
   rpm: rpmSeriesOf(false),
   views: [{ key: 'views', numberOf: ({ views }) => views, look: 'accent' }],
+  // stillstats#294: no point on a day that carries none, which the chart never draws.
+  subscribersGained: [{ key: 'subscribersGained', numberOf: subscribersGainedOf, look: 'accent' }],
   // No point on a day the history does not hold, so neither line draws a day before its start.
   impressions: [{ key: 'impressions', numberOf: impressionsOf, look: 'accent' }],
   ctr: [{ key: 'ctr', numberOf: dayCtrOf, look: 'accent' }],
+  subscribers: [{ key: 'netSubscribers', numberOf: netSubscribersOf, look: 'accent' }],
 }
 
 /**
@@ -91,6 +99,16 @@ export const engagedViewsAloneSeries: MetricSeries[] = [
  */
 export function yDomainOf(top: number, bottom = 0): [number, number] {
   return [bottom, top > bottom ? top : bottom + 1]
+}
+
+/**
+ * Where zero sits in a plot of the y domain (`yDomainOf`), from 0 at its top edge to 1 at its
+ * bottom edge, as the plot draws its lines edge to edge with no margin: the bottom edge when no day
+ * is below zero, and above it when one is, as on the net subscribers chart's losing day
+ * (stillstats#294).
+ */
+export function zeroPlaceOf([bottom, top]: [number, number]): number {
+  return top / (top - bottom)
 }
 
 type Row = { i: number } & Record<string, number | null>
