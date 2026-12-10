@@ -1008,8 +1008,15 @@ describe('the summary read over every short run of window, switch, save and read
     }
 
     // A window with no view landed has a read out or an alert: once everything lands, the cards
-    // hold figures or the summary's alert.
+    // hold figures, or the summary's alert stands in their place, never placeholders or nothing.
+    const summaryAlert = [...container.querySelectorAll('p[role="alert"]')].some(
+      (alert) => alert.textContent !== '' && alert.textContent !== failedSaveNotice,
+    )
     expect(placeholders(), `${where('the end')}: the cards stay placeholders`).toBe(false)
+    expect(
+      figures() || summaryAlert,
+      `${where('the end')}: neither figures nor the summary's alert`,
+    ).toBe(true)
     if (!flags.release_card_comparison) {
       // With the flags off, the summary is read once for each window, as before stillstats#279.
       expect(reads().length, `${where('the end')}: reads with the flags off`).toBe(windowMoves)
