@@ -219,7 +219,12 @@
 // as tall as it lands; and at 1440x900 on the last 7 days, which hold the sample's losing day,
 // when a real press on the Subscribers card's label does not show the net subscribers chart after
 // engaged views, when its zero line does not lie inside its plot, strictly above its bottom edge
-// and below its top, or when its bottom scale label is not below zero (stillstats#294).
+// and below its top, or when its bottom scale label is not below zero (stillstats#294); and, the
+// summary's read held, at 1440x900 and 375px on the last 7 days with the net subscribers chart
+// alone in the address, when the charts' top or height or the numbers table's top in the
+// placeholder is not where it lands, with Shorts chosen, or the placeholder then holds other than
+// one place for the chart's note that it counts every format, or the chart lands other than that
+// note, and with every format, or either then holds a note (stillstats#350).
 // After those, at 1280px in light mode, it drags with
 // the real mouse (stillstats#130): outside edit mode a drag moves nothing and saves nothing; in edit mode a drag
 // of a card's handle onto another card puts it in that card's place, as the arrow keys would, with
@@ -9115,6 +9120,75 @@ try {
       )
     }
 
+    /**
+     * Loads `path` with the summary's read held, and adds to `problems` each of the charts' and the
+     * numbers table's held boxes that is not where it lands. `whileHeld` reads the placeholder
+     * before the read is let go.
+     */
+    async function chartsLanding(
+      where: string,
+      headings: string[],
+      problems: string[],
+      { path = '/app/', whileHeld }: { path?: string; whileHeld?: () => Promise<void> } = {},
+    ): Promise<void> {
+      heldSummaryReads.length = 0
+      await send('Fetch.enable', {
+        patterns: [{ urlPattern: '*/api/channels/*/summary*' }],
+      })
+      try {
+        await send('Page.navigate', { url: `${stub.origin}${path}` })
+        await waitFor(
+          `document.querySelector('.placeholders .summary-grid > [data-card-type="numbersTable"]') !== null`,
+          `${where} the summary placeholder held no place for the numbers table`,
+        )
+        await awaitHeldSummaryRead(`${where} the summary read was never held`)
+        const placesHeld = await evaluate(
+          `document.querySelectorAll('.placeholders .metric-charts .metric-chart').length`,
+        )
+        if (placesHeld !== headings.length) {
+          problems.push(
+            `${where} the placeholder holds ${String(placesHeld)} chart places, not ${headings.length}`,
+          )
+        }
+        const place = await summaryBoxesOf(true)
+        if (!place) throw new Error(`${where} no summary placeholder shows`)
+        await whileHeld?.()
+        await send('Fetch.disable')
+        await chartsShownAre(headings, where)
+        // The empty set shows no chart, so the check above passes before the charts land,
+        // and their fallback holds the placeholder's places: wait for the landed line.
+        if (headings.length === 0) {
+          await waitFor(
+            `document.querySelector('section.metric-charts .charts-empty') !== null`,
+            `${where} the empty charts line never landed`,
+          )
+        }
+        const compared = (boxes: SummaryBox[] | null) => {
+          const charts = boxes?.find(({ type }) => type === 'charts')
+          const table = boxes?.find(({ type }) => type === 'numbersTable')
+          return charts && table
+            ? { chartsTop: charts.top, chartsHeight: charts.height, tableTop: table.top }
+            : null
+        }
+        const held = compared(place)
+        if (!held) throw new Error(`${where} the placeholder holds no charts or numbers table`)
+        const offOf = (landed: ReturnType<typeof compared>) =>
+          landed
+            ? (Object.keys(held) as (keyof typeof held)[])
+                .filter((key) => Math.abs(held[key] - landed[key]) > 0.5)
+                .map((key) => `${key} is ${at(held[key])} held and ${at(landed[key])} landed`)
+            : ['no landed charts or numbers table']
+        let off = offOf(compared(await summaryBoxesOf(false)))
+        for (let attempt = 0; attempt < 100 && off.length > 0; attempt++) {
+          await delay(100)
+          off = offOf(compared(await summaryBoxesOf(false)))
+        }
+        problems.push(...off.map((each) => `${where} the summary moved as it landed: ${each}`))
+      } finally {
+        await send('Fetch.disable')
+      }
+    }
+
     // With the summary's read held through the Fetch domain, at 1440px and 375px, the charts card's
     // top and height and the numbers table's top are the placeholder's when the numbers land, for
     // the default and for a saved choice of three, engaged views, revenue and CTR, saved by real
@@ -9129,73 +9203,11 @@ try {
           withChartToggles(async () => {
             await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
             const problems: string[] = []
-            /** The charts' and the numbers table's held boxes against their landed ones. */
-            async function chartsLanding(where: string, headings: string[]): Promise<void> {
-              heldSummaryReads.length = 0
-              await send('Fetch.enable', {
-                patterns: [{ urlPattern: '*/api/channels/*/summary*' }],
-              })
-              try {
-                await send('Page.navigate', { url: `${stub.origin}/app/` })
-                await waitFor(
-                  `document.querySelector('.placeholders .summary-grid > [data-card-type="numbersTable"]') !== null`,
-                  `${where} the summary placeholder held no place for the numbers table`,
-                )
-                await awaitHeldSummaryRead(`${where} the summary read was never held`)
-                const placesHeld = await evaluate(
-                  `document.querySelectorAll('.placeholders .metric-charts .metric-chart').length`,
-                )
-                if (placesHeld !== headings.length) {
-                  problems.push(
-                    `${where} the placeholder holds ${String(placesHeld)} chart places, not ${headings.length}`,
-                  )
-                }
-                const place = await summaryBoxesOf(true)
-                if (!place) throw new Error(`${where} no summary placeholder shows`)
-                await send('Fetch.disable')
-                await chartsShownAre(headings, where)
-                // The empty set shows no chart, so the check above passes before the charts land,
-                // and their fallback holds the placeholder's places: wait for the landed line.
-                if (headings.length === 0) {
-                  await waitFor(
-                    `document.querySelector('section.metric-charts .charts-empty') !== null`,
-                    `${where} the empty charts line never landed`,
-                  )
-                }
-                const compared = (boxes: SummaryBox[] | null) => {
-                  const charts = boxes?.find(({ type }) => type === 'charts')
-                  const table = boxes?.find(({ type }) => type === 'numbersTable')
-                  return charts && table
-                    ? { chartsTop: charts.top, chartsHeight: charts.height, tableTop: table.top }
-                    : null
-                }
-                const held = compared(place)
-                if (!held)
-                  throw new Error(`${where} the placeholder holds no charts or numbers table`)
-                const offOf = (landed: ReturnType<typeof compared>) =>
-                  landed
-                    ? (Object.keys(held) as (keyof typeof held)[])
-                        .filter((key) => Math.abs(held[key] - landed[key]) > 0.5)
-                        .map(
-                          (key) => `${key} is ${at(held[key])} held and ${at(landed[key])} landed`,
-                        )
-                    : ['no landed charts or numbers table']
-                let off = offOf(compared(await summaryBoxesOf(false)))
-                for (let attempt = 0; attempt < 100 && off.length > 0; attempt++) {
-                  await delay(100)
-                  off = offOf(compared(await summaryBoxesOf(false)))
-                }
-                problems.push(
-                  ...off.map((each) => `${where} the summary moved as it landed: ${each}`),
-                )
-              } finally {
-                await send('Fetch.disable')
-              }
-            }
-
-            await chartsLanding(`With the chart toggles on at ${width}, by default,`, [
-              toggleHeadings.engagedViews,
-            ])
+            await chartsLanding(
+              `With the chart toggles on at ${width}, by default,`,
+              [toggleHeadings.engagedViews],
+              problems,
+            )
             await pressCardToggle(toggleHeadings.revenue)
             await pressCardToggle(toggleHeadings.ctr)
             const three = [toggleHeadings.engagedViews, toggleHeadings.revenue, toggleHeadings.ctr]
@@ -9213,6 +9225,7 @@ try {
             await chartsLanding(
               `With the chart toggles on at ${width}, on a saved choice of three,`,
               three,
+              problems,
             )
             // stillstats#291: every chart turned off from the heading saves the empty set, whose
             // placeholder holds the toggle row and the empty line where they land.
@@ -9230,6 +9243,7 @@ try {
             await chartsLanding(
               `With the chart toggles on at ${width}, on the saved empty set,`,
               [],
+              problems,
             )
             const line = await evaluate(
               `[...document.querySelectorAll('section.metric-charts .charts-empty')].map(({ textContent }) => textContent).join('|')`,
@@ -9238,6 +9252,57 @@ try {
               problems.push(
                 `With the chart toggles on at ${width}, the saved empty set lands the line ${JSON.stringify(line)}`,
               )
+            }
+            if (problems.length > 0) throw new Error(problems.join('; '))
+          }),
+      )
+    }
+
+    // stillstats#350: with the summary's read held through the Fetch domain, at 1440x900 and 375px,
+    // on the last 7 days with the net subscribers chart alone chosen in the address, the charts
+    // card's top and height and the numbers table's top are the placeholder's when the numbers land,
+    // with Shorts chosen, where the chart lands with its one-line note that it counts every format
+    // and the placeholder holds that note's place, and with every format, where neither shows.
+    for (const [width, metrics] of widths) {
+      await walk(
+        `state: the net subscribers chart's every-format note holds its place as the numbers land at ${width}`,
+        () =>
+          withChartToggles(async () => {
+            await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+            const problems: string[] = []
+            for (const [format, notes] of [
+              ['short', 1],
+              ['all', 0],
+            ] as const) {
+              const where = `With the chart toggles on at ${width}, the net subscribers chart, format ${format},`
+              const heldNotes = () =>
+                evaluate(
+                  `document.querySelectorAll('.placeholders .metric-chart .placeholder-net-every-format-note').length`,
+                )
+              let held: unknown = null
+              await chartsLanding(where, ['Net subscribers'], problems, {
+                path: `/app/?window=last7${format === 'all' ? '' : `&format=${format}`}&card=subscribers`,
+                whileHeld: async () => {
+                  held = await heldNotes()
+                },
+              })
+              if (held !== notes) {
+                problems.push(
+                  `${where} the placeholder holds ${String(held)} note places, not ${notes}`,
+                )
+              }
+              const landed = (await evaluate(`(() => {
+                const chart = [...document.querySelectorAll('section.metric-charts .metric-chart')].find(
+                  (each) => each.closest('.placeholders') === null && each.querySelector('h2')?.textContent === 'Net subscribers',
+                )
+                return [...(chart?.querySelectorAll('p.note') ?? [])].map(({ textContent }) => textContent)
+              })()`)) as string[]
+              const expected = notes === 1 ? ['These numbers count every format.'] : []
+              if (landed.join('|') !== expected.join('|')) {
+                problems.push(
+                  `${where} the chart lands the notes ${JSON.stringify(landed)}, not ${JSON.stringify(expected)}`,
+                )
+              }
             }
             if (problems.length > 0) throw new Error(problems.join('; '))
           }),

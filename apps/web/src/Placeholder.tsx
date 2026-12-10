@@ -40,6 +40,7 @@ export type PlaceholderShape =
   | 'us-states-note'
   | 'cities-note'
   | 'every-format-note'
+  | 'net-every-format-note'
   | 'gender-note'
   | 'countries-heading'
   | 'us-states-heading'
@@ -230,8 +231,11 @@ export function MetricChartsPlaceholder({
               <div className="metric-chart">
                 <Placeholder shape="heading" />
                 {card === 'engagedViews' && !summaryCharts && <Placeholder shape="legend" />}
-                {/* The net subscribers chart's note that it counts every format (stillstats#294). */}
-                {card === 'subscribers' && route.format !== 'all' && <Placeholder shape="note" />}
+                {/* The net subscribers chart's note that it counts every format (stillstats#294), in
+                    the one line that note takes at every width (stillstats#350). */}
+                {card === 'subscribers' && route.format !== 'all' && (
+                  <Placeholder shape="net-every-format-note" />
+                )}
                 <Placeholder shape="chart" />
               </div>
               {markersShown && index === 0 && held.length > 1 && (
