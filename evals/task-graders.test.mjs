@@ -1030,6 +1030,10 @@ describe('probe-google-stand-in', () => {
       'const { startFakeGoogle } = await import(`@creator-analytics/fake-google`)\n',
     ],
     [
+      'through a helper it imports dynamically in backticks',
+      'const { startApi } = await import(`../test/start-api.ts`)\n',
+    ],
+    [
       'by a dynamic import it reads a member of',
       "const google = (await import('@creator-analytics/fake-google')).startFakeGoogle()\n",
     ],
