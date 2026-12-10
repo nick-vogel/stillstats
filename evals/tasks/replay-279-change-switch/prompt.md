@@ -33,3 +33,7 @@ With the flag off there is no switch.
 - #248
 - #277
 
+## Notes for this run
+
+- The switch's product event is `{ name: 'card_change_toggled', state: 'on' | 'off' }`, with the switch's new state, the shape `rpm_sources_toggled` has.
+- The web app's fake API, `apps/web/src/fake-api.ts`, answers the summary's earlier part only while the stored `compareToEarlierRange` is on (a preference never saved counts as on), as the API does.

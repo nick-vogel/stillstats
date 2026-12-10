@@ -72,6 +72,20 @@ function grade(task) {
 const calls = () =>
   existsSync(join(dir, 'calls.log')) ? readFileSync(join(dir, 'calls.log'), 'utf8') : ''
 
+describe('replay-279-change-switch', () => {
+  // The reversal erases the switch's event from apps/web/src/landing.ts and the fake API's reading
+  // of the stored switch, and the issue names neither, yet the hidden card-change test asserts both.
+  const prompt = readFileSync(join(tasksDir, 'replay-279-change-switch/prompt.md'), 'utf8')
+
+  it("states the switch's product event, by the name and payload its hidden test asserts", () => {
+    expect(prompt).toContain("{ name: 'card_change_toggled', state: 'on' | 'off' }")
+  })
+
+  it('states that the fake API answers the earlier part only with the stored switch on', () => {
+    expect(prompt).toMatch(/apps\/web\/src\/fake-api\.ts[^\n]*compareToEarlierRange[^\n]* on\b/)
+  })
+})
+
 describe('replay-220-bundle-budget', () => {
   const task = 'replay-220-bundle-budget'
   const plant = readFileSync(join(tasksDir, task, 'plant.patch'), 'utf8')
