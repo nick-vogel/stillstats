@@ -392,7 +392,7 @@ export function createApi({
   retentionCurvesRoute(signedIn, { database, gateway })
   sponsorReportRoute(signedIn, { database, gateway })
   // The flags' values are the client settings' own, so the API and the web app read one set.
-  channelSummaryRoute(signedIn, { database, gateway }, flagsOf(clientSettings.flags))
+  channelSummaryRoute(signedIn, { database, gateway, reporter }, flagsOf(clientSettings.flags))
   audienceRoute(signedIn, { database, gateway })
   eventRelayRoute(signedIn, { eventRelay, eventLimit })
   // One transaction: the revoked connection, the deletion request with its jobs and the ended

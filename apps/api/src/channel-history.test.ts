@@ -255,6 +255,11 @@ async function storeEarlierHistory(
   })
 }
 
+/** The messages of an error and of each cause under it, outermost first. */
+function causesOf(error: unknown): string[] {
+  return error instanceof Error ? [error.message, ...causesOf(error.cause)] : []
+}
+
 /** A paid channel whose history holds the summary's days, and the earlier `days` given. */
 async function paidWithHistory(
   web: Parameters<typeof startApi>[0],
@@ -322,6 +327,42 @@ describe("seam 1: the earlier range's impressions and CTR come from the stored h
       })
     },
   )
+
+  test("a failed read of the earlier range's stored history refuses its impressions and CTR alone, is reported, and the summary lands with its own figures", async ({
+    web,
+    worker,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const { api, browser, channelId } = await paidWithHistory(web, worker, earlierDays)
+    // Two rows whose impressions sum past the read's integer, so its statement fails in Postgres on
+    // the earlier range's days alone, as a lost connection or a timeout would.
+    await worker.forChannel(channelId, (tx) =>
+      tx.sql.insert(reachHistory).values(
+        [5, 6].map((trafficSourceType) => ({
+          channelId,
+          trafficSourceType,
+          videoId: 'v-video',
+          day: '2026-09-28',
+          impressions: 2_000_000_000,
+          ctr: 0.1,
+        })),
+      ),
+    )
+
+    const summary = await readSummary(browser, channelId, {})
+
+    expect(summary.status).toBe(200)
+    expect(summary.body.history).toMatchObject({ impressions: 500 })
+    expect(summary.body.earlier?.totals).toMatchObject({
+      engagedViews: expect.any(Number),
+      history: { refusal: 'history_failed' },
+    })
+    const report = api.reporter.reports.find(
+      ({ message }) => message === "The earlier range's stored history could not be read",
+    )
+    expect(causesOf(report?.error).join(' ')).toMatch(/out of range/)
+  })
 
   test('the earlier part carries impressions and CTR exactly when the summary carries its own history: none while the channel is free, whatever is stored, and both once it is paid', async ({
     web,

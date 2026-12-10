@@ -282,11 +282,14 @@ export function revenueChangeOf(estimatedRevenue: number, currency: RevenueCurre
 
 /**
  * The earlier figure the stored history gives: `pick`'s, its reason when it does not hold the
- * earlier range, or none on a channel with no stored history.
+ * earlier range, or none on a channel with no stored history or when its read failed, so the card
+ * says the earlier figure is unavailable.
  */
 function fromHistory(pick: (history: EarlierHistory) => number | null) {
-  return ({ history }: EarlierTotals): EarlierFigure =>
-    history?.refusal ?? (history && pick(history))
+  return ({ history }: EarlierTotals): EarlierFigure => {
+    if (history?.refusal === 'history_failed') return undefined
+    return history?.refusal ?? (history && pick(history))
+  }
 }
 
 /**

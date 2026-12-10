@@ -488,6 +488,23 @@ describe("the impressions, CTR and average view duration cards' change (stillsta
     })
   })
 
+  test('with the earlier range\'s stored history unread, impressions and CTR show "Unavailable" and read the whole sentence, and average view duration compares', async () => {
+    paidComparingApi({
+      ...previous28,
+      totals: ratioTotalsOf({ refusal: 'history_failed' }, 200),
+    })
+    const unavailable = { shown: 'Unavailable', spoken: 'Previous 28 days unavailable' }
+
+    expect(ratioLines(await changeLinesIn())).toEqual({
+      impressions: unavailable,
+      ctr: unavailable,
+      averageViewDuration: {
+        shown: '+0:12',
+        spoken: '12 seconds longer than the previous 28 days',
+      },
+    })
+  })
+
   test('with a history that does not hold the earlier range, impressions and CTR show the short form "No history" and read the whole sentence, and average view duration compares', async () => {
     paidComparingApi({
       ...previous28,
