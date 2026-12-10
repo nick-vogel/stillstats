@@ -8,6 +8,7 @@ import {
 import type { HoverCard } from './chart-slider.ts'
 import { dayCtrOf, daysCarryHistory, impressionsOf } from './history.ts'
 import type { Option } from './ListSelect.tsx'
+import type { ProductEvent } from './landing.ts'
 import { heldDaysLabelOf } from './processing.ts'
 import { axisLabelOf, type ChartDay, summedColumnsOf } from './views-chart.ts'
 
@@ -52,6 +53,11 @@ export function groupingInForceOf(
   offered: readonly ChartGrouping[],
 ): ChartGrouping {
   return offered.includes(chosen) ? chosen : (offered.at(-1) ?? 'day')
+}
+
+/** The event a choice of grouping sends: the grouping chosen, and nothing else. */
+export function chartGroupingChangedEvent(grouping: ChartGrouping): ProductEvent {
+  return { name: 'chart_grouping_changed', grouping }
 }
 
 /** The "Group by" control's options: the groupings the range offers. */

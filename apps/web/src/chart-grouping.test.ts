@@ -16,6 +16,7 @@
 import { addDays, type ChannelDay, type Preferences } from '@creator-analytics/api-types'
 import { act } from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
+import { track } from './analytics.ts'
 import { periodsOf } from './chart-grouping.ts'
 import { type FakeApi, installFakeApi, type RenderedApp, renderApp, settle } from './fake-api.ts'
 
@@ -234,6 +235,21 @@ describe('the grouping in force', () => {
     expect(checkedIn(container)).toBe('Month')
     expect(api.preferences.chartGrouping).toBe('month')
     expect(rendered?.address()).toBe('?window=last90&group=month')
+  })
+
+  // stillstats#336: the OpenPanel product event, sent as a chart mode change sends its own.
+  test('once chosen, sends the grouping alone as its product event', async () => {
+    groupingApi(days)
+    const container = await render('?window=last90')
+    vi.mocked(track).mockClear()
+
+    await chooseGrouping(container, 'Month')
+    await chooseGrouping(container, 'Week')
+
+    expect(vi.mocked(track).mock.calls).toEqual([
+      [{ name: 'chart_grouping_changed', grouping: 'month' }],
+      [{ name: 'chart_grouping_changed', grouping: 'week' }],
+    ])
   })
 
   test('after "Reset preferences", is Day again on screen, whatever the address and the preference held', async () => {
