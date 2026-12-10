@@ -224,7 +224,10 @@
 // alone in the address, when the charts' top or height or the numbers table's top in the
 // placeholder is not where it lands, with Shorts chosen, or the placeholder then holds other than
 // one place for the chart's note that it counts every format, or the chart lands other than that
-// note, and with every format, or either then holds a note (stillstats#350).
+// note, and with every format, or either then holds a note (stillstats#350); and at 1440x900 on a
+// video's detail screen with only impressions and CTR saved, when the engaged views label or
+// heading toggle reads on Chrome's accessibility tree as other than a button of its name, pressed
+// and disabled, or a real press on the label changes the saved choice (stillstats#351).
 // After those, at 1280px in light mode, it drags with
 // the real mouse (stillstats#130): outside edit mode a drag moves nothing and saves nothing; in edit mode a drag
 // of a card's handle onto another card puts it in that card's place, as the arrow keys would, with
@@ -9530,6 +9533,61 @@ try {
           }),
       )
     }
+
+    // stillstats#351: at 1440x900 on a video's detail screen, with only impressions and CTR saved,
+    // which the screen never draws, engaged views shows as the default in their place, and its
+    // label and its heading toggle read on Chrome's accessibility tree as buttons that keep their
+    // names, pressed and unavailable. A real press on the label leaves the saved choice as it is.
+    await walk(
+      "state: a video's default chart's toggles read pressed and unavailable at 1440px",
+      () =>
+        withChartToggles(async () => {
+          const where = "On a video's detail screen with only impressions and CTR saved,"
+          await preferencesCall('PUT', { chartChoice: ['impressions', 'ctr'] })
+          await send('Emulation.setDeviceMetricsOverride', { ...wideAt(1440), mobile: false })
+          await goTo({ path: detailPath, page: false })
+          await chartsShownAre([toggleHeadings.detailEngagedViews], `${where} by default`)
+          const problems: string[] = []
+          for (const [scope, name, what] of [
+            [cardToggles, toggleHeadings.engagedViews, 'the engaged views label'],
+            [headingToggles, toggleHeadings.detailEngagedViews, 'the engaged views heading toggle'],
+          ] as const) {
+            const { nodes } = (await send('Accessibility.getPartialAXTree', {
+              objectId: await buttonWithin(scope, name),
+              fetchRelatives: false,
+            })) as {
+              nodes: {
+                role?: { value?: unknown }
+                name?: { value?: unknown }
+                properties?: { name: string; value: { value?: unknown } }[]
+              }[]
+            }
+            const [node] = nodes
+            const property = (key: string) =>
+              node?.properties?.find((each) => each.name === key)?.value.value
+            const read = {
+              role: node?.role?.value,
+              name: node?.name?.value,
+              pressed: property('pressed'),
+              disabled: property('disabled'),
+            }
+            const expected = { role: 'button', name, pressed: 'true', disabled: true }
+            if (JSON.stringify(read) !== JSON.stringify(expected)) {
+              problems.push(`${where} ${what} reads ${JSON.stringify(read)}`)
+            }
+          }
+          await pressCardToggle(toggleHeadings.engagedViews)
+          await delay(settleMs)
+          const saved = (await preferencesCall('GET')) as { chartChoice?: string[] }
+          if (saved.chartChoice?.join(',') !== 'impressions,ctr') {
+            problems.push(
+              `${where} a press on the engaged views label saved ${JSON.stringify(saved.chartChoice)}`,
+            )
+          }
+          await chartsShownAre([toggleHeadings.detailEngagedViews], `${where} after a press`)
+          if (problems.length > 0) throw new Error(problems.join('; '))
+        }),
+    )
 
     // stillstats#294: at 1440x900 on the paid sample channel, every format, on the last 7 days,
     // which hold the sample's losing day (`losingDay`), a real press on the Subscribers card's label

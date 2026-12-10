@@ -3418,6 +3418,14 @@
   color: var(--on-accent);
 }
 
+/* The screen's fallback, the default shown in place of a choice it cannot draw, keeps its pressed
+   look, but takes no pointer cursor, as a press on it does nothing (stillstats issue 351). */
+.card-choose[aria-disabled="true"],
+.card-choose-detail[aria-disabled="true"],
+.chart-toggles .button[aria-disabled="true"] {
+  cursor: default;
+}
+
 /* A heading toggle's place in the charts placeholder: the toggle's own classes and its chart's
    name, hidden in the fill, so it takes the landed toggle's box and the row wraps where the landed one does.
    It never reacts to the pointer, so the quiet button's hover never shows on it. */

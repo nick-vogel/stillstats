@@ -155,6 +155,11 @@ function pressedIn(container: HTMLElement, name: string): string | null | undefi
   return toggleNamed(container, name)?.getAttribute('aria-pressed')
 }
 
+/** A card toggle's `aria-disabled`: "true" on the screen's fallback (stillstats#351), else none. */
+function disabledIn(container: HTMLElement, name: string): string | null | undefined {
+  return toggleNamed(container, name)?.getAttribute('aria-disabled')
+}
+
 async function press(container: HTMLElement, name: string): Promise<void> {
   const toggle = toggleNamed(container, name)
   if (!toggle) throw new Error(`No toggle named ${name}`)
@@ -318,6 +323,28 @@ function headingTogglesIn(container: HTMLElement): [string | null, string | null
   ].map((button) => [button.textContent, button.getAttribute('aria-pressed')])
 }
 
+/** The charts card heading's toggle named `name`. */
+function headingToggleNamed(container: HTMLElement, name: string): HTMLButtonElement {
+  const toggle = [
+    ...container.querySelectorAll<HTMLButtonElement>('.metric-charts .chart-toggles button'),
+  ].find(({ textContent }) => textContent === name)
+  if (!toggle) throw new Error(`No heading toggle named ${name}`)
+  return toggle
+}
+
+/** The charts card heading's toggles, by name and `aria-disabled`, in order. */
+function headingTogglesDisabledIn(container: HTMLElement): [string | null, string | null][] {
+  return [
+    ...container.querySelectorAll<HTMLButtonElement>('.metric-charts .chart-toggles button'),
+  ].map((button) => [button.textContent, button.getAttribute('aria-disabled')])
+}
+
+function preferenceSavesOf(api: FakeApi): number {
+  return api.requests.filter(
+    ({ method, path }) => `${method} ${path}` === 'PUT /api/me/preferences',
+  ).length
+}
+
 // stillstats#291: the detail screen's charts card repeats its cards' toggles in its heading, and
 // shows the empty state for every chart turned off, as the summary's does.
 describe("a video's detail screen's heading toggles and empty state (stillstats#291)", () => {
@@ -385,5 +412,73 @@ describe("a video's detail screen's heading toggles and empty state (stillstats#
     await click(back)
 
     expect(headingsIn(container)).toEqual(['Impressions', 'Impressions click-through rate'])
+  })
+
+  // stillstats#351: the default shown in place of a choice this screen cannot draw is pressed and
+  // unavailable, and a press on it changes nothing.
+  test('with only impressions and CTR saved, the engaged views label and heading toggle are pressed and disabled, and a press on either changes nothing', async () => {
+    const api = paidDetailApi({ chartChoice: ['impressions', 'ctr'] })
+    const container = await render()
+
+    expect(pressedIn(container, 'Engaged views')).toBe('true')
+    expect(disabledIn(container, 'Engaged views')).toBe('true')
+    expect(headingTogglesIn(container)).toEqual([
+      ['Engaged views and views', 'true'],
+      ['Watch hours', 'false'],
+      ['Estimated revenue', 'false'],
+      ['RPM', 'false'],
+    ])
+    expect(headingTogglesDisabledIn(container)).toEqual([
+      ['Engaged views and views', 'true'],
+      ['Watch hours', null],
+      ['Estimated revenue', null],
+      ['RPM', null],
+    ])
+    expect(disabledIn(container, 'Watch hours')).toBeNull()
+    expect(disabledIn(container, 'Estimated revenue')).toBeNull()
+    expect(disabledIn(container, 'RPM')).toBeNull()
+
+    await press(container, 'Engaged views')
+    await click(headingToggleNamed(container, 'Engaged views and views'))
+
+    expect(preferenceSavesOf(api)).toBe(0)
+    expect(rendered?.address()).toBe('videos/video-1')
+    expect(vi.mocked(track)).not.toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'chart_toggled' }),
+    )
+    expect(headingsIn(container)).toEqual(['Engaged views and views'])
+    expect(pressedIn(container, 'Engaged views')).toBe('true')
+  })
+
+  test('with only impressions and CTR saved, a press on watch hours shows it alone, saves it beside them, and engaged views toggles again', async () => {
+    const api = paidDetailApi({ chartChoice: ['impressions', 'ctr'] })
+    const container = await render()
+    expect(disabledIn(container, 'Engaged views')).toBe('true')
+
+    await press(container, 'Watch hours')
+
+    expect(headingsIn(container)).toEqual(['Watch hours'])
+    expect(lastSaveOf(api)).toEqual({
+      chartChoice: ['watchTime', 'impressions', 'ctr'],
+      chartCard: 'watchTime',
+    })
+    expect(rendered?.address()).toBe('videos/video-1?card=watchTime,impressions,ctr')
+    expect(pressedIn(container, 'Engaged views')).toBe('false')
+    expect(disabledIn(container, 'Engaged views')).toBeNull()
+    expect(
+      headingToggleNamed(container, 'Engaged views and views').getAttribute('aria-pressed'),
+    ).toBe('false')
+    expect(
+      headingToggleNamed(container, 'Engaged views and views').getAttribute('aria-disabled'),
+    ).toBeNull()
+
+    await press(container, 'Engaged views')
+
+    expect(headingsIn(container)).toEqual(['Engaged views and views', 'Watch hours'])
+    expect(vi.mocked(track)).toHaveBeenLastCalledWith({
+      name: 'chart_toggled',
+      metric: 'engagedViews',
+      on: true,
+    })
   })
 })
