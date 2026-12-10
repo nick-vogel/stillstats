@@ -354,14 +354,37 @@ describe("a video's detail screen's heading toggles and empty state (stillstats#
     expect(pressedIn(container, 'Engaged views')).toBe('false')
   })
 
-  test('a press on the only chart shown saves the empty set, letting go of the charts only the summary draws', async () => {
-    const api = paidDetailApi({ chartChoice: ['engagedViews', 'ctr'] })
+  // stillstats#342: a press changes only its own chart in the choice the summary shares.
+  test('a press on the only chart shown, and one that turns a chart on, keep the charts only the summary draws, and the summary then shows them', async () => {
+    const api = paidDetailApi({ chartChoice: ['engagedViews', 'impressions', 'ctr'] })
     const container = await render()
     expect(headingsIn(container)).toEqual(['Engaged views and views'])
 
     await press(container, 'Engaged views')
 
-    expect(lastSaveOf(api)).toEqual({ chartChoice: [] })
-    expect(container.querySelector('.metric-charts .charts-empty')).not.toBeNull()
+    expect(lastSaveOf(api)).toEqual({
+      chartChoice: ['impressions', 'ctr'],
+      chartCard: 'impressions',
+    })
+    expect(rendered?.address()).toBe('videos/video-1?card=impressions,ctr')
+    expect(headingsIn(container)).toEqual(['Engaged views and views'])
+    expect(container.querySelector('.metric-charts .charts-empty')).toBeNull()
+
+    await press(container, 'Watch hours')
+
+    expect(lastSaveOf(api)).toMatchObject({
+      chartChoice: ['engagedViews', 'watchTime', 'impressions', 'ctr'],
+    })
+    expect(rendered?.address()).toBe('videos/video-1?card=engagedViews,watchTime,impressions,ctr')
+    await press(container, 'Watch hours')
+    await press(container, 'Engaged views')
+
+    const back = [...container.querySelectorAll('a')].find(
+      ({ textContent }) => textContent === 'Back to videos',
+    )
+    if (!back) throw new Error('No link back to the videos')
+    await click(back)
+
+    expect(headingsIn(container)).toEqual(['Impressions', 'Impressions click-through rate'])
   })
 })

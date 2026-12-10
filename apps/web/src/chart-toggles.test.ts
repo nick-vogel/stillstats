@@ -222,6 +222,29 @@ describe('the cards toggle a stack of charts with release_chart_toggles on (stil
     expect(pressedIn(container, 'Engaged views')).toBe('true')
   })
 
+  // stillstats#342: a press changes only its own chart, so a chosen chart this channel cannot draw
+  // stays chosen.
+  test('a press on the only chart shown, and one that turns a chart on, keep a chosen chart the summary cannot draw', async () => {
+    const api = togglesApi({ chartChoice: ['engagedViews', 'revenue'] })
+    const container = await render()
+    expect(headingsIn(container)).toEqual(['Engaged views'])
+
+    await press(container, 'Engaged views')
+
+    expect(lastSaveOf(api)).toEqual({ chartChoice: ['revenue'], chartCard: 'revenue' })
+    expect(rendered?.address()).toBe('?card=revenue')
+    expect(headingsIn(container)).toEqual(['Engaged views'])
+    expect(pressedIn(container, 'Engaged views')).toBe('true')
+    expect(container.querySelector('.metric-charts .charts-empty')).toBeNull()
+
+    await press(container, 'Watch hours')
+
+    expect(lastSaveOf(api)).toMatchObject({
+      chartChoice: ['engagedViews', 'watchTime', 'revenue'],
+    })
+    expect(rendered?.address()).toBe('?card=engagedViews,watchTime,revenue')
+  })
+
   test('Revenue only with nothing saved shows the revenue chart, its label pressed', async () => {
     paidApi(revenueOnlySaved)
     const container = await render()
