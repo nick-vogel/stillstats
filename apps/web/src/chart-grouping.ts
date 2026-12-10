@@ -189,6 +189,36 @@ function pointOf(days: ChartDay[]): ChartDay {
 }
 
 /**
+ * How many periods of `grouping` the days from `from` to `to` fall in, a partial first and last one
+ * included, as `periodsOf` groups them: one a day under Day.
+ */
+export function periodCountOf(from: string, to: string, grouping: ChartGrouping): number {
+  if (grouping === 'day') return daysFrom(from, to) + 1
+  const { startOf } = periodRules[grouping]
+  const [first, last] = [dateOf(startOf(from)), dateOf(startOf(to))]
+  if (grouping === 'week') return daysFrom(startOf(from), startOf(to)) / 7 + 1
+  const months =
+    (last.getUTCFullYear() - first.getUTCFullYear()) * 12 + last.getUTCMonth() - first.getUTCMonth()
+  return months / (grouping === 'quarter' ? 3 : 1) + 1
+}
+
+/**
+ * The most periods of `grouping` a range of `dayCount` days can fall in, wherever it ends, which it
+ * falls in unless it starts on a period's first day: what a calendar window, whose last day comes
+ * only with the answer, is expected to hold (stillstats#336). Found over every last day of four
+ * years, a whole cycle of month lengths and leap days.
+ */
+export function mostPeriodsOf(dayCount: number, grouping: ChartGrouping): number {
+  if (grouping === 'day') return dayCount
+  let most = 0
+  for (let offset = 0; offset < 4 * 365 + 1; offset++) {
+    const to = addDays('2024-01-01', offset)
+    most = Math.max(most, periodCountOf(addDays(to, 1 - dayCount), to, grouping))
+  }
+  return most
+}
+
+/**
  * The grouping of a daily series into periods: each Monday-to-Sunday week, calendar month or
  * calendar quarter the days fall in, every day a Pacific reporting day, or each day on its own under
  * Day. The range is the days' own, first to last, as the API sends every day of it, so only the

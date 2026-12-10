@@ -234,7 +234,9 @@
 // top or height or the numbers table's top in the placeholder is not where it lands, under Week,
 // where the average view duration chart draws by day alone, and under Day, where it draws, and on
 // the last 365 days when the toolbar's held place is not as tall as the landed toolbar under Day,
-// Week, Month or Quarter (stillstats#357).
+// Week, Month or Quarter (stillstats#357); and with the same held read, at 1440x900 and 375px on
+// the last 90 and the last 28 days under Week, when the numbers table's top or height in the
+// placeholder is not where it lands (stillstats#336).
 // After those, at 1280px in light mode, it drags with
 // the real mouse (stillstats#130): outside edit mode a drag moves nothing and saves nothing; in edit mode a drag
 // of a card's handle onto another card puts it in that card's place, as the arrow keys would, with
@@ -9387,6 +9389,103 @@ try {
                   problems.push(
                     `${where} the toolbar's place is ${held === null ? 'missing' : at(held)} held and the toolbar ${landed === null ? 'missing' : at(landed)} landed`,
                   )
+                }
+              }
+              if (problems.length > 0) throw new Error(problems.join('; '))
+            },
+            { release_chart_grouping: true },
+          ),
+      )
+    }
+
+    // stillstats#336: with the chart grouping on beside the toggles, the summary's read held through
+    // the Fetch domain, at 1440x900 and 375px, the numbers table's top and height are the
+    // placeholder's when its rows land under Week: on the last 90 days, whose 14 weeks fill the
+    // box's ten body rows, and on the last 28 days, whose 5 weeks hold fewer rows than its days.
+    // A table shorter than its box draws no line under its last row, so it lands 1px shorter than
+    // its place, as a table of days does on the last 7 days; that one, up to 1.5px, is allowed.
+    // At 375px a column heading wraps to a second line, which the place's one heading row does not
+    // hold for a table of days either (app.css, .numbers-table), so a landed table shorter than its
+    // box is read less its heading row's lines past one. Each landed body row is one line, as tall as the
+    // total row, at every width.
+    for (const [width, metrics] of widths) {
+      await walk(
+        `state: the numbers table holds the grouped rows' place as the numbers land at ${width}`,
+        () =>
+          withChartToggles(
+            async () => {
+              await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+              const problems: string[] = []
+              for (const [window, allowed] of [
+                ['last90', 0.5],
+                ['last28', 1.5],
+              ] as const) {
+                const where = `With the chart grouping on at ${width}, on ${window} under Week,`
+                heldSummaryReads.length = 0
+                await send('Fetch.enable', {
+                  patterns: [{ urlPattern: '*/api/channels/*/summary*' }],
+                })
+                try {
+                  await send('Page.navigate', {
+                    url: `${stub.origin}/app/?window=${window}&group=week`,
+                  })
+                  await waitFor(
+                    `document.querySelector('.placeholders .summary-grid > [data-card-type="numbersTable"]') !== null`,
+                    `${where} the summary placeholder held no place for the numbers table`,
+                  )
+                  await awaitHeldSummaryRead(`${where} the summary read was never held`)
+                  const tableOf = (boxes: SummaryBox[] | null) =>
+                    boxes?.find(({ type }) => type === 'numbersTable') ?? null
+                  const held = tableOf(await summaryBoxesOf(true))
+                  if (!held) throw new Error(`${where} the placeholder holds no numbers table`)
+                  await send('Fetch.disable')
+                  await waitFor(
+                    `(() => { const grid = ${landedGrid}; return grid !== undefined && grid.querySelector(':scope > [data-card-type="numbersTable"] table caption')?.textContent === 'Numbers by week' })()`,
+                    `${where} the numbers table never landed by week`,
+                  )
+                  /**
+                   * The landed table's box, its height less its heading row's lines past one, and
+                   * how many of its body rows are taller than its one-line total row.
+                   */
+                  let lastTallRows = 0
+                  const landedTable = async () => {
+                    const table = tableOf(await summaryBoxesOf(false))
+                    const { headingPastOne, tallRows } = (await evaluate(`(() => {
+                      const box = ${landedGrid}?.querySelector(':scope > [data-card-type="numbersTable"] .numbers-table')
+                      const line = box?.querySelector('tfoot tr')?.getBoundingClientRect().height ?? 0
+                      const heading = box?.querySelector('thead')?.getBoundingClientRect().height ?? 0
+                      const rows = [...(box?.querySelectorAll('tbody tr') ?? [])]
+                      return {
+                        // A box that scrolls is its rows' height whatever its heading's lines.
+                        headingPastOne: box && box.scrollHeight > box.clientHeight ? 0 : Math.max(0, heading - line),
+                        tallRows: rows.filter((row) => row.getBoundingClientRect().height > line + 0.5).length,
+                      }
+                    })()`)) as { headingPastOne: number; tallRows: number }
+                    lastTallRows = tallRows
+                    return table && { ...table, height: table.height - headingPastOne }
+                  }
+                  const offOf = (landed: SummaryBox | null) =>
+                    landed
+                      ? (['top', 'height'] as const)
+                          .filter((key) => Math.abs(held[key] - landed[key]) > allowed)
+                          .map(
+                            (key) =>
+                              `${key} is ${at(held[key])} held and ${at(landed[key])} landed`,
+                          )
+                      : ['no landed numbers table']
+                  let off = offOf(await landedTable())
+                  for (let attempt = 0; attempt < 100 && off.length > 0; attempt++) {
+                    await delay(100)
+                    off = offOf(await landedTable())
+                  }
+                  problems.push(
+                    ...off.map((each) => `${where} the numbers table moved as it landed: ${each}`),
+                  )
+                  if (lastTallRows > 0) {
+                    problems.push(`${where} ${lastTallRows} body rows take more than one line`)
+                  }
+                } finally {
+                  await send('Fetch.disable')
                 }
               }
               if (problems.length > 0) throw new Error(problems.join('; '))

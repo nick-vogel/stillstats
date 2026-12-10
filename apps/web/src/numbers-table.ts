@@ -1,5 +1,6 @@
 import {
   type ChannelDay,
+  type ChartGrouping,
   otherSourcesOf,
   type RevenueAmounts,
   type RevenueCurrency,
@@ -8,7 +9,7 @@ import {
   videoWindowDays,
   type WindowChoice,
 } from '@creator-analytics/api-types'
-import { type Period, periodNameOf } from './chart-grouping.ts'
+import { mostPeriodsOf, type Period, periodCountOf, periodNameOf } from './chart-grouping.ts'
 import { rangeDaysOf } from './custom-range.ts'
 import { ctrTextOf, daysCarryHistory } from './history.ts'
 import { everyMetric, type MetricSet, rpmShownIn } from './metric-set.ts'
@@ -312,13 +313,27 @@ export function windowDaysOf(choice: WindowChoice): number | null {
 }
 
 /**
- * The rows the numbers table is expected to show over a window, so its placeholder takes its
- * height: its box's rows, with as many body rows as the window is expected to hold days
- * (`windowDaysOf`) up to ten, and the whole box for Lifetime.
+ * The rows the numbers table is expected to show over a window under `grouping`, so its placeholder
+ * takes its height: its box's rows, with as many body rows as the window is expected to hold periods
+ * up to ten, and the whole box for Lifetime. Under Day a period is a day, so a window holds its days
+ * (`windowDaysOf`). Under a grouping (stillstats#336), a custom range holds the periods its own days
+ * fall in (`periodCountOf`), and a calendar window, whose last day comes only with the answer, the
+ * most periods its days can fall in (`mostPeriodsOf`).
  */
-export function numbersTableRowsOf(choice: WindowChoice, sources: boolean): number {
+export function numbersTableRowsOf(
+  choice: WindowChoice,
+  sources: boolean,
+  grouping: ChartGrouping = 'day',
+): number {
   const box = numbersTableBoxRowsOf(sources)
+  const periods = periodsExpectedOf(choice, grouping)
+  if (periods === null) return box
+  return box - shownBodyRows + Math.min(periods, shownBodyRows)
+}
+
+/** The periods a window is expected to hold under `grouping`, as `numbersTableRowsOf` counts them. */
+function periodsExpectedOf(choice: WindowChoice, grouping: ChartGrouping): number | null {
+  if (choice.window === 'custom') return periodCountOf(choice.range.from, choice.range.to, grouping)
   const days = windowDaysOf(choice)
-  if (days === null) return box
-  return box - shownBodyRows + Math.min(days, shownBodyRows)
+  return days === null ? null : mostPeriodsOf(days, grouping)
 }

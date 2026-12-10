@@ -2819,6 +2819,16 @@
   white-space: nowrap;
 }
 
+/* Under a grouping each row keeps one line, its period's name and "4 of 7 days" whole, so the
+   table is as tall as its place (numbersTableRowsOf) at every width and scrolls sideways on a
+   narrow screen, as the since publish table does (stillstats issue 336). Chrome gave every week's
+   row on the last 28 days a second line at 375px on 2026-12-10, a table of five weeks 97px taller
+   than its place. Under Day the rows are as before. */
+.numbers-table-periods tbody th,
+.numbers-table-periods tbody td {
+  white-space: nowrap;
+}
+
 /* Its line above it, as the line under the last day scrolls away behind it. */
 .numbers-table tfoot th,
 .numbers-table tfoot td {

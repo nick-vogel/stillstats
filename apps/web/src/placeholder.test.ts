@@ -379,6 +379,25 @@ describe("the charts placeholder's toolbar under the grouping (stillstats#357)",
   })
 })
 
+// stillstats#336: the landed numbers table holds a row per period of the grouping in force, so its
+// place does too. Over the last 28 days, five weeks: the heading row, five body rows and the total.
+test("the numbers table's place holds a row per period of the grouping in force, with the chart toggles or without, and a row per day with the grouping off", () => {
+  const rowsOn = (route: Route, saved: Preferences, toggles: boolean, grouped: boolean) =>
+    /class="placeholder placeholder-table" style="--rows:(\d+)"/.exec(
+      chartsPlaceholderOn(route, saved, toggles, true, 'table', false, grouped),
+    )?.[1]
+  const week = { ...defaultRoute, window: 'last28', chartGrouping: 'week' } as const
+  const last28 = { ...defaultRoute, window: 'last28' } as const
+
+  expect([
+    rowsOn(week, {}, true, true),
+    rowsOn(week, {}, false, true),
+    // A saved Quarter the window cannot hold gives way to Week, its largest grouping.
+    rowsOn(last28, { chartGrouping: 'quarter' }, true, true),
+    rowsOn(week, {}, true, false),
+  ]).toEqual(['7', '7', '7', '12'])
+})
+
 test('the charts placeholder holds the running total note in running total mode alone', () => {
   const note = 'placeholder-total-note'
   expect(chartsPlaceholderOn({ ...defaultRoute, chart: 'aggregate' })).toContain(note)

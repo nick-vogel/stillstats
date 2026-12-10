@@ -99,7 +99,11 @@ export function NumbersTable({
         {tableSortLabelOf(sort, text.headings)}
       </p>
       <section
-        className="numbers-table"
+        className={
+          periods.some(({ grouping }) => grouping !== 'day')
+            ? 'numbers-table numbers-table-periods'
+            : 'numbers-table'
+        }
         style={{ '--rows': numbersTableBoxRowsOf(grouped) } as CSSProperties}
         aria-labelledby={captionId}
         // biome-ignore lint/a11y/noNoninteractiveTabindex: a keyboard scrolls the box only once it has focus.

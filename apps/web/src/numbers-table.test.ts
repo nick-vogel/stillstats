@@ -273,6 +273,23 @@ describe('the rows the numbers table holds a place for while its numbers are rea
   test('lifetime holds the whole box, since its days come only with the answer', () => {
     expect(numbersTableRowsOf({ window: 'lifetime' }, false)).toBe(12)
   })
+
+  // stillstats#336: under a grouping the table holds a row per period, not per day. A calendar
+  // window's last day comes only with the answer, so it holds the most periods its days can fall in,
+  // which they do unless the window starts on a period's first day.
+  test.each([
+    ['last28', 'week', 7],
+    ['last90', 'month', 6],
+    ['last365', 'quarter', 7],
+  ] as const)('%s under %s holds its heading row, a row per period up to ten and the total row: %i', (window, grouping, rows) => {
+    expect(numbersTableRowsOf({ window }, false, grouping)).toBe(rows)
+  })
+
+  test("a custom range under a grouping holds a row for each period its own days fall in", () => {
+    // Wednesday 2 September to Tuesday 22 September 2026: four weeks, the first and last partial.
+    const range = { from: '2026-09-02', to: '2026-09-22' }
+    expect(numbersTableRowsOf({ window: 'custom', range }, false, 'week')).toBe(6)
+  })
 })
 
 // stillstats#357: the days a window is expected to hold, which the charts placeholder works the

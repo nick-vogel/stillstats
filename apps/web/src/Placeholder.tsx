@@ -183,11 +183,13 @@ export function TablePlaceholder({ rows }: { rows: number }) {
  * that draws by day alone, the average view duration chart's, or its heading toggle, under Week,
  * Month or Quarter; and where more than Day is expected, the landed toolbar's place, the modes and
  * the "Group by" control in their own classes with each name hidden, in place of the mode buttons'.
- * Either flag off holds Day's places and the mode buttons' place. The window's day count is the
- * expected one, so a channel younger than its window, or a Lifetime shorter than a grouping's
- * threshold, lands under fewer groupings than held: its toolbar lands shorter, and a chart that
- * draws by day alone may land with no place held, the cost `numbersTableRowsOf` accepts for a young
- * channel.
+ * Either flag off holds Day's places and the mode buttons' place. With `grouped`, whatever the
+ * toggles, the numbers table's place is as many rows tall as the grouping in force is expected to
+ * give the window (`numbersTableRowsOf`, stillstats#336), as the landed table holds a row per
+ * period. The window's day count is the expected one, so a channel younger than its window, or a
+ * Lifetime shorter than a grouping's threshold, lands under fewer groupings than held: its toolbar
+ * lands shorter, and a chart that draws by day alone may land with no place held, the cost
+ * `numbersTableRowsOf` accepts for a young channel.
  */
 export function MetricChartsPlaceholder({
   route,
@@ -214,18 +216,19 @@ export function MetricChartsPlaceholder({
   const mode = chartModeOf(route, saved)
   const metrics = metricSetOf(saved)
   const engagedViewsShown = metrics.has('engagedViews')
-  // With both flags on, the groupings the page expects the charts to offer and the one in force,
-  // worked out as the landed charts card works them out (stillstats#357); otherwise Day alone.
-  const offered =
-    toggles && grouped
-      ? chartGroupingsExpectedOf(
-          windowDaysOf(route),
-          metrics,
-          revenueConsented,
-          charts,
-          subscribersCard,
-        )
-      : ['day' as const]
+  // With the grouping on, the groupings the page expects the charts to offer and the one in force,
+  // worked out as the landed charts card works them out (stillstats#357); otherwise Day alone. The
+  // charts part holds them only with the toggles too; the numbers table follows the grouping
+  // whatever the toggles, as the landed one does (stillstats#336).
+  const offered = grouped
+    ? chartGroupingsExpectedOf(
+        windowDaysOf(route),
+        metrics,
+        revenueConsented,
+        charts,
+        subscribersCard,
+      )
+    : ['day' as const]
   const grouping = groupingInForceOf(chartGroupingOf(route, saved), offered)
   const expected = toggles
     ? chartsExpectedOf(metrics, revenueConsented, charts, subscribersCard, grouping)
@@ -346,9 +349,10 @@ export function MetricChartsPlaceholder({
       {tableHeld && (
         <>
           {saved.revenueSources !== undefined && <Placeholder shape="button" />}
-          {/* As many rows tall as the window is expected to show, up to the box's ten body rows,
-              with the sources' heading row when the saved choice shows them. */}
-          <TablePlaceholder rows={numbersTableRowsOf(route, revenueSourcesOf(saved))} />
+          {/* As many rows tall as the window is expected to show under the grouping in force, up
+              to the box's ten body rows, with the sources' heading row when the saved choice shows
+              them (stillstats#336). */}
+          <TablePlaceholder rows={numbersTableRowsOf(route, revenueSourcesOf(saved), grouping)} />
           {saved.revenueSources !== undefined && <Placeholder shape="other-sources-note" />}
         </>
       )}
