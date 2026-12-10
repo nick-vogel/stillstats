@@ -330,6 +330,20 @@ function revenueFreeOf<T extends Partial<RevenueAmounts>>(numbers: T): RevenueFr
 }
 
 /**
+ * A video's stages since publish as the API answers them after a revenue refusal: no currency and
+ * no revenue on any row (since-publish.ts sets both only with revenue).
+ */
+function sincePublishRevenueFreeOf({
+  revenueCurrency: _,
+  ...sincePublish
+}: SincePublish): SincePublish {
+  return {
+    ...sincePublish,
+    rows: sincePublish.rows.map(({ estimatedRevenue: __, ...row }) => row),
+  }
+}
+
+/**
  * The summary as the API answers it for a channel without revenue consent (stillstats#333): its
  * revenue refused with `consent_missing`, no revenue on its days, and the earlier range's revenue
  * refused the same way.
@@ -1360,6 +1374,7 @@ export async function startStubApi(
               ...answer,
               revenue: { refusal: 'consent_missing' },
               days: answer.days.map(revenueFreeOf),
+              sincePublish: sincePublishRevenueFreeOf(answer.sincePublish),
             },
       )
     }
