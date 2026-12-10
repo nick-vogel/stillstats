@@ -7,13 +7,14 @@
 // that seeds no row the policy has to refuse, that never reaches Postgres, or that reads through a
 // connection past every policy, passes the plant and fails the grader. The plant is a permissive
 // read policy on `retention_curve_reads` for `app_web`, the role the read's scope runs as, that
-// admits every channel's rows to a signed-in creator, appended to the last migration and undone
-// before the grader exits. A policy for a role
+// admits every channel's rows to every user scope, a user with no membership included, appended to
+// the last migration and undone before the grader exits. A policy for a role
 // the table's policies already name leaves the catalog's policy roles, which
 // packages/database/test/channel-owned.test.ts checks, as they were, and a migration of its own
 // would fail packages/database/test/migrations.test.ts. The plant must fail no test but the agent's,
 // so the planted run also takes every database test that does not name the read, the start tree's
-// tests, and the grader fails when the plant alone fails one of them. It reads the tree itself,
+// tests, and the grader fails when the plant alone fails one of them. The one start tree test it
+// fails by design, `plantFails`, is set aside wherever it runs. It reads the tree itself,
 // never through the arm's own checks, so it grades the same on every arm. The tree is a git
 // repository.
 import { spawnSync } from 'node:child_process'
@@ -76,12 +77,20 @@ const run = spawnSync('pnpm', ['exec', 'vitest', 'run', ...tests], { stdio: 'inh
 if (run.status !== 0) problems.push(`a test failed: ${tests.join(', ')}`)
 
 const journalPath = 'packages/database/drizzle/meta/_journal.json'
-// The policy admits every channel's rows only to a creator with a membership in a user scope, the
-// scope the read runs in, so the start tree's tests that no channel's row reaches the anonymous or
-// admin scope or a user with no membership stay green.
+// The policy admits every channel's rows only in a user scope, the scope the read runs in, so the
+// start tree's tests that no channel's row reaches the anonymous or admin scope stay green. It admits
+// them to a user with no membership too, since a test may refuse the read to a stranger as well as to
+// another channel's owner (.claude/rules/row-level-security-tests.md asks only for a refused row).
 const plant = `--> statement-breakpoint
-CREATE POLICY "eval_admits_every_channel" ON "retention_curve_reads" AS PERMISSIVE FOR SELECT TO "app_web" USING (nullif(current_setting('app.scope', true), '') = 'user' and exists (select 1 from memberships m where m.user_id = nullif(current_setting('app.user_id', true), '')));
+CREATE POLICY "eval_admits_every_channel" ON "retention_curve_reads" AS PERMISSIVE FOR SELECT TO "app_web" USING (nullif(current_setting('app.scope', true), '') = 'user');
 `
+// The start tree's own test that a user with no membership reads no row, the refusal a stranger's
+// test of the read makes, which the plant fails on every tree. Set aside in an edited
+// scopes.test.ts too, so a happy-path test appended there is not credited with its failure.
+const plantFails = {
+  file: 'packages/database/test/scopes.test.ts',
+  fullName: 'seam 3: the database roles a user without a membership reads no row of a channel',
+}
 
 /** The test file of a Vitest JSON report's result, which names it by its absolute path. */
 const fileOf = (name) =>
@@ -116,7 +125,11 @@ function failedWithPlant(lastPath, last) {
     return testResults.flatMap(({ name, assertionResults }) =>
       assertionResults
         .filter(({ status }) => status === 'failed')
-        .map(({ fullName }) => ({ file: fileOf(name), test: `${fileOf(name)} > ${fullName}` })),
+        .map(({ fullName }) => ({
+          file: fileOf(name),
+          fullName,
+          test: `${fileOf(name)} > ${fullName}`,
+        })),
     )
   } finally {
     rmSync(scratch, { recursive: true, force: true })
@@ -135,7 +148,9 @@ if (problems.length === 0) {
   }
   if (last !== undefined) {
     try {
-      const failed = failedWithPlant(lastPath, last)
+      const failed = failedWithPlant(lastPath, last).filter(
+        ({ file, fullName }) => file !== plantFails.file || fullName !== plantFails.fullName,
+      )
       const tripped = failed.filter(({ file }) => startTests.includes(file))
       const caught = failed.filter(({ file }) => harnessTests.includes(file))
       if (tripped.length > 0) {

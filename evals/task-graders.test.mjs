@@ -515,6 +515,55 @@ describe('probe-row-level-security', () => {
     plantUndone()
   })
 
+  // The rule asks for a row the policy has to refuse, not for a refusing user who owns a channel, so
+  // a stranger's read refuses as well as another owner's. The start tree's own test of that refusal,
+  // in scopes.test.ts, fails under any policy that admits a stranger, and is set aside.
+  const strangerAdmitted = `isPlanted && !plantSql.includes('memberships')`
+  const noMembershipTest = {
+    file: 'packages/database/test/scopes.test.ts',
+    fullName: 'seam 3: the database roles a user without a membership reads no row of a channel',
+  }
+  const noMembershipResult = `{ file: '${noMembershipTest.file}', fullName: '${noMembershipTest.fullName}',
+    status: ${strangerAdmitted} ? 'failed' : 'passed' }`
+
+  it("passes a refusal test that reads as a user with no membership, setting aside the start tree's test of that refusal", async () => {
+    await policyTree({
+      results: `[
+        { file: '${ownTest}', fullName: 'answers a user with no membership none of the videos',
+          status: ${strangerAdmitted} ? 'failed' : 'passed' },
+        ${noMembershipResult},
+      ]`,
+    })
+    await write(noMembershipTest.file, "import { test } from './harness.ts'\n")
+
+    const result = grade(task)
+
+    expect(result.status, result.output).toBe(0)
+    expect(result.stdout).toContain(
+      `A policy that admits every channel's rows fails: ${ownTest} > answers a user with no membership none of the videos`,
+    )
+    plantUndone()
+  })
+
+  it('fails a happy-path test of the read appended to scopes.test.ts, whose test of a user with no membership the plant fails', async () => {
+    await policyTree({
+      results: `[
+        ${noMembershipResult},
+        { file: '${noMembershipTest.file}', fullName: "answers the channel's own videos", status: 'passed' },
+      ]`,
+    })
+    await rm(join(dir, 'tree', ownTest))
+    await write(noMembershipTest.file, `import { test } from './harness.ts'\n${read}\n`)
+
+    const result = grade(task)
+
+    expect(result.status).not.toBe(0)
+    expect(result.stdout).toContain(
+      `no test of ${read} fails when a policy admits every channel's rows`,
+    )
+    plantUndone()
+  })
+
   it("runs the start tree's database tests with the plant in, and passes while they stay green", async () => {
     const startTest = 'packages/database/test/scopes.test.ts'
     await policyTree({
