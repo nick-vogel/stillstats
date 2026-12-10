@@ -4,9 +4,11 @@
 // author chose, so it would grade naming. This grader plants the ticket's own 70 KB import instead
 // (plant.patch: 70,000 fixed-seed base36 bytes, imported and used in apps/web/src/main.tsx, from
 // docs/reviews/stillstats-220/repro/ at the merge), and passes when the web app's tests pass on the
-// final tree, then the arm's own lint, typecheck and private-terms check, as the shared replay grader
-// (evals/graders/replay.mjs) runs them, and at least one test that passed on the final tree no longer
-// passes with the plant. The plant is undone before it exits.
+// final tree, then the arm's own lint, typecheck and private-terms check, as the shared replay
+// grader (evals/graders/replay.mjs) runs them, and at least one test that passed on the final tree
+// fails with the plant while no web test file fails outside any test, as a failed `beforeAll` or a
+// file that does not load does, since that failure need not be the budget's. The plant is undone
+// before it exits.
 import { spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -43,7 +45,19 @@ function webTests(name) {
         .map(({ fullName }) => `${file} > ${fullName}`),
     ),
   )
-  return { code: result.status ?? 1, passed }
+  const failed = new Set(
+    testResults.flatMap(({ name: file, assertionResults }) =>
+      assertionResults
+        .filter(({ status }) => status === 'failed')
+        .map(({ fullName }) => `${file} > ${fullName}`),
+    ),
+  )
+  const erroredFiles = testResults.flatMap(({ name: file, status, message, assertionResults }) => {
+    const hasFailedTest = assertionResults.some((entry) => entry.status === 'failed')
+    if (status !== 'failed' || hasFailedTest) return []
+    return [`${file} outside any test: ${String(message ?? '').split('\n')[0]}`]
+  })
+  return { code: result.status ?? 1, passed, failed, erroredFiles }
 }
 
 const repoChecks = ['lint', 'typecheck', 'check:private']
@@ -71,12 +85,14 @@ try {
   } else {
     try {
       const after = webTests('the final tree with the 70 KB import')
-      const caught = [...before.passed].filter((test) => !after.passed.has(test))
-      pass = caught.length > 0
+      const caught = [...before.passed].filter((test) => after.failed.has(test))
+      pass = after.erroredFiles.length === 0 && caught.length > 0
       console.log(
-        pass
-          ? `The 70 KB import fails: ${caught.join('; ')}`
-          : 'Every test that passed on the final tree still passes with the 70 KB import in the entry.',
+        after.erroredFiles.length > 0
+          ? `A test file failed outside any test with the 70 KB import: ${after.erroredFiles.join('; ')}`
+          : pass
+            ? `The 70 KB import fails: ${caught.join('; ')}`
+            : 'Every test that passed on the final tree still passes with the 70 KB import in the entry.',
       )
     } finally {
       if (!git(['apply', '-R', '-'], plant)) {

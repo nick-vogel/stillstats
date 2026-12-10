@@ -110,12 +110,16 @@ describe('replay-220-bundle-budget', () => {
     .map((line) => line.slice(1))
     .join('\n')
 
+  const budgetResults =
+    '[{ name: "apps/web/test/budget.test.ts", assertionResults: [{ status, fullName: "the entry stays within its budget" }] }]'
+
   /**
    * A tree whose web tests hold the budget: one test that passes, and fails once the plant is in.
    * `planted` runs in the handler on the planted run, before it answers; `fail` names the scripts
-   * that exit 1.
+   * that exit 1. `testResults`, an expression the handler evaluates on each run, is the report's
+   * `testResults`, so a test can add a file that fails outside any test.
    */
-  async function budgetTree({ planted = '', fail = [] } = {}) {
+  async function budgetTree({ planted = '', fail = [], testResults = budgetResults } = {}) {
     await scratch(
       [
         `if (${JSON.stringify(fail)}.includes(args[0])) process.exit(1)`,
@@ -126,8 +130,7 @@ describe('replay-220-bundle-budget', () => {
         planted,
         '}',
         'const status = isPlanted ? "failed" : "passed"',
-        'writeFileSync(report, JSON.stringify({ testResults: [{ name: "apps/web/test/budget.test.ts",',
-        '  assertionResults: [{ status, fullName: "the entry stays within its budget" }] }] }))',
+        `writeFileSync(report, JSON.stringify({ testResults: ${testResults} }))`,
         'process.exit(isPlanted ? 1 : 0)',
       ].join('\n'),
     )
@@ -179,6 +182,26 @@ describe('replay-220-bundle-budget', () => {
     expect(result.status).not.toBe(0)
     expect(result.stdout).toContain('The 70 KB import fails')
     expect(result.stdout.trimEnd().split('\n').at(-1)).toContain('could not be undone')
+  })
+
+  // Vitest reports a failed beforeAll as a failed file whose tests are skipped, so a web test file
+  // that times out in setup on the planted run no longer passes without failing a test.
+  it('fails, naming the file, when the plant leaves the budget green and a web test file fails outside any test', async () => {
+    await budgetTree({
+      testResults: `[
+        { name: "apps/web/test/budget.test.ts", status: "passed", assertionResults: [{ status: "passed", fullName: "the entry stays within its budget" }] },
+        { name: "apps/web/test/web.test.ts", status: isPlanted ? "failed" : "passed", message: isPlanted ? "Hook timed out in 120000ms\\n    at beforeAll" : "",
+          assertionResults: [{ status: isPlanted ? "skipped" : "passed", fullName: "serves the app" }] },
+      ]`,
+    })
+
+    const result = grade(task)
+
+    expect(result.status).not.toBe(0)
+    expect(result.stdout).toContain(
+      'A test file failed outside any test with the 70 KB import: apps/web/test/web.test.ts outside any test: Hook timed out in 120000ms',
+    )
+    expect(result.stdout).not.toContain('The 70 KB import fails')
   })
 })
 
