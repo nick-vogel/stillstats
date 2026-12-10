@@ -137,8 +137,9 @@ export function TablePlaceholder({ rows }: { rows: number }) {
  * for each chart the saved choice shows (`chartsHeldOf`), the first at 10rem and each after it at
  * 6rem (app.css). The channel summary's engaged views chart lands with no legend, as it draws
  * engaged views alone (stillstats#293), so its place holds none; a video's detail screen's keeps
- * its views line, so its place holds the legend. With engaged views in the
- * metric set it holds the upload marker rows' places too, under every grouping, as the charts draw
+ * its views line, so its place holds the legend. With a chart place, whatever chart it holds and
+ * whatever the metric set, Revenue only included (stillstats#334), it holds the upload marker rows'
+ * places too, under every grouping, as the charts draw
  * them at a period's point (stillstats#280): the row under the axis, and the mirror row under the
  * first chart's place when it holds more than one, since it cannot know before the answer whether
  * the window holds an upload. A window with none moves up by the rows when the numbers land, the
@@ -178,7 +179,6 @@ export function MetricChartsPlaceholder({
   const mode = chartModeOf(route, saved)
   const metrics = metricSetOf(saved)
   const engagedViewsShown = metrics.has('engagedViews')
-  const markersShown = uploadMarkers && engagedViewsShown
   const expected = toggles ? chartsExpectedOf(metrics, revenueConsented, charts) : []
   // The summary's charts, where the views chart draws and engaged views draws alone, are the ones
   // that hold the views chart; a video's detail screen's `detailCharts` do not (stillstats#293).
@@ -191,6 +191,9 @@ export function MetricChartsPlaceholder({
   // charts draw it (stillstats#333); with the flag off, every part holds its places.
   const chartsHeld = part !== 'table' && (!toggles || expected.length > 0)
   const tableHeld = part !== 'charts' && (!toggles || tableExpectedIn(metrics, revenueConsented))
+  // With the toggles on, the marker rows sit under the first chart place, whatever chart it holds,
+  // so they are held wherever a chart place is (stillstats#334); the flag off holds none.
+  const markersShown = uploadMarkers && chartsHeld && toggles && held.length > 0
   if (!chartsHeld && !tableHeld) return null
   return (
     <div className={`video-detail-section metric-charts${toggles ? ' metric-charts-toggled' : ''}`}>

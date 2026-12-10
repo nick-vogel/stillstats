@@ -149,13 +149,19 @@ describe('the charts placeholder with the chart toggles (stillstats#290)', () =>
     })
   })
 
-  test('Revenue only holds one chart place with no legend and no marker row', () => {
-    expect(placesIn(chartsPlaceholderOn(defaultRoute, revenueOnlySaved, true))).toEqual({
+  // stillstats#334: the marker row sits under the first chart shown, whatever chart that is.
+  test('Revenue only holds one chart place with no legend, and the marker row under the axis', () => {
+    const markup = chartsPlaceholderOn(defaultRoute, revenueOnlySaved, true)
+
+    expect(placesIn(markup)).toEqual({
       section: 'video-detail-section metric-charts metric-charts-toggled',
       places: [['heading', 'chart']],
-      markerRows: 0,
+      markerRows: 1,
       stackedOnly: false,
     })
+    expect(markup.indexOf('placeholder-axis')).toBeLessThan(
+      markup.indexOf('placeholder-upload-markers'),
+    )
   })
 
   // stillstats#333: without revenue consent no chart and no numbers table column can draw in

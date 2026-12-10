@@ -617,6 +617,64 @@ describe("the charts card's empty state with release_chart_toggles on (stillstat
   })
 })
 
+describe('the upload markers sit under the first chart shown, with release_chart_toggles on (stillstats#334)', () => {
+  /**
+   * The charts card's parts in order, by the charts' headings, the mirror row, the axis and the
+   * marker row, and the charts' headings whose plots draw an upload day line.
+   */
+  function markersIn(container: HTMLElement) {
+    const charts = container.querySelector('.metric-charts')
+    const parts = [...(charts?.children ?? [])].flatMap((part) => {
+      if (part.matches('.metric-chart')) return [part.querySelector('h2')?.textContent ?? '']
+      if (part.matches('.upload-markers-mirror')) return ['mirror row']
+      if (part.matches('fieldset.upload-markers')) return ['marker row']
+      if (part.matches('.metric-charts-axis')) return ['axis']
+      return []
+    })
+    const lined = [...(charts?.querySelectorAll('.metric-chart') ?? [])]
+      .filter((chart) => chart.querySelector('.upload-day-line') !== null)
+      .map((chart) => chart.querySelector('h2')?.textContent ?? '')
+    return { parts, lined }
+  }
+
+  function withUpload(api: FakeApi): FakeApi {
+    api.summaryUploads = [
+      { id: 'video-1', title: 'A video', publishDay: '2026-10-03', format: 'video' },
+    ]
+    return api
+  }
+
+  test('in Revenue only, the marker row sits under the axis below the revenue chart, which draws the upload day line', async () => {
+    withUpload(paidApi(revenueOnlySaved))
+    const container = await render()
+
+    expect(markersIn(container)).toEqual({
+      parts: ['Estimated revenue', 'axis', 'marker row'],
+      lined: ['Estimated revenue'],
+    })
+  })
+
+  test('a saved choice of revenue and RPM holds the mirror row under revenue, the marker row under the axis, and the line on both charts', async () => {
+    withUpload(paidApi({ chartChoice: ['revenue', 'rpm'], chartCard: 'revenue' }))
+    const container = await render()
+
+    expect(markersIn(container)).toEqual({
+      parts: ['Estimated revenue', 'mirror row', 'RPM', 'axis', 'marker row'],
+      lined: ['Estimated revenue', 'RPM'],
+    })
+  })
+
+  test('in Everything with watch hours alone chosen, the marker row sits under the axis below watch hours', async () => {
+    withUpload(paidApi({ chartChoice: ['watchTime'], chartCard: 'watchTime' }))
+    const container = await render()
+
+    expect(markersIn(container)).toEqual({
+      parts: ['Watch hours', 'axis', 'marker row'],
+      lined: ['Watch hours'],
+    })
+  })
+})
+
 // The placeholder holds what the landed charts take, so nothing moves when the numbers land: the
 // chart places, with no engaged views legend, as the summary's engaged views chart lands without
 // one (stillstats#293), and the upload marker rows (stillstats#290 review pass 1). happy-dom lays nothing out, so these count the places, and the browser walk measures them.
@@ -714,7 +772,7 @@ describe('the summary placeholder holds the places the landed charts take, with 
     expect(held).toEqual(landed)
   })
 
-  test('Revenue only holds no charts card or numbers table without revenue consent, as neither lands, and the revenue chart with it (stillstats#333)', async () => {
+  test('Revenue only holds no charts card or numbers table without revenue consent, as neither lands, and the revenue chart and its marker row with it (stillstats#333, stillstats#334)', async () => {
     const unconsented = await heldThenLanded(togglesApi(revenueOnlySaved))
 
     expect(unconsented.emptyCells.landed).toEqual(['charts', 'numbersTable'])
@@ -722,14 +780,19 @@ describe('the summary placeholder holds the places the landed charts take, with 
 
     rendered?.unmount()
     rendered = null
-    const consented = await heldThenLanded(paidApi(revenueOnlySaved))
+    const api = paidApi(revenueOnlySaved)
+    api.summaryUploads = [
+      { id: 'video-1', title: 'A video', publishDay: '2026-10-03', format: 'video' },
+    ]
+    const consented = await heldThenLanded(api)
 
     expect(consented.emptyCells.landed).toEqual([])
     expect(consented.emptyCells.held).toEqual([])
+    // The marker row sits under the revenue chart, held and landed (stillstats#334).
     expect(consented.landed).toEqual({
       charts: 1,
       legends: 0,
-      markerRows: 0,
+      markerRows: 1,
       toggleRows: 1,
       emptyLines: 0,
     })
