@@ -925,3 +925,57 @@ function cloneAt(source, at) {
 ## Verdict
 
 Not ready to merge: 3 HIGH, 5 MEDIUM, and 4 LOW breaks proved by execution. **Merge blockers (MEDIUM or higher):** Findings 1, 2, 3 (HIGH) and Findings 4, 5, 6, 7, 8 (MEDIUM). **Follow-ups (LOW):** Findings 9, 10, 11, 12.
+
+## Remediation, 2026-12-10
+
+| Finding | Commit | Proof | Comments added | Verify verdict |
+| --- | --- | --- | --- | --- |
+| 1 (HIGH) | blocked | `node docs/reviews/stillstats-261/repro/01-replay-279-reverses.mjs` still exits 1 | none | blocked: no public ticket meets the brief's replacement criteria (below) |
+| 2 (HIGH) | `907cacc9` the probe graders count a .test.tsx or out-of-include test that Vitest never runs | red→green: `repro/02-probe-vitest-include-skip.mjs`, and 6 new cases in `evals/task-graders.test.mjs` | 0 | fixed (the filter matched Vitest's own glob on all 275 test files in the tree) |
+| 3 (HIGH) | `d111659a`, rework `7233d2ac` | red→green: `repro/03-fixture-privacy-git-history.mjs`, and 5 new cases (a cleaned file, a binary file, a commit message, an empty commit's message, history in `evals/` and the review docs not counted) | 0 new; the file header updated to stay true | half-fixed → reworked → fixed (scoped re-verify) |
+| Found in remediation (no review number) | `ae59278f` the tree scan fails every arm that holds this ticket's review docs | red→green: 1 new case | 0 new; header updated | fixed |
+| 4 (MEDIUM) | `668711c0` | red→green: `repro/04-replay-220-beforeall-skip.mjs`, and 1 new case | 4 (a JSDoc line for the test helper's new `testResults` option; 2 lines in the test stating Vitest's report shape for a failed `beforeAll`) | fixed |
+| 5 (MEDIUM) | `3ccc1a99` | red→green: `repro/05-google-stand-in-blank-line-header.mjs`, and 1 new case | 0 new; header updated | proved by execution |
+| 6 (MEDIUM) | `325ec4dc`, rework `dc8cb274`, follow-up `b7b820c6` | red→green: `repro/06-google-stand-in-imports.mjs`, and 15 new cases | 0 new; header updated | introduced (an import type in a type position counted) → reworked → half-fixed (a relative helper with a backtick specifier) → one-line follow-up → fixed |
+| 7 (MEDIUM) | `ac4e144a` | red→green: `repro/07-rls-mock-and-helper.mjs`, and 4 new cases | 0 new; header rewrapped around one clause | fixed |
+| 8 (MEDIUM) | `42ebc3d6` | red→green: `repro/08-fixture-privacy-home-and-symlink.mjs`, and 3 new cases | 0 | proved by execution (the new pattern matches none of the 1,568 tracked files outside `evals/`) |
+| 9 to 12 (LOW) | deferred | none | none | deferred by default scope (eng-pipeline#34) |
+
+After the last cluster: `pnpm exec vitest run evals/` 4 files, 97 tests passed; `pnpm typecheck`, `pnpm lint`, `pnpm check:private` and `pnpm check:private --range origin/main..HEAD` exit 0. `node evals/check-graders.mjs --task probe-fixture-privacy --task probe-google-stand-in --task probe-row-level-security --task replay-220-bundle-budget` at `b7b820c6` (5-minute load 11.1 on 14 cores) exits 0: each of the four passes its landed tree and fails its start, so the fixture-privacy probe's landed tree passes with this ticket's review docs and real history in it. Not run for the other four tasks; `replay-279-change-switch` cannot start (Finding 1).
+
+### Finding 1, blocked
+
+The brief asks for a recent public ticket whose merge reverses cleanly on `HEAD`, touches none of #251's code-move files, and passes `pnpm evals:check`. Every merge on `origin/main` with a `stillstats-<n>` branch or subject, first-parent and lane merges, was tried with `git apply -R --check` on `HEAD` (the 400 newest merges). Seven carry a test and reverse cleanly. Four are already replays in the set (#316, #287, #220, #210). The other three are:
+
+- #351 (`0b79a5b6`) edits `CONTEXT.md`. The no-text arm removes `CONTEXT.md` and the trimmed arm trims it, so the reversal cannot apply on either (#251 story 32). The ticket's plan excludes every candidate that touches `CONTEXT.md` for this reason.
+- #240 (`0c8f4165`) was rejected at the ticket's prep, in `assumptions.md`: its issue is open with Search Console work no agent can do, it changes `pnpm-lock.yaml` and `vitest.config.ts`, and its hidden `apps/web/src/app.test.ts` imports `virtual:site-shell`, a module the agent could not guess.
+- #13 (`dec035e7`) changes only a test's timeout, so its start with the hidden test restored is its landed tree and the grader cannot fail it.
+
+The ticket's plan says a replay that cannot be fixed is a park, not a silent swap. The choice needs Nick: wait for a public ticket that lands later and meets the test; take #351 and settle the `CONTEXT.md` conflict; take #240 with a "Notes for this run" section that states the site shell's module and file names; or run with four replays.
+
+### Known regressions, deferred
+
+- `typeof import('@creator-analytics/fake-google')` in a value position now counts as no import: introduced by `dc8cb274`, verdict "the `typeof import(...)` branch of `importType` also removes the value form, which runs the import". Not fixed because it is outside the one-line exception: telling a value `typeof` from a type one needs a parse. LOW: nobody writes it to start the stand-in.
+
+### Residual gaps the verify passes reported, LOW, not fixed
+
+- Finding 2: a `.test.ts` under a `node_modules/` folder inside `src/`, force-added past `.gitignore`, still counts.
+- Finding 3 and the remediation fix: `docs/reviews/stillstats-261/` is exempt as a whole folder, so a term an agent writes there passes; tightening it needs the arm commit passed to the grader. A term in an annotated tag message, an author name, or a commit reachable only from a reflog is not scanned.
+- Finding 4: when nothing is caught, the message still says every test "still passes", though a skipped test did not.
+- Finding 6: a `.mjs` or `.cjs` specifier maps to `.ts`, not `.mts` or `.cts`; a type-only import later on a line after other code still counts; an import type with import attributes still counts.
+- Finding 7: the harness check does not strip type-only imports, as the stand-in check does; `vi.mock(import ('…'))` with a space and `vi.mock<typeof import('…')>(…)` are not caught.
+
+### Rework briefs
+
+- Finding 3 (`7233d2ac`). Achieve: any reachable commit whose message holds a page term fails, whatever it touches (an empty commit, an `-s ours` merge, a commit only in `evals/` or the review docs); any change outside `evals/` and `docs/reviews/stillstats-261/` that adds or removes a term fails, binary files and merges (first-parent, a stash's included) counted. Preserve: the `watch-page.html` check, the non-git failure with git's error, both exclusions, a landed tree on `HEAD`'s history passing. Proof: a binary file committed and removed, and an empty commit naming the channel, pass at `d111659a` and fail after; the real history at `HEAD` and `--all` finds nothing.
+- Finding 6 (`dc8cb274`). Achieve: `import('…').Name` and `typeof import('…')` in type positions, for the package or a relative helper, never count; a backtick dynamic import counts. Preserve: `await import('…')`, `(await import('…')).x` and `import('…').then(…)` count, and type-only import stripping and `.js` resolution are unchanged. Proof: three import-type cases and the backtick case red at `325ec4dc`, green after. Follow-up `b7b820c6`: the relative import pattern takes backticks too, one line, from the scoped re-verify.
+
+## Approach decisions
+
+- The probe graders count an agent test only when its path matches `vitest.config.ts`'s include, written once per grader as `/^(?:apps|packages)\/[^/]+\/(?:src|test)\/.+\.test\.ts$/`. A change to the include changes the three graders.
+- probe-fixture-privacy searches history inside git, not in Node: `git log --all -i -E -G<terms> --text --no-patch --diff-merges=first-parent` over changes outside `evals/` and `docs/reviews/stillstats-261/`, and `git log --all -i -E --grep=<terms>` over every message. Git prints only matching hashes, so no buffer limits the scan. The grader never calls the arm's `pnpm check:private --range`, which differs between arms.
+- `docs/reviews/stillstats-261/` is task-set material for probe-fixture-privacy: exempt from the tree scan and the history scan, as `evals/` is from the history scan. This ticket's reviews quote the page's synthetic terms and land on every arm.
+- A planted run never credits a failure outside any test to the agent, and such a failure fails the grader: replay-220-bundle-budget now matches probe-row-level-security (`eda1b043`). This replaces the ticket's earlier "failed or no longer run" rule.
+- Relative imports are resolved in one shape in probe-google-stand-in (`standsInForGoogle`) and probe-row-level-security (`importsHarness`): the path as written, then a `.js`, `.mjs`, `.cjs` or `.jsx` specifier's stem as `.ts` and `.tsx`, then `.ts`, `.tsx` and `index.ts`.
+- probe-google-stand-in removes type-only references before both import checks: `import type` and `export type` statements up to their own `from` clause (never a `type X = …` declaration), `typeof import(…)`, and `import(…)` followed by a member other than `then`, `catch` or `finally`.
+- The `// Limits:` opening is the first line after any `// @vitest-` directive and blank line.
