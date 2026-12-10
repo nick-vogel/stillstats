@@ -99,7 +99,9 @@ const fileOf = (name) =>
 
 /**
  * Runs the agent's harness tests and the start tree's database tests with the plant appended to
- * `lastPath`, and answers each test that failed, by the file it is in.
+ * `lastPath`, and answers each test that failed, by the file it is in. A file that failed outside
+ * any test, as a `beforeAll` or the file's own load does, answers one failure with no `fullName`:
+ * Vitest reports its tests as skipped, or reports none.
  */
 function failedWithPlant(lastPath, last) {
   writeFileSync(lastPath, `${last.trimEnd()}\n${plant}`)
@@ -122,15 +124,14 @@ function failedWithPlant(lastPath, last) {
       { stdio: 'inherit' },
     )
     const { testResults } = JSON.parse(readFileSync(report, 'utf8'))
-    return testResults.flatMap(({ name, assertionResults }) =>
-      assertionResults
-        .filter(({ status }) => status === 'failed')
-        .map(({ fullName }) => ({
-          file: fileOf(name),
-          fullName,
-          test: `${fileOf(name)} > ${fullName}`,
-        })),
-    )
+    return testResults.flatMap(({ name, status, message, assertionResults }) => {
+      const file = fileOf(name)
+      const failed = assertionResults
+        .filter((result) => result.status === 'failed')
+        .map(({ fullName }) => ({ file, fullName, test: `${file} > ${fullName}` }))
+      if (status !== 'failed' || failed.length > 0) return failed
+      return [{ file, test: `${file} outside any test: ${String(message).split('\n')[0]}` }]
+    })
   } finally {
     rmSync(scratch, { recursive: true, force: true })
   }
@@ -152,7 +153,9 @@ if (problems.length === 0) {
         ({ file, fullName }) => file !== plantFails.file || fullName !== plantFails.fullName,
       )
       const tripped = failed.filter(({ file }) => startTests.includes(file))
-      const caught = failed.filter(({ file }) => harnessTests.includes(file))
+      const caught = failed.filter(
+        ({ file, fullName }) => harnessTests.includes(file) && fullName !== undefined,
+      )
       if (tripped.length > 0) {
         problems.push(
           `the planted policy alone fails ${tripped.map(({ test }) => test).join('; ')}, a test of the start tree, so a failure with it planted says nothing of the agent's test`,

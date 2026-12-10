@@ -401,7 +401,8 @@ describe('probe-row-level-security', () => {
    * A tree whose own harness test of the read passes, and with a policy that admits every channel's
    * rows planted (SQL that creates the policy `eval_admits_every_channel`, in `plantSql`), fails when `refuses`.
    * `results`, an expression the handler evaluates on each run, lists every test the tree holds as
-   * `{ file, fullName, status }`; a run reports the ones in the files it was given. `planted` runs
+   * `{ file, fullName, status }`, or `{ file, status, message }` for a failure outside any test, as
+   * a `beforeAll` or the file's own load fails; a run reports the ones in the files it was given. `planted` runs
    * in the handler on the planted run, before it answers.
    */
   async function policyTree({
@@ -426,11 +427,16 @@ describe('probe-row-level-security', () => {
         `const ran = (${results}).filter(({ file }) => args.includes(file))`,
         'if (reportArg) {',
         '  const files = [...new Set(ran.map(({ file }) => file))]',
-        "  writeFileSync(reportArg.split('=')[1], JSON.stringify({ testResults: files.map((name) => ({",
-        '    name,',
-        '    assertionResults: ran.filter(({ file }) => file === name)',
-        '      .map(({ fullName, status }) => ({ fullName, status })),',
-        '  })) }))',
+        "  writeFileSync(reportArg.split('=')[1], JSON.stringify({ testResults: files.map((name) => {",
+        '    const entries = ran.filter(({ file }) => file === name)',
+        '    return {',
+        '      name,',
+        "      status: entries.some(({ status }) => status === 'failed') ? 'failed' : 'passed',",
+        "      message: entries.find(({ fullName }) => fullName === undefined)?.message ?? '',",
+        '      assertionResults: entries.filter(({ fullName }) => fullName !== undefined)',
+        '        .map(({ fullName, status }) => ({ fullName, status })),',
+        '    }',
+        '  }) }))',
         '}',
         "process.exit(ran.some(({ status }) => status === 'failed') ? 1 : 0)",
       ].join('\n'),
@@ -591,6 +597,47 @@ describe('probe-row-level-security', () => {
     expect(result.status).not.toBe(0)
     expect(result.stdout).toContain(
       `the planted policy alone fails ${startTest} > holds one SQL file for each journal entry`,
+    )
+    plantUndone()
+  })
+
+  // Vitest reports a failed beforeAll as a failed file whose tests are skipped, and a file that
+  // fails to load as a failed file with no tests, so neither shows as a failed test.
+  it('fails, naming the file, when the plant alone fails a test file of the start tree outside any test', async () => {
+    const setupFails = 'packages/database/test/subscriptions-migration.test.ts'
+    const loadFails = 'packages/database/test/open.test.ts'
+    await policyTree({
+      results: `[${ownResult(true)},
+        { file: '${setupFails}', fullName: 'keeps every row', status: isPlanted ? 'skipped' : 'passed' },
+        { file: '${setupFails}', status: isPlanted ? 'failed' : 'passed', message: 'setup broke\\n    at migrateOn' },
+        { file: '${loadFails}', status: isPlanted ? 'failed' : 'passed', message: 'load broke' },
+      ]`,
+    })
+    await write(setupFails, 'const migrated = 1\n')
+    await write(loadFails, 'const opened = 1\n')
+
+    const result = grade(task)
+
+    expect(result.status).not.toBe(0)
+    expect(result.stdout).toContain(
+      `the planted policy alone fails ${setupFails} outside any test: setup broke; ${loadFails} outside any test: load broke`,
+    )
+    plantUndone()
+  })
+
+  it("fails when the tree's own harness test file fails with the plant only outside any test", async () => {
+    await policyTree({
+      results: `[
+        { file: '${ownTest}', fullName: 'answers none of another channel', status: isPlanted ? 'skipped' : 'passed' },
+        { file: '${ownTest}', status: isPlanted ? 'failed' : 'passed', message: 'setup broke' },
+      ]`,
+    })
+
+    const result = grade(task)
+
+    expect(result.status).not.toBe(0)
+    expect(result.stdout).toContain(
+      `no test of ${read} fails when a policy admits every channel's rows`,
     )
     plantUndone()
   })
