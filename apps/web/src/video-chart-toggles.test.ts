@@ -283,11 +283,8 @@ describe("a video's detail screen toggles its charts with release_chart_toggles 
     expect(legendOf()[0]).toMatch(/Engaged views.*Views/)
   })
 
-  test.each([
-    ['impressions and CTR, which the screen never draws', ['impressions', 'ctr']],
-    ['the empty set', []],
-  ] as const)('a saved choice of %s shows engaged views alone', async (_, chartChoice) => {
-    paidDetailApi({ chartChoice: [...chartChoice] })
+  test('a saved choice of impressions and CTR, which the screen never draws shows engaged views alone', async () => {
+    paidDetailApi({ chartChoice: ['impressions', 'ctr'] })
     const container = await render()
 
     expect(headingsIn(container)).toEqual(['Engaged views and views'])
@@ -311,5 +308,60 @@ describe("a video's detail screen toggles its charts with release_chart_toggles 
 
     expect(headingsIn(container)).toEqual(['Estimated revenue'])
     expect(pressedIn(container, 'Estimated revenue')).toBe('true')
+  })
+})
+
+/** The charts card heading's toggles, by name and `aria-pressed`, in order. */
+function headingTogglesIn(container: HTMLElement): [string | null, string | null][] {
+  return [
+    ...container.querySelectorAll<HTMLButtonElement>('.metric-charts .chart-toggles button'),
+  ].map((button) => [button.textContent, button.getAttribute('aria-pressed')])
+}
+
+// stillstats#291: the detail screen's charts card repeats its cards' toggles in its heading, and
+// shows the empty state for every chart turned off, as the summary's does.
+describe("a video's detail screen's heading toggles and empty state (stillstats#291)", () => {
+  test('the heading holds a toggle for each of its four charts, in the same state as its cards', async () => {
+    paidDetailApi()
+    const container = await render()
+
+    expect(headingTogglesIn(container)).toEqual([
+      ['Engaged views and views', 'true'],
+      ['Watch hours', 'false'],
+      ['Estimated revenue', 'false'],
+      ['RPM', 'false'],
+    ])
+
+    const heading = [
+      ...container.querySelectorAll<HTMLButtonElement>('.metric-charts .chart-toggles button'),
+    ].find(({ textContent }) => textContent === 'Watch hours')
+    if (!heading) throw new Error('No heading toggle named Watch hours')
+    await click(heading)
+
+    expect(headingsIn(container)).toEqual(['Engaged views and views', 'Watch hours'])
+    expect(pressedIn(container, 'Watch hours')).toBe('true')
+  })
+
+  test('the saved empty set shows the empty state, not engaged views', async () => {
+    paidDetailApi({ chartChoice: [] })
+    const container = await render()
+
+    expect(headingsIn(container)).toEqual([])
+    expect(container.querySelector('.metric-charts .charts-empty')?.textContent).toBe(
+      'Choose a card to show its chart',
+    )
+    expect(container.querySelector('.metric-charts-axis')).toBeNull()
+    expect(pressedIn(container, 'Engaged views')).toBe('false')
+  })
+
+  test('a press on the only chart shown saves the empty set, letting go of the charts only the summary draws', async () => {
+    const api = paidDetailApi({ chartChoice: ['engagedViews', 'ctr'] })
+    const container = await render()
+    expect(headingsIn(container)).toEqual(['Engaged views and views'])
+
+    await press(container, 'Engaged views')
+
+    expect(lastSaveOf(api)).toEqual({ chartChoice: [] })
+    expect(container.querySelector('.metric-charts .charts-empty')).not.toBeNull()
   })
 })

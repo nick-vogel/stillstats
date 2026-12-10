@@ -217,6 +217,8 @@ function SummaryFiguresView({
       part,
       grouped,
       toggled: chartToggles,
+      // The charts card's heading toggles (stillstats#291), with the flag on alone.
+      choice: chartToggles ? choice : undefined,
     }
     return (
       <ChunkErrorBoundary resetKey={`${route.window}:${route.format}`}>

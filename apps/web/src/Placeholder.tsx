@@ -1,7 +1,7 @@
 import type { ChartCard, ListedChannel } from '@creator-analytics/api-types'
 import { type CSSProperties, Fragment, useEffect, useState } from 'react'
 import { launchChartRows } from './launch-chart.ts'
-import { chartsHeldOf } from './metric-charts.ts'
+import { chartsExpectedOf, chartsHeldOf, metricChartsText } from './metric-charts.ts'
 import { numbersTableRowsOf } from './numbers-table.ts'
 import {
   chartCardOf,
@@ -25,6 +25,7 @@ export type PlaceholderShape =
   | 'chart'
   | 'upload-markers'
   | 'axis'
+  | 'charts-empty'
   | 'table'
   | 'since-publish-table'
   | 'thumbnail'
@@ -146,6 +147,9 @@ export function TablePlaceholder({ rows }: { rows: number }) {
  * tells. Only the screen's own `charts` hold a place, every chart by default; a video's detail
  * screen passes its `detailCharts` (stillstats#292). Without `uploadMarkers`, as on the detail,
  * which draws no upload marker, it holds neither marker row.
+ * With `toggles` and a chart the page expects to draw (`chartsExpectedOf`), it first holds the
+ * place of the charts card's heading toggles, one per expected chart (stillstats#291); for the
+ * saved empty set, the toggles', the toolbar's, the empty state's line's and the note's alone.
  */
 export function MetricChartsPlaceholder({
   route,
@@ -167,12 +171,31 @@ export function MetricChartsPlaceholder({
   const metrics = metricSetOf(saved)
   const engagedViewsShown = metrics.has('engagedViews')
   const markersShown = uploadMarkers && engagedViewsShown
+  const expected = toggles ? chartsExpectedOf(metrics, revenueConsented, charts) : []
   const held = toggles
     ? chartsHeldOf(chartChoiceOf(route, saved), metrics, revenueConsented, charts)
     : []
   return (
     <div className={`video-detail-section metric-charts${toggles ? ' metric-charts-toggled' : ''}`}>
-      {part !== 'table' && toggles && (
+      {part !== 'table' && toggles && expected.length > 0 && (
+        // Each toggle's place holds its chart's name, hidden, in the landed toggle's classes, so the
+        // row wraps where the landed one does at every width (stillstats#291).
+        <div className="chart-toggles placeholder-chart-toggles" aria-hidden="true">
+          {expected.map((card) => (
+            <span key={card} className="button button-quiet chart-toggle placeholder-chart-toggle">
+              {metricChartsText.headings[card]}
+            </span>
+          ))}
+        </div>
+      )}
+      {part !== 'table' && toggles && expected.length > 0 && held.length === 0 && (
+        <>
+          <Placeholder shape="toolbar" />
+          <Placeholder shape="charts-empty" />
+          <Placeholder shape="note" />
+        </>
+      )}
+      {part !== 'table' && toggles && (expected.length === 0 || held.length > 0) && (
         <>
           <Placeholder shape="toolbar" />
           {held.map((card, index) => (

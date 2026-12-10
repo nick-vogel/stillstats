@@ -124,6 +124,28 @@ async function press(container: HTMLElement, name: string): Promise<void> {
   await click(toggle)
 }
 
+/** The charts card heading's toggle named `name`, which never changes with its state. */
+function headingToggleNamed(container: HTMLElement, name: string): HTMLButtonElement | null {
+  return (
+    [...container.querySelectorAll<HTMLButtonElement>('.metric-charts .chart-toggles button')].find(
+      ({ textContent }) => textContent === name,
+    ) ?? null
+  )
+}
+
+/** The charts card heading's toggles, by name and `aria-pressed`, in order. */
+function headingTogglesIn(container: HTMLElement): [string | null, string | null][] {
+  return [
+    ...container.querySelectorAll<HTMLButtonElement>('.metric-charts .chart-toggles button'),
+  ].map((button) => [button.textContent, button.getAttribute('aria-pressed')])
+}
+
+async function pressHeading(container: HTMLElement, name: string): Promise<void> {
+  const toggle = headingToggleNamed(container, name)
+  if (!toggle) throw new Error(`No heading toggle named ${name}`)
+  await click(toggle)
+}
+
 function lastSaveOf(api: FakeApi): unknown {
   return api.requests
     .filter(({ method, path }) => `${method} ${path}` === 'PUT /api/me/preferences')
@@ -270,6 +292,190 @@ describe('the cards toggle a stack of charts with release_chart_toggles on (stil
   })
 })
 
+// stillstats#291: the charts card's heading repeats the cards' toggles, in the same state.
+describe("the charts card's heading toggles with release_chart_toggles on (stillstats#291)", () => {
+  test('a press on a card label or on a heading toggle shows the same state in both, and each sends chart_toggled', async () => {
+    paidApi()
+    const container = await render()
+
+    await press(container, 'Watch hours')
+
+    expect(headingToggleNamed(container, 'Watch hours')?.getAttribute('aria-pressed')).toBe('true')
+
+    await pressHeading(container, 'Impressions click-through rate')
+
+    expect(headingsIn(container)).toEqual([
+      'Engaged views and views',
+      'Watch hours',
+      'Impressions click-through rate',
+    ])
+    expect(pressedIn(container, 'Impressions click-through rate')).toBe('true')
+    expect(
+      headingToggleNamed(container, 'Impressions click-through rate')?.getAttribute('aria-pressed'),
+    ).toBe('true')
+    expect(vi.mocked(track)).toHaveBeenLastCalledWith({
+      name: 'chart_toggled',
+      metric: 'ctr',
+      on: true,
+    })
+
+    await pressHeading(container, 'Impressions click-through rate')
+
+    expect(headingsIn(container)).toEqual(['Engaged views and views', 'Watch hours'])
+    expect(pressedIn(container, 'Impressions click-through rate')).toBe('false')
+    expect(
+      headingToggleNamed(container, 'Impressions click-through rate')?.getAttribute('aria-pressed'),
+    ).toBe('false')
+    expect(vi.mocked(track)).toHaveBeenLastCalledWith({
+      name: 'chart_toggled',
+      metric: 'ctr',
+      on: false,
+    })
+  })
+
+  test('on the paid channel the heading holds one toggle per chart, each named for its chart, in the fixed chart order', async () => {
+    paidApi()
+    const container = await render()
+
+    expect(headingTogglesIn(container)).toEqual([
+      ['Engaged views and views', 'true'],
+      ['Watch hours', 'false'],
+      ['Estimated revenue', 'false'],
+      ['RPM', 'false'],
+      ['Impressions', 'false'],
+      ['Impressions click-through rate', 'false'],
+    ])
+  })
+
+  test('a chart left out of the layout, or one that cannot draw, has no heading toggle', async () => {
+    const cards: Layout['cards'] = [
+      { type: 'engagedViews', width: 4 },
+      { type: 'revenue', width: 4 },
+      { type: 'impressions', width: 4 },
+      { type: 'charts', width: 12 },
+    ]
+    paidApi({ layout: { version: 1, cards, audience: true, retention: true } })
+    const withoutWatchHours = await render()
+
+    expect(headingToggleNamed(withoutWatchHours, 'Engaged views and views')).not.toBeNull()
+    expect(headingToggleNamed(withoutWatchHours, 'Watch hours')).toBeNull()
+    rendered?.unmount()
+
+    togglesApi()
+    const free = await render()
+
+    expect(headingTogglesIn(free).map(([name]) => name)).toEqual([
+      'Engaged views and views',
+      'Watch hours',
+    ])
+  })
+
+  test('the charts card holds its heading toggles with the flag on alone', async () => {
+    const api = paidApi()
+    api.clientSettings = {
+      ...api.clientSettings,
+      flags: { ...api.clientSettings.flags, release_chart_toggles: false },
+    }
+    const off = await render()
+
+    expect(off.querySelector('.metric-charts')).not.toBeNull()
+    expect(off.querySelector('.chart-toggles')).toBeNull()
+    rendered?.unmount()
+
+    paidApi()
+    const on = await render()
+
+    expect(on.querySelector('.metric-charts .chart-toggles')).not.toBeNull()
+  })
+})
+
+// stillstats#291: every chart turned off is a choice of its own, which the charts card shows as its
+// heading, its toggles and modes, and one line, with no plot, axis or upload markers.
+describe("the charts card's empty state with release_chart_toggles on (stillstats#291)", () => {
+  /** The charts card's parts in the empty state, or out of it. */
+  function chartsPartsIn(container: HTMLElement) {
+    const charts = container.querySelector('.metric-charts')
+    return {
+      charts: charts?.querySelectorAll('.metric-chart').length,
+      axis: charts?.querySelectorAll('.metric-charts-axis').length,
+      markerRows: charts?.querySelectorAll('.upload-markers-track').length,
+      modes: charts?.querySelectorAll('fieldset[aria-label="Show numbers as"]').length,
+      line: charts?.querySelector('.charts-empty')?.textContent ?? null,
+    }
+  }
+
+  function withUpload(api: FakeApi): FakeApi {
+    api.summaryUploads = [
+      { id: 'video-1', title: 'A video', publishDay: '2026-10-03', format: 'video' },
+    ]
+    return api
+  }
+
+  test('a press on the only chart shown saves the empty set and shows the toggles, the modes and the line, with no plot, axis or upload markers', async () => {
+    const api = withUpload(paidApi())
+    const container = await render()
+    expect(chartsPartsIn(container)).toEqual({
+      charts: 1,
+      axis: 1,
+      markerRows: 1,
+      modes: 1,
+      line: null,
+    })
+
+    await press(container, 'Engaged views')
+
+    expect(lastSaveOf(api)).toEqual({ chartChoice: [] })
+    expect(vi.mocked(track)).toHaveBeenLastCalledWith({
+      name: 'chart_toggled',
+      metric: 'engagedViews',
+      on: false,
+    })
+    expect(chartsPartsIn(container)).toEqual({
+      charts: 0,
+      axis: 0,
+      markerRows: 0,
+      modes: 1,
+      line: 'Choose a card to show its chart',
+    })
+    expect(headingTogglesIn(container)).toEqual([
+      ['Engaged views and views', 'false'],
+      ['Watch hours', 'false'],
+      ['Estimated revenue', 'false'],
+      ['RPM', 'false'],
+      ['Impressions', 'false'],
+      ['Impressions click-through rate', 'false'],
+    ])
+    expect(pressedIn(container, 'Engaged views')).toBe('false')
+  })
+
+  test('the saved empty set shows the empty state on the next load, not the default', async () => {
+    const api = withUpload(paidApi())
+    const first = await render()
+    await press(first, 'Engaged views')
+    rendered?.unmount()
+    expect(api.preferences.chartChoice).toEqual([])
+
+    const container = await render()
+
+    expect(rendered?.address()).toBe('')
+    expect(headingsIn(container)).toEqual([])
+    expect(chartsPartsIn(container).line).toBe('Choose a card to show its chart')
+    expect(pressedIn(container, 'Engaged views')).toBe('false')
+  })
+
+  test('a press on a heading toggle in the empty state shows that chart alone', async () => {
+    const api = paidApi({ chartChoice: [] })
+    const container = await render()
+    expect(headingsIn(container)).toEqual([])
+
+    await pressHeading(container, 'Watch hours')
+
+    expect(headingsIn(container)).toEqual(['Watch hours'])
+    expect(chartsPartsIn(container).line).toBeNull()
+    expect(lastSaveOf(api)).toEqual({ chartChoice: ['watchTime'], chartCard: 'watchTime' })
+  })
+})
+
 // The placeholder holds what the landed charts take, so nothing moves when the numbers land: the
 // chart places with the engaged views legend, and the upload marker rows (stillstats#290 review
 // pass 1). happy-dom lays nothing out, so these count the places, and the browser walk measures them.
@@ -282,12 +488,19 @@ describe('the summary placeholder holds the places the landed charts take, with 
     ]
     const container = await render()
     const held = container.querySelector('.placeholders')
-    const placesIn = (charts: Element | null, legend: string, markers: string) => ({
+    const placesIn = (charts: Element | null, legend: string, markers: string, empty: string) => ({
       charts: charts?.querySelectorAll('.metric-chart').length,
       legends: charts?.querySelectorAll(legend).length,
       markerRows: charts?.querySelectorAll(markers).length,
+      toggleRows: charts?.querySelectorAll('.chart-toggles').length,
+      emptyLines: charts?.querySelectorAll(empty).length,
     })
-    const before = placesIn(held, '.placeholder-legend', '.placeholder-upload-markers')
+    const before = placesIn(
+      held,
+      '.placeholder-legend',
+      '.placeholder-upload-markers',
+      '.placeholder-charts-empty',
+    )
     await act(async () => {
       for (const read of reads) read.release()
     })
@@ -299,6 +512,7 @@ describe('the summary placeholder holds the places the landed charts take, with 
         container.querySelector('.metric-charts'),
         '.views-chart-legend',
         '.upload-markers-track',
+        '.charts-empty',
       ),
     }
   }
@@ -321,7 +535,7 @@ describe('the summary placeholder holds the places the landed charts take, with 
 
     const { held, landed } = await heldThenLanded(api)
 
-    expect(landed).toEqual({ charts: 2, legends: 1, markerRows: 2 })
+    expect(landed).toEqual({ charts: 2, legends: 1, markerRows: 2, toggleRows: 1, emptyLines: 0 })
     expect(held).toEqual(landed)
   })
 
@@ -333,7 +547,19 @@ describe('the summary placeholder holds the places the landed charts take, with 
 
     const { held, landed } = await heldThenLanded(api)
 
-    expect(landed).toEqual({ charts: 1, legends: 1, markerRows: 1 })
+    expect(landed).toEqual({ charts: 1, legends: 1, markerRows: 1, toggleRows: 1, emptyLines: 0 })
+    expect(held).toEqual(landed)
+  })
+
+  test('the saved empty set holds the toggle row and the empty line, as it lands (stillstats#291)', async () => {
+    const api = paidApi({ chartChoice: [] })
+    api.summaryUploads = [
+      { id: 'video-1', title: 'A video', publishDay: '2026-10-03', format: 'video' },
+    ]
+
+    const { held, landed } = await heldThenLanded(api)
+
+    expect(landed).toEqual({ charts: 0, legends: 0, markerRows: 0, toggleRows: 1, emptyLines: 1 })
     expect(held).toEqual(landed)
   })
 })
