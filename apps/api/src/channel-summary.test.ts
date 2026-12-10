@@ -806,6 +806,126 @@ describe('seam 1: the channel summary of one format', () => {
     expect(dailyQueriesOf(api, { filtered: true })).toHaveLength(1)
   })
 
+  /**
+   * A channel whose every-format days hold 2026-10-04, gaining 4 and losing 1, and 2026-10-05,
+   * gaining 2 and losing 5, and whose Shorts hold the days given. The fake answers a day only up
+   * to `setLastProcessedDay`.
+   */
+  function channelWithShortsDays(shortsDays: string[]): FakeChannel {
+    const dayOf = (subscribersGained: number, subscribersLost: number) => ({
+      engagedViews: 5,
+      views: 9,
+      estimatedMinutesWatched: 12,
+      subscribersGained,
+      subscribersLost,
+      averageViewDuration: 80,
+    })
+    return {
+      ...channel,
+      createdAt: '2026-09-28T19:00:00Z',
+      days: { '2026-10-04': dayOf(4, 1), '2026-10-05': dayOf(2, 5) },
+      formats: {
+        shorts: {
+          totals: { engagedViews: 800, views: 2300, subscribersGained: 31 },
+          days: Object.fromEntries(shortsDays.map((day) => [day, dayOf(1, 0)])),
+        },
+      },
+    }
+  }
+
+  test("on Lifetime, after every format's Lifetime was read and Google then processed another day, a format's summary carries the whole channel's subscribers on exactly the days of its daily series, zeros for the day every format's cached series lacks", async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startApi(web)
+    const { browser, channelId } = await connectedCreator(
+      api,
+      channelWithShortsDays(['2026-10-04', '2026-10-05']),
+    )
+    // Every format on Lifetime caches the last processed day, 2026-10-04, and every format's series.
+    api.google.setLastProcessedDay('2026-10-04')
+    await readSummary(browser, channelId, { window: 'lifetime' })
+    // Google processes 2026-10-05 inside both entries' cache window.
+    api.google.setLastProcessedDay('2026-10-05')
+
+    const shorts = await readSummary(browser, channelId, { window: 'lifetime', format: 'short' })
+
+    expect(shorts.status).toBe(200)
+    // The Shorts series is read now and runs to 2026-10-05; every format's comes from the cache.
+    expect(shorts.body.daily.at(-1)?.day).toBe('2026-10-05')
+    expect(shorts.body.everyFormatSubscribers?.map(({ day }) => day)).toEqual(
+      shorts.body.daily.map(({ day }) => day),
+    )
+    expect(shorts.body.everyFormatSubscribers?.slice(-2)).toEqual([
+      { day: '2026-10-04', subscribersGained: 4, subscribersLost: 1 },
+      { day: '2026-10-05', subscribersGained: 0, subscribersLost: 0 },
+    ])
+  })
+
+  test("on Lifetime, after another window was read and Google then processed a day with no row for the format, a format's summary carries the whole channel's subscribers on exactly the days of its daily series", async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startApi(web)
+    const { browser, channelId } = await connectedCreator(
+      api,
+      channelWithShortsDays(['2026-10-04']),
+    )
+    // The last 7 days cache the last processed day, 2026-10-04, and no Lifetime series.
+    api.google.setLastProcessedDay('2026-10-04')
+    await readSummary(browser, channelId, { window: 'last7' })
+    // Google processes 2026-10-05, a day with no Shorts row.
+    api.google.setLastProcessedDay('2026-10-05')
+
+    const shorts = await readSummary(browser, channelId, { window: 'lifetime', format: 'short' })
+
+    expect(shorts.status).toBe(200)
+    // The Shorts series ends on the cached last processed day; every format's runs to 2026-10-05.
+    expect(shorts.body.daily.at(-1)?.day).toBe('2026-10-04')
+    expect(shorts.body.everyFormatSubscribers?.map(({ day }) => day)).toEqual(
+      shorts.body.daily.map(({ day }) => day),
+    )
+    expect(shorts.body.everyFormatSubscribers?.at(-1)).toEqual({
+      day: '2026-10-04',
+      subscribersGained: 4,
+      subscribersLost: 1,
+    })
+  })
+
+  test("a format's summary whose own reads are cached answers without the whole channel's subscribers when that read alone meets a failing Analytics API", async ({
+    web,
+    clock,
+  }) => {
+    // 19:00 on 2026-10-07 in Pacific Time: every format's last 7 days, cached for six hours.
+    clock.set(new Date('2026-10-08T02:00:00Z'))
+    const api = await startApi(web)
+    const { browser, channelId } = await connectedCreator(
+      api,
+      channelWithShortsDays(['2026-10-04']),
+    )
+    api.google.setLastProcessedDay('2026-10-04')
+    await readSummary(browser, channelId, { window: 'last7' })
+    // 23:00: the Shorts summary caches its own reads, and reads every format's series from the cache.
+    clock.set(new Date('2026-10-08T06:00:00Z'))
+    await readSummary(browser, channelId, { window: 'last7', format: 'short' })
+    // 00:30 on 2026-10-08: a new reporting day, so the last processed day is read again. It is
+    // still 2026-10-04, so the last 7 days keep their range and their cache keys.
+    clock.set(new Date('2026-10-08T07:30:00Z'))
+    const warm = await readSummary(browser, channelId, { window: 'last7', format: 'short' })
+    // 01:30: every format's series left the cache at 01:00, and the Shorts reads stay until 05:00.
+    clock.set(new Date('2026-10-08T08:30:00Z'))
+    api.google.failAnalytics(500)
+
+    const duringOutage = await readSummary(browser, channelId, { window: 'last7', format: 'short' })
+
+    expect(warm.body.everyFormatSubscribers).toBeDefined()
+    expect(duringOutage.status).toBe(200)
+    expect(duringOutage.body.daily).toEqual(warm.body.daily)
+    expect(duringOutage.body).not.toHaveProperty('everyFormatSubscribers')
+  })
+
   test('an unknown format is refused with invalid_format before any read', async ({ web }) => {
     const api = await startApi(web)
     const { browser, channelId } = await connectedCreator(api)

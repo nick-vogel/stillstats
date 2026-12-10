@@ -163,6 +163,8 @@ export {
   type PreferencesUpdate,
   pageSizes,
   preferencesAnswerOf,
+  type SingleChartCard,
+  singleChartCards,
   type Theme,
   themes,
   type ViewPreference,

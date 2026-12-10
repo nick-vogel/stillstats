@@ -1,5 +1,4 @@
 import type {
-  ChannelDay,
   ChannelRevenue,
   ChannelSummaryAnswer,
   ErrorAnswer,
@@ -46,6 +45,7 @@ import {
   impressionsOf,
   purgeNoteOf,
 } from './history.ts'
+import { withNetSubscribersOf } from './metric-charts.ts'
 import { everyMetric, historyShownIn, type MetricSet } from './metric-set.ts'
 import type { ViewsTotal } from './numbers-table.ts'
 import { heldDaysLabelOf } from './processing.ts'
@@ -53,6 +53,7 @@ import { isRangeRefusal, type RefusedRangeView, refusalMessageOf } from './refus
 import { noFormatNoteOf, revenueText } from './revenue.ts'
 import { isWindowAfterPublish, type Route } from './route.ts'
 import { type StudioLink, uploadLinkOf } from './studio-links.ts'
+import type { SummaryDay } from './views-chart.ts'
 
 /**
  * A window after publish runs from each video's own publish day, and a channel has none, so the
@@ -132,7 +133,16 @@ export type SummaryView =
        * history is deleted on. Null for any other channel.
        */
       purgeNote: string | null
-      daily: ChannelDay[]
+      /**
+       * The days the charts draw, each with its net subscribers when it carries subscribers
+       * (`withNetSubscribersOf`, stillstats#294): with a format chosen, the whole channel's.
+       */
+      daily: SummaryDay[]
+      /**
+       * Whether the net subscribers count every format while a format is chosen, so the net
+       * subscribers chart notes it (stillstats#294).
+       */
+      netSubscribersEveryFormat: boolean
       total: ViewsTotal
       lastProcessedDay: string
       /** The uploads of the window, newest first, which the upload markers show. */
@@ -330,7 +340,12 @@ export function summaryViewOf(
     currencyNote: revenueShown && metrics.has('revenue') ? revenueText.currencyNote : null,
     historyNote: history && historyShown ? historyNoteOf(body.daily, history, locale) : null,
     purgeNote: history ? purgeNoteOf(history, locale) : null,
-    daily: revenueShown ? body.daily : body.daily.map(withoutRevenue),
+    daily: withNetSubscribersOf(
+      revenueShown ? body.daily : body.daily.map(withoutRevenue),
+      body.everyFormatSubscribers,
+      body.format,
+    ),
+    netSubscribersEveryFormat: body.format !== 'all' && body.everyFormatSubscribers !== undefined,
     total: {
       engagedViews: body.engagedViews,
       views: body.views,

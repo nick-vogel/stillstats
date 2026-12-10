@@ -17,16 +17,19 @@ type ConsentProps = { onGiveRevenueConsent: () => void } | { onGiveRevenueConsen
  * message shows its sentence in place of the number, and its button that opens the revenue consent
  * screen at once. With a `choice`, a card whose chart the days draw chooses it: on a screen too
  * small to stack the charts with `release_chart_toggles` off, or at every size with it on and the
- * charts card in the layout (stillstats#290), where a press toggles its chart. Its label is a button
+ * charts card in the layout (stillstats#290), or on a video's detail screen, which always holds
+ * its charts (stillstats#292), where a press toggles its chart. Its label is a button
  * stretched over the whole card, pressed when its chart is among the charts shown
  * (`choice.shown`). A smaller line with a chart of its own, the revenue card's RPM line, is a
- * second button raised above the label's, pressed when its chart shows. Its **Change** line, when it
- * has one, sits right under the number (stillstats#248), as the text that fits on one line at its
- * width in the summary's grid, `columns` (`changeTextAt`, stillstats#277). The card is marked when
- * either of its charts shows. With a `note` (stillstats#255), its head ends in the note's info
- * button, which opens the note as a toggletip; without one it has none. Its `dt` and `dd` sit in a
- * `div`, so it goes inside a `dl`: `Cards`' row, or the channel summary grid's card
- * (stillstats#127).
+ * second button raised above the label's, pressed when its chart shows. Either is also
+ * `aria-disabled` when its chart is the screen's fallback (`choice.fallback`, stillstats#351), the
+ * default shown in place of a choice the screen cannot draw, which a press leaves as it is. Its
+ * **Change** line, when it has one, sits right under the number (stillstats#248), as the text that
+ * fits on one line at its width in the summary's grid, `columns` (`changeTextAt`, stillstats#277).
+ * The card is marked when either of its charts shows. With a `note` (stillstats#255), its head ends
+ * in the note's info button, which opens the note as a toggletip; without one it has none. Its `dt`
+ * and `dd` sit in a `div`, so it goes inside a `dl`: `Cards`' row, or the channel summary grid's
+ * card (stillstats#127).
  */
 export function MetricCard({
   card: { label, text, change, detail, ratio, message, consentButton, chart, detailChart },
@@ -67,6 +70,7 @@ export function MetricCard({
             type="button"
             className="card-choose"
             aria-pressed={chosen}
+            aria-disabled={chooses === choice?.fallback || undefined}
             onClick={() => choice?.choose(chooses)}
           >
             {label}
@@ -99,6 +103,7 @@ export function MetricCard({
               type="button"
               className="card-choose-detail"
               aria-pressed={detailChosen}
+              aria-disabled={detailChooses === choice?.fallback || undefined}
               onClick={() => choice?.choose(detailChooses)}
             >
               {detail}

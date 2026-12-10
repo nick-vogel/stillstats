@@ -1,8 +1,8 @@
-import type { ListedChannel } from '@creator-analytics/api-types'
+import { type ChartCard, chartCards, type ListedChannel } from '@creator-analytics/api-types'
 import { type CSSProperties, Fragment, useEffect, useState } from 'react'
 import { launchChartRows } from './launch-chart.ts'
-import { chartsHeldOf } from './metric-charts.ts'
-import { numbersTableRowsOf } from './numbers-table.ts'
+import { chartHeadingsOf, chartsExpectedOf, chartsHeldOf } from './metric-charts.ts'
+import { numbersTableRowsOf, tableExpectedIn } from './numbers-table.ts'
 import {
   chartCardOf,
   chartChoiceOf,
@@ -25,6 +25,7 @@ export type PlaceholderShape =
   | 'chart'
   | 'upload-markers'
   | 'axis'
+  | 'charts-empty'
   | 'table'
   | 'since-publish-table'
   | 'thumbnail'
@@ -39,6 +40,7 @@ export type PlaceholderShape =
   | 'us-states-note'
   | 'cities-note'
   | 'every-format-note'
+  | 'net-every-format-note'
   | 'gender-note'
   | 'countries-heading'
   | 'us-states-heading'
@@ -134,8 +136,11 @@ export function TablePlaceholder({ rows }: { rows: number }) {
  * other sources note.
  * With `toggles` (`release_chart_toggles`, stillstats#290), at every screen size, it holds a place
  * for each chart the saved choice shows (`chartsHeldOf`), the first at 10rem and each after it at
- * 6rem (app.css), the engaged views legend in engaged views' place alone. With engaged views in the
- * metric set it holds the upload marker rows' places too, under every grouping, as the charts draw
+ * 6rem (app.css). The channel summary's engaged views chart lands with no legend, as it draws
+ * engaged views alone (stillstats#293), so its place holds none; a video's detail screen's keeps
+ * its views line, so its place holds the legend. With a chart place, whatever chart it holds and
+ * whatever the metric set, Revenue only included (stillstats#334), it holds the upload marker rows'
+ * places too, under every grouping, as the charts draw
  * them at a period's point (stillstats#280): the row under the axis, and the mirror row under the
  * first chart's place when it holds more than one, since it cannot know before the answer whether
  * the window holds an upload. A window with none moves up by the rows when the numbers land, the
@@ -143,48 +148,108 @@ export function TablePlaceholder({ rows }: { rows: number }) {
  * Without `revenueConsented`, the channel on view's revenue consent, it holds no revenue or RPM
  * chart's place, as none lands; a channel with consent but no revenue, or without the stored
  * history, moves up by the places of those charts when the numbers land, since only the answer
- * tells.
+ * tells. Only the screen's own `charts` hold a place, every chart by default; a video's detail
+ * screen passes its `detailCharts` (stillstats#292). The net subscribers chart holds a place only
+ * with `subscribersCard`, the layout holding the Subscribers card, and with a format chosen, the
+ * place of its note that it counts every format too (stillstats#294). Without `uploadMarkers`, as on the detail,
+ * which draws no upload marker, it holds neither marker row.
+ * With `toggles` and a chart the page expects to draw (`chartsExpectedOf`), it first holds the
+ * place of the charts card's heading toggles, one per expected chart (stillstats#291); for the
+ * saved empty set, the toggles', the toolbar's, the empty state's line's and the note's alone.
+ * With `toggles`, a part holds no place where nothing can draw for the layout and the channel's
+ * revenue consent, as the landed charts then render nothing (stillstats#333): the charts part none
+ * where no chart is expected, and the table part none where no numbers table column beside the day
+ * is (`tableExpectedIn`). Where neither part holds a place it renders nothing, so its cell in the
+ * summary grid is empty and drops out as the landed one does, as in Revenue only on a channel
+ * without revenue consent.
  */
 export function MetricChartsPlaceholder({
   route,
   part,
   toggles = false,
   revenueConsented = true,
+  charts,
+  uploadMarkers = true,
+  subscribersCard = false,
 }: {
   route: Route
   part?: 'charts' | 'table'
   toggles?: boolean
   revenueConsented?: boolean
+  charts?: readonly ChartCard[]
+  uploadMarkers?: boolean
+  /** Whether the layout holds the Subscribers card, whose net subscribers chart then lands. */
+  subscribersCard?: boolean
 }) {
   const { saved } = usePreferences()
   const mode = chartModeOf(route, saved)
   const metrics = metricSetOf(saved)
   const engagedViewsShown = metrics.has('engagedViews')
-  const held = toggles ? chartsHeldOf(chartChoiceOf(route, saved), metrics, revenueConsented) : []
+  const expected = toggles
+    ? chartsExpectedOf(metrics, revenueConsented, charts, subscribersCard)
+    : []
+  // The summary's charts, where the views chart draws and engaged views draws alone, are the ones
+  // that hold the views chart; a video's detail screen's `detailCharts` do not (stillstats#293).
+  const summaryCharts = (charts ?? chartCards).includes('views')
+  const headings = chartHeadingsOf(summaryCharts)
+  const held = toggles
+    ? chartsHeldOf(chartChoiceOf(route, saved), metrics, revenueConsented, charts, subscribersCard)
+    : []
+  // With the toggles on, a part holds a place only where the page expects it to draw, as the landed
+  // charts draw it (stillstats#333); with the flag off, every part holds its places.
+  const chartsHeld = part !== 'table' && (!toggles || expected.length > 0)
+  const tableHeld = part !== 'charts' && (!toggles || tableExpectedIn(metrics, revenueConsented))
+  // With the toggles on, the marker rows sit under the first chart place, whatever chart it holds,
+  // so they are held wherever a chart place is (stillstats#334); the flag off holds none.
+  const markersShown = uploadMarkers && chartsHeld && toggles && held.length > 0
+  if (!chartsHeld && !tableHeld) return null
   return (
     <div className={`video-detail-section metric-charts${toggles ? ' metric-charts-toggled' : ''}`}>
-      {part !== 'table' && toggles && (
+      {chartsHeld && toggles && (
+        // Each toggle's place holds its chart's name, hidden, in the landed toggle's classes, so the
+        // row wraps where the landed one does at every width (stillstats#291).
+        <div className="chart-toggles placeholder-chart-toggles" aria-hidden="true">
+          {expected.map((card) => (
+            <span key={card} className="button button-quiet chart-toggle placeholder-chart-toggle">
+              {headings[card]}
+            </span>
+          ))}
+        </div>
+      )}
+      {chartsHeld && toggles && held.length === 0 && (
+        <>
+          <Placeholder shape="toolbar" />
+          <Placeholder shape="charts-empty" />
+          <Placeholder shape="note" />
+        </>
+      )}
+      {chartsHeld && toggles && held.length > 0 && (
         <>
           <Placeholder shape="toolbar" />
           {held.map((card, index) => (
             <Fragment key={card}>
               <div className="metric-chart">
                 <Placeholder shape="heading" />
-                {card === 'engagedViews' && <Placeholder shape="legend" />}
+                {card === 'engagedViews' && !summaryCharts && <Placeholder shape="legend" />}
+                {/* The net subscribers chart's note that it counts every format (stillstats#294), in
+                    the one line that note takes at every width (stillstats#350). */}
+                {card === 'subscribers' && route.format !== 'all' && (
+                  <Placeholder shape="net-every-format-note" />
+                )}
                 <Placeholder shape="chart" />
               </div>
-              {engagedViewsShown && index === 0 && held.length > 1 && (
+              {markersShown && index === 0 && held.length > 1 && (
                 <Placeholder shape="upload-markers" />
               )}
             </Fragment>
           ))}
           <Placeholder shape="axis" />
-          {engagedViewsShown && <Placeholder shape="upload-markers" />}
+          {markersShown && <Placeholder shape="upload-markers" />}
           {mode === 'aggregate' && <Placeholder shape="total-note" />}
           <Placeholder shape="note" />
         </>
       )}
-      {part !== 'table' && !toggles && (
+      {chartsHeld && !toggles && (
         <>
           <Placeholder shape="toolbar" />
           <div className="metric-chart">
@@ -208,7 +273,7 @@ export function MetricChartsPlaceholder({
           <Placeholder shape="note" />
         </>
       )}
-      {part !== 'charts' && (
+      {tableHeld && (
         <>
           {saved.revenueSources !== undefined && <Placeholder shape="button" />}
           {/* As many rows tall as the window is expected to show, up to the box's ten body rows,

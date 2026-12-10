@@ -106,6 +106,35 @@ describe('the running total with revenue', () => {
   })
 })
 
+// stillstats#294: the subscribers gained and net subscribers charts' running totals.
+describe('the running total of subscribers', () => {
+  const subscribed = (date: string, gained: number, net: number) => ({
+    ...day('2026-09-01', 0, 0),
+    day: date,
+    subscribersGained: gained,
+    netSubscribers: net,
+  })
+
+  test("adds each day's subscribers gained and net subscribers to the days before it, a losing day taking the net down, and none to days that carry none", () => {
+    const running = runningTotalOf([
+      subscribed('2026-09-01', 12, 10),
+      subscribed('2026-09-02', 3, -5),
+      subscribed('2026-09-03', 4, 3),
+    ])
+
+    expect(
+      running.map(({ subscribersGained, netSubscribers }) => [subscribersGained, netSubscribers]),
+    ).toEqual([
+      [12, 10],
+      [15, 5],
+      [19, 8],
+    ])
+    // Days that carry none gain none.
+    expect(runningTotalOf(days)[0]).not.toHaveProperty('subscribersGained')
+    expect(runningTotalOf(days)[0]).not.toHaveProperty('netSubscribers')
+  })
+})
+
 describe('the views chart', () => {
   test('holds every day, both lines on one scale, its top the highest of either', () => {
     expect(viewsChartOf(days, 'daily')).toEqual({

@@ -4,10 +4,16 @@ import { dayCtrOf, impressionsOf } from './history.ts'
 import type { ProductEvent } from './landing.ts'
 
 /**
+ * A channel summary's day, with its net subscribers, gained less lost, once the summary lays them on
+ * it (`withNetSubscribersOf`, stillstats#294): with a format chosen, every format's.
+ */
+export type SummaryDay = ChannelDay & { netSubscribers?: number }
+
+/**
  * A day of a channel or of a video. Only a video's day, in a window after publish, has a day after
  * publish.
  */
-export type ChartDay = ChannelDay | VideoDay
+export type ChartDay = SummaryDay | VideoDay
 
 /** A day as the chart draws it, in its mode. The plot places it by its index. */
 export interface ChartPoint {
@@ -48,18 +54,52 @@ export function daysCarryRevenue(days: ChartDay[]): boolean {
 }
 
 /**
+ * The subscribers a channel summary's day carries (stillstats#294): YouTube's own subscribers
+ * gained, and the net subscribers the summary lays on it (`withNetSubscribersOf`). Each is a count,
+ * so the running total and a period sum it (ADR 0013), but neither is a numbers table column.
+ */
+export const subscriberColumns = ['subscribersGained', 'netSubscribers'] as const
+
+/**
+ * The columns the running total and a period's point add up over the days: the numbers every day
+ * carries, the revenue amounts when the days carry revenue, and each of the subscriber columns
+ * every day carries. Only those: a column seeded on days that carry none would add it.
+ */
+export function summedColumnsOf(days: ChartDay[]) {
+  const revenue = daysCarryRevenue(days) ? revenueAmountColumns : []
+  const subscribers = subscriberColumns.filter((column) => daysCarry(days, column))
+  return [...numberColumns, ...revenue, ...subscribers]
+}
+
+/**
+ * Whether the days carry a subscriber column: every one of them does, as the API puts subscribers
+ * gained on every day of an answer since stillstats#288, and the summary lays net subscribers on
+ * every day or on none.
+ */
+export function daysCarry(days: ChartDay[], column: (typeof subscriberColumns)[number]): boolean {
+  return days.length > 0 && days.every((day) => column in day)
+}
+
+/** A day's subscribers gained, or null for a day that carries none, as a video's. */
+export function subscribersGainedOf(day: ChartDay): number | null {
+  return 'subscribersGained' in day ? (day.subscribersGained ?? null) : null
+}
+
+/** A day's net subscribers, or null for a day the summary laid none on. */
+export function netSubscribersOf(day: ChartDay): number | null {
+  return 'netSubscribers' in day ? (day.netSubscribers ?? null) : null
+}
+
+/**
  * Each day with the numbers of every day up to it added together, its revenue too when the days
- * carry it. The last day's numbers can differ from YouTube's own total over the window, which is
- * never a sum of the days. A day the stored history holds carries the impressions of every held
- * day up to it, and their channel CTR (ADR 0013), never a sum of daily CTRs; a day it does not
- * hold carries neither.
+ * carry it, and its subscribers gained and net subscribers when they carry them. The last day's
+ * numbers can differ from YouTube's own total over the window, which is never a sum of the days. A
+ * day the stored history holds carries the impressions of every held day up to it, and their
+ * channel CTR (ADR 0013), never a sum of daily CTRs; a day it does not hold carries neither.
  */
 export function runningTotalOf<Day extends ChartDay>(days: Day[]): Day[] {
-  const columns = daysCarryRevenue(days)
-    ? [...numberColumns, ...revenueAmountColumns]
-    : numberColumns
+  const columns = summedColumnsOf(days)
   type Column = (typeof columns)[number]
-  // Only the chosen columns: a revenue column seeded on days that carry none would add revenue.
   const sums = Object.fromEntries(columns.map((column) => [column, 0])) as Record<Column, number>
   const reach = { impressions: 0, clicks: 0 }
   return days.map((day) => {

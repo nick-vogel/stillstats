@@ -297,7 +297,8 @@ export interface ChannelSummaryAnswer extends Freshness, RangeBounds {
    * With a format chosen, the whole channel's subscribers gained and lost on each day of `daily`, in
    * the same order, YouTube's own figures for every format: YouTube ties almost no unsubscribes to a
    * format, so net subscribers counts every format (epic #246). Absent with no format, which reads
-   * them in `daily` and costs no extra query.
+   * them in `daily` and costs no extra query, and when its read was refused, which never refuses the
+   * summary. A day every format's series holds no row for answers 0 gained and 0 lost.
    */
   everyFormatSubscribers?: { day: string; subscribersGained: number; subscribersLost: number }[]
   /**

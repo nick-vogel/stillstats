@@ -141,15 +141,21 @@ describe('the video list route read from the query string', () => {
       'revenue',
     ])
     expect(listRouteOf('?card=ctr,watchTime,rpm').chartChoice).toEqual(['watchTime', 'rpm', 'ctr'])
+    // The views chart sits after RPM and before impressions (stillstats#293).
+    expect(listRouteOf('?card=ctr,views,engagedViews').chartChoice).toEqual([
+      'engagedViews',
+      'views',
+      'ctr',
+    ])
   })
 
   test('skips a chart name the app does not know, and reads a repeated chart once', () => {
-    expect(listRouteOf('?card=views,rpm').chartChoice).toEqual(['rpm'])
+    expect(listRouteOf('?card=likes,rpm').chartChoice).toEqual(['rpm'])
     expect(listRouteOf('?card=rpm,Revenue,rpm').chartChoice).toEqual(['rpm'])
   })
 
   // No card in the address leaves the card to the saved preference, then the default.
-  test.each(['?card=views', '?card=', '?card=Revenue', '?card=,', '?chart=daily'])(
+  test.each(['?card=likes', '?card=', '?card=Revenue', '?card=,', '?chart=daily'])(
     'reads %s as no chart card, where it reads ?card=watchTime as watch hours',
     (search) => {
       expect(listRouteOf('?card=watchTime').chartChoice).toEqual(['watchTime'])
@@ -222,7 +228,7 @@ describe('the query string written for a video list route', () => {
     },
   )
 
-  // The address form of every chart turned off is left to stillstats#291, so it writes no card.
+  // Every chart turned off has no address form (stillstats#291): the saved empty set holds it.
   test('carries several charts comma-separated, in the fixed chart order, and no card for a choice of no chart', () => {
     expect(searchOf({ ...defaultRoute, chartChoice: ['rpm', 'engagedViews', 'ctr'] })).toBe(
       '?card=engagedViews,rpm,ctr',

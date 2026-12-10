@@ -202,7 +202,33 @@
 // other than those three charts in the fixed chart order, the first at 10rem and the others at 6rem
 // with their axis labels inside, on one left edge and one width, and, the summary's read held, when
 // the charts' top or height or the numbers table's top in the placeholder is not where it lands,
-// for the default and for a saved choice of three. After those, at 1280px in light mode, it drags with
+// for the default, for a saved choice of three and for the saved empty set (stillstats#291), and
+// in Revenue only on the sample channel without revenue consent and with it, a cell that takes no
+// box counting as absent, so the placeholder holds no charts or numbers table where neither lands
+// (stillstats#333), and with consent, when the placeholder holds other than one chart place, or the
+// revenue chart lands with no upload marker row under the axis, or the placeholder holds other than
+// the marker rows that land (stillstats#334); when
+// a real press on the charts card heading's "Watch hours" toggle, or on the CTR card's label, shows
+// other than that chart, or leaves the heading toggle or the card's label unpressed, each found by
+// its accessible name within the heading's toggles or the cards; and when every chart turned off
+// shows a chart, no toggle row or no line "Choose a card to show its chart", or leaves the charts
+// card no shorter than with one chart; and on a video's detail screen (stillstats#292),
+// when the default shows other than engaged views alone, when a real press on the watch hours label
+// does not save a choice of two, and, the video's read held, when the placeholder holds other than
+// two chart places or the charts part, from the section's top to the note under the axis, is not
+// as tall as it lands; and at 1440x900 on the last 7 days, which hold the sample's losing day,
+// when a real press on the Subscribers card's label does not show the net subscribers chart after
+// engaged views, when its zero line does not lie inside its plot, strictly above its bottom edge
+// and below its top, or when its bottom scale label is not below zero (stillstats#294); and, the
+// summary's read held, at 1440x900 and 375px on the last 7 days with the net subscribers chart
+// alone in the address, when the charts' top or height or the numbers table's top in the
+// placeholder is not where it lands, with Shorts chosen, or the placeholder then holds other than
+// one place for the chart's note that it counts every format, or the chart lands other than that
+// note, and with every format, or either then holds a note (stillstats#350); and at 1440x900 on a
+// video's detail screen with only impressions and CTR saved, when the engaged views label or
+// heading toggle reads on Chrome's accessibility tree as other than a button of its name, pressed
+// and disabled, or a real press on the label changes the saved choice (stillstats#351).
+// After those, at 1280px in light mode, it drags with
 // the real mouse (stillstats#130): outside edit mode a drag moves nothing and saves nothing; in edit mode a drag
 // of a card's handle onto another card puts it in that card's place, as the arrow keys would, with
 // focus on it and its place said, and "Done" saves that order; and a drag of its edge, at 1280px
@@ -233,6 +259,7 @@ import { gzipSync } from 'node:zlib'
 import {
   appliedCopyOf,
   type ChannelSummaryAnswer,
+  daysFrom,
   type LayoutCard,
   type VideoDetailAnswer,
   type VideoListAnswer,
@@ -269,6 +296,7 @@ import {
 } from '../../src/signed-in.ts'
 import {
   lastProcessedDay,
+  losingDay,
   sampleChannel,
   sampleSecondChannel,
   sampleSupport,
@@ -632,10 +660,19 @@ try {
     return `${String(node?.role?.value ?? '')} ${String(node?.name?.value ?? '')}`
   }
 
-  async function on(objectId: string, functionDeclaration: string): Promise<unknown> {
+  /**
+   * Calls `functionDeclaration` on the element of `objectId`, with `args` as its arguments, so a
+   * value reaches the page as data, never as code built into the declaration.
+   */
+  async function on(
+    objectId: string,
+    functionDeclaration: string,
+    ...args: unknown[]
+  ): Promise<unknown> {
     const { result: value, exceptionDetails } = (await send('Runtime.callFunctionOn', {
       objectId,
       functionDeclaration,
+      arguments: args.map((arg) => ({ value: arg })),
       awaitPromise: true,
       returnByValue: true,
     })) as { result: { value: unknown }; exceptionDetails?: { text: string } }
@@ -7979,9 +8016,27 @@ try {
   // on the page is not compared, only its distance under the card above it, though the placeholder
   // now holds every card's place, the history cards' too (stillstats#133).
   const heldSummaryReads: string[] = []
+  // The preference saves the change switch step holds (stillstats#279): a held PUT to
+  // /api/me/preferences goes here, and every other held request to `heldSummaryReads`.
+  const heldPreferenceSaves: string[] = []
   listen(({ method, params }) => {
-    if (method === 'Fetch.requestPaused') heldSummaryReads.push(String(params.requestId))
+    if (method !== 'Fetch.requestPaused') return
+    const { url, method: verb } = params.request as { url: string; method: string }
+    if (verb === 'PUT' && new URL(url).pathname === '/api/me/preferences') {
+      heldPreferenceSaves.push(String(params.requestId))
+    } else heldSummaryReads.push(String(params.requestId))
   })
+  /** Waits up to five seconds for a request to be held in `held`, and throws `never` when none is. */
+  async function awaitHeld(held: string[], never: string): Promise<void> {
+    for (let attempt = 0; attempt < 100 && held.length === 0; attempt++) {
+      await delay(50)
+    }
+    if (held.length === 0) throw new Error(never)
+  }
+  /** Waits up to five seconds for a summary read to be held, and throws `never` when none is. */
+  async function awaitHeldSummaryRead(never: string): Promise<void> {
+    await awaitHeld(heldSummaryReads, never)
+  }
   /**
    * The box of the element at `selector`, its top read from the bottom of the lowest card, or card
    * place, above it on the summary's grid.
@@ -8023,10 +8078,7 @@ try {
           `document.querySelector('.placeholder-short-card') !== null`,
           'The summary placeholder held no place for the short card',
         )
-        for (let attempt = 0; attempt < 100 && heldSummaryReads.length === 0; attempt++) {
-          await delay(50)
-        }
-        if (heldSummaryReads.length === 0) throw new Error('The summary read was never held')
+        await awaitHeldSummaryRead('The summary read was never held')
         const place = await underCardsBoxOf('.placeholder-short-card')
         await send('Fetch.disable')
         await waitFor(
@@ -8316,12 +8368,7 @@ try {
           `document.querySelector('.placeholders .summary-grid > [data-card-type="numbersTable"]') !== null`,
           `${where} the summary placeholder held no place for the numbers table`,
         )
-        for (let attempt = 0; attempt < 100 && heldSummaryReads.length === 0; attempt++) {
-          await delay(50)
-        }
-        if (heldSummaryReads.length === 0) {
-          throw new Error(`${where} the summary read was never held`)
-        }
+        await awaitHeldSummaryRead(`${where} the summary read was never held`)
         const place = await summaryBoxesOf(true)
         if (!place) throw new Error(`${where} no summary placeholder shows`)
         await send('Fetch.disable')
@@ -8507,6 +8554,20 @@ try {
       withFlags({ release_summary_rhythm: true, release_card_comparison: true }, act)
     /** One line of a card's smaller lines, the change line's: 0.9375rem at a line height of 1.4. */
     const smallerLine = 0.9375 * 16 * 1.4
+    /** The change line's place, --card-line-place: its one line and the gap above it. */
+    const changeLinePlace = 0.25 * 16 + smallerLine
+    /**
+     * The comparing cards of Everything's first two rows, which share a row with comparing cards
+     * alone at 1440px and sit alone on a row at 375px, so each card's height is its own type's place.
+     */
+    const firstRowsComparing = [
+      'engagedViews',
+      'watchTime',
+      'revenue',
+      'views',
+      'subscribersGained',
+      'averageViewDuration',
+    ]
     for (const [width, metrics] of widths) {
       await walk(
         `state: the summary lands in its placeholder's places with the card comparison on at ${width}`,
@@ -8534,21 +8595,9 @@ try {
         withCardComparison(async () => {
           await send('Emulation.setDeviceMetricsOverride', { ...wideAt(1440), mobile: false })
           const where = 'With the card comparison on at 1440px'
-          // The change line's place, --card-line-place: its one line and the gap above it.
-          const line = 0.25 * 16 + smallerLine
-          // The comparing cards of the first two rows, which share a row with comparing cards alone,
-          // so each card's height is its own type's place.
-          const comparing = [
-            'engagedViews',
-            'watchTime',
-            'revenue',
-            'views',
-            'subscribersGained',
-            'averageViewDuration',
-          ]
           const heightsOn = async (path: string) => {
             const { landed } = await summaryLanding(where, { path })
-            return comparing.map((type) => boxOf(landed, type, where).height)
+            return firstRowsComparing.map((type) => boxOf(landed, type, where).height)
           }
           const saved = (await preferencesCall('GET')) as object
           try {
@@ -8557,13 +8606,13 @@ try {
             await preferencesCall('PUT', { compareToEarlierRange: false })
             const off = await heightsOn('/app/?window=last28')
             const problems: string[] = []
-            comparing.forEach((type, index) => {
+            firstRowsComparing.forEach((type, index) => {
               const held = lifetime[index] as number
               const on = compared[index] as number
               const without = off[index] as number
-              if (Math.abs(on - held - line) > 0.5) {
+              if (Math.abs(on - held - changeLinePlace) > 0.5) {
                 problems.push(
-                  `${type} is ${at(on)} on Last 28 days and ${at(held)} on Lifetime, not ${at(line)} taller`,
+                  `${type} is ${at(on)} on Last 28 days and ${at(held)} on Lifetime, not ${at(changeLinePlace)} taller`,
                 )
               }
               if (Math.abs(without - held) > 0.5) {
@@ -8579,6 +8628,112 @@ try {
           }
         }),
     )
+
+    // stillstats#279: with the card comparison on, in Everything on the paid sample channel on Last
+    // 28 days, at 1440px and 375px, pressing the switch in the controls bar off makes each comparing
+    // card one change line's place shorter at once, while its preference save is still held by the
+    // DevTools Fetch domain, and reads nothing again; pressing it on gives each card its height back
+    // while its save is held, then while the summary's read again is held, before any change line
+    // fills, then keeps it once the read lands and the lines fill.
+    for (const [width, metrics] of widths) {
+      await walk(
+        `state: the change switch makes each comparing card shorter and gives its height back before the read lands at ${width}`,
+        () =>
+          withCardComparison(async () => {
+            await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+            const where = `With the card comparison on at ${width}`
+            const changeSwitch = `document.querySelector('.controls-bar input[role="switch"]')`
+            const filledLines = `(${landedGrid}?.querySelectorAll('.card-change:not(:empty)').length ?? 0)`
+            const heightsNow = async () => {
+              const landed = await summaryBoxesOf(false)
+              if (!landed) throw new Error(`${where} no landed summary grid shows`)
+              return firstRowsComparing.map((type) => boxOf(landed, type, where).height)
+            }
+            /** The heights once each is `expected`'s, or the last read within about five seconds. */
+            const heightsOnce = async (expected: number[]) => {
+              let heights = await heightsNow()
+              const off = () =>
+                heights.some((each, i) => Math.abs(each - (expected[i] as number)) > 0.5)
+              for (let attempt = 0; attempt < 50 && off(); attempt++) {
+                await delay(100)
+                heights = await heightsNow()
+              }
+              return heights
+            }
+            const differ = (label: string, got: number[], expected: number[]) =>
+              firstRowsComparing.flatMap((type, i) =>
+                Math.abs((got[i] as number) - (expected[i] as number)) > 0.5
+                  ? [
+                      `${label} ${type} is ${at(got[i] as number)}, not ${at(expected[i] as number)}`,
+                    ]
+                  : [],
+              )
+            const saved = (await preferencesCall('GET')) as object
+            const problems: string[] = []
+            try {
+              await preferencesCall('DELETE')
+              const { landed, problems: landing } = await summaryLanding(where, {
+                path: '/app/?window=last28',
+              })
+              problems.push(...landing)
+              const on = firstRowsComparing.map((type) => boxOf(landed, type, where).height)
+              const shorter = on.map((height) => height - changeLinePlace)
+              if ((await evaluate(`${changeSwitch}?.checked ?? null`)) !== true) {
+                throw new Error(`${where} no switch on in the controls bar`)
+              }
+              heldSummaryReads.length = 0
+              heldPreferenceSaves.length = 0
+              await send('Fetch.enable', {
+                patterns: [
+                  { urlPattern: '*/api/channels/*/summary*' },
+                  { urlPattern: '*/api/me/preferences' },
+                ],
+              })
+              /** Waits for the press's preference save to be held, measures, then lets it go. */
+              const whileSaveHeld = async (pressed: string, expected: number[]) => {
+                await awaitHeld(heldPreferenceSaves, `${where} ${pressed}, no save was sent`)
+                const save = heldPreferenceSaves.shift() as string
+                problems.push(
+                  ...differ(
+                    `${pressed} with the save held,`,
+                    await heightsOnce(expected),
+                    expected,
+                  ),
+                )
+                await send('Fetch.continueRequest', { requestId: save })
+              }
+              await evaluate(`${changeSwitch}.click()`)
+              await whileSaveHeld('pressed off', shorter)
+              await delay(500)
+              if (heldSummaryReads.length > 0) {
+                problems.push('pressed off, the summary was read again')
+              }
+              await evaluate(`${changeSwitch}.click()`)
+              await whileSaveHeld('pressed on', on)
+              await awaitHeldSummaryRead(`${where} pressed on, the summary was never read again`)
+              const held = await heightsOnce(on)
+              if (((await evaluate(filledLines)) as number) > 0) {
+                problems.push('pressed on, a change line filled while the read was held')
+              }
+              problems.push(...differ('pressed on with the read held,', held, on))
+              await send('Fetch.disable')
+              for (let attempt = 0; attempt < 50; attempt++) {
+                if (((await evaluate(filledLines)) as number) > 0) break
+                await delay(100)
+              }
+              if (((await evaluate(filledLines)) as number) === 0) {
+                problems.push('pressed on, no change line filled once the read landed')
+              }
+              problems.push(...differ('once the read landed,', await heightsNow(), on))
+            } finally {
+              await send('Fetch.disable')
+              await preferencesCall('DELETE')
+              if (Object.keys(saved).length > 0) await preferencesCall('PUT', saved)
+            }
+            if (problems.length > 0) throw new Error(`${where}: ${problems.join('; ')}`)
+          }),
+      )
+    }
 
     await walk("state: the change line is one line at each comparing card's narrowest width", () =>
       withCardComparison(async () => {
@@ -8777,9 +8932,38 @@ try {
         )
       }
     }
-    /** A real press on the card toggle named `name`, the card's label, centred in the window. */
-    async function pressToggle(name: string): Promise<void> {
-      const toggle = await control('button', name)
+    /**
+     * The element of the button named `name` on Chrome's accessibility tree that `scope`, a CSS
+     * selector, matches or sits in, by DevTools object id. A card's label and its chart's heading
+     * toggle can share a name ("Watch hours"), so each press says which it means, and a match proves
+     * that button's accessible name (stillstats#291).
+     */
+    async function buttonWithin(scope: string, name: string): Promise<string> {
+      const { root } = (await send('DOM.getDocument', { depth: 0 })) as {
+        root: { nodeId: number }
+      }
+      const { nodes } = (await send('Accessibility.queryAXTree', {
+        nodeId: root.nodeId,
+        role: 'button',
+        accessibleName: name,
+      })) as { nodes: { backendDOMNodeId?: number }[] }
+      for (const { backendDOMNodeId } of nodes) {
+        if (!backendDOMNodeId) continue
+        const { object } = (await send('DOM.resolveNode', { backendNodeId: backendDOMNodeId })) as {
+          object: { objectId: string }
+        }
+        const within = await on(
+          object.objectId,
+          'function (scope) { return this.closest(scope) !== null }',
+          scope,
+        )
+        if (within === true) return object.objectId
+      }
+      throw new Error(`No button named "${name}" in ${scope}`)
+    }
+    /** A real press on the toggle named `name` in `scope`, centred in the window. */
+    async function pressToggleIn(scope: string, name: string): Promise<void> {
+      const toggle = await buttonWithin(scope, name)
       if ((await on(toggle, `function () { return this.hasAttribute('aria-pressed') }`)) !== true) {
         throw new Error(`The button "${name}" is no toggle`)
       }
@@ -8788,8 +8972,32 @@ try {
       const { x, y } = await centreOf(toggle)
       await pressAt(x, y)
     }
+    /** The cards' toggles: a card's label, or the revenue card's RPM line. */
+    const cardToggles = '.card-choose, .card-choose-detail'
+    /** The charts card heading's toggles (stillstats#291). */
+    const headingToggles = 'section.metric-charts .chart-toggles'
+    /** A real press on the card toggle named `name`, the card's label, centred in the window. */
+    const pressCardToggle = (name: string) => pressToggleIn(cardToggles, name)
+    /** A real press on the charts card heading's toggle named `name`, centred in the window. */
+    const pressHeadingToggle = (name: string) => pressToggleIn(headingToggles, name)
+    /** Waits until the toggle named `name` in `scope` is `aria-pressed` `pressed`. */
+    async function toggleIs(scope: string, name: string, pressed: boolean, what: string) {
+      let state: unknown
+      for (let attempt = 0; attempt < 50; attempt++) {
+        state = await on(
+          await buttonWithin(scope, name),
+          `function () { return this.getAttribute('aria-pressed') }`,
+        )
+        if (state === String(pressed)) return
+        await delay(100)
+      }
+      throw new Error(`${what}: "${name}" in ${scope} is aria-pressed ${String(state)}`)
+    }
+    // The summary's engaged views chart draws engaged views alone with the toggles on, and a video's
+    // detail screen's keeps its views line and its heading (stillstats#293).
     const toggleHeadings = {
-      engagedViews: 'Engaged views and views',
+      engagedViews: 'Engaged views',
+      detailEngagedViews: 'Engaged views and views',
       watchTime: 'Watch hours',
       revenue: 'Estimated revenue',
       ctr: 'Impressions click-through rate',
@@ -8809,8 +9017,8 @@ try {
           const [alone] = await slidersNamed(labelsOf([toggleHeadings.engagedViews]))
           await plotHeightWithLabels(alone ?? '', 10, `${where}, the default engaged views chart`)
 
-          await pressToggle(toggleHeadings.watchTime)
-          await pressToggle(toggleHeadings.ctr)
+          await pressCardToggle(toggleHeadings.watchTime)
+          await pressCardToggle(toggleHeadings.ctr)
           const three = [toggleHeadings.engagedViews, toggleHeadings.watchTime, toggleHeadings.ctr]
           await chartsShownAre(three, `${where}, after presses on watch hours and CTR`)
           const sliders = await slidersNamed(labelsOf(three))
@@ -8846,11 +9054,151 @@ try {
       )
     }
 
+    // stillstats#291: at 1440x900 and 375px, a real press on the heading's "Watch hours" toggle
+    // shows the watch hours chart and leaves the heading toggle and the card's label both pressed,
+    // and a real press on the CTR card's label shows CTR and leaves both pressed. Each press finds
+    // its button by its accessible name on the accessibility tree, within the heading's toggles or
+    // the cards, so each heading toggle's name is its chart's. With every chart then turned off, the
+    // charts card shows its toggle row and the line "Choose a card to show its chart", no chart,
+    // and is shorter than with engaged views alone.
+    for (const [width, metrics] of widths) {
+      await walk(`state: the charts card's heading toggles and its empty state at ${width}`, () =>
+        withChartToggles(async () => {
+          const where = `With the chart toggles on at ${width},`
+          await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+          await goTo({ path: '/app/', page: false })
+          await chartsShownAre([toggleHeadings.engagedViews], `${where} by default`)
+          const chartsHeight = async () =>
+            (await summaryBoxesOf(false))?.find(({ type }) => type === 'charts')?.height ?? null
+          const oneChart = await chartsHeight()
+          if (oneChart === null) throw new Error(`${where} no charts card shows`)
+
+          await pressHeadingToggle(toggleHeadings.watchTime)
+          await chartsShownAre(
+            [toggleHeadings.engagedViews, toggleHeadings.watchTime],
+            `${where} after a press on the heading's watch hours toggle`,
+          )
+          const pressed = `${where} after the presses`
+          await toggleIs(headingToggles, toggleHeadings.watchTime, true, pressed)
+          await toggleIs(cardToggles, toggleHeadings.watchTime, true, pressed)
+
+          await pressCardToggle(toggleHeadings.ctr)
+          await chartsShownAre(
+            [toggleHeadings.engagedViews, toggleHeadings.watchTime, toggleHeadings.ctr],
+            `${where} after a press on the CTR card's label`,
+          )
+          await toggleIs(headingToggles, toggleHeadings.ctr, true, pressed)
+          await toggleIs(cardToggles, toggleHeadings.ctr, true, pressed)
+
+          await pressHeadingToggle(toggleHeadings.ctr)
+          await pressCardToggle(toggleHeadings.watchTime)
+          await chartsShownAre([toggleHeadings.engagedViews], `${where} after turning two off`)
+          await pressHeadingToggle(toggleHeadings.engagedViews)
+          await chartsShownAre([], `${where} with every chart turned off`)
+          await toggleIs(headingToggles, toggleHeadings.engagedViews, false, pressed)
+          const emptyState = (await evaluate(`(() => {
+            const charts = [...document.querySelectorAll('section.metric-charts')].find((each) => each.closest('.placeholders') === null)
+            return {
+              charts: charts?.querySelectorAll('.metric-chart').length ?? null,
+              row: charts?.querySelector('.chart-toggles')?.getBoundingClientRect().height ?? 0,
+              line: charts?.querySelector('.charts-empty')?.textContent ?? null,
+            }
+          })()`)) as { charts: number | null; row: number; line: string | null }
+          if (
+            emptyState.charts !== 0 ||
+            emptyState.row <= 0 ||
+            emptyState.line !== 'Choose a card to show its chart'
+          ) {
+            throw new Error(
+              `${where} with every chart turned off, the charts card holds ${JSON.stringify(emptyState)}`,
+            )
+          }
+          const empty = await chartsHeight()
+          if (empty === null || empty >= oneChart) {
+            throw new Error(
+              `${where} with every chart turned off, the charts card is ${String(empty)}px tall, not shorter than its ${oneChart}px with one chart`,
+            )
+          }
+        }),
+      )
+    }
+
+    /**
+     * Loads `path` with the summary's read held, and adds to `problems` each of the charts' and the
+     * numbers table's held boxes that is not where it lands. `whileHeld` reads the placeholder
+     * before the read is let go.
+     */
+    async function chartsLanding(
+      where: string,
+      headings: string[],
+      problems: string[],
+      { path = '/app/', whileHeld }: { path?: string; whileHeld?: () => Promise<void> } = {},
+    ): Promise<void> {
+      heldSummaryReads.length = 0
+      await send('Fetch.enable', {
+        patterns: [{ urlPattern: '*/api/channels/*/summary*' }],
+      })
+      try {
+        await send('Page.navigate', { url: `${stub.origin}${path}` })
+        await waitFor(
+          `document.querySelector('.placeholders .summary-grid > [data-card-type="numbersTable"]') !== null`,
+          `${where} the summary placeholder held no place for the numbers table`,
+        )
+        await awaitHeldSummaryRead(`${where} the summary read was never held`)
+        const placesHeld = await evaluate(
+          `document.querySelectorAll('.placeholders .metric-charts .metric-chart').length`,
+        )
+        if (placesHeld !== headings.length) {
+          problems.push(
+            `${where} the placeholder holds ${String(placesHeld)} chart places, not ${headings.length}`,
+          )
+        }
+        const place = await summaryBoxesOf(true)
+        if (!place) throw new Error(`${where} no summary placeholder shows`)
+        await whileHeld?.()
+        await send('Fetch.disable')
+        await chartsShownAre(headings, where)
+        // The empty set shows no chart, so the check above passes before the charts land,
+        // and their fallback holds the placeholder's places: wait for the landed line.
+        if (headings.length === 0) {
+          await waitFor(
+            `document.querySelector('section.metric-charts .charts-empty') !== null`,
+            `${where} the empty charts line never landed`,
+          )
+        }
+        const compared = (boxes: SummaryBox[] | null) => {
+          const charts = boxes?.find(({ type }) => type === 'charts')
+          const table = boxes?.find(({ type }) => type === 'numbersTable')
+          return charts && table
+            ? { chartsTop: charts.top, chartsHeight: charts.height, tableTop: table.top }
+            : null
+        }
+        const held = compared(place)
+        if (!held) throw new Error(`${where} the placeholder holds no charts or numbers table`)
+        const offOf = (landed: ReturnType<typeof compared>) =>
+          landed
+            ? (Object.keys(held) as (keyof typeof held)[])
+                .filter((key) => Math.abs(held[key] - landed[key]) > 0.5)
+                .map((key) => `${key} is ${at(held[key])} held and ${at(landed[key])} landed`)
+            : ['no landed charts or numbers table']
+        let off = offOf(compared(await summaryBoxesOf(false)))
+        for (let attempt = 0; attempt < 100 && off.length > 0; attempt++) {
+          await delay(100)
+          off = offOf(compared(await summaryBoxesOf(false)))
+        }
+        problems.push(...off.map((each) => `${where} the summary moved as it landed: ${each}`))
+      } finally {
+        await send('Fetch.disable')
+      }
+    }
+
     // With the summary's read held through the Fetch domain, at 1440px and 375px, the charts card's
     // top and height and the numbers table's top are the placeholder's when the numbers land, for
     // the default and for a saved choice of three, engaged views, revenue and CTR, saved by real
     // presses on the revenue and CTR labels, then read from the saved preference by a load of /app/
-    // with no chart choice in its address.
+    // with no chart choice in its address, and for the saved empty set, all three turned off from
+    // the charts card's heading (stillstats#291), whose placeholder holds the toggle row and the
+    // empty line's places.
     for (const [width, metrics] of widths) {
       await walk(
         `state: the charts land in their placeholder's places with the chart toggles on at ${width}`,
@@ -8858,71 +9206,13 @@ try {
           withChartToggles(async () => {
             await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
             const problems: string[] = []
-            /** The charts' and the numbers table's held boxes against their landed ones. */
-            async function chartsLanding(where: string, headings: string[]): Promise<void> {
-              heldSummaryReads.length = 0
-              await send('Fetch.enable', {
-                patterns: [{ urlPattern: '*/api/channels/*/summary*' }],
-              })
-              try {
-                await send('Page.navigate', { url: `${stub.origin}/app/` })
-                await waitFor(
-                  `document.querySelector('.placeholders .summary-grid > [data-card-type="numbersTable"]') !== null`,
-                  `${where} the summary placeholder held no place for the numbers table`,
-                )
-                for (let attempt = 0; attempt < 100 && heldSummaryReads.length === 0; attempt++) {
-                  await delay(50)
-                }
-                if (heldSummaryReads.length === 0)
-                  throw new Error(`${where} the summary read was never held`)
-                const placesHeld = await evaluate(
-                  `document.querySelectorAll('.placeholders .metric-charts .metric-chart').length`,
-                )
-                if (placesHeld !== headings.length) {
-                  problems.push(
-                    `${where} the placeholder holds ${String(placesHeld)} chart places, not ${headings.length}`,
-                  )
-                }
-                const place = await summaryBoxesOf(true)
-                if (!place) throw new Error(`${where} no summary placeholder shows`)
-                await send('Fetch.disable')
-                await chartsShownAre(headings, where)
-                const compared = (boxes: SummaryBox[] | null) => {
-                  const charts = boxes?.find(({ type }) => type === 'charts')
-                  const table = boxes?.find(({ type }) => type === 'numbersTable')
-                  return charts && table
-                    ? { chartsTop: charts.top, chartsHeight: charts.height, tableTop: table.top }
-                    : null
-                }
-                const held = compared(place)
-                if (!held)
-                  throw new Error(`${where} the placeholder holds no charts or numbers table`)
-                const offOf = (landed: ReturnType<typeof compared>) =>
-                  landed
-                    ? (Object.keys(held) as (keyof typeof held)[])
-                        .filter((key) => Math.abs(held[key] - landed[key]) > 0.5)
-                        .map(
-                          (key) => `${key} is ${at(held[key])} held and ${at(landed[key])} landed`,
-                        )
-                    : ['no landed charts or numbers table']
-                let off = offOf(compared(await summaryBoxesOf(false)))
-                for (let attempt = 0; attempt < 100 && off.length > 0; attempt++) {
-                  await delay(100)
-                  off = offOf(compared(await summaryBoxesOf(false)))
-                }
-                problems.push(
-                  ...off.map((each) => `${where} the summary moved as it landed: ${each}`),
-                )
-              } finally {
-                await send('Fetch.disable')
-              }
-            }
-
-            await chartsLanding(`With the chart toggles on at ${width}, by default,`, [
-              toggleHeadings.engagedViews,
-            ])
-            await pressToggle(toggleHeadings.revenue)
-            await pressToggle(toggleHeadings.ctr)
+            await chartsLanding(
+              `With the chart toggles on at ${width}, by default,`,
+              [toggleHeadings.engagedViews],
+              problems,
+            )
+            await pressCardToggle(toggleHeadings.revenue)
+            await pressCardToggle(toggleHeadings.ctr)
             const three = [toggleHeadings.engagedViews, toggleHeadings.revenue, toggleHeadings.ctr]
             await chartsShownAre(three, `With the chart toggles on at ${width}, after the presses`)
             let saved = (await preferencesCall('GET')) as { chartChoice?: string[] }
@@ -8938,11 +9228,422 @@ try {
             await chartsLanding(
               `With the chart toggles on at ${width}, on a saved choice of three,`,
               three,
+              problems,
             )
+            // stillstats#291: every chart turned off from the heading saves the empty set, whose
+            // placeholder holds the toggle row and the empty line where they land.
+            for (const heading of three) await pressHeadingToggle(heading)
+            await chartsShownAre([], `With the chart toggles on at ${width}, after turning all off`)
+            for (let attempt = 0; attempt < 30 && saved.chartChoice?.length !== 0; attempt++) {
+              await delay(100)
+              saved = (await preferencesCall('GET')) as { chartChoice?: string[] }
+            }
+            if (saved.chartChoice?.length !== 0) {
+              throw new Error(
+                `Turning every chart off saved the chart choice ${JSON.stringify(saved.chartChoice)}`,
+              )
+            }
+            await chartsLanding(
+              `With the chart toggles on at ${width}, on the saved empty set,`,
+              [],
+              problems,
+            )
+            const line = await evaluate(
+              `[...document.querySelectorAll('section.metric-charts .charts-empty')].map(({ textContent }) => textContent).join('|')`,
+            )
+            if (line !== 'Choose a card to show its chart') {
+              problems.push(
+                `With the chart toggles on at ${width}, the saved empty set lands the line ${JSON.stringify(line)}`,
+              )
+            }
             if (problems.length > 0) throw new Error(problems.join('; '))
           }),
       )
     }
+
+    // stillstats#350: with the summary's read held through the Fetch domain, at 1440x900 and 375px,
+    // on the last 7 days with the net subscribers chart alone chosen in the address, the charts
+    // card's top and height and the numbers table's top are the placeholder's when the numbers land,
+    // with Shorts chosen, where the chart lands with its one-line note that it counts every format
+    // and the placeholder holds that note's place, and with every format, where neither shows.
+    for (const [width, metrics] of widths) {
+      await walk(
+        `state: the net subscribers chart's every-format note holds its place as the numbers land at ${width}`,
+        () =>
+          withChartToggles(async () => {
+            await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+            const problems: string[] = []
+            for (const [format, notes] of [
+              ['short', 1],
+              ['all', 0],
+            ] as const) {
+              const where = `With the chart toggles on at ${width}, the net subscribers chart, format ${format},`
+              const heldNotes = () =>
+                evaluate(
+                  `document.querySelectorAll('.placeholders .metric-chart .placeholder-net-every-format-note').length`,
+                )
+              let held: unknown = null
+              await chartsLanding(where, ['Net subscribers'], problems, {
+                path: `/app/?window=last7${format === 'all' ? '' : `&format=${format}`}&card=subscribers`,
+                whileHeld: async () => {
+                  held = await heldNotes()
+                },
+              })
+              if (held !== notes) {
+                problems.push(
+                  `${where} the placeholder holds ${String(held)} note places, not ${notes}`,
+                )
+              }
+              const landed = (await evaluate(`(() => {
+                const chart = [...document.querySelectorAll('section.metric-charts .metric-chart')].find(
+                  (each) => each.closest('.placeholders') === null && each.querySelector('h2')?.textContent === 'Net subscribers',
+                )
+                return [...(chart?.querySelectorAll('p.note') ?? [])].map(({ textContent }) => textContent)
+              })()`)) as string[]
+              const expected = notes === 1 ? ['These numbers count every format.'] : []
+              if (landed.join('|') !== expected.join('|')) {
+                problems.push(
+                  `${where} the chart lands the notes ${JSON.stringify(landed)}, not ${JSON.stringify(expected)}`,
+                )
+              }
+            }
+            if (problems.length > 0) throw new Error(problems.join('; '))
+          }),
+      )
+    }
+
+    // stillstats#333: in Revenue only, with the summary's read held through the Fetch domain, at
+    // 1440x900 and 375px, the charts card's top and height and the numbers table's top, or their
+    // absence, are the placeholder's when the numbers land: on the sample channel without revenue
+    // consent, where no chart and no numbers table column can draw, so neither lands, and with it,
+    // where the revenue chart shows. A grid cell that takes no box, as an empty one does, is absent.
+    // stillstats#334: with consent, the revenue chart lands with the upload marker row under the
+    // axis, so the placeholder holds one chart place and the row's, and the comparison is not
+    // vacuous: it fails when no marker row lands.
+    type SectionBox = { top: number; height: number } | null
+    /** The charts card's and the numbers table's cells in the placeholder's grid or the landed one. */
+    const sectionBoxesOf = (placeholder: boolean) =>
+      evaluate(`(() => {
+        const grid = [...document.querySelectorAll('.summary-grid')].find((each) => (each.closest('.placeholders') !== null) === ${placeholder})
+        if (!grid) return null
+        const boxOf = (type) => {
+          const cell = grid.querySelector(':scope > [data-card-type="' + type + '"]')
+          if (!cell || getComputedStyle(cell).display === 'none') return null
+          const box = cell.getBoundingClientRect()
+          return { top: box.top + scrollY, height: box.height }
+        }
+        return { charts: boxOf('charts'), numbersTable: boxOf('numbersTable') }
+      })()`) as Promise<{ charts: SectionBox; numbersTable: SectionBox } | null>
+    for (const [width, metrics] of widths) {
+      await walk(
+        `state: Revenue only holds still as the numbers land, with revenue consent and without, with the chart toggles on at ${width}`,
+        () =>
+          withChartToggles(async () => {
+            await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+            const saved = (await preferencesCall('GET')) as Record<string, unknown>
+            await preferencesCall('PUT', { ...saved, layout: appliedCopyOf('revenue_only') })
+            const problems: string[] = []
+            /** The held cells against the landed ones, once the landed cells hold no place. */
+            async function revenueOnlyLanding(where: string, headings: string[]): Promise<void> {
+              heldSummaryReads.length = 0
+              await send('Fetch.enable', {
+                patterns: [{ urlPattern: '*/api/channels/*/summary*' }],
+              })
+              try {
+                await send('Page.navigate', { url: `${stub.origin}/app/` })
+                await waitFor(
+                  `document.querySelector('.placeholders .summary-grid > [data-card-type="numbersTable"]') !== null`,
+                  `${where} the summary placeholder held no numbers table cell`,
+                )
+                await awaitHeldSummaryRead(`${where} the summary read was never held`)
+                const place = await sectionBoxesOf(true)
+                if (!place) throw new Error(`${where} no summary placeholder shows`)
+                // stillstats#334: the places held, the charts' and the upload marker rows', counted
+                // before the numbers land.
+                const placesHeld = (await evaluate(
+                  `[document.querySelectorAll('.placeholders .metric-charts .metric-chart').length, document.querySelectorAll('.placeholders .metric-charts .placeholder-upload-markers').length]`,
+                )) as [number, number]
+                await send('Fetch.disable')
+                // The charts' chunk can land after the numbers, its fallback the placeholder, so
+                // the landed cells are read once they hold no place.
+                await waitFor(
+                  `(() => { const grid = ${landedGrid}; return grid !== undefined && grid.querySelector(':scope > [data-card-type="charts"] .placeholder, :scope > [data-card-type="numbersTable"] .placeholder') === null })()`,
+                  `${where} the charts and the numbers table never landed`,
+                )
+                await chartsShownAre(headings, where)
+                if (placesHeld[0] !== headings.length) {
+                  problems.push(
+                    `${where} the placeholder holds ${String(placesHeld[0])} chart places, not ${headings.length}`,
+                  )
+                }
+                // With a chart shown, the sample's uploads in the window land a marker row under
+                // the axis, so the comparison below holds the row; the placeholder holds as many.
+                const markerRows = (await evaluate(
+                  `document.querySelectorAll('section.metric-charts .upload-markers-track').length`,
+                )) as number
+                if (headings.length > 0 && markerRows === 0) {
+                  problems.push(`${where} the charts card landed no upload marker row`)
+                }
+                if (placesHeld[1] !== markerRows) {
+                  problems.push(
+                    `${where} the placeholder holds ${String(placesHeld[1])} upload marker rows and ${String(markerRows)} land`,
+                  )
+                }
+                const textOf = (box: SectionBox) =>
+                  box ? `top ${at(box.top)}, height ${at(box.height)}` : 'absent'
+                const offOf = (landed: Awaited<ReturnType<typeof sectionBoxesOf>>) => {
+                  if (!landed) return ['no landed summary grid shows']
+                  return (['charts', 'numbersTable'] as const).flatMap((type) => {
+                    const [held, card] = [place[type], landed[type]]
+                    const keys =
+                      type === 'charts' ? (['top', 'height'] as const) : (['top'] as const)
+                    const moved =
+                      held === null || card === null
+                        ? held !== card
+                        : keys.some((key) => Math.abs(held[key] - card[key]) > 0.5)
+                    return moved
+                      ? [`${type} is ${textOf(held)} held and ${textOf(card)} landed`]
+                      : []
+                  })
+                }
+                let off = offOf(await sectionBoxesOf(false))
+                for (let attempt = 0; attempt < 100 && off.length > 0; attempt++) {
+                  await delay(100)
+                  off = offOf(await sectionBoxesOf(false))
+                }
+                problems.push(
+                  ...off.map((each) => `${where} the summary moved as it landed: ${each}`),
+                )
+              } finally {
+                await send('Fetch.disable')
+              }
+            }
+            try {
+              stub.setRevenueConsented(false)
+              await revenueOnlyLanding(`In Revenue only without revenue consent at ${width},`, [])
+              stub.setRevenueConsented(true)
+              await revenueOnlyLanding(`In Revenue only with revenue consent at ${width},`, [
+                toggleHeadings.revenue,
+              ])
+            } finally {
+              stub.setRevenueConsented(true)
+            }
+            if (problems.length > 0) throw new Error(problems.join('; '))
+          }),
+      )
+    }
+
+    // stillstats#292: on a video's detail screen, at 1440x900 and 375px, the default shows engaged
+    // views alone, and a real press on the watch hours label saves a choice of two. With the
+    // video's read held through the Fetch domain, a load of its address with no chart choice in it
+    // holds two chart places, and the charts part's height is the placeholder's when the numbers
+    // land. The detail's charts and numbers table share one section, so the charts part runs from
+    // the section's top to the bottom of the note on how current the numbers are. The section's
+    // own top is not compared: the cards and what sits between them and the charts move it as they
+    // land, and the revenue sources button under the note moves the table, the cost
+    // creator-analytics#509 accepted, neither of them the charts'.
+    const detailPath = `/app/videos/${encodeURIComponent(newestVideo.id)}`
+    for (const [width, metrics] of widths) {
+      await walk(
+        `state: a video's charts land in their placeholder's places with the chart toggles on at ${width}`,
+        () =>
+          withChartToggles(async () => {
+            const where = `On a video's detail screen with the chart toggles on at ${width},`
+            await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+            await goTo({ path: detailPath, page: false })
+            await chartsShownAre([toggleHeadings.detailEngagedViews], `${where} by default`)
+            await pressCardToggle(toggleHeadings.watchTime)
+            const two = [toggleHeadings.detailEngagedViews, toggleHeadings.watchTime]
+            await chartsShownAre(two, `${where} after a press on watch hours`)
+            let saved = (await preferencesCall('GET')) as { chartChoice?: string[] }
+            for (let attempt = 0; attempt < 30 && saved.chartChoice?.length !== 2; attempt++) {
+              await delay(100)
+              saved = (await preferencesCall('GET')) as { chartChoice?: string[] }
+            }
+            if (saved.chartChoice?.join(',') !== 'engagedViews,watchTime') {
+              throw new Error(
+                `${where} the press saved the chart choice ${JSON.stringify(saved.chartChoice)}`,
+              )
+            }
+            /**
+             * The charts part's height in the section, held or landed: from the section's top to
+             * the bottom of the note on how current the numbers are, the last of the charts part.
+             */
+            const chartsPartOf = (section: string, note: string) =>
+              evaluate(`(() => {
+                const section = document.querySelector('${section}')
+                const note = section?.querySelector(':scope > ${note}')
+                return section && note
+                  ? { chartsHeight: note.getBoundingClientRect().bottom - section.getBoundingClientRect().top }
+                  : null
+              })()`) as Promise<{ chartsHeight: number } | null>
+            heldSummaryReads.length = 0
+            await send('Fetch.enable', {
+              patterns: [
+                { urlPattern: `*/api/channels/*/videos/${encodeURIComponent(newestVideo.id)}*` },
+              ],
+            })
+            try {
+              await send('Page.navigate', { url: `${stub.origin}${detailPath}` })
+              await waitFor(
+                `document.querySelector('[aria-busy="true"] .metric-charts') !== null`,
+                `${where} the detail placeholder held no place for the charts`,
+              )
+              for (let attempt = 0; attempt < 100 && heldSummaryReads.length === 0; attempt++) {
+                await delay(50)
+              }
+              if (heldSummaryReads.length === 0) {
+                throw new Error(`${where} the video's read was never held`)
+              }
+              const problems: string[] = []
+              const placesHeld = await evaluate(
+                `document.querySelectorAll('[aria-busy="true"] .metric-charts .metric-chart').length`,
+              )
+              if (placesHeld !== two.length) {
+                problems.push(
+                  `${where} the placeholder holds ${String(placesHeld)} chart places, not ${two.length}`,
+                )
+              }
+              const held = await chartsPartOf(
+                '[aria-busy="true"] .metric-charts',
+                '.placeholder-note',
+              )
+              if (!held) throw new Error(`${where} the placeholder holds no charts part`)
+              await send('Fetch.disable')
+              await chartsShownAre(two, where)
+              const offOf = (landed: typeof held | null) =>
+                landed
+                  ? (Object.keys(held) as (keyof typeof held)[])
+                      .filter((key) => Math.abs(held[key] - landed[key]) > 0.5)
+                      .map((key) => `${key} is ${at(held[key])} held and ${at(landed[key])} landed`)
+                  : ['no landed charts part']
+              const landed = () => chartsPartOf('section.metric-charts', 'p.note')
+              let off = offOf(await landed())
+              for (let attempt = 0; attempt < 100 && off.length > 0; attempt++) {
+                await delay(100)
+                off = offOf(await landed())
+              }
+              problems.push(
+                ...off.map((each) => `${where} the charts moved as they landed: ${each}`),
+              )
+              if (problems.length > 0) throw new Error(problems.join('; '))
+            } finally {
+              await send('Fetch.disable')
+            }
+          }),
+      )
+    }
+
+    // stillstats#351: at 1440x900 on a video's detail screen, with only impressions and CTR saved,
+    // which the screen never draws, engaged views shows as the default in their place, and its
+    // label and its heading toggle read on Chrome's accessibility tree as buttons that keep their
+    // names, pressed and unavailable. A real press on the label leaves the saved choice as it is.
+    await walk(
+      "state: a video's default chart's toggles read pressed and unavailable at 1440px",
+      () =>
+        withChartToggles(async () => {
+          const where = "On a video's detail screen with only impressions and CTR saved,"
+          await preferencesCall('PUT', { chartChoice: ['impressions', 'ctr'] })
+          await send('Emulation.setDeviceMetricsOverride', { ...wideAt(1440), mobile: false })
+          await goTo({ path: detailPath, page: false })
+          await chartsShownAre([toggleHeadings.detailEngagedViews], `${where} by default`)
+          const problems: string[] = []
+          for (const [scope, name, what] of [
+            [cardToggles, toggleHeadings.engagedViews, 'the engaged views label'],
+            [headingToggles, toggleHeadings.detailEngagedViews, 'the engaged views heading toggle'],
+          ] as const) {
+            const { nodes } = (await send('Accessibility.getPartialAXTree', {
+              objectId: await buttonWithin(scope, name),
+              fetchRelatives: false,
+            })) as {
+              nodes: {
+                role?: { value?: unknown }
+                name?: { value?: unknown }
+                properties?: { name: string; value: { value?: unknown } }[]
+              }[]
+            }
+            const [node] = nodes
+            const property = (key: string) =>
+              node?.properties?.find((each) => each.name === key)?.value.value
+            const read = {
+              role: node?.role?.value,
+              name: node?.name?.value,
+              pressed: property('pressed'),
+              disabled: property('disabled'),
+            }
+            const expected = { role: 'button', name, pressed: 'true', disabled: true }
+            if (JSON.stringify(read) !== JSON.stringify(expected)) {
+              problems.push(`${where} ${what} reads ${JSON.stringify(read)}`)
+            }
+          }
+          await pressCardToggle(toggleHeadings.engagedViews)
+          await delay(settleMs)
+          const saved = (await preferencesCall('GET')) as { chartChoice?: string[] }
+          if (saved.chartChoice?.join(',') !== 'impressions,ctr') {
+            problems.push(
+              `${where} a press on the engaged views label saved ${JSON.stringify(saved.chartChoice)}`,
+            )
+          }
+          await chartsShownAre([toggleHeadings.detailEngagedViews], `${where} after a press`)
+          if (problems.length > 0) throw new Error(problems.join('; '))
+        }),
+    )
+
+    // stillstats#294: at 1440x900 on the paid sample channel, every format, on the last 7 days,
+    // which hold the sample's losing day (`losingDay`), a real press on the Subscribers card's label
+    // shows the net subscribers chart after engaged views, whose zero line lies inside its plot,
+    // strictly above its bottom edge and below its top, and whose bottom scale label is below zero.
+    await walk('state: the net subscribers chart draws from its zero line at 1440px', () =>
+      withChartToggles(async () => {
+        const where = 'With the chart toggles on at 1440px on the last 7 days,'
+        if (daysFrom(losingDay, lastProcessedDay) >= 7 || losingDay > lastProcessedDay) {
+          throw new Error(`${where} the sample's losing day ${losingDay} is outside the window`)
+        }
+        await send('Emulation.setDeviceMetricsOverride', { ...wideAt(1440), mobile: false })
+        await goTo({ path: '/app/?window=last7', page: false })
+        await chartsShownAre([toggleHeadings.engagedViews], `${where} by default`)
+        await pressCardToggle('Subscribers')
+        await chartsShownAre(
+          [toggleHeadings.engagedViews, 'Net subscribers'],
+          `${where} after a press on the Subscribers label`,
+        )
+        const net = (await evaluate(`(() => {
+          const chart = [...document.querySelectorAll('section.metric-charts .metric-chart')].find(
+            (each) => each.closest('.placeholders') === null && each.querySelector('h2')?.textContent === 'Net subscribers',
+          )
+          const plot = chart?.querySelector('.chart-plot')?.getBoundingClientRect()
+          const line = chart?.querySelector('.zero-line')?.getBoundingClientRect()
+          return {
+            plot: plot && { top: plot.top, bottom: plot.bottom, left: plot.left, right: plot.right },
+            line: line && { top: line.top, bottom: line.bottom, left: line.left, right: line.right },
+            bottomLabel: chart?.querySelectorAll('.chart-label')[1]?.textContent ?? null,
+          }
+        })()`)) as {
+          plot?: { top: number; bottom: number; left: number; right: number }
+          line?: { top: number; bottom: number; left: number; right: number }
+          bottomLabel: string | null
+        }
+        const { plot, line, bottomLabel } = net
+        if (
+          !plot ||
+          !line ||
+          line.left < plot.left - 0.5 ||
+          line.right > plot.right + 0.5 ||
+          line.top <= plot.top ||
+          line.bottom >= plot.bottom
+        ) {
+          throw new Error(
+            `${where} the net subscribers chart's zero line is not inside its plot, above its bottom edge: ${JSON.stringify(net)}`,
+          )
+        }
+        // The locale's minus sign, a hyphen-minus in en-US.
+        if (!bottomLabel || !/^[-\u2212]\d/.test(bottomLabel)) {
+          throw new Error(
+            `${where} the net subscribers chart's bottom scale label is ${JSON.stringify(bottomLabel)}, not below zero`,
+          )
+        }
+      }),
+    )
   }
 
   // stillstats#255: with the summary rhythm on, at 1440px and at 375px in light mode, in
@@ -9228,7 +9929,12 @@ try {
       if (problems.length > 0)
         throw new Error(`In ${where} before the drag: ${problems.join('; ')}`)
     }
-    /** Starts edit mode with real presses on "Layout" and "Edit layout". */
+    /**
+     * Starts edit mode with real presses on "Layout" and "Edit layout", then waits for the layout
+     * dialog's backdrop to unmount. "Edit layout" starts edit mode in the press that closes the
+     * dialog, so the edit bar can draw while the backdrop still covers the cards, and a hit test or
+     * a real mouse on a card lands on the backdrop until the close completes (stillstats#332).
+     */
     async function editModeIn(where: string): Promise<void> {
       await openLayoutDialog(false, where)
       const editAt = await centreOf(await controlOnceShown('button', 'Edit layout'))
@@ -9236,6 +9942,11 @@ try {
       await waitFor(
         `!!document.querySelector('${editBar}')`,
         `In ${where} no edit mode started`,
+        30,
+      )
+      await waitFor(
+        `!document.querySelector('[data-slot="dialog-overlay"]')`,
+        `In ${where} the layout dialog's backdrop stayed on after "Edit layout"`,
         30,
       )
     }

@@ -2252,6 +2252,20 @@
   white-space: nowrap;
 }
 
+/* The net subscribers plot's line at zero (stillstats issue 294), at zero's place, which the app
+   sets as its top: a solid line the full width of the plot in the axis's ink, above the bottom
+   edge when a day is below zero. Like the history start it sits under the series and the cursor
+   and takes no pointer. */
+.zero-line {
+  position: absolute;
+  inset-inline: 0;
+  height: 0;
+  border-block-start: 1px solid currentColor;
+  opacity: 0.6;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
 /* The charts stack on one x axis. */
 .metric-chart {
   display: grid;
@@ -2991,9 +3005,14 @@
    to 2. A shorter month can drop a line just short of a step, so what follows can move up a line
    there.
    .placeholder-total-note holds the 93 character running total note under the charts: 3 lines
-   below 321px (20.0625rem), 2 from it and 1 from 616px (38.5rem). */
+   below 321px (20.0625rem), 2 from it and 1 from 616px (38.5rem).
+   .placeholder-net-every-format-note holds the 33 character note under the net subscribers
+   chart's heading with a format chosen, "These numbers count every format.": 1 line at every
+   width, as the note is 264px wide and the chart's box never narrower than 299px from a 280px
+   screen to a 1440px one (stillstats issue 350). */
 .placeholder-note,
-.placeholder-total-note {
+.placeholder-total-note,
+.placeholder-net-every-format-note {
   width: min(24rem, 100%);
   height: calc(var(--lines) * 0.9375rem * 1.6 + 1rem);
 }
@@ -3004,6 +3023,10 @@
 
 .placeholder-total-note {
   --lines: 3;
+}
+
+.placeholder-net-every-format-note {
+  --lines: 1;
 }
 
 @container signed-in-screen (min-width: 18.3125rem) {
@@ -3371,6 +3394,72 @@
 .metric-charts-toggled .metric-chart ~ .metric-chart .chart svg,
 .metric-charts-toggled .metric-chart ~ .metric-chart .placeholder-chart {
   height: 6rem;
+}
+
+/* The charts card's heading toggles with release_chart_toggles on (stillstats issue 291): one
+   button per chart that draws, on a row that wraps on a narrow screen, sized and pressed as the
+   "Show numbers as" buttons. A chart appears and disappears with no transition (ADR 0011). */
+.chart-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.app .chart-toggles .button {
+  padding: 0.5rem 1rem;
+  font-size: 0.9375rem;
+}
+
+.chart-toggles .button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+/* The screen's fallback, the default shown in place of a choice it cannot draw, keeps its pressed
+   look, but takes no pointer cursor, as a press on it does nothing (stillstats issue 351). */
+.card-choose[aria-disabled="true"],
+.card-choose-detail[aria-disabled="true"],
+.chart-toggles .button[aria-disabled="true"] {
+  cursor: default;
+}
+
+/* A heading toggle's place in the charts placeholder: the toggle's own classes and its chart's
+   name, hidden in the fill, so it takes the landed toggle's box and the row wraps where the landed one does.
+   It never reacts to the pointer, so the quiet button's hover never shows on it. */
+.placeholder-chart-toggles {
+  pointer-events: none;
+}
+
+/* Its text takes the fill's colour, as the build would write a transparent one as a colour outside
+   the visual system's tokens; the quiet button's border is already the fill's colour. */
+.chart-toggles .placeholder-chart-toggle {
+  background: var(--line);
+  color: var(--line);
+}
+
+/* The empty state's line, every chart turned off: one line of 0.9375rem text, and its place in the
+   placeholder as tall. */
+.charts-empty {
+  font-size: 0.9375rem;
+  line-height: 1.6;
+}
+
+.placeholder-charts-empty {
+  width: min(16rem, 100%);
+  height: calc(0.9375rem * 1.6);
+}
+
+/* With release_chart_toggles on, a charts card that shares its row with a taller card, the numbers
+   table, grows to the row: its tracks keep their own heights at the card's top, so the heading
+   toggles, the "Show numbers as" buttons and the empty line do not stretch, landed or held
+   (stillstats issue 291). With the flag off, the tracks stretch as they did before the toggles. */
+[data-card-type="charts"] > .metric-charts-toggled {
+  align-content: start;
 }
 
 /* An upload marker row's place in the charts placeholder with the toggles on (stillstats issue

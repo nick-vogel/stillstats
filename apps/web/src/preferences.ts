@@ -10,6 +10,8 @@ import {
   type Layout,
   type PageSize,
   type Preferences,
+  type SingleChartCard,
+  singleChartCards,
   type Theme,
   type ViewPreference,
   type Visibility,
@@ -37,6 +39,7 @@ export const preferenceDefaults: Required<
     | 'chartMode'
     | 'chartCard'
     | 'chartGrouping'
+    | 'compareToEarlierRange'
     | 'pageSize'
     | 'visibility'
     | 'viewsColumn'
@@ -52,6 +55,7 @@ export const preferenceDefaults: Required<
   chartMode: 'daily',
   chartCard: 'engagedViews',
   chartGrouping: 'day',
+  compareToEarlierRange: true,
   pageSize: 10,
   visibility: 'public',
   viewsColumn: false,
@@ -78,6 +82,14 @@ export function chartGroupingOf(route: Route, saved: Preferences): ChartGrouping
 }
 
 /**
+ * Whether the summary's cards show their **Change**: the saved switch, else on (stillstats#279). The
+ * address carries none, and the API reads the same saved value for the earlier read.
+ */
+export function compareToEarlierRangeOf(saved: Preferences): boolean {
+  return saved.compareToEarlierRange ?? preferenceDefaults.compareToEarlierRange
+}
+
+/**
  * The chart choice, the set of charts the creator chose: the address's, then the saved set, then
  * the saved chart card as a set of one, which is all a choice made before the set holds
  * (stillstats#289). Undefined when none of them names a choice. A saved set of no chart is a choice,
@@ -88,22 +100,25 @@ export function chartChoiceOf(route: Route, saved: Preferences): ChartCard[] | u
 }
 
 /**
- * The card whose chart shows on a screen too small to stack the charts: the chart choice's first
- * chart in the fixed chart order, else engaged views.
+ * The card whose chart shows on a screen too small to stack the charts, with
+ * `release_chart_toggles` off: the chart choice's first chart in the fixed chart order among the
+ * charts that screen draws (`singleChartCards`), else engaged views. So a choice of the views chart,
+ * made with the flag on, never leaves it on a chart it cannot draw (stillstats#293).
  */
-export function chartCardOf(route: Route, saved: Preferences): ChartCard {
+export function chartCardOf(route: Route, saved: Preferences): SingleChartCard {
   const choice = chartChoiceOf(route, saved) ?? []
-  return chartCards.find((card) => choice.includes(card)) ?? preferenceDefaults.chartCard
+  return singleChartCards.find((card) => choice.includes(card)) ?? preferenceDefaults.chartCard
 }
 
 /**
- * The preferences a chart choice saves: the set in the fixed chart order, and its first chart as
- * the old chart card, which the previous release reads, until stillstats#298 stops writing it. A
- * set of no chart writes no chart card, as the API refuses a null one, so the old one stays.
+ * The preferences a chart choice saves: the set in the fixed chart order, and as the old chart card,
+ * which the previous release reads until stillstats#298 stops writing it, its first chart that
+ * release draws (`singleChartCards`, stillstats#293). A set holding none of those, of no chart or of
+ * the views chart alone, writes no chart card, as the API refuses a null one, so the old one stays.
  */
 export function chartChoiceSaveOf(charts: readonly ChartCard[]): Preferences {
   const chartChoice = chartCards.filter((card) => charts.includes(card))
-  const [chartCard] = chartChoice
+  const chartCard = singleChartCards.find((card) => chartChoice.includes(card))
   return chartCard ? { chartChoice, chartCard } : { chartChoice }
 }
 
@@ -176,6 +191,14 @@ export function sidebarOpenOf(saved: Preferences): boolean {
  */
 export function layoutOf(saved: Preferences): Readonly<Layout> {
   return saved.layout ?? builtInLayouts.everything
+}
+
+/**
+ * Whether the current layout holds the Subscribers card, which declares no metric, so its net
+ * subscribers chart draws only while the layout holds it (stillstats#294).
+ */
+export function subscribersCardIn(saved: Preferences): boolean {
+  return layoutOf(saved).cards.some(({ type }) => type === 'subscribers')
 }
 
 /**
@@ -359,6 +382,13 @@ export function columnPreferenceOf(column: OptionalColumn, on: boolean): Prefere
 
 export interface SavedPreferences {
   saved: Preferences
+  /** The values the server last confirmed, which `saved` runs ahead of while a save is out. */
+  confirmed?: Preferences
+  /**
+   * The values the server holds this moment, which `confirmed` shows only at the next render: a
+   * caller that awaits `settled()` reads here whether a save it waited on landed.
+   */
+  confirmedNow?: () => Preferences
   /** Saves the values given, and leaves every other saved preference as it was. */
   save(change: Preferences): void
   /**

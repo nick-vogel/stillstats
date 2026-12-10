@@ -98,6 +98,33 @@ describe('the chart card, which chooses the chart a small screen shows', () => {
   test('is the default, engaged views, for a saved choice of no chart', () => {
     expect(chartCardOf(defaultRoute, { chartChoice: [], chartCard: 'rpm' })).toBe('engagedViews')
   })
+
+  // The views chart draws only with release_chart_toggles on (stillstats#293), so the one-chart
+  // screen with it off passes over it.
+  test('passes over the views chart, which the one-chart screen does not draw', () => {
+    const route = listRouteOf('?card=views,ctr')
+    expect(route.chartChoice).toEqual(['views', 'ctr'])
+    expect(chartCardOf(route, {})).toBe('ctr')
+    expect(chartCardOf(defaultRoute, { chartChoice: ['views'] })).toBe('engagedViews')
+  })
+
+  // The subscriber charts draw only with release_chart_toggles on too (stillstats#294).
+  test('passes over the subscriber charts, which the one-chart screen does not draw', () => {
+    expect(chartCardOf(defaultRoute, { chartChoice: ['subscribersGained', 'subscribers'] })).toBe(
+      'engagedViews',
+    )
+    const route = listRouteOf('?card=subscribers,impressions')
+    expect(route.chartChoice).toEqual(['impressions', 'subscribers'])
+    expect(chartCardOf(route, {})).toBe('impressions')
+  })
+
+  // The average view duration chart draws only with release_chart_toggles on too (stillstats#295).
+  test('passes over the average view duration chart, which the one-chart screen does not draw', () => {
+    const route = listRouteOf('?card=averageViewDuration,ctr')
+    expect(route.chartChoice).toEqual(['averageViewDuration', 'ctr'])
+    expect(chartCardOf(route, {})).toBe('ctr')
+    expect(chartCardOf(defaultRoute, { chartChoice: ['averageViewDuration'] })).toBe('engagedViews')
+  })
 })
 
 // The chart choice became a set in stillstats#289. The old single chart card, which the previous
@@ -144,6 +171,46 @@ describe('the save of a chart choice', () => {
 
   test('writes a set of one as that chart in both', () => {
     expect(chartChoiceSaveOf(['rpm'])).toEqual({ chartChoice: ['rpm'], chartCard: 'rpm' })
+  })
+
+  // The old chart card takes only the charts the previous release draws (stillstats#293).
+  test('writes as the chart card the first chart the previous release draws', () => {
+    expect(chartChoiceSaveOf(['ctr', 'views'])).toEqual({
+      chartChoice: ['views', 'ctr'],
+      chartCard: 'ctr',
+    })
+  })
+
+  test('writes no chart card for a set of the views chart alone', () => {
+    expect(chartChoiceSaveOf(['views'])).toEqual({ chartChoice: ['views'] })
+  })
+
+  // The subscriber charts sit in the fixed chart order: subscribers gained after the views chart,
+  // net subscribers last (stillstats#294).
+  test('writes the subscriber charts in the fixed chart order, and none as the chart card', () => {
+    expect(chartChoiceSaveOf(['subscribers', 'subscribersGained'])).toEqual({
+      chartChoice: ['subscribersGained', 'subscribers'],
+    })
+    expect(
+      chartChoiceSaveOf(['subscribers', 'ctr', 'subscribersGained', 'views', 'watchTime']),
+    ).toEqual({
+      chartChoice: ['watchTime', 'views', 'subscribersGained', 'ctr', 'subscribers'],
+      chartCard: 'watchTime',
+    })
+  })
+
+  // The average view duration chart sits after subscribers gained and before impressions
+  // (stillstats#295).
+  test('writes the average view duration chart in the fixed chart order, and never as the chart card', () => {
+    expect(chartChoiceSaveOf(['averageViewDuration'])).toEqual({
+      chartChoice: ['averageViewDuration'],
+    })
+    expect(
+      chartChoiceSaveOf(['impressions', 'averageViewDuration', 'subscribersGained', 'revenue']),
+    ).toEqual({
+      chartChoice: ['revenue', 'subscribersGained', 'averageViewDuration', 'impressions'],
+      chartCard: 'revenue',
+    })
   })
 
   // The API refuses a null chart card, and the previous release then keeps its last chart.

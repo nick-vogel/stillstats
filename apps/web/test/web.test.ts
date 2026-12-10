@@ -1986,6 +1986,11 @@ describe('the web app in the visual system', () => {
       ],
     ],
     [
+      "net subscribers chart's every-format note",
+      '.placeholder-net-every-format-note',
+      [[null, '1']],
+    ],
+    [
       "launch chart's first-10 note",
       '.placeholder-first-rows-note',
       [
@@ -2301,6 +2306,69 @@ describe('the web app in the visual system', () => {
       expect(valueIn(own, '.placeholder-upload-markers', 'margin-inline-start')).toBe(
         valueIn(own, '.upload-markers', 'padding-inline-start'),
       )
+    },
+  )
+
+  // stillstats#291: the charts card's heading toggles wrap in a row, sized as the modes' buttons;
+  // each toggle's place is the landed toggle's box, its name hidden, so the row wraps where the
+  // landed one does; and the empty state's line has a place of its height.
+  testWithoutDatabase(
+    "the charts card's heading toggles wrap, sized as the modes' buttons, and their places hold the same boxes (stillstats#291)",
+    async () => {
+      const own = await webOwnSheet()
+
+      expect(valueIn(own, '.chart-toggles', 'display')).toBe('flex')
+      expect(valueIn(own, '.chart-toggles', 'flex-wrap')).toBe('wrap')
+      expect(valueIn(own, '.app .chart-toggles .button', 'padding')).toBe('0.5rem 1rem')
+      expect(valueIn(own, '.app .chart-toggles .button', 'font-size')).toBe('0.9375rem')
+      expect(valueIn(own, '.app .chart-toggles .button', 'padding')).toBe(
+        valueIn(own, '.app .metric-charts-modes .button', 'padding'),
+      )
+      // Its name is hidden in its fill, as the placeholders' one colour.
+      expect(valueIn(own, '.chart-toggles .placeholder-chart-toggle', 'color')).toBe('var(--line)')
+      expect(valueIn(own, '.chart-toggles .placeholder-chart-toggle', 'background')).toBe(
+        valueIn(own, '.placeholder', 'background'),
+      )
+      // The place carries the toggle's own classes, and no rule of its own changes its box.
+      const ownBox = rulesIn(own)
+        .filter(({ selector }) =>
+          selector.split(',').some((listed) => listed.trim().includes('placeholder-chart-toggle')),
+        )
+        .flatMap(({ body }) => body.split(';'))
+        .map((declaration) => declaration.split(':')[0]?.trim() ?? '')
+        .filter((name) => /^(padding|font|line-height|border|width|height|inline-size)/.test(name))
+      expect(ownBox).toEqual([])
+    },
+  )
+
+  testWithoutDatabase(
+    "the empty state's line is one line of 0.9375rem text, and its place as tall (stillstats#291)",
+    async () => {
+      const own = await webOwnSheet()
+
+      expect(valueIn(own, '.charts-empty', 'font-size')).toBe('0.9375rem')
+      expect(valueIn(own, '.charts-empty', 'line-height')).toBe('1.6')
+      expect(valueIn(own, '.placeholder-charts-empty', 'height')).toBe('calc(0.9375rem * 1.6)')
+    },
+  )
+
+  // stillstats#291: the rule needs .metric-charts-toggled, which only the section and its
+  // placeholder carry with release_chart_toggles on. With the flag off, the section's tracks
+  // stretch to a taller row as they did before the toggles.
+  testWithoutDatabase(
+    "the charts card's controls keep their heights when the card grows to a taller row, with the toggles on only (stillstats#291)",
+    async () => {
+      const own = await webOwnSheet()
+
+      expect(
+        valueIn(own, '[data-card-type="charts"] > .metric-charts-toggled', 'align-content'),
+      ).toBe('start')
+      const flagOff = rulesIn(own)
+        .filter(({ body }) => /(^|;)\s*align-content\s*:/.test(body))
+        .flatMap(({ selector }) => selector.split(',').map((listed) => listed.trim()))
+        .filter((listed) => /\.metric-charts(?![\w-])/.test(listed))
+        .filter((listed) => !listed.includes('.metric-charts-toggled'))
+      expect(flagOff).toEqual([])
     },
   )
 
