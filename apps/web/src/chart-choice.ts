@@ -100,8 +100,9 @@ export function useChartChoice(
  * `charts`, none for the empty set (stillstats#291), or the screen's default, and the toggles. The
  * summary passes every chart, the views chart included (`chartsDrawnOf` with `summaryCharts`,
  * stillstats#293); the detail screen its `detailCharts`, so a chosen chart it cannot
- * draw is skipped there, and a press there keeps it chosen for the summary, except a press that
- * turns the last chart shown off, which saves the empty set. The choice's `charts`, the charts
+ * draw is skipped there, and a press there keeps it chosen for the summary. A press on either screen
+ * keeps every chosen chart that screen cannot draw, so the empty set is saved only when the press
+ * takes out the last chosen chart (stillstats#342). The choice's `charts`, the charts
  * drawn, are the cards that toggle and the toggles in the charts card's heading (stillstats#291).
  * The cards toggle only while the screen holds the charts card (`chartsCard`): on the summary,
  * while its layout does; the detail screen always does. Without it, no choice. A press saves the

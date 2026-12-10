@@ -753,18 +753,24 @@ describe('the choice a press saves with the toggles (stillstats#290)', () => {
     expect(chartChoiceToggledOf('engagedViews', undefined, everyChart)).toEqual([])
   })
 
-  test('keeps a chosen chart this screen cannot draw, in the fixed chart order', () => {
+  // stillstats#342: the default shown in place of the choice is not chosen, so it is not saved.
+  test('a press that turns a chart on keeps a chosen chart this screen cannot draw, and leaves out the default shown in its place', () => {
     expect(chartChoiceToggledOf('watchTime', ['revenue'], noRevenue)).toEqual([
-      'engagedViews',
       'watchTime',
       'revenue',
     ])
   })
 
-  // stillstats#291: a press that turns the last chart shown off always shows the empty state, so a
-  // chosen chart this screen cannot draw is let go there, or the default would show again.
-  test('a press on the default shown in place of a chart this screen cannot draw saves the empty set', () => {
-    expect(chartChoiceToggledOf('engagedViews', ['revenue'], noRevenue)).toEqual([])
+  test('a press on the default shown in place of a chart this screen cannot draw keeps that chart chosen', () => {
+    expect(chartChoiceToggledOf('engagedViews', ['revenue'], noRevenue)).toEqual(['revenue'])
+  })
+
+  // stillstats#342: a press on a video's detail screen keeps the charts only the summary draws.
+  test('a press that takes out the last chart shown keeps the chosen charts this screen cannot draw', () => {
+    const detail = ['engagedViews', 'watchTime', 'revenue', 'rpm'] as const
+    expect(
+      chartChoiceToggledOf('engagedViews', ['engagedViews', 'impressions', 'ctr'], detail),
+    ).toEqual(['impressions', 'ctr'])
   })
 
   test('a press with the empty set saved shows that chart alone', () => {
