@@ -142,8 +142,9 @@ export function earlierHistoryDaysOf(
 /**
  * The impressions and channel CTR of the earlier range's days given (`earlierHistoryDaysOf`), of
  * the videos `countsVideo` counts (stillstats#278), or `history_not_held` when the history lacks
- * any of them, as a range is whole or nothing. Read only for a summary that carries its own history
- * (`withHistoryOf`), so the channel's history is readable.
+ * any of them, as a range is whole or nothing, or is no longer readable. Read only for a summary
+ * that carries its own history (`withHistoryOf`), but in a scope of its own after that read, so it
+ * checks again that the history is readable: an ended channel's purge date can pass between them.
  */
 export async function earlierHistoryOf(
   tx: Scoped<'user'>,
@@ -151,6 +152,7 @@ export async function earlierHistoryOf(
   { from, to }: CustomRange,
   countsVideo: (videoId: string) => boolean,
 ): Promise<EarlierHistory | EarlierHistoryRefusal> {
+  if (!historyReadable(await entitlementOf(tx, channelId))) return { refusal: 'history_not_held' }
   const { byDay, total } = await reachOver(tx, channelId, from, to, countsVideo)
   if (byDay.size < daysFrom(from, to) + 1) return { refusal: 'history_not_held' }
   return { impressions: total.impressions, ctr: ctrOf(total) }

@@ -211,7 +211,8 @@ export interface EarlierHistory {
 /**
  * Why the earlier totals carry no impressions or CTR: `history_not_held` when the stored history
  * does not hold every day of the earlier range, as a range is whole or nothing, such as one that
- * starts before the **History start** or holds the days of a **Free period**; `history_failed` when
+ * starts before the **History start** or holds the days of a **Free period**, or is no longer
+ * readable, as an ended channel's past its purge date; `history_failed` when
  * the read of it failed, which refuses this figure alone and never the summary.
  */
 export interface EarlierHistoryRefusal {

@@ -7,8 +7,9 @@ import { subscribeOwner, test } from '@creator-analytics/database/testing'
 import type { FakeChannel } from '@creator-analytics/fake-google'
 import { describe, expect } from 'vitest'
 import type { Browser } from '../test/browser.ts'
-import { channelsOf, connect, signIn } from '../test/flows.ts'
+import { channelsOf, connect, signIn, userIdOf } from '../test/flows.ts'
 import { productionWithFlags, type StartedApi, startApi } from '../test/start-api.ts'
+import { earlierHistoryOf, withHistoryOf } from './channel-history.ts'
 
 // An email no other test file signs in with, as channel-summary.test.ts explains.
 const creator = { sub: '305983', email: 'history-reader@example.com', name: 'A History Reader' }
@@ -209,6 +210,36 @@ describe('seam 1: an ended channel still reads its history until its purge date'
     expect(summary.status).toBe(200)
     expect(summary.body.history).toBeUndefined()
     expect(summary.body.daily.filter((day) => 'impressions' in day || 'ctr' in day)).toEqual([])
+  })
+
+  test("an ended channel whose purge date passes between the summary's own history read and the earlier one reads no earlier history, though its rows are still stored", async ({
+    web,
+    worker,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startApi(web)
+    const { channelId } = await connectedCreator(api)
+    const userId = await userIdOf(web, creator.email)
+    await subscribeOwner(web, worker, channelId, { status: 'canceled', purgeAfter })
+    await storeHistory(worker, channelId)
+    await storeEarlierHistory(worker, channelId, earlierDays)
+    const days = ['2026-10-02', '2026-10-03', '2026-10-04'].map((day) => ({
+      day,
+      engagedViews: 0,
+      views: 0,
+      estimatedMinutesWatched: 0,
+    }))
+    const everyVideo = () => true
+
+    // The summary reads its own history and the earlier range's in two scopes, in this order.
+    const own = await web.asUser(userId, (tx) => withHistoryOf(tx, channelId, days, everyVideo))
+    clock.set(new Date(purgeAfter.getTime() + 1000))
+    const earlier = await web.asUser(userId, (tx) =>
+      earlierHistoryOf(tx, channelId, { from: '2026-09-27', to: '2026-09-30' }, everyVideo),
+    )
+
+    expect([own.history?.impressions, earlier]).toEqual([500, { refusal: 'history_not_held' }])
   })
 
   test("a paid channel's history carries no purge date", async ({ web, worker, clock }) => {
