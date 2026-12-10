@@ -7979,8 +7979,14 @@ try {
   // on the page is not compared, only its distance under the card above it, though the placeholder
   // now holds every card's place, the history cards' too (stillstats#133).
   const heldSummaryReads: string[] = []
+  // The preference saves the change switch step holds (stillstats#279), kept apart by their address.
+  const heldPreferenceSaves: string[] = []
   listen(({ method, params }) => {
-    if (method === 'Fetch.requestPaused') heldSummaryReads.push(String(params.requestId))
+    if (method !== 'Fetch.requestPaused') return
+    const { url, method: verb } = params.request as { url: string; method: string }
+    if (verb === 'PUT' && new URL(url).pathname === '/api/me/preferences') {
+      heldPreferenceSaves.push(String(params.requestId))
+    } else heldSummaryReads.push(String(params.requestId))
   })
   /** Waits up to five seconds for a summary read to be held, and throws `never` when none is. */
   async function awaitHeldSummaryRead(never: string): Promise<void> {
@@ -8583,9 +8589,10 @@ try {
 
     // stillstats#279: with the card comparison on, in Everything on the paid sample channel on Last
     // 28 days, at 1440px and 375px, pressing the switch in the controls bar off makes each comparing
-    // card one change line's place shorter at once and reads nothing again, and pressing it on gives
-    // each card its height back while the summary's read again is held by the DevTools Fetch domain,
-    // before any change line fills, then keeps it once the read lands and the lines fill.
+    // card one change line's place shorter at once, while its preference save is still held by the
+    // DevTools Fetch domain, and reads nothing again; pressing it on gives each card its height back
+    // while its save is held, then while the summary's read again is held, before any change line
+    // fills, then keeps it once the read lands and the lines fill.
     for (const [width, metrics] of widths) {
       await walk(
         `state: the change switch makes each comparing card shorter and gives its height back before the read lands at ${width}`,
@@ -8633,16 +8640,41 @@ try {
                 throw new Error(`${where} no switch on in the controls bar`)
               }
               heldSummaryReads.length = 0
+              heldPreferenceSaves.length = 0
               await send('Fetch.enable', {
-                patterns: [{ urlPattern: '*/api/channels/*/summary*' }],
+                patterns: [
+                  { urlPattern: '*/api/channels/*/summary*' },
+                  { urlPattern: '*/api/me/preferences' },
+                ],
               })
+              /** Waits for the press's preference save to be held, measures, then lets it go. */
+              const whileSaveHeld = async (pressed: string, expected: number[]) => {
+                for (
+                  let attempt = 0;
+                  attempt < 100 && heldPreferenceSaves.length === 0;
+                  attempt++
+                ) {
+                  await delay(50)
+                }
+                const save = heldPreferenceSaves.shift()
+                if (save === undefined) throw new Error(`${where} ${pressed}, no save was sent`)
+                problems.push(
+                  ...differ(
+                    `${pressed} with the save held,`,
+                    await heightsOnce(expected),
+                    expected,
+                  ),
+                )
+                await send('Fetch.continueRequest', { requestId: save })
+              }
               await evaluate(`${changeSwitch}.click()`)
-              problems.push(...differ('pressed off,', await heightsOnce(shorter), shorter))
+              await whileSaveHeld('pressed off', shorter)
               await delay(500)
               if (heldSummaryReads.length > 0) {
                 problems.push('pressed off, the summary was read again')
               }
               await evaluate(`${changeSwitch}.click()`)
+              await whileSaveHeld('pressed on', on)
               await awaitHeldSummaryRead(`${where} pressed on, the summary was never read again`)
               const held = await heightsOnce(on)
               if (((await evaluate(filledLines)) as number) > 0) {
