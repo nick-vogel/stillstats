@@ -80,7 +80,9 @@ const measure = `(() => {
     const { top, height, left, width } = element.getBoundingClientRect()
     return { top: top + scrollY, height, left, width }
   }
-  const note = chart?.querySelector(held ? '.placeholder-note' : 'p.note') ?? null
+  const note = chart?.querySelector(
+    held ? '.placeholder-note, .placeholder-net-every-format-note' : 'p.note',
+  ) ?? null
   const plot = chart?.querySelector('.chart-plot') ?? null
   return {
     held,
