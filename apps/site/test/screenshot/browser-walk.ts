@@ -202,7 +202,10 @@
 // other than those three charts in the fixed chart order, the first at 10rem and the others at 6rem
 // with their axis labels inside, on one left edge and one width, and, the summary's read held, when
 // the charts' top or height or the numbers table's top in the placeholder is not where it lands,
-// for the default, for a saved choice of three and for the saved empty set (stillstats#291); when
+// for the default, for a saved choice of three and for the saved empty set (stillstats#291), and
+// in Revenue only on the sample channel without revenue consent and with it, a cell that takes no
+// box counting as absent, so the placeholder holds no charts or numbers table where neither lands
+// (stillstats#333); when
 // a real press on the charts card heading's "Watch hours" toggle, or on the CTR card's label, shows
 // other than that chart, or leaves the heading toggle or the card's label unpressed, each found by
 // its accessible name within the heading's toggles or the cards; and when every chart turned off
@@ -9228,6 +9231,101 @@ try {
               problems.push(
                 `With the chart toggles on at ${width}, the saved empty set lands the line ${JSON.stringify(line)}`,
               )
+            }
+            if (problems.length > 0) throw new Error(problems.join('; '))
+          }),
+      )
+    }
+
+    // stillstats#333: in Revenue only, with the summary's read held through the Fetch domain, at
+    // 1440x900 and 375px, the charts card's top and height and the numbers table's top, or their
+    // absence, are the placeholder's when the numbers land: on the sample channel without revenue
+    // consent, where no chart and no numbers table column can draw, so neither lands, and with it,
+    // where the revenue chart shows. A grid cell that takes no box, as an empty one does, is absent.
+    type SectionBox = { top: number; height: number } | null
+    /** The charts card's and the numbers table's cells in the placeholder's grid or the landed one. */
+    const sectionBoxesOf = (placeholder: boolean) =>
+      evaluate(`(() => {
+        const grid = [...document.querySelectorAll('.summary-grid')].find((each) => (each.closest('.placeholders') !== null) === ${placeholder})
+        if (!grid) return null
+        const boxOf = (type) => {
+          const cell = grid.querySelector(':scope > [data-card-type="' + type + '"]')
+          if (!cell || getComputedStyle(cell).display === 'none') return null
+          const box = cell.getBoundingClientRect()
+          return { top: box.top + scrollY, height: box.height }
+        }
+        return { charts: boxOf('charts'), numbersTable: boxOf('numbersTable') }
+      })()`) as Promise<{ charts: SectionBox; numbersTable: SectionBox } | null>
+    for (const [width, metrics] of widths) {
+      await walk(
+        `state: Revenue only holds still as the numbers land, with revenue consent and without, with the chart toggles on at ${width}`,
+        () =>
+          withChartToggles(async () => {
+            await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+            const saved = (await preferencesCall('GET')) as Record<string, unknown>
+            await preferencesCall('PUT', { ...saved, layout: appliedCopyOf('revenue_only') })
+            const problems: string[] = []
+            /** The held cells against the landed ones, once the landed cells hold no place. */
+            async function revenueOnlyLanding(where: string, headings: string[]): Promise<void> {
+              heldSummaryReads.length = 0
+              await send('Fetch.enable', {
+                patterns: [{ urlPattern: '*/api/channels/*/summary*' }],
+              })
+              try {
+                await send('Page.navigate', { url: `${stub.origin}/app/` })
+                await waitFor(
+                  `document.querySelector('.placeholders .summary-grid > [data-card-type="numbersTable"]') !== null`,
+                  `${where} the summary placeholder held no numbers table cell`,
+                )
+                await awaitHeldSummaryRead(`${where} the summary read was never held`)
+                const place = await sectionBoxesOf(true)
+                if (!place) throw new Error(`${where} no summary placeholder shows`)
+                await send('Fetch.disable')
+                // The charts' chunk can land after the numbers, its fallback the placeholder, so
+                // the landed cells are read once they hold no place.
+                await waitFor(
+                  `(() => { const grid = ${landedGrid}; return grid !== undefined && grid.querySelector(':scope > [data-card-type="charts"] .placeholder, :scope > [data-card-type="numbersTable"] .placeholder') === null })()`,
+                  `${where} the charts and the numbers table never landed`,
+                )
+                await chartsShownAre(headings, where)
+                const textOf = (box: SectionBox) =>
+                  box ? `top ${at(box.top)}, height ${at(box.height)}` : 'absent'
+                const offOf = (landed: Awaited<ReturnType<typeof sectionBoxesOf>>) => {
+                  if (!landed) return ['no landed summary grid shows']
+                  return (['charts', 'numbersTable'] as const).flatMap((type) => {
+                    const [held, card] = [place[type], landed[type]]
+                    const keys =
+                      type === 'charts' ? (['top', 'height'] as const) : (['top'] as const)
+                    const moved =
+                      held === null || card === null
+                        ? held !== card
+                        : keys.some((key) => Math.abs(held[key] - card[key]) > 0.5)
+                    return moved
+                      ? [`${type} is ${textOf(held)} held and ${textOf(card)} landed`]
+                      : []
+                  })
+                }
+                let off = offOf(await sectionBoxesOf(false))
+                for (let attempt = 0; attempt < 100 && off.length > 0; attempt++) {
+                  await delay(100)
+                  off = offOf(await sectionBoxesOf(false))
+                }
+                problems.push(
+                  ...off.map((each) => `${where} the summary moved as it landed: ${each}`),
+                )
+              } finally {
+                await send('Fetch.disable')
+              }
+            }
+            try {
+              stub.setRevenueConsented(false)
+              await revenueOnlyLanding(`In Revenue only without revenue consent at ${width},`, [])
+              stub.setRevenueConsented(true)
+              await revenueOnlyLanding(`In Revenue only with revenue consent at ${width},`, [
+                toggleHeadings.revenue,
+              ])
+            } finally {
+              stub.setRevenueConsented(true)
             }
             if (problems.length > 0) throw new Error(problems.join('; '))
           }),

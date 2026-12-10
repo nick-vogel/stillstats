@@ -2,7 +2,7 @@ import { type ChartCard, chartCards, type ListedChannel } from '@creator-analyti
 import { type CSSProperties, Fragment, useEffect, useState } from 'react'
 import { launchChartRows } from './launch-chart.ts'
 import { chartHeadingsOf, chartsExpectedOf, chartsHeldOf } from './metric-charts.ts'
-import { numbersTableRowsOf } from './numbers-table.ts'
+import { numbersTableRowsOf, tableExpectedIn } from './numbers-table.ts'
 import {
   chartCardOf,
   chartChoiceOf,
@@ -152,6 +152,12 @@ export function TablePlaceholder({ rows }: { rows: number }) {
  * With `toggles` and a chart the page expects to draw (`chartsExpectedOf`), it first holds the
  * place of the charts card's heading toggles, one per expected chart (stillstats#291); for the
  * saved empty set, the toggles', the toolbar's, the empty state's line's and the note's alone.
+ * With `toggles`, a part holds no place where nothing can draw for the layout and the channel's
+ * revenue consent, as the landed charts then render nothing (stillstats#333): the charts part none
+ * where no chart is expected, and the table part none where no numbers table column beside the day
+ * is (`tableExpectedIn`). Where neither part holds a place it renders nothing, so its cell in the
+ * summary grid is empty and drops out as the landed one does, as in Revenue only on a channel
+ * without revenue consent.
  */
 export function MetricChartsPlaceholder({
   route,
@@ -181,9 +187,14 @@ export function MetricChartsPlaceholder({
   const held = toggles
     ? chartsHeldOf(chartChoiceOf(route, saved), metrics, revenueConsented, charts)
     : []
+  // With the toggles on, a part holds a place only where the page expects it to draw, as the landed
+  // charts draw it (stillstats#333); with the flag off, every part holds its places.
+  const chartsHeld = part !== 'table' && (!toggles || expected.length > 0)
+  const tableHeld = part !== 'charts' && (!toggles || tableExpectedIn(metrics, revenueConsented))
+  if (!chartsHeld && !tableHeld) return null
   return (
     <div className={`video-detail-section metric-charts${toggles ? ' metric-charts-toggled' : ''}`}>
-      {part !== 'table' && toggles && expected.length > 0 && (
+      {chartsHeld && toggles && (
         // Each toggle's place holds its chart's name, hidden, in the landed toggle's classes, so the
         // row wraps where the landed one does at every width (stillstats#291).
         <div className="chart-toggles placeholder-chart-toggles" aria-hidden="true">
@@ -194,14 +205,14 @@ export function MetricChartsPlaceholder({
           ))}
         </div>
       )}
-      {part !== 'table' && toggles && expected.length > 0 && held.length === 0 && (
+      {chartsHeld && toggles && held.length === 0 && (
         <>
           <Placeholder shape="toolbar" />
           <Placeholder shape="charts-empty" />
           <Placeholder shape="note" />
         </>
       )}
-      {part !== 'table' && toggles && (expected.length === 0 || held.length > 0) && (
+      {chartsHeld && toggles && held.length > 0 && (
         <>
           <Placeholder shape="toolbar" />
           {held.map((card, index) => (
@@ -222,7 +233,7 @@ export function MetricChartsPlaceholder({
           <Placeholder shape="note" />
         </>
       )}
-      {part !== 'table' && !toggles && (
+      {chartsHeld && !toggles && (
         <>
           <Placeholder shape="toolbar" />
           <div className="metric-chart">
@@ -246,7 +257,7 @@ export function MetricChartsPlaceholder({
           <Placeholder shape="note" />
         </>
       )}
-      {part !== 'charts' && (
+      {tableHeld && (
         <>
           {saved.revenueSources !== undefined && <Placeholder shape="button" />}
           {/* As many rows tall as the window is expected to show, up to the box's ten body rows,

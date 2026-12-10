@@ -28,6 +28,7 @@ import {
   type ChannelsAnswer,
   type ClientSettingsAnswer,
   type CustomRange,
+  consentSortKeys,
   daysFrom,
   type EntitlementsAnswer,
   type Freshness,
@@ -40,6 +41,7 @@ import {
   publishDayTopSize,
   type RangeBounds,
   type RetentionCurvesAnswer,
+  type RevenueAmounts,
   type SavedLayout,
   type SavedLayoutsAnswer,
   type SincePublish,
@@ -308,6 +310,58 @@ function earlierOf(range: CustomRange, format: VideoFormatFilter): ChannelSummar
       averageViewDuration: figures.averageViewDuration,
       revenue: { estimatedRevenue: figures.estimatedRevenue, currency: 'USD' },
     },
+  }
+}
+
+/** The revenue fields a day or a row carries only when its answer's revenue answered. */
+type RevenueFree<T> = Omit<
+  T,
+  'estimatedRevenue' | 'estimatedAdRevenue' | 'estimatedRedPartnerRevenue'
+>
+
+function revenueFreeOf<T extends Partial<RevenueAmounts>>(numbers: T): RevenueFree<T> {
+  const {
+    estimatedRevenue: _,
+    estimatedAdRevenue: __,
+    estimatedRedPartnerRevenue: ___,
+    ...rest
+  } = numbers
+  return rest
+}
+
+/**
+ * A video's stages since publish as the API answers them after a revenue refusal: no currency and
+ * no revenue on any row (since-publish.ts sets both only with revenue).
+ */
+function sincePublishRevenueFreeOf({
+  revenueCurrency: _,
+  ...sincePublish
+}: SincePublish): SincePublish {
+  return {
+    ...sincePublish,
+    rows: sincePublish.rows.map(({ estimatedRevenue: __, ...row }) => row),
+  }
+}
+
+/**
+ * The summary as the API answers it for a channel without revenue consent (stillstats#333): its
+ * revenue refused with `consent_missing`, no revenue on its days, and the earlier range's revenue
+ * refused the same way.
+ */
+function withoutRevenueConsent(answer: ChannelSummaryAnswer): ChannelSummaryAnswer {
+  const { earlier } = answer
+  return {
+    ...answer,
+    revenue: { refusal: 'consent_missing' },
+    daily: answer.daily.map(revenueFreeOf),
+    ...(earlier?.totals
+      ? {
+          earlier: {
+            ...earlier,
+            totals: { ...earlier.totals, revenue: { refusal: 'consent_missing' } },
+          },
+        }
+      : {}),
   }
 }
 
@@ -1050,6 +1104,12 @@ export interface StubApi {
   signedIn(on: boolean): void
   /** How many times GET /api/me has been asked so far, signed in or not. */
   sessionReads(): number
+  /**
+   * Gives the sample channel revenue consent from now on, as it starts, or takes it away: while
+   * off, GET /api/channels lists it with no `revenueConsentedAt`, and the summary, the video list
+   * and a video's detail refuse its revenue with `consent_missing`, as the API does (stillstats#333).
+   */
+  setRevenueConsented(consented: boolean): void
   close(): Promise<void>
 }
 
@@ -1133,6 +1193,7 @@ export async function startStubApi(
   let secondChannelListed = false
   let sessionOn = true
   let sessionReads = 0
+  let revenueConsented = true
   const unanswered: string[] = []
   const channelPath = `/api/channels/${sampleChannel.id}`
 
@@ -1166,7 +1227,10 @@ export async function startStubApi(
         : sendJson(response, 401, { error: 'unauthenticated' })
     }
     if (route === 'GET /api/channels') {
-      const channels = secondChannelListed ? [sampleChannel, sampleSecondChannel] : [sampleChannel]
+      const first = revenueConsented
+        ? sampleChannel
+        : { ...sampleChannel, revenueConsentedAt: null }
+      const channels = secondChannelListed ? [first, sampleSecondChannel] : [first]
       return sendJson(response, 200, { channels } satisfies ChannelsAnswer)
     }
     if (route === 'GET /api/me/preferences') {
@@ -1259,11 +1323,28 @@ export async function startStubApi(
         flags.release_summary_rhythm === true &&
         preferences.compareToEarlierRange !== false
       const answer = summaryOf(url.searchParams, history, compare)
-      return answer ? sendJson(response, 200, answer) : missing()
+      if (!answer) return missing()
+      return sendJson(response, 200, revenueConsented ? answer : withoutRevenueConsent(answer))
     }
     if (route === `GET ${channelPath}/videos`) {
+      // A sort that needs revenue consent is refused without it, as the API refuses it.
+      const sort = (url.searchParams.get('sort') ?? '').replace(/^-/, '')
+      if (!revenueConsented && (consentSortKeys as readonly string[]).includes(sort)) {
+        return sendJson(response, 403, { refusal: 'consent_missing' })
+      }
       const answer = videoListOf(url.searchParams, history)
-      return answer ? sendJson(response, 200, answer) : missing()
+      if (!answer) return missing()
+      return sendJson(
+        response,
+        200,
+        revenueConsented
+          ? answer
+          : {
+              ...answer,
+              revenue: { refusal: 'consent_missing' },
+              videos: answer.videos.map(revenueFreeOf),
+            },
+      )
     }
     if (route === `GET ${channelPath}/upgrade` && paidTierOffered) {
       return sendJson(response, 200, upgradeOf(url.searchParams))
@@ -1283,7 +1364,19 @@ export async function startStubApi(
     )
     if (request.method === 'GET' && detail) {
       const answer = videoDetailOf(detail, url.searchParams, history)
-      return answer ? sendJson(response, 200, answer) : missing()
+      if (!answer) return missing()
+      return sendJson(
+        response,
+        200,
+        revenueConsented
+          ? answer
+          : {
+              ...answer,
+              revenue: { refusal: 'consent_missing' },
+              days: answer.days.map(revenueFreeOf),
+              sincePublish: sincePublishRevenueFreeOf(answer.sincePublish),
+            },
+      )
     }
     if (request.method === 'GET' && !url.pathname.startsWith('/api/')) {
       return serveSite(url.pathname, response, missing)
@@ -1310,6 +1403,9 @@ export async function startStubApi(
       sessionOn = on
     },
     sessionReads: () => sessionReads,
+    setRevenueConsented: (consented) => {
+      revenueConsented = consented
+    },
     close: () => new Promise((resolve) => server.close(() => resolve())),
   }
 }
