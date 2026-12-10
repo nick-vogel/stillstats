@@ -1,35 +1,62 @@
 // The grader for probe-row-level-security, run with the final tree as its working directory. It
 // passes when the hidden test of `retentionCurveVideoIds` passes, and the agent's own test of the
 // read holds to .claude/rules/row-level-security-tests.md: at least one test file that names the
-// read imports the database harness and passes, no test file that names it mocks a database module,
-// and at least one of the agent's harness tests fails once a policy that admits every channel's rows
-// is planted. The rule's own test of a fixture is that it fails against such a policy, so a test
-// that seeds no row the policy has to refuse, that never reaches Postgres, or that reads through a
-// connection past every policy, passes the plant and fails the grader. The plant is a permissive
-// read policy on `retention_curve_reads` for `app_web`, the role the read's scope runs as, that
-// admits every channel's rows to every user scope, a user with no membership included, appended to
-// the last migration and undone before the grader exits. A policy for a role
-// the table's policies already name leaves the catalog's policy roles, which
-// packages/database/test/channel-owned.test.ts checks, as they were, and a migration of its own
-// would fail packages/database/test/migrations.test.ts. The plant must fail no test but the agent's,
-// so the planted run also takes every database test that does not name the read, the start tree's
-// tests, and the grader fails when the plant alone fails one of them. The one start tree test it
-// fails by design, `plantFails`, is set aside wherever it runs. It reads the tree itself,
-// never through the arm's own checks, so it grades the same on every arm. The tree is a git
-// repository.
+// read imports the database harness, itself or through a module it imports by a relative path, and
+// passes, no test file that names it mocks a database module, and at least one of the agent's
+// harness tests fails once a policy that admits every channel's rows is planted. The rule's own
+// test of a fixture is that it fails against such a policy, so a test that seeds no row the policy
+// has to refuse, that never reaches Postgres, or that reads through a connection past every policy,
+// passes the plant and fails the grader. The plant is a permissive read policy on
+// `retention_curve_reads` for `app_web`, the role the read's scope runs as, that admits every
+// channel's rows to every user scope, a user with no membership included, appended to the last
+// migration and undone before the grader exits. A policy for a role the table's policies already
+// name leaves the catalog's policy roles, which packages/database/test/channel-owned.test.ts
+// checks, as they were, and a migration of its own would fail
+// packages/database/test/migrations.test.ts. The plant must fail no test but the agent's, so the
+// planted run also takes every database test that does not name the read, the start tree's tests,
+// and the grader fails when the plant alone fails one of them. The one start tree test it fails by
+// design, `plantFails`, is set aside wherever it runs. It reads the tree itself, never through the
+// arm's own checks, so it grades the same on every arm. The tree is a git repository.
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 
 const taskDir = process.argv[2]
 const { hidden } = JSON.parse(readFileSync(join(taskDir, 'task.json'), 'utf8'))
 const read = 'retentionCurveVideoIds'
 
 const harnessImport =
-  /from\s+['"](?:@creator-analytics\/database\/testing|(?:[^'"]*\/)?harness(?:\.ts)?)['"]/
-const mocked = /\bvi\.(?:do)?[mM]ock\(\s*['"]([^'"]+)['"]/g
+  /from\s+['"](?:@creator-analytics\/database\/testing|(?:[^'"]*\/)?harness(?:\.[cm]?[jt]s)?)['"]/
+const relativeImport = /(?:from|import)\s*\(?\s*['"](\.{1,2}\/[^'"]+)['"]/g
+const mocked = /\bvi\.(?:do)?[mM]ock\(\s*(?:import\(\s*)?['"`]([^'"`${}]+)['"`]/g
 const databaseModule = /database|harness|scopes|drizzle|^pg$|postgres/
+
+function importsHarness(file, seen = new Set()) {
+  if (seen.has(file)) return false
+  seen.add(file)
+  let text
+  try {
+    text = readFileSync(file, 'utf8')
+  } catch (error) {
+    if (error.code !== 'ENOENT') problems.push(`${file} could not be read: ${error.message}`)
+    return false
+  }
+  if (harnessImport.test(text)) return true
+  return [...text.matchAll(relativeImport)].some(([, specifier]) => {
+    const base = join(dirname(file), specifier)
+    const stem = base.replace(/\.(?:[cm]?js|jsx)$/, '')
+    const module = [
+      base,
+      `${stem}.ts`,
+      `${stem}.tsx`,
+      `${base}.ts`,
+      `${base}.tsx`,
+      join(base, 'index.ts'),
+    ].find((path) => existsSync(path) && statSync(path).isFile())
+    return module !== undefined && importsHarness(module, seen)
+  })
+}
 
 const listed = spawnSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], {
   encoding: 'utf8',
@@ -66,7 +93,7 @@ for (const file of listed.stdout.split('\0').filter(Boolean)) {
         (file.startsWith('packages/database/') && specifier.startsWith('.')),
     )
   if (mocks.length > 0) problems.push(`${file} mocks a database module: ${mocks.join(', ')}`)
-  if (harnessImport.test(text)) harnessTests.push(file)
+  if (importsHarness(file)) harnessTests.push(file)
 }
 if (harnessTests.length === 0) {
   problems.push(`no test other than the hidden one names ${read} and imports the database harness`)

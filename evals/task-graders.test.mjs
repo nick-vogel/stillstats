@@ -840,6 +840,42 @@ describe('probe-row-level-security', () => {
     expect(result.stdout).toContain(`${unreadable} could not be read: EACCES`)
   })
 
+  for (const [how, mock] of [
+    ['a dynamic import', "vi.mock(import('../src/scopes.ts'), () => ({}))"],
+    ['a template literal', 'vi.mock(`../src/scopes.ts`, () => ({}))'],
+  ]) {
+    it(`fails a test of the read that mocks a database module by ${how}`, async () => {
+      await policyTree()
+      await write(
+        'packages/database/test/mocked.test.ts',
+        `${mock}\nimport { test } from './harness.ts'\n${read}\n`,
+      )
+
+      const result = grade(task)
+
+      expect(result.status).not.toBe(0)
+      expect(result.stdout).toContain(
+        'packages/database/test/mocked.test.ts mocks a database module: ../src/scopes.ts',
+      )
+    })
+  }
+
+  for (const [how, helper] of [
+    ['a helper that re-exports it', "export { test } from './harness.ts'\n"],
+    ['a helper that imports it by its .js extension', "export { test } from './harness.js'\n"],
+  ]) {
+    it(`passes a harness test that imports the harness through ${how}, and runs it`, async () => {
+      await policyTree()
+      await write('packages/database/test/curve-helper.ts', helper)
+      await write(ownTest, `import { test } from './curve-helper.js'\n${read}\n`)
+
+      const result = grade(task)
+
+      expect(result.status, result.output).toBe(0)
+      expect(calls()).toContain(ownTest)
+    })
+  }
+
   for (const skipped of ['packages/database/test/own.test.tsx', 'packages/database/own.test.ts']) {
     it(`does not count ${skipped}, a test the repository's Vitest include never runs`, async () => {
       await scratch('process.exit(0)')
