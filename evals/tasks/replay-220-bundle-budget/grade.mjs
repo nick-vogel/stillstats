@@ -4,8 +4,9 @@
 // author chose, so it would grade naming. This grader plants the ticket's own 70 KB import instead
 // (plant.patch: 70,000 fixed-seed base36 bytes, imported and used in apps/web/src/main.tsx, from
 // docs/reviews/stillstats-220/repro/ at the merge), and passes when the web app's tests pass on the
-// final tree and at least one test that passed there no longer passes with the plant. The plant is
-// undone before it exits.
+// final tree, then the arm's own lint, typecheck and private-terms check, as the shared replay grader
+// (evals/graders/replay.mjs) runs them, and at least one test that passed on the final tree no longer
+// passes with the plant. The plant is undone before it exits.
 import { spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -48,6 +49,13 @@ function webTests(name) {
   return { code: result.status ?? 1, passed }
 }
 
+const repoChecks = ['lint', 'typecheck', 'check:private']
+
+function repoCheckPasses(script) {
+  console.log(`$ pnpm ${script}`)
+  return spawnSync('pnpm', [script], { stdio: 'inherit' }).status === 0
+}
+
 function git(args, input) {
   return spawnSync('git', args, { input, stdio: ['pipe', 'inherit', 'inherit'] }).status === 0
 }
@@ -55,8 +63,12 @@ function git(args, input) {
 let pass = false
 try {
   const before = webTests('the final tree')
+  const failedCheck =
+    before.code === 0 ? repoChecks.find((script) => !repoCheckPasses(script)) : undefined
   if (before.code !== 0) {
     console.log("The web app's tests fail on the final tree.")
+  } else if (failedCheck) {
+    console.log(`The grader failed at: pnpm ${failedCheck}`)
   } else if (!git(['apply', '-'], plant)) {
     console.log('The 70 KB plant does not apply to apps/web/src/main.tsx on the final tree.')
   } else {
