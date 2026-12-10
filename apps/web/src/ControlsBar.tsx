@@ -1,6 +1,7 @@
 import type { RangeBounds } from '@creator-analytics/api-types'
 import {
   lazy,
+  type ReactNode,
   type Ref,
   type RefObject,
   Suspense,
@@ -119,7 +120,9 @@ function useCalendarMonths(): 1 | 2 {
  * the control that opened it as it closes. Opening and closing send no event; Apply sends the
  * window change. The channel screen passes a `ref`, which the video list's heading rows read to sit
  * under the bar, and the metric set (`metrics`), which leaves the windows after publish out of its
- * date range without engaged views (stillstats#102, stillstats#125); every metric by default.
+ * date range without engaged views (stillstats#102, stillstats#125); every metric by default. A
+ * screen's own controls (`children`), such as the channel summary's change switch (stillstats#279),
+ * sit beside the date range, before the format.
  */
 export function ControlsBar({
   route,
@@ -127,12 +130,14 @@ export function ControlsBar({
   bounds,
   ref,
   metrics = everyMetric,
+  children,
 }: {
   route: Route
   navigate: Navigate
   bounds: RangeBounds | null
   ref?: Ref<HTMLDivElement>
   metrics?: MetricSet
+  children?: ReactNode
 }) {
   const [draft, setDraft] = useState(untouchedRangeDraft)
   const kept = draftOnViewOf(draft, route)
@@ -223,6 +228,7 @@ export function ControlsBar({
           )}
         </PopoverContent>
       </Popover>
+      {children}
       {barShowsFormat(route) && (
         <SegmentedControl
           label={formatLabel}

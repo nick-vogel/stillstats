@@ -73,6 +73,7 @@ import './VideoDetail.tsx'
 import './WhatsNew.tsx'
 import { readClientSettings } from './client-settings.ts'
 import { boundsOf } from './custom-range.ts'
+import { compareToEarlierRangeOf } from './preferences.ts'
 
 export const fakeChannel: ListedChannel = {
   id: 'c-1',
@@ -179,6 +180,7 @@ function summaryOf(
     summaryHistory,
     summarySubscriberTotal,
     summaryEarlier,
+    preferences,
     fromCache,
   }: Pick<
     FakeApi,
@@ -188,6 +190,7 @@ function summaryOf(
     | 'summaryHistory'
     | 'summarySubscriberTotal'
     | 'summaryEarlier'
+    | 'preferences'
     | 'fromCache'
   >,
   query: URLSearchParams,
@@ -205,7 +208,7 @@ function summaryOf(
     uploads: summaryUploads,
     ...(summaryHistory ? { history: summaryHistory } : {}),
     ...(summarySubscriberTotal === undefined ? {} : { subscriberTotal: summarySubscriberTotal }),
-    ...(summaryEarlier ? { earlier: summaryEarlier } : {}),
+    ...(summaryEarlier && compareToEarlierRangeOf(preferences) ? { earlier: summaryEarlier } : {}),
     ...freshness,
     fromCache,
   }
@@ -477,7 +480,8 @@ export interface FakeApi {
    */
   summarySubscriberTotal?: number
   /**
-   * The earlier range the channel summary answers in every window, which the cards' change reads
+   * The earlier range the channel summary answers in every window while the stored
+   * `compareToEarlierRange` is on, as the API reads it, which the cards' change reads
    * (stillstats#248): absent unless set, as with the comparison off.
    */
   summaryEarlier?: ChannelSummaryAnswer['earlier']

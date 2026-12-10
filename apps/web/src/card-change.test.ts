@@ -11,9 +11,21 @@ import {
   type ChannelSummaryEarlier,
   type EarlierTotals,
 } from '@creator-analytics/api-types'
+import { act } from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { type FakeApi, installFakeApi, type RenderedApp, renderApp } from './fake-api.ts'
+import { track } from './analytics.ts'
+import { dateRangeLabel } from './controls-bar.ts'
+import {
+  type FakeApi,
+  fakeChannel,
+  installFakeApi,
+  type RenderedApp,
+  renderApp,
+  settle,
+} from './fake-api.ts'
 import { everythingSaved } from './layout-seeds.ts'
+import { failedSaveNotice } from './preferences.ts'
+import { videosLinkText } from './sidebar.ts'
 
 vi.mock('./analytics.ts', () => ({ track: vi.fn() }))
 
@@ -93,6 +105,12 @@ type Line = { shown: string; spoken: string }
  */
 async function changeLinesIn(address = '?window=last28'): Promise<Record<string, Line | null>> {
   rendered = await renderApp(address)
+  return linesOnView()
+}
+
+/** Each card's change line on the app already rendered, as `changeLinesIn` reads it. */
+function linesOnView(): Record<string, Line | null> {
+  if (!rendered) throw new Error('No app rendered')
   const children = rendered.container.querySelectorAll<HTMLElement>(
     '.summary-grid > [data-card-type]',
   )
@@ -414,4 +432,685 @@ describe("the change line's place and its text at a card's width (stillstats#277
       expect(Object.values(lines).every((line) => line === null)).toBe(true)
     },
   )
+})
+
+describe('the switch in the controls bar that turns the change on and off (stillstats#279)', () => {
+  const summaryRead = `GET /api/channels/${fakeChannel.id}/summary`
+
+  /** The switch in the controls bar, or null with none. */
+  function changeSwitch(): HTMLInputElement | null {
+    return (
+      rendered?.container.querySelector<HTMLInputElement>('.controls-bar input[role="switch"]') ??
+      null
+    )
+  }
+
+  function changeSwitchName(): string | null {
+    return changeSwitch()?.closest('label')?.textContent ?? null
+  }
+
+  async function press(element: HTMLElement): Promise<void> {
+    await act(async () => element.click())
+    await settle()
+  }
+
+  function summaryReadsOf(api: FakeApi): number {
+    return api.requests.filter(({ method, path }) => `${method} ${path}` === summaryRead).length
+  }
+
+  /** Picks a window in the controls bar's Date range select, as `video-player.test.ts` does. */
+  async function chooseWindow(value: string): Promise<void> {
+    const select = [...(rendered?.container.querySelectorAll('label') ?? [])]
+      .find((label) => label.firstChild?.textContent === dateRangeLabel)
+      ?.querySelector('select')
+    if (!select) throw new Error(`No ${dateRangeLabel} select`)
+    await act(async () => {
+      select.value = value
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    await settle()
+  }
+
+  function savesOf(api: FakeApi): unknown[] {
+    return api.requests
+      .filter(({ method, path }) => method === 'PUT' && path === '/api/me/preferences')
+      .map(({ body }) => body)
+  }
+
+  test.for([
+    ['Last 7 days', '?window=last7', 'Compare to the previous 7 days'],
+    ['Last 28 days', '?window=last28', 'Compare to the previous 28 days'],
+    ['Last 90 days', '?window=last90', 'Compare to the previous 90 days'],
+    ['Last 365 days', '?window=last365', 'Compare to the previous 365 days'],
+    [
+      'a custom range of 10 days',
+      '?window=custom&from=2026-09-01&to=2026-09-10',
+      'Compare to the previous 10 days',
+    ],
+    [
+      'a one-day range',
+      '?window=custom&from=2026-09-05&to=2026-09-05',
+      'Compare to the previous day',
+    ],
+  ] as const)('on %s the switch names its earlier range', async ([_case, address, name]) => {
+    comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
+    rendered = await renderApp(address)
+
+    expect(changeSwitchName()).toBe(name)
+    expect(changeSwitch()?.checked).toBe(true)
+  })
+
+  test.for([
+    ['on Lifetime', '?window=lifetime', bothFlags],
+    ['in a window after publish', '?window=first28', bothFlags],
+    ['with the card comparison flag off', '?window=last28', { release_summary_rhythm: true }],
+    ['with the summary rhythm flag off', '?window=last28', { release_card_comparison: true }],
+  ] as const)('there is no switch %s', async ([_case, address, flags]) => {
+    comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) }, flags)
+    rendered = await renderApp(address)
+
+    expect(rendered.container.querySelector('.controls-bar')).not.toBeNull()
+    expect(changeSwitch()).toBeNull()
+  })
+
+  test('pressing it off saves the preference and takes every change line away at once, with no read again', async () => {
+    const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
+    rendered = await renderApp('?window=last28')
+    const reads = summaryReadsOf(api)
+    const switchOn = changeSwitch()
+    if (!switchOn) throw new Error('No switch in the controls bar')
+    expect(comparingLines(linesOnView()).engagedViews?.shown).toBe('+200 (+20.0%)')
+
+    await press(switchOn)
+
+    expect(changeSwitch()?.checked).toBe(false)
+    expect(savesOf(api)).toEqual([{ compareToEarlierRange: false }])
+    const lines = linesOnView()
+    expect(Object.values(lines).every((line) => line === null)).toBe(true)
+    expect(summaryReadsOf(api)).toBe(reads)
+  })
+
+  test('pressing it on saves the preference and reads the summary again with the cards kept on view, and the change fills when the read lands', async () => {
+    const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
+    api.preferences = { ...api.preferences, compareToEarlierRange: false }
+    rendered = await renderApp('?window=last28')
+    const reads = summaryReadsOf(api)
+    const switchOff = changeSwitch()
+    if (!switchOff) throw new Error('No switch in the controls bar')
+    expect(Object.values(linesOnView()).every((line) => line === null)).toBe(true)
+    const read = api.hold(summaryRead)
+
+    await press(switchOff)
+
+    expect(changeSwitch()?.checked).toBe(true)
+    expect(savesOf(api)).toEqual([{ compareToEarlierRange: true }])
+    // The cards stay on view with their figures while the summary is read again, with no change
+    // yet. The line's place they hold meanwhile is layout, which the browser walk measures.
+    expect(rendered.container.querySelector('.placeholders')).toBeNull()
+    const engagedViews = rendered.container.querySelector(
+      '.summary-grid > [data-card-type="engagedViews"] .card dd',
+    )
+    expect(engagedViews?.textContent).toBe('1,200')
+    expect(Object.values(linesOnView()).every((line) => line === null)).toBe(true)
+    expect(summaryReadsOf(api)).toBe(reads + 1)
+
+    await act(async () => read.release())
+    await settle()
+
+    expect(comparingLines(linesOnView())).toMatchObject({
+      engagedViews: { shown: '+200 (+20.0%)' },
+      views: { shown: '+300 (+25.0%)' },
+    })
+  })
+
+  test('pressed off and on again, the change fills from the summary read again, never from the answer before it', async () => {
+    const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
+    rendered = await renderApp('?window=last28')
+    const shown = changeSwitch()
+    if (!shown) throw new Error('No switch in the controls bar')
+    await press(shown)
+    api.summaryEarlier = { ...previous28, totals: totalsOf(1100, 1200, 600, 40, 5) }
+    const read = api.hold(summaryRead)
+
+    await press(shown)
+
+    expect(Object.values(linesOnView()).every((line) => line === null)).toBe(true)
+
+    await act(async () => read.release())
+    await settle()
+
+    expect(comparingLines(linesOnView()).engagedViews?.shown).toBe('+100 (+9.1%)')
+  })
+
+  test('a turn on whose save fails reads nothing again, and the landed summary stays', async () => {
+    const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
+    api.preferences = { ...api.preferences, compareToEarlierRange: false }
+    rendered = await renderApp('?window=last28')
+    const reads = summaryReadsOf(api)
+    const shown = changeSwitch()
+    if (!shown) throw new Error('No switch in the controls bar')
+    api.failNext('PUT /api/me/preferences')
+    api.failNext(summaryRead)
+
+    await press(shown)
+
+    expect(changeSwitch()?.checked).toBe(false)
+    expect(document.body.textContent).toContain(failedSaveNotice)
+    expect(summaryReadsOf(api)).toBe(reads)
+    expect(rendered.container.querySelector('.summary-grid')).not.toBeNull()
+  })
+
+  test('pressed on then off before the first save lands, it reads nothing again', async () => {
+    const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
+    api.preferences = { ...api.preferences, compareToEarlierRange: false }
+    rendered = await renderApp('?window=last28')
+    const reads = summaryReadsOf(api)
+    const shown = changeSwitch()
+    if (!shown) throw new Error('No switch in the controls bar')
+    const save = api.hold('PUT /api/me/preferences')
+
+    await press(shown)
+    await press(shown)
+    await act(async () => save.release())
+    await settle()
+
+    expect(changeSwitch()?.checked).toBe(false)
+    expect(summaryReadsOf(api)).toBe(reads)
+  })
+
+  test('a turn off whose save fails keeps the change it showed, and reads nothing again', async () => {
+    const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
+    rendered = await renderApp('?window=last28')
+    const reads = summaryReadsOf(api)
+    const shown = changeSwitch()
+    if (!shown) throw new Error('No switch in the controls bar')
+    api.failNext('PUT /api/me/preferences')
+    api.failNext(summaryRead)
+
+    await press(shown)
+
+    expect(changeSwitch()?.checked).toBe(true)
+    expect(document.body.textContent).toContain(failedSaveNotice)
+    expect(summaryReadsOf(api)).toBe(reads)
+    expect(comparingLines(linesOnView()).engagedViews?.shown).toBe('+200 (+20.0%)')
+  })
+
+  test('turned off while its read waits behind another save, the change reads nothing, and the landed summary stays', async () => {
+    const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
+    api.preferences = { ...api.preferences, compareToEarlierRange: false }
+    rendered = await renderApp('?window=last28')
+    const reads = summaryReadsOf(api)
+    const shown = changeSwitch()
+    const views = [...rendered.container.querySelectorAll('label.list-switch')]
+      .find((label) => label.textContent === 'Views')
+      ?.querySelector('input')
+    if (!shown || !views) throw new Error('No change switch or Views switch')
+    const onSave = api.hold('PUT /api/me/preferences')
+    const viewsSave = api.hold('PUT /api/me/preferences')
+
+    await press(shown)
+    await press(views)
+    await act(async () => onSave.release())
+    await settle()
+    await press(shown)
+    api.failNext(summaryRead)
+    await act(async () => viewsSave.release())
+    await settle()
+
+    expect(changeSwitch()?.checked).toBe(false)
+    expect(summaryReadsOf(api)).toBe(reads)
+    expect(rendered.container.querySelector('.summary-grid')).not.toBeNull()
+  })
+
+  test("pressed on, then another window chosen before the save lands, that window's one read fills the change", async () => {
+    const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
+    api.preferences = { ...api.preferences, compareToEarlierRange: false }
+    rendered = await renderApp('?window=last28')
+    const reads = summaryReadsOf(api)
+    const shown = changeSwitch()
+    if (!shown) throw new Error('No switch in the controls bar')
+    const onSave = api.hold('PUT /api/me/preferences')
+
+    await press(shown)
+    await chooseWindow('last7')
+    await act(async () => onSave.release())
+    await settle()
+
+    expect(summaryReadsOf(api)).toBe(reads + 1)
+    expect(comparingLines(linesOnView()).engagedViews?.shown).toBe('+200 (+20.0%)')
+  })
+
+  test('a refresh of the change still out when an off save fails fills the change, with no read again', async () => {
+    const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
+    api.preferences = { ...api.preferences, compareToEarlierRange: false }
+    rendered = await renderApp('?window=last28')
+    const reads = summaryReadsOf(api)
+    const shown = changeSwitch()
+    if (!shown) throw new Error('No switch in the controls bar')
+    const refresh = api.hold(summaryRead)
+
+    await press(shown)
+    expect(summaryReadsOf(api)).toBe(reads + 1)
+    api.failNext('PUT /api/me/preferences')
+    await press(shown)
+    await act(async () => refresh.release())
+    await settle()
+
+    expect(changeSwitch()?.checked).toBe(true)
+    expect(summaryReadsOf(api)).toBe(reads + 1)
+    expect(comparingLines(linesOnView()).engagedViews?.shown).toBe('+200 (+20.0%)')
+  })
+
+  test("a refresh sent before an off that landed, landing after the next on's refresh, leaves that change on view", async () => {
+    const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
+    api.preferences = { ...api.preferences, compareToEarlierRange: false }
+    rendered = await renderApp('?window=last28')
+    const reads = summaryReadsOf(api)
+    const shown = changeSwitch()
+    if (!shown) throw new Error('No switch in the controls bar')
+    const before = api.hold(summaryRead)
+
+    await press(shown)
+    await press(shown)
+    await press(shown)
+    expect(comparingLines(linesOnView()).engagedViews?.shown).toBe('+200 (+20.0%)')
+    await act(async () => before.release())
+    await settle()
+
+    expect(comparingLines(linesOnView()).engagedViews?.shown).toBe('+200 (+20.0%)')
+    expect(summaryReadsOf(api)).toBe(reads + 2)
+  })
+
+  test('a refresh of the change that fails keeps the figures on view, with no change line', async () => {
+    const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
+    api.preferences = { ...api.preferences, compareToEarlierRange: false }
+    rendered = await renderApp('?window=last28')
+    const reads = summaryReadsOf(api)
+    const shown = changeSwitch()
+    if (!shown) throw new Error('No switch in the controls bar')
+    api.failNext(summaryRead)
+
+    await press(shown)
+
+    expect(summaryReadsOf(api)).toBe(reads + 1)
+    expect(rendered.container.querySelector('.summary-grid [data-card-type]')).not.toBeNull()
+    expect(rendered.container.querySelector('.summary-grid .placeholder-card')).toBeNull()
+    expect(Object.values(linesOnView()).every((line) => line === null)).toBe(true)
+  })
+
+  test("pressed while a new window is read, the switch sends no read, and the window's read fills the cards", async () => {
+    const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
+    rendered = await renderApp('?window=last28')
+    const reads = summaryReadsOf(api)
+    const windowRead = api.hold(summaryRead)
+    await chooseWindow('last7')
+    const shown = changeSwitch()
+    if (!shown) throw new Error('No switch in the controls bar')
+
+    await press(shown)
+
+    expect(summaryReadsOf(api)).toBe(reads + 1)
+
+    await act(async () => windowRead.release())
+    await settle()
+
+    expect(summaryReadsOf(api)).toBe(reads + 1)
+    expect(rendered.container.querySelector('.summary-grid .placeholder-card')).toBeNull()
+  })
+
+  test("back to a window before the other window's read lands, the summary fills, with the flags off as with them on", async () => {
+    for (const flags of [{}, bothFlags]) {
+      const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) }, flags)
+      rendered = await renderApp('?window=last28')
+      const reads = summaryReadsOf(api)
+      const otherRead = api.hold(summaryRead)
+
+      await chooseWindow('last7')
+      await chooseWindow('last28')
+      await act(async () => otherRead.release())
+      await settle()
+
+      expect(summaryReadsOf(api)).toBe(reads + 2)
+      expect(rendered.container.querySelector('.summary-grid .placeholder-card')).toBeNull()
+      rendered.unmount()
+      rendered = null
+    }
+  })
+
+  test('turned on and off again while the new window is read, the summary still fills for that window', async () => {
+    const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
+    api.preferences = { ...api.preferences, compareToEarlierRange: false }
+    rendered = await renderApp('?window=last28')
+    const windowRead = api.hold(summaryRead)
+    await chooseWindow('last90')
+    const shown = changeSwitch()
+    const views = [...rendered.container.querySelectorAll('label.list-switch')]
+      .find((label) => label.textContent === 'Views')
+      ?.querySelector('input')
+    if (!shown || !views) throw new Error('No change switch or Views switch')
+    expect(rendered.container.querySelector('.summary-grid .placeholder-card')).not.toBeNull()
+    const onSave = api.hold('PUT /api/me/preferences')
+    const viewsSave = api.hold('PUT /api/me/preferences')
+
+    await press(shown)
+    await press(views)
+    await act(async () => onSave.release())
+    await settle()
+    await press(shown)
+    await act(async () => viewsSave.release())
+    await settle()
+    await act(async () => windowRead.release())
+    await settle()
+
+    expect(changeSwitch()?.checked).toBe(false)
+    expect(rendered.container.querySelector('.summary-grid .placeholder-card')).toBeNull()
+    expect(rendered.container.querySelector('.summary-grid [data-card-type]')).not.toBeNull()
+  })
+
+  test('turned off while its read waits behind another save, and that off save fails, the change fills from the read it held back', async () => {
+    const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
+    api.preferences = { ...api.preferences, compareToEarlierRange: false }
+    rendered = await renderApp('?window=last28')
+    const shown = changeSwitch()
+    const views = [...rendered.container.querySelectorAll('label.list-switch')]
+      .find((label) => label.textContent === 'Views')
+      ?.querySelector('input')
+    if (!shown || !views) throw new Error('No change switch or Views switch')
+    const onSave = api.hold('PUT /api/me/preferences')
+    const viewsSave = api.hold('PUT /api/me/preferences')
+    api.failNext('PUT /api/me/preferences')
+
+    await press(shown)
+    await press(views)
+    await act(async () => onSave.release())
+    await settle()
+    await press(shown)
+    await act(async () => viewsSave.release())
+    await settle()
+
+    expect(changeSwitch()?.checked).toBe(true)
+    expect(document.body.textContent).toContain(failedSaveNotice)
+    expect(comparingLines(linesOnView()).engagedViews?.shown).toBe('+200 (+20.0%)')
+  })
+
+  test('pressed off and on again before the off save lands, the change shows nothing until the summary read again lands', async () => {
+    const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
+    rendered = await renderApp('?window=last28')
+    const shown = changeSwitch()
+    if (!shown) throw new Error('No switch in the controls bar')
+    const offSave = api.hold('PUT /api/me/preferences')
+
+    await press(shown)
+    await press(shown)
+
+    expect(changeSwitch()?.checked).toBe(true)
+    expect(Object.values(linesOnView()).every((line) => line === null)).toBe(true)
+
+    api.summaryEarlier = { ...previous28, totals: totalsOf(1100, 1200, 600, 40, 5) }
+    await act(async () => offSave.release())
+    await settle()
+
+    expect(comparingLines(linesOnView()).engagedViews?.shown).toBe('+100 (+9.1%)')
+  })
+
+  test('a press sends the change switch event with its new state', async () => {
+    comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
+    rendered = await renderApp('?window=last28')
+    vi.mocked(track).mockClear()
+
+    const shown = changeSwitch()
+    if (!shown) throw new Error('No switch in the controls bar')
+    await press(shown)
+    await press(shown)
+
+    expect(vi.mocked(track).mock.calls).toEqual([
+      [{ name: 'card_change_toggled', state: 'off' }],
+      [{ name: 'card_change_toggled', state: 'on' }],
+    ])
+  })
+
+  test('"Reset preferences" turns it back on, on screen and in the stored preference', async () => {
+    vi.stubGlobal('confirm', () => true)
+    const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
+    api.preferences = { ...api.preferences, compareToEarlierRange: false }
+    rendered = await renderApp('settings')
+    const reset = [...rendered.container.querySelectorAll('button')].find(
+      ({ textContent }) => textContent === 'Reset preferences',
+    )
+    if (!reset) throw new Error('No "Reset preferences" button')
+
+    await press(reset)
+    const videos = [...rendered.container.querySelectorAll<HTMLAnchorElement>('a')].find(
+      ({ textContent }) => textContent === videosLinkText,
+    )
+    if (!videos) throw new Error('No link to the channel screen')
+    await press(videos)
+
+    // The stored half is the API's DELETE, which apps/api/src/preferences.test.ts holds; here the
+    // fake answers the earlier part only once its stored switch is on again.
+    expect(changeSwitch()?.checked).toBe(true)
+    expect(comparingLines(linesOnView()).engagedViews?.shown).toBe('+200 (+20.0%)')
+  })
+})
+
+describe('the summary read over every short run of window, switch, save and read events (stillstats#279)', () => {
+  // Each run renders the summary at Last 28 days with every later summary read and preference
+  // save held, plays its events in order, then lands whatever is still held, oldest first. The
+  // invariants are checked after every event: the races CodeRabbit found on PR #339 were each a
+  // sequence of two to four of these.
+  type Step =
+    | 'window'
+    | 'back'
+    | 'switch'
+    | 'save lands'
+    | 'save fails'
+    | 'read lands'
+    | 'read fails'
+  const cycle = ['last28', 'last7', 'last90']
+  const summaryRead = `GET /api/channels/${fakeChannel.id}/summary`
+
+  /** Every run of 1 to `length` steps from `alphabet` that starts with one of `firsts`. */
+  function runsOf(alphabet: Step[], firsts: Step[], length: number): Step[][] {
+    let runs: Step[][] = firsts.map((first) => [first])
+    const all = [...runs]
+    for (let size = 2; size <= length; size += 1) {
+      runs = runs.flatMap((run) => alphabet.map((step) => [...run, step]))
+      all.push(...runs)
+    }
+    return all
+  }
+
+  async function play(
+    steps: Step[],
+    flags: Record<string, boolean>,
+    compareSaved: boolean,
+  ): Promise<void> {
+    const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) }, flags)
+    api.preferences = { ...api.preferences, compareToEarlierRange: compareSaved }
+    rendered = await renderApp('?window=last28')
+    const container = rendered.container
+    const isRead = ({ method, path }: { method: string; path: string }) =>
+      `${method} ${path}` === summaryRead
+    const isSave = ({ method, path }: { method: string; path: string }) =>
+      method === 'PUT' && path === '/api/me/preferences'
+    const readsBefore = api.requests.filter(isRead).length
+    const savesBefore = api.requests.filter(isSave).length
+    const readHolds = Array.from({ length: 24 }, () => api.hold(summaryRead))
+    const saveHolds = Array.from({ length: 24 }, () => api.hold('PUT /api/me/preferences'))
+    let readsSettled = 0
+    let savesSettled = 0
+    let windowMoves = 0
+    let current = 'last28'
+    let previous: string | null = null
+    // Each read sent, with its query and the window moves made before it was sent.
+    const sent: { query: string; moves: number; answered: boolean }[] = []
+    // The reads sent before an off save last landed, whose answers cannot show a change.
+    let offLandedAt: number | null = null
+    let answeredSinceOff = false
+
+    const reads = () => api.requests.filter(isRead).slice(readsBefore)
+    const saves = () => api.requests.filter(isSave).slice(savesBefore)
+    const placeholders = () => container.querySelector('.summary-grid .placeholder-card') !== null
+    const figures = () =>
+      container.querySelector('.summary-grid [data-card-type]') !== null && !placeholders()
+    const where = (step: string) => `${steps.join(', ')} (at ${step})`
+
+    function noteSent(step: string): void {
+      for (const read of reads().slice(sent.length)) {
+        const query = read.query.toString()
+        const twin = sent.find(
+          (each) => !each.answered && each.query === query && each.moves === windowMoves,
+        )
+        // A read for the window on screen is never sent again while one is out, unless the
+        // window moved away and back in between.
+        expect(twin, `${where(step)}: a second read of ${query} while one is out`).toBeUndefined()
+        sent.push({ query, moves: windowMoves, answered: false })
+      }
+    }
+
+    function checkLines(step: string): void {
+      if (offLandedAt === null || answeredSinceOff) return
+      // After an off lands, no change shows until a read sent after it has landed.
+      const shown = Object.values(linesOnView()).filter((line) => line !== null)
+      expect(shown, `${where(step)}: a change line from before the off`).toEqual([])
+    }
+
+    async function chooseWindow(value: string): Promise<void> {
+      const select = [...container.querySelectorAll('label')]
+        .find((label) => label.firstChild?.textContent === dateRangeLabel)
+        ?.querySelector('select')
+      if (!select) throw new Error(`No ${dateRangeLabel} select`)
+      await act(async () => {
+        select.value = value
+        select.dispatchEvent(new Event('change', { bubbles: true }))
+      })
+      await settle()
+    }
+
+    async function settleRead(fails: boolean): Promise<boolean> {
+      if (readsSettled >= reads().length) return false
+      const index = readsSettled
+      readsSettled += 1
+      const hold = readHolds[index]
+      if (!hold) throw new Error('Too few held reads')
+      await act(async () => (fails ? hold.fail() : hold.release()))
+      await settle()
+      const read = sent[index]
+      if (read) read.answered = true
+      if (!fails && offLandedAt !== null && index >= offLandedAt) answeredSinceOff = true
+      return true
+    }
+
+    async function settleSave(fails: boolean): Promise<boolean> {
+      if (savesSettled >= saves().length) return false
+      const index = savesSettled
+      savesSettled += 1
+      const hold = saveHolds[index]
+      if (!hold) throw new Error('Too few held saves')
+      const body = saves()[index]?.body as { compareToEarlierRange?: boolean } | undefined
+      const readsOut = reads().length
+      await act(async () => (fails ? hold.fail() : hold.release()))
+      if (!fails && body?.compareToEarlierRange === false) {
+        offLandedAt = readsOut
+        answeredSinceOff = false
+      }
+      await settle()
+      return true
+    }
+
+    for (const step of steps) {
+      const before = { placeholders: placeholders(), figures: figures(), reads: reads().length }
+      if (step === 'window' || step === 'back') {
+        const next =
+          step === 'window'
+            ? (cycle[(cycle.indexOf(current) + 1) % cycle.length] ?? 'last28')
+            : previous
+        if (next !== null) {
+          previous = current
+          current = next
+          windowMoves += 1
+          await chooseWindow(next)
+        }
+      } else if (step === 'switch') {
+        const shown = container.querySelector<HTMLInputElement>(
+          '.controls-bar input[role="switch"]',
+        )
+        if (shown) {
+          await act(async () => shown.click())
+          await settle()
+        }
+      } else if (step === 'save lands' || step === 'save fails') {
+        await settleSave(step === 'save fails')
+      } else {
+        await settleRead(step === 'read fails')
+      }
+      noteSent(step)
+      checkLines(step)
+      if (step === 'read fails' && before.figures) {
+        // Once a window's figures have landed, only a refresh of the change is read over them, and
+        // its failure never takes them away.
+        expect(figures(), `${where(step)}: a failed refresh took the figures away`).toBe(true)
+      }
+      if (step === 'switch' && before.placeholders) {
+        // A press while the window is read sends nothing: the read out is the one that fills it.
+        expect(reads().length, `${where(step)}: a read sent for the switch alone`).toBe(
+          before.reads,
+        )
+      }
+    }
+
+    for (let round = 0; round < 40; round += 1) {
+      const landed = (await settleSave(false)) || (await settleRead(false))
+      noteSent('the end')
+      checkLines('the end')
+      if (!landed) break
+    }
+
+    // A window with no view landed has a read out or an alert: once everything lands, the cards
+    // hold figures, or the summary's alert stands in their place, never placeholders or nothing.
+    const summaryAlert = [...container.querySelectorAll('p[role="alert"]')].some(
+      (alert) => alert.textContent !== '' && alert.textContent !== failedSaveNotice,
+    )
+    expect(placeholders(), `${where('the end')}: the cards stay placeholders`).toBe(false)
+    expect(
+      figures() || summaryAlert,
+      `${where('the end')}: neither figures nor the summary's alert`,
+    ).toBe(true)
+    if (!flags.release_card_comparison) {
+      // With the flags off, the summary is read once for each window, as before stillstats#279.
+      expect(reads().length, `${where('the end')}: reads with the flags off`).toBe(windowMoves)
+    }
+  }
+
+  const everyStep: Step[] = [
+    'window',
+    'back',
+    'switch',
+    'save lands',
+    'save fails',
+    'read lands',
+    'read fails',
+  ]
+
+  test.for(runsOf(everyStep, ['window', 'switch'], 3).map((steps) => [steps.join(', ')] as const))(
+    'with the flags on and the switch saved on: %s',
+    async ([run]) => {
+      await play(run.split(', ') as Step[], bothFlags, true)
+    },
+  )
+
+  test.for(runsOf(everyStep, ['window', 'switch'], 3).map((steps) => [steps.join(', ')] as const))(
+    'with the flags on and the switch saved off: %s',
+    async ([run]) => {
+      await play(run.split(', ') as Step[], bothFlags, false)
+    },
+  )
+
+  test.for(
+    runsOf(['window', 'back', 'read lands', 'read fails'], ['window'], 3).map(
+      (steps) => [steps.join(', ')] as const,
+    ),
+  )('with the flags off: %s', async ([run]) => {
+    await play(run.split(', ') as Step[], {}, true)
+  })
 })

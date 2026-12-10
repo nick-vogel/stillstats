@@ -7984,9 +7984,27 @@ try {
   // on the page is not compared, only its distance under the card above it, though the placeholder
   // now holds every card's place, the history cards' too (stillstats#133).
   const heldSummaryReads: string[] = []
+  // The preference saves the change switch step holds (stillstats#279): a held PUT to
+  // /api/me/preferences goes here, and every other held request to `heldSummaryReads`.
+  const heldPreferenceSaves: string[] = []
   listen(({ method, params }) => {
-    if (method === 'Fetch.requestPaused') heldSummaryReads.push(String(params.requestId))
+    if (method !== 'Fetch.requestPaused') return
+    const { url, method: verb } = params.request as { url: string; method: string }
+    if (verb === 'PUT' && new URL(url).pathname === '/api/me/preferences') {
+      heldPreferenceSaves.push(String(params.requestId))
+    } else heldSummaryReads.push(String(params.requestId))
   })
+  /** Waits up to five seconds for a request to be held in `held`, and throws `never` when none is. */
+  async function awaitHeld(held: string[], never: string): Promise<void> {
+    for (let attempt = 0; attempt < 100 && held.length === 0; attempt++) {
+      await delay(50)
+    }
+    if (held.length === 0) throw new Error(never)
+  }
+  /** Waits up to five seconds for a summary read to be held, and throws `never` when none is. */
+  async function awaitHeldSummaryRead(never: string): Promise<void> {
+    await awaitHeld(heldSummaryReads, never)
+  }
   /**
    * The box of the element at `selector`, its top read from the bottom of the lowest card, or card
    * place, above it on the summary's grid.
@@ -8028,10 +8046,7 @@ try {
           `document.querySelector('.placeholder-short-card') !== null`,
           'The summary placeholder held no place for the short card',
         )
-        for (let attempt = 0; attempt < 100 && heldSummaryReads.length === 0; attempt++) {
-          await delay(50)
-        }
-        if (heldSummaryReads.length === 0) throw new Error('The summary read was never held')
+        await awaitHeldSummaryRead('The summary read was never held')
         const place = await underCardsBoxOf('.placeholder-short-card')
         await send('Fetch.disable')
         await waitFor(
@@ -8321,12 +8336,7 @@ try {
           `document.querySelector('.placeholders .summary-grid > [data-card-type="numbersTable"]') !== null`,
           `${where} the summary placeholder held no place for the numbers table`,
         )
-        for (let attempt = 0; attempt < 100 && heldSummaryReads.length === 0; attempt++) {
-          await delay(50)
-        }
-        if (heldSummaryReads.length === 0) {
-          throw new Error(`${where} the summary read was never held`)
-        }
+        await awaitHeldSummaryRead(`${where} the summary read was never held`)
         const place = await summaryBoxesOf(true)
         if (!place) throw new Error(`${where} no summary placeholder shows`)
         await send('Fetch.disable')
@@ -8512,6 +8522,20 @@ try {
       withFlags({ release_summary_rhythm: true, release_card_comparison: true }, act)
     /** One line of a card's smaller lines, the change line's: 0.9375rem at a line height of 1.4. */
     const smallerLine = 0.9375 * 16 * 1.4
+    /** The change line's place, --card-line-place: its one line and the gap above it. */
+    const changeLinePlace = 0.25 * 16 + smallerLine
+    /**
+     * The comparing cards of Everything's first two rows, which share a row with comparing cards
+     * alone at 1440px and sit alone on a row at 375px, so each card's height is its own type's place.
+     */
+    const firstRowsComparing = [
+      'engagedViews',
+      'watchTime',
+      'revenue',
+      'views',
+      'subscribersGained',
+      'averageViewDuration',
+    ]
     for (const [width, metrics] of widths) {
       await walk(
         `state: the summary lands in its placeholder's places with the card comparison on at ${width}`,
@@ -8539,21 +8563,9 @@ try {
         withCardComparison(async () => {
           await send('Emulation.setDeviceMetricsOverride', { ...wideAt(1440), mobile: false })
           const where = 'With the card comparison on at 1440px'
-          // The change line's place, --card-line-place: its one line and the gap above it.
-          const line = 0.25 * 16 + smallerLine
-          // The comparing cards of the first two rows, which share a row with comparing cards alone,
-          // so each card's height is its own type's place.
-          const comparing = [
-            'engagedViews',
-            'watchTime',
-            'revenue',
-            'views',
-            'subscribersGained',
-            'averageViewDuration',
-          ]
           const heightsOn = async (path: string) => {
             const { landed } = await summaryLanding(where, { path })
-            return comparing.map((type) => boxOf(landed, type, where).height)
+            return firstRowsComparing.map((type) => boxOf(landed, type, where).height)
           }
           const saved = (await preferencesCall('GET')) as object
           try {
@@ -8562,13 +8574,13 @@ try {
             await preferencesCall('PUT', { compareToEarlierRange: false })
             const off = await heightsOn('/app/?window=last28')
             const problems: string[] = []
-            comparing.forEach((type, index) => {
+            firstRowsComparing.forEach((type, index) => {
               const held = lifetime[index] as number
               const on = compared[index] as number
               const without = off[index] as number
-              if (Math.abs(on - held - line) > 0.5) {
+              if (Math.abs(on - held - changeLinePlace) > 0.5) {
                 problems.push(
-                  `${type} is ${at(on)} on Last 28 days and ${at(held)} on Lifetime, not ${at(line)} taller`,
+                  `${type} is ${at(on)} on Last 28 days and ${at(held)} on Lifetime, not ${at(changeLinePlace)} taller`,
                 )
               }
               if (Math.abs(without - held) > 0.5) {
@@ -8584,6 +8596,112 @@ try {
           }
         }),
     )
+
+    // stillstats#279: with the card comparison on, in Everything on the paid sample channel on Last
+    // 28 days, at 1440px and 375px, pressing the switch in the controls bar off makes each comparing
+    // card one change line's place shorter at once, while its preference save is still held by the
+    // DevTools Fetch domain, and reads nothing again; pressing it on gives each card its height back
+    // while its save is held, then while the summary's read again is held, before any change line
+    // fills, then keeps it once the read lands and the lines fill.
+    for (const [width, metrics] of widths) {
+      await walk(
+        `state: the change switch makes each comparing card shorter and gives its height back before the read lands at ${width}`,
+        () =>
+          withCardComparison(async () => {
+            await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+            const where = `With the card comparison on at ${width}`
+            const changeSwitch = `document.querySelector('.controls-bar input[role="switch"]')`
+            const filledLines = `(${landedGrid}?.querySelectorAll('.card-change:not(:empty)').length ?? 0)`
+            const heightsNow = async () => {
+              const landed = await summaryBoxesOf(false)
+              if (!landed) throw new Error(`${where} no landed summary grid shows`)
+              return firstRowsComparing.map((type) => boxOf(landed, type, where).height)
+            }
+            /** The heights once each is `expected`'s, or the last read within about five seconds. */
+            const heightsOnce = async (expected: number[]) => {
+              let heights = await heightsNow()
+              const off = () =>
+                heights.some((each, i) => Math.abs(each - (expected[i] as number)) > 0.5)
+              for (let attempt = 0; attempt < 50 && off(); attempt++) {
+                await delay(100)
+                heights = await heightsNow()
+              }
+              return heights
+            }
+            const differ = (label: string, got: number[], expected: number[]) =>
+              firstRowsComparing.flatMap((type, i) =>
+                Math.abs((got[i] as number) - (expected[i] as number)) > 0.5
+                  ? [
+                      `${label} ${type} is ${at(got[i] as number)}, not ${at(expected[i] as number)}`,
+                    ]
+                  : [],
+              )
+            const saved = (await preferencesCall('GET')) as object
+            const problems: string[] = []
+            try {
+              await preferencesCall('DELETE')
+              const { landed, problems: landing } = await summaryLanding(where, {
+                path: '/app/?window=last28',
+              })
+              problems.push(...landing)
+              const on = firstRowsComparing.map((type) => boxOf(landed, type, where).height)
+              const shorter = on.map((height) => height - changeLinePlace)
+              if ((await evaluate(`${changeSwitch}?.checked ?? null`)) !== true) {
+                throw new Error(`${where} no switch on in the controls bar`)
+              }
+              heldSummaryReads.length = 0
+              heldPreferenceSaves.length = 0
+              await send('Fetch.enable', {
+                patterns: [
+                  { urlPattern: '*/api/channels/*/summary*' },
+                  { urlPattern: '*/api/me/preferences' },
+                ],
+              })
+              /** Waits for the press's preference save to be held, measures, then lets it go. */
+              const whileSaveHeld = async (pressed: string, expected: number[]) => {
+                await awaitHeld(heldPreferenceSaves, `${where} ${pressed}, no save was sent`)
+                const save = heldPreferenceSaves.shift() as string
+                problems.push(
+                  ...differ(
+                    `${pressed} with the save held,`,
+                    await heightsOnce(expected),
+                    expected,
+                  ),
+                )
+                await send('Fetch.continueRequest', { requestId: save })
+              }
+              await evaluate(`${changeSwitch}.click()`)
+              await whileSaveHeld('pressed off', shorter)
+              await delay(500)
+              if (heldSummaryReads.length > 0) {
+                problems.push('pressed off, the summary was read again')
+              }
+              await evaluate(`${changeSwitch}.click()`)
+              await whileSaveHeld('pressed on', on)
+              await awaitHeldSummaryRead(`${where} pressed on, the summary was never read again`)
+              const held = await heightsOnce(on)
+              if (((await evaluate(filledLines)) as number) > 0) {
+                problems.push('pressed on, a change line filled while the read was held')
+              }
+              problems.push(...differ('pressed on with the read held,', held, on))
+              await send('Fetch.disable')
+              for (let attempt = 0; attempt < 50; attempt++) {
+                if (((await evaluate(filledLines)) as number) > 0) break
+                await delay(100)
+              }
+              if (((await evaluate(filledLines)) as number) === 0) {
+                problems.push('pressed on, no change line filled once the read landed')
+              }
+              problems.push(...differ('once the read landed,', await heightsNow(), on))
+            } finally {
+              await send('Fetch.disable')
+              await preferencesCall('DELETE')
+              if (Object.keys(saved).length > 0) await preferencesCall('PUT', saved)
+            }
+            if (problems.length > 0) throw new Error(`${where}: ${problems.join('; ')}`)
+          }),
+      )
+    }
 
     await walk("state: the change line is one line at each comparing card's narrowest width", () =>
       withCardComparison(async () => {
@@ -8875,11 +8993,7 @@ try {
                   `document.querySelector('.placeholders .summary-grid > [data-card-type="numbersTable"]') !== null`,
                   `${where} the summary placeholder held no place for the numbers table`,
                 )
-                for (let attempt = 0; attempt < 100 && heldSummaryReads.length === 0; attempt++) {
-                  await delay(50)
-                }
-                if (heldSummaryReads.length === 0)
-                  throw new Error(`${where} the summary read was never held`)
+                await awaitHeldSummaryRead(`${where} the summary read was never held`)
                 const placesHeld = await evaluate(
                   `document.querySelectorAll('.placeholders .metric-charts .metric-chart').length`,
                 )

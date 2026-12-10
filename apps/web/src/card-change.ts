@@ -6,10 +6,13 @@ import {
   type Preferences,
   type RevenueCurrency,
   type VideoWindow,
+  videoWindowDays,
 } from '@creator-analytics/api-types'
 import type { RatioLine } from './cards.ts'
+import type { ProductEvent } from './landing.ts'
+import { compareToEarlierRangeOf } from './preferences.ts'
 import { wrappableMoneyTextOf } from './revenue.ts'
-import { isCalendarWindow } from './route.ts'
+import { isCalendarWindow, type Route } from './route.ts'
 import { watchHoursTextOf } from './watch-hours.ts'
 
 // Every text here is approved by Nick word for word on 2026-12-07, in stillstats#248, and the short
@@ -66,7 +69,26 @@ export function changeShownOf(
   window: VideoWindow,
   saved: Preferences,
 ): boolean {
-  return cardComparison && isCalendarWindow(window) && saved.compareToEarlierRange !== false
+  return cardComparison && isCalendarWindow(window) && compareToEarlierRangeOf(saved)
+}
+
+/**
+ * The name of the switch in the controls bar that turns the **Change** on and off (stillstats#279):
+ * the **Earlier range** it compares to, with the window's own day count, "Compare to the previous
+ * 28 days", or "Compare to the previous day" for a one-day range. Null where the switch does not
+ * show: on lifetime and in a window after publish, which have no earlier range. Approved by Nick
+ * word for word on 2026-12-07, in stillstats#279.
+ */
+export function changeSwitchNameOf({ window, range }: Route, locale?: string): string | null {
+  if (!isCalendarWindow(window)) return null
+  const days =
+    window === 'custom' ? range && daysFrom(range.from, range.to) + 1 : videoWindowDays[window]
+  return days === undefined ? null : `Compare to ${previousOf(days, locale)}`
+}
+
+/** The event a press of the change switch sends: its new state, and nothing else. */
+export function changeToggledEvent(on: boolean): ProductEvent {
+  return { name: 'card_change_toggled', state: on ? 'on' : 'off' }
 }
 
 /**

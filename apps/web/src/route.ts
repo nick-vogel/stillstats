@@ -24,6 +24,7 @@ import {
   videoSortKeys,
   videoWindows,
   visibilities,
+  type WindowAfterPublish,
   type WindowChoice,
   windowsAfterPublish,
 } from '@creator-analytics/api-types'
@@ -161,7 +162,9 @@ export function isWindowAfterPublish(window: VideoWindow): boolean {
 }
 
 /** Whether a window is a calendar window: the last 7, 28, 90 or 365 days, or a custom range. */
-export function isCalendarWindow(window: VideoWindow): boolean {
+export function isCalendarWindow(
+  window: VideoWindow,
+): window is Exclude<VideoWindow, 'lifetime' | WindowAfterPublish> {
   return window !== 'lifetime' && !isWindowAfterPublish(window)
 }
 
