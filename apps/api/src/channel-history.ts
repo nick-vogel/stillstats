@@ -118,9 +118,9 @@ export async function withHistoryOf<Day extends ChannelDay>(
  * has not yet delivered the range's last days, the same days as the range's, day 1 to day 1, up to
  * the one that matches the newest day the history holds in the range (`daily`, with the history
  * laid on, oldest first). So both figures count the same days (Nick, 2026-12-09, stillstats#278).
- * Days at the range's end the history lacks are no lag while it holds a later day (`newestDay`), a
- * gap as of a Free period, or for an ended channel (`purgeDate`), whose history delivers no more
- * days: then the earlier range counts whole.
+ * Days at the range's end the history lacks are no lag after a day of the range it lacks, a gap,
+ * while it holds a later day (`newestDay`), a gap as of a Free period, or for an ended channel
+ * (`purgeDate`), whose history delivers no more days: then the earlier range counts whole.
  */
 export function earlierHistoryDaysOf(
   earlier: CustomRange,
@@ -128,8 +128,12 @@ export function earlierHistoryDaysOf(
   { newestDay, purgeDate }: Pick<ChannelHistory, 'newestDay' | 'purgeDate'>,
 ): CustomRange {
   const first = daily[0]?.day
-  const newestHeld = daily.findLast(({ impressions }) => impressions !== undefined)?.day
+  const newestIndex = daily.findLastIndex(({ impressions }) => impressions !== undefined)
+  const newestHeld = daily[newestIndex]?.day
   if (first === undefined || newestHeld === undefined) return earlier
+  if (daily.slice(0, newestIndex).some(({ impressions }) => impressions === undefined)) {
+    return earlier
+  }
   if (newestDay > newestHeld || purgeDate !== undefined) return earlier
   const to = addDays(earlier.from, daysFrom(first, newestHeld))
   return { from: earlier.from, to: to < earlier.to ? to : earlier.to }

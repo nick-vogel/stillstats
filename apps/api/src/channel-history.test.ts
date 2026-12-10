@@ -352,14 +352,16 @@ describe("seam 1: the earlier range's impressions and CTR come from the stored h
   /**
    * A channel subscribed as `subscription` gives, paid by default, whose history holds the earlier
    * `days` given, with 1,000 more of the video's impressions at 50% on 2026-09-29, and the range's
-   * first two days, 2026-10-01 and 2026-10-02, with the video's 100 impressions at 10% on each, and
-   * none of its last two days: a lag while the channel is paid.
+   * `held` days, by default its first two, 2026-10-01 and 2026-10-02, with the video's 100
+   * impressions at 10% on each, and none of its other days, so the days after the last held are a
+   * lag while the channel is paid.
    */
   async function historyShortAtTheEnd(
     web: Parameters<typeof startApi>[0],
     worker: WorkerDatabase,
     days: string[],
     subscription: Parameters<typeof subscribeOwner>[3] = {},
+    held = ['2026-10-01', '2026-10-02'],
   ) {
     const api = await startApi(web, { clientSettings: productionWithFlags(comparing) })
     const { browser, channelId } = await connectedCreator(api)
@@ -367,16 +369,15 @@ describe("seam 1: the earlier range's impressions and CTR come from the stored h
     await storeEarlierHistory(worker, channelId, days)
     await worker.forChannel(channelId, async (tx) => {
       const row = { channelId, trafficSourceType: 5, videoId: 'v-video' }
-      await tx.sql.insert(reachHistory).values([
-        { ...row, day: '2026-09-29', impressions: 1000, ctr: 0.5 },
-        { ...row, day: '2026-10-01', impressions: 100, ctr: 0.1 },
-        { ...row, day: '2026-10-02', impressions: 100, ctr: 0.1 },
-      ])
+      await tx.sql
+        .insert(reachHistory)
+        .values([
+          { ...row, day: '2026-09-29', impressions: 1000, ctr: 0.5 },
+          ...held.map((day) => ({ ...row, day, impressions: 100, ctr: 0.1 })),
+        ])
       await tx.sql
         .insert(reachHistoryDays)
-        .values(
-          ['2026-10-01', '2026-10-02'].map((day) => ({ channelId, day, reportCreatedAt: tx.now })),
-        )
+        .values(held.map((day) => ({ channelId, day, reportCreatedAt: tx.now })))
     })
     return { browser, channelId }
   }
@@ -439,6 +440,34 @@ describe("seam 1: the earlier range's impressions and CTR come from the stored h
     const summary = await readSummary(browser, channelId, {})
 
     expect(summary.body.earlier?.totals?.history).toMatchObject({ impressions: 1400 })
+  })
+
+  test("days at the range's end the history lacks after a gap in the range are no lag, so the earlier part counts the whole earlier range", async ({
+    web,
+    worker,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    // The range's 2026-10-01 and 2026-10-03 held, 2026-10-02 a gap and 2026-10-04 not delivered.
+    const { browser, channelId } = await historyShortAtTheEnd(web, worker, earlierDays, {}, [
+      '2026-10-01',
+      '2026-10-03',
+    ])
+    await worker.forChannel(channelId, (tx) =>
+      tx.sql.insert(reachHistory).values({
+        channelId,
+        trafficSourceType: 5,
+        videoId: 'v-video',
+        day: '2026-09-30',
+        impressions: 600,
+        ctr: 0.5,
+      }),
+    )
+
+    const summary = await readSummary(browser, channelId, {})
+
+    // 2026-09-27's 400, 2026-09-29's 1,000 and 2026-09-30's 600: the whole earlier range.
+    expect(summary.body.earlier?.totals?.history).toMatchObject({ impressions: 2000 })
   })
 
   test("an ended channel's history delivers no more days, so days at the range's end it lacks are not a lag, and the earlier part counts the whole earlier range", async ({
