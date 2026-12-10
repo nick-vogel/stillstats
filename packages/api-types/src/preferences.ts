@@ -26,8 +26,12 @@ export const chartCards = [
   'revenue',
   'rpm',
   'views',
+  // The subscribers gained card's chart, and the Subscribers card's net subscribers chart, gained
+  // less lost by day (stillstats#294).
+  'subscribersGained',
   'impressions',
   'ctr',
+  'subscribers',
 ] as const
 export type ChartCard = (typeof chartCards)[number]
 

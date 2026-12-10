@@ -12,6 +12,7 @@ import { revenueCardOf } from './cards.ts'
 import { everythingSaved, revenueOnlySaved } from './layout-seeds.ts'
 import {
   chartChoiceToggledOf,
+  chartHeadingsOf,
   chartMetricChangedEvent,
   chartShownOf,
   chartsDrawnOf,
@@ -24,11 +25,14 @@ import {
   engagedViewsHoverOf,
   impressionsHoverOf,
   metricChartsOf,
+  netSubscribersHoverOf,
   revenueHoverOf,
   rpmHoverOf,
   scaleLabelsOf,
+  subscribersGainedHoverOf,
   viewsHoverOf,
   watchHoursHoverOf,
+  withNetSubscribersOf,
 } from './metric-charts.ts'
 import { metricSetOf } from './preferences.ts'
 import { detailCharts } from './video-detail.ts'
@@ -81,6 +85,8 @@ describe('the stacked charts in each mode', () => {
       engagedViews: { top: 40 },
       engagedViewsOnly: { top: 30 },
       views: { top: 40 },
+      subscribersGained: null,
+      subscribers: null,
       watchTime: { top: 240 },
       revenue: { top: 2 },
       rpm: { top: 200 },
@@ -344,6 +350,8 @@ describe("the charts' scale labels", () => {
       engagedViews: { top: '12M', bottom: '0' },
       engagedViewsOnly: { top: '12M', bottom: '0' },
       views: { top: '1K', bottom: '0' },
+      subscribersGained: null,
+      subscribers: null,
       watchTime: { top: '1.2K', bottom: '0' },
       revenue: { top: '$12K', bottom: '0' },
       rpm: { top: '$1', bottom: '0' },
@@ -357,6 +365,8 @@ describe("the charts' scale labels", () => {
       engagedViews: { top: '12\u00a0M', bottom: '0' },
       engagedViewsOnly: { top: '12\u00a0M', bottom: '0' },
       views: { top: '1\u00a0k', bottom: '0' },
+      subscribersGained: null,
+      subscribers: null,
       watchTime: { top: '1,2\u00a0k', bottom: '0' },
       revenue: { top: '12\u00a0k\u00a0€', bottom: '0' },
       rpm: { top: '1\u00a0€', bottom: '0' },
@@ -826,16 +836,18 @@ describe('the charts expected before the answer lands with the toggles (stillsta
   const everything = metricSetOf(everythingSaved)
   const revenueOnly = metricSetOf(revenueOnlySaved)
 
-  test('in Everything with revenue consent, are the seven, in the fixed chart order', () => {
+  test('in Everything with revenue consent, are the eight, in the fixed chart order, and net subscribers last with the Subscribers card in the layout', () => {
     expect(chartsExpectedOf(everything, true)).toEqual([
       'engagedViews',
       'watchTime',
       'revenue',
       'rpm',
       'views',
+      'subscribersGained',
       'impressions',
       'ctr',
     ])
+    expect(chartsExpectedOf(everything, true, undefined, true).at(-1)).toBe('subscribers')
   })
 
   test('in Everything without revenue consent, leave out revenue and RPM', () => {
@@ -843,6 +855,7 @@ describe('the charts expected before the answer lands with the toggles (stillsta
       'engagedViews',
       'watchTime',
       'views',
+      'subscribersGained',
       'impressions',
       'ctr',
     ])
@@ -884,6 +897,195 @@ describe("the charts a video's detail screen's placeholder holds places for with
   test('a choice of only impressions and CTR, which the screen never draws, holds engaged views', () => {
     expect(chartsHeldOf(['impressions', 'ctr'], everything, true, detailCharts)).toEqual([
       'engagedViews',
+    ])
+  })
+})
+
+// stillstats#294: the net subscribers chart's day, gained less lost, from the whole channel's days
+// with a format chosen, since YouTube ties almost no unsubscribes to a format.
+describe('the net subscribers day', () => {
+  function subscribed(date: string, gained: number, lost: number): ChannelDay {
+    return { ...day(date, 1, 1, 0), subscribersGained: gained, subscribersLost: lost }
+  }
+
+  test("with every format, is each day's own gained less lost, below zero on a losing day, and none on days with no subscribers, from an answer before them", () => {
+    const days = [subscribed('2026-09-01', 12, 2), subscribed('2026-09-02', 3, 8)]
+
+    expect(withNetSubscribersOf(days, undefined, 'all')).toEqual([
+      { ...days[0], netSubscribers: 10 },
+      { ...days[1], netSubscribers: -5 },
+    ])
+    const older = [earned('2026-09-01', 1, 1, 0, 2)]
+    expect(withNetSubscribersOf(older, undefined, 'all')).toEqual(older)
+  })
+
+  test("with a format, is every format's gained less lost on the same day, not the format's own, zero on a day every format's days lack, and none without every format's days, as when their read was refused", () => {
+    const days = [
+      subscribed('2026-09-01', 3, 0),
+      subscribed('2026-09-02', 1, 0),
+      subscribed('2026-09-03', 2, 0),
+    ]
+    const everyFormat = [
+      { day: '2026-09-01', subscribersGained: 5, subscribersLost: 9 },
+      { day: '2026-09-02', subscribersGained: 7, subscribersLost: 1 },
+    ]
+
+    expect(withNetSubscribersOf(days, everyFormat, 'short')).toEqual([
+      { ...days[0], netSubscribers: -4 },
+      { ...days[1], netSubscribers: 6 },
+      { ...days[2], netSubscribers: 0 },
+    ])
+    expect(withNetSubscribersOf(days, undefined, 'video')).toEqual(days)
+  })
+})
+
+// stillstats#294: the subscribers gained and net subscribers charts, on the channel summary's
+// toggled stack alone.
+describe('the subscribers gained and net subscribers charts', () => {
+  const everything = metricSetOf(everythingSaved)
+  const subscribedDays = withNetSubscribersOf(
+    [
+      { ...earned('2026-09-01', 10, 20, 60, 2), subscribersGained: 12, subscribersLost: 2 },
+      { ...earned('2026-09-02', 0, 0, 0, 0), subscribersGained: 3, subscribersLost: 8 },
+      { ...earned('2026-09-03', 30, 40, 240, 1), subscribersGained: 4, subscribersLost: 1 },
+    ],
+    undefined,
+    'all',
+  )
+
+  test('draw with the toggles alone, subscribers gained after the views chart and net subscribers last, and never without them, as with the flag off and on a video’s detail screen', () => {
+    const held = subscribedDays.map((one) => ({ ...one, impressions: 100, ctr: 0.1 }))
+
+    expect(chartsDrawnOf(held, everything, true, true)).toEqual([
+      'engagedViews',
+      'watchTime',
+      'revenue',
+      'rpm',
+      'views',
+      'subscribersGained',
+      'impressions',
+      'ctr',
+      'subscribers',
+    ])
+    expect(chartsDrawnOf(subscribedDays, everything)).toEqual([
+      'engagedViews',
+      'watchTime',
+      'revenue',
+      'rpm',
+    ])
+    expect(chartsDrawnOf(subscribedDays, everything, false, true)).toEqual([
+      'engagedViews',
+      'watchTime',
+      'revenue',
+      'rpm',
+    ])
+  })
+
+  test('draw net subscribers only with the Subscribers card in the layout, as it declares no metric', () => {
+    expect(chartsDrawnOf(subscribedDays, everything, true)).not.toContain('subscribers')
+    expect(chartsDrawnOf(subscribedDays, new Set(['watchTime'] as const), true, true)).toEqual([
+      'watchTime',
+      'subscribers',
+    ])
+  })
+
+  test('draw subscribers gained only with its metric in the set', () => {
+    expect(
+      chartsDrawnOf(subscribedDays, new Set(['watchTime', 'subscribersGained'] as const), true),
+    ).toEqual(['watchTime', 'subscribersGained'])
+    expect(
+      chartsDrawnOf(subscribedDays, new Set(['watchTime'] as const), true, true),
+    ).not.toContain('subscribersGained')
+  })
+
+  test('draw neither when the days carry no subscribers, and no net when they carry no net, as when the whole channel’s read was refused', () => {
+    expect(chartsDrawnOf(days, everything, true, true)).toEqual([
+      'engagedViews',
+      'watchTime',
+      'revenue',
+      'rpm',
+      'views',
+    ])
+    const refused = withNetSubscribersOf(
+      [{ ...day('2026-09-01', 1, 1, 0), subscribersGained: 3, subscribersLost: 0 }],
+      undefined,
+      'short',
+    )
+    expect(chartsDrawnOf(refused, everything, true, true)).toEqual([
+      'engagedViews',
+      'watchTime',
+      'views',
+      'subscribersGained',
+    ])
+  })
+
+  test('the placeholder holds subscribers gained with its metric in the set, and net subscribers with the Subscribers card in the layout', () => {
+    const choice = ['subscribersGained', 'subscribers'] as const
+
+    expect(chartsHeldOf(choice, everything, true, undefined, true)).toEqual([
+      'subscribersGained',
+      'subscribers',
+    ])
+    expect(chartsHeldOf(choice, everything, true)).toEqual(['subscribersGained'])
+    expect(chartsHeldOf(choice, new Set(['watchTime'] as const), true, undefined, true)).toEqual([
+      'subscribers',
+    ])
+    expect(chartsHeldOf(choice, everything, true, detailCharts, true)).toEqual(['engagedViews'])
+  })
+
+  test('daily, subscribers gained scales to its highest day, and net subscribers from its losing day below zero', () => {
+    const charts = metricChartsOf(subscribedDays, 'daily')
+
+    expect([charts?.subscribersGained, charts?.subscribers]).toEqual([
+      { top: 12 },
+      { top: 10, bottom: -5 },
+    ])
+  })
+
+  test('as a running total, each scales to its running sum', () => {
+    const charts = metricChartsOf(subscribedDays, 'aggregate')
+
+    expect([charts?.subscribersGained, charts?.subscribers]).toEqual([{ top: 19 }, { top: 10 }])
+  })
+
+  test('are absent when the days carry neither', () => {
+    const charts = metricChartsOf(days, 'daily')
+
+    expect([charts?.subscribersGained, charts?.subscribers]).toEqual([null, null])
+  })
+
+  test("the net subscribers chart's scale labels run from its losing day below zero", () => {
+    const charts = metricChartsOf(subscribedDays, 'daily')
+    if (!charts) throw new Error('The days draw no chart.')
+    const labels = scaleLabelsOf(charts, 'USD', 'en-US')
+
+    expect([labels.subscribersGained, labels.subscribers]).toEqual([
+      { top: '12', bottom: '0' },
+      { top: '10', bottom: '-5' },
+    ])
+  })
+
+  test("the hover cards show the day's subscribers gained, and its net subscribers with a minus sign on a losing day and no plus sign on a gaining one", () => {
+    const [first, losing] = subscribedDays
+    if (!first || !losing) throw new Error('no days')
+
+    expect([
+      subscribersGainedHoverOf(losing, 'en-US'),
+      netSubscribersHoverOf(losing, 'en-US'),
+      netSubscribersHoverOf(first, 'en-US').values,
+    ]).toEqual([
+      { title: 'Sep 2, 2026', values: [{ label: 'Subscribers gained', value: '3' }] },
+      { title: 'Sep 2, 2026', values: [{ label: 'Net subscribers', value: '-5' }] },
+      [{ label: 'Net subscribers', value: '10' }],
+    ])
+  })
+
+  test('are headed "Subscribers gained" and "Net subscribers"', () => {
+    const headings = chartHeadingsOf(true)
+
+    expect([headings.subscribersGained, headings.subscribers]).toEqual([
+      'Subscribers gained',
+      'Net subscribers',
     ])
   })
 })

@@ -467,6 +467,27 @@ describe('seam 1: the signed-in user’s preferences', () => {
     expect(await read(browser)).toEqual(saved)
   })
 
+  // The two subscriber charts are a chart choice's alone too (stillstats#294).
+  test('a chart choice of the subscribers gained and net subscribers charts is saved, and the net subscribers chart as the old chart card is refused', async ({
+    web,
+  }) => {
+    const browser = await signIn(await startApi(web), creator)
+
+    const saved = await put(browser, '{"chartChoice":["subscribersGained","subscribers"]}')
+
+    expect(saved).toEqual({
+      status: 200,
+      body: { ...answerDefaults, chartChoice: ['subscribersGained', 'subscribers'] },
+    })
+    for (const chartCard of ['subscribersGained', 'subscribers']) {
+      expect(await put(browser, JSON.stringify({ chartCard }))).toEqual({
+        status: 400,
+        body: { error: 'invalid_preference' },
+      })
+    }
+    expect(await read(browser)).toEqual(saved)
+  })
+
   // The chart choice (stillstats#289) is saved beside the old chart card, which the previous
   // release reads, and the two read back together.
   test('a chart choice and the chart card saved together are read back together', async ({

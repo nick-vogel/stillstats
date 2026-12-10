@@ -5,6 +5,7 @@ import type {
   SummaryUpload,
 } from '@creator-analytics/api-types'
 import { Fragment, type ReactNode, useMemo } from 'react'
+import { everyFormatText } from './audience.ts'
 import { ChartGroupings, ChartModes, useChartGrouping, useChartMode } from './ChartModes.tsx'
 import { ChartToggles } from './ChartToggles.tsx'
 import { type ChartCursorGroup, CursorPlot, useChartCursor } from './CursorPlot.tsx'
@@ -28,9 +29,11 @@ import {
   type MetricLines,
   metricChartsOf,
   metricChartsText,
+  netSubscribersHoverOf,
   revenueHoverOf,
   rpmHoverOf,
   scaleLabelsOf,
+  subscribersGainedHoverOf,
   viewsHoverOf,
   watchHoursHoverOf,
 } from './metric-charts.ts'
@@ -41,6 +44,7 @@ import {
   rpmSeriesOf,
   stackedSeries,
   yDomainOf,
+  zeroPlaceOf,
 } from './metric-plot.ts'
 import { NumbersTable } from './NumbersTable.tsx'
 import {
@@ -108,6 +112,10 @@ interface Plot {
   /** The y domain, from the numbers at the bottom and top edges the scale labels read. */
   domain: [number, number]
   cardOf: (day: ChartDay) => HoverCard
+  /** A note under the heading: the net subscribers chart's, that it counts every format. */
+  note?: string
+  /** Whether the plot draws a line at zero: the net subscribers chart's alone (stillstats#294). */
+  zeroLine?: boolean
 }
 
 /**
@@ -116,13 +124,17 @@ interface Plot {
  * card following the RPM switch (`adsAndPremiumOnly`). The impressions and CTR charts come last,
  * exactly when the days carry the stored history. With `summaryCharts` (stillstats#293), the views
  * chart sits after RPM, and the engaged views chart draws engaged views alone: no views line, no
- * legend, its own scale and hover card, and its heading "Engaged views".
+ * legend, its own scale and hover card, and its heading "Engaged views". With `summaryCharts` too,
+ * exactly when the days carry them (stillstats#294), the subscribers gained chart after the views
+ * chart, and the net subscribers chart last, with a line at zero and, with `netEveryFormat`, the
+ * note that it counts every format.
  */
 function plotsOf(
   charts: MetricLines,
   currency: RevenueCurrency | undefined,
   adsAndPremiumOnly: boolean,
   summaryCharts: boolean,
+  netEveryFormat: boolean,
 ): Plot[] {
   const { engagedViews, engagedViewsOnly, views, watchTime, revenue, rpm, impressions, ctr } =
     charts
@@ -196,6 +208,18 @@ function plotsOf(
       domain: yDomainOf(views.top),
       cardOf: viewsHoverOf,
     })
+    if (charts.subscribersGained && labels.subscribersGained) {
+      plots.push({
+        card: 'subscribersGained',
+        heading: headings.subscribersGained,
+        legend: false,
+        topText: labels.subscribersGained.top,
+        bottomText: labels.subscribersGained.bottom,
+        series: stackedSeries.subscribersGained,
+        domain: yDomainOf(charts.subscribersGained.top, charts.subscribersGained.bottom),
+        cardOf: subscribersGainedHoverOf,
+      })
+    }
   }
   if (impressions && ctr && labels.impressions && labels.ctr) {
     plots.push(
@@ -221,7 +245,37 @@ function plotsOf(
       },
     )
   }
+  if (summaryCharts && charts.subscribers && labels.subscribers) {
+    plots.push({
+      card: 'subscribers',
+      heading: headings.subscribers,
+      legend: false,
+      topText: labels.subscribers.top,
+      bottomText: labels.subscribers.bottom,
+      series: stackedSeries.subscribers,
+      domain: yDomainOf(charts.subscribers.top, charts.subscribers.bottom),
+      cardOf: netSubscribersHoverOf,
+      zeroLine: true,
+      ...(netEveryFormat ? { note: everyFormatText } : {}),
+    })
+  }
   return plots
+}
+
+/**
+ * The line at zero on the net subscribers chart (stillstats#294), across the plot at zero's place
+ * (`zeroPlaceOf`): above the bottom edge when a day is below zero. It is drawn as the history start
+ * line is, under the chart and taking no pointer, and stays off the accessibility tree, as the
+ * scale labels and the hover card give the numbers.
+ */
+function ZeroLine({ place }: { place: number }) {
+  return (
+    <span
+      className="zero-line text-muted-foreground"
+      aria-hidden="true"
+      style={{ top: `${place * 100}%` }}
+    />
+  )
 }
 
 /** A drawn point with the period it stands for, which names it and says how much of it it holds. */
@@ -259,6 +313,7 @@ function MetricPlot({
   return (
     <div className="metric-chart">
       <h2>{heading}</h2>
+      {plot.note && <p className="note">{plot.note}</p>}
       {plot.legend && (
         <ul className="views-chart-legend">
           <li>
@@ -284,7 +339,12 @@ function MetricPlot({
           cardOf={({ day, period }) => periodHoverOf(plot.cardOf(day), period, history)}
           definition={definition}
           group={group}
-          overlay={overlay}
+          overlay={
+            <>
+              {overlay}
+              {plot.zeroLine && <ZeroLine place={zeroPlaceOf(plot.domain)} />}
+            </>
+          }
         />
       </div>
     </div>
@@ -313,7 +373,10 @@ function MetricPlot({
  * one, it holds its empty state: the toggles, the modes, the line "Choose a card to show its chart"
  * and the processed note, with no plot, axis, upload markers or running total note. With
  * `summaryCharts`, the channel summary's with the flag on (stillstats#293), the views chart draws
- * after RPM and the engaged views chart draws engaged views alone, headed "Engaged views". The
+ * after RPM and the engaged views chart draws engaged views alone, headed "Engaged views"; the
+ * subscribers gained chart after the views chart, and with `subscribersCard`, the net subscribers
+ * chart last, from a line at zero, noting with `netSubscribersEveryFormat` that it counts every
+ * format (stillstats#294). The
  * revenue chart shows only when the days carry
  * revenue and the total names its currency, which its amounts show in, and the RPM chart after it
  * exactly then. The mode is the address's, then the saved preference, then daily (`chartModeOf`).
@@ -349,6 +412,8 @@ export function MetricCharts({
   grouped = false,
   toggled = false,
   summaryCharts = false,
+  subscribersCard = false,
+  netSubscribersEveryFormat = false,
   choice,
 }: {
   days: ChartDay[]
@@ -385,6 +450,16 @@ export function MetricCharts({
    */
   summaryCharts?: boolean
   /**
+   * With `summaryCharts`, whether the layout holds the Subscribers card, whose net subscribers
+   * chart then draws (stillstats#294). Off when absent.
+   */
+  subscribersCard?: boolean
+  /**
+   * Whether the days' net subscribers count every format while a format is chosen, so the net
+   * subscribers chart notes it (stillstats#294). Off when absent.
+   */
+  netSubscribersEveryFormat?: boolean
+  /**
    * With `toggled`, the screen's chart choice (`useChartToggles`), whose toggles the charts part's
    * heading repeats (stillstats#291); absent where the cards toggle nothing.
    */
@@ -419,7 +494,7 @@ export function MetricCharts({
   const xs = useMemo(() => points.map((_, index) => index), [points])
   // One cursor for every chart, created here so a pointer, tap or key on any plot moves them all.
   const group = useChartCursor(xs)
-  const drawn = chartsDrawnOf(days, metrics, summaryCharts)
+  const drawn = chartsDrawnOf(days, metrics, summaryCharts, subscribersCard)
   // With the toggles on, the upload markers sit under the first chart shown, whatever chart that
   // is, and their day lines on every chart shown (stillstats#334); without them, under the engaged
   // views chart, so they show with it.
@@ -442,9 +517,13 @@ export function MetricCharts({
     return part === 'table' ? null : noteLine || null
   }
 
-  const plots = plotsOf(charts, total.currency, adsAndPremiumOnly, summaryCharts).filter(
-    ({ card }) => drawn.includes(card) && (shown === null || shown.includes(card)),
-  )
+  const plots = plotsOf(
+    charts,
+    total.currency,
+    adsAndPremiumOnly,
+    summaryCharts,
+    netSubscribersEveryFormat,
+  ).filter(({ card }) => drawn.includes(card) && (shown === null || shown.includes(card)))
 
   const modes = <ChartModes mode={mode} onChange={changeMode} />
   const toolbar = (

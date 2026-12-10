@@ -49,6 +49,7 @@ function chartsPlaceholderOn(
   toggles = false,
   revenueConsented = true,
   part?: 'charts' | 'table',
+  subscribersCard = false,
 ): string {
   return renderToStaticMarkup(
     createElement(
@@ -59,6 +60,7 @@ function chartsPlaceholderOn(
         ...(part ? { part } : {}),
         toggles,
         revenueConsented,
+        subscribersCard,
       }),
     ),
   )
@@ -187,7 +189,7 @@ describe('the charts placeholder with the chart toggles (stillstats#290)', () =>
 // stillstats#291: the placeholder holds the places of the charts card's heading toggles, one per
 // chart the page expects to draw, and the empty state's line for the saved empty set.
 describe("the charts placeholder's heading toggles and empty state (stillstats#291)", () => {
-  test('nothing saved, in Everything, holds a toggle place for each of the seven charts in the fixed order, before the toolbar, and one chart place', () => {
+  test('nothing saved, in Everything, holds a toggle place for each of the eight charts in the fixed order, before the toolbar, and one chart place', () => {
     const markup = chartsPlaceholderOn(defaultRoute, {}, true)
 
     expect(togglePlacesIn(markup)).toEqual([
@@ -196,6 +198,7 @@ describe("the charts placeholder's heading toggles and empty state (stillstats#2
       'Estimated revenue',
       'RPM',
       'Views',
+      'Subscribers gained',
       'Impressions',
       'Impressions click-through rate',
     ])
@@ -219,6 +222,7 @@ describe("the charts placeholder's heading toggles and empty state (stillstats#2
       'Engaged views',
       'Watch hours',
       'Views',
+      'Subscribers gained',
       'Impressions',
       'Impressions click-through rate',
     ])
@@ -233,9 +237,39 @@ describe("the charts placeholder's heading toggles and empty state (stillstats#2
       ([, shape]) => shape,
     )
 
-    expect(togglePlacesIn(markup)).toHaveLength(7)
+    expect(togglePlacesIn(markup)).toHaveLength(8)
     expect(shapes).toEqual(['toolbar', 'charts-empty', 'note', 'table'])
     expect(markup).not.toContain('class="metric-chart"')
+  })
+
+  // stillstats#294: the net subscribers chart lands only with the Subscribers card in the layout,
+  // and with a format chosen under its note that it counts every format.
+  test('with the Subscribers card in the layout, holds the net subscribers toggle place last, and a saved net chart its place, with a note place under a format', () => {
+    const saved: Preferences = { chartChoice: ['subscribers'] }
+    const all = chartsPlaceholderOn(defaultRoute, { ...saved }, true, true, 'charts', true)
+    const short = chartsPlaceholderOn(
+      { ...defaultRoute, format: 'short' },
+      { ...saved },
+      true,
+      true,
+      'charts',
+      true,
+    )
+    /** The shapes from the first chart place's heading to the axis, the chart places'. */
+    const chartShapesOf = (markup: string) => {
+      const shapes = [...markup.matchAll(/class="placeholder placeholder-([\w-]+)"/g)].map(
+        ([, shape]) => shape,
+      )
+      return shapes.slice(shapes.indexOf('heading'), shapes.indexOf('axis'))
+    }
+
+    expect(togglePlacesIn(all)?.at(-1)).toBe('Net subscribers')
+    expect(chartShapesOf(all)).toEqual(['heading', 'chart'])
+    expect(chartShapesOf(short)).toEqual(['heading', 'note', 'chart'])
+    // Without the card, the saved net chart holds the default's place, and no toggle place.
+    const without = chartsPlaceholderOn(defaultRoute, { ...saved }, true, true, 'charts')
+    expect(togglePlacesIn(without)).not.toContain('Net subscribers')
+    expect(chartShapesOf(without)).toEqual(['heading', 'chart'])
   })
 })
 

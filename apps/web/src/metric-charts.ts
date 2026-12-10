@@ -1,11 +1,14 @@
 import {
+  type ChannelDay,
+  type ChannelSummaryAnswer,
   type ChartCard,
   type ChartMode,
   chartCards,
   type RevenueCurrency,
   rpmRevenueOf,
+  type VideoFormatFilter,
 } from '@creator-analytics/api-types'
-import type { RpmOptions } from './cards.ts'
+import { cardLabels, type RpmOptions } from './cards.ts'
 import type { HoverCard } from './chart-slider.ts'
 import { ctrTextOf, dayCtrOf, daysCarryHistory, historyText, impressionsOf } from './history.ts'
 import type { ProductEvent } from './landing.ts'
@@ -16,8 +19,12 @@ import {
   axisLabelOf,
   type ChartDay,
   type ChartPoint,
+  daysCarry,
   daysCarryRevenue,
+  netSubscribersOf,
+  type SummaryDay,
   seriesNames,
+  subscribersGainedOf,
   viewsChartOf,
 } from './views-chart.ts'
 import { axisWatchHoursTextOf, watchHoursTextOf } from './watch-hours.ts'
@@ -32,8 +39,13 @@ export const metricChartsText = {
     rpm: 'RPM',
     // The views card's label and the numbers table's column (stillstats#293).
     views: seriesNames.views,
+    // The subscribers gained card's label (stillstats#294).
+    subscribersGained: cardLabels.subscribersGained,
     impressions: historyText.impressions,
     ctr: historyText.ctr,
+    // The Subscribers card's chart, gained less lost by day. Approved by Nick on 2026-12-09
+    // (stillstats#294), as its hover card's label too.
+    subscribers: 'Net subscribers',
   } satisfies Record<ChartCard, string>,
   // The channel summary's engaged views chart with the toggles on, which draws no views line, as the
   // views chart draws the views (stillstats#293). Approved by Nick on 2026-12-07 (stillstats#246).
@@ -42,7 +54,13 @@ export const metricChartsText = {
   modesLabel: 'Show numbers as',
   runningTotalNote:
     'The running total adds the daily numbers, so its last point can differ from the totals above.',
-  hoverLabels: { watchTime: 'Watch hours', revenue: 'Estimated revenue', rpm: 'RPM' },
+  hoverLabels: {
+    watchTime: 'Watch hours',
+    revenue: 'Estimated revenue',
+    rpm: 'RPM',
+    subscribersGained: cardLabels.subscribersGained,
+    netSubscribers: 'Net subscribers',
+  },
   // The charts card's line with every chart turned off. Approved word for word by Nick on
   // 2026-12-07 (stillstats#291). Change it only with Nick.
   emptyCharts: 'Choose a card to show its chart',
@@ -96,6 +114,13 @@ export interface MetricLines {
   engagedViewsOnly: MetricLine
   /** The views chart's line (stillstats#293). */
   views: MetricLine
+  /** The subscribers gained chart's line, or null when the days carry none (stillstats#294). */
+  subscribersGained: MetricLine | null
+  /**
+   * The net subscribers chart's line, the Subscribers card's chart, below zero on a losing day, or
+   * null when the days carry no net subscribers (stillstats#294).
+   */
+  subscribers: MetricLine | null
   /** The top is in minutes, as the days carry them, and shows as watch hours. */
   watchTime: MetricLine
   /**
@@ -112,6 +137,28 @@ export interface MetricLines {
   impressions: MetricLine | null
   /** The CTR line's scale, from 0 to 1, over the days with a CTR. Null exactly when `impressions` is. */
   ctr: MetricLine | null
+}
+
+/**
+ * The summary's days with each day's net subscribers, gained less lost, which the net subscribers
+ * chart draws (stillstats#294): with every format, the day's own; with a format chosen, the whole
+ * channel's on the same day (`everyFormatSubscribers`), never the format's own, since YouTube ties
+ * almost no unsubscribes to a format, and zero on a day those days lack. The days stay as they are,
+ * so the chart does not draw, when they carry no subscribers, as in an answer from before them, or
+ * with a format chosen and no whole channel's days, as when their read was refused.
+ */
+export function withNetSubscribersOf(
+  days: ChannelDay[],
+  everyFormatSubscribers: ChannelSummaryAnswer['everyFormatSubscribers'],
+  format: VideoFormatFilter,
+): SummaryDay[] {
+  const netOf = ({ subscribersGained = 0, subscribersLost = 0 }: Partial<ChannelDay>) =>
+    subscribersGained - subscribersLost
+  if (!days.every((day) => day.subscribersGained !== undefined)) return days
+  if (format === 'all') return days.map((day) => ({ ...day, netSubscribers: netOf(day) }))
+  if (!everyFormatSubscribers) return days
+  const everyFormatOf = new Map(everyFormatSubscribers.map((entry) => [entry.day, entry]))
+  return days.map((day) => ({ ...day, netSubscribers: netOf(everyFormatOf.get(day.day) ?? {}) }))
 }
 
 /** A day's estimated revenue, or 0 for a day that carries none. */
@@ -172,6 +219,12 @@ export function metricChartsOf(
     engagedViews: { top: views.top },
     engagedViewsOnly: lineOf(drawn.map(({ engagedViews }) => engagedViews)),
     views: lineOf(drawn.map(({ views }) => views)),
+    subscribersGained: daysCarry(drawn, 'subscribersGained')
+      ? lineOf(present(drawn.map(subscribersGainedOf)))
+      : null,
+    subscribers: daysCarry(drawn, 'netSubscribers')
+      ? lineOf(present(drawn.map(netSubscribersOf)))
+      : null,
     watchTime: lineOf(drawn.map(({ estimatedMinutesWatched }) => estimatedMinutesWatched)),
     revenue: earning ? lineOf(drawn.map(revenueOf)) : null,
     rpm: earning
@@ -195,8 +248,8 @@ export interface ScaleLabels {
 /**
  * The stacked charts' y axis labels, in compact notation as the locale writes it, the revenue and
  * RPM in the answer's currency: zero at the bottom, in the locale's own digits, or the chart's
- * lowest day when one is below zero.
- * The revenue and RPM charts' are null when they do not show. The hover cards and the tables keep
+ * lowest day when one is below zero, as the net subscribers chart's on a losing day.
+ * The revenue, RPM, subscribers gained and net subscribers charts' are null when they do not show. The hover cards and the tables keep
  * the full numbers.
  */
 export function scaleLabelsOf(
@@ -207,6 +260,8 @@ export function scaleLabelsOf(
   engagedViews: ScaleLabels
   engagedViewsOnly: ScaleLabels
   views: ScaleLabels
+  subscribersGained: ScaleLabels | null
+  subscribers: ScaleLabels | null
   watchTime: ScaleLabels
   revenue: ScaleLabels | null
   rpm: ScaleLabels | null
@@ -216,6 +271,11 @@ export function scaleLabelsOf(
   const { engagedViews, engagedViewsOnly, views, watchTime, revenue, rpm, impressions, ctr } =
     charts
   const zero = axisCountTextOf(0, locale)
+  const countLabelsOf = (line: MetricLine | null): ScaleLabels | null =>
+    line && {
+      top: axisCountTextOf(line.top, locale),
+      bottom: line.bottom === undefined ? zero : axisCountTextOf(line.bottom, locale),
+    }
   const moneyLabelsOf = (line: MetricLine | null): ScaleLabels | null =>
     line && currency
       ? {
@@ -227,6 +287,8 @@ export function scaleLabelsOf(
     engagedViews: { top: axisCountTextOf(engagedViews.top, locale), bottom: zero },
     engagedViewsOnly: { top: axisCountTextOf(engagedViewsOnly.top, locale), bottom: zero },
     views: { top: axisCountTextOf(views.top, locale), bottom: zero },
+    subscribersGained: countLabelsOf(charts.subscribersGained),
+    subscribers: countLabelsOf(charts.subscribers),
     watchTime: { top: axisWatchHoursTextOf(watchTime.top, locale), bottom: zero },
     revenue: moneyLabelsOf(revenue),
     rpm: moneyLabelsOf(rpm),
@@ -251,6 +313,35 @@ export function engagedViewsHoverOf(day: ChartDay, locale?: string): HoverCard {
   return {
     title: axisLabelOf(day, locale),
     values: [{ label: seriesNames.engagedViews, value: day.engagedViews.toLocaleString(locale) }],
+  }
+}
+
+/** The subscribers gained chart's hover card at a day as the chart draws it (stillstats#294). */
+export function subscribersGainedHoverOf(day: ChartDay, locale?: string): HoverCard {
+  return {
+    title: axisLabelOf(day, locale),
+    values: [
+      {
+        label: metricChartsText.hoverLabels.subscribersGained,
+        value: (subscribersGainedOf(day) ?? 0).toLocaleString(locale),
+      },
+    ],
+  }
+}
+
+/**
+ * The net subscribers chart's hover card at a day as the chart draws it (stillstats#294): the
+ * locale's minus sign on a losing day, and no plus sign on a gaining one.
+ */
+export function netSubscribersHoverOf(day: ChartDay, locale?: string): HoverCard {
+  return {
+    title: axisLabelOf(day, locale),
+    values: [
+      {
+        label: metricChartsText.hoverLabels.netSubscribers,
+        value: (netSubscribersOf(day) ?? 0).toLocaleString(locale),
+      },
+    ],
   }
 }
 
@@ -329,22 +420,29 @@ export function ctrHoverOf(day: ChartDay, locale?: string): HoverCard {
   }
 }
 
-/** Whether each chart's metric is in the metric set: RPM needs revenue and engaged views both. */
-function chartsInSetOf(metrics: MetricSet): Record<ChartCard, boolean> {
+/**
+ * Whether each chart's metric is in the metric set: RPM needs revenue and engaged views both. The
+ * net subscribers chart, whose Subscribers card declares no metric, needs that card in the layout
+ * (`subscribersCard`, stillstats#294).
+ */
+function chartsInSetOf(metrics: MetricSet, subscribersCard: boolean): Record<ChartCard, boolean> {
   return {
     engagedViews: metrics.has('engagedViews'),
     watchTime: metrics.has('watchTime'),
     revenue: metrics.has('revenue'),
     rpm: rpmShownIn(metrics),
     views: metrics.has('views'),
+    subscribersGained: metrics.has('subscribersGained'),
     impressions: metrics.has('impressions'),
     ctr: metrics.has('ctr'),
+    subscribers: subscribersCard,
   }
 }
 
 /**
  * Whether the days carry each chart's numbers: the revenue and RPM charts only when they carry
- * revenue, the impressions and CTR charts only when they carry the stored history.
+ * revenue, the impressions and CTR charts only when they carry the stored history, and the
+ * subscribers gained and net subscribers charts only when they carry those (stillstats#294).
  */
 function chartsOnDaysOf(days: ChartDay[]): Record<ChartCard, boolean> {
   const earning = daysCarryRevenue(days)
@@ -355,10 +453,18 @@ function chartsOnDaysOf(days: ChartDay[]): Record<ChartCard, boolean> {
     revenue: earning,
     rpm: earning,
     views: true,
+    subscribersGained: daysCarry(days, 'subscribersGained'),
     impressions: held,
     ctr: held,
+    subscribers: daysCarry(days, 'netSubscribers'),
   }
 }
+
+/**
+ * The charts only the channel summary's toggled stack draws (`summaryCharts`): the views chart
+ * (stillstats#293), and the subscribers gained and net subscribers charts (stillstats#294).
+ */
+const summaryOnlyCharts: readonly ChartCard[] = ['views', 'subscribersGained', 'subscribers']
 
 /**
  * The charts the days draw in the metric set (`metrics`, stillstats#124), which are the cards a
@@ -370,19 +476,22 @@ function chartsOnDaysOf(days: ChartDay[]): Record<ChartCard, boolean> {
  * every metric by default. The views chart, after RPM, draws only with `summaryCharts`, the channel
  * summary's stack with `release_chart_toggles` on, and with the views in the set (stillstats#293):
  * the stack with the flag off and a video's detail screen keep the views line on the engaged views
- * chart instead.
+ * chart instead. So do the subscribers gained chart, after the views chart, and the net subscribers
+ * chart, last, which needs the Subscribers card in the layout (`subscribersCard`) and the days'
+ * net subscribers (stillstats#294).
  */
 export function chartsDrawnOf(
   days: ChartDay[],
   metrics: MetricSet = everyMetric,
   summaryCharts = false,
+  subscribersCard = false,
 ): ChartCard[] {
   if (days.length === 0) return []
-  const inSet = chartsInSetOf(metrics)
+  const inSet = chartsInSetOf(metrics, subscribersCard)
   const onDays = chartsOnDaysOf(days)
   // The charts stack in the fixed chart order.
   return chartCards.filter(
-    (card) => inSet[card] && onDays[card] && (card !== 'views' || summaryCharts),
+    (card) => inSet[card] && onDays[card] && (summaryCharts || !summaryOnlyCharts.includes(card)),
   )
 }
 
@@ -439,14 +548,16 @@ export function chartToggledEvent(metric: ChartCard, on: boolean): ProductEvent 
  * whatever lands, as the cards' placeholder holds the revenue and history cards' places
  * (stillstats#133). Only the screen's own `charts` count, every chart by default, and a video's
  * detail screen's `detailCharts` there (stillstats#292). With none, the placeholder holds no charts
- * place at all, as no chart lands (stillstats#333).
+ * place at all, as no chart lands (stillstats#333). The net subscribers chart counts with the
+ * Subscribers card in the layout (`subscribersCard`, stillstats#294), whatever the answer.
  */
 export function chartsExpectedOf(
   metrics: MetricSet,
   revenueConsented: boolean,
   charts: readonly ChartCard[] = chartCards,
+  subscribersCard = false,
 ): ChartCard[] {
-  const inSet = chartsInSetOf(metrics)
+  const inSet = chartsInSetOf(metrics, subscribersCard)
   const earning = (card: ChartCard) => card === 'revenue' || card === 'rpm'
   return chartCards.filter(
     (card) => charts.includes(card) && inSet[card] && (revenueConsented || !earning(card)),
@@ -464,8 +575,9 @@ export function chartsHeldOf(
   metrics: MetricSet,
   revenueConsented: boolean,
   charts: readonly ChartCard[] = chartCards,
+  subscribersCard = false,
 ): ChartCard[] {
-  return chartsShownOf(choice, chartsExpectedOf(metrics, revenueConsented, charts))
+  return chartsShownOf(choice, chartsExpectedOf(metrics, revenueConsented, charts, subscribersCard))
 }
 
 /**

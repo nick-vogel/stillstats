@@ -2250,6 +2250,20 @@
   white-space: nowrap;
 }
 
+/* The net subscribers plot's line at zero (stillstats issue 294), at zero's place, which the app
+   sets as its top: a solid line the full width of the plot in the axis's ink, above the bottom
+   edge when a day is below zero. Like the history start it sits under the series and the cursor
+   and takes no pointer. */
+.zero-line {
+  position: absolute;
+  inset-inline: 0;
+  height: 0;
+  border-block-start: 1px solid currentColor;
+  opacity: 0.6;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
 /* The charts stack on one x axis. */
 .metric-chart {
   display: grid;

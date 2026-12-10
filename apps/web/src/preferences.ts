@@ -194,6 +194,14 @@ export function layoutOf(saved: Preferences): Readonly<Layout> {
 }
 
 /**
+ * Whether the current layout holds the Subscribers card, which declares no metric, so its net
+ * subscribers chart draws only while the layout holds it (stillstats#294).
+ */
+export function subscribersCardIn(saved: Preferences): boolean {
+  return layoutOf(saved).cards.some(({ type }) => type === 'subscribers')
+}
+
+/**
  * The view, Everything or Revenue only, read from the built-in layout the current layout came
  * from: Revenue only for one from Revenue only, else Everything. It takes no route, as the address
  * never carries it. Since the layout dialog took over Settings' switch (stillstats#128), no screen

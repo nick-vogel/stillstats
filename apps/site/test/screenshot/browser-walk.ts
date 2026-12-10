@@ -216,7 +216,10 @@
 // when the default shows other than engaged views alone, when a real press on the watch hours label
 // does not save a choice of two, and, the video's read held, when the placeholder holds other than
 // two chart places or the charts part, from the section's top to the note under the axis, is not
-// as tall as it lands.
+// as tall as it lands; and at 1440x900 on the last 7 days, which hold the sample's losing day,
+// when a real press on the Subscribers card's label does not show the net subscribers chart after
+// engaged views, when its zero line does not lie inside its plot, strictly above its bottom edge
+// and below its top, or when its bottom scale label is not below zero (stillstats#294).
 // After those, at 1280px in light mode, it drags with
 // the real mouse (stillstats#130): outside edit mode a drag moves nothing and saves nothing; in edit mode a drag
 // of a card's handle onto another card puts it in that card's place, as the arrow keys would, with
@@ -248,6 +251,7 @@ import { gzipSync } from 'node:zlib'
 import {
   appliedCopyOf,
   type ChannelSummaryAnswer,
+  daysFrom,
   type LayoutCard,
   type VideoDetailAnswer,
   type VideoListAnswer,
@@ -284,6 +288,7 @@ import {
 } from '../../src/signed-in.ts'
 import {
   lastProcessedDay,
+  losingDay,
   sampleChannel,
   sampleSecondChannel,
   sampleSupport,
@@ -9460,6 +9465,62 @@ try {
           }),
       )
     }
+
+    // stillstats#294: at 1440x900 on the paid sample channel, every format, on the last 7 days,
+    // which hold the sample's losing day (`losingDay`), a real press on the Subscribers card's label
+    // shows the net subscribers chart after engaged views, whose zero line lies inside its plot,
+    // strictly above its bottom edge and below its top, and whose bottom scale label is below zero.
+    await walk('state: the net subscribers chart draws from its zero line at 1440px', () =>
+      withChartToggles(async () => {
+        const where = 'With the chart toggles on at 1440px on the last 7 days,'
+        if (daysFrom(losingDay, lastProcessedDay) >= 7 || losingDay > lastProcessedDay) {
+          throw new Error(`${where} the sample's losing day ${losingDay} is outside the window`)
+        }
+        await send('Emulation.setDeviceMetricsOverride', { ...wideAt(1440), mobile: false })
+        await goTo({ path: '/app/?window=last7', page: false })
+        await chartsShownAre([toggleHeadings.engagedViews], `${where} by default`)
+        await pressCardToggle('Subscribers')
+        await chartsShownAre(
+          [toggleHeadings.engagedViews, 'Net subscribers'],
+          `${where} after a press on the Subscribers label`,
+        )
+        const net = (await evaluate(`(() => {
+          const chart = [...document.querySelectorAll('section.metric-charts .metric-chart')].find(
+            (each) => each.closest('.placeholders') === null && each.querySelector('h2')?.textContent === 'Net subscribers',
+          )
+          const plot = chart?.querySelector('.chart-plot')?.getBoundingClientRect()
+          const line = chart?.querySelector('.zero-line')?.getBoundingClientRect()
+          return {
+            plot: plot && { top: plot.top, bottom: plot.bottom, left: plot.left, right: plot.right },
+            line: line && { top: line.top, bottom: line.bottom, left: line.left, right: line.right },
+            bottomLabel: chart?.querySelectorAll('.chart-label')[1]?.textContent ?? null,
+          }
+        })()`)) as {
+          plot?: { top: number; bottom: number; left: number; right: number }
+          line?: { top: number; bottom: number; left: number; right: number }
+          bottomLabel: string | null
+        }
+        const { plot, line, bottomLabel } = net
+        if (
+          !plot ||
+          !line ||
+          line.left < plot.left - 0.5 ||
+          line.right > plot.right + 0.5 ||
+          line.top <= plot.top ||
+          line.bottom >= plot.bottom
+        ) {
+          throw new Error(
+            `${where} the net subscribers chart's zero line is not inside its plot, above its bottom edge: ${JSON.stringify(net)}`,
+          )
+        }
+        // The locale's minus sign, a hyphen-minus in en-US.
+        if (!bottomLabel || !/^[-\u2212]\d/.test(bottomLabel)) {
+          throw new Error(
+            `${where} the net subscribers chart's bottom scale label is ${JSON.stringify(bottomLabel)}, not below zero`,
+          )
+        }
+      }),
+    )
   }
 
   // stillstats#255: with the summary rhythm on, at 1440px and at 375px in light mode, in

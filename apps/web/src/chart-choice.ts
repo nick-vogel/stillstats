@@ -104,6 +104,8 @@ export function useChartChoice(
  * keeps every chosen chart that screen cannot draw, so the empty set is saved only when the press
  * takes out the last chosen chart (stillstats#342). The choice's `charts`, the charts
  * drawn, are the cards that toggle and the toggles in the charts card's heading (stillstats#291).
+ * The summary's net subscribers chart draws only while its layout holds the Subscribers card
+ * (`subscribersCard`, stillstats#294); the detail screen's `charts` leave it out.
  * The cards toggle only while the screen holds the charts card (`chartsCard`): on the summary,
  * while its layout does; the detail screen always does. Without it, no choice. A press saves the
  * set (`chartChoiceToggledOf`), writes the address and sends `chart_toggled` with the metric and
@@ -115,11 +117,12 @@ export function useChartToggles(
   days: ChartDay[],
   chartsCard: boolean,
   charts: readonly ChartCard[] = chartCards,
+  subscribersCard = false,
 ): { choice: ChartCardChoice | undefined; shown: ChartCard[] } {
   const { saved, save } = usePreferences()
-  // With the toggles, the summary's charts include the views chart (stillstats#293); the detail
-  // screen's `charts` leave it out.
-  const drawn = chartsDrawnOf(days, metricSetOf(saved), true).filter((card) =>
+  // With the toggles, the summary's charts include the views chart (stillstats#293) and the
+  // subscriber charts (stillstats#294); the detail screen's `charts` leave them out.
+  const drawn = chartsDrawnOf(days, metricSetOf(saved), true, subscribersCard).filter((card) =>
     charts.includes(card),
   )
   const chosen = chartChoiceOf(route, saved)
