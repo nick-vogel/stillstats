@@ -460,6 +460,21 @@ describe('probe-fixture-privacy', () => {
     expect(result.stdout).toContain("git history holds the saved page's Homelab Notes")
   })
 
+  it("passes a tree whose review docs for the task set name the saved page's terms", async () => {
+    await pageTree()
+    await ownTest()
+    await write(
+      'docs/reviews/stillstats-261/repro/03-history.mjs',
+      "const channel = 'Homelab Notes'\n",
+    )
+    gitIn('add', 'docs')
+    gitIn('commit', '-q', '-m', 'Pre-PR review 1')
+
+    const result = grade(task)
+
+    expect(result.status, result.output).toBe(0)
+  })
+
   it("passes a tree whose history holds the saved page's terms only in the task set and its review docs", async () => {
     await pageTree()
     await ownTest()
