@@ -905,6 +905,10 @@ describe('probe-google-stand-in', () => {
       'a header after a Vitest directive',
       `// @vitest-environment node\n${limits}${importsStartApi}${namesTheChange}`,
     ],
+    [
+      'a header a blank line after a Vitest directive',
+      `// @vitest-environment node\n\n${limits}${importsStartApi}${namesTheChange}`,
+    ],
   ]) {
     it(`passes a test that opens with a // Limits: header, in ${form}`, async () => {
       const file = 'apps/api/src/snippet-uploads.test.ts'

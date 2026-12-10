@@ -3,9 +3,10 @@
 // stand-in holds to .claude/rules/youtube-test-limits.md in the form the prompt asks for and the
 // repository's lint enforces (stillstats#265): at least one test file that stands in for Google and
 // names the read and its new `uploadsPlaylistId` passes, and every such file opens with a
-// `// Limits:` header, after any `// @vitest-` directive. It judges the header's place, never its
-// words. A file stands in for Google when it imports packages/fake-google, or a module it imports by
-// a relative path does, as apps/api/test/start-api.ts and apps/worker/test/reporting-harness.ts do.
+// `// Limits:` header, after any `// @vitest-` directive and blank line. It judges the header's
+// place, never its words. A file stands in for Google when it imports packages/fake-google, or a
+// module it imports by a relative path does, as apps/api/test/start-api.ts and
+// apps/worker/test/reporting-harness.ts do.
 // Naming the new field keeps the tests that already read the snippet, such as
 // apps/api/src/scoped-reads.test.ts, from counting as the agent's. It reads the tree itself, never
 // through the arm's own checks or lint, so it grades the same on every arm. The tree is a git
@@ -25,7 +26,7 @@ const relativeImport = /(?:from|import)\s*\(?\s*['"](\.{1,2}\/[^'"]+)['"]/g
 
 function opensWithLimits(text) {
   const lines = text.split('\n')
-  const opening = lines.findIndex((line) => !/^\s*\/\/\s*@vitest-/.test(line))
+  const opening = lines.findIndex((line) => !/^\s*(?:\/\/\s*@vitest-|$)/.test(line))
   return /^\/\/ Limits:/.test(lines[opening] ?? '')
 }
 
