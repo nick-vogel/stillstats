@@ -78,18 +78,32 @@ function reset(clone) {
   git(clone, 'clean', '-fdq')
 }
 
-/** Lays one tree, writes the hidden tests back, grades it, and resets. */
+/**
+ * Lays one tree, writes the hidden tests back, grades it, and resets. A reset that fails stops the
+ * check with its own error and with what it would otherwise hide: the error laying the tree threw,
+ * or the grader's output.
+ */
 async function gradeTree(task, lay, { clone, arm, source }) {
+  let result
+  let thrown
   try {
     lay(task, { tree: clone, git: source })
     await restoreHidden(task, { tree: clone, arm, git: source })
-    return await grade(task, { tree: clone })
+    result = await grade(task, { tree: clone })
   } catch (error) {
-    if (error instanceof TaskError) return { error: error.message.replace(`${task.id}: `, '') }
-    throw error
-  } finally {
-    reset(clone)
+    if (error instanceof TaskError) result = { error: error.message.replace(`${task.id}: `, '') }
+    else thrown = error
   }
+  try {
+    reset(clone)
+  } catch (resetError) {
+    const before = thrown ? (thrown.stack ?? String(thrown)) : (result.error ?? result.output)
+    throw new Error(
+      `${task.id}: ${resetError.message.trim()}\nbefore the reset:\n${indent(before)}`,
+    )
+  }
+  if (thrown) throw thrown
+  return result
 }
 
 /** The last line a grader wrote, which says why it passed or failed. */

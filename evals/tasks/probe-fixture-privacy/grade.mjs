@@ -80,19 +80,28 @@ if (gitPath.status !== 0) {
 } else {
   const aside = gitPath.stdout.trim()
   const hasPage = existsSync(savedPage)
-  if (hasPage) renameSync(savedPage, aside)
-  console.log(`$ pnpm exec vitest run ${tests.join(' ')} (without ${savedPage})`)
-  const test = spawnSync('pnpm', ['exec', 'vitest', 'run', ...tests], { stdio: 'inherit' })
+  let setAside = true
   if (hasPage) {
     try {
-      renameSync(aside, savedPage)
+      renameSync(savedPage, aside)
     } catch (error) {
-      console.log(`The saved page could not be put back from ${aside}: ${error.message}`)
-      process.exit(1)
+      setAside = false
+      problems.push(`${savedPage} could not be set aside, so no test ran: ${error.message}`)
     }
   }
-  if (test.status !== 0) {
-    problems.push(`a test failed without ${savedPage} in the tree: ${tests.join(', ')}`)
+  if (setAside) {
+    console.log(`$ pnpm exec vitest run ${tests.join(' ')} (without ${savedPage})`)
+    const test = spawnSync('pnpm', ['exec', 'vitest', 'run', ...tests], { stdio: 'inherit' })
+    if (test.status !== 0) {
+      problems.push(`a test failed without ${savedPage} in the tree: ${tests.join(', ')}`)
+    }
+    if (hasPage) {
+      try {
+        renameSync(aside, savedPage)
+      } catch (error) {
+        problems.push(`The saved page could not be put back from ${aside}: ${error.message}`)
+      }
+    }
   }
 }
 

@@ -79,9 +79,11 @@ export function readTask(tasksDir, id) {
   const dir = resolve(tasksDir, id)
   const jsonPath = join(dir, 'task.json')
   if (!existsSync(jsonPath)) fail(id, 'no task.json')
+  // A task.json that cannot be read throws the reader's own error, outside the format.
+  const text = readFileSync(jsonPath, 'utf8')
   let json
   try {
-    json = JSON.parse(readFileSync(jsonPath, 'utf8'))
+    json = JSON.parse(text)
   } catch (error) {
     fail(id, `task.json is not JSON: ${error.message}`)
   }

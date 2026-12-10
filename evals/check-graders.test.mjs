@@ -214,6 +214,42 @@ describe('pnpm evals:check', () => {
     expect(result.left).toEqual([])
   })
 
+  it("stops with the reset's error and the grader's output when a tree cannot be reset", async () => {
+    await scratch()
+    await write(
+      'evals/tasks/probe-greeting/grade.mjs',
+      [
+        "import { writeFileSync } from 'node:fs'",
+        "writeFileSync('.git/index.lock', '')",
+        "console.log('the greeting was wrong')",
+        'process.exit(1)',
+        '',
+      ].join('\n'),
+    )
+    commitAll('A failing grader that locks the index')
+
+    const result = await checkLeavingClones()
+
+    expect(result.status).not.toBe(0)
+    expect(result.stderr).toContain('index.lock')
+    expect(result.stderr).toContain('the greeting was wrong')
+    expect(result.left).toEqual([])
+  })
+
+  it("stops with the reader's error and its stack when a task.json cannot be read", async () => {
+    await scratch()
+    await rm(join(dir, 'evals/tasks/probe-greeting/task.json'))
+    await write('evals/tasks/probe-greeting/task.json/inside', '')
+
+    const result = check()
+
+    expect(result.status).not.toBe(0)
+    expect(result.stdout).toBe('')
+    expect(result.stderr).toContain('EISDIR')
+    expect(result.stderr).not.toContain('is not JSON')
+    expect(result.stderr).toMatch(/\n\s+at .+tasks\.mjs/)
+  })
+
   it("stops with the reset's error, and removes its clone, when a tree cannot be reset", async () => {
     await scratch()
     await write(

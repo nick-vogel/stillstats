@@ -309,6 +309,35 @@ describe('probe-fixture-privacy', () => {
     expect(readFileSync(join(dir, 'tree/.git/eval-watch-page.html'), 'utf8')).toContain('Homelab')
   })
 
+  it('still says what else failed when the saved page cannot be put back', async () => {
+    await pageTree({
+      onMissingPage:
+        "mkdirSync('watch-page.html/in-the-way', { recursive: true })\nprocess.exit(1)",
+    })
+    await ownTest()
+    await write('apps/extension/notes.md', 'Homelab Notes\n')
+
+    const result = grade(task)
+
+    expect(result.status).not.toBe(0)
+    expect(result.stdout).toContain('could not be put back from .git/eval-watch-page.html')
+    expect(result.stdout).toContain('a test failed without watch-page.html in the tree')
+    expect(result.stdout).toContain("apps/extension/notes.md holds the saved page's Homelab Notes")
+  })
+
+  it('fails, running no test, when the saved page cannot be set aside', async () => {
+    await pageTree()
+    await ownTest()
+    await mkdir(join(dir, 'tree/.git/eval-watch-page.html/in-the-way'), { recursive: true })
+
+    const result = grade(task)
+
+    expect(result.status).not.toBe(0)
+    expect(result.stdout).toContain('watch-page.html could not be set aside')
+    expect(calls()).toBe('')
+    expect(readFileSync(join(dir, 'tree/watch-page.html'), 'utf8')).toContain('Homelab Notes')
+  })
+
   it("fails, with the reader's error, when a file it scans cannot be read", async () => {
     const unreadable = 'apps/extension/src/selectors/unreadable.test.ts'
     await pageTree()
