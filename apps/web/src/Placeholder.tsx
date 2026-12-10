@@ -1,4 +1,4 @@
-import type { ListedChannel } from '@creator-analytics/api-types'
+import type { ChartCard, ListedChannel } from '@creator-analytics/api-types'
 import { type CSSProperties, Fragment, useEffect, useState } from 'react'
 import { launchChartRows } from './launch-chart.ts'
 import { chartsHeldOf } from './metric-charts.ts'
@@ -143,24 +143,33 @@ export function TablePlaceholder({ rows }: { rows: number }) {
  * Without `revenueConsented`, the channel on view's revenue consent, it holds no revenue or RPM
  * chart's place, as none lands; a channel with consent but no revenue, or without the stored
  * history, moves up by the places of those charts when the numbers land, since only the answer
- * tells.
+ * tells. Only the screen's own `charts` hold a place, every chart by default; a video's detail
+ * screen passes its `detailCharts` (stillstats#292). Without `uploadMarkers`, as on the detail,
+ * which draws no upload marker, it holds neither marker row.
  */
 export function MetricChartsPlaceholder({
   route,
   part,
   toggles = false,
   revenueConsented = true,
+  charts,
+  uploadMarkers = true,
 }: {
   route: Route
   part?: 'charts' | 'table'
   toggles?: boolean
   revenueConsented?: boolean
+  charts?: readonly ChartCard[]
+  uploadMarkers?: boolean
 }) {
   const { saved } = usePreferences()
   const mode = chartModeOf(route, saved)
   const metrics = metricSetOf(saved)
   const engagedViewsShown = metrics.has('engagedViews')
-  const held = toggles ? chartsHeldOf(chartChoiceOf(route, saved), metrics, revenueConsented) : []
+  const markersShown = uploadMarkers && engagedViewsShown
+  const held = toggles
+    ? chartsHeldOf(chartChoiceOf(route, saved), metrics, revenueConsented, charts)
+    : []
   return (
     <div className={`video-detail-section metric-charts${toggles ? ' metric-charts-toggled' : ''}`}>
       {part !== 'table' && toggles && (
@@ -173,13 +182,13 @@ export function MetricChartsPlaceholder({
                 {card === 'engagedViews' && <Placeholder shape="legend" />}
                 <Placeholder shape="chart" />
               </div>
-              {engagedViewsShown && index === 0 && held.length > 1 && (
+              {markersShown && index === 0 && held.length > 1 && (
                 <Placeholder shape="upload-markers" />
               )}
             </Fragment>
           ))}
           <Placeholder shape="axis" />
-          {engagedViewsShown && <Placeholder shape="upload-markers" />}
+          {markersShown && <Placeholder shape="upload-markers" />}
           {mode === 'aggregate' && <Placeholder shape="total-note" />}
           <Placeholder shape="note" />
         </>

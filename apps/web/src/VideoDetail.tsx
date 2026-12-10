@@ -22,10 +22,11 @@ import { readAnswer } from './api.ts'
 import { holdBarHeightOn } from './bar-height.ts'
 import { Cards } from './Cards.tsx'
 import { ControlsBar, useChannelBounds } from './ControlsBar.tsx'
+import { useChartChoice, useChartToggles } from './chart-choice.ts'
 import { boundsOf } from './custom-range.ts'
 import { Figures } from './Figures.tsx'
 import { loadingText } from './loading.ts'
-import { MetricCharts, useChartChoice } from './MetricCharts.tsx'
+import { MetricCharts } from './MetricCharts.tsx'
 import type { MetricSet } from './metric-set.ts'
 import {
   CardsPlaceholder,
@@ -77,6 +78,7 @@ import { VideoStepper } from './VideoStepper.tsx'
 import {
   type DetailSections,
   detailCardCountOf,
+  detailCharts,
   detailCurrencyNoteOf,
   detailDaysOf,
   detailSectionsOf,
@@ -221,7 +223,11 @@ function VideoDetailHead({
  * the metric set. The cards and smaller figures follow the set (`metrics`, `headlineOf`), and the
  * since publish table its section (`sections`): in Revenue only (stillstats#104), the revenue card
  * alone or its message, the currency note, and the revenue chart with its numbers table, with no
- * smaller figures and no since publish table.
+ * smaller figures and no since publish table. With `chartToggles` (`release_chart_toggles`,
+ * stillstats#292), at every screen size, the engaged views, watch hours, revenue and RPM cards
+ * toggle their charts in or out of the stack, as on the channel summary (`useChartToggles` over
+ * `detailCharts`), and the stacked-charts breakpoint does not apply; without it, on a screen too
+ * small to stack the charts, the cards choose the one that shows (`useChartChoice`).
  */
 function VideoDetailSections({
   answer,
@@ -230,6 +236,7 @@ function VideoDetailSections({
   onGiveRevenueConsent,
   metrics,
   sections,
+  chartToggles,
 }: {
   answer: VideoDetailAnswer
   route: Route
@@ -237,14 +244,18 @@ function VideoDetailSections({
   onGiveRevenueConsent: () => void
   metrics: MetricSet
   sections: DetailSections
+  chartToggles: boolean
 }) {
   const delayNote = delayNoteOf(answer.lastProcessedDay)
   const adsAndPremiumOnly = rpmAdsAndPremiumOnlyOf(usePreferences().saved)
   const headline = headlineOf(answer, undefined, { adsAndPremiumOnly, metrics })
   const currencyNote = detailCurrencyNoteOf(answer, metrics)
   const days = detailDaysOf(answer)
-  // On a screen too small to stack the charts, the cards choose the one that shows.
-  const { choice, shown } = useChartChoice(route, navigate, days)
+  // Both on every render, so the hooks keep their order whatever the flag; the flag picks one. The
+  // detail screen has no layout, so it always holds its charts.
+  const stackChoice = useChartChoice(route, navigate, days)
+  const toggles = useChartToggles(route, navigate, days, true, detailCharts)
+  const { choice, shown } = chartToggles ? toggles : stackChoice
   if (answer.awaitingProcessing)
     return (
       <>
@@ -264,6 +275,7 @@ function VideoDetailSections({
         navigate={navigate}
         note={delayNote}
         shown={shown}
+        toggled={chartToggles}
       />
       {/* From the answer alone, never the window: the same in every date range. */}
       {sections.sincePublish && <SincePublishTable sincePublish={answer.sincePublish} />}
@@ -300,7 +312,9 @@ function VideoDetailBreakdowns({ answer }: { answer: VideoDetailAnswer }) {
  * it stays while a step or a window change is read, until the next answer lands. In Revenue only
  * (stillstats#104), the screen shows what the video earned and nothing else: the head without
  * "Sponsor report", and none of audience retention, its player, or the breakdowns
- * (`detailSectionsOf`), so nothing loads from YouTube there at all.
+ * (`detailSectionsOf`), so nothing loads from YouTube there at all. With `chartToggles`
+ * (`release_chart_toggles`, stillstats#292), the cards toggle the charts, and the placeholder holds
+ * the chosen charts' places, the revenue and RPM ones only with `revenueConsented`.
  */
 export function VideoDetailScreen({
   video,
@@ -311,6 +325,8 @@ export function VideoDetailScreen({
   route,
   navigate,
   onGiveRevenueConsent,
+  chartToggles = false,
+  revenueConsented = false,
 }: {
   video: string
   /** The video's detail, or null while it is read. */
@@ -323,6 +339,10 @@ export function VideoDetailScreen({
   route: Route
   navigate: Navigate
   onGiveRevenueConsent: () => void
+  /** Whether `release_chart_toggles` is on (stillstats#292): off when absent. */
+  chartToggles?: boolean
+  /** Whether the channel on view has revenue consent, for the placeholder's chart places. */
+  revenueConsented?: boolean
 }) {
   const { saved } = usePreferences()
   const metrics = metricSetOf(saved)
@@ -378,6 +398,7 @@ export function VideoDetailScreen({
             onGiveRevenueConsent={onGiveRevenueConsent}
             metrics={metrics}
             sections={sections}
+            chartToggles={chartToggles}
           />
         ) : (
           <VideoDetailPlaceholder
@@ -386,6 +407,8 @@ export function VideoDetailScreen({
             withHead={head === null}
             metrics={metrics}
             sections={sections}
+            chartToggles={chartToggles}
+            revenueConsented={revenueConsented}
           />
         )}
         {!awaiting && sections.audienceRetention && (
@@ -436,7 +459,9 @@ export function VideoDetailScreen({
  * a cold open of its address, holds every section. Each place follows the metric set (`metrics`,
  * stillstats#125) as what lands does: in Revenue only (stillstats#104), one card, and the one
  * revenue chart, with no smaller figures and no since publish table (`sections`); the awaiting
- * answer's are the same.
+ * answer's are the same. With `chartToggles` (stillstats#292), the charts' place holds the places
+ * of the chosen charts the screen draws (`detailCharts`), the revenue and RPM ones only with
+ * `revenueConsented`, and no upload marker rows, as the detail draws none.
  */
 function VideoDetailPlaceholder({
   video,
@@ -444,12 +469,16 @@ function VideoDetailPlaceholder({
   withHead,
   metrics,
   sections,
+  chartToggles,
+  revenueConsented,
 }: {
   video: string
   route: Route
   withHead: boolean
   metrics: MetricSet
   sections: DetailSections
+  chartToggles: boolean
+  revenueConsented: boolean
 }) {
   const head = withHead && (
     <div className="video-detail-head">
@@ -476,7 +505,13 @@ function VideoDetailPlaceholder({
       {head}
       <CardsPlaceholder count={detailCardCountOf(sincePublishKnownFor(video), route, metrics)} />
       {figureCount > 0 && <FiguresPlaceholder count={figureCount} smaller />}
-      <MetricChartsPlaceholder route={route} />
+      <MetricChartsPlaceholder
+        route={route}
+        toggles={chartToggles}
+        revenueConsented={revenueConsented}
+        charts={detailCharts}
+        uploadMarkers={false}
+      />
       {sections.sincePublish && (
         <div className="video-detail-section">
           <Placeholder shape="heading" />
@@ -618,7 +653,8 @@ function withoutRefused(pages: ListPages, page?: number): ListPages {
  * and links to the previous and next video of that list (`useListPages`). It reads again when the
  * saved currency changes, and only once every save made so far has settled, so revenue never comes
  * back in the currency before the change. With no channel yet, while the channels are read, it
- * holds the screen's place and reads nothing.
+ * holds the screen's place and reads nothing. With `chartToggles` (`release_chart_toggles`,
+ * stillstats#292), its cards toggle its charts, as the channel summary's do.
  */
 export function VideoDetail({
   channel,
@@ -626,6 +662,7 @@ export function VideoDetail({
   route,
   navigate,
   onGiveRevenueConsent,
+  chartToggles = false,
 }: {
   channel: ListedChannel | null
   video: string
@@ -633,8 +670,14 @@ export function VideoDetail({
   navigate: Navigate
   /** Opens the revenue consent screen for the channel on view. */
   onGiveRevenueConsent: () => void
+  /**
+   * Whether `release_chart_toggles` is on (stillstats#292), which App reads: off when absent, as
+   * outside App. The one way the flag reaches the detail screen.
+   */
+  chartToggles?: boolean | undefined
 }) {
   const channelId = channel === null ? null : channel.id
+  const revenueConsented = channel !== null && channel.revenueConsentedAt !== null
   const [held, setView] = useState<VideoDetailView | null>(null)
   const view = viewOfVideo(held, video)
   const opened = useRef<string | null>(null)
@@ -737,6 +780,8 @@ export function VideoDetail({
             route={route}
             navigate={navigate}
             onGiveRevenueConsent={onGiveRevenueConsent}
+            chartToggles={chartToggles}
+            revenueConsented={revenueConsented}
           />
         )
       )}
