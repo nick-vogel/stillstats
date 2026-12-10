@@ -965,3 +965,38 @@ describe("the summary view's uploads", () => {
     expect(view).toMatchObject({ kind: 'figures', uploads })
   })
 })
+
+describe("the average view duration card's change (stillstats#278)", () => {
+  test('a range with no views, which has no average view duration, keeps its change line empty against an earlier range with views', () => {
+    // Google omits the rows of a range with no data, which the API reads as a zero of each metric.
+    const noViews: ChannelSummaryAnswer = {
+      ...answer,
+      window: 'custom',
+      engagedViews: 0,
+      views: 0,
+      estimatedMinutesWatched: 0,
+      subscribersGained: 0,
+      averageViewDuration: 0,
+      earlier: {
+        from: '2026-10-01',
+        to: '2026-10-01',
+        totals: {
+          engagedViews: 30,
+          views: 40,
+          estimatedMinutesWatched: 133,
+          subscribersGained: 0,
+          averageViewDuration: 200,
+          revenue: { refusal: 'consent_missing' },
+        },
+      },
+    }
+
+    const view = summaryViewOf(noViews, 'en-US', { compare: true })
+    const card =
+      view.kind === 'figures'
+        ? view.cards.find((each) => each.type === 'averageViewDuration')
+        : undefined
+
+    expect(card?.change).toBeNull()
+  })
+})

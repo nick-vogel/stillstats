@@ -197,6 +197,29 @@ export interface EarlierRevenue {
 }
 
 /**
+ * The earlier range's impressions and CTR from the stored history, counted as the summary's
+ * `history` counts its own, of the format asked for (stillstats#278).
+ */
+export interface EarlierHistory {
+  impressions: number
+  /** The channel CTR over the earlier range, from 0 to 1 (ADR 0013). Null with no impressions. */
+  ctr: number | null
+  /** Never present, as on `EarlierRevenue`, so `refusal` tells this from `EarlierHistoryRefusal`. */
+  refusal?: never
+}
+
+/**
+ * Why the earlier totals carry no impressions or CTR: `history_not_held` when the stored history
+ * does not hold every day of the earlier range, as a range is whole or nothing, such as one that
+ * starts before the **History start** or holds the days of a **Free period**, or is no longer
+ * readable, as an ended channel's past its purge date; `history_failed` when
+ * the read of it failed, which refuses this figure alone and never the summary.
+ */
+export interface EarlierHistoryRefusal {
+  refusal: 'history_not_held' | 'history_failed'
+}
+
+/**
  * The earlier range's totals, YouTube's own for the channel or the summary's format, each read as
  * the summary reads its own.
  */
@@ -209,6 +232,11 @@ export interface EarlierTotals {
   averageViewDuration: number
   /** Its estimated revenue, or why it carries none, as the summary's `revenue` says. */
   revenue: EarlierRevenue | RevenueRefusal
+  /**
+   * Its impressions and CTR from the stored history, which costs no YouTube read, or why it
+   * carries none. Present exactly when the summary carries its own `history`.
+   */
+  history?: EarlierHistory | EarlierHistoryRefusal
 }
 
 /**

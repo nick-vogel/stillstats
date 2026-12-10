@@ -1,6 +1,7 @@
 import {
   type ChannelSummaryEarlier,
   daysFrom,
+  type EarlierHistory,
   type EarlierTotals,
   gridColumns,
   type Preferences,
@@ -11,17 +12,23 @@ import {
 import type { RatioLine } from './cards.ts'
 import type { ProductEvent } from './landing.ts'
 import { compareToEarlierRangeOf } from './preferences.ts'
+import { timeLabelOf } from './retention.ts'
 import { wrappableMoneyTextOf } from './revenue.ts'
 import { isCalendarWindow, type Route } from './route.ts'
 import { watchHoursTextOf } from './watch-hours.ts'
 
-// Every text here is approved by Nick word for word on 2026-12-07, in stillstats#248, and the short
-// forms "Too new" and "Unavailable" and the whole percent from 100% up on 2026-12-09, in
-// stillstats#277. Change it only with Nick.
+// Every text here is approved by Nick word for word on 2026-12-07, in stillstats#248 and
+// stillstats#278, and the short forms "Too new" and "Unavailable" and the whole percent from 100% up
+// on 2026-12-09, in stillstats#277, "No figure for the previous 28 days" on 2026-12-09, in
+// stillstats#278, and the short form "No history" on 2026-12-10, in stillstats#278. Change it only
+// with Nick.
 
 /** A true minus sign, never the hyphen-minus. */
 const minus = '−'
-/** The en dash that holds the percent's place when the earlier figure is zero. */
+/**
+ * The en dash that holds the percent's place when the earlier figure is zero, and the whole line
+ * when there is no earlier figure to set against.
+ */
 const enDash = '–'
 
 /**
@@ -31,15 +38,21 @@ const enDash = '–'
 type Measure = 'count' | 'amount'
 
 /**
- * One card's figure for the change: the range's own, the earlier range's, or undefined when the
- * earlier totals have none, how it is written as the card writes it, and how it is counted.
+ * The earlier figure a card sets its own against: a number; `null` when the earlier range has none
+ * to set against, as CTR with no impressions or average view duration with no views;
+ * `history_not_held` when the stored history does not hold every day of the earlier range; or
+ * undefined when the earlier totals hold no figure for the card, as a refused earlier revenue.
+ */
+type EarlierFigure = number | null | 'history_not_held' | undefined
+
+/**
+ * One card's figure for the change: the range's own, the earlier range's (`EarlierFigure`), and the
+ * line that writes the difference between the two, given "the previous 28 days" or the like.
  */
 export interface ChangeFigure {
   current: number
-  earlierOf(totals: EarlierTotals): number | undefined
-  /** The figure as the card writes it, never signed. */
-  textOf(value: number, locale?: string): string
-  measure: Measure
+  earlierOf(totals: EarlierTotals): EarlierFigure
+  lineOf(current: number, before: number, previous: string, locale?: string): ChangeLine
 }
 
 /** The earlier range's day count, from its first day to its last. */
@@ -114,8 +127,9 @@ function changeCharactersAt(columns: number): number {
 /**
  * The change line's text on a card `columns` wide: the whole text where it fits on one line at the
  * card's narrowest, else the bracketed percent alone, such as "(+10.8%)" (stillstats#277). A line
- * with no percent, "Too new" or "Unavailable", keeps its text. The stylesheet cuts short on one
- * line only a percent too long even alone, from 1,000,000% up on a card 3 columns wide. Without
+ * with no percent keeps its text: "Too new", "Unavailable", "No history", the CTR and average view
+ * duration changes and the lone en dash, which fit the narrowest card. The stylesheet cuts short on
+ * one line a percent too long even alone, from 1,000,000% up on a card 3 columns wide. Without
  * `columns`, outside the summary's grid, the whole text. Each change is set against its width, not
  * the sample channel's widest change: that one, Last 365 days' "+16,173.4 (+129.1%)", 19
  * characters, fits no card under 5 columns, so a rule fixed by it would drop the number from every
@@ -145,20 +159,19 @@ function signOf(difference: number): string {
 }
 
 /**
- * The **Change** line of a card that compares its figure with the earlier range's (stillstats#248):
- * the signed difference in the card's own unit, then the percent change of the earlier figure in
- * brackets (`percentOf`), such as "+1,204 (+10.8%)"; with an en dash in the percent's place when
- * the earlier figure is zero. A screen reader reads it in words, with the earlier range: "Up 10.8%,
- * 1,204 more than the previous 28 days". When the channel is newer than the earlier range, or the
- * earlier read was refused, or the earlier totals hold no figure for the card, a short form saying
- * so in its place, "Too new" or "Unavailable", which fits the narrowest card (stillstats#277), and
- * the whole sentence to a screen reader. The percent is of the earlier figure's size, so a rise from a negative
- * revenue, which an adjustment can leave, still reads as up. No colour, arrow or emphasis (ADR
- * 0011): the line is plain text.
+ * The **Change** line of a card that compares its figure with the earlier range's (stillstats#248,
+ * stillstats#278), which the card's `lineOf` writes. When the channel is newer than the earlier
+ * range, or the earlier read was refused, or the earlier totals hold no figure for the card, a short
+ * form saying so in its place, "Too new" or "Unavailable", which fits the narrowest card
+ * (stillstats#277), and the whole sentence to a screen reader. When the stored history does not
+ * hold the earlier range, likewise "No history", read as "No stored history for the previous 28
+ * days" (stillstats#278). With no earlier figure to set against, an en dash alone, which a screen reader reads
+ * as "No figure for the previous 28 days". No colour, arrow or emphasis (ADR 0011): the line is
+ * plain text.
  */
 export function changeLineOf(
   earlier: ChannelSummaryEarlier,
-  { current, earlierOf, textOf, measure }: ChangeFigure,
+  { current, earlierOf, lineOf }: ChangeFigure,
   locale?: string,
 ): ChangeLine {
   const days = earlierDaysOf(earlier)
@@ -170,26 +183,44 @@ export function changeLineOf(
   if (before === undefined) {
     return { text: 'Unavailable', spoken: `${previousTitleOf(days, locale)} unavailable` }
   }
-  const difference = current - before
-  const size = textOf(Math.abs(difference), locale)
-  const sign = signOf(difference)
-  if (difference === 0) {
-    const percent = `(${before === 0 ? enDash : percentOf(0, locale)})`
-    return { text: `${size} ${percent}`, percent, spoken: `No change from ${previous}` }
+  if (before === 'history_not_held') {
+    return { text: 'No history', spoken: `No stored history for ${previous}` }
   }
-  const more = difference > 0 ? 'more' : measure === 'count' ? 'fewer' : 'less'
-  if (before === 0) {
-    return {
-      text: `${sign}${size} (${enDash})`,
-      percent: `(${enDash})`,
-      spoken: `${size} ${more} than ${previous}, which had none`,
+  if (before === null) return { text: enDash, spoken: `No figure for ${previous}` }
+  return lineOf(current, before, previous, locale)
+}
+
+/**
+ * A sum card's change (stillstats#248): the signed difference in the card's own unit, written by
+ * `textOf`, then the percent change of the earlier figure in brackets (`percentOf`), such as
+ * "+1,204 (+10.8%)"; with an en dash in the percent's place when the earlier figure is zero. A
+ * screen reader reads it in words, with the earlier range: "Up 10.8%, 1,204 more than the previous
+ * 28 days", a count by "fewer" and an amount by "less". The percent is of the earlier figure's
+ * size, so a rise from a negative revenue, which an adjustment can leave, still reads as up.
+ */
+function sumLineOf(textOf: (value: number, locale?: string) => string, measure: Measure) {
+  return (current: number, before: number, previous: string, locale?: string): ChangeLine => {
+    const difference = current - before
+    const size = textOf(Math.abs(difference), locale)
+    const sign = signOf(difference)
+    if (difference === 0) {
+      const percent = `(${before === 0 ? enDash : percentOf(0, locale)})`
+      return { text: `${size} ${percent}`, percent, spoken: `No change from ${previous}` }
     }
-  }
-  const percent = percentOf(Math.abs(difference) / Math.abs(before), locale)
-  return {
-    text: `${sign}${size} (${sign}${percent})`,
-    percent: `(${sign}${percent})`,
-    spoken: `${difference > 0 ? 'Up' : 'Down'} ${percent}, ${size} ${more} than ${previous}`,
+    const more = difference > 0 ? 'more' : measure === 'count' ? 'fewer' : 'less'
+    if (before === 0) {
+      return {
+        text: `${sign}${size} (${enDash})`,
+        percent: `(${enDash})`,
+        spoken: `${size} ${more} than ${previous}, which had none`,
+      }
+    }
+    const percent = percentOf(Math.abs(difference) / Math.abs(before), locale)
+    return {
+      text: `${sign}${size} (${sign}${percent})`,
+      percent: `(${sign}${percent})`,
+      spoken: `${difference > 0 ? 'Up' : 'Down'} ${percent}, ${size} ${more} than ${previous}`,
+    }
   }
 }
 
@@ -220,7 +251,11 @@ export function countChangeOf(
   total: 'engagedViews' | 'views' | 'subscribersGained',
   current: number,
 ): ChangeFigure {
-  return { current, earlierOf: (totals) => totals[total], textOf: countTextOf, measure: 'count' }
+  return {
+    current,
+    earlierOf: (totals) => totals[total],
+    lineOf: sumLineOf(countTextOf, 'count'),
+  }
 }
 
 /** The watch hours card's figure for its change: the minutes, written as the card's hours. */
@@ -228,8 +263,7 @@ export function watchHoursChangeOf(minutes: number): ChangeFigure {
   return {
     current: minutes,
     earlierOf: (totals) => totals.estimatedMinutesWatched,
-    textOf: watchHoursTextOf,
-    measure: 'amount',
+    lineOf: sumLineOf(watchHoursTextOf, 'amount'),
   }
 }
 
@@ -242,7 +276,85 @@ export function revenueChangeOf(estimatedRevenue: number, currency: RevenueCurre
   return {
     current: estimatedRevenue,
     earlierOf: ({ revenue }) => (revenue.refusal ? undefined : revenue.estimatedRevenue),
-    textOf: (value, locale) => wrappableMoneyTextOf(value, currency, locale),
-    measure: 'amount',
+    lineOf: sumLineOf((value, locale) => wrappableMoneyTextOf(value, currency, locale), 'amount'),
+  }
+}
+
+/**
+ * The earlier figure the stored history gives: `pick`'s, its reason when it does not hold the
+ * earlier range, or none on a channel with no stored history or when its read failed, so the card
+ * says the earlier figure is unavailable.
+ */
+function fromHistory(pick: (history: EarlierHistory) => number | null) {
+  return ({ history }: EarlierTotals): EarlierFigure => {
+    if (history?.refusal === 'history_failed') return undefined
+    return history?.refusal ?? (history && pick(history))
+  }
+}
+
+/**
+ * The impressions card's figure for its change (stillstats#278): the stored history's impressions,
+ * written as a sum card's. The earlier totals hold none on a channel with no stored history.
+ */
+export function impressionsChangeOf(impressions: number): ChangeFigure {
+  return {
+    current: impressions,
+    earlierOf: fromHistory(({ impressions }) => impressions),
+    lineOf: sumLineOf(countTextOf, 'count'),
+  }
+}
+
+/**
+ * The CTR card's figure for its change (stillstats#278): the difference in percentage points with
+ * one decimal place and no percent, "+1.0 pt", since a percent of a rate reads as points. A
+ * difference that rounds to 0.0 is no change. A screen reader reads "Up 1.0 point on the previous
+ * 28 days". With no earlier impressions there is no earlier CTR.
+ */
+export function ctrChangeOf(ctr: number): ChangeFigure {
+  return {
+    current: ctr,
+    earlierOf: fromHistory(({ ctr }) => ctr),
+    lineOf: (current, before, previous, locale) => {
+      const points = new Intl.NumberFormat(locale, {
+        minimumFractionDigits: 1,
+        maximumFractionDigits: 1,
+      })
+      const difference = (current - before) * 100
+      const size = points.format(Math.abs(difference))
+      if (size === points.format(0)) {
+        return { text: `${size} pt`, spoken: `No change from ${previous}` }
+      }
+      const unit = size === points.format(1) ? 'point' : 'points'
+      return {
+        text: `${signOf(difference)}${size} pt`,
+        spoken: `${difference > 0 ? 'Up' : 'Down'} ${size} ${unit} on ${previous}`,
+      }
+    },
+  }
+}
+
+/**
+ * The average view duration card's figure for its change (stillstats#278): the difference in
+ * minutes and seconds, as the card writes a time, with no percent, since one of YouTube's own ratios
+ * over another is a number YouTube never reported (ADR 0013). A screen reader reads it in seconds,
+ * "12 seconds longer than the previous 28 days", the approved form, past a minute too. With no
+ * earlier views there is no earlier average view duration.
+ */
+export function averageViewDurationChangeOf(seconds: number): ChangeFigure {
+  return {
+    current: seconds,
+    earlierOf: ({ views, averageViewDuration }) => (views === 0 ? null : averageViewDuration),
+    lineOf: (current, before, previous, locale) => {
+      // Whole seconds, as the card writes its time (`timeLabelOf`).
+      const difference = Math.round(current) - Math.round(before)
+      const size = timeLabelOf(Math.abs(difference), locale)
+      if (difference === 0) return { text: size, spoken: `No change from ${previous}` }
+      const count = Math.abs(difference)
+      const unit = count === 1 ? 'second' : 'seconds'
+      return {
+        text: `${signOf(difference)}${size}`,
+        spoken: `${count.toLocaleString(locale)} ${unit} ${difference > 0 ? 'longer' : 'shorter'} than ${previous}`,
+      }
+    },
   }
 }

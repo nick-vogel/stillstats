@@ -347,6 +347,360 @@ describe("the five comparing cards' change against the earlier range (stillstats
   )
 })
 
+/**
+ * A paid channel's summary, with its history's 12,350 impressions at a CTR of 5.2% on its one day,
+ * an average view duration of 3:32, and this earlier range.
+ */
+function paidComparingApi(earlier: ChannelSummaryEarlier): FakeApi {
+  const api = comparingApi(earlier)
+  api.summaryDays = api.summaryDays.map((day) => ({ ...day, impressions: 12350, ctr: 0.052 }))
+  api.summaryHistory = {
+    impressions: 12350,
+    ctr: 0.052,
+    firstDay: '2026-01-01',
+    newestDay: '2026-10-04',
+  }
+  return api
+}
+
+/**
+ * Earlier totals with these impressions and CTR from the stored history, or its reason for none,
+ * and this average view duration over this many views.
+ */
+function ratioTotalsOf(
+  history: EarlierTotals['history'],
+  averageViewDuration: number,
+  views = 1400,
+): EarlierTotals {
+  return {
+    ...totalsOf(1000, views, 600, 40, 5),
+    averageViewDuration,
+    ...(history ? { history } : {}),
+  }
+}
+
+/** A line that shows and reads the same text, or, with '', an empty line. */
+const same = (text: string): Line => ({ shown: text, spoken: text })
+
+/** The three cards' lines this ticket adds. */
+function ratioLines(lines: Record<string, Line | null>) {
+  const { impressions, ctr, averageViewDuration } = lines
+  return { impressions, ctr, averageViewDuration }
+}
+
+describe("the impressions, CTR and average view duration cards' change (stillstats#278)", () => {
+  test.for([
+    {
+      case: 'a rise',
+      totals: ratioTotalsOf({ impressions: 11146, ctr: 0.042 }, 200),
+      lines: {
+        impressions: {
+          shown: '+1,204 (+10.8%)',
+          spoken: 'Up 10.8%, 1,204 more than the previous 28 days',
+        },
+        ctr: { shown: '+1.0 pt', spoken: 'Up 1.0 point on the previous 28 days' },
+        averageViewDuration: {
+          shown: '+0:12',
+          spoken: '12 seconds longer than the previous 28 days',
+        },
+      },
+    },
+    {
+      case: 'a fall',
+      totals: ratioTotalsOf({ impressions: 13554, ctr: 0.062 }, 224),
+      lines: {
+        impressions: {
+          shown: '−1,204 (−8.9%)',
+          spoken: 'Down 8.9%, 1,204 fewer than the previous 28 days',
+        },
+        ctr: { shown: '−1.0 pt', spoken: 'Down 1.0 point on the previous 28 days' },
+        averageViewDuration: {
+          shown: '−0:12',
+          spoken: '12 seconds shorter than the previous 28 days',
+        },
+      },
+    },
+    {
+      case: 'no change',
+      totals: ratioTotalsOf({ impressions: 12350, ctr: 0.052 }, 212),
+      lines: {
+        impressions: { shown: '0 (0.0%)', spoken: 'No change from the previous 28 days' },
+        ctr: { shown: '0.0 pt', spoken: 'No change from the previous 28 days' },
+        averageViewDuration: { shown: '0:00', spoken: 'No change from the previous 28 days' },
+      },
+    },
+    {
+      case: 'a difference under the unit each card writes, CTR in tenths of a point and time in seconds',
+      totals: ratioTotalsOf({ impressions: 12350, ctr: 0.0521 }, 211.6),
+      lines: {
+        impressions: { shown: '0 (0.0%)', spoken: 'No change from the previous 28 days' },
+        ctr: { shown: '0.0 pt', spoken: 'No change from the previous 28 days' },
+        averageViewDuration: { shown: '0:00', spoken: 'No change from the previous 28 days' },
+      },
+    },
+    {
+      case: 'a larger difference, in points and in seconds past a minute',
+      totals: ratioTotalsOf({ impressions: 12350, ctr: 0.027 }, 140),
+      lines: {
+        impressions: { shown: '0 (0.0%)', spoken: 'No change from the previous 28 days' },
+        ctr: { shown: '+2.5 pt', spoken: 'Up 2.5 points on the previous 28 days' },
+        averageViewDuration: {
+          shown: '+1:12',
+          spoken: '72 seconds longer than the previous 28 days',
+        },
+      },
+    },
+  ])(
+    'for $case, impressions read as a sum card, CTR in points and average view duration in time, with no percent on either',
+    async ({ totals, lines }) => {
+      paidComparingApi({ ...previous28, totals })
+
+      expect(ratioLines(await changeLinesIn())).toEqual(lines)
+    },
+  )
+
+  test('with no earlier figure, no impressions and no views, CTR and average view duration show a dash, and impressions a dash for the percent', async () => {
+    paidComparingApi({
+      ...previous28,
+      totals: ratioTotalsOf({ impressions: 0, ctr: null }, 0, 0),
+    })
+
+    expect(ratioLines(await changeLinesIn())).toEqual({
+      impressions: {
+        shown: '+12,350 (–)',
+        spoken: '12,350 more than the previous 28 days, which had none',
+      },
+      ctr: { shown: '–', spoken: 'No figure for the previous 28 days' },
+      averageViewDuration: { shown: '–', spoken: 'No figure for the previous 28 days' },
+    })
+  })
+
+  test('with no earlier figure over a one-day range, the dash reads "the previous day"', async () => {
+    paidComparingApi({
+      from: '2026-10-03',
+      to: '2026-10-03',
+      totals: ratioTotalsOf({ impressions: 0, ctr: null }, 0, 0),
+    })
+
+    expect((await changeLinesIn()).averageViewDuration).toEqual({
+      shown: '–',
+      spoken: 'No figure for the previous day',
+    })
+  })
+
+  test('with the earlier range\'s stored history unread, impressions and CTR show "Unavailable" and read the whole sentence, and average view duration compares', async () => {
+    paidComparingApi({
+      ...previous28,
+      totals: ratioTotalsOf({ refusal: 'history_failed' }, 200),
+    })
+    const unavailable = { shown: 'Unavailable', spoken: 'Previous 28 days unavailable' }
+
+    expect(ratioLines(await changeLinesIn())).toEqual({
+      impressions: unavailable,
+      ctr: unavailable,
+      averageViewDuration: {
+        shown: '+0:12',
+        spoken: '12 seconds longer than the previous 28 days',
+      },
+    })
+  })
+
+  test('with a history that does not hold the earlier range, impressions and CTR show the short form "No history" and read the whole sentence, and average view duration compares', async () => {
+    paidComparingApi({
+      ...previous28,
+      totals: ratioTotalsOf({ refusal: 'history_not_held' }, 200),
+    })
+    const noHistory = { shown: 'No history', spoken: 'No stored history for the previous 28 days' }
+
+    expect(ratioLines(await changeLinesIn())).toEqual({
+      impressions: noHistory,
+      ctr: noHistory,
+      averageViewDuration: {
+        shown: '+0:12',
+        spoken: '12 seconds longer than the previous 28 days',
+      },
+    })
+  })
+
+  test.for([
+    { refusal: 'too_new', shown: 'Too new', spoken: 'Channel is newer than the previous 28 days' },
+    { refusal: 'google_failed', shown: 'Unavailable', spoken: 'Previous 28 days unavailable' },
+  ] as const)(
+    'for a $refusal earlier read, the three cards say so as the sum cards do',
+    async ({ refusal, shown, spoken }) => {
+      paidComparingApi({ ...previous28, refusal })
+
+      expect(ratioLines(await changeLinesIn())).toEqual({
+        impressions: { shown, spoken },
+        ctr: { shown, spoken },
+        averageViewDuration: { shown, spoken },
+      })
+    },
+  )
+
+  test("a free channel's impressions and CTR cards, which say no history is stored, keep their change line empty", async () => {
+    comparingApi({ ...previous28, totals: ratioTotalsOf(undefined, 200) })
+
+    expect(ratioLines(await changeLinesIn())).toEqual({
+      impressions: same(''),
+      ctr: same(''),
+      averageViewDuration: {
+        shown: '+0:12',
+        spoken: '12 seconds longer than the previous 28 days',
+      },
+    })
+  })
+
+  test('a CTR card with no impressions in the range, a sentence in place of a rate, keeps its change line empty', async () => {
+    const api = paidComparingApi({
+      ...previous28,
+      totals: ratioTotalsOf({ impressions: 11146, ctr: 0.042 }, 200),
+    })
+    api.summaryDays = api.summaryDays.map((day) => ({ ...day, impressions: 0, ctr: null }))
+    api.summaryHistory = {
+      impressions: 0,
+      ctr: null,
+      firstDay: '2026-01-01',
+      newestDay: '2026-10-04',
+    }
+
+    expect((await changeLinesIn()).ctr).toEqual(same(''))
+  })
+
+  test('a range the history holds with a gap, against an earlier range it holds whole, keeps the impressions and CTR lines empty, as no change is worked out from part of a range', async () => {
+    const api = paidComparingApi({
+      ...previous28,
+      totals: ratioTotalsOf({ impressions: 11146, ctr: 0.042 }, 200),
+    })
+    const [day] = api.summaryDays
+    if (!day) throw new Error('The fake summary has no day')
+    api.summaryDays = [
+      { ...day, day: '2026-10-02' },
+      { day: '2026-10-03', engagedViews: 0, views: 0, estimatedMinutesWatched: 0 },
+      day,
+    ]
+
+    const lines = await changeLinesIn()
+
+    expect([lines.impressions, lines.ctr]).toEqual([same(''), same('')])
+  })
+
+  test('a range whose last days the history has not delivered yet compares impressions and CTR, which the API counts over the same days of the earlier range', async () => {
+    const api = paidComparingApi({
+      ...previous28,
+      totals: ratioTotalsOf({ impressions: 11146, ctr: 0.042 }, 200),
+    })
+    const [day] = api.summaryDays
+    if (!day) throw new Error('The fake summary has no day')
+    api.summaryDays = [
+      { ...day, day: '2026-10-03' },
+      { day: '2026-10-04', engagedViews: 0, views: 0, estimatedMinutesWatched: 0 },
+    ]
+    api.summaryHistory = {
+      impressions: 12350,
+      ctr: 0.052,
+      firstDay: '2026-01-01',
+      newestDay: '2026-10-03',
+    }
+
+    const lines = await changeLinesIn()
+
+    expect([lines.impressions?.shown, lines.ctr?.shown]).toEqual(['+1,204 (+10.8%)', '+1.0 pt'])
+  })
+
+  test('impressions and CTR compared over the days the history has delivered say on each card how many of the range they count', async () => {
+    const api = paidComparingApi({
+      ...previous28,
+      totals: ratioTotalsOf({ impressions: 11146, ctr: 0.042 }, 200),
+    })
+    const [day] = api.summaryDays
+    if (!day) throw new Error('The fake summary has no day')
+    api.summaryDays = [
+      { ...day, day: '2026-10-03' },
+      { day: '2026-10-04', engagedViews: 0, views: 0, estimatedMinutesWatched: 0 },
+    ]
+    api.summaryHistory = {
+      impressions: 12350,
+      ctr: 0.052,
+      firstDay: '2026-01-01',
+      newestDay: '2026-10-03',
+    }
+
+    rendered = await renderApp('?window=last28')
+    const { container } = rendered
+    const countOf = (type: string) =>
+      container
+        .querySelector(`[data-card-type="${type}"] .card-detail:not(.card-change)`)
+        ?.textContent?.trim()
+
+    expect([countOf('impressions'), countOf('ctr')]).toEqual(['1 of 2 days', '1 of 2 days'])
+  })
+
+  test('a range whose last days the history lacks while it holds a later day, a gap and not a lag, keeps the impressions and CTR lines empty against an earlier range it holds', async () => {
+    const api = paidComparingApi({
+      ...previous28,
+      totals: ratioTotalsOf({ impressions: 11146, ctr: 0.042 }, 200),
+    })
+    const [day] = api.summaryDays
+    if (!day) throw new Error('The fake summary has no day')
+    api.summaryDays = [
+      { ...day, day: '2026-10-03' },
+      { day: '2026-10-04', engagedViews: 0, views: 0, estimatedMinutesWatched: 0 },
+    ]
+    api.summaryHistory = {
+      impressions: 12350,
+      ctr: 0.052,
+      firstDay: '2026-01-01',
+      newestDay: '2026-10-05',
+    }
+
+    const lines = await changeLinesIn()
+
+    expect([lines.impressions, lines.ctr]).toEqual([same(''), same('')])
+  })
+
+  test('a range the history holds every day of compares impressions and CTR, whatever later days it holds', async () => {
+    const api = paidComparingApi({
+      ...previous28,
+      totals: ratioTotalsOf({ impressions: 11146, ctr: 0.042 }, 200),
+    })
+    api.summaryHistory = {
+      impressions: 12350,
+      ctr: 0.052,
+      firstDay: '2026-01-01',
+      newestDay: '2026-12-07',
+    }
+
+    const lines = await changeLinesIn()
+
+    expect([lines.impressions?.shown, lines.ctr?.shown]).toEqual(['+1,204 (+10.8%)', '+1.0 pt'])
+  })
+
+  test("an ended channel's range whose last days its history lacks keeps the impressions and CTR lines empty, as its history delivers no more days", async () => {
+    const api = paidComparingApi({
+      ...previous28,
+      totals: ratioTotalsOf({ impressions: 11146, ctr: 0.042 }, 200),
+    })
+    const [day] = api.summaryDays
+    if (!day) throw new Error('The fake summary has no day')
+    api.summaryDays = [
+      { ...day, day: '2026-10-03' },
+      { day: '2026-10-04', engagedViews: 0, views: 0, estimatedMinutesWatched: 0 },
+    ]
+    api.summaryHistory = {
+      impressions: 12350,
+      ctr: 0.052,
+      firstDay: '2026-01-01',
+      newestDay: '2026-10-03',
+      purgeDate: '2026-11-06',
+    }
+
+    const lines = await changeLinesIn()
+
+    expect([lines.impressions, lines.ctr]).toEqual([same(''), same('')])
+  })
+})
+
 // stillstats#277: the change line's place. happy-dom lays nothing out, so no test here sees the
 // place itself, that the placeholder holds it, or that the line takes one line at a card's width:
 // the browser walk measures those in Chrome, and Nick's check of the summary at 1440x900 and 375px

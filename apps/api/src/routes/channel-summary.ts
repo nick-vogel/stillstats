@@ -10,6 +10,7 @@ import {
 } from '@creator-analytics/api-types'
 import type { Hono } from 'hono'
 import { recordActivityDay } from '../activity-days.ts'
+import type { ApiDependencies } from '../app.ts'
 import { summariseChannel } from '../channel-summary.ts'
 import type { Flags } from '../flags.ts'
 import { isOneOf } from '../one-of.ts'
@@ -56,7 +57,7 @@ function summaryRequestOf(
  */
 export function channelSummaryRoute(
   signedIn: Hono<SignedIn>,
-  { database, gateway }: ChannelReading,
+  { database, gateway, reporter }: ChannelReading & Pick<ApiDependencies, 'reporter'>,
   flags: Pick<Flags, 'read'>,
 ): void {
   const compare = flags.read('release_card_comparison') && flags.read('release_summary_rhythm')
@@ -75,7 +76,7 @@ export function channelSummaryRoute(
       (work) => database.asUser(userId, work),
       channelId,
       parsed.request,
-      { compare },
+      { compare, reporter },
     )
     if (!summary.ok) return answerFailedRead(c, summary)
     return c.json(summary.answer satisfies ChannelSummaryAnswer)

@@ -2,7 +2,10 @@ import {
   type ChannelRevenue,
   type ChannelSummaryAnswer,
   type ChannelSummaryEarlier,
+  type CustomRange,
   currencyOf,
+  type EarlierHistory,
+  type EarlierHistoryRefusal,
   type RevenueCurrency,
   type SummaryRequest,
   type SummaryUpload,
@@ -10,6 +13,7 @@ import {
   type VideoFormatFilter,
   type Visibility,
 } from '@creator-analytics/api-types'
+import type { Reporter } from '@creator-analytics/reporter'
 import {
   type ChannelDayRevenue,
   type ChannelDayTotals,
@@ -24,7 +28,7 @@ import {
   type YouTubeGateway,
 } from '@creator-analytics/youtube-gateway'
 import { channelRangeScoped, earlierRangeOf, rangeOf } from './calendar-range.ts'
-import { withHistoryOf } from './channel-history.ts'
+import { earlierHistoryDaysOf, earlierHistoryOf, withHistoryOf } from './channel-history.ts'
 import { everyDayOf, withRevenueOf } from './daily-series.ts'
 import { type ReadChannelMany, scopedFreshnessTracker, type UserScope } from './freshness.ts'
 import { readPreferences } from './preferences.ts'
@@ -145,6 +149,28 @@ function earlierPlanOf(
 }
 
 /**
+ * The earlier range's impressions and CTR from the stored history (`earlierHistoryOf`), in a scope
+ * of its own, after the summary's own history read has committed. A failure of this read alone
+ * answers `history_failed`, which the summary carries, and goes to the reporter: a refusal of the
+ * earlier read never refuses the summary (stillstats#248). A scope of its own and not a savepoint
+ * in the summary's: a failed statement aborts the transaction it runs in.
+ */
+async function earlierHistoryOrRefusal(
+  runScope: UserScope,
+  channelId: string,
+  days: CustomRange,
+  countsVideo: (videoId: string) => boolean,
+  reporter: Reporter,
+): Promise<EarlierHistory | EarlierHistoryRefusal> {
+  try {
+    return await runScope((tx) => earlierHistoryOf(tx, channelId, days, countsVideo))
+  } catch (error) {
+    reporter.report({ message: "The earlier range's stored history could not be read", error })
+    return { refusal: 'history_failed' }
+  }
+}
+
+/**
  * The uploads published on a day the daily series holds (`everyDayOf`), of the format and the
  * visibility asked for, newest first, and the lifetime format of every upload. A scheduled upload
  * is never among the first. Each upload's format is its lifetime one, read as the video list reads
@@ -214,14 +240,16 @@ async function uploadsPartOf(
  * its bounds (`customRangeOf`) is refused with `invalid_range` before any metric read. With
  * `compare` (the route's release flags, stillstats#248) and the user's stored
  * `compareToEarlierRange` on, its earlier part too (`earlierPlanOf`), read in the same wave, in the
- * same format and currency.
+ * same format and currency, with its impressions and CTR from the stored history when the summary
+ * carries its own (`earlierHistoryOf`), over the same days as the summary's own
+ * (`earlierHistoryDaysOf`).
  */
 export async function summariseChannel(
   gateway: YouTubeGateway,
   runScope: UserScope,
   channelId: string,
   summary: SummaryRequest,
-  { compare = false }: { compare?: boolean } = {},
+  { compare = false, reporter }: { compare?: boolean; reporter: Reporter },
 ): Promise<
   | { ok: true; answer: ChannelSummaryAnswer }
   | { ok: false; refusal: ReadRefusal }
@@ -320,19 +348,33 @@ export async function summariseChannel(
   if (!uploads.ok) return uploads
 
   const withRevenue = 'days' in revenue ? withRevenueOf(daily, revenue.days) : daily
-  const history = await runScope((tx) =>
-    withHistoryOf(tx, channelId, withRevenue, (videoId) => {
-      const videoFormat = uploads.formatByVideo.get(videoId)
-      return format === 'all' || (videoFormat !== undefined && isOfFormat(videoFormat, format))
-    }),
-  )
-
-  const earlier =
+  const earlierPart =
     earlierPlan && 'tooNew' in earlierPlan
       ? earlierPlan.tooNew
       : earlierRequest && earlierTotals && earlierRevenue
         ? earlierPartOf(earlierRequest, earlierTotals, earlierRevenue, currency)
         : undefined
+  const countsVideo = (videoId: string) => {
+    const videoFormat = uploads.formatByVideo.get(videoId)
+    return format === 'all' || (videoFormat !== undefined && isOfFormat(videoFormat, format))
+  }
+  const history = await runScope((tx) => withHistoryOf(tx, channelId, withRevenue, countsVideo))
+  const earlier =
+    history.history && earlierPart?.totals
+      ? {
+          ...earlierPart,
+          totals: {
+            ...earlierPart.totals,
+            history: await earlierHistoryOrRefusal(
+              runScope,
+              channelId,
+              earlierHistoryDaysOf(earlierPart, history.daily, history.history),
+              countsVideo,
+              reporter,
+            ),
+          },
+        }
+      : earlierPart
 
   return {
     ok: true,
