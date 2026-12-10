@@ -14,3 +14,7 @@ The item keeps its behaviour: it is a button, it opens the layout dialog, and fo
 - [ ] Where the Layout item does not show today, it still does not show.
 - [ ] The sidebar column width comment in `sidebar-column.ts`, which counts the footer items, matches the new layout, and the width still fits every item.
 - [ ] App seam test: the Layout item sits between the screen links and the new-tab links, and opens the dialog.
+
+## Notes for this run
+
+- While the session is read, the sidebar's main section shows one placeholder row for each item it will hold, and the Layout item, now among them, gets its own: one row for each screen link, one for Layout, then one for each new-tab link. The footer keeps its own placeholders.

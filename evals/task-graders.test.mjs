@@ -86,6 +86,17 @@ describe('replay-279-change-switch', () => {
   })
 })
 
+describe('replay-210-layout-in-sidebar-main', () => {
+  // The hidden app.test.ts counts one busy-state placeholder row per main section item, Layout
+  // among them, and the issue says nothing of those rows.
+  const prompt = readFileSync(join(tasksDir, 'replay-210-layout-in-sidebar-main/prompt.md'), 'utf8')
+  const notes = prompt.split('## Notes for this run')[1] ?? ''
+
+  it('states, in its notes for the run, that the Layout item has a placeholder row while the session is read', () => {
+    expect(notes).toMatch(/while the session is read[^\n]*placeholder row[^\n]*Layout/i)
+  })
+})
+
 describe('replay-220-bundle-budget', () => {
   const task = 'replay-220-bundle-budget'
   const plant = readFileSync(join(tasksDir, task, 'plant.patch'), 'utf8')
