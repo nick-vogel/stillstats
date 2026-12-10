@@ -3421,10 +3421,11 @@
   height: calc(0.9375rem * 1.6);
 }
 
-/* A charts card that shares its row with a taller card, the numbers table, grows to the row: its
-   tracks keep their own heights at the card's top, so the heading toggles, the "Show numbers as"
-   buttons and the empty line do not stretch, landed or held (stillstats issue 291). */
-[data-card-type="charts"] > .metric-charts {
+/* With release_chart_toggles on, a charts card that shares its row with a taller card, the numbers
+   table, grows to the row: its tracks keep their own heights at the card's top, so the heading
+   toggles, the "Show numbers as" buttons and the empty line do not stretch, landed or held
+   (stillstats issue 291). With the flag off, the tracks stretch as they did before the toggles. */
+[data-card-type="charts"] > .metric-charts-toggled {
   align-content: start;
 }
 

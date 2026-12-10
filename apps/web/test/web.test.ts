@@ -2347,17 +2347,23 @@ describe('the web app in the visual system', () => {
     },
   )
 
-  // stillstats#291: a charts card that shares its row with a taller card, the numbers table, grows
-  // to the row; its tracks keep their own heights at the card's top, so the heading toggles, the
-  // "Show numbers as" buttons and the empty line do not stretch, landed or held.
+  // stillstats#291: the rule needs .metric-charts-toggled, which only the section and its
+  // placeholder carry with release_chart_toggles on. With the flag off, the section's tracks
+  // stretch to a taller row as they did before the toggles.
   testWithoutDatabase(
-    "the charts card's controls keep their heights when the card grows to a taller row (stillstats#291)",
+    "the charts card's controls keep their heights when the card grows to a taller row, with the toggles on only (stillstats#291)",
     async () => {
       const own = await webOwnSheet()
 
-      expect(valueIn(own, '[data-card-type="charts"] > .metric-charts', 'align-content')).toBe(
-        'start',
-      )
+      expect(
+        valueIn(own, '[data-card-type="charts"] > .metric-charts-toggled', 'align-content'),
+      ).toBe('start')
+      const flagOff = rulesIn(own)
+        .filter(({ body }) => /(^|;)\s*align-content\s*:/.test(body))
+        .flatMap(({ selector }) => selector.split(',').map((listed) => listed.trim()))
+        .filter((listed) => /\.metric-charts(?![\w-])/.test(listed))
+        .filter((listed) => !listed.includes('.metric-charts-toggled'))
+      expect(flagOff).toEqual([])
     },
   )
 
