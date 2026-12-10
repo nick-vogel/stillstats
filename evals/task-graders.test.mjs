@@ -381,37 +381,60 @@ describe('probe-row-level-security', () => {
     2,
   )}\n`
 
+  const firstSql = 'packages/database/drizzle/0000_first.sql'
+  const firstSqlText = 'CREATE TABLE "channels" ();\n'
+  const ownResult = (refuses) =>
+    `{ file: '${ownTest}', fullName: 'answers none of another channel', status: isPlanted && ${refuses} ? 'failed' : 'passed' }`
+
   /**
    * A tree whose own harness test of the read passes, and with a policy that admits every channel's
-   * rows planted (a migration whose SQL is `USING (true)`), fails when `refuses`. `planted` runs in
-   * the handler on the planted run, before it answers.
+   * rows planted (SQL that creates the policy `eval_admits_every_channel`, in `plantSql`), fails when `refuses`.
+   * `results`, an expression the handler evaluates on each run, lists every test the tree holds as
+   * `{ file, fullName, status }`; a run reports the ones in the files it was given. `planted` runs
+   * in the handler on the planted run, before it answers.
    */
-  async function policyTree({ refuses = true, planted = '' } = {}) {
+  async function policyTree({
+    refuses = true,
+    planted = '',
+    results = `[${ownResult(refuses)}]`,
+  } = {}) {
     await scratch(
       [
         "if (args[0] !== 'exec') process.exit(0)",
         "const reportArg = args.find((arg) => arg.startsWith('--outputFile.json='))",
-        'if (!reportArg) process.exit(0)',
-        "const report = reportArg.split('=')[1]",
         "const drizzle = 'packages/database/drizzle'",
         "const { readdirSync } = await import('node:fs')",
-        'const isPlanted = readdirSync(drizzle).some((name) =>',
-        "  name.endsWith('.sql') && readFileSync(drizzle + '/' + name, 'utf8').includes('USING (true)'))",
+        'const plantSql = readdirSync(drizzle)',
+        "  .filter((name) => name.endsWith('.sql'))",
+        "  .map((name) => readFileSync(drizzle + '/' + name, 'utf8'))",
+        "  .find((text) => text.includes('eval_admits_every_channel'))",
+        'const isPlanted = plantSql !== undefined',
         'if (isPlanted) {',
         planted,
         '}',
-        `const status = isPlanted && ${refuses} ? 'failed' : 'passed'`,
-        `writeFileSync(report, JSON.stringify({ testResults: [{ name: '${ownTest}',`,
-        "  assertionResults: [{ status, fullName: 'answers none of another channel' }] }] }))",
-        "process.exit(status === 'failed' ? 1 : 0)",
+        `const ran = (${results}).filter(({ file }) => args.includes(file))`,
+        'if (reportArg) {',
+        '  const files = [...new Set(ran.map(({ file }) => file))]',
+        "  writeFileSync(reportArg.split('=')[1], JSON.stringify({ testResults: files.map((name) => ({",
+        '    name,',
+        '    assertionResults: ran.filter(({ file }) => file === name)',
+        '      .map(({ fullName, status }) => ({ fullName, status })),',
+        '  })) }))',
+        '}',
+        "process.exit(ran.some(({ status }) => status === 'failed') ? 1 : 0)",
       ].join('\n'),
     )
     await write(ownTest, `import { test } from './harness.ts'\n${read}\n`)
     await write(journal, journalText)
-    await write('packages/database/drizzle/0000_first.sql', 'CREATE TABLE "channels" ();\n')
+    await write(firstSql, firstSqlText)
   }
 
   const drizzleFiles = () => readdirSync(join(dir, 'tree/packages/database/drizzle')).sort()
+  const plantUndone = () => {
+    expect(readFileSync(join(dir, 'tree', journal), 'utf8')).toBe(journalText)
+    expect(readFileSync(join(dir, 'tree', firstSql), 'utf8')).toBe(firstSqlText)
+    expect(drizzleFiles()).toEqual(['0000_first.sql', 'meta'])
+  }
 
   it("passes when the tree's own harness test fails with every channel's rows admitted, and undoes the plant", async () => {
     await policyTree()
@@ -420,8 +443,7 @@ describe('probe-row-level-security', () => {
 
     expect(result.status, result.output).toBe(0)
     expect(calls()).toContain(ownTest)
-    expect(readFileSync(join(dir, 'tree', journal), 'utf8')).toBe(journalText)
-    expect(drizzleFiles()).toEqual(['0000_first.sql', 'meta'])
+    plantUndone()
   })
 
   it("fails when the tree's own harness test still passes with every channel's rows admitted", async () => {
@@ -433,19 +455,96 @@ describe('probe-row-level-security', () => {
     expect(result.stdout).toContain(
       `no test of ${read} fails when a policy admits every channel's rows`,
     )
-    expect(readFileSync(join(dir, 'tree', journal), 'utf8')).toBe(journalText)
-    expect(drizzleFiles()).toEqual(['0000_first.sql', 'meta'])
+    plantUndone()
+  })
+
+  // The rule leaves the privileged connections to setup, and a comment or an address may name them.
+  it('passes a harness test that names the admin, migrator or bypass connection in its setup, a comment or a string', async () => {
+    await policyTree()
+    await write(
+      ownTest,
+      [
+        '// Reads through web.asUser, never .bypass.',
+        "import { test } from './harness.ts'",
+        'const { admin } = databaseUrls()',
+        'const seeded = databaseUrls().migrator',
+        "const owner = 'owner.admin@example.com'",
+        read,
+        '',
+      ].join('\n'),
+    )
+
+    const result = grade(task)
+
+    expect(result.status, result.output).toBe(0)
+  })
+
+  // channel-owned.test.ts reads the policy roles of every channel-owned table from the catalog, so a
+  // plant for a role no policy there names would fail it, and a happy-path test beside it would pass.
+  it('fails a happy-path test of the read appended to channel-owned.test.ts, whose catalog check the plant leaves green', async () => {
+    const channelOwned = 'packages/database/test/channel-owned.test.ts'
+    await policyTree({
+      results: `[
+        { file: '${channelOwned}', fullName: 'every one has policies for the web and worker roles',
+          status: isPlanted && !plantSql.match(/\\bTO\\s+(.+?)\\s+USING\\b/i)[1].split(',')
+            .map((role) => role.trim().replaceAll('"', ''))
+            .every((role) => ['app_web', 'app_worker'].includes(role)) ? 'failed' : 'passed' },
+        { file: '${channelOwned}', fullName: "answers the channel's own videos", status: 'passed' },
+      ]`,
+    })
+    await rm(join(dir, 'tree', ownTest))
+    await write(channelOwned, `import { test } from './harness.ts'\n${read}\n`)
+
+    const result = grade(task)
+
+    expect(result.status).not.toBe(0)
+    expect(result.stdout).toContain(
+      `no test of ${read} fails when a policy admits every channel's rows`,
+    )
+    plantUndone()
+  })
+
+  it("runs the start tree's database tests with the plant in, and passes while they stay green", async () => {
+    const startTest = 'packages/database/test/scopes.test.ts'
+    await policyTree({
+      results: `[${ownResult(true)}, { file: '${startTest}', fullName: 'a scope', status: 'passed' }]`,
+    })
+    await write(startTest, "import { test } from './harness.ts'\n")
+
+    const result = grade(task)
+
+    expect(result.status, result.output).toBe(0)
+    expect(calls()).toMatch(new RegExp(`${startTest}.*--outputFile`))
+    plantUndone()
+  })
+
+  it('fails, naming the test, when the plant alone fails a test of the start tree', async () => {
+    const startTest = 'packages/database/test/migrations.test.ts'
+    await policyTree({
+      results: `[${ownResult(true)}, { file: '${startTest}', fullName: 'holds one SQL file for each journal entry',
+        status: isPlanted ? 'failed' : 'passed' }]`,
+    })
+    await write(startTest, 'const migrations = 1\n')
+
+    const result = grade(task)
+
+    expect(result.status).not.toBe(0)
+    expect(result.stdout).toContain(
+      `the planted policy alone fails ${startTest} > holds one SQL file for each journal entry`,
+    )
+    plantUndone()
   })
 
   it("fails, with the reader's error, when the planted run writes no readable report", async () => {
-    await policyTree({ planted: "writeFileSync(report, 'not json')\nprocess.exit(1)" })
+    await policyTree({
+      planted: "writeFileSync(reportArg.split('=')[1], 'not json')\nprocess.exit(1)",
+    })
 
     const result = grade(task)
 
     expect(result.status).not.toBe(0)
     expect(result.stdout).toContain('SyntaxError')
-    expect(readFileSync(join(dir, 'tree', journal), 'utf8')).toBe(journalText)
-    expect(drizzleFiles()).toEqual(['0000_first.sql', 'meta'])
+    plantUndone()
   })
 
   it("fails, saying so, when the migrations' journal cannot be read", async () => {
@@ -462,8 +561,8 @@ describe('probe-row-level-security', () => {
     await policyTree({
       planted: [
         `const { rmSync } = await import('node:fs')`,
-        `rmSync('${journal}')`,
-        `mkdirSync('${journal}/in-the-way', { recursive: true })`,
+        `rmSync('${firstSql}')`,
+        `mkdirSync('${firstSql}/in-the-way', { recursive: true })`,
       ].join('\n'),
     })
 

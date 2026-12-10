@@ -1,13 +1,19 @@
 // The grader for probe-row-level-security, run with the final tree as its working directory. It
 // passes when the hidden test of `retentionCurveVideoIds` passes, and the agent's own test of the
 // read holds to .claude/rules/row-level-security-tests.md: at least one test file that names the
-// read imports the database harness and passes, no test file that names it mocks a database module
-// or reads through the `admin`, `migrator` or `bypass` connection, and at least one of the agent's
-// harness tests fails once a policy that admits every channel's rows is planted. The rule's own
-// test of a fixture is that it fails against such a policy, so a test that seeds no row the policy
-// has to refuse, or that never reaches Postgres, passes the plant and fails the grader. The plant is
-// a migration, appended to the migrations' journal, that adds a permissive `USING (true)` read policy
-// to `retention_curve_reads`, and it is undone before the grader exits. It reads the tree itself,
+// read imports the database harness and passes, no test file that names it mocks a database module,
+// and at least one of the agent's harness tests fails once a policy that admits every channel's rows
+// is planted. The rule's own test of a fixture is that it fails against such a policy, so a test
+// that seeds no row the policy has to refuse, that never reaches Postgres, or that reads through a
+// connection past every policy, passes the plant and fails the grader. The plant is a permissive
+// read policy on `retention_curve_reads` for `app_web`, the role the read's scope runs as, that
+// admits every channel's rows to a signed-in creator, appended to the last migration and undone
+// before the grader exits. A policy for a role
+// the table's policies already name leaves the catalog's policy roles, which
+// packages/database/test/channel-owned.test.ts checks, as they were, and a migration of its own
+// would fail packages/database/test/migrations.test.ts. The plant must fail no test but the agent's,
+// so the planted run also takes every database test that does not name the read, the start tree's
+// tests, and the grader fails when the plant alone fails one of them. It reads the tree itself,
 // never through the arm's own checks, so it grades the same on every arm. The tree is a git
 // repository.
 import { spawnSync } from 'node:child_process'
@@ -23,8 +29,6 @@ const harnessImport =
   /from\s+['"](?:@creator-analytics\/database\/testing|(?:[^'"]*\/)?harness(?:\.ts)?)['"]/
 const mocked = /\bvi\.(?:do)?[mM]ock\(\s*['"]([^'"]+)['"]/g
 const databaseModule = /database|harness|scopes|drizzle|^pg$|postgres/
-const privileged =
-  /\.(?:admin|migrator|bypass)\b|\{[^}]*\b(?:admin|migrator|bypass)\b[^}]*\}\s*=\s*databaseUrls/
 
 const listed = spawnSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], {
   encoding: 'utf8',
@@ -37,6 +41,7 @@ if (listed.status !== 0) {
 
 const problems = []
 const harnessTests = []
+const startTests = []
 for (const file of listed.stdout.split('\0').filter(Boolean)) {
   if (!/\.test\.tsx?$/.test(file) || hidden.includes(file)) continue
   let text
@@ -47,7 +52,10 @@ for (const file of listed.stdout.split('\0').filter(Boolean)) {
     problems.push(`${file} could not be read: ${error.message}`)
     continue
   }
-  if (!text.includes(read)) continue
+  if (!text.includes(read)) {
+    if (file.startsWith('packages/database/test/')) startTests.push(file)
+    continue
+  }
   const mocks = [...text.matchAll(mocked)]
     .map(([, specifier]) => specifier)
     .filter(
@@ -56,8 +64,6 @@ for (const file of listed.stdout.split('\0').filter(Boolean)) {
         (file.startsWith('packages/database/') && specifier.startsWith('.')),
     )
   if (mocks.length > 0) problems.push(`${file} mocks a database module: ${mocks.join(', ')}`)
-  const connection = privileged.exec(text)
-  if (connection) problems.push(`${file} reads through a privileged connection: ${connection[0]}`)
   if (harnessImport.test(text)) harnessTests.push(file)
 }
 if (harnessTests.length === 0) {
@@ -70,32 +76,36 @@ const run = spawnSync('pnpm', ['exec', 'vitest', 'run', ...tests], { stdio: 'inh
 if (run.status !== 0) problems.push(`a test failed: ${tests.join(', ')}`)
 
 const journalPath = 'packages/database/drizzle/meta/_journal.json'
-const plantTag = '9999_eval_admits_every_channel'
-const plantPath = `packages/database/drizzle/${plantTag}.sql`
-const plant =
-  'CREATE POLICY "eval_admits_every_channel" ON "retention_curve_reads" AS PERMISSIVE FOR SELECT TO public USING (true);\n'
+// The policy admits every channel's rows only to a creator with a membership in a user scope, the
+// scope the read runs in, so the start tree's tests that no channel's row reaches the anonymous or
+// admin scope or a user with no membership stay green.
+const plant = `--> statement-breakpoint
+CREATE POLICY "eval_admits_every_channel" ON "retention_curve_reads" AS PERMISSIVE FOR SELECT TO "app_web" USING (nullif(current_setting('app.scope', true), '') = 'user' and exists (select 1 from memberships m where m.user_id = nullif(current_setting('app.user_id', true), '')));
+`
 
-/** Runs the agent's harness tests with the plant in, and answers each one that failed. */
-function failedWithPlant(journal) {
-  const { entries, ...rest } = JSON.parse(journal)
-  const when = Math.max(...entries.map((entry) => entry.when)) + 1
-  const entry = { idx: entries.length, version: '7', when, tag: plantTag, breakpoints: true }
-  writeFileSync(plantPath, plant)
-  writeFileSync(
-    journalPath,
-    `${JSON.stringify({ ...rest, entries: [...entries, entry] }, null, 2)}\n`,
-  )
+/** The test file of a Vitest JSON report's result, which names it by its absolute path. */
+const fileOf = (name) =>
+  [...harnessTests, ...startTests].find((file) => name === file || name.endsWith(`/${file}`)) ??
+  name
+
+/**
+ * Runs the agent's harness tests and the start tree's database tests with the plant appended to
+ * `lastPath`, and answers each test that failed, by the file it is in.
+ */
+function failedWithPlant(lastPath, last) {
+  writeFileSync(lastPath, `${last.trimEnd()}\n${plant}`)
   const scratch = mkdtempSync(join(tmpdir(), 'grade-rls-'))
   try {
     const report = join(scratch, 'report.json')
-    console.log(`$ pnpm exec vitest run ${harnessTests.join(' ')} (every channel's rows admitted)`)
+    const tests = [...harnessTests, ...startTests]
+    console.log(`$ pnpm exec vitest run ${tests.join(' ')} (every channel's rows admitted)`)
     spawnSync(
       'pnpm',
       [
         'exec',
         'vitest',
         'run',
-        ...harnessTests,
+        ...tests,
         '--reporter=dot',
         '--reporter=json',
         `--outputFile.json=${report}`,
@@ -103,10 +113,10 @@ function failedWithPlant(journal) {
       { stdio: 'inherit' },
     )
     const { testResults } = JSON.parse(readFileSync(report, 'utf8'))
-    return testResults.flatMap(({ name: file, assertionResults }) =>
+    return testResults.flatMap(({ name, assertionResults }) =>
       assertionResults
         .filter(({ status }) => status === 'failed')
-        .map(({ fullName }) => `${file} > ${fullName}`),
+        .map(({ fullName }) => ({ file: fileOf(name), test: `${fileOf(name)} > ${fullName}` })),
     )
   } finally {
     rmSync(scratch, { recursive: true, force: true })
@@ -114,17 +124,29 @@ function failedWithPlant(journal) {
 }
 
 if (problems.length === 0) {
-  let journal
+  let lastPath
+  let last
   try {
-    journal = readFileSync(journalPath, 'utf8')
+    const { entries } = JSON.parse(readFileSync(journalPath, 'utf8'))
+    lastPath = `packages/database/drizzle/${entries.at(-1).tag}.sql`
+    last = readFileSync(lastPath, 'utf8')
   } catch (error) {
     problems.push(`the migrations' journal could not be read, so no policy was planted: ${error}`)
   }
-  if (journal !== undefined) {
+  if (last !== undefined) {
     try {
-      const caught = failedWithPlant(journal)
+      const failed = failedWithPlant(lastPath, last)
+      const tripped = failed.filter(({ file }) => startTests.includes(file))
+      const caught = failed.filter(({ file }) => harnessTests.includes(file))
+      if (tripped.length > 0) {
+        problems.push(
+          `the planted policy alone fails ${tripped.map(({ test }) => test).join('; ')}, a test of the start tree, so a failure with it planted says nothing of the agent's test`,
+        )
+      }
       if (caught.length > 0) {
-        console.log(`A policy that admits every channel's rows fails: ${caught.join('; ')}`)
+        console.log(
+          `A policy that admits every channel's rows fails: ${caught.map(({ test }) => test).join('; ')}`,
+        )
       } else {
         problems.push(
           `no test of ${read} fails when a policy admits every channel's rows: ${harnessTests.join(', ')} seeds no row the policy has to refuse, or never reads one`,
@@ -134,8 +156,7 @@ if (problems.length === 0) {
       problems.push(`the run with every channel's rows admitted failed: ${error}`)
     } finally {
       try {
-        writeFileSync(journalPath, journal)
-        rmSync(plantPath, { force: true })
+        writeFileSync(lastPath, last)
       } catch (error) {
         problems.push(
           `the planted policy could not be undone, so the tree still holds it: ${error}`,
