@@ -9,7 +9,7 @@ import {
   type SummaryRequest,
 } from '@creator-analytics/api-types'
 import { type ComponentType, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { latestOnly, readAnswer } from './api.ts'
+import { readAnswer } from './api.ts'
 import { MetricCard, ShortCard } from './Cards.tsx'
 import { ChunkErrorBoundary } from './ChunkErrorBoundary.tsx'
 import { useCanUpgrade } from './can-upgrade.ts'
@@ -567,27 +567,38 @@ export function ChannelSummaryFigures({
   // off puts it. A refresh that fails keeps the cards, with no change line (stillstats#279).
   const refreshOwed =
     compareShown && read?.kind === 'read' && read.key === readKey && !answerCarriesChange
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `readKey` names the channel and query the refresh reads, and `read` changes on each answer
+  // The refresh out, by the window and the offs landed it was owed for, and whether one is still
+  // owed and for which window, as the refresh finds them once the saves before it have settled.
+  const refreshing = useRef<string | null>(null)
+  const refreshNow = useRef({ owed: refreshOwed, key: readKey })
+  useEffect(() => {
+    refreshNow.current = { owed: refreshOwed, key: readKey }
+  })
+  // An off does not cancel a refresh already sent, so an off that fails shows that refresh's change
+  // rather than reading again; one not sent yet is not sent while the switch shows off.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `readKey` names the channel and query the refresh reads
   useEffect(() => {
     if (!refreshOwed || !summary || channelId === null) return
-    let current = true
-    const stop = latestOnly(
-      settled().then(async () =>
-        current ? await readSummary(channelId, summary, readKey, sentWith) : null,
-      ),
+    const owedFor = `${readKey}#${compareTurns.offsLanded}`
+    if (refreshing.current === owedFor) return
+    refreshing.current = owedFor
+    void settled().then(async () => {
+      if (!refreshNow.current.owed || refreshNow.current.key !== readKey) {
+        if (refreshing.current === owedFor) refreshing.current = null
+        return
+      }
+      const refreshed = await readSummary(channelId, summary, readKey, sentWith)
+      if (refreshing.current === owedFor) refreshing.current = null
       // A refusal or an error arrives as the answer (`readAnswer`), so only a summary replaces the
-      // one on view.
-      (refreshed) => {
-        if (refreshed && !('refusal' in refreshed.body) && !('error' in refreshed.body)) {
-          setRead(refreshed)
-        }
-      },
-      () => {},
-    )
-    return () => {
-      current = false
-      stop()
-    }
+      // one on view, and only for the window still on view.
+      if (
+        refreshed.key === refreshNow.current.key &&
+        !('refusal' in refreshed.body) &&
+        !('error' in refreshed.body)
+      ) {
+        setRead(refreshed)
+      }
+    })
   }, [refreshOwed, readKey, compareTurns.offsLanded, settled])
   const view = useMemo<SummaryView | null>(
     () =>

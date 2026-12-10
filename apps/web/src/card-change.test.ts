@@ -680,6 +680,27 @@ describe('the switch in the controls bar that turns the change on and off (still
     expect(comparingLines(linesOnView()).engagedViews?.shown).toBe('+200 (+20.0%)')
   })
 
+  test('a refresh of the change still out when an off save fails fills the change, with no read again', async () => {
+    const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
+    api.preferences = { ...api.preferences, compareToEarlierRange: false }
+    rendered = await renderApp('?window=last28')
+    const reads = summaryReadsOf(api)
+    const shown = changeSwitch()
+    if (!shown) throw new Error('No switch in the controls bar')
+    const refresh = api.hold(summaryRead)
+
+    await press(shown)
+    expect(summaryReadsOf(api)).toBe(reads + 1)
+    api.failNext('PUT /api/me/preferences')
+    await press(shown)
+    await act(async () => refresh.release())
+    await settle()
+
+    expect(changeSwitch()?.checked).toBe(true)
+    expect(summaryReadsOf(api)).toBe(reads + 1)
+    expect(comparingLines(linesOnView()).engagedViews?.shown).toBe('+200 (+20.0%)')
+  })
+
   test('a refresh of the change that fails keeps the figures on view, with no change line', async () => {
     const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
     api.preferences = { ...api.preferences, compareToEarlierRange: false }
