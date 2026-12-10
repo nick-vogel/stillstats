@@ -117,6 +117,14 @@ describe('the chart card, which chooses the chart a small screen shows', () => {
     expect(route.chartChoice).toEqual(['impressions', 'subscribers'])
     expect(chartCardOf(route, {})).toBe('impressions')
   })
+
+  // The average view duration chart draws only with release_chart_toggles on too (stillstats#295).
+  test('passes over the average view duration chart, which the one-chart screen does not draw', () => {
+    const route = listRouteOf('?card=averageViewDuration,ctr')
+    expect(route.chartChoice).toEqual(['averageViewDuration', 'ctr'])
+    expect(chartCardOf(route, {})).toBe('ctr')
+    expect(chartCardOf(defaultRoute, { chartChoice: ['averageViewDuration'] })).toBe('engagedViews')
+  })
 })
 
 // The chart choice became a set in stillstats#289. The old single chart card, which the previous
@@ -188,6 +196,20 @@ describe('the save of a chart choice', () => {
     ).toEqual({
       chartChoice: ['watchTime', 'views', 'subscribersGained', 'ctr', 'subscribers'],
       chartCard: 'watchTime',
+    })
+  })
+
+  // The average view duration chart sits after subscribers gained and before impressions
+  // (stillstats#295).
+  test('writes the average view duration chart in the fixed chart order, and never as the chart card', () => {
+    expect(chartChoiceSaveOf(['averageViewDuration'])).toEqual({
+      chartChoice: ['averageViewDuration'],
+    })
+    expect(
+      chartChoiceSaveOf(['impressions', 'averageViewDuration', 'subscribersGained', 'revenue']),
+    ).toEqual({
+      chartChoice: ['revenue', 'subscribersGained', 'averageViewDuration', 'impressions'],
+      chartCard: 'revenue',
     })
   })
 

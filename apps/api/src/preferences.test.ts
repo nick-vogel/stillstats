@@ -488,6 +488,25 @@ describe('seam 1: the signed-in user’s preferences', () => {
     expect(await read(browser)).toEqual(saved)
   })
 
+  // The average view duration chart is a chart choice's alone too (stillstats#295).
+  test('a chart choice of the average view duration chart is saved, and the average view duration chart as the old chart card is refused', async ({
+    web,
+  }) => {
+    const browser = await signIn(await startApi(web), creator)
+
+    const saved = await put(browser, '{"chartChoice":["subscribersGained","averageViewDuration"]}')
+
+    expect(saved).toEqual({
+      status: 200,
+      body: { ...answerDefaults, chartChoice: ['subscribersGained', 'averageViewDuration'] },
+    })
+    expect(await put(browser, '{"chartCard":"averageViewDuration"}')).toEqual({
+      status: 400,
+      body: { error: 'invalid_preference' },
+    })
+    expect(await read(browser)).toEqual(saved)
+  })
+
   // The chart choice (stillstats#289) is saved beside the old chart card, which the previous
   // release reads, and the two read back together.
   test('a chart choice and the chart card saved together are read back together', async ({

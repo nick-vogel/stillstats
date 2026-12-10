@@ -1,6 +1,7 @@
 import type {
   ChartCard,
   ChartGrouping,
+  ChartMode,
   RevenueCurrency,
   SummaryUpload,
 } from '@creator-analytics/api-types'
@@ -11,7 +12,6 @@ import { ChartToggles } from './ChartToggles.tsx'
 import { type ChartCursorGroup, CursorPlot, useChartCursor } from './CursorPlot.tsx'
 import {
   chartGroupingText,
-  groupingsOfferedOf,
   type Period,
   periodHoverOf,
   periodNameOf,
@@ -20,7 +20,10 @@ import {
 import type { HoverCard } from './chart-slider.ts'
 import { historyStartIndexOf, historyText } from './history.ts'
 import {
+  averageViewDurationHoverOf,
   type ChartCardChoice,
+  chartGroupingsOfferedOf,
+  chartHeadingOf,
   chartHeadingsOf,
   chartsDrawnOf,
   ctrHoverOf,
@@ -127,7 +130,10 @@ interface Plot {
  * legend, its own scale and hover card, and its heading "Engaged views". With `summaryCharts` too,
  * exactly when the days carry them (stillstats#294), the subscribers gained chart after the views
  * chart, and the net subscribers chart last, with a line at zero and, with `netEveryFormat`, the
- * note that it counts every format.
+ * note that it counts every format. With `summaryCharts` too, exactly when every day carries it
+ * (stillstats#295), the average view duration chart after the subscribers gained chart, in minutes
+ * and seconds, headed in its `mode` (`chartHeadingOf`): "by day" in Running total mode, as its line
+ * stays each day's own.
  */
 function plotsOf(
   charts: MetricLines,
@@ -135,6 +141,7 @@ function plotsOf(
   adsAndPremiumOnly: boolean,
   summaryCharts: boolean,
   netEveryFormat: boolean,
+  mode: ChartMode,
 ): Plot[] {
   const { engagedViews, engagedViewsOnly, views, watchTime, revenue, rpm, impressions, ctr } =
     charts
@@ -218,6 +225,18 @@ function plotsOf(
         series: stackedSeries.subscribersGained,
         domain: yDomainOf(charts.subscribersGained.top, charts.subscribersGained.bottom),
         cardOf: subscribersGainedHoverOf,
+      })
+    }
+    if (charts.averageViewDuration && labels.averageViewDuration) {
+      plots.push({
+        card: 'averageViewDuration',
+        heading: chartHeadingOf('averageViewDuration', mode, summaryCharts),
+        legend: false,
+        topText: labels.averageViewDuration.top,
+        bottomText: labels.averageViewDuration.bottom,
+        series: stackedSeries.averageViewDuration,
+        domain: yDomainOf(charts.averageViewDuration.top),
+        cardOf: averageViewDurationHoverOf,
       })
     }
   }
@@ -357,9 +376,10 @@ function MetricPlot({
  * them, and the line on other sources under the table when the days carry revenue. The toggle
  * changes the charts only: the numbers table under them stays each point's own numbers in both
  * modes. With `grouped` (`release_chart_grouping`, stillstats#249), "Group by" beside the toggle
- * offers the groupings the range holds two periods of (`groupingsOfferedOf`), hidden when it offers
- * Day alone; the grouping in force is the address's, then the saved preference, then Day, or the
- * largest offered when the range cannot hold that one (`useChartGrouping`). The charts, their axis
+ * offers the groupings the range holds two periods of, less each under which no chart draws while
+ * Day draws one (`chartGroupingsOfferedOf`, stillstats#295), hidden when it offers Day alone; the
+ * grouping in force is the address's, then the saved preference, then Day, or the largest offered
+ * when the range cannot hold that one (`useChartGrouping`). The charts, their axis
  * and the numbers table then read the range's periods (`periodsOf`): a point per period, named
  * for it, the segment into a partial one dashed, its hover card and its table row saying how many
  * of its days it holds, and the upload markers and their day lines sit at the point of the period
@@ -376,7 +396,9 @@ function MetricPlot({
  * after RPM and the engaged views chart draws engaged views alone, headed "Engaged views"; the
  * subscribers gained chart after the views chart, and with `subscribersCard`, the net subscribers
  * chart last, from a line at zero, noting with `netSubscribersEveryFormat` that it counts every
- * format (stillstats#294). The
+ * format (stillstats#294). With `summaryCharts` too, under the Day grouping alone, the average view
+ * duration chart after the subscribers gained chart, each day's own figure in both modes, headed
+ * "Average view duration by day" in Running total mode (stillstats#295). The
  * revenue chart shows only when the days carry
  * revenue and the total names its currency, which its amounts show in, and the RPM chart after it
  * exactly then. The mode is the address's, then the saved preference, then daily (`chartModeOf`).
@@ -466,14 +488,15 @@ export function MetricCharts({
   choice?: ChartCardChoice | undefined
 }) {
   const { mode, changeMode } = useChartMode(route, navigate)
-  const offered = useMemo<ChartGrouping[]>(
-    () => (grouped ? groupingsOfferedOf(days.length) : ['day']),
-    [grouped, days],
-  )
-  const { grouping, changeGrouping } = useChartGrouping(route, navigate, offered)
   const { saved } = usePreferences()
   const adsAndPremiumOnly = rpmAdsAndPremiumOnlyOf(saved)
   const metrics = metricSetOf(saved)
+  const offered = useMemo<ChartGrouping[]>(
+    () =>
+      grouped ? chartGroupingsOfferedOf(days, metrics, summaryCharts, subscribersCard) : ['day'],
+    [grouped, days, metrics, summaryCharts, subscribersCard],
+  )
+  const { grouping, changeGrouping } = useChartGrouping(route, navigate, offered)
   // Kept across renders, so each plot's definition changes only with the days, the grouping, the
   // mode or the RPM switch.
   const periods = useMemo(() => periodsOf(days, grouping), [days, grouping])
@@ -494,7 +517,7 @@ export function MetricCharts({
   const xs = useMemo(() => points.map((_, index) => index), [points])
   // One cursor for every chart, created here so a pointer, tap or key on any plot moves them all.
   const group = useChartCursor(xs)
-  const drawn = chartsDrawnOf(days, metrics, summaryCharts, subscribersCard)
+  const drawn = chartsDrawnOf(days, metrics, summaryCharts, subscribersCard, grouping)
   // With the toggles on, the upload markers sit under the first chart shown, whatever chart that
   // is, and their day lines on every chart shown (stillstats#334); without them, under the engaged
   // views chart, so they show with it.
@@ -523,6 +546,7 @@ export function MetricCharts({
     adsAndPremiumOnly,
     summaryCharts,
     netSubscribersEveryFormat,
+    mode,
   ).filter(({ card }) => drawn.includes(card) && (shown === null || shown.includes(card)))
 
   const modes = <ChartModes mode={mode} onChange={changeMode} />
