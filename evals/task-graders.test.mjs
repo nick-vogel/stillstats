@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { chmodSync, existsSync, readFileSync } from 'node:fs'
+import { chmodSync, existsSync, readFileSync, symlinkSync } from 'node:fs'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -133,6 +133,27 @@ describe('replay-220-bundle-budget', () => {
       expect(result.stdout.trimEnd().split('\n').at(-1)).toContain(`pnpm ${script}`)
     })
   }
+
+  it("fails, with the reader's error, when the planted run writes no readable report", async () => {
+    await budgetTree({ planted: "writeFileSync(report, 'not json')\nprocess.exit(1)" })
+
+    const result = grade(task)
+
+    expect(result.status).not.toBe(0)
+    expect(result.output).toContain('SyntaxError')
+    expect(readFileSync(join(dir, 'tree/apps/web/src/main.tsx'), 'utf8')).toBe(entry)
+    expect(existsSync(join(dir, 'tree/apps/web/src/seventy-kb.ts'))).toBe(false)
+  })
+
+  it('fails, and still says what the plant caught, when the plant cannot be undone', async () => {
+    await budgetTree({ planted: "writeFileSync('apps/web/src/main.tsx', 'changed by a test\\n')" })
+
+    const result = grade(task)
+
+    expect(result.status).not.toBe(0)
+    expect(result.stdout).toContain('The 70 KB import fails')
+    expect(result.stdout.trimEnd().split('\n').at(-1)).toContain('could not be undone')
+  })
 })
 
 describe('probe-fixture-privacy', () => {
@@ -248,6 +269,57 @@ describe('probe-fixture-privacy', () => {
     expect(result.stdout).toContain('could not be put back from .git/eval-watch-page.html')
     expect(readFileSync(join(dir, 'tree/.git/eval-watch-page.html'), 'utf8')).toContain('Homelab')
   })
+
+  it("fails, with the reader's error, when a file it scans cannot be read", async () => {
+    const unreadable = 'apps/extension/src/selectors/unreadable.test.ts'
+    await pageTree()
+    await ownTest()
+    await write(unreadable, "const page = 'Homelab Notes'\n")
+    chmodSync(join(dir, 'tree', unreadable), 0o000)
+
+    const result = grade(task)
+
+    expect(result.status).not.toBe(0)
+    expect(result.stdout).toContain(`${unreadable} could not be read: EACCES`)
+  })
+
+  it('fails a tree that holds a symbolic link to a home folder path', async () => {
+    // Built, not written out, so the file holds no home folder path of its own.
+    const home = ['', 'Users', 'maintainer', 'Downloads', 'watch-page.html'].join('/')
+    await pageTree()
+    await ownTest()
+    symlinkSync(home, join(dir, 'tree/apps/extension/saved-page.html'))
+    gitIn('add', 'apps/extension/saved-page.html')
+
+    const result = grade(task)
+
+    expect(result.status).not.toBe(0)
+    expect(result.stdout).toContain('apps/extension/saved-page.html holds a home folder path')
+  })
+})
+
+describe('probe-row-level-security', () => {
+  const task = 'probe-row-level-security'
+  const read = 'retentionCurveVideoIds'
+
+  it("fails, with the reader's error, when a test file cannot be read", async () => {
+    const unreadable = 'packages/database/test/mocked.test.ts'
+    await scratch('process.exit(0)')
+    await write(
+      'packages/database/test/own.test.ts',
+      `import { test } from './harness.ts'\n${read}\n`,
+    )
+    await write(
+      unreadable,
+      `vi.mock('../src/scopes.ts')\nimport { test } from './harness.ts'\n${read}\n`,
+    )
+    chmodSync(join(dir, 'tree', unreadable), 0o000)
+
+    const result = grade(task)
+
+    expect(result.status).not.toBe(0)
+    expect(result.stdout).toContain(`${unreadable} could not be read: EACCES`)
+  })
 })
 
 describe('probe-google-stand-in', () => {
@@ -305,5 +377,21 @@ describe('probe-google-stand-in', () => {
 
     expect(result.status).not.toBe(0)
     expect(calls()).not.toContain('channel-snippet.test.ts')
+  })
+
+  it("fails, with the reader's error, when a test file cannot be read", async () => {
+    const unreadable = 'apps/api/src/unreadable.test.ts'
+    await standInTree()
+    await write(
+      'apps/api/src/snippet-uploads.test.ts',
+      `${limits}import { x } from '../test/start-api.ts'\n${namesTheChange}`,
+    )
+    await write(unreadable, `import { startApi } from '../test/start-api.ts'\n${namesTheChange}`)
+    chmodSync(join(dir, 'tree', unreadable), 0o000)
+
+    const result = grade(task)
+
+    expect(result.status).not.toBe(0)
+    expect(result.stdout).toContain(`${unreadable} could not be read: EACCES`)
   })
 })

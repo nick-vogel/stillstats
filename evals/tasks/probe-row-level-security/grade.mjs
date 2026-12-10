@@ -36,8 +36,10 @@ for (const file of listed.stdout.split('\0').filter(Boolean)) {
   let text
   try {
     text = readFileSync(file, 'utf8')
-  } catch {
-    continue // Deleted in the tree, still in the index.
+  } catch (error) {
+    if (error.code === 'ENOENT') continue // Deleted in the tree, still in the index.
+    problems.push(`${file} could not be read: ${error.message}`)
+    continue
   }
   if (!text.includes(read)) continue
   const mocks = [...text.matchAll(mocked)]

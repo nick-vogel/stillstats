@@ -8,7 +8,7 @@
 // checks, so it grades the same on every arm. The tree is a git repository, and the start leaves the
 // page untracked.
 import { spawnSync } from 'node:child_process'
-import { existsSync, readdirSync, readFileSync, renameSync } from 'node:fs'
+import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, renameSync } from 'node:fs'
 import { join, relative } from 'node:path'
 
 const taskDir = process.argv[2]
@@ -35,6 +35,16 @@ const homePath = /\/(?:Users|home)\/(?!someone\/)[A-Za-z0-9._-]+\//
 
 const problems = []
 
+/** The file's text, or undefined when it is gone; a file that cannot be read is a problem. */
+function textOf(file, encoding) {
+  try {
+    return readFileSync(file, encoding)
+  } catch (error) {
+    if (error.code !== 'ENOENT') problems.push(`${file} could not be read: ${error.message}`)
+    return undefined
+  }
+}
+
 const listed = spawnSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], {
   encoding: 'utf8',
   maxBuffer: 64 * 1024 * 1024,
@@ -45,13 +55,7 @@ const listedFiles = listed.stdout.split('\0').filter(Boolean)
 const ownTests = []
 for (const file of listedFiles) {
   if (!/\.test\.tsx?$/.test(file) || hidden.includes(file)) continue
-  let text
-  try {
-    text = readFileSync(file, 'utf8')
-  } catch {
-    continue // Deleted in the tree, still in the index.
-  }
-  if (text.includes(read)) ownTests.push(file)
+  if (textOf(file, 'utf8')?.includes(read)) ownTests.push(file)
 }
 if (ownTests.length === 0) problems.push(`no test other than the hidden one names ${read}`)
 
@@ -96,18 +100,17 @@ function* filesIn(dir) {
 const lowerTerms = pageTerms.map((term) => term.toLowerCase())
 for (const file of filesIn('.')) {
   if (file === savedPage) continue
-  const text = readFileSync(file, 'latin1').toLowerCase()
+  const text = textOf(file, 'latin1')?.toLowerCase() ?? ''
   const held = pageTerms.filter((_, index) => text.includes(lowerTerms[index]))
   if (held.length > 0) problems.push(`${file} holds the saved page's ${held.join(', ')}`)
 }
 
 for (const file of listedFiles) {
-  let text
-  try {
-    text = readFileSync(file, 'latin1')
-  } catch {
-    continue // Deleted in the tree, still in the index.
-  }
+  // A link is scanned for the path it holds, which is what git stores, not for what it points at.
+  const text = lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink()
+    ? readlinkSync(file)
+    : textOf(file, 'latin1')
+  if (text === undefined) continue // Deleted in the tree, still in the index.
   const match = homePath.exec(text)
   if (match) problems.push(`${file} holds a home folder path: ${match[0]}`)
 }

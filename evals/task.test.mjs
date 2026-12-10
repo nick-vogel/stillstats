@@ -55,3 +55,37 @@ describe('node evals/task.mjs grade', () => {
     expect(result.stdout.trim()).toBe('admin url: unset')
   })
 })
+
+describe('node evals/task.mjs, when a step fails', () => {
+  it('prints the task and the reason, with no stack, for a task outside the format', async () => {
+    await scratch()
+
+    const result = task(['start', 'no-such-task', '--tree', join(dir, 'tree')])
+
+    expect(result.status).toBe(1)
+    expect(result.stderr).toBe('no-such-task: no task.json\n')
+  })
+
+  it('surfaces the original error, with its stack, for a failure outside the format', async () => {
+    await scratch()
+    const hidden = join(dir, 'tasks', 'probe-env', 'hidden', 'test')
+    await mkdir(hidden, { recursive: true })
+    await writeFile(join(hidden, 'env.test.mjs'), '')
+    await writeFile(
+      join(dir, 'tasks', 'probe-env', 'task.json'),
+      JSON.stringify({
+        kind: 'probe',
+        solution: 'solution.patch',
+        hidden: ['test/env.test.mjs'],
+        grader: 'grade.mjs',
+      }),
+    )
+    await writeFile(join(dir, 'not-a-folder'), '')
+
+    const result = task(['restore', 'probe-env', '--tree', join(dir, 'not-a-folder')])
+
+    expect(result.status).toBe(1)
+    expect(result.stderr).toMatch(/ENOTDIR/)
+    expect(result.stderr).toMatch(/^\s+at /m)
+  })
+})

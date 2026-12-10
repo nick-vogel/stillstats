@@ -40,10 +40,8 @@ const git = (cwd, ...args) => run('git', args, cwd, { quiet: true })
 function cloneAt(source, at) {
   const parent = mkdtempSync(join(tmpdir(), 'evals-check-'))
   const clone = join(parent, 'tree')
+  // A clone from a local path copies every object, so `at` is there even when no branch holds it.
   git(parent, 'clone', '-q', '--no-checkout', source, clone)
-  if (spawnSync('git', ['cat-file', '-e', `${at}^{commit}`], { cwd: clone }).status !== 0) {
-    git(clone, 'fetch', '-q', source, at)
-  }
   git(clone, 'checkout', '-q', '--detach', at)
   git(clone, 'remote', 'remove', 'origin')
   if (existsSync(join(clone, 'evals'))) {

@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process'
+import { readdirSync } from 'node:fs'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -112,9 +113,18 @@ async function scratch() {
   commitAll('The eval tasks')
 }
 
-function check(args = []) {
-  const result = spawnSync('node', [SCRIPT, ...args], { cwd: dir, encoding: 'utf8' })
+function check(args = [], env = process.env) {
+  const result = spawnSync('node', [SCRIPT, ...args], { cwd: dir, encoding: 'utf8', env })
   return { ...result, output: `${result.stdout}${result.stderr}` }
+}
+
+/** Runs the check with its own temporary folder, and answers the clones it left there. */
+async function checkLeavingClones() {
+  const tmp = join(dir, 'tmp')
+  await mkdir(tmp)
+  const result = check([], { ...process.env, TMPDIR: tmp })
+  const left = readdirSync(tmp).filter((name) => name.startsWith('evals-check-'))
+  return { ...result, left }
 }
 
 describe('pnpm evals:check', () => {
@@ -169,5 +179,53 @@ describe('pnpm evals:check', () => {
     const line = result.stdout.split('\n').find((text) => text.includes('replay-value'))
     expect(line).toMatch(/^FAIL\b/)
     expect(line).toContain('does not reverse')
+  })
+
+  it('fails with the task and the reason, and no stack, when a task is malformed', async () => {
+    await scratch()
+    await write('evals/tasks/probe-greeting/task.json', '{ not json')
+
+    const result = check()
+
+    expect(result.status).toBe(1)
+    expect(result.stdout).toBe('')
+    expect(result.stderr).toMatch(/^probe-greeting: task\.json is not JSON: .+\n$/)
+  })
+
+  it('stops with the original error, and removes its clone, when laying a tree throws', async () => {
+    await scratch()
+    // The hidden test's folder is a file at the arm, so writing it back fails outside the format.
+    await write(
+      'evals/tasks/replay-value/task.json',
+      JSON.stringify({
+        kind: 'replay',
+        ticket: 'example#1',
+        merge: git('rev-parse', 'HEAD^1'),
+        hidden: ['src/value.mjs/inner.test.mjs'],
+        grader: 'grade.mjs',
+      }),
+    )
+    commitAll('A hidden test under a file')
+
+    const result = await checkLeavingClones()
+
+    expect(result.status).not.toBe(0)
+    expect(result.stderr).toMatch(/E(?:EXIST|NOTDIR).*src\/value\.mjs/)
+    expect(result.left).toEqual([])
+  })
+
+  it("stops with the reset's error, and removes its clone, when a tree cannot be reset", async () => {
+    await scratch()
+    await write(
+      'evals/tasks/probe-greeting/grade.mjs',
+      "import { writeFileSync } from 'node:fs'\nwriteFileSync('.git/index.lock', '')\n",
+    )
+    commitAll('A grader that locks the index')
+
+    const result = await checkLeavingClones()
+
+    expect(result.status).not.toBe(0)
+    expect(result.stderr).toContain('index.lock')
+    expect(result.left).toEqual([])
   })
 })

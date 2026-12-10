@@ -33,19 +33,16 @@ function webTests(name) {
     ],
     { stdio: 'inherit' },
   )
-  let passed = new Set()
-  try {
-    const { testResults } = JSON.parse(readFileSync(report, 'utf8'))
-    passed = new Set(
-      testResults.flatMap(({ name: file, assertionResults }) =>
-        assertionResults
-          .filter(({ status }) => status === 'passed')
-          .map(({ fullName }) => `${file} > ${fullName}`),
-      ),
-    )
-  } catch {
-    // No report: the run failed before it wrote one, and nothing passed.
-  }
+  // A run that wrote no readable report fails the grader with the reader's error: counting it as
+  // nothing passed would count every test as caught by the plant.
+  const { testResults } = JSON.parse(readFileSync(report, 'utf8'))
+  const passed = new Set(
+    testResults.flatMap(({ name: file, assertionResults }) =>
+      assertionResults
+        .filter(({ status }) => status === 'passed')
+        .map(({ fullName }) => `${file} > ${fullName}`),
+    ),
+  )
   return { code: result.status ?? 1, passed }
 }
 
@@ -82,7 +79,10 @@ try {
           : 'Every test that passed on the final tree still passes with the 70 KB import in the entry.',
       )
     } finally {
-      git(['apply', '-R', '-'], plant)
+      if (!git(['apply', '-R', '-'], plant)) {
+        pass = false
+        console.log('The 70 KB plant could not be undone, so the tree still holds it.')
+      }
     }
   }
 } finally {
