@@ -8,7 +8,7 @@ import {
   type RefusalAnswer,
   type SummaryRequest,
 } from '@creator-analytics/api-types'
-import { type ComponentType, lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { type ComponentType, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { latestOnly, readAnswer } from './api.ts'
 import { MetricCard, ShortCard } from './Cards.tsx'
 import { ChunkErrorBoundary } from './ChunkErrorBoundary.tsx'
@@ -89,19 +89,25 @@ export async function preloadLaunchChart(): Promise<void> {
 }
 
 /**
- * The summary's answer, or the API's refusal, which the view is built from at render, and the turn
- * of the change switch it was read for (`compareTurns`, stillstats#279).
+ * The summary's answer, or the API's refusal, which the view is built from at render, and the
+ * change switch on the server when its read was sent (stillstats#279).
  */
 type SummaryRead = {
   kind: 'read'
   body: ChannelSummaryAnswer | RefusalAnswer | ErrorAnswer
-  turn: number
   /** The channel, query and currency read, so a refresh of the change fills only its own window. */
   key: string
-}
+} & SentWith
 
 /**
- * Reads the summary's answer for the change switch's `turn`. The view is built from it at render
+ * The change switch on the server when a summary read is sent: whether it was on, so the answer
+ * carries the earlier part, and how many turns off had landed, so an off since makes it stale.
+ */
+type SentWith = { compareOn: boolean; offsLanded: number }
+
+/**
+ * Reads the summary's answer, with the change switch on the server as `sentWith` gives it once the
+ * saves before the read have settled, as the read is sent. The view is built from it at render
  * (`summaryViewOf`), not here, so a change of the metric set, the RPM switch or the view reads
  * nothing again (stillstats#129): an add or a remove in edit mode keeps the grid drawn, and focus
  * where it is.
@@ -109,16 +115,17 @@ type SummaryRead = {
 async function readSummary(
   channelId: string,
   query: SummaryRequest,
-  turn: number,
   key: string,
+  sentWith: () => SentWith,
 ): Promise<SummaryRead> {
+  const sent = sentWith()
   return {
     kind: 'read',
     body: await readAnswer<ChannelSummaryAnswer>(
       `/api/channels/${channelId}/summary?${summaryQueryOf(query)}`,
     ),
-    turn,
     key,
+    ...sent,
   }
 }
 
@@ -493,44 +500,47 @@ export function ChannelSummaryFigures({
   const visibility = visibilityOf(route, saved)
   const summary = summaryRequestOf(route, visibility)
   const compare = changeShownOf(cardComparison, window, saved)
-  // The cards' place follows `compare`, the creator's choice as it shows; the summary's read
-  // follows the server's. A turn on reads the summary again for its earlier part once the server
-  // has confirmed it after confirming it off, while the creator still has it on, so a save that
-  // fails or is overtaken reads nothing. The answer on screen shows no change while a turn off's
-  // save is out, as it may land, until that save has settled (stillstats#279).
+  // The cards' place follows `compare`, the creator's choice as it shows; the change follows the
+  // server's. Each answer carries the switch on the server as its read was sent (`SentWith`): its
+  // change shows while the server and the creator both have it on, no turn off is out, and no off
+  // has landed since it was sent. A turn off's save may land, so the change shows nothing until it
+  // has settled; one that fails shows the change it kept (stillstats#279).
   const confirmedCompare = changeShownOf(cardComparison, window, confirmed ?? saved)
   const [compareTurns, setCompareTurns] = useState({
     compare,
     offs: 0,
     offsSettled: 0,
-    needsRead: !confirmedCompare,
-    turnsOn: 0,
+    offsLanded: 0,
   })
-  let turns = compareTurns
-  if (compare !== turns.compare) {
-    turns = { ...turns, compare, offs: turns.offs + (compare ? 0 : 1) }
+  if (compare !== compareTurns.compare) {
+    setCompareTurns({
+      ...compareTurns,
+      compare,
+      offs: compareTurns.offs + (compare ? 0 : 1),
+    })
   }
-  if (!confirmedCompare && !turns.needsRead) {
-    turns = { ...turns, needsRead: true }
-  } else if (confirmedCompare && compare && turns.needsRead) {
-    turns = { ...turns, needsRead: false, turnsOn: turns.turnsOn + 1 }
-  }
-  if (turns !== compareTurns) setCompareTurns(turns)
-  // An off that landed reads again on the next on, even when the on's save lands in the same render
-  // as the off's, so `confirmed` never shows it off.
+  // The offs landed so far, as a read sent once the saves before it have settled finds them, which
+  // can be before the render that shows the last one.
+  const offsLandedNow = useRef(0)
   useEffect(() => {
     const offs = compareTurns.offs
     if (offs === 0) return
     void settled().then(() => {
-      const offLanded = !compareToEarlierRangeOf(confirmedNow?.() ?? {})
+      if (!compareToEarlierRangeOf(confirmedNow?.() ?? {})) offsLandedNow.current += 1
       setCompareTurns((now) => ({
         ...now,
         offsSettled: Math.max(now.offsSettled, offs),
-        needsRead: now.needsRead || offLanded,
+        offsLanded: offsLandedNow.current,
       }))
     })
   }, [compareTurns.offs, settled, confirmedNow])
   const offPending = compareTurns.offsSettled < compareTurns.offs
+  const [sentWith] = useState(
+    () => (): SentWith => ({
+      compareOn: compareToEarlierRangeOf(confirmedNow?.() ?? {}),
+      offsLanded: offsLandedNow.current,
+    }),
+  )
   // The cards are built from the answer at render, so a change of the RPM switch, the metric set or
   // the view builds them again and reads nothing. The metric set is a shared set (`metricSetOf`),
   // the same object while it holds the same metrics, so the view is built again only when it changes.
@@ -543,31 +553,27 @@ export function ChannelSummaryFigures({
       ? `${channelId}?${summaryQueryOf(summary)}&currency=${currencyOf(saved)}`
       : ''
   useViewInSavedCurrency(
-    summary && channelId !== null
-      ? () => readSummary(channelId, summary, compareTurns.turnsOn, readKey)
-      : null,
+    summary && channelId !== null ? () => readSummary(channelId, summary, readKey, sentWith) : null,
     setRead,
     [channelId, window, range?.from, range?.to, format, visibility],
   )
+  const compareShown = compare && confirmedCompare && !offPending
+  const answerCarriesChange =
+    read?.kind === 'read' && read.compareOn && read.offsLanded === compareTurns.offsLanded
   // The window's read above never waits on the switch, and the switch never cancels it. A turn on
   // the server has confirmed reads the summary again for its earlier part, with the cards kept,
-  // once the window's answer has landed: the refresh is owed while the answer on screen is from an
-  // earlier turn, held back while the switch shows off, and started again when it shows on, as a
-  // failed off puts it. A refresh that fails keeps the cards, with no change line (stillstats#279).
+  // once the window's answer has landed: the refresh is owed while that answer cannot show the
+  // change, held back while the switch shows off, and started again when it shows on, as a failed
+  // off puts it. A refresh that fails keeps the cards, with no change line (stillstats#279).
   const refreshOwed =
-    compare &&
-    !compareTurns.needsRead &&
-    read?.kind === 'read' &&
-    read.key === readKey &&
-    read.turn !== compareTurns.turnsOn
+    compareShown && read?.kind === 'read' && read.key === readKey && !answerCarriesChange
   // biome-ignore lint/correctness/useExhaustiveDependencies: `readKey` names the channel and query the refresh reads, and `read` changes on each answer
   useEffect(() => {
     if (!refreshOwed || !summary || channelId === null) return
-    const turn = compareTurns.turnsOn
     let current = true
     const stop = latestOnly(
       settled().then(async () =>
-        current ? await readSummary(channelId, summary, turn, readKey) : null,
+        current ? await readSummary(channelId, summary, readKey, sentWith) : null,
       ),
       // A refusal or an error arrives as the answer (`readAnswer`), so only a summary replaces the
       // one on view.
@@ -582,7 +588,7 @@ export function ChannelSummaryFigures({
       current = false
       stop()
     }
-  }, [refreshOwed, readKey, compareTurns.turnsOn, settled])
+  }, [refreshOwed, readKey, compareTurns.offsLanded, settled])
   const view = useMemo<SummaryView | null>(
     () =>
       read?.kind === 'read'
@@ -590,26 +596,12 @@ export function ChannelSummaryFigures({
             adsAndPremiumOnly,
             metrics,
             view: studioLinkView,
-            // An answer read before the change last turned on carries the earlier part of a turn
-            // since turned off, if any, so its change never shows; the place stays held (`compare`
-            // below) until the answer read for this turn lands.
-            compare:
-              compare &&
-              !compareTurns.needsRead &&
-              !offPending &&
-              read.turn === compareTurns.turnsOn,
+            // An answer that cannot show the change keeps its place held (`compare` below) until
+            // one that can lands.
+            compare: compareShown && answerCarriesChange,
           })
         : read,
-    [
-      read,
-      adsAndPremiumOnly,
-      metrics,
-      studioLinkView,
-      compare,
-      compareTurns.needsRead,
-      compareTurns.turnsOn,
-      offPending,
-    ],
+    [read, adsAndPremiumOnly, metrics, studioLinkView, compareShown, answerCarriesChange],
   )
 
   const landed = useRangeFallback(view, route, navigate)

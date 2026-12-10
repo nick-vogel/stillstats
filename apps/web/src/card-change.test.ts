@@ -662,6 +662,24 @@ describe('the switch in the controls bar that turns the change on and off (still
     expect(rendered.container.querySelector('.summary-grid')).not.toBeNull()
   })
 
+  test("pressed on, then another window chosen before the save lands, that window's one read fills the change", async () => {
+    const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
+    api.preferences = { ...api.preferences, compareToEarlierRange: false }
+    rendered = await renderApp('?window=last28')
+    const reads = summaryReadsOf(api)
+    const shown = changeSwitch()
+    if (!shown) throw new Error('No switch in the controls bar')
+    const onSave = api.hold('PUT /api/me/preferences')
+
+    await press(shown)
+    await chooseWindow('last7')
+    await act(async () => onSave.release())
+    await settle()
+
+    expect(summaryReadsOf(api)).toBe(reads + 1)
+    expect(comparingLines(linesOnView()).engagedViews?.shown).toBe('+200 (+20.0%)')
+  })
+
   test('a refresh of the change that fails keeps the figures on view, with no change line', async () => {
     const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
     api.preferences = { ...api.preferences, compareToEarlierRange: false }
