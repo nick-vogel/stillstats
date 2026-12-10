@@ -91,12 +91,13 @@ describe('the charts placeholder with the chart toggles (stillstats#290)', () =>
     }
   }
 
-  test('nothing saved holds one chart place, with the legend, and the marker row under the axis', () => {
+  // The summary's engaged views chart lands with no legend with the toggles on (stillstats#293).
+  test('nothing saved holds one chart place, with no legend, and the marker row under the axis', () => {
     const markup = chartsPlaceholderOn(defaultRoute, {}, true)
 
     expect(placesIn(markup)).toEqual({
       section: 'video-detail-section metric-charts metric-charts-toggled',
-      places: [['heading', 'legend', 'chart']],
+      places: [['heading', 'chart']],
       markerRows: 1,
       stackedOnly: false,
     })
@@ -105,7 +106,7 @@ describe('the charts placeholder with the chart toggles (stillstats#290)', () =>
     )
   })
 
-  test('a saved choice of engaged views, revenue and CTR holds three, the legend in the first only, and a marker row under the first', () => {
+  test('a saved choice of engaged views, revenue and CTR holds three, with no legend, and a marker row under the first', () => {
     const markup = chartsPlaceholderOn(
       defaultRoute,
       { chartChoice: ['engagedViews', 'revenue', 'ctr'] },
@@ -115,7 +116,7 @@ describe('the charts placeholder with the chart toggles (stillstats#290)', () =>
     expect(placesIn(markup)).toEqual({
       section: 'video-detail-section metric-charts metric-charts-toggled',
       places: [
-        ['heading', 'legend', 'chart'],
+        ['heading', 'chart'],
         ['heading', 'chart'],
         ['heading', 'chart'],
       ],
@@ -126,6 +127,20 @@ describe('the charts placeholder with the chart toggles (stillstats#290)', () =>
     const charts = [...markup.matchAll(/class="metric-chart"/g)].map(({ index }) => index)
     expect(mirror).toBeGreaterThan(charts[0] ?? Number.POSITIVE_INFINITY)
     expect(mirror).toBeLessThan(charts[1] ?? -1)
+  })
+
+  test('a saved choice of engaged views and views holds two places, and a marker row under the first (stillstats#293)', () => {
+    expect(
+      placesIn(chartsPlaceholderOn(defaultRoute, { chartChoice: ['engagedViews', 'views'] }, true)),
+    ).toEqual({
+      section: 'video-detail-section metric-charts metric-charts-toggled',
+      places: [
+        ['heading', 'chart'],
+        ['heading', 'chart'],
+      ],
+      markerRows: 2,
+      stackedOnly: false,
+    })
   })
 
   test('Revenue only holds one chart place with no legend and no marker row', () => {
@@ -141,14 +156,15 @@ describe('the charts placeholder with the chart toggles (stillstats#290)', () =>
 // stillstats#291: the placeholder holds the places of the charts card's heading toggles, one per
 // chart the page expects to draw, and the empty state's line for the saved empty set.
 describe("the charts placeholder's heading toggles and empty state (stillstats#291)", () => {
-  test('nothing saved, in Everything, holds a toggle place for each of the six charts in the fixed order, before the toolbar, and one chart place', () => {
+  test('nothing saved, in Everything, holds a toggle place for each of the seven charts in the fixed order, before the toolbar, and one chart place', () => {
     const markup = chartsPlaceholderOn(defaultRoute, {}, true)
 
     expect(togglePlacesIn(markup)).toEqual([
-      'Engaged views and views',
+      'Engaged views',
       'Watch hours',
       'Estimated revenue',
       'RPM',
+      'Views',
       'Impressions',
       'Impressions click-through rate',
     ])
@@ -169,8 +185,9 @@ describe("the charts placeholder's heading toggles and empty state (stillstats#2
 
   test('without revenue consent, holds no revenue or RPM toggle place, and in Revenue only no toggle row, as no chart is expected', () => {
     expect(togglePlacesIn(chartsPlaceholderOn(defaultRoute, {}, true, false))).toEqual([
-      'Engaged views and views',
+      'Engaged views',
       'Watch hours',
+      'Views',
       'Impressions',
       'Impressions click-through rate',
     ])
@@ -185,7 +202,7 @@ describe("the charts placeholder's heading toggles and empty state (stillstats#2
       ([, shape]) => shape,
     )
 
-    expect(togglePlacesIn(markup)).toHaveLength(6)
+    expect(togglePlacesIn(markup)).toHaveLength(7)
     expect(shapes).toEqual(['toolbar', 'charts-empty', 'note', 'table'])
     expect(markup).not.toContain('class="metric-chart"')
   })

@@ -167,7 +167,8 @@ export interface SummaryStart {
  * (stillstats#257). On a screen too small to stack the charts, the cards choose the one that shows,
  * where more than one is drawn. With `chartToggles` (`release_chart_toggles`, stillstats#290), at
  * every screen size, the cards toggle the charts that show while the layout holds the charts card
- * (`useChartToggles`). With `grouped` (`release_chart_grouping`, stillstats#249) the
+ * (`useChartToggles`), the views card among them, whose views chart takes the views line off the
+ * engaged views chart (`summaryCharts`, stillstats#293). With `grouped` (`release_chart_grouping`, stillstats#249) the
  * charts and the numbers table group their days by the grouping in force.
  */
 function SummaryFiguresView({
@@ -217,6 +218,8 @@ function SummaryFiguresView({
       part,
       grouped,
       toggled: chartToggles,
+      // The views chart, and engaged views alone, with the flag on alone (stillstats#293).
+      summaryCharts: chartToggles,
       // The charts card's heading toggles (stillstats#291), with the flag on alone.
       choice: chartToggles ? choice : undefined,
     }

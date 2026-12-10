@@ -70,10 +70,19 @@ export const stackedSeries: Record<ChartCard, MetricSeries[]> = {
   ],
   revenue: [{ key: 'revenue', numberOf: revenueOf, look: 'accent' }],
   rpm: rpmSeriesOf(false),
+  views: [{ key: 'views', numberOf: ({ views }) => views, look: 'accent' }],
   // No point on a day the history does not hold, so neither line draws a day before its start.
   impressions: [{ key: 'impressions', numberOf: impressionsOf, look: 'accent' }],
   ctr: [{ key: 'ctr', numberOf: dayCtrOf, look: 'accent' }],
 }
+
+/**
+ * The channel summary's engaged views chart with the toggles on: engaged views alone, as the views
+ * chart draws the views (stillstats#293).
+ */
+export const engagedViewsAloneSeries: MetricSeries[] = [
+  { key: 'engagedViews', numberOf: ({ engagedViews }) => engagedViews, look: 'accent' },
+]
 
 /**
  * A chart's y domain from the numbers at its bottom and top edges, as its scale labels read them:

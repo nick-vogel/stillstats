@@ -26,7 +26,8 @@ import type { ChartDay } from './views-chart.ts'
 // chart that shows, and on a larger one every chart shows. With it on, `useChartToggles`: at every
 // screen size, each card toggles its chart in or out of the stack, which shows the chosen charts in
 // the fixed chart order. The channel summary and a video's detail screen (stillstats#292) both call
-// the two hooks on every render and use the one the flag picks.
+// the two hooks on every render and use the one the flag picks. Only `useChartToggles` offers the
+// views chart (stillstats#293), and only to the summary, as the detail screen's charts leave it out.
 
 function subscribeToViewport(onChange: () => void): () => void {
   const query = window.matchMedia(stackedChartsQuery)
@@ -97,7 +98,8 @@ export function useChartChoice(
  * screen (stillstats#292) pass their cards and their charts, at every screen size: the charts shown
  * (`chartsShownOf`), the chosen charts the days draw in the saved metric set among the screen's own
  * `charts`, none for the empty set (stillstats#291), or the screen's default, and the toggles. The
- * summary passes every chart; the detail screen its `detailCharts`, so a chosen chart it cannot
+ * summary passes every chart, the views chart included (`chartsDrawnOf` with `summaryCharts`,
+ * stillstats#293); the detail screen its `detailCharts`, so a chosen chart it cannot
  * draw is skipped there, and a press there keeps it chosen for the summary, except a press that
  * turns the last chart shown off, which saves the empty set. The choice's `charts`, the charts
  * drawn, are the cards that toggle and the toggles in the charts card's heading (stillstats#291).
@@ -114,7 +116,11 @@ export function useChartToggles(
   charts: readonly ChartCard[] = chartCards,
 ): { choice: ChartCardChoice | undefined; shown: ChartCard[] } {
   const { saved, save } = usePreferences()
-  const drawn = chartsDrawnOf(days, metricSetOf(saved)).filter((card) => charts.includes(card))
+  // With the toggles, the summary's charts include the views chart (stillstats#293); the detail
+  // screen's `charts` leave it out.
+  const drawn = chartsDrawnOf(days, metricSetOf(saved), true).filter((card) =>
+    charts.includes(card),
+  )
   const chosen = chartChoiceOf(route, saved)
   const shown = chartsShownOf(chosen, drawn)
 

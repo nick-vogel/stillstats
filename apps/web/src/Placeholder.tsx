@@ -1,7 +1,7 @@
-import type { ChartCard, ListedChannel } from '@creator-analytics/api-types'
+import { type ChartCard, chartCards, type ListedChannel } from '@creator-analytics/api-types'
 import { type CSSProperties, Fragment, useEffect, useState } from 'react'
 import { launchChartRows } from './launch-chart.ts'
-import { chartsExpectedOf, chartsHeldOf, metricChartsText } from './metric-charts.ts'
+import { chartHeadingsOf, chartsExpectedOf, chartsHeldOf } from './metric-charts.ts'
 import { numbersTableRowsOf } from './numbers-table.ts'
 import {
   chartCardOf,
@@ -135,7 +135,9 @@ export function TablePlaceholder({ rows }: { rows: number }) {
  * other sources note.
  * With `toggles` (`release_chart_toggles`, stillstats#290), at every screen size, it holds a place
  * for each chart the saved choice shows (`chartsHeldOf`), the first at 10rem and each after it at
- * 6rem (app.css), the engaged views legend in engaged views' place alone. With engaged views in the
+ * 6rem (app.css). The channel summary's engaged views chart lands with no legend, as it draws
+ * engaged views alone (stillstats#293), so its place holds none; a video's detail screen's keeps
+ * its views line, so its place holds the legend. With engaged views in the
  * metric set it holds the upload marker rows' places too, under every grouping, as the charts draw
  * them at a period's point (stillstats#280): the row under the axis, and the mirror row under the
  * first chart's place when it holds more than one, since it cannot know before the answer whether
@@ -172,6 +174,10 @@ export function MetricChartsPlaceholder({
   const engagedViewsShown = metrics.has('engagedViews')
   const markersShown = uploadMarkers && engagedViewsShown
   const expected = toggles ? chartsExpectedOf(metrics, revenueConsented, charts) : []
+  // The summary's charts, where the views chart draws and engaged views draws alone, are the ones
+  // that hold the views chart; a video's detail screen's `detailCharts` do not (stillstats#293).
+  const summaryCharts = (charts ?? chartCards).includes('views')
+  const headings = chartHeadingsOf(summaryCharts)
   const held = toggles
     ? chartsHeldOf(chartChoiceOf(route, saved), metrics, revenueConsented, charts)
     : []
@@ -183,7 +189,7 @@ export function MetricChartsPlaceholder({
         <div className="chart-toggles placeholder-chart-toggles" aria-hidden="true">
           {expected.map((card) => (
             <span key={card} className="button button-quiet chart-toggle placeholder-chart-toggle">
-              {metricChartsText.headings[card]}
+              {headings[card]}
             </span>
           ))}
         </div>
@@ -202,7 +208,7 @@ export function MetricChartsPlaceholder({
             <Fragment key={card}>
               <div className="metric-chart">
                 <Placeholder shape="heading" />
-                {card === 'engagedViews' && <Placeholder shape="legend" />}
+                {card === 'engagedViews' && !summaryCharts && <Placeholder shape="legend" />}
                 <Placeholder shape="chart" />
               </div>
               {markersShown && index === 0 && held.length > 1 && (

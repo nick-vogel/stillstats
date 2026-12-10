@@ -98,6 +98,15 @@ describe('the chart card, which chooses the chart a small screen shows', () => {
   test('is the default, engaged views, for a saved choice of no chart', () => {
     expect(chartCardOf(defaultRoute, { chartChoice: [], chartCard: 'rpm' })).toBe('engagedViews')
   })
+
+  // The views chart draws only with release_chart_toggles on (stillstats#293), so the one-chart
+  // screen with it off passes over it.
+  test('passes over the views chart, which the one-chart screen does not draw', () => {
+    const route = listRouteOf('?card=views,ctr')
+    expect(route.chartChoice).toEqual(['views', 'ctr'])
+    expect(chartCardOf(route, {})).toBe('ctr')
+    expect(chartCardOf(defaultRoute, { chartChoice: ['views'] })).toBe('engagedViews')
+  })
 })
 
 // The chart choice became a set in stillstats#289. The old single chart card, which the previous
@@ -144,6 +153,18 @@ describe('the save of a chart choice', () => {
 
   test('writes a set of one as that chart in both', () => {
     expect(chartChoiceSaveOf(['rpm'])).toEqual({ chartChoice: ['rpm'], chartCard: 'rpm' })
+  })
+
+  // The old chart card takes only the charts the previous release draws (stillstats#293).
+  test('writes as the chart card the first chart the previous release draws', () => {
+    expect(chartChoiceSaveOf(['ctr', 'views'])).toEqual({
+      chartChoice: ['views', 'ctr'],
+      chartCard: 'ctr',
+    })
+  })
+
+  test('writes no chart card for a set of the views chart alone', () => {
+    expect(chartChoiceSaveOf(['views'])).toEqual({ chartChoice: ['views'] })
   })
 
   // The API refuses a null chart card, and the previous release then keeps its last chart.
