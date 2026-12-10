@@ -3421,6 +3421,13 @@
   height: calc(0.9375rem * 1.6);
 }
 
+/* A charts card that shares its row with a taller card, the numbers table, grows to the row: its
+   tracks keep their own heights at the card's top, so the heading toggles, the "Show numbers as"
+   buttons and the empty line do not stretch, landed or held (stillstats issue 291). */
+[data-card-type="charts"] > .metric-charts {
+  align-content: start;
+}
+
 /* An upload marker row's place in the charts placeholder with the toggles on (stillstats issue
    290): the row's track height, after the scale labels' 3rem, as .upload-markers lays it out. */
 .placeholder-upload-markers {

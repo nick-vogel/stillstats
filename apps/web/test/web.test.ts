@@ -2347,6 +2347,20 @@ describe('the web app in the visual system', () => {
     },
   )
 
+  // stillstats#291: a charts card that shares its row with a taller card, the numbers table, grows
+  // to the row; its tracks keep their own heights at the card's top, so the heading toggles, the
+  // "Show numbers as" buttons and the empty line do not stretch, landed or held.
+  testWithoutDatabase(
+    "the charts card's controls keep their heights when the card grows to a taller row (stillstats#291)",
+    async () => {
+      const own = await webOwnSheet()
+
+      expect(valueIn(own, '[data-card-type="charts"] > .metric-charts', 'align-content')).toBe(
+        'start',
+      )
+    },
+  )
+
   // The label's button stretches an absolute ::after over the whole card. The RPM line's own button
   // sits above it, so a press on the line chooses RPM, not revenue. The browser walk presses it.
   testWithoutDatabase(
