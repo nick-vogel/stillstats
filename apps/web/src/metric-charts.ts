@@ -438,7 +438,8 @@ export function chartToggledEvent(metric: ChartCard, on: boolean): ProductEvent 
  * answer decides whether the revenue, RPM, impressions and CTR charts draw, so their places hold
  * whatever lands, as the cards' placeholder holds the revenue and history cards' places
  * (stillstats#133). Only the screen's own `charts` count, every chart by default, and a video's
- * detail screen's `detailCharts` there (stillstats#292).
+ * detail screen's `detailCharts` there (stillstats#292). With none, the placeholder holds no charts
+ * place at all, as no chart lands (stillstats#333).
  */
 export function chartsExpectedOf(
   metrics: MetricSet,

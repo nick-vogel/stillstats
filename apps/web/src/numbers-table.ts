@@ -86,6 +86,22 @@ function columnShownIn(column: ValueColumn, metrics: MetricSet): boolean {
 }
 
 /**
+ * Whether the numbers table is expected to show a column beside the day before the answer lands
+ * (stillstats#333): a value column whose metric is in the set, the revenue columns only with the
+ * channel's revenue consent, as a channel without it gets no revenue. Impressions and CTR count
+ * whenever they are in the set, since only the answer tells whether the days carry the stored
+ * history, as `chartsExpectedOf` counts their charts.
+ */
+export function tableExpectedIn(metrics: MetricSet, revenueConsented: boolean): boolean {
+  const columns: ValueColumn[] = [
+    ...numberColumns,
+    ...historyColumns,
+    ...(revenueConsented ? revenueColumns : []),
+  ]
+  return columns.some((column) => columnShownIn(column, metrics))
+}
+
+/**
  * Every column the numbers table under the charts can show: the day, then its numbers, then the
  * history's columns, which show only when the days carry the stored history, then the revenue
  * columns, which show only when the days carry revenue.

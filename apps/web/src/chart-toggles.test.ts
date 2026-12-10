@@ -636,18 +636,28 @@ describe('the summary placeholder holds the places the landed charts take, with 
       toggleRows: charts?.querySelectorAll('.chart-toggles').length,
       emptyLines: charts?.querySelectorAll(empty).length,
     })
+    /** The charts card's and the numbers table's grid cells that hold nothing, so take no box. */
+    const emptyCellsIn = (grid: Element | null) =>
+      ['charts', 'numbersTable'].filter(
+        (type) => grid?.querySelector(`[data-card-type="${type}"]`)?.innerHTML === '',
+      )
     const before = placesIn(
       held,
       '.placeholder-legend',
       '.placeholder-upload-markers',
       '.placeholder-charts-empty',
     )
+    const heldEmpty = emptyCellsIn(held?.querySelector('.summary-grid') ?? null)
     await act(async () => {
       for (const read of reads) read.release()
     })
     await settle()
     expect(container.querySelector('.placeholders')).toBeNull()
     return {
+      emptyCells: {
+        held: heldEmpty,
+        landed: emptyCellsIn(container.querySelector('.summary-grid')),
+      },
       held: before,
       landed: placesIn(
         container.querySelector('.metric-charts'),
@@ -702,6 +712,28 @@ describe('the summary placeholder holds the places the landed charts take, with 
 
     expect(landed).toEqual({ charts: 2, legends: 0, markerRows: 2, toggleRows: 1, emptyLines: 0 })
     expect(held).toEqual(landed)
+  })
+
+  test('Revenue only holds no charts card or numbers table without revenue consent, as neither lands, and the revenue chart with it (stillstats#333)', async () => {
+    const unconsented = await heldThenLanded(togglesApi(revenueOnlySaved))
+
+    expect(unconsented.emptyCells.landed).toEqual(['charts', 'numbersTable'])
+    expect(unconsented.emptyCells.held).toEqual(unconsented.emptyCells.landed)
+
+    rendered?.unmount()
+    rendered = null
+    const consented = await heldThenLanded(paidApi(revenueOnlySaved))
+
+    expect(consented.emptyCells.landed).toEqual([])
+    expect(consented.emptyCells.held).toEqual([])
+    expect(consented.landed).toEqual({
+      charts: 1,
+      legends: 0,
+      markerRows: 0,
+      toggleRows: 1,
+      emptyLines: 0,
+    })
+    expect(consented.held).toEqual(consented.landed)
   })
 
   test('the saved empty set holds the toggle row and the empty line, as it lands (stillstats#291)', async () => {

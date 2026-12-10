@@ -48,12 +48,18 @@ function chartsPlaceholderOn(
   saved: Preferences = {},
   toggles = false,
   revenueConsented = true,
+  part?: 'charts' | 'table',
 ): string {
   return renderToStaticMarkup(
     createElement(
       PreferencesContext,
       { value: { saved, save: () => {}, settled: async () => {} } },
-      createElement(MetricChartsPlaceholder, { route, toggles, revenueConsented }),
+      createElement(MetricChartsPlaceholder, {
+        route,
+        ...(part ? { part } : {}),
+        toggles,
+        revenueConsented,
+      }),
     ),
   )
 }
@@ -150,6 +156,25 @@ describe('the charts placeholder with the chart toggles (stillstats#290)', () =>
       markerRows: 0,
       stackedOnly: false,
     })
+  })
+
+  // stillstats#333: without revenue consent no chart and no numbers table column can draw in
+  // Revenue only, so the landed charts render nothing, and the placeholder holds nothing either.
+  test('Revenue only without revenue consent holds nothing, in either part, as nothing lands, where the flag off holds the toolbar, one chart, the axis, the note and the table', () => {
+    for (const part of [undefined, 'charts', 'table'] as const) {
+      expect(chartsPlaceholderOn(defaultRoute, revenueOnlySaved, true, false, part)).toBe('')
+    }
+
+    const shapesOf = (markup: string) =>
+      [...markup.matchAll(/class="placeholder placeholder-([\w-]+)"/g)].map(([, shape]) => shape)
+    expect(shapesOf(chartsPlaceholderOn(defaultRoute, revenueOnlySaved, false, false))).toEqual([
+      'toolbar',
+      'heading',
+      'chart',
+      'axis',
+      'note',
+      'table',
+    ])
   })
 })
 
@@ -612,9 +637,9 @@ describe("the video detail's charts placeholder with the chart toggles (stillsta
     revenueConsentedAt: consented ? '2026-10-01T00:00:00.000Z' : null,
   })
 
-  /** The detail placeholder's charts section, from its tag to the numbers table's place. */
-  function chartsSectionOf(saved: Preferences, channel: ListedChannel): string {
-    const markup = renderToStaticMarkup(
+  /** The detail placeholder's markup, with the chart toggles on. */
+  function detailOf(saved: Preferences, channel: ListedChannel): string {
+    return renderToStaticMarkup(
       createElement(
         PreferencesContext,
         { value: { saved, save: () => {}, settled: async () => {} } },
@@ -628,6 +653,11 @@ describe("the video detail's charts placeholder with the chart toggles (stillsta
         }),
       ),
     )
+  }
+
+  /** The detail placeholder's charts section, from its tag to the numbers table's place. */
+  function chartsSectionOf(saved: Preferences, channel: ListedChannel): string {
+    const markup = detailOf(saved, channel)
     const start = markup.indexOf('<div class="video-detail-section metric-charts')
     return markup.slice(start, markup.indexOf('placeholder-table', start))
   }
@@ -683,6 +713,11 @@ describe("the video detail's charts placeholder with the chart toggles (stillsta
     expect(placesIn(section).charts).toBe(0)
     expect(section).toContain('placeholder-charts-empty')
     expect(section).not.toContain('placeholder-axis')
+  })
+
+  test('Revenue only holds the revenue chart place with revenue consent, and no charts section without it, as none lands (stillstats#333)', () => {
+    expect(placesIn(chartsSectionOf(revenueOnlySaved, channelOf(true))).charts).toBe(1)
+    expect(detailOf(revenueOnlySaved, channelOf(false))).not.toContain('metric-charts')
   })
 
   test('the same saved choice holds watch hours alone without revenue consent', () => {
