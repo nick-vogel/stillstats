@@ -206,13 +206,16 @@ export async function restoreHidden(task, { tree, arm, git }) {
 
 /**
  * Runs the task's grader on the tree. Resolves with whether it passed, its exit code, and its
- * standard output and error together, in the order it wrote them.
+ * standard output and error together, in the order it wrote them. The grader never sees
+ * TEST_DATABASE_ADMIN_URL: with it set, the test database setup drops a database another run is
+ * using.
  */
 export function grade(task, { tree, env = process.env }) {
+  const { TEST_DATABASE_ADMIN_URL: _, ...graderEnv } = env
   return new Promise((resolvePromise) => {
     const child = spawn(process.execPath, [task.grader, task.dir], {
       cwd: tree,
-      env,
+      env: graderEnv,
       stdio: ['ignore', 'pipe', 'pipe'],
     })
     const chunks = []

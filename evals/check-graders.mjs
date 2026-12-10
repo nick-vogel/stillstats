@@ -8,8 +8,9 @@
 // It works in one local clone of this repository at `--at` (default HEAD), with no remote, from
 // which it removes evals/ as the runner does. It installs the clone's packages once, and copies in
 // the gitignored Fontshare fonts when this checkout has them. Between trees it resets the clone,
-// keeping what git ignores, such as node_modules. It never sets TEST_DATABASE_ADMIN_URL, and clears
-// it for the graders, so the test database setup never drops a database another run is using.
+// keeping what git ignores, such as node_modules. It never sets TEST_DATABASE_ADMIN_URL, and grade()
+// in evals/lib/tasks.mjs clears it for the graders, so the test database setup never drops a
+// database another run is using.
 import { spawnSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -79,18 +80,12 @@ function reset(clone) {
   git(clone, 'clean', '-fdq')
 }
 
-function graderEnv() {
-  const env = { ...process.env }
-  delete env.TEST_DATABASE_ADMIN_URL
-  return env
-}
-
 /** Lays one tree, writes the hidden tests back, grades it, and resets. */
 async function gradeTree(task, lay, { clone, arm, source }) {
   try {
     lay(task, { tree: clone, git: source })
     await restoreHidden(task, { tree: clone, arm, git: source })
-    return await grade(task, { tree: clone, env: graderEnv() })
+    return await grade(task, { tree: clone })
   } catch (error) {
     if (error instanceof TaskError) return { error: error.message.replace(`${task.id}: `, '') }
     throw error
