@@ -37,6 +37,9 @@ export const metricChartsText = {
   runningTotalNote:
     'The running total adds the daily numbers, so its last point can differ from the totals above.',
   hoverLabels: { watchTime: 'Watch hours', revenue: 'Estimated revenue', rpm: 'RPM' },
+  // The charts card's line with every chart turned off. Approved word for word by Nick on
+  // 2026-12-07 (stillstats#291). Change it only with Nick.
+  emptyCharts: 'Choose a card to show its chart',
 }
 
 /**
@@ -323,15 +326,17 @@ export function chartsDrawnOf(days: ChartDay[], metrics: MetricSet = everyMetric
 
 /**
  * With `release_chart_toggles` on (stillstats#290), the charts that show: the chosen charts that
- * draw (`drawn`), in the fixed chart order whatever the press order. When none of them draws (no
- * choice, a choice of charts this channel or layout cannot draw, or the empty set until
- * stillstats#291 draws its empty state), the layout's default: the first chart it draws, engaged
- * views in Everything and revenue in Revenue only, or none when nothing draws.
+ * draw (`drawn`), in the fixed chart order whatever the press order. The empty set, every chart
+ * turned off, is a choice of its own and shows none, the charts card's empty state (stillstats#291).
+ * When none of a choice that is not empty draws (a choice of charts this channel or screen cannot
+ * draw), or with no choice, the layout's default: the first chart it draws, engaged views in
+ * Everything and revenue in Revenue only, or none when nothing draws.
  */
 export function chartsShownOf(
   choice: readonly ChartCard[] | undefined,
   drawn: readonly ChartCard[],
 ): ChartCard[] {
+  if (choice?.length === 0) return []
   const shown = chartCards.filter((card) => drawn.includes(card) && choice?.includes(card))
   if (shown.length > 0) return shown
   const [first] = drawn
@@ -341,8 +346,9 @@ export function chartsShownOf(
 /**
  * With `release_chart_toggles` on (stillstats#290), the chart choice a press on `card` saves: the
  * charts shown now, plus the chosen ones this screen cannot draw, which stay chosen for when they
- * draw again, with `card` added, or taken out when it shows, in the fixed chart order. A press on
- * the only chart shown saves the empty set.
+ * draw again, with `card` added, or taken out when it shows, in the fixed chart order. A press that
+ * takes out the last chart shown saves the empty set and lets the chosen charts this screen cannot
+ * draw go, so it always shows the empty state rather than the default again (stillstats#291).
  */
 export function chartChoiceToggledOf(
   card: ChartCard,
@@ -352,9 +358,9 @@ export function chartChoiceToggledOf(
   const shown = chartsShownOf(choice, drawn)
   const kept = (choice ?? []).filter((chosen) => !drawn.includes(chosen))
   const on = !shown.includes(card)
-  return chartCards.filter((chart) =>
-    chart === card ? on : shown.includes(chart) || kept.includes(chart),
-  )
+  const shownNext = chartCards.filter((chart) => (chart === card ? on : shown.includes(chart)))
+  if (shownNext.length === 0) return []
+  return chartCards.filter((chart) => shownNext.includes(chart) || kept.includes(chart))
 }
 
 /** The event a card toggling its chart sends (stillstats#290): the metric, and whether it is on. */
@@ -363,14 +369,32 @@ export function chartToggledEvent(metric: ChartCard, on: boolean): ProductEvent 
 }
 
 /**
+ * With `release_chart_toggles` on, the charts the page expects to draw before the answer lands, in
+ * the fixed chart order, whose toggles the placeholder's row holds the places of (stillstats#291):
+ * the charts whose metric is in the metric set, the revenue and RPM charts only on a channel with
+ * revenue consent (`revenueConsented`), as no answer without it carries revenue. Otherwise the
+ * answer decides whether the revenue, RPM, impressions and CTR charts draw, so their places hold
+ * whatever lands, as the cards' placeholder holds the revenue and history cards' places
+ * (stillstats#133). Only the screen's own `charts` count, every chart by default, and a video's
+ * detail screen's `detailCharts` there (stillstats#292).
+ */
+export function chartsExpectedOf(
+  metrics: MetricSet,
+  revenueConsented: boolean,
+  charts: readonly ChartCard[] = chartCards,
+): ChartCard[] {
+  const inSet = chartsInSetOf(metrics)
+  const earning = (card: ChartCard) => card === 'revenue' || card === 'rpm'
+  return chartCards.filter(
+    (card) => charts.includes(card) && inSet[card] && (revenueConsented || !earning(card)),
+  )
+}
+
+/**
  * With `release_chart_toggles` on (stillstats#290), the charts whose places the placeholder holds
- * before the answer lands: `chartsShownOf` over the charts whose metric is in the metric set, the
- * revenue and RPM charts only on a channel with revenue consent (`revenueConsented`), as no answer
- * without it carries revenue. Otherwise the answer decides whether the revenue, RPM, impressions
- * and CTR charts draw, so their places hold whatever lands, as the cards' placeholder holds the
- * revenue and history cards' places (stillstats#133). Only the screen's own `charts` count, every
- * chart by default, and a video's detail screen's `detailCharts` there (stillstats#292), so a
- * choice of charts the screen never draws holds its default's place.
+ * before the answer lands: `chartsShownOf` over the charts the page expects to draw
+ * (`chartsExpectedOf`), one rule for the placeholder and the landed charts. So a choice of charts
+ * the screen never draws holds its default's place, and the saved empty set none (stillstats#291).
  */
 export function chartsHeldOf(
   choice: readonly ChartCard[] | undefined,
@@ -378,14 +402,7 @@ export function chartsHeldOf(
   revenueConsented: boolean,
   charts: readonly ChartCard[] = chartCards,
 ): ChartCard[] {
-  const inSet = chartsInSetOf(metrics)
-  const earning = (card: ChartCard) => card === 'revenue' || card === 'rpm'
-  return chartsShownOf(
-    choice,
-    chartCards.filter(
-      (card) => charts.includes(card) && inSet[card] && (revenueConsented || !earning(card)),
-    ),
-  )
+  return chartsShownOf(choice, chartsExpectedOf(metrics, revenueConsented, charts))
 }
 
 /**

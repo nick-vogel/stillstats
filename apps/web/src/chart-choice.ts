@@ -96,12 +96,15 @@ export function useChartChoice(
  * With `release_chart_toggles` on (stillstats#290), what the channel summary and a video's detail
  * screen (stillstats#292) pass their cards and their charts, at every screen size: the charts shown
  * (`chartsShownOf`), the chosen charts the days draw in the saved metric set among the screen's own
- * `charts`, or the screen's default, and the cards' toggles. The summary passes every chart; the
- * detail screen its `detailCharts`, so a chosen chart it cannot draw is skipped there, and a press
- * there keeps it chosen for the summary. The cards toggle only while the screen holds the charts
- * card (`chartsCard`): on the summary, while its layout does; the detail screen always does.
- * Without it, no choice. A press saves the set (`chartChoiceToggledOf`), writes the address and
- * sends `chart_toggled` with the metric and whether it is now on, together.
+ * `charts`, none for the empty set (stillstats#291), or the screen's default, and the toggles. The
+ * summary passes every chart; the detail screen its `detailCharts`, so a chosen chart it cannot
+ * draw is skipped there, and a press there keeps it chosen for the summary, except a press that
+ * turns the last chart shown off, which saves the empty set. The choice's `charts`, the charts
+ * drawn, are the cards that toggle and the toggles in the charts card's heading (stillstats#291).
+ * The cards toggle only while the screen holds the charts card (`chartsCard`): on the summary,
+ * while its layout does; the detail screen always does. Without it, no choice. A press saves the
+ * set (`chartChoiceToggledOf`), writes the address and sends `chart_toggled` with the metric and
+ * whether it is now on, together.
  */
 export function useChartToggles(
   route: Route,

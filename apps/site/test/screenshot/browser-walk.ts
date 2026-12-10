@@ -202,7 +202,12 @@
 // other than those three charts in the fixed chart order, the first at 10rem and the others at 6rem
 // with their axis labels inside, on one left edge and one width, and, the summary's read held, when
 // the charts' top or height or the numbers table's top in the placeholder is not where it lands,
-// for the default and for a saved choice of three; and on a video's detail screen (stillstats#292),
+// for the default, for a saved choice of three and for the saved empty set (stillstats#291); when
+// a real press on the charts card heading's "Watch hours" toggle, or on the CTR card's label, shows
+// other than that chart, or leaves the heading toggle or the card's label unpressed, each found by
+// its accessible name within the heading's toggles or the cards; and when every chart turned off
+// shows a chart, no toggle row or no line "Choose a card to show its chart", or leaves the charts
+// card no shorter than with one chart; and on a video's detail screen (stillstats#292),
 // when the default shows other than engaged views alone, when a real press on the watch hours label
 // does not save a choice of two, and, the video's read held, when the placeholder holds other than
 // two chart places or the charts part, from the section's top to the note under the axis, is not
@@ -637,10 +642,19 @@ try {
     return `${String(node?.role?.value ?? '')} ${String(node?.name?.value ?? '')}`
   }
 
-  async function on(objectId: string, functionDeclaration: string): Promise<unknown> {
+  /**
+   * Calls `functionDeclaration` on the element of `objectId`, with `args` as its arguments, so a
+   * value reaches the page as data, never as code built into the declaration.
+   */
+  async function on(
+    objectId: string,
+    functionDeclaration: string,
+    ...args: unknown[]
+  ): Promise<unknown> {
     const { result: value, exceptionDetails } = (await send('Runtime.callFunctionOn', {
       objectId,
       functionDeclaration,
+      arguments: args.map((arg) => ({ value: arg })),
       awaitPromise: true,
       returnByValue: true,
     })) as { result: { value: unknown }; exceptionDetails?: { text: string } }
@@ -8900,9 +8914,38 @@ try {
         )
       }
     }
-    /** A real press on the card toggle named `name`, the card's label, centred in the window. */
-    async function pressToggle(name: string): Promise<void> {
-      const toggle = await control('button', name)
+    /**
+     * The element of the button named `name` on Chrome's accessibility tree that `scope`, a CSS
+     * selector, matches or sits in, by DevTools object id. A card's label and its chart's heading
+     * toggle can share a name ("Watch hours"), so each press says which it means, and a match proves
+     * that button's accessible name (stillstats#291).
+     */
+    async function buttonWithin(scope: string, name: string): Promise<string> {
+      const { root } = (await send('DOM.getDocument', { depth: 0 })) as {
+        root: { nodeId: number }
+      }
+      const { nodes } = (await send('Accessibility.queryAXTree', {
+        nodeId: root.nodeId,
+        role: 'button',
+        accessibleName: name,
+      })) as { nodes: { backendDOMNodeId?: number }[] }
+      for (const { backendDOMNodeId } of nodes) {
+        if (!backendDOMNodeId) continue
+        const { object } = (await send('DOM.resolveNode', { backendNodeId: backendDOMNodeId })) as {
+          object: { objectId: string }
+        }
+        const within = await on(
+          object.objectId,
+          'function (scope) { return this.closest(scope) !== null }',
+          scope,
+        )
+        if (within === true) return object.objectId
+      }
+      throw new Error(`No button named "${name}" in ${scope}`)
+    }
+    /** A real press on the toggle named `name` in `scope`, centred in the window. */
+    async function pressToggleIn(scope: string, name: string): Promise<void> {
+      const toggle = await buttonWithin(scope, name)
       if ((await on(toggle, `function () { return this.hasAttribute('aria-pressed') }`)) !== true) {
         throw new Error(`The button "${name}" is no toggle`)
       }
@@ -8910,6 +8953,27 @@ try {
       await delay(settleMs)
       const { x, y } = await centreOf(toggle)
       await pressAt(x, y)
+    }
+    /** The cards' toggles: a card's label, or the revenue card's RPM line. */
+    const cardToggles = '.card-choose, .card-choose-detail'
+    /** The charts card heading's toggles (stillstats#291). */
+    const headingToggles = 'section.metric-charts .chart-toggles'
+    /** A real press on the card toggle named `name`, the card's label, centred in the window. */
+    const pressCardToggle = (name: string) => pressToggleIn(cardToggles, name)
+    /** A real press on the charts card heading's toggle named `name`, centred in the window. */
+    const pressHeadingToggle = (name: string) => pressToggleIn(headingToggles, name)
+    /** Waits until the toggle named `name` in `scope` is `aria-pressed` `pressed`. */
+    async function toggleIs(scope: string, name: string, pressed: boolean, what: string) {
+      let state: unknown
+      for (let attempt = 0; attempt < 50; attempt++) {
+        state = await on(
+          await buttonWithin(scope, name),
+          `function () { return this.getAttribute('aria-pressed') }`,
+        )
+        if (state === String(pressed)) return
+        await delay(100)
+      }
+      throw new Error(`${what}: "${name}" in ${scope} is aria-pressed ${String(state)}`)
     }
     const toggleHeadings = {
       engagedViews: 'Engaged views and views',
@@ -8932,8 +8996,8 @@ try {
           const [alone] = await slidersNamed(labelsOf([toggleHeadings.engagedViews]))
           await plotHeightWithLabels(alone ?? '', 10, `${where}, the default engaged views chart`)
 
-          await pressToggle(toggleHeadings.watchTime)
-          await pressToggle(toggleHeadings.ctr)
+          await pressCardToggle(toggleHeadings.watchTime)
+          await pressCardToggle(toggleHeadings.ctr)
           const three = [toggleHeadings.engagedViews, toggleHeadings.watchTime, toggleHeadings.ctr]
           await chartsShownAre(three, `${where}, after presses on watch hours and CTR`)
           const sliders = await slidersNamed(labelsOf(three))
@@ -8969,11 +9033,82 @@ try {
       )
     }
 
+    // stillstats#291: at 1440x900 and 375px, a real press on the heading's "Watch hours" toggle
+    // shows the watch hours chart and leaves the heading toggle and the card's label both pressed,
+    // and a real press on the CTR card's label shows CTR and leaves both pressed. Each press finds
+    // its button by its accessible name on the accessibility tree, within the heading's toggles or
+    // the cards, so each heading toggle's name is its chart's. With every chart then turned off, the
+    // charts card shows its toggle row and the line "Choose a card to show its chart", no chart,
+    // and is shorter than with engaged views alone.
+    for (const [width, metrics] of widths) {
+      await walk(`state: the charts card's heading toggles and its empty state at ${width}`, () =>
+        withChartToggles(async () => {
+          const where = `With the chart toggles on at ${width},`
+          await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+          await goTo({ path: '/app/', page: false })
+          await chartsShownAre([toggleHeadings.engagedViews], `${where} by default`)
+          const chartsHeight = async () =>
+            (await summaryBoxesOf(false))?.find(({ type }) => type === 'charts')?.height ?? null
+          const oneChart = await chartsHeight()
+          if (oneChart === null) throw new Error(`${where} no charts card shows`)
+
+          await pressHeadingToggle(toggleHeadings.watchTime)
+          await chartsShownAre(
+            [toggleHeadings.engagedViews, toggleHeadings.watchTime],
+            `${where} after a press on the heading's watch hours toggle`,
+          )
+          const pressed = `${where} after the presses`
+          await toggleIs(headingToggles, toggleHeadings.watchTime, true, pressed)
+          await toggleIs(cardToggles, toggleHeadings.watchTime, true, pressed)
+
+          await pressCardToggle(toggleHeadings.ctr)
+          await chartsShownAre(
+            [toggleHeadings.engagedViews, toggleHeadings.watchTime, toggleHeadings.ctr],
+            `${where} after a press on the CTR card's label`,
+          )
+          await toggleIs(headingToggles, toggleHeadings.ctr, true, pressed)
+          await toggleIs(cardToggles, toggleHeadings.ctr, true, pressed)
+
+          await pressHeadingToggle(toggleHeadings.ctr)
+          await pressCardToggle(toggleHeadings.watchTime)
+          await chartsShownAre([toggleHeadings.engagedViews], `${where} after turning two off`)
+          await pressHeadingToggle(toggleHeadings.engagedViews)
+          await chartsShownAre([], `${where} with every chart turned off`)
+          await toggleIs(headingToggles, toggleHeadings.engagedViews, false, pressed)
+          const emptyState = (await evaluate(`(() => {
+            const charts = [...document.querySelectorAll('section.metric-charts')].find((each) => each.closest('.placeholders') === null)
+            return {
+              charts: charts?.querySelectorAll('.metric-chart').length ?? null,
+              row: charts?.querySelector('.chart-toggles')?.getBoundingClientRect().height ?? 0,
+              line: charts?.querySelector('.charts-empty')?.textContent ?? null,
+            }
+          })()`)) as { charts: number | null; row: number; line: string | null }
+          if (
+            emptyState.charts !== 0 ||
+            emptyState.row <= 0 ||
+            emptyState.line !== 'Choose a card to show its chart'
+          ) {
+            throw new Error(
+              `${where} with every chart turned off, the charts card holds ${JSON.stringify(emptyState)}`,
+            )
+          }
+          const empty = await chartsHeight()
+          if (empty === null || empty >= oneChart) {
+            throw new Error(
+              `${where} with every chart turned off, the charts card is ${String(empty)}px tall, not shorter than its ${oneChart}px with one chart`,
+            )
+          }
+        }),
+      )
+    }
+
     // With the summary's read held through the Fetch domain, at 1440px and 375px, the charts card's
     // top and height and the numbers table's top are the placeholder's when the numbers land, for
     // the default and for a saved choice of three, engaged views, revenue and CTR, saved by real
     // presses on the revenue and CTR labels, then read from the saved preference by a load of /app/
-    // with no chart choice in its address.
+    // with no chart choice in its address, and for the saved empty set, all three turned off from
+    // the charts card's heading (stillstats#291), whose placeholder holds the toggle row and the
+    // empty line's places.
     for (const [width, metrics] of widths) {
       await walk(
         `state: the charts land in their placeholder's places with the chart toggles on at ${width}`,
@@ -9006,6 +9141,14 @@ try {
                 if (!place) throw new Error(`${where} no summary placeholder shows`)
                 await send('Fetch.disable')
                 await chartsShownAre(headings, where)
+                // The empty set shows no chart, so the check above passes before the charts land,
+                // and their fallback holds the placeholder's places: wait for the landed line.
+                if (headings.length === 0) {
+                  await waitFor(
+                    `document.querySelector('section.metric-charts .charts-empty') !== null`,
+                    `${where} the empty charts line never landed`,
+                  )
+                }
                 const compared = (boxes: SummaryBox[] | null) => {
                   const charts = boxes?.find(({ type }) => type === 'charts')
                   const table = boxes?.find(({ type }) => type === 'numbersTable')
@@ -9040,8 +9183,8 @@ try {
             await chartsLanding(`With the chart toggles on at ${width}, by default,`, [
               toggleHeadings.engagedViews,
             ])
-            await pressToggle(toggleHeadings.revenue)
-            await pressToggle(toggleHeadings.ctr)
+            await pressCardToggle(toggleHeadings.revenue)
+            await pressCardToggle(toggleHeadings.ctr)
             const three = [toggleHeadings.engagedViews, toggleHeadings.revenue, toggleHeadings.ctr]
             await chartsShownAre(three, `With the chart toggles on at ${width}, after the presses`)
             let saved = (await preferencesCall('GET')) as { chartChoice?: string[] }
@@ -9058,6 +9201,31 @@ try {
               `With the chart toggles on at ${width}, on a saved choice of three,`,
               three,
             )
+            // stillstats#291: every chart turned off from the heading saves the empty set, whose
+            // placeholder holds the toggle row and the empty line where they land.
+            for (const heading of three) await pressHeadingToggle(heading)
+            await chartsShownAre([], `With the chart toggles on at ${width}, after turning all off`)
+            for (let attempt = 0; attempt < 30 && saved.chartChoice?.length !== 0; attempt++) {
+              await delay(100)
+              saved = (await preferencesCall('GET')) as { chartChoice?: string[] }
+            }
+            if (saved.chartChoice?.length !== 0) {
+              throw new Error(
+                `Turning every chart off saved the chart choice ${JSON.stringify(saved.chartChoice)}`,
+              )
+            }
+            await chartsLanding(
+              `With the chart toggles on at ${width}, on the saved empty set,`,
+              [],
+            )
+            const line = await evaluate(
+              `[...document.querySelectorAll('section.metric-charts .charts-empty')].map(({ textContent }) => textContent).join('|')`,
+            )
+            if (line !== 'Choose a card to show its chart') {
+              problems.push(
+                `With the chart toggles on at ${width}, the saved empty set lands the line ${JSON.stringify(line)}`,
+              )
+            }
             if (problems.length > 0) throw new Error(problems.join('; '))
           }),
       )
@@ -9082,7 +9250,7 @@ try {
             await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
             await goTo({ path: detailPath, page: false })
             await chartsShownAre([toggleHeadings.engagedViews], `${where} by default`)
-            await pressToggle(toggleHeadings.watchTime)
+            await pressCardToggle(toggleHeadings.watchTime)
             const two = [toggleHeadings.engagedViews, toggleHeadings.watchTime]
             await chartsShownAre(two, `${where} after a press on watch hours`)
             let saved = (await preferencesCall('GET')) as { chartChoice?: string[] }

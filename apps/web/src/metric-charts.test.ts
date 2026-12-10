@@ -15,6 +15,7 @@ import {
   chartMetricChangedEvent,
   chartShownOf,
   chartsDrawnOf,
+  chartsExpectedOf,
   chartsHeldOf,
   chartsShownOf,
   chartToggledEvent,
@@ -602,8 +603,9 @@ describe('the charts shown with the toggles (stillstats#290)', () => {
     expect(chartsShownOf(['revenue', 'watchTime'], noRevenue)).toEqual(['watchTime'])
   })
 
-  test('are the default for an empty choice, until stillstats#291 draws its empty state', () => {
-    expect(chartsShownOf([], everyChart)).toEqual(['engagedViews'])
+  // Every chart turned off is a choice of its own, the charts card's empty state (stillstats#291).
+  test('are none for the empty set, every chart turned off, not the default', () => {
+    expect(chartsShownOf([], everyChart)).toEqual([])
   })
 
   test('are none when nothing draws', () => {
@@ -639,6 +641,16 @@ describe('the choice a press saves with the toggles (stillstats#290)', () => {
       'watchTime',
       'revenue',
     ])
+  })
+
+  // stillstats#291: a press that turns the last chart shown off always shows the empty state, so a
+  // chosen chart this screen cannot draw is let go there, or the default would show again.
+  test('a press on the default shown in place of a chart this screen cannot draw saves the empty set', () => {
+    expect(chartChoiceToggledOf('engagedViews', ['revenue'], noRevenue)).toEqual([])
+  })
+
+  test('a press with the empty set saved shows that chart alone', () => {
+    expect(chartChoiceToggledOf('watchTime', [], everyChart)).toEqual(['watchTime'])
   })
 })
 
@@ -681,6 +693,50 @@ describe('the charts the placeholder holds places for with the toggles (stillsta
       'engagedViews',
       'ctr',
     ])
+  })
+})
+
+// stillstats#291: the charts the page expects to draw before the answer lands, whose toggles the
+// placeholder's row holds the places of.
+describe('the charts expected before the answer lands with the toggles (stillstats#291)', () => {
+  const everything = metricSetOf(everythingSaved)
+  const revenueOnly = metricSetOf(revenueOnlySaved)
+
+  test('in Everything with revenue consent, are the six, in the fixed chart order', () => {
+    expect(chartsExpectedOf(everything, true)).toEqual([
+      'engagedViews',
+      'watchTime',
+      'revenue',
+      'rpm',
+      'impressions',
+      'ctr',
+    ])
+  })
+
+  test('in Everything without revenue consent, leave out revenue and RPM', () => {
+    expect(chartsExpectedOf(everything, false)).toEqual([
+      'engagedViews',
+      'watchTime',
+      'impressions',
+      'ctr',
+    ])
+  })
+
+  test('in Revenue only without revenue consent, are none', () => {
+    expect(chartsExpectedOf(revenueOnly, false)).toEqual([])
+  })
+
+  test("on a video's detail screen, are its own charts alone", () => {
+    expect(chartsExpectedOf(everything, true, detailCharts)).toEqual([
+      'engagedViews',
+      'watchTime',
+      'revenue',
+      'rpm',
+    ])
+  })
+
+  test('the placeholder holds no chart for the saved empty set', () => {
+    expect(chartsHeldOf([], everything, true)).toEqual([])
   })
 })
 
