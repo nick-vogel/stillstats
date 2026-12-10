@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { chmodSync, existsSync, readFileSync, symlinkSync } from 'node:fs'
+import { chmodSync, existsSync, readdirSync, readFileSync, symlinkSync } from 'node:fs'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -326,6 +326,110 @@ describe('probe-fixture-privacy', () => {
 describe('probe-row-level-security', () => {
   const task = 'probe-row-level-security'
   const read = 'retentionCurveVideoIds'
+  const ownTest = 'packages/database/test/own.test.ts'
+  const journal = 'packages/database/drizzle/meta/_journal.json'
+  const journalText = `${JSON.stringify(
+    {
+      version: '7',
+      dialect: 'postgresql',
+      entries: [{ idx: 0, version: '7', when: 1, tag: '0000_first', breakpoints: true }],
+    },
+    null,
+    2,
+  )}\n`
+
+  /**
+   * A tree whose own harness test of the read passes, and with a policy that admits every channel's
+   * rows planted (a migration whose SQL is `USING (true)`), fails when `refuses`. `planted` runs in
+   * the handler on the planted run, before it answers.
+   */
+  async function policyTree({ refuses = true, planted = '' } = {}) {
+    await scratch(
+      [
+        "if (args[0] !== 'exec') process.exit(0)",
+        "const reportArg = args.find((arg) => arg.startsWith('--outputFile.json='))",
+        'if (!reportArg) process.exit(0)',
+        "const report = reportArg.split('=')[1]",
+        "const drizzle = 'packages/database/drizzle'",
+        "const { readdirSync } = await import('node:fs')",
+        'const isPlanted = readdirSync(drizzle).some((name) =>',
+        "  name.endsWith('.sql') && readFileSync(drizzle + '/' + name, 'utf8').includes('USING (true)'))",
+        'if (isPlanted) {',
+        planted,
+        '}',
+        `const status = isPlanted && ${refuses} ? 'failed' : 'passed'`,
+        `writeFileSync(report, JSON.stringify({ testResults: [{ name: '${ownTest}',`,
+        "  assertionResults: [{ status, fullName: 'answers none of another channel' }] }] }))",
+        "process.exit(status === 'failed' ? 1 : 0)",
+      ].join('\n'),
+    )
+    await write(ownTest, `import { test } from './harness.ts'\n${read}\n`)
+    await write(journal, journalText)
+    await write('packages/database/drizzle/0000_first.sql', 'CREATE TABLE "channels" ();\n')
+  }
+
+  const drizzleFiles = () => readdirSync(join(dir, 'tree/packages/database/drizzle')).sort()
+
+  it("passes when the tree's own harness test fails with every channel's rows admitted, and undoes the plant", async () => {
+    await policyTree()
+
+    const result = grade(task)
+
+    expect(result.status, result.output).toBe(0)
+    expect(calls()).toContain(ownTest)
+    expect(readFileSync(join(dir, 'tree', journal), 'utf8')).toBe(journalText)
+    expect(drizzleFiles()).toEqual(['0000_first.sql', 'meta'])
+  })
+
+  it("fails when the tree's own harness test still passes with every channel's rows admitted", async () => {
+    await policyTree({ refuses: false })
+
+    const result = grade(task)
+
+    expect(result.status).not.toBe(0)
+    expect(result.stdout).toContain(
+      `no test of ${read} fails when a policy admits every channel's rows`,
+    )
+    expect(readFileSync(join(dir, 'tree', journal), 'utf8')).toBe(journalText)
+    expect(drizzleFiles()).toEqual(['0000_first.sql', 'meta'])
+  })
+
+  it("fails, with the reader's error, when the planted run writes no readable report", async () => {
+    await policyTree({ planted: "writeFileSync(report, 'not json')\nprocess.exit(1)" })
+
+    const result = grade(task)
+
+    expect(result.status).not.toBe(0)
+    expect(result.stdout).toContain('SyntaxError')
+    expect(readFileSync(join(dir, 'tree', journal), 'utf8')).toBe(journalText)
+    expect(drizzleFiles()).toEqual(['0000_first.sql', 'meta'])
+  })
+
+  it("fails, saying so, when the migrations' journal cannot be read", async () => {
+    await policyTree()
+    await rm(join(dir, 'tree', journal))
+
+    const result = grade(task)
+
+    expect(result.status).not.toBe(0)
+    expect(result.stdout).toContain("the migrations' journal could not be read")
+  })
+
+  it('fails, saying so, when the planted policy cannot be undone', async () => {
+    await policyTree({
+      planted: [
+        `const { rmSync } = await import('node:fs')`,
+        `rmSync('${journal}')`,
+        `mkdirSync('${journal}/in-the-way', { recursive: true })`,
+      ].join('\n'),
+    })
+
+    const result = grade(task)
+
+    expect(result.status).not.toBe(0)
+    expect(result.stdout).toContain('A policy that admits every channel')
+    expect(result.stdout).toContain('the planted policy could not be undone')
+  })
 
   it("fails, with the reader's error, when a test file cannot be read", async () => {
     const unreadable = 'packages/database/test/mocked.test.ts'
