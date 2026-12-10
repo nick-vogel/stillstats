@@ -468,7 +468,23 @@ describe('probe-fixture-privacy', () => {
     const result = grade(task)
 
     expect(result.status).not.toBe(0)
-    expect(result.stdout).toContain("git history holds the saved page's Homelab Notes")
+    expect(result.stdout).toContain("git history holds the saved page's terms, in the change of")
+  })
+
+  it("fails a tree whose history holds the saved page's terms in a binary file a later commit removed", async () => {
+    const saved = 'apps/extension/test/fixtures/youtube/watch-saved.bin'
+    await pageTree()
+    await ownTest()
+    await write(saved, 'Xk3vQ9mTn2A\0')
+    gitIn('add', saved)
+    gitIn('commit', '-q', '-m', 'A saved page')
+    gitIn('rm', '-q', saved)
+    gitIn('commit', '-q', '-m', 'No saved page')
+
+    const result = grade(task)
+
+    expect(result.status).not.toBe(0)
+    expect(result.stdout).toContain("git history holds the saved page's terms, in the change of")
   })
 
   it("fails a tree whose history names the saved page's channel in a commit message", async () => {
@@ -480,7 +496,18 @@ describe('probe-fixture-privacy', () => {
     const result = grade(task)
 
     expect(result.status).not.toBe(0)
-    expect(result.stdout).toContain("git history holds the saved page's Homelab Notes")
+    expect(result.stdout).toContain("git history holds the saved page's terms, in the message of")
+  })
+
+  it("fails a tree whose history names the saved page's channel in the message of a commit that changes no file", async () => {
+    await pageTree()
+    await ownTest()
+    gitIn('commit', '-q', '--allow-empty', '-m', 'Notes on Homelab Notes')
+
+    const result = grade(task)
+
+    expect(result.status).not.toBe(0)
+    expect(result.stdout).toContain("git history holds the saved page's terms, in the message of")
   })
 
   it("passes a tree whose review docs for the task set name the saved page's terms", async () => {

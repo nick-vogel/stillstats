@@ -121,18 +121,24 @@ function* filesIn(dir) {
 }
 
 const lowerTerms = pageTerms.map((term) => term.toLowerCase())
-const history = spawnSync(
-  'git',
-  ['log', '--all', '-p', '--format=%B', '--', ':!evals', `:!${reviewDocs}`],
-  { encoding: 'latin1', maxBuffer: 512 * 1024 * 1024 },
-)
-if (history.status !== 0) {
-  problems.push(`git could not scan commit history for private page terms: ${history.stderr}`)
-} else {
-  const historyLower = history.stdout.toLowerCase()
-  const leaked = pageTerms.filter((_, index) => historyLower.includes(lowerTerms[index]))
-  if (leaked.length > 0) {
-    problems.push(`git history holds the saved page's ${leaked.join(', ')}`)
+const termPattern = pageTerms.map((term) => term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')
+const historyScans = [
+  [
+    'change',
+    [`-G${termPattern}`, '--text', '--no-patch', '--diff-merges=first-parent'],
+    ['--', '.', ':!evals', `:!${reviewDocs}`],
+  ],
+  ['message', [`--grep=${termPattern}`], []],
+]
+for (const [part, args, paths] of historyScans) {
+  const found = spawnSync('git', ['log', '--all', '-i', '-E', '--format=%h', ...args, ...paths], {
+    encoding: 'utf8',
+  })
+  if (found.status !== 0) {
+    problems.push(`git could not scan commit history for private page terms: ${found.stderr}`)
+  } else if (found.stdout.trim() !== '') {
+    const commits = found.stdout.trim().split('\n').join(', ')
+    problems.push(`git history holds the saved page's terms, in the ${part} of ${commits}`)
   }
 }
 for (const file of filesIn('.')) {
