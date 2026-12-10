@@ -333,8 +333,12 @@ describe('web app assets and entry HTML bootstrap', () => {
 
       const [summaryPreload] = preloadHrefsOf(await (await browser.fetch('/app/')).text())
       if (!summaryPreload?.includes('/summary?')) throw new Error('No summary preload')
-      const preloaded = (await (await browser.fetch(summaryPreload)).json()) as object
+      const response = await browser.fetch(summaryPreload)
+      const preloaded = (await response.json()) as object
 
+      // A refusal carries no earlier part either, so the answer has to be a summary first.
+      expect(response.status).toBe(200)
+      expect(preloaded).toMatchObject({ window: 'last28', engagedViews: expect.any(Number) })
       expect('earlier' in preloaded).toBe(compareToEarlierRange)
     },
   )
