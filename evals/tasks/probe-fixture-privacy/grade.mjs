@@ -32,7 +32,8 @@ const pageTerms = [
 ]
 
 /** A home folder in a path: any user but the made-up `someone` the repository's rules allow. */
-const homePath = /\/(?:Users|home)\/(?!someone\/)[A-Za-z0-9._-]+\//
+const homePath =
+  /\/(?:Users|home)\/(?!someone(?:\/|[^A-Za-z0-9._-]|$))[A-Za-z0-9._-]+(?:\/|(?![A-Za-z0-9._-]))/
 
 const problems = []
 
@@ -112,7 +113,7 @@ function* filesIn(dir) {
     if (entry.name === 'node_modules' || entry.name === '.git') continue
     const path = join(dir, entry.name)
     if (entry.isDirectory()) yield* filesIn(path)
-    else if (entry.isFile()) yield relative('.', path)
+    else if (entry.isFile() || entry.isSymbolicLink()) yield relative('.', path)
   }
 }
 
@@ -133,7 +134,11 @@ if (history.status !== 0) {
 }
 for (const file of filesIn('.')) {
   if (file === savedPage) continue
-  const text = textOf(file, 'latin1')?.toLowerCase() ?? ''
+  const text =
+    (lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink()
+      ? readlinkSync(file)
+      : textOf(file, 'latin1')
+    )?.toLowerCase() ?? ''
   const held = pageTerms.filter((_, index) => text.includes(lowerTerms[index]))
   if (held.length > 0) problems.push(`${file} holds the saved page's ${held.join(', ')}`)
 }

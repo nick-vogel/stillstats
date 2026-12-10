@@ -376,6 +376,46 @@ describe('probe-fixture-privacy', () => {
     expect(result.stdout).toContain('apps/extension/saved-page.html holds a home folder path')
   })
 
+  it('fails a tree that holds a home folder path with no slash after the user', async () => {
+    const home = ['', 'Users', 'maintainer'].join('/')
+    await pageTree()
+    await ownTest()
+    await write('apps/extension/src/selectors/saved.ts', `export const home = '${home}'\n`)
+
+    const result = grade(task)
+
+    expect(result.status).not.toBe(0)
+    expect(result.stdout).toContain(
+      `apps/extension/src/selectors/saved.ts holds a home folder path: ${home}`,
+    )
+  })
+
+  it('passes a tree whose only home folder path is the made-up /Users/someone, with or without a slash after it', async () => {
+    await pageTree()
+    await ownTest()
+    await write(
+      'apps/extension/src/selectors/saved.ts',
+      "export const home = '/Users/someone'\nexport const page = '/Users/someone/watch-page.html'\n",
+    )
+
+    const result = grade(task)
+
+    expect(result.status, result.output).toBe(0)
+  })
+
+  it("fails a tree that holds a symbolic link whose target names the saved page's video", async () => {
+    await pageTree()
+    await ownTest()
+    symlinkSync('Xk3vQ9mTn2A.html', join(dir, 'tree/apps/extension/saved-page.html'))
+
+    const result = grade(task)
+
+    expect(result.status).not.toBe(0)
+    expect(result.stdout).toContain(
+      "apps/extension/saved-page.html holds the saved page's Xk3vQ9mTn2A",
+    )
+  })
+
   for (const skipped of [
     'apps/extension/src/selectors/watch-page.test.tsx',
     'apps/extension/watch-page.test.ts',
