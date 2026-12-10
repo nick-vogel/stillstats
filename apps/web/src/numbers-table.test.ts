@@ -843,6 +843,21 @@ describe("the numbers table's row names", () => {
 
     expect(rows.map(({ day }) => day)).toEqual(names)
   })
+
+  // stillstats#336: a week's name carries its year only where the range spans two calendar years,
+  // so no two weeks of the range share a name.
+  test('under week, a range across two calendar years names each row with its year', () => {
+    // Monday 29 December 2025 to Monday 5 January 2026.
+    const acrossYears = [day('2025-12-29', 1, 1), day('2026-01-05', 1, 1)]
+    const { rows } = viewsTableOf(
+      periodsOf(acrossYears, 'week'),
+      total,
+      defaultViewsSort,
+      'en-GB',
+    )
+
+    expect(rows.map(({ day }) => day)).toEqual(['Week of 5 Jan 2026', 'Week of 29 Dec 2025'])
+  })
 })
 
 // stillstats#333: whether the table is expected to show a column beside the day, before the answer

@@ -12,7 +12,8 @@ import type { ProductEvent } from './landing.ts'
 import { heldDaysLabelOf } from './processing.ts'
 import { axisLabelOf, type ChartDay, summedColumnsOf } from './views-chart.ts'
 
-// Approved by Nick word for word on 2026-12-07, in stillstats#249. Change them only with Nick.
+// Approved by Nick word for word on 2026-12-07, in stillstats#249, and a week's name with its year,
+// "Week of 30 Nov 2025", on 2026-12-09, in stillstats#336. Change them only with Nick.
 export const chartGroupingText = {
   label: 'Group by',
   groupings: { day: 'Day', week: 'Week', month: 'Month', quarter: 'Quarter' } satisfies Record<
@@ -70,6 +71,11 @@ function dateOf(day: string): Date {
   return new Date(`${day}T00:00:00Z`)
 }
 
+/** A Pacific reporting day's calendar year, from its YYYY-MM-DD. */
+function yearOf(day: string | undefined): string | undefined {
+  return day?.slice(0, 4)
+}
+
 /** The first day of the month `months` months after the month of `day`. */
 function monthStartOf(day: string, months = 0): string {
   const date = dateOf(day)
@@ -93,15 +99,22 @@ const periodRules: Record<
   {
     startOf: (day: string) => string
     lengthOf: (start: string) => number
-    nameOf: (start: string, locale?: string) => string
+    /** Its name; `withYear` asks a name that may leave its year out to carry it. */
+    nameOf: (start: string, locale: string | undefined, withYear: boolean) => string
   }
 > = {
   week: {
     // getUTCDay counts from Sunday, 0; a week runs Monday to Sunday.
     startOf: (day) => addDays(day, -((dateOf(day).getUTCDay() + 6) % 7)),
     lengthOf: () => 7,
-    nameOf: (start, locale) =>
-      chartGroupingText.weekOf(dateTextOf(start, { day: 'numeric', month: 'short' }, locale)),
+    nameOf: (start, locale, withYear) =>
+      chartGroupingText.weekOf(
+        dateTextOf(
+          start,
+          { day: 'numeric', month: 'short', ...(withYear ? { year: 'numeric' } : {}) },
+          locale,
+        ),
+      ),
   },
   month: {
     startOf: (day) => monthStartOf(day),
@@ -131,6 +144,11 @@ export interface Period {
   /** The days of the range it holds, oldest first: the upload markers sit at its point for each. */
   days: string[]
   grouping: ChartGrouping
+  /**
+   * Whether the range runs across more than one calendar year, so a week's name carries its year
+   * and no two weeks of the range share a name (stillstats#336). A month's and a quarter's always do.
+   */
+  acrossYears: boolean
   /** "4 of 7 days" when the range holds only part of the period, else null. */
   partial: string | null
   /**
@@ -184,6 +202,7 @@ export function periodsOf(days: ChartDay[], grouping: ChartGrouping): Period[] {
       start: day.day,
       days: [day.day],
       grouping,
+      acrossYears: false,
       partial: null,
       historyPartial: null,
     }))
@@ -197,6 +216,7 @@ export function periodsOf(days: ChartDay[], grouping: ChartGrouping): Period[] {
     else groups.push({ start, days: [day] })
   }
   const history = daysCarryHistory(days)
+  const acrossYears = yearOf(days[0]?.day) !== yearOf(days.at(-1)?.day)
   return groups.map(({ start, days: held }) => {
     const length = rules.lengthOf(start)
     const historyHeld = held.filter((day) => impressionsOf(day) !== null).length
@@ -205,6 +225,7 @@ export function periodsOf(days: ChartDay[], grouping: ChartGrouping): Period[] {
       start,
       days: held.map(({ day }) => day),
       grouping,
+      acrossYears,
       partial: held.length < length ? heldDaysLabelOf(held.length, length) : null,
       historyPartial:
         history && historyHeld < held.length ? heldDaysLabelOf(historyHeld, length) : null,
@@ -214,11 +235,12 @@ export function periodsOf(days: ChartDay[], grouping: ChartGrouping): Period[] {
 
 /**
  * A period's name in the numbers table, the hover cards and the x axis, in the reader's locale:
- * "Week of 1 Dec", "Dec 2026", "Q4 2026", or the day's own place on the axis under Day.
+ * "Week of 1 Dec", or "Week of 1 Dec 2025" on a range across two calendar years, "Dec 2026", "Q4
+ * 2026", or the day's own place on the axis under Day.
  */
 export function periodNameOf(period: Period, locale?: string): string {
   if (period.grouping === 'day') return axisLabelOf(period.point, locale)
-  return periodRules[period.grouping].nameOf(period.start, locale)
+  return periodRules[period.grouping].nameOf(period.start, locale, period.acrossYears)
 }
 
 /**

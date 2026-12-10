@@ -394,6 +394,15 @@ describe('the charts under a grouping', () => {
     })
   })
 
+  // stillstats#336: Monday 22 December 2025 to Sunday 11 January 2026, three weeks across two
+  // calendar years, in happy-dom's en-US.
+  test('across two calendar years, a point names its week with its year', async () => {
+    groupingApi(daysOf('2025-12-22', 21))
+    const container = await render('?window=lifetime&group=week&chart=daily')
+
+    expect((await lastPointOf(container)).title).toBe('Week of Jan 5, 2026')
+  })
+
   test('daily, each point is its period’s own sum', async () => {
     groupingApi(daysOf('2026-09-02', 21, (day) => ({ engagedViews: Number(day.slice(8)) })))
     const container = await render('?window=lifetime&group=week&chart=daily')
