@@ -51,6 +51,7 @@ import {
 import { SidebarProvider, useSidebarColumn } from '@/components/ui/sidebar'
 import { Toaster } from '@/components/ui/toast'
 import { track } from './analytics.ts'
+import { ChangeSwitch } from './ChangeSwitch.tsx'
 import {
   ChannelSummaryFigures,
   type SummaryEdit,
@@ -552,6 +553,8 @@ export function App({
   const [preferencesRead, setPreferencesRead] = useState(() => signedInBootstrap !== null)
   // The values the server last confirmed, which a failed save goes back to.
   const confirmed = useRef<Preferences>(signedInBootstrap?.preferences ?? {})
+  const [confirmedSaved, setConfirmedSaved] = useState<Preferences>(() => confirmed.current)
+  const [confirmedNow] = useState(() => () => confirmed.current)
   // Whether a reset has succeeded since the screen opened, so a first read that lands after it,
   // with the values the server held before it, puts none of them back.
   const resetSinceOpened = useRef(false)
@@ -704,6 +707,12 @@ export function App({
   const screenSwitches = screenSwitchesOf(shownSaved)
   const metrics = metricSetOf(shownSaved)
   const studioLinkView = studioLinkViewOf(shownSaved)
+  // Whether the summary's cards compare with the earlier range (stillstats#248). Until
+  // stillstats#259 removes the rhythm flag, the change rides on it, so it never lands on the old
+  // fixed-height cards.
+  const cardComparison =
+    flagOf(clientSettings, 'release_card_comparison') &&
+    flagOf(clientSettings, 'release_summary_rhythm')
   const shownChannelId = channelOnView ? channelOnView.id : null
   // Whether the user may subscribe the channel on view: not until the entitlements answer lands.
   const canUpgrade = canUpgradeOf(entitlements, shownChannelId)
@@ -781,6 +790,7 @@ export function App({
       (read) => {
         const reset = resetSinceOpened.current
         confirmed.current = preferencesAfterRead(read, confirmed.current, reset)
+        setConfirmedSaved(confirmed.current)
         setSaved((current) => preferencesAfterRead(read, current, reset))
         setServerPreferencesKnown(true)
         setPreferencesRead(true)
@@ -799,12 +809,15 @@ export function App({
   const preferences = useMemo(
     () => ({
       saved: saved ?? {},
+      confirmed: confirmedSaved,
+      confirmedNow,
       save(change: Preferences): Promise<boolean> {
         setSaved((current) => ({ ...current, ...change }))
         const id = saves.started(change)
         return writePreferences(() => savePreferences(change)).then(
           () => {
             confirmed.current = { ...confirmed.current, ...change }
+            setConfirmedSaved(confirmed.current)
             setFailedSave((failed) => failedSaveAfterSuccessOf(failed, change))
             if (change.currency !== undefined) showSuccess(currencySavedNotice)
             return true
@@ -833,7 +846,7 @@ export function App({
       },
       settled,
     }),
-    [saved, writePreferences, settled, navigate, saves, showSuccess],
+    [saved, confirmedSaved, confirmedNow, writePreferences, settled, navigate, saves, showSuccess],
   )
   // What every screen reads: the preferences, with edit mode's draft as the layout while it lasts.
   const shownPreferences = useMemo(
@@ -1038,6 +1051,7 @@ export function App({
     // comparison switch and the chart grouping at their defaults (stillstats#245).
     const afterReset = preferencesAnswerOf({ layout: appliedCopyOf('everything') })
     confirmed.current = afterReset
+    setConfirmedSaved(afterReset)
     setServerPreferencesKnown(true)
     // A change made while the reset ran stays: its save queued behind the reset's, so the server
     // holds it once that lands, and its own failure puts the default back.
@@ -1649,6 +1663,7 @@ export function App({
                           route={route}
                           navigate={navigate}
                           onGiveRevenueConsent={giveShownChannelRevenueConsent}
+                          chartToggles={flagOf(clientSettings, 'release_chart_toggles')}
                         />
                       </Suspense>
                     ) : screenShown && route.retention ? (
@@ -1685,7 +1700,9 @@ export function App({
                             bounds={channelBounds}
                             ref={controlsBar}
                             metrics={metrics}
-                          />
+                          >
+                            {cardComparison && <ChangeSwitch route={route} />}
+                          </ControlsBar>
                           {editDraft && (
                             <EditLayoutBar
                               layout={editDraft.layout}
@@ -1726,12 +1743,7 @@ export function App({
                             summaryRhythm={flagOf(clientSettings, 'release_summary_rhythm')}
                             grouped={flagOf(clientSettings, 'release_chart_grouping')}
                             chartToggles={flagOf(clientSettings, 'release_chart_toggles')}
-                            cardComparison={
-                              // Until stillstats#259 removes the rhythm flag, the change rides on
-                              // it, so it never lands on the old fixed-height cards.
-                              flagOf(clientSettings, 'release_card_comparison') &&
-                              flagOf(clientSettings, 'release_summary_rhythm')
-                            }
+                            cardComparison={cardComparison}
                           />
                           <VideoList
                             channel={channelOnView}

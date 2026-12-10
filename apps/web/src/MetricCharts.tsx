@@ -314,8 +314,9 @@ export function MetricCharts({
    */
   grouped?: boolean
   /**
-   * Whether `release_chart_toggles` is on (stillstats#290): off when absent, as on the video detail.
-   * With it on, each chart below the first plots at 6rem at every screen size (app.css).
+   * Whether `release_chart_toggles` is on (stillstats#290), on the channel summary and a video's
+   * detail screen (stillstats#292): off when absent. With it on, each chart below the first plots
+   * at 6rem at every screen size (app.css).
    */
   toggled?: boolean
 }) {

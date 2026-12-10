@@ -513,6 +513,84 @@ function detailPlaceholderOf(video: string, route: Route = defaultRoute): string
   )
 }
 
+// With release_chart_toggles on (stillstats#292), the detail's charts placeholder holds the places
+// of the chosen charts the screen draws (`detailCharts`), and no upload marker row, as the detail
+// draws none.
+describe("the video detail's charts placeholder with the chart toggles (stillstats#292)", () => {
+  /** A channel with revenue consent, or without it. */
+  const channelOf = (consented: boolean): ListedChannel => ({
+    id: 'c-toggles',
+    youtubeChannelId: 'UC1',
+    title: 'A channel',
+    handle: null,
+    revenueConsentedAt: consented ? '2026-10-01T00:00:00.000Z' : null,
+  })
+
+  /** The detail placeholder's charts section, from its tag to the numbers table's place. */
+  function chartsSectionOf(saved: Preferences, channel: ListedChannel): string {
+    const markup = renderToStaticMarkup(
+      createElement(
+        PreferencesContext,
+        { value: { saved, save: () => {}, settled: async () => {} } },
+        createElement(VideoDetail, {
+          channel,
+          video: 'dQw4w9WgXcQ',
+          route: defaultRoute,
+          navigate: () => {},
+          onGiveRevenueConsent: () => {},
+          chartToggles: true,
+        }),
+      ),
+    )
+    const start = markup.indexOf('<div class="video-detail-section metric-charts')
+    return markup.slice(start, markup.indexOf('placeholder-table', start))
+  }
+
+  function placesIn(section: string) {
+    return {
+      section: /<div class="([^"]*)"/.exec(section)?.[1],
+      charts: (section.match(/class="metric-chart"/g) ?? []).length,
+      legends: (section.match(/placeholder-legend/g) ?? []).length,
+      markerRows: (section.match(/placeholder-upload-markers/g) ?? []).length,
+      stackedOnly: section.includes('placeholder-stacked-only'),
+    }
+  }
+
+  test('nothing saved holds one chart place with the legend and no marker row', () => {
+    expect(placesIn(chartsSectionOf({}, channelOf(true)))).toEqual({
+      section: 'video-detail-section metric-charts metric-charts-toggled',
+      charts: 1,
+      legends: 1,
+      markerRows: 0,
+      stackedOnly: false,
+    })
+  })
+
+  test('a saved choice of watch hours, revenue and impressions holds two places on a channel with revenue consent, no legend and no marker row', () => {
+    const saved: Preferences = { chartChoice: ['watchTime', 'revenue', 'impressions'] }
+
+    expect(placesIn(chartsSectionOf(saved, channelOf(true)))).toEqual({
+      section: 'video-detail-section metric-charts metric-charts-toggled',
+      charts: 2,
+      legends: 0,
+      markerRows: 0,
+      stackedOnly: false,
+    })
+  })
+
+  test('the same saved choice holds watch hours alone without revenue consent', () => {
+    const saved: Preferences = { chartChoice: ['watchTime', 'revenue', 'impressions'] }
+
+    expect(placesIn(chartsSectionOf(saved, channelOf(false)))).toEqual({
+      section: 'video-detail-section metric-charts metric-charts-toggled',
+      charts: 1,
+      legends: 0,
+      markerRows: 0,
+      stackedOnly: false,
+    })
+  })
+})
+
 test("the video detail placeholder holds the since publish table's place in its own shape, not the numbers table's, every row for a video the page knows nothing of", () => {
   const markup = detailPlaceholderOf('dQw4w9WgXcQ')
   expect(markup.match(/placeholder-table\b/g)).toHaveLength(1)

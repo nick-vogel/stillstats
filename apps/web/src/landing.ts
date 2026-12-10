@@ -63,6 +63,8 @@ export type ProductEvent =
   | { name: 'chart_toggled'; metric: ChartCard; on: boolean }
   | { name: 'currency_changed'; currency: RevenueCurrency }
   | { name: 'rpm_sources_toggled'; state: 'on' | 'off' }
+  /** The switch in the controls bar that turns the cards' **Change** on or off (stillstats#279). */
+  | { name: 'card_change_toggled'; state: 'on' | 'off' }
   | { name: 'page_size_changed'; size: PageSize }
   | { name: 'visibility_changed'; visibility: Visibility }
   | { name: 'list_column_toggled'; column: OptionalColumn; state: 'on' | 'off' }
