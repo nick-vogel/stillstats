@@ -242,3 +242,16 @@ Three proven breaks: two MEDIUM, one LOW. All three are behind `release_card_com
 
 - The count on a card compared over the history's lag: the "N of M days" label every partial span uses (`heldDaysLabelOf`), in the smaller line the impressions and CTR cards already keep for `partial`. `historyChangeOf` still reads `partial`, never the count.
 - Finding 1's mechanism, once Nick words the short form: the base's rule for a change sentence, a short form shown with the whole sentence spoken, as "Too new" and "Unavailable" (stillstats#277); and the walk's stub API answers the earlier history as the API does.
+
+## Remediation, 2026-12-10
+
+Nick approved the short form "No history" on 2026-12-10 (stillstats#278), which unblocked finding 1, and asked for finding 3 as well. Both land after the merge of origin/main at `4d3c62b6`.
+
+| Finding    | Commit                                                                                                                          | Proof                                                                                                                                                                                                                  | Comments added                                                                                | Verify verdict      |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- | ------------------- |
+| 1 (MEDIUM) | `28466ff8` stillstats#278 pre-PR review 1 finding 1: Show "No history" where the stored history does not hold the earlier range | red→green: `pnpm exec vitest run apps/web/src/card-change.test.ts`, and `pnpm build && pnpm run test:browser`, whose one-line step now reaches the line on Last 365 days and measures Everything at 1440x900 and 375px | 2: the walk's reason Last 365 days must read "No history"; the rest update stale doc comments | proved by execution |
+| 3 (LOW)    | `b6c079ba` stillstats#278 pre-PR review 1 finding 3: Keep the average view duration change empty for a range with no views      | red→green: `pnpm exec vitest run apps/web/src/channel-summary.test.ts` and `node docs/reviews/stillstats-278/repro/no-views-average-view-duration-change.ts`                                                           | 1: why a range with no data reads as zero views                                               | proved by execution |
+
+## Approach decisions, 2026-12-10
+
+- A card with no figure of its own keeps its change line empty and its place (`earlier && { change: null }`), the revenue card's shape in `summaryViewOf`; average view duration with no views now takes it.
