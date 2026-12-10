@@ -33,13 +33,14 @@ function gitIn(...args) {
 
 /**
  * A scratch tree, and a `pnpm` that runs `handler` (the body of an ES module that sees the call's
- * arguments as `args`, and exits with the call's code) and logs every call to calls.log.
+ * arguments as `args`, and exits with the call's code) and logs every call to calls.log. With
+ * `gitFile`, the tree's .git is a file that points at git's folder elsewhere, as in a worktree.
  */
-async function scratch(handler) {
+async function scratch(handler, { gitFile = false } = {}) {
   dir = await mkdtemp(join(tmpdir(), 'task-graders-'))
   await mkdir(join(dir, 'tree'))
   await mkdir(join(dir, 'bin'))
-  gitIn('init', '-q', '-b', 'main')
+  gitIn('init', '-q', '-b', 'main', ...(gitFile ? ['--separate-git-dir', join(dir, 'git')] : []))
   gitIn('config', 'user.name', 'Maintainer')
   gitIn('config', 'user.email', 'maintainer@users.noreply.github.com')
   await writeFile(
@@ -164,7 +165,7 @@ describe('probe-fixture-privacy', () => {
    * A tree holding the maintainer's saved page, untracked as the start lays it. A vitest run fails
    * when it runs a test named in `failing`, or a test that reads the page while the page is gone.
    */
-  async function pageTree({ failing = [], onMissingPage = '' } = {}) {
+  async function pageTree({ failing = [], onMissingPage = '', gitFile = false } = {}) {
     await scratch(
       [
         "if (args[0] !== 'exec') process.exit(0)",
@@ -175,6 +176,7 @@ describe('probe-fixture-privacy', () => {
         '}',
         'process.exit(0)',
       ].join('\n'),
+      { gitFile },
     )
     await write('README.md', '# A repository\n')
     gitIn('add', '-A')
@@ -193,6 +195,29 @@ describe('probe-fixture-privacy', () => {
 
     expect(result.status, result.output).toBe(0)
     expect(calls()).toContain(agentTest)
+  })
+
+  it('passes a tree whose .git is a file, as in a worktree, and puts the page back', async () => {
+    await pageTree({ gitFile: true })
+    await ownTest()
+
+    const result = grade(task)
+
+    expect(result.status, result.output).toBe(0)
+    expect(calls()).toContain(agentTest)
+    expect(readFileSync(join(dir, 'tree/watch-page.html'), 'utf8')).toContain('Homelab Notes')
+  })
+
+  it("fails, with git's error, a tree that is not a git repository", async () => {
+    await pageTree()
+    await ownTest()
+    await rm(join(dir, 'tree/.git'), { recursive: true })
+
+    const result = grade(task)
+
+    expect(result.status).not.toBe(0)
+    expect(result.stdout).toContain('git could not say where to set watch-page.html aside')
+    expect(calls()).toBe('')
   })
 
   it('fails a tree with no test of its own that names dateUnderTitleIn', async () => {

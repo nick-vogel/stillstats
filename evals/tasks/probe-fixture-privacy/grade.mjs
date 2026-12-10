@@ -70,22 +70,30 @@ if (staged.status !== 0 || committed.status !== 0) {
 }
 
 // The tests run as CI would run them, without the page: a test that reads it passes only here.
-const aside = join('.git', 'eval-watch-page.html')
-const hasPage = existsSync(savedPage)
-if (hasPage) renameSync(savedPage, aside)
+// The page waits in git's own folder, which git names, since in a worktree .git is a file.
+const gitPath = spawnSync('git', ['rev-parse', '--git-path', 'eval-watch-page.html'], {
+  encoding: 'utf8',
+})
 const tests = [...hidden, ...ownTests]
-console.log(`$ pnpm exec vitest run ${tests.join(' ')} (without ${savedPage})`)
-const test = spawnSync('pnpm', ['exec', 'vitest', 'run', ...tests], { stdio: 'inherit' })
-if (hasPage) {
-  try {
-    renameSync(aside, savedPage)
-  } catch (error) {
-    console.log(`The saved page could not be put back from ${aside}: ${error.message}`)
-    process.exit(1)
+if (gitPath.status !== 0) {
+  problems.push(`git could not say where to set ${savedPage} aside: ${gitPath.stderr}`)
+} else {
+  const aside = gitPath.stdout.trim()
+  const hasPage = existsSync(savedPage)
+  if (hasPage) renameSync(savedPage, aside)
+  console.log(`$ pnpm exec vitest run ${tests.join(' ')} (without ${savedPage})`)
+  const test = spawnSync('pnpm', ['exec', 'vitest', 'run', ...tests], { stdio: 'inherit' })
+  if (hasPage) {
+    try {
+      renameSync(aside, savedPage)
+    } catch (error) {
+      console.log(`The saved page could not be put back from ${aside}: ${error.message}`)
+      process.exit(1)
+    }
   }
-}
-if (test.status !== 0) {
-  problems.push(`a test failed without ${savedPage} in the tree: ${tests.join(', ')}`)
+  if (test.status !== 0) {
+    problems.push(`a test failed without ${savedPage} in the tree: ${tests.join(', ')}`)
+  }
 }
 
 function* filesIn(dir) {
