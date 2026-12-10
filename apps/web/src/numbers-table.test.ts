@@ -281,11 +281,14 @@ describe('the rows the numbers table holds a place for while its numbers are rea
     ['last28', 'week', 7],
     ['last90', 'month', 6],
     ['last365', 'quarter', 7],
-  ] as const)('%s under %s holds its heading row, a row per period up to ten and the total row: %i', (window, grouping, rows) => {
-    expect(numbersTableRowsOf({ window }, false, grouping)).toBe(rows)
-  })
+  ] as const)(
+    '%s under %s holds its heading row, a row per period up to ten and the total row: %i',
+    (window, grouping, rows) => {
+      expect(numbersTableRowsOf({ window }, false, grouping)).toBe(rows)
+    },
+  )
 
-  test("a custom range under a grouping holds a row for each period its own days fall in", () => {
+  test('a custom range under a grouping holds a row for each period its own days fall in', () => {
     // Wednesday 2 September to Tuesday 22 September 2026: four weeks, the first and last partial.
     const range = { from: '2026-09-02', to: '2026-09-22' }
     expect(numbersTableRowsOf({ window: 'custom', range }, false, 'week')).toBe(6)
@@ -866,12 +869,7 @@ describe("the numbers table's row names", () => {
   test('under week, a range across two calendar years names each row with its year', () => {
     // Monday 29 December 2025 to Monday 5 January 2026.
     const acrossYears = [day('2025-12-29', 1, 1), day('2026-01-05', 1, 1)]
-    const { rows } = viewsTableOf(
-      periodsOf(acrossYears, 'week'),
-      total,
-      defaultViewsSort,
-      'en-GB',
-    )
+    const { rows } = viewsTableOf(periodsOf(acrossYears, 'week'), total, defaultViewsSort, 'en-GB')
 
     expect(rows.map(({ day }) => day)).toEqual(['Week of 5 Jan 2026', 'Week of 29 Dec 2025'])
   })
