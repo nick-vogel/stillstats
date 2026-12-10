@@ -9027,6 +9027,14 @@ try {
                 if (!place) throw new Error(`${where} no summary placeholder shows`)
                 await send('Fetch.disable')
                 await chartsShownAre(headings, where)
+                // The empty set shows no chart, so the check above passes before the charts land,
+                // and their fallback holds the placeholder's places: wait for the landed line.
+                if (headings.length === 0) {
+                  await waitFor(
+                    `document.querySelector('section.metric-charts .charts-empty') !== null`,
+                    `${where} the empty charts line never landed`,
+                  )
+                }
                 const compared = (boxes: SummaryBox[] | null) => {
                   const charts = boxes?.find(({ type }) => type === 'charts')
                   const table = boxes?.find(({ type }) => type === 'numbersTable')
