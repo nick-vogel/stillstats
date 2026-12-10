@@ -37,6 +37,7 @@ export const preferenceDefaults: Required<
     | 'chartMode'
     | 'chartCard'
     | 'chartGrouping'
+    | 'compareToEarlierRange'
     | 'pageSize'
     | 'visibility'
     | 'viewsColumn'
@@ -52,6 +53,7 @@ export const preferenceDefaults: Required<
   chartMode: 'daily',
   chartCard: 'engagedViews',
   chartGrouping: 'day',
+  compareToEarlierRange: true,
   pageSize: 10,
   visibility: 'public',
   viewsColumn: false,
@@ -75,6 +77,14 @@ export function chartModeOf(route: Route, saved: Preferences): ChartMode {
  */
 export function chartGroupingOf(route: Route, saved: Preferences): ChartGrouping {
   return settingOf(route.chartGrouping, saved.chartGrouping, preferenceDefaults.chartGrouping)
+}
+
+/**
+ * Whether the summary's cards show their **Change**: the saved switch, else on (stillstats#279). The
+ * address carries none, and the API reads the same saved value for the earlier read.
+ */
+export function compareToEarlierRangeOf(saved: Preferences): boolean {
+  return saved.compareToEarlierRange ?? preferenceDefaults.compareToEarlierRange
 }
 
 /**
@@ -359,6 +369,13 @@ export function columnPreferenceOf(column: OptionalColumn, on: boolean): Prefere
 
 export interface SavedPreferences {
   saved: Preferences
+  /** The values the server last confirmed, which `saved` runs ahead of while a save is out. */
+  confirmed?: Preferences
+  /**
+   * The values the server holds this moment, which `confirmed` shows only at the next render: a
+   * caller that awaits `settled()` reads here whether a save it waited on landed.
+   */
+  confirmedNow?: () => Preferences
   /** Saves the values given, and leaves every other saved preference as it was. */
   save(change: Preferences): void
   /**

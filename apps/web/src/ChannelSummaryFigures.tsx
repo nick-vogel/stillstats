@@ -1,13 +1,15 @@
-import type {
-  BuiltInLayoutKey,
-  CardType,
-  ChannelSummaryAnswer,
-  ErrorAnswer,
-  ListedChannel,
-  RefusalAnswer,
-  SummaryRequest,
+import {
+  type BuiltInLayoutKey,
+  type CardType,
+  type ChannelSummaryAnswer,
+  currencyOf,
+  type ErrorAnswer,
+  type ListedChannel,
+  type Preferences,
+  type RefusalAnswer,
+  type SummaryRequest,
 } from '@creator-analytics/api-types'
-import { type ComponentType, lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { type ComponentType, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { readAnswer } from './api.ts'
 import { MetricCard, ShortCard } from './Cards.tsx'
 import { ChunkErrorBoundary } from './ChunkErrorBoundary.tsx'
@@ -35,6 +37,7 @@ import {
 } from './Placeholder.tsx'
 import { PublishDayTop } from './PublishDayTop.tsx'
 import {
+  compareToEarlierRangeOf,
   layoutOf,
   metricSetOf,
   rpmAdsAndPremiumOnlyOf,
@@ -86,20 +89,50 @@ export async function preloadLaunchChart(): Promise<void> {
   await loadLaunchChart()
 }
 
-/** The summary's answer, or the API's refusal, which the view is built from at render. */
-type SummaryRead = { kind: 'read'; body: ChannelSummaryAnswer | RefusalAnswer | ErrorAnswer }
+/**
+ * The summary's answer, or the API's refusal, which the view is built from at render, and the
+ * change switch on the server when its read was sent (stillstats#279).
+ */
+type SummaryRead = {
+  kind: 'read'
+  body: ChannelSummaryAnswer | RefusalAnswer | ErrorAnswer
+  /** The channel, query and currency read, so a refresh of the change fills only its own window. */
+  key: string
+} & SentWith
 
 /**
- * Reads the summary's answer. The view is built from it at render (`summaryViewOf`), not here, so a
- * change of the metric set, the RPM switch or the view reads nothing again (stillstats#129): an add
- * or a remove in edit mode keeps the grid drawn, and focus where it is.
+ * The change switch on the server when a summary read is sent: whether it was on, so the answer
+ * carries the earlier part, and how many turns off had landed, so an off since makes it stale.
  */
-async function readSummary(channelId: string, query: SummaryRequest): Promise<SummaryRead> {
+type SentWith = { compareOn: boolean; offsLanded: number }
+
+/** Whether the server holds the change switch on this moment, as `confirmedNow` gives it. */
+function serverCompareOn(confirmedNow: (() => Preferences) | undefined): boolean {
+  return compareToEarlierRangeOf(confirmedNow?.() ?? {})
+}
+
+/**
+ * Reads the summary's answer, with the change switch on the server as `sentWith` gives it as the
+ * read is sent: a caller calls it once the saves before the read have settled (`settled()`), so the
+ * server holds what `sentWith` finds. The view is built from it at render
+ * (`summaryViewOf`), not here, so a change of the metric set, the RPM switch or the view reads
+ * nothing again (stillstats#129): an add or a remove in edit mode keeps the grid drawn, and focus
+ * where it is.
+ */
+async function readSummary(
+  channelId: string,
+  query: SummaryRequest,
+  key: string,
+  sentWith: () => SentWith,
+): Promise<SummaryRead> {
+  const sent = sentWith()
   return {
     kind: 'read',
     body: await readAnswer<ChannelSummaryAnswer>(
       `/api/channels/${channelId}/summary?${summaryQueryOf(query)}`,
     ),
+    key,
+    ...sent,
   }
 }
 
@@ -471,11 +504,53 @@ export function ChannelSummaryFigures({
   const channelId = channel === null ? null : channel.id
   const revenueConsented = channel !== null && channel.revenueConsentedAt !== null
   const { window, range, format } = route
-  const { saved } = usePreferences()
+  const { saved, confirmed, confirmedNow, settled } = usePreferences()
   // The uploads follow the video list's visibility switch, so a change of it reads again.
   const visibility = visibilityOf(route, saved)
   const summary = summaryRequestOf(route, visibility)
   const compare = changeShownOf(cardComparison, window, saved)
+  // The cards' place follows `compare`, the creator's choice as it shows; the change follows the
+  // server's. Each answer carries the switch on the server as its read was sent (`SentWith`). Its
+  // change shows while the creator has the switch on, the server has it on now and had it on when
+  // the read was sent, no turn off is out, and no off has landed since. A turn off's save may land,
+  // so the change shows nothing until it has settled; one that fails shows the change it kept
+  // (stillstats#279).
+  const confirmedCompare = changeShownOf(cardComparison, window, confirmed ?? saved)
+  const [compareOffs, setCompareOffs] = useState({
+    compare,
+    offs: 0,
+    offsSettled: 0,
+    offsLanded: 0,
+  })
+  if (compare !== compareOffs.compare) {
+    setCompareOffs({
+      ...compareOffs,
+      compare,
+      offs: compareOffs.offs + (compare ? 0 : 1),
+    })
+  }
+  // The offs landed so far, as a read sent once the saves before it have settled finds them, which
+  // can be before the render that shows the last one.
+  const offsLandedNow = useRef(0)
+  useEffect(() => {
+    const offs = compareOffs.offs
+    if (offs === 0) return
+    void settled().then(() => {
+      if (!serverCompareOn(confirmedNow)) offsLandedNow.current += 1
+      setCompareOffs((now) => ({
+        ...now,
+        offsSettled: Math.max(now.offsSettled, offs),
+        offsLanded: offsLandedNow.current,
+      }))
+    })
+  }, [compareOffs.offs, settled, confirmedNow])
+  const offPending = compareOffs.offsSettled < compareOffs.offs
+  const [sentWith] = useState(
+    () => (): SentWith => ({
+      compareOn: serverCompareOn(confirmedNow),
+      offsLanded: offsLandedNow.current,
+    }),
+  )
   // The cards are built from the answer at render, so a change of the RPM switch, the metric set or
   // the view builds them again and reads nothing. The metric set is a shared set (`metricSetOf`),
   // the same object while it holds the same metrics, so the view is built again only when it changes.
@@ -483,11 +558,61 @@ export function ChannelSummaryFigures({
   const metrics = metricSetOf(saved)
   // The view the "Get more views" event reports, for that event alone (`studio_link_opened`).
   const studioLinkView = studioLinkViewOf(saved)
+  const readKey =
+    summary && channelId !== null
+      ? `${channelId}?${summaryQueryOf(summary)}&currency=${currencyOf(saved)}`
+      : ''
   useViewInSavedCurrency(
-    summary && channelId !== null ? () => readSummary(channelId, summary) : null,
+    summary && channelId !== null ? () => readSummary(channelId, summary, readKey, sentWith) : null,
     setRead,
     [channelId, window, range?.from, range?.to, format, visibility],
   )
+  const compareShown = compare && confirmedCompare && !offPending
+  const answerCarriesChange =
+    read?.kind === 'read' && read.compareOn && read.offsLanded === compareOffs.offsLanded
+  // The switch never cancels or repeats the window's read above, which waits only for the saves out
+  // when the window changed, as every read does (`useViewInSavedCurrency`). A turn on
+  // the server has confirmed reads the summary again for its earlier part, with the cards kept,
+  // once the window's answer has landed: the refresh is owed while that answer cannot show the
+  // change, held back while the switch shows off, and started again when it shows on, as a failed
+  // off puts it. A refresh that fails keeps the cards, with no change line (stillstats#279).
+  const refreshOwed =
+    compareShown && read?.kind === 'read' && read.key === readKey && !answerCarriesChange
+  // The refresh out, by the window and the offs landed it was owed for, and whether one is still
+  // owed and for which window, as the refresh finds them once the saves before it have settled.
+  const refreshing = useRef<string | null>(null)
+  const refreshNow = useRef({ owed: refreshOwed, key: readKey })
+  useEffect(() => {
+    refreshNow.current = { owed: refreshOwed, key: readKey }
+  })
+  // An off does not cancel a refresh already sent, so an off that fails shows that refresh's change
+  // rather than reading again; one not sent yet is not sent while the switch shows off.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `readKey` names the channel and query the refresh reads
+  useEffect(() => {
+    if (!refreshOwed || !summary || channelId === null) return
+    const owedFor = `${readKey}#${compareOffs.offsLanded}`
+    if (refreshing.current === owedFor) return
+    refreshing.current = owedFor
+    void settled().then(async () => {
+      if (!refreshNow.current.owed || refreshNow.current.key !== readKey) {
+        if (refreshing.current === owedFor) refreshing.current = null
+        return
+      }
+      const refreshed = await readSummary(channelId, summary, readKey, sentWith)
+      if (refreshing.current === owedFor) refreshing.current = null
+      // A refusal or an error arrives as the answer (`readAnswer`), so only a summary replaces the
+      // one on view, only for the window still on view, and only if no off has landed since it was
+      // sent: such an answer cannot show the change, and a later refresh's may already be on view.
+      if (
+        refreshed.key === refreshNow.current.key &&
+        refreshed.offsLanded === offsLandedNow.current &&
+        !('refusal' in refreshed.body) &&
+        !('error' in refreshed.body)
+      ) {
+        setRead(refreshed)
+      }
+    })
+  }, [refreshOwed, readKey, compareOffs.offsLanded, settled])
   const view = useMemo<SummaryView | null>(
     () =>
       read?.kind === 'read'
@@ -495,10 +620,12 @@ export function ChannelSummaryFigures({
             adsAndPremiumOnly,
             metrics,
             view: studioLinkView,
-            compare,
+            // An answer that cannot show the change keeps its place held (`compare` below) until
+            // one that can lands.
+            compare: compareShown && answerCarriesChange,
           })
         : read,
-    [read, adsAndPremiumOnly, metrics, studioLinkView, compare],
+    [read, adsAndPremiumOnly, metrics, studioLinkView, compareShown, answerCarriesChange],
   )
 
   const landed = useRangeFallback(view, route, navigate)

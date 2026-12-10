@@ -139,6 +139,7 @@ The web app reads `VITE_OPENPANEL_API_URL` at build time, and the OpenPanel clie
 - `layout_saved`, with nothing more, sent once "Save layout" in edit mode has updated the saved layout the current layout came from (stillstats#131). It carries no channel ID, user ID or layout name
 - `layout_saved_as_new`, with nothing more, sent once "Save as new layout" in edit mode has saved the edits under a new name (stillstats#131). It carries no channel ID, user ID or layout name
 - `rpm_sources_toggled`, with its new state, `on` or `off`, from "Count only ads and YouTube Premium in RPM" on the Settings screen
+- `card_change_toggled`, with its new state, `on` or `off`, from the switch in the controls bar that turns the channel summary cards' change against the earlier range on or off, named for that range, such as "Compare to the previous 28 days", with `release_card_comparison` and `release_summary_rhythm` on (stillstats#279). It carries no window, day count, channel ID or user ID
 - `page_size_changed`, with the size: 10, 25 or 50, from "Videos per page" on the video list
 - `visibility_changed`, with `public` or `all`, from the "Show unlisted and private" switch on the video list
 - `list_column_toggled`, with the column, `views`, `watchTime` or `revenue`, and its state, `on` or `off`, from the "Columns" switches on the video list. The `revenue` switch shows only on a channel with revenue consent
