@@ -280,7 +280,9 @@ export function summaryViewOf(
     cards.push({
       type: 'averageViewDuration',
       ...averageViewDurationCardOf(body.averageViewDuration, locale),
-      ...changeOf(averageViewDurationChangeOf(body.averageViewDuration)),
+      ...(body.views === 0
+        ? earlier && { change: null }
+        : changeOf(averageViewDurationChangeOf(body.averageViewDuration))),
     })
   }
   const { history } = body
