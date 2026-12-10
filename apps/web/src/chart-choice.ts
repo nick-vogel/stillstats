@@ -1,6 +1,7 @@
-import { type ChartCard, chartCards } from '@creator-analytics/api-types'
+import { type ChartCard, type ChartGrouping, chartCards } from '@creator-analytics/api-types'
 import { useSyncExternalStore } from 'react'
 import { track } from './analytics.ts'
+import { groupingInForceOf, groupingsOfferedOf } from './chart-grouping.ts'
 import {
   type ChartCardChoice,
   chartChoiceToggledOf,
@@ -14,6 +15,7 @@ import {
   chartCardOf,
   chartChoiceOf,
   chartChoiceSaveOf,
+  chartGroupingOf,
   metricSetOf,
   usePreferences,
 } from './preferences.ts'
@@ -105,7 +107,10 @@ export function useChartChoice(
  * takes out the last chosen chart (stillstats#342). The choice's `charts`, the charts
  * drawn, are the cards that toggle and the toggles in the charts card's heading (stillstats#291).
  * The summary's net subscribers chart draws only while its layout holds the Subscribers card
- * (`subscribersCard`, stillstats#294); the detail screen's `charts` leave it out.
+ * (`subscribersCard`, stillstats#294); the detail screen's `charts` leave it out. The summary's
+ * average view duration chart draws only under the Day grouping (stillstats#295): with `grouped`
+ * (`release_chart_grouping`), the grouping in force is read as `MetricCharts` reads it, so under
+ * Week, Month or Quarter its card is no toggle.
  * The cards toggle only while the screen holds the charts card (`chartsCard`): on the summary,
  * while its layout does; the detail screen always does. Without it, no choice. A press saves the
  * set (`chartChoiceToggledOf`), writes the address and sends `chart_toggled` with the metric and
@@ -118,12 +123,16 @@ export function useChartToggles(
   chartsCard: boolean,
   charts: readonly ChartCard[] = chartCards,
   subscribersCard = false,
+  grouped = false,
 ): { choice: ChartCardChoice | undefined; shown: ChartCard[] } {
   const { saved, save } = usePreferences()
-  // With the toggles, the summary's charts include the views chart (stillstats#293) and the
-  // subscriber charts (stillstats#294); the detail screen's `charts` leave them out.
-  const drawn = chartsDrawnOf(days, metricSetOf(saved), true, subscribersCard).filter((card) =>
-    charts.includes(card),
+  const offered: ChartGrouping[] = grouped ? groupingsOfferedOf(days.length) : ['day']
+  const grouping = groupingInForceOf(chartGroupingOf(route, saved), offered)
+  // With the toggles, the summary's charts include the views chart (stillstats#293), the
+  // subscriber charts (stillstats#294) and the average view duration chart (stillstats#295); the
+  // detail screen's `charts` leave them out.
+  const drawn = chartsDrawnOf(days, metricSetOf(saved), true, subscribersCard, grouping).filter(
+    (card) => charts.includes(card),
   )
   const chosen = chartChoiceOf(route, saved)
   const shown = chartsShownOf(chosen, drawn)

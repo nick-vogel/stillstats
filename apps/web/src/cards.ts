@@ -159,10 +159,16 @@ export function subscribersGainedCardOf(subscribersGained: number, locale?: stri
 
 /**
  * YouTube's average view duration, in minutes and seconds, as the retention screen and the sponsor
- * report show a time. No chart of its own.
+ * report show a time, whose chart, the average view duration chart, it toggles with
+ * `release_chart_toggles` on (stillstats#295). With it off it never chooses one, as that screen's
+ * charts (`chartsDrawnOf` without `summaryCharts`) never hold it.
  */
 export function averageViewDurationCardOf(seconds: number, locale?: string): Card {
-  return { label: cardLabels.averageViewDuration, text: timeLabelOf(seconds, locale) }
+  return {
+    label: cardLabels.averageViewDuration,
+    text: timeLabelOf(seconds, locale),
+    chart: 'averageViewDuration',
+  }
 }
 
 /**

@@ -11,7 +11,7 @@ import type { ChartCursorController } from '@tanstack/charts/cursor'
 import { decorative } from '@tanstack/charts/mark/decorative'
 import { scaleLinear } from '@tanstack/charts/scales/linear'
 import { dayCtrOf, impressionsOf } from './history.ts'
-import { dayRpmOf, revenueOf } from './metric-charts.ts'
+import { averageViewDurationOf, dayRpmOf, revenueOf } from './metric-charts.ts'
 import { cursorPlotOf } from './plot-definition.ts'
 import {
   type ChartDay,
@@ -78,6 +78,10 @@ export const stackedSeries: Record<ChartCard, MetricSeries[]> = {
   views: [{ key: 'views', numberOf: ({ views }) => views, look: 'accent' }],
   // stillstats#294: no point on a day that carries none, which the chart never draws.
   subscribersGained: [{ key: 'subscribersGained', numberOf: subscribersGainedOf, look: 'accent' }],
+  // stillstats#295: each day's own figure, in seconds, in both modes.
+  averageViewDuration: [
+    { key: 'averageViewDuration', numberOf: averageViewDurationOf, look: 'accent' },
+  ],
   // No point on a day the history does not hold, so neither line draws a day before its start.
   impressions: [{ key: 'impressions', numberOf: impressionsOf, look: 'accent' }],
   ctr: [{ key: 'ctr', numberOf: dayCtrOf, look: 'accent' }],

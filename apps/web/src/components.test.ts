@@ -966,23 +966,31 @@ describe("the stacked charts' headings and scale labels", () => {
   // keeps each chart's heading, its approved name and its slider.
   // Without `summaryCharts`, as with release_chart_toggles off and on a video's detail screen, no
   // views chart draws; with it, the views chart draws, and engaged views alone (stillstats#293), and
-  // the subscribers gained and net subscribers charts (stillstats#294).
-  const { views, subscribersGained, subscribers } = metricChartsText.headings
+  // the subscribers gained and net subscribers charts (stillstats#294), and the average view
+  // duration chart (stillstats#295).
+  const { views, subscribersGained, subscribers, averageViewDuration } = metricChartsText.headings
   test.each([
     [
       'without summaryCharts',
       false,
       Object.values(metricChartsText.headings).filter(
-        (heading) => ![views, subscribersGained, subscribers].includes(heading),
+        (heading) =>
+          ![views, subscribersGained, subscribers, averageViewDuration].includes(heading),
       ),
     ],
     ['with summaryCharts', true, Object.values(chartHeadingsOf(true))],
   ])(
     '%s, each stacked chart keeps its heading and a slider with its approved name and no point',
     (_name, summaryCharts, headings) => {
-      // A paid channel's days, which carry the stored history and the subscribers, so every chart
-      // draws.
-      const held = { impressions: 10, ctr: 0.1, subscribersGained: 2, netSubscribers: -1 }
+      // A paid channel's days, which carry the stored history, the subscribers and the average
+      // view duration, so every chart draws.
+      const held = {
+        impressions: 10,
+        ctr: 0.1,
+        subscribersGained: 2,
+        netSubscribers: -1,
+        averageViewDuration: 95,
+      }
       const markup = chartsOf(
         [
           { ...dayOf('2026-09-01', 1, 3), ...held },

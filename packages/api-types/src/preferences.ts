@@ -29,6 +29,8 @@ export const chartCards = [
   // The subscribers gained card's chart, and the Subscribers card's net subscribers chart, gained
   // less lost by day (stillstats#294).
   'subscribersGained',
+  // The average view duration card's chart, YouTube's own figure for each day (stillstats#295).
+  'averageViewDuration',
   'impressions',
   'ctr',
   'subscribers',

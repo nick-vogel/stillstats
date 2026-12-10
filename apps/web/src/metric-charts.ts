@@ -2,6 +2,7 @@ import {
   type ChannelDay,
   type ChannelSummaryAnswer,
   type ChartCard,
+  type ChartGrouping,
   type ChartMode,
   chartCards,
   type RevenueCurrency,
@@ -13,6 +14,7 @@ import type { HoverCard } from './chart-slider.ts'
 import { ctrTextOf, dayCtrOf, daysCarryHistory, historyText, impressionsOf } from './history.ts'
 import type { ProductEvent } from './landing.ts'
 import { everyMetric, type MetricSet, rpmShownIn } from './metric-set.ts'
+import { timeLabelOf } from './retention.ts'
 import { axisMoneyTextOf, moneyTextOf, rpmOf } from './revenue.ts'
 import {
   axisCountTextOf,
@@ -41,6 +43,8 @@ export const metricChartsText = {
     views: seriesNames.views,
     // The subscribers gained card's label (stillstats#294).
     subscribersGained: cardLabels.subscribersGained,
+    // The average view duration card's label (stillstats#295).
+    averageViewDuration: cardLabels.averageViewDuration,
     impressions: historyText.impressions,
     ctr: historyText.ctr,
     // The Subscribers card's chart, gained less lost by day. Approved by Nick on 2026-12-09
@@ -50,6 +54,12 @@ export const metricChartsText = {
   // The channel summary's engaged views chart with the toggles on, which draws no views line, as the
   // views chart draws the views (stillstats#293). Approved by Nick on 2026-12-07 (stillstats#246).
   engagedViewsAloneHeading: 'Engaged views',
+  // The headings a chart takes in Running total mode in place of its own: the average view duration
+  // chart keeps its daily line there, as the summary never works an average view duration out
+  // (ADR 0013), and says so (stillstats#295). Drafted for Nick's approval word for word.
+  runningTotalHeadings: {
+    averageViewDuration: 'Average view duration by day',
+  } as Partial<Record<ChartCard, string>>,
   modes: { daily: 'Daily', aggregate: 'Running total' } satisfies Record<ChartMode, string>,
   modesLabel: 'Show numbers as',
   runningTotalNote:
@@ -60,6 +70,7 @@ export const metricChartsText = {
     rpm: 'RPM',
     subscribersGained: cardLabels.subscribersGained,
     netSubscribers: 'Net subscribers',
+    averageViewDuration: cardLabels.averageViewDuration,
   },
   // The charts card's line with every chart turned off. Approved word for word by Nick on
   // 2026-12-07 (stillstats#291). Change it only with Nick.
@@ -76,6 +87,18 @@ export function chartHeadingsOf(summaryCharts: boolean): Record<ChartCard, strin
   return summaryCharts
     ? { ...metricChartsText.headings, engagedViews: metricChartsText.engagedViewsAloneHeading }
     : metricChartsText.headings
+}
+
+/**
+ * A chart's own heading on a screen in a mode, over its heading toggle's (`chartHeadingsOf`): in
+ * Running total mode, the average view duration chart, which keeps its daily line, is headed
+ * "Average view duration by day" (stillstats#295); every other chart, and every chart daily, keeps
+ * the heading its toggle has.
+ */
+export function chartHeadingOf(card: ChartCard, mode: ChartMode, summaryCharts: boolean): string {
+  const runningTotal =
+    mode === 'aggregate' ? metricChartsText.runningTotalHeadings[card] : undefined
+  return runningTotal ?? chartHeadingsOf(summaryCharts)[card]
 }
 
 /**
@@ -121,6 +144,11 @@ export interface MetricLines {
    * null when the days carry no net subscribers (stillstats#294).
    */
   subscribers: MetricLine | null
+  /**
+   * The average view duration chart's line, in seconds, each day's own figure in both modes, or null
+   * unless every drawn day carries one (stillstats#295).
+   */
+  averageViewDuration: MetricLine | null
   /** The top is in minutes, as the days carry them, and shows as watch hours. */
   watchTime: MetricLine
   /**
@@ -159,6 +187,20 @@ export function withNetSubscribersOf(
   if (!everyFormatSubscribers) return days
   const everyFormatOf = new Map(everyFormatSubscribers.map((entry) => [entry.day, entry]))
   return days.map((day) => ({ ...day, netSubscribers: netOf(everyFormatOf.get(day.day) ?? {}) }))
+}
+
+/**
+ * A day's average view duration in seconds, YouTube's own (stillstats#288), or null for a day that
+ * carries none: a video's, or a day of an answer from before the field. A running total day carries
+ * its own day's, as the running total adds only its sums (`runningTotalOf`).
+ */
+export function averageViewDurationOf(day: ChartDay): number | null {
+  return 'averageViewDuration' in day ? (day.averageViewDuration ?? null) : null
+}
+
+/** Whether every day carries its average view duration (stillstats#295). */
+function daysCarryAverageViewDuration(days: ChartDay[]): boolean {
+  return days.length > 0 && days.every((day) => averageViewDurationOf(day) !== null)
 }
 
 /** A day's estimated revenue, or 0 for a day that carries none. */
@@ -225,6 +267,9 @@ export function metricChartsOf(
     subscribers: daysCarry(drawn, 'netSubscribers')
       ? lineOf(present(drawn.map(netSubscribersOf)))
       : null,
+    averageViewDuration: daysCarryAverageViewDuration(drawn)
+      ? lineOf(present(drawn.map(averageViewDurationOf)))
+      : null,
     watchTime: lineOf(drawn.map(({ estimatedMinutesWatched }) => estimatedMinutesWatched)),
     revenue: earning ? lineOf(drawn.map(revenueOf)) : null,
     rpm: earning
@@ -248,9 +293,10 @@ export interface ScaleLabels {
 /**
  * The stacked charts' y axis labels, in compact notation as the locale writes it, the revenue and
  * RPM in the answer's currency: zero at the bottom, in the locale's own digits, or the chart's
- * lowest day when one is below zero, as the net subscribers chart's on a losing day.
- * The revenue, RPM, subscribers gained and net subscribers charts' are null when they do not show. The hover cards and the tables keep
- * the full numbers.
+ * lowest day when one is below zero, as the net subscribers chart's on a losing day. The average
+ * view duration chart's are in minutes and seconds, as its card is, from "0:00" (stillstats#295).
+ * The revenue, RPM, subscribers gained, net subscribers and average view duration charts' are null
+ * when they do not show. The hover cards and the tables keep the full numbers.
  */
 export function scaleLabelsOf(
   charts: MetricLines,
@@ -262,6 +308,7 @@ export function scaleLabelsOf(
   views: ScaleLabels
   subscribersGained: ScaleLabels | null
   subscribers: ScaleLabels | null
+  averageViewDuration: ScaleLabels | null
   watchTime: ScaleLabels
   revenue: ScaleLabels | null
   rpm: ScaleLabels | null
@@ -289,6 +336,10 @@ export function scaleLabelsOf(
     views: { top: axisCountTextOf(views.top, locale), bottom: zero },
     subscribersGained: countLabelsOf(charts.subscribersGained),
     subscribers: countLabelsOf(charts.subscribers),
+    averageViewDuration: charts.averageViewDuration && {
+      top: timeLabelOf(charts.averageViewDuration.top, locale),
+      bottom: timeLabelOf(0, locale),
+    },
     watchTime: { top: axisWatchHoursTextOf(watchTime.top, locale), bottom: zero },
     revenue: moneyLabelsOf(revenue),
     rpm: moneyLabelsOf(rpm),
@@ -340,6 +391,24 @@ export function netSubscribersHoverOf(day: ChartDay, locale?: string): HoverCard
       {
         label: metricChartsText.hoverLabels.netSubscribers,
         value: (netSubscribersOf(day) ?? 0).toLocaleString(locale),
+      },
+    ],
+  }
+}
+
+/**
+ * The average view duration chart's hover card at a day (stillstats#295): the day's own figure as
+ * YouTube returned it, in minutes and seconds as the card shows it, in both modes, or the label with
+ * no value on a day that carries none.
+ */
+export function averageViewDurationHoverOf(day: ChartDay, locale?: string): HoverCard {
+  const seconds = averageViewDurationOf(day)
+  return {
+    title: axisLabelOf(day, locale),
+    values: [
+      {
+        label: metricChartsText.hoverLabels.averageViewDuration,
+        value: seconds === null ? '' : timeLabelOf(seconds, locale),
       },
     ],
   }
@@ -433,6 +502,7 @@ function chartsInSetOf(metrics: MetricSet, subscribersCard: boolean): Record<Cha
     rpm: rpmShownIn(metrics),
     views: metrics.has('views'),
     subscribersGained: metrics.has('subscribersGained'),
+    averageViewDuration: metrics.has('averageViewDuration'),
     impressions: metrics.has('impressions'),
     ctr: metrics.has('ctr'),
     subscribers: subscribersCard,
@@ -442,7 +512,8 @@ function chartsInSetOf(metrics: MetricSet, subscribersCard: boolean): Record<Cha
 /**
  * Whether the days carry each chart's numbers: the revenue and RPM charts only when they carry
  * revenue, the impressions and CTR charts only when they carry the stored history, and the
- * subscribers gained and net subscribers charts only when they carry those (stillstats#294).
+ * subscribers gained and net subscribers charts only when they carry those (stillstats#294), and
+ * the average view duration chart only when each day carries its own (stillstats#295).
  */
 function chartsOnDaysOf(days: ChartDay[]): Record<ChartCard, boolean> {
   const earning = daysCarryRevenue(days)
@@ -454,6 +525,7 @@ function chartsOnDaysOf(days: ChartDay[]): Record<ChartCard, boolean> {
     rpm: earning,
     views: true,
     subscribersGained: daysCarry(days, 'subscribersGained'),
+    averageViewDuration: daysCarryAverageViewDuration(days),
     impressions: held,
     ctr: held,
     subscribers: daysCarry(days, 'netSubscribers'),
@@ -462,9 +534,22 @@ function chartsOnDaysOf(days: ChartDay[]): Record<ChartCard, boolean> {
 
 /**
  * The charts only the channel summary's toggled stack draws (`summaryCharts`): the views chart
- * (stillstats#293), and the subscribers gained and net subscribers charts (stillstats#294).
+ * (stillstats#293), the subscribers gained and net subscribers charts (stillstats#294), and the
+ * average view duration chart (stillstats#295).
  */
-const summaryOnlyCharts: readonly ChartCard[] = ['views', 'subscribersGained', 'subscribers']
+const summaryOnlyCharts: readonly ChartCard[] = [
+  'views',
+  'subscribersGained',
+  'averageViewDuration',
+  'subscribers',
+]
+
+/**
+ * The charts that draw by day alone (stillstats#295): the average view duration chart, as a
+ * period's average view duration is no sum of its days, and working one out from Google's daily
+ * ratios gives a figure YouTube never reported (ADR 0013).
+ */
+const dayOnlyCharts: readonly ChartCard[] = ['averageViewDuration']
 
 /**
  * The charts the days draw in the metric set (`metrics`, stillstats#124), which are the cards a
@@ -478,20 +563,27 @@ const summaryOnlyCharts: readonly ChartCard[] = ['views', 'subscribersGained', '
  * the stack with the flag off and a video's detail screen keep the views line on the engaged views
  * chart instead. So do the subscribers gained chart, after the views chart, and the net subscribers
  * chart, last, which needs the Subscribers card in the layout (`subscribersCard`) and the days'
- * net subscribers (stillstats#294).
+ * net subscribers (stillstats#294). So does the average view duration chart, after the subscribers
+ * gained chart, which needs every day's own figure and draws only under the Day grouping
+ * (`grouping`, the grouping in force, Day by default; stillstats#295).
  */
 export function chartsDrawnOf(
   days: ChartDay[],
   metrics: MetricSet = everyMetric,
   summaryCharts = false,
   subscribersCard = false,
+  grouping: ChartGrouping = 'day',
 ): ChartCard[] {
   if (days.length === 0) return []
   const inSet = chartsInSetOf(metrics, subscribersCard)
   const onDays = chartsOnDaysOf(days)
   // The charts stack in the fixed chart order.
   return chartCards.filter(
-    (card) => inSet[card] && onDays[card] && (summaryCharts || !summaryOnlyCharts.includes(card)),
+    (card) =>
+      inSet[card] &&
+      onDays[card] &&
+      (summaryCharts || !summaryOnlyCharts.includes(card)) &&
+      (grouping === 'day' || !dayOnlyCharts.includes(card)),
   )
 }
 
