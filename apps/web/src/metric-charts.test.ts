@@ -13,6 +13,7 @@ import { everythingSaved, revenueOnlySaved } from './layout-seeds.ts'
 import {
   averageViewDurationHoverOf,
   chartChoiceToggledOf,
+  chartFallbackOf,
   chartHeadingOf,
   chartHeadingsOf,
   chartMetricChangedEvent,
@@ -744,6 +745,42 @@ describe('the charts shown with the toggles (stillstats#290)', () => {
   test('are none when nothing draws', () => {
     expect(chartsShownOf(['engagedViews'], [])).toEqual([])
     expect(chartsShownOf(undefined, [])).toEqual([])
+  })
+})
+
+// stillstats#351: the default a screen shows in place of a choice it cannot draw is its fallback,
+// whose toggles show pressed and unavailable.
+describe('the fallback a screen shows in place of a choice it cannot draw (stillstats#351)', () => {
+  const noRevenue = ['engagedViews', 'watchTime', 'impressions', 'ctr'] as const
+
+  test("is Everything's default, engaged views, when nothing chosen draws", () => {
+    expect(chartFallbackOf(['revenue'], noRevenue)).toBe('engagedViews')
+  })
+
+  test("is Revenue only's default, the revenue chart, when nothing chosen draws", () => {
+    expect(chartFallbackOf(['engagedViews'], ['revenue'])).toBe('revenue')
+  })
+
+  test("is engaged views on a video's detail screen with only impressions and CTR chosen", () => {
+    expect(
+      chartFallbackOf(['impressions', 'ctr'], ['engagedViews', 'watchTime', 'revenue', 'rpm']),
+    ).toBe('engagedViews')
+  })
+
+  test('is none with no choice, so the default stays a live toggle', () => {
+    expect(chartFallbackOf(undefined, noRevenue)).toBeUndefined()
+  })
+
+  test('is none for the empty set, every chart turned off', () => {
+    expect(chartFallbackOf([], noRevenue)).toBeUndefined()
+  })
+
+  test('is none when one chosen chart draws', () => {
+    expect(chartFallbackOf(['revenue', 'watchTime'], noRevenue)).toBeUndefined()
+  })
+
+  test('is none when nothing draws', () => {
+    expect(chartFallbackOf(['revenue'], [])).toBeUndefined()
   })
 })
 

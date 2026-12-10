@@ -105,13 +105,20 @@ export function chartHeadingOf(card: ChartCard, mode: ChartMode, summaryCharts: 
 /**
  * The charts the cards show and a press of a card. With `release_chart_toggles` off, on a screen
  * too small to stack the charts, the one chart that shows, which a press replaces; with it on
- * (stillstats#290), the set shown, which a press toggles the card's chart in or out of.
+ * (stillstats#290), the set shown, which a press toggles the card's chart in or out of, except the
+ * `fallback`, whose toggles show pressed and unavailable and which a press leaves as it is
+ * (stillstats#351).
  */
 export interface ChartCardChoice {
   shown: readonly ChartCard[]
   choose(card: ChartCard): void
   /** The charts the days draw: only their cards choose. */
   charts: ChartCard[]
+  /**
+   * With `release_chart_toggles` on, the default shown in place of a choice this screen cannot
+   * draw (`chartFallbackOf`); none with the flag off.
+   */
+  fallback?: ChartCard | undefined
 }
 
 /** One number's line on its own scale: the number at its top edge. */
@@ -627,13 +634,29 @@ export function chartsShownOf(
 }
 
 /**
+ * With `release_chart_toggles` on, the screen's fallback (stillstats#351): the default
+ * `chartsShownOf` shows in place of a choice that is not empty and of which nothing draws, the
+ * first chart drawn. None with no choice, whose default stays a live toggle, for the empty set, when
+ * a chosen chart draws, or when nothing draws.
+ */
+export function chartFallbackOf(
+  choice: readonly ChartCard[] | undefined,
+  drawn: readonly ChartCard[],
+): ChartCard | undefined {
+  if (choice === undefined || choice.length === 0) return undefined
+  return choice.some((card) => drawn.includes(card)) ? undefined : drawn[0]
+}
+
+/**
  * With `release_chart_toggles` on (stillstats#290), the chart choice a press on `card` saves: the
  * saved choice with `card` added, or taken out when it shows, in the fixed chart order. With
  * nothing saved, the charts shown, the default, stand in for the choice. A press turns only its
  * own chart on or off: the channel summary and a video's detail screen share the choice, so a
  * chart one screen cannot draw stays chosen for the other, and the default shown in place of a
- * choice this screen cannot draw is not saved beside it (stillstats#342). The result is the empty
- * set only when the press takes out the last chosen chart (stillstats#291).
+ * choice this screen cannot draw is not saved beside it (stillstats#342). A press on that default,
+ * the screen's fallback (`chartFallbackOf`), no longer reaches here: `useChartToggles` drops it
+ * (stillstats#351). The result is the empty set only when the press takes out the last chosen chart
+ * (stillstats#291).
  */
 export function chartChoiceToggledOf(
   card: ChartCard,

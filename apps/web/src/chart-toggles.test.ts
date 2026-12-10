@@ -222,6 +222,31 @@ describe('the cards toggle a stack of charts with release_chart_toggles on (stil
     expect(pressedIn(container, 'Engaged views')).toBe('true')
   })
 
+  // stillstats#351: the default shown in place of a choice this channel cannot draw is pressed and
+  // unavailable, and a press on it changes nothing.
+  test('a saved choice of revenue and RPM on a channel without revenue shows engaged views as a pressed, disabled toggle, which a press leaves as it is', async () => {
+    const api = togglesApi({ chartChoice: ['revenue', 'rpm'], chartCard: 'revenue' })
+    const container = await render()
+    const heading = headingToggleNamed(container, 'Engaged views')
+
+    expect(pressedIn(container, 'Engaged views')).toBe('true')
+    expect(toggleNamed(container, 'Engaged views')?.getAttribute('aria-disabled')).toBe('true')
+    expect(heading?.getAttribute('aria-pressed')).toBe('true')
+    expect(heading?.getAttribute('aria-disabled')).toBe('true')
+    expect(toggleNamed(container, 'Watch hours')?.getAttribute('aria-disabled')).toBeNull()
+    expect(headingToggleNamed(container, 'Watch hours')?.getAttribute('aria-disabled')).toBeNull()
+
+    await press(container, 'Engaged views')
+    await pressHeading(container, 'Engaged views')
+
+    expect(lastSaveOf(api)).toBeUndefined()
+    expect(rendered?.address()).toBe('')
+    expect(vi.mocked(track)).not.toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'chart_toggled' }),
+    )
+    expect(pressedIn(container, 'Engaged views')).toBe('true')
+  })
+
   // stillstats#342: a press changes only its own chart, so a chosen chart this channel cannot draw
   // stays chosen.
   test('a press on the only chart shown, and one that turns a chart on, keep a chosen chart the summary cannot draw', async () => {

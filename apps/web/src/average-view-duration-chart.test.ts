@@ -262,6 +262,43 @@ describe('the average view duration chart with release_chart_toggles on (stillst
     expect(headingsIn(byDay)).toEqual(['Average view duration'])
   })
 
+  // stillstats#351, the #295 review's F2.1: under Week the default shown in place of the chosen
+  // average view duration chart is the screen's fallback, pressed and unavailable.
+  test('grouped by week with the average view duration chart alone chosen, the engaged views label and heading toggle are pressed and disabled, and a press on either changes nothing', async () => {
+    const api = timedApi({ chartChoice: ['averageViewDuration'], chartGrouping: 'week' })
+    api.clientSettings = {
+      ...api.clientSettings,
+      flags: { ...api.clientSettings.flags, release_chart_grouping: true },
+    }
+    api.summaryDays = Array.from({ length: 28 }, (_, i) => ({
+      day: addDays('2026-09-13', i),
+      engagedViews: 10 + i,
+      views: 20 + i,
+      estimatedMinutesWatched: 60,
+      averageViewDuration: 100 + i,
+    }))
+    const container = await render()
+    const heading = [
+      ...container.querySelectorAll<HTMLButtonElement>('.metric-charts .chart-toggles button'),
+    ].find(({ textContent }) => textContent === 'Engaged views')
+    if (!heading) throw new Error('No heading toggle named Engaged views')
+
+    expect(headingsIn(container)).toEqual(['Engaged views'])
+    expect(pressedIn(container, 'Engaged views')).toBe('true')
+    expect(toggleNamed(container, 'Engaged views')?.getAttribute('aria-disabled')).toBe('true')
+    expect(heading.getAttribute('aria-pressed')).toBe('true')
+    expect(heading.getAttribute('aria-disabled')).toBe('true')
+
+    await press(container, 'Engaged views')
+    await click(heading)
+
+    expect(lastSaveOf(api)).toBeUndefined()
+    expect(vi.mocked(track)).not.toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'chart_toggled' }),
+    )
+    expect(headingsIn(container)).toEqual(['Engaged views'])
+  })
+
   test('with the average view duration card the only chart in the layout, the "Group by" control offers no Week, so the charts card never loses its chart and its control, and a Week in the address draws by day', async () => {
     const cards: Layout['cards'] = [
       { type: 'averageViewDuration', width: 4 },

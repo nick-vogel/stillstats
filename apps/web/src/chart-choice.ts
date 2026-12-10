@@ -5,6 +5,7 @@ import { groupingInForceOf } from './chart-grouping.ts'
 import {
   type ChartCardChoice,
   chartChoiceToggledOf,
+  chartFallbackOf,
   chartGroupingsOfferedOf,
   chartMetricChangedEvent,
   chartShownOf,
@@ -115,7 +116,9 @@ export function useChartChoice(
  * The cards toggle only while the screen holds the charts card (`chartsCard`): on the summary,
  * while its layout does; the detail screen always does. Without it, no choice. A press saves the
  * set (`chartChoiceToggledOf`), writes the address and sends `chart_toggled` with the metric and
- * whether it is now on, together.
+ * whether it is now on, together. The default shown in place of a choice that is not empty and of
+ * which nothing draws on this screen is the choice's `fallback` (`chartFallbackOf`): its toggles show
+ * pressed and unavailable, and a press on one does nothing (stillstats#351).
  */
 export function useChartToggles(
   route: Route,
@@ -140,13 +143,15 @@ export function useChartToggles(
   )
   const chosen = chartChoiceOf(route, saved)
   const shown = chartsShownOf(chosen, drawn)
+  const fallback = chartFallbackOf(chosen, drawn)
 
   function choose(card: ChartCard) {
+    if (card === fallback) return
     const next = chartChoiceToggledOf(card, chosen, drawn)
     save(chartChoiceSaveOf(next))
     navigate(routeWithChartChoice(route, next))
     track(chartToggledEvent(card, !shown.includes(card)))
   }
 
-  return { choice: chartsCard ? { shown, choose, charts: drawn } : undefined, shown }
+  return { choice: chartsCard ? { shown, choose, charts: drawn, fallback } : undefined, shown }
 }
