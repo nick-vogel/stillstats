@@ -590,9 +590,11 @@ export function ChannelSummaryFigures({
       const refreshed = await readSummary(channelId, summary, readKey, sentWith)
       if (refreshing.current === owedFor) refreshing.current = null
       // A refusal or an error arrives as the answer (`readAnswer`), so only a summary replaces the
-      // one on view, and only for the window still on view.
+      // one on view, only for the window still on view, and only if no off has landed since it was
+      // sent: such an answer cannot show the change, and a later refresh's may already be on view.
       if (
         refreshed.key === refreshNow.current.key &&
+        refreshed.offsLanded === offsLandedNow.current &&
         !('refusal' in refreshed.body) &&
         !('error' in refreshed.body)
       ) {
