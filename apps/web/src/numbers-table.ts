@@ -300,17 +300,25 @@ export function numbersTableBoxRowsOf(sources: boolean): number {
 }
 
 /**
+ * The days a window is expected to hold before the answer lands (stillstats#357). A calendar window
+ * and a window after publish hold every day, as a video older than the window answers; a video
+ * still inside its window answers fewer, and so does a channel younger than its window. A custom
+ * range holds its own count of days, as a window of that length does. Lifetime, whose days come
+ * only with the answer, has none.
+ */
+export function windowDaysOf(choice: WindowChoice): number | null {
+  if (choice.window === 'lifetime') return null
+  return choice.window === 'custom' ? rangeDaysOf(choice.range) : videoWindowDays[choice.window]
+}
+
+/**
  * The rows the numbers table is expected to show over a window, so its placeholder takes its
- * height: its box's rows, with as many body rows as the answer is expected to hold up to ten. A
- * calendar window and a window after publish hold every day, as a video older than the window
- * answers; a video still inside its window answers fewer, and so does a channel younger than its
- * window. A custom range holds its own count of days, as a window of that length does. Lifetime,
- * whose days come only with the answer, holds the whole box.
+ * height: its box's rows, with as many body rows as the window is expected to hold days
+ * (`windowDaysOf`) up to ten, and the whole box for Lifetime.
  */
 export function numbersTableRowsOf(choice: WindowChoice, sources: boolean): number {
   const box = numbersTableBoxRowsOf(sources)
-  if (choice.window === 'lifetime') return box
-  const days =
-    choice.window === 'custom' ? rangeDaysOf(choice.range) : videoWindowDays[choice.window]
+  const days = windowDaysOf(choice)
+  if (days === null) return box
   return box - shownBodyRows + Math.min(days, shownBodyRows)
 }

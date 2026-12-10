@@ -879,12 +879,29 @@ describe('the summary placeholder holds the places the landed charts take, with 
       ['charts', 'numbersTable'].filter(
         (type) => grid?.querySelector(`[data-card-type="${type}"]`)?.innerHTML === '',
       )
+    /**
+     * The heading toggles by name, and the toolbar's parts: the modes, and the "Group by" control
+     * with its segment count, or none (stillstats#357).
+     */
+    const controlsIn = (charts: Element | null) => {
+      const toolbar = charts?.querySelector('.metric-charts-toolbar')
+      return {
+        toggles: [...(charts?.querySelectorAll('.chart-toggles .button') ?? [])].map(
+          ({ textContent }) => textContent,
+        ),
+        modes: charts?.querySelectorAll('.metric-charts-modes .button').length ?? 0,
+        segments: toolbar
+          ? toolbar.querySelectorAll('[data-slot="radio-group-item"]').length
+          : null,
+      }
+    }
     const before = placesIn(
       held,
       '.placeholder-legend',
       '.placeholder-upload-markers',
       '.placeholder-charts-empty',
     )
+    const heldControls = controlsIn(held?.querySelector('.metric-charts') ?? null)
     const heldEmpty = emptyCellsIn(held?.querySelector('.summary-grid') ?? null)
     await act(async () => {
       for (const read of reads) read.release()
@@ -899,6 +916,10 @@ describe('the summary placeholder holds the places the landed charts take, with 
       emptyCells: {
         held: heldEmpty,
         landed: emptyCellsIn(container.querySelector('.summary-grid')),
+      },
+      controls: {
+        held: heldControls,
+        landed: controlsIn(container.querySelector('.metric-charts')),
       },
       held: before,
       landed: placesIn(
@@ -930,6 +951,87 @@ describe('the summary placeholder holds the places the landed charts take, with 
 
     expect(landed).toEqual({ charts: 2, legends: 0, markerRows: 2, toggleRows: 1, emptyLines: 0 })
     expect(held).toEqual(landed)
+  })
+
+  // stillstats#357: with release_chart_grouping on too, the placeholder knows the grouping in force,
+  // so it holds no place for the average view duration chart, which draws by day alone
+  // (stillstats#295), under another grouping, and the toolbar with its "Group by" control.
+  describe('under the grouping in force, with release_chart_grouping on (stillstats#357)', () => {
+    /** 28 days, each carrying an average view duration, and an upload, with both flags on. */
+    function timedApi(saved: Preferences = {}): FakeApi {
+      const api = togglesApi(saved)
+      api.clientSettings = {
+        ...api.clientSettings,
+        flags: { ...api.clientSettings.flags, release_chart_grouping: true },
+      }
+      api.summaryDays = Array.from({ length: 28 }, (_, i) => ({
+        day: addDays('2026-09-13', i),
+        engagedViews: 10 + i,
+        views: 20 + i,
+        estimatedMinutesWatched: 60,
+        averageViewDuration: 100 + i,
+      }))
+      // An upload in the window, so the marker rows the placeholder holds land too.
+      api.summaryUploads = [
+        { id: 'video-1', title: 'A video', publishDay: '2026-09-20', format: 'video' },
+      ]
+      return api
+    }
+    const both: Preferences['chartChoice'] = ['engagedViews', 'averageViewDuration']
+    const averageViewDuration = 'Average view duration'
+
+    test.each([
+      ['a saved Week', { chartChoice: both, chartGrouping: 'week' } as Preferences, ''],
+      ['Week in the address', { chartChoice: both } as Preferences, '?group=week'],
+    ])(
+      'under %s, a choice of engaged views and average view duration holds one chart and no average view duration toggle, as land, and the toolbar with Day and Week',
+      async (_, saved, address) => {
+        const { held, landed, controls } = await heldThenLanded(timedApi(saved), address)
+
+        expect(landed.charts).toBe(1)
+        expect(held).toEqual(landed)
+        expect(controls.landed.toggles).not.toContain(averageViewDuration)
+        expect(controls.held.toggles).not.toContain(averageViewDuration)
+        expect(controls.landed).toMatchObject({ modes: 2, segments: 2 })
+        expect(controls.held).toMatchObject({ modes: 2, segments: 2 })
+      },
+    )
+
+    test('under Day, both charts and both toggles are held, as they land, and the toolbar with Day and Week; and a layout of the average view duration card and the charts card alone, under a saved Week, holds and lands that chart by Day, with no "Group by" control', async () => {
+      const { held, landed, controls } = await heldThenLanded(
+        timedApi({ chartChoice: both, chartGrouping: 'day' }),
+      )
+
+      expect(landed.charts).toBe(2)
+      expect(held).toEqual(landed)
+      expect(controls.landed.toggles).toContain(averageViewDuration)
+      expect(controls.held.toggles).toContain(averageViewDuration)
+      expect(controls.held).toMatchObject({ modes: 2, segments: 2 })
+      expect(controls.landed).toMatchObject({ modes: 2, segments: 2 })
+
+      // A grouping would empty the charts card, so the charts offer Day alone (stillstats#295).
+      rendered?.unmount()
+      rendered = null
+      const cards: Layout['cards'] = [
+        { type: 'averageViewDuration', width: 4 },
+        { type: 'charts', width: 12 },
+      ]
+      const alone = await heldThenLanded(
+        timedApi({
+          layout: { version: 1, cards, audience: true, retention: true },
+          chartChoice: ['averageViewDuration'],
+          chartGrouping: 'week',
+        }),
+      )
+
+      expect(alone.landed.charts).toBe(1)
+      expect(alone.held).toEqual(alone.landed)
+      expect(alone.controls.landed).toMatchObject({
+        toggles: [averageViewDuration],
+        segments: null,
+      })
+      expect(alone.controls.held).toMatchObject({ toggles: [averageViewDuration], segments: null })
+    })
   })
 
   test('a saved choice of revenue and RPM on a channel without revenue consent holds engaged views alone, as it lands', async () => {

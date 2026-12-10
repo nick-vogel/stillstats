@@ -14,6 +14,7 @@ import {
   averageViewDurationHoverOf,
   chartChoiceToggledOf,
   chartFallbackOf,
+  chartGroupingsExpectedOf,
   chartHeadingOf,
   chartHeadingsOf,
   chartMetricChangedEvent,
@@ -926,6 +927,92 @@ describe('the charts expected before the answer lands with the toggles (stillsta
 
   test('the placeholder holds no chart for the saved empty set', () => {
     expect(chartsHeldOf([], everything, true)).toEqual([])
+  })
+})
+
+// stillstats#357: the placeholder knows the grouping in force, so it expects the average view
+// duration chart, which draws by day alone (stillstats#295), only under Day.
+describe('the charts expected before the answer lands under a grouping (stillstats#357)', () => {
+  const everything = metricSetOf(everythingSaved)
+
+  test.each(['week', 'month', 'quarter'] as const)(
+    'grouped by %s, leave out the average view duration chart',
+    (grouping) => {
+      expect(chartsExpectedOf(everything, true, undefined, false, grouping)).toEqual([
+        'engagedViews',
+        'watchTime',
+        'revenue',
+        'rpm',
+        'views',
+        'subscribersGained',
+        'impressions',
+        'ctr',
+      ])
+    },
+  )
+
+  test('grouped by week, the placeholder holds no place for a chosen average view duration chart, and by day, the default, it does', () => {
+    expect(
+      chartsHeldOf(
+        ['engagedViews', 'averageViewDuration'],
+        everything,
+        true,
+        undefined,
+        false,
+        'week',
+      ),
+    ).toEqual(['engagedViews'])
+    expect(
+      chartsHeldOf(
+        ['engagedViews', 'averageViewDuration'],
+        everything,
+        true,
+        undefined,
+        false,
+        'day',
+      ),
+    ).toEqual(['engagedViews', 'averageViewDuration'])
+    expect(chartsHeldOf(['engagedViews', 'averageViewDuration'], everything, true)).toEqual([
+      'engagedViews',
+      'averageViewDuration',
+    ])
+  })
+
+  test("grouped by week, a choice of the average view duration chart alone holds Everything's default, engaged views", () => {
+    expect(
+      chartsHeldOf(['averageViewDuration'], everything, true, undefined, false, 'week'),
+    ).toEqual(['engagedViews'])
+  })
+})
+
+// stillstats#357: the groupings the placeholder expects the charts to offer, from the window's day
+// count, as the landed charts offer them from the days (`chartGroupingsOfferedOf`).
+describe('the groupings expected before the answer lands (stillstats#357)', () => {
+  const everything = metricSetOf(everythingSaved)
+
+  test.each([
+    [13, ['day']],
+    [14, ['day', 'week']],
+    [28, ['day', 'week']],
+    [90, ['day', 'week', 'month']],
+    [365, ['day', 'week', 'month', 'quarter']],
+  ] as const)('over %i days, are %j', (dayCount, groupings) => {
+    expect(chartGroupingsExpectedOf(dayCount, everything, true)).toEqual(groupings)
+  })
+
+  test('over Lifetime, whose days come with the answer, are all four', () => {
+    expect(chartGroupingsExpectedOf(null, everything, true)).toEqual([
+      'day',
+      'week',
+      'month',
+      'quarter',
+    ])
+  })
+
+  test('with the average view duration chart alone in the set, are Day alone, so no grouping empties the charts card', () => {
+    expect(chartGroupingsExpectedOf(365, new Set(['averageViewDuration'] as const), true)).toEqual([
+      'day',
+    ])
   })
 })
 

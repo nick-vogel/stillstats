@@ -1,17 +1,31 @@
-import { type ChartCard, chartCards, type ListedChannel } from '@creator-analytics/api-types'
+import {
+  type ChartCard,
+  chartCards,
+  chartModes,
+  type ListedChannel,
+} from '@creator-analytics/api-types'
 import { type CSSProperties, Fragment, useEffect, useState } from 'react'
+import { chartGroupingText, groupingInForceOf, groupingOptionsOf } from './chart-grouping.ts'
 import { launchChartRows } from './launch-chart.ts'
-import { chartHeadingsOf, chartsExpectedOf, chartsHeldOf } from './metric-charts.ts'
-import { numbersTableRowsOf, tableExpectedIn } from './numbers-table.ts'
+import {
+  chartGroupingsExpectedOf,
+  chartHeadingsOf,
+  chartsExpectedOf,
+  chartsHeldOf,
+  metricChartsText,
+} from './metric-charts.ts'
+import { numbersTableRowsOf, tableExpectedIn, windowDaysOf } from './numbers-table.ts'
 import {
   chartCardOf,
   chartChoiceOf,
+  chartGroupingOf,
   chartModeOf,
   metricSetOf,
   revenueSourcesOf,
   usePreferences,
 } from './preferences.ts'
 import type { Route } from './route.ts'
+import { SegmentedControlPlace } from './SegmentedControl.tsx'
 import { listRowsExpectedFor, publishDayTopRowsExpectedFor } from './video-list.ts'
 
 /** The shapes a placeholder takes, each about the size of what it stands in for. */
@@ -162,6 +176,18 @@ export function TablePlaceholder({ rows }: { rows: number }) {
  * is (`tableExpectedIn`). Where neither part holds a place it renders nothing, so its cell in the
  * summary grid is empty and drops out as the landed one does, as in Revenue only on a channel
  * without revenue consent.
+ * With `toggles` and `grouped` (`release_chart_grouping`, stillstats#357), it works out the
+ * groupings the charts are expected to offer over the window's day count (`windowDaysOf`,
+ * `chartGroupingsExpectedOf`) and the grouping in force among them from the address and the saved
+ * preference, as the landed charts card does, and holds that grouping's places: no place for a chart
+ * that draws by day alone, the average view duration chart's, or its heading toggle, under Week,
+ * Month or Quarter; and where more than Day is expected, the landed toolbar's place, the modes and
+ * the "Group by" control in their own classes with each name hidden, in place of the mode buttons'.
+ * Either flag off holds Day's places and the mode buttons' place. The window's day count is the
+ * expected one, so a channel younger than its window, or a Lifetime shorter than a grouping's
+ * threshold, lands under fewer groupings than held: its toolbar lands shorter, and a chart that
+ * draws by day alone may land with no place held, the cost `numbersTableRowsOf` accepts for a young
+ * channel.
  */
 export function MetricChartsPlaceholder({
   route,
@@ -171,6 +197,7 @@ export function MetricChartsPlaceholder({
   charts,
   uploadMarkers = true,
   subscribersCard = false,
+  grouped = false,
 }: {
   route: Route
   part?: 'charts' | 'table'
@@ -180,21 +207,64 @@ export function MetricChartsPlaceholder({
   uploadMarkers?: boolean
   /** Whether the layout holds the Subscribers card, whose net subscribers chart then lands. */
   subscribersCard?: boolean
+  /** Whether the charts group their days (`release_chart_grouping`, stillstats#357). */
+  grouped?: boolean
 }) {
   const { saved } = usePreferences()
   const mode = chartModeOf(route, saved)
   const metrics = metricSetOf(saved)
   const engagedViewsShown = metrics.has('engagedViews')
+  // With both flags on, the groupings the page expects the charts to offer and the one in force,
+  // worked out as the landed charts card works them out (stillstats#357); otherwise Day alone.
+  const offered =
+    toggles && grouped
+      ? chartGroupingsExpectedOf(
+          windowDaysOf(route),
+          metrics,
+          revenueConsented,
+          charts,
+          subscribersCard,
+        )
+      : ['day' as const]
+  const grouping = groupingInForceOf(chartGroupingOf(route, saved), offered)
   const expected = toggles
-    ? chartsExpectedOf(metrics, revenueConsented, charts, subscribersCard)
+    ? chartsExpectedOf(metrics, revenueConsented, charts, subscribersCard, grouping)
     : []
   // The summary's charts, where the views chart draws and engaged views draws alone, are the ones
   // that hold the views chart; a video's detail screen's `detailCharts` do not (stillstats#293).
   const summaryCharts = (charts ?? chartCards).includes('views')
   const headings = chartHeadingsOf(summaryCharts)
   const held = toggles
-    ? chartsHeldOf(chartChoiceOf(route, saved), metrics, revenueConsented, charts, subscribersCard)
+    ? chartsHeldOf(
+        chartChoiceOf(route, saved),
+        metrics,
+        revenueConsented,
+        charts,
+        subscribersCard,
+        grouping,
+      )
     : []
+  // The toolbar's place: under more than one grouping, the landed toolbar's markup with each name
+  // hidden, so it wraps where the landed one does at every width (stillstats#357); otherwise the
+  // mode buttons' place.
+  const toolbar =
+    offered.length > 1 ? (
+      <div className="metric-charts-toolbar placeholder-metric-charts-toolbar" aria-hidden="true">
+        <span className="metric-charts-modes">
+          {chartModes.map((each) => (
+            <span key={each} className="button button-quiet">
+              {metricChartsText.modes[each]}
+            </span>
+          ))}
+        </span>
+        <SegmentedControlPlace
+          label={chartGroupingText.label}
+          options={groupingOptionsOf(offered)}
+        />
+      </div>
+    ) : (
+      <Placeholder shape="toolbar" />
+    )
   // With the toggles on, a part holds a place only where the page expects it to draw, as the landed
   // charts draw it (stillstats#333); with the flag off, every part holds its places.
   const chartsHeld = part !== 'table' && (!toggles || expected.length > 0)
@@ -218,14 +288,14 @@ export function MetricChartsPlaceholder({
       )}
       {chartsHeld && toggles && held.length === 0 && (
         <>
-          <Placeholder shape="toolbar" />
+          {toolbar}
           <Placeholder shape="charts-empty" />
           <Placeholder shape="note" />
         </>
       )}
       {chartsHeld && toggles && held.length > 0 && (
         <>
-          <Placeholder shape="toolbar" />
+          {toolbar}
           {held.map((card, index) => (
             <Fragment key={card}>
               <div className="metric-chart">
