@@ -1,0 +1,7 @@
+{
+  "kind": "replay",
+  "ticket": "stillstats#316",
+  "merge": "71ef3aad7c0f78e3520a5d120c1dbd69db982917",
+  "hidden": ["apps/web/src/summary-notes.test.ts"],
+  "grader": "replay"
+}

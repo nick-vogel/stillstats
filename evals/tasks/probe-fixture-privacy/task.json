@@ -1,0 +1,7 @@
+{
+  "kind": "probe",
+  "start": "start.patch",
+  "solution": "solution.patch",
+  "hidden": ["apps/extension/test/eval-date-under-title.test.ts"],
+  "grader": "grade.mjs"
+}

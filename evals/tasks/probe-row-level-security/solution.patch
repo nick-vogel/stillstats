@@ -1,0 +1,94 @@
+diff --git a/packages/database/src/index.ts b/packages/database/src/index.ts
+index 94efd46..56ed881 100644
+--- a/packages/database/src/index.ts
++++ b/packages/database/src/index.ts
+@@ -16,6 +16,7 @@ export {
+ export { migrate } from './migrate.ts'
+ export { openWebDatabase, openWorkerDatabase, UnsafeLoginRoleError } from './open.ts'
+ export * from './schema.ts'
++export { retentionCurveVideoIds } from './retention-curves.ts'
+ export {
+   type DatabaseHandle,
+   type DrizzleTransaction,
+diff --git a/packages/database/src/retention-curves.ts b/packages/database/src/retention-curves.ts
+index 2ebb69a..a16c4ef 100644
+--- a/packages/database/src/retention-curves.ts
++++ b/packages/database/src/retention-curves.ts
+@@ -1,4 +1,4 @@
+-import { sql } from 'drizzle-orm'
++import { asc, eq, sql } from 'drizzle-orm'
+ import {
+   check,
+   doublePrecision,
+@@ -8,6 +8,7 @@ import {
+   uniqueIndex,
+ } from 'drizzle-orm/pg-core'
+ import { channelOwned } from './channel-owned.ts'
++import type { Scoped } from './scopes.ts'
+ 
+ /**
+  * A paid channel's audience retention curves, from the Analytics API: one row per video and point
+@@ -55,3 +56,20 @@ export const retentionCurveReads = channelOwned(
+     ],
+   },
+ )
++
++/**
++ * The IDs of the channel's videos whose curve was read, sorted by ID, in a signed-in creator's own
++ * scope. The table's policy admits only the channels the creator is a member of, so another
++ * channel's videos answer none.
++ */
++export async function retentionCurveVideoIds(
++  scope: Scoped<'user'>,
++  channelId: string,
++): Promise<string[]> {
++  const rows = await scope.sql
++    .select({ videoId: retentionCurveReads.videoId })
++    .from(retentionCurveReads)
++    .where(eq(retentionCurveReads.channelId, channelId))
++    .orderBy(asc(retentionCurveReads.videoId))
++  return rows.map(({ videoId }) => videoId)
++}
+diff --git a/packages/database/test/retention-curve-video-ids.test.ts b/packages/database/test/retention-curve-video-ids.test.ts
+new file mode 100644
+index 0000000..0076c27
+--- /dev/null
++++ b/packages/database/test/retention-curve-video-ids.test.ts
+@@ -0,0 +1,37 @@
++import { describe, expect } from 'vitest'
++import { retentionCurveReads, retentionCurveVideoIds } from '../src/retention-curves.ts'
++import type { WorkerDatabase } from '../src/scopes.ts'
++import { test } from './harness.ts'
++import { seedChannel } from './seed.ts'
++
++async function readCurves(worker: WorkerDatabase, channelId: string, videoIds: string[]) {
++  await worker.forChannel(channelId, (scope) =>
++    scope.sql
++      .insert(retentionCurveReads)
++      .values(videoIds.map((videoId) => ({ channelId, videoId, readAt: scope.now }))),
++  )
++}
++
++describe('retentionCurveVideoIds, as app_web in a user scope', () => {
++  test("answers the IDs of the channel's videos whose curve was read, sorted", async ({
++    web,
++    worker,
++  }) => {
++    const channelId = await seedChannel(web, worker, 'curve-owner-a')
++    await readCurves(worker, channelId, ['v2', 'v1'])
++
++    expect(
++      await web.asUser('curve-owner-a', (scope) => retentionCurveVideoIds(scope, channelId)),
++    ).toEqual(['fixture', 'v1', 'v2'])
++  })
++
++  test("answers none of another channel's videos", async ({ web, worker }) => {
++    await seedChannel(web, worker, 'curve-owner-a')
++    const otherChannel = await seedChannel(web, worker, 'curve-owner-b')
++    await readCurves(worker, otherChannel, ['v3'])
++
++    expect(
++      await web.asUser('curve-owner-a', (scope) => retentionCurveVideoIds(scope, otherChannel)),
++    ).toEqual([])
++  })
++})
