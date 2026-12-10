@@ -325,10 +325,12 @@ function MetricPlot({
  * line.
  * With no day, it shows the note alone. It shows only the charts `chartsDrawnOf` draws in the saved
  * metric set (`metricSetOf`, stillstats#124), and the upload markers and upload day lines only with
- * the engaged views chart, which they sit under. With no chart drawn and neither engaged views nor
- * watch time in the set, the two charts every day draws, it shows nothing at all. So Revenue only
- * (stillstats#102) shows the revenue chart, with its mode switch, its note and a numbers table of
- * the date and the revenue, and nothing with no revenue on the days.
+ * the engaged views chart, which they sit under; with `toggled`, with any chart shown, the markers
+ * under the first chart shown and the lines on every chart shown (stillstats#334). With no chart
+ * drawn and neither engaged views nor watch time in the set, the two charts every day draws, it
+ * shows nothing at all. So Revenue only (stillstats#102) shows the revenue chart, with its mode
+ * switch, its note and a numbers table of the date and the revenue, and nothing with no revenue on
+ * the days.
  * With a `part`, it shows that part alone, each by the same rules, for the channel summary's grid,
  * where the charts and the numbers table are cards of their own (stillstats#127): `charts`, the
  * modes, the plots, the axis, the upload markers, the running total note and the processed note;
@@ -418,8 +420,13 @@ export function MetricCharts({
   // One cursor for every chart, created here so a pointer, tap or key on any plot moves them all.
   const group = useChartCursor(xs)
   const drawn = chartsDrawnOf(days, metrics, summaryCharts)
-  // The upload markers and their day lines sit under the engaged views chart, so they show with it.
-  const shownUploads = drawn.includes('engagedViews') ? uploads : undefined
+  // With the toggles on, the upload markers sit under the first chart shown, whatever chart that
+  // is, and their day lines on every chart shown (stillstats#334); without them, under the engaged
+  // views chart, so they show with it.
+  const uploadsShown = toggled
+    ? drawn.some((card) => shown === null || shown.includes(card))
+    : drawn.includes('engagedViews')
+  const shownUploads = uploadsShown ? uploads : undefined
   const dayPlaces = useUploadDayPlaces(shownUploads, periods)
   const historyStart = historyStartIndexOf(pointDays)
   const first = days[0]

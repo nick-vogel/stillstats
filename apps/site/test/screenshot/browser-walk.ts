@@ -205,7 +205,9 @@
 // for the default, for a saved choice of three and for the saved empty set (stillstats#291), and
 // in Revenue only on the sample channel without revenue consent and with it, a cell that takes no
 // box counting as absent, so the placeholder holds no charts or numbers table where neither lands
-// (stillstats#333); when
+// (stillstats#333), and with consent, when the placeholder holds other than one chart place, or the
+// revenue chart lands with no upload marker row under the axis, or the placeholder holds other than
+// the marker rows that land (stillstats#334); when
 // a real press on the charts card heading's "Watch hours" toggle, or on the CTR card's label, shows
 // other than that chart, or leaves the heading toggle or the card's label unpressed, each found by
 // its accessible name within the heading's toggles or the cards; and when every chart turned off
@@ -9242,6 +9244,9 @@ try {
     // absence, are the placeholder's when the numbers land: on the sample channel without revenue
     // consent, where no chart and no numbers table column can draw, so neither lands, and with it,
     // where the revenue chart shows. A grid cell that takes no box, as an empty one does, is absent.
+    // stillstats#334: with consent, the revenue chart lands with the upload marker row under the
+    // axis, so the placeholder holds one chart place and the row's, and the comparison is not
+    // vacuous: it fails when no marker row lands.
     type SectionBox = { top: number; height: number } | null
     /** The charts card's and the numbers table's cells in the placeholder's grid or the landed one. */
     const sectionBoxesOf = (placeholder: boolean) =>
@@ -9280,6 +9285,11 @@ try {
                 await awaitHeldSummaryRead(`${where} the summary read was never held`)
                 const place = await sectionBoxesOf(true)
                 if (!place) throw new Error(`${where} no summary placeholder shows`)
+                // stillstats#334: the places held, the charts' and the upload marker rows', counted
+                // before the numbers land.
+                const placesHeld = (await evaluate(
+                  `[document.querySelectorAll('.placeholders .metric-charts .metric-chart').length, document.querySelectorAll('.placeholders .metric-charts .placeholder-upload-markers').length]`,
+                )) as [number, number]
                 await send('Fetch.disable')
                 // The charts' chunk can land after the numbers, its fallback the placeholder, so
                 // the landed cells are read once they hold no place.
@@ -9288,6 +9298,24 @@ try {
                   `${where} the charts and the numbers table never landed`,
                 )
                 await chartsShownAre(headings, where)
+                if (placesHeld[0] !== headings.length) {
+                  problems.push(
+                    `${where} the placeholder holds ${String(placesHeld[0])} chart places, not ${headings.length}`,
+                  )
+                }
+                // With a chart shown, the sample's uploads in the window land a marker row under
+                // the axis, so the comparison below holds the row; the placeholder holds as many.
+                const markerRows = (await evaluate(
+                  `document.querySelectorAll('section.metric-charts .upload-markers-track').length`,
+                )) as number
+                if (headings.length > 0 && markerRows === 0) {
+                  problems.push(`${where} the charts card landed no upload marker row`)
+                }
+                if (placesHeld[1] !== markerRows) {
+                  problems.push(
+                    `${where} the placeholder holds ${String(placesHeld[1])} upload marker rows and ${String(markerRows)} land`,
+                  )
+                }
                 const textOf = (box: SectionBox) =>
                   box ? `top ${at(box.top)}, height ${at(box.height)}` : 'absent'
                 const offOf = (landed: Awaited<ReturnType<typeof sectionBoxesOf>>) => {
