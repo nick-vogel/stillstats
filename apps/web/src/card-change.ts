@@ -20,8 +20,8 @@ import { watchHoursTextOf } from './watch-hours.ts'
 // Every text here is approved by Nick word for word on 2026-12-07, in stillstats#248 and
 // stillstats#278, and the short forms "Too new" and "Unavailable" and the whole percent from 100% up
 // on 2026-12-09, in stillstats#277, "No figure for the previous 28 days" on 2026-12-09, in
-// stillstats#278, and the short form "No history" on 2026-12-10, in stillstats#278. Change it only
-// with Nick.
+// stillstats#278, the short form "No history" on 2026-12-10, in stillstats#278, and "0 (0.0%)" for
+// a difference too small to show on 2026-12-09, in stillstats#336. Change it only with Nick.
 
 /** A true minus sign, never the hyphen-minus. */
 const minus = '−'
@@ -194,6 +194,8 @@ export function changeLineOf(
  * A sum card's change (stillstats#248): the signed difference in the card's own unit, written by
  * `textOf`, then the percent change of the earlier figure in brackets (`percentOf`), such as
  * "+1,204 (+10.8%)"; with an en dash in the percent's place when the earlier figure is zero. A
+ * difference the card's unit writes as zero, as a revenue change under a cent, is no change, "0
+ * (0.0%)" on every sum card whatever its unit, never a signed zero (stillstats#336). A
  * screen reader reads it in words, with the earlier range: "Up 10.8%, 1,204 more than the previous
  * 28 days", a count by "fewer" and an amount by "less". The percent is of the earlier figure's
  * size, so a rise from a negative revenue, which an adjustment can leave, still reads as up.
@@ -203,9 +205,13 @@ function sumLineOf(textOf: (value: number, locale?: string) => string, measure: 
     const difference = current - before
     const size = textOf(Math.abs(difference), locale)
     const sign = signOf(difference)
-    if (difference === 0) {
+    if (size === textOf(0, locale)) {
       const percent = `(${before === 0 ? enDash : percentOf(0, locale)})`
-      return { text: `${size} ${percent}`, percent, spoken: `No change from ${previous}` }
+      return {
+        text: `${countTextOf(0, locale)} ${percent}`,
+        percent,
+        spoken: `No change from ${previous}`,
+      }
     }
     const more = difference > 0 ? 'more' : measure === 'count' ? 'fewer' : 'less'
     if (before === 0) {
