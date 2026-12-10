@@ -862,8 +862,11 @@ describe('the summary placeholder holds the places the landed charts take, with 
     ]
     const container = await render(address)
     const held = container.querySelector('.placeholders')
-    // The notes under a chart's heading, as the net subscribers chart's (stillstats#294).
-    const heldChartNotes = held?.querySelectorAll('.metric-chart .placeholder-note').length
+    // The notes under a chart's heading, as the net subscribers chart's (stillstats#294), each in
+    // the one-line place the landed note takes (stillstats#350).
+    const heldChartNotes = held?.querySelectorAll(
+      '.metric-chart .placeholder-net-every-format-note',
+    ).length
     const placesIn = (charts: Element | null, legend: string, markers: string, empty: string) => ({
       charts: charts?.querySelectorAll('.metric-chart').length,
       legends: charts?.querySelectorAll(legend).length,

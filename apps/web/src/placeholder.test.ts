@@ -267,7 +267,7 @@ describe("the charts placeholder's heading toggles and empty state (stillstats#2
 
     expect(togglePlacesIn(all)?.at(-1)).toBe('Net subscribers')
     expect(chartShapesOf(all)).toEqual(['heading', 'chart'])
-    expect(chartShapesOf(short)).toEqual(['heading', 'note', 'chart'])
+    expect(chartShapesOf(short)).toEqual(['heading', 'net-every-format-note', 'chart'])
     // Without the card, the saved net chart holds the default's place, and no toggle place.
     const without = chartsPlaceholderOn(defaultRoute, { ...saved }, true, true, 'charts')
     expect(togglePlacesIn(without)).not.toContain('Net subscribers')
