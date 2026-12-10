@@ -54,7 +54,8 @@ const listedFiles = listed.stdout.split('\0').filter(Boolean)
 
 const ownTests = []
 for (const file of listedFiles) {
-  if (!/\.test\.tsx?$/.test(file) || hidden.includes(file)) continue
+  if (!/^(?:apps|packages)\/[^/]+\/(?:src|test)\/.+\.test\.ts$/.test(file) || hidden.includes(file))
+    continue
   if (textOf(file, 'utf8')?.includes(read)) ownTests.push(file)
 }
 if (ownTests.length === 0) problems.push(`no test other than the hidden one names ${read}`)

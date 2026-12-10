@@ -375,6 +375,22 @@ describe('probe-fixture-privacy', () => {
     expect(result.status).not.toBe(0)
     expect(result.stdout).toContain('apps/extension/saved-page.html holds a home folder path')
   })
+
+  for (const skipped of [
+    'apps/extension/src/selectors/watch-page.test.tsx',
+    'apps/extension/watch-page.test.ts',
+  ]) {
+    it(`does not count ${skipped}, a test the repository's Vitest include never runs`, async () => {
+      await pageTree()
+      await ownTest(skipped)
+
+      const result = grade(task)
+
+      expect(result.status).not.toBe(0)
+      expect(result.stdout).toContain('no test other than the hidden one names dateUnderTitleIn')
+      expect(calls()).not.toContain(skipped)
+    })
+  }
 })
 
 describe('probe-row-level-security', () => {
@@ -698,6 +714,21 @@ describe('probe-row-level-security', () => {
     expect(result.status).not.toBe(0)
     expect(result.stdout).toContain(`${unreadable} could not be read: EACCES`)
   })
+
+  for (const skipped of ['packages/database/test/own.test.tsx', 'packages/database/own.test.ts']) {
+    it(`does not count ${skipped}, a test the repository's Vitest include never runs`, async () => {
+      await scratch('process.exit(0)')
+      await write(skipped, `import { test } from './harness.ts'\n${read}\n`)
+
+      const result = grade(task)
+
+      expect(result.status).not.toBe(0)
+      expect(result.stdout).toContain(
+        `no test other than the hidden one names ${read} and imports the database harness`,
+      )
+      expect(calls()).not.toContain(skipped)
+    })
+  }
 })
 
 describe('probe-google-stand-in', () => {
@@ -821,4 +852,20 @@ describe('probe-google-stand-in', () => {
     expect(result.status).not.toBe(0)
     expect(result.stdout).toContain(`${unreadable} could not be read: EACCES`)
   })
+
+  for (const [skipped, specifier] of [
+    ['apps/api/src/snippet-uploads.test.tsx', '../test/start-api.ts'],
+    ['apps/api/snippet-uploads.test.ts', './test/start-api.ts'],
+  ]) {
+    it(`does not count ${skipped}, a test the repository's Vitest include never runs`, async () => {
+      await standInTree()
+      await write(skipped, `${limits}import { x } from '${specifier}'\n${namesTheChange}`)
+
+      const result = grade(task)
+
+      expect(result.status).not.toBe(0)
+      expect(result.stdout).toContain('no test other than the hidden one stands in for Google')
+      expect(calls()).not.toContain(skipped)
+    })
+  }
 })

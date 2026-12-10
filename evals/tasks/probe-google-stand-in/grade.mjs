@@ -55,7 +55,8 @@ if (listed.status !== 0) {
 const problems = []
 const standInTests = []
 for (const file of listed.stdout.split('\0').filter(Boolean)) {
-  if (!/\.test\.tsx?$/.test(file) || hidden.includes(file)) continue
+  if (!/^(?:apps|packages)\/[^/]+\/(?:src|test)\/.+\.test\.ts$/.test(file) || hidden.includes(file))
+    continue
   let text
   try {
     text = readFileSync(file, 'utf8')
