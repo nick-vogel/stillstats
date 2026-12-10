@@ -5,6 +5,7 @@ import {
   currencyOf,
   type ErrorAnswer,
   type ListedChannel,
+  type Preferences,
   type RefusalAnswer,
   type SummaryRequest,
 } from '@creator-analytics/api-types'
@@ -105,9 +106,15 @@ type SummaryRead = {
  */
 type SentWith = { compareOn: boolean; offsLanded: number }
 
+/** Whether the server holds the change switch on this moment, as `confirmedNow` gives it. */
+function serverCompareOn(confirmedNow: (() => Preferences) | undefined): boolean {
+  return compareToEarlierRangeOf(confirmedNow?.() ?? {})
+}
+
 /**
- * Reads the summary's answer, with the change switch on the server as `sentWith` gives it once the
- * saves before the read have settled, as the read is sent. The view is built from it at render
+ * Reads the summary's answer, with the change switch on the server as `sentWith` gives it as the
+ * read is sent: a caller calls it once the saves before the read have settled (`settled()`), so the
+ * server holds what `sentWith` finds. The view is built from it at render
  * (`summaryViewOf`), not here, so a change of the metric set, the RPM switch or the view reads
  * nothing again (stillstats#129): an add or a remove in edit mode keeps the grid drawn, and focus
  * where it is.
@@ -501,43 +508,44 @@ export function ChannelSummaryFigures({
   const summary = summaryRequestOf(route, visibility)
   const compare = changeShownOf(cardComparison, window, saved)
   // The cards' place follows `compare`, the creator's choice as it shows; the change follows the
-  // server's. Each answer carries the switch on the server as its read was sent (`SentWith`): its
-  // change shows while the server and the creator both have it on, no turn off is out, and no off
-  // has landed since it was sent. A turn off's save may land, so the change shows nothing until it
-  // has settled; one that fails shows the change it kept (stillstats#279).
+  // server's. Each answer carries the switch on the server as its read was sent (`SentWith`). Its
+  // change shows while the creator has the switch on, the server has it on now and had it on when
+  // the read was sent, no turn off is out, and no off has landed since. A turn off's save may land,
+  // so the change shows nothing until it has settled; one that fails shows the change it kept
+  // (stillstats#279).
   const confirmedCompare = changeShownOf(cardComparison, window, confirmed ?? saved)
-  const [compareTurns, setCompareTurns] = useState({
+  const [compareOffs, setCompareOffs] = useState({
     compare,
     offs: 0,
     offsSettled: 0,
     offsLanded: 0,
   })
-  if (compare !== compareTurns.compare) {
-    setCompareTurns({
-      ...compareTurns,
+  if (compare !== compareOffs.compare) {
+    setCompareOffs({
+      ...compareOffs,
       compare,
-      offs: compareTurns.offs + (compare ? 0 : 1),
+      offs: compareOffs.offs + (compare ? 0 : 1),
     })
   }
   // The offs landed so far, as a read sent once the saves before it have settled finds them, which
   // can be before the render that shows the last one.
   const offsLandedNow = useRef(0)
   useEffect(() => {
-    const offs = compareTurns.offs
+    const offs = compareOffs.offs
     if (offs === 0) return
     void settled().then(() => {
-      if (!compareToEarlierRangeOf(confirmedNow?.() ?? {})) offsLandedNow.current += 1
-      setCompareTurns((now) => ({
+      if (!serverCompareOn(confirmedNow)) offsLandedNow.current += 1
+      setCompareOffs((now) => ({
         ...now,
         offsSettled: Math.max(now.offsSettled, offs),
         offsLanded: offsLandedNow.current,
       }))
     })
-  }, [compareTurns.offs, settled, confirmedNow])
-  const offPending = compareTurns.offsSettled < compareTurns.offs
+  }, [compareOffs.offs, settled, confirmedNow])
+  const offPending = compareOffs.offsSettled < compareOffs.offs
   const [sentWith] = useState(
     () => (): SentWith => ({
-      compareOn: compareToEarlierRangeOf(confirmedNow?.() ?? {}),
+      compareOn: serverCompareOn(confirmedNow),
       offsLanded: offsLandedNow.current,
     }),
   )
@@ -559,8 +567,9 @@ export function ChannelSummaryFigures({
   )
   const compareShown = compare && confirmedCompare && !offPending
   const answerCarriesChange =
-    read?.kind === 'read' && read.compareOn && read.offsLanded === compareTurns.offsLanded
-  // The window's read above never waits on the switch, and the switch never cancels it. A turn on
+    read?.kind === 'read' && read.compareOn && read.offsLanded === compareOffs.offsLanded
+  // The switch never cancels or repeats the window's read above, which waits only for the saves out
+  // when the window changed, as every read does (`useViewInSavedCurrency`). A turn on
   // the server has confirmed reads the summary again for its earlier part, with the cards kept,
   // once the window's answer has landed: the refresh is owed while that answer cannot show the
   // change, held back while the switch shows off, and started again when it shows on, as a failed
@@ -579,7 +588,7 @@ export function ChannelSummaryFigures({
   // biome-ignore lint/correctness/useExhaustiveDependencies: `readKey` names the channel and query the refresh reads
   useEffect(() => {
     if (!refreshOwed || !summary || channelId === null) return
-    const owedFor = `${readKey}#${compareTurns.offsLanded}`
+    const owedFor = `${readKey}#${compareOffs.offsLanded}`
     if (refreshing.current === owedFor) return
     refreshing.current = owedFor
     void settled().then(async () => {
@@ -601,7 +610,7 @@ export function ChannelSummaryFigures({
         setRead(refreshed)
       }
     })
-  }, [refreshOwed, readKey, compareTurns.offsLanded, settled])
+  }, [refreshOwed, readKey, compareOffs.offsLanded, settled])
   const view = useMemo<SummaryView | null>(
     () =>
       read?.kind === 'read'

@@ -7979,7 +7979,8 @@ try {
   // on the page is not compared, only its distance under the card above it, though the placeholder
   // now holds every card's place, the history cards' too (stillstats#133).
   const heldSummaryReads: string[] = []
-  // The preference saves the change switch step holds (stillstats#279), kept apart by their address.
+  // The preference saves the change switch step holds (stillstats#279): a held PUT to
+  // /api/me/preferences goes here, and every other held request to `heldSummaryReads`.
   const heldPreferenceSaves: string[] = []
   listen(({ method, params }) => {
     if (method !== 'Fetch.requestPaused') return
@@ -7988,12 +7989,16 @@ try {
       heldPreferenceSaves.push(String(params.requestId))
     } else heldSummaryReads.push(String(params.requestId))
   })
-  /** Waits up to five seconds for a summary read to be held, and throws `never` when none is. */
-  async function awaitHeldSummaryRead(never: string): Promise<void> {
-    for (let attempt = 0; attempt < 100 && heldSummaryReads.length === 0; attempt++) {
+  /** Waits up to five seconds for a request to be held in `held`, and throws `never` when none is. */
+  async function awaitHeld(held: string[], never: string): Promise<void> {
+    for (let attempt = 0; attempt < 100 && held.length === 0; attempt++) {
       await delay(50)
     }
-    if (heldSummaryReads.length === 0) throw new Error(never)
+    if (held.length === 0) throw new Error(never)
+  }
+  /** Waits up to five seconds for a summary read to be held, and throws `never` when none is. */
+  async function awaitHeldSummaryRead(never: string): Promise<void> {
+    await awaitHeld(heldSummaryReads, never)
   }
   /**
    * The box of the element at `selector`, its top read from the bottom of the lowest card, or card
@@ -8649,15 +8654,8 @@ try {
               })
               /** Waits for the press's preference save to be held, measures, then lets it go. */
               const whileSaveHeld = async (pressed: string, expected: number[]) => {
-                for (
-                  let attempt = 0;
-                  attempt < 100 && heldPreferenceSaves.length === 0;
-                  attempt++
-                ) {
-                  await delay(50)
-                }
-                const save = heldPreferenceSaves.shift()
-                if (save === undefined) throw new Error(`${where} ${pressed}, no save was sent`)
+                await awaitHeld(heldPreferenceSaves, `${where} ${pressed}, no save was sent`)
+                const save = heldPreferenceSaves.shift() as string
                 problems.push(
                   ...differ(
                     `${pressed} with the save held,`,
