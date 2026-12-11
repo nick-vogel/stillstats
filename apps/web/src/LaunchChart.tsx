@@ -90,7 +90,8 @@ function useLaunchSelection(linesKey: string) {
  * they sit, as one line of its engaged views from its publish day, daily or as a running total
  * under the shared "Show numbers as" toggle, with the note on the first 10 rows under it when the
  * page holds more than 10 rows, the running total sentence in that mode, and the processed note
- * (`note`) last, as under the summary's charts it takes the place of. TanStack Charts draws the
+ * (`note`) last, as under the summary's charts it takes the place of, where there is one: with
+ * `release_summary_rhythm` on it is the controls bar's (stillstats#385). TanStack Charts draws the
  * plot (`launchPlotDefinitionOf`): each line, and a partial line's end dot, in its color
  * position's colour token; the accented one (`launchAccentOf`) draws heavier and on top, so it
  * does not depend on colour alone; the line at the selected day; and the tooltip that holds the
@@ -113,7 +114,7 @@ function useLaunchSelection(linesKey: string) {
  * off the accessibility tree, and a press on the plot focuses the slider, never the svg. When no
  * row on the page has a processed day (`launchChartEmpty`), the heading and the empty sentence
  * take the place of the plot, its axis, the toggle, the running total sentence, the live region
- * and the note on the first 10 rows, with the processed note still under it.
+ * and the note on the first 10 rows, with the processed note, if any, still under it.
  */
 export function LaunchChart({
   videos,
@@ -132,8 +133,8 @@ export function LaunchChart({
   markedVideoId: string | null
   markedBy: ListMark['by'] | null
   onMark: (videoId: string | null) => void
-  /** How current the numbers are: "YouTube has processed data up to ...". */
-  note: string
+  /** How current the numbers are: "YouTube has processed data up to ...", or null for none. */
+  note: string | null
 }) {
   const { mode, changeMode } = useChartMode(route, navigate)
   const chart = useMemo(() => launchChartOf(videos, window, mode), [videos, window, mode])
@@ -211,7 +212,7 @@ export function LaunchChart({
       <section className="video-detail-section metric-charts launch-chart">
         <h2>{launchChartText.heading}</h2>
         <p>{launchChartText.empty}</p>
-        <p className="note">{note}</p>
+        {note && <p className="note">{note}</p>}
       </section>
     )
   }
@@ -290,7 +291,7 @@ export function LaunchChart({
       </div>
       {rowsPastLaunchChart(videos) && <p className="note">{launchChartText.firstRowsNote}</p>}
       {mode === 'aggregate' && <p className="note">{launchChartText.runningTotalNote}</p>}
-      <p className="note">{note}</p>
+      {note && <p className="note">{note}</p>}
       {slider.liveRegion}
     </section>
   )

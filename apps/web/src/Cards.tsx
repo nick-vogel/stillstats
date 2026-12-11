@@ -2,7 +2,7 @@ import { ExternalLink } from 'lucide-react'
 import type { CSSProperties } from 'react'
 import { track } from './analytics.ts'
 import { changeTextAt } from './card-change.ts'
-import type { CardNote } from './card-notes.ts'
+import type { ToggletipNote } from './card-notes.ts'
 import type { Card, NoConsentCard } from './cards.ts'
 import type { ChartCardChoice } from './metric-charts.ts'
 import { QuietButton } from './QuietButton.tsx'
@@ -40,7 +40,7 @@ export function MetricCard({
 }: {
   card: Card
   choice?: ChartCardChoice | undefined
-  note?: CardNote | null | undefined
+  note?: ToggletipNote | null | undefined
   /** The card's width in the summary's grid, in columns; none outside it. */
   columns?: number | undefined
 } & ConsentProps) {

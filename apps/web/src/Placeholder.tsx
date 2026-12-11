@@ -194,6 +194,8 @@ export function TablePlaceholder({ rows }: { rows: number }) {
  * lands under fewer groupings than held: its toolbar lands shorter, and a chart that draws by day
  * alone may land with no place held, the cost the table's place under Day accepts for a young
  * channel too.
+ * Without `notePlace`, as with `release_summary_rhythm` on, where the note on how current the
+ * numbers are is the controls bar's (stillstats#385), it holds no place for that note.
  */
 export function MetricChartsPlaceholder({
   route,
@@ -205,6 +207,7 @@ export function MetricChartsPlaceholder({
   subscribersCard = false,
   grouped = false,
   bounds = null,
+  notePlace = true,
 }: {
   route: Route
   part?: 'charts' | 'table'
@@ -222,6 +225,8 @@ export function MetricChartsPlaceholder({
    * `grouped`.
    */
   bounds?: RangeBounds | null
+  /** Whether it holds the place of the note on how current the numbers are: on when absent. */
+  notePlace?: boolean
 }) {
   const { saved } = usePreferences()
   const mode = chartModeOf(route, saved)
@@ -302,7 +307,7 @@ export function MetricChartsPlaceholder({
         <>
           {toolbar}
           <Placeholder shape="charts-empty" />
-          <Placeholder shape="note" />
+          {notePlace && <Placeholder shape="note" />}
         </>
       )}
       {chartsHeld && toggles && held.length > 0 && (
@@ -328,7 +333,7 @@ export function MetricChartsPlaceholder({
           <Placeholder shape="axis" />
           {markersShown && <Placeholder shape="upload-markers" />}
           {mode === 'aggregate' && <Placeholder shape="total-note" />}
-          <Placeholder shape="note" />
+          {notePlace && <Placeholder shape="note" />}
         </>
       )}
       {chartsHeld && !toggles && (
@@ -352,7 +357,7 @@ export function MetricChartsPlaceholder({
           )}
           <Placeholder shape="axis" />
           {mode === 'aggregate' && <Placeholder shape="total-note" />}
-          <Placeholder shape="note" />
+          {notePlace && <Placeholder shape="note" />}
         </>
       )}
       {tableHeld && (
@@ -396,14 +401,19 @@ export function LoadingStatus({ text }: { text: string | null }) {
  * the page size, as the list takes it from the route and the saved preference
  * (creator-analytics#325). So only a page the list has not answered on this page load, of 10 rows
  * or fewer at a larger page size, holds the note's place, which never fills
- * (creator-analytics#314). Both end with the delay note's place, as the note sits last under either.
+ * (creator-analytics#314). Both end with the delay note's place, as the note sits last under either,
+ * but without `notePlace`, as with `release_summary_rhythm` on, where that note is the controls
+ * bar's (stillstats#385).
  */
 export function AfterPublishPlaceholder({
   route,
   channel,
+  notePlace = true,
 }: {
   route: Route
   channel: ListedChannel | null
+  /** Whether it holds the place of the note on how current the numbers are: on when absent. */
+  notePlace?: boolean
 }) {
   const { saved } = usePreferences()
   if (route.window === 'first1') {
@@ -416,7 +426,7 @@ export function AfterPublishPlaceholder({
         ) : (
           <PlaceholderBarRows rows={rows} />
         )}
-        <Placeholder shape="note" />
+        {notePlace && <Placeholder shape="note" />}
       </div>
     )
   }
@@ -432,7 +442,7 @@ export function AfterPublishPlaceholder({
         <Placeholder shape="first-rows-note" />
       )}
       {chartModeOf(route, saved) === 'aggregate' && <Placeholder shape="launch-total-note" />}
-      <Placeholder shape="note" />
+      {notePlace && <Placeholder shape="note" />}
     </div>
   )
 }
