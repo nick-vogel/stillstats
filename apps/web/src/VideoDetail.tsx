@@ -14,6 +14,7 @@ import {
   type CSSProperties,
   type ReactNode,
   type RefObject,
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -697,6 +698,7 @@ export function VideoDetail({
   ownRates = false,
   summaryRhythm = false,
   channelBounds = null,
+  onBounds,
 }: {
   channel: ListedChannel | null
   video: string
@@ -726,11 +728,13 @@ export function VideoDetail({
    * opened from the list decides its processed line as it will once it lands (stillstats#398).
    */
   channelBounds?: RangeBounds | null
+  /** Takes the bounds of each landed answer for the channel on view, with `summaryRhythm` only. */
+  onBounds?: ((bounds: RangeBounds) => void) | undefined
 }) {
   const channelId = channel === null ? null : channel.id
   const revenueConsented = channel !== null && channel.revenueConsentedAt !== null
-  const [held, setView] = useState<VideoDetailView | null>(null)
-  const view = viewOfVideo(held, video)
+  const [held, setHeld] = useState<{ channelId: string; view: VideoDetailView } | null>(null)
+  const view = held?.channelId === channelId ? viewOfVideo(held.view, video) : null
   const opened = useRef<string | null>(null)
   // The video a step is opening, whose arrival sends no `video_detail_opened`: the next open clears
   // it, so a later arrival by Back or Forward counts.
@@ -756,6 +760,11 @@ export function VideoDetail({
     if (!wasStepped) track({ name: 'video_detail_opened' })
   }, [video, channelId])
 
+  const setView = useCallback(
+    (next: VideoDetailView | null) =>
+      setHeld(next && channelId !== null ? { channelId, view: next } : null),
+    [channelId],
+  )
   useViewInSavedCurrency(
     channelId === null ? null : () => readVideoDetail(channelId, video, route),
     setView,
@@ -767,8 +776,11 @@ export function VideoDetail({
   const [landedBounds, takeBounds] = useChannelBounds(channelId)
   const bounds = landedBounds ?? (summaryRhythm ? channelBounds : null)
   useEffect(() => {
-    if (view?.kind === 'detail' && channelId !== null) takeBounds(boundsOf(view.answer))
-  }, [view, channelId, takeBounds])
+    if (view?.kind !== 'detail' || channelId === null) return
+    const landed = boundsOf(view.answer)
+    takeBounds(landed)
+    if (summaryRhythm) onBounds?.(landed)
+  }, [view, channelId, takeBounds, summaryRhythm, onBounds])
   const reading = useRangeFallback(view, route, navigate) === null
   // The video's publish day for the bar (stillstats#398): its landed answer's, else what the page
   // last had answered of it, as the since publish placeholder reads it, so the bar decides the same

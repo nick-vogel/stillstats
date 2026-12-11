@@ -264,6 +264,86 @@ describe('the line on how current the numbers are shows only on a range that rea
     expect(barHoldsLine()).toBe(true)
   })
 
+  async function follow(name: string) {
+    const link = [...document.querySelectorAll('a')].find(({ textContent }) =>
+      textContent?.includes(name),
+    )
+    if (!link) throw new Error(`No "${name}" link`)
+    await act(async () => link.click())
+    await settle()
+  }
+
+  test("a video's detail screen opened by its address gives the channel screen its processed day, so Back to videos holds the line while the list is read", async () => {
+    const api = apiWith(true)
+    rendered = await renderApp('videos/video-1?window=last28')
+    expect(barHoldsLine()).toBe(true)
+    const reads = ['summary', 'summary', 'videos', 'videos'].map((path) =>
+      api.hold(`GET /api/channels/c-1/${path}`),
+    )
+
+    await follow('Back to videos')
+
+    expect(document.querySelector('.video-detail')).toBeNull()
+    expect(stillLoading()).toBe(true)
+    expect(barHoldsLine()).toBe(true)
+
+    await act(async () => {
+      for (const read of reads) read.release()
+    })
+    await settle()
+
+    expect(barHoldsLine()).toBe(true)
+  })
+
+  test("a video's detail screen opened by its address, then its sponsor report, holds the line on Back to video while the video is read again", async () => {
+    const api = apiWith(true)
+    rendered = await renderApp('videos/video-1?window=last28')
+    expect(barHoldsLine()).toBe(true)
+    await follow('Sponsor report')
+    const reads = [
+      api.hold('GET /api/channels/c-1/videos/video-1'),
+      api.hold('GET /api/channels/c-1/videos/video-1'),
+    ]
+
+    await follow('Back to video')
+
+    expect(document.querySelector('.video-detail')).not.toBeNull()
+    expect(stillLoading()).toBe(true)
+    expect(barHoldsLine()).toBe(true)
+
+    await act(async () => {
+      for (const read of reads) read.release()
+    })
+    await settle()
+
+    expect(barHoldsLine()).toBe(true)
+  })
+
+  test("a video's detail screen moved to another channel holds no line while that channel is read, so neither the screen nor App keeps the first channel's day for it", async () => {
+    const api = apiWith(true)
+    api.channels = [fakeChannel, { ...fakeChannel, id: 'c-2', title: 'Second channel' }]
+    rendered = await renderApp('videos/video-1?channel=c-1&window=last28')
+    expect(barHoldsLine()).toBe(true)
+    const inner = globalThis.fetch
+    vi.stubGlobal('fetch', (input: string, init?: RequestInit) =>
+      new URL(input, 'http://localhost').pathname.startsWith('/api/channels/c-2/')
+        ? new Promise<Response>(() => {})
+        : inner(input, init),
+    )
+
+    await act(async () => {
+      window.history.pushState(null, '', '/videos/video-1?channel=c-2&window=last28')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    await settle()
+    expect(barHoldsLine()).toBe(false)
+
+    await follow('Back to videos')
+
+    expect(rendered.address()).toContain('channel=c-2')
+    expect(barHoldsLine()).toBe(false)
+  })
+
   // App renders under StrictMode, so each screen's answer is read twice and the second read is the
   // one shown.
   for (const [screen, from, to, holds, paths] of [

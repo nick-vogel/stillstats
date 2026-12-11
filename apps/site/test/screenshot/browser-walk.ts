@@ -207,8 +207,9 @@
 // holding the note on the line's day, or a real Escape leaves focus off the button
 // (stillstats#385); at 1440px and 375px, on the channel screen and a video's detail screen, it
 // fails when the bar holds that line on a custom range ending before the last processed day or
-// misses it on the last 28 days, there or on a video's detail screen opened from the channel
-// screen, while the change's reads are held or once they land, or when
+// misses it on the last 28 days, there, on a video's detail screen opened from the channel
+// screen or on the list reached by "Back to videos" from a video's detail screen opened by its
+// address, while the change's reads are held or once they land, or when
 // anything in the bar moves as the answer lands (stillstats#398); at 1440px and 375px it fails when that toggletip or an upload marker's tooltip,
 // or its button, or a chart's hover card paints over the stuck controls bar once the page scrolls
 // it under the bar, when a popup has left its button, or when the popup of a button just under the
@@ -10927,8 +10928,10 @@ try {
   // placeholder decides the same from the address and the day the bar holds, so nothing in it moves
   // as the answer lands. On the channel screen and on the newest video's detail screen, from a
   // custom range ending before that day, a pick of the last 28 days, then Back to the custom range;
-  // and from the channel screen in the last 28 days, the newest video's detail screen opened in the
-  // page, whose bar takes the channel's bounds until the video's own answer lands.
+  // from the channel screen in the last 28 days, the newest video's detail screen opened in the
+  // page, whose bar takes the channel's bounds until the video's own answer lands; and from that
+  // detail screen opened by its address, a real click on "Back to videos", whose bar takes the
+  // bounds the detail screen's answer gave App.
   // With each change's reads held through the Fetch domain, the bar holds the line or not as the
   // range says, its button with it, and each child of the bar, and the line, has the box it has
   // once the reads are let go and the answer lands. The stub answers a video's detail in calendar
@@ -10967,6 +10970,7 @@ try {
     }
     const detailPath = `/app/videos/${encodeURIComponent(newestVideo.id)}`
     const opened = `opening the newest video's detail screen`
+    const backToVideos = 'a click on "Back to videos"'
     const picks = [
       ['a pick of the last 28 days', 'last28', true],
       ['Back to the custom range', null, false],
@@ -10986,6 +10990,11 @@ try {
           'the channel screen, then a video',
           '/app/?window=last28',
           [[opened, `${detailPath}?window=last28`, true]],
+        ],
+        [
+          "a video's detail screen opened by its address, then the list",
+          `${detailPath}?window=last28`,
+          [[backToVideos, null, true]],
         ],
       ] as const) {
         await walk(
@@ -11008,6 +11017,8 @@ try {
                     await evaluate(
                       `history.pushState(null, '', ${JSON.stringify(window)}); dispatchEvent(new PopStateEvent('popstate'))`,
                     )
+                  } else if (change === backToVideos) {
+                    await click(await control('link', 'Back to videos'))
                   } else if (window === null) await evaluate('history.back()')
                   else await pick(await control('combobox', 'Date range'), window)
                   await awaitHeld(heldSummaryReads, `${where} after ${change}, no read was held`)
