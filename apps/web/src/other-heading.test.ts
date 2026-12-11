@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 // Limits: these tests render App in happy-dom against a fake API (`fake-api.ts`), with
 // `release_summary_rhythm` on in the client settings unless a test turns it off. happy-dom lays
-// nothing out, so no test here sees where the "Other" heading's toggletip sits or that it stays
-// inside the window; the browser walk checks that at 1440px and 375px in Chrome. How happy-dom
+// nothing out, so no test here sees where the "Other" heading's toggletip, or the revenue heading's
+// with the sources hidden, sits or that it stays inside the window; the browser walk checks both
+// at 1440px and 375px in Chrome. How happy-dom
 // stands in for a press, Enter and a press outside, and what the walk's real ones cover, is in
 // `toggletip-presses.ts`.
 
@@ -27,11 +28,12 @@ const otherNote = revenueText.otherSourcesNote
 
 /**
  * A channel with revenue consent that earned $5.48 over two days, and a video in its list that
- * earned $6, with the list's revenue column and the revenue sources shown, so both tables show the
- * other sources column.
+ * earned $6, with the list's revenue column shown, and the revenue sources too unless `sources` is
+ * false, so both tables show the other sources column, or, without the sources, the revenue column
+ * alone.
  */
-function earningApi(flag = true): FakeApi {
-  const api = installFakeApi({ revenueColumn: true, revenueSources: true })
+function earningApi(flag = true, sources = true): FakeApi {
+  const api = installFakeApi({ revenueColumn: true, revenueSources: sources })
   // Set either way, so the test holds in the flip run's suite too, which answers production's flags.
   api.clientSettings = {
     ...api.clientSettings,
@@ -268,6 +270,120 @@ describe('the other sources heading holds its note in a toggletip (stillstats#38
 
   test('with the flag off, the line on other sources follows the numbers table', async () => {
     earningApi(false)
+    const container = await render()
+    const line = container.querySelector('.numbers-table')?.nextElementSibling
+
+    expect(line?.matches('p.note')).toBe(true)
+    expect(line?.textContent).toBe(otherNote)
+  })
+})
+
+/** Each table's revenue column heading, as each table names it, which the flag leaves as it is. */
+const revenueTables = [
+  ['the numbers table', '.numbers-table table', 'Estimated revenue'],
+  ['the video list', '.video-list table', 'Revenue'],
+] as const
+
+/** The heading in the table's first heading row whose text, without its sort mark, is `label`. */
+function headingLabelled(selector: string, label: string): HTMLTableCellElement {
+  const heading = [
+    ...tableIn(document.body, selector).querySelectorAll<HTMLTableCellElement>(
+      'thead > tr:first-child > th',
+    ),
+  ].find(({ textContent }) => (textContent ?? '').replace(/[↑↓]/g, '') === label)
+  if (!heading) throw new Error(`No "${label}" heading in ${selector}`)
+  return heading
+}
+
+/** The revenue heading's info button, named "About this revenue". */
+function revenueInfoButtonOf(selector: string, label: string): HTMLButtonElement {
+  const button = headingLabelled(selector, label).querySelector<HTMLButtonElement>(
+    'button[aria-label="About this revenue"]',
+  )
+  if (!button) throw new Error(`No "About this revenue" button in ${selector}`)
+  return button
+}
+
+describe('with the revenue sources hidden, the revenue heading holds the note on other sources in a toggletip (stillstats#383)', () => {
+  test.for(revenueTables)(
+    'in %s the heading keeps its label, its info button is "About this revenue", and its toggletip holds the note, shown nowhere else',
+    async ([, selector, label]) => {
+      earningApi(true, false)
+      const container = await render()
+      const table = tableIn(container, selector)
+
+      expect(table.querySelectorAll('thead > tr')).toHaveLength(1)
+      expect(headingLabelled(selector, label)).toBeTruthy()
+      expect(infoButtonNamesIn(table)).toEqual(['About this revenue'])
+      expect(timesShown(otherNote)).toBe(0)
+
+      await click(revenueInfoButtonOf(selector, label))
+
+      expect(openToggletips()).toEqual([{ name: 'About this revenue', texts: [otherNote] }])
+      expect(timesShown(otherNote)).toBe(1)
+    },
+  )
+
+  test.for(revenueTables)(
+    'in %s the toggletip opens on Enter and closes on Escape, with focus back on its button',
+    async ([, selector, label]) => {
+      earningApi(true, false)
+      await render()
+      const button = revenueInfoButtonOf(selector, label)
+
+      button.focus()
+      await pressEnter()
+      expect(openToggletips().map(({ name }) => name)).toEqual(['About this revenue'])
+      expect(document.querySelector('[role="dialog"]')?.contains(document.activeElement)).toBe(true)
+
+      await press('Escape')
+      expect(openToggletips()).toEqual([])
+      expect(document.activeElement).toBe(button)
+    },
+  )
+
+  test.for(revenueTables)(
+    'in %s a press on the info button never sorts the column, and a press on its sort control never opens the toggletip',
+    async ([, selector, label]) => {
+      earningApi(true, false)
+      await render()
+      const heading = () => headingLabelled(selector, label)
+      const before = heading().getAttribute('aria-sort')
+
+      await click(revenueInfoButtonOf(selector, label))
+      expect(openToggletips()).toHaveLength(1)
+      expect(heading().getAttribute('aria-sort')).toBe(before)
+      await press('Escape')
+
+      const sortControl = heading().querySelector<HTMLButtonElement>('button.sortable-heading')
+      if (!sortControl) throw new Error(`No sort control on the "${label}" heading`)
+      await click(sortControl)
+      expect(heading().getAttribute('aria-sort')).not.toBe(before)
+      expect(openToggletips()).toEqual([])
+    },
+  )
+
+  test('in the video list, a channel YouTube reports no revenue for gets no info button on its revenue heading', async () => {
+    const api = earningApi(true, false)
+    api.listRevenue = { currency: 'USD', reported: false }
+    const container = await render()
+
+    expect(infoButtonNamesIn(tableIn(container, '.video-list table'))).toEqual([])
+  })
+
+  test.for(revenueTables)(
+    'with the flag off, %s keeps its revenue heading with no info button',
+    async ([, selector, label]) => {
+      earningApi(false, false)
+      const container = await render()
+
+      expect(headingLabelled(selector, label)).toBeTruthy()
+      expect(infoButtonNamesIn(tableIn(container, selector))).toEqual([])
+    },
+  )
+
+  test('with the flag off, the line on other sources still follows the numbers table', async () => {
+    earningApi(false, false)
     const container = await render()
     const line = container.querySelector('.numbers-table')?.nextElementSibling
 

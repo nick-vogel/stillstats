@@ -463,8 +463,8 @@ export function VideoList({
   paid: boolean
   /**
    * Whether `release_summary_rhythm` is on (stillstats#244), which App reads: off when absent. With
-   * it on, the other sources heading reads "Other" and holds its note in a toggletip
-   * (stillstats#383).
+   * it on, the other sources heading reads "Other" and holds its note in a toggletip, or, with the
+   * revenue sources hidden, the Revenue heading holds it (stillstats#383).
    */
   summaryRhythm?: boolean | undefined
 }) {
@@ -755,7 +755,9 @@ export function VideoListRows({
    */
   onTableRead: () => void
   /**
-   * Whether the other sources heading reads "Other" and holds its note in a toggletip
+   * Whether the other sources heading reads "Other" and holds its note in a toggletip, or, with the
+   * revenue sources hidden, the Revenue heading holds it, wherever the list shows its revenue
+   * sources' button (`sourcesButtonShownOf`), as the sources could show there
    * (`release_summary_rhythm`, stillstats#383). Off when absent.
    */
   otherNoteInHeading?: boolean | undefined
@@ -793,12 +795,13 @@ export function VideoListRows({
       : undefined
   const sourceColumns = shownColumns.filter(({ column }) => column.source)
   const grouped = sourceColumns.length > 0
+  const noteInHeading = otherNoteInHeading && sourcesButtonShownOf(answer, switches)
 
   function headingOf({ column, narrowOnly }: (typeof shownColumns)[number], rowSpan?: number) {
     return (
       <SortableHeading
         key={column.label}
-        {...listHeadingOf(column, otherNoteInHeading)}
+        {...listHeadingOf(column, noteInHeading, grouped)}
         sort={listHeadingSortOf(column, route.window, route.sort)}
         onSort={(sort) => {
           onTableRead()

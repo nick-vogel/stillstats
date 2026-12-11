@@ -192,11 +192,11 @@
 // its card, or on Last 365 days when the impressions or CTR line is not "No history". At 1440px and 375px a real
 // press on "About this revenue" and on "About the stored history" opens each card's toggletip,
 // holding its note, inside the window, a real Escape closes it with focus back on its button, and
-// a real Enter on the button opens it again; at 1440px and 375px, with the revenue sources shown,
-// in the numbers table and the video list, the "Other" heading's info button sits inside the
-// heading's line, and a real press on it opens its toggletip, holding the line on other sources,
-// inside the window, without sorting the column, and a real Escape closes it with focus back on
-// the button (stillstats#383); on the channel screen, alone and with the card
+// a real Enter on the button opens it again; at 1440px and 375px, in the numbers table and the
+// video list, the info button of the heading that holds the line on other sources, "Other" with
+// the revenue sources shown and the revenue heading with them hidden, sits inside the heading's
+// line, and a real press on it opens its toggletip, holding that line, inside the window, without
+// sorting the column, and a real Escape closes it with focus back on the button (stillstats#383); on the channel screen, alone and with the card
 // comparison on, and a video's detail screen at 1440px and 375px, it fails when the controls bar's
 // line on how current the numbers are ends a control on another row than with the line taken out of
 // the layout, sits off the date range's row or out of the bar, cuts its info button or its text,
@@ -10111,82 +10111,119 @@ try {
     )
   }
 
-  // stillstats#383: with the summary rhythm on and the revenue sources shown, at 1440px and at
-  // 375px in light mode, in Everything, on the paid sample channel, in the numbers table and then
-  // the video list, the other sources heading reads "Other" beside its info button, which sits
-  // inside the heading's line: the heading's content is as tall as the "Ads" heading's sort
-  // control. A real press on the button opens its toggletip, a dialog of its name holding the line
-  // on other sources, inside the window, and leaves the column unsorted; a real Escape closes it
-  // with focus back on the button.
+  // stillstats#383: with the summary rhythm on, at 1440px and at 375px in light mode, in
+  // Everything, on the paid sample channel, in the numbers table and then the video list, the
+  // heading that holds the line on other sources shows its label beside its info button, which sits
+  // inside the heading's line: the heading's content is as tall as the sort control of the first
+  // other heading in its row. With the revenue sources shown that is the other sources heading,
+  // "Other", with "About other sources"; with them hidden it is the revenue heading, "Estimated
+  // revenue" in the numbers table and "Revenue" in the video list, with "About this revenue", and
+  // no other heading in the table holds a note. A real press on the button opens its toggletip, a
+  // dialog of its name holding the line on other sources, inside the window, and leaves the column
+  // unsorted; a real Escape closes it with focus back on the button.
+  const otherSourcesNotePlaces = [
+    {
+      sources: 'shown',
+      name: otherSourcesHeading.note.name,
+      labels: {
+        'numbers table': otherSourcesHeading.label,
+        'video list': otherSourcesHeading.label,
+      },
+    },
+    {
+      sources: 'hidden',
+      name: cardNoteNames.revenue,
+      labels: { 'numbers table': 'Estimated revenue', 'video list': 'Revenue' },
+    },
+  ] as const
   for (const [width, metrics] of [
     ['1440px', wideAt(1440)],
     ['375px', narrow],
   ] as const) {
-    await walk(`state: the "Other" heading's toggletip opens and closes at ${width}`, () =>
-      withSummaryRhythm(async () => {
-        const { revenueSources } = (await preferencesCall('GET')) as { revenueSources?: boolean }
-        await preferencesCall('PUT', { revenueSources: true })
-        try {
-          await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
-          await goTo({ path: '/app/', page: false })
-          const { name, texts } = otherSourcesHeading.note
-          for (const [table, selector] of [
-            ['numbers table', '.numbers-table table'],
-            ['video list', '.video-list table'],
-          ] as const) {
-            const buttonAt = `document.querySelector('${selector} thead button[aria-label="${name}"]')`
-            await waitFor(`${buttonAt} !== null`, `The ${table} shows no "${name}" button`)
-            const { result } = (await send('Runtime.evaluate', { expression: buttonAt })) as {
-              result: { objectId?: string }
+    for (const { sources, name, labels } of otherSourcesNotePlaces) {
+      await walk(
+        `state: the heading's toggletip on other sources, the sources ${sources}, opens and closes at ${width}`,
+        () =>
+          withSummaryRhythm(async () => {
+            const { revenueSources } = (await preferencesCall('GET')) as {
+              revenueSources?: boolean
             }
-            const button = result.objectId
-            if (!button) throw new Error(`The ${table}'s "${name}" button is gone`)
-            await on(
-              button,
-              `function () { this.scrollIntoView({ block: 'center', inline: 'center' }) }`,
-            )
-            await delay(settleMs)
-            const heading = (await on(
-              button,
-              `function () {
-                const cell = this.closest('th')
-                const ads = [...cell.parentElement.children].find((each) => each.textContent.startsWith('Ads'))
-                return {
-                  text: cell.querySelector('.sortable-heading')?.textContent ?? null,
-                  sort: cell.getAttribute('aria-sort'),
-                  content: cell.firstElementChild.getBoundingClientRect().height,
-                  ads: ads?.querySelector('.sortable-heading')?.getBoundingClientRect().height ?? null,
+            await preferencesCall('PUT', { revenueSources: sources === 'shown' })
+            try {
+              await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+              await goTo({ path: '/app/', page: false })
+              for (const [table, selector] of [
+                ['numbers table', '.numbers-table table'],
+                ['video list', '.video-list table'],
+              ] as const) {
+                const label = labels[table]
+                const buttonAt = `document.querySelector('${selector} thead button[aria-label="${name}"]')`
+                await waitFor(`${buttonAt} !== null`, `The ${table} shows no "${name}" button`)
+                const notes = await evaluate(
+                  `[...document.querySelectorAll('${selector} thead button[aria-haspopup]')].map((button) => button.getAttribute('aria-label'))`,
+                )
+                if (JSON.stringify(notes) !== JSON.stringify([name])) {
+                  throw new Error(`The ${table}'s headings hold the notes ${JSON.stringify(notes)}`)
                 }
-              }`,
-            )) as { text: string | null; sort: string | null; content: number; ads: number | null }
-            if (heading.text?.replace(/[↑↓]/g, '') !== otherSourcesHeading.label) {
-              throw new Error(`The ${table}'s heading reads ${JSON.stringify(heading.text)}`)
+                const { result } = (await send('Runtime.evaluate', { expression: buttonAt })) as {
+                  result: { objectId?: string }
+                }
+                const button = result.objectId
+                if (!button) throw new Error(`The ${table}'s "${name}" button is gone`)
+                await on(
+                  button,
+                  `function () { this.scrollIntoView({ block: 'center', inline: 'center' }) }`,
+                )
+                await delay(settleMs)
+                const heading = (await on(
+                  button,
+                  `function () {
+                    const cell = this.closest('th')
+                    const other = [...cell.parentElement.children].find(
+                      (each) => each !== cell && each.querySelector('.sortable-heading'),
+                    )
+                    return {
+                      text: cell.querySelector('.sortable-heading')?.textContent ?? null,
+                      sort: cell.getAttribute('aria-sort'),
+                      content: cell.firstElementChild.getBoundingClientRect().height,
+                      other: other?.querySelector('.sortable-heading')?.getBoundingClientRect().height ?? null,
+                    }
+                  }`,
+                )) as {
+                  text: string | null
+                  sort: string | null
+                  content: number
+                  other: number | null
+                }
+                if (heading.text?.replace(/[↑↓]/g, '') !== label) {
+                  throw new Error(`The ${table}'s heading reads ${JSON.stringify(heading.text)}`)
+                }
+                if (heading.other === null || Math.abs(heading.content - heading.other) > 0.5) {
+                  throw new Error(
+                    `The ${table}'s "${label}" heading is taller than its line: ${JSON.stringify(heading)}`,
+                  )
+                }
+                const at = await centreOf(button)
+                await pressAt(at.x, at.y)
+                await toggletipOpened(
+                  name,
+                  `A press on the ${table}'s "${name}"`,
+                  (text) => text === revenueText.otherSourcesNote,
+                )
+                const sort = await evaluate(`${buttonAt}.closest('th').getAttribute('aria-sort')`)
+                if (sort !== heading.sort) {
+                  throw new Error(
+                    `A press on the ${table}'s "${name}" sorted its column: ${heading.sort} to ${sort}`,
+                  )
+                }
+                await toggletipClosedOnEscape(name, `the ${table}'s toggletip`)
+              }
+            } finally {
+              await preferencesCall('PUT', { revenueSources: revenueSources ?? false })
             }
-            if (heading.ads === null || Math.abs(heading.content - heading.ads) > 0.5) {
-              throw new Error(
-                `The ${table}'s "Other" heading is taller than its line: ${JSON.stringify(heading)}`,
-              )
-            }
-            const at = await centreOf(button)
-            await pressAt(at.x, at.y)
-            await toggletipOpened(
-              name,
-              `A press on the ${table}'s "${name}"`,
-              (text) => text === texts[0],
-            )
-            const sort = await evaluate(`${buttonAt}.closest('th').getAttribute('aria-sort')`)
-            if (sort !== heading.sort) {
-              throw new Error(
-                `A press on the ${table}'s "${name}" sorted its column: ${heading.sort} to ${sort}`,
-              )
-            }
-            await toggletipClosedOnEscape(name, `the ${table}'s toggletip`)
-          }
-        } finally {
-          await preferencesCall('PUT', { revenueSources: revenueSources ?? false })
-        }
-      }),
-    )
+          }),
+      )
+    }
   }
 
   // stillstats#384: a popup that opens from the page draws under the sticky controls bar and never

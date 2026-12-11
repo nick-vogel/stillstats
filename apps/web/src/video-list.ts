@@ -25,7 +25,7 @@ import {
   videoSortKeys,
   type WindowChoice,
 } from '@creator-analytics/api-types'
-import { otherSourcesHeading, type ToggletipNote } from './card-notes.ts'
+import { otherSourcesHeading, otherSourcesNoteOf, type ToggletipNote } from './card-notes.ts'
 import { rangeDaysOf } from './custom-range.ts'
 import type { Figure } from './Figures.tsx'
 import { ctrTextOf, historyText } from './history.ts'
@@ -725,20 +725,25 @@ const sortableColumns = columns.filter(
 )
 
 /**
- * A column's heading: its label and no note, except the other sources column's with
- * `otherNoteInHeading` (`release_summary_rhythm`, stillstats#383), "Other", which holds the note on
- * other sources in its toggletip.
+ * A column's heading: its label and no note, except with `otherNoteInHeading`
+ * (`release_summary_rhythm`, stillstats#383) the heading that holds the note on other sources in
+ * its toggletip (`otherSourcesNoteOf`): the other sources column's, "Other", while `sourcesShown`,
+ * and the Revenue column's, under its own label, while the sources are hidden.
  */
 export function listHeadingOf(
   { label, sortKey }: Pick<Column<unknown>, 'label' | 'sortKey'>,
   otherNoteInHeading: boolean,
+  sourcesShown = true,
 ): { label: string; note: ToggletipNote | null } {
-  return otherNoteInHeading && sortKey === 'otherSources'
-    ? otherSourcesHeading
-    : { label, note: null }
+  if (!otherNoteInHeading || sortKey === undefined) return { label, note: null }
+  return {
+    label: sortKey === 'otherSources' ? otherSourcesHeading.label : label,
+    note: otherSourcesNoteOf(sortKey, sourcesShown),
+  }
 }
 
-// The sort text is approved by Nick on 2026-10-07. Change it only with Nick.
+// The sort text is approved by Nick on 2026-10-07, and the "Other" heading in it on 2026-12-11
+// (stillstats#383). Change it only with Nick.
 /**
  * A sort named by its column's heading (`listHeadingOf`) and direction, which a screen reader
  * announces when a heading sorts the list. Null for a sort the window cannot sort by.

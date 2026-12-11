@@ -139,7 +139,7 @@ export function TablePlaceholder({ rows }: { rows: number }) {
  * engaged views legend's place holds only for that card. It holds no place for the revenue chart,
  * which shows only once the answer carries revenue, but holds the revenue sources button's, and the
  * other sources note's under the table, once the user has saved a choice of the sources, unless
- * `otherNoteInHeading` puts the note in the other sources heading's toggletip (stillstats#383).
+ * `otherNoteInHeading` puts the note in a revenue heading's toggletip (stillstats#383).
  * They made it on a channel with revenue, and the choice is theirs on every channel, a channel
  * without revenue included: there the page moves up the button's and the note's height when the
  * numbers land, a cost accepted for a still page on a channel with revenue (creator-analytics#509).
@@ -228,7 +228,7 @@ export function MetricChartsPlaceholder({
    */
   bounds?: RangeBounds | null
   /**
-   * Whether the numbers table's other sources heading holds the note on other sources in its
+   * Whether a revenue heading of the numbers table holds the note on other sources in its
    * toggletip (`release_summary_rhythm`, stillstats#383), so no line under the table lands.
    */
   otherNoteInHeading?: boolean

@@ -1,5 +1,5 @@
 import { type CSSProperties, useId, useState } from 'react'
-import type { ToggletipNote } from './card-notes.ts'
+import { otherSourcesNoteOf } from './card-notes.ts'
 import type { Period } from './chart-grouping.ts'
 import {
   defaultViewsSort,
@@ -37,8 +37,12 @@ function HeldDays({ label }: { label: string }) {
 export interface NumbersTableText {
   caption: string
   headings: Record<ViewsColumn, string>
-  /** The note the other sources heading holds in its toggletip, if any (stillstats#383). */
-  otherSourcesHeadingNote?: ToggletipNote | null
+  /**
+   * Whether a revenue column's heading holds the note on other sources in its toggletip
+   * (`otherSourcesNoteOf`, stillstats#383): the other sources heading while the sources show, the
+   * revenue heading while they are hidden. Off when absent.
+   */
+  otherSourcesNoteInHeading?: boolean | undefined
   total: string
 }
 
@@ -91,7 +95,7 @@ export function NumbersTable({
         sort={headingSortOf(column, sort)}
         onSort={setSort}
         rowSpan={rowSpan}
-        note={column === 'otherSources' ? text.otherSourcesHeadingNote : null}
+        note={text.otherSourcesNoteInHeading ? otherSourcesNoteOf(column, sourcesShown) : null}
       />
     )
   }

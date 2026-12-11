@@ -9,8 +9,8 @@ export const cardNoteNames = {
 }
 
 /**
- * A note a toggletip shows (`Toggletip`), a card's or the controls bar's: its info button's name,
- * and the note's texts, in the order the toggletip shows them.
+ * A note a toggletip shows (`Toggletip`), a card's, a column heading's or the controls bar's: its
+ * info button's name, and the note's texts, in the order the toggletip shows them.
  */
 export interface ToggletipNote {
   name: string
@@ -18,7 +18,8 @@ export interface ToggletipNote {
 }
 
 // The heading and the info button's name are approved word for word in stillstats#383. Change them
-// only with Nick.
+// only with Nick. Nick approved the note's place in the "Estimated revenue" heading while the
+// revenue sources are hidden, under the revenue card's button name, on 2026-12-11.
 /**
  * The other sources column's heading in the numbers table and the video list with
  * `release_summary_rhythm` on, and the note its toggletip holds: the line that sits under the
@@ -27,6 +28,21 @@ export interface ToggletipNote {
 export const otherSourcesHeading: { label: string; note: ToggletipNote } = {
   label: 'Other',
   note: { name: 'About other sources', texts: [revenueText.otherSourcesNote] },
+}
+
+/**
+ * The note on other sources a revenue column's heading holds with `release_summary_rhythm` on
+ * (stillstats#383), by the column's key, the same in the numbers table and the video list: the
+ * other sources heading's while the revenue sources show, and, while they are hidden and there is
+ * no other sources column, the revenue heading's, named as the revenue card's button is. So the
+ * note is in one heading at a time. Null for any other heading.
+ */
+export function otherSourcesNoteOf(column: string, sourcesShown: boolean): ToggletipNote | null {
+  if (column === 'otherSources') return otherSourcesHeading.note
+  if (column === 'estimatedRevenue' && !sourcesShown) {
+    return { name: cardNoteNames.revenue, texts: [revenueText.otherSourcesNote] }
+  }
+  return null
 }
 
 /**

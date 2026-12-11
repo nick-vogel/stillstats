@@ -474,7 +474,8 @@ function MetricPlot({
  * modes, the plots, the axis, the upload markers, the running total note and the processed note;
  * `table`, the numbers table and the line on other sources. Without one, as on the video detail,
  * both in one section. With `otherNoteInHeading`, the line on other sources is no line: the other
- * sources heading reads "Other" and holds it in its toggletip (stillstats#383).
+ * sources heading reads "Other" and holds it in its toggletip, or, with the revenue sources
+ * hidden, the "Estimated revenue" heading does (stillstats#383).
  */
 export function MetricCharts({
   days,
@@ -558,8 +559,9 @@ export function MetricCharts({
   earlier?: EarlierLine | null | undefined
   /**
    * Whether the numbers table's other sources heading reads "Other" and holds the line on other
-   * sources in its toggletip, in place of the line under the table (stillstats#383): the channel
-   * summary's with `release_summary_rhythm` on. Off when absent, as on a video's detail screen.
+   * sources in its toggletip, or, with the revenue sources hidden, its "Estimated revenue" heading
+   * does, in place of the line under the table (stillstats#383): the channel summary's with
+   * `release_summary_rhythm` on. Off when absent, as on a video's detail screen.
    */
   otherNoteInHeading?: boolean | undefined
 }) {
@@ -712,6 +714,8 @@ export function MetricCharts({
       {noteLine}
     </>
   )
+  // Where the line on other sources shows with the flag off, and the heading holds it with it on.
+  const otherSourcesNoted = metrics.has('revenue') && daysCarryRevenue(days)
   const tablePart = (
     <>
       <NumbersTable
@@ -730,11 +734,11 @@ export function MetricCharts({
             impressions: text.impressionsColumn,
             ctr: text.ctrColumn,
           },
-          otherSourcesHeadingNote: otherNoteInHeading ? otherSourcesHeading.note : null,
+          otherSourcesNoteInHeading: otherNoteInHeading && otherSourcesNoted,
           total: text.totalRow,
         }}
       />
-      {!otherNoteInHeading && metrics.has('revenue') && daysCarryRevenue(days) && (
+      {!otherNoteInHeading && otherSourcesNoted && (
         <p className="note">{revenueText.otherSourcesNote}</p>
       )}
     </>
