@@ -1207,7 +1207,10 @@ describe('seam 6: API requests persist their timing rows in batches (stillstats#
     }
   })
 
-  test('record keeps nothing and starts no flush once close has started', async ({ web, clock }) => {
+  test('record keeps nothing and starts no flush once close has started', async ({
+    web,
+    clock,
+  }) => {
     clock.set(noonToday)
     let releaseFirstFlush: (() => void) | undefined
     const firstFlushBlocked = new Promise<void>((resolve) => {
