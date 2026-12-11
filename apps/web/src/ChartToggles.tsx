@@ -3,9 +3,9 @@ import type { ChartCardChoice } from './metric-charts.ts'
 
 /**
  * With `release_chart_toggles` on, the charts card's heading toggles (stillstats#291): one per chart
- * the days draw (`choice.charts`), in the fixed chart order, named for its chart by the heading that
- * chart has on this screen (`headings`, `chartHeadingsOf`, stillstats#293), a name that never
- * changes with its state, and pressed while its chart shows. A press goes through the same `choose`
+ * the days draw (`choice.charts`), in the order of the screen's cards (stillstats#394), named for
+ * its chart by the heading that chart has on this screen (`headings`, `chartHeadingsOf`,
+ * stillstats#293), a name that never changes with its state, and pressed while its chart shows. A press goes through the same `choose`
  * as a card's, so a toggle here and its card always show the same state, and it saves the set,
  * writes the address and sends `chart_toggled` as a card's press does. The toggle of the screen's
  * fallback (`choice.fallback`, stillstats#351) is pressed and `aria-disabled`, and a press on it
