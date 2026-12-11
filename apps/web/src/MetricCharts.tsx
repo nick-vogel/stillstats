@@ -10,6 +10,7 @@ import { everyFormatText } from './audience.ts'
 import { ChartGroupings, ChartModes, useChartGrouping, useChartMode } from './ChartModes.tsx'
 import { ChartToggles } from './ChartToggles.tsx'
 import { type ChartCursorGroup, CursorPlot, useChartCursor } from './CursorPlot.tsx'
+import { otherSourcesHeading } from './card-notes.ts'
 import type { EarlierLine } from './channel-summary.ts'
 import {
   axisNameOf,
@@ -477,7 +478,9 @@ function MetricPlot({
  * where the charts and the numbers table are cards of their own (stillstats#127): `charts`, the
  * modes, the plots, the axis, the upload markers, the running total note and the processed note;
  * `table`, the numbers table and the line on other sources. Without one, as on the video detail,
- * both in one section.
+ * both in one section. With `otherNoteInHeading`, the line on other sources is no line: the other
+ * sources heading reads "Other" and holds it in its toggletip, or, with the revenue sources
+ * hidden, the "Estimated revenue" heading does (stillstats#383).
  */
 export function MetricCharts({
   days,
@@ -496,6 +499,7 @@ export function MetricCharts({
   netSubscribersEveryFormat = false,
   choice,
   earlier = null,
+  otherNoteInHeading = false,
 }: {
   days: ChartDay[]
   total: ViewsTotal
@@ -558,6 +562,13 @@ export function MetricCharts({
    * detail screen.
    */
   earlier?: EarlierLine | null | undefined
+  /**
+   * Whether the numbers table's other sources heading reads "Other" and holds the line on other
+   * sources in its toggletip, or, with the revenue sources hidden, its "Estimated revenue" heading
+   * does, in place of the line under the table (stillstats#383): the channel summary's with
+   * `release_summary_rhythm` on. Off when absent, as on a video's detail screen.
+   */
+  otherNoteInHeading?: boolean | undefined
 }) {
   const { mode, changeMode } = useChartMode(route, navigate)
   const { saved } = usePreferences()
@@ -709,6 +720,8 @@ export function MetricCharts({
       {noteLine}
     </>
   )
+  // Where the line on other sources shows with the flag off, and the heading holds it with it on.
+  const otherSourcesNoted = metrics.has('revenue') && daysCarryRevenue(days)
   const tablePart = (
     <>
       <NumbersTable
@@ -722,14 +735,16 @@ export function MetricCharts({
             views: seriesNames.views,
             estimatedMinutesWatched: text.watchHoursColumn,
             ...text.revenueColumns,
+            ...(otherNoteInHeading && { otherSources: otherSourcesHeading.label }),
             rpm: text.rpmColumn,
             impressions: text.impressionsColumn,
             ctr: text.ctrColumn,
           },
+          otherSourcesNoteInHeading: otherNoteInHeading && otherSourcesNoted,
           total: text.totalRow,
         }}
       />
-      {metrics.has('revenue') && daysCarryRevenue(days) && (
+      {!otherNoteInHeading && otherSourcesNoted && (
         <p className="note">{revenueText.otherSourcesNote}</p>
       )}
     </>

@@ -192,8 +192,13 @@
 // its card, or on Last 365 days when the impressions or CTR line is not "No history". At 1440px and 375px a real
 // press on "About this revenue" and on "About the stored history" opens each card's toggletip,
 // holding its note, inside the window, a real Escape closes it with focus back on its button, and
-// a real Enter on the button opens it again; on the channel screen, alone and with the card
-// comparison on, and a video's detail screen at 1440px and 375px, it fails when the controls bar's
+// a real Enter on the button opens it again; at 1440px and 375px, in the numbers table and the
+// video list, the info button of the heading that holds the line on other sources, "Other" with
+// the revenue sources shown and the revenue heading with them hidden, sits inside its label's
+// lines and makes the heading row no taller, and a real press on it opens its toggletip, holding
+// that line, inside the window, without sorting the column, and a real Escape closes it with focus
+// back on the button (stillstats#383); on the channel screen, alone and with the card comparison
+// on, and a video's detail screen at 1440px and 375px, it fails when the controls bar's
 // line on how current the numbers are ends a control on another row than with the line taken out of
 // the layout, sits off the date range's row or out of the bar, cuts its info button or its text,
 // drops its text at 1440px, or when a real press on its button opens no toggletip inside the window
@@ -325,7 +330,7 @@ import {
   audienceGapRem,
   packAudienceCards,
 } from '../../../web/src/audience-columns.ts'
-import { cardNoteNames } from '../../../web/src/card-notes.ts'
+import { cardNoteNames, otherSourcesHeading } from '../../../web/src/card-notes.ts'
 import { processedNoteName } from '../../../web/src/processing.ts'
 import { revenueText } from '../../../web/src/revenue.ts'
 import { settingsName } from '../../../web/src/settings-name.ts'
@@ -10240,6 +10245,51 @@ try {
     )
   }
 
+  /** The open toggletip named `name`: a dialog of its button's name. */
+  const toggletipOf = (name: string) =>
+    `document.querySelector('[role="dialog"][aria-label="${name}"]')`
+
+  /**
+   * Fails, naming `what`, unless the toggletip named `name` opens within about three seconds,
+   * inside the window, its first paragraph a text `isFirstNote` takes.
+   */
+  async function toggletipOpened(
+    name: string,
+    what: string,
+    isFirstNote: (text: string) => boolean,
+  ): Promise<void> {
+    const popup = toggletipOf(name)
+    await waitFor(`${popup} !== null`, `${what} opened no toggletip`, 30)
+    const read = (await evaluate(`(() => {
+      const box = ${popup}.getBoundingClientRect()
+      return {
+        text: ${popup}.querySelector('p')?.textContent ?? null,
+        inside: box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight,
+        box: { left: box.left, top: box.top, right: box.right, bottom: box.bottom },
+        window: { width: innerWidth, height: innerHeight },
+      }
+    })()`)) as { text: string | null; inside: boolean }
+    if (read.text === null || !isFirstNote(read.text)) {
+      throw new Error(`${what} opened on ${JSON.stringify(read.text)} first`)
+    }
+    if (!read.inside) {
+      throw new Error(`${what} opened a toggletip outside the window: ${JSON.stringify(read)}`)
+    }
+  }
+
+  /**
+   * A real Escape on the open toggletip named `name`: fails, naming `what`, unless it closes with
+   * focus back on its button.
+   */
+  async function toggletipClosedOnEscape(name: string, what: string): Promise<void> {
+    await pressKey('Escape', 27)
+    await waitFor(`${toggletipOf(name)} === null`, `Escape left ${what} open`, 30)
+    const focused = await focusedRoleAndName()
+    if (focused !== `button ${name}`) {
+      throw new Error(`After Escape on ${what}, focus is on ${focused}`)
+    }
+  }
+
   // stillstats#255: with the summary rhythm on, at 1440px and at 375px in light mode, in
   // Everything, on the paid sample channel, a real press on the revenue card's "About this revenue"
   // opens its toggletip, a dialog of that name holding the note on the currency first, inside the
@@ -10264,45 +10314,145 @@ try {
           const button = await controlOnceShown('button', name)
           await on(button, `function () { this.scrollIntoView({ block: 'center' }) }`)
           await delay(settleMs)
-          const popup = `document.querySelector('[role="dialog"][aria-label="${name}"]')`
-          const opened = async (how: string) => {
-            await waitFor(`${popup} !== null`, `${how} on "${name}" opened no toggletip`, 30)
-            const read = (await evaluate(`(() => {
-              const box = ${popup}.getBoundingClientRect()
-              return {
-                text: ${popup}.querySelector('p')?.textContent ?? null,
-                inside: box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight,
-                box: { left: box.left, top: box.top, right: box.right, bottom: box.bottom },
-                window: { width: innerWidth, height: innerHeight },
-              }
-            })()`)) as { text: string | null; inside: boolean }
-            if (read.text === null || !isFirstNote(read.text)) {
-              throw new Error(`"${name}" opened on ${JSON.stringify(read.text)} first`)
-            }
-            if (!read.inside) {
-              throw new Error(
-                `"${name}"'s toggletip is not inside the window: ${JSON.stringify(read)}`,
-              )
-            }
-          }
-          const closedOnEscape = async () => {
-            await pressKey('Escape', 27)
-            await waitFor(`${popup} === null`, `Escape left "${name}"'s toggletip open`, 30)
-            const focused = await focusedRoleAndName()
-            if (focused !== `button ${name}`) {
-              throw new Error(`After Escape on "${name}"'s toggletip, focus is on ${focused}`)
-            }
-          }
           const at = await centreOf(button)
           await pressAt(at.x, at.y)
-          await opened('A press')
-          await closedOnEscape()
+          await toggletipOpened(name, `A press on "${name}"`, isFirstNote)
+          await toggletipClosedOnEscape(name, `"${name}"'s toggletip`)
           await pressKey('Enter', 13, { text: '\r' })
-          await opened('Enter')
-          await closedOnEscape()
+          await toggletipOpened(name, `Enter on "${name}"`, isFirstNote)
+          await toggletipClosedOnEscape(name, `"${name}"'s toggletip`)
         }
       }),
     )
+  }
+
+  // stillstats#383: with the summary rhythm on, at 1440px and at 375px in light mode, in
+  // Everything, on the paid sample channel, in the numbers table and then the video list, the
+  // heading that holds the line on other sources shows its label beside its info button, which sits
+  // inside the label's lines and makes the heading row no taller: the heading's content is as tall
+  // as its sort control, and the row as tall as with the button taken out of the layout, as a label
+  // may wrap at 375px ("Estimated revenue" does) with or without the button. With the revenue
+  // sources shown that is the other sources heading,
+  // "Other", with "About other sources"; with them hidden it is the revenue heading, "Estimated
+  // revenue" in the numbers table and "Revenue" in the video list, with "About this revenue", and
+  // no other heading in the table holds a note. A real press on the button opens its toggletip, a
+  // dialog of its name holding the line on other sources, inside the window, and leaves the column
+  // unsorted; a real Escape closes it with focus back on the button.
+  const otherSourcesNotePlaces = [
+    {
+      sources: 'shown',
+      name: otherSourcesHeading.note.name,
+      labels: {
+        'numbers table': otherSourcesHeading.label,
+        'video list': otherSourcesHeading.label,
+      },
+    },
+    {
+      sources: 'hidden',
+      name: cardNoteNames.revenue,
+      labels: { 'numbers table': 'Estimated revenue', 'video list': 'Revenue' },
+    },
+  ] as const
+  for (const [width, metrics] of [
+    ['1440px', wideAt(1440)],
+    ['375px', narrow],
+  ] as const) {
+    for (const { sources, name, labels } of otherSourcesNotePlaces) {
+      await walk(
+        `state: the heading's toggletip on other sources, the sources ${sources}, opens and closes at ${width}`,
+        () =>
+          withSummaryRhythm(async () => {
+            const { revenueSources } = (await preferencesCall('GET')) as {
+              revenueSources?: boolean
+            }
+            await preferencesCall('PUT', { revenueSources: sources === 'shown' })
+            try {
+              await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+              await goTo({ path: '/app/', page: false })
+              for (const [table, selector] of [
+                ['numbers table', '.numbers-table table'],
+                ['video list', '.video-list table'],
+              ] as const) {
+                const label = labels[table]
+                const buttonAt = `document.querySelector('${selector} thead button[aria-label="${name}"]')`
+                await waitFor(`${buttonAt} !== null`, `The ${table} shows no "${name}" button`)
+                const notes = await evaluate(
+                  `[...document.querySelectorAll('${selector} thead button[aria-haspopup]')].map((button) => button.getAttribute('aria-label'))`,
+                )
+                if (JSON.stringify(notes) !== JSON.stringify([name])) {
+                  throw new Error(`The ${table}'s headings hold the notes ${JSON.stringify(notes)}`)
+                }
+                const { result } = (await send('Runtime.evaluate', { expression: buttonAt })) as {
+                  result: { objectId?: string }
+                }
+                const button = result.objectId
+                if (!button) throw new Error(`The ${table}'s "${name}" button is gone`)
+                const heading = (await on(
+                  button,
+                  `function () {
+                    const cell = this.closest('th')
+                    const label = cell.querySelector('.sortable-heading')
+                    const row = cell.parentElement.getBoundingClientRect().height
+                    this.style.display = 'none'
+                    const rowWithout = cell.parentElement.getBoundingClientRect().height
+                    this.style.display = ''
+                    return {
+                      text: label?.textContent ?? null,
+                      sort: cell.getAttribute('aria-sort'),
+                      content: cell.firstElementChild.getBoundingClientRect().height,
+                      label: label?.getBoundingClientRect().height ?? null,
+                      row,
+                      rowWithout,
+                    }
+                  }`,
+                )) as {
+                  text: string | null
+                  sort: string | null
+                  content: number
+                  label: number | null
+                  row: number
+                  rowWithout: number
+                }
+                if (heading.text?.replace(/[↑↓]/g, '') !== label) {
+                  throw new Error(`The ${table}'s heading reads ${JSON.stringify(heading.text)}`)
+                }
+                if (
+                  heading.label === null ||
+                  Math.abs(heading.content - heading.label) > 0.5 ||
+                  Math.abs(heading.row - heading.rowWithout) > 0.5
+                ) {
+                  throw new Error(
+                    `The ${table}'s "${label}" heading is taller than its label: ${JSON.stringify(heading)}`,
+                  )
+                }
+                // Into view after the measure, as taking the button out of the layout can move the
+                // table's sideways scroll.
+                await on(
+                  button,
+                  `function () { this.scrollIntoView({ block: 'center', inline: 'center' }) }`,
+                )
+                await delay(settleMs)
+                const at = await centreOf(button)
+                await pressAt(at.x, at.y)
+                await toggletipOpened(
+                  name,
+                  `A press on the ${table}'s "${name}"`,
+                  (text) => text === revenueText.otherSourcesNote,
+                )
+                const sort = await evaluate(`${buttonAt}.closest('th').getAttribute('aria-sort')`)
+                if (sort !== heading.sort) {
+                  throw new Error(
+                    `A press on the ${table}'s "${name}" sorted its column: ${heading.sort} to ${sort}`,
+                  )
+                }
+                await toggletipClosedOnEscape(name, `the ${table}'s toggletip`)
+              }
+            } finally {
+              await preferencesCall('PUT', { revenueSources: revenueSources ?? false })
+            }
+          }),
+      )
+    }
   }
 
   // stillstats#384: a popup that opens from the page draws under the sticky controls bar and never

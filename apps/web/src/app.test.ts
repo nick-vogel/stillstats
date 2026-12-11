@@ -1232,7 +1232,13 @@ describe('the video list in Revenue only (stillstats#103)', () => {
     [...container.querySelectorAll('.video-list p.note')].map(({ textContent }) => textContent)
 
   test('the list shows Video, Published and Revenue, and the sources once shown, with no Columns group, traffic source or minimum impressions, and the other controls stay', async () => {
-    revenueOnlyListApi()
+    const api = revenueOnlyListApi()
+    // The "Other sources" heading, which `release_summary_rhythm` turns to "Other"
+    // (stillstats#383), so the flag is off here whatever the suite's flags.
+    api.clientSettings = {
+      ...api.clientSettings,
+      flags: { ...api.clientSettings.flags, release_summary_rhythm: false },
+    }
     const { container } = await render()
 
     expect(headingsOf(container)).toEqual(['Video', 'Published', 'Revenue'])
@@ -3331,7 +3337,13 @@ describe('the channel summary and its charts in Revenue only (stillstats#102)', 
   })
 
   test('the numbers table shows the date and the revenue, and its revenue sources while they show', async () => {
-    revenueOnlyApi({ revenueSources: true })
+    const api = revenueOnlyApi({ revenueSources: true })
+    // The "Other sources" heading, which `release_summary_rhythm` turns to "Other"
+    // (stillstats#383), so the flag is off here whatever the suite's flags.
+    api.clientSettings = {
+      ...api.clientSettings,
+      flags: { ...api.clientSettings.flags, release_summary_rhythm: false },
+    }
     const { container } = await render()
     const headings = [...container.querySelectorAll('.numbers-table thead th')].map(
       ({ textContent }) => (textContent ?? '').replace(/[↑↓]/g, ''),
@@ -3473,6 +3485,12 @@ describe('the revenue notes follow the revenue card, not the revenue answer (sti
       everyFormatRevenue: 5.48,
     }
     api.summaryDays = api.days
+    // The notes as lines, which `release_summary_rhythm` moves into toggletips (stillstats#255,
+    // stillstats#383), so the flag is off here whatever the suite's flags.
+    api.clientSettings = {
+      ...api.clientSettings,
+      flags: { ...api.clientSettings.flags, release_summary_rhythm: false },
+    }
     return api
   }
   const notesIn = (container: HTMLElement) =>
