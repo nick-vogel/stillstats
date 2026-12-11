@@ -357,12 +357,7 @@ export function MetricChartsPlaceholder({
         <>
           {saved.revenueSources !== undefined && <Placeholder shape="button" />}
           <TablePlaceholder
-            rows={numbersTableRowsOf(
-              route,
-              revenueSourcesOf(saved),
-              grouping,
-              grouped ? bounds : null,
-            )}
+            rows={numbersTableRowsOf(route, revenueSourcesOf(saved), grouping, bounds)}
           />
           {saved.revenueSources !== undefined && <Placeholder shape="other-sources-note" />}
         </>
