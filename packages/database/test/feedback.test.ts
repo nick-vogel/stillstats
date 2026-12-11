@@ -401,7 +401,10 @@ describe('the admin scope (creator-analytics#583)', () => {
   // so every table in public holds a row some other scope reads, and a table added later fails the
   // check until this test seeds it. The admin enters as the user who owns every seeded row, as Nick
   // is a user too, so a policy that admits rows by app.user_id without the user scope check fails.
-  test('reads no row of any other table in public', async ({ web, worker }) => {
+  test('reads no row of any table in public other than feedback messages and request timings', async ({
+    web,
+    worker,
+  }) => {
     const userId = 'feedback-user-a'
     const channelId = await seedChannel(web, worker, userId)
     await web.asAnonymous(async (scope) => {
