@@ -236,7 +236,7 @@
 // the last 365 days when the toolbar's held place is not as tall as the landed toolbar under Day,
 // Week, Month or Quarter (stillstats#357); and with the same held read, at 1440x900 and 375px on
 // the last 90 and the last 28 days under Week, when the numbers table's top or height in the
-// placeholder is not where it lands (stillstats#336).
+// placeholder is not where it lands, or a landed body row takes more than one line (stillstats#336).
 // After those, at 1280px in light mode, it drags with
 // the real mouse (stillstats#130): outside edit mode a drag moves nothing and saves nothing; in edit mode a drag
 // of a card's handle onto another card puts it in that card's place, as the arrow keys would, with

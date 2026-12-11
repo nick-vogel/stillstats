@@ -341,8 +341,8 @@ function periodsExpectedOf(
   grouping: ChartGrouping,
   bounds: RangeBounds | null,
 ): number | null {
-  if (choice.window === 'custom') return periodCountOf(choice.range.from, choice.range.to, grouping)
-  if (grouping !== 'day' && bounds !== null && !isWindowAfterPublish(choice.window)) {
+  const cut = grouping !== 'day' && bounds !== null && !isWindowAfterPublish(choice.window)
+  if (choice.window === 'custom' || cut) {
     const { from, to } = prefillOf(choice, bounds)
     return from === '' ? null : periodCountOf(from, to, grouping)
   }
