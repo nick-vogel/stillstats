@@ -165,10 +165,11 @@ export interface SummaryStart {
  * note on the revenue tied to no format when there is any, the note on a paid channel's stored
  * history, and an ended channel's note on its purge date, with the subscribe-again link to Settings
  * for its owner. With `summaryRhythm` (`release_summary_rhythm`, stillstats#255) the grid holds no
- * notes row: each card's note is in its toggletip (`cardNoteOf`), and the purge note, with its
- * link, follows the grid, so the screen's gap puts it 1.5rem under the grid's last card, and each
- * metric card and the Subscribers card is as tall as the lines its type can show, a row as its
- * tallest card (stillstats#257). On a screen too small to stack the charts, the cards choose the
+ * notes row: each card's note is in its toggletip (`cardNoteOf`), the line on other sources under
+ * the numbers table is in a revenue heading's (`otherSourcesNoteOf`, stillstats#383), and the purge
+ * note, with its link, follows the grid, so the screen's gap puts it 1.5rem under the grid's last
+ * card, and each metric card and the Subscribers card is as tall as the lines its type can show, a
+ * row as its tallest card (stillstats#257). On a screen too small to stack the charts, the cards choose the
  * one that shows, where more than one is drawn. With `chartToggles` (`release_chart_toggles`,
  * stillstats#290), at every screen size, the cards toggle the charts that show while the layout
  * holds the charts card (`useChartToggles`), the views card among them, whose views chart takes the
@@ -249,6 +250,7 @@ function SummaryFiguresView({
       // The view's earlier line is already null while the cards show no change, so one switch
       // takes both (stillstats#281).
       earlier: grouped && chartToggles ? view.earlier : null,
+      otherNoteInHeading: summaryRhythm,
     }
     return (
       <ChunkErrorBoundary resetKey={`${route.window}:${route.format}`}>
@@ -262,6 +264,7 @@ function SummaryFiguresView({
               subscribersCard={subscribersCard}
               grouped={grouped}
               bounds={view.bounds}
+              otherNoteInHeading={summaryRhythm}
               notePlace={!summaryRhythm}
             />
           }
@@ -349,7 +352,8 @@ function SummaryFiguresView({
  * numbers table's place holds the rows of that grouping over the window that `bounds`, the
  * channel's days from its last answer, start and end, when there is one (stillstats#336). With
  * `rhythm` the charts' place holds no place for the processed note, the controls bar's
- * (stillstats#385).
+ * (stillstats#385), and the numbers table's none for the line on other sources, which a revenue
+ * heading holds instead (stillstats#383).
  */
 function ChannelSummaryPlaceholder({
   route,
@@ -400,6 +404,7 @@ function ChannelSummaryPlaceholder({
               subscribersCard={subscribersCard}
               grouped={grouped}
               bounds={bounds}
+              otherNoteInHeading={rhythm}
               notePlace={!rhythm}
             />
           ) : (

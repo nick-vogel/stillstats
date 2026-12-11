@@ -67,6 +67,7 @@ import {
   listCaptionOf,
   listColumnsShownOf,
   listCurrencyNoteOf,
+  listHeadingOf,
   listHeadingSortOf,
   listLabel,
   listReadOf,
@@ -433,6 +434,7 @@ export function VideoList({
   onBounds,
   controlsBar,
   paid,
+  summaryRhythm = false,
 }: {
   /**
    * Null while the channels or the preferences are read, so a sort in the address stays until the
@@ -459,6 +461,12 @@ export function VideoList({
    * place of the history's filters before the channel's first answer lands.
    */
   paid: boolean
+  /**
+   * Whether `release_summary_rhythm` is on (stillstats#244), which App reads: off when absent. With
+   * it on, the other sources heading reads "Other" and holds its note in a toggletip, or, with the
+   * revenue sources hidden, the Revenue heading holds it (stillstats#383).
+   */
+  summaryRhythm?: boolean | undefined
 }) {
   const channelId = channel === null ? null : channel.id
   const consented = channel !== null && channel.revenueConsentedAt !== null
@@ -676,7 +684,7 @@ export function VideoList({
       </div>
       {/* A screen reader reads a heading's aria-sort only on entering it, so a new sort is announced here. */}
       <p className="visually-hidden" aria-live="polite">
-        {sortLabelOf(route.window, route.sort)}
+        {sortLabelOf(route.window, route.sort, summaryRhythm)}
       </p>
       <LoadingStatus text={shown.busy ? loadingText.videos : null} />
       {shown.body.kind === 'refused' ? (
@@ -698,6 +706,7 @@ export function VideoList({
           markedVideoId={markedVideoId}
           onRowHover={onRowHover}
           controlsBar={controlsBar}
+          otherNoteInHeading={summaryRhythm}
           onTableRead={() => {
             tableRead.current = true
           }}
@@ -725,6 +734,7 @@ export function VideoListRows({
   onRowHover,
   controlsBar,
   onTableRead,
+  otherNoteInHeading = false,
 }: {
   shown: Omit<VideoListShown, 'body'>
   /** The shown body, which a refusal replaces before it gets here. */
@@ -744,6 +754,13 @@ export function VideoListRows({
    * takes focus, and a sort heading before it changes the sort.
    */
   onTableRead: () => void
+  /**
+   * Whether the other sources heading reads "Other" and holds its note in a toggletip, or, with the
+   * revenue sources hidden, the Revenue heading holds it, wherever the list shows its revenue
+   * sources' button (`sourcesButtonShownOf`), as the sources could show there
+   * (`release_summary_rhythm`, stillstats#383). Off when absent.
+   */
+  otherNoteInHeading?: boolean | undefined
 }) {
   const table = useRef<HTMLTableElement>(null)
   const tableShown = body.kind !== 'empty' && body.kind !== 'placeholder-empty'
@@ -778,12 +795,13 @@ export function VideoListRows({
       : undefined
   const sourceColumns = shownColumns.filter(({ column }) => column.source)
   const grouped = sourceColumns.length > 0
+  const noteInHeading = otherNoteInHeading && sourcesButtonShownOf(answer, switches)
 
   function headingOf({ column, narrowOnly }: (typeof shownColumns)[number], rowSpan?: number) {
     return (
       <SortableHeading
         key={column.label}
-        label={column.label}
+        {...listHeadingOf(column, noteInHeading, grouped)}
         sort={listHeadingSortOf(column, route.window, route.sort)}
         onSort={(sort) => {
           onTableRead()
