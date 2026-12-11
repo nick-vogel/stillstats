@@ -4,7 +4,8 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import type { CardNote } from './card-notes.ts'
 
 /**
- * A card's note as a toggletip (stillstats#255): an info button named by the note's name, which
+ * A note as a toggletip, a summary card's (stillstats#255) or the controls bar's on how current the
+ * numbers are (stillstats#385): an info button named by the note's name, which
  * opens a popover of the note's texts on a press, a tap or Enter, never on a hover, and closes it on
  * Escape, a press outside it or a second press, with focus back on the button. It is the app's
  * Popover, with no motion (ADR 0011). The popup is a dialog named as its button is and described by

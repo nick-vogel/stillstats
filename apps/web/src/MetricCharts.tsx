@@ -432,9 +432,11 @@ function MetricPlot({
  * the charts stacked a second, pointer-only row sits under the first plot, so a wide screen shows the
  * uploads at the top too; a screen that passes none, such as the video detail, draws no row and no
  * line.
- * With no day, it shows the note alone. It shows only the charts `chartsDrawnOf` draws in the saved
- * metric set (`metricSetOf`, stillstats#124), and the upload markers and upload day lines only with
- * the engaged views chart, which they sit under; with `toggled`, with any chart shown, the markers
+ * With no day, it shows the note alone, or nothing with no `note`, as with `release_summary_rhythm`
+ * on, where the note is the controls bar's (stillstats#385). It shows only the charts
+ * `chartsDrawnOf` draws in the saved metric set (`metricSetOf`, stillstats#124), and the upload
+ * markers and upload day lines only with the engaged views chart, which they sit under; with
+ * `toggled`, with any chart shown, the markers
  * under the first chart shown and the lines on every chart shown (stillstats#334). With no chart
  * drawn and neither engaged views nor watch time in the set, the two charts every day draws, it
  * shows nothing at all. So Revenue only (stillstats#102) shows the revenue chart, with its mode

@@ -159,8 +159,9 @@ export interface SummaryStart {
 /**
  * The summary's grid of the current layout's cards (`summaryGridOf`, stillstats#127), in its order
  * and at its widths: the cards of the saved metric set (`metricSetOf`), "Get more views", the
- * charts, with the processed note under them, and the numbers table. The notes sit in a row of
- * their own before the charts: the note on the currency when revenue shows, the note on the revenue
+ * charts, with the processed note under them, and the numbers table. With `summaryRhythm` the
+ * processed note is the controls bar's (stillstats#385), so none sits under the charts. The notes
+ * sit in a row of their own before the charts: the note on the currency when revenue shows, the note on the revenue
  * tied to no format when there is any, the note on a paid channel's stored history, and an ended
  * channel's note on its purge date, with the subscribe-again link to Settings for its owner. With
  * `summaryRhythm` (`release_summary_rhythm`, stillstats#255) the grid holds no notes row: each card's
@@ -229,7 +230,7 @@ function SummaryFiguresView({
       total: view.total,
       route,
       navigate,
-      note: delayNoteOf(view.bounds.lastProcessedDay),
+      note: summaryRhythm ? null : delayNoteOf(view.bounds.lastProcessedDay),
       shown,
       uploads: view.uploads,
       part,
@@ -258,6 +259,7 @@ function SummaryFiguresView({
               subscribersCard={subscribersCard}
               grouped={grouped}
               bounds={view.bounds}
+              notePlace={!summaryRhythm}
             />
           }
         >
@@ -342,7 +344,9 @@ function SummaryFiguresView({
  * With `grouped` too (`release_chart_grouping`, stillstats#357), it holds the places of the grouping
  * it expects to be in force, and the toolbar's with its "Group by" control. With `grouped`, the
  * numbers table's place holds the rows of that grouping over the window that `bounds`, the
- * channel's days from its last answer, start and end, when there is one (stillstats#336).
+ * channel's days from its last answer, start and end, when there is one (stillstats#336). With
+ * `rhythm` the charts' place holds no place for the processed note, the controls bar's
+ * (stillstats#385).
  */
 function ChannelSummaryPlaceholder({
   route,
@@ -382,6 +386,7 @@ function ChannelSummaryPlaceholder({
               subscribersCard={subscribersCard}
               grouped={grouped}
               bounds={bounds}
+              notePlace={!rhythm}
             />
           ) : type === 'numbersTable' ? (
             <MetricChartsPlaceholder
@@ -392,6 +397,7 @@ function ChannelSummaryPlaceholder({
               subscribersCard={subscribersCard}
               grouped={grouped}
               bounds={bounds}
+              notePlace={!rhythm}
             />
           ) : (
             <Placeholder shape="card" />
@@ -412,7 +418,8 @@ function ChannelSummaryPlaceholder({
  * launch chart the list's marked row (`markedVideoId`), which made the mark (`markedBy`), and
  * `onMark`, so the chart and its legend, the list, name one video. Without engaged views in the
  * metric set (`metrics`), as in Revenue only, it holds nothing, since both show engaged views
- * (`summaryPlaceOf`, stillstats#102).
+ * (`summaryPlaceOf`, stillstats#102). With `summaryRhythm` the processed note is the controls
+ * bar's (stillstats#385), so neither it nor its placeholder holds the note.
  */
 function AfterPublishPlace({
   channel,
@@ -423,6 +430,7 @@ function AfterPublishPlace({
   markedBy,
   onMark,
   metrics,
+  summaryRhythm,
 }: {
   channel: ListedChannel | null
   route: Route
@@ -432,6 +440,7 @@ function AfterPublishPlace({
   markedBy: ListMark['by'] | null
   onMark: (videoId: string | null) => void
   metrics: MetricSet
+  summaryRhythm: boolean
 }) {
   const Chart = useChartOfMount(LoadedLaunchChart, LazyLaunchChart)
   const { window } = route
@@ -439,21 +448,26 @@ function AfterPublishPlace({
   if (list.kind === 'none' || summaryShownFor(window)) return null
   if (summaryPlaceOf(window, metrics) === 'empty') return null
   if (list.kind === 'reading' || list.channelId !== channelId || list.answer.window !== window) {
-    return <AfterPublishPlaceholder route={route} channel={channel} />
+    return <AfterPublishPlaceholder route={route} channel={channel} notePlace={!summaryRhythm} />
   }
+  const note = summaryRhythm ? null : delayNoteOf(list.answer.lastProcessedDay)
   if (window === 'first1') {
     return (
       <PublishDayTop
         videos={list.answer.publishDayTop ?? []}
         route={route}
         navigate={navigate}
-        note={delayNoteOf(list.answer.lastProcessedDay)}
+        note={note}
       />
     )
   }
   return (
     <ChunkErrorBoundary resetKey={`${route.window}:${route.format}`}>
-      <Suspense fallback={<AfterPublishPlaceholder route={route} channel={channel} />}>
+      <Suspense
+        fallback={
+          <AfterPublishPlaceholder route={route} channel={channel} notePlace={!summaryRhythm} />
+        }
+      >
         <Chart
           videos={list.answer.videos}
           window={window}
@@ -462,7 +476,7 @@ function AfterPublishPlace({
           markedVideoId={markedVideoId}
           markedBy={markedBy}
           onMark={onMark}
-          note={delayNoteOf(list.answer.lastProcessedDay)}
+          note={note}
         />
       </Suspense>
     </ChunkErrorBoundary>
@@ -719,6 +733,7 @@ export function ChannelSummaryFigures({
           markedBy={markedBy}
           onMark={onMark}
           metrics={metrics}
+          summaryRhythm={summaryRhythm}
         />
       ) : !landed ? (
         <ChannelSummaryPlaceholder

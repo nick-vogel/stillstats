@@ -40,8 +40,10 @@ import {
 } from './custom-range.ts'
 import { ListSelect } from './ListSelect.tsx'
 import { everyMetric, type MetricSet } from './metric-set.ts'
+import { dataThroughOf, delayNoteOf, processedNoteName } from './processing.ts'
 import type { Navigate, Route } from './route.ts'
 import { SegmentedControl } from './SegmentedControl.tsx'
+import { Toggletip } from './Toggletip.tsx'
 
 const CustomRangeCalendar = lazy(() =>
   import('./CustomRangeCalendar.tsx').then((module) => ({ default: module.CustomRangeCalendar })),
@@ -90,6 +92,20 @@ function FocusDayOnShow({ popup }: { popup: RefObject<HTMLDivElement | null> }) 
   return null
 }
 
+/**
+ * "Data through <long date>" and the info button whose toggletip holds the note on how current the
+ * numbers are (`delayNoteOf`), the cards' toggletip (stillstats#385). Where the bar's row has no
+ * room for the text beside the button, the text drops and the button stays (app.css).
+ */
+function ProcessedLine({ lastProcessedDay }: { lastProcessedDay: string }) {
+  return (
+    <div className="processed-line">
+      <span className="processed-line-text">{dataThroughOf(lastProcessedDay)}</span>
+      <Toggletip note={{ name: processedNoteName, texts: [delayNoteOf(lastProcessedDay)] }} />
+    </div>
+  )
+}
+
 function subscribeToViewport(onChange: () => void): () => void {
   const query = window.matchMedia(twoMonthsQuery)
   query.addEventListener('change', onChange)
@@ -122,7 +138,9 @@ function useCalendarMonths(): 1 | 2 {
  * under the bar, and the metric set (`metrics`), which leaves the windows after publish out of its
  * date range without engaged views (stillstats#102, stillstats#125); every metric by default. A
  * screen's own controls (`children`), such as the channel summary's change switch (stillstats#279),
- * sit beside the date range, before the format.
+ * sit beside the date range, before the format. With `processedNote` (`release_summary_rhythm`,
+ * stillstats#385), the line on how current the numbers are sits right after the date range, once
+ * the bounds give the last processed day (`ProcessedLine`).
  */
 export function ControlsBar({
   route,
@@ -130,6 +148,7 @@ export function ControlsBar({
   bounds,
   ref,
   metrics = everyMetric,
+  processedNote = false,
   children,
 }: {
   route: Route
@@ -137,6 +156,8 @@ export function ControlsBar({
   bounds: RangeBounds | null
   ref?: Ref<HTMLDivElement>
   metrics?: MetricSet
+  /** Whether the bar holds the line on how current the numbers are: off when absent. */
+  processedNote?: boolean
   children?: ReactNode
 }) {
   const [draft, setDraft] = useState(untouchedRangeDraft)
@@ -228,6 +249,7 @@ export function ControlsBar({
           )}
         </PopoverContent>
       </Popover>
+      {processedNote && bounds && <ProcessedLine lastProcessedDay={bounds.lastProcessedDay} />}
       {children}
       {barShowsFormat(route) && (
         <SegmentedControl

@@ -54,3 +54,12 @@ export function longDateOf(day: string, locale?: string): string {
 export function delayNoteOf(lastProcessedDay: string, locale?: string): string {
   return `YouTube has processed data up to ${longDateOf(lastProcessedDay, locale)}. New numbers usually take two to three days to appear.`
 }
+
+// The controls bar's line and its info button's name, with `release_summary_rhythm` on. Approved
+// word for word in stillstats#385. Change them only with Nick.
+export const processedNoteName = 'About the processed data'
+
+/** The controls bar's line on how current a screen's numbers are, "Data through <long date>". */
+export function dataThroughOf(lastProcessedDay: string, locale?: string): string {
+  return `Data through ${longDateOf(lastProcessedDay, locale)}`
+}
