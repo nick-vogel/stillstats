@@ -179,7 +179,8 @@ export function TablePlaceholder({ rows }: { rows: number }) {
  * without revenue consent.
  * With `grouped` (`release_chart_grouping`, stillstats#357), it works out the groupings the
  * charts are expected to offer over the window's day count (`windowDaysOf`,
- * `chartGroupingsExpectedOf`) and the grouping in force among them from the address and the saved
+ * `chartGroupingsExpectedOf`), cut by `bounds` when an answer has told them, and the grouping in
+ * force among them from the address and the saved
  * preference, as the landed charts card does. With `toggles` too, it holds that grouping's places
  * in the charts part: no place for a chart that draws by day alone, the average view duration
  * chart's, or its heading toggle, under Week, Month or Quarter; and where more than Day is
@@ -188,10 +189,10 @@ export function TablePlaceholder({ rows }: { rows: number }) {
  * mode buttons' place. With `grouped`, whatever the toggles, the numbers table's place is as many
  * rows tall as the grouping in force is expected to give the window (`numbersTableRowsOf`,
  * stillstats#336), over the window `bounds` start and end when an answer has told them, as the
- * landed table holds a row per period. The window's day count is the expected one, so a channel
- * younger than its window, or a Lifetime shorter than a grouping's threshold, lands under fewer
- * groupings than held: its toolbar lands shorter, and a chart that draws by day alone may land with
- * no place held, the cost the table's place under Day, or before an answer, accepts for a young
+ * landed table holds a row per period. Before an answer, the window's day count is the expected
+ * one, so a channel younger than its window, or a Lifetime shorter than a grouping's threshold,
+ * lands under fewer groupings than held: its toolbar lands shorter, and a chart that draws by day
+ * alone may land with no place held, the cost the table's place under Day accepts for a young
  * channel too.
  */
 export function MetricChartsPlaceholder({
@@ -216,8 +217,9 @@ export function MetricChartsPlaceholder({
   /** Whether the charts group their days (`release_chart_grouping`, stillstats#357). */
   grouped?: boolean
   /**
-   * The channel's days from its last answer, where the numbers table's place starts and ends a
-   * window under the grouping, or none yet (stillstats#336). Read only with `grouped`.
+   * The channel's days from its last answer, which cut the window the groupings are expected over
+   * and the numbers table's place under one, or none yet (stillstats#336). Read only with
+   * `grouped`.
    */
   bounds?: RangeBounds | null
 }) {
@@ -229,7 +231,7 @@ export function MetricChartsPlaceholder({
   // worked out as the landed charts card works them out (stillstats#357); otherwise Day alone.
   const offered = grouped
     ? chartGroupingsExpectedOf(
-        windowDaysOf(route),
+        windowDaysOf(route, bounds),
         metrics,
         revenueConsented,
         charts,

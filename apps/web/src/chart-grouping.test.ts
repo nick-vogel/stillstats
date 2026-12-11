@@ -298,7 +298,65 @@ describe("the numbers table's place under a grouping", () => {
 
     expect(rows).toBe('6')
   })
+
+  // stillstats#336 pre-PR review 1 finding 1: a channel younger than its window lands under the
+  // groupings its own days offer, so the place holds the rows and the toolbar of the one in force.
+  test.each([
+    // 148 days, under the 180 Quarter takes: six months.
+    ['lifetime', 'quarter', '2026-05-10', 148, { rows: 8, segments: 3 }],
+    // 45 days, under the 60 Month takes: seven weeks.
+    ['last90', 'month', '2026-08-21', 45, { rows: 9, segments: 2 }],
+    // 10 days, under the 14 Week takes: ten days.
+    ['last28', 'week', '2026-09-25', 10, { rows: 12, segments: null }],
+  ] as const)(
+    '%s under %s on a channel created %s holds the place of the grouping its %i days land under, once the page has had an answer',
+    async (windowChoice, grouping, creationDay, count, landed) => {
+      const api = groupingApi(daysOf(creationDay, count))
+      api.clientSettings = {
+        ...api.clientSettings,
+        flags: { ...api.clientSettings.flags, release_chart_toggles: true },
+      }
+      api.creationDay = creationDay
+      const container = await render('?window=last7')
+      const read = api.hold('GET /api/channels/c-1/summary')
+
+      await act(async () =>
+        window.history.pushState(null, '', `/?window=${windowChoice}&group=${grouping}`),
+      )
+      await act(async () => window.dispatchEvent(new PopStateEvent('popstate')))
+      await settle()
+      const placeholders = container.querySelector('.placeholders')
+      const held = {
+        rows: Number(
+          placeholders
+            ?.querySelector<HTMLElement>('.placeholder-table')
+            ?.style.getPropertyValue('--rows'),
+        ),
+        segments: segmentsIn(placeholders?.querySelector('.metric-charts-toolbar')),
+      }
+      await act(async () => read.release())
+      await settle()
+      const bodyRows = container.querySelectorAll(
+        '[data-card-type="numbersTable"] .numbers-table tbody tr',
+      ).length
+
+      expect({
+        held,
+        landed: {
+          rows: 1 + Math.min(bodyRows, 10) + 1,
+          segments: segmentsIn(
+            container.querySelector('section.metric-charts .metric-charts-toolbar'),
+          ),
+        },
+      }).toEqual({ held: landed, landed })
+    },
+  )
 })
+
+/** How many groupings a toolbar offers, or null with no toolbar, as under Day alone. */
+function segmentsIn(toolbar: Element | null | undefined): number | null {
+  return toolbar ? toolbar.querySelectorAll('[data-slot="radio-group-item"]').length : null
+}
 
 describe('the numbers table under a grouping', () => {
   test('sums each Monday-to-Sunday week, a partial first and last week saying how many of its days it holds', async () => {

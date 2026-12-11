@@ -377,6 +377,7 @@ function ChannelSummaryPlaceholder({
               revenueConsented={revenueConsented}
               subscribersCard={subscribersCard}
               grouped={grouped}
+              bounds={bounds}
             />
           ) : type === 'numbersTable' ? (
             <MetricChartsPlaceholder

@@ -307,9 +307,18 @@ export function numbersTableBoxRowsOf(sources: boolean): number {
  * and a window after publish hold every day, as a video older than the window answers; a video
  * still inside its window answers fewer, and so does a channel younger than its window. A custom
  * range holds its own count of days, as a window of that length does. Lifetime, whose days come
- * only with the answer, has none.
+ * only with the answer, has none. With `bounds`, the channel's days from its last answer, Lifetime
+ * and a calendar window hold the days they cut it to (`prefillOf`), as the answer will
+ * (stillstats#336).
  */
-export function windowDaysOf(choice: WindowChoice): number | null {
+export function windowDaysOf(
+  choice: WindowChoice,
+  bounds: RangeBounds | null = null,
+): number | null {
+  if (bounds !== null && !isWindowAfterPublish(choice.window)) {
+    const { from, to } = prefillOf(choice, bounds)
+    return from === '' ? null : Math.max(0, rangeDaysOf({ from, to }))
+  }
   if (choice.window === 'lifetime') return null
   return choice.window === 'custom' ? rangeDaysOf(choice.range) : videoWindowDays[choice.window]
 }
