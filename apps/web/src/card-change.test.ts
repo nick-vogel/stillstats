@@ -137,12 +137,20 @@ function comparingLines(lines: Record<string, Line | null>) {
   return { engagedViews, watchTime, revenue, views, subscribersGained }
 }
 
-/** Every comparing card's line when its figure has not changed (stillstats#336). */
+/**
+ * Every comparing card's line when its figure has not changed: a zero in the card's own unit
+ * (stillstats#336, Nick on 2026-12-10).
+ */
 const noChange = Object.fromEntries(
-  ['engagedViews', 'watchTime', 'revenue', 'views', 'subscribersGained'].map((type) => [
-    type,
-    { shown: '0 (0.0%)', spoken: 'No change from the previous 28 days' },
-  ]),
+  (
+    [
+      ['engagedViews', '0 (0.0%)'],
+      ['watchTime', '0.0 (0.0%)'],
+      ['revenue', '$0.00 (0.0%)'],
+      ['views', '0 (0.0%)'],
+      ['subscribersGained', '0 (0.0%)'],
+    ] as const
+  ).map(([type, shown]) => [type, { shown, spoken: 'No change from the previous 28 days' }]),
 )
 
 describe("the five comparing cards' change against the earlier range (stillstats#248)", () => {
@@ -197,7 +205,7 @@ describe("the five comparing cards' change against the earlier range (stillstats
       },
     },
     {
-      case: 'no change, a plain 0 on every card whatever its unit',
+      case: 'no change, a zero in the card’s own unit',
       totals: totalsOf(1200, 1500, 738, 46, 5.48),
       lines: noChange,
     },
