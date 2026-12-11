@@ -243,7 +243,8 @@
 // accent at a stroke opacity under 1 before its chosen line (stillstats#281); and with the same
 // held read, at 1440x900 and 375px on the last 365 days in Running total with RPM and CTR chosen,
 // under each grouping, when the charts' top or height or the numbers table's top in the placeholder
-// is not where it lands, or a rate chart is not headed for the grouping in force (stillstats#382).
+// is not where it lands, a rate chart is not headed for the grouping in force, or a landed rate
+// chart's heading is taller than the one line its place holds (stillstats#382).
 // After those, at 1280px in light mode, it drags with
 // the real mouse (stillstats#130): outside edit mode a drag moves nothing and saves nothing; in edit mode a drag
 // of a card's handle onto another card puts it in that card's place, as the arrow keys would, with

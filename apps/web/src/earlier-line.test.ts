@@ -9,17 +9,12 @@
 // and the browser walk (`pnpm test:browser`) checks the line under the chosen one and the card's
 // height in Chrome at 1440px and 375px. Nick checks the look at /app with the flags on in staging.
 
-import {
-  addDays,
-  type ChannelDay,
-  type ChannelSummaryEarlier,
-  type Preferences,
-} from '@creator-analytics/api-types'
+import type { ChannelDay } from '@creator-analytics/api-types'
 import { act } from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { chartIn, readingAt } from './chart-reading.ts'
-import { type FakeApi, installFakeApi, type RenderedApp, renderApp, settle } from './fake-api.ts'
+import { type RenderedApp, renderApp, settle } from './fake-api.ts'
 import { historyText } from './history.ts'
+import { chartFlags, chartIn, daysOf, earlierApi, readingAt } from './summary-charts-fixture.ts'
 
 vi.mock('./analytics.ts', () => ({ track: vi.fn() }))
 
@@ -30,60 +25,6 @@ afterEach(() => {
   rendered = null
   localStorage.clear()
 })
-
-/** Every flag the earlier line needs: the card comparison and the chart grouping and layout. */
-const chartFlags = {
-  release_card_comparison: true,
-  release_summary_rhythm: true,
-  release_chart_grouping: true,
-  release_chart_toggles: true,
-}
-
-/** `count` days from `from`, each with one engaged view unless `numbers` gives a day its own. */
-function daysOf(
-  from: string,
-  count: number,
-  numbers: (index: number) => Partial<ChannelDay> = () => ({}),
-): ChannelDay[] {
-  return Array.from({ length: count }, (_, index) => ({
-    day: addDays(from, index),
-    engagedViews: 1,
-    views: 2,
-    estimatedMinutesWatched: 60,
-    ...numbers(index),
-  }))
-}
-
-/** The earlier range over `daily`, its first day to its last, with totals the cards compare. */
-function earlierOver(daily: ChannelDay[]): ChannelSummaryEarlier {
-  return {
-    from: daily[0]?.day ?? '',
-    to: daily.at(-1)?.day ?? '',
-    totals: {
-      engagedViews: 1000,
-      views: 1200,
-      estimatedMinutesWatched: 600,
-      subscribersGained: 40,
-      averageViewDuration: 200,
-      revenue: { refusal: 'consent_missing' },
-    },
-    daily,
-  }
-}
-
-/** The fake API answering `days` and the earlier range's `earlierDays`, with `flags` on. */
-function earlierApi(
-  days: ChannelDay[],
-  earlierDays: ChannelDay[],
-  flags: Record<string, boolean> = chartFlags,
-  saved: Preferences = {},
-): FakeApi {
-  const api = installFakeApi(saved)
-  api.clientSettings = { ...api.clientSettings, flags: { ...api.clientSettings.flags, ...flags } }
-  api.summaryDays = days
-  api.summaryEarlier = earlierOver(earlierDays)
-  return api
-}
 
 async function render(address: string): Promise<HTMLElement> {
   rendered = await renderApp(address)

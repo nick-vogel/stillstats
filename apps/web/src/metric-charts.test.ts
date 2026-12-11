@@ -1388,27 +1388,36 @@ describe('the RPM and CTR charts as a running total with their own rates (stills
     ctr,
   })
   // An RPM of 100, then 300: to date, 100 then 200. A CTR of 2%, then 10%: to date, 2% then 8%.
-  const rated = [
+  const days = [
     { ...held('2026-09-01', 100, 0.02), estimatedRevenue: 1, estimatedAdRevenue: 0.5 },
     { ...held('2026-09-02', 300, 0.1), estimatedRevenue: 3, estimatedAdRevenue: 1.5 },
   ]
-  const own = metricChartsOf(rated, 'aggregate', { ownRates: true })
-  const rateDays = (own?.ratePoints ?? own?.points ?? []).map(({ day }) => day)
+  /** The days the RPM and CTR charts draw, as a running total with their own rates. */
+  const rateDaysOf = (options: { adsAndPremiumOnly?: boolean } = {}) => {
+    const charts = metricChartsOf(days, 'aggregate', { ownRates: true, ...options })
+    return { charts, drawn: (charts?.ratePoints ?? charts?.points ?? []).map(({ day }) => day) }
+  }
+  const own = rateDaysOf()
 
   test("each point of the RPM chart is the point's own RPM, on a scale to the highest of them", () => {
-    expect([rateDays.map((day) => dayRpmOf(day)), own?.rpm]).toEqual([[100, 300], { top: 300 }])
+    expect([own.drawn.map((day) => dayRpmOf(day)), own.charts?.rpm]).toEqual([
+      [100, 300],
+      { top: 300 },
+    ])
   })
 
   test("each point of the CTR chart is the point's own CTR, on a scale to the highest of them", () => {
-    expect([rateDays.map((day) => dayCtrOf(day)), own?.ctr]).toEqual([[0.02, 0.1], { top: 0.1 }])
+    expect([own.drawn.map((day) => dayCtrOf(day)), own.charts?.ctr]).toEqual([
+      [0.02, 0.1],
+      { top: 0.1 },
+    ])
   })
 
   test('with the RPM switch on, each point of the RPM chart is its own ads and YouTube Premium RPM', () => {
     // Half of each day's revenue is ads: $0.50 then $1.50 over 10 engaged views. To date, 50 then 100.
-    const switched = metricChartsOf(rated, 'aggregate', { ownRates: true, adsAndPremiumOnly: true })
-    const drawn = (switched?.ratePoints ?? switched?.points ?? []).map(({ day }) => day)
+    const switched = rateDaysOf({ adsAndPremiumOnly: true })
 
-    expect([drawn.map((day) => dayRpmOf(day, true)), switched?.rpm]).toEqual([
+    expect([switched.drawn.map((day) => dayRpmOf(day, true)), switched.charts?.rpm]).toEqual([
       [50, 150],
       { top: 150 },
     ])

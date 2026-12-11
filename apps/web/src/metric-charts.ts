@@ -296,7 +296,7 @@ function lineOf(values: number[]): MetricLine {
 }
 
 /** The stacked charts' options: the RPM switch, and whether the rates keep their own line. */
-export type MetricChartsOptions = RpmOptions & {
+type MetricChartsOptions = RpmOptions & {
   /**
    * Whether the RPM and CTR charts draw each point's own rate in Running total mode, as daily, in
    * place of the rate to date (`release_chart_grouping`, stillstats#382). Off when absent.

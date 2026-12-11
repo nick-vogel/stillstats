@@ -8,10 +8,10 @@
 // card against its placeholder in Chrome at 1440px and 375px. Nick checks the look at /app with the
 // flag on in staging.
 
-import { addDays, type ChannelDay, type ChannelSummaryEarlier } from '@creator-analytics/api-types'
+import type { ChannelDay } from '@creator-analytics/api-types'
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { readingAt } from './chart-reading.ts'
-import { type FakeApi, installFakeApi, type RenderedApp, renderApp } from './fake-api.ts'
+import { installFakeApi, type RenderedApp, renderApp } from './fake-api.ts'
+import { daysOf, earlierApi, readingAt } from './summary-charts-fixture.ts'
 
 vi.mock('./analytics.ts', () => ({ track: vi.fn() }))
 
@@ -23,73 +23,28 @@ afterEach(() => {
   localStorage.clear()
 })
 
-/** Every flag the summary's charts and their earlier line need. */
-const chartFlags = {
-  release_card_comparison: true,
-  release_summary_rhythm: true,
-  release_chart_grouping: true,
-  release_chart_toggles: true,
-}
-
-/**
- * `count` days from `from`, each 10 engaged views earning `revenueOf(index)` dollars, with 100
- * impressions at a CTR of `ctrOf(index)`.
- */
-function daysOf(
-  from: string,
-  count: number,
-  revenueOf: (index: number) => number,
-  ctrOf: (index: number) => number = () => 0.05,
-): ChannelDay[] {
-  return Array.from({ length: count }, (_, index) => ({
-    day: addDays(from, index),
+/** Day k of a range, 10 engaged views earning `revenue` dollars, and 100 impressions at `ctr`. */
+function rated(revenue: number, ctr: number): Partial<ChannelDay> {
+  return {
     engagedViews: 10,
-    views: 20,
-    estimatedMinutesWatched: 60,
-    estimatedRevenue: revenueOf(index),
-    estimatedAdRevenue: revenueOf(index),
+    estimatedRevenue: revenue,
+    estimatedAdRevenue: revenue,
     estimatedRedPartnerRevenue: 0,
     impressions: 100,
-    ctr: ctrOf(index),
-  }))
-}
-
-function earlierOver(daily: ChannelDay[]): ChannelSummaryEarlier {
-  return {
-    from: daily[0]?.day ?? '',
-    to: daily.at(-1)?.day ?? '',
-    totals: {
-      engagedViews: 1000,
-      views: 1200,
-      estimatedMinutesWatched: 600,
-      subscribersGained: 40,
-      averageViewDuration: 200,
-      revenue: { refusal: 'consent_missing' },
-    },
-    daily,
+    ctr,
   }
 }
 
 /**
  * The fake API for a paid channel with revenue consent and its stored history, answering `days`
- * and the earlier range's `earlierDays`, with `flags` over every chart flag on.
+ * and the earlier range's `earlierDays`, with every chart flag on.
  */
-function ratesApi(
-  days: ChannelDay[],
-  earlierDays: ChannelDay[],
-  flags: Record<string, boolean> = {},
-): FakeApi {
-  const api = installFakeApi({})
-  api.clientSettings = {
-    ...api.clientSettings,
-    flags: { ...api.clientSettings.flags, ...chartFlags, ...flags },
-  }
+function ratesApi(days: ChannelDay[], earlierDays: ChannelDay[]): void {
+  const api = earlierApi(days, earlierDays)
   api.channels = api.channels.map((channel) => ({
     ...channel,
     revenueConsentedAt: '2026-09-01T00:00:00.000Z',
   }))
-  api.summaryDays = days
-  api.summaryEarlier = earlierOver(earlierDays)
   api.summaryRevenue = {
     estimatedRevenue: 100,
     estimatedAdRevenue: 100,
@@ -104,7 +59,6 @@ function ratesApi(
     firstDay: days[0]?.day ?? '',
     newestDay: days.at(-1)?.day ?? '',
   }
-  return api
 }
 
 async function render(address: string): Promise<HTMLElement> {
@@ -115,32 +69,17 @@ async function render(address: string): Promise<HTMLElement> {
 describe("the summary's RPM and CTR charts in Running total with release_chart_grouping on (stillstats#382)", () => {
   // Seven days from Monday 28 September, day k earning k dollars over 10 engaged views, an RPM of
   // 100k, at a CTR of k%; the seven before them earning 2k dollars, an RPM of 200k, at 2k%.
-  const week = daysOf(
-    '2026-09-28',
-    7,
-    (index) => index + 1,
-    (index) => (index + 1) / 100,
-  )
-  const earlierWeek = daysOf(
-    '2026-09-21',
-    7,
-    (index) => 2 * (index + 1),
-    (index) => (2 * (index + 1)) / 100,
+  const week = daysOf('2026-09-28', 7, (index) => rated(index + 1, (index + 1) / 100))
+  const earlierWeek = daysOf('2026-09-21', 7, (index) =>
+    rated(2 * (index + 1), (2 * (index + 1)) / 100),
   )
 
   test("by day, each RPM point and its earlier point are the day's own RPM, as daily", async () => {
     ratesApi(week, earlierWeek)
-    const daily = await render('?window=last7&chart=daily&card=rpm')
-    const dailyReading = await readingAt(daily, 'RPM', 2)
-    rendered?.unmount()
-    ratesApi(week, earlierWeek)
-    const runningTotal = await render('?window=last7&chart=aggregate&card=rpm')
+    const container = await render('?window=last7&chart=aggregate&card=rpm')
 
-    // Day 3: $3 over 10 engaged views, against the earlier day 3's $6. To date it would be $200.
-    expect([dailyReading, await readingAt(runningTotal, 'RPM by day', 2)]).toEqual([
-      'RPM $300.00, Previous 7 days $600.00',
-      'RPM $300.00, Previous 7 days $600.00',
-    ])
+    // Day 3: $3 over 10 engaged views, against the earlier day 3's $6. To date, $200 and $400.
+    expect(await readingAt(container, 'RPM by day', 2)).toBe('RPM $300.00, Previous 7 days $600.00')
   })
 
   test("by day, each CTR point and its earlier point are the day's own CTR, as daily", async () => {
@@ -156,17 +95,9 @@ describe("the summary's RPM and CTR charts in Running total with release_chart_g
   // Wednesday 2 September to Tuesday 29 September, 28 days: a partial first week of 5 days, three
   // whole weeks, and a partial last week of 2. Day k earns k dollars at k%, and the earlier day k
   // 2k dollars at 2k%.
-  const month = daysOf(
-    '2026-09-02',
-    28,
-    (index) => index + 1,
-    (index) => (index + 1) / 100,
-  )
-  const earlierMonth = daysOf(
-    '2026-08-05',
-    28,
-    (index) => 2 * (index + 1),
-    (index) => (2 * (index + 1)) / 100,
+  const month = daysOf('2026-09-02', 28, (index) => rated(index + 1, (index + 1) / 100))
+  const earlierMonth = daysOf('2026-08-05', 28, (index) =>
+    rated(2 * (index + 1), (2 * (index + 1)) / 100),
   )
 
   test("under Week, each RPM point and its earlier point are the week's own RPM, as daily", async () => {
