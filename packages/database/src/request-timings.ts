@@ -12,7 +12,7 @@ import {
   timestamp,
   uuid,
 } from 'drizzle-orm/pg-core'
-import { inScope, olderThan, webRole, workerScopePolicy } from './access.ts'
+import { adminSelectPolicy, inScope, olderThan, webRole, workerScopePolicy } from './access.ts'
 
 /**
  * One finished request under /api/: when it finished, method, matched route pattern (never its
@@ -40,11 +40,7 @@ export const requestTimings = pgTable(
       to: webRole,
       withCheck: inScope('anonymous'),
     }),
-    pgPolicy('request_timings_admin_select', {
-      for: 'select',
-      to: webRole,
-      using: inScope('admin'),
-    }),
+    adminSelectPolicy('request_timings'),
     workerScopePolicy('request_timings', 'system', 'delete', olderThan(t.finishedAt, '30 days')),
   ],
 )
