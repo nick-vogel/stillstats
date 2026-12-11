@@ -210,3 +210,23 @@ useEffect(() => {
 ## Verdict
 
 **Not ready to merge** — 1 **MEDIUM** merge blocker (Finding 1: cold-open `VideoDetail` return paths drop channel bounds and shift the controls bar on landing) and 1 **LOW** follow-up (Finding 2: cross-channel `VideoDetail` bounds leak, resolved automatically by Finding 1's `channelId`-keyed `held` state). Fix Finding 1 via `/pr-review-remediate docs/reviews/stillstats-398/pre-pr-review-1.md` before merging.
+
+## Remediation — 2026-12-11
+
+| Finding    | Commit                                                                                                                                                                             | Proof                                                                                                                                                                                                                                                                                                                                  | Comments added                                                                             | Verify verdict      |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | ------------------- |
+| 1 (MEDIUM) | `7cbc83ed` stillstats#398 pre-PR review 1 finding 1: a video's detail screen opened by its address gives App no processed day, so the next screen's bar grows the line as it lands | red→green: `pnpm exec vitest run apps/web/src/processed-note.test.ts` (3 new tests) and `pnpm exec vitest run --config docs/reviews/stillstats-398/repro/vitest.config.ts --root . docs/reviews/stillstats-398/repro/` (3 of 3); web suite passes; browser walk's stillstats#398 step extended with the cold open and "Back to videos" | 4 (walk header and step comments kept true, App's bounds comment, the `onBounds` prop doc) | proved by execution |
+| 2 (LOW)    | `7cbc83ed` (same mechanism as finding 1: the held answer keyed by channel)                                                                                                         | red→green: the channel change test in `apps/web/src/processed-note.test.ts` and `repro/detail-channel-bounds-leak.test.ts`                                                                                                                                                                                                             | 0                                                                                          | proved by execution |
+
+### Known regressions, deferred
+
+None.
+
+### Rework briefs
+
+None.
+
+## Approach decisions
+
+- The detail screen's bounds reach App the way every other screen's do: `onBounds={takeListBounds}` from App, mirroring the summary, the video list and the Audience screen, called with `release_summary_rhythm` on only so flag off is unchanged.
+- The detail screen's held answer is keyed by channel, mirroring the video list's `read.channelId`, so no effect in the render that changes the channel reads the first channel's answer.
