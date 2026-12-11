@@ -118,7 +118,7 @@ describe('"Show numbers as" on the channel summary with release_chart_grouping o
       expect(groupingShownIn(container)).toBe(true)
       rendered?.unmount()
 
-      paidApi({ release_chart_toggles: true })
+      paidApi({ release_chart_toggles: true, release_chart_grouping: false })
       const flagOff = await render(`?window=lifetime&card=${cards}`)
 
       expect(modesShownIn(flagOff)).toBe(true)
@@ -240,7 +240,7 @@ describe('"Show numbers as" on a video\'s detail screen with release_chart_group
     expect(modesShownIn(sum)).toBe(true)
     rendered?.unmount()
 
-    videoApi({ release_chart_toggles: true })
+    videoApi({ release_chart_toggles: true, release_chart_grouping: false })
     const flagOff = await render('videos/video-1?card=rpm')
 
     expect(modesShownIn(flagOff)).toBe(true)

@@ -9645,7 +9645,7 @@ try {
     // the stack does. The charts card's height is not compared: with the toggles off it differs
     // from its place whether the modes show or not, at 1440px as the stack lands more charts than
     // the placeholder holds, and at 375px by 36px below the first chart in each of this step's
-    // four cases (measured on this branch on 2026-12-11). A likely reason, not measured: the stack
+    // four cases (measured on stillstats#391's branch on 2026-12-11). A likely reason, not measured: the stack
     // draws the upload markers row with the toggles off, which their placeholder never holds.
     for (const [width, metrics] of widths) {
       await walk(

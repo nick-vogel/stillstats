@@ -728,6 +728,12 @@ describe("the charts card's empty state with release_chart_toggles on (stillstat
 
   test('a press on the only chart shown saves the empty set and shows the toggles, the modes and the line, with no plot, axis or upload markers', async () => {
     const api = withUpload(paidApi())
+    // With release_chart_grouping on, the modes hide over no chart (stillstats#391,
+    // chart-modes-shown.test.ts), so the flip run sets it off here.
+    api.clientSettings = {
+      ...api.clientSettings,
+      flags: { ...api.clientSettings.flags, release_chart_grouping: false },
+    }
     const container = await render()
     expect(chartsPartsIn(container)).toEqual({
       charts: 1,
