@@ -520,7 +520,7 @@ describe('seam 6: API requests persist their timing rows asynchronously (stillst
     const read = await timed(api, browser, `/api/channels/${channelId}/videos?window=lifetime`)
     await api.timingsSettled()
 
-    const query = `?from=${encodeURIComponent(noonToday.toISOString())}&to=${encodeURIComponent(noonToday.toISOString())}`
+    const query = `?from=${encodeURIComponent(noonToday.toISOString())}&to=${encodeURIComponent(new Date(noonToday.getTime() + 1).toISOString())}`
     const response = await browser.fetch(`/api/admin/request-timings${query}`)
     expect(response.status).toBe(200)
     const body = (await response.json()) as AdminRequestTimingsAnswer

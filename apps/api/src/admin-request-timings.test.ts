@@ -52,7 +52,7 @@ async function seedTiming(
 }
 
 describe('the admin route for request timings (stillstats#392)', () => {
-  test('answers the rows inside the requested time range oldest first, and none outside it', async ({
+  test('answers rows in the half-open range [from, to) oldest first, placing a boundary row in the next back-to-back window only', async ({
     web,
     clock,
   }) => {
@@ -61,8 +61,8 @@ describe('the admin route for request timings (stillstats#392)', () => {
     const before = new Date('2026-12-10T09:59:59.999Z')
     const start = new Date('2026-12-10T10:00:00.000Z')
     const middle = new Date('2026-12-10T11:30:00.000Z')
-    const end = new Date('2026-12-10T12:00:00.000Z')
-    const after = new Date('2026-12-10T12:00:00.001Z')
+    const boundary = new Date('2026-12-10T12:00:00.000Z')
+    const nextEnd = new Date('2026-12-10T14:00:00.000Z')
 
     await seedTiming(web, {
       finishedAt: before,
@@ -92,7 +92,7 @@ describe('the admin route for request timings (stillstats#392)', () => {
       reads: [],
     })
     await seedTiming(web, {
-      finishedAt: end,
+      finishedAt: boundary,
       method: 'POST',
       route: '/api/events',
       status: 204,
@@ -100,7 +100,7 @@ describe('the admin route for request timings (stillstats#392)', () => {
       reads: [],
     })
     await seedTiming(web, {
-      finishedAt: after,
+      finishedAt: nextEnd,
       method: 'GET',
       route: '/api/after',
       status: 200,
@@ -108,12 +108,16 @@ describe('the admin route for request timings (stillstats#392)', () => {
       reads: [],
     })
 
-    const answer = await queryTimings(
+    const firstWindow = await queryTimings(
       admin,
-      `?from=${encodeURIComponent(start.toISOString())}&to=${encodeURIComponent(end.toISOString())}`,
+      `?from=${encodeURIComponent(start.toISOString())}&to=${encodeURIComponent(boundary.toISOString())}`,
+    )
+    const secondWindow = await queryTimings(
+      admin,
+      `?from=${encodeURIComponent(boundary.toISOString())}&to=${encodeURIComponent(nextEnd.toISOString())}`,
     )
 
-    expect(answer).toEqual({
+    expect(firstWindow).toEqual({
       status: 200,
       body: {
         timings: [
@@ -136,8 +140,15 @@ describe('the admin route for request timings (stillstats#392)', () => {
               { name: 'videoMetrics', cache: 'miss', googleMs: 120.1, databaseMs: 4.2 },
             ],
           },
+        ],
+      } satisfies AdminRequestTimingsAnswer,
+    })
+    expect(secondWindow).toEqual({
+      status: 200,
+      body: {
+        timings: [
           {
-            finishedAt: end.toISOString(),
+            finishedAt: boundary.toISOString(),
             method: 'POST',
             route: '/api/events',
             status: 204,

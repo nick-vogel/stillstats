@@ -12,8 +12,9 @@ const repeatedQueryRefusals = {
 
 /**
  * The admin route for request timings (stillstats#392), on the admin router (`adminRoute`), behind
- * its allowlist. GET /api/admin/request-timings?from=<iso>&to=<iso> answers the rows inside the
- * inclusive range, oldest first, in the admin scope.
+ * its allowlist. GET /api/admin/request-timings?from=<iso>&to=<iso> answers the rows in the
+ * half-open range `[from, to)` (`from <= finishedAt < to`), oldest first, in the admin scope, so
+ * back-to-back windows never return a boundary row twice.
  */
 export function adminRequestTimingsRoutes(
   admin: Hono<Admin>,

@@ -4,9 +4,9 @@ import {
   isDayText,
 } from '@creator-analytics/api-types'
 import { requestTimings, type Scoped } from '@creator-analytics/database'
-import { and, asc, gte, lte } from 'drizzle-orm'
+import { and, asc, gte, lt } from 'drizzle-orm'
 
-/** Inclusive UTC time range for reading recorded request timings. */
+/** Half-open UTC time range `[from, to)` for reading recorded request timings. */
 export interface RequestTimingsRange {
   from: Date
   to: Date
@@ -46,8 +46,8 @@ export function requestTimingsRangeOf(
 }
 
 /**
- * Every recorded API request whose `finishedAt` falls in `[from, to]` inclusive, oldest first,
- * with the row ID breaking ties.
+ * Every recorded API request whose `finishedAt` falls in the half-open range `[from, to)`
+ * (`from <= finishedAt < to`), oldest first, with the row ID breaking ties.
  */
 export async function listRequestTimings(
   scope: Scoped<'admin'>,
@@ -63,7 +63,7 @@ export async function listRequestTimings(
       reads: requestTimings.reads,
     })
     .from(requestTimings)
-    .where(and(gte(requestTimings.finishedAt, from), lte(requestTimings.finishedAt, to)))
+    .where(and(gte(requestTimings.finishedAt, from), lt(requestTimings.finishedAt, to)))
     .orderBy(asc(requestTimings.finishedAt), asc(requestTimings.id))
   return {
     timings: rows.map(
