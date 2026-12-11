@@ -133,7 +133,10 @@ function ProcessedLine({ lastProcessedDay }: { lastProcessedDay: string }) {
       <span className={cn('processed-line-text', !textFits && 'visually-hidden')} ref={text}>
         {dataThroughOf(lastProcessedDay)}
       </span>
-      <Toggletip note={{ name: processedNoteName, texts: [delayNoteOf(lastProcessedDay)] }} />
+      <Toggletip
+        note={{ name: processedNoteName, texts: [delayNoteOf(lastProcessedDay)] }}
+        layer="top"
+      />
     </div>
   )
 }
@@ -262,6 +265,7 @@ export function ControlsBar({
           </PopoverTrigger>
         )}
         <PopoverContent
+          layer="top"
           ref={popup}
           anchor={opener}
           initialFocus={() => focusTargetDayIn(popup.current) ?? true}

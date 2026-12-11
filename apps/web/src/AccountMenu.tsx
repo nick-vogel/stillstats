@@ -134,7 +134,7 @@ export function AccountMenu({
           )}
         </DropdownMenuTrigger>
       )}
-      <DropdownMenuContent side={side} align="end" sideOffset={8}>
+      <DropdownMenuContent layer="top" side={side} align="end" sideOffset={8}>
         <DropdownMenuGroup>
           <DropdownMenuLabel className="account-menu-header">
             <span className="avatar" aria-hidden="true">
