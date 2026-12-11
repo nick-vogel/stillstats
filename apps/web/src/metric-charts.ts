@@ -78,7 +78,7 @@ export const metricChartsText = {
       month: 'Click-through rate by month',
       quarter: 'Click-through rate by quarter',
     },
-  } satisfies Record<SummedRateChart, Record<ChartGrouping, string>>,
+  } satisfies Record<RateOfSumsChart, Record<ChartGrouping, string>>,
   modes: { daily: 'Daily', aggregate: 'Running total' } satisfies Record<ChartMode, string>,
   modesLabel: 'Show numbers as',
   runningTotalNote:
@@ -114,17 +114,17 @@ export function chartHeadingsOf(summaryCharts: boolean): Record<ChartCard, strin
  * as daily, since a running total adds sums only (stillstats#382). The average view duration chart,
  * YouTube's own ratio, keeps its own line whatever the flag (stillstats#295).
  */
-const summedRateCharts = ['rpm', 'ctr'] as const satisfies readonly ChartCard[]
-type SummedRateChart = (typeof summedRateCharts)[number]
+const rateOfSumsCharts = ['rpm', 'ctr'] as const satisfies readonly ChartCard[]
+type RateOfSumsChart = (typeof rateOfSumsCharts)[number]
 
-export function isSummedRateChart(card: ChartCard): card is SummedRateChart {
-  return (summedRateCharts as readonly ChartCard[]).includes(card)
+export function isRateOfSumsChart(card: ChartCard): card is RateOfSumsChart {
+  return (rateOfSumsCharts as readonly ChartCard[]).includes(card)
 }
 
 /** A chart heading's options: the grouping in force, and whether the rates keep their own line. */
 export interface HeadingOptions {
-  grouping?: ChartGrouping
-  ownRates?: boolean
+  grouping: ChartGrouping
+  ownRates: boolean
 }
 
 /**
@@ -138,9 +138,9 @@ export function chartHeadingOf(
   card: ChartCard,
   mode: ChartMode,
   summaryCharts: boolean,
-  { grouping = 'day', ownRates = false }: HeadingOptions = {},
+  { grouping, ownRates }: HeadingOptions = { grouping: 'day', ownRates: false },
 ): string {
-  if (mode === 'aggregate' && ownRates && isSummedRateChart(card))
+  if (mode === 'aggregate' && ownRates && isRateOfSumsChart(card))
     return metricChartsText.runningTotalRateHeadings[card][grouping]
   const runningTotal =
     mode === 'aggregate' ? metricChartsText.runningTotalHeadings[card] : undefined

@@ -23,7 +23,7 @@ afterEach(() => {
   localStorage.clear()
 })
 
-/** Day k of a range, 10 engaged views earning `revenue` dollars, and 100 impressions at `ctr`. */
+/** A day's numbers: 10 engaged views earning `revenue` dollars, and 100 impressions at `ctr`. */
 function rated(revenue: number, ctr: number): Partial<ChannelDay> {
   return {
     engagedViews: 10,

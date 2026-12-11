@@ -32,7 +32,7 @@ import {
   engagedViewsHoverOf,
   type HeadingOptions,
   impressionsHoverOf,
-  isSummedRateChart,
+  isRateOfSumsChart,
   type MetricLines,
   metricChartsOf,
   metricChartsText,
@@ -665,7 +665,7 @@ export function MetricCharts({
         <Fragment key={plot.card}>
           <MetricPlot
             plot={plot}
-            points={isSummedRateChart(plot.card) ? ratePoints : points}
+            points={isRateOfSumsChart(plot.card) ? ratePoints : points}
             earlierName={earlier && earlierDrawn.includes(plot.card) ? earlier.name : null}
             group={group}
             overlay={
