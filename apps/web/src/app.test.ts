@@ -3485,6 +3485,12 @@ describe('the revenue notes follow the revenue card, not the revenue answer (sti
       everyFormatRevenue: 5.48,
     }
     api.summaryDays = api.days
+    // The notes as lines, which `release_summary_rhythm` moves into toggletips (stillstats#255,
+    // stillstats#383), so the flag is off here whatever the suite's flags.
+    api.clientSettings = {
+      ...api.clientSettings,
+      flags: { ...api.clientSettings.flags, release_summary_rhythm: false },
+    }
     return api
   }
   const notesIn = (container: HTMLElement) =>
