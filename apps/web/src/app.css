@@ -2156,6 +2156,27 @@
   z-index: 0;
 }
 
+/* The channel screen under its controls bar, laid out as the screen lays out its children. Its own
+   stacking context keeps everything in it under the sticky bar's z-index 1 and under a page's
+   popup, which portals after it at z-index 0, so a plot in it can rise over the video list. Its
+   zero minimum width keeps the list's sideways scroll from widening the screen (stillstats
+   issue 384). */
+.channel-content {
+  position: relative;
+  z-index: 0;
+  display: grid;
+  align-content: start;
+  gap: 1.5rem;
+  min-width: 0;
+}
+
+/* The launch chart's card hangs under its plot, over the top of the video list below when no note
+   sits between them: the plot over the list's stacking context, so the list's headings paint under
+   the card (stillstats issue 384). */
+.launch-chart .chart-plot {
+  z-index: 1;
+}
+
 /* The card inside the library's tooltip, which places it beside the line at the card's point. Its
    max-width is the tooltip's width, which `.cursor-plot .ts-chart-tooltip` holds inside the plot,
    so a card wider than the plot, such as the relative card at 375px, wraps inside it. */

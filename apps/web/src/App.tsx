@@ -1703,60 +1703,62 @@ export function App({
                           >
                             {cardComparison && <ChangeSwitch route={route} />}
                           </ControlsBar>
-                          {editDraft && (
-                            <EditLayoutBar
-                              layout={editDraft.layout}
-                              announcement={editAnnouncement}
-                              instructionsId={editInstructionsId}
-                              focus={editFocus}
-                              focusTaken={editFocusTaken}
-                              onAdd={(type: CardType) => applyEdit(addedTo(editDraft, type))}
-                              onScreen={(screen, on) => {
-                                if (!layoutSavingNow.current) {
-                                  setEditDraft(withScreen(editDraft, screen, on))
+                          <div className="channel-content">
+                            {editDraft && (
+                              <EditLayoutBar
+                                layout={editDraft.layout}
+                                announcement={editAnnouncement}
+                                instructionsId={editInstructionsId}
+                                focus={editFocus}
+                                focusTaken={editFocusTaken}
+                                onAdd={(type: CardType) => applyEdit(addedTo(editDraft, type))}
+                                onScreen={(screen, on) => {
+                                  if (!layoutSavingNow.current) {
+                                    setEditDraft(withScreen(editDraft, screen, on))
+                                  }
+                                }}
+                                onSaveLayout={
+                                  layoutSource
+                                    ? () => void saveLayout(layoutSource, editDraft.layout)
+                                    : null
                                 }
-                              }}
-                              onSaveLayout={
-                                layoutSource
-                                  ? () => void saveLayout(layoutSource, editDraft.layout)
-                                  : null
-                              }
-                              saving={layoutSaving}
-                              onSaveAsNew={(button) => {
-                                saveAsNewButton.current = button
-                                setSavingAsNew(true)
-                              }}
-                              onDone={() => void finishEditing(true)}
+                                saving={layoutSaving}
+                                onSaveAsNew={(button) => {
+                                  saveAsNewButton.current = button
+                                  setSavingAsNew(true)
+                                }}
+                                onDone={() => void finishEditing(true)}
+                              />
+                            )}
+                            <ChannelSummaryFigures
+                              channel={channelOnView}
+                              edit={summaryEdit}
+                              start={summaryStart}
+                              route={route}
+                              navigate={navigate}
+                              onGiveRevenueConsent={giveShownChannelRevenueConsent}
+                              list={summaryPlaceList}
+                              markedVideoId={markedVideoId}
+                              markedBy={markedBy}
+                              onMark={markVideoBy('chart')}
+                              summaryRhythm={flagOf(clientSettings, 'release_summary_rhythm')}
+                              grouped={flagOf(clientSettings, 'release_chart_grouping')}
+                              chartToggles={flagOf(clientSettings, 'release_chart_toggles')}
+                              cardComparison={cardComparison}
+                              bounds={channelBounds}
                             />
-                          )}
-                          <ChannelSummaryFigures
-                            channel={channelOnView}
-                            edit={summaryEdit}
-                            start={summaryStart}
-                            route={route}
-                            navigate={navigate}
-                            onGiveRevenueConsent={giveShownChannelRevenueConsent}
-                            list={summaryPlaceList}
-                            markedVideoId={markedVideoId}
-                            markedBy={markedBy}
-                            onMark={markVideoBy('chart')}
-                            summaryRhythm={flagOf(clientSettings, 'release_summary_rhythm')}
-                            grouped={flagOf(clientSettings, 'release_chart_grouping')}
-                            chartToggles={flagOf(clientSettings, 'release_chart_toggles')}
-                            cardComparison={cardComparison}
-                            bounds={channelBounds}
-                          />
-                          <VideoList
-                            channel={channelOnView}
-                            route={route}
-                            navigate={navigate}
-                            onShown={setSummaryPlaceList}
-                            markedVideoId={markedVideoId}
-                            onRowHover={markVideoBy('row')}
-                            onBounds={takeListBounds}
-                            controlsBar={controlsBar}
-                            paid={channelPaidOf(entitlements, shownChannelId)}
-                          />
+                            <VideoList
+                              channel={channelOnView}
+                              route={route}
+                              navigate={navigate}
+                              onShown={setSummaryPlaceList}
+                              markedVideoId={markedVideoId}
+                              onRowHover={markVideoBy('row')}
+                              onBounds={takeListBounds}
+                              controlsBar={controlsBar}
+                              paid={channelPaidOf(entitlements, shownChannelId)}
+                            />
+                          </div>
                         </>
                       )
                     )}

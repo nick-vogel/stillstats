@@ -49,7 +49,9 @@
 // pair's cursor apart from the stacked charts' (creator-analytics#370), under a tap beside a point
 // (creator-analytics#390) and a finger scroll (creator-analytics#396), then the launch chart under
 // a pointer, at its nearest point in both directions, under the keys, a tap (creator-analytics#371)
-// and a finger scroll (creator-analytics#396), then the Audience screen's cards in more than one
+// and a finger scroll (creator-analytics#396), and its card over the video list at 1440px on a
+// layout of the engaged views card alone, which nothing of the list paints over (stillstats#384),
+// then the Audience screen's cards in more than one
 // column at the desktop width, in more at 2560px, and in one at 375px, at each as many columns as
 // 18rem ones fit, no card taller than its content and each card in the column the packing by height
 // assigns, in DOM order down each column (creator-analytics#711), its
@@ -4384,6 +4386,71 @@ try {
     await pointerAway()
     await on(slider, 'function () { this.blur() }')
     await launchStateWhere(slider, showsNoLaunch, 'Focus and the pointer leaving left a card')
+  })
+
+  // stillstats#384: on a layout of the engaged views card alone, which shows no average view
+  // duration note above the list, the launch chart's card under its plot reaches over the video
+  // list's heading row, and the list paints over none of it. The card takes no pointer events, so
+  // the step gives it them for the hit test alone.
+  await walk("state: the launch chart's card paints over the video list", async () => {
+    const { layout } = (await (await fetch(`${stub.origin}/api/me/preferences`)).json()) as {
+      layout: object
+    }
+    const putLayout = (value: object) =>
+      fetch(`${stub.origin}/api/me/preferences`, {
+        method: 'PUT',
+        body: JSON.stringify({ layout: value }),
+      })
+    await putLayout({ ...layout, cards: [{ type: 'engagedViews', width: 4 }] })
+    try {
+      await send('Emulation.setDeviceMetricsOverride', { ...wideAt(1440), mobile: false })
+      await send('Page.navigate', { url: `${stub.origin}${launchAddress}` })
+      await ready()
+      const slider = await launchSlider()
+      const at = await launchPointAt(slider, 1, 0.5)
+      await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y + 40 })
+      await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y })
+      await launchStateWhere(slider, (state) => state.card !== null, 'The pointer showed no card')
+      const hoverCard = `document.querySelector('.launch-chart .ts-chart-tooltip')`
+      const cardPointerEvents = (value: string) =>
+        evaluate(
+          `for (const each of [${hoverCard}, ...${hoverCard}.querySelectorAll('*')]) each.style.pointerEvents = '${value}'`,
+        )
+      await cardPointerEvents('auto')
+      const covered = (await evaluate(`(() => {
+        const card = ${hoverCard}
+        const list = document.querySelector('.video-list-scroll')
+        const cardBox = card.getBoundingClientRect()
+        const listBox = list.getBoundingClientRect()
+        const top = Math.max(cardBox.top, listBox.top)
+        const bottom = Math.min(cardBox.bottom, listBox.bottom)
+        if (bottom - top < 2) return { reach: Math.round(cardBox.bottom - listBox.top), at: null }
+        for (let x = cardBox.left + 1; x < cardBox.right - 1; x += 4) {
+          for (let y = top + 1; y < bottom - 1; y += 4) {
+            const shown = document.elementFromPoint(x, y)
+            if (card.contains(shown)) continue
+            const text = (shown?.textContent ?? '').trim().slice(0, 40)
+            const where = Math.round(x) + ', ' + Math.round(y)
+            const what = String(shown?.tagName).toLowerCase() + ' "' + text + '"'
+            return { reach: Math.round(cardBox.bottom - listBox.top), at: where + ': ' + what }
+          }
+        }
+        return { reach: Math.round(cardBox.bottom - listBox.top), at: null }
+      })()`)) as { reach: number; at: string | null }
+      await cardPointerEvents('')
+      await pointerAway()
+      if (covered.reach < 2) {
+        throw new Error(
+          `The launch chart's card does not reach over the video list: its bottom is ${-covered.reach}px above it`,
+        )
+      }
+      if (covered.at !== null) {
+        throw new Error(`The video list paints over the launch chart's card at ${covered.at}`)
+      }
+    } finally {
+      await putLayout(layout)
+      await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
+    }
   })
 
   /** A drawn point of the launch chart, by its line and its day, where the plot lays it out. */
