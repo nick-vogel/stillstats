@@ -13841,7 +13841,13 @@ describe("a paid channel's impressions and CTR in the video list and on the vide
   }
 
   test("the list shows a paid channel's Impressions and CTR after Engaged views, each row's numbers, and the note on the history's newest day", async () => {
-    paidList()
+    const api = paidList()
+    // The line above the list, which `release_summary_rhythm` moves into the Impressions heading's
+    // toggletip (stillstats#386), so the flag is off here whatever the suite's flags.
+    api.clientSettings = {
+      ...api.clientSettings,
+      flags: { ...api.clientSettings.flags, release_summary_rhythm: false },
+    }
     const { container } = await render('?window=last28')
     const { headings, rows } = listIn(container)
 
