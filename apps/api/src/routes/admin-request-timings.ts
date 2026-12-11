@@ -1,0 +1,30 @@
+import type { AdminRequestTimingsAnswer, ErrorAnswer } from '@creator-analytics/api-types'
+import type { Hono } from 'hono'
+import { listRequestTimings, requestTimingsRangeOf } from '../admin-request-timings.ts'
+import type { ApiDependencies } from '../app.ts'
+import { singleQueryOf } from '../single-query.ts'
+import { type Admin, asAdmin } from './admin.ts'
+
+const repeatedQueryRefusals = {
+  from: 'invalid_query',
+  to: 'invalid_query',
+} as const
+
+/**
+ * The admin route for request timings (stillstats#392), on the admin router (`adminRoute`), behind
+ * its allowlist. GET /api/admin/request-timings?from=<iso>&to=<iso> answers the rows inside the
+ * inclusive range, oldest first, in the admin scope.
+ */
+export function adminRequestTimingsRoutes(
+  admin: Hono<Admin>,
+  { database }: Pick<ApiDependencies, 'database'>,
+): void {
+  admin.get('/request-timings', async (c) => {
+    const single = singleQueryOf(c.req.queries(), repeatedQueryRefusals)
+    if (!single.ok) return c.json({ error: single.error } satisfies ErrorAnswer, 400)
+    const range = requestTimingsRangeOf(single.query.from, single.query.to)
+    if (!range) return c.json({ error: 'invalid_query' } satisfies ErrorAnswer, 400)
+    const answer = await asAdmin(database, c, (scope) => listRequestTimings(scope, range))
+    return c.json(answer satisfies AdminRequestTimingsAnswer)
+  })
+}

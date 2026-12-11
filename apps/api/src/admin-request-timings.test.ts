@@ -1,0 +1,238 @@
+import type {
+  AdminRequestTiming,
+  AdminRequestTimingsAnswer,
+  ErrorAnswer,
+} from '@creator-analytics/api-types'
+import { requestTimings, type WebDatabase } from '@creator-analytics/database'
+import { test } from '@creator-analytics/database/testing'
+import { describe, expect } from 'vitest'
+import type { Browser } from '../test/browser.ts'
+import { signIn, userIdOf } from '../test/flows.ts'
+import { startApi } from '../test/start-api.ts'
+
+// Emails no other test file signs in with: test files run in parallel against one database.
+const nick = { sub: '392001', email: 'admin-timings-nick@example.com', name: 'Nick' }
+const creator = { sub: '392002', email: 'admin-timings-creator@example.com', name: 'A Creator' }
+
+const notFound = { status: 404, body: { error: 'not_found' } satisfies ErrorAnswer }
+const invalidQuery = { status: 400, body: { error: 'invalid_query' } satisfies ErrorAnswer }
+// Earlier than any queried range, so sign-in requests never fall inside a test's query window.
+const signInTime = new Date('2026-12-01T00:00:00.000Z')
+
+async function answerOf(response: Response) {
+  const text = await response.text()
+  return { status: response.status, body: text ? JSON.parse(text) : null }
+}
+
+function queryTimings(browser: Browser, query: string) {
+  return browser.fetch(`/api/admin/request-timings${query}`).then(answerOf)
+}
+
+async function startWithAdmin(web: WebDatabase) {
+  const adminUserIds = new Set<string>()
+  const api = await startApi(web, { adminUserIds })
+  const admin = await signIn(api, nick)
+  adminUserIds.add(await userIdOf(web, nick.email))
+  const visitor = await signIn(api, creator)
+  return { api, admin, visitor, adminUserIds }
+}
+
+async function seedTiming(
+  web: WebDatabase,
+  row: {
+    finishedAt: Date
+    method: string
+    route: string
+    status: number
+    totalMs: number
+    reads: AdminRequestTiming['reads']
+  },
+) {
+  await web.asAnonymous((scope) => scope.sql.insert(requestTimings).values(row))
+}
+
+describe('the admin route for request timings (stillstats#392)', () => {
+  test('answers the rows inside the requested time range oldest first, and none outside it', async ({
+    web,
+    clock,
+  }) => {
+    clock.set(signInTime)
+    const { admin } = await startWithAdmin(web)
+    const before = new Date('2026-12-10T09:59:59.999Z')
+    const start = new Date('2026-12-10T10:00:00.000Z')
+    const middle = new Date('2026-12-10T11:30:00.000Z')
+    const end = new Date('2026-12-10T12:00:00.000Z')
+    const after = new Date('2026-12-10T12:00:00.001Z')
+
+    await seedTiming(web, {
+      finishedAt: before,
+      method: 'GET',
+      route: '/api/before',
+      status: 200,
+      totalMs: 5,
+      reads: [],
+    })
+    await seedTiming(web, {
+      finishedAt: middle,
+      method: 'GET',
+      route: '/api/channels/:channelId/videos',
+      status: 200,
+      totalMs: 142.3,
+      reads: [
+        { name: 'uploads', cache: 'hit', googleMs: 0, databaseMs: 3.5 },
+        { name: 'videoMetrics', cache: 'miss', googleMs: 120.1, databaseMs: 4.2 },
+      ],
+    })
+    await seedTiming(web, {
+      finishedAt: start,
+      method: 'GET',
+      route: '/api/channels/:channelId/summary',
+      status: 400,
+      totalMs: 2.4,
+      reads: [],
+    })
+    await seedTiming(web, {
+      finishedAt: end,
+      method: 'POST',
+      route: '/api/events',
+      status: 204,
+      totalMs: 8.7,
+      reads: [],
+    })
+    await seedTiming(web, {
+      finishedAt: after,
+      method: 'GET',
+      route: '/api/after',
+      status: 200,
+      totalMs: 6,
+      reads: [],
+    })
+
+    const answer = await queryTimings(
+      admin,
+      `?from=${encodeURIComponent(start.toISOString())}&to=${encodeURIComponent(end.toISOString())}`,
+    )
+
+    expect(answer).toEqual({
+      status: 200,
+      body: {
+        timings: [
+          {
+            finishedAt: start.toISOString(),
+            method: 'GET',
+            route: '/api/channels/:channelId/summary',
+            status: 400,
+            totalMs: 2.4,
+            reads: [],
+          },
+          {
+            finishedAt: middle.toISOString(),
+            method: 'GET',
+            route: '/api/channels/:channelId/videos',
+            status: 200,
+            totalMs: 142.3,
+            reads: [
+              { name: 'uploads', cache: 'hit', googleMs: 0, databaseMs: 3.5 },
+              { name: 'videoMetrics', cache: 'miss', googleMs: 120.1, databaseMs: 4.2 },
+            ],
+          },
+          {
+            finishedAt: end.toISOString(),
+            method: 'POST',
+            route: '/api/events',
+            status: 204,
+            totalMs: 8.7,
+            reads: [],
+          },
+        ],
+      } satisfies AdminRequestTimingsAnswer,
+    })
+  })
+
+  test('accepts ISO timestamps with numeric timezone offsets and answers empty when no row falls in range', async ({
+    web,
+    clock,
+  }) => {
+    clock.set(signInTime)
+    const { admin } = await startWithAdmin(web)
+    await seedTiming(web, {
+      finishedAt: new Date('2026-12-10T10:30:00.000Z'),
+      method: 'GET',
+      route: '/api/me',
+      status: 200,
+      totalMs: 4.5,
+      reads: [],
+    })
+
+    const matched = await queryTimings(
+      admin,
+      `?from=${encodeURIComponent('2026-12-10T05:00:00-05:00')}&to=${encodeURIComponent('2026-12-10T13:00:00+02:00')}`,
+    )
+    const empty = await queryTimings(admin, '?from=2026-12-09T00:00:00Z&to=2026-12-09T23:59:59Z')
+
+    expect(matched).toEqual({
+      status: 200,
+      body: {
+        timings: [
+          {
+            finishedAt: '2026-12-10T10:30:00.000Z',
+            method: 'GET',
+            route: '/api/me',
+            status: 200,
+            totalMs: 4.5,
+            reads: [],
+          },
+        ],
+      },
+    })
+    expect(empty).toEqual({ status: 200, body: { timings: [] } })
+  })
+
+  test.for([
+    '',
+    '?from=2026-12-10T00:00:00Z',
+    '?to=2026-12-10T00:00:00Z',
+    '?from=not-a-date&to=2026-12-10T00:00:00Z',
+    '?from=2026-12-10&to=2026-12-11',
+    '?from=2026-12-10T00:00:00&to=2026-12-11T00:00:00Z',
+    '?from=2026-02-30T00:00:00Z&to=2026-12-11T00:00:00Z',
+    '?from=2026-12-10T25:00:00Z&to=2026-12-11T00:00:00Z',
+    '?from=2026-12-11T00:00:00Z&to=2026-12-10T00:00:00Z',
+    '?from=2026-12-10T00:00:00Z&from=2026-12-10T01:00:00Z&to=2026-12-11T00:00:00Z',
+    '?from=2026-12-10T00:00:00Z&to=2026-12-11T00:00:00Z&to=2026-12-12T00:00:00Z',
+  ])('a query %s answers 400 invalid_query', async (query, { web }) => {
+    const { admin } = await startWithAdmin(web)
+
+    expect(await queryTimings(admin, query)).toEqual(invalidQuery)
+  })
+
+  test('the allowlisted admin reads the route, while a signed-out visitor, a signed-in non-admin, and an admin with an empty allowlist each get 404', async ({
+    web,
+    clock,
+  }) => {
+    clock.set(signInTime)
+    const { api, admin, visitor, adminUserIds } = await startWithAdmin(web)
+    await seedTiming(web, {
+      finishedAt: new Date('2026-12-10T12:00:00.000Z'),
+      method: 'GET',
+      route: '/api/me',
+      status: 200,
+      totalMs: 4.5,
+      reads: [],
+    })
+    const path = '/api/admin/request-timings?from=2026-12-10T00:00:00Z&to=2026-12-11T00:00:00Z'
+
+    const allowed = await admin.fetch(path).then(answerOf)
+    const signedOut = await fetch(`${api.origin}${path}`, {
+      headers: { origin: api.origin },
+    }).then(answerOf)
+    const offAllowlist = await visitor.fetch(path).then(answerOf)
+    adminUserIds.clear()
+    const emptied = await admin.fetch(path).then(answerOf)
+
+    expect(allowed).toMatchObject({ status: 200, body: { timings: [{ route: '/api/me' }] } })
+    expect(signedOut).toEqual(notFound)
+    expect(offAllowlist).toEqual(notFound)
+    expect(emptied).toEqual(notFound)
+  })
+})
