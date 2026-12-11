@@ -1,15 +1,19 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import type { DrizzleTransaction } from '../src/scopes.ts'
 
-/** Runs scope openings one at a time; a scope opened inside a running one runs at once. */
+/**
+ * Runs transaction turns (scope openings, `findJobs`, `readFeedbackMessages`) one at a time; a turn
+ * started inside a running one runs at once.
+ */
 export type TakeTurn = <T>(openScope: () => Promise<T>) => Promise<T>
 
 /**
  * A test runs every scope as a savepoint on its one connection, and a scope's SET LOCAL settings
- * belong to the whole transaction. Two scopes open at once would read each other's role and user,
- * collide on one savepoint name, and abort the transaction for both (Postgres 25P02), so a test's
- * scopes, `web` and `worker` alike, take turns. A scope opened inside a running scope cannot wait
- * for it, so it runs at once, as a savepoint inside its parent.
+ * belong to the whole transaction. Two scopes or direct transaction helpers (`findJobs`,
+ * `readFeedbackMessages`) running at once would read each other's role and user, collide on one
+ * savepoint name, and abort the transaction for both (Postgres 25P02), so `web`, `worker`,
+ * `findJobs` and `readFeedbackMessages` share one turn queue. A turn opened inside a running one
+ * cannot wait for it, so it runs at once, as a savepoint inside its parent.
  */
 function oneAtATime(): TakeTurn {
   const currentScope = new AsyncLocalStorage<{ running: boolean }>()
