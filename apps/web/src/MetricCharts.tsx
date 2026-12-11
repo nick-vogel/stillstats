@@ -32,7 +32,7 @@ import {
   engagedViewsHoverOf,
   type HeadingOptions,
   impressionsHoverOf,
-  isRateChart,
+  isSummedRateChart,
   type MetricLines,
   metricChartsOf,
   metricChartsText,
@@ -584,8 +584,6 @@ export function MetricCharts({
     () => periodPointsOf(periods, charts?.points, earlierCharts?.points),
     [charts, periods, earlierCharts],
   )
-  // The RPM and CTR charts' points: each point's own rate with `ownRates` in Running total mode
-  // (stillstats#382), else the same points as every chart's.
   const ratePoints = useMemo(
     () =>
       charts?.ratePoints
@@ -666,7 +664,7 @@ export function MetricCharts({
         <Fragment key={plot.card}>
           <MetricPlot
             plot={plot}
-            points={isRateChart(plot.card) ? ratePoints : points}
+            points={isSummedRateChart(plot.card) ? ratePoints : points}
             earlierName={earlier && earlierDrawn.includes(plot.card) ? earlier.name : null}
             group={group}
             overlay={

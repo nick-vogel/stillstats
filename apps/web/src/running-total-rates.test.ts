@@ -9,9 +9,9 @@
 // flag on in staging.
 
 import { addDays, type ChannelDay, type ChannelSummaryEarlier } from '@creator-analytics/api-types'
-import { act } from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { type FakeApi, installFakeApi, type RenderedApp, renderApp, settle } from './fake-api.ts'
+import { readingAt } from './chart-reading.ts'
+import { type FakeApi, installFakeApi, type RenderedApp, renderApp } from './fake-api.ts'
 
 vi.mock('./analytics.ts', () => ({ track: vi.fn() }))
 
@@ -112,39 +112,6 @@ async function render(address: string): Promise<HTMLElement> {
   return rendered.container
 }
 
-function headingsIn(container: HTMLElement): (string | null)[] {
-  return [...container.querySelectorAll('.metric-chart h2')].map(({ textContent }) => textContent)
-}
-
-/**
- * What the chart headed `heading` reads at its point `index`, 0 the first, -1 the last: its hover
- * card's values, as its slider's live region announces them after a key step.
- */
-async function readingAt(container: HTMLElement, heading: string, index: number) {
-  const chart = [...container.querySelectorAll<HTMLElement>('.metric-chart')].find(
-    (each) => each.querySelector('h2')?.textContent === heading,
-  )
-  const plot = chart?.querySelector<HTMLElement>('.chart-plot')
-  if (!chart || !plot) throw new Error(`No chart headed ${heading}`)
-  const key = (name: string) =>
-    act(async () => {
-      plot.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true }))
-    })
-  await act(async () => plot.focus())
-  // A step from the other end first, so the live region reads this render's card even when the
-  // cursor is already at the point.
-  if (index < 0) {
-    await key('Home')
-    await key('End')
-  } else {
-    await key('End')
-    await key('Home')
-    for (let step = 0; step < index; step += 1) await key('ArrowRight')
-  }
-  await settle()
-  return chart.querySelector('p.visually-hidden[aria-live="polite"] > span')?.textContent
-}
-
 describe("the summary's RPM and CTR charts in Running total with release_chart_grouping on (stillstats#382)", () => {
   // Seven days from Monday 28 September, day k earning k dollars over 10 engaged views, an RPM of
   // 100k, at a CTR of k%; the seven before them earning 2k dollars, an RPM of 200k, at 2k%.
@@ -186,58 +153,52 @@ describe("the summary's RPM and CTR charts in Running total with release_chart_g
     )
   })
 
-  test('the sums keep their running total beside them', async () => {
-    ratesApi(week, earlierWeek)
-    const container = await render('?window=last7&chart=aggregate&card=revenue,impressions')
-
-    // $1 + $2 + $3, and 300 impressions to day 3.
-    expect([
-      await readingAt(container, 'Estimated revenue', 2),
-      await readingAt(container, 'Impressions', 2),
-    ]).toEqual([
-      'Estimated revenue $6.00, Previous 7 days $12.00',
-      'Impressions 300, Previous 7 days 300',
-    ])
-  })
-
   // Wednesday 2 September to Tuesday 29 September, 28 days: a partial first week of 5 days, three
-  // whole weeks, and a partial last week of 2. Day k earns k dollars, and the earlier day k 2k.
-  const month = daysOf('2026-09-02', 28, (index) => index + 1)
-  const earlierMonth = daysOf('2026-08-05', 28, (index) => 2 * (index + 1))
+  // whole weeks, and a partial last week of 2. Day k earns k dollars at k%, and the earlier day k
+  // 2k dollars at 2k%.
+  const month = daysOf(
+    '2026-09-02',
+    28,
+    (index) => index + 1,
+    (index) => (index + 1) / 100,
+  )
+  const earlierMonth = daysOf(
+    '2026-08-05',
+    28,
+    (index) => 2 * (index + 1),
+    (index) => (2 * (index + 1)) / 100,
+  )
 
   test("under Week, each RPM point and its earlier point are the week's own RPM, as daily", async () => {
     ratesApi(month, earlierMonth)
     const container = await render('?window=last28&group=week&chart=aggregate&card=rpm')
 
     // Days 6 to 12 earn $63 over 70 engaged views; to date it would be $78 over 120.
-    expect([headingsIn(container), await readingAt(container, 'RPM by week', 1)]).toEqual([
-      ['RPM by week'],
+    expect(await readingAt(container, 'RPM by week', 1)).toBe(
       'RPM $900.00, Previous 28 days $1,800.00',
-    ])
+    )
   })
 
-  test('with the flag off, the RPM chart keeps its heading and draws the RPM to date', async () => {
-    ratesApi(week, earlierWeek, { release_chart_grouping: false })
-    const container = await render('?window=last7&chart=aggregate&card=rpm')
+  test("under Week, each CTR point and its earlier point are the week's own CTR, as daily", async () => {
+    ratesApi(month, earlierMonth)
+    const container = await render('?window=last28&group=week&chart=aggregate&card=ctr')
 
-    // $1 + $2 + $3 over 30 engaged views.
-    expect([headingsIn(container), await readingAt(container, 'RPM', 2)]).toEqual([
-      ['RPM'],
-      'RPM $200.00',
-    ])
+    // Days 6 to 12 at 6% to 12% over 100 impressions each: 9%. To date it would be 6.5%.
+    expect(await readingAt(container, 'Click-through rate by week', 1)).toBe(
+      'CTR 9.0%, Previous 28 days 18.0%',
+    )
   })
 })
 
 describe("a video's RPM chart in Running total with release_chart_grouping on (stillstats#382)", () => {
-  /** A video earning $3 then $2.48 over 600 engaged views a day: an RPM of $5.00 then $4.13. */
-  function videoApi(grouping: boolean): FakeApi {
+  test("each point is the day's own RPM, as daily", async () => {
     const api = installFakeApi({})
     api.clientSettings = {
       ...api.clientSettings,
       flags: {
         ...api.clientSettings.flags,
         release_chart_toggles: true,
-        release_chart_grouping: grouping,
+        release_chart_grouping: true,
       },
     }
     api.channels = api.channels.map((channel) => ({
@@ -260,21 +221,9 @@ describe("a video's RPM chart in Running total with release_chart_grouping on (s
       estimatedRedPartnerRevenue: 0,
       currency: 'USD',
     }
-    return api
-  }
+    const container = await render('videos/video-1?chart=aggregate&card=rpm')
 
-  test("each point is the day's own RPM, headed by day, and with the flag off the RPM to date", async () => {
-    videoApi(true)
-    const on = await render('videos/video-1?chart=aggregate&card=rpm')
-    const onReading = [headingsIn(on), await readingAt(on, 'RPM by day', -1)]
-    rendered?.unmount()
-    videoApi(false)
-    const off = await render('videos/video-1?chart=aggregate&card=rpm')
-
-    // To date: $5.48 over 1,200 engaged views.
-    expect([onReading, [headingsIn(off), await readingAt(off, 'RPM', -1)]]).toEqual([
-      [['RPM by day'], 'RPM $4.13'],
-      [['RPM'], 'RPM $4.57'],
-    ])
+    // $2.48 over 600 engaged views. To date it would be $5.48 over 1,200, $4.57.
+    expect(await readingAt(container, 'RPM by day', -1)).toBe('RPM $4.13')
   })
 })

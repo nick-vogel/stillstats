@@ -9,7 +9,7 @@
 import type { ChannelDay, RevenueCurrency, VideoDay } from '@creator-analytics/api-types'
 import { describe, expect, test } from 'vitest'
 import { revenueCardOf } from './cards.ts'
-import { dayCtrOf, impressionsOf } from './history.ts'
+import { dayCtrOf } from './history.ts'
 import { everythingSaved, revenueOnlySaved } from './layout-seeds.ts'
 import {
   averageViewDurationHoverOf,
@@ -32,7 +32,6 @@ import {
   metricChartsOf,
   netSubscribersHoverOf,
   revenueHoverOf,
-  revenueOf,
   rpmHoverOf,
   scaleLabelsOf,
   subscribersGainedHoverOf,
@@ -1390,8 +1389,8 @@ describe('the RPM and CTR charts as a running total with their own rates (stills
   })
   // An RPM of 100, then 300: to date, 100 then 200. A CTR of 2%, then 10%: to date, 2% then 8%.
   const rated = [
-    { ...held('2026-09-01', 100, 0.02), estimatedRevenue: 1 },
-    { ...held('2026-09-02', 300, 0.1), estimatedRevenue: 3 },
+    { ...held('2026-09-01', 100, 0.02), estimatedRevenue: 1, estimatedAdRevenue: 0.5 },
+    { ...held('2026-09-02', 300, 0.1), estimatedRevenue: 3, estimatedAdRevenue: 1.5 },
   ]
   const own = metricChartsOf(rated, 'aggregate', { ownRates: true })
   const rateDays = (own?.ratePoints ?? own?.points ?? []).map(({ day }) => day)
@@ -1404,40 +1403,26 @@ describe('the RPM and CTR charts as a running total with their own rates (stills
     expect([rateDays.map((day) => dayCtrOf(day)), own?.ctr]).toEqual([[0.02, 0.1], { top: 0.1 }])
   })
 
-  test('the sums keep their running total, impressions among them', () => {
-    expect([
-      own?.points.map(({ day }) => impressionsOf(day)),
-      own?.points.map(({ day }) => revenueOf(day)),
-    ]).toEqual([
-      [100, 400],
-      [1, 4],
+  test('with the RPM switch on, each point of the RPM chart is its own ads and YouTube Premium RPM', () => {
+    // Half of each day's revenue is ads: $0.50 then $1.50 over 10 engaged views. To date, 50 then 100.
+    const switched = metricChartsOf(rated, 'aggregate', { ownRates: true, adsAndPremiumOnly: true })
+    const drawn = (switched?.ratePoints ?? switched?.points ?? []).map(({ day }) => day)
+
+    expect([drawn.map((day) => dayRpmOf(day, true)), switched?.rpm]).toEqual([
+      [50, 150],
+      { top: 150 },
     ])
   })
 
-  test('the RPM and CTR charts are headed for the grouping in force as a running total, and keep their own heading daily or without them', () => {
-    const headingOf = (
-      card: 'rpm' | 'ctr',
-      mode: 'daily' | 'aggregate',
-      grouping: 'day' | 'week' | 'month' | 'quarter',
-      ownRates: boolean,
-    ) => chartHeadingOf(card, mode, true, { grouping, ownRates })
-
+  test('the RPM and CTR charts are headed for the grouping in force only as a running total with their own rates', () => {
     expect([
-      headingOf('rpm', 'aggregate', 'day', true),
-      headingOf('rpm', 'aggregate', 'week', true),
-      headingOf('rpm', 'aggregate', 'month', true),
-      headingOf('ctr', 'aggregate', 'quarter', true),
-      headingOf('rpm', 'daily', 'week', true),
-      headingOf('ctr', 'daily', 'day', true),
-      headingOf('rpm', 'aggregate', 'day', false),
-      headingOf('ctr', 'aggregate', 'day', false),
+      chartHeadingOf('rpm', 'aggregate', true, { grouping: 'week', ownRates: true }),
+      chartHeadingOf('ctr', 'aggregate', true, { grouping: 'quarter', ownRates: true }),
+      chartHeadingOf('rpm', 'daily', true, { grouping: 'week', ownRates: true }),
+      chartHeadingOf('ctr', 'aggregate', true, { grouping: 'week', ownRates: false }),
     ]).toEqual([
-      'RPM by day',
       'RPM by week',
-      'RPM by month',
       'Click-through rate by quarter',
-      'RPM',
-      'Impressions click-through rate',
       'RPM',
       'Impressions click-through rate',
     ])

@@ -78,7 +78,7 @@ export const metricChartsText = {
       month: 'Click-through rate by month',
       quarter: 'Click-through rate by quarter',
     },
-  } satisfies Record<RateChart, Record<ChartGrouping, string>>,
+  } satisfies Record<SummedRateChart, Record<ChartGrouping, string>>,
   modes: { daily: 'Daily', aggregate: 'Running total' } satisfies Record<ChartMode, string>,
   modesLabel: 'Show numbers as',
   runningTotalNote:
@@ -109,16 +109,16 @@ export function chartHeadingsOf(summaryCharts: boolean): Record<ChartCard, strin
 }
 
 /**
- * The charts whose line is a rate: with `release_chart_grouping` on (`ownRates`), each draws its
- * points' own rate in Running total mode, as daily, since a running total adds sums only
- * (stillstats#382). The average view duration chart keeps its own line whatever the flag
- * (stillstats#295).
+ * The charts of a rate the product works out from a day's or a period's sums: with
+ * `release_chart_grouping` on (`ownRates`), each draws its points' own rate in Running total mode,
+ * as daily, since a running total adds sums only (stillstats#382). The average view duration chart,
+ * YouTube's own ratio, keeps its own line whatever the flag (stillstats#295).
  */
-export const rateCharts = ['rpm', 'ctr'] as const satisfies readonly ChartCard[]
-export type RateChart = (typeof rateCharts)[number]
+const summedRateCharts = ['rpm', 'ctr'] as const satisfies readonly ChartCard[]
+type SummedRateChart = (typeof summedRateCharts)[number]
 
-export function isRateChart(card: ChartCard): card is RateChart {
-  return (rateCharts as readonly ChartCard[]).includes(card)
+export function isSummedRateChart(card: ChartCard): card is SummedRateChart {
+  return (summedRateCharts as readonly ChartCard[]).includes(card)
 }
 
 /** A chart heading's options: the grouping in force, and whether the rates keep their own line. */
@@ -140,7 +140,7 @@ export function chartHeadingOf(
   summaryCharts: boolean,
   { grouping = 'day', ownRates = false }: HeadingOptions = {},
 ): string {
-  if (mode === 'aggregate' && ownRates && isRateChart(card))
+  if (mode === 'aggregate' && ownRates && isSummedRateChart(card))
     return metricChartsText.runningTotalRateHeadings[card][grouping]
   const runningTotal =
     mode === 'aggregate' ? metricChartsText.runningTotalHeadings[card] : undefined
@@ -272,8 +272,7 @@ export function revenueOf(day: ChartDay): number {
  * times 1,000, or null with no engaged views or no revenue on the day. That revenue is the
  * estimated revenue, or ads plus YouTube Premium with the RPM switch on (`adsAndPremiumOnly`), a
  * missing source amount as 0. A running total day carries the sums up to it, so there it is the RPM
- * to date, never a running sum of daily RPM, which the RPM chart draws only with
- * `release_chart_grouping` off: with it on, the chart reads each point's own day (stillstats#382).
+ * to date, never a running sum of daily RPM.
  */
 export function dayRpmOf(day: ChartDay, adsAndPremiumOnly = false): number | null {
   if (!('estimatedRevenue' in day)) return null
@@ -322,15 +321,15 @@ export function metricChartsOf(
   const views = viewsChartOf(days, mode)
   if (!views) return null
   const drawn = views.points.map(({ day }) => day)
-  const ownRateDays = ownRates && mode === 'aggregate'
-  const rated = ownRateDays ? days : drawn
+  const drawsOwnRates = ownRates && mode === 'aggregate'
+  const rateDays = drawsOwnRates ? days : drawn
   const earning = daysCarryRevenue(drawn)
   const held = daysCarryHistory(drawn)
   const present = (values: (number | null)[]) =>
     values.filter((value): value is number => value !== null)
   return {
     points: views.points,
-    ...(ownRateDays ? { ratePoints: days.map((day) => ({ day })) } : {}),
+    ...(drawsOwnRates ? { ratePoints: days.map((day) => ({ day })) } : {}),
     engagedViews: { top: views.top },
     engagedViewsOnly: lineOf(drawn.map(({ engagedViews }) => engagedViews)),
     views: lineOf(drawn.map(({ views }) => views)),
@@ -345,9 +344,9 @@ export function metricChartsOf(
       : null,
     watchTime: lineOf(drawn.map(({ estimatedMinutesWatched }) => estimatedMinutesWatched)),
     revenue: earning ? lineOf(drawn.map(revenueOf)) : null,
-    rpm: earning ? lineOf(present(rated.map((day) => dayRpmOf(day, adsAndPremiumOnly)))) : null,
+    rpm: earning ? lineOf(present(rateDays.map((day) => dayRpmOf(day, adsAndPremiumOnly)))) : null,
     impressions: held ? lineOf(present(drawn.map(impressionsOf))) : null,
-    ctr: held ? lineOf(present(rated.map(dayCtrOf))) : null,
+    ctr: held ? lineOf(present(rateDays.map(dayCtrOf))) : null,
   }
 }
 

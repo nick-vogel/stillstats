@@ -235,7 +235,6 @@ function SummaryFiguresView({
       uploads: view.uploads,
       part,
       grouped,
-      // The RPM and CTR charts keep each point's own rate in Running total mode (stillstats#382).
       ownRates: grouped,
       toggled: chartToggles,
       // The views chart, and engaged views alone, with the flag on alone (stillstats#293), and the
