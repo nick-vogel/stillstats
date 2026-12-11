@@ -10884,6 +10884,8 @@ try {
         async () => {
           const mode = 'light mode at 1280px in edit mode'
           const where = `In ${mode}, "Add card":`
+          // The resize steps above leave the window at 1920px.
+          await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
           await everythingFrom(saved, mode)
           await editModeIn(mode)
           const addCard = await control('button', 'Add card')
