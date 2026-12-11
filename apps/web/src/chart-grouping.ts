@@ -281,6 +281,29 @@ export function periodsOf(days: ChartDay[], grouping: ChartGrouping): Period[] {
 }
 
 /**
+ * The earlier range's points (stillstats#281), one under each of the chosen range's periods, in
+ * order: the earlier range's day k laid on the chosen range's day k, so under a grouping its days
+ * fall in the chosen range's periods shifted back by the range's length, and each earlier point
+ * sums the same days of its range as the chosen point does, by the same rule per metric
+ * (`periodsOf`). An earlier day past the chosen range's days has no place and is left out. A point's
+ * day is the chosen point's, so it names nothing of its own.
+ */
+export function earlierPointsOf(
+  earlier: ChartDay[],
+  days: ChartDay[],
+  grouping: ChartGrouping,
+): ChartDay[] {
+  const first = days[0]?.day
+  const earlierFirst = earlier[0]?.day
+  if (first === undefined || earlierFirst === undefined) return []
+  const shift = daysFrom(earlierFirst, first)
+  const laid = earlier
+    .slice(0, days.length)
+    .map((day) => ({ ...day, day: addDays(day.day, shift) }))
+  return periodsOf(laid, grouping).map(({ point }) => point)
+}
+
+/**
  * A period's name in the numbers table, the hover cards and the x axis, in the reader's locale:
  * "Week of 1 Dec", or "Week of 1 Dec 2025" on a range across more than one calendar year or
  * wherever `withYear` asks for it, "Dec 2026", "Q4 2026", or the day's own place on the axis under

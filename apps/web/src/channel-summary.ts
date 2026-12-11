@@ -19,6 +19,7 @@ import {
   changeLineOf,
   countChangeOf,
   ctrChangeOf,
+  earlierLineNameOf,
   impressionsChangeOf,
   revenueChangeOf,
   watchHoursChangeOf,
@@ -145,6 +146,12 @@ export type SummaryView =
        * subscribers chart notes it (stillstats#294).
        */
       netSubscribersEveryFormat: boolean
+      /**
+       * The earlier range's days the charts' earlier line draws, laid as `daily` is, and the line's
+       * name, "Previous 28 days" (stillstats#281): with the comparison on (`compare`) and the answer
+       * carrying the earlier days, else null.
+       */
+      earlier: EarlierLine | null
       total: ViewsTotal
       bounds: RangeBounds
       /** The uploads of the window, newest first, which the upload markers show. */
@@ -152,6 +159,14 @@ export type SummaryView =
     }
   | { kind: 'refused'; message: string }
   | RefusedRangeView
+
+/**
+ * The charts' earlier line (stillstats#281): the earlier range's days, oldest first, and its name.
+ */
+export interface EarlierLine {
+  days: SummaryDay[]
+  name: string
+}
 
 /**
  * The summary's query: a custom range's start and end after the window. Every format leaves the
@@ -332,6 +347,21 @@ export function summaryViewOf(
       cards.push({ type: 'ctr', ...ctrCard, ...historyChangeOf(ctrCard, ctr) })
     }
   }
+  // The earlier days are laid as the range's own are: revenue only where the revenue card shows it,
+  // and net subscribers from their own days. With a format chosen, their whole channel's
+  // subscribers are no read of theirs, so they carry none, and the net subscribers chart draws no
+  // earlier line.
+  const earlierDaily = earlier?.daily
+  const earlierLine = earlierDaily
+    ? {
+        days: withNetSubscribersOf(
+          revenueShown ? earlierDaily : earlierDaily.map(withoutRevenue),
+          undefined,
+          body.format,
+        ),
+        name: earlierLineNameOf(earlier, locale),
+      }
+    : null
   return {
     kind: 'figures',
     cards,
@@ -350,6 +380,7 @@ export function summaryViewOf(
       body.format,
     ),
     netSubscribersEveryFormat: body.format !== 'all' && body.everyFormatSubscribers !== undefined,
+    earlier: earlierLine,
     total: {
       engagedViews: body.engagedViews,
       views: body.views,
