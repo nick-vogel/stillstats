@@ -46,6 +46,17 @@ const strokes: Record<SeriesLook, { stroke: string; strokeDasharray?: string }> 
 const partialDash = '2 4'
 
 /**
+ * The earlier range's line (stillstats#281): its series' own stroke, quieter, so it reads as the
+ * chart's own colour and never as a colour that grades it (ADR 0011).
+ */
+const earlierLook = { strokeOpacity: 0.4, strokeWidth: 1.5 }
+
+/** The key of a series' earlier line in a plot's rows. */
+function earlierKeyOf(key: string): string {
+  return `${key}-earlier`
+}
+
+/**
  * The RPM chart's one line: the whole estimated revenue's RPM, or with the RPM switch on
  * (`adsAndPremiumOnly`), the ads and YouTube Premium RPM.
  */
@@ -117,8 +128,23 @@ export function zeroPlaceOf([bottom, top]: [number, number]): number {
 
 type Row = { i: number } & Record<string, number | null>
 
-function rowOf(series: MetricSeries[], day: ChartDay, i: number): Row {
-  return Object.assign({ i }, ...series.map(({ key, numberOf }) => ({ [key]: numberOf(day) })))
+/**
+ * A plot's row at index `i`: each series' number on the chosen range's day, and on the earlier
+ * range's day at the same index, when the earlier line draws, none past its days.
+ */
+function rowOf(
+  series: MetricSeries[],
+  day: ChartDay,
+  i: number,
+  earlierDay: ChartDay | undefined,
+): Row {
+  return Object.assign(
+    { i },
+    ...series.map(({ key, numberOf }) => ({
+      [key]: numberOf(day),
+      [earlierKeyOf(key)]: earlierDay ? numberOf(earlierDay) : null,
+    })),
+  )
 }
 
 /**
@@ -135,37 +161,53 @@ function rowOf(series: MetricSeries[], day: ChartDay, i: number): Row {
  * A point that stands for a partial period (its `partial`, under a grouping) is joined to its
  * neighbour by a dashed segment rather than the solid line, drawn as a decorative line of its own,
  * so the line no one sees along the bottom edge owns the focus at every point there too.
+ * With `earlier` (stillstats#281), the earlier range's points, each at the index of the chosen
+ * point it lines up with, each series draws an earlier line first, under its own, in its quieter
+ * look (`earlierLook`), broken where the earlier range has no number, dashed into a partial period
+ * as the chosen line is, and decorative throughout, so the chosen line keeps the focus.
  */
 export function metricPlotDefinitionOf({
   points,
   series,
+  earlier,
   domain,
   cursor,
 }: {
   points: ChartPoint[]
   series: MetricSeries[]
+  earlier?: readonly (ChartDay | undefined)[] | undefined
   domain: [number, number]
   cursor: ChartCursorController<number, number>
 }) {
-  const rows = points.map(({ day }, i) => rowOf(series, day, i))
+  const rows = points.map(({ day }, i) => rowOf(series, day, i, earlier?.[i]))
   const [bottom, top] = domain
   const single = points.length === 1 ? points[0] : undefined
-  const edges = single ? [rowOf(series, single.day, -1), rowOf(series, single.day, 1)] : []
+  const edges = single
+    ? [rowOf(series, single.day, -1, earlier?.[0]), rowOf(series, single.day, 1, earlier?.[0])]
+    : []
   const partialSegmentEnds = single
     ? []
     : points.flatMap((point, i) => (i > 0 && (points[i - 1]?.partial || point.partial) ? [i] : []))
-  const lines = series.flatMap(({ key, look }) => {
-    const options = { x: 'i', y: key, strokeWidth: 2, ...strokes[look] } as const
+  const linesOf = (key: string, look: SeriesLook, quiet: boolean) => {
+    const options = {
+      x: 'i',
+      y: key,
+      strokeWidth: 2,
+      ...strokes[look],
+      ...(quiet ? earlierLook : {}),
+    } as const
     if (single) {
+      const point = lineY(rows, { ...options, id: key })
       return [
         decorative(lineY(edges, { ...options, id: `${key}-across` })),
-        lineY(rows, { ...options, id: key }),
+        quiet ? decorative(point) : point,
       ]
     }
     const solidRows = partialSegmentEnds.length
       ? rows.map((row, i) => (points[i]?.partial ? { ...row, [key]: null } : row))
       : rows
-    const line = lineY(solidRows, { ...options, id: key })
+    const solid = lineY(solidRows, { ...options, id: key })
+    const line = quiet ? decorative(solid) : solid
     const dashed = partialSegmentEnds.map((i) =>
       decorative(
         lineY(rows.slice(i - 1, i + 1), {
@@ -181,12 +223,23 @@ export function metricPlotDefinitionOf({
     const dots = alone.length
       ? [
           decorative(
-            dot(alone, { id: `${key}-alone`, x: 'i', y: key, r: 2, fill: strokes[look].stroke }),
+            dot(alone, {
+              id: `${key}-alone`,
+              x: 'i',
+              y: key,
+              r: 2,
+              fill: strokes[look].stroke,
+              ...(quiet ? { fillOpacity: earlierLook.strokeOpacity } : {}),
+            }),
           ),
         ]
       : []
     return [line, ...dashed, ...dots]
-  })
+  }
+  const earlierLines = earlier
+    ? series.flatMap(({ key, look }) => linesOf(earlierKeyOf(key), look, true))
+    : []
+  const lines = series.flatMap(({ key, look }) => linesOf(key, look, false))
   // A line with a gap, or one whose partial segments leave its own line a gap at a partial point.
   const brokenLine =
     partialSegmentEnds.length > 0 || rows.some((row) => series.some(({ key }) => row[key] === null))
@@ -202,6 +255,7 @@ export function metricPlotDefinitionOf({
     marks: [
       ruleY([bottom, top], { stroke: 'var(--line)', strokeWidth: 1, strokeOpacity: 1 }),
       ...everyDay,
+      ...earlierLines,
       ...lines,
     ],
     scales: {

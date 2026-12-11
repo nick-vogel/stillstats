@@ -10,9 +10,11 @@ import { everyFormatText } from './audience.ts'
 import { ChartGroupings, ChartModes, useChartGrouping, useChartMode } from './ChartModes.tsx'
 import { ChartToggles } from './ChartToggles.tsx'
 import { type ChartCursorGroup, CursorPlot, useChartCursor } from './CursorPlot.tsx'
+import type { EarlierLine } from './channel-summary.ts'
 import {
   axisNameOf,
   chartGroupingText,
+  earlierPointsOf,
   type Period,
   periodHoverOf,
   periodsOf,
@@ -39,6 +41,8 @@ import {
   subscribersGainedHoverOf,
   viewsHoverOf,
   watchHoursHoverOf,
+  withEarlierHoverOf,
+  withEarlierScalesOf,
 } from './metric-charts.ts'
 import {
   engagedViewsAloneSeries,
@@ -297,19 +301,26 @@ function ZeroLine({ place }: { place: number }) {
   )
 }
 
-/** A drawn point with the period it stands for, which names it and says how much of it it holds. */
+/**
+ * A drawn point with the period it stands for, which names it and says how much of it it holds,
+ * and with the earlier line on (stillstats#281), the earlier range's point under it.
+ */
 interface PeriodPoint extends ChartPoint {
   period: Period
+  earlier?: ChartDay | undefined
 }
 
 function MetricPlot({
   plot,
   points,
+  earlierName,
   group,
   overlay,
 }: {
   plot: Plot
   points: PeriodPoint[]
+  /** The earlier line's name, "Previous 28 days", while it draws (stillstats#281), else null. */
+  earlierName: string | null
   group: ChartCursorGroup
   /** Drawn in the plot's box under its chart: the upload days' lines, or nothing. */
   overlay?: ReactNode
@@ -317,18 +328,31 @@ function MetricPlot({
   const { heading, series } = plot
   const [bottom, top] = plot.domain
   const { cursor } = group
+  const earlier = useMemo(
+    () => (earlierName === null ? undefined : points.map((point) => point.earlier)),
+    [earlierName, points],
+  )
   // The definition's identity is the library's update boundary, so it changes only with its lines.
   const definition = useMemo(
     () =>
       metricPlotDefinitionOf({
         points,
         series,
+        earlier,
         domain: [bottom, top],
         cursor,
       }),
-    [points, series, bottom, top, cursor],
+    [points, series, earlier, bottom, top, cursor],
   )
   const history = isHistoryColumn(plot.card)
+  const cardAt = ({ day, period, earlier: earlierDay }: PeriodPoint) => {
+    const card = plot.cardOf(day)
+    const withEarlier =
+      earlierName !== null && earlierDay
+        ? withEarlierHoverOf(card, plot.cardOf(earlierDay), earlierName)
+        : card
+    return periodHoverOf(withEarlier, period, history)
+  }
   return (
     <div className="metric-chart">
       <h2>{heading}</h2>
@@ -355,7 +379,7 @@ function MetricPlot({
         <CursorPlot
           heading={heading}
           points={points}
-          cardOf={({ day, period }) => periodHoverOf(plot.cardOf(day), period, history)}
+          cardOf={cardAt}
           definition={definition}
           group={group}
           overlay={
@@ -437,6 +461,7 @@ export function MetricCharts({
   subscribersCard = false,
   netSubscribersEveryFormat = false,
   choice,
+  earlier = null,
 }: {
   days: ChartDay[]
   total: ViewsTotal
@@ -486,6 +511,13 @@ export function MetricCharts({
    * heading repeats (stillstats#291); absent where the cards toggle nothing.
    */
   choice?: ChartCardChoice | undefined
+  /**
+   * The earlier range's line (stillstats#281), which each chart drawn draws under its own where
+   * the earlier days would draw that chart too, or null for none: the channel summary's with the
+   * chart grouping and its chart layout on and the comparison on. Absent: none, as on a video's
+   * detail screen.
+   */
+  earlier?: EarlierLine | null | undefined
 }) {
   const { mode, changeMode } = useChartMode(route, navigate)
   const { saved } = usePreferences()
@@ -501,23 +533,42 @@ export function MetricCharts({
   // mode or the RPM switch.
   const periods = useMemo(() => periodsOf(days, grouping), [days, grouping])
   const pointDays = useMemo(() => periods.map(({ point }) => point), [periods])
-  const charts = useMemo(
-    () => metricChartsOf(pointDays, mode, { adsAndPremiumOnly }),
-    [pointDays, mode, adsAndPremiumOnly],
+  const earlierCharts = useMemo(
+    () =>
+      earlier
+        ? metricChartsOf(earlierPointsOf(earlier.days, days, grouping), mode, {
+            adsAndPremiumOnly,
+          })
+        : null,
+    [earlier, days, grouping, mode, adsAndPremiumOnly],
   )
+  const charts = useMemo(() => {
+    const own = metricChartsOf(pointDays, mode, { adsAndPremiumOnly })
+    return own && withEarlierScalesOf(own, earlierCharts)
+  }, [pointDays, mode, adsAndPremiumOnly, earlierCharts])
   const points = useMemo(
     () =>
       charts?.points.map((point, index) => {
         const period = periods[index] as Period
-        return { ...point, period, partial: period.partial !== null }
+        return {
+          ...point,
+          period,
+          partial: period.partial !== null,
+          earlier: earlierCharts?.points[index]?.day,
+        }
       }) ?? [],
-    [charts, periods],
+    [charts, periods, earlierCharts],
   )
   // Each point's x is its index, kept with the charts.
   const xs = useMemo(() => points.map((_, index) => index), [points])
   // One cursor for every chart, created here so a pointer, tap or key on any plot moves them all.
   const group = useChartCursor(xs)
-  const drawn = chartsDrawnOf(days, metrics, summaryCharts, subscribersCard, grouping)
+  const drawnOf = (drawnDays: ChartDay[]) =>
+    chartsDrawnOf(drawnDays, metrics, summaryCharts, subscribersCard, grouping)
+  const drawn = drawnOf(days)
+  // A chart draws the earlier line only where the earlier days would draw that chart themselves,
+  // so a refused earlier revenue read draws no revenue line at zero (stillstats#281).
+  const earlierDrawn = earlier ? drawnOf(earlier.days) : []
   // With the toggles on, the upload markers sit under the first chart shown, whatever chart that
   // is, and their day lines on every chart shown (stillstats#334); without them, under the engaged
   // views chart, so they show with it.
@@ -581,6 +632,7 @@ export function MetricCharts({
           <MetricPlot
             plot={plot}
             points={points}
+            earlierName={earlier && earlierDrawn.includes(plot.card) ? earlier.name : null}
             group={group}
             overlay={
               <>

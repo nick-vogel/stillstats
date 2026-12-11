@@ -349,6 +349,49 @@ describe('scoped YouTube gateway reads: quota, coalescing, pipelining and readCa
     expect(api.google.analyticsRequests.length - before).toBe(1)
   })
 
+  test('readManyScoped with optionalMisses calls Google for them only after every other miss, so they spend only the quota left', async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startApi(web)
+    const browser = await signIn(api, creator)
+    const youtubeChannelId = 'UC-optional-miss'
+    api.google.pickChannel(youtubeChannelId)
+    api.google.setChannel(youtubeChannelId, {
+      title: 'Optional Miss',
+      createdAt: '2020-01-01T00:00:00Z',
+      uploads: [],
+    })
+    await connect(browser)
+    const { channels } = await channelsOf(browser)
+    const channelId = channels[0]?.id
+    if (!channelId) throw new Error('expected connected channel')
+    const userId = await userIdOf(web, creator.email)
+    await web.asUser('quota-writer', (tx) =>
+      tx.sql.insert(quotaUsage).values({
+        api: 'analytics',
+        quotaDay: quotaDayOf(tx.now),
+        units: usableAnalyticsUnits - 1,
+      }),
+    )
+    const range = { startDate: '2026-10-01', endDate: '2026-10-03' }
+    const earlierRange = { startDate: '2026-09-28', endDate: '2026-09-30' }
+
+    // The optional read comes first in the batch, where it would take the one unit left.
+    const [earlier, totals] = await api.gateway.readManyScoped(
+      (work) => web.asUser(userId, work),
+      channelId,
+      [
+        { name: 'earlierChannelTotals', request: earlierRange },
+        { name: 'channelTotals', request: range },
+      ] as const,
+      { optionalMisses: new Set(['earlierChannelTotals']) },
+    )
+
+    expect([totals.ok, earlier]).toEqual([true, { ok: false, refusal: 'quota_reserved' }])
+  })
+
   test('a leader scope failure does not fail an authorized follower waiting on the same flight', async ({
     web,
     clock,

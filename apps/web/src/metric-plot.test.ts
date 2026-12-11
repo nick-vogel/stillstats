@@ -320,3 +320,122 @@ describe('a plot with a partial period, under a grouping (stillstats#249)', () =
     expect([...new Set(scene.points.map(({ xValue }) => xValue))].sort()).toEqual([0, 1, 2, 3])
   })
 })
+
+// stillstats#281: the earlier range drawn as a second line, its day k under the chosen range's day
+// k. The scene has no stylesheet, so these read the stroke the plot asks for; the browser walk
+// checks the line is drawn under the chosen one in Chrome, and Nick checks its look at /app.
+describe("the earlier range's line", () => {
+  const sceneWithEarlier = (
+    days: (VideoDay | ChannelDay)[],
+    earlier: (VideoDay | ChannelDay | undefined)[],
+    card: keyof typeof stackedSeries,
+    domain: [number, number],
+    partial: boolean[] = [],
+  ) =>
+    createChartScene(
+      metricPlotDefinitionOf({
+        points: days.map((day, i) => ({ day, partial: partial[i] === true })),
+        series: stackedSeries[card],
+        earlier,
+        domain,
+        cursor: createChartCursor<number, number>(),
+      }),
+      size,
+    )
+
+  /** The lines in the chart's own colour, in the order the scene paints them. */
+  const accentLines = (nodes: readonly unknown[]) =>
+    linesOf(nodes).filter(({ style }) => style?.stroke === 'var(--accent)')
+
+  test("draws the earlier range's day k at the chosen range's day k", () => {
+    const scene = sceneWithEarlier(
+      [dayOf(0, 0), dayOf(5, 5), dayOf(10, 10)],
+      [dayOf(10, 10), dayOf(0, 0), dayOf(5, 5)],
+      'views',
+      [0, 10],
+    )
+
+    const [earlierLine] = accentLines(scene.nodes)
+    expect(earlierLine?.points).toEqual([
+      [0, 0],
+      [size.width / 2, size.height],
+      [size.width, size.height / 2],
+    ])
+  })
+
+  test("is drawn first, under the chosen line, in the chart's own colour made quieter", () => {
+    const scene = sceneWithEarlier(
+      [dayOf(1, 1), dayOf(2, 2)],
+      [dayOf(2, 2), dayOf(1, 1)],
+      'views',
+      [0, 2],
+    )
+
+    const [earlierLine, chosenLine] = accentLines(scene.nodes)
+    const opacityOf = (line: Polyline | undefined) =>
+      (line?.style as { strokeOpacity?: number } | undefined)?.strokeOpacity ?? 1
+    expect(chosenLine?.points.map(([, y]) => y)).toEqual([size.height / 2, 0])
+    expect(opacityOf(chosenLine)).toBe(1)
+    expect(opacityOf(earlierLine)).toBeLessThan(1)
+    expect(opacityOf(earlierLine)).toBeGreaterThan(0)
+  })
+
+  test('leaves the focus to the chosen line, so the shared cursor names the same point on every plot', () => {
+    const scene = sceneWithEarlier(
+      [dayOf(1, 1), dayOf(2, 2)],
+      [dayOf(2, 2), dayOf(1, 1)],
+      'views',
+      [0, 2],
+    )
+
+    expect([
+      accentLines(scene.nodes).length,
+      new Set(scene.points.map(({ markId }) => markId)),
+    ]).toEqual([2, new Set(['views'])])
+  })
+
+  test('draws no earlier point at a day the stored history does not hold', () => {
+    const held = (impressions: number): ChannelDay => ({ ...dayOf(1, 1), impressions, ctr: 0.1 })
+    const scene = sceneWithEarlier(
+      [held(100), held(100), held(100), held(100)],
+      [dayOf(1, 1), dayOf(1, 1), held(300), held(200)],
+      'impressions',
+      yDomainOf(300),
+    )
+
+    const [earlierLine] = accentLines(scene.nodes)
+    // The days sit at a third of the width apart: 0, 133, 267 and 400.
+    expect(earlierLine?.points.map(([x]) => Math.round(x))).toEqual([267, 400])
+  })
+
+  test('draws no earlier point past the days the earlier range holds', () => {
+    const scene = sceneWithEarlier(
+      [dayOf(1, 1), dayOf(1, 1), dayOf(1, 1)],
+      [dayOf(2, 2), dayOf(2, 2)],
+      'views',
+      [0, 2],
+    )
+
+    const [earlierLine] = accentLines(scene.nodes)
+    expect(earlierLine?.points.map(([x]) => x)).toEqual([0, size.width / 2])
+  })
+
+  test('dashes its segment into a partial period, as the chosen line does', () => {
+    const scene = sceneWithEarlier(
+      [dayOf(1, 1), dayOf(2, 2), dayOf(1, 1)],
+      [dayOf(2, 2), dayOf(1, 1), dayOf(2, 2)],
+      'views',
+      [0, 2],
+      [false, false, true],
+    )
+
+    const dashed = accentLines(scene.nodes).filter(
+      ({ style }) => (style as { strokeDasharray?: string }).strokeDasharray === '2 4',
+    )
+    // The chosen line's segment into the partial last period, and the earlier line's.
+    expect(dashed.map(({ points }) => points.map(([, y]) => y))).toEqual([
+      [size.height / 2, 0],
+      [0, size.height / 2],
+    ])
+  })
+})

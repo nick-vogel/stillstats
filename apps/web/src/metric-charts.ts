@@ -293,6 +293,49 @@ export function metricChartsOf(
   }
 }
 
+/** A line's scale wide enough for `earlier` too, or `own` as it is with no earlier line. */
+function widerOf<Line extends MetricLine | null>(own: Line, earlier: MetricLine | null): Line {
+  if (own === null || earlier === null) return own
+  return lineOf([own.top, own.bottom ?? 0, earlier.top, earlier.bottom ?? 0]) as Line
+}
+
+/**
+ * The charts' lines with each scale wide enough for the earlier range's line on the same chart
+ * (stillstats#281), so neither line is drawn past an edge: its top the highest of both, its bottom
+ * the lowest. A chart is drawn exactly when the chosen range's days draw it, so a line the earlier
+ * days lack, such as revenue on a refused earlier revenue read, leaves the scale as it is.
+ */
+export function withEarlierScalesOf(charts: MetricLines, earlier: MetricLines | null): MetricLines {
+  if (!earlier) return charts
+  return {
+    ...charts,
+    engagedViews: { top: Math.max(charts.engagedViews.top, earlier.engagedViews.top) },
+    engagedViewsOnly: widerOf(charts.engagedViewsOnly, earlier.engagedViewsOnly),
+    views: widerOf(charts.views, earlier.views),
+    subscribersGained: widerOf(charts.subscribersGained, earlier.subscribersGained),
+    subscribers: widerOf(charts.subscribers, earlier.subscribers),
+    averageViewDuration: widerOf(charts.averageViewDuration, earlier.averageViewDuration),
+    watchTime: widerOf(charts.watchTime, earlier.watchTime),
+    revenue: widerOf(charts.revenue, earlier.revenue),
+    rpm: widerOf(charts.rpm, earlier.rpm),
+    impressions: widerOf(charts.impressions, earlier.impressions),
+    ctr: widerOf(charts.ctr, earlier.ctr),
+  }
+}
+
+/**
+ * A hover card with the earlier line's figure at its point after its own (stillstats#281): the
+ * line's name, "Previous 28 days", and the first figure of the chart's own card at the earlier
+ * point, or the name alone where the earlier point has none, as on a day the stored history does
+ * not hold.
+ */
+export function withEarlierHoverOf(card: HoverCard, earlier: HoverCard, name: string): HoverCard {
+  return {
+    ...card,
+    values: [...card.values, { label: name, value: earlier.values[0]?.value ?? '' }],
+  }
+}
+
 /** A chart's y axis labels: the number at its top edge and the one at its bottom edge. */
 export interface ScaleLabels {
   top: string

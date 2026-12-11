@@ -175,7 +175,8 @@ export interface SummaryStart {
  * Subscribers card, whose net subscribers chart draws while the layout holds it (stillstats#294),
  * and the average view duration card, whose chart draws under the Day grouping alone
  * (stillstats#295). With `grouped` (`release_chart_grouping`, stillstats#249) the charts and the
- * numbers table group their days by the grouping in force.
+ * numbers table group their days by the grouping in force, and with `chartToggles` too, the charts
+ * draw the earlier range's line under their own while the cards show their change (stillstats#281).
  */
 function SummaryFiguresView({
   view,
@@ -241,6 +242,9 @@ function SummaryFiguresView({
       netSubscribersEveryFormat: view.netSubscribersEveryFormat,
       // The charts card's heading toggles (stillstats#291), with the flag on alone.
       choice: chartToggles ? choice : undefined,
+      // The view's earlier line is already null while the cards show no change, so one switch
+      // takes both (stillstats#281).
+      earlier: grouped && chartToggles ? view.earlier : null,
     }
     return (
       <ChunkErrorBoundary resetKey={`${route.window}:${route.format}`}>

@@ -236,7 +236,11 @@
 // the last 365 days when the toolbar's held place is not as tall as the landed toolbar under Day,
 // Week, Month or Quarter (stillstats#357); and with the same held read, at 1440x900 and 375px on
 // the last 90 and the last 28 days under Week, when the numbers table's top or height in the
-// placeholder is not where it lands, or a landed body row takes more than one line (stillstats#336).
+// placeholder is not where it lands, or a landed body row takes more than one line (stillstats#336);
+// and with the card comparison on too, the same held read, at 1440x900 and 375px on the last 28
+// days by day and under Week, when the charts' top or height or the numbers table's top in the
+// placeholder is not where it lands, or the engaged views chart paints no earlier line in the
+// accent at a stroke opacity under 1 before its chosen line (stillstats#281).
 // After those, at 1280px in light mode, it drags with
 // the real mouse (stillstats#130): outside edit mode a drag moves nothing and saves nothing; in edit mode a drag
 // of a card's handle onto another card puts it in that card's place, as the arrow keys would, with
@@ -9495,6 +9499,53 @@ try {
             },
             { release_chart_grouping: true },
           ),
+      )
+    }
+
+    // stillstats#281: with the card comparison and the chart grouping on beside the toggles, the
+    // summary's read held through the Fetch domain, at 1440x900 and 375px on the last 28 days by
+    // day and under Week, the charts card's top and height and the numbers table's top are the
+    // placeholder's when the numbers land, so the earlier line moves nothing; and on the engaged
+    // views chart, Chrome paints the earlier line in the accent at a stroke opacity under 1 before
+    // the chosen line, at full opacity, so the earlier line sits under it.
+    for (const [width, metrics] of widths) {
+      await walk(`state: the earlier line is drawn under the chosen one at ${width}`, () =>
+        withChartToggles(
+          async () => {
+            await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+            const problems: string[] = []
+            for (const grouping of ['day', 'week'] as const) {
+              const where = `With the comparison and the grouping on at ${width}, on the last 28 days under ${grouping},`
+              await chartsLanding(where, [toggleHeadings.engagedViews], problems, {
+                path: `/app/?window=last28&group=${grouping}`,
+              })
+              const plot = `document.querySelector('section.metric-charts .metric-chart .cursor-plot-chart svg')`
+              await waitFor(
+                `(${plot}?.querySelectorAll('path, polyline').length ?? 0) > 1`,
+                `${where} the engaged views chart drew no lines`,
+              )
+              const lines = (await evaluate(`(() => {
+                const probe = document.createElement('span')
+                probe.style.color = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()
+                document.body.append(probe)
+                const accent = getComputedStyle(probe).color
+                probe.remove()
+                return [...${plot}.querySelectorAll('path, polyline')]
+                  .filter((line) => getComputedStyle(line).stroke === accent)
+                  .map((line) => Number(getComputedStyle(line).strokeOpacity))
+              })()`)) as number[]
+              const firstQuiet = lines.findIndex((opacity) => opacity > 0 && opacity < 1)
+              const firstChosen = lines.indexOf(1)
+              if (firstQuiet === -1 || firstChosen === -1 || firstQuiet > firstChosen) {
+                problems.push(
+                  `${where} the accent lines' stroke opacities in paint order are ${JSON.stringify(lines)}: no quieter earlier line painted before the chosen one`,
+                )
+              }
+            }
+            if (problems.length > 0) throw new Error(problems.join('; '))
+          },
+          { release_chart_grouping: true, release_card_comparison: true },
+        ),
       )
     }
 

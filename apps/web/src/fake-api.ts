@@ -512,7 +512,8 @@ export interface FakeApi {
   /**
    * The earlier range the channel summary answers in every window while the stored
    * `compareToEarlierRange` is on, as the API reads it, which the cards' change reads
-   * (stillstats#248): absent unless set, as with the comparison off.
+   * (stillstats#248), and with its `daily`, the charts' earlier line (stillstats#281): absent
+   * unless set, as with the comparison off.
    */
   summaryEarlier?: ChannelSummaryAnswer['earlier']
   /**

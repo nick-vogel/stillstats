@@ -176,6 +176,13 @@ export interface ReadManyOptions {
    * that read while warm-cache requests still read every entry in a single SQL query).
    */
   gateMiss?: keyof Reads
+  /**
+   * Read names whose cache misses call Google only after every other miss in this batch has, so
+   * they spend only the quota the others leave, in the batch's order (stillstats#281: the summary's
+   * earlier reads, which never refuse the summary). Still one SQL query when warm, and a probe in
+   * `probeMissGroup` carries over: a refused probe answers them, a passed one lets them run.
+   */
+  optionalMisses?: ReadonlySet<keyof Reads>
 }
 /** One read entry in a `readManyScoped` batch. */
 export type ScopedReadItem<K extends keyof Reads = keyof Reads> = {
@@ -1498,7 +1505,49 @@ export function createYouTubeGateway({
       return waveResults
     }
 
-    // Step 2: Run cache misses in waves (gate -> primary + first probe -> deferred probes).
+    /**
+     * Runs `entries` as a primary wave with the first miss of `probeMissGroup` in it, then the
+     * group's other misses once that probe has passed, or answers them with its refusal. With a
+     * probe result from earlier waves (`probed`), the group's misses follow it instead of probing
+     * again. Returns the probe's result, if any probe has run.
+     */
+    async function runProbedWaves(
+      entries: MissEntry[],
+      probed: AnyResult | undefined,
+    ): Promise<AnyResult | undefined> {
+      const primaryWave: MissEntry[] = []
+      const deferredProbe: MissEntry[] = []
+      let probeEntry: MissEntry | null = null
+      for (const entry of entries) {
+        const [, { indices, item }] = entry
+        if (!probeGroup?.has(item.name) || probed?.ok) {
+          primaryWave.push(entry)
+        } else if (probed) {
+          for (const index of indices) results[index] = probed
+        } else if (!probeEntry) {
+          probeEntry = entry
+          primaryWave.push(entry)
+        } else {
+          deferredProbe.push(entry)
+        }
+      }
+
+      const primaryMap = await runWave(primaryWave)
+      const probeResult = probed ?? (probeEntry ? primaryMap.get(probeEntry[0]) : undefined)
+      if (deferredProbe.length > 0 && probeResult) {
+        if (probeResult.ok) {
+          await runWave(deferredProbe)
+        } else {
+          for (const [, { indices }] of deferredProbe) {
+            for (const index of indices) results[index] = probeResult
+          }
+        }
+      }
+      return probeResult
+    }
+
+    // Step 2: Run cache misses in waves (gate -> primary + first probe -> deferred probes, then
+    // the optional misses the same way from what quota is left).
     let gatedOut = false
     if (missesByKey.size > 0) {
       const missEntries = [...missesByKey.entries()]
@@ -1525,33 +1574,11 @@ export function createYouTubeGateway({
       }
 
       if (!gatedOut && rest.length > 0) {
-        const primaryWave: MissEntry[] = []
-        const deferredProbe: MissEntry[] = []
-        let probeEntry: MissEntry | null = null
-        for (const entry of rest) {
-          if (probeGroup?.has(entry[1].item.name)) {
-            if (!probeEntry) {
-              probeEntry = entry
-              primaryWave.push(entry)
-            } else {
-              deferredProbe.push(entry)
-            }
-          } else {
-            primaryWave.push(entry)
-          }
-        }
-
-        const primaryMap = await runWave(primaryWave)
-        const probeResult = probeEntry ? primaryMap.get(probeEntry[0]) : undefined
-        if (deferredProbe.length > 0 && probeResult) {
-          if (probeResult.ok) {
-            await runWave(deferredProbe)
-          } else {
-            for (const [, { indices }] of deferredProbe) {
-              for (const index of indices) results[index] = probeResult
-            }
-          }
-        }
+        const optional = options?.optionalMisses
+        const required = rest.filter(([, { item }]) => !optional?.has(item.name))
+        const optionalRest = rest.filter(([, { item }]) => optional?.has(item.name))
+        const probed = await runProbedWaves(required, undefined)
+        if (optionalRest.length > 0) await runProbedWaves(optionalRest, probed)
       }
     }
 

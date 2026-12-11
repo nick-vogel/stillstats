@@ -1298,6 +1298,24 @@ describe('the summary read over every short run of window, switch, save and read
   ): Promise<void> {
     const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) }, flags)
     api.preferences = { ...api.preferences, compareToEarlierRange: compareSaved }
+    // With the charts' earlier line on (stillstats#281), two days, so a key step on the engaged
+    // views chart reads its card again, and the earlier range's two days under them.
+    const charting = flags.release_chart_grouping === true
+    if (charting) {
+      api.summaryDays = [
+        { day: '2026-10-03', engagedViews: 600, views: 700, estimatedMinutesWatched: 300 },
+        { day: '2026-10-04', engagedViews: 600, views: 800, estimatedMinutesWatched: 438 },
+      ]
+      if (api.summaryEarlier) {
+        api.summaryEarlier = {
+          ...api.summaryEarlier,
+          daily: [
+            { day: '2026-09-05', engagedViews: 500, views: 600, estimatedMinutesWatched: 200 },
+            { day: '2026-09-06', engagedViews: 400, views: 500, estimatedMinutesWatched: 100 },
+          ],
+        }
+      }
+    }
     rendered = await renderApp('?window=last28')
     const container = rendered.container
     const isRead = ({ method, path }: { method: string; path: string }) =>
@@ -1337,6 +1355,36 @@ describe('the summary read over every short run of window, switch, save and read
         expect(twin, `${where(step)}: a second read of ${query} while one is out`).toBeUndefined()
         sent.push({ query, moves: windowMoves, answered: false })
       }
+    }
+
+    /**
+     * Whether the engaged views chart draws the earlier line, read off its hover card at its first
+     * point after a step from its last, or null with no chart drawn.
+     */
+    async function earlierLineShown(): Promise<boolean | null> {
+      const plot = container.querySelector<HTMLElement>('.metric-chart .chart-plot')
+      if (!plot) return null
+      const key = (name: string) =>
+        act(async () => {
+          plot.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true }))
+        })
+      await act(async () => plot.focus())
+      await key('End')
+      await key('Home')
+      const reading = container.querySelector(
+        '.metric-chart p.visually-hidden[aria-live="polite"] > span',
+      )?.textContent
+      await key('Escape')
+      return reading?.includes('Previous 28 days') ?? false
+    }
+
+    async function checkEarlierLine(step: string): Promise<void> {
+      if (!charting || !figures()) return
+      // The charts' earlier line shows exactly when the cards' change does: one switch, one read.
+      const changeShown = linesOnView().engagedViews != null
+      expect(await earlierLineShown(), `${where(step)}: the earlier line against the change`).toBe(
+        changeShown,
+      )
     }
 
     function checkLines(step: string): void {
@@ -1417,10 +1465,17 @@ describe('the summary read over every short run of window, switch, save and read
       }
       noteSent(step)
       checkLines(step)
+      await checkEarlierLine(step)
       if (step === 'read fails' && before.figures) {
         // Once a window's figures have landed, only a refresh of the change is read over them, and
-        // its failure never takes them away.
+        // its failure never takes them away, nor the charts' own line.
         expect(figures(), `${where(step)}: a failed refresh took the figures away`).toBe(true)
+        if (charting) {
+          expect(
+            container.querySelector('.metric-chart .chart-plot'),
+            `${where(step)}: a failed refresh took the chart away`,
+          ).not.toBeNull()
+        }
       }
       if (step === 'switch' && before.placeholders) {
         // A press while the window is read sends nothing: the read out is the one that fills it.
@@ -1430,12 +1485,17 @@ describe('the summary read over every short run of window, switch, save and read
       }
     }
 
-    for (let round = 0; round < 40; round += 1) {
-      const landed = (await settleSave(false)) || (await settleRead(false))
-      noteSent('the end')
-      checkLines('the end')
-      if (!landed) break
+    async function landEverything(step: string): Promise<void> {
+      for (let round = 0; round < 40; round += 1) {
+        const landed = (await settleSave(false)) || (await settleRead(false))
+        noteSent(step)
+        checkLines(step)
+        await checkEarlierLine(step)
+        if (!landed) break
+      }
     }
+
+    await landEverything('the end')
 
     // A window with no view landed has a read out or an alert: once everything lands, the cards
     // hold figures, or the summary's alert stands in their place, never placeholders or nothing.
@@ -1450,6 +1510,26 @@ describe('the summary read over every short run of window, switch, save and read
     if (!flags.release_card_comparison) {
       // With the flags off, the summary is read once for each window, as before stillstats#279.
       expect(reads().length, `${where('the end')}: reads with the flags off`).toBe(windowMoves)
+    }
+    if (charting) {
+      // Every run ends with the change on and its read landed, so the earlier line's check can
+      // fail on each: a window whose read failed is read again, and a switch left off goes on.
+      if (!figures()) {
+        await chooseWindow(cycle[(cycle.indexOf(current) + 1) % cycle.length] ?? 'last28')
+        noteSent('the recovery')
+        await landEverything('the recovery')
+      }
+      const shown = container.querySelector<HTMLInputElement>('.controls-bar input[role="switch"]')
+      if (shown && !shown.checked) {
+        await act(async () => shown.click())
+        await settle()
+        noteSent('the recovery')
+        await landEverything('the recovery')
+      }
+      expect(
+        [linesOnView().engagedViews != null, await earlierLineShown()],
+        `${where('the recovery')}: the change and the earlier line, on`,
+      ).toEqual([true, true])
     }
   }
 
@@ -1474,6 +1554,16 @@ describe('the summary read over every short run of window, switch, save and read
     'with the flags on and the switch saved off: %s',
     async ([run]) => {
       await play(run.split(', ') as Step[], bothFlags, false)
+    },
+  )
+
+  // stillstats#281: the charts' earlier line rides on the same read and the same switch.
+  const chartFlags = { ...bothFlags, release_chart_grouping: true, release_chart_toggles: true }
+
+  test.for(runsOf(everyStep, ['window', 'switch'], 3).map((steps) => [steps.join(', ')] as const))(
+    'with the chart flags on too and the switch saved on: %s',
+    async ([run]) => {
+      await play(run.split(', ') as Step[], chartFlags, true)
     },
   )
 

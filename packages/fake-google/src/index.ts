@@ -155,9 +155,13 @@ export interface FakeGoogle {
    * The Analytics API answers every later report request with this HTTP error status. With
    * `error`, the body carries Google's legacy error detail, `errors: [{ message, domain, reason }]`,
    * as Google's 403 for `quotaExceeded` does; without it, the message is `Backend Error` and the
-   * body has no reason.
+   * body has no reason. With `only`, the queries it picks alone fail, and every other is answered.
    */
-  failAnalytics(status: number, error?: { reason: string; message: string }): void
+  failAnalytics(
+    status: number,
+    error?: { reason: string; message: string },
+    only?: (query: URLSearchParams) => boolean,
+  ): void
   /**
    * Every later Data API request to this path, such as `/youtube/v3/playlistItems`, gets no
    * answer: the fake destroys its connection, as a network outage would.
@@ -464,6 +468,7 @@ export async function startFakeGoogle(): Promise<FakeGoogle> {
   let analyticsFailure: {
     status: number
     error: { reason: string; message: string } | undefined
+    only: ((query: URLSearchParams) => boolean) | undefined
   } | null = null
   const droppedDataApiPaths = new Set<string>()
   let analyticsDropped = false
@@ -736,7 +741,7 @@ export async function startFakeGoogle(): Promise<FakeGoogle> {
     analyticsRequests.push(query)
     if (analyticsDropped) return void res.destroy()
     if (analyticsHeld) return
-    if (analyticsFailure !== null) {
+    if (analyticsFailure !== null && (analyticsFailure.only?.(query) ?? true)) {
       const { status, error } = analyticsFailure
       return answer(
         res,
@@ -956,8 +961,8 @@ export async function startFakeGoogle(): Promise<FakeGoogle> {
     setLastProcessedDay(day) {
       data.lastProcessedDay = day
     },
-    failAnalytics(status, error) {
-      analyticsFailure = { status, error }
+    failAnalytics(status, error, only) {
+      analyticsFailure = { status, error, only }
     },
     dropDataApi(pathname) {
       droppedDataApiPaths.add(pathname)
