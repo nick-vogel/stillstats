@@ -520,6 +520,7 @@ export function ChannelSummaryFigures({
   chartToggles = false,
   cardComparison = false,
   bounds = null,
+  onBounds,
 }: {
   channel: ListedChannel | null
   route: Route
@@ -551,11 +552,14 @@ export function ChannelSummaryFigures({
    */
   cardComparison?: boolean | undefined
   /**
-   * The channel's days from its last answer on this page load, the video list's, which App keeps
-   * for the channel on view (`useChannelBounds`), or none yet: where the numbers table's place
-   * starts and ends a window under a grouping (stillstats#336). None when absent, as outside App.
+   * The channel's days from its last answer on this page load, the summary's or the video list's,
+   * which App keeps for the channel on view (`useChannelBounds`), or none yet: where the numbers
+   * table's place starts and ends a window under a grouping (stillstats#336). None when absent, as
+   * outside App.
    */
   bounds?: RangeBounds | null | undefined
+  /** Takes the channel's days from each summary that lands for the window on view. */
+  onBounds?: ((bounds: RangeBounds) => void) | undefined
   /** Opens the revenue consent screen for the channel on view. */
   onGiveRevenueConsent: () => void
   /** What the video list shows, which the summary's place draws in a window after publish. */
@@ -695,6 +699,11 @@ export function ChannelSummaryFigures({
   )
 
   const landed = useRangeFallback(view, route, navigate)
+  useEffect(() => {
+    if (landed?.kind === 'figures' && read?.kind === 'read' && read.key === readKey) {
+      onBounds?.(landed.bounds)
+    }
+  }, [landed, read, readKey, onBounds])
   const shown = summary !== null
   // Preload the chart library chunk in the background once the screen mounts so it lands alongside
   // the summary response without delaying first paint or the video list.

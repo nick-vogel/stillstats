@@ -10,7 +10,14 @@
 
 import { act } from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { fakeVideo, installFakeApi, type RenderedApp, renderApp, settle } from './fake-api.ts'
+import {
+  fakeChannel,
+  fakeVideo,
+  installFakeApi,
+  type RenderedApp,
+  renderApp,
+  settle,
+} from './fake-api.ts'
 
 vi.mock('./analytics.ts', () => ({ track: vi.fn() }))
 
@@ -106,11 +113,11 @@ describe('the note on how current the numbers are, in the controls bar (stillsta
 
   test('with the flag on, the bar shows nothing until an answer gives the processed day', async () => {
     const api = apiWith(true)
-    // App renders under StrictMode, so the list is read twice and the second read is the one shown.
-    const reads = [
-      api.hold('GET /api/channels/c-1/videos'),
-      api.hold('GET /api/channels/c-1/videos'),
-    ]
+    // App renders under StrictMode, so each screen's answer is read twice and the second read is
+    // the one shown.
+    const reads = ['summary', 'summary', 'videos', 'videos'].map((path) =>
+      api.hold(`GET /api/channels/c-1/${path}`),
+    )
     rendered = await renderApp('?window=last28')
 
     expect(bar().textContent).not.toContain('Data through')
@@ -122,5 +129,58 @@ describe('the note on how current the numbers are, in the controls bar (stillsta
     await settle()
 
     expect(bar().textContent).toContain(line)
+  })
+
+  test("with the flag on, the summary's answer gives the bar the processed day while the video list is still read", async () => {
+    const api = apiWith(true)
+    const reads = [
+      api.hold('GET /api/channels/c-1/videos'),
+      api.hold('GET /api/channels/c-1/videos'),
+    ]
+    rendered = await renderApp('?window=last28')
+
+    expect(document.querySelector('.summary-grid')).not.toBeNull()
+    expect(bar().textContent).toContain(line)
+    expect(bar().querySelector(`button[aria-label="${buttonName}"]`)).not.toBeNull()
+
+    await act(async () => {
+      for (const read of reads) read.release()
+    })
+    await settle()
+
+    expect(timesShown(line)).toBe(1)
+  })
+
+  test("with the flag on, the summary's answer gives the bar the processed day when the video list fails", async () => {
+    const api = apiWith(true)
+    api.failNext('GET /api/channels/c-1/videos')
+    api.failNext('GET /api/channels/c-1/videos')
+    rendered = await renderApp('?window=last28')
+
+    expect(document.querySelector('.summary-grid')).not.toBeNull()
+    expect(bar().textContent).toContain(line)
+    expect(bar().querySelector(`button[aria-label="${buttonName}"]`)).not.toBeNull()
+    expect(timesShown(note)).toBe(0)
+  })
+
+  test("with the flag on, a channel switch drops the other channel's processed day until the new channel's answer lands", async () => {
+    const api = apiWith(true)
+    api.channels = [fakeChannel, { ...fakeChannel, id: 'c-2', title: 'Second channel' }]
+    const inner = globalThis.fetch
+    vi.stubGlobal('fetch', (input: string, init?: RequestInit) =>
+      new URL(input, 'http://localhost').pathname.startsWith('/api/channels/c-2/')
+        ? new Promise<Response>(() => {})
+        : inner(input, init),
+    )
+    rendered = await renderApp('?window=last28')
+    expect(bar().textContent).toContain(line)
+
+    await act(async () => window.history.pushState(null, '', '/?channel=c-2&window=last28'))
+    await act(async () => window.dispatchEvent(new PopStateEvent('popstate')))
+    await settle()
+
+    expect(rendered.address()).toContain('channel=c-2')
+    expect(bar().textContent).not.toContain('Data through')
+    expect(bar().querySelector(`button[aria-label="${buttonName}"]`)).toBeNull()
   })
 })

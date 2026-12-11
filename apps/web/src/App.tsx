@@ -725,8 +725,8 @@ export function App({
       ? routeToUpgrade(route)
       : null
   // The days a custom range can cover on the channel screen and the Audience screen, from the last
-  // answer of the video list, which is read in every window, or of the Audience screen. They are
-  // the channel's own, so another channel's are dropped.
+  // answer of the summary, of the video list, which is read in every window, or of the Audience
+  // screen. They are the channel's own, so another channel's are dropped.
   const [channelBounds, takeListBounds] = useChannelBounds(shownChannelId)
   const address = addressOf(route)
   const failedSaveOnView = failedSaveOn(failedSave, address)
@@ -1746,6 +1746,7 @@ export function App({
                             chartToggles={flagOf(clientSettings, 'release_chart_toggles')}
                             cardComparison={cardComparison}
                             bounds={channelBounds}
+                            onBounds={takeListBounds}
                           />
                           <VideoList
                             channel={channelOnView}
