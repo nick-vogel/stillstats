@@ -241,37 +241,37 @@ describe('the rows the numbers table holds a place for while its numbers are rea
     ['first1', 3],
     ['first7', 9],
   ] as const)('%s holds its heading row, a row per day and the total row: %i', (window, rows) => {
-    expect(numbersTableRowsOf({ window }, false)).toBe(rows)
+    expect(numbersTableRowsOf({ window }, false, 'day')).toBe(rows)
   })
 
   // A calendar window ends at the last processed day, so it holds its full count of days.
   test('last7 holds a row for each of its 7 days: 9', () => {
-    expect(numbersTableRowsOf({ window: 'last7' }, false)).toBe(9)
+    expect(numbersTableRowsOf({ window: 'last7' }, false, 'day')).toBe(9)
   })
 
   test.each(['last28', 'last365', 'first28', 'first365'] as const)(
     '%s holds ten body rows at most, as the box shows: 12',
     (window) => {
-      expect(numbersTableRowsOf({ window }, false)).toBe(12)
+      expect(numbersTableRowsOf({ window }, false, 'day')).toBe(12)
     },
   )
 
   test('with the revenue sources shown, a window holds their heading row too', () => {
-    expect(numbersTableRowsOf({ window: 'last90' }, true)).toBe(13)
+    expect(numbersTableRowsOf({ window: 'last90' }, true, 'day')).toBe(13)
   })
 
   test('a custom range of 3 days holds the rows a 3-day window would: 5', () => {
     const range = { from: '2026-09-01', to: '2026-09-03' }
-    expect(numbersTableRowsOf({ window: 'custom', range }, false)).toBe(5)
+    expect(numbersTableRowsOf({ window: 'custom', range }, false, 'day')).toBe(5)
   })
 
   test('a custom range longer than the box holds ten body rows: 12', () => {
     const range = { from: '2026-01-01', to: '2026-09-30' }
-    expect(numbersTableRowsOf({ window: 'custom', range }, false)).toBe(12)
+    expect(numbersTableRowsOf({ window: 'custom', range }, false, 'day')).toBe(12)
   })
 
   test('lifetime holds the whole box, since its days come only with the answer', () => {
-    expect(numbersTableRowsOf({ window: 'lifetime' }, false)).toBe(12)
+    expect(numbersTableRowsOf({ window: 'lifetime' }, false, 'day')).toBe(12)
   })
 
   // stillstats#336: under a grouping the table holds a row per period, not per day. A calendar
@@ -287,6 +287,12 @@ describe('the rows the numbers table holds a place for while its numbers are rea
       expect(numbersTableRowsOf({ window }, false, grouping)).toBe(rows)
     },
   )
+
+  // A calendar window ends on the channel's last processed day, which an answer on this page load
+  // has told: Sunday 4 October 2026, so the last 28 days are four whole weeks.
+  test('a calendar window whose last day is known holds a row for each period it falls in', () => {
+    expect(numbersTableRowsOf({ window: 'last28' }, false, 'week', '2026-10-04')).toBe(6)
+  })
 
   test('a custom range under a grouping holds a row for each period its own days fall in', () => {
     // Wednesday 2 September to Tuesday 22 September 2026: four weeks, the first and last partial.

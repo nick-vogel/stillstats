@@ -1,4 +1,5 @@
 import {
+  addDays,
   type ChannelDay,
   type ChartGrouping,
   otherSourcesOf,
@@ -317,23 +318,31 @@ export function windowDaysOf(choice: WindowChoice): number | null {
  * takes its height: its box's rows, with as many body rows as the window is expected to hold periods
  * up to ten, and the whole box for Lifetime. Under Day a period is a day, so a window holds its days
  * (`windowDaysOf`). Under a grouping (stillstats#336), a custom range holds the periods its own days
- * fall in (`periodCountOf`), and a calendar window, whose last day comes only with the answer, the
- * most periods its days can fall in (`mostPeriodsOf`).
+ * fall in (`periodCountOf`), and so does a calendar window ending on `lastDay`, the channel's last
+ * processed day when an answer on this page load has told it; with none, the most periods its days
+ * can fall in (`mostPeriodsOf`).
  */
 export function numbersTableRowsOf(
   choice: WindowChoice,
   sources: boolean,
-  grouping: ChartGrouping = 'day',
+  grouping: ChartGrouping,
+  lastDay?: string,
 ): number {
   const box = numbersTableBoxRowsOf(sources)
-  const periods = periodsExpectedOf(choice, grouping)
+  const periods = periodsExpectedOf(choice, grouping, lastDay)
   if (periods === null) return box
   return box - shownBodyRows + Math.min(periods, shownBodyRows)
 }
 
 /** The periods a window is expected to hold under `grouping`, as `numbersTableRowsOf` counts them. */
-function periodsExpectedOf(choice: WindowChoice, grouping: ChartGrouping): number | null {
+function periodsExpectedOf(
+  choice: WindowChoice,
+  grouping: ChartGrouping,
+  lastDay: string | undefined,
+): number | null {
   if (choice.window === 'custom') return periodCountOf(choice.range.from, choice.range.to, grouping)
   const days = windowDaysOf(choice)
-  return days === null ? null : mostPeriodsOf(days, grouping)
+  if (days === null) return null
+  if (lastDay === undefined) return mostPeriodsOf(days, grouping)
+  return periodCountOf(addDays(lastDay, 1 - days), lastDay, grouping)
 }

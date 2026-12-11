@@ -200,6 +200,7 @@ export function MetricChartsPlaceholder({
   uploadMarkers = true,
   subscribersCard = false,
   grouped = false,
+  lastDay,
 }: {
   route: Route
   part?: 'charts' | 'table'
@@ -211,6 +212,8 @@ export function MetricChartsPlaceholder({
   subscribersCard?: boolean
   /** Whether the charts group their days (`release_chart_grouping`, stillstats#357). */
   grouped?: boolean
+  /** The channel's last processed day, where a calendar window ends, when an answer has told it. */
+  lastDay?: string | undefined
 }) {
   const { saved } = usePreferences()
   const mode = chartModeOf(route, saved)
@@ -352,7 +355,9 @@ export function MetricChartsPlaceholder({
           {/* As many rows tall as the window is expected to show under the grouping in force, up
               to the box's ten body rows, with the sources' heading row when the saved choice shows
               them (stillstats#336). */}
-          <TablePlaceholder rows={numbersTableRowsOf(route, revenueSourcesOf(saved), grouping)} />
+          <TablePlaceholder
+            rows={numbersTableRowsOf(route, revenueSourcesOf(saved), grouping, lastDay)}
+          />
           {saved.revenueSources !== undefined && <Placeholder shape="other-sources-note" />}
         </>
       )}

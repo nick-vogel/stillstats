@@ -48,7 +48,7 @@ import {
   useViewInSavedCurrency,
   visibilityOf,
 } from './preferences.ts'
-import { delayNoteOf } from './processing.ts'
+import { delayNoteOf, lastProcessedDayFor, rememberLastProcessedDayOf } from './processing.ts'
 import { RouteLink } from './RouteLink.tsx'
 import { type Navigate, type Route, routeToSettings, useRangeFallback } from './route.ts'
 import { type GridEdit, SummaryGrid } from './SummaryGrid.tsx'
@@ -334,10 +334,13 @@ function SummaryFiguresView({
  * place holds the charts the saved choice shows, the revenue and RPM charts only with
  * `revenueConsented`, and the net subscribers chart only with the Subscribers card in the layout.
  * With `grouped` too (`release_chart_grouping`, stillstats#357), it holds the places of the grouping
- * it expects to be in force, and the toolbar's with its "Group by" control.
+ * it expects to be in force, and the toolbar's with its "Group by" control. With `grouped`, the
+ * numbers table's place holds the rows of that grouping, its calendar window ending on `lastDay`,
+ * the channel's last processed day when the page has had a summary for it (stillstats#336).
  */
 function ChannelSummaryPlaceholder({
   route,
+  lastDay,
   rhythm,
   toggles,
   grouped,
@@ -350,6 +353,7 @@ function ChannelSummaryPlaceholder({
   grouped: boolean
   revenueConsented: boolean
   compare: boolean
+  lastDay: string | undefined
 }) {
   const { saved } = usePreferences()
   const subscribersCard = subscribersCardIn(saved)
@@ -380,6 +384,7 @@ function ChannelSummaryPlaceholder({
               revenueConsented={revenueConsented}
               subscribersCard={subscribersCard}
               grouped={grouped}
+              lastDay={lastDay}
             />
           ) : (
             <Placeholder shape="card" />
@@ -660,6 +665,13 @@ export function ChannelSummaryFigures({
     [read, adsAndPremiumOnly, metrics, studioLinkView, compareShown, answerCarriesChange],
   )
 
+  // The channel's last processed day, where the placeholder of its next read ends a calendar window
+  // (stillstats#336).
+  useEffect(() => {
+    if (channelId !== null && view?.kind === 'figures') {
+      rememberLastProcessedDayOf(channelId, view.lastProcessedDay)
+    }
+  }, [channelId, view])
   const landed = useRangeFallback(view, route, navigate)
   const shown = summary !== null
   // Preload the chart library chunk in the background once the screen mounts so it lands alongside
@@ -704,6 +716,7 @@ export function ChannelSummaryFigures({
       ) : !landed ? (
         <ChannelSummaryPlaceholder
           route={route}
+          lastDay={channelId === null ? undefined : lastProcessedDayFor(channelId)}
           rhythm={summaryRhythm}
           toggles={chartToggles}
           grouped={grouped}

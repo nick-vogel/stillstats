@@ -274,6 +274,29 @@ describe('the grouping in force', () => {
   })
 })
 
+// stillstats#336: the numbers table's place counts the rows the grouping in force will give, with the
+// window's last day from the channel's last answer on this page load. happy-dom lays nothing out,
+// so this reads the rows the place is sized for; the browser walk measures it.
+describe("the numbers table's place under a grouping", () => {
+  test("ends a calendar window on the channel's last processed day the page has had an answer for", async () => {
+    // The fake's summary ends on Sunday 4 October 2026, so its last 28 days are four whole weeks:
+    // the heading row, four weeks and the total, where an unknown last day holds five weeks.
+    const api = groupingApi(daysOf('2026-09-07', 28))
+    const container = await render('?window=last90&group=week')
+    const read = api.hold('GET /api/channels/c-1/summary')
+
+    await act(async () => window.history.pushState(null, '', '/?window=last28&group=week'))
+    await act(async () => window.dispatchEvent(new PopStateEvent('popstate')))
+    await settle()
+    const rows = container
+      .querySelector<HTMLElement>('.placeholders .placeholder-table')
+      ?.style.getPropertyValue('--rows')
+    await act(async () => read.release())
+
+    expect(rows).toBe('6')
+  })
+})
+
 describe('the numbers table under a grouping', () => {
   test('sums each Monday-to-Sunday week, a partial first and last week saying how many of its days it holds', async () => {
     // Wednesday 2 September to Tuesday 22 September, each day's engaged views its day of the month.

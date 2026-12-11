@@ -20,6 +20,21 @@ export function awaitingProcessingFor(videoId: string): boolean {
   return awaitingVideos.get(videoId) ?? false
 }
 
+// The last day Google has processed for each channel the page has had a summary for, by id, where a
+// calendar window ends, so the numbers table's place for the channel's next read counts the periods
+// that window will hold (stillstats#336). The last answer's replaces an earlier one.
+const lastProcessedDays = new Map<string, string>()
+
+/** Remembers the last day Google has processed for a channel, from its summary's answer. */
+export function rememberLastProcessedDayOf(channelId: string, day: string): void {
+  lastProcessedDays.set(channelId, day)
+}
+
+/** The last processed day of the page's last summary answer for a channel, or none. */
+export function lastProcessedDayFor(channelId: string): string | undefined {
+  return lastProcessedDays.get(channelId)
+}
+
 /**
  * A count of days, "1 day" in the singular and every other count in the plural. Nick asked for the
  * singular on 2026-10-10 for the creator-analytics#64 PR, in the partial label and the video's age.
