@@ -1,8 +1,9 @@
 import {
-  addDays,
   type ChannelDay,
   type ChartGrouping,
+  lastDaysOf,
   otherSourcesOf,
+  type RangeBounds,
   type RevenueAmounts,
   type RevenueCurrency,
   revenueSourceSortKeys,
@@ -15,6 +16,7 @@ import { rangeDaysOf } from './custom-range.ts'
 import { ctrTextOf, daysCarryHistory } from './history.ts'
 import { everyMetric, type MetricSet, rpmShownIn } from './metric-set.ts'
 import { moneyTextOf, rpmOf } from './revenue.ts'
+import { isCalendarWindow } from './route.ts'
 import { isSourceColumn, sortAnnouncementOf, type TableSort } from './tables.ts'
 import { daysCarryRevenue, type NumberColumn, numberColumns } from './views-chart.ts'
 import { watchHoursTextOf } from './watch-hours.ts'
@@ -316,20 +318,21 @@ export function windowDaysOf(choice: WindowChoice): number | null {
 /**
  * The rows the numbers table is expected to show over a window under `grouping`, so its placeholder
  * takes its height: its box's rows, with as many body rows as the window is expected to hold periods
- * up to ten, and the whole box for Lifetime. Under Day a period is a day, so a window holds its days
- * (`windowDaysOf`). Under a grouping (stillstats#336), a custom range holds the periods its own days
- * fall in (`periodCountOf`), and so does a calendar window ending on `lastDay`, the channel's last
- * processed day when an answer on this page load has told it; with none, the most periods its days
- * can fall in (`mostPeriodsOf`).
+ * up to ten. A custom range holds the periods its own days fall in (`periodCountOf`). Under a
+ * grouping (stillstats#336), `bounds`, the channel's days from its last answer when there is one,
+ * start and end the other windows as the API does: Lifetime from the creation day, and a calendar
+ * window on the last processed day, from no earlier than the creation day. Without them, a calendar
+ * window holds the most periods its days can fall in (`mostPeriodsOf`), its days under Day
+ * (`windowDaysOf`), and Lifetime the whole box.
  */
 export function numbersTableRowsOf(
   choice: WindowChoice,
   sources: boolean,
   grouping: ChartGrouping,
-  lastDay?: string,
+  bounds: RangeBounds | null,
 ): number {
   const box = numbersTableBoxRowsOf(sources)
-  const periods = periodsExpectedOf(choice, grouping, lastDay)
+  const periods = periodsExpectedOf(choice, grouping, bounds)
   if (periods === null) return box
   return box - shownBodyRows + Math.min(periods, shownBodyRows)
 }
@@ -338,11 +341,16 @@ export function numbersTableRowsOf(
 function periodsExpectedOf(
   choice: WindowChoice,
   grouping: ChartGrouping,
-  lastDay: string | undefined,
+  bounds: RangeBounds | null,
 ): number | null {
   if (choice.window === 'custom') return periodCountOf(choice.range.from, choice.range.to, grouping)
-  const days = windowDaysOf(choice)
-  if (days === null) return null
-  if (lastDay === undefined) return mostPeriodsOf(days, grouping)
-  return periodCountOf(addDays(lastDay, 1 - days), lastDay, grouping)
+  if (choice.window === 'lifetime') {
+    return bounds?.creationDay
+      ? periodCountOf(bounds.creationDay, bounds.lastProcessedDay, grouping)
+      : null
+  }
+  const days = videoWindowDays[choice.window]
+  if (bounds === null || !isCalendarWindow(choice.window)) return mostPeriodsOf(days, grouping)
+  const { from, to } = lastDaysOf(days, bounds.lastProcessedDay, bounds.creationDay)
+  return periodCountOf(from, to, grouping)
 }

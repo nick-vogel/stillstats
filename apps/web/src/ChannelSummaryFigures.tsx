@@ -7,6 +7,7 @@ import {
   type ErrorAnswer,
   type ListedChannel,
   type Preferences,
+  type RangeBounds,
   type RefusalAnswer,
   type SummaryRequest,
 } from '@creator-analytics/api-types'
@@ -48,7 +49,7 @@ import {
   useViewInSavedCurrency,
   visibilityOf,
 } from './preferences.ts'
-import { delayNoteOf, lastProcessedDayFor, rememberLastProcessedDayOf } from './processing.ts'
+import { delayNoteOf } from './processing.ts'
 import { RouteLink } from './RouteLink.tsx'
 import { type Navigate, type Route, routeToSettings, useRangeFallback } from './route.ts'
 import { type GridEdit, SummaryGrid } from './SummaryGrid.tsx'
@@ -187,6 +188,7 @@ function SummaryFiguresView({
   chartToggles,
   revenueConsented,
   compare,
+  bounds,
 }: {
   view: Extract<SummaryView, { kind: 'figures' }>
   route: Route
@@ -200,6 +202,11 @@ function SummaryFiguresView({
   revenueConsented: boolean
   /** Whether the cards hold the **Change** line's place (`changeShownOf`, stillstats#277). */
   compare: boolean
+  /**
+   * The channel's days from its last answer, for the numbers table's place while the charts chunk
+   * loads; with none, the summary's own last processed day ends the window (stillstats#336).
+   */
+  bounds: RangeBounds | null
 }) {
   const { saved } = usePreferences()
   const chartsCard = layoutOf(saved).cards.some(({ type }) => type === 'charts')
@@ -252,7 +259,7 @@ function SummaryFiguresView({
               revenueConsented={revenueConsented}
               subscribersCard={subscribersCard}
               grouped={grouped}
-              lastDay={view.lastProcessedDay}
+              bounds={bounds ?? { creationDay: null, lastProcessedDay: view.lastProcessedDay }}
             />
           }
         >
@@ -336,12 +343,12 @@ function SummaryFiguresView({
  * `revenueConsented`, and the net subscribers chart only with the Subscribers card in the layout.
  * With `grouped` too (`release_chart_grouping`, stillstats#357), it holds the places of the grouping
  * it expects to be in force, and the toolbar's with its "Group by" control. With `grouped`, the
- * numbers table's place holds the rows of that grouping, its calendar window ending on `lastDay`,
- * the channel's last processed day when the page has had a summary for it (stillstats#336).
+ * numbers table's place holds the rows of that grouping over the window that `bounds`, the
+ * channel's days from its last answer, start and end, when there is one (stillstats#336).
  */
 function ChannelSummaryPlaceholder({
   route,
-  lastDay,
+  bounds,
   rhythm,
   toggles,
   grouped,
@@ -354,7 +361,7 @@ function ChannelSummaryPlaceholder({
   grouped: boolean
   revenueConsented: boolean
   compare: boolean
-  lastDay: string | undefined
+  bounds: RangeBounds | null
 }) {
   const { saved } = usePreferences()
   const subscribersCard = subscribersCardIn(saved)
@@ -385,7 +392,7 @@ function ChannelSummaryPlaceholder({
               revenueConsented={revenueConsented}
               subscribersCard={subscribersCard}
               grouped={grouped}
-              lastDay={lastDay}
+              bounds={bounds}
             />
           ) : (
             <Placeholder shape="card" />
@@ -498,6 +505,7 @@ export function ChannelSummaryFigures({
   grouped = false,
   chartToggles = false,
   cardComparison = false,
+  bounds = null,
 }: {
   channel: ListedChannel | null
   route: Route
@@ -528,6 +536,12 @@ export function ChannelSummaryFigures({
    * is on (`changeShownOf`, stillstats#277).
    */
   cardComparison?: boolean | undefined
+  /**
+   * The channel's days from its last answer on this page load, the video list's, which App keeps
+   * for the channel on view (`useChannelBounds`), or none yet: where the numbers table's place
+   * starts and ends a window under a grouping (stillstats#336). None when absent, as outside App.
+   */
+  bounds?: RangeBounds | null | undefined
   /** Opens the revenue consent screen for the channel on view. */
   onGiveRevenueConsent: () => void
   /** What the video list shows, which the summary's place draws in a window after publish. */
@@ -666,19 +680,6 @@ export function ChannelSummaryFigures({
     [read, adsAndPremiumOnly, metrics, studioLinkView, compareShown, answerCarriesChange],
   )
 
-  // The channel's last processed day, where the placeholder of its next read ends a calendar window
-  // (stillstats#336): only from an answer read for this channel, as a switch of channel renders once
-  // with the last channel's answer still on view.
-  useEffect(() => {
-    if (
-      channelId !== null &&
-      view?.kind === 'figures' &&
-      read?.kind === 'read' &&
-      read.key.startsWith(`${channelId}?`)
-    ) {
-      rememberLastProcessedDayOf(channelId, view.lastProcessedDay)
-    }
-  }, [channelId, view, read])
   const landed = useRangeFallback(view, route, navigate)
   const shown = summary !== null
   // Preload the chart library chunk in the background once the screen mounts so it lands alongside
@@ -723,7 +724,7 @@ export function ChannelSummaryFigures({
       ) : !landed ? (
         <ChannelSummaryPlaceholder
           route={route}
-          lastDay={channelId === null ? undefined : lastProcessedDayFor(channelId)}
+          bounds={bounds}
           rhythm={summaryRhythm}
           toggles={chartToggles}
           grouped={grouped}
@@ -744,6 +745,7 @@ export function ChannelSummaryFigures({
           chartToggles={chartToggles}
           revenueConsented={revenueConsented}
           compare={compare}
+          bounds={bounds}
         />
       )}
     </>

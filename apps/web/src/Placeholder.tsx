@@ -3,6 +3,7 @@ import {
   chartCards,
   chartModes,
   type ListedChannel,
+  type RangeBounds,
 } from '@creator-analytics/api-types'
 import { type CSSProperties, Fragment, useEffect, useState } from 'react'
 import { chartGroupingText, groupingInForceOf, groupingOptionsOf } from './chart-grouping.ts'
@@ -186,7 +187,7 @@ export function TablePlaceholder({ rows }: { rows: number }) {
  * with each name hidden, in place of the mode buttons'. Either flag off holds Day's places and the
  * mode buttons' place. With `grouped`, whatever the toggles, the numbers table's place is as many
  * rows tall as the grouping in force is expected to give the window (`numbersTableRowsOf`,
- * stillstats#336), its calendar window ending on `lastDay` when an answer has told it, as the
+ * stillstats#336), over the window `bounds` start and end when an answer has told them, as the
  * landed table holds a row per period. The window's day count is the expected one, so a channel
  * younger than its window, or a Lifetime shorter than a grouping's threshold, lands under fewer
  * groupings than held: its toolbar lands shorter, and a chart that draws by day alone may land with
@@ -201,7 +202,7 @@ export function MetricChartsPlaceholder({
   uploadMarkers = true,
   subscribersCard = false,
   grouped = false,
-  lastDay,
+  bounds = null,
 }: {
   route: Route
   part?: 'charts' | 'table'
@@ -213,8 +214,11 @@ export function MetricChartsPlaceholder({
   subscribersCard?: boolean
   /** Whether the charts group their days (`release_chart_grouping`, stillstats#357). */
   grouped?: boolean
-  /** The channel's last processed day, where a calendar window ends, when an answer has told it. */
-  lastDay?: string | undefined
+  /**
+   * The channel's days from its last answer, where the numbers table's place starts and ends a
+   * window under the grouping, or none yet (stillstats#336). Read only with `grouped`.
+   */
+  bounds?: RangeBounds | null
 }) {
   const { saved } = usePreferences()
   const mode = chartModeOf(route, saved)
@@ -354,7 +358,12 @@ export function MetricChartsPlaceholder({
         <>
           {saved.revenueSources !== undefined && <Placeholder shape="button" />}
           <TablePlaceholder
-            rows={numbersTableRowsOf(route, revenueSourcesOf(saved), grouping, lastDay)}
+            rows={numbersTableRowsOf(
+              route,
+              revenueSourcesOf(saved),
+              grouping,
+              grouped ? bounds : null,
+            )}
           />
           {saved.revenueSources !== undefined && <Placeholder shape="other-sources-note" />}
         </>

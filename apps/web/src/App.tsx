@@ -1744,6 +1744,7 @@ export function App({
                             grouped={flagOf(clientSettings, 'release_chart_grouping')}
                             chartToggles={flagOf(clientSettings, 'release_chart_toggles')}
                             cardComparison={cardComparison}
+                            bounds={channelBounds}
                           />
                           <VideoList
                             channel={channelOnView}

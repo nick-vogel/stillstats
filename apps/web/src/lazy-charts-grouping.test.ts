@@ -8,7 +8,7 @@ import type { Preferences } from '@creator-analytics/api-types'
 import { addDays } from '@creator-analytics/api-types'
 import { act, createElement, use } from 'react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { installFakeApi, type RenderedApp, renderApp, settle } from './fake-api.ts'
+import { fakeChannel, installFakeApi, type RenderedApp, renderApp, settle } from './fake-api.ts'
 
 const chunk = vi.hoisted(() => {
   let pending = true
@@ -116,11 +116,10 @@ describe('the charts fallback while the chunk loads, with release_chart_toggles 
 })
 
 // stillstats#336: the numbers table's fallback holds a row per period the summary's own window
-// holds, its last day the answer's: the fake's ends on Sunday 4 October 2026, so the last 28 days
-// are four whole weeks, the heading row, four weeks and the total, where an unknown last day holds
-// five weeks.
+// holds: the fake's ends on Sunday 4 October 2026, so the last 28 days are four whole weeks, the
+// heading row, four weeks and the total, where an unknown last day holds five weeks.
 describe("the numbers table's fallback while the chunk loads, with release_chart_grouping on (stillstats#336)", () => {
-  test("under Week, it holds a row for each week of the answer's window", async () => {
+  function installGroupedApi() {
     const api = installFakeApi({})
     api.clientSettings = {
       ...api.clientSettings,
@@ -132,13 +131,23 @@ describe("the numbers table's fallback while the chunk loads, with release_chart
       views: 20 + i,
       estimatedMinutesWatched: 60,
     }))
+    return api
+  }
 
-    rendered = await renderApp('?window=last28&group=week')
-    const rows = rendered.container
+  function heldTableRowsIn(container: HTMLElement): string | undefined {
+    return container
       .querySelector<HTMLElement>(
         '.summary-grid > [data-card-type="numbersTable"] .placeholder-table',
       )
       ?.style.getPropertyValue('--rows')
+  }
+
+  test("under Week, with the video list's answer still to come, it ends the window on the summary's last day", async () => {
+    const api = installGroupedApi()
+    const list = api.hold(`GET /api/channels/${fakeChannel.id}/videos`)
+    rendered = await renderApp('?window=last28&group=week')
+    const rows = heldTableRowsIn(rendered.container)
+    await act(async () => list.release())
 
     expect(rows).toBe('6')
   })
