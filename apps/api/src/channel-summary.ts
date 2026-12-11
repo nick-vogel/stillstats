@@ -86,9 +86,10 @@ const summaryRevenueProbe = new Set([
 ] as const)
 
 /**
- * The summary's earlier reads, which call Google only after its own reads have, so they spend only
- * the quota those leave: a refusal of an earlier read never refuses the summary (stillstats#248,
- * stillstats#281). In the wave's order, the cards' totals and revenue come before the charts' days.
+ * The summary's earlier reads, which call Google only after its own reads have, its uploads'
+ * content types among them, so they spend only the quota those leave: a refusal of an earlier read
+ * never refuses the summary (stillstats#248, stillstats#281). In the batch's order, the cards'
+ * totals and revenue come before the charts' days.
  */
 const summaryEarlierReads = new Set([
   'earlierChannelTotals',
@@ -313,12 +314,13 @@ async function uploadsPartOf(
  * lifetime format; a video outside the uploads counts only in every format. A custom range outside
  * its bounds (`customRangeOf`) is refused with `invalid_range` before any metric read. With
  * `compare` (the route's release flags, stillstats#248) and the user's stored
- * `compareToEarlierRange` on, its earlier part too (`earlierPlanOf`), read in the same wave, in the
- * same format and currency, with its impressions and CTR from the stored history when the summary
- * carries its own (`earlierHistoryOf`), over the same days as the summary's own
- * (`earlierHistoryDaysOf`). With `compareCharts` too (the route's chart flags, stillstats#281),
- * the earlier range's every day, read in the same wave and laid with its stored history as the
- * summary's own days are (`earlierDailyOf`, `earlierDailyWithHistory`).
+ * `compareToEarlierRange` on, its earlier part too (`earlierPlanOf`), read after the summary's own
+ * reads (`summaryEarlierReads`), in the same format and currency, with its impressions and CTR
+ * from the stored history when the summary carries its own (`earlierHistoryOf`), over the same
+ * days as the summary's own (`earlierHistoryDaysOf`). With `compareCharts` too (the route's chart
+ * flags, stillstats#281), the earlier range's every day, read with the earlier totals and laid
+ * with its stored history as the summary's own days are (`earlierDailyOf`,
+ * `earlierDailyWithHistory`).
  */
 export async function summariseChannel(
   gateway: YouTubeGateway,
@@ -352,6 +354,7 @@ export async function summariseChannel(
   const creatorContentType = contentTypeOfFormat[format]
   const request = creatorContentType ? { ...range, creatorContentType } : range
   const inCurrency = { ...request, currency }
+  const byFormatRequest = { startDate: range.startDate, endDate: range.endDate, currency }
   const earlierPlan = earlierPlanOf(
     window,
     range,
@@ -363,21 +366,13 @@ export async function summariseChannel(
       ? { ...earlierPlan.read, ...(creatorContentType ? { creatorContentType } : {}) }
       : null
 
-  // Wave 2: read totals, daily series, all three revenue reads, uploads, the series of every
-  // format, and the earlier range's totals and revenue when it is read, with its daily series and
-  // daily revenue after them for the charts' earlier line (stillstats#281), in ONE batched cache
-  // check.
+  // Wave 2: read totals, daily series, all three revenue reads, uploads and the series of every
+  // format in ONE batched cache check.
   // `gateMiss: 'channelTotals'` guarantees a failing Analytics API stops before spending any Data
   // API quota on `uploads` or extra Analytics calls; once `channelTotals` answers, the rest run
-  // concurrently (and `uploads` joins any concurrent `/videos` load via singleflight). The earlier
-  // reads are `optionalMisses` (`summaryEarlierReads`): they call Google after the summary's own,
-  // so a tight quota refuses them and not the summary, and the summary's own revenue read is the
-  // probe whenever it misses. The series of every format holds a fixed place so the earlier reads
-  // stay the only optional tail: with no format chosen it is the summary's own series, the same
-  // cache key, which the gateway reads once and answers to both places.
-  const earlierReads = earlierRequest
-    ? earlierReadsOf(earlierRequest, currency, compareCharts)
-    : ([] as const)
+  // concurrently (and `uploads` joins any concurrent `/videos` load via singleflight). With no
+  // format chosen, the series of every format is the summary's own series, the same cache key,
+  // which the gateway reads once and answers to both places.
   const [
     totals,
     series,
@@ -386,29 +381,17 @@ export async function summariseChannel(
     revenueByFormat,
     channelUploads,
     everyFormatRead,
-    earlierTotals,
-    earlierRevenue,
-    earlierSeries,
-    earlierDailyRevenue,
   ] = await readMany(
     [
       { name: 'channelTotals', request },
       { name: 'channelDailySeries', request },
       { name: 'channelRevenue', request: inCurrency },
       { name: 'channelDailyRevenue', request: inCurrency },
-      {
-        name: 'channelRevenueByFormat',
-        request: { startDate: range.startDate, endDate: range.endDate, currency },
-      },
+      { name: 'channelRevenueByFormat', request: byFormatRequest },
       { name: 'uploads', request: {} },
       { name: 'channelDailySeries', request: range },
-      ...earlierReads,
     ] as const,
-    {
-      gateMiss: 'channelTotals',
-      probeMissGroup: summaryRevenueProbe,
-      optionalMisses: summaryEarlierReads,
-    },
+    { gateMiss: 'channelTotals', probeMissGroup: summaryRevenueProbe },
   )
   if (!totals.ok) return totals
   if (!series.ok) return series
@@ -432,6 +415,28 @@ export async function summariseChannel(
     },
   )
   if (!uploads.ok) return uploads
+
+  // The earlier reads come after the uploads' content types, which spend the same Analytics quota,
+  // and are `optionalMisses` (`summaryEarlierReads`), so they spend only what the summary's own
+  // reads leave: a tight quota refuses them and not the summary. The summary's own revenue reads
+  // lead the batch, cache hits or cached refusals by now. With its revenue refused they are its
+  // probe group, so their refusal answers the earlier revenue reads and a non-monetized channel
+  // makes one revenue call; with its revenue answered the channel is monetized, and the earlier
+  // revenue reads run with no probe, so a failure of one never answers the other.
+  const [, , , earlierTotals, earlierRevenue, earlierSeries, earlierDailyRevenue] = earlierRequest
+    ? await readMany(
+        [
+          { name: 'channelRevenue', request: inCurrency },
+          { name: 'channelDailyRevenue', request: inCurrency },
+          { name: 'channelRevenueByFormat', request: byFormatRequest },
+          ...earlierReadsOf(earlierRequest, currency, compareCharts),
+        ] as const,
+        {
+          optionalMisses: summaryEarlierReads,
+          ...('refusal' in revenue.revenue ? { probeMissGroup: summaryRevenueProbe } : {}),
+        },
+      )
+    : []
 
   const withRevenue = 'days' in revenue ? withRevenueOf(daily, revenue.days) : daily
   const earlierPart =

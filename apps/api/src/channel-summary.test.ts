@@ -1498,8 +1498,8 @@ function revenueQueriesOf(api: StartedApi) {
 }
 
 /** A creator with revenue consent, whose channel earns `channelRevenue`. */
-async function earningCreator(api: StartedApi) {
-  const connected = await connectedCreator(api)
+async function earningCreator(api: StartedApi, fakeChannel: FakeChannel = channel) {
+  const connected = await connectedCreator(api, fakeChannel)
   api.google.setRevenue('UC-summariser', channelRevenue)
   api.google.setLastProcessedDay('2026-10-04')
   await giveRevenueConsent(connected.browser, connected.channelId)
@@ -2324,6 +2324,28 @@ describe('seam 1: the earlier range of the channel summary', () => {
       expect.objectContaining({ estimatedRevenue: channelRevenue.estimatedRevenue }),
       'quota_reserved',
     ])
+  })
+
+  test("with quota left for the summary's own queries and its uploads' classification alone, the summary lands with its upload and its earlier part carries quota_reserved", async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startComparingApi(web)
+    const { browser, channelId } = await earningCreator(api, {
+      ...channel,
+      uploads: [publishedUpload('an-upload', '2026-10-01T19:00:00Z')],
+    })
+    // The six queries of the summary's own reads and one for its upload's content type.
+    await spendAnalyticsQuotaToTheLast(web, 7)
+
+    const summary = await readSummary(browser, channelId, { window: 'last7' })
+
+    expect([
+      summary.status,
+      summary.body.uploads?.map(({ id }) => id),
+      summary.body.earlier?.refusal,
+    ]).toEqual([200, ['an-upload'], 'quota_reserved'])
   })
 
   test('a channel outside the YouTube Partner Program stops after one revenue call, and its earlier part carries not_monetized as its revenue', async ({
