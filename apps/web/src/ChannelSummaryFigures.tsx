@@ -2,7 +2,6 @@ import {
   type BuiltInLayoutKey,
   type CardType,
   type ChannelSummaryAnswer,
-  chartCards,
   currencyOf,
   type ErrorAnswer,
   type ListedChannel,
@@ -30,6 +29,7 @@ import { useChartChoice, useChartToggles } from './chart-choice.ts'
 import { endedText } from './history.ts'
 import { EmptyGrid, LayoutChoice } from './LayoutChoice.tsx'
 import { loadingText } from './loading.ts'
+import { chartOrderOf } from './metric-charts.ts'
 import type { MetricSet } from './metric-set.ts'
 import {
   AfterPublishPlaceholder,
@@ -176,11 +176,13 @@ export interface SummaryStart {
  * views line off the engaged views chart (`summaryCharts`, stillstats#293), and the subscribers
  * gained card and the Subscribers card, whose net subscribers chart draws while the layout holds it
  * (stillstats#294), and the average view duration card, whose chart draws under the Day grouping
- * alone (stillstats#295). With `grouped` (`release_chart_grouping`, stillstats#249) the charts and
- * the numbers table group their days by the grouping in force, and with `chartToggles` too, the
- * charts draw the earlier range's line under their own while the cards show their change
- * (stillstats#281), and in Running total mode the RPM and CTR charts keep each point's own rate
- * (stillstats#382).
+ * alone (stillstats#295). The charts stack, and the charts card's heading lists their toggles, in
+ * the order of the layout's cards (`chartOrderOf`, stillstats#394), edit mode's draft included, so
+ * a card moved there moves its chart at once. With `grouped` (`release_chart_grouping`,
+ * stillstats#249) the charts and the numbers table group their days by the grouping in force, and
+ * with `chartToggles` too, the charts draw the earlier range's line under their own while the cards
+ * show their change (stillstats#281), and in Running total mode the RPM and CTR charts keep each
+ * point's own rate (stillstats#382).
  */
 function SummaryFiguresView({
   view,
@@ -208,7 +210,10 @@ function SummaryFiguresView({
   compare: boolean
 }) {
   const { saved } = usePreferences()
-  const chartsCard = layoutOf(saved).cards.some(({ type }) => type === 'charts')
+  const { cards } = layoutOf(saved)
+  const chartsCard = cards.some(({ type }) => type === 'charts')
+  // With the toggles, the charts and their toggles follow the layout's cards (stillstats#394).
+  const chartOrder = chartOrderOf(cards)
   // The net subscribers chart draws only while the layout holds the Subscribers card (stillstats#294).
   const subscribersCard = subscribersCardIn(saved)
   // Both are called on every render, so the hook order never changes with the flag; one is used.
@@ -218,7 +223,7 @@ function SummaryFiguresView({
     navigate,
     view.daily,
     chartsCard,
-    chartCards,
+    chartOrder,
     subscribersCard,
     grouped,
   )
@@ -261,6 +266,7 @@ function SummaryFiguresView({
               part={part}
               toggles={chartToggles}
               revenueConsented={revenueConsented}
+              charts={chartOrder}
               subscribersCard={subscribersCard}
               grouped={grouped}
               bounds={view.bounds}
@@ -346,7 +352,8 @@ function SummaryFiguresView({
  * card is (stillstats#257), with the **Change** line's place where the landed cards hold it
  * (`compare`, stillstats#277). With `toggles` (`release_chart_toggles`, stillstats#290), the charts'
  * place holds the charts the saved choice shows, the revenue and RPM charts only with
- * `revenueConsented`, and the net subscribers chart only with the Subscribers card in the layout.
+ * `revenueConsented`, and the net subscribers chart only with the Subscribers card in the layout,
+ * in the order of the layout's cards, as they land (`chartOrderOf`, stillstats#394).
  * With `grouped` too (`release_chart_grouping`, stillstats#357), it holds the places of the grouping
  * it expects to be in force, and the toolbar's with its "Group by" control. With `grouped`, the
  * numbers table's place holds the rows of that grouping over the window that `bounds`, the
@@ -374,6 +381,8 @@ function ChannelSummaryPlaceholder({
 }) {
   const { saved } = usePreferences()
   const subscribersCard = subscribersCardIn(saved)
+  // The charts' and their toggles' places follow the layout's cards, as they land (stillstats#394).
+  const chartOrder = chartOrderOf(layoutOf(saved).cards)
   return (
     <div className="placeholders" aria-busy="true">
       <SummaryGrid
@@ -390,6 +399,7 @@ function ChannelSummaryPlaceholder({
               part="charts"
               toggles={toggles}
               revenueConsented={revenueConsented}
+              charts={chartOrder}
               subscribersCard={subscribersCard}
               grouped={grouped}
               bounds={bounds}
@@ -401,6 +411,7 @@ function ChannelSummaryPlaceholder({
               part="table"
               toggles={toggles}
               revenueConsented={revenueConsented}
+              charts={chartOrder}
               subscribersCard={subscribersCard}
               grouped={grouped}
               bounds={bounds}
