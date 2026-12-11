@@ -190,9 +190,10 @@
 // its card, or on Last 365 days when the impressions or CTR line is not "No history". At 1440px and 375px a real
 // press on "About this revenue" and on "About the stored history" opens each card's toggletip,
 // holding its note, inside the window, a real Escape closes it with focus back on its button, and
-// a real Enter on the button opens it again; on the channel screen and a video's detail screen at
-// 1440px and 375px, it fails when the controls bar's line on how current the numbers are ends a
-// control on another row than with the rhythm off, sits off the date range's row or out of the bar,
+// a real Enter on the button opens it again; on the channel screen, alone and with the card
+// comparison on, and a video's detail screen at 1440px and 375px, it fails when the controls bar's
+// line on how current the numbers are ends a control on another row than with the line taken out
+// of the layout, sits off the date range's row or out of the bar,
 // cuts its info button or its text, drops its text at 1440px, or when a real press on its button
 // opens no toggletip inside the window holding the note on the line's day, or a real Escape leaves
 // focus off the button (stillstats#385); at 1440px and 375px, in Everything and with the
@@ -9681,9 +9682,10 @@ try {
     // video's read held through the Fetch domain, a load of its address with no chart choice in it
     // holds two chart places, and the charts part's height is the placeholder's when the numbers
     // land. The detail's charts and numbers table share one section, so the charts part runs from
-    // the section's top to the bottom of the note on how current the numbers are. The section's
-    // own top is not compared: the cards and what sits between them and the charts move it as they
-    // land, and the revenue sources button under the note moves the table, the cost
+    // the section's top to the bottom of the axis, the rhythm on beside the toggles putting the
+    // note on how current the numbers are in the controls bar (stillstats#385). The section's own
+    // top is not compared: the cards and what sits between them and the charts move it as they
+    // land, and the revenue sources button under the axis moves the table, the cost
     // creator-analytics#509 accepted, neither of them the charts'.
     const detailPath = `/app/videos/${encodeURIComponent(newestVideo.id)}`
     for (const [width, metrics] of widths) {
@@ -9956,69 +9958,75 @@ try {
   }
 
   // stillstats#385: with the summary rhythm on, at 1440px and at 375px in light mode, on the channel
-  // screen and on a video's detail screen, the controls bar holds the line on how current the
-  // numbers are. Each control in the bar ends on the row it ends on with the rhythm off, so the line
-  // takes no new row; the line ends on the date range's row, inside the bar, its info button wholly
-  // inside the line's box, and its text either wholly inside it or dropped wholly out of view, never
-  // cut, and at 1440px shown. A real press on the button opens its toggletip inside the window,
-  // holding the note on the day the line names; a real Escape closes it, focus back on the button.
+  // screen, alone and with the card comparison on beside it, as in staging, whose switch shares the
+  // date range's row, and on a video's detail screen, the controls bar holds the line on how
+  // current the numbers are. Each control in the bar ends on the row it ends on with the line taken
+  // out of the layout, so the line takes no new row; the line ends on the date range's row, inside
+  // the bar, its info button wholly inside the line's box, and its text either wholly inside it or
+  // dropped wholly out of view, never cut, and at 1440px shown. A real press on the button opens
+  // its toggletip inside the window, holding the note on the day the line names; a real Escape
+  // closes it, focus back on the button.
   for (const [width, metrics] of [
     ['1440px', wideAt(1440)],
     ['375px', narrow],
   ] as const) {
-    for (const [screen, path] of [
-      ['the channel screen', '/app/'],
-      ["a video's detail screen", `/app/videos/${encodeURIComponent(newestVideo.id)}`],
+    for (const [screen, path, flags] of [
+      ['the channel screen', '/app/', {}],
+      [
+        'the channel screen with the card comparison on',
+        '/app/',
+        { release_card_comparison: true },
+      ],
+      ["a video's detail screen", `/app/videos/${encodeURIComponent(newestVideo.id)}`, {}],
     ] as const) {
       await walk(
         `state: the processed line sits in the controls bar on ${screen} at ${width}`,
-        async () => {
-          const where = `On ${screen} at ${width},`
-          type Box = { top: number; bottom: number; left: number; right: number }
-          type Bar = {
-            bar: Box
-            controls: { text: string; bottom: number }[]
-            line: { box: Box; text: Box & { content: string }; button: Box } | null
-          }
-          // Each child of the bar but the line, by its text and its box's bottom, which a row's
-          // controls share (app.css), and the line's boxes.
-          const barRead = () =>
-            evaluate(`(() => {
-            const bar = document.querySelector('.controls-bar')
-            if (!bar) return null
-            const boxOf = (element) => {
-              const box = element.getBoundingClientRect()
-              return { top: box.top, bottom: box.bottom, left: box.left, right: box.right }
+        () =>
+          withFlags({ release_summary_rhythm: true, ...flags }, async () => {
+            const where = `On ${screen} at ${width},`
+            type Box = { top: number; bottom: number; left: number; right: number }
+            type Bar = {
+              bar: Box
+              controls: { text: string; bottom: number }[]
+              line: { box: Box; text: Box & { content: string }; button: Box } | null
             }
-            const line = bar.querySelector(':scope > .processed-line')
-            const text = line?.querySelector('.processed-line-text')
-            const button = line?.querySelector('button')
-            return {
-              bar: boxOf(bar),
-              controls: [...bar.children]
-                .filter((child) => child !== line)
-                .map((child) => ({ text: child.textContent.slice(0, 40), bottom: boxOf(child).bottom })),
-              line: line && text && button
-                ? { box: boxOf(line), text: { ...boxOf(text), content: text.textContent }, button: boxOf(button) }
-                : null,
-            }
-          })()`) as Promise<Bar | null>
-          await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
-          await goTo({ path, page: false })
-          const rhythmOff = await barRead()
-          if (!rhythmOff) throw new Error(`${where} with the rhythm off, no controls bar shows`)
-          if (rhythmOff.line)
-            throw new Error(`${where} with the rhythm off, the bar holds the line`)
-          await withSummaryRhythm(async () => {
+            // Each child of the bar but the line, by its text and its box's bottom, which a row's
+            // controls share (app.css), and the line's boxes; with `lineOut`, read with the line
+            // taken out of the layout, then put back.
+            const barRead = (lineOut: boolean) =>
+              evaluate(`(() => {
+              const bar = document.querySelector('.controls-bar')
+              if (!bar) return null
+              const boxOf = (element) => {
+                const box = element.getBoundingClientRect()
+                return { top: box.top, bottom: box.bottom, left: box.left, right: box.right }
+              }
+              const line = bar.querySelector(':scope > .processed-line')
+              const text = line?.querySelector('.processed-line-text')
+              const button = line?.querySelector('button')
+              if (line && ${lineOut}) line.style.display = 'none'
+              const read = {
+                bar: boxOf(bar),
+                controls: [...bar.children]
+                  .filter((child) => child !== line)
+                  .map((child) => ({ text: child.textContent.slice(0, 40), bottom: boxOf(child).bottom })),
+                line: line && text && button
+                  ? { box: boxOf(line), text: { ...boxOf(text), content: text.textContent }, button: boxOf(button) }
+                  : null,
+              }
+              if (line) line.style.display = ''
+              return read
+            })()`) as Promise<Bar | null>
             await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
             await goTo({ path, page: false })
             await waitFor(
               `document.querySelector('.controls-bar .processed-line') !== null`,
               `${where} the bar never held the line`,
             )
-            const rhythmOn = await barRead()
-            const line = rhythmOn?.line
-            if (!rhythmOn || !line) throw new Error(`${where} the bar holds no line`)
+            const withLine = await barRead(false)
+            const without = await barRead(true)
+            const line = withLine?.line
+            if (!withLine || !without || !line) throw new Error(`${where} the bar holds no line`)
             const problems: string[] = []
             const near = (a: number, b: number) => Math.abs(a - b) <= 0.5
             const inside = (inner: Box, outer: Box) =>
@@ -10026,21 +10034,22 @@ try {
               inner.bottom <= outer.bottom + 0.5 &&
               inner.left >= outer.left - 0.5 &&
               inner.right <= outer.right + 0.5
-            const moved = rhythmOn.controls.filter(
+            const moved = withLine.controls.filter(
               (control, index) =>
-                control.text !== rhythmOff.controls[index]?.text ||
-                !near(control.bottom, rhythmOff.controls[index]?.bottom ?? Number.NaN),
+                control.text !== without.controls[index]?.text ||
+                !near(control.bottom, without.controls[index]?.bottom ?? Number.NaN),
             )
-            if (rhythmOn.controls.length !== rhythmOff.controls.length || moved.length > 0) {
+            if (withLine.controls.length !== without.controls.length || moved.length > 0) {
               problems.push(
-                `the line moved a control to another row: ${JSON.stringify({ off: rhythmOff.controls, on: rhythmOn.controls })}`,
+                `the line moved a control to another row: ${JSON.stringify({ without: without.controls, with: withLine.controls })}`,
               )
             }
-            if (!near(line.box.bottom, rhythmOn.controls[0]?.bottom ?? Number.NaN)) {
-              problems.push(`the line is not on the date range's row: ${JSON.stringify(rhythmOn)}`)
+            if (!near(line.box.bottom, withLine.controls[0]?.bottom ?? Number.NaN)) {
+              problems.push(`the line is not on the date range's row: ${JSON.stringify(withLine)}`)
             }
-            if (!inside(line.box, rhythmOn.bar))
-              problems.push(`the line runs out of the bar: ${JSON.stringify(rhythmOn)}`)
+            if (!inside(line.box, withLine.bar)) {
+              problems.push(`the line runs out of the bar: ${JSON.stringify(withLine)}`)
+            }
             if (!inside(line.button, line.box)) {
               problems.push(`the info button is cut by the line's box: ${JSON.stringify(line)}`)
             }
@@ -10079,8 +10088,7 @@ try {
               problems.push(`after Escape, focus is on ${focused}`)
             }
             if (problems.length > 0) throw new Error(`${where} ${problems.join('; ')}`)
-          })
-        },
+          }),
       )
     }
   }

@@ -790,7 +790,7 @@ export function VideoDetail({
         navigate={navigate}
         bounds={bounds}
         ref={bar}
-        processedNote={summaryRhythm}
+        processedLine={summaryRhythm}
       />
       <RouteLink route={routeToList(route)} navigate={navigate}>
         Back to videos

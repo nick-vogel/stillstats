@@ -161,9 +161,10 @@ export interface SummaryStart {
  * and at its widths: the cards of the saved metric set (`metricSetOf`), "Get more views", the
  * charts, with the processed note under them, and the numbers table. With `summaryRhythm` the
  * processed note is the controls bar's (stillstats#385), so none sits under the charts. The notes
- * sit in a row of their own before the charts: the note on the currency when revenue shows, the note on the revenue
- * tied to no format when there is any, the note on a paid channel's stored history, and an ended
- * channel's note on its purge date, with the subscribe-again link to Settings for its owner. With
+ * sit in a row of their own before the charts: the note on the currency when revenue shows, the
+ * note on the revenue tied to no format when there is any, the note on a paid channel's stored
+ * history, and an ended channel's note on its purge date, with the subscribe-again link to
+ * Settings for its owner. With
  * `summaryRhythm` (`release_summary_rhythm`, stillstats#255) the grid holds no notes row: each card's
  * note is in its toggletip (`cardNoteOf`), and the purge note, with its link, follows the grid, so
  * the screen's gap puts it 1.5rem under the grid's last card, and each metric card and the
@@ -487,9 +488,10 @@ function AfterPublishPlace({
  * YouTube's own totals for the channel over the route's window and format as cards, the note on the
  * currency under them when revenue shows, the note on the revenue tied to no format when there is
  * any, and its charts, with the processed note under them; with `summaryRhythm` the notes are on
- * their cards and the purge note ends the summary (stillstats#255). In a window after publish it asks the API
- * for nothing, and in its place shows the launch chart or, under "Publish day", the top by publish
- * day engaged views, both from the video list's answer (`list`). The list's row marked
+ * their cards and the purge note ends the summary (stillstats#255), and the processed note is the
+ * controls bar's (stillstats#385). In a window after publish it asks the API for nothing, and in
+ * its place shows the launch chart or, under "Publish day", the top by publish day engaged views,
+ * both from the video list's answer (`list`). The list's row marked
  * (`markedVideoId`) accents its line, and a line selected on the chart marks its row (`onMark`); the
  * chart shows its own selection only while the mark is the chart's (`markedBy`). It
  * reads again when the saved currency changes, and only once every save made so far has settled, so

@@ -138,7 +138,7 @@ function useCalendarMonths(): 1 | 2 {
  * under the bar, and the metric set (`metrics`), which leaves the windows after publish out of its
  * date range without engaged views (stillstats#102, stillstats#125); every metric by default. A
  * screen's own controls (`children`), such as the channel summary's change switch (stillstats#279),
- * sit beside the date range, before the format. With `processedNote` (`release_summary_rhythm`,
+ * sit beside the date range, before the format. With `processedLine` (`release_summary_rhythm`,
  * stillstats#385), the line on how current the numbers are sits right after the date range, once
  * the bounds give the last processed day (`ProcessedLine`).
  */
@@ -148,7 +148,7 @@ export function ControlsBar({
   bounds,
   ref,
   metrics = everyMetric,
-  processedNote = false,
+  processedLine = false,
   children,
 }: {
   route: Route
@@ -157,7 +157,7 @@ export function ControlsBar({
   ref?: Ref<HTMLDivElement>
   metrics?: MetricSet
   /** Whether the bar holds the line on how current the numbers are: off when absent. */
-  processedNote?: boolean
+  processedLine?: boolean
   children?: ReactNode
 }) {
   const [draft, setDraft] = useState(untouchedRangeDraft)
@@ -249,7 +249,7 @@ export function ControlsBar({
           )}
         </PopoverContent>
       </Popover>
-      {processedNote && bounds && <ProcessedLine lastProcessedDay={bounds.lastProcessedDay} />}
+      {processedLine && bounds && <ProcessedLine lastProcessedDay={bounds.lastProcessedDay} />}
       {children}
       {barShowsFormat(route) && (
         <SegmentedControl

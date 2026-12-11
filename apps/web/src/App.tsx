@@ -1700,7 +1700,7 @@ export function App({
                             bounds={channelBounds}
                             ref={controlsBar}
                             metrics={metrics}
-                            processedNote={summaryRhythm}
+                            processedLine={summaryRhythm}
                           >
                             {cardComparison && <ChangeSwitch route={route} />}
                           </ControlsBar>
