@@ -176,18 +176,21 @@ async function earlierHistoryOrRefusal(
  * The earlier range's every day (stillstats#281), which the charts' earlier line draws: the days of
  * its daily series, zeros for a day YouTube reports none for, with its daily revenue laid on them,
  * or the days alone on a revenue refusal, as the summary's own days are (`revenuePartOf`). Any
- * other refusal of either read leaves the days out, never the summary or the earlier totals. An
+ * other refusal of either read leaves the days out for that refusal, as `earlierPartOf` carries
+ * the earlier totals' own, and never refuses the summary or the earlier totals. An
  * earlier range ends before the range starts, so Google has processed every day of it.
  */
-function earlierDaysOf(
+function earlierDailyOf(
   range: DateRange,
   series: ReadResult<ChannelDayTotals[]>,
   revenue: ReadResult<ChannelDayRevenue[]>,
-): ChannelDay[] | undefined {
-  if (!series.ok) return undefined
+): { ok: true; daily: ChannelDay[] } | { ok: false; dailyRefusal: ReadRefusal } {
+  if (!series.ok) return { ok: false, dailyRefusal: series.refusal }
   const days = everyDayOf(range, range.endDate, series.value, noChannelDay)
-  if (revenue.ok) return withRevenueOf(days, revenue.value)
-  return isRevenueRefusal(revenue.refusal) ? days : undefined
+  if (revenue.ok) return { ok: true, daily: withRevenueOf(days, revenue.value) }
+  return isRevenueRefusal(revenue.refusal)
+    ? { ok: true, daily: days }
+    : { ok: false, dailyRefusal: revenue.refusal }
 }
 
 /**
@@ -196,7 +199,7 @@ function earlierDaysOf(
  * A failure of this read alone leaves the days without them, as days the history does not hold,
  * and goes to the reporter: it never refuses the summary or the earlier part.
  */
-async function earlierDaysWithHistory(
+async function earlierDailyWithHistory(
   runScope: UserScope,
   channelId: string,
   days: ChannelDay[],
@@ -288,7 +291,7 @@ async function uploadsPartOf(
  * carries its own (`earlierHistoryOf`), over the same days as the summary's own
  * (`earlierHistoryDaysOf`). With `compareCharts` too (the route's chart flags, stillstats#281),
  * the earlier range's every day, read in the same wave and laid with its stored history as the
- * summary's own days are (`earlierDaysOf`, `earlierDaysWithHistory`).
+ * summary's own days are (`earlierDailyOf`, `earlierDailyWithHistory`).
  */
 export async function summariseChannel(
   gateway: YouTubeGateway,
@@ -343,19 +346,21 @@ export async function summariseChannel(
   // probe whenever it misses. The series of every format holds a fixed place so the earlier reads
   // stay the only optional tail: with no format chosen it is the summary's own series, the same
   // cache key, which the gateway reads once and answers to both places.
-  const earlierReads = !earlierRequest
+  const earlierTotalsReads =
+    earlierRequest &&
+    ([
+      { name: 'earlierChannelTotals', request: earlierRequest },
+      { name: 'earlierChannelRevenue', request: { ...earlierRequest, currency } },
+    ] as const)
+  const earlierReads = !earlierTotalsReads
     ? ([] as const)
     : compareCharts
       ? ([
-          { name: 'earlierChannelTotals', request: earlierRequest },
-          { name: 'earlierChannelRevenue', request: { ...earlierRequest, currency } },
-          { name: 'earlierChannelDailySeries', request: earlierRequest },
-          { name: 'earlierChannelDailyRevenue', request: { ...earlierRequest, currency } },
+          ...earlierTotalsReads,
+          { name: 'earlierChannelDailySeries', request: earlierTotalsReads[0].request },
+          { name: 'earlierChannelDailyRevenue', request: earlierTotalsReads[1].request },
         ] as const)
-      : ([
-          { name: 'earlierChannelTotals', request: earlierRequest },
-          { name: 'earlierChannelRevenue', request: { ...earlierRequest, currency } },
-        ] as const)
+      : earlierTotalsReads
   const [
     totals,
     series,
@@ -437,16 +442,24 @@ export async function summariseChannel(
       : earlierPart
   const earlierDays =
     earlierRequest && earlierSeries && earlierDailyRevenue
-      ? earlierDaysOf(earlierRequest, earlierSeries, earlierDailyRevenue)
+      ? earlierDailyOf(earlierRequest, earlierSeries, earlierDailyRevenue)
       : undefined
-  const earlierDaily =
-    earlierDays && history.history
-      ? await earlierDaysWithHistory(runScope, channelId, earlierDays, countsVideo, reporter)
-      : earlierDays
-  const earlier =
-    earlierTotalsPart && earlierDaily
-      ? { ...earlierTotalsPart, daily: earlierDaily }
-      : earlierTotalsPart
+  const earlierDaily = !earlierDays
+    ? {}
+    : !earlierDays.ok
+      ? { dailyRefusal: earlierDays.dailyRefusal }
+      : {
+          daily: history.history
+            ? await earlierDailyWithHistory(
+                runScope,
+                channelId,
+                earlierDays.daily,
+                countsVideo,
+                reporter,
+              )
+            : earlierDays.daily,
+        }
+  const earlier = earlierTotalsPart && { ...earlierTotalsPart, ...earlierDaily }
 
   return {
     ok: true,

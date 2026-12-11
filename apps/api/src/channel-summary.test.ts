@@ -2490,50 +2490,32 @@ describe("seam 1: the earlier range's days, for the charts' earlier line (stills
     expect(dailyQueriesOver(api, earlier)).toHaveLength(4)
   })
 
-  test.for([
-    ['the chart grouping flag off', { ...chartComparing, release_chart_grouping: false }, {}],
-    ['the chart toggles flag off', { ...chartComparing, release_chart_toggles: false }, {}],
-    ['the card flag off', { ...chartComparing, release_card_comparison: false }, {}],
-    ['the rhythm flag off', { ...chartComparing, release_summary_rhythm: false }, {}],
-    ['the stored preference off', chartComparing, { compareToEarlierRange: false }],
-  ] as const)(
-    'with %s, the summary carries no earlier days and asks Google for none',
-    async ([_case, flags, preferences], { web, clock }) => {
-      clock.set(noonToday)
-      const api = await startComparingApi(web, flags)
-      const { browser, channelId } = await earningCreator(api)
-      await savePreferences(browser, preferences)
-
-      const summary = await readSummary(browser, channelId, { window: 'last7' })
-
-      expect(summary.status).toBe(200)
-      expect(summary.body.earlier?.daily).toBeUndefined()
-      expect(dailyQueriesOver(api, earlier)).toHaveLength(0)
-    },
-  )
-
-  test('on lifetime, and for a channel newer than the earlier range, the summary carries no earlier days and asks Google for none', async ({
+  test('only with both chart flags on does the summary carry the earlier days and ask Google for them', async ({
     web,
     clock,
   }) => {
     clock.set(noonToday)
-    const api = await startComparingApi(web, chartComparing)
-    const { browser, channelId } = await connectedCreator(api, {
-      ...channel,
-      createdAt: '2026-09-22T12:00:00Z',
-    })
-    api.google.setLastProcessedDay('2026-10-04')
+    const read = async (flags: Record<string, boolean>) => {
+      const api = await startComparingApi(web, flags)
+      const { browser, channelId } = await earningCreator(api)
+      const summary = await readSummary(browser, channelId, { window: 'last7' })
+      return [summary.body.earlier?.daily?.length, dailyQueriesOver(api, earlier).length]
+    }
 
-    const summaries = await readSummaries(browser, channelId, ['lifetime', 'last7'])
-
-    expect(summaries.map(({ status, body }) => [status, body.earlier])).toEqual([
-      [200, undefined],
-      [200, { ...earlier, refusal: 'too_new' }],
+    // The cards' flags, the stored preference, lifetime and a too-new channel gate the earlier
+    // part as a whole, which the earlier range's own tests above cover.
+    expect([
+      await read(chartComparing),
+      await read({ ...chartComparing, release_chart_grouping: false }),
+      await read({ ...chartComparing, release_chart_toggles: false }),
+    ]).toEqual([
+      [7, 2],
+      [undefined, 0],
+      [undefined, 0],
     ])
-    expect(dailyQueriesOver(api, earlier)).toHaveLength(0)
   })
 
-  test("a Google failure on the earlier range's days alone lands the summary and the cards' earlier totals, with no earlier days", async ({
+  test("a Google failure on the earlier range's days alone lands the summary and the cards' earlier totals, with no earlier days and why", async ({
     web,
     clock,
   }) => {
@@ -2556,6 +2538,36 @@ describe("seam 1: the earlier range's days, for the charts' earlier line (stills
     expect(summary.body.earlier).toMatchObject({
       ...earlier,
       totals: { engagedViews: 1200, revenue: { estimatedRevenue: 42.8 } },
+      dailyRefusal: 'google_failed',
+    })
+    expect(summary.body.earlier).not.toHaveProperty('daily')
+  })
+
+  test("a Google failure on the earlier range's daily revenue alone leaves the earlier days out, with why, as a range's own revenue failure refuses its days", async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startComparingApi(web, chartComparing)
+    const { browser, channelId } = await earningCreator(api)
+    api.google.failAnalytics(
+      500,
+      undefined,
+      (query) =>
+        query.get('dimensions') === 'day' &&
+        (query.get('metrics') ?? '').includes('estimatedRevenue') &&
+        query.get('startDate') === earlier.from &&
+        query.get('endDate') === earlier.to,
+    )
+
+    const summary = await readSummary(browser, channelId, { window: 'last7' })
+
+    expect(summary.status).toBe(200)
+    expect(summary.body.revenue).toMatchObject({ estimatedRevenue: 42.8 })
+    expect(summary.body.earlier).toMatchObject({
+      ...earlier,
+      totals: { engagedViews: 1200 },
+      dailyRefusal: 'google_failed',
     })
     expect(summary.body.earlier).not.toHaveProperty('daily')
   })
