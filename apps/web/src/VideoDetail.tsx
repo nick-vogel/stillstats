@@ -229,8 +229,10 @@ function VideoDetailHead({
  * `detailCharts`), and the stacked-charts breakpoint does not apply. The charts card's heading
  * repeats those toggles, and every chart turned off shows its empty state, as on the summary
  * (stillstats#291). Without it, on a screen too small to stack the charts, the cards choose the one
- * that shows (`useChartChoice`). With `summaryRhythm` (`release_summary_rhythm`, stillstats#385)
- * the note on how current the numbers are is the controls bar's, so none shows here.
+ * that shows (`useChartChoice`). With `ownRates` (`release_chart_grouping`, stillstats#382), the RPM
+ * chart keeps each day's own RPM in Running total mode, headed "RPM by day". With `summaryRhythm`
+ * (`release_summary_rhythm`, stillstats#385) the note on how current the numbers are is the
+ * controls bar's, so none shows here.
  */
 function VideoDetailSections({
   answer,
@@ -240,6 +242,7 @@ function VideoDetailSections({
   metrics,
   sections,
   chartToggles,
+  ownRates,
   summaryRhythm,
 }: {
   answer: VideoDetailAnswer
@@ -249,6 +252,7 @@ function VideoDetailSections({
   metrics: MetricSet
   sections: DetailSections
   chartToggles: boolean
+  ownRates: boolean
   summaryRhythm: boolean
 }) {
   const delayNote = summaryRhythm ? null : delayNoteOf(answer.lastProcessedDay)
@@ -282,6 +286,7 @@ function VideoDetailSections({
         shown={shown}
         toggled={chartToggles}
         choice={chartToggles ? choice : undefined}
+        ownRates={ownRates}
       />
       {/* From the answer alone, never the window: the same in every date range. */}
       {sections.sincePublish && <SincePublishTable sincePublish={answer.sincePublish} />}
@@ -334,6 +339,7 @@ export function VideoDetailScreen({
   navigate,
   onGiveRevenueConsent,
   chartToggles = false,
+  ownRates = false,
   revenueConsented = false,
   summaryRhythm = false,
 }: {
@@ -350,6 +356,11 @@ export function VideoDetailScreen({
   onGiveRevenueConsent: () => void
   /** Whether `release_chart_toggles` is on (stillstats#292): off when absent. */
   chartToggles?: boolean
+  /**
+   * Whether `release_chart_grouping` is on, so the RPM chart keeps each day's own RPM in Running
+   * total mode (stillstats#382): off when absent.
+   */
+  ownRates?: boolean
   /** Whether the channel on view has revenue consent, for the placeholder's chart places. */
   revenueConsented?: boolean
   /** Whether `release_summary_rhythm` is on (stillstats#385): off when absent. */
@@ -410,6 +421,7 @@ export function VideoDetailScreen({
             metrics={metrics}
             sections={sections}
             chartToggles={chartToggles}
+            ownRates={ownRates}
             summaryRhythm={summaryRhythm}
           />
         ) : (
@@ -680,6 +692,7 @@ export function VideoDetail({
   navigate,
   onGiveRevenueConsent,
   chartToggles = false,
+  ownRates = false,
   summaryRhythm = false,
 }: {
   channel: ListedChannel | null
@@ -693,6 +706,12 @@ export function VideoDetail({
    * outside App. The one way the flag reaches the detail screen.
    */
   chartToggles?: boolean | undefined
+  /**
+   * Whether `release_chart_grouping` is on (stillstats#382), which App reads: off when absent, as
+   * outside App. The detail's charts stay by day; with it, the RPM chart keeps each day's own RPM
+   * in Running total mode.
+   */
+  ownRates?: boolean | undefined
   /**
    * Whether `release_summary_rhythm` is on (stillstats#385), which App reads: off when absent, as
    * outside App. With it, the note on how current the numbers are is the controls bar's.
@@ -810,6 +829,7 @@ export function VideoDetail({
             navigate={navigate}
             onGiveRevenueConsent={onGiveRevenueConsent}
             chartToggles={chartToggles}
+            ownRates={ownRates}
             revenueConsented={revenueConsented}
             summaryRhythm={summaryRhythm}
           />

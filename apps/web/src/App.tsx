@@ -1663,6 +1663,7 @@ export function App({
                           navigate={navigate}
                           onGiveRevenueConsent={giveShownChannelRevenueConsent}
                           chartToggles={flagOf(clientSettings, 'release_chart_toggles')}
+                          ownRates={flagOf(clientSettings, 'release_chart_grouping')}
                           summaryRhythm={summaryRhythm}
                         />
                       </Suspense>

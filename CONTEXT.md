@@ -207,6 +207,10 @@ _Avoid_: Backfill, first day (unqualified)
 How the channel summary's charts and its numbers table group a range's days into points: by day, or by Monday-to-Sunday week, calendar month or calendar quarter, every day a Pacific reporting day. A grouping is offered when the range holds enough days for at least two of its periods: a week from 14 days, a month from 60, a quarter from 180. A grouped point is the sum of its days, its RPM and CTR worked out from the period's own sums, never an average. A first or last period the range covers only in part, or one the **History start** falls in for impressions and CTR, carries the "N of M days" label and is never scaled up to a full one. A week is named for its Monday, "Week of 30 Nov", with its year only on a range that spans more than one calendar year, "Week of 30 Nov 2025". The x axis, whose labels are read together, gives a week's label its year only on such a range, and only where the year changes from the label before it; a range inside one calendar year shows no year anywhere.
 _Avoid_: Bucket, interval, aggregation (the running total is a chart mode, a different thing)
 
+**Running total**:
+A chart mode in which each point is the sum of every day of the range up to its day's or its period's end, for the counts and amounts alone: engaged views, views, watch hours, revenue, impressions, subscribers gained and net subscribers. A running total adds sums only. A rate (RPM, CTR, average view duration) keeps its own line in it, each point the same day's or period's own figure the chart draws daily, never a rate to date. Its last point can differ from YouTube's own total over the range, which is never a sum of the days.
+_Avoid_: Cumulative, to date (a rate to date is what it does not draw)
+
 **Since publish**:
 One video's six stages side by side: each window after publish, each the sum of the video's own daily rows from one query, partial as a window after publish is, then its lifetime, YouTube's own total and never a sum. It does not depend on the window the screen shows.
 _Avoid_: Launch stats, milestones
