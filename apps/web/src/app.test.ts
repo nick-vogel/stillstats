@@ -13774,7 +13774,9 @@ describe("a paid channel's impressions and CTR history in the channel summary (c
       'off, under the cards',
       false,
       async (container: HTMLElement) =>
-        [...container.querySelectorAll('p.note')].map(({ textContent }) => textContent),
+        [...container.querySelectorAll('.summary-grid-notes p.note')].map(
+          ({ textContent }) => textContent,
+        ),
     ],
     [
       "on, in the impressions card's toggletip",
