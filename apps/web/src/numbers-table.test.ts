@@ -322,6 +322,19 @@ describe('the rows the numbers table holds a place for while its numbers are rea
     },
   )
 
+  // A channel created on 1 October 2026, 4 days before its last processed day: the channel's days
+  // cut a window under a grouping alone, so the Day table's place is the one it always held.
+  test.each([
+    ['last7', 9],
+    ['lifetime', 12],
+  ] as const)(
+    "under Day, %s holds its window's whole place whatever the channel's creation day: %i",
+    (window, rows) => {
+      const bounds = { creationDay: '2026-10-01', lastProcessedDay: '2026-10-04' }
+      expect(numbersTableRowsOf({ window }, false, 'day', bounds)).toBe(rows)
+    },
+  )
+
   test('a custom range under a grouping holds a row for each period its own days fall in', () => {
     // Wednesday 2 September to Tuesday 22 September 2026: four weeks, the first and last partial.
     const range = { from: '2026-09-02', to: '2026-09-22' }

@@ -191,7 +191,8 @@ export function TablePlaceholder({ rows }: { rows: number }) {
  * landed table holds a row per period. The window's day count is the expected one, so a channel
  * younger than its window, or a Lifetime shorter than a grouping's threshold, lands under fewer
  * groupings than held: its toolbar lands shorter, and a chart that draws by day alone may land with
- * no place held, the cost `numbersTableRowsOf` accepts for a young channel.
+ * no place held, the cost the table's place under Day, or before an answer, accepts for a young
+ * channel too.
  */
 export function MetricChartsPlaceholder({
   route,
@@ -225,9 +226,7 @@ export function MetricChartsPlaceholder({
   const metrics = metricSetOf(saved)
   const engagedViewsShown = metrics.has('engagedViews')
   // With the grouping on, the groupings the page expects the charts to offer and the one in force,
-  // worked out as the landed charts card works them out (stillstats#357); otherwise Day alone. The
-  // charts part holds them only with the toggles too; the numbers table follows the grouping
-  // whatever the toggles, as the landed one does (stillstats#336).
+  // worked out as the landed charts card works them out (stillstats#357); otherwise Day alone.
   const offered = grouped
     ? chartGroupingsExpectedOf(
         windowDaysOf(route),

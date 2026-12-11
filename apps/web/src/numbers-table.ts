@@ -321,9 +321,9 @@ export function windowDaysOf(choice: WindowChoice): number | null {
  * up to ten. A custom range holds the periods its own days fall in (`periodCountOf`). Under a
  * grouping (stillstats#336), `bounds`, the channel's days from its last answer when there is one,
  * start and end the other windows as the API does: Lifetime from the creation day, and a calendar
- * window on the last processed day, from no earlier than the creation day. Without them, a calendar
- * window holds the most periods its days can fall in (`mostPeriodsOf`), its days under Day
- * (`windowDaysOf`), and Lifetime the whole box.
+ * window on the last processed day, from no earlier than the creation day. Otherwise a window holds
+ * the most periods its days (`windowDaysOf`) can fall in (`mostPeriodsOf`), and Lifetime the whole
+ * box.
  */
 export function numbersTableRowsOf(
   choice: WindowChoice,
@@ -344,13 +344,18 @@ function periodsExpectedOf(
   bounds: RangeBounds | null,
 ): number | null {
   if (choice.window === 'custom') return periodCountOf(choice.range.from, choice.range.to, grouping)
-  if (choice.window === 'lifetime') {
-    return bounds?.creationDay
-      ? periodCountOf(bounds.creationDay, bounds.lastProcessedDay, grouping)
-      : null
+  if (grouping !== 'day' && bounds !== null) {
+    if (choice.window === 'lifetime') {
+      return bounds.creationDay
+        ? periodCountOf(bounds.creationDay, bounds.lastProcessedDay, grouping)
+        : null
+    }
+    if (isCalendarWindow(choice.window)) {
+      const days = videoWindowDays[choice.window]
+      const { from, to } = lastDaysOf(days, bounds.lastProcessedDay, bounds.creationDay)
+      return periodCountOf(from, to, grouping)
+    }
   }
-  const days = videoWindowDays[choice.window]
-  if (bounds === null || !isCalendarWindow(choice.window)) return mostPeriodsOf(days, grouping)
-  const { from, to } = lastDaysOf(days, bounds.lastProcessedDay, bounds.creationDay)
-  return periodCountOf(from, to, grouping)
+  const days = windowDaysOf(choice)
+  return days === null ? null : mostPeriodsOf(days, grouping)
 }
