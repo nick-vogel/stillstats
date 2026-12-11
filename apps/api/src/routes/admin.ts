@@ -4,6 +4,7 @@ import { type Context, Hono } from 'hono'
 import type { ApiDependencies } from '../app.ts'
 import { adminFeedbackRoutes } from './admin-feedback.ts'
 import { adminGrantsRoutes } from './admin-grants.ts'
+import { adminRequestTimingsRoutes } from './admin-request-timings.ts'
 
 export type Admin = { Variables: { adminId: string } }
 
@@ -26,11 +27,17 @@ export function asAdmin<T>(
  * signed-out visitor included, gets the 404 of an unknown route from every path under the prefix,
  * and so does the admin from a path no route has. Registered on the app itself, before the
  * signed-in routes, whose check would answer a signed-out visitor 401. Each route runs in the
- * admin scope: the feedback messages (creator-analytics#583) and the Pro grants (stillstats#24).
+ * admin scope: the feedback messages (creator-analytics#583), the Pro grants (stillstats#24) and
+ * the request timings (stillstats#392).
  */
 export function adminRoute(
   app: Hono,
-  { auth, database, adminUserIds }: Pick<ApiDependencies, 'auth' | 'database' | 'adminUserIds'>,
+  {
+    auth,
+    database,
+    adminUserIds,
+    clock,
+  }: Pick<ApiDependencies, 'auth' | 'database' | 'adminUserIds' | 'clock'>,
 ): void {
   const admin = new Hono<Admin>()
   admin.use(async (c, next) => {
@@ -42,6 +49,7 @@ export function adminRoute(
 
   adminFeedbackRoutes(admin, { database })
   adminGrantsRoutes(admin, { database })
+  adminRequestTimingsRoutes(admin, { database, clock })
 
   admin.all('*', notFound)
   app.route('/api/admin', admin)

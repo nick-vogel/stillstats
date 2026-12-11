@@ -76,7 +76,7 @@ describe("the summary's RPM and CTR charts in Running total with release_chart_g
 
   test("by day, each RPM point and its earlier point are the day's own RPM, as daily", async () => {
     ratesApi(week, earlierWeek)
-    const container = await render('?window=last7&chart=aggregate&card=rpm')
+    const container = await render('?window=last7&chart=aggregate&card=revenue,rpm')
 
     // Day 3: $3 over 10 engaged views, against the earlier day 3's $6. To date, $200 and $400.
     expect(await readingAt(container, 'RPM by day', 2)).toBe('RPM $300.00, Previous 7 days $600.00')
@@ -84,7 +84,7 @@ describe("the summary's RPM and CTR charts in Running total with release_chart_g
 
   test("by day, each CTR point and its earlier point are the day's own CTR, as daily", async () => {
     ratesApi(week, earlierWeek)
-    const container = await render('?window=last7&chart=aggregate&card=ctr')
+    const container = await render('?window=last7&chart=aggregate&card=impressions,ctr')
 
     // Day 3 at 3%, the earlier day 3 at 6%. To date they would be 2% and 4%.
     expect(await readingAt(container, 'Impressions click-through rate by day', 2)).toBe(
@@ -102,7 +102,7 @@ describe("the summary's RPM and CTR charts in Running total with release_chart_g
 
   test("under Week, each RPM point and its earlier point are the week's own RPM, as daily", async () => {
     ratesApi(month, earlierMonth)
-    const container = await render('?window=last28&group=week&chart=aggregate&card=rpm')
+    const container = await render('?window=last28&group=week&chart=aggregate&card=revenue,rpm')
 
     // Days 6 to 12 earn $63 over 70 engaged views; to date it would be $78 over 120.
     expect(await readingAt(container, 'RPM by week', 1)).toBe(
@@ -112,7 +112,7 @@ describe("the summary's RPM and CTR charts in Running total with release_chart_g
 
   test("under Week, each CTR point and its earlier point are the week's own CTR, as daily", async () => {
     ratesApi(month, earlierMonth)
-    const container = await render('?window=last28&group=week&chart=aggregate&card=ctr')
+    const container = await render('?window=last28&group=week&chart=aggregate&card=impressions,ctr')
 
     // Days 6 to 12 at 6% to 12% over 100 impressions each: 9%. To date it would be 6.5%.
     expect(await readingAt(container, 'Impressions click-through rate by week', 1)).toBe(
@@ -152,7 +152,7 @@ describe("a video's RPM chart in Running total with release_chart_grouping on (s
       estimatedRedPartnerRevenue: 0,
       currency: 'USD',
     }
-    const container = await render('videos/video-1?chart=aggregate&card=rpm')
+    const container = await render('videos/video-1?chart=aggregate&card=revenue,rpm')
 
     // $2.48 over 600 engaged views. To date it would be $5.48 over 1,200, $4.57.
     expect(await readingAt(container, 'RPM by day', -1)).toBe('RPM $4.13')

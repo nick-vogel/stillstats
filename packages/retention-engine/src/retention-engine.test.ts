@@ -5,6 +5,7 @@ import {
   deletionRequests,
   feedbackMessages,
   memberships,
+  requestTimings,
 } from '@creator-analytics/database'
 import {
   channelRowCounts,
@@ -420,5 +421,45 @@ describe('seam 2: the retention engine', () => {
       { text: '364 days' },
       { text: 'Never done', doneAt: null },
     ])
+  })
+
+  test('the daily job deletes request timings finished more than 30 days ago by the pinned clock, and keeps younger ones', async ({
+    web,
+    worker,
+    clock,
+    retention,
+  }) => {
+    const now = new Date('2026-12-11T12:00:00.000Z')
+    clock.set(now)
+    const dayMs = 24 * hourMs
+    await web.asAnonymous((scope) =>
+      scope.sql.insert(requestTimings).values([
+        {
+          finishedAt: new Date(now.getTime() - 31 * dayMs),
+          method: 'GET',
+          route: '/api/over-30',
+          status: 200,
+          totalMs: 12.5,
+          reads: [],
+        },
+        {
+          finishedAt: new Date(now.getTime() - 29 * dayMs),
+          method: 'GET',
+          route: '/api/under-30',
+          status: 200,
+          totalMs: 8.1,
+          reads: [],
+        },
+      ]),
+    )
+
+    const deleted = await worker.asSystem(retention.requestTimingRetention)
+    const deletedAgain = await worker.asSystem(retention.requestTimingRetention)
+
+    expect([deleted, deletedAgain]).toEqual([1, 0])
+    const kept = await web.asAdmin('retention-timings-admin', (scope) =>
+      scope.sql.select({ route: requestTimings.route }).from(requestTimings),
+    )
+    expect(kept).toEqual([{ route: '/api/under-30' }])
   })
 })
