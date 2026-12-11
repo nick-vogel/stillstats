@@ -9960,8 +9960,9 @@ try {
   // Chrome's own hit testing, every 4px where a popup or its button meets the stuck bar.
   const controlsBar = `document.querySelector('.controls-bar')`
   /**
-   * Waits for an open popup to be placed again after a scroll: Base UI places it in a promise after
-   * the scroll event, so 100ms, a margin chosen rather than measured, then two frames.
+   * Waits for an open popup to be placed again after a scroll: @base-ui/react 1.9.0 places it in
+   * a promise after the scroll event, so 100ms, a margin chosen rather than measured, then two
+   * frames.
    */
   async function placedAgain(): Promise<void> {
     await delay(100)
@@ -10108,8 +10109,9 @@ try {
   // With the summary rhythm on, on the paid sample channel, at 1440px and at 375px: each page popup
   // opens with its button in the middle of the window, and the page scrolls until the button's
   // centre sits under the stuck bar. The popup has closed or still sits beside its button, at most
-  // 12px from it, its 4px side offset with room for Base UI's shift, and neither paints over the bar. Then the page scrolls until the engaged views
-  // plot's middle sits at the stuck bar's bottom, and a real pointer on the plot's lower half shows
+  // 12px from it, its 4px side offset with 8px to spare, a margin chosen rather than measured, and
+  // neither paints over the bar. Then the page scrolls until the engaged views plot's middle sits
+  // at the stuck bar's bottom, and a real pointer on the plot's lower half shows
   // its hover card, which reaches under the bar and does not paint over it. The card takes no
   // pointer events, so the step gives it them for the hit test alone.
   for (const [width, metrics] of pageWidths) {
@@ -10235,7 +10237,7 @@ try {
     ['375px', narrow],
   ] as const) {
     await walk(
-      `state: the bar's popup and the account menu open over the page at ${width}`,
+      `state: the bar's popup ${metrics === narrow ? 'and the account menu open' : 'opens'} over the page at ${width}`,
       async () => {
         try {
           await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
@@ -10813,9 +10815,10 @@ try {
       await walk(
         'state: the Add card menu opened under the stuck controls bar stays under it',
         async () => {
-          const where = 'In light mode at 1280px in edit mode, "Add card":'
-          await everythingFrom(saved, where)
-          await editModeIn(where)
+          const mode = 'light mode at 1280px in edit mode'
+          const where = `In ${mode}, "Add card":`
+          await everythingFrom(saved, mode)
+          await editModeIn(mode)
           const addCard = await control('button', 'Add card')
           const { y } = await centreOf(addCard)
           await scrollBy(y - (await barBox()).height / 2)

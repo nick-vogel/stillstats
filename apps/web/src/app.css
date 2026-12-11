@@ -1594,15 +1594,14 @@
 /* A grid item of the signed-in screen (or of a video's screen), so it sticks the length of the
    page. Above the numbers table's sticky heading row and the popups opened from the page (z-index
    0, components/ui/popup-layer.ts), and below the account menu's popup (z-index 2, in the same
-   module). An inset panel inside the screen's column, on the page's
-   background: padding on every side, so the controls stand clear of its edges, and a line all
-   round with the cards' 0.75rem radius, since a bottom line alone on rounded corners reads as cut
-   off. It no longer runs into the gutter, on either side or beside the sidebar (creator-analytics
-   issue 350). The bar's own box stays square, so its fill hides what scrolls under its corners
-   once it sticks: a rounded box paints nothing outside its curve, and the page showed through
-   there. The rounded line is the ::before below, and the padding's extra 1px is the width the line
-   would take as the box's own border, so the controls sit where they did (creator-analytics issue
-   461). */
+   module). An inset panel inside the screen's column, on the page's background: padding on every
+   side, so the controls stand clear of its edges, and a line all round with the cards' 0.75rem
+   radius, since a bottom line alone on rounded corners reads as cut off. It no longer runs into
+   the gutter, on either side or beside the sidebar (creator-analytics issue 350). The bar's own
+   box stays square, so its fill hides what scrolls under its corners once it sticks: a rounded
+   box paints nothing outside its curve, and the page showed through there. The rounded line is
+   the ::before below, and the padding's extra 1px is the width the line would take as the box's
+   own border, so the controls sit where they did (creator-analytics issue 461). */
 .controls-bar {
   position: sticky;
   top: 0;
