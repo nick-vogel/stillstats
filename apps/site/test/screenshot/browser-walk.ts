@@ -9409,7 +9409,9 @@ try {
     // the Fetch domain, at 1440x900 and 375px, the charts card's top and height and the numbers
     // table's top are the placeholder's when the numbers land in Running total mode on the last 365
     // days with RPM and CTR chosen, under each grouping, where each rate chart keeps its own line and
-    // is headed for the grouping in force: the longer heading takes no second line.
+    // is headed for the grouping in force, and each landed heading is no taller than the one line
+    // its place holds. At 1440px the charts card grows to its row, so its height alone would not
+    // show a heading that wraps.
     for (const [width, metrics] of widths) {
       await walk(
         `state: the rate charts hold their places in Running total as the numbers land at ${width}`,
@@ -9419,12 +9421,37 @@ try {
               await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
               const problems: string[] = []
               for (const grouping of ['day', 'week', 'month', 'quarter'] as const) {
+                const where = `With the chart grouping on at ${width}, in Running total under ${grouping}, with RPM and CTR chosen,`
+                let held: number | null = null
                 await chartsLanding(
-                  `With the chart grouping on at ${width}, in Running total under ${grouping}, with RPM and CTR chosen,`,
+                  where,
                   [`RPM by ${grouping}`, `Click-through rate by ${grouping}`],
                   problems,
-                  { path: `/app/?window=last365&group=${grouping}&chart=aggregate&card=rpm,ctr` },
+                  {
+                    path: `/app/?window=last365&group=${grouping}&chart=aggregate&card=rpm,ctr`,
+                    whileHeld: async () => {
+                      held = (await evaluate(
+                        `document.querySelector('.placeholders .metric-charts .metric-chart .placeholder-heading')?.getBoundingClientRect().height ?? null`,
+                      )) as number | null
+                    },
+                  },
                 )
+                const landed =
+                  (await evaluate(`[...document.querySelectorAll('section.metric-charts .metric-chart h2')]
+                  .filter((heading) => heading.closest('.placeholders') === null)
+                  .map((heading) => [heading.textContent, heading.getBoundingClientRect().height])`)) as [
+                    string,
+                    number,
+                  ][]
+                const place = held as number | null
+                if (place === null) problems.push(`${where} the placeholder holds no heading place`)
+                for (const [heading, height] of landed) {
+                  if (place !== null && height > place + 0.5) {
+                    problems.push(
+                      `${where} the heading "${heading}" is ${at(height)} tall, past its place's ${at(place)}`,
+                    )
+                  }
+                }
               }
               if (problems.length > 0) throw new Error(problems.join('; '))
             },
