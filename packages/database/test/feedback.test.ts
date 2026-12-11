@@ -401,7 +401,10 @@ describe('the admin scope (creator-analytics#583)', () => {
   // so every table in public holds a row some other scope reads, and a table added later fails the
   // check until this test seeds it. The admin enters as the user who owns every seeded row, as Nick
   // is a user too, so a policy that admits rows by app.user_id without the user scope check fails.
-  test('reads no row of any other table in public', async ({ web, worker }) => {
+  test('reads no row of any table in public other than feedback messages and request timings', async ({
+    web,
+    worker,
+  }) => {
     const userId = 'feedback-user-a'
     const channelId = await seedChannel(web, worker, userId)
     await web.asAnonymous(async (scope) => {
@@ -474,9 +477,9 @@ describe('the admin scope (creator-analytics#583)', () => {
     await seedUser(web, grantee)
     await grantBlocks(web, { email: `${grantee}@example.com`, blocks: 1 })
     // A channel's subscription payments are the release before blocks' rows, which nothing writes
-    // any more (stillstats#20).
+    // any more (stillstats#20). Request timings are read by the admin scope too (stillstats#392).
     const tables = (await web.asAnonymous(publicTables)).filter(
-      (table) => !['feedback_messages', 'subscription_payments'].includes(table),
+      (table) => !['feedback_messages', 'request_timings', 'subscription_payments'].includes(table),
     )
     const counts = (scope: Scoped<ScopeKind>) => rowCountsOf(scope, tables)
     const seen = [
