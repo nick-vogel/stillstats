@@ -512,8 +512,8 @@ export function MetricCharts({
    */
   choice?: ChartCardChoice | undefined
   /**
-   * The earlier range's line (stillstats#281), which every chart drawn draws under its own, or
-   * null for none: the channel summary's with the chart grouping and its chart layout on and the
+   * The earlier range's line (stillstats#281), which each chart drawn draws under its own where
+   * the earlier days would draw that chart too, or null for none: the channel summary's with the chart grouping and its chart layout on and the
    * comparison on. Absent: none, as on a video's detail screen.
    */
   earlier?: EarlierLine | null | undefined
@@ -562,12 +562,12 @@ export function MetricCharts({
   const xs = useMemo(() => points.map((_, index) => index), [points])
   // One cursor for every chart, created here so a pointer, tap or key on any plot moves them all.
   const group = useChartCursor(xs)
-  const drawn = chartsDrawnOf(days, metrics, summaryCharts, subscribersCard, grouping)
+  const drawnOf = (drawnDays: ChartDay[]) =>
+    chartsDrawnOf(drawnDays, metrics, summaryCharts, subscribersCard, grouping)
+  const drawn = drawnOf(days)
   // A chart draws the earlier line only where the earlier days would draw that chart themselves,
   // so a refused earlier revenue read draws no revenue line at zero (stillstats#281).
-  const earlierDrawn = earlier
-    ? chartsDrawnOf(earlier.days, metrics, summaryCharts, subscribersCard, grouping)
-    : []
+  const earlierDrawn = earlier ? drawnOf(earlier.days) : []
   // With the toggles on, the upload markers sit under the first chart shown, whatever chart that
   // is, and their day lines on every chart shown (stillstats#334); without them, under the engaged
   // views chart, so they show with it.

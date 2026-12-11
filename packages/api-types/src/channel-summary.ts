@@ -269,8 +269,9 @@ export type ChannelSummaryEarlier = CustomRange & {
    * daily revenue answered, and the history fields on exactly the days a paid channel's stored
    * history holds, when the summary carries its own `history`. The charts' earlier line draws them.
    * Present only with `release_chart_grouping` and `release_chart_toggles` on too, and when its
-   * reads answered: a refusal of either leaves it out for `dailyRefusal`, which never refuses the
-   * summary or the earlier totals.
+   * reads answered: a revenue refusal of its daily revenue leaves the days without revenue, and any
+   * other refusal of either read leaves them out for `dailyRefusal`. Neither refuses the summary or
+   * the earlier totals.
    */
   daily?: ChannelDay[]
   /** Why `daily` is missing when the charts asked for it and a read of the earlier days refused. */
