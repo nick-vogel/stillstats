@@ -81,9 +81,9 @@ const jobTimes = ['createdOn', 'startAfter', 'startedOn', 'completedOn', 'keepUn
 
 /**
  * A test built on this `test` runs as the non-owner login role inside one transaction that rolls
- * back. Scopes opened on `web` or `worker` become savepoints inside it, one at a time even under
- * `Promise.all`, and `findJobs`, `readFeedbackMessages` and every job scopes enqueue take turns on
- * the same queue.
+ * back, along with every job its scopes enqueue. Scopes opened on `web` or `worker` become
+ * savepoints inside it, taking turns one at a time even under `Promise.all` on the same queue as
+ * `findJobs` and `readFeedbackMessages`.
  *
  * Limits: production gives each scope its own pooled connection, so these tests cannot show two
  * requests or scopes running in parallel. A scope's work must not await a request to an API the

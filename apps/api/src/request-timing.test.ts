@@ -911,19 +911,12 @@ describe('seam 6: API requests persist their timing rows in batches (stillstats#
     ])
   })
 
-  test('the periodic timer flushes buffered rows, and flushes triggered during a request run outside the request async context', async ({
-    web,
-    clock,
-  }) => {
+  test('the periodic timer flushes buffered rows', async ({ web, clock }) => {
     clock.set(noonToday)
-    const requestContext = new AsyncLocalStorage<string>()
-    const observedStores: (string | undefined)[] = []
     let timerFlushed: (() => void) | undefined
     const timerFlushedPromise = new Promise<void>((resolve) => {
       timerFlushed = resolve
     })
-    const reporter = recordingReporter()
-    const logger = createLogger(() => undefined)
     const timerWriter = createRequestTimingWriter({
       database: {
         asAnonymous: async (work) => {
@@ -932,8 +925,8 @@ describe('seam 6: API requests persist their timing rows in batches (stillstats#
           return result
         },
       },
-      reporter,
-      logger,
+      reporter: recordingReporter(),
+      logger: createLogger(() => undefined),
       flushIntervalMs: 25,
       batchSize: 50,
     })
@@ -951,7 +944,11 @@ describe('seam 6: API requests persist their timing rows in batches (stillstats#
     } finally {
       await timerWriter.close()
     }
+  })
 
+  test('flushes triggered during a request run outside the request async context', async () => {
+    const requestContext = new AsyncLocalStorage<string>()
+    const observedStores: (string | undefined)[] = []
     const detachedWriter = createRequestTimingWriter({
       database: {
         asAnonymous: () => {
@@ -964,7 +961,7 @@ describe('seam 6: API requests persist their timing rows in batches (stillstats#
           observedStores.push(requestContext.getStore())
         },
       },
-      logger,
+      logger: createLogger(() => undefined),
       flushIntervalMs: 60_000,
       batchSize: 1,
     })

@@ -160,10 +160,7 @@ describe('the admin route for request timings (stillstats#392)', () => {
     })
   })
 
-  test('accepts ISO timestamps with numeric timezone offsets and answers empty when no row falls in range', async ({
-    web,
-    clock,
-  }) => {
+  test('accepts ISO timestamps with numeric timezone offsets', async ({ web, clock }) => {
     clock.set(signInTime)
     const { admin } = await startWithAdmin(web, clock.now)
     await seedTiming(web, {
@@ -179,7 +176,6 @@ describe('the admin route for request timings (stillstats#392)', () => {
       admin,
       `?from=${encodeURIComponent('2026-12-10T05:00:00-05:00')}&to=${encodeURIComponent('2026-12-10T13:00:00+02:00')}`,
     )
-    const empty = await queryTimings(admin, '?from=2026-12-09T00:00:00Z&to=2026-12-09T23:59:59Z')
 
     expect(matched).toEqual({
       status: 200,
@@ -196,6 +192,22 @@ describe('the admin route for request timings (stillstats#392)', () => {
         ],
       },
     })
+  })
+
+  test('answers an empty list when no row falls in range', async ({ web, clock }) => {
+    clock.set(signInTime)
+    const { admin } = await startWithAdmin(web, clock.now)
+    await seedTiming(web, {
+      finishedAt: new Date('2026-12-10T10:30:00.000Z'),
+      method: 'GET',
+      route: '/api/me',
+      status: 200,
+      totalMs: 4.5,
+      reads: [],
+    })
+
+    const empty = await queryTimings(admin, '?from=2026-12-09T00:00:00Z&to=2026-12-09T23:59:59Z')
+
     expect(empty).toEqual({ status: 200, body: { timings: [] } })
   })
 

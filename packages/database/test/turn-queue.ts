@@ -5,7 +5,7 @@ import type { DrizzleTransaction } from '../src/scopes.ts'
  * Runs transaction turns (scope openings, `findJobs`, `readFeedbackMessages`) one at a time; a turn
  * started inside a running one runs at once.
  */
-export type TakeTurn = <T>(openScope: () => Promise<T>) => Promise<T>
+export type TakeTurn = <T>(runTurn: () => Promise<T>) => Promise<T>
 
 /**
  * A test runs every scope as a savepoint on its one connection, and a scope's SET LOCAL settings
@@ -16,21 +16,21 @@ export type TakeTurn = <T>(openScope: () => Promise<T>) => Promise<T>
  * cannot wait for it, so it runs at once, as a savepoint inside its parent.
  */
 function oneAtATime(): TakeTurn {
-  const currentScope = new AsyncLocalStorage<{ running: boolean }>()
+  const activeTurn = new AsyncLocalStorage<{ running: boolean }>()
   let previous: Promise<unknown> = Promise.resolve()
-  return (openScope) => {
-    if (currentScope.getStore()?.running) return openScope()
-    const turn = previous.then(() => {
-      const scope = { running: true }
-      return currentScope.run(scope, openScope).finally(() => {
-        // Work the scope started and did not await still carries this store once the scope
-        // settles. A scope that work opens then must queue, since running at once would collide
-        // with whichever scope holds the next turn.
-        scope.running = false
+  return (runTurn) => {
+    if (activeTurn.getStore()?.running) return runTurn()
+    const queued = previous.then(() => {
+      const turn = { running: true }
+      return activeTurn.run(turn, runTurn).finally(() => {
+        // Work the turn started and did not await still carries this store once the turn settles.
+        // A turn that work starts then must queue, since running at once would collide with
+        // whichever turn holds the next slot.
+        turn.running = false
       })
     })
-    previous = turn.catch(() => undefined)
-    return turn
+    previous = queued.catch(() => undefined)
+    return queued
   }
 }
 

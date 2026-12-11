@@ -14,8 +14,9 @@ const repeatedQueryRefusals = {
  * The admin route for request timings (stillstats#392), on the admin router (`adminRoute`), behind
  * its allowlist. GET /api/admin/request-timings?from=<iso>&to=<iso> answers the rows in the
  * half-open range `[from, to)` (`from <= finishedAt < to`), oldest first, in the admin scope, so
- * back-to-back windows never return a boundary row twice. A deploy or restart loses at most the
- * rows buffered since the last flush (one flush interval).
+ * back-to-back windows never return a boundary row twice. Read only windows that closed at least a
+ * minute ago, since rows land up to one flush interval after `finished_at`. A deploy or restart
+ * loses at most the rows buffered since the last flush (one flush interval).
  */
 export function adminRequestTimingsRoutes(
   admin: Hono<Admin>,

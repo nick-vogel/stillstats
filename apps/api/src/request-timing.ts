@@ -50,7 +50,6 @@ export interface RequestTimingWriterOptions {
   database: Pick<WebDatabase, 'asAnonymous'>
   reporter: Reporter
   logger: Logger
-  /** Periodic flush cadence in milliseconds. Defaults to 5 seconds. */
   flushIntervalMs?: number | undefined
   /** Row count that triggers an immediate flush when no flush is already in flight. */
   batchSize?: number | undefined
@@ -59,16 +58,17 @@ export interface RequestTimingWriterOptions {
 }
 
 const defaultFlushIntervalMs = 5_000
+// Keeps each multi-row insert small under bursts while letting normal traffic coalesce into one flush per interval.
 const defaultBatchSize = 50
+// Bounds in-memory backlog to a few megabytes during a database outage before dropping the oldest rows.
 const defaultMaxBuffered = 1_000
 
 /**
  * Buffers request timings in memory and flushes them as one multi-row insert per anonymous-scope
  * transaction, at most one flush in flight at a time, on a timer and when the batch reaches
- * `batchSize`. Flushes run in the writer's construction async context so they never inherit a
- * request's scope. A deploy or restart loses at most the rows buffered since the last flush (one
- * flush interval). Dropped rows and failed flushes are logged and reported once per flush with
- * ID-free context, and a flush never rejects.
+ * `batchSize`. A deploy or restart loses at most the rows buffered since the last flush (one flush
+ * interval). Dropped rows and failed flushes are logged and reported once per flush with ID-free
+ * context, and a flush never rejects.
  */
 export function createRequestTimingWriter({
   database,
