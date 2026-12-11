@@ -28,6 +28,7 @@ import { type BillingSettings, createBilling } from '../src/billing.ts'
 import type { CloudflareAccess } from '../src/cloudflare-access.ts'
 import { createModules } from '../src/modules.ts'
 import type { EmailPort, EmailSettings } from '../src/notification-email.ts'
+import { createRequestTimingWriter } from '../src/request-timing.ts'
 import type { SupportSettings } from '../src/support.ts'
 
 export const indexHtml = '<!doctype html><title>web app</title>'
@@ -75,6 +76,8 @@ export interface StartedApi {
   vault: TokenVault
   /** The fake Stripe server the API's Stripe client calls, started only with `billing`. */
   fakeStripe: FakeStripe | undefined
+  /** Resolves once every background request timing write started so far has settled. */
+  timingsSettled(): Promise<void>
 }
 
 /**
@@ -195,6 +198,8 @@ export async function startApi(
   const reporter = recordingReporter()
   const logs: string[] = []
   const logger = createLogger((_level, line) => logs.push(line))
+  const requestTimings = createRequestTimingWriter({ database, reporter })
+  onTestFinished(() => requestTimings.settled())
   const modules = createModules({
     baseURL: origin,
     google: {
@@ -225,6 +230,7 @@ export async function startApi(
     database,
     auth,
     ...modules,
+    requestTimings,
     support: stripe,
     billing:
       billing &&
@@ -252,5 +258,6 @@ export async function startApi(
     gateway: modules.gateway,
     vault: modules.vault,
     fakeStripe,
+    timingsSettled: () => requestTimings.settled(),
   }
 }

@@ -36,7 +36,11 @@ import { type CloudflareAccess, cloudflareAccessCheck } from './cloudflare-acces
 import type { EventLimit } from './event-limit.ts'
 import type { FeedbackNotifier } from './feedback-notice.ts'
 import { flagsOf } from './flags.ts'
-import { requestTiming } from './request-timing.ts'
+import {
+  createRequestTimingWriter,
+  type RequestTimingWriter,
+  requestTiming,
+} from './request-timing.ts'
 import { requestTrace } from './request-trace.ts'
 import type { SecurityEventReader } from './risc.ts'
 import { adminRoute } from './routes/admin.ts'
@@ -93,6 +97,11 @@ export interface ApiDependencies {
   adminUserIds: ReadonlySet<string>
   reporter: Reporter
   logger: Logger
+  /**
+   * Persists each /api/ request's timing row in the background. Unset, builds the default writer
+   * against `database` and `reporter`.
+   */
+  requestTimings?: RequestTimingWriter | undefined
   /**
    * The built web app, served under /app from the API's origin so the session cookie stays
    * first-party.
@@ -207,10 +216,12 @@ export function createApi({
   adminUserIds,
   reporter,
   logger,
+  requestTimings,
   webRoot,
   siteRoot,
 }: ApiDependencies): Hono {
   const app = new Hono()
+  const timingWriter = requestTimings ?? createRequestTimingWriter({ database, reporter })
 
   // First, so a request that did not pass Cloudflare Access reaches no route and no other
   // middleware: on staging, a request to main-box's IP with the staging host header skips
@@ -222,10 +233,11 @@ export function createApi({
   // separate route entry.
   app.use(compress())
 
-  // Every API request reports where its time went, in its Server-Timing header and one log line.
-  // After the Access check, so a request refused there is neither timed nor logged. With no path,
-  // like the middleware below, so the route inventory in sign-in.test.ts keeps one entry for it.
-  app.use(requestTiming(logger))
+  // Every API request reports where its time went, in its Server-Timing header, one log line and
+  // one stored timing row written in the background. After the Access check, so a request refused
+  // there is neither timed nor logged. With no path, like the middleware below, so the route
+  // inventory in sign-in.test.ts keeps one entry for it.
+  app.use(requestTiming(logger, timingWriter))
   // Every API request's trace, which leaves for GlitchTip only with a trace sample rate set, and
   // then ID-free (ADR 0023). Inside the timing, whose record of each read gives its cache result.
   app.use(requestTrace())

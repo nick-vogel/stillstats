@@ -4,9 +4,12 @@
 // on a fast one. The one exact split runs on a stubbed clock. The baseline (#1056) reads the real
 // durations on production.
 import { randomUUID } from 'node:crypto'
+import type { AdminRequestTimingsAnswer } from '@creator-analytics/api-types'
+import { requestTimings, type WebDatabase } from '@creator-analytics/database'
 import { subscribeOwner, test } from '@creator-analytics/database/testing'
 import type { FakeUpload } from '@creator-analytics/fake-google'
 import type { RequestRead } from '@creator-analytics/reporter'
+import { asc } from 'drizzle-orm'
 import { describe, expect, vi } from 'vitest'
 import { Browser } from '../test/browser.ts'
 import { channelsOf, connect, signIn, userIdOf } from '../test/flows.ts'
@@ -478,6 +481,186 @@ describe('seam 5: only API requests are timed', () => {
     }
     expect(requestLinesOf(api)).toEqual([
       expect.objectContaining({ route: '/api/client-settings', status: 200, reads: [] }),
+    ])
+  })
+})
+
+/** Every timing row stored so far, oldest first, read in the admin scope. */
+function storedTimingsOf(web: WebDatabase) {
+  return web.asAdmin('request-timing-admin', (scope) =>
+    scope.sql
+      .select({
+        finishedAt: requestTimings.finishedAt,
+        method: requestTimings.method,
+        route: requestTimings.route,
+        status: requestTimings.status,
+        totalMs: requestTimings.totalMs,
+        reads: requestTimings.reads,
+      })
+      .from(requestTimings)
+      .orderBy(asc(requestTimings.finishedAt), asc(requestTimings.id)),
+  )
+}
+
+describe('seam 6: API requests persist their timing rows asynchronously (stillstats#392)', () => {
+  test('a budget screen read writes one row with its finish time, route pattern, status, total and reads, readable from the admin route with no IDs', async ({
+    web,
+    clock,
+  }) => {
+    const setupTime = new Date('2026-10-07T18:00:00.000Z')
+    clock.set(setupTime)
+    const adminUserIds = new Set<string>()
+    const api = await startApi(web, { adminUserIds })
+    const { browser, channelId } = await connectedCreator(api)
+    const userId = await userIdOf(web, creator.email)
+    adminUserIds.add(userId)
+    await api.timingsSettled()
+
+    clock.set(noonToday)
+    const read = await timed(api, browser, `/api/channels/${channelId}/videos?window=lifetime`)
+    await api.timingsSettled()
+
+    const query = `?from=${encodeURIComponent(noonToday.toISOString())}&to=${encodeURIComponent(noonToday.toISOString())}`
+    const response = await browser.fetch(`/api/admin/request-timings${query}`)
+    expect(response.status).toBe(200)
+    const body = (await response.json()) as AdminRequestTimingsAnswer
+    expect(body).toEqual({
+      timings: [
+        {
+          finishedAt: noonToday.toISOString(),
+          method: 'GET',
+          route: '/api/channels/:channelId/videos',
+          status: 200,
+          totalMs: read.line.totalMs,
+          reads: read.line.reads,
+        },
+      ],
+    })
+    const serialized = JSON.stringify(body)
+    for (const id of [channelId, youtubeChannelId, videoId, userId]) {
+      expect(serialized).not.toContain(id)
+    }
+  })
+
+  test('refusals and errors under /api/ each write one row, and requests outside /api/ write none', async ({
+    web,
+    clock,
+  }) => {
+    const setupTime = new Date('2026-10-07T18:00:00.000Z')
+    clock.set(setupTime)
+    let failUserScope = false
+    const flakeyUserWeb: WebDatabase = {
+      asAnonymous: web.asAnonymous.bind(web),
+      asAdmin: web.asAdmin.bind(web),
+      asUser: (userId, work) =>
+        failUserScope ? Promise.reject(new Error('handler exploded')) : web.asUser(userId, work),
+    }
+    const api = await startApi(flakeyUserWeb)
+    const { browser, channelId } = await connectedCreator(api)
+    await api.timingsSettled()
+
+    clock.set(noonToday)
+    const signedOut = new Browser(api.origin)
+    const invalidWindow = await browser.fetch(`/api/channels/${channelId}/summary?window=last9`)
+    const notConnected = await browser.fetch(`/api/channels/${randomUUID()}/videos?window=lifetime`)
+    const unauthenticated = await signedOut.fetch(`/api/channels/${randomUUID()}/videos`)
+    api.google.failAnalytics(500)
+    const googleFailed = await browser.fetch(`/api/channels/${channelId}/videos?window=lifetime`)
+    failUserScope = true
+    const internalError = await browser.fetch('/api/channels')
+    failUserScope = false
+    const health = await signedOut.fetch('/health')
+    const webApp = await signedOut.fetch('/app/')
+    await api.timingsSettled()
+
+    expect([
+      invalidWindow.status,
+      notConnected.status,
+      unauthenticated.status,
+      googleFailed.status,
+      internalError.status,
+      health.status,
+      webApp.status,
+    ]).toEqual([400, 404, 401, 502, 500, 200, 200])
+    const rows = (await storedTimingsOf(web)).filter(
+      ({ finishedAt }) => finishedAt.getTime() === noonToday.getTime(),
+    )
+    expect(rows.map(({ method, route, status }) => ({ method, route, status }))).toEqual(
+      expect.arrayContaining([
+        { method: 'GET', route: '/api/channels/:channelId/summary', status: 400 },
+        { method: 'GET', route: '/api/channels/:channelId/videos', status: 404 },
+        { method: 'GET', route: '/api/*', status: 401 },
+        { method: 'GET', route: '/api/channels/:channelId/videos', status: 502 },
+        { method: 'GET', route: '/api/channels', status: 500 },
+      ]),
+    )
+    expect(rows).toHaveLength(5)
+    expect(JSON.stringify(rows)).not.toContain(channelId)
+  })
+
+  test('a slow timing write does not block the response', async ({ web, clock }) => {
+    clock.set(noonToday)
+    let releaseWrite: (() => void) | undefined
+    const writeBlocked = new Promise<void>((resolve) => {
+      releaseWrite = resolve
+    })
+    let writeStarted = false
+    const slowAnonymous: WebDatabase = {
+      asUser: web.asUser.bind(web),
+      asAdmin: web.asAdmin.bind(web),
+      asAnonymous: async (work) => {
+        writeStarted = true
+        await writeBlocked
+        return web.asAnonymous(work)
+      },
+    }
+    const api = await startApi(slowAnonymous)
+    const browser = new Browser(api.origin)
+
+    try {
+      const response = await browser.fetch('/api/client-settings')
+
+      expect(response.status).toBe(200)
+      expect(response.headers.get('server-timing')).toMatch(/^total;dur=/)
+      // The response returned while the timing write was still blocked on the gate.
+      expect(await storedTimingsOf(web)).toEqual([])
+    } finally {
+      releaseWrite?.()
+    }
+    await api.timingsSettled()
+
+    expect(writeStarted).toBe(true)
+    expect(await storedTimingsOf(web)).toMatchObject([
+      { method: 'GET', route: '/api/client-settings', status: 200, reads: [] },
+    ])
+  })
+
+  test('a failing timing write leaves the answer and status unchanged, and is reported', async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const failure = new Error('request_timings insert failed')
+    const failingAnonymous: WebDatabase = {
+      asUser: web.asUser.bind(web),
+      asAdmin: web.asAdmin.bind(web),
+      asAnonymous: () => Promise.reject(failure),
+    }
+    const api = await startApi(failingAnonymous)
+    const browser = new Browser(api.origin)
+
+    const response = await browser.fetch('/api/client-settings')
+    await api.timingsSettled()
+
+    expect(response.status).toBe(200)
+    expect(response.headers.get('server-timing')).toMatch(/^total;dur=/)
+    expect(await response.json()).toMatchObject({ environment: 'production' })
+    expect(api.reporter.reports).toEqual([
+      {
+        message: 'A request timing could not be saved',
+        context: { method: 'GET', route: '/api/client-settings', status: '200' },
+        error: failure,
+      },
     ])
   })
 })
