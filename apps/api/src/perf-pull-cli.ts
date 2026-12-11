@@ -22,15 +22,7 @@
  * 5. It exits 1 when OpenPanel's export still lacks rows after every paging, naming how many, so a
  *    short window is never read as whole.
  */
-import {
-  holdsAPull,
-  perfPullSettingsOf,
-  pulledEvents,
-  pullOpenPanelEvents,
-  pullRequestTimings,
-  pullTransactionGroups,
-  writePerfPull,
-} from './perf-pull.ts'
+import { outRefusalOf, perfPull, perfPullSettingsOf, writePerfPull } from './perf-pull.ts'
 
 const parsed = perfPullSettingsOf(process.argv.slice(2), process.env, new Date())
 if (!parsed.ok) {
@@ -38,50 +30,14 @@ if (!parsed.ok) {
   process.exit(1)
 }
 const { settings } = parsed
-if (holdsAPull(settings.out)) {
-  console.error(
-    `${settings.out} already holds a pull; name a new --out, so no pull is written over.`,
-  )
+const refusal = outRefusalOf(settings.out)
+if (refusal) {
+  console.error(refusal)
   process.exit(1)
 }
-const window = { from: settings.from, to: settings.to }
-const inWindow = (createdAt: string) => {
-  const time = new Date(createdAt).getTime()
-  return time >= settings.from.getTime() && time < settings.to.getTime()
-}
 try {
-  const glitchTip = await pullTransactionGroups(settings.glitchTip)
-  console.log(`GlitchTip: ${glitchTip.length} transaction groups, for all the time it keeps`)
-  const requestTimings = await pullRequestTimings(settings, window)
-  console.log(`Admin route: ${requestTimings.length} request timings`)
-  const openPanel: Record<string, unknown[]> = {}
-  const openPanelCounts: Record<string, unknown> = {}
-  let missing = 0
-  for (const event of pulledEvents) {
-    const pulled = await pullOpenPanelEvents(settings.openPanel, event)
-    openPanel[event] = pulled.events.filter(({ createdAt }) => inWindow(createdAt))
-    openPanelCounts[event] = {
-      exportCount: pulled.totalCount,
-      pulled: pulled.events.length,
-      inWindow: openPanel[event].length,
-      paging: pulled.paging,
-      missing: pulled.missing,
-    }
-    missing += pulled.missing
-    console.log(
-      `OpenPanel ${event}: ${pulled.events.length} of ${pulled.totalCount} pulled (${pulled.paging}), ${openPanel[event].length} in the window`,
-    )
-  }
-  const manifest = {
-    from: settings.from.toISOString(),
-    to: settings.to.toISOString(),
-    pulledAt: new Date().toISOString(),
-    target: settings.target,
-    openPanel: openPanelCounts,
-    glitchTip: { groups: glitchTip.length, covers: 'all the time GlitchTip keeps, not the window' },
-    requestTimings: { rows: requestTimings.length },
-  }
-  await writePerfPull(settings.out, { manifest, openPanel, glitchTip, requestTimings })
+  const { pull, missing } = await perfPull(settings, { log: (line) => console.log(line) })
+  await writePerfPull(settings.out, pull)
   console.log(`Wrote the pull to ${settings.out}`)
   if (missing > 0) {
     console.error(

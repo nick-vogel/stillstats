@@ -1,9 +1,12 @@
 // Limits: OpenPanel and GlitchTip are answered here by recorded answers in the shape each served
 // on 2026-12-11, with sample ids and figures, never their real hosts. The request timings come from
-// the API's own admin route, started with the test database.
+// the API's own admin route, started with the test database. So no test here sees a change on
+// either provider's side: a new answer shape, a new paging fault, a rate limit or a credential the
+// provider stopped taking. The human step that does is the run itself, `pnpm perf:pull`, whose
+// manifest names each export's count, its paging and what it still lacks.
 import { existsSync } from 'node:fs'
-import { mkdtemp, readFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises'
+import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AdminRequestTiming } from '@creator-analytics/api-types'
 import { requestTimings, type WebDatabase } from '@creator-analytics/database'
@@ -13,7 +16,10 @@ import { signIn, userIdOf } from '../test/flows.ts'
 import { startApi } from '../test/start-api.ts'
 import {
   type OpenPanelEvent,
+  outRefusalOf,
+  type PerfPull,
   type PerfPullSettings,
+  perfPull,
   perfPullSettingsOf,
   pullOpenPanelEvents,
   pullRequestTimings,
@@ -52,7 +58,10 @@ describe("the pull's settings", () => {
     expect(settled()).toEqual({
       from: new Date('2026-12-11T00:00:00.000Z'),
       to: new Date('2026-12-28T00:00:00.000Z'),
-      out: '/Users/someone/.cache/stillstats/perf/2026-12-11T00-00-00.000Z--2026-12-28T00-00-00.000Z',
+      out: join(
+        homedir(),
+        '.cache/stillstats/perf/2026-12-11T00-00-00.000Z--2026-12-28T00-00-00.000Z',
+      ),
       target: 'https://stillstats.com',
       cookie: 'better-auth.session_token=the-session-value',
       openPanel: {
@@ -120,6 +129,12 @@ describe("the pull's settings", () => {
       /--target/,
     ],
     ['an unknown option', [...window, '--channel', 'x'], /Unknown option --channel/],
+    ['a --target that is not a URL', [...window, '--target', 'stillstats'], /--target.*a URL/],
+    [
+      'an empty --out, which would name the folder pnpm ran from',
+      [...window, '--out', ''],
+      /--out/,
+    ],
   ] as const)('refuse %s', ([, argv, reason]) => {
     const parsed = settingsOf(argv, env)
 
@@ -143,6 +158,19 @@ describe("the pull's settings", () => {
       if (value.length >= 8) expect(!parsed.ok && parsed.usage).not.toContain(value)
     }
   })
+
+  test.for([
+    ['OPENPANEL_API_URL', 'openpanel.example.com/api'],
+    ['OPENPANEL_API_URL', 'http://openpanel.example.com/api'],
+    ['GLITCHTIP_API_URL', 'http://glitchtip.example.com/api/0/organizations/example'],
+  ] as const)(
+    'refuse %s as %s, since it carries a credential, before any request',
+    ([name, value]) => {
+      const parsed = settingsOf(window, { ...env, [name]: value })
+
+      expect(!parsed.ok && parsed.usage).toMatch(`${name} must be an https URL`)
+    },
+  )
 
   test('refuse a credential with a line break, which a header cannot carry', () => {
     const parsed = settingsOf(window, { ...env, GLITCHTIP_API_TOKEN: 'one\ntwo' })
@@ -189,22 +217,35 @@ function fakeOpenPanel(
   events: OpenPanelEvent[],
   {
     drops = {},
-    totalCount = events.length,
-  }: { drops?: Record<number, readonly string[]>; totalCount?: number } = {},
+    totalCount,
+    onRequest = () => {},
+  }: {
+    drops?: Record<number, readonly string[]>
+    totalCount?: number
+    /** Runs before each answer, with how many requests came so far, so a test can add an event. */
+    onRequest?: (count: number) => void
+  } = {},
 ) {
   const requests: URL[] = []
   const fetch = (async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(String(input))
     requests.push(url)
+    onRequest(requests.length)
     const headers = new Headers(init?.headers)
-    if (headers.get('openpanel-client-secret') !== 'the-client-secret')
+    if (
+      headers.get('openpanel-client-id') !== 'the-client-id' ||
+      headers.get('openpanel-client-secret') !== 'the-client-secret'
+    )
       return new Response(null, { status: 401 })
+    // OpenPanel's host refused a request with no user agent on 2026-12-11.
+    if (!headers.get('user-agent')) return new Response(null, { status: 403 })
     const limit = Number(url.searchParams.get('limit'))
     const page = Number(url.searchParams.get('page'))
     const rows = events.slice((page - 1) * limit, page * limit)
     const dropped = limit > 1 ? (drops[page] ?? []) : []
+    const count = totalCount ?? events.length
     return Response.json({
-      meta: { totalCount, pages: Math.ceil(totalCount / limit) },
+      meta: { totalCount: count, pages: Math.ceil(count / limit) },
       data: rows.filter(({ id }) => !dropped.includes(id)),
     })
   }) as typeof globalThis.fetch
@@ -293,6 +334,22 @@ describe("the OpenPanel export's paging", () => {
     await expect(pulled).rejects.not.toThrow(/a-wrong-secret/)
   })
 
+  test('an event sent during the pull raises the count, so a dropped row it moves past the first page is still read', async () => {
+    // Newest first, as the export answers: a new event goes in front and moves every row a place on.
+    const live = [...events].reverse()
+    const { fetch } = fakeOpenPanel(live, {
+      drops: { 1: ['event-15'] },
+      onRequest: (count) => {
+        if (count === 4) live.unshift({ ...event(99), id: 'event-new' })
+      },
+    })
+
+    const pulled = await pullOpenPanelEvents(openPanel, 'answer_shown', { fetch, pageSize: 10 })
+
+    expect(pulled.events.map(({ id }) => id)).toContain('event-15')
+    expect(pulled).toMatchObject({ totalCount: 26, missing: 0 })
+  })
+
   test('a 503 is tried again, and the page it held is kept', async () => {
     const { fetch: answer } = fakeOpenPanel(events.slice(0, 5))
     let failures = 1
@@ -308,6 +365,62 @@ describe("the OpenPanel export's paging", () => {
     })
 
     expect(pulled.events).toHaveLength(5)
+  })
+
+  test('a 503 on every try stops the pull after four, with its status', async () => {
+    const tries: number[] = []
+    const fetch = (async () => {
+      tries.push(tries.length)
+      return new Response(null, { status: 503 })
+    }) as typeof globalThis.fetch
+
+    const pulled = pullOpenPanelEvents(openPanel, 'answer_shown', { fetch, pause: async () => {} })
+
+    await expect(pulled).rejects.toThrow(/OpenPanel answered 503/)
+    expect(tries).toHaveLength(4)
+  })
+
+  test('a network failure is tried again, and on every try stops the pull after four', async () => {
+    const { fetch: answer } = fakeOpenPanel(events.slice(0, 2))
+    let failures = 1
+    const flaky = (async (input: string | URL | Request, init?: RequestInit) => {
+      if (failures-- > 0) throw new TypeError('fetch failed')
+      return answer(input, init)
+    }) as typeof globalThis.fetch
+    const tries: number[] = []
+    const down = (async () => {
+      tries.push(tries.length)
+      throw new TypeError('fetch failed')
+    }) as typeof globalThis.fetch
+
+    const recovered = await pullOpenPanelEvents(openPanel, 'answer_shown', {
+      fetch: flaky,
+      pause: async () => {},
+    })
+    const failed = pullOpenPanelEvents(openPanel, 'answer_shown', {
+      fetch: down,
+      pause: async () => {},
+    })
+
+    expect(recovered.events).toHaveLength(2)
+    await expect(failed).rejects.toThrow(/OpenPanel answered 0.*The request failed: TypeError/)
+    expect(tries).toHaveLength(4)
+  })
+
+  test('a redirect is a refusal, never followed, so the read client goes to no other host', async () => {
+    const requests: RequestInit[] = []
+    const fetch = (async (_input: string | URL | Request, init?: RequestInit) => {
+      requests.push(init ?? {})
+      return new Response(null, {
+        status: 302,
+        headers: { location: 'https://sign-in.example.com/' },
+      })
+    }) as typeof globalThis.fetch
+
+    const pulled = pullOpenPanelEvents(openPanel, 'answer_shown', { fetch })
+
+    await expect(pulled).rejects.toThrow(/OpenPanel answered 302/)
+    expect(requests.map(({ redirect }) => redirect)).toEqual(['manual'])
   })
 })
 
@@ -341,6 +454,55 @@ describe("GlitchTip's transaction groups", () => {
       '/api/0/organizations/example/transaction-groups/',
       '/api/0/organizations/example/transaction-groups/',
     ])
+  })
+
+  test('a next page on another origin stops the pull before the token is sent there', async () => {
+    const requests: URL[] = []
+    const fetch = (async (input: string | URL | Request) => {
+      const url = new URL(String(input))
+      requests.push(url)
+      // The page elsewhere ends the paging, so a pull that follows it stops rather than loops.
+      if (url.hostname !== 'glitchtip.example.com') return Response.json([])
+      return Response.json([], {
+        headers: { link: '<https://elsewhere.example.com/next>; rel="next"; results="true"' },
+      })
+    }) as typeof globalThis.fetch
+
+    const pulled = pullTransactionGroups(
+      {
+        apiUrl: 'https://glitchtip.example.com/api/0/organizations/example',
+        token: 'the-glitchtip-token',
+      },
+      { fetch },
+    )
+
+    await expect(pulled).rejects.toThrow(/another origin than GLITCHTIP_API_URL/)
+    expect(requests.map((url) => url.hostname)).toEqual(['glitchtip.example.com'])
+  })
+
+  test("a relative next page is read on GlitchTip's own origin", async () => {
+    const requests: URL[] = []
+    const fetch = (async (input: string | URL | Request) => {
+      const url = new URL(String(input))
+      requests.push(url)
+      const first = url.searchParams.get('cursor') === null
+      return Response.json([{ transaction: first ? 'one' : 'two' }], {
+        headers: { link: `<?cursor=2>; rel="next"; results="${first}"` },
+      })
+    }) as typeof globalThis.fetch
+
+    const groups = await pullTransactionGroups(
+      {
+        apiUrl: 'https://glitchtip.example.com/api/0/organizations/example',
+        token: 'the-glitchtip-token',
+      },
+      { fetch },
+    )
+
+    expect(groups).toEqual([{ transaction: 'one' }, { transaction: 'two' }])
+    expect(requests[1]?.href).toBe(
+      'https://glitchtip.example.com/api/0/organizations/example/transaction-groups/?cursor=2',
+    )
   })
 })
 
@@ -404,21 +566,121 @@ describe("the request timings from the API's admin route", () => {
   )
 })
 
+describe('the whole pull', () => {
+  /** One fetch for the three sources, by host: GlitchTip, the admin route and OpenPanel. */
+  function fakeSources() {
+    const inside = { ...event(1), createdAt: '2026-12-11T00:00:00.000Z', id: 'inside' }
+    const before = { ...event(2), createdAt: '2026-12-10T23:59:59.999Z', id: 'before' }
+    const atEnd = { ...event(3), createdAt: '2026-12-12T00:00:00.000Z', id: 'at-end' }
+    const openPanelFetch = fakeOpenPanel([inside, before, atEnd]).fetch
+    const fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(String(input))
+      if (url.hostname === 'glitchtip.example.com') return Response.json([{ transaction: 'one' }])
+      if (url.hostname === 'stillstats.com') {
+        return Response.json({
+          timings: [{ finishedAt: url.searchParams.get('from'), route: '/api/one' }],
+        })
+      }
+      return openPanelFetch(input, init)
+    }) as typeof globalThis.fetch
+    return fetch
+  }
+
+  test('keeps each OpenPanel event inside [from, to) by its createdAt, and the manifest says what each source held', async () => {
+    const settings = {
+      ...settled(['--from', '2026-12-11', '--to', '2026-12-12']),
+    }
+
+    const { pull, missing } = await perfPull(settings, {
+      fetch: fakeSources(),
+      now: () => now,
+    })
+
+    expect(pull.openPanel.answer_shown.map(({ id }) => id)).toEqual(['inside'])
+    expect(pull.requestTimings).toHaveLength(1)
+    expect(missing).toBe(0)
+    expect(pull.manifest).toEqual({
+      from: '2026-12-11T00:00:00.000Z',
+      to: '2026-12-12T00:00:00.000Z',
+      pulledAt: now.toISOString(),
+      target: 'https://stillstats.com',
+      openPanel: Object.fromEntries(
+        ['answer_shown', 'web_vital', 'extension_surface_shown'].map((name) => [
+          name,
+          { exportCount: 3, pulled: 3, inWindow: 1, paging: 'wide', missing: 0 },
+        ]),
+      ),
+      glitchTip: { groups: 1, covers: 'all the time GlitchTip keeps, not the window' },
+      requestTimings: { rows: 1 },
+    })
+  })
+
+  test('sums what OpenPanel still lacks across its events, so the CLI can fail a short window', async () => {
+    const inside = { ...event(1), createdAt: '2026-12-11T00:00:00.000Z' }
+    const short = fakeOpenPanel([inside], { totalCount: 2 }).fetch
+    const sources = fakeSources()
+    const fetch = (async (input: string | URL | Request, init?: RequestInit) =>
+      new URL(String(input)).hostname === 'openpanel.example.com'
+        ? short(input, init)
+        : sources(input, init)) as typeof globalThis.fetch
+
+    const { missing } = await perfPull(settled(['--from', '2026-12-11', '--to', '2026-12-12']), {
+      fetch,
+    })
+
+    expect(missing).toBe(3)
+  })
+})
+
+function samplePull(): PerfPull {
+  const settings = settled()
+  return {
+    openPanel: { answer_shown: [], web_vital: [], extension_surface_shown: [] },
+    glitchTip: [],
+    requestTimings: [],
+    manifest: {
+      from: settings.from.toISOString(),
+      to: settings.to.toISOString(),
+      pulledAt: now.toISOString(),
+      target: settings.target,
+      openPanel: Object.fromEntries(
+        ['answer_shown', 'web_vital', 'extension_surface_shown'].map((name) => [
+          name,
+          { exportCount: 0, pulled: 0, inWindow: 0, paging: 'wide', missing: 0 },
+        ]),
+      ) as PerfPull['manifest']['openPanel'],
+      glitchTip: { groups: 0, covers: 'all the time GlitchTip keeps, not the window' },
+      requestTimings: { rows: 0 },
+    },
+  }
+}
+
 describe("the pull's folder", () => {
   test('holds one file per source and a manifest, and is never written over', async () => {
     const out = join(await mkdtemp(join(tmpdir(), 'perf-pull-')), 'window')
-    const pull = {
-      manifest: { from: '2026-12-11T00:00:00.000Z' },
-      openPanel: { answer_shown: [] },
-      glitchTip: [],
-      requestTimings: [],
-    }
+    const pull = samplePull()
 
     await writePerfPull(out, pull)
 
     expect(JSON.parse(await readFile(join(out, 'manifest.json'), 'utf8'))).toEqual(pull.manifest)
     for (const file of ['openpanel.json', 'glitchtip.json', 'request-timings.json'])
       expect(existsSync(join(out, file))).toBe(true)
-    await expect(writePerfPull(out, pull)).rejects.toThrow(/exists/)
+    await expect(writePerfPull(out, pull)).rejects.toThrow(/already holds a pull/)
+  })
+
+  test('a folder holding one source file of an earlier pull is refused before any file is written', async () => {
+    const out = await mkdtemp(join(tmpdir(), 'perf-pull-'))
+    await writeFile(join(out, 'request-timings.json'), '[]\n')
+
+    expect(outRefusalOf(out)).toMatch(/already holds a pull/)
+    await expect(writePerfPull(out, samplePull())).rejects.toThrow(/already holds a pull/)
+    expect(await readdir(out)).toEqual(['request-timings.json'])
+  })
+
+  test('a file in the place of the folder is refused', async () => {
+    const file = join(await mkdtemp(join(tmpdir(), 'perf-pull-')), 'not-a-folder')
+    await writeFile(file, '')
+
+    expect(outRefusalOf(file)).toMatch(/is a file/)
   })
 })

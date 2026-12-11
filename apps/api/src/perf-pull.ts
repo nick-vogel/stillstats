@@ -5,11 +5,13 @@
  * (`docs/performance/baseline.md`). The CLI that runs it is `perf-pull-cli.ts`, whose header holds
  * the run steps.
  */
-import { existsSync } from 'node:fs'
+import { existsSync, statSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { isAbsolute, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import type { AdminRequestTiming, AdminRequestTimingsAnswer } from '@creator-analytics/api-types'
+import { windowCloseAllowanceMs } from './routes/admin-request-timings.ts'
 
 /** The OpenPanel events the baseline reads: the web app's answers and vitals, the extension's figures. */
 export const pulledEvents = ['answer_shown', 'web_vital', 'extension_surface_shown'] as const
@@ -44,7 +46,7 @@ export interface PerfPullSettings {
   from: Date
   /** The window's end, left out: `from <= t < to`, as the admin route reads it. */
   to: Date
-  /** An absolute path: the folder the pull writes, which must not exist yet. */
+  /** An absolute path: the folder the pull writes, which must hold no pull's file yet. */
   out: string
   /** The origin whose admin route holds the request timings. */
   target: string
@@ -59,10 +61,6 @@ export const perfPullUsage =
 
 const productionOrigin = 'https://stillstats.com'
 const localHosts = new Set(['localhost', '127.0.0.1', '[::1]'])
-
-// The admin route refuses a window that ended less than this long ago (`window_open`), since the
-// API writes its timings in batches and a row can land after its finish time.
-const windowCloseAllowanceMs = 60_000
 
 // A day, or a time in UTC to the millisecond at most: the admin route refuses a finer bound.
 const boundPattern = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?Z)?$/
@@ -145,11 +143,18 @@ export function perfPullSettingsOf(
     if (/[\r\n\0]/.test(value))
       return refuse(`${name} must be one line, with no line break or NUL.`)
   }
+  // Each sends a credential, so each is https, checked before any request.
+  for (const name of ['OPENPANEL_API_URL', 'GLITCHTIP_API_URL'] as const) {
+    if (!URL.canParse(env[name] ?? '') || new URL(env[name] ?? '').protocol !== 'https:') {
+      return refuse(`${name} must be an https URL.`)
+    }
+  }
+  if (values.out === '') return refuse('--out must name a folder.')
   const named = (name: (typeof environmentNames)[number]) => env[name] ?? ''
   const out =
     values.out === undefined
       ? join(
-          env.HOME ?? '',
+          homedir(),
           '.cache',
           'stillstats',
           'perf',
@@ -196,7 +201,8 @@ const retried = new Set([429, 502, 503, 504])
 /**
  * GETs `url` with `headers`, trying a network error or a retried status again with a growing wait,
  * four tries in all. Any other status that is not 2xx throws `refusal(status)`, which names the
- * credential to check and never the URL, whose host stays out of the terminal.
+ * credential to check and never the URL, whose host stays out of the terminal. A redirect is a
+ * refusal too, never followed, so a credential goes to no host but its own.
  */
 async function getJson(
   url: URL,
@@ -207,7 +213,10 @@ async function getJson(
   for (let attempt = 1; ; attempt++) {
     let response: Response
     try {
-      response = await fetch(url, { headers: { ...headers, 'user-agent': userAgent } })
+      response = await fetch(url, {
+        headers: { ...headers, 'user-agent': userAgent },
+        redirect: 'manual',
+      })
     } catch (error) {
       if (attempt === 4)
         throw new Error(`${refusal(0)} The request failed: ${(error as Error).name}.`)
@@ -257,7 +266,9 @@ export interface PulledOpenPanelEvents {
  * of its first page of 100 rows, and of no later page, for each of the three events on 2026-12-11
  * (stillstats#393's probe). So a pull whose distinct ids fall short of the export's count reads the
  * first page again one row a page, and if still short, the whole export one row a page. `paging`
- * and `missing` say which it took and what it still lacks.
+ * and `missing` say which it took and what it still lacks. The export's count is the largest any of
+ * its answers gave, since an event sent during the pull raises it and moves every older row a place
+ * on, which could take a dropped row out of the first page's reach.
  */
 export async function pullOpenPanelEvents(
   { apiUrl, clientId, clientSecret, projectId }: OpenPanelSettings,
@@ -277,14 +288,16 @@ export async function pullOpenPanelEvents(
       page: String(page),
     }).toString()
     const { body } = await getJson(url, headers, refusal, options)
-    return body as { meta: { totalCount: number }; data: OpenPanelEvent[] }
+    const answer = body as { meta: { totalCount: number }; data: OpenPanelEvent[] }
+    totalCount = Math.max(totalCount, answer.meta.totalCount)
+    return answer
   }
+  let totalCount = 0
   const byId = new Map<string, OpenPanelEvent>()
   const keep = (rows: readonly OpenPanelEvent[]) => {
     for (const row of rows) byId.set(row.id, row)
   }
   const first = await read(pageSize, 1)
-  const totalCount = first.meta.totalCount
   keep(first.data)
   const widePages = pagesUpTo(Math.ceil(totalCount / pageSize)).slice(1)
   for (const page of await inPool(widePages, 6, (page) => read(pageSize, page))) keep(page.data)
@@ -319,6 +332,7 @@ export async function pullTransactionGroups(
   const refusal = (status: number) =>
     `GlitchTip answered ${status} to the transaction groups: check GLITCHTIP_API_URL and GLITCHTIP_API_TOKEN.`
   const groups: unknown[] = []
+  const origin = new URL(apiUrl).origin
   let url: URL | undefined = new URL(`${apiUrl.replace(/\/$/, '')}/transaction-groups/`)
   url.searchParams.set('limit', '100')
   while (url) {
@@ -333,7 +347,13 @@ export async function pullTransactionGroups(
       .split(',')
       .find((part) => /rel="next"/.test(part) && /results="true"/.test(part))
     const href = next && /<([^>]+)>/.exec(next)?.[1]
-    url = href ? new URL(href) : undefined
+    url = href ? new URL(href, url) : undefined
+    // The token goes to GlitchTip's own origin only, whatever a Link header names.
+    if (url && url.origin !== origin) {
+      throw new Error(
+        "GlitchTip's next page named another origin than GLITCHTIP_API_URL's; the pull stops there.",
+      )
+    }
   }
   return groups
 }
@@ -380,27 +400,112 @@ export async function pullRequestTimings(
   return timings
 }
 
-/** One pull's files, each written as JSON under its own name. */
-export interface PerfPull {
-  manifest: unknown
-  openPanel: unknown
-  glitchTip: unknown
-  requestTimings: unknown
+/** What each source held, written beside the sources so a short window shows as short. */
+export interface PerfPullManifest {
+  from: string
+  to: string
+  pulledAt: string
+  target: string
+  openPanel: Record<
+    PulledEvent,
+    {
+      exportCount: number
+      pulled: number
+      inWindow: number
+      paging: OpenPanelPaging
+      missing: number
+    }
+  >
+  glitchTip: { groups: number; covers: string }
+  requestTimings: { rows: number }
 }
 
+/** One pull's files, each written as JSON under its own name. */
+export interface PerfPull {
+  openPanel: Record<PulledEvent, OpenPanelEvent[]>
+  glitchTip: unknown[]
+  requestTimings: AdminRequestTiming[]
+  manifest: PerfPullManifest
+}
+
+// The manifest last, so a folder that holds one holds the whole pull.
 const pullFiles = {
-  manifest: 'manifest.json',
   openPanel: 'openpanel.json',
   glitchTip: 'glitchtip.json',
   requestTimings: 'request-timings.json',
+  manifest: 'manifest.json',
 } as const satisfies Record<keyof PerfPull, string>
 
-/** Whether the folder holds any of a pull's files, so the CLI refuses before any request. */
-export const holdsAPull = (out: string): boolean =>
-  Object.values(pullFiles).some((file) => existsSync(join(out, file)))
+/**
+ * Why the pull may not write to `out`, or undefined when it may: a file in its place, or a pull's
+ * file already in it. The CLI asks before any request, so a long pull is never thrown away.
+ */
+export function outRefusalOf(out: string): string | undefined {
+  if (existsSync(out) && !statSync(out).isDirectory()) {
+    return `${out} is a file; name a folder with --out.`
+  }
+  if (Object.values(pullFiles).some((file) => existsSync(join(out, file)))) {
+    return `${out} already holds a pull; name a new --out, so no pull is written over.`
+  }
+  return undefined
+}
+
+/**
+ * Reads the window from every source: GlitchTip and the admin route first, since each is quick and
+ * a refusal there stops the pull before OpenPanel's long export, then each OpenPanel event, cut to
+ * the window by its `createdAt`. `missing` is the OpenPanel rows still lacking after every paging.
+ */
+export async function perfPull(
+  settings: PerfPullSettings,
+  {
+    log = () => {},
+    now = () => new Date(),
+    ...options
+  }: FetchOptions & { log?: (line: string) => void; now?: () => Date; pageSize?: number } = {},
+): Promise<{ pull: PerfPull; missing: number }> {
+  const { from, to } = settings
+  const glitchTip = await pullTransactionGroups(settings.glitchTip, options)
+  log(`GlitchTip: ${glitchTip.length} transaction groups, for all the time it keeps`)
+  const requestTimings = await pullRequestTimings(settings, { from, to }, options)
+  log(`Admin route: ${requestTimings.length} request timings`)
+  const inWindow = ({ createdAt }: OpenPanelEvent) => {
+    const time = new Date(createdAt).getTime()
+    return time >= from.getTime() && time < to.getTime()
+  }
+  const openPanel = {} as PerfPull['openPanel']
+  const counts = {} as PerfPullManifest['openPanel']
+  let missing = 0
+  for (const event of pulledEvents) {
+    const pulled = await pullOpenPanelEvents(settings.openPanel, event, options)
+    openPanel[event] = pulled.events.filter(inWindow)
+    counts[event] = {
+      exportCount: pulled.totalCount,
+      pulled: pulled.events.length,
+      inWindow: openPanel[event].length,
+      paging: pulled.paging,
+      missing: pulled.missing,
+    }
+    missing += pulled.missing
+    log(
+      `OpenPanel ${event}: ${pulled.events.length} of ${pulled.totalCount} pulled (${pulled.paging}), ${openPanel[event].length} in the window`,
+    )
+  }
+  const manifest: PerfPullManifest = {
+    from: from.toISOString(),
+    to: to.toISOString(),
+    pulledAt: now().toISOString(),
+    target: settings.target,
+    openPanel: counts,
+    glitchTip: { groups: glitchTip.length, covers: 'all the time GlitchTip keeps, not the window' },
+    requestTimings: { rows: requestTimings.length },
+  }
+  return { pull: { openPanel, glitchTip, requestTimings, manifest }, missing }
+}
 
 /** Writes the pull's files, and refuses one that exists, so a rerun never overwrites a pull. */
 export async function writePerfPull(out: string, pull: PerfPull): Promise<void> {
+  const refusal = outRefusalOf(out)
+  if (refusal) throw new Error(refusal)
   await mkdir(out, { recursive: true })
   for (const [key, file] of Object.entries(pullFiles) as [keyof PerfPull, string][]) {
     try {
