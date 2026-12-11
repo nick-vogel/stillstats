@@ -208,11 +208,7 @@ function sumLineOf(textOf: (value: number, locale?: string) => string, measure: 
     const sign = signOf(difference)
     if (size === textOf(0, locale)) {
       const percent = `(${before === 0 ? enDash : percentOf(0, locale)})`
-      return {
-        text: `${size} ${percent}`,
-        percent,
-        spoken: `No change from ${previous}`,
-      }
+      return { text: `${size} ${percent}`, percent, spoken: `No change from ${previous}` }
     }
     const more = difference > 0 ? 'more' : measure === 'count' ? 'fewer' : 'less'
     if (before === 0) {

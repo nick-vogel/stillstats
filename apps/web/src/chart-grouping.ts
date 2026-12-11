@@ -194,27 +194,32 @@ function pointOf(days: ChartDay[]): ChartDay {
  */
 export function periodCountOf(from: string, to: string, grouping: ChartGrouping): number {
   if (grouping === 'day') return daysFrom(from, to) + 1
-  const { startOf } = periodRules[grouping]
-  const [first, last] = [dateOf(startOf(from)), dateOf(startOf(to))]
-  if (grouping === 'week') return daysFrom(startOf(from), startOf(to)) / 7 + 1
-  const months =
-    (last.getUTCFullYear() - first.getUTCFullYear()) * 12 + last.getUTCMonth() - first.getUTCMonth()
-  return months / (grouping === 'quarter' ? 3 : 1) + 1
+  const { startOf, lengthOf } = periodRules[grouping]
+  let count = 0
+  for (let start = startOf(from); start <= to; start = addDays(start, lengthOf(start))) count += 1
+  return count
 }
+
+/** `mostPeriodsOf`'s answers, by grouping and day count, as each is the same on every call. */
+const mostPeriods = new Map<string, number>()
 
 /**
  * The most periods of `grouping` a range of `dayCount` days can fall in, wherever it ends, which it
  * falls in unless it starts on a period's first day: what a calendar window, whose last day comes
- * only with the answer, is expected to hold (stillstats#336). Found over every last day of four
- * years, a whole cycle of month lengths and leap days.
+ * only with the answer, is expected to hold (stillstats#336). Found over every last day of a week,
+ * or for a month or a quarter of four years, a whole cycle of month lengths and leap days.
  */
 export function mostPeriodsOf(dayCount: number, grouping: ChartGrouping): number {
   if (grouping === 'day') return dayCount
+  const key = `${grouping}:${dayCount}`
+  const known = mostPeriods.get(key)
+  if (known !== undefined) return known
   let most = 0
-  for (let offset = 0; offset < 4 * 365 + 1; offset++) {
+  for (let offset = 0; offset < (grouping === 'week' ? 7 : 4 * 365 + 1); offset++) {
     const to = addDays('2024-01-01', offset)
     most = Math.max(most, periodCountOf(addDays(to, 1 - dayCount), to, grouping))
   }
+  mostPeriods.set(key, most)
   return most
 }
 
@@ -226,13 +231,14 @@ export function mostPeriodsOf(dayCount: number, grouping: ChartGrouping): number
  * read it.
  */
 export function periodsOf(days: ChartDay[], grouping: ChartGrouping): Period[] {
+  const acrossYears = yearOf(days[0]?.day) !== yearOf(days.at(-1)?.day)
   if (grouping === 'day') {
     return days.map((day) => ({
       point: day,
       start: day.day,
       days: [day.day],
       grouping,
-      acrossYears: false,
+      acrossYears,
       partial: null,
       historyPartial: null,
     }))
@@ -246,7 +252,6 @@ export function periodsOf(days: ChartDay[], grouping: ChartGrouping): Period[] {
     else groups.push({ start, days: [day] })
   }
   const history = daysCarryHistory(days)
-  const acrossYears = yearOf(days[0]?.day) !== yearOf(days.at(-1)?.day)
   return groups.map(({ start, days: held }) => {
     const length = rules.lengthOf(start)
     const historyHeld = held.filter((day) => impressionsOf(day) !== null).length

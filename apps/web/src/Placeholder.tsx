@@ -176,17 +176,18 @@ export function TablePlaceholder({ rows }: { rows: number }) {
  * is (`tableExpectedIn`). Where neither part holds a place it renders nothing, so its cell in the
  * summary grid is empty and drops out as the landed one does, as in Revenue only on a channel
  * without revenue consent.
- * With `toggles` and `grouped` (`release_chart_grouping`, stillstats#357), it works out the
- * groupings the charts are expected to offer over the window's day count (`windowDaysOf`,
+ * With `grouped` (`release_chart_grouping`, stillstats#357), it works out the groupings the
+ * charts are expected to offer over the window's day count (`windowDaysOf`,
  * `chartGroupingsExpectedOf`) and the grouping in force among them from the address and the saved
- * preference, as the landed charts card does, and holds that grouping's places: no place for a chart
- * that draws by day alone, the average view duration chart's, or its heading toggle, under Week,
- * Month or Quarter; and where more than Day is expected, the landed toolbar's place, the modes and
- * the "Group by" control in their own classes with each name hidden, in place of the mode buttons'.
- * Either flag off holds Day's places and the mode buttons' place. With `grouped`, whatever the
- * toggles, the numbers table's place is as many rows tall as the grouping in force is expected to
- * give the window (`numbersTableRowsOf`, stillstats#336), as the landed table holds a row per
- * period. The window's day count is the expected one, so a channel younger than its window, or a
+ * preference, as the landed charts card does. With `toggles` too, it holds that grouping's places
+ * in the charts part: no place for a chart that draws by day alone, the average view duration
+ * chart's, or its heading toggle, under Week, Month or Quarter; and where more than Day is
+ * expected, the landed toolbar's place, the modes and the "Group by" control in their own classes
+ * with each name hidden, in place of the mode buttons'. Either flag off holds Day's places and the
+ * mode buttons' place. With `grouped`, whatever the toggles, the numbers table's place is as many
+ * rows tall as the grouping in force is expected to give the window (`numbersTableRowsOf`,
+ * stillstats#336), its calendar window ending on `lastDay` when an answer has told it, as the
+ * landed table holds a row per period. The window's day count is the expected one, so a channel younger than its window, or a
  * Lifetime shorter than a grouping's threshold, lands under fewer groupings than held: its toolbar
  * lands shorter, and a chart that draws by day alone may land with no place held, the cost
  * `numbersTableRowsOf` accepts for a young channel.
