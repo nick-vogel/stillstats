@@ -86,6 +86,18 @@ const summaryRevenueProbe = new Set([
 ] as const)
 
 /**
+ * The summary's earlier reads, which call Google only after its own reads have, so they spend only
+ * the quota those leave: a refusal of an earlier read never refuses the summary (stillstats#248,
+ * stillstats#281). In the wave's order, the cards' totals and revenue come before the charts' days.
+ */
+const summaryEarlierReads = new Set([
+  'earlierChannelTotals',
+  'earlierChannelRevenue',
+  'earlierChannelDailySeries',
+  'earlierChannelDailyRevenue',
+] as const)
+
+/**
  * The channel's revenue part from the three revenue reads fetched together in Wave 2 (with
  * `probeMissGroup` ensuring a non-monetized channel stops after one revenue call).
  */
@@ -358,7 +370,8 @@ export async function summariseChannel(
   // `gateMiss: 'channelTotals'` guarantees a failing Analytics API stops before spending any Data
   // API quota on `uploads` or extra Analytics calls; once `channelTotals` answers, the rest run
   // concurrently (and `uploads` joins any concurrent `/videos` load via singleflight). The earlier
-  // revenue reads come last among the probe group's reads, so the summary's own revenue read is the
+  // reads are `optionalMisses` (`summaryEarlierReads`): they call Google after the summary's own,
+  // so a tight quota refuses them and not the summary, and the summary's own revenue read is the
   // probe whenever it misses. The series of every format holds a fixed place so the earlier reads
   // stay the only optional tail: with no format chosen it is the summary's own series, the same
   // cache key, which the gateway reads once and answers to both places.
@@ -391,7 +404,11 @@ export async function summariseChannel(
       { name: 'channelDailySeries', request: range },
       ...earlierReads,
     ] as const,
-    { gateMiss: 'channelTotals', probeMissGroup: summaryRevenueProbe },
+    {
+      gateMiss: 'channelTotals',
+      probeMissGroup: summaryRevenueProbe,
+      optionalMisses: summaryEarlierReads,
+    },
   )
   if (!totals.ok) return totals
   if (!series.ok) return series

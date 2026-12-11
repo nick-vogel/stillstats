@@ -96,13 +96,20 @@ function readAnalyticsQuota(web: WebDatabase) {
 // 90% of the Analytics API's 100,000 queries a day.
 const usableAnalyticsQueries = 90_000
 
-/** Spends all but the next two queries of the Analytics API's usable quota for today. */
-async function spendAnalyticsQuotaToTheLastTwoQueries(web: WebDatabase) {
+/** Spends all but the next `left` queries of the Analytics API's usable quota for today. */
+async function spendAnalyticsQuotaToTheLast(web: WebDatabase, left: number) {
   await web.asUser('quota-writer', async (tx) => {
-    await tx.sql
-      .insert(quotaUsage)
-      .values({ api: 'analytics', quotaDay: quotaDayOf(tx.now), units: usableAnalyticsQueries - 2 })
+    await tx.sql.insert(quotaUsage).values({
+      api: 'analytics',
+      quotaDay: quotaDayOf(tx.now),
+      units: usableAnalyticsQueries - left,
+    })
   })
+}
+
+/** Spends all but the next two queries of the Analytics API's usable quota for today. */
+function spendAnalyticsQuotaToTheLastTwoQueries(web: WebDatabase) {
+  return spendAnalyticsQuotaToTheLast(web, 2)
 }
 
 /**
@@ -2301,6 +2308,24 @@ describe('seam 1: the earlier range of the channel summary', () => {
     expect(queriesOver(api, earlier)).toHaveLength(4)
   })
 
+  test("with quota left for the summary's own six queries alone, the summary lands with its revenue and its earlier part carries quota_reserved", async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startComparingApi(web)
+    const { browser, channelId } = await earningCreator(api)
+    await spendAnalyticsQuotaToTheLast(web, 6)
+
+    const summary = await readSummary(browser, channelId, { window: 'last7' })
+
+    expect([summary.status, summary.body.revenue, summary.body.earlier?.refusal]).toEqual([
+      200,
+      expect.objectContaining({ estimatedRevenue: channelRevenue.estimatedRevenue }),
+      'quota_reserved',
+    ])
+  })
+
   test('a channel outside the YouTube Partner Program stops after one revenue call, and its earlier part carries not_monetized as its revenue', async ({
     web,
     clock,
@@ -2637,6 +2662,30 @@ describe("seam 1: the earlier range's days, for the charts' earlier line (stills
       false,
       expect.objectContaining({ estimatedRevenue: channelRevenue.estimatedRevenue }),
       true,
+    ])
+  })
+
+  test("with quota left for the summary's own queries and the cards' earlier two alone, the summary and the earlier totals land, and the earlier days carry quota_reserved", async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startComparingApi(web, chartComparing)
+    const { browser, channelId } = await earningCreator(api)
+    await spendAnalyticsQuotaToTheLast(web, 8)
+
+    const summary = await readSummary(browser, channelId, { window: 'last7' })
+
+    expect([
+      summary.status,
+      summary.body.revenue,
+      summary.body.earlier?.totals?.engagedViews,
+      summary.body.earlier?.dailyRefusal,
+    ]).toEqual([
+      200,
+      expect.objectContaining({ estimatedRevenue: channelRevenue.estimatedRevenue }),
+      1200,
+      'quota_reserved',
     ])
   })
 
