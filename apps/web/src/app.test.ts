@@ -6069,15 +6069,22 @@ function rangeErrorIn(): string | null {
   return rangePopover()?.querySelector('[role="alert"]')?.textContent ?? null
 }
 
-describe('a custom range Calendar opened before the list answers', () => {
+describe('a custom range Calendar opened before the summary and the list answer', () => {
   /**
-   * Renders the channel screen with its list reads held, so no bounds have landed, picks "Custom
-   * range", optionally taps a day on the Calendar, then lets the list answer. The screen reads the
-   * list three times before it settles.
+   * Renders the channel screen with its summary and list reads held, so no bounds have landed,
+   * picks "Custom range", then lets them answer. The screen reads the summary twice and the list
+   * three times before it settles.
    */
-  async function pickedBeforeTheList(): Promise<void> {
+  async function pickedBeforeTheAnswers(): Promise<void> {
     const api = installFakeApi()
-    const held = [api.hold(listRoute), api.hold(listRoute), api.hold(listRoute)]
+    const summaryRoute = `GET /api/channels/${fakeChannel.id}/summary`
+    const held = [
+      api.hold(summaryRoute),
+      api.hold(summaryRoute),
+      api.hold(listRoute),
+      api.hold(listRoute),
+      api.hold(listRoute),
+    ]
     const { container } = await render()
     await choose(container, 'Date range', 'custom')
     expect(rangeDaysIn()).toEqual({ from: '', to: '' })
@@ -6085,16 +6092,23 @@ describe('a custom range Calendar opened before the list answers', () => {
     await settle()
   }
 
-  test("Custom range picked while the list reads shows the window's days once the list answers", async () => {
-    await pickedBeforeTheList()
+  test("Custom range picked while the summary and the list read shows the window's days once they answer", async () => {
+    await pickedBeforeTheAnswers()
 
     expect(rangeDaysIn()).toEqual(prefillOf(defaultRoute, fakeBounds))
     expect(rangeDaysIn()).toEqual({ from: '2026-09-07', to: '2026-10-04' })
   })
 
-  test('a day picked on a custom range while the list reads stays picked once the list answers', async () => {
+  test('a day picked on a custom range while the summary and the list read stays picked once they answer', async () => {
     const api = installFakeApi()
-    const held = [api.hold(listRoute), api.hold(listRoute), api.hold(listRoute)]
+    const summaryRoute = `GET /api/channels/${fakeChannel.id}/summary`
+    const held = [
+      api.hold(summaryRoute),
+      api.hold(summaryRoute),
+      api.hold(listRoute),
+      api.hold(listRoute),
+      api.hold(listRoute),
+    ]
     const { container } = await render('?window=custom&from=2026-09-01&to=2026-09-30')
     await choose(container, 'Date range', 'custom')
     expect(rangeDaysIn()).toEqual({ from: '2026-09-01', to: '2026-09-30' })
@@ -6106,8 +6120,8 @@ describe('a custom range Calendar opened before the list answers', () => {
     expect(dayButton('2026-09-15').disabled).toBe(false)
   })
 
-  test('once the list answers, the days after the last processed day are disabled', async () => {
-    await pickedBeforeTheList()
+  test('once the summary and the list answer, the days after the last processed day are disabled', async () => {
+    await pickedBeforeTheAnswers()
 
     expect(dayButton('2026-10-05').disabled).toBe(true)
     expect(dayButton('2026-10-04').disabled).toBe(false)

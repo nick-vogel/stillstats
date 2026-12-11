@@ -8,8 +8,11 @@ export const cardNoteNames = {
   history: 'About the stored history',
 }
 
-/** A card's note: its info button's name, and the note's texts, in the order the toggletip shows. */
-export interface CardNote {
+/**
+ * A note a toggletip shows (`Toggletip`), a card's or the controls bar's: its info button's name,
+ * and the note's texts, in the order the toggletip shows them.
+ */
+export interface ToggletipNote {
   name: string
   texts: string[]
 }
@@ -21,7 +24,7 @@ export interface CardNote {
  * `release_summary_rhythm` on, and the note its toggletip holds: the line that sits under the
  * numbers table with the flag off, word for word.
  */
-export const otherSourcesHeading: { label: string; note: CardNote } = {
+export const otherSourcesHeading: { label: string; note: ToggletipNote } = {
   label: 'Other',
   note: { name: 'About other sources', texts: [revenueText.otherSourcesNote] },
 }
@@ -43,8 +46,8 @@ interface CardNotesView {
  * each hold the note on the stored history when it shows. No other card holds a note, and the note
  * on a purge date is never a card's: it stays visible text at the end of the summary.
  */
-export function cardNoteOf(view: CardNotesView, type: CardType): CardNote | null {
-  const note = (name: string, texts: (string | null)[]): CardNote | null => {
+export function cardNoteOf(view: CardNotesView, type: CardType): ToggletipNote | null {
+  const note = (name: string, texts: (string | null)[]): ToggletipNote | null => {
     const shown = texts.filter((text): text is string => text !== null)
     return shown.length > 0 ? { name, texts: shown } : null
   }

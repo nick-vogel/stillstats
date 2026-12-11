@@ -25,7 +25,7 @@ import {
   videoSortKeys,
   type WindowChoice,
 } from '@creator-analytics/api-types'
-import { type CardNote, otherSourcesHeading } from './card-notes.ts'
+import { otherSourcesHeading, type ToggletipNote } from './card-notes.ts'
 import { rangeDaysOf } from './custom-range.ts'
 import type { Figure } from './Figures.tsx'
 import { ctrTextOf, historyText } from './history.ts'
@@ -732,7 +732,7 @@ const sortableColumns = columns.filter(
 export function listHeadingOf(
   { label, sortKey }: Pick<Column<unknown>, 'label' | 'sortKey'>,
   otherNoteInHeading: boolean,
-): { label: string; note: CardNote | null } {
+): { label: string; note: ToggletipNote | null } {
   return otherNoteInHeading && sortKey === 'otherSources'
     ? otherSourcesHeading
     : { label, note: null }

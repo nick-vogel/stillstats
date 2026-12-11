@@ -1,6 +1,7 @@
 import { Menu as MenuPrimitive } from '@base-ui/react/menu'
 import { CheckIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { type PopupLayer, usePopupLayer } from './popup-layer.ts'
 
 // shadcn's Dropdown Menu, restyled as the account menu's panel: its classes are that panel's whole
 // look, which app.css no longer holds, on the theme's token colours (ADR 0014 rule 2), with
@@ -18,9 +19,9 @@ import { cn } from '@/lib/utils'
 // account menu's groups (creator-analytics#590), is a 1px rule in the border token across the
 // popup's width, with none of shadcn's margin or colour. An item lays out its icon before its text,
 // the icon 1rem square in the muted ink, as shadcn's items do.
-// The positioner sits at z-index 2, not shadcn's 50: above the controls bar (z-index 1 in app.css)
-// and below the toast (z-index 3), which must show over an open menu (Nick, browser walk,
-// 2026-10-11).
+// The positioner sits in the content's `layer`, not shadcn's z-index 50: over the controls bar for
+// the account menu, under it for "Add card" in the page (popup-layer.ts), and below the toast
+// (z-index 3) in both, which must show over an open menu (Nick, browser walk, 2026-10-11).
 function DropdownMenu({ ...props }: MenuPrimitive.Root.Props) {
   return <MenuPrimitive.Root data-slot="dropdown-menu" {...props} />
 }
@@ -34,14 +35,17 @@ function DropdownMenuContent({
   alignOffset = 0,
   side = 'bottom',
   sideOffset = 4,
+  layer,
   className,
   ...props
 }: MenuPrimitive.Popup.Props &
-  Pick<MenuPrimitive.Positioner.Props, 'align' | 'alignOffset' | 'side' | 'sideOffset'>) {
+  Pick<MenuPrimitive.Positioner.Props, 'align' | 'alignOffset' | 'side' | 'sideOffset'> & {
+    layer: PopupLayer
+  }) {
   return (
     <MenuPrimitive.Portal>
-      <MenuPrimitive.Positioner
-        className="isolate z-2 outline-none"
+      <MenuPositioner
+        layer={layer}
         align={align}
         alignOffset={alignOffset}
         side={side}
@@ -55,8 +59,24 @@ function DropdownMenuContent({
           )}
           {...props}
         />
-      </MenuPrimitive.Positioner>
+      </MenuPositioner>
     </MenuPrimitive.Portal>
+  )
+}
+
+function MenuPositioner({
+  layer,
+  ...props
+}: Omit<MenuPrimitive.Positioner.Props, 'className' | 'collisionPadding'> & {
+  layer: PopupLayer
+}) {
+  const { className, collisionPadding } = usePopupLayer(layer)
+  return (
+    <MenuPrimitive.Positioner
+      className={cn(className, 'outline-none')}
+      collisionPadding={collisionPadding}
+      {...props}
+    />
   )
 }
 

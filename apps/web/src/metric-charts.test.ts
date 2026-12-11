@@ -9,6 +9,7 @@
 import type { ChannelDay, RevenueCurrency, VideoDay } from '@creator-analytics/api-types'
 import { describe, expect, test } from 'vitest'
 import { revenueCardOf } from './cards.ts'
+import { dayCtrOf } from './history.ts'
 import { everythingSaved, revenueOnlySaved } from './layout-seeds.ts'
 import {
   averageViewDurationHoverOf,
@@ -1374,6 +1375,65 @@ describe('the average view duration chart', () => {
       'Engaged views',
       'Engaged views and views',
       'Average view duration',
+    ])
+  })
+})
+
+// stillstats#382: a running total adds sums only. With `ownRates` (`release_chart_grouping`), the
+// RPM and CTR charts draw each point's own rate in Running total, as they do daily.
+describe('the RPM and CTR charts as a running total with their own rates (stillstats#382)', () => {
+  const held = (date: string, impressions: number, ctr: number): ChannelDay => ({
+    ...earned(date, 10, 20, 60, 0),
+    impressions,
+    ctr,
+  })
+  // An RPM of 100, then 300: to date, 100 then 200. A CTR of 2%, then 10%: to date, 2% then 8%.
+  const days = [
+    { ...held('2026-09-01', 100, 0.02), estimatedRevenue: 1, estimatedAdRevenue: 0.5 },
+    { ...held('2026-09-02', 300, 0.1), estimatedRevenue: 3, estimatedAdRevenue: 1.5 },
+  ]
+  /** The days the RPM and CTR charts draw, as a running total with their own rates. */
+  const rateDaysOf = (options: { adsAndPremiumOnly?: boolean } = {}) => {
+    const charts = metricChartsOf(days, 'aggregate', { ownRates: true, ...options })
+    return { charts, drawn: (charts?.ratePoints ?? charts?.points ?? []).map(({ day }) => day) }
+  }
+  const own = rateDaysOf()
+
+  test("each point of the RPM chart is the point's own RPM, on a scale to the highest of them", () => {
+    expect([own.drawn.map((day) => dayRpmOf(day)), own.charts?.rpm]).toEqual([
+      [100, 300],
+      { top: 300 },
+    ])
+  })
+
+  test("each point of the CTR chart is the point's own CTR, on a scale to the highest of them", () => {
+    expect([own.drawn.map((day) => dayCtrOf(day)), own.charts?.ctr]).toEqual([
+      [0.02, 0.1],
+      { top: 0.1 },
+    ])
+  })
+
+  test('with the RPM switch on, each point of the RPM chart is its own ads and YouTube Premium RPM', () => {
+    // Half of each day's revenue is ads: $0.50 then $1.50 over 10 engaged views. To date, 50 then 100.
+    const switched = rateDaysOf({ adsAndPremiumOnly: true })
+
+    expect([switched.drawn.map((day) => dayRpmOf(day, true)), switched.charts?.rpm]).toEqual([
+      [50, 150],
+      { top: 150 },
+    ])
+  })
+
+  test('the RPM and CTR charts are headed for the grouping in force only as a running total with their own rates', () => {
+    expect([
+      chartHeadingOf('rpm', 'aggregate', true, { grouping: 'week', ownRates: true }),
+      chartHeadingOf('ctr', 'aggregate', true, { grouping: 'quarter', ownRates: true }),
+      chartHeadingOf('rpm', 'daily', true, { grouping: 'week', ownRates: true }),
+      chartHeadingOf('ctr', 'aggregate', true, { grouping: 'week', ownRates: false }),
+    ]).toEqual([
+      'RPM by week',
+      'Impressions click-through rate by quarter',
+      'RPM',
+      'Impressions click-through rate',
     ])
   })
 })

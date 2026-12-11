@@ -1,5 +1,5 @@
 import { type CSSProperties, useId, useState } from 'react'
-import type { CardNote } from './card-notes.ts'
+import type { ToggletipNote } from './card-notes.ts'
 import type { Period } from './chart-grouping.ts'
 import {
   defaultViewsSort,
@@ -38,7 +38,7 @@ export interface NumbersTableText {
   caption: string
   headings: Record<ViewsColumn, string>
   /** The note the other sources heading holds in its toggletip, if any (stillstats#383). */
-  otherSourcesHeadingNote?: CardNote | null
+  otherSourcesHeadingNote?: ToggletipNote | null
   total: string
 }
 

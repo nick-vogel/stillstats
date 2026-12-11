@@ -1,4 +1,4 @@
-import type { CardNote } from './card-notes.ts'
+import type { ToggletipNote } from './card-notes.ts'
 import { Toggletip } from './Toggletip.tsx'
 import { directionMarks, type HeadingSort } from './tables.ts'
 
@@ -22,7 +22,7 @@ export function SortableHeading<Sort>({
   onSort: (next: Sort) => void
   className?: string | undefined
   rowSpan?: number | undefined
-  note?: CardNote | null | undefined
+  note?: ToggletipNote | null | undefined
 }) {
   const heading = sort ? (
     <button type="button" className="sortable-heading" onClick={() => onSort(sort.next)}>
