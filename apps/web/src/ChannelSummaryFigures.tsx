@@ -159,24 +159,26 @@ export interface SummaryStart {
 /**
  * The summary's grid of the current layout's cards (`summaryGridOf`, stillstats#127), in its order
  * and at its widths: the cards of the saved metric set (`metricSetOf`), "Get more views", the
- * charts, with the processed note under them, and the numbers table. The notes sit in a row of
- * their own before the charts: the note on the currency when revenue shows, the note on the revenue
- * tied to no format when there is any, the note on a paid channel's stored history, and an ended
- * channel's note on its purge date, with the subscribe-again link to Settings for its owner. With
- * `summaryRhythm` (`release_summary_rhythm`, stillstats#255) the grid holds no notes row: each card's
- * note is in its toggletip (`cardNoteOf`), and the purge note, with its link, follows the grid, so
- * the screen's gap puts it 1.5rem under the grid's last card, and each metric card and the
- * Subscribers card is as tall as the lines its type can show, a row as its tallest card
- * (stillstats#257). On a screen too small to stack the charts, the cards choose the one that shows,
- * where more than one is drawn. With `chartToggles` (`release_chart_toggles`, stillstats#290), at
- * every screen size, the cards toggle the charts that show while the layout holds the charts card
- * (`useChartToggles`), the views card among them, whose views chart takes the views line off the
- * engaged views chart (`summaryCharts`, stillstats#293), and the subscribers gained card and the
- * Subscribers card, whose net subscribers chart draws while the layout holds it (stillstats#294),
- * and the average view duration card, whose chart draws under the Day grouping alone
- * (stillstats#295). With `grouped` (`release_chart_grouping`, stillstats#249) the charts and the
- * numbers table group their days by the grouping in force, and with `chartToggles` too, the charts
- * draw the earlier range's line under their own while the cards show their change (stillstats#281).
+ * charts, with the processed note under them, and the numbers table. With `summaryRhythm` the
+ * processed note is the controls bar's (stillstats#385), so none sits under the charts. The notes
+ * sit in a row of their own before the charts: the note on the currency when revenue shows, the
+ * note on the revenue tied to no format when there is any, the note on a paid channel's stored
+ * history, and an ended channel's note on its purge date, with the subscribe-again link to Settings
+ * for its owner. With `summaryRhythm` (`release_summary_rhythm`, stillstats#255) the grid holds no
+ * notes row: each card's note is in its toggletip (`cardNoteOf`), and the purge note, with its
+ * link, follows the grid, so the screen's gap puts it 1.5rem under the grid's last card, and each
+ * metric card and the Subscribers card is as tall as the lines its type can show, a row as its
+ * tallest card (stillstats#257). On a screen too small to stack the charts, the cards choose the
+ * one that shows, where more than one is drawn. With `chartToggles` (`release_chart_toggles`,
+ * stillstats#290), at every screen size, the cards toggle the charts that show while the layout
+ * holds the charts card (`useChartToggles`), the views card among them, whose views chart takes the
+ * views line off the engaged views chart (`summaryCharts`, stillstats#293), and the subscribers
+ * gained card and the Subscribers card, whose net subscribers chart draws while the layout holds it
+ * (stillstats#294), and the average view duration card, whose chart draws under the Day grouping
+ * alone (stillstats#295). With `grouped` (`release_chart_grouping`, stillstats#249) the charts and
+ * the numbers table group their days by the grouping in force, and with `chartToggles` too, the
+ * charts draw the earlier range's line under their own while the cards show their change
+ * (stillstats#281).
  */
 function SummaryFiguresView({
   view,
@@ -229,7 +231,7 @@ function SummaryFiguresView({
       total: view.total,
       route,
       navigate,
-      note: delayNoteOf(view.bounds.lastProcessedDay),
+      note: summaryRhythm ? null : delayNoteOf(view.bounds.lastProcessedDay),
       shown,
       uploads: view.uploads,
       part,
@@ -258,6 +260,7 @@ function SummaryFiguresView({
               subscribersCard={subscribersCard}
               grouped={grouped}
               bounds={view.bounds}
+              notePlace={!summaryRhythm}
             />
           }
         >
@@ -342,7 +345,9 @@ function SummaryFiguresView({
  * With `grouped` too (`release_chart_grouping`, stillstats#357), it holds the places of the grouping
  * it expects to be in force, and the toolbar's with its "Group by" control. With `grouped`, the
  * numbers table's place holds the rows of that grouping over the window that `bounds`, the
- * channel's days from its last answer, start and end, when there is one (stillstats#336).
+ * channel's days from its last answer, start and end, when there is one (stillstats#336). With
+ * `rhythm` the charts' place holds no place for the processed note, the controls bar's
+ * (stillstats#385).
  */
 function ChannelSummaryPlaceholder({
   route,
@@ -382,6 +387,7 @@ function ChannelSummaryPlaceholder({
               subscribersCard={subscribersCard}
               grouped={grouped}
               bounds={bounds}
+              notePlace={!rhythm}
             />
           ) : type === 'numbersTable' ? (
             <MetricChartsPlaceholder
@@ -392,6 +398,7 @@ function ChannelSummaryPlaceholder({
               subscribersCard={subscribersCard}
               grouped={grouped}
               bounds={bounds}
+              notePlace={!rhythm}
             />
           ) : (
             <Placeholder shape="card" />
@@ -412,7 +419,8 @@ function ChannelSummaryPlaceholder({
  * launch chart the list's marked row (`markedVideoId`), which made the mark (`markedBy`), and
  * `onMark`, so the chart and its legend, the list, name one video. Without engaged views in the
  * metric set (`metrics`), as in Revenue only, it holds nothing, since both show engaged views
- * (`summaryPlaceOf`, stillstats#102).
+ * (`summaryPlaceOf`, stillstats#102). With `summaryRhythm` the processed note is the controls
+ * bar's (stillstats#385), so neither it nor its placeholder holds the note.
  */
 function AfterPublishPlace({
   channel,
@@ -423,6 +431,7 @@ function AfterPublishPlace({
   markedBy,
   onMark,
   metrics,
+  summaryRhythm,
 }: {
   channel: ListedChannel | null
   route: Route
@@ -432,6 +441,7 @@ function AfterPublishPlace({
   markedBy: ListMark['by'] | null
   onMark: (videoId: string | null) => void
   metrics: MetricSet
+  summaryRhythm: boolean
 }) {
   const Chart = useChartOfMount(LoadedLaunchChart, LazyLaunchChart)
   const { window } = route
@@ -439,21 +449,26 @@ function AfterPublishPlace({
   if (list.kind === 'none' || summaryShownFor(window)) return null
   if (summaryPlaceOf(window, metrics) === 'empty') return null
   if (list.kind === 'reading' || list.channelId !== channelId || list.answer.window !== window) {
-    return <AfterPublishPlaceholder route={route} channel={channel} />
+    return <AfterPublishPlaceholder route={route} channel={channel} notePlace={!summaryRhythm} />
   }
+  const note = summaryRhythm ? null : delayNoteOf(list.answer.lastProcessedDay)
   if (window === 'first1') {
     return (
       <PublishDayTop
         videos={list.answer.publishDayTop ?? []}
         route={route}
         navigate={navigate}
-        note={delayNoteOf(list.answer.lastProcessedDay)}
+        note={note}
       />
     )
   }
   return (
     <ChunkErrorBoundary resetKey={`${route.window}:${route.format}`}>
-      <Suspense fallback={<AfterPublishPlaceholder route={route} channel={channel} />}>
+      <Suspense
+        fallback={
+          <AfterPublishPlaceholder route={route} channel={channel} notePlace={!summaryRhythm} />
+        }
+      >
         <Chart
           videos={list.answer.videos}
           window={window}
@@ -462,7 +477,7 @@ function AfterPublishPlace({
           markedVideoId={markedVideoId}
           markedBy={markedBy}
           onMark={onMark}
-          note={delayNoteOf(list.answer.lastProcessedDay)}
+          note={note}
         />
       </Suspense>
     </ChunkErrorBoundary>
@@ -473,21 +488,21 @@ function AfterPublishPlace({
  * YouTube's own totals for the channel over the route's window and format as cards, the note on the
  * currency under them when revenue shows, the note on the revenue tied to no format when there is
  * any, and its charts, with the processed note under them; with `summaryRhythm` the notes are on
- * their cards and the purge note ends the summary (stillstats#255). In a window after publish it asks the API
- * for nothing, and in its place shows the launch chart or, under "Publish day", the top by publish
- * day engaged views, both from the video list's answer (`list`). The list's row marked
- * (`markedVideoId`) accents its line, and a line selected on the chart marks its row (`onMark`); the
- * chart shows its own selection only while the mark is the chart's (`markedBy`). It
- * reads again when the saved currency changes, and only once every save made so far has settled, so
- * revenue never comes back in the currency before the change. With no channel yet, while the
- * channels are read, it holds the summary's place and reads nothing. In edit mode (`edit`,
- * stillstats#129) the grid's cards are focusable, each with its remove control; the placeholder and
- * a refusal carry no edit controls. Where the summary shows, App's `start` (stillstats#132) puts
- * "Choose a layout" in its whole place on a first run, while the summary is still read behind it,
- * so a pick draws its cards at once; and when the layout on view, edit mode's draft included, holds
- * no cards, the empty grid's "Add card" and "Choose default layout" above the grid, kept mounted
- * while the summary is read, so focus in them is not lost when it lands. Without `start`, as outside
- * App, neither shows.
+ * their cards and the purge note ends the summary (stillstats#255), and the processed note is the
+ * controls bar's (stillstats#385). In a window after publish it asks the API for nothing, and in
+ * its place shows the launch chart or, under "Publish day", the top by publish day engaged views,
+ * both from the video list's answer (`list`). The list's row marked (`markedVideoId`) accents its
+ * line, and a line selected on the chart marks its row (`onMark`); the chart shows its own
+ * selection only while the mark is the chart's (`markedBy`). It reads again when the saved currency
+ * changes, and only once every save made so far has settled, so revenue never comes back in the
+ * currency before the change. With no channel yet, while the channels are read, it holds the
+ * summary's place and reads nothing. In edit mode (`edit`, stillstats#129) the grid's cards are
+ * focusable, each with its remove control; the placeholder and a refusal carry no edit controls.
+ * Where the summary shows, App's `start` (stillstats#132) puts "Choose a layout" in its whole place
+ * on a first run, while the summary is still read behind it, so a pick draws its cards at once; and
+ * when the layout on view, edit mode's draft included, holds no cards, the empty grid's "Add card"
+ * and "Choose default layout" above the grid, kept mounted while the summary is read, so focus in
+ * them is not lost when it lands. Without `start`, as outside App, neither shows.
  */
 export function ChannelSummaryFigures({
   channel,
@@ -505,6 +520,7 @@ export function ChannelSummaryFigures({
   chartToggles = false,
   cardComparison = false,
   bounds = null,
+  onBounds,
 }: {
   channel: ListedChannel | null
   route: Route
@@ -536,11 +552,14 @@ export function ChannelSummaryFigures({
    */
   cardComparison?: boolean | undefined
   /**
-   * The channel's days from its last answer on this page load, the video list's, which App keeps
-   * for the channel on view (`useChannelBounds`), or none yet: where the numbers table's place
-   * starts and ends a window under a grouping (stillstats#336). None when absent, as outside App.
+   * The channel's days from its last answer on this page load, the summary's or the video list's,
+   * which App keeps for the channel on view (`useChannelBounds`), or none yet: where the numbers
+   * table's place starts and ends a window under a grouping (stillstats#336). None when absent, as
+   * outside App.
    */
   bounds?: RangeBounds | null | undefined
+  /** Takes the channel's days from each summary that lands for the window on view. */
+  onBounds?: ((bounds: RangeBounds) => void) | undefined
   /** Opens the revenue consent screen for the channel on view. */
   onGiveRevenueConsent: () => void
   /** What the video list shows, which the summary's place draws in a window after publish. */
@@ -680,6 +699,11 @@ export function ChannelSummaryFigures({
   )
 
   const landed = useRangeFallback(view, route, navigate)
+  useEffect(() => {
+    if (landed?.kind === 'figures' && read?.kind === 'read' && read.key === readKey) {
+      onBounds?.(landed.bounds)
+    }
+  }, [landed, read, readKey, onBounds])
   const shown = summary !== null
   // Preload the chart library chunk in the background once the screen mounts so it lands alongside
   // the summary response without delaying first paint or the video list.
@@ -719,6 +743,7 @@ export function ChannelSummaryFigures({
           markedBy={markedBy}
           onMark={onMark}
           metrics={metrics}
+          summaryRhythm={summaryRhythm}
         />
       ) : !landed ? (
         <ChannelSummaryPlaceholder

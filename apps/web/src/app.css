@@ -1622,6 +1622,36 @@
   pointer-events: none;
 }
 
+/* The date range and the line on how current the numbers are (stillstats issue 385), as one item of
+   the bar's row with the date range's own basis, so the line takes no place in the row and the bar
+   wraps where it does without the line. */
+.controls-bar-range {
+  display: flex;
+  flex: 1 1 12rem;
+  align-items: end;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+/* The line on how current the numbers are, right after the date range: its text, then the info
+   button of the cards' toggletip, at their own width. ControlsBar.tsx hides the text where its item
+   cannot hold the date range at its 12rem basis beside the whole line, so the line is the button
+   alone and the date range takes the rest. The box is the select's height and sits on its item's
+   bottom line, so the button and the text centre on the select. */
+.processed-line {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.5rem;
+  height: calc(2.4rem + 2px);
+}
+
+.processed-line-text {
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+
 /* On a narrow screen the table scrolls sideways under its headings, the video column fixed at the
    left. As the page scrolls past the list, a script holds the heading rows under the controls bar
    (heading-hold.ts). Its own stacking context keeps the fixed column's layer and the moved heading

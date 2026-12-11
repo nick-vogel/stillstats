@@ -192,15 +192,21 @@
 // its card, or on Last 365 days when the impressions or CTR line is not "No history". At 1440px and 375px a real
 // press on "About this revenue" and on "About the stored history" opens each card's toggletip,
 // holding its note, inside the window, a real Escape closes it with focus back on its button, and
-// a real Enter on the button opens it again; at 1440px and 375px it fails when that toggletip or
-// an upload marker's tooltip, or its button, or a chart's hover card paints over the stuck
-// controls bar once the page scrolls it under the bar, when a popup has left its button, or when
-// the popup of a button just under the bar opens other than below it, and at 1280px and 375px
-// when anything paints over the custom range's Popover or, at 375px, the account menu
-// (stillstats#384); at 1440px and 375px, in Everything and with the numbers table before the
-// charts, it fails when the charts or the numbers table starts other than 1.5rem below what
-// precedes it, or any other grid child other than 1rem, or two side by side are other than 1rem
-// apart (stillstats#256, which settles stillstats#166), and, with the rhythm off,
+// a real Enter on the button opens it again; on the channel screen, alone and with the card
+// comparison on, and a video's detail screen at 1440px and 375px, it fails when the controls bar's
+// line on how current the numbers are ends a control on another row than with the line taken out of
+// the layout, sits off the date range's row or out of the bar, cuts its info button or its text,
+// drops its text at 1440px, or when a real press on its button opens no toggletip inside the window
+// holding the note on the line's day, or a real Escape leaves focus off the button
+// (stillstats#385); at 1440px and 375px it fails when that toggletip or an upload marker's tooltip,
+// or its button, or a chart's hover card paints over the stuck controls bar once the page scrolls
+// it under the bar, when a popup has left its button, or when the popup of a button just under the
+// bar opens other than below it, and at 1280px and 375px when anything paints over the custom
+// range's Popover or, at 375px, the account menu (stillstats#384); at 1440px and 375px, in
+// Everything and with the numbers table before the charts, it fails when the charts or the numbers
+// table starts other than 1.5rem below what precedes it, or any other grid child other than 1rem,
+// or two side by side are other than 1rem apart (stillstats#256, which settles stillstats#166),
+// and, with the rhythm off,
 // when any of those gaps is other than 1rem; and in edit mode, at 1440px and 900px, it fails when
 // the revenue, impressions or CTR card's info button and remove control share any of their boxes,
 // or a press at either's centre lands elsewhere. With the chart toggles on (`release_chart_toggles`,
@@ -223,7 +229,7 @@
 // card no shorter than with one chart; and on a video's detail screen (stillstats#292),
 // when the default shows other than engaged views alone, when a real press on the watch hours label
 // does not save a choice of two, and, the video's read held, when the placeholder holds other than
-// two chart places or the charts part, from the section's top to the note under the axis, is not
+// two chart places or the charts part, from the section's top to the bottom of its axis, is not
 // as tall as it lands; and at 1440x900 on the last 7 days, which hold the sample's losing day,
 // when a real press on the Subscribers card's label does not show the net subscribers chart after
 // engaged views, when its zero line does not lie inside its plot, strictly above its bottom edge
@@ -304,6 +310,7 @@ import {
   packAudienceCards,
 } from '../../../web/src/audience-columns.ts'
 import { cardNoteNames } from '../../../web/src/card-notes.ts'
+import { processedNoteName } from '../../../web/src/processing.ts'
 import { revenueText } from '../../../web/src/revenue.ts'
 import { settingsName } from '../../../web/src/settings-name.ts'
 import { sidebarColumnQuery } from '../../../web/src/sidebar-column.ts'
@@ -9749,9 +9756,10 @@ try {
     // video's read held through the Fetch domain, a load of its address with no chart choice in it
     // holds two chart places, and the charts part's height is the placeholder's when the numbers
     // land. The detail's charts and numbers table share one section, so the charts part runs from
-    // the section's top to the bottom of the note on how current the numbers are. The section's
-    // own top is not compared: the cards and what sits between them and the charts move it as they
-    // land, and the revenue sources button under the note moves the table, the cost
+    // the section's top to the bottom of the axis, the rhythm on beside the toggles putting the
+    // note on how current the numbers are in the controls bar (stillstats#385). The section's own
+    // top is not compared: the cards and what sits between them and the charts move it as they
+    // land, and the revenue sources button under the axis moves the table, the cost
     // creator-analytics#509 accepted, neither of them the charts'.
     const detailPath = `/app/videos/${encodeURIComponent(newestVideo.id)}`
     for (const [width, metrics] of widths) {
@@ -9778,14 +9786,15 @@ try {
             }
             /**
              * The charts part's height in the section, held or landed: from the section's top to
-             * the bottom of the note on how current the numbers are, the last of the charts part.
+             * the bottom of the axis, the last of the charts part in daily mode, as the note on how
+             * current the numbers are is the controls bar's with the rhythm on (stillstats#385).
              */
-            const chartsPartOf = (section: string, note: string) =>
+            const chartsPartOf = (section: string, axis: string) =>
               evaluate(`(() => {
                 const section = document.querySelector('${section}')
-                const note = section?.querySelector(':scope > ${note}')
-                return section && note
-                  ? { chartsHeight: note.getBoundingClientRect().bottom - section.getBoundingClientRect().top }
+                const axis = section?.querySelector(':scope > ${axis}')
+                return section && axis
+                  ? { chartsHeight: axis.getBoundingClientRect().bottom - section.getBoundingClientRect().top }
                   : null
               })()`) as Promise<{ chartsHeight: number } | null>
             heldSummaryReads.length = 0
@@ -9817,7 +9826,7 @@ try {
               }
               const held = await chartsPartOf(
                 '[aria-busy="true"] .metric-charts',
-                '.placeholder-note',
+                '.placeholder-axis',
               )
               if (!held) throw new Error(`${where} the placeholder holds no charts part`)
               await send('Fetch.disable')
@@ -9828,7 +9837,7 @@ try {
                       .filter((key) => Math.abs(held[key] - landed[key]) > 0.5)
                       .map((key) => `${key} is ${at(held[key])} held and ${at(landed[key])} landed`)
                   : ['no landed charts part']
-              const landed = () => chartsPartOf('section.metric-charts', 'p.note')
+              const landed = () => chartsPartOf('section.metric-charts', '.metric-charts-axis')
               let off = offOf(await landed())
               for (let attempt = 0; attempt < 100 && off.length > 0; attempt++) {
                 await delay(100)
@@ -10352,6 +10361,160 @@ try {
         }
       },
     )
+  }
+
+  // stillstats#385: with the summary rhythm on, at 1440px, 1280px, 768px and 375px in light mode,
+  // on the channel screen, alone and with the card comparison on beside it, as in staging, whose
+  // switch shares the date range's row, on a custom range with the card comparison on, whose
+  // compact range button follows the date range, and on a video's detail screen, the controls bar
+  // holds the line on how current the numbers are. Each control in the bar ends on the row it ends
+  // on with the line taken out of the layout, so the line takes no new row; the line ends on the
+  // date range's row, inside the bar, its info button wholly inside the line's box, and its text
+  // either wholly inside it or visually hidden, with the line then no wider than the button, so no
+  // blank space sits beside it, never cut, and at 1440px shown outside a custom range. A real press
+  // on the button opens its toggletip inside the window, holding the note on the day the line
+  // names; a real Escape closes it, focus back on the button.
+  for (const [width, metrics] of [
+    ['1440px', wideAt(1440)],
+    ['1280px', wideAt(1280)],
+    ['768px', wideAt(768)],
+    ['375px', narrow],
+  ] as const) {
+    for (const [screen, path, flags] of [
+      ['the channel screen', '/app/', {}],
+      [
+        'the channel screen with the card comparison on',
+        '/app/',
+        { release_card_comparison: true },
+      ],
+      [
+        'a custom range on the channel screen with the card comparison on',
+        '/app/?window=custom&from=2026-09-01&to=2026-09-07',
+        { release_card_comparison: true },
+      ],
+      ["a video's detail screen", `/app/videos/${encodeURIComponent(newestVideo.id)}`, {}],
+    ] as const) {
+      await walk(
+        `state: the processed line sits in the controls bar on ${screen} at ${width}`,
+        () =>
+          withFlags({ release_summary_rhythm: true, ...flags }, async () => {
+            const where = `On ${screen} at ${width},`
+            type Box = { top: number; bottom: number; left: number; right: number }
+            type Bar = {
+              bar: Box
+              controls: { text: string; bottom: number }[]
+              line: {
+                box: Box
+                text: Box & { content: string; hidden: boolean }
+                button: Box
+              } | null
+            }
+            // Each child of the bar, by its text and its box's bottom, which a row's controls share
+            // (app.css), and the line's boxes; with `lineOut`, read with the line taken out of the
+            // layout, then put back.
+            const barRead = (lineOut: boolean) =>
+              evaluate(`(() => {
+              const bar = document.querySelector('.controls-bar')
+              if (!bar) return null
+              const boxOf = (element) => {
+                const box = element.getBoundingClientRect()
+                return { top: box.top, bottom: box.bottom, left: box.left, right: box.right }
+              }
+              const line = bar.querySelector('.processed-line')
+              const text = line?.querySelector('.processed-line-text')
+              const button = line?.querySelector('button')
+              if (line && ${lineOut}) line.style.display = 'none'
+              const read = {
+                bar: boxOf(bar),
+                controls: [...bar.children]
+                  .map((child) => ({ text: child.textContent.slice(0, 40), bottom: boxOf(child).bottom })),
+                line: line && text && button
+                  ? { box: boxOf(line), text: { ...boxOf(text), content: text.textContent, hidden: text.classList.contains('visually-hidden') }, button: boxOf(button) }
+                  : null,
+              }
+              if (line) line.style.display = ''
+              return read
+            })()`) as Promise<Bar | null>
+            await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+            await goTo({ path, page: false })
+            await waitFor(
+              `document.querySelector('.controls-bar .processed-line') !== null`,
+              `${where} the bar never held the line`,
+            )
+            const withLine = await barRead(false)
+            const without = await barRead(true)
+            const line = withLine?.line
+            if (!withLine || !without || !line) throw new Error(`${where} the bar holds no line`)
+            const problems: string[] = []
+            const near = (a: number, b: number) => Math.abs(a - b) <= 0.5
+            const inside = (inner: Box, outer: Box) =>
+              inner.top >= outer.top - 0.5 &&
+              inner.bottom <= outer.bottom + 0.5 &&
+              inner.left >= outer.left - 0.5 &&
+              inner.right <= outer.right + 0.5
+            const moved = withLine.controls.filter(
+              (control, index) =>
+                control.text !== without.controls[index]?.text ||
+                !near(control.bottom, without.controls[index]?.bottom ?? Number.NaN),
+            )
+            if (withLine.controls.length !== without.controls.length || moved.length > 0) {
+              problems.push(
+                `the line moved a control to another row: ${JSON.stringify({ without: without.controls, with: withLine.controls })}`,
+              )
+            }
+            if (!near(line.box.bottom, withLine.controls[0]?.bottom ?? Number.NaN)) {
+              problems.push(`the line is not on the date range's row: ${JSON.stringify(withLine)}`)
+            }
+            if (!inside(line.box, withLine.bar)) {
+              problems.push(`the line runs out of the bar: ${JSON.stringify(withLine)}`)
+            }
+            if (!inside(line.button, line.box)) {
+              problems.push(`the info button is cut by the line's box: ${JSON.stringify(line)}`)
+            }
+            const shown = !line.text.hidden
+            if (shown && !inside(line.text, line.box)) {
+              problems.push(`the text is cut, neither shown nor hidden: ${JSON.stringify(line)}`)
+            }
+            const widthOf = ({ left, right }: Box) => right - left
+            if (!shown && widthOf(line.box) > widthOf(line.button) + 1) {
+              problems.push(
+                `the text is hidden, and blank space is left beside the button: ${JSON.stringify(line)}`,
+              )
+            }
+            if (width === '1440px' && !path.includes('window=custom') && !shown) {
+              problems.push(`the text dropped with room for it: ${JSON.stringify(line)}`)
+            }
+            const day = /^Data through (.+)$/.exec(line.text.content)?.[1]
+            if (!day) problems.push(`the line reads ${JSON.stringify(line.text.content)}`)
+            const button = await controlOnceShown('button', processedNoteName)
+            const at = await centreOf(button)
+            await pressAt(at.x, at.y)
+            const popup = `document.querySelector('[role="dialog"][aria-label="${processedNoteName}"]')`
+            await waitFor(`${popup} !== null`, `${where} a press opened no toggletip`, 30)
+            const read = (await evaluate(`(() => {
+            const box = ${popup}.getBoundingClientRect()
+            return {
+              texts: [...${popup}.querySelectorAll('p')].map(({ textContent }) => textContent),
+              inside: box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight,
+            }
+          })()`)) as { texts: string[]; inside: boolean }
+            const note = `YouTube has processed data up to ${day}. New numbers usually take two to three days to appear.`
+            if (read.texts.join('|') !== note) {
+              problems.push(
+                `the toggletip holds ${JSON.stringify(read.texts)}, not the note on ${day}`,
+              )
+            }
+            if (!read.inside) problems.push('the toggletip is not inside the window')
+            await pressKey('Escape', 27)
+            await waitFor(`${popup} === null`, `${where} Escape left the toggletip open`, 30)
+            const focused = await focusedRoleAndName()
+            if (focused !== `button ${processedNoteName}`) {
+              problems.push(`after Escape, focus is on ${focused}`)
+            }
+            if (problems.length > 0) throw new Error(`${where} ${problems.join('; ')}`)
+          }),
+      )
+    }
   }
 
   // stillstats#256, which settles stillstats#166: the summary's two gaps, at 1440px and at 375px in
