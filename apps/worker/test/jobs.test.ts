@@ -13,6 +13,7 @@ import {
   proEnds,
   reachHistory,
   readCache,
+  requestTimings,
   securityEvents,
 } from '@creator-analytics/database'
 import {
@@ -214,6 +215,46 @@ describe('seam 2: the job worker', () => {
     await seedCompletedRequest()
     const retention = createRetention({ deletionLogKey: 'key', reporter: recordingReporter() })
     expect(await worker.asSystem(retention.deletionRequestRetention)).toBe(1)
+  })
+
+  test('the request timing retention job deletes rows older than 30 days and keeps newer ones', async ({
+    web,
+    worker,
+    clock,
+  }) => {
+    const now = new Date('2026-12-11T03:00:00.000Z')
+    const dayMs = 24 * 60 * 60 * 1000
+    clock.set(now)
+    const expired = new Date(now.getTime() - 31 * dayMs)
+    const fresh = new Date(now.getTime() - 29 * dayMs)
+    await web.asAnonymous((tx) =>
+      tx.sql.insert(requestTimings).values([
+        {
+          finishedAt: expired,
+          method: 'GET',
+          route: '/api/old',
+          status: 200,
+          totalMs: 12.5,
+          reads: [],
+        },
+        {
+          finishedAt: fresh,
+          method: 'GET',
+          route: '/api/recent',
+          status: 200,
+          totalMs: 8.1,
+          reads: [],
+        },
+      ]),
+    )
+    const handlers = handlersWith()
+
+    await handlers.requestTimingRetention(worker, {})
+
+    const kept = await web.asAdmin('worker-jobs-admin', (tx) =>
+      tx.sql.select({ route: requestTimings.route }).from(requestTimings),
+    )
+    expect(kept).toEqual([{ route: '/api/recent' }])
   })
 
   // Only the system scope reads the identifiers of every connection, and only the channel's scope

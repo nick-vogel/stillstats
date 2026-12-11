@@ -39,6 +39,7 @@ import {
   ensureReportingJobData,
   type ReportingJobOptions,
 } from './reporting-jobs.ts'
+import { pruneRequestTimings } from './request-timings.ts'
 import {
   enqueueRetentionCurveRefreshes,
   type RetentionCurveOptions,
@@ -99,6 +100,7 @@ export function jobHandlers(
     deletionLogRetention: inSystemScope(retention.deletionLogRetention),
     deletionRequestRetention: inSystemScope(retention.deletionRequestRetention),
     feedbackRetention: inSystemScope(retention.feedbackRetention),
+    requestTimingRetention: inSystemScope(pruneRequestTimings),
     securityEvent: (worker, data) =>
       worker.asSystem((tx) => fanOutSecurityEvent(tx, securityEventJobData(data))),
     googleRevocation: (worker, data) => {
