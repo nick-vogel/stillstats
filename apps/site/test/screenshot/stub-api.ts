@@ -1369,7 +1369,6 @@ export async function startStubApi(
         flags.release_card_comparison === true &&
         flags.release_summary_rhythm === true &&
         preferences.compareToEarlierRange !== false
-      // And its days for the charts' earlier line with the chart flags on too (stillstats#281).
       const compareCharts =
         compare && flags.release_chart_grouping === true && flags.release_chart_toggles === true
       const answer = summaryOf(url.searchParams, history, compare, compareCharts)

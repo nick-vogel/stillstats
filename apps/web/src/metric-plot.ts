@@ -196,7 +196,6 @@ export function metricPlotDefinitionOf({
       ...strokes[look],
       ...(quiet ? earlierLook : {}),
     } as const
-    // The earlier line owns no focus, so every mark of it is decorative.
     if (single) {
       const point = lineY(rows, { ...options, id: key })
       return [

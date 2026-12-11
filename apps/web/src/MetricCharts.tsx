@@ -532,7 +532,6 @@ export function MetricCharts({
   // mode or the RPM switch.
   const periods = useMemo(() => periodsOf(days, grouping), [days, grouping])
   const pointDays = useMemo(() => periods.map(({ point }) => point), [periods])
-  // The earlier range's points under the chosen ones, in the mode, on scales wide enough for both.
   const earlierCharts = useMemo(
     () =>
       earlier

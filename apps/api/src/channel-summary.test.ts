@@ -2595,6 +2595,48 @@ describe("seam 1: the earlier range's days, for the charts' earlier line (stills
     expect(summary.body.earlier?.daily).toHaveLength(7)
   })
 
+  test("a not_monetized from the earlier daily revenue read stays cached 6 hours, as the range's own does, so it no longer answers the range's own revenue after that", async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startComparingApi(web, chartComparing)
+    const { browser, channelId } = await earningCreator(api)
+    // The revenue reads probe as one group, and a read answered by another's refusal caches none of
+    // its own, so the earlier daily revenue read meets the 403 itself only as the one revenue miss:
+    // its first read fails, every other read is cached, and the next read is its alone.
+    let failing = true
+    api.google.failAnalytics(
+      500,
+      undefined,
+      (query) =>
+        failing &&
+        query.get('dimensions') === 'day' &&
+        (query.get('metrics') ?? '').includes('estimatedRevenue') &&
+        query.get('startDate') === earlier.from,
+    )
+    await readSummary(browser, channelId, { window: 'last7' })
+    failing = false
+    api.google.setPartnerProgram('UC-summariser', false)
+    clock.set(new Date(noonToday.getTime() + 0.1 * hourMs))
+    const refused = await readSummary(browser, channelId, { window: 'last7' })
+    api.google.setPartnerProgram('UC-summariser', true)
+    // Past the range's own revenue entries, read at noon, and past 6 hours of the refusal.
+    clock.set(new Date(noonToday.getTime() + 6.5 * hourMs))
+
+    const summary = await readSummary(browser, channelId, { window: 'last7' })
+
+    expect([
+      refused.body.earlier?.daily?.some((day) => 'estimatedRevenue' in day),
+      summary.body.revenue,
+      summary.body.earlier?.daily?.every((day) => 'estimatedRevenue' in day),
+    ]).toEqual([
+      false,
+      expect.objectContaining({ estimatedRevenue: channelRevenue.estimatedRevenue }),
+      true,
+    ])
+  })
+
   test('a channel outside the YouTube Partner Program stops after one revenue call, and its earlier days carry no revenue', async ({
     web,
     clock,

@@ -173,6 +173,25 @@ async function earlierHistoryOrRefusal(
 }
 
 /**
+ * The summary wave's earlier reads: the cards' totals and revenue, then with the charts' earlier
+ * line on too (stillstats#281) its every day and their revenue, each over the same range.
+ */
+function earlierReadsOf(request: DateRange, currency: RevenueCurrency, charts: boolean) {
+  const revenueRequest = { ...request, currency }
+  const totalsReads = [
+    { name: 'earlierChannelTotals', request },
+    { name: 'earlierChannelRevenue', request: revenueRequest },
+  ] as const
+  return charts
+    ? ([
+        ...totalsReads,
+        { name: 'earlierChannelDailySeries', request },
+        { name: 'earlierChannelDailyRevenue', request: revenueRequest },
+      ] as const)
+    : totalsReads
+}
+
+/**
  * The earlier range's every day (stillstats#281), which the charts' earlier line draws: the days of
  * its daily series, zeros for a day YouTube reports none for, with its daily revenue laid on them,
  * or the days alone on a revenue refusal, as the summary's own days are (`revenuePartOf`). Any
@@ -346,21 +365,9 @@ export async function summariseChannel(
   // probe whenever it misses. The series of every format holds a fixed place so the earlier reads
   // stay the only optional tail: with no format chosen it is the summary's own series, the same
   // cache key, which the gateway reads once and answers to both places.
-  const earlierTotalsReads =
-    earlierRequest &&
-    ([
-      { name: 'earlierChannelTotals', request: earlierRequest },
-      { name: 'earlierChannelRevenue', request: { ...earlierRequest, currency } },
-    ] as const)
-  const earlierReads = !earlierTotalsReads
-    ? ([] as const)
-    : compareCharts
-      ? ([
-          ...earlierTotalsReads,
-          { name: 'earlierChannelDailySeries', request: earlierTotalsReads[0].request },
-          { name: 'earlierChannelDailyRevenue', request: earlierTotalsReads[1].request },
-        ] as const)
-      : earlierTotalsReads
+  const earlierReads = earlierRequest
+    ? earlierReadsOf(earlierRequest, currency, compareCharts)
+    : ([] as const)
   const [
     totals,
     series,

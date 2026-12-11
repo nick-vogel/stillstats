@@ -242,8 +242,8 @@ function SummaryFiguresView({
       netSubscribersEveryFormat: view.netSubscribersEveryFormat,
       // The charts card's heading toggles (stillstats#291), with the flag on alone.
       choice: chartToggles ? choice : undefined,
-      // The earlier line, under the chart grouping and in the chart layout of the toggles alone,
-      // while the cards show their change (stillstats#281).
+      // The view's earlier line is already null while the cards show no change, so one switch
+      // takes both (stillstats#281).
       earlier: grouped && chartToggles ? view.earlier : null,
     }
     return (
