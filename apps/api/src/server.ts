@@ -20,6 +20,7 @@ import { cloudflareAccessKeys, cloudflareAccessSettingsOf } from './cloudflare-a
 import { flagsOfEnvironment } from './flags.ts'
 import { createModules } from './modules.ts'
 import { emailSettingsOf } from './notification-email.ts'
+import { createRequestTimingWriter } from './request-timing.ts'
 import { googleRiscConfigurationUrl } from './risc.ts'
 import { clientSettingsOf } from './routes/client-settings.ts'
 import { supportSettingsOf } from './support.ts'
@@ -60,8 +61,9 @@ const logger = createLogger()
 const reporter = errorTrackingReporter(logger)
 
 const pool = new pg.Pool({ connectionString: required('DATABASE_URL') })
+const boss = await startJobRunner(pool, { reporter })
 const database = await openWebDatabase(pool, {
-  jobs: jobQueue(await startJobRunner(pool, { reporter })),
+  jobs: jobQueue(boss),
 })
 const baseURL = required('BETTER_AUTH_URL')
 const clientId = required('GOOGLE_CLIENT_ID')
@@ -94,15 +96,17 @@ const modules = createModules({
 const webRoot = process.env.WEB_ROOT ?? fileURLToPath(new URL('../../web/dist', import.meta.url))
 const siteRoot = process.env.SITE_ROOT ?? fileURLToPath(new URL('../../site/dist', import.meta.url))
 const port = Number(process.env.PORT ?? 3000)
+const timingWriter = createRequestTimingWriter({ database, reporter, logger })
 // The web app and the site send to the relay's project, with its website client, not the relay's.
 const clientSettings = clientSettingsOf(deployment, process.env, flags)
 
-serve(
+const server = serve(
   {
     fetch: createApi({
       database,
       auth,
       ...modules,
+      timingWriter,
       support,
       billing: billingSettings && createBilling({ settings: billingSettings, baseURL }),
       cloudflareAccess: accessSettings && {
@@ -121,3 +125,16 @@ serve(
     logger.info('API listening', { port: String(info.port) })
   },
 )
+
+let closing = false
+for (const signal of ['SIGTERM', 'SIGINT'] as const) {
+  process.once(signal, async () => {
+    if (closing) return
+    closing = true
+    await new Promise<void>((resolve) => server.close(() => resolve()))
+    await modules.gateway.refreshesSettled()
+    await timingWriter.close()
+    await boss.stop({ graceful: true })
+    await pool.end()
+  })
+}

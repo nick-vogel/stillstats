@@ -45,6 +45,9 @@ const allowedKeys = new Set([
   // How many times a rate-limited history download may queue its job again, the worker's own cap:
   // no id and no value of a creator.
   'requeues',
+  // Batch and drop counts from the API's request timing writer: operational counts, no creator data.
+  'rows',
+  'dropped',
 ])
 
 /** Contexts the SDK fills from the runtime, which hold no data of a creator. */

@@ -28,9 +28,9 @@ function queryTimings(browser: Browser, query: string) {
   return browser.fetch(`/api/admin/request-timings${query}`).then(answerOf)
 }
 
-async function startWithAdmin(web: WebDatabase) {
+async function startWithAdmin(web: WebDatabase, clock?: () => Date) {
   const adminUserIds = new Set<string>()
-  const api = await startApi(web, { adminUserIds })
+  const api = await startApi(web, { adminUserIds, ...(clock && { clock }) })
   const admin = await signIn(api, nick)
   adminUserIds.add(await userIdOf(web, nick.email))
   const visitor = await signIn(api, creator)
@@ -57,7 +57,7 @@ describe('the admin route for request timings (stillstats#392)', () => {
     clock,
   }) => {
     clock.set(signInTime)
-    const { admin } = await startWithAdmin(web)
+    const { admin } = await startWithAdmin(web, clock.now)
     const before = new Date('2026-12-10T09:59:59.999Z')
     const start = new Date('2026-12-10T10:00:00.000Z')
     const middle = new Date('2026-12-10T11:30:00.000Z')
@@ -165,7 +165,7 @@ describe('the admin route for request timings (stillstats#392)', () => {
     clock,
   }) => {
     clock.set(signInTime)
-    const { admin } = await startWithAdmin(web)
+    const { admin } = await startWithAdmin(web, clock.now)
     await seedTiming(web, {
       finishedAt: new Date('2026-12-10T10:30:00.000Z'),
       method: 'GET',
@@ -223,7 +223,7 @@ describe('the admin route for request timings (stillstats#392)', () => {
     clock,
   }) => {
     clock.set(signInTime)
-    const { api, admin, visitor, adminUserIds } = await startWithAdmin(web)
+    const { api, admin, visitor, adminUserIds } = await startWithAdmin(web, clock.now)
     await seedTiming(web, {
       finishedAt: new Date('2026-12-10T12:00:00.000Z'),
       method: 'GET',

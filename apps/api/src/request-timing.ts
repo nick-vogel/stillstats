@@ -19,6 +19,7 @@ export function recordRead(timing: ReadTiming): void {
 
 /** The timing fields persisted for one finished /api/ request. Holds no channel, video or user ID. */
 export interface RecordedRequestTiming {
+  finishedAt: Date
   method: string
   route: string
   status: number
@@ -26,65 +27,143 @@ export interface RecordedRequestTiming {
   reads: readonly RequestRead[]
 }
 
-/** Writes each finished /api/ request's timing row in the background, never blocking the response. */
+/**
+ * Buffers finished /api/ request timings in memory and flushes them in batches in the background,
+ * never blocking a response.
+ */
 export interface RequestTimingWriter {
   record(timing: RecordedRequestTiming): void
-  /** Resolves once every write started so far has finished, succeeded or failed. */
+  /** Flushes everything buffered so far and resolves once every in-flight flush has settled. */
   settled(): Promise<void>
+  /**
+   * Stops the periodic flush timer and flushes any remaining buffered rows. Safe to call more than
+   * once; resolves once the final flush has settled.
+   */
+  close(): Promise<void>
 }
 
+export interface RequestTimingWriterOptions {
+  database: Pick<WebDatabase, 'asAnonymous'>
+  reporter: Reporter
+  logger: Logger
+  /** Periodic flush cadence in milliseconds. Defaults to 5 seconds. */
+  flushIntervalMs?: number | undefined
+  /** Row count that triggers an immediate flush when no flush is already in flight. */
+  batchSize?: number | undefined
+  /** Maximum buffered rows kept in memory while waiting to flush; oldest rows drop beyond this. */
+  maxBuffered?: number | undefined
+}
+
+const defaultFlushIntervalMs = 5_000
+const defaultBatchSize = 50
+const defaultMaxBuffered = 1_000
+
 /**
- * Persists request timings in the anonymous scope without awaiting them on the request path. A
- * failed write is reported through `reporter` and never rejects.
+ * Buffers request timings in memory and flushes them as one multi-row insert per anonymous-scope
+ * transaction, at most one flush in flight at a time, on a timer, when the batch reaches
+ * `batchSize`, and on `close()`. Flushes run in the writer's construction async context so they
+ * never inherit a request's scope. A failed flush is logged and reported once with ID-free context
+ * and never rejects.
  */
 export function createRequestTimingWriter({
   database,
   reporter,
-}: {
-  database: Pick<WebDatabase, 'asAnonymous'>
-  reporter: Reporter
-}): RequestTimingWriter {
-  const inFlight = new Set<Promise<void>>()
+  logger,
+  flushIntervalMs = defaultFlushIntervalMs,
+  batchSize = defaultBatchSize,
+  maxBuffered = defaultMaxBuffered,
+}: RequestTimingWriterOptions): RequestTimingWriter {
+  // Capture the construction context so flushes triggered during a request never inherit that
+  // request's AsyncLocalStorage (such as Sentry's request scope, whose URL may hold a channel ID).
+  const runDetached = AsyncLocalStorage.snapshot()
+  const buffer: (typeof requestTimings.$inferInsert)[] = []
+  let dropped = 0
+  let inFlight: Promise<void> | null = null
+  let closed = false
+
+  function startFlush(): Promise<void> {
+    if (inFlight) return inFlight
+    if (buffer.length === 0) return Promise.resolve()
+    const batch = buffer.splice(0)
+    const droppedCount = dropped
+    dropped = 0
+    let succeeded = false
+    const flush = runDetached(() =>
+      (async () => {
+        if (droppedCount > 0) {
+          logger.warn('Dropped buffered request timings because the buffer reached its cap', {
+            dropped: String(droppedCount),
+          })
+        }
+        try {
+          await database.asAnonymous((scope) => scope.sql.insert(requestTimings).values(batch))
+          succeeded = true
+        } catch (error) {
+          const context = {
+            rows: String(batch.length),
+            ...(droppedCount > 0 ? { dropped: String(droppedCount) } : {}),
+          }
+          logger.error('Request timings could not be saved', context, error)
+          reporter.report({
+            message: 'Request timings could not be saved',
+            context,
+            error,
+          })
+        }
+      })().finally(() => {
+        inFlight = null
+        if (succeeded && !closed && buffer.length >= batchSize) {
+          void startFlush()
+        }
+      }),
+    )
+    inFlight = flush
+    return flush
+  }
+
+  const timer = setInterval(() => {
+    void startFlush()
+  }, flushIntervalMs)
+  timer.unref()
+
+  async function drain(): Promise<void> {
+    while (inFlight || buffer.length > 0) {
+      await (inFlight ?? startFlush())
+    }
+  }
+
   return {
-    record({ method, route, status, totalMs, reads }) {
-      const copiedReads = reads.map(({ name, cache, googleMs, databaseMs }) => ({
+    record({ finishedAt, method, route, status, totalMs, reads }) {
+      if (closed) return
+      // Pin the four stored fields so a field added to ReadTiming later cannot reach jsonb unreviewed.
+      const storedReads: RequestRead[] = reads.map(({ name, cache, googleMs, databaseMs }) => ({
         name,
         cache,
         googleMs,
         databaseMs,
       }))
-      // Start on a microtask so the response turn finishes immediately and a synchronous throw
-      // from the database adapter still flows through the failure reporter.
-      const write = Promise.resolve()
-        .then(() =>
-          database.asAnonymous((scope) =>
-            scope.sql.insert(requestTimings).values({
-              finishedAt: scope.now,
-              method,
-              route,
-              status,
-              totalMs,
-              reads: copiedReads,
-            }),
-          ),
-        )
-        .then(
-          () => undefined,
-          (error: unknown) => {
-            reporter.report({
-              message: 'A request timing could not be saved',
-              context: { method, route, status: String(status) },
-              error,
-            })
-          },
-        )
-        .finally(() => {
-          inFlight.delete(write)
-        })
-      inFlight.add(write)
+      buffer.push({
+        finishedAt,
+        method,
+        route,
+        status,
+        totalMs,
+        reads: storedReads,
+      })
+      if (buffer.length > maxBuffered) {
+        const overflow = buffer.length - maxBuffered
+        buffer.splice(0, overflow)
+        dropped += overflow
+      }
+      if (!inFlight && buffer.length >= batchSize) {
+        void startFlush()
+      }
     },
-    async settled() {
-      while (inFlight.size > 0) await Promise.all(inFlight)
+    settled: drain,
+    async close() {
+      closed = true
+      clearInterval(timer)
+      await drain()
     },
   }
 }
@@ -108,17 +187,22 @@ export function serverTimingOf(totalMs: number, reads: readonly ReadTiming[]): s
 
 /**
  * Times each request under /api/: sets its `Server-Timing` header, writes its one request line,
- * and starts persisting its timing row in the background, whatever it answers, a refusal or an
- * error included, since Hono's error handler has answered by the time `next` returns. Every other
- * path, /health, the web app and the site, is left alone.
+ * and buffers its timing row for batched background persistence, whatever it answers, a refusal or
+ * an error included, since Hono's error handler has answered by the time `next` returns. Every
+ * other path, /health, the web app and the site, is left alone.
  */
-export function requestTiming(logger: Logger, writer: RequestTimingWriter): MiddlewareHandler {
+export function requestTiming(
+  logger: Logger,
+  writer: RequestTimingWriter,
+  clock: () => Date = () => new Date(),
+): MiddlewareHandler {
   return async (c, next) => {
     if (!c.req.path.startsWith('/api/')) return next()
     const started = performance.now()
     const reads: ReadTiming[] = []
     await requestReads.run(reads, next)
     const totalMs = performance.now() - started
+    const finishedAt = clock()
     const method = c.req.method
     // The route's pattern, never its path, as the error report names it.
     const route = routePath(c)
@@ -132,7 +216,7 @@ export function requestTiming(logger: Logger, writer: RequestTimingWriter): Midd
       channelId: channelIdOf(c),
       reads,
     })
-    writer.record({ method, route, status, totalMs, reads })
+    writer.record({ finishedAt, method, route, status, totalMs, reads })
   }
 }
 

@@ -28,7 +28,10 @@ import { type BillingSettings, createBilling } from '../src/billing.ts'
 import type { CloudflareAccess } from '../src/cloudflare-access.ts'
 import { createModules } from '../src/modules.ts'
 import type { EmailPort, EmailSettings } from '../src/notification-email.ts'
-import { createRequestTimingWriter } from '../src/request-timing.ts'
+import {
+  createRequestTimingWriter,
+  type RequestTimingWriterOptions,
+} from '../src/request-timing.ts'
 import type { SupportSettings } from '../src/support.ts'
 
 export const indexHtml = '<!doctype html><title>web app</title>'
@@ -76,8 +79,10 @@ export interface StartedApi {
   vault: TokenVault
   /** The fake Stripe server the API's Stripe client calls, started only with `billing`. */
   fakeStripe: FakeStripe | undefined
-  /** Resolves once every background request timing write started so far has settled. */
+  /** Flushes buffered request timings and resolves once every in-flight flush has settled. */
   timingsSettled(): Promise<void>
+  /** Stops the request timing flush timer and flushes any buffered rows, as on shutdown. */
+  closeTimings(): Promise<void>
 }
 
 /**
@@ -125,6 +130,7 @@ export async function startApi(
     appVersions = fixtureAppVersions,
     adminUserIds = new Set(),
     clock,
+    timingWriter: timingWriterOptions,
     googleCallTimeoutMs,
     stripePriceTimeoutMs,
   }: {
@@ -150,8 +156,10 @@ export async function startApi(
      * so a test passes a set and adds the ID to it after signing in.
      */
     adminUserIds?: ReadonlySet<string>
-    /** The event limit's and the price read's clock, such as the test harness's. */
+    /** The event limit's, price read's and request timing's clock, such as the test harness's. */
     clock?: () => Date
+    /** Tuning overrides for the request timing batch writer. Unset, production's defaults. */
+    timingWriter?: Pick<RequestTimingWriterOptions, 'flushIntervalMs' | 'batchSize' | 'maxBuffered'>
     /** The bound on one Google call, the gateway's and the vault's. Unset, production's. */
     googleCallTimeoutMs?: number
     /** The bound on one read of a Stripe price. Unset, production's. */
@@ -198,8 +206,13 @@ export async function startApi(
   const reporter = recordingReporter()
   const logs: string[] = []
   const logger = createLogger((_level, line) => logs.push(line))
-  const timingWriter = createRequestTimingWriter({ database, reporter })
-  onTestFinished(() => timingWriter.settled())
+  const timingWriter = createRequestTimingWriter({
+    database,
+    reporter,
+    logger,
+    ...timingWriterOptions,
+  })
+  onTestFinished(() => timingWriter.close())
   const modules = createModules({
     baseURL: origin,
     google: {
@@ -231,6 +244,7 @@ export async function startApi(
     auth,
     ...modules,
     timingWriter,
+    ...(clock && { clock }),
     support: stripe,
     billing:
       billing &&
@@ -259,5 +273,6 @@ export async function startApi(
     vault: modules.vault,
     fakeStripe,
     timingsSettled: () => timingWriter.settled(),
+    closeTimings: () => timingWriter.close(),
   }
 }
