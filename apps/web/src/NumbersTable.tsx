@@ -78,6 +78,7 @@ export function NumbersTable({
   const [, ...valueColumns] = columns
   const sourceColumns = columns.filter(isSourceColumn)
   const sourcesShown = sourceColumns.length > 0
+  const grouped = periods.some(({ grouping }) => grouping !== 'day')
 
   function headingOf(column: ViewsColumn, rowSpan?: number) {
     return (
@@ -99,11 +100,7 @@ export function NumbersTable({
         {tableSortLabelOf(sort, text.headings)}
       </p>
       <section
-        className={
-          periods.some(({ grouping }) => grouping !== 'day')
-            ? 'numbers-table numbers-table-periods'
-            : 'numbers-table'
-        }
+        className={grouped ? 'numbers-table numbers-table-periods' : 'numbers-table'}
         style={{ '--rows': numbersTableBoxRowsOf(sourcesShown) } as CSSProperties}
         aria-labelledby={captionId}
         // biome-ignore lint/a11y/noNoninteractiveTabindex: a keyboard scrolls the box only once it has focus.
