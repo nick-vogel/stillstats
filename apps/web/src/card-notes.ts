@@ -46,6 +46,24 @@ export function otherSourcesNoteOf(column: string, sourcesShown: boolean): Toggl
 }
 
 /**
+ * The note on the stored history a history column's heading in the video list holds with
+ * `release_summary_rhythm` on (stillstats#386), `text` being the line that sits above the list with
+ * the flag off, under the history cards' button name: the Impressions heading's, or, with
+ * impressions out of the metric set and CTR in it, the CTR heading's. So the note is in one heading
+ * at a time. Null for any other heading.
+ */
+export function storedHistoryNoteOf(
+  column: string,
+  text: string,
+  impressionsShown: boolean,
+): ToggletipNote | null {
+  if (column === 'impressions' || (column === 'ctr' && !impressionsShown)) {
+    return { name: cardNoteNames.history, texts: [text] }
+  }
+  return null
+}
+
+/**
  * The summary view's notes a card can hold, each null when it does not show. Written out, not
  * picked from `SummaryView`, so the browser walk reads the names here without the view's modules.
  */
