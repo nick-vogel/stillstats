@@ -12,21 +12,17 @@ export interface RequestTimingsRange {
   to: Date
 }
 
-// Strict ISO 8601 timestamp with an explicit timezone (Z or +/-HH:MM).
 const isoTimestampPattern =
-  /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,9})?(?:Z|([+-])(\d{2}):(\d{2}))$/
+  /^(\d{4}-\d{2}-\d{2})T(\d{2}):\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/
 
 /** Parses a strict ISO 8601 timestamp with timezone, or undefined if malformed or non-existent. */
 function parseIsoTimestamp(value: string | undefined): Date | undefined {
   if (value === undefined) return undefined
   const match = isoTimestampPattern.exec(value)
   if (!match) return undefined
-  const [, day, hour, minute, second, sign, offsetHour, offsetMinute] = match
-  if (!day || !isDayText(day)) return undefined
-  if (Number(hour) > 23 || Number(minute) > 59 || Number(second) > 59) return undefined
-  if (sign !== undefined && (Number(offsetHour) > 23 || Number(offsetMinute) > 59)) {
-    return undefined
-  }
+  const [, day, hour] = match
+  // Date.parse accepts 24:00:00 as next-day midnight; reject hour 24 to keep timestamps canonical.
+  if (!day || !isDayText(day) || Number(hour) > 23) return undefined
   const time = Date.parse(value)
   return Number.isNaN(time) ? undefined : new Date(time)
 }
