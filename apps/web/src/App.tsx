@@ -1756,6 +1756,7 @@ export function App({
                             onBounds={takeListBounds}
                             controlsBar={controlsBar}
                             paid={channelPaidOf(entitlements, shownChannelId)}
+                            summaryRhythm={flagOf(clientSettings, 'release_summary_rhythm')}
                           />
                         </>
                       )

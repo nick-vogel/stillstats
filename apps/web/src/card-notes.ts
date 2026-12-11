@@ -1,4 +1,5 @@
 import type { CardType } from '@creator-analytics/api-types'
+import { revenueText } from './revenue.ts'
 
 // The info buttons' names. Approved word for word in stillstats#255. Change them only with Nick.
 // Each button names its toggletip too.
@@ -11,6 +12,18 @@ export const cardNoteNames = {
 export interface CardNote {
   name: string
   texts: string[]
+}
+
+// The heading and the info button's name are approved word for word in stillstats#383. Change them
+// only with Nick.
+/**
+ * The other sources column's heading in the numbers table and the video list with
+ * `release_summary_rhythm` on, and the note its toggletip holds: the line that sits under the
+ * numbers table with the flag off, word for word.
+ */
+export const otherSourcesHeading: { label: string; note: CardNote } = {
+  label: 'Other',
+  note: { name: 'About other sources', texts: [revenueText.otherSourcesNote] },
 }
 
 /**

@@ -1039,6 +1039,21 @@
   margin: 0;
 }
 
+/* A column heading's note behind its info button (stillstats issue 383): the button follows the
+   heading's sort control on its line, the pair centred in the cell as a heading is. The button takes
+   the heading's font, so 1lh is the heading's line, and the 1.5rem target's negative block margin
+   keeps it inside that line, so the heading row stays as tall as it was. */
+.heading-with-info {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.heading-with-info > .card-info {
+  font: inherit;
+  margin-block: calc((1lh - 1.5rem) / 2);
+}
+
 /* A sentence in place of the number, such as why there is no revenue, and its link. */
 .card .card-message {
   font: 400 1rem / 1.5 var(--font-body);

@@ -454,6 +454,21 @@ test("the charts placeholder holds the other sources note's place under the numb
   expect(chartsPlaceholderOn(defaultRoute)).not.toContain(note)
 })
 
+test("with the other sources note in its heading's toggletip, the charts placeholder holds no place for it under the numbers table, a revenue sources choice saved or not (stillstats#383)", () => {
+  for (const saved of [{ revenueSources: true }, { revenueSources: false }, {}]) {
+    const markup = markupWith(
+      saved,
+      createElement(MetricChartsPlaceholder, {
+        route: defaultRoute,
+        part: 'table',
+        otherNoteInHeading: true,
+      }),
+    )
+    expect(markup).toContain('placeholder-table')
+    expect(markup).not.toContain('placeholder-other-sources-note')
+  }
+})
+
 /** `element`'s markup under `saved` as the saved preferences. */
 function markupWith(saved: Preferences, element: ReactElement): string {
   return renderToStaticMarkup(

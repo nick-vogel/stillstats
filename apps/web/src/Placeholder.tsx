@@ -138,17 +138,18 @@ export function TablePlaceholder({ rows }: { rows: number }) {
  * since the table stays daily. On a smaller screen the one chart is the chosen card's, so the
  * engaged views legend's place holds only for that card. It holds no place for the revenue chart,
  * which shows only once the answer carries revenue, but holds the revenue sources button's, and the
- * other sources note's under the table, once the user has saved a choice of the sources. They made
- * it on a channel with revenue, and the choice is theirs on every channel, a channel without revenue
- * included: there the page moves up the button's and the note's height when the numbers land, a
- * cost accepted for a still page on a channel with revenue (creator-analytics#509). The mode and the
- * card are the ones `MetricCharts` takes from the route and the saved preference. The legend and the
- * second stacked chart hold their places only when the saved metric set (`metricSetOf`,
- * stillstats#124) holds engaged views; without it, as in Revenue only (stillstats#102), it holds one
- * chart's place, with no legend and no second chart. With a `part`, as `MetricCharts` takes it on
- * the channel summary's grid (stillstats#127), it holds that part's places alone: `charts`, up to
- * the note on how current the numbers are; `table`, the revenue sources button, the table and the
- * other sources note.
+ * other sources note's under the table, once the user has saved a choice of the sources, unless
+ * `otherNoteInHeading` puts the note in the other sources heading's toggletip (stillstats#383).
+ * They made it on a channel with revenue, and the choice is theirs on every channel, a channel
+ * without revenue included: there the page moves up the button's and the note's height when the
+ * numbers land, a cost accepted for a still page on a channel with revenue (creator-analytics#509).
+ * The mode and the card are the ones `MetricCharts` takes from the route and the saved preference.
+ * The legend and the second stacked chart hold their places only when the saved metric set
+ * (`metricSetOf`, stillstats#124) holds engaged views; without it, as in Revenue only
+ * (stillstats#102), it holds one chart's place, with no legend and no second chart. With a `part`,
+ * as `MetricCharts` takes it on the channel summary's grid (stillstats#127), it holds that part's
+ * places alone: `charts`, up to the note on how current the numbers are; `table`, the revenue
+ * sources button, the table and the other sources note.
  * With `toggles` (`release_chart_toggles`, stillstats#290), at every screen size, it holds a place
  * for each chart the saved choice shows (`chartsHeldOf`), the first at 10rem and each after it at
  * 6rem (app.css). The channel summary's engaged views chart lands with no legend, as it draws
@@ -205,6 +206,7 @@ export function MetricChartsPlaceholder({
   subscribersCard = false,
   grouped = false,
   bounds = null,
+  otherNoteInHeading = false,
 }: {
   route: Route
   part?: 'charts' | 'table'
@@ -222,6 +224,11 @@ export function MetricChartsPlaceholder({
    * `grouped`.
    */
   bounds?: RangeBounds | null
+  /**
+   * Whether the numbers table's other sources heading holds the note on other sources in its
+   * toggletip (`release_summary_rhythm`, stillstats#383), so no line under the table lands.
+   */
+  otherNoteInHeading?: boolean
 }) {
   const { saved } = usePreferences()
   const mode = chartModeOf(route, saved)
@@ -361,7 +368,9 @@ export function MetricChartsPlaceholder({
           <TablePlaceholder
             rows={numbersTableRowsOf(route, revenueSourcesOf(saved), grouping, bounds)}
           />
-          {saved.revenueSources !== undefined && <Placeholder shape="other-sources-note" />}
+          {saved.revenueSources !== undefined && !otherNoteInHeading && (
+            <Placeholder shape="other-sources-note" />
+          )}
         </>
       )}
     </div>

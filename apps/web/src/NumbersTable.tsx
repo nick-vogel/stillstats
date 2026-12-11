@@ -1,4 +1,5 @@
 import { type CSSProperties, useId, useState } from 'react'
+import type { CardNote } from './card-notes.ts'
 import type { Period } from './chart-grouping.ts'
 import {
   defaultViewsSort,
@@ -36,6 +37,8 @@ function HeldDays({ label }: { label: string }) {
 export interface NumbersTableText {
   caption: string
   headings: Record<ViewsColumn, string>
+  /** The note a column's heading holds in its toggletip, by column, if any (stillstats#383). */
+  notes?: Partial<Record<ViewsColumn, CardNote>>
   total: string
 }
 
@@ -88,6 +91,7 @@ export function NumbersTable({
         sort={headingSortOf(column, sort)}
         onSort={setSort}
         rowSpan={rowSpan}
+        note={text.notes?.[column]}
       />
     )
   }
