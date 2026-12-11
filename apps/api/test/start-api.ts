@@ -198,8 +198,8 @@ export async function startApi(
   const reporter = recordingReporter()
   const logs: string[] = []
   const logger = createLogger((_level, line) => logs.push(line))
-  const requestTimings = createRequestTimingWriter({ database, reporter })
-  onTestFinished(() => requestTimings.settled())
+  const timingWriter = createRequestTimingWriter({ database, reporter })
+  onTestFinished(() => timingWriter.settled())
   const modules = createModules({
     baseURL: origin,
     google: {
@@ -230,7 +230,7 @@ export async function startApi(
     database,
     auth,
     ...modules,
-    requestTimings,
+    timingWriter,
     support: stripe,
     billing:
       billing &&
@@ -258,6 +258,6 @@ export async function startApi(
     gateway: modules.gateway,
     vault: modules.vault,
     fakeStripe,
-    timingsSettled: () => requestTimings.settled(),
+    timingsSettled: () => timingWriter.settled(),
   }
 }

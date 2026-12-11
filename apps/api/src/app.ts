@@ -101,7 +101,7 @@ export interface ApiDependencies {
    * Persists each /api/ request's timing row in the background. Unset, builds the default writer
    * against `database` and `reporter`.
    */
-  requestTimings?: RequestTimingWriter | undefined
+  timingWriter?: RequestTimingWriter | undefined
   /**
    * The built web app, served under /app from the API's origin so the session cookie stays
    * first-party.
@@ -216,12 +216,12 @@ export function createApi({
   adminUserIds,
   reporter,
   logger,
-  requestTimings,
+  timingWriter,
   webRoot,
   siteRoot,
 }: ApiDependencies): Hono {
   const app = new Hono()
-  const timingWriter = requestTimings ?? createRequestTimingWriter({ database, reporter })
+  const writer = timingWriter ?? createRequestTimingWriter({ database, reporter })
 
   // First, so a request that did not pass Cloudflare Access reaches no route and no other
   // middleware: on staging, a request to main-box's IP with the staging host header skips
@@ -237,7 +237,7 @@ export function createApi({
   // one stored timing row written in the background. After the Access check, so a request refused
   // there is neither timed nor logged. With no path, like the middleware below, so the route
   // inventory in sign-in.test.ts keeps one entry for it.
-  app.use(requestTiming(logger, timingWriter))
+  app.use(requestTiming(logger, writer))
   // Every API request's trace, which leaves for GlitchTip only with a trace sample rate set, and
   // then ID-free (ADR 0023). Inside the timing, whose record of each read gives its cache result.
   app.use(requestTrace())
