@@ -296,13 +296,18 @@ function headingLabelled(selector: string, label: string): HTMLTableCellElement 
   return heading
 }
 
+/** The info button named `name` on the heading labelled `label` in the table at `selector`. */
+function infoButtonOn(selector: string, label: string, name: string): HTMLButtonElement {
+  const button = headingLabelled(selector, label).querySelector<HTMLButtonElement>(
+    `button[aria-label="${name}"]`,
+  )
+  if (!button) throw new Error(`No "${name}" button on the "${label}" heading in ${selector}`)
+  return button
+}
+
 /** The revenue heading's info button, named "About this revenue". */
 function revenueInfoButtonOf(selector: string, label: string): HTMLButtonElement {
-  const button = headingLabelled(selector, label).querySelector<HTMLButtonElement>(
-    'button[aria-label="About this revenue"]',
-  )
-  if (!button) throw new Error(`No "About this revenue" button in ${selector}`)
-  return button
+  return infoButtonOn(selector, label, 'About this revenue')
 }
 
 describe('with the revenue sources hidden, the revenue heading holds the note on other sources in a toggletip (stillstats#383)', () => {
@@ -440,11 +445,7 @@ function linesAboveList(): (string | null)[] {
 
 /** The video list's "About the stored history" button, in the heading labelled `label`. */
 function historyButtonOf(label: string): HTMLButtonElement {
-  const button = headingLabelled(listSelector, label).querySelector<HTMLButtonElement>(
-    'button[aria-label="About the stored history"]',
-  )
-  if (!button) throw new Error(`No "About the stored history" button on the "${label}" heading`)
-  return button
+  return infoButtonOn(listSelector, label, 'About the stored history')
 }
 
 describe('the Impressions heading holds the note on the stored history in a toggletip (stillstats#386)', () => {

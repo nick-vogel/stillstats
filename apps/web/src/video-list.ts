@@ -737,6 +737,7 @@ export interface ListHeadingNotes {
    * column's, under its own label, while the sources are hidden.
    */
   otherSources?: boolean
+  /** Whether the list shows its revenue source columns: on when absent. */
   sourcesShown?: boolean
   /**
    * The note on the stored history a history heading holds (`storedHistoryNoteOf`, stillstats#386),
@@ -772,13 +773,13 @@ export function listHeadingOf(
 export function sortLabelOf(
   window: VideoWindow,
   sort: VideoSort,
-  otherNoteInHeading = false,
+  otherSources = false,
 ): string | null {
   const { key, descending } = sortPartsOf(sort)
   const column = sortableColumns.find(({ sortKey }) => sortKey === key)
   if (!column || !canSortBy(window, column.sortKey)) return null
   return sortAnnouncementOf(
-    listHeadingOf(column, { otherSources: otherNoteInHeading }).label,
+    listHeadingOf(column, { otherSources }).label,
     descending,
     column.sortKey === 'publishedAt',
   )
