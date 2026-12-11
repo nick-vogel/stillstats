@@ -577,12 +577,15 @@ async function otherChannelsWithEarlierHistory(
   worker: WorkerDatabase,
   browser: Browser,
 ): Promise<void> {
+  // The new channel is the id the list gains: the list sorts by creation time alone, and the
+  // harness connects in one transaction, so two channels can share it and come back in any order.
   const connectChannel = async (as: Browser, youtubeChannelId: string) => {
+    const before = new Set((await channelsOf(as)).channels.map(({ id }) => id))
     api.google.pickChannel(youtubeChannelId)
     api.google.setChannel(youtubeChannelId, channel)
     await connect(as)
     const { channels } = await channelsOf(as)
-    return channels.at(-1)?.id
+    return channels.find(({ id }) => !before.has(id))?.id
   }
   const second = await connectChannel(browser, 'UC-history-second')
   const others = await connectChannel(await signIn(api, otherUser), 'UC-history-other')
