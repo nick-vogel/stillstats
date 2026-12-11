@@ -9,7 +9,12 @@ import type { AdminRequestTimingsAnswer } from '@creator-analytics/api-types'
 import { requestTimings, type WebDatabase } from '@creator-analytics/database'
 import { subscribeOwner, test } from '@creator-analytics/database/testing'
 import type { FakeUpload } from '@creator-analytics/fake-google'
-import { createLogger, type RequestRead, recordingReporter } from '@creator-analytics/reporter'
+import {
+  createLogger,
+  errorTrackingReporter,
+  type RequestRead,
+  recordingReporter,
+} from '@creator-analytics/reporter'
 import { asc } from 'drizzle-orm'
 import { describe, expect, vi } from 'vitest'
 import { Browser } from '../test/browser.ts'
@@ -504,21 +509,6 @@ function storedTimingsOf(web: WebDatabase) {
   )
 }
 
-/** Every log entry with this level and message, parsed in order. */
-function logEntriesOf(api: StartedApi, level: string, message: string) {
-  return api.logs
-    .map(
-      (line) =>
-        JSON.parse(line) as {
-          level: string
-          message: string
-          context?: Record<string, string>
-          error?: string
-        },
-    )
-    .filter((entry) => entry.level === level && entry.message === message)
-}
-
 describe('seam 6: API requests persist their timing rows in batches (stillstats#392)', () => {
   test('a budget screen read writes one row with its finish time, route pattern, status, total and reads, readable from the admin route with no IDs', async ({
     web,
@@ -730,7 +720,7 @@ describe('seam 6: API requests persist their timing rows in batches (stillstats#
     expect(await storedTimingsOf(web)).toHaveLength(2)
   })
 
-  test('a failed flush leaves responses unchanged, logs the error, and reports once per flush with ID-free context', async ({
+  test('a failed flush leaves responses unchanged and reports once per flush with ID-free context', async ({
     web,
     clock,
   }) => {
@@ -764,19 +754,10 @@ describe('seam 6: API requests persist their timing rows in batches (stillstats#
         error: failure,
       },
     ])
-    const errorLogs = logEntriesOf(api, 'error', 'Request timings could not be saved')
-    expect(errorLogs).toEqual([
-      expect.objectContaining({
-        level: 'error',
-        message: 'Request timings could not be saved',
-        context: { timingRows: '3' },
-      }),
-    ])
     expect(JSON.stringify(api.reporter.reports)).not.toContain(channelId)
-    expect(JSON.stringify(errorLogs)).not.toContain(channelId)
   })
 
-  test('a synchronous throw from the database adapter is caught, logged and reported without failing the response, and later flushes still run', async ({
+  test('a synchronous throw from the database adapter is caught and reported without failing the response, and later flushes still run', async ({
     web,
     clock,
   }) => {
@@ -814,13 +795,10 @@ describe('seam 6: API requests persist their timing rows in batches (stillstats#
         error: failure,
       },
     ])
-    expect(logEntriesOf(api, 'error', 'Request timings could not be saved')).toEqual([
-      expect.objectContaining({ context: { timingRows: '1' } }),
-    ])
     expect(await storedTimingsOf(web)).toHaveLength(1)
   })
 
-  test('the buffer cap drops the oldest rows when a flush is stalled, logs the drop count, and reports once when the next flush succeeds', async ({
+  test('the buffer cap drops the oldest rows when a flush is stalled and reports once when the next flush succeeds', async ({
     web,
     clock,
   }) => {
@@ -870,13 +848,6 @@ describe('seam 6: API requests persist their timing rows in batches (stillstats#
       at(4),
       at(5),
     ])
-    expect(
-      logEntriesOf(
-        api,
-        'warn',
-        'Dropped buffered request timings because the buffer reached its cap',
-      ),
-    ).toEqual([expect.objectContaining({ context: { droppedTimings: '2' } })])
     expect(api.reporter.reports).toEqual([
       {
         message: 'Dropped buffered request timings because the buffer reached its cap',
@@ -889,12 +860,10 @@ describe('seam 6: API requests persist their timing rows in batches (stillstats#
     const start = new Date('2026-10-07T19:00:00.000Z')
     const at = (seconds: number) => new Date(start.getTime() + seconds * 1000)
     const failure = new Error('database still down')
-    const logs: string[] = []
     const reporter = recordingReporter()
     const writer = createRequestTimingWriter({
       database: { asAnonymous: () => Promise.reject(failure) },
       reporter,
-      logger: createLogger((_level, line) => logs.push(line)),
       batchSize: 10,
       maxBuffered: 2,
       // Long enough that no periodic tick lands before settled() flushes the single batch.
@@ -943,7 +912,6 @@ describe('seam 6: API requests persist their timing rows in batches (stillstats#
         },
       },
       reporter,
-      logger: createLogger(() => undefined),
       flushIntervalMs: 25,
       batchSize: 50,
     })
@@ -980,7 +948,6 @@ describe('seam 6: API requests persist their timing rows in batches (stillstats#
           observedStores.push(requestContext.getStore())
         },
       },
-      logger: createLogger(() => undefined),
       flushIntervalMs: 60_000,
       batchSize: 1,
     })
@@ -1043,7 +1010,6 @@ describe('seam 6: API requests persist their timing rows in batches (stillstats#
         },
       },
       reporter: recordingReporter(),
-      logger: createLogger(() => undefined),
       batchSize: 2,
       // Long enough that no periodic tick lands mid-test and changes the flush count.
       flushIntervalMs: 3_600_000,
@@ -1099,7 +1065,6 @@ describe('seam 6: API requests persist their timing rows in batches (stillstats#
         },
       },
       reporter,
-      logger: createLogger(() => undefined),
       batchSize: 2,
       // Long enough that no periodic tick lands mid-test and changes the flush count.
       flushIntervalMs: 3_600_000,
@@ -1143,7 +1108,6 @@ describe('seam 6: API requests persist their timing rows in batches (stillstats#
         },
       },
       reporter: recordingReporter(),
-      logger: createLogger(() => undefined),
       batchSize: 2,
       // Long enough that no periodic tick triggers flush 2 before settled().
       flushIntervalMs: 3_600_000,
@@ -1209,7 +1173,6 @@ describe('seam 6: API requests persist their timing rows in batches (stillstats#
         },
       },
       reporter,
-      logger: createLogger(() => undefined),
       batchSize: 2,
       flushIntervalMs,
     })
@@ -1260,7 +1223,6 @@ describe('seam 6: API requests persist their timing rows in batches (stillstats#
         },
       },
       reporter: recordingReporter(),
-      logger: createLogger(() => undefined),
       batchSize: 1,
       // Long enough that no periodic tick lands mid-test and changes the flush count.
       flushIntervalMs: 3_600_000,
@@ -1285,5 +1247,69 @@ describe('seam 6: API requests persist their timing rows in batches (stillstats#
       releaseFirstFlush?.()
       await writer.close()
     }
+  })
+
+  test('with errorTrackingReporter, a failed flush writes one log line', async () => {
+    const lines: { level: string; line: string }[] = []
+    const logger = createLogger((level, line) => lines.push({ level, line }))
+    const reporter = errorTrackingReporter(logger)
+    const writer = createRequestTimingWriter({
+      database: { asAnonymous: () => Promise.reject(new Error('insert refused')) },
+      reporter,
+      batchSize: 10,
+      // Long enough that no periodic tick lands before settled().
+      flushIntervalMs: 3_600_000,
+    })
+    try {
+      writer.record(sampleTiming('/api/client-settings', 1))
+      await writer.settled()
+    } finally {
+      await writer.close()
+    }
+
+    expect(lines.map(({ level, line }) => ({ level, body: JSON.parse(line) }))).toEqual([
+      {
+        level: 'error',
+        body: expect.objectContaining({
+          message: 'Request timings could not be saved',
+          context: { timingRows: '1' },
+        }),
+      },
+    ])
+  })
+
+  test('with errorTrackingReporter, dropped rows on a successful flush write one log line', async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const lines: { level: string; line: string }[] = []
+    const logger = createLogger((level, line) => lines.push({ level, line }))
+    const reporter = errorTrackingReporter(logger)
+    const writer = createRequestTimingWriter({
+      database: web,
+      reporter,
+      batchSize: 10,
+      maxBuffered: 1,
+      // Long enough that no periodic tick lands before settled().
+      flushIntervalMs: 3_600_000,
+    })
+    try {
+      writer.record(sampleTiming('/api/dropped', 1))
+      writer.record(sampleTiming('/api/kept', 2))
+      await writer.settled()
+    } finally {
+      await writer.close()
+    }
+
+    expect(lines.map(({ level, line }) => ({ level, body: JSON.parse(line) }))).toEqual([
+      {
+        level: 'error',
+        body: expect.objectContaining({
+          message: 'Dropped buffered request timings because the buffer reached its cap',
+          context: { droppedTimings: '1' },
+        }),
+      },
+    ])
   })
 })

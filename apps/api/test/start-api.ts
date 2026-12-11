@@ -207,7 +207,6 @@ export async function startApi(
   const timingWriter = createRequestTimingWriter({
     database,
     reporter,
-    logger,
     ...timingWriterOptions,
   })
   onTestFinished(() => timingWriter.close())

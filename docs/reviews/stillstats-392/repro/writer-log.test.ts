@@ -23,7 +23,6 @@ describe('the request timing writer, attacked (stillstats#392)', () => {
       const writer = createRequestTimingWriter({
         database: refusing,
         reporter,
-        logger,
         flushIntervalMs: 3_600_000,
         batchSize: 5_000,
         maxBuffered: 5_000,

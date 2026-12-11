@@ -49,7 +49,6 @@ export interface RequestTimingBatchWriter extends RequestTimingWriter {
 export interface RequestTimingWriterOptions {
   database: Pick<WebDatabase, 'asAnonymous'>
   reporter: Reporter
-  logger: Logger
   flushIntervalMs?: number | undefined
   /** Row count that triggers an immediate flush when no flush is already in flight. */
   batchSize?: number | undefined
@@ -67,13 +66,12 @@ const defaultMaxBuffered = 1_000
  * Buffers request timings in memory and flushes them as one multi-row insert per anonymous-scope
  * transaction, at most one flush in flight at a time, on a timer and when the batch reaches
  * `batchSize`. A deploy or restart loses at most the rows buffered since the last flush (one flush
- * interval). Dropped rows and failed flushes are logged and reported once per flush with ID-free
- * context, and a flush never rejects.
+ * interval). Dropped rows and failed flushes are reported once per flush with ID-free context
+ * (leaving logging to the reporter), and a flush never rejects.
  */
 export function createRequestTimingWriter({
   database,
   reporter,
-  logger,
   flushIntervalMs = defaultFlushIntervalMs,
   batchSize = defaultBatchSize,
   maxBuffered = defaultMaxBuffered,
@@ -95,11 +93,6 @@ export function createRequestTimingWriter({
     let succeeded = false
     const flush = runDetached(() =>
       (async () => {
-        if (droppedCount > 0) {
-          logger.warn('Dropped buffered request timings because the buffer reached its cap', {
-            droppedTimings: String(droppedCount),
-          })
-        }
         try {
           await database.asAnonymous((scope) => scope.sql.insert(requestTimings).values(batch))
           succeeded = true
@@ -114,7 +107,6 @@ export function createRequestTimingWriter({
             timingRows: String(batch.length),
             ...(droppedCount > 0 ? { droppedTimings: String(droppedCount) } : {}),
           }
-          logger.error('Request timings could not be saved', context, error)
           reporter.report({
             message: 'Request timings could not be saved',
             context,
