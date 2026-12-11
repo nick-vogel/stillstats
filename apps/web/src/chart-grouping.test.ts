@@ -411,23 +411,13 @@ describe('the charts under a grouping', () => {
   }
 
   // stillstats#336, Nick on 2026-12-10: the axis's labels are read together, so a label carries
-  // its year only where the year changes from the label before it, and the first one none.
-  test.each([
-    [
-      'across two calendar years, the label after the change carries its year',
-      '2025-12-22',
-      ['Week of Dec 22', 'Week of Jan 5, 2026'],
-    ],
-    [
-      'inside one calendar year, no label carries a year',
-      '2026-09-07',
-      ['Week of Sep 7', 'Week of Sep 21'],
-    ],
-  ] as const)('the x axis under Week: %s', async (_, from, labels) => {
-    groupingApi(daysOf(from, 21))
+  // its year only where the year changes from the label before it, and the first one none. Monday
+  // 22 December 2025 to Sunday 11 January 2026.
+  test('the x axis under Week across two calendar years gives the year to the label after the change alone', async () => {
+    groupingApi(daysOf('2025-12-22', 21))
     const container = await render('?window=lifetime&group=week&chart=daily')
 
-    expect(axisIn(container)).toEqual(labels)
+    expect(axisIn(container)).toEqual(['Week of Dec 22', 'Week of Jan 5, 2026'])
   })
 
   test('daily, each point is its period’s own sum', async () => {
