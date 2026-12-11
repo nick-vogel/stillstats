@@ -3457,6 +3457,7 @@
    stacked-charts.ts says, which a test holds this query equal to; a smaller one shows one chart, which has the engaged views legend only
    when it is that card's, and with release_chart_grouping on, the "Show numbers as" buttons and
    the running total note only when a chart it changes shows (stillstats issue 391). */
+.metric-charts-modes.placeholder-stacked-only,
 .metric-chart.placeholder-stacked-only,
 .placeholder-legend.placeholder-stacked-only,
 .placeholder-toolbar.placeholder-stacked-only,
@@ -3467,6 +3468,10 @@
 @media (min-width: 60rem) and (min-height: 45rem) {
   .metric-chart.placeholder-stacked-only {
     display: grid;
+  }
+
+  .metric-charts-modes.placeholder-stacked-only {
+    display: flex;
   }
 
   .placeholder-legend.placeholder-stacked-only,

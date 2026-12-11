@@ -17,11 +17,13 @@ import { everyMetric, type MetricSet, rpmShownIn } from './metric-set.ts'
 import { timeLabelOf } from './retention.ts'
 import { axisMoneyTextOf, moneyTextOf, rpmOf } from './revenue.ts'
 import {
+  averageViewDurationOf,
   axisCountTextOf,
   axisLabelOf,
   type ChartDay,
   type ChartPoint,
   daysCarry,
+  daysCarryAverageViewDuration,
   daysCarryRevenue,
   netSubscribersOf,
   type SummaryDay,
@@ -57,7 +59,7 @@ export const metricChartsText = {
   // The headings a rate's chart takes in Running total mode, where it keeps its own line, for the
   // grouping in force. Average view duration's by day is #295's; the RPM and CTR headings were
   // approved by Nick on 2026-12-11 (stillstats#382); average view duration's by week, month and
-  // quarter are the ones stillstats#391 names, after the RPM and CTR pattern.
+  // quarter are named word for word in stillstats#391.
   runningTotalRateHeadings: {
     rpm: {
       day: 'RPM by day',
@@ -266,20 +268,6 @@ export function withNetSubscribersOf(
   if (!everyFormatSubscribers) return days
   const everyFormatOf = new Map(everyFormatSubscribers.map((entry) => [entry.day, entry]))
   return days.map((day) => ({ ...day, netSubscribers: netOf(everyFormatOf.get(day.day) ?? {}) }))
-}
-
-/**
- * A day's average view duration in seconds, YouTube's own (stillstats#288), or null for a day that
- * carries none: a video's, or a day of an answer from before the field. A running total day carries
- * its own day's, as the running total adds only its sums (`runningTotalOf`).
- */
-export function averageViewDurationOf(day: ChartDay): number | null {
-  return 'averageViewDuration' in day ? (day.averageViewDuration ?? null) : null
-}
-
-/** Whether every day carries its average view duration (stillstats#295). */
-function daysCarryAverageViewDuration(days: ChartDay[]): boolean {
-  return days.length > 0 && days.every((day) => averageViewDurationOf(day) !== null)
 }
 
 /** A day's estimated revenue, or 0 for a day that carries none. */

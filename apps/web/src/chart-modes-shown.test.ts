@@ -108,13 +108,22 @@ describe('"Show numbers as" on the channel summary with release_chart_grouping o
     ['RPM and CTR', 'rpm,ctr'],
     ['average view duration', 'averageViewDuration'],
     ['RPM, average view duration and CTR', 'rpm,averageViewDuration,ctr'],
-  ])('with %s alone shown, it hides, and "Group by" stays', async (_, cards) => {
-    paidApi(togglesAndGrouping)
-    const container = await render(`?window=lifetime&card=${cards}`)
+  ])(
+    'with %s alone shown, it hides, and "Group by" stays, where with the flag off it shows, as RPM and CTR then draw a rate to date',
+    async (_, cards) => {
+      paidApi(togglesAndGrouping)
+      const container = await render(`?window=lifetime&card=${cards}`)
 
-    expect(modesShownIn(container)).toBe(false)
-    expect(groupingShownIn(container)).toBe(true)
-  })
+      expect(modesShownIn(container)).toBe(false)
+      expect(groupingShownIn(container)).toBe(true)
+      rendered?.unmount()
+
+      paidApi({ release_chart_toggles: true })
+      const flagOff = await render(`?window=lifetime&card=${cards}`)
+
+      expect(modesShownIn(flagOff)).toBe(true)
+    },
+  )
 
   test('it shows again once a chart that adds its days up joins them, and hides when it leaves', async () => {
     paidApi(togglesAndGrouping)
@@ -188,14 +197,6 @@ describe('"Show numbers as" on the channel summary with release_chart_grouping o
     expect(headingsIn(sum)).toEqual(['Estimated revenue'])
     expect(modesShownIn(sum)).toBe(true)
   })
-
-  test('with the flag off, it shows over RPM and CTR alone, as they then draw a rate to date', async () => {
-    paidApi({ release_chart_toggles: true })
-    const container = await render('?window=lifetime&card=rpm,ctr')
-
-    expect(headingsIn(container)).toEqual(['RPM', 'Impressions click-through rate'])
-    expect(modesShownIn(container)).toBe(true)
-  })
 })
 
 describe('"Show numbers as" on a video\'s detail screen with release_chart_grouping on (stillstats#391)', () => {
@@ -225,7 +226,7 @@ describe('"Show numbers as" on a video\'s detail screen with release_chart_group
     return api
   }
 
-  test('with the RPM chart alone shown, it hides, and beside the revenue chart it shows', async () => {
+  test('with the RPM chart alone shown, it hides, and beside the revenue chart it shows, where with the flag off it shows over RPM alone', async () => {
     videoApi(togglesAndGrouping)
     const rate = await render('videos/video-1?card=rpm')
     expect(headingsIn(rate)).toEqual(['RPM'])
@@ -237,12 +238,11 @@ describe('"Show numbers as" on a video\'s detail screen with release_chart_group
 
     expect(headingsIn(sum)).toEqual(['Estimated revenue', 'RPM'])
     expect(modesShownIn(sum)).toBe(true)
-  })
+    rendered?.unmount()
 
-  test('with the flag off, it shows over the RPM chart alone', async () => {
     videoApi({ release_chart_toggles: true })
-    const container = await render('videos/video-1?card=rpm')
+    const flagOff = await render('videos/video-1?card=rpm')
 
-    expect(modesShownIn(container)).toBe(true)
+    expect(modesShownIn(flagOff)).toBe(true)
   })
 })

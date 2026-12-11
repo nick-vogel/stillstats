@@ -571,12 +571,9 @@ export function MetricCharts({
   const drawnOf = (drawnDays: ChartDay[]) =>
     chartsDrawnOf(drawnDays, metrics, summaryCharts, subscribersCard)
   const drawn = drawnOf(days)
-  // "Show numbers as" shows only where a chart shown would change between the modes, and the
-  // charts draw daily while it hides (stillstats#391).
-  const modesShown = chartModesShownOf(
-    drawn.filter((card) => shown === null || shown.includes(card)),
-    ownRates,
-  )
+  const drawnAndShown = drawn.filter((card) => shown === null || shown.includes(card))
+  // The charts draw daily while "Show numbers as" hides (stillstats#391).
+  const modesShown = chartModesShownOf(drawnAndShown, ownRates)
   const chartMode: ChartMode = modesShown ? mode : 'daily'
   // Kept across renders, so each plot's definition changes only with the days, the grouping, the
   // mode or the RPM switch.
@@ -617,9 +614,7 @@ export function MetricCharts({
   // With the toggles on, the upload markers sit under the first chart shown, whatever chart that
   // is, and their day lines on every chart shown (stillstats#334); without them, under the engaged
   // views chart, so they show with it.
-  const uploadsShown = toggled
-    ? drawn.some((card) => shown === null || shown.includes(card))
-    : drawn.includes('engagedViews')
+  const uploadsShown = toggled ? drawnAndShown.length > 0 : drawn.includes('engagedViews')
   const shownUploads = uploadsShown ? uploads : undefined
   const dayPlaces = useUploadDayPlaces(shownUploads, periods)
   const historyStart = historyStartIndexOf(pointDays)
@@ -644,7 +639,7 @@ export function MetricCharts({
     netSubscribersEveryFormat,
     chartMode,
     { grouping, ownRates },
-  ).filter(({ card }) => drawn.includes(card) && (shown === null || shown.includes(card)))
+  ).filter(({ card }) => drawnAndShown.includes(card))
 
   const modes = modesShown && <ChartModes mode={mode} onChange={changeMode} />
   const toolbar = (

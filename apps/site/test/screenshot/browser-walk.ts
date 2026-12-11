@@ -263,8 +263,13 @@
 // when "Show numbers as" is held or lands over RPM and CTR alone, or is not held or does not land
 // beside watch hours, or the first chart's place sits other than where the landed first chart does
 // in the charts card, or the charts' top or height or the numbers table's top is not where it
-// lands; and at 1440x900 and 375px on a video's detail screen in Running total, when "Show numbers
-// as" shows over the RPM chart alone or does not show beside the revenue chart (stillstats#391).
+// lands; and with the toggles off, the same held read, at 1440x900 and 375px in Running total on the
+// last 365 and the last 7 days, when the modes are held or land over the one RPM chart a small
+// screen shows, or are not held or do not land beside estimated revenue or over the stack, or the
+// toolbar's place is not as tall as the toolbar, or the first chart's place sits other than where
+// the landed first chart does; and at 1440x900 and 375px on a video's detail screen in Running
+// total, when "Show numbers as" shows over the RPM chart alone or does not show beside the revenue
+// chart (stillstats#391).
 // After those, at 1280px in light mode, it drags with
 // the real mouse (stillstats#130): outside edit mode a drag moves nothing and saves nothing; in edit mode a drag
 // of a card's handle onto another card puts it in that card's place, as the arrow keys would, with
@@ -9617,6 +9622,102 @@ try {
               if (problems.length > 0) throw new Error(problems.join('; '))
             },
             { release_chart_grouping: true },
+          ),
+      )
+    }
+
+    // stillstats#391: with the chart grouping on and the toggles off, the summary's read held
+    // through the Fetch domain, at 1440x900 and 375px in Running total on the last 365 days, beside
+    // "Group by", and on the last 7, which offer Day alone, the toolbar is held as it lands: at 375px,
+    // where the one chart the card chose shows, the modes are neither held nor landed over RPM and
+    // are both beside estimated revenue, and at 1440px, where the stack holds a chart that adds its
+    // days up, both. The toolbar's place is as tall as the toolbar, and the first chart's place sits
+    // as far below the charts card's top as the landed first chart. Both read what Chrome computed,
+    // so a stacked-only place shows only where the stack does.
+    for (const [width, metrics] of widths) {
+      await walk(
+        `state: "Show numbers as" and "Group by" hold their places with the chart toggles off at ${width}`,
+        () =>
+          withChartToggles(
+            async () => {
+              await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+              const problems: string[] = []
+              /** The toolbar's modes, its height and the first shown chart's offset in the card. */
+              const toolbarOf = (placeholder: boolean) =>
+                evaluate(`(() => {
+                  const grid = ${placeholder} ? document.querySelector('.placeholders .summary-grid') : ${landedGrid}
+                  const charts = grid?.querySelector(':scope > [data-card-type="charts"] .metric-charts')
+                  const shown = (each) => each.getClientRects().length > 0
+                  const chart = [...(charts?.querySelectorAll('.metric-chart') ?? [])].find(shown)
+                  if (!charts || !chart || (!${placeholder} && !chart.querySelector('h2'))) return null
+                  const toolbar = [...charts.querySelectorAll('.metric-charts-toolbar, .placeholder-toolbar')].find(shown)
+                  return {
+                    modes: ${placeholder}
+                      ? [...charts.querySelectorAll('.metric-charts-modes, .placeholder-toolbar')].some(shown)
+                      : charts.querySelector('fieldset[aria-label="Show numbers as"]') !== null,
+                    toolbar: toolbar ? toolbar.getBoundingClientRect().height : 0,
+                    offset: chart.getBoundingClientRect().top - charts.getBoundingClientRect().top,
+                  }
+                })()`) as Promise<{ modes: boolean; toolbar: number; offset: number } | null>
+              for (const window of ['last365', 'last7'] as const) {
+                for (const [card, alone] of [
+                  ['rpm', false],
+                  ['revenue', true],
+                ] as const) {
+                  const modes = width === '1440px' || alone
+                  const where = `With the chart toggles off and the grouping on at ${width}, on ${window} in Running total with ${card} chosen,`
+                  heldSummaryReads.length = 0
+                  await send('Fetch.enable', {
+                    patterns: [{ urlPattern: '*/api/channels/*/summary*' }],
+                  })
+                  let place: Awaited<ReturnType<typeof toolbarOf>> = null
+                  try {
+                    await send('Page.navigate', {
+                      url: `${stub.origin}/app/?window=${window}&chart=aggregate&card=${card}`,
+                    })
+                    await awaitHeldSummaryRead(`${where} the summary read was never held`)
+                    await waitFor(
+                      `document.querySelector('.placeholders .summary-grid > [data-card-type="charts"] .metric-chart') !== null`,
+                      `${where} the summary placeholder held no charts place`,
+                    )
+                    place = await toolbarOf(true)
+                  } finally {
+                    await send('Fetch.disable')
+                  }
+                  let landed = await toolbarOf(false)
+                  const off = () =>
+                    !landed ||
+                    !place ||
+                    Math.abs(place.offset - landed.offset) > 0.5 ||
+                    landed.modes !== modes
+                  for (let attempt = 0; attempt < 100 && off(); attempt++) {
+                    await delay(100)
+                    landed = await toolbarOf(false)
+                  }
+                  if (!place || !landed) {
+                    problems.push(`${where} no charts card ${place ? 'landed' : 'was held'}`)
+                    continue
+                  }
+                  if (place.modes !== modes || landed.modes !== modes) {
+                    problems.push(
+                      `${where} the modes are ${place.modes ? '' : 'not '}held and ${landed.modes ? '' : 'not '}landed, where they should ${modes ? '' : 'not '}show`,
+                    )
+                  }
+                  if (Math.abs(place.toolbar - landed.toolbar) > 0.5) {
+                    problems.push(
+                      `${where} the toolbar is ${at(place.toolbar)} tall held and ${at(landed.toolbar)} landed`,
+                    )
+                  }
+                  if (Math.abs(place.offset - landed.offset) > 0.5) {
+                    problems.push(
+                      `${where} the first chart sits ${at(place.offset)} into the held card and ${at(landed.offset)} into the landed one`,
+                    )
+                  }
+                }
+              }
+              if (problems.length > 0) throw new Error(problems.join('; '))
+            },
+            { release_chart_toggles: false, release_chart_grouping: true },
           ),
       )
     }

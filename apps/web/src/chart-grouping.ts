@@ -11,7 +11,12 @@ import { dayCtrOf, daysCarryHistory, impressionsOf } from './history.ts'
 import type { Option } from './ListSelect.tsx'
 import type { ProductEvent } from './landing.ts'
 import { heldDaysLabelOf } from './processing.ts'
-import { axisLabelOf, type ChartDay, summedColumnsOf } from './views-chart.ts'
+import {
+  axisLabelOf,
+  type ChartDay,
+  daysCarryAverageViewDuration,
+  summedColumnsOf,
+} from './views-chart.ts'
 
 // Approved by Nick word for word on 2026-12-07, in stillstats#249, and a week's name with its year,
 // "Week of 30 Nov 2025", on 2026-12-09, in stillstats#336. Change them only with Nick.
@@ -189,15 +194,15 @@ export interface Period {
 
 /**
  * A period's average view duration in seconds (stillstats#391): its minutes watched over its views,
- * 0 with no views, as YouTube gives a day with none; or none unless every day carries YouTube's own
- * figure, so the chart draws a period exactly when it draws each of its days.
+ * 0 with no views, as the API fills a day YouTube returns no row for (`noChannelDay`); or none
+ * unless every day carries YouTube's own figure, so the chart draws a period exactly when it draws
+ * each of its days.
  */
 function averageViewDurationPartOf(
   days: ChartDay[],
   { estimatedMinutesWatched, views }: Record<'estimatedMinutesWatched' | 'views', number>,
 ): Pick<ChannelDay, 'averageViewDuration'> {
-  if (!days.every((day) => 'averageViewDuration' in day && day.averageViewDuration !== undefined))
-    return {}
+  if (!daysCarryAverageViewDuration(days)) return {}
   return { averageViewDuration: views === 0 ? 0 : (estimatedMinutesWatched * 60) / views }
 }
 

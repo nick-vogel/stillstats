@@ -276,13 +276,16 @@ export function MetricChartsPlaceholder({
       )
   const modesStackedOnly = modesHeld === 'stacked'
   // The toolbar's place: under more than one grouping, the landed toolbar's markup with each name
-  // hidden, so it wraps where the landed one does at every width (stillstats#357); otherwise the
-  // mode buttons' place, or none where the modes do not land.
+  // hidden, so it wraps where the landed one does at every width (stillstats#357), with the toggles
+  // on or off (stillstats#391); otherwise the mode buttons' place, or none where the modes do not
+  // land.
   const toolbar =
     offered.length > 1 ? (
       <div className="metric-charts-toolbar placeholder-metric-charts-toolbar" aria-hidden="true">
         {modesHeld && (
-          <span className="metric-charts-modes">
+          <span
+            className={`metric-charts-modes${modesStackedOnly ? ' placeholder-stacked-only' : ''}`}
+          >
             {chartModes.map((each) => (
               <span key={each} className="button button-quiet">
                 {metricChartsText.modes[each]}
@@ -296,7 +299,7 @@ export function MetricChartsPlaceholder({
         />
       </div>
     ) : (
-      modesHeld && <Placeholder shape="toolbar" />
+      modesHeld && <Placeholder shape="toolbar" stackedOnly={modesStackedOnly} />
     )
   // The running total note lands only beside the modes, as the charts draw daily without them.
   const totalNoteHeld = mode === 'aggregate' && modesHeld
@@ -356,7 +359,7 @@ export function MetricChartsPlaceholder({
       )}
       {chartsHeld && !toggles && (
         <>
-          {modesHeld && <Placeholder shape="toolbar" stackedOnly={modesStackedOnly} />}
+          {toolbar}
           <div className="metric-chart">
             <Placeholder shape="heading" />
             {engagedViewsShown && (

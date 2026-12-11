@@ -1357,7 +1357,7 @@ describe('the RPM and CTR charts as a running total with their own rates (stills
 
 // stillstats#391: "Show numbers as" shows only where a chart shown would change between the modes.
 describe('whether "Show numbers as" shows over the charts shown (stillstats#391)', () => {
-  test('with release_chart_grouping on, it hides when every chart shown keeps its own line, or none shows, and shows beside any running total', () => {
+  test('with release_chart_grouping on, it hides when every chart shown keeps its own line, or none shows, and shows beside any running total, where with the flag off it shows whatever the charts shown, as RPM and CTR then draw a rate to date', () => {
     expect([
       chartModesShownOf(['rpm', 'averageViewDuration', 'ctr'], true),
       chartModesShownOf(['averageViewDuration'], true),
@@ -1365,14 +1365,8 @@ describe('whether "Show numbers as" shows over the charts shown (stillstats#391)
       chartModesShownOf(['rpm', 'revenue'], true),
       chartModesShownOf(['watchTime', 'averageViewDuration'], true),
       chartModesShownOf(['subscribers'], true),
-    ]).toEqual([false, false, false, true, true, true])
-  })
-
-  test('with the flag off, it shows whatever the charts shown, as RPM and CTR then draw a rate to date', () => {
-    expect([
-      chartModesShownOf(['averageViewDuration'], false),
       chartModesShownOf(['rpm', 'ctr'], false),
       chartModesShownOf([], false),
-    ]).toEqual([true, true, true])
+    ]).toEqual([false, false, false, true, true, true, true, true])
   })
 })

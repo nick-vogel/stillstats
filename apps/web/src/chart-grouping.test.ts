@@ -19,7 +19,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import { track } from './analytics.ts'
 import { periodsOf } from './chart-grouping.ts'
 import { type FakeApi, installFakeApi, type RenderedApp, renderApp, settle } from './fake-api.ts'
-import { averageViewDurationOf } from './metric-charts.ts'
+import { averageViewDurationOf } from './views-chart.ts'
 
 vi.mock('./analytics.ts', () => ({ track: vi.fn() }))
 

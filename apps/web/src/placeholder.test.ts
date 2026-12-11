@@ -326,29 +326,20 @@ describe("the charts placeholder's toolbar under the grouping (stillstats#357)",
     expect(shapesOf(markup)).not.toContain('toolbar')
   })
 
-  // AC 4: with either flag off, the summary is as at the tip.
-  test('with either flag off, holds no grouping place, and the markup is as without the grouping', () => {
+  test('with the grouping off, holds no grouping place with the toggles on or off, and with the toggles off and the grouping on, holds the "Group by" place the stack lands (stillstats#391)', () => {
     const route = { ...defaultRoute, window: 'last28' } as const
     for (const toggles of [true, false]) {
-      for (const saved of [{}, { chartChoice: [] }, { chartGrouping: 'week' }] as Preferences[]) {
-        const without = chartsPlaceholderOn(route, { ...saved }, toggles, true, 'charts')
-        const flagged = chartsPlaceholderOn(
-          route,
-          { ...saved },
-          toggles,
-          true,
-          'charts',
-          false,
-          !toggles,
-        )
-        expect(flagged).toBe(without)
-        expect(toolbarPlaceIn(flagged)).toBeNull()
-      }
+      expect(toolbarPlaceIn(chartsPlaceholderOn(route, {}, toggles, true, 'charts'))).toBeNull()
     }
-    // Both on, the grouping place shows, so the flags are what turns it off.
+
     expect(
-      toolbarPlaceIn(chartsPlaceholderOn(route, {}, true, true, 'charts', false, true)),
-    ).not.toBeNull()
+      toolbarPlaceIn(chartsPlaceholderOn(route, {}, false, true, 'charts', false, true, true)),
+    ).toEqual({
+      modes: ['Daily', 'Running total'],
+      label: 'Group by',
+      segments: ['Day', 'Week'],
+      radios: false,
+    })
   })
 
   test('over 365 days, holds the four segments, and over 7 days, which offer Day alone, the plain toolbar', () => {
@@ -824,9 +815,19 @@ describe('the charts placeholder\'s "Show numbers as" place (stillstats#391)', (
   const toggledOn = (route: Route, saved: Preferences) =>
     chartsPlaceholderOn(route, saved, true, true, 'charts', false, true, true)
 
-  test('with only charts that keep their own line chosen, holds no modes place beside "Group by", and no running total note in that mode', () => {
+  test('with only charts that keep their own line chosen, holds no modes place beside "Group by", and no running total note in that mode, where with the flag off it holds both over them, as they land', () => {
     const rates = toggledOn(last28, { chartChoice: ['rpm', 'ctr'], chartMode: 'aggregate' })
     const sums = toggledOn(last28, { chartChoice: ['watchTime', 'rpm'], chartMode: 'aggregate' })
+    const flagOff = chartsPlaceholderOn(
+      last28,
+      { chartChoice: ['rpm', 'ctr'], chartMode: 'aggregate' },
+      true,
+      true,
+      'charts',
+      false,
+      false,
+      false,
+    )
 
     expect(toolbarOf(rates)).toEqual({ modes: [], segments: ['Day', 'Week'] })
     expect(placesOf(rates)).not.toContain('total-note')
@@ -835,6 +836,8 @@ describe('the charts placeholder\'s "Show numbers as" place (stillstats#391)', (
       segments: ['Day', 'Week'],
     })
     expect(placesOf(sums)).toContain('total-note')
+    expect(placesOf(flagOff)[0]).toBe('toolbar')
+    expect(placesOf(flagOff)).toContain('total-note')
   })
 
   test('with no grouping beside it, holds no toolbar place at all, for a rate alone or the saved empty set', () => {
@@ -873,19 +876,35 @@ describe('the charts placeholder\'s "Show numbers as" place (stillstats#391)', (
     expect(placesOf(sum)).toContain('total-note')
   })
 
-  test('with the flag off, holds the modes place over a rate alone, as it lands', () => {
-    const markup = chartsPlaceholderOn(
+  test('with the toggles off under a grouping, holds the modes beside "Group by" on a screen that stacks the charts alone, when the card chose a rate', () => {
+    const rate = chartsPlaceholderOn(
       last28,
-      { chartChoice: ['rpm', 'ctr'] },
-      true,
+      { chartCard: 'rpm' },
+      false,
       true,
       'charts',
       false,
+      true,
+      true,
+    )
+    const sum = chartsPlaceholderOn(
+      last28,
+      { chartCard: 'revenue' },
       false,
+      true,
+      'charts',
       false,
+      true,
+      true,
     )
 
-    expect(placesOf(markup)[0]).toBe('toolbar')
+    expect(rate).toContain('class="metric-charts-modes placeholder-stacked-only"')
+    expect(
+      [...rate.matchAll(/<span data-slot="radio-group-item"[^>]*>([^<]*)<\/span>/g)].map(
+        ([, name]) => name,
+      ),
+    ).toEqual(['Day', 'Week'])
+    expect(sum).toContain('class="metric-charts-modes"')
   })
 })
 
