@@ -1242,4 +1242,47 @@ describe('seam 6: API requests persist their timing rows in batches (stillstats#
       vi.useRealTimers()
     }
   })
+
+  test('record keeps nothing and starts no flush once close has started', async ({ web, clock }) => {
+    clock.set(noonToday)
+    let releaseFirstFlush: (() => void) | undefined
+    const firstFlushBlocked = new Promise<void>((resolve) => {
+      releaseFirstFlush = resolve
+    })
+    let flushCalls = 0
+    const writer = createRequestTimingWriter({
+      database: {
+        asAnonymous: async (work) => {
+          flushCalls += 1
+          if (flushCalls === 1) await firstFlushBlocked
+          return web.asAnonymous(work)
+        },
+      },
+      reporter: recordingReporter(),
+      logger: createLogger(() => undefined),
+      batchSize: 1,
+      // Long enough that no periodic tick lands mid-test and changes the flush count.
+      flushIntervalMs: 3_600_000,
+    })
+
+    try {
+      writer.record(sampleTiming('/api/before-close', 1))
+      expect(flushCalls).toBe(1)
+
+      const closing = writer.close()
+      writer.record(sampleTiming('/api/during-close', 2))
+      releaseFirstFlush?.()
+      await closing
+
+      writer.record(sampleTiming('/api/after-close', 3))
+      await new Promise((resolve) => setImmediate(resolve))
+      await writer.settled()
+
+      expect(flushCalls).toBe(1)
+      expect((await storedTimingsOf(web)).map(({ route }) => route)).toEqual(['/api/before-close'])
+    } finally {
+      releaseFirstFlush?.()
+      await writer.close()
+    }
+  })
 })

@@ -40,8 +40,8 @@ export interface RequestTimingBatchWriter extends RequestTimingWriter {
   /** Flushes everything buffered so far and resolves once every in-flight flush has settled. */
   settled(): Promise<void>
   /**
-   * Stops the periodic flush timer, discards buffered rows, and waits for any in-flight flush to
-   * settle. Safe to call more than once.
+   * Stops the periodic flush timer, discards buffered rows, ignores any later `record()` calls,
+   * and waits for any in-flight flush to settle. Safe to call more than once.
    */
   close(): Promise<void>
 }
@@ -84,6 +84,7 @@ export function createRequestTimingWriter({
   const buffer: (typeof requestTimings.$inferInsert)[] = []
   let dropped = 0
   let inFlight: Promise<void> | null = null
+  let closed = false
 
   function startFlush(): Promise<void> {
     if (inFlight) return inFlight
@@ -122,7 +123,7 @@ export function createRequestTimingWriter({
         }
       })().finally(() => {
         inFlight = null
-        if (succeeded && buffer.length >= batchSize) {
+        if (!closed && succeeded && buffer.length >= batchSize) {
           void startFlush()
         }
       }),
@@ -144,6 +145,7 @@ export function createRequestTimingWriter({
 
   return {
     record({ finishedAt, method, route, status, totalMs, reads }) {
+      if (closed) return
       // Pin the four stored fields so a field added to ReadTiming later cannot reach jsonb unreviewed.
       const storedReads: RequestRead[] = reads.map(({ name, cache, googleMs, databaseMs }) => ({
         name,
@@ -170,8 +172,10 @@ export function createRequestTimingWriter({
     },
     settled: drain,
     async close() {
+      closed = true
       clearInterval(timer)
       buffer.length = 0
+      dropped = 0
       await inFlight
     },
   }
