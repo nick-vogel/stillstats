@@ -9957,17 +9957,20 @@ try {
     )
   }
 
-  // stillstats#385: with the summary rhythm on, at 1440px and at 375px in light mode, on the channel
-  // screen, alone and with the card comparison on beside it, as in staging, whose switch shares the
-  // date range's row, and on a video's detail screen, the controls bar holds the line on how
-  // current the numbers are. Each control in the bar ends on the row it ends on with the line taken
-  // out of the layout, so the line takes no new row; the line ends on the date range's row, inside
-  // the bar, its info button wholly inside the line's box, and its text either wholly inside it or
-  // dropped wholly out of view, never cut, and at 1440px shown. A real press on the button opens
-  // its toggletip inside the window, holding the note on the day the line names; a real Escape
-  // closes it, focus back on the button.
+  // stillstats#385: with the summary rhythm on, at 1440px, 1280px, 768px and 375px in light mode,
+  // on the channel screen, alone and with the card comparison on beside it, as in staging, whose
+  // switch shares the date range's row, on a custom range with the card comparison on, whose
+  // compact range button follows the date range, and on a video's detail screen, the controls bar
+  // holds the line on how current the numbers are. Each control in the bar ends on the row it ends
+  // on with the line taken out of the layout, so the line takes no new row; the line ends on the
+  // date range's row, inside the bar, its info button wholly inside the line's box, and its text
+  // either wholly inside it or dropped wholly out of view, never cut, and at 1440px shown outside a
+  // custom range. A real press on the button opens its toggletip inside the window, holding the
+  // note on the day the line names; a real Escape closes it, focus back on the button.
   for (const [width, metrics] of [
     ['1440px', wideAt(1440)],
+    ['1280px', wideAt(1280)],
+    ['768px', wideAt(768)],
     ['375px', narrow],
   ] as const) {
     for (const [screen, path, flags] of [
@@ -9975,6 +9978,11 @@ try {
       [
         'the channel screen with the card comparison on',
         '/app/',
+        { release_card_comparison: true },
+      ],
+      [
+        'a custom range on the channel screen with the card comparison on',
+        '/app/?window=custom&from=2026-09-01&to=2026-09-07',
         { release_card_comparison: true },
       ],
       ["a video's detail screen", `/app/videos/${encodeURIComponent(newestVideo.id)}`, {}],
@@ -9990,9 +9998,9 @@ try {
               controls: { text: string; bottom: number }[]
               line: { box: Box; text: Box & { content: string }; button: Box } | null
             }
-            // Each child of the bar but the line, by its text and its box's bottom, which a row's
-            // controls share (app.css), and the line's boxes; with `lineOut`, read with the line
-            // taken out of the layout, then put back.
+            // Each child of the bar, by its text and its box's bottom, which a row's controls share
+            // (app.css), and the line's boxes; with `lineOut`, read with the line taken out of the
+            // layout, then put back.
             const barRead = (lineOut: boolean) =>
               evaluate(`(() => {
               const bar = document.querySelector('.controls-bar')
@@ -10001,14 +10009,13 @@ try {
                 const box = element.getBoundingClientRect()
                 return { top: box.top, bottom: box.bottom, left: box.left, right: box.right }
               }
-              const line = bar.querySelector(':scope > .processed-line')
+              const line = bar.querySelector('.processed-line')
               const text = line?.querySelector('.processed-line-text')
               const button = line?.querySelector('button')
               if (line && ${lineOut}) line.style.display = 'none'
               const read = {
                 bar: boxOf(bar),
                 controls: [...bar.children]
-                  .filter((child) => child !== line)
                   .map((child) => ({ text: child.textContent.slice(0, 40), bottom: boxOf(child).bottom })),
                 line: line && text && button
                   ? { box: boxOf(line), text: { ...boxOf(text), content: text.textContent }, button: boxOf(button) }
@@ -10057,7 +10064,7 @@ try {
             if (!shown && line.text.top < line.box.bottom - 0.5) {
               problems.push(`the text is cut, neither shown nor dropped: ${JSON.stringify(line)}`)
             }
-            if (width === '1440px' && !shown) {
+            if (width === '1440px' && !path.includes('window=custom') && !shown) {
               problems.push(`the text dropped with room for it: ${JSON.stringify(line)}`)
             }
             const day = /^Data through (.+)$/.exec(line.text.content)?.[1]

@@ -164,7 +164,7 @@ try {
         const b = el.getBoundingClientRect()
         return { top: b.top, bottom: b.bottom, left: b.left, right: b.right, width: b.width, height: b.height }
       }
-      const line = bar.querySelector(':scope > .processed-line')
+      const line = bar.querySelector('.processed-line')
       const text = line?.querySelector('.processed-line-text')
       const button = line?.querySelector('button')
       if (line && ${lineOut}) line.style.display = 'none'

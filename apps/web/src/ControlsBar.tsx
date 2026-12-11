@@ -139,8 +139,9 @@ function useCalendarMonths(): 1 | 2 {
  * date range without engaged views (stillstats#102, stillstats#125); every metric by default. A
  * screen's own controls (`children`), such as the channel summary's change switch (stillstats#279),
  * sit beside the date range, before the format. With `processedLine` (`release_summary_rhythm`,
- * stillstats#385), the line on how current the numbers are sits right after the date range, once
- * the bounds give the last processed day (`ProcessedLine`).
+ * stillstats#385), the line on how current the numbers are sits right after the date range, in the
+ * one item of the bar's row the date range takes, once the bounds give the last processed day
+ * (`ProcessedLine`), so the bar's rows are the same with the line and without it.
  */
 export function ControlsBar({
   route,
@@ -205,17 +206,20 @@ export function ControlsBar({
           step(windowPickedOf(route, 'custom', bounds))
         }}
       >
-        <ListSelect
-          className="flex-[1_1_12rem]"
-          label={dateRangeLabel}
-          value={window}
-          options={barWindowOptionsOf(route, metrics)}
-          ref={select}
-          onChange={(picked) => {
-            setOpenedFrom('select')
-            step(windowPickedOf(route, picked, bounds))
-          }}
-        />
+        <div className="controls-bar-range">
+          <ListSelect
+            className="min-w-0 flex-[1_1_12rem]"
+            label={dateRangeLabel}
+            value={window}
+            options={barWindowOptionsOf(route, metrics)}
+            ref={select}
+            onChange={(picked) => {
+              setOpenedFrom('select')
+              step(windowPickedOf(route, picked, bounds))
+            }}
+          />
+          {processedLine && bounds && <ProcessedLine lastProcessedDay={bounds.lastProcessedDay} />}
+        </div>
         {applied && (
           <PopoverTrigger
             ref={compact}
@@ -249,7 +253,6 @@ export function ControlsBar({
           )}
         </PopoverContent>
       </Popover>
-      {processedLine && bounds && <ProcessedLine lastProcessedDay={bounds.lastProcessedDay} />}
       {children}
       {barShowsFormat(route) && (
         <SegmentedControl

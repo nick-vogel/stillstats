@@ -1612,16 +1612,26 @@
   pointer-events: none;
 }
 
-/* The line on how current the numbers are, right after the date range (stillstats issue 385): its
-   text, then the info button of the cards' toggletip. Its basis is the button's, so it takes no
-   row the button alone would not, and it grows into the row's free space up to its own width
-   before the date range grows at all: its grow factor dwarfs the date range's 1 (its
-   flex-[1_1_12rem] in ControlsBar.tsx), so with the card comparison's switch in the row too, the
-   text shows wherever it fits beside the date range at its 12rem basis. Where that space cannot hold the text beside the button, the text wraps onto a
-   line of its own, which drops out of view and leaves the button: under wrap-reverse the text's
-   line sits below the button's, the row gap puts it past the box's height, and the box hides it.
-   The box is the select's height and sits on the bar's bottom line, so the button and the text
-   centre on the select. The inline padding and its negative margin keep the button's focus ring
+/* The date range and the line on how current the numbers are (stillstats issue 385), as one item of
+   the bar's row with the date range's own basis, so the line takes no place in the row and the bar
+   wraps where it does without the line. */
+.controls-bar-range {
+  display: flex;
+  flex: 1 1 12rem;
+  align-items: end;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+/* The line on how current the numbers are, right after the date range: its text, then the info
+   button of the cards' toggletip. Its basis is the button's, and it grows into its item's free
+   space up to its own width before the date range grows at all: its grow factor dwarfs the date
+   range's 1 (its flex-[1_1_12rem] in ControlsBar.tsx), so the text shows wherever it fits beside
+   the date range at its 12rem basis. Where that space cannot hold the text beside the button, the
+   text wraps onto a line of its own, which drops out of view and leaves the button: under
+   wrap-reverse the text's line sits below the button's, the row gap puts it past the box's height,
+   and the box hides it. The box is the select's height and sits on its item's bottom line, so the
+   button and the text centre on the select. The inline padding and its negative margin keep the button's focus ring
    inside the box. */
 .processed-line {
   display: flex;
