@@ -194,10 +194,11 @@
 // holding its note, inside the window, a real Escape closes it with focus back on its button, and
 // a real Enter on the button opens it again; at 1440px and 375px, in the numbers table and the
 // video list, the info button of the heading that holds the line on other sources, "Other" with
-// the revenue sources shown and the revenue heading with them hidden, sits inside the heading's
-// line, and a real press on it opens its toggletip, holding that line, inside the window, without
-// sorting the column, and a real Escape closes it with focus back on the button (stillstats#383); on the channel screen, alone and with the card
-// comparison on, and a video's detail screen at 1440px and 375px, it fails when the controls bar's
+// the revenue sources shown and the revenue heading with them hidden, sits inside its label's
+// lines and makes the heading row no taller, and a real press on it opens its toggletip, holding
+// that line, inside the window, without sorting the column, and a real Escape closes it with focus
+// back on the button (stillstats#383); on the channel screen, alone and with the card comparison
+// on, and a video's detail screen at 1440px and 375px, it fails when the controls bar's
 // line on how current the numbers are ends a control on another row than with the line taken out of
 // the layout, sits off the date range's row or out of the bar, cuts its info button or its text,
 // drops its text at 1440px, or when a real press on its button opens no toggletip inside the window
@@ -10114,8 +10115,10 @@ try {
   // stillstats#383: with the summary rhythm on, at 1440px and at 375px in light mode, in
   // Everything, on the paid sample channel, in the numbers table and then the video list, the
   // heading that holds the line on other sources shows its label beside its info button, which sits
-  // inside the heading's line: the heading's content is as tall as the sort control of the first
-  // other heading in its row. With the revenue sources shown that is the other sources heading,
+  // inside the label's lines and makes the heading row no taller: the heading's content is as tall
+  // as its sort control, and the row as tall as with the button taken out of the layout, as a label
+  // may wrap at 375px ("Estimated revenue" does) with or without the button. With the revenue
+  // sources shown that is the other sources heading,
   // "Other", with "About other sources"; with them hidden it is the revenue heading, "Estimated
   // revenue" in the numbers table and "Revenue" in the video list, with "About this revenue", and
   // no other heading in the table holds a note. A real press on the button opens its toggletip, a
@@ -10170,39 +10173,51 @@ try {
                 }
                 const button = result.objectId
                 if (!button) throw new Error(`The ${table}'s "${name}" button is gone`)
-                await on(
-                  button,
-                  `function () { this.scrollIntoView({ block: 'center', inline: 'center' }) }`,
-                )
-                await delay(settleMs)
                 const heading = (await on(
                   button,
                   `function () {
                     const cell = this.closest('th')
-                    const other = [...cell.parentElement.children].find(
-                      (each) => each !== cell && each.querySelector('.sortable-heading'),
-                    )
+                    const label = cell.querySelector('.sortable-heading')
+                    const row = cell.parentElement.getBoundingClientRect().height
+                    this.style.display = 'none'
+                    const rowWithout = cell.parentElement.getBoundingClientRect().height
+                    this.style.display = ''
                     return {
-                      text: cell.querySelector('.sortable-heading')?.textContent ?? null,
+                      text: label?.textContent ?? null,
                       sort: cell.getAttribute('aria-sort'),
                       content: cell.firstElementChild.getBoundingClientRect().height,
-                      other: other?.querySelector('.sortable-heading')?.getBoundingClientRect().height ?? null,
+                      label: label?.getBoundingClientRect().height ?? null,
+                      row,
+                      rowWithout,
                     }
                   }`,
                 )) as {
                   text: string | null
                   sort: string | null
                   content: number
-                  other: number | null
+                  label: number | null
+                  row: number
+                  rowWithout: number
                 }
                 if (heading.text?.replace(/[↑↓]/g, '') !== label) {
                   throw new Error(`The ${table}'s heading reads ${JSON.stringify(heading.text)}`)
                 }
-                if (heading.other === null || Math.abs(heading.content - heading.other) > 0.5) {
+                if (
+                  heading.label === null ||
+                  Math.abs(heading.content - heading.label) > 0.5 ||
+                  Math.abs(heading.row - heading.rowWithout) > 0.5
+                ) {
                   throw new Error(
-                    `The ${table}'s "${label}" heading is taller than its line: ${JSON.stringify(heading)}`,
+                    `The ${table}'s "${label}" heading is taller than its label: ${JSON.stringify(heading)}`,
                   )
                 }
+                // Into view after the measure, as taking the button out of the layout can move the
+                // table's sideways scroll.
+                await on(
+                  button,
+                  `function () { this.scrollIntoView({ block: 'center', inline: 'center' }) }`,
+                )
+                await delay(settleMs)
                 const at = await centreOf(button)
                 await pressAt(at.x, at.y)
                 await toggletipOpened(
