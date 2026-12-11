@@ -9655,7 +9655,7 @@ try {
                   const shown = (each) => each.getClientRects().length > 0
                   const chart = [...(charts?.querySelectorAll('.metric-chart') ?? [])].find(shown)
                   if (!charts || !chart || (!${placeholder} && !chart.querySelector('h2'))) return null
-                  const toolbar = [...charts.querySelectorAll('.metric-charts-toolbar, .placeholder-toolbar')].find(shown)
+                  const toolbar = [...charts.querySelectorAll(':scope > .metric-charts-toolbar, :scope > .placeholder-toolbar, :scope > .metric-charts-modes')].find(shown)
                   return {
                     modes: ${placeholder}
                       ? [...charts.querySelectorAll('.metric-charts-modes, .placeholder-toolbar')].some(shown)
