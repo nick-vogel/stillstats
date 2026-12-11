@@ -9,6 +9,7 @@ import { test } from './harness.ts'
 const admin = 'timings-admin'
 const dayMs = 24 * 60 * 60 * 1000
 const pinnedNow = new Date('2026-12-11T12:00:00.000Z')
+const expiredAt = new Date(pinnedNow.getTime() - 31 * dayMs)
 
 const sampleReads: RequestRead[] = [
   { name: 'uploads', cache: 'hit', googleMs: 0, databaseMs: 4.2 },
@@ -73,10 +74,12 @@ describe('the request timings table', () => {
     clock,
   }) => {
     clock.set(pinnedNow)
-    const row = timingRow(pinnedNow)
+    const expired = timingRow(expiredAt, { route: '/api/expired' })
+    const fresh = timingRow(pinnedNow)
+    await recordTiming(web, expired.finishedAt, { route: expired.route })
 
     const anonymousReach = await web.asAnonymous(async (scope) => {
-      await scope.sql.insert(requestTimings).values(row)
+      await scope.sql.insert(requestTimings).values(fresh)
       const updated = await scope.sql.update(requestTimings).set({ status: 500 })
       const deleted = await scope.sql.delete(requestTimings)
       return {
@@ -87,7 +90,7 @@ describe('the request timings table', () => {
     })
 
     expect(anonymousReach).toEqual({ read: [], updated: 0, deleted: 0 })
-    expect(await web.asAdmin(admin, readAll)).toEqual([row])
+    expect(await web.asAdmin(admin, readAll)).toEqual([expired, fresh])
   })
 
   test('the admin scope reads rows and inserts, updates and deletes none', async ({
@@ -95,9 +98,13 @@ describe('the request timings table', () => {
     clock,
   }) => {
     clock.set(pinnedNow)
-    await recordTiming(web, pinnedNow)
+    const expired = timingRow(expiredAt, { route: '/api/expired' })
+    const fresh = timingRow(pinnedNow)
+    await recordTiming(web, expired.finishedAt, { route: expired.route })
+    await recordTiming(web, fresh.finishedAt)
 
     const reach = await web.asAdmin(admin, async (scope) => ({
+      read: await readAll(scope),
       inserted: await refusalOf(scope, (tx) =>
         tx.insert(requestTimings).values(timingRow(pinnedNow)),
       ),
@@ -105,8 +112,13 @@ describe('the request timings table', () => {
       deleted: (await scope.sql.delete(requestTimings)).rowCount,
     }))
 
-    expect(reach).toMatchObject({ inserted: policyRefusal, updated: 0, deleted: 0 })
-    expect(await web.asAdmin(admin, readAll)).toHaveLength(1)
+    expect(reach).toMatchObject({
+      read: [expired, fresh],
+      inserted: policyRefusal,
+      updated: 0,
+      deleted: 0,
+    })
+    expect(await web.asAdmin(admin, readAll)).toEqual([expired, fresh])
   })
 
   test('the user and channel scopes read, insert, update and delete no row', async ({
@@ -115,7 +127,10 @@ describe('the request timings table', () => {
     clock,
   }) => {
     clock.set(pinnedNow)
-    await recordTiming(web, pinnedNow)
+    const expired = timingRow(expiredAt, { route: '/api/expired' })
+    const fresh = timingRow(pinnedNow)
+    await recordTiming(web, expired.finishedAt, { route: expired.route })
+    await recordTiming(web, fresh.finishedAt)
     const reachOf = async (scope: Scoped<ScopeKind>) => ({
       read: await readAll(scope),
       inserted: await refusalOf(scope, (tx) =>
@@ -128,7 +143,7 @@ describe('the request timings table', () => {
     const none = { read: [], inserted: policyRefusal, updated: 0, deleted: 0 }
     expect(await web.asUser('timings-user-a', reachOf)).toMatchObject(none)
     expect(await worker.forChannel(randomUUID(), reachOf)).toMatchObject(none)
-    expect(await web.asAdmin(admin, readAll)).toHaveLength(1)
+    expect(await web.asAdmin(admin, readAll)).toEqual([expired, fresh])
   })
 
   test('the system scope deletes rows finished more than 30 days before the pinned clock, keeps younger ones, and reads, inserts and updates none', async ({
