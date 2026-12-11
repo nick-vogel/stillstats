@@ -178,11 +178,6 @@ function ctrOf({ impressions, clicks }: { impressions: number; clicks: number })
 }
 
 /**
- * A paid channel's history over the summary's days, as the API answers it: each day from the
- * history start carries its impressions and CTR, and the answer carries the range's totals, the
- * history start and its newest day, the last processed day.
- */
-/**
  * The days with the impressions and CTR of `videos` laid on each day the sample history holds,
  * from its start on, and their total reach.
  */
@@ -203,6 +198,11 @@ function daysWithReach(days: ChannelDay[], videos: SampleVideo[]) {
   return { daily, total }
 }
 
+/**
+ * A paid channel's history over the summary's days, as the API answers it: each day from the
+ * history start carries its impressions and CTR, and the answer carries the range's totals, the
+ * history start and its newest day, the last processed day.
+ */
 function withHistory(answer: ChannelSummaryAnswer, videos: SampleVideo[]): ChannelSummaryAnswer {
   const { daily, total } = daysWithReach(answer.daily, videos)
   return {

@@ -1485,13 +1485,17 @@ describe('the summary read over every short run of window, switch, save and read
       }
     }
 
-    for (let round = 0; round < 40; round += 1) {
-      const landed = (await settleSave(false)) || (await settleRead(false))
-      noteSent('the end')
-      checkLines('the end')
-      await checkEarlierLine('the end')
-      if (!landed) break
+    async function landEverything(step: string): Promise<void> {
+      for (let round = 0; round < 40; round += 1) {
+        const landed = (await settleSave(false)) || (await settleRead(false))
+        noteSent(step)
+        checkLines(step)
+        await checkEarlierLine(step)
+        if (!landed) break
+      }
     }
+
+    await landEverything('the end')
 
     // A window with no view landed has a read out or an alert: once everything lands, the cards
     // hold figures, or the summary's alert stands in their place, never placeholders or nothing.
@@ -1506,6 +1510,26 @@ describe('the summary read over every short run of window, switch, save and read
     if (!flags.release_card_comparison) {
       // With the flags off, the summary is read once for each window, as before stillstats#279.
       expect(reads().length, `${where('the end')}: reads with the flags off`).toBe(windowMoves)
+    }
+    if (charting) {
+      // Every run ends with the change on and its read landed, so the earlier line's check can
+      // fail on each: a window whose read failed is read again, and a switch left off goes on.
+      if (!figures()) {
+        await chooseWindow(cycle[(cycle.indexOf(current) + 1) % cycle.length] ?? 'last28')
+        noteSent('the recovery')
+        await landEverything('the recovery')
+      }
+      const shown = container.querySelector<HTMLInputElement>('.controls-bar input[role="switch"]')
+      if (shown && !shown.checked) {
+        await act(async () => shown.click())
+        await settle()
+        noteSent('the recovery')
+        await landEverything('the recovery')
+      }
+      expect(
+        [linesOnView().engagedViews != null, await earlierLineShown()],
+        `${where('the recovery')}: the change and the earlier line, on`,
+      ).toEqual([true, true])
     }
   }
 

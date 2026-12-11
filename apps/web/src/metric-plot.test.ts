@@ -388,7 +388,10 @@ describe("the earlier range's line", () => {
       [0, 2],
     )
 
-    expect(new Set(scene.points.map(({ markId }) => markId))).toEqual(new Set(['views']))
+    expect([
+      accentLines(scene.nodes).length,
+      new Set(scene.points.map(({ markId }) => markId)),
+    ]).toEqual([2, new Set(['views'])])
   })
 
   test('draws no earlier point at a day the stored history does not hold', () => {

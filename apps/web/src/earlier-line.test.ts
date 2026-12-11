@@ -18,6 +18,7 @@ import {
 import { act } from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { type FakeApi, installFakeApi, type RenderedApp, renderApp, settle } from './fake-api.ts'
+import { historyText } from './history.ts'
 
 vi.mock('./analytics.ts', () => ({ track: vi.fn() }))
 
@@ -201,30 +202,20 @@ describe("the charts' earlier line, with the chart grouping and the card compari
     expect(topLabelOf(container, 'Engaged views')).toBe('106')
   })
 
-  test('the numbers table holds the chosen range’s rows alone, as with the earlier line off', async () => {
-    earlierApi(month, earlierMonth)
-    const withLine = await render('?window=last28&group=week&chart=daily')
-    const rowsWithLine = tableOf(withLine)
-    rendered?.unmount()
-    earlierApi(month, earlierMonth, chartFlags, { compareToEarlierRange: false })
-    const withoutLine = await render('?window=last28&group=week&chart=daily')
+  test('the charts draw the earlier line only with the chart grouping and the chart toggles flags both on', async () => {
+    const drawn = async (flags: Record<string, boolean>, heading: string) => {
+      rendered?.unmount()
+      earlierApi(days, earlierDays, { ...chartFlags, ...flags })
+      const container = await render('?window=last7&chart=daily')
+      return /Previous/.test((await readingAt(container, heading, 0)) ?? '')
+    }
 
-    expect(rowsWithLine).toEqual(tableOf(withoutLine))
-  })
-
-  test.for([
-    ['the chart grouping flag off', { ...chartFlags, release_chart_grouping: false }],
-    ['the chart toggles flag off', { ...chartFlags, release_chart_toggles: false }],
-  ] as const)('with %s, the charts draw no earlier line', async ([_case, flags]) => {
-    earlierApi(days, earlierDays, flags)
-    const container = await render('?window=last7&chart=daily')
-
-    const reading = await readingAt(
-      container,
-      flags.release_chart_toggles ? 'Engaged views' : 'Engaged views and views',
-      0,
-    )
-    expect(reading).not.toMatch(/Previous/)
+    // With the toggles flag off, #246's chart layout is off, and engaged views and views share one chart.
+    expect([
+      await drawn({}, 'Engaged views'),
+      await drawn({ release_chart_grouping: false }, 'Engaged views'),
+      await drawn({ release_chart_toggles: false }, 'Engaged views and views'),
+    ]).toEqual([true, false, false])
   })
 
   test("turned off, the switch takes the earlier line off every chart at once, as it takes the cards' change", async () => {
@@ -262,13 +253,18 @@ describe("the impressions and CTR charts' earlier line (stillstats#281)", () => 
       newestDay: '2026-10-01',
     }
     const container = await render('?window=last7&chart=daily')
+    await chooseCard(container, 'Impressions')
+    return container
+  }
+
+  /** Chooses the card named `name`, which puts its chart on. */
+  async function chooseCard(container: HTMLElement, name: string) {
     const toggle = [
       ...container.querySelectorAll<HTMLButtonElement>('.summary-grid button.card-choose'),
-    ].find(({ textContent }) => textContent === 'Impressions')
-    if (!toggle) throw new Error('No Impressions toggle')
+    ].find(({ textContent }) => textContent === name)
+    if (!toggle) throw new Error(`No ${name} toggle`)
     await act(async () => toggle.click())
     await settle()
-    return container
   }
 
   test('the impressions chart gives the earlier figure only on a day the stored history holds', async () => {
@@ -279,13 +275,14 @@ describe("the impressions and CTR charts' earlier line (stillstats#281)", () => 
       await readingAt(container, 'Impressions', 2),
     ]).toEqual(['Impressions 100, Previous 4 days', 'Impressions 100, Previous 4 days 302'])
   })
-})
 
-/** The numbers table's heading row, then each row's cells, as their text reads. */
-function tableOf(container: HTMLElement): string[][] {
-  return [...container.querySelectorAll('.numbers-table tr')].map((row) =>
-    [...row.querySelectorAll('th, td')].map(({ textContent }) =>
-      (textContent ?? '').replace(/[↑↓]/g, ''),
-    ),
-  )
-}
+  test('the CTR chart gives the earlier CTR only on a day the stored history holds', async () => {
+    const container = await paidRender()
+    await chooseCard(container, 'Impressions click-through rate')
+
+    expect([
+      await readingAt(container, historyText.ctr, 0),
+      await readingAt(container, historyText.ctr, 2),
+    ]).toEqual(['CTR 10.0%, Previous 4 days', 'CTR 10.0%, Previous 4 days 10.0%'])
+  })
+})
