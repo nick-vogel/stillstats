@@ -428,9 +428,8 @@ function MetricPlot({
  * changes the charts only: the numbers table under them stays each point's own numbers in both
  * modes. With `grouped` (`release_chart_grouping`, stillstats#249), "Group by" beside the toggle
  * offers the groupings the range holds two periods of (`groupingsOfferedOf`), hidden when it offers
- * Day alone; the
- * grouping in force is the address's, then the saved preference, then Day, or the largest offered
- * when the range cannot hold that one (`useChartGrouping`). The charts, their axis
+ * Day alone; the grouping in force is the address's, then the saved preference, then Day, or the
+ * largest offered when the range cannot hold that one (`useChartGrouping`). The charts, their axis
  * and the numbers table then read the range's periods (`periodsOf`): a point per period, named
  * for it, the segment into a partial one dashed, its hover card and its table row saying how many
  * of its days it holds, and the upload markers and their day lines sit at the point of the period
@@ -583,7 +582,8 @@ export function MetricCharts({
     chartsDrawnOf(drawnDays, metrics, summaryCharts, subscribersCard)
   const drawn = drawnOf(days)
   const drawnAndShown = drawn.filter((card) => shown === null || shown.includes(card))
-  // The charts draw daily while "Show numbers as" hides (stillstats#391).
+  // While "Show numbers as" hides, the charts draw daily whatever mode is saved, so a saved Running
+  // total heads no chart "by week" with no control left to leave it (stillstats#391).
   const modesShown = chartModesShownOf(drawnAndShown, ownRates)
   const chartMode: ChartMode = modesShown ? mode : 'daily'
   // Kept across renders, so each plot's definition changes only with the days, the grouping, the

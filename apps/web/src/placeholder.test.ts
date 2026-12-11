@@ -797,9 +797,6 @@ function detailPlaceholderOf(video: string, route: Route = defaultRoute): string
   )
 }
 
-// With release_chart_toggles on (stillstats#292), the detail's charts placeholder holds the places
-// of the chosen charts the screen draws (`detailCharts`), and no upload marker row, as the detail
-// draws none.
 // stillstats#391: with release_chart_grouping on, "Show numbers as" lands only where a chart shown
 // would change between the modes, so the placeholder holds its place, and the running total note's,
 // exactly where it lands, from the saved choice before the numbers do.
@@ -923,6 +920,9 @@ describe('the charts placeholder\'s "Show numbers as" place (stillstats#391)', (
   })
 })
 
+// With release_chart_toggles on (stillstats#292), the detail's charts placeholder holds the places
+// of the chosen charts the screen draws (`detailCharts`), and no upload marker row, as the detail
+// draws none.
 describe("the video detail's charts placeholder with the chart toggles (stillstats#292)", () => {
   /** A channel with revenue consent, or without it. */
   const channelOf = (consented: boolean): ListedChannel => ({

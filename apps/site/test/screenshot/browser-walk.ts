@@ -272,7 +272,8 @@
 // last 365 and the last 7 days, when the modes are held or land over the one RPM chart a small
 // screen shows, or are not held or do not land beside estimated revenue or over the stack, or the
 // toolbar's place is not as tall as the toolbar, or the first chart's place sits other than where
-// the landed first chart does; and at 1440x900 and 375px on a video's detail screen in Running
+// the landed first chart does, or the running total note's place shows other than where the note
+// lands; and at 1440x900 and 375px on a video's detail screen in Running
 // total, when "Show numbers as" shows over the RPM chart alone or does not show beside the revenue
 // chart (stillstats#391).
 // After those, at 1280px in light mode, it drags with
@@ -9508,8 +9509,8 @@ try {
     // days with watch hours, RPM and CTR chosen, under each grouping, where each rate chart keeps its
     // own line and is headed for the grouping in force, and each landed heading is no taller than
     // the one line its place holds. Watch hours keeps "Show numbers as" on view, which RPM and CTR
-    // alone would hide (stillstats#391). At 1440px the charts card grows to its row, so its height alone would not
-    // show a heading that wraps.
+    // alone would hide (stillstats#391). At 1440px the charts card grows to its row, so its height
+    // alone would not show a heading that wraps.
     for (const [width, metrics] of widths) {
       await walk(
         `state: the rate charts hold their places in Running total as the numbers land at ${width}`,
@@ -9636,9 +9637,13 @@ try {
     // "Group by", and on the last 7, which offer Day alone, the toolbar is held as it lands: at 375px,
     // where the one chart the card chose shows, the modes are neither held nor landed over RPM and
     // are both beside estimated revenue, and at 1440px, where the stack holds a chart that adds its
-    // days up, both. The toolbar's place is as tall as the toolbar, and the first chart's place sits
-    // as far below the charts card's top as the landed first chart. Both read what Chrome computed,
-    // so a stacked-only place shows only where the stack does.
+    // days up, both, and the running total note's place with them. The toolbar's place is as tall
+    // as the toolbar, and the first chart's place sits as far below the charts card's top as the
+    // landed first chart. Each reads what Chrome computed, so a stacked-only place shows only where
+    // the stack does. The charts card's height is not compared: with the toggles off it differs
+    // from its place with the modes shown or not, at 1440px as the stack lands more charts than
+    // the placeholder holds, and at 375px by 36px below the first chart (measured on this branch
+    // on 2026-12-11, cause not measured).
     for (const [width, metrics] of widths) {
       await walk(
         `state: "Show numbers as" and "Group by" hold their places with the chart toggles off at ${width}`,
@@ -9647,7 +9652,11 @@ try {
             async () => {
               await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
               const problems: string[] = []
-              /** The toolbar's modes, its height and the first shown chart's offset in the card. */
+              /**
+               * Whether the toolbar's modes and the running total note show, the toolbar's height,
+               * and the first shown chart's offset in the charts card. With the summary's rhythm on,
+               * the landed charts card's one note is the running total note.
+               */
               const toolbarOf = (placeholder: boolean) =>
                 evaluate(`(() => {
                   const grid = ${placeholder} ? document.querySelector('.placeholders .summary-grid') : ${landedGrid}
@@ -9660,10 +9669,16 @@ try {
                     modes: ${placeholder}
                       ? [...charts.querySelectorAll('.metric-charts-modes, .placeholder-toolbar')].some(shown)
                       : charts.querySelector('fieldset[aria-label="Show numbers as"]') !== null,
+                    note: [...charts.querySelectorAll('${placeholder ? '.placeholder-total-note' : ':scope > p.note'}')].some(shown),
                     toolbar: toolbar ? toolbar.getBoundingClientRect().height : 0,
                     offset: chart.getBoundingClientRect().top - charts.getBoundingClientRect().top,
                   }
-                })()`) as Promise<{ modes: boolean; toolbar: number; offset: number } | null>
+                })()`) as Promise<{
+                  modes: boolean
+                  note: boolean
+                  toolbar: number
+                  offset: number
+                } | null>
               for (const window of ['last365', 'last7'] as const) {
                 for (const [card, alone] of [
                   ['rpm', false],
@@ -9694,7 +9709,8 @@ try {
                     !landed ||
                     !place ||
                     Math.abs(place.offset - landed.offset) > 0.5 ||
-                    landed.modes !== modes
+                    landed.modes !== modes ||
+                    landed.note !== modes
                   for (let attempt = 0; attempt < 100 && off(); attempt++) {
                     await delay(100)
                     landed = await toolbarOf(false)
@@ -9703,10 +9719,15 @@ try {
                     problems.push(`${where} no charts card ${place ? 'landed' : 'was held'}`)
                     continue
                   }
-                  if (place.modes !== modes || landed.modes !== modes) {
-                    problems.push(
-                      `${where} the modes are ${place.modes ? '' : 'not '}held and ${landed.modes ? '' : 'not '}landed, where they should ${modes ? '' : 'not '}show`,
-                    )
+                  for (const [name, part] of [
+                    ['modes', 'modes'],
+                    ['running total note', 'note'],
+                  ] as const) {
+                    if (place[part] !== modes || landed[part] !== modes) {
+                      problems.push(
+                        `${where} the ${name} ${place[part] ? 'is' : 'is not'} held and ${landed[part] ? 'lands' : 'does not land'}, where it should ${modes ? '' : 'not '}show`,
+                      )
+                    }
                   }
                   if (Math.abs(place.toolbar - landed.toolbar) > 0.5) {
                     problems.push(

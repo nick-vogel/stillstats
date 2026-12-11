@@ -245,4 +245,19 @@ describe('"Show numbers as" on a video\'s detail screen with release_chart_group
 
     expect(modesShownIn(flagOff)).toBe(true)
   })
+
+  test('at 375px with the toggles off, it hides over the one chart a card chose when that chart keeps its own line', async () => {
+    setViewport({ width: 375, height: 812 })
+    videoApi({ release_chart_grouping: true })
+    const rate = await render('videos/video-1?card=rpm')
+    expect(headingsIn(rate)).toEqual(['RPM'])
+    expect(modesShownIn(rate)).toBe(false)
+    rendered?.unmount()
+
+    videoApi({ release_chart_grouping: true })
+    const sum = await render('videos/video-1?card=revenue')
+
+    expect(headingsIn(sum)).toEqual(['Estimated revenue'])
+    expect(modesShownIn(sum)).toBe(true)
+  })
 })
