@@ -563,6 +563,11 @@ export function MetricCharts({
   // One cursor for every chart, created here so a pointer, tap or key on any plot moves them all.
   const group = useChartCursor(xs)
   const drawn = chartsDrawnOf(days, metrics, summaryCharts, subscribersCard, grouping)
+  // A chart draws the earlier line only where the earlier days would draw that chart themselves,
+  // so a refused earlier revenue read draws no revenue line at zero (stillstats#281).
+  const earlierDrawn = earlier
+    ? chartsDrawnOf(earlier.days, metrics, summaryCharts, subscribersCard, grouping)
+    : []
   // With the toggles on, the upload markers sit under the first chart shown, whatever chart that
   // is, and their day lines on every chart shown (stillstats#334); without them, under the engaged
   // views chart, so they show with it.
@@ -626,7 +631,7 @@ export function MetricCharts({
           <MetricPlot
             plot={plot}
             points={points}
-            earlierName={earlier ? earlier.name : null}
+            earlierName={earlier && earlierDrawn.includes(plot.card) ? earlier.name : null}
             group={group}
             overlay={
               <>

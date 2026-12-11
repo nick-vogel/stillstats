@@ -172,17 +172,13 @@ async function earlierHistoryOrRefusal(
   }
 }
 
-/**
- * The summary wave's earlier reads: the cards' totals and revenue, then with the charts' earlier
- * line on too (stillstats#281) its every day and their revenue, each over the same range.
- */
-function earlierReadsOf(request: DateRange, currency: RevenueCurrency, charts: boolean) {
+function earlierReadsOf(request: DateRange, currency: RevenueCurrency, compareCharts: boolean) {
   const revenueRequest = { ...request, currency }
   const totalsReads = [
     { name: 'earlierChannelTotals', request },
     { name: 'earlierChannelRevenue', request: revenueRequest },
   ] as const
-  return charts
+  return compareCharts
     ? ([
         ...totalsReads,
         { name: 'earlierChannelDailySeries', request },
@@ -357,7 +353,8 @@ export async function summariseChannel(
 
   // Wave 2: read totals, daily series, all three revenue reads, uploads, the series of every
   // format, and the earlier range's totals and revenue when it is read, with its daily series and
-  // daily revenue after them for the charts' earlier line (stillstats#281), in ONE batched cache check.
+  // daily revenue after them for the charts' earlier line (stillstats#281), in ONE batched cache
+  // check.
   // `gateMiss: 'channelTotals'` guarantees a failing Analytics API stops before spending any Data
   // API quota on `uploads` or extra Analytics calls; once `channelTotals` answers, the rest run
   // concurrently (and `uploads` joins any concurrent `/videos` load via singleflight). The earlier

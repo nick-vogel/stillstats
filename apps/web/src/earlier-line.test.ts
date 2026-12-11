@@ -124,6 +124,16 @@ async function readingAt(container: HTMLElement, heading: string, index: number)
   return chart.querySelector('p.visually-hidden[aria-live="polite"] > span')?.textContent
 }
 
+/** Chooses the card named `name`, which puts its chart on. */
+async function chooseCard(container: HTMLElement, name: string) {
+  const toggle = [
+    ...container.querySelectorAll<HTMLButtonElement>('.summary-grid button.card-choose'),
+  ].find(({ textContent }) => textContent === name)
+  if (!toggle) throw new Error(`No ${name} toggle`)
+  await act(async () => toggle.click())
+  await settle()
+}
+
 /** The number at the top edge of the chart headed `heading`. */
 function topLabelOf(container: HTMLElement, heading: string): string | null | undefined {
   return chartIn(container, heading).querySelector('.chart-label')?.textContent
@@ -210,7 +220,8 @@ describe("the charts' earlier line, with the chart grouping and the card compari
       return /Previous/.test((await readingAt(container, heading, 0)) ?? '')
     }
 
-    // With the toggles flag off, #246's chart layout is off, and engaged views and views share one chart.
+    // With the toggles flag off, #246's chart layout is off, and engaged views and views share one
+    // chart.
     expect([
       await drawn({}, 'Engaged views'),
       await drawn({ release_chart_grouping: false }, 'Engaged views'),
@@ -237,6 +248,39 @@ describe("the charts' earlier line, with the chart grouping and the card compari
   })
 })
 
+describe("the revenue charts' earlier line (stillstats#281)", () => {
+  test('a chart draws no earlier line when the earlier days lack its numbers, as when the earlier daily revenue was refused', async () => {
+    const earning = (index: number): Partial<ChannelDay> => ({
+      estimatedRevenue: 2 + index,
+      estimatedAdRevenue: 1,
+      estimatedRedPartnerRevenue: 0,
+    })
+    const api = earlierApi(
+      daysOf('2026-09-28', 7, earning),
+      daysOf('2026-09-21', 7, (index) => ({ engagedViews: 100 + index })),
+    )
+    api.channels = api.channels.map((channel) => ({
+      ...channel,
+      revenueConsentedAt: '2026-09-01T00:00:00.000Z',
+    }))
+    api.summaryRevenue = {
+      estimatedRevenue: 35,
+      estimatedAdRevenue: 7,
+      estimatedRedPartnerRevenue: 0,
+      currency: 'USD',
+      noFormatRevenue: 0,
+      everyFormatRevenue: 35,
+    }
+    const container = await render('?window=last7&chart=daily')
+    await chooseCard(container, 'Estimated revenue')
+
+    expect([
+      await readingAt(container, 'Engaged views', 0),
+      await readingAt(container, 'Estimated revenue', 0),
+    ]).toEqual(['Engaged views 1, Previous 7 days 100', 'Estimated revenue $2.00'])
+  })
+})
+
 describe("the impressions and CTR charts' earlier line (stillstats#281)", () => {
   /** A held day: its impressions at a CTR of 10%. */
   const held = (impressions: number): Partial<ChannelDay> => ({ impressions, ctr: 0.1 })
@@ -255,16 +299,6 @@ describe("the impressions and CTR charts' earlier line (stillstats#281)", () => 
     const container = await render('?window=last7&chart=daily')
     await chooseCard(container, 'Impressions')
     return container
-  }
-
-  /** Chooses the card named `name`, which puts its chart on. */
-  async function chooseCard(container: HTMLElement, name: string) {
-    const toggle = [
-      ...container.querySelectorAll<HTMLButtonElement>('.summary-grid button.card-choose'),
-    ].find(({ textContent }) => textContent === name)
-    if (!toggle) throw new Error(`No ${name} toggle`)
-    await act(async () => toggle.click())
-    await settle()
   }
 
   test('the impressions chart gives the earlier figure only on a day the stored history holds', async () => {

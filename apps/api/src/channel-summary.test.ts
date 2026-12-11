@@ -2490,26 +2490,29 @@ describe("seam 1: the earlier range's days, for the charts' earlier line (stills
     expect(dailyQueriesOver(api, earlier)).toHaveLength(4)
   })
 
-  test('only with both chart flags on does the summary carry the earlier days and ask Google for them', async ({
+  test('only with both chart flags on and the switch on does the summary carry the earlier days and ask Google for them', async ({
     web,
     clock,
   }) => {
     clock.set(noonToday)
-    const read = async (flags: Record<string, boolean>) => {
+    const read = async (flags: Record<string, boolean>, compareToEarlierRange = true) => {
       const api = await startComparingApi(web, flags)
       const { browser, channelId } = await earningCreator(api)
+      if (!compareToEarlierRange) await savePreferences(browser, { compareToEarlierRange })
       const summary = await readSummary(browser, channelId, { window: 'last7' })
       return [summary.body.earlier?.daily?.length, dailyQueriesOver(api, earlier).length]
     }
 
-    // The cards' flags, the stored preference, lifetime and a too-new channel gate the earlier
-    // part as a whole, which the earlier range's own tests above cover.
+    // The cards' flags, lifetime and a too-new channel gate the earlier part as a whole, which the
+    // earlier range's own tests above cover.
     expect([
       await read(chartComparing),
       await read({ ...chartComparing, release_chart_grouping: false }),
       await read({ ...chartComparing, release_chart_toggles: false }),
+      await read(chartComparing, false),
     ]).toEqual([
       [7, 2],
+      [undefined, 0],
       [undefined, 0],
       [undefined, 0],
     ])
