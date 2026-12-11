@@ -240,7 +240,10 @@
 // and with the card comparison on too, the same held read, at 1440x900 and 375px on the last 28
 // days by day and under Week, when the charts' top or height or the numbers table's top in the
 // placeholder is not where it lands, or the engaged views chart paints no earlier line in the
-// accent at a stroke opacity under 1 before its chosen line (stillstats#281).
+// accent at a stroke opacity under 1 before its chosen line (stillstats#281); and with the same
+// held read, at 1440x900 and 375px on the last 365 days in Running total with RPM and CTR chosen,
+// under each grouping, when the charts' top or height or the numbers table's top in the placeholder
+// is not where it lands, or a rate chart is not headed for the grouping in force (stillstats#382).
 // After those, at 1280px in light mode, it drags with
 // the real mouse (stillstats#130): outside edit mode a drag moves nothing and saves nothing; in edit mode a drag
 // of a card's handle onto another card puts it in that card's place, as the arrow keys would, with
@@ -9394,6 +9397,34 @@ try {
                     `${where} the toolbar's place is ${held === null ? 'missing' : at(held)} held and the toolbar ${landed === null ? 'missing' : at(landed)} landed`,
                   )
                 }
+              }
+              if (problems.length > 0) throw new Error(problems.join('; '))
+            },
+            { release_chart_grouping: true },
+          ),
+      )
+    }
+
+    // stillstats#382: with the chart grouping on beside the toggles, the summary's read held through
+    // the Fetch domain, at 1440x900 and 375px, the charts card's top and height and the numbers
+    // table's top are the placeholder's when the numbers land in Running total mode on the last 365
+    // days with RPM and CTR chosen, under each grouping, where each rate chart keeps its own line and
+    // is headed for the grouping in force: the longer heading takes no second line.
+    for (const [width, metrics] of widths) {
+      await walk(
+        `state: the rate charts hold their places in Running total as the numbers land at ${width}`,
+        () =>
+          withChartToggles(
+            async () => {
+              await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+              const problems: string[] = []
+              for (const grouping of ['day', 'week', 'month', 'quarter'] as const) {
+                await chartsLanding(
+                  `With the chart grouping on at ${width}, in Running total under ${grouping}, with RPM and CTR chosen,`,
+                  [`RPM by ${grouping}`, `Click-through rate by ${grouping}`],
+                  problems,
+                  { path: `/app/?window=last365&group=${grouping}&chart=aggregate&card=rpm,ctr` },
+                )
               }
               if (problems.length > 0) throw new Error(problems.join('; '))
             },

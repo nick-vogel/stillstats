@@ -176,7 +176,8 @@ export interface SummaryStart {
  * and the average view duration card, whose chart draws under the Day grouping alone
  * (stillstats#295). With `grouped` (`release_chart_grouping`, stillstats#249) the charts and the
  * numbers table group their days by the grouping in force, and with `chartToggles` too, the charts
- * draw the earlier range's line under their own while the cards show their change (stillstats#281).
+ * draw the earlier range's line under their own while the cards show their change (stillstats#281),
+ * and in Running total mode the RPM and CTR charts keep each point's own rate (stillstats#382).
  */
 function SummaryFiguresView({
   view,
@@ -234,6 +235,8 @@ function SummaryFiguresView({
       uploads: view.uploads,
       part,
       grouped,
+      // The RPM and CTR charts keep each point's own rate in Running total mode (stillstats#382).
+      ownRates: grouped,
       toggled: chartToggles,
       // The views chart, and engaged views alone, with the flag on alone (stillstats#293), and the
       // subscriber charts (stillstats#294).

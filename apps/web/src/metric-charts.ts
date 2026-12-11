@@ -62,6 +62,23 @@ export const metricChartsText = {
   runningTotalHeadings: {
     averageViewDuration: 'Average view duration by day',
   } as Partial<Record<ChartCard, string>>,
+  // The RPM and CTR charts' headings in Running total mode with `release_chart_grouping` on, for
+  // the grouping in force, as each keeps its own line there (stillstats#382). Drafted for Nick's
+  // approval word for word.
+  runningTotalRateHeadings: {
+    rpm: {
+      day: 'RPM by day',
+      week: 'RPM by week',
+      month: 'RPM by month',
+      quarter: 'RPM by quarter',
+    },
+    ctr: {
+      day: 'Click-through rate by day',
+      week: 'Click-through rate by week',
+      month: 'Click-through rate by month',
+      quarter: 'Click-through rate by quarter',
+    },
+  } satisfies Record<RateChart, Record<ChartGrouping, string>>,
   modes: { daily: 'Daily', aggregate: 'Running total' } satisfies Record<ChartMode, string>,
   modesLabel: 'Show numbers as',
   runningTotalNote:
@@ -92,12 +109,39 @@ export function chartHeadingsOf(summaryCharts: boolean): Record<ChartCard, strin
 }
 
 /**
+ * The charts whose line is a rate: with `release_chart_grouping` on (`ownRates`), each draws its
+ * points' own rate in Running total mode, as daily, since a running total adds sums only
+ * (stillstats#382). The average view duration chart keeps its own line whatever the flag
+ * (stillstats#295).
+ */
+export const rateCharts = ['rpm', 'ctr'] as const satisfies readonly ChartCard[]
+export type RateChart = (typeof rateCharts)[number]
+
+export function isRateChart(card: ChartCard): card is RateChart {
+  return (rateCharts as readonly ChartCard[]).includes(card)
+}
+
+/** A chart heading's options: the grouping in force, and whether the rates keep their own line. */
+export interface HeadingOptions {
+  grouping?: ChartGrouping
+  ownRates?: boolean
+}
+
+/**
  * A chart's own heading on a screen in a mode, over its heading toggle's (`chartHeadingsOf`): in
  * Running total mode, the average view duration chart, which keeps its daily line, is headed
- * "Average view duration by day" (stillstats#295); every other chart, and every chart daily, keeps
- * the heading its toggle has.
+ * "Average view duration by day" (stillstats#295), and with `ownRates` the RPM and CTR charts,
+ * which keep theirs, are headed for the grouping in force, such as "RPM by week" (stillstats#382);
+ * every other chart, and every chart daily, keeps the heading its toggle has.
  */
-export function chartHeadingOf(card: ChartCard, mode: ChartMode, summaryCharts: boolean): string {
+export function chartHeadingOf(
+  card: ChartCard,
+  mode: ChartMode,
+  summaryCharts: boolean,
+  { grouping = 'day', ownRates = false }: HeadingOptions = {},
+): string {
+  if (mode === 'aggregate' && ownRates && isRateChart(card))
+    return metricChartsText.runningTotalRateHeadings[card][grouping]
   const runningTotal =
     mode === 'aggregate' ? metricChartsText.runningTotalHeadings[card] : undefined
   return runningTotal ?? chartHeadingsOf(summaryCharts)[card]
@@ -138,6 +182,12 @@ export interface EngagedViewsLines {
 export interface MetricLines {
   /** The drawn days, one array for every chart, so one point reads them all. */
   points: ChartPoint[]
+  /**
+   * The points the RPM and CTR charts draw where they differ from `points`: in Running total mode
+   * with `ownRates`, each point's own figures before the running total, as daily (stillstats#382).
+   * Absent: they draw `points`.
+   */
+  ratePoints?: ChartPoint[]
   engagedViews: EngagedViewsLines
   /**
    * Engaged views alone, the channel summary's engaged views chart with the toggles on, which draws
@@ -222,7 +272,8 @@ export function revenueOf(day: ChartDay): number {
  * times 1,000, or null with no engaged views or no revenue on the day. That revenue is the
  * estimated revenue, or ads plus YouTube Premium with the RPM switch on (`adsAndPremiumOnly`), a
  * missing source amount as 0. A running total day carries the sums up to it, so there it is the RPM
- * to date, never a running sum of daily RPM.
+ * to date, never a running sum of daily RPM, which the RPM chart draws only with
+ * `release_chart_grouping` off: with it on, the chart reads each point's own day (stillstats#382).
  */
 export function dayRpmOf(day: ChartDay, adsAndPremiumOnly = false): number | null {
   if (!('estimatedRevenue' in day)) return null
@@ -245,28 +296,41 @@ function lineOf(values: number[]): MetricLine {
   return bottom < 0 ? { top, bottom } : { top }
 }
 
+/** The stacked charts' options: the RPM switch, and whether the rates keep their own line. */
+export type MetricChartsOptions = RpmOptions & {
+  /**
+   * Whether the RPM and CTR charts draw each point's own rate in Running total mode, as daily, in
+   * place of the rate to date (`release_chart_grouping`, stillstats#382). Off when absent.
+   */
+  ownRates?: boolean
+}
+
 /**
  * Engaged views and views, watch hours, estimated revenue and RPM, and impressions and CTR over
  * the window's days in one mode, each on its own scale and every one over the same days, or null
  * with no day. The API puts revenue on the days exactly when the revenue part answered, so the
  * revenue and RPM charts are there only then, and the history on the days a paid channel's history
  * holds, so the impressions and CTR charts are there only then. The RPM scale follows the RPM
- * switch (`adsAndPremiumOnly`), off by default.
+ * switch (`adsAndPremiumOnly`), off by default. In Running total mode the RPM and CTR charts draw
+ * the rate to date, or with `ownRates` each point's own rate (`ratePoints`, stillstats#382).
  */
 export function metricChartsOf(
   days: ChartDay[],
   mode: ChartMode,
-  { adsAndPremiumOnly = false }: RpmOptions = {},
+  { adsAndPremiumOnly = false, ownRates = false }: MetricChartsOptions = {},
 ): MetricLines | null {
   const views = viewsChartOf(days, mode)
   if (!views) return null
   const drawn = views.points.map(({ day }) => day)
+  const ownRateDays = ownRates && mode === 'aggregate'
+  const rated = ownRateDays ? days : drawn
   const earning = daysCarryRevenue(drawn)
   const held = daysCarryHistory(drawn)
   const present = (values: (number | null)[]) =>
     values.filter((value): value is number => value !== null)
   return {
     points: views.points,
+    ...(ownRateDays ? { ratePoints: days.map((day) => ({ day })) } : {}),
     engagedViews: { top: views.top },
     engagedViewsOnly: lineOf(drawn.map(({ engagedViews }) => engagedViews)),
     views: lineOf(drawn.map(({ views }) => views)),
@@ -281,15 +345,9 @@ export function metricChartsOf(
       : null,
     watchTime: lineOf(drawn.map(({ estimatedMinutesWatched }) => estimatedMinutesWatched)),
     revenue: earning ? lineOf(drawn.map(revenueOf)) : null,
-    rpm: earning
-      ? lineOf(
-          drawn
-            .map((day) => dayRpmOf(day, adsAndPremiumOnly))
-            .filter((rpm): rpm is number => rpm !== null),
-        )
-      : null,
+    rpm: earning ? lineOf(present(rated.map((day) => dayRpmOf(day, adsAndPremiumOnly)))) : null,
     impressions: held ? lineOf(present(drawn.map(impressionsOf))) : null,
-    ctr: held ? lineOf(present(drawn.map(dayCtrOf))) : null,
+    ctr: held ? lineOf(present(rated.map(dayCtrOf))) : null,
   }
 }
 

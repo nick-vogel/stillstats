@@ -30,7 +30,9 @@ import {
   chartsDrawnOf,
   ctrHoverOf,
   engagedViewsHoverOf,
+  type HeadingOptions,
   impressionsHoverOf,
+  isRateChart,
   type MetricLines,
   metricChartsOf,
   metricChartsText,
@@ -137,7 +139,8 @@ interface Plot {
  * note that it counts every format. With `summaryCharts` too, exactly when every day carries it
  * (stillstats#295), the average view duration chart after the subscribers gained chart, in minutes
  * and seconds, headed in its `mode` (`chartHeadingOf`): "by day" in Running total mode, as its line
- * stays each day's own.
+ * stays each day's own. With `ownRates` (stillstats#382), the RPM and CTR charts are headed in
+ * Running total mode for the `grouping` in force too, as their lines stay each point's own.
  */
 function plotsOf(
   charts: MetricLines,
@@ -146,6 +149,7 @@ function plotsOf(
   summaryCharts: boolean,
   netEveryFormat: boolean,
   mode: ChartMode,
+  headingOptions: HeadingOptions,
 ): Plot[] {
   const { engagedViews, engagedViewsOnly, views, watchTime, revenue, rpm, impressions, ctr } =
     charts
@@ -198,7 +202,7 @@ function plotsOf(
     if (rpm && labels.rpm) {
       plots.push({
         card: 'rpm',
-        heading: headings.rpm,
+        heading: chartHeadingOf('rpm', mode, summaryCharts, headingOptions),
         legend: false,
         topText: labels.rpm.top,
         bottomText: labels.rpm.bottom,
@@ -258,7 +262,7 @@ function plotsOf(
       },
       {
         card: 'ctr',
-        heading: headings.ctr,
+        heading: chartHeadingOf('ctr', mode, summaryCharts, headingOptions),
         legend: false,
         topText: labels.ctr.top,
         bottomText: labels.ctr.bottom,
@@ -308,6 +312,25 @@ function ZeroLine({ place }: { place: number }) {
 interface PeriodPoint extends ChartPoint {
   period: Period
   earlier?: ChartDay | undefined
+}
+
+/** The drawn points with the periods they stand for, and the earlier points under them. */
+function periodPointsOf(
+  periods: Period[],
+  drawn: ChartPoint[] | undefined,
+  earlierDrawn: ChartPoint[] | undefined,
+): PeriodPoint[] {
+  return (
+    drawn?.map((point, index) => {
+      const period = periods[index] as Period
+      return {
+        ...point,
+        period,
+        partial: period.partial !== null,
+        earlier: earlierDrawn?.[index]?.day,
+      }
+    }) ?? []
+  )
 }
 
 function MetricPlot({
@@ -422,7 +445,10 @@ function MetricPlot({
  * chart last, from a line at zero, noting with `netSubscribersEveryFormat` that it counts every
  * format (stillstats#294). With `summaryCharts` too, under the Day grouping alone, the average view
  * duration chart after the subscribers gained chart, each day's own figure in both modes, headed
- * "Average view duration by day" in Running total mode (stillstats#295). The
+ * "Average view duration by day" in Running total mode (stillstats#295). With `ownRates`
+ * (`release_chart_grouping`, stillstats#382), the RPM and CTR charts draw each point's own rate in
+ * Running total mode, as daily, with their earlier line and hover cards, headed for the grouping in
+ * force, such as "RPM by week", since a running total adds sums only. The
  * revenue chart shows only when the days carry
  * revenue and the total names its currency, which its amounts show in, and the RPM chart after it
  * exactly then. The mode is the address's, then the saved preference, then daily (`chartModeOf`).
@@ -456,6 +482,7 @@ export function MetricCharts({
   uploads,
   part,
   grouped = false,
+  ownRates = false,
   toggled = false,
   summaryCharts = false,
   subscribersCard = false,
@@ -483,6 +510,12 @@ export function MetricCharts({
    * detail, whose charts stay daily.
    */
   grouped?: boolean
+  /**
+   * Whether the RPM and CTR charts keep each point's own rate in Running total mode
+   * (`release_chart_grouping`, stillstats#382), on the channel summary and a video's detail screen:
+   * off when absent.
+   */
+  ownRates?: boolean
   /**
    * Whether `release_chart_toggles` is on (stillstats#290), on the channel summary and a video's
    * detail screen (stillstats#292): off when absent. With it on, each chart below the first plots
@@ -538,26 +571,27 @@ export function MetricCharts({
       earlier
         ? metricChartsOf(earlierPointsOf(earlier.days, days, grouping), mode, {
             adsAndPremiumOnly,
+            ownRates,
           })
         : null,
-    [earlier, days, grouping, mode, adsAndPremiumOnly],
+    [earlier, days, grouping, mode, adsAndPremiumOnly, ownRates],
   )
   const charts = useMemo(() => {
-    const own = metricChartsOf(pointDays, mode, { adsAndPremiumOnly })
+    const own = metricChartsOf(pointDays, mode, { adsAndPremiumOnly, ownRates })
     return own && withEarlierScalesOf(own, earlierCharts)
-  }, [pointDays, mode, adsAndPremiumOnly, earlierCharts])
+  }, [pointDays, mode, adsAndPremiumOnly, ownRates, earlierCharts])
   const points = useMemo(
-    () =>
-      charts?.points.map((point, index) => {
-        const period = periods[index] as Period
-        return {
-          ...point,
-          period,
-          partial: period.partial !== null,
-          earlier: earlierCharts?.points[index]?.day,
-        }
-      }) ?? [],
+    () => periodPointsOf(periods, charts?.points, earlierCharts?.points),
     [charts, periods, earlierCharts],
+  )
+  // The RPM and CTR charts' points: each point's own rate with `ownRates` in Running total mode
+  // (stillstats#382), else the same points as every chart's.
+  const ratePoints = useMemo(
+    () =>
+      charts?.ratePoints
+        ? periodPointsOf(periods, charts.ratePoints, earlierCharts?.ratePoints)
+        : points,
+    [charts, periods, earlierCharts, points],
   )
   // Each point's x is its index, kept with the charts.
   const xs = useMemo(() => points.map((_, index) => index), [points])
@@ -598,6 +632,7 @@ export function MetricCharts({
     summaryCharts,
     netSubscribersEveryFormat,
     mode,
+    { grouping, ownRates },
   ).filter(({ card }) => drawn.includes(card) && (shown === null || shown.includes(card)))
 
   const modes = <ChartModes mode={mode} onChange={changeMode} />
@@ -631,7 +666,7 @@ export function MetricCharts({
         <Fragment key={plot.card}>
           <MetricPlot
             plot={plot}
-            points={points}
+            points={isRateChart(plot.card) ? ratePoints : points}
             earlierName={earlier && earlierDrawn.includes(plot.card) ? earlier.name : null}
             group={group}
             overlay={

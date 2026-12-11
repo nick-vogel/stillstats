@@ -95,7 +95,9 @@ export function netSubscribersOf(day: ChartDay): number | null {
  * carry it, and its subscribers gained and net subscribers when they carry them. The last day's
  * numbers can differ from YouTube's own total over the window, which is never a sum of the days. A
  * day the stored history holds carries the impressions of every held day up to it, and their
- * channel CTR (ADR 0013), never a sum of daily CTRs; a day it does not hold carries neither.
+ * channel CTR (ADR 0013), never a sum of daily CTRs; a day it does not hold carries neither. The CTR
+ * chart draws that CTR to date only with `release_chart_grouping` off: with it on, it reads each
+ * point's own day (stillstats#382).
  */
 export function runningTotalOf<Day extends ChartDay>(days: Day[]): Day[] {
   const columns = summedColumnsOf(days)

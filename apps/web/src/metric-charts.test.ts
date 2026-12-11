@@ -9,6 +9,7 @@
 import type { ChannelDay, RevenueCurrency, VideoDay } from '@creator-analytics/api-types'
 import { describe, expect, test } from 'vitest'
 import { revenueCardOf } from './cards.ts'
+import { dayCtrOf, impressionsOf } from './history.ts'
 import { everythingSaved, revenueOnlySaved } from './layout-seeds.ts'
 import {
   averageViewDurationHoverOf,
@@ -31,6 +32,7 @@ import {
   metricChartsOf,
   netSubscribersHoverOf,
   revenueHoverOf,
+  revenueOf,
   rpmHoverOf,
   scaleLabelsOf,
   subscribersGainedHoverOf,
@@ -1374,6 +1376,70 @@ describe('the average view duration chart', () => {
       'Engaged views',
       'Engaged views and views',
       'Average view duration',
+    ])
+  })
+})
+
+// stillstats#382: a running total adds sums only. With `ownRates` (`release_chart_grouping`), the
+// RPM and CTR charts draw each point's own rate in Running total, as they do daily.
+describe('the RPM and CTR charts as a running total with their own rates (stillstats#382)', () => {
+  const held = (date: string, impressions: number, ctr: number): ChannelDay => ({
+    ...earned(date, 10, 20, 60, 0),
+    impressions,
+    ctr,
+  })
+  // An RPM of 100, then 300: to date, 100 then 200. A CTR of 2%, then 10%: to date, 2% then 8%.
+  const rated = [
+    { ...held('2026-09-01', 100, 0.02), estimatedRevenue: 1 },
+    { ...held('2026-09-02', 300, 0.1), estimatedRevenue: 3 },
+  ]
+  const own = metricChartsOf(rated, 'aggregate', { ownRates: true })
+  const rateDays = (own?.ratePoints ?? own?.points ?? []).map(({ day }) => day)
+
+  test("each point of the RPM chart is the point's own RPM, on a scale to the highest of them", () => {
+    expect([rateDays.map((day) => dayRpmOf(day)), own?.rpm]).toEqual([[100, 300], { top: 300 }])
+  })
+
+  test("each point of the CTR chart is the point's own CTR, on a scale to the highest of them", () => {
+    expect([rateDays.map((day) => dayCtrOf(day)), own?.ctr]).toEqual([[0.02, 0.1], { top: 0.1 }])
+  })
+
+  test('the sums keep their running total, impressions among them', () => {
+    expect([
+      own?.points.map(({ day }) => impressionsOf(day)),
+      own?.points.map(({ day }) => revenueOf(day)),
+    ]).toEqual([
+      [100, 400],
+      [1, 4],
+    ])
+  })
+
+  test('the RPM and CTR charts are headed for the grouping in force as a running total, and keep their own heading daily or without them', () => {
+    const headingOf = (
+      card: 'rpm' | 'ctr',
+      mode: 'daily' | 'aggregate',
+      grouping: 'day' | 'week' | 'month' | 'quarter',
+      ownRates: boolean,
+    ) => chartHeadingOf(card, mode, true, { grouping, ownRates })
+
+    expect([
+      headingOf('rpm', 'aggregate', 'day', true),
+      headingOf('rpm', 'aggregate', 'week', true),
+      headingOf('rpm', 'aggregate', 'month', true),
+      headingOf('ctr', 'aggregate', 'quarter', true),
+      headingOf('rpm', 'daily', 'week', true),
+      headingOf('ctr', 'daily', 'day', true),
+      headingOf('rpm', 'aggregate', 'day', false),
+      headingOf('ctr', 'aggregate', 'day', false),
+    ]).toEqual([
+      'RPM by day',
+      'RPM by week',
+      'RPM by month',
+      'Click-through rate by quarter',
+      'RPM',
+      'Impressions click-through rate',
+      'RPM',
+      'Impressions click-through rate',
     ])
   })
 })
