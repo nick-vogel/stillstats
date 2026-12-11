@@ -195,7 +195,7 @@ Share of the felt wait: the sum of every `answer_shown` time before #146, 353.6 
 |    4 | The startup chain and the bundle            |                                                                                                                                17% before #146 | 348 ms per load                                                                                                             | #146, shipped; the bundle-size guard holds it: stillstats#220          |
 |    5 | The `quota_usage` lock, the session read    |                                                                                                                      not measurable / under 1% |                                                                                                                             | none                                                                   |
 
-For stillstats#215, which decided on these numbers (no framework migration; the browser cache is TanStack Query, after #217 and #218): of the wait before #146, the part a client cache and router could remove is cause 3, between 12% and 42%, and cause 4, which #146 has already removed without one. Causes 1 and 2, 58% together, are on the server: a client cache cannot make a first look at a window faster, and only a revisit skips the list rebuild. A creator who never returns to an answer gets nothing from a client cache, and every creator gets something from causes 1 and 2.
+For stillstats#215, which decided on these numbers (no framework migration; the browser cache is TanStack Query, after #217 and #218): of the wait before #146, the part a client cache and router could remove is at most cause 3, between 12% and 42%, and cause 4, which #146 has already removed without one. Causes 1 and 2, 58% together, are on the server: a client cache cannot make a first look at a window faster, and only a revisit skips the list rebuild. A creator who never returns to an answer gets nothing from a client cache, and every creator gets something from causes 1 and 2.
 
 ### The p75 wait, cause by cause
 
@@ -203,7 +203,7 @@ The same causes against the p75 answer on `/app/` before #146, which is where 23
 
 | Answer      |      p75 | Server: cold Google reads | Server: list rebuild |         Browser: startup and bundle |                                                                                 Browser: no answer kept |
 | ----------- | -------: | ------------------------: | -------------------: | ----------------------------------: | ------------------------------------------------------------------------------------------------------: |
-| Warm change |   745 ms |                         0 |   about 380 ms (51%) |                                   0 |                      46 of the 118 warm changes are returns; a client cache saves each one's whole wait |
+| Warm change |   745 ms |                         0 |   about 380 ms (51%) |                                   0 |   46 of the 118 warm changes are returns; a client cache saves at most each one's wait, less its render |
 | Cold change | 4,627 ms |      about 3,880 ms (84%) |    about 380 ms (8%) |                                   0 | 0: a first look, or a read past the server cache's window, where stillstats#219 shows no browser answer |
 | Warm load   | 1,292 ms |                         0 |   about 380 ms (29%) | about 348 ms (27%), removed by #146 |                     68 of the 75 warm loads repeat a window, 32 of them coming back from another screen |
 | Cold load   | 3,122 ms |      about 1,830 ms (59%) |   about 380 ms (12%) | about 348 ms (11%), removed by #146 | 0: a first look, or a read past the server cache's window, where stillstats#219 shows no browser answer |
@@ -273,7 +273,7 @@ The changes on `/app/`, by what changed:
 | window  | warm  |   3 | 1,140 | 1,268 | 1,371 |      18, 1,130 |
 | window  | cold  |   5 | 1,464 | 1,758 | 1,876 |       8, 4,627 |
 
-A warm `/app/` answer, load or change, now takes about half as long at p75 as it did before #146, and so does a warm retention load. A cold answer takes 11 to 62% less, by screen. The exception is a warm `/app/videos/:id` load, 1,517 ms at p75 from 872, on 6 loads. The share of answers that were cold rose, from 61 of 298 (20%) to 27 of 77 (35%): with fewer visits, more of them came after the read cache's window had run out.
+A warm `/app/` answer, load or change, now takes about half as long at p75 as it did before #146, and so does a warm retention load. A cold answer takes 11 to 62% less, by screen. The exception is a warm `/app/videos/:id` load, 1,517 ms at p75 from 872, on 6 loads. The share of answers that were cold rose, from 61 of 298 (20%) to 27 of 77 (35%). A likely reason, not measured: with fewer visits, more of them came after the read cache's window had run out.
 
 ### The budgets
 
@@ -295,9 +295,9 @@ The API log line, 2026-12-10 07:23 to 2026-12-11 14:08 UTC, in ms. Cold means at
 
 The "before" column is the log line after #146 and before the fixes, 2026-12-04 18:16 to 20:02 UTC.
 
-- **The uploads list never waited on Google.** Of 81 `uploads` reads, 61 hit and 20 answered `stale` with no Google wait; none missed. Before the fixes one cold `uploads` read took 5,004 ms.
+- **In the log's 31 hours, the uploads list never waited on Google.** Of 81 `uploads` reads, 61 hit and 20 answered `stale` with no Google wait; none missed. Before the fixes one cold `uploads` read took 5,004 ms.
 - **The list rebuild is gone.** A warm video list spends 35 ms in process at p50, from 381 ms, about what `GET /api/channels` spends.
-- **What a cold answer waits on now is the analytics reads.** The slowest cold video list, 2,680 ms, waited on `videoMetrics` (1,118 ms of Google time) and `videoRevenue` (603 ms). The slowest cold summary, 2,118 ms, read eight analytics batches of 134 to 370 ms each.
+- **In the log, what a cold answer waits on is the analytics reads.** The slowest cold video list, 2,680 ms, waited on `videoMetrics` (1,118 ms of Google time) and `videoRevenue` (603 ms). The slowest cold summary, 2,118 ms, read eight analytics batches of 134 to 370 ms each.
 
 GlitchTip, the whole period since 2026-11-25 at a sample rate of 1.0, so the baseline's traces are still in it:
 
@@ -325,32 +325,32 @@ GlitchTip, the whole period since 2026-11-25 at a sample rate of 1.0, so the bas
 | youtube.com channel page | warm  |   4 |   768 |   947 | 1,045 |           10, 3,613 |
 | youtube.com watch page   | warm  |   4 |   924 |   980 | 1,110 |            9, 3,277 |
 
-The public pages, which read a channel's pills page by page (creator-analytics#540), now show a warm pill in about 1 s at p75, from 3.2 to 3.6 s: the paging is still there, but each page no longer rebuilds the whole list. On 10 events this is a direction, not a figure.
+The public pages, which read a channel's pills page by page (creator-analytics#540), now show a warm pill in about 1 s at p75, from 3.2 to 3.6 s. That fits #218, since each page no longer rebuilds the whole list, though the extension's timing does not show where the time went. On 10 events this is a direction, not a figure.
 
 ### The causes, after the fixes
 
 Share of the felt wait: the sum of every `answer_shown` time in the window, 73.6 s over 77 answers (an average of 0.96 s an answer, from 1.19 s before #146). The method is the baseline's, and on the data before #146 it gives the baseline's shares again. The shares overlap, so they do not add up to 100%.
 
-| Rank | Cause                                   | Before #146 | After the fixes | Number after                                                                                 |
-| ---: | --------------------------------------- | ----------: | --------------: | -------------------------------------------------------------------------------------------- |
-|    1 | Cold Google reads                       |         33% |             51% | 37.3 s over 27 cold answers; in the API log they are analytics reads, never the uploads list |
-|    2 | The video list rebuilt on every request |         25% |              3% | 35 ms in process on each of 62 `/app/` answers                                               |
-|    3 | The browser keeping no answer           |   12 to 42% |       4% to 25% | below                                                                                        |
-|    4 | The startup chain and the bundle        |         17% |              8% | 109 ms per load (a warm load's median less a warm change's), 53 loads                        |
+| Rank | Cause                                   | Before #146 | After the fixes | Number after                                                                                                                   |
+| ---: | --------------------------------------- | ----------: | --------------: | ------------------------------------------------------------------------------------------------------------------------------ |
+|    1 | Cold Google reads                       |         33% |             51% | 37.3 s over 27 cold answers; in the API log they are analytics reads, never the uploads list                                   |
+|    2 | The video list rebuilt on every request |         25% |              3% | 35 ms, the warm video list's in-process p50 from the API log, taken for each of 62 `/app/` answers as the baseline took 380 ms |
+|    3 | The browser keeping no answer           |   12 to 42% |       4% to 25% | below                                                                                                                          |
+|    4 | The startup chain and the bundle        |         17% |              8% | 109 ms, `/app/`'s warm load median less its warm change median, taken for each of 53 loads on every screen                     |
 
-Cause 1's share grew because the others shrank and more answers were cold, not because a cold answer got slower: a cold answer is 11 to 62% faster at p75 than before #146, by screen.
+Causes 2 and 4 take one typical figure for every answer, as the baseline did, so they are estimates of size, not each answer's own cost. Cause 1's share grew because the others shrank and more answers were cold, not because a cold answer got slower: a cold answer is 11 to 62% faster at p75 than before #146, by screen.
 
 ### Cause 3, the browser keeping no answer
 
-This is what stillstats#219 targets. Its share splits three ways, because a cache held in the page's memory, as TanStack Query keeps it, saves a return inside the page and not a page loaded again:
+This is what stillstats#219 targets. Its share splits three ways, because a cache held in the page's memory, as TanStack Query keeps it, can shorten a return inside the page and not a page loaded again:
 
-| Part                                                                   | Before #146                    | After the fixes            | An in-memory cache saves it |
-| ---------------------------------------------------------------------- | ------------------------------ | -------------------------- | --------------------------- |
-| A change toggled back (the second change of a control within a minute) | 49 of 130 changes, 43.0 s, 12% | 7 of 24 changes, 2.9 s, 4% | yes                         |
-| An `/app/` window loaded again, coming back from another screen        | 32 loads, 30.6 s, 9%           | 7 loads, 2.0 s, 3%         | yes                         |
-| An `/app/` window loaded again by a reload or a new tab                | 49 loads, 73.3 s, 21%          | 14 loads, 13.9 s, 19%      | no                          |
+| Part                                                                   | Before #146                    | After the fixes            | An in-memory cache can shorten it |
+| ---------------------------------------------------------------------- | ------------------------------ | -------------------------- | --------------------------------- |
+| A change toggled back (the second change of a control within a minute) | 49 of 130 changes, 43.0 s, 12% | 7 of 24 changes, 2.9 s, 4% | yes, down to its render           |
+| An `/app/` window loaded again, coming back from another screen        | 32 loads, 30.6 s, 9%           | 7 loads, 2.0 s, 3%         | yes, down to its render           |
+| An `/app/` window loaded again by a reload or a new tab                | 49 loads, 73.3 s, 21%          | 14 loads, 13.9 s, 19%      | no                                |
 
-**What stillstats#219 as written can save, by this estimate: 7% of the felt wait after the fixes (2.9 plus 2.0 s of 73.6), down from 21% before #146.** Counting the reloads, which only an answer kept across a page load could save, the ceiling is 25%, from 42%. A warm change is now 295 ms at p50, so a toggled-back change it saves is a third of a second, where before it was more than half a second. Every part is an estimate, with two limits. The events carry what changed, never its value, so a control changed from A to B and then to C within a minute counts the second change as a return though C was never shown. And a load counted as a reload is one whose session's previous answer was on the same screen, since the events carry no flag for a page load.
+**What stillstats#219 as written can save, by this estimate: at most 7% of the felt wait after the fixes (2.9 plus 2.0 s of 73.6), down from 21% before #146.** It is a ceiling, since `answer_shown` runs through the render, which a cached answer still pays. Counting the reloads, which only an answer kept across a page load could save, the ceiling is 25%, from 42%. The returns' own waits are short now: the 7 toggled-back changes took a median 296 ms (544 ms for the 49 before #146), and the 7 returns to `/app/` from another screen a median 264 ms (886 ms for the 32 before). Every part is an estimate, with two limits. The events carry what changed, never its value, so a control changed from A to B and then to C within a minute counts the second change as a return though C was never shown. And a load counted as a reload is one whose session's previous answer was on the same screen, since the events carry no flag for a page load.
 
 ### The p75 wait, cause by cause
 
@@ -358,10 +358,12 @@ The same causes against the p75 answer on `/app/` after the fixes, where 62 of t
 
 | Answer      |      p75 | Server: cold Google reads | Server: list rebuild | Browser: startup and bundle |                                                                                 Browser: no answer kept |
 | ----------- | -------: | ------------------------: | -------------------: | --------------------------: | ------------------------------------------------------------------------------------------------------: |
-| Warm change |   358 ms |                         0 |    about 35 ms (10%) |                           0 |                        7 of the 18 warm changes are returns; a client cache saves each one's whole wait |
+| Warm change |   358 ms |                         0 |    about 35 ms (10%) |                           0 |     7 of the 18 warm changes are returns; a client cache saves at most each one's wait, less its render |
 | Cold change | 1,758 ms |      about 1,400 ms (80%) |     about 35 ms (2%) |                           0 | 0: a first look, or a read past the server cache's window, where stillstats#219 shows no browser answer |
 | Warm load   |   599 ms |                         0 |     about 35 ms (6%) |          about 109 ms (18%) |                      18 of the 24 warm loads repeat a window, 7 of them coming back from another screen |
 | Cold load   | 2,788 ms |      about 2,190 ms (79%) |     about 35 ms (1%) |           about 109 ms (4%) | 0: a first look, or a read past the server cache's window, where stillstats#219 shows no browser answer |
+
+The rebuild and startup columns take one typical figure for every row (the warm video list's in-process p50 and the warm load and change medians' gap), as the before table did, so they size each cause at p75 rather than measure it there. The cold Google column is the cold p75 less the warm p75 of the same answer.
 
 A cold answer can still be a return: 3 of the window's 21 repeated `/app/` loads were cold, after their reads had outlived the server cache. Before #146, 13 of the 81 repeated loads were cold, and 3 of the 49 changes counted as returns were cold. The browser cache saves none of them: stillstats#219's acceptance criteria show no browser answer past the server cache's window.
 
