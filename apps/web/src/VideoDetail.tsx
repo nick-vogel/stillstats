@@ -2,6 +2,7 @@ import {
   currencyOf,
   type ListedChannel,
   pacificDayOf,
+  type RangeBounds,
   type ThumbnailSize,
   type VideoDetailAnswer,
   type VideoFormat,
@@ -695,6 +696,7 @@ export function VideoDetail({
   chartToggles = false,
   ownRates = false,
   summaryRhythm = false,
+  channelBounds = null,
 }: {
   channel: ListedChannel | null
   video: string
@@ -718,6 +720,12 @@ export function VideoDetail({
    * outside App. With it, the note on how current the numbers are is the controls bar's.
    */
   summaryRhythm?: boolean | undefined
+  /**
+   * The bounds App holds for the channel on view, from its last answer on the channel screen, or
+   * none. With `summaryRhythm`, the bar takes them until the screen's own answer lands, so a video
+   * opened from the list decides its processed line as it will once it lands (stillstats#398).
+   */
+  channelBounds?: RangeBounds | null
 }) {
   const channelId = channel === null ? null : channel.id
   const revenueConsented = channel !== null && channel.revenueConsentedAt !== null
@@ -755,7 +763,8 @@ export function VideoDetail({
   )
 
   // The bar's bounds stay those of the channel's last landed detail while the next one is read.
-  const [bounds, takeBounds] = useChannelBounds(channelId)
+  const [landedBounds, takeBounds] = useChannelBounds(channelId)
+  const bounds = landedBounds ?? (summaryRhythm ? channelBounds : null)
   useEffect(() => {
     if (view?.kind === 'detail' && channelId !== null) takeBounds(boundsOf(view.answer))
   }, [view, channelId, takeBounds])

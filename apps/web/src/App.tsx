@@ -1665,6 +1665,7 @@ export function App({
                           chartToggles={flagOf(clientSettings, 'release_chart_toggles')}
                           ownRates={flagOf(clientSettings, 'release_chart_grouping')}
                           summaryRhythm={summaryRhythm}
+                          channelBounds={channelBounds}
                         />
                       </Suspense>
                     ) : screenShown && route.retention ? (

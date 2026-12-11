@@ -207,7 +207,8 @@
 // holding the note on the line's day, or a real Escape leaves focus off the button
 // (stillstats#385); at 1440px and 375px, on the channel screen and a video's detail screen, it
 // fails when the bar holds that line on a custom range ending before the last processed day or
-// misses it on the last 28 days, while the change's reads are held or once they land, or when
+// misses it on the last 28 days, there or on a video's detail screen opened from the channel
+// screen, while the change's reads are held or once they land, or when
 // anything in the bar moves as the answer lands (stillstats#398); at 1440px and 375px it fails when that toggletip or an upload marker's tooltip,
 // or its button, or a chart's hover card paints over the stuck controls bar once the page scrolls
 // it under the bar, when a popup has left its button, or when the popup of a button just under the
@@ -10839,7 +10840,9 @@ try {
   // on how current the numbers are only on a range that reaches the last processed day, and its
   // placeholder decides the same from the address and the day the bar holds, so nothing in it moves
   // as the answer lands. On the channel screen and on the newest video's detail screen, from a
-  // custom range ending before that day, a pick of the last 28 days, then Back to the custom range.
+  // custom range ending before that day, a pick of the last 28 days, then Back to the custom range;
+  // and from the channel screen in the last 28 days, the newest video's detail screen opened in the
+  // page, whose bar takes the channel's bounds until the video's own answer lands.
   // With each change's reads held through the Fetch domain, the bar holds the line or not as the
   // range says, its button with it, and each child of the bar, and the line, has the box it has
   // once the reads are let go and the answer lands. The stub answers a video's detail in calendar
@@ -10876,7 +10879,9 @@ try {
         )
       })
     }
-    const changes = [
+    const detailPath = `/app/videos/${encodeURIComponent(newestVideo.id)}`
+    const opened = `opening the newest video's detail screen`
+    const picks = [
       ['a pick of the last 28 days', 'last28', true],
       ['Back to the custom range', null, false],
     ] as const
@@ -10884,11 +10889,17 @@ try {
       ['1440px', wideAt(1440)],
       ['375px', narrow],
     ] as const) {
-      for (const [screen, path] of [
-        ['the channel screen', '/app/?window=custom&from=2026-09-01&to=2026-09-07'],
+      for (const [screen, path, changes] of [
+        ['the channel screen', '/app/?window=custom&from=2026-09-01&to=2026-09-07', picks],
         [
           "a video's detail screen",
-          `/app/videos/${encodeURIComponent(newestVideo.id)}?window=custom&from=${newestVideo.publishDay}&to=${addDays(lastProcessedDay, -1)}`,
+          `${detailPath}?window=custom&from=${newestVideo.publishDay}&to=${addDays(lastProcessedDay, -1)}`,
+          picks,
+        ],
+        [
+          'the channel screen, then a video',
+          '/app/?window=last28',
+          [[opened, `${detailPath}?window=last28`, true]],
         ],
       ] as const) {
         await walk(
@@ -10907,7 +10918,11 @@ try {
                 heldSummaryReads.length = 0
                 await send('Fetch.enable', { patterns: [{ urlPattern: '*/api/channels/*' }] })
                 try {
-                  if (window === null) await evaluate('history.back()')
+                  if (change === opened) {
+                    await evaluate(
+                      `history.pushState(null, '', ${JSON.stringify(window)}); dispatchEvent(new PopStateEvent('popstate'))`,
+                    )
+                  } else if (window === null) await evaluate('history.back()')
                   else await pick(await control('combobox', 'Date range'), window)
                   await awaitHeld(heldSummaryReads, `${where} after ${change}, no read was held`)
                   await placedAgain()
@@ -10926,7 +10941,7 @@ try {
                   ] as const) {
                     if (read.line !== holds || read.button !== holds) {
                       problems.push(
-                        `after ${change}, ${state}, the bar ${read.line ? 'holds' : 'holds no'} line and ${read.button ? 'a' : 'no'} button`,
+                        `after ${change}, ${state}, the bar holds ${read.line ? 'the' : 'no'} line and ${read.button ? 'its' : 'no'} button`,
                       )
                     }
                   }

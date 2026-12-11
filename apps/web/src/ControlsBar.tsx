@@ -180,7 +180,7 @@ function useCalendarMonths(): 1 | 2 {
  * (`ProcessedLine`), so the bar's rows are the same with the line and without it. It shows only
  * while the range on view reaches that day (`rangeReachesLastProcessedDay`, stillstats#398), read
  * from the route and the bounds the bar holds, so the bar decides the same while the next answer
- * is read as once it lands; on a video's detail screen, `publishDay` is the video's.
+ * is read as once it lands.
  */
 export function ControlsBar({
   route,

@@ -520,42 +520,42 @@ describe('a day picked on the custom range Calendar', () => {
 describe('whether the range in force reaches the last processed day (stillstats#398)', () => {
   const lastDay = '2026-10-13'
   test.for([
-    ['the last 7 days', { window: 'last7' }, undefined, true],
-    ['Lifetime', { window: 'lifetime' }, undefined, true],
+    ['the last 7 days', 'reaches it', { window: 'last7' }, undefined],
+    ['Lifetime', 'reaches it', { window: 'lifetime' }, undefined],
     [
-      'a custom range ending on the last processed day',
+      'a custom range ending on it',
+      'reaches it',
       { window: 'custom', range: { from: '2026-10-01', to: lastDay } },
       undefined,
-      true,
     ],
     [
       'a custom range ending the day before it',
+      'ends before it',
       { window: 'custom', range: { from: '2026-10-01', to: '2026-10-12' } },
       undefined,
-      false,
     ],
-    ['first 7 days on the channel screen', { window: 'first7' }, undefined, true],
+    ['the first 7 days on the channel screen', 'reaches it', { window: 'first7' }, undefined],
     [
-      'first 7 days of a video whose seventh day is the last processed day',
+      'the first 7 days of a video whose seventh day is the last processed day',
+      'reaches it',
       { window: 'first7' },
       '2026-10-07',
-      true,
     ],
     [
-      'first 7 days of a video whose seventh day is the day before it',
+      'the first 7 days of a video whose seventh day is the day before it',
+      'ends before it',
       { window: 'first7' },
       '2026-10-06',
-      false,
     ],
-    ['publish day of a video published on it', { window: 'first1' }, lastDay, true],
+    ['the publish day of a video published on it', 'reaches it', { window: 'first1' }, lastDay],
     [
-      'publish day of a video published the day before it',
+      'the publish day of a video published the day before it',
+      'ends before it',
       { window: 'first1' },
       '2026-10-12',
-      false,
     ],
-    ['publish day of a video with no publish day', { window: 'first1' }, null, true],
-  ] as const)('%s: %s', ([, choice, publishDay, reaches]) => {
-    expect(rangeReachesLastProcessedDay(choice, lastDay, publishDay)).toBe(reaches)
+    ['the publish day of a video with no publish day', 'reaches it', { window: 'first1' }, null],
+  ] as const)('%s %s', ([, reaches, choice, publishDay]) => {
+    expect(rangeReachesLastProcessedDay(choice, lastDay, publishDay)).toBe(reaches === 'reaches it')
   })
 })

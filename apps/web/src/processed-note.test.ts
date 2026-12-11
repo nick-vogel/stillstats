@@ -205,39 +205,68 @@ describe('the line on how current the numbers are shows only on a range that rea
   // by that day it has 4 days processed: its "Publish day" ended on 2026-10-01, and its first 7
   // days run past 2026-10-04.
   const ranges = [
-    ['the summary in the last 28 days', '?window=last28', true],
-    ['the summary in Lifetime', '?window=lifetime', true],
     [
       'the summary in a custom range ending on the last processed day',
+      'holds the line',
       '?window=custom&from=2026-09-05&to=2026-10-04',
-      true,
     ],
     [
       'the summary in a custom range ending before it',
+      'holds no line',
       '?window=custom&from=2026-09-01&to=2026-09-30',
-      false,
     ],
-    ['the launch chart, whose newest videos run to it', '?window=first7', true],
-    ["a video's detail screen in the last 28 days", 'videos/video-1?window=last28', true],
+    ['the launch chart, whose newest videos run to it', 'holds the line', '?window=first7'],
     [
       "a video's detail screen in a window after publish it is still in",
+      'holds the line',
       'videos/video-1?window=first7',
-      true,
     ],
-    ["a video's detail screen on a publish day long past", 'videos/video-1?window=first1', false],
+    [
+      "a video's detail screen on a publish day long past",
+      'holds no line',
+      'videos/video-1?window=first1',
+    ],
     [
       "a video's detail screen in a custom range ending before the last processed day",
+      'holds no line',
       'videos/video-1?window=custom&from=2026-09-01&to=2026-10-03',
-      false,
     ],
   ] as const
 
-  test.for(ranges)('on %s, the bar holds the line: %s', async ([, address, holds]) => {
+  test.for(ranges)('on %s, the bar %s', async ([, holds, address]) => {
     apiWith(true)
     rendered = await renderApp(address)
 
     expect(document.querySelector('.controls-bar')).not.toBeNull()
-    expect(barHoldsLine()).toBe(holds)
+    expect(barHoldsLine()).toBe(holds === 'holds the line')
+  })
+
+  test("a video's detail screen opened from the channel screen holds the line while its own answer is read, as it does once that lands", async () => {
+    const api = apiWith(true)
+    rendered = await renderApp('?window=last28')
+    expect(barHoldsLine()).toBe(true)
+    // App renders under StrictMode, so the screen's answer is read twice.
+    const reads = [
+      api.hold('GET /api/channels/c-1/videos/video-1'),
+      api.hold('GET /api/channels/c-1/videos/video-1'),
+    ]
+
+    await act(async () => {
+      window.history.pushState(null, '', '/videos/video-1?window=last28')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    await settle()
+
+    expect(document.querySelector('.video-detail')).not.toBeNull()
+    expect(stillLoading()).toBe(true)
+    expect(barHoldsLine()).toBe(true)
+
+    await act(async () => {
+      for (const read of reads) read.release()
+    })
+    await settle()
+
+    expect(barHoldsLine()).toBe(true)
   })
 
   // App renders under StrictMode, so each screen's answer is read twice and the second read is the
@@ -272,7 +301,7 @@ describe('the line on how current the numbers are shows only on a range that rea
       ['videos/video-1'],
     ],
   ] as const) {
-    test(`on ${screen}, a change from ${from} to ${to} decides the line from the address and the kept processed day while the next answer is read`, async () => {
+    test(`on ${screen}, a change from ${from} to ${to} ${holds ? 'shows the line' : 'shows no line'} while the next answer is read, decided from the address and the kept processed day, and once it lands`, async () => {
       const api = apiWith(true)
       rendered = await renderApp(from)
       expect(barHoldsLine()).toBe(!holds)
