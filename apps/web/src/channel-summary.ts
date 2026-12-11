@@ -1,4 +1,5 @@
 import type {
+  ChannelDay,
   ChannelRevenue,
   ChannelSummaryAnswer,
   ErrorAnswer,
@@ -351,16 +352,17 @@ export function summaryViewOf(
   // and net subscribers from their own days. With a format chosen, their whole channel's
   // subscribers are no read of theirs, so they carry none, and the net subscribers chart draws no
   // earlier line.
-  const earlierDaily = earlier?.daily
-  const earlierLine = earlierDaily
-    ? {
-        days: withNetSubscribersOf(
-          revenueShown ? earlierDaily : earlierDaily.map(withoutRevenue),
-          undefined,
-          body.format,
-        ),
-        name: earlierLineNameOf(earlier, locale),
-      }
+  const chartDaysOf = (
+    days: ChannelDay[],
+    everyFormatSubscribers?: ChannelSummaryAnswer['everyFormatSubscribers'],
+  ) =>
+    withNetSubscribersOf(
+      revenueShown ? days : days.map(withoutRevenue),
+      everyFormatSubscribers,
+      body.format,
+    )
+  const earlierLine = earlier?.daily
+    ? { days: chartDaysOf(earlier.daily), name: earlierLineNameOf(earlier, locale) }
     : null
   return {
     kind: 'figures',
@@ -374,11 +376,7 @@ export function summaryViewOf(
     currencyNote: revenueShown && metrics.has('revenue') ? revenueText.currencyNote : null,
     historyNote: history && historyShown ? historyNoteOf(body.daily, history, locale) : null,
     purgeNote: history ? purgeNoteOf(history, locale) : null,
-    daily: withNetSubscribersOf(
-      revenueShown ? body.daily : body.daily.map(withoutRevenue),
-      body.everyFormatSubscribers,
-      body.format,
-    ),
+    daily: chartDaysOf(body.daily, body.everyFormatSubscribers),
     netSubscribersEveryFormat: body.format !== 'all' && body.everyFormatSubscribers !== undefined,
     earlier: earlierLine,
     total: {
