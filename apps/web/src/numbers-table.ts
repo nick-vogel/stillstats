@@ -1,6 +1,8 @@
 import {
   type ChannelDay,
+  type ChartGrouping,
   otherSourcesOf,
+  type RangeBounds,
   type RevenueAmounts,
   type RevenueCurrency,
   revenueSourceSortKeys,
@@ -8,11 +10,12 @@ import {
   videoWindowDays,
   type WindowChoice,
 } from '@creator-analytics/api-types'
-import { type Period, periodNameOf } from './chart-grouping.ts'
-import { rangeDaysOf } from './custom-range.ts'
+import { mostPeriodsOf, type Period, periodCountOf, periodNameOf } from './chart-grouping.ts'
+import { prefillOf, rangeDaysOf } from './custom-range.ts'
 import { ctrTextOf, daysCarryHistory } from './history.ts'
 import { everyMetric, type MetricSet, rpmShownIn } from './metric-set.ts'
 import { moneyTextOf, rpmOf } from './revenue.ts'
+import { isWindowAfterPublish } from './route.ts'
 import { isSourceColumn, sortAnnouncementOf, type TableSort } from './tables.ts'
 import { daysCarryRevenue, type NumberColumn, numberColumns } from './views-chart.ts'
 import { watchHoursTextOf } from './watch-hours.ts'
@@ -304,21 +307,54 @@ export function numbersTableBoxRowsOf(sources: boolean): number {
  * and a window after publish hold every day, as a video older than the window answers; a video
  * still inside its window answers fewer, and so does a channel younger than its window. A custom
  * range holds its own count of days, as a window of that length does. Lifetime, whose days come
- * only with the answer, has none.
+ * only with the answer, has none. With `bounds`, the channel's days from its last answer, Lifetime
+ * and a calendar window hold the days they cut it to (`prefillOf`), as the answer will
+ * (stillstats#336).
  */
-export function windowDaysOf(choice: WindowChoice): number | null {
+export function windowDaysOf(
+  choice: WindowChoice,
+  bounds: RangeBounds | null = null,
+): number | null {
+  if (bounds !== null && !isWindowAfterPublish(choice.window)) {
+    const { from, to } = prefillOf(choice, bounds)
+    return from === '' ? null : Math.max(0, rangeDaysOf({ from, to }))
+  }
   if (choice.window === 'lifetime') return null
   return choice.window === 'custom' ? rangeDaysOf(choice.range) : videoWindowDays[choice.window]
 }
 
 /**
- * The rows the numbers table is expected to show over a window, so its placeholder takes its
- * height: its box's rows, with as many body rows as the window is expected to hold days
- * (`windowDaysOf`) up to ten, and the whole box for Lifetime.
+ * The rows the numbers table is expected to show over a window under `grouping`, so its placeholder
+ * takes its height: its box's rows, with as many body rows as the window is expected to hold periods
+ * up to ten. A custom range holds the periods its own days fall in (`periodCountOf`). Under a
+ * grouping (stillstats#336), `bounds`, the channel's days from its last answer when there is one,
+ * start and end Lifetime and a calendar window as the API does (`prefillOf`). Otherwise a window holds
+ * the most periods its days (`windowDaysOf`) can fall in (`mostPeriodsOf`), and Lifetime the whole
+ * box.
  */
-export function numbersTableRowsOf(choice: WindowChoice, sources: boolean): number {
+export function numbersTableRowsOf(
+  choice: WindowChoice,
+  sources: boolean,
+  grouping: ChartGrouping,
+  bounds: RangeBounds | null,
+): number {
   const box = numbersTableBoxRowsOf(sources)
+  const periods = periodsExpectedOf(choice, grouping, bounds)
+  if (periods === null) return box
+  return box - shownBodyRows + Math.min(periods, shownBodyRows)
+}
+
+/** The periods a window is expected to hold under `grouping`, as `numbersTableRowsOf` counts them. */
+function periodsExpectedOf(
+  choice: WindowChoice,
+  grouping: ChartGrouping,
+  bounds: RangeBounds | null,
+): number | null {
+  const cut = grouping !== 'day' && bounds !== null && !isWindowAfterPublish(choice.window)
+  if (choice.window === 'custom' || cut) {
+    const { from, to } = prefillOf(choice, bounds)
+    return from === '' ? null : periodCountOf(from, to, grouping)
+  }
   const days = windowDaysOf(choice)
-  if (days === null) return box
-  return box - shownBodyRows + Math.min(days, shownBodyRows)
+  return days === null ? null : mostPeriodsOf(days, grouping)
 }

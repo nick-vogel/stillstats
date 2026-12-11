@@ -2,6 +2,7 @@ import type {
   BillingPlan,
   BuiltInLayoutKey,
   ChartCard,
+  ChartGrouping,
   ChartMode,
   FeedbackType,
   PageSize,
@@ -58,6 +59,8 @@ export type ProductEvent =
   | { name: 'video_player_seeked'; plot: PlayerSeekPlot; input: PlayerSeekInput }
   | { name: 'settings_opened' }
   | { name: 'views_chart_mode_changed'; mode: ChartMode }
+  /** A grouping chosen in the charts' "Group by" control (stillstats#336), never a fallback. */
+  | { name: 'chart_grouping_changed'; grouping: ChartGrouping }
   | { name: 'chart_metric_changed'; metric: ChartCard }
   /** A card toggling its chart with `release_chart_toggles` on (stillstats#290). */
   | { name: 'chart_toggled'; metric: ChartCard; on: boolean }

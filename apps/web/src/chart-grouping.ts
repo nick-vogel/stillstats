@@ -6,12 +6,15 @@ import {
   daysFrom,
 } from '@creator-analytics/api-types'
 import type { HoverCard } from './chart-slider.ts'
+import { rangeDaysOf } from './custom-range.ts'
 import { dayCtrOf, daysCarryHistory, impressionsOf } from './history.ts'
 import type { Option } from './ListSelect.tsx'
+import type { ProductEvent } from './landing.ts'
 import { heldDaysLabelOf } from './processing.ts'
 import { axisLabelOf, type ChartDay, summedColumnsOf } from './views-chart.ts'
 
-// Approved by Nick word for word on 2026-12-07, in stillstats#249. Change them only with Nick.
+// Approved by Nick word for word on 2026-12-07, in stillstats#249, and a week's name with its year,
+// "Week of 30 Nov 2025", on 2026-12-09, in stillstats#336. Change them only with Nick.
 export const chartGroupingText = {
   label: 'Group by',
   groupings: { day: 'Day', week: 'Week', month: 'Month', quarter: 'Quarter' } satisfies Record<
@@ -54,6 +57,11 @@ export function groupingInForceOf(
   return offered.includes(chosen) ? chosen : (offered.at(-1) ?? 'day')
 }
 
+/** The event a choice of grouping sends: the grouping chosen, and nothing else. */
+export function chartGroupingChangedEvent(grouping: ChartGrouping): ProductEvent {
+  return { name: 'chart_grouping_changed', grouping }
+}
+
 /** The "Group by" control's options: the groupings the range offers. */
 export function groupingOptionsOf(offered: readonly ChartGrouping[]): Option<ChartGrouping>[] {
   return offered.map((value) => ({ value, label: chartGroupingText.groupings[value] }))
@@ -62,6 +70,20 @@ export function groupingOptionsOf(offered: readonly ChartGrouping[]): Option<Cha
 /** A Pacific reporting day as a date at midnight UTC, so its calendar fields are the day's own. */
 function dateOf(day: string): Date {
   return new Date(`${day}T00:00:00Z`)
+}
+
+/** A Pacific reporting day's calendar year, from its YYYY-MM-DD. */
+function yearOf(day: string | undefined): string | undefined {
+  return day?.slice(0, 4)
+}
+
+function yearNumberOf(day: string): number {
+  return Number(day.slice(0, 4))
+}
+
+/** A day's month, 0 for January. */
+function monthNumberOf(day: string): number {
+  return Number(day.slice(5, 7)) - 1
 }
 
 /** The first day of the month `months` months after the month of `day`. */
@@ -87,24 +109,41 @@ const periodRules: Record<
   {
     startOf: (day: string) => string
     lengthOf: (start: string) => number
-    nameOf: (start: string, locale?: string) => string
+    /**
+     * The number of a day's period in a count of every period, read from the day's text alone, so
+     * the periods between two days take the same few steps for any four-digit year an address
+     * holds, where stepping through them reaches a year a date's text cannot write.
+     */
+    numberOf: (day: string) => number
+    /** Its name; `withYear` asks a name that may leave its year out to carry it. */
+    nameOf: (start: string, locale: string | undefined, withYear: boolean) => string
   }
 > = {
   week: {
     // getUTCDay counts from Sunday, 0; a week runs Monday to Sunday.
     startOf: (day) => addDays(day, -((dateOf(day).getUTCDay() + 6) % 7)),
     lengthOf: () => 7,
-    nameOf: (start, locale) =>
-      chartGroupingText.weekOf(dateTextOf(start, { day: 'numeric', month: 'short' }, locale)),
+    // Monday 5 January 1970 starts week 0.
+    numberOf: (day) => Math.floor(daysFrom('1970-01-05', day) / 7),
+    nameOf: (start, locale, withYear) =>
+      chartGroupingText.weekOf(
+        dateTextOf(
+          start,
+          { day: 'numeric', month: 'short', ...(withYear ? { year: 'numeric' } : {}) },
+          locale,
+        ),
+      ),
   },
   month: {
     startOf: (day) => monthStartOf(day),
     lengthOf: (start) => daysFrom(start, monthStartOf(start, 1)),
+    numberOf: (day) => yearNumberOf(day) * 12 + monthNumberOf(day),
     nameOf: (start, locale) => dateTextOf(start, { month: 'short', year: 'numeric' }, locale),
   },
   quarter: {
     startOf: (day) => monthStartOf(day, -(dateOf(day).getUTCMonth() % 3)),
     lengthOf: (start) => daysFrom(start, monthStartOf(start, 3)),
+    numberOf: (day) => yearNumberOf(day) * 4 + Math.floor(monthNumberOf(day) / 3),
     nameOf: (start, locale) =>
       chartGroupingText.quarterOf(
         Math.floor(dateOf(start).getUTCMonth() / 3) + 1,
@@ -125,6 +164,11 @@ export interface Period {
   /** The days of the range it holds, oldest first: the upload markers sit at its point for each. */
   days: string[]
   grouping: ChartGrouping
+  /**
+   * Whether the range runs across more than one calendar year, so a week's name carries its year
+   * and no two weeks of the range share a name (stillstats#336). A month's and a quarter's always do.
+   */
+  acrossYears: boolean
   /** "4 of 7 days" when the range holds only part of the period, else null. */
   partial: string | null
   /**
@@ -165,6 +209,33 @@ function pointOf(days: ChartDay[]): ChartDay {
 }
 
 /**
+ * How many periods of `grouping` the days from `from` to `to` fall in, a partial first and last one
+ * included, as `periodsOf` groups them: one a day under Day.
+ */
+export function periodCountOf(from: string, to: string, grouping: ChartGrouping): number {
+  if (from > to) return 0
+  if (grouping === 'day') return rangeDaysOf({ from, to })
+  const { numberOf } = periodRules[grouping]
+  return numberOf(to) - numberOf(from) + 1
+}
+
+/**
+ * The most periods of `grouping` a range of `dayCount` days can fall in, wherever it ends, which it
+ * falls in unless it starts on a period's first day: what a calendar window, whose last day comes
+ * only with the answer, is expected to hold (stillstats#336). Found over every last day of a week,
+ * or for a month or a quarter of four years, a whole cycle of month lengths and leap days.
+ */
+export function mostPeriodsOf(dayCount: number, grouping: ChartGrouping): number {
+  if (grouping === 'day') return dayCount
+  let most = 0
+  for (let offset = 0; offset < (grouping === 'week' ? 7 : 4 * 365 + 1); offset++) {
+    const to = addDays('2024-01-01', offset)
+    most = Math.max(most, periodCountOf(addDays(to, 1 - dayCount), to, grouping))
+  }
+  return most
+}
+
+/**
  * The grouping of a daily series into periods: each Monday-to-Sunday week, calendar month or
  * calendar quarter the days fall in, every day a Pacific reporting day, or each day on its own under
  * Day. The range is the days' own, first to last, as the API sends every day of it, so only the
@@ -172,12 +243,14 @@ function pointOf(days: ChartDay[]): ChartDay {
  * read it.
  */
 export function periodsOf(days: ChartDay[], grouping: ChartGrouping): Period[] {
+  const acrossYears = yearOf(days[0]?.day) !== yearOf(days.at(-1)?.day)
   if (grouping === 'day') {
     return days.map((day) => ({
       point: day,
       start: day.day,
       days: [day.day],
       grouping,
+      acrossYears,
       partial: null,
       historyPartial: null,
     }))
@@ -199,6 +272,7 @@ export function periodsOf(days: ChartDay[], grouping: ChartGrouping): Period[] {
       start,
       days: held.map(({ day }) => day),
       grouping,
+      acrossYears,
       partial: held.length < length ? heldDaysLabelOf(held.length, length) : null,
       historyPartial:
         history && historyHeld < held.length ? heldDaysLabelOf(historyHeld, length) : null,
@@ -208,11 +282,29 @@ export function periodsOf(days: ChartDay[], grouping: ChartGrouping): Period[] {
 
 /**
  * A period's name in the numbers table, the hover cards and the x axis, in the reader's locale:
- * "Week of 1 Dec", "Dec 2026", "Q4 2026", or the day's own place on the axis under Day.
+ * "Week of 1 Dec", or "Week of 1 Dec 2025" on a range across more than one calendar year or
+ * wherever `withYear` asks for it, "Dec 2026", "Q4 2026", or the day's own place on the axis under
+ * Day.
  */
-export function periodNameOf(period: Period, locale?: string): string {
+export function periodNameOf(
+  period: Period,
+  locale?: string,
+  withYear = period.acrossYears,
+): string {
   if (period.grouping === 'day') return axisLabelOf(period.point, locale)
-  return periodRules[period.grouping].nameOf(period.start, locale)
+  return periodRules[period.grouping].nameOf(period.start, locale, withYear)
+}
+
+/**
+ * A period's name on the x axis, after the label `before` it, if any: its name (`periodNameOf`),
+ * except that a week's carries its year only where its range runs across more than one calendar
+ * year and its year is not that of the week before it, so the first label carries none
+ * (stillstats#336, Nick on 2026-12-10). The axis's labels are read together, where a row or a point
+ * is read alone.
+ */
+export function axisNameOf(period: Period, before: Period | undefined, locale?: string): string {
+  const yearChanged = before !== undefined && yearOf(before.start) !== yearOf(period.start)
+  return periodNameOf(period, locale, period.acrossYears && yearChanged)
 }
 
 /**

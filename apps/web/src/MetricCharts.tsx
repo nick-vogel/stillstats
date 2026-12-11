@@ -11,10 +11,10 @@ import { ChartGroupings, ChartModes, useChartGrouping, useChartMode } from './Ch
 import { ChartToggles } from './ChartToggles.tsx'
 import { type ChartCursorGroup, CursorPlot, useChartCursor } from './CursorPlot.tsx'
 import {
+  axisNameOf,
   chartGroupingText,
   type Period,
   periodHoverOf,
-  periodNameOf,
   periodsOf,
 } from './chart-grouping.ts'
 import type { HoverCard } from './chart-slider.ts'
@@ -606,8 +606,8 @@ export function MetricCharts({
         </Fragment>
       ))}
       <div className="metric-charts-axis" aria-hidden="true">
-        <span>{periodNameOf(firstPeriod)}</span>
-        {lastPeriod !== firstPeriod && <span>{periodNameOf(lastPeriod)}</span>}
+        <span>{axisNameOf(firstPeriod, undefined)}</span>
+        {lastPeriod !== firstPeriod && <span>{axisNameOf(lastPeriod, firstPeriod)}</span>}
       </div>
       {shownUploads && (
         <UploadMarkers uploads={shownUploads} points={periods} route={route} navigate={navigate} />

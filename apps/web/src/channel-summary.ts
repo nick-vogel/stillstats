@@ -3,6 +3,7 @@ import type {
   ChannelSummaryAnswer,
   ErrorAnswer,
   MetricCardType,
+  RangeBounds,
   RefusalAnswer,
   RevenueAmounts,
   SummaryRequest,
@@ -38,6 +39,7 @@ import {
   watchHoursCardOf,
   withoutRevenue,
 } from './cards.ts'
+import { boundsOf } from './custom-range.ts'
 import {
   daysCarryHistory,
   historyNoteOf,
@@ -144,7 +146,7 @@ export type SummaryView =
        */
       netSubscribersEveryFormat: boolean
       total: ViewsTotal
-      lastProcessedDay: string
+      bounds: RangeBounds
       /** The uploads of the window, newest first, which the upload markers show. */
       uploads: SummaryUpload[]
     }
@@ -355,7 +357,7 @@ export function summaryViewOf(
       ...(revenueShown ? sourcesOf(revenue) : {}),
       ...(history ? { impressions: history.impressions, ctr: history.ctr } : {}),
     },
-    lastProcessedDay: body.lastProcessedDay,
+    bounds: boundsOf(body),
     uploads: body.uploads,
   }
 }

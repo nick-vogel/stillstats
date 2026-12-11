@@ -8,7 +8,7 @@ import type { Preferences } from '@creator-analytics/api-types'
 import { addDays } from '@creator-analytics/api-types'
 import { act, createElement, use } from 'react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { installFakeApi, type RenderedApp, renderApp, settle } from './fake-api.ts'
+import { fakeChannel, installFakeApi, type RenderedApp, renderApp, settle } from './fake-api.ts'
 
 const chunk = vi.hoisted(() => {
   let pending = true
@@ -112,5 +112,82 @@ describe('the charts fallback while the chunk loads, with release_chart_toggles 
 
     expect(landed).toEqual({ charts: 1, averageViewDurationToggle: false, modes: 2, segments: 2 })
     expect(held).toEqual(landed)
+  })
+})
+
+// stillstats#336: the numbers table's fallback holds a row per period the summary's own window
+// holds: the fake's ends on Sunday 4 October 2026, so the last 28 days are four whole weeks, the
+// heading row, four weeks and the total, where an unknown last day holds five weeks.
+// Limits: happy-dom lays nothing out, so this reads the rows the place is sized for. The browser walk
+// holds the summary's read, not the chunk, so no step of it measures this fallback in Chrome; Nick's
+// check at /app in staging, reloading under Week with the network throttled, covers that.
+describe("the numbers table's fallback while the chunk loads, with release_chart_grouping on (stillstats#336)", () => {
+  function installGroupedApi() {
+    const api = installFakeApi({})
+    api.clientSettings = {
+      ...api.clientSettings,
+      flags: { ...api.clientSettings.flags, release_chart_grouping: true },
+    }
+    api.summaryDays = Array.from({ length: 28 }, (_, i) => ({
+      day: addDays('2026-09-07', i),
+      engagedViews: 10 + i,
+      views: 20 + i,
+      estimatedMinutesWatched: 60,
+    }))
+    return api
+  }
+
+  function heldTableRowsIn(container: HTMLElement): string | undefined {
+    return container
+      .querySelector<HTMLElement>(
+        '.summary-grid > [data-card-type="numbersTable"] .placeholder-table',
+      )
+      ?.style.getPropertyValue('--rows')
+  }
+
+  test("under Week, with the video list's answer still to come, it ends the window on the summary's last day", async () => {
+    const api = installGroupedApi()
+    const list = api.hold(`GET /api/channels/${fakeChannel.id}/videos`)
+    rendered = await renderApp('?window=last28&group=week')
+    const rows = heldTableRowsIn(rendered.container)
+    await act(async () => list.release())
+
+    expect(rows).toBe('6')
+  })
+
+  // stillstats#336 pre-PR review 1 finding 1: a channel created 10 May 2026 has 148 days, under the
+  // 180 Quarter takes, so Last 365 days under a saved Quarter lands by month: six months.
+  test('on a channel younger than Quarter allows, it holds the rows and the toolbar of the grouping the channel lands under', async () => {
+    const api = installGroupedApi()
+    api.clientSettings = {
+      ...api.clientSettings,
+      flags: { ...api.clientSettings.flags, release_chart_toggles: true },
+    }
+    api.creationDay = '2026-05-10'
+    api.summaryDays = Array.from({ length: 148 }, (_, i) => ({
+      day: addDays('2026-05-10', i),
+      engagedViews: 10 + i,
+      views: 20 + i,
+      estimatedMinutesWatched: 60,
+    }))
+    rendered = await renderApp('?window=last365&group=quarter')
+    const held = {
+      rows: heldTableRowsIn(rendered.container),
+      segments: placesIn(rendered.container).segments,
+    }
+
+    await act(async () => chunk.release())
+    await settle()
+    const bodyRows = rendered.container.querySelectorAll(
+      '[data-card-type="numbersTable"] .numbers-table tbody tr',
+    ).length
+
+    expect({
+      held,
+      landed: {
+        rows: String(1 + Math.min(bodyRows, 10) + 1),
+        segments: placesIn(rendered.container).segments,
+      },
+    }).toEqual({ held: { rows: '8', segments: 3 }, landed: { rows: '8', segments: 3 } })
   })
 })

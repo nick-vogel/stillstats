@@ -7,6 +7,7 @@ import {
   type ErrorAnswer,
   type ListedChannel,
   type Preferences,
+  type RangeBounds,
   type RefusalAnswer,
   type SummaryRequest,
 } from '@creator-analytics/api-types'
@@ -227,7 +228,7 @@ function SummaryFiguresView({
       total: view.total,
       route,
       navigate,
-      note: delayNoteOf(view.lastProcessedDay),
+      note: delayNoteOf(view.bounds.lastProcessedDay),
       shown,
       uploads: view.uploads,
       part,
@@ -252,6 +253,7 @@ function SummaryFiguresView({
               revenueConsented={revenueConsented}
               subscribersCard={subscribersCard}
               grouped={grouped}
+              bounds={view.bounds}
             />
           }
         >
@@ -334,10 +336,13 @@ function SummaryFiguresView({
  * place holds the charts the saved choice shows, the revenue and RPM charts only with
  * `revenueConsented`, and the net subscribers chart only with the Subscribers card in the layout.
  * With `grouped` too (`release_chart_grouping`, stillstats#357), it holds the places of the grouping
- * it expects to be in force, and the toolbar's with its "Group by" control.
+ * it expects to be in force, and the toolbar's with its "Group by" control. With `grouped`, the
+ * numbers table's place holds the rows of that grouping over the window that `bounds`, the
+ * channel's days from its last answer, start and end, when there is one (stillstats#336).
  */
 function ChannelSummaryPlaceholder({
   route,
+  bounds,
   rhythm,
   toggles,
   grouped,
@@ -350,6 +355,7 @@ function ChannelSummaryPlaceholder({
   grouped: boolean
   revenueConsented: boolean
   compare: boolean
+  bounds: RangeBounds | null
 }) {
   const { saved } = usePreferences()
   const subscribersCard = subscribersCardIn(saved)
@@ -371,6 +377,7 @@ function ChannelSummaryPlaceholder({
               revenueConsented={revenueConsented}
               subscribersCard={subscribersCard}
               grouped={grouped}
+              bounds={bounds}
             />
           ) : type === 'numbersTable' ? (
             <MetricChartsPlaceholder
@@ -380,6 +387,7 @@ function ChannelSummaryPlaceholder({
               revenueConsented={revenueConsented}
               subscribersCard={subscribersCard}
               grouped={grouped}
+              bounds={bounds}
             />
           ) : (
             <Placeholder shape="card" />
@@ -492,6 +500,7 @@ export function ChannelSummaryFigures({
   grouped = false,
   chartToggles = false,
   cardComparison = false,
+  bounds = null,
 }: {
   channel: ListedChannel | null
   route: Route
@@ -522,6 +531,12 @@ export function ChannelSummaryFigures({
    * is on (`changeShownOf`, stillstats#277).
    */
   cardComparison?: boolean | undefined
+  /**
+   * The channel's days from its last answer on this page load, the video list's, which App keeps
+   * for the channel on view (`useChannelBounds`), or none yet: where the numbers table's place
+   * starts and ends a window under a grouping (stillstats#336). None when absent, as outside App.
+   */
+  bounds?: RangeBounds | null | undefined
   /** Opens the revenue consent screen for the channel on view. */
   onGiveRevenueConsent: () => void
   /** What the video list shows, which the summary's place draws in a window after publish. */
@@ -704,6 +719,7 @@ export function ChannelSummaryFigures({
       ) : !landed ? (
         <ChannelSummaryPlaceholder
           route={route}
+          bounds={bounds}
           rhythm={summaryRhythm}
           toggles={chartToggles}
           grouped={grouped}

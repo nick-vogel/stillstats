@@ -241,38 +241,121 @@ describe('the rows the numbers table holds a place for while its numbers are rea
     ['first1', 3],
     ['first7', 9],
   ] as const)('%s holds its heading row, a row per day and the total row: %i', (window, rows) => {
-    expect(numbersTableRowsOf({ window }, false)).toBe(rows)
+    expect(numbersTableRowsOf({ window }, false, 'day', null)).toBe(rows)
   })
 
   // A calendar window ends at the last processed day, so it holds its full count of days.
   test('last7 holds a row for each of its 7 days: 9', () => {
-    expect(numbersTableRowsOf({ window: 'last7' }, false)).toBe(9)
+    expect(numbersTableRowsOf({ window: 'last7' }, false, 'day', null)).toBe(9)
   })
 
   test.each(['last28', 'last365', 'first28', 'first365'] as const)(
     '%s holds ten body rows at most, as the box shows: 12',
     (window) => {
-      expect(numbersTableRowsOf({ window }, false)).toBe(12)
+      expect(numbersTableRowsOf({ window }, false, 'day', null)).toBe(12)
     },
   )
 
   test('with the revenue sources shown, a window holds their heading row too', () => {
-    expect(numbersTableRowsOf({ window: 'last90' }, true)).toBe(13)
+    expect(numbersTableRowsOf({ window: 'last90' }, true, 'day', null)).toBe(13)
   })
 
   test('a custom range of 3 days holds the rows a 3-day window would: 5', () => {
     const range = { from: '2026-09-01', to: '2026-09-03' }
-    expect(numbersTableRowsOf({ window: 'custom', range }, false)).toBe(5)
+    expect(numbersTableRowsOf({ window: 'custom', range }, false, 'day', null)).toBe(5)
   })
 
   test('a custom range longer than the box holds ten body rows: 12', () => {
     const range = { from: '2026-01-01', to: '2026-09-30' }
-    expect(numbersTableRowsOf({ window: 'custom', range }, false)).toBe(12)
+    expect(numbersTableRowsOf({ window: 'custom', range }, false, 'day', null)).toBe(12)
   })
 
   test('lifetime holds the whole box, since its days come only with the answer', () => {
-    expect(numbersTableRowsOf({ window: 'lifetime' }, false)).toBe(12)
+    expect(numbersTableRowsOf({ window: 'lifetime' }, false, 'day', null)).toBe(12)
   })
+
+  // stillstats#336: under a grouping the table holds a row per period, not per day. A calendar
+  // window's last day comes only with the answer, so it holds the most periods its days can fall in,
+  // which they do unless the window starts on a period's first day.
+  test.each([
+    ['last28', 'week', 7],
+    ['last90', 'month', 6],
+    ['last365', 'quarter', 7],
+  ] as const)(
+    '%s under %s holds its heading row, a row per period up to ten and the total row: %i',
+    (window, grouping, rows) => {
+      expect(numbersTableRowsOf({ window }, false, grouping, null)).toBe(rows)
+    },
+  )
+
+  // With the channel's days from its last answer, a window starts and ends as the API's does: a
+  // calendar window on the last processed day, from no earlier than the creation day, and Lifetime
+  // from the creation day.
+  test.each([
+    [
+      // Sunday 4 October 2026, so the last 28 days are four whole weeks.
+      'a calendar window ending on the last processed day',
+      'last28',
+      'week',
+      { creationDay: '2019-02-28', lastProcessedDay: '2026-10-04' },
+      6,
+    ],
+    [
+      // Created 10 May 2026: Q2, Q3 and Q4 of 2026, where the whole 365 days fall in five quarters.
+      'a calendar window starting on the creation day of a channel younger than it',
+      'last365',
+      'quarter',
+      { creationDay: '2026-05-10', lastProcessedDay: '2026-10-04' },
+      5,
+    ],
+    [
+      'Lifetime from the creation day',
+      'lifetime',
+      'quarter',
+      { creationDay: '2026-05-10', lastProcessedDay: '2026-10-04' },
+      5,
+    ],
+  ] as const)(
+    "with the channel's days known, %s holds its heading row, a row per period it falls in and the total row",
+    (_, window, grouping, bounds, rows) => {
+      expect(numbersTableRowsOf({ window }, false, grouping, bounds)).toBe(rows)
+    },
+  )
+
+  test('a custom range under a grouping holds a row for each period its own days fall in', () => {
+    // Wednesday 2 September to Tuesday 22 September 2026: four weeks, the first and last partial.
+    const range = { from: '2026-09-02', to: '2026-09-22' }
+    expect(numbersTableRowsOf({ window: 'custom', range }, false, 'week', null)).toBe(6)
+  })
+
+  // An address takes any four-digit year, and the API refuses a range outside the channel's days
+  // only once the placeholder has drawn. Wednesday 1 to Friday 31 December 9999 falls in five weeks,
+  // and Saturday 1 to Thursday 20 January in the year 0 in four.
+  test.each([
+    ['9999-12-01', '9999-12-31', 'week', 7],
+    ['9999-12-01', '9999-12-31', 'month', 3],
+    ['9999-12-01', '9999-12-31', 'quarter', 3],
+    ['0000-01-01', '0000-01-20', 'week', 6],
+    ['0000-01-01', '0000-01-20', 'month', 3],
+    ['0000-01-01', '0000-01-20', 'quarter', 3],
+  ] as const)(
+    'a custom range from %s to %s at the edge of the years an address takes holds its periods under %s: %i',
+    (from, to, grouping, rows) => {
+      expect(
+        numbersTableRowsOf({ window: 'custom', range: { from, to } }, false, grouping, null),
+      ).toBe(rows)
+    },
+  )
+
+  // A channel created inside YouTube's processing delay has a creation day after its last processed
+  // day, so its window holds no day and the place only its heading and total rows.
+  test.each(['lifetime', 'last28'] as const)(
+    '%s under Week on a channel created after its last processed day holds no period: 2',
+    (window) => {
+      const bounds = { creationDay: '2026-10-07', lastProcessedDay: '2026-10-06' }
+      expect(numbersTableRowsOf({ window }, false, 'week', bounds)).toBe(2)
+    },
+  )
 })
 
 // stillstats#357: the days a window is expected to hold, which the charts placeholder works the
@@ -842,6 +925,16 @@ describe("the numbers table's row names", () => {
     const { rows } = viewsTableOf(periodsOf(days, grouping), total, defaultViewsSort, 'en-GB')
 
     expect(rows.map(({ day }) => day)).toEqual(names)
+  })
+
+  // stillstats#336: a week's name carries its year only where the range spans more than one
+  // calendar year, so no two weeks of the range share a name.
+  test('under week, a range across two calendar years names each row with its year', () => {
+    // Monday 29 December 2025 to Monday 5 January 2026.
+    const acrossYears = [day('2025-12-29', 1, 1), day('2026-01-05', 1, 1)]
+    const { rows } = viewsTableOf(periodsOf(acrossYears, 'week'), total, defaultViewsSort, 'en-GB')
+
+    expect(rows.map(({ day }) => day)).toEqual(['Week of 5 Jan 2026', 'Week of 29 Dec 2025'])
   })
 })
 

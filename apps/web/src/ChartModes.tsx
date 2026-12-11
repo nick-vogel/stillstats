@@ -1,6 +1,11 @@
 import { type ChartGrouping, type ChartMode, chartModes } from '@creator-analytics/api-types'
 import { track } from './analytics.ts'
-import { chartGroupingText, groupingInForceOf, groupingOptionsOf } from './chart-grouping.ts'
+import {
+  chartGroupingChangedEvent,
+  chartGroupingText,
+  groupingInForceOf,
+  groupingOptionsOf,
+} from './chart-grouping.ts'
 import { metricChartsText } from './metric-charts.ts'
 import { chartGroupingOf, chartModeOf, usePreferences } from './preferences.ts'
 import { type Navigate, type Route, routeWithChartGrouping, routeWithChartMode } from './route.ts'
@@ -54,8 +59,8 @@ export function ChartModes({
 /**
  * The charts' grouping in force over a range that offers `offered`: the address's, then the saved
  * preference, then Day (`chartGroupingOf`), or the largest offered when the range cannot hold that
- * one, which leaves the saved preference as it is. A change saves the preference and writes the
- * address together.
+ * one, which leaves the saved preference as it is. A change saves the preference, writes the
+ * address and sends `chart_grouping_changed` (stillstats#336), together.
  */
 export function useChartGrouping(
   route: Route,
@@ -69,6 +74,7 @@ export function useChartGrouping(
     if (next === grouping) return
     save({ chartGrouping: next })
     navigate(routeWithChartGrouping(route, next))
+    track(chartGroupingChangedEvent(next))
   }
 
   return { grouping, changeGrouping }
