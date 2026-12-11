@@ -201,7 +201,11 @@ export function periodCountOf(from: string, to: string, grouping: ChartGrouping)
   return count
 }
 
-/** `mostPeriodsOf`'s answers, by grouping and day count, as each is the same on every call. */
+/**
+ * `mostPeriodsOf`'s answers, by grouping and day count, as each is the same on every call. Uncached,
+ * a month or a quarter took 10 to 28ms a call in Vitest on 2026-12-10, longer than a frame, and the
+ * placeholder renders it on each read.
+ */
 const mostPeriods = new Map<string, number>()
 
 /**
@@ -271,24 +275,29 @@ export function periodsOf(days: ChartDay[], grouping: ChartGrouping): Period[] {
 
 /**
  * A period's name in the numbers table, the hover cards and the x axis, in the reader's locale:
- * "Week of 1 Dec", or "Week of 1 Dec 2025" on a range across more than one calendar year,
- * "Dec 2026", "Q4 2026", or the day's own place on the axis under Day.
+ * "Week of 1 Dec", or "Week of 1 Dec 2025" on a range across more than one calendar year or
+ * wherever `withYear` asks for it, "Dec 2026", "Q4 2026", or the day's own place on the axis under
+ * Day.
  */
-export function periodNameOf(period: Period, locale?: string): string {
+export function periodNameOf(
+  period: Period,
+  locale?: string,
+  withYear = period.acrossYears,
+): string {
   if (period.grouping === 'day') return axisLabelOf(period.point, locale)
-  return periodRules[period.grouping].nameOf(period.start, locale, period.acrossYears)
+  return periodRules[period.grouping].nameOf(period.start, locale, withYear)
 }
 
 /**
  * A period's name on the x axis, after the label `before` it, if any: its name (`periodNameOf`),
  * except that a week's carries its year only where its range runs across more than one calendar
  * year and its year is not that of the week before it, so the first label carries none
- * (stillstats#336, Nick on 2026-12-10). The axis's labels are read together, where a row or a point is read alone.
+ * (stillstats#336, Nick on 2026-12-10). The axis's labels are read together, where a row or a point
+ * is read alone.
  */
 export function axisNameOf(period: Period, before: Period | undefined, locale?: string): string {
-  if (period.grouping !== 'week') return periodNameOf(period, locale)
   const yearChanged = before !== undefined && yearOf(before.start) !== yearOf(period.start)
-  return periodRules.week.nameOf(period.start, locale, period.acrossYears && yearChanged)
+  return periodNameOf(period, locale, period.acrossYears && yearChanged)
 }
 
 /**
