@@ -9,16 +9,17 @@
 import type { ChannelDay, RevenueCurrency, VideoDay } from '@creator-analytics/api-types'
 import { describe, expect, test } from 'vitest'
 import { revenueCardOf } from './cards.ts'
+import { groupingsExpectedOf } from './chart-grouping.ts'
 import { dayCtrOf } from './history.ts'
 import { everythingSaved, revenueOnlySaved } from './layout-seeds.ts'
 import {
   averageViewDurationHoverOf,
   chartChoiceToggledOf,
   chartFallbackOf,
-  chartGroupingsExpectedOf,
   chartHeadingOf,
   chartHeadingsOf,
   chartMetricChangedEvent,
+  chartModesShownOf,
   chartShownOf,
   chartsDrawnOf,
   chartsExpectedOf,
@@ -931,66 +932,9 @@ describe('the charts expected before the answer lands with the toggles (stillsta
   })
 })
 
-// stillstats#357: the placeholder knows the grouping in force, so it expects the average view
-// duration chart, which draws by day alone (stillstats#295), only under Day.
-describe('the charts expected before the answer lands under a grouping (stillstats#357)', () => {
-  const everything = metricSetOf(everythingSaved)
-
-  test.each(['week', 'month', 'quarter'] as const)(
-    'grouped by %s, leave out the average view duration chart',
-    (grouping) => {
-      expect(chartsExpectedOf(everything, true, undefined, false, grouping)).toEqual([
-        'engagedViews',
-        'watchTime',
-        'revenue',
-        'rpm',
-        'views',
-        'subscribersGained',
-        'impressions',
-        'ctr',
-      ])
-    },
-  )
-
-  test('grouped by week, the placeholder holds no place for a chosen average view duration chart, and by day, the default, it does', () => {
-    expect(
-      chartsHeldOf(
-        ['engagedViews', 'averageViewDuration'],
-        everything,
-        true,
-        undefined,
-        false,
-        'week',
-      ),
-    ).toEqual(['engagedViews'])
-    expect(
-      chartsHeldOf(
-        ['engagedViews', 'averageViewDuration'],
-        everything,
-        true,
-        undefined,
-        false,
-        'day',
-      ),
-    ).toEqual(['engagedViews', 'averageViewDuration'])
-    expect(chartsHeldOf(['engagedViews', 'averageViewDuration'], everything, true)).toEqual([
-      'engagedViews',
-      'averageViewDuration',
-    ])
-  })
-
-  test("grouped by week, a choice of the average view duration chart alone holds Everything's default, engaged views", () => {
-    expect(
-      chartsHeldOf(['averageViewDuration'], everything, true, undefined, false, 'week'),
-    ).toEqual(['engagedViews'])
-  })
-})
-
 // stillstats#357: the groupings the placeholder expects the charts to offer, from the window's day
-// count, as the landed charts offer them from the days (`chartGroupingsOfferedOf`).
+// count, as the landed charts offer them from the days.
 describe('the groupings expected before the answer lands (stillstats#357)', () => {
-  const everything = metricSetOf(everythingSaved)
-
   test.each([
     [13, ['day']],
     [14, ['day', 'week']],
@@ -998,22 +942,11 @@ describe('the groupings expected before the answer lands (stillstats#357)', () =
     [90, ['day', 'week', 'month']],
     [365, ['day', 'week', 'month', 'quarter']],
   ] as const)('over %i days, are %j', (dayCount, groupings) => {
-    expect(chartGroupingsExpectedOf(dayCount, everything, true)).toEqual(groupings)
+    expect(groupingsExpectedOf(dayCount)).toEqual(groupings)
   })
 
   test('over Lifetime, whose days come with the answer, are all four', () => {
-    expect(chartGroupingsExpectedOf(null, everything, true)).toEqual([
-      'day',
-      'week',
-      'month',
-      'quarter',
-    ])
-  })
-
-  test('with the average view duration chart alone in the set, are Day alone, so no grouping empties the charts card', () => {
-    expect(chartGroupingsExpectedOf(365, new Set(['averageViewDuration'] as const), true)).toEqual([
-      'day',
-    ])
+    expect(groupingsExpectedOf(null)).toEqual(['day', 'week', 'month', 'quarter'])
   })
 })
 
@@ -1223,7 +1156,7 @@ describe('the subscribers gained and net subscribers charts', () => {
 })
 
 // stillstats#295: the average view duration chart, YouTube's own figure for each day, on the
-// channel summary's toggled stack alone and by day alone.
+// channel summary's toggled stack alone.
 describe('the average view duration chart', () => {
   const everything = metricSetOf(everythingSaved)
   const revenueOnly = metricSetOf(revenueOnlySaved)
@@ -1265,22 +1198,6 @@ describe('the average view duration chart', () => {
       'rpm',
     ])
   })
-
-  test.each(['week', 'month', 'quarter'] as const)(
-    "never draws grouped by %s, as a period's average view duration is no sum of its days",
-    (grouping) => {
-      expect(chartsDrawnOf(timedDays, everything, true, false, grouping)).toEqual([
-        'engagedViews',
-        'watchTime',
-        'revenue',
-        'rpm',
-        'views',
-      ])
-      expect(chartsDrawnOf(timedDays, everything, true, false, 'day')).toContain(
-        'averageViewDuration',
-      )
-    },
-  )
 
   test('draws only when every day carries the figure and its metric is in the set', () => {
     const [first, second, third] = timedDays
@@ -1435,5 +1352,27 @@ describe('the RPM and CTR charts as a running total with their own rates (stills
       'RPM',
       'Impressions click-through rate',
     ])
+  })
+})
+
+// stillstats#391: "Show numbers as" shows only where a chart shown would change between the modes.
+describe('whether "Show numbers as" shows over the charts shown (stillstats#391)', () => {
+  test('with release_chart_grouping on, it hides when every chart shown keeps its own line, or none shows, and shows beside any running total', () => {
+    expect([
+      chartModesShownOf(['rpm', 'averageViewDuration', 'ctr'], true),
+      chartModesShownOf(['averageViewDuration'], true),
+      chartModesShownOf([], true),
+      chartModesShownOf(['rpm', 'revenue'], true),
+      chartModesShownOf(['watchTime', 'averageViewDuration'], true),
+      chartModesShownOf(['subscribers'], true),
+    ]).toEqual([false, false, false, true, true, true])
+  })
+
+  test('with the flag off, it shows whatever the charts shown, as RPM and CTR then draw a rate to date', () => {
+    expect([
+      chartModesShownOf(['averageViewDuration'], false),
+      chartModesShownOf(['rpm', 'ctr'], false),
+      chartModesShownOf([], false),
+    ]).toEqual([true, true, true])
   })
 })

@@ -6,14 +6,20 @@ import {
   type RangeBounds,
 } from '@creator-analytics/api-types'
 import { type CSSProperties, Fragment, useEffect, useState } from 'react'
-import { chartGroupingText, groupingInForceOf, groupingOptionsOf } from './chart-grouping.ts'
+import {
+  chartGroupingText,
+  groupingInForceOf,
+  groupingOptionsOf,
+  groupingsExpectedOf,
+} from './chart-grouping.ts'
 import { launchChartRows } from './launch-chart.ts'
 import {
-  chartGroupingsExpectedOf,
   chartHeadingsOf,
+  chartModesShownOf,
   chartsExpectedOf,
   chartsHeldOf,
   metricChartsText,
+  stackModesHeldOf,
 } from './metric-charts.ts'
 import { numbersTableRowsOf, tableExpectedIn, windowDaysOf } from './numbers-table.ts'
 import {
@@ -179,21 +185,25 @@ export function TablePlaceholder({ rows }: { rows: number }) {
  * without revenue consent.
  * With `grouped` (`release_chart_grouping`, stillstats#357), it works out the groupings the
  * charts are expected to offer over the window's day count (`windowDaysOf`,
- * `chartGroupingsExpectedOf`), cut by `bounds` when an answer has told them, and the grouping in
+ * `groupingsExpectedOf`), cut by `bounds` when an answer has told them, and the grouping in
  * force among them from the address and the saved
- * preference, as the landed charts card does. With `toggles` too, it holds that grouping's places
- * in the charts part: no place for a chart that draws by day alone, the average view duration
- * chart's, or its heading toggle, under Week, Month or Quarter; and where more than Day is
- * expected, the landed toolbar's place, the modes and the "Group by" control in their own classes
+ * preference, as the landed charts card does. With `toggles` too, where more than Day is expected,
+ * it holds the landed toolbar's place, the modes and the "Group by" control in their own classes
  * with each name hidden, in place of the mode buttons'. Either flag off holds Day's places and the
- * mode buttons' place. With `grouped`, whatever the toggles, the numbers table's place is as many
+ * mode buttons' place.
+ * With `ownRates` (`release_chart_grouping`), it holds the modes' place, and the running total
+ * note's in that mode, only where "Show numbers as" lands (stillstats#391): with `toggles`, where a
+ * chart held draws differently in Running total mode (`chartModesShownOf`); without them, where the
+ * stack's charts do, and on a screen too small to stack them, where the chart the card chose does,
+ * so a place one screen size holds alone is stacked-only (`stackModesHeldOf`). Without the modes
+ * and with Day alone expected, it holds no toolbar place at all.
+ * With `grouped`, whatever the toggles, the numbers table's place is as many
  * rows tall as the grouping in force is expected to give the window (`numbersTableRowsOf`,
  * stillstats#336), over the window `bounds` start and end when an answer has told them, as the
  * landed table holds a row per period. Before an answer, the window's day count is the expected
  * one, so a channel younger than its window, or a Lifetime shorter than a grouping's threshold,
- * lands under fewer groupings than held: its toolbar lands shorter, and a chart that draws by day
- * alone may land with no place held, the cost the table's place under Day accepts for a young
- * channel too.
+ * lands under fewer groupings than held: its toolbar lands shorter, the cost the table's place
+ * under Day accepts for a young channel too.
  * Without `notePlace`, as with `release_summary_rhythm` on, where the note on how current the
  * numbers are is the controls bar's (stillstats#385), it holds no place for that note.
  */
@@ -206,6 +216,7 @@ export function MetricChartsPlaceholder({
   uploadMarkers = true,
   subscribersCard = false,
   grouped = false,
+  ownRates = false,
   bounds = null,
   notePlace = true,
 }: {
@@ -219,6 +230,12 @@ export function MetricChartsPlaceholder({
   subscribersCard?: boolean
   /** Whether the charts group their days (`release_chart_grouping`, stillstats#357). */
   grouped?: boolean
+  /**
+   * Whether the rates keep their own line in Running total mode (`release_chart_grouping`,
+   * stillstats#382), so "Show numbers as" lands only beside a chart that adds its days up
+   * (stillstats#391): off when absent.
+   */
+  ownRates?: boolean
   /**
    * The channel's days from its last answer, which cut the window the groupings are expected over
    * and the numbers table's place under one, or none yet (stillstats#336). Read only with
@@ -234,54 +251,55 @@ export function MetricChartsPlaceholder({
   const engagedViewsShown = metrics.has('engagedViews')
   // With the grouping on, the groupings the page expects the charts to offer and the one in force,
   // worked out as the landed charts card works them out (stillstats#357); otherwise Day alone.
-  const offered = grouped
-    ? chartGroupingsExpectedOf(
-        windowDaysOf(route, bounds),
-        metrics,
-        revenueConsented,
-        charts,
-        subscribersCard,
-      )
-    : ['day' as const]
+  const offered = grouped ? groupingsExpectedOf(windowDaysOf(route, bounds)) : ['day' as const]
   const grouping = groupingInForceOf(chartGroupingOf(route, saved), offered)
   const expected = toggles
-    ? chartsExpectedOf(metrics, revenueConsented, charts, subscribersCard, grouping)
+    ? chartsExpectedOf(metrics, revenueConsented, charts, subscribersCard)
     : []
   // The summary's charts, where the views chart draws and engaged views draws alone, are the ones
   // that hold the views chart; a video's detail screen's `detailCharts` do not (stillstats#293).
   const summaryCharts = (charts ?? chartCards).includes('views')
   const headings = chartHeadingsOf(summaryCharts)
   const held = toggles
-    ? chartsHeldOf(
-        chartChoiceOf(route, saved),
+    ? chartsHeldOf(chartChoiceOf(route, saved), metrics, revenueConsented, charts, subscribersCard)
+    : []
+  // Where "Show numbers as" lands (stillstats#391): over the charts held with the toggles, and
+  // with them off over the stack, or on a smaller screen the one chart a card chose.
+  const modesHeld = toggles
+    ? chartModesShownOf(held, ownRates)
+    : stackModesHeldOf(
+        chartCardOf(route, saved),
         metrics,
         revenueConsented,
-        charts,
-        subscribersCard,
-        grouping,
+        charts ?? chartCards,
+        ownRates,
       )
-    : []
+  const modesStackedOnly = modesHeld === 'stacked'
   // The toolbar's place: under more than one grouping, the landed toolbar's markup with each name
   // hidden, so it wraps where the landed one does at every width (stillstats#357); otherwise the
-  // mode buttons' place.
+  // mode buttons' place, or none where the modes do not land.
   const toolbar =
     offered.length > 1 ? (
       <div className="metric-charts-toolbar placeholder-metric-charts-toolbar" aria-hidden="true">
-        <span className="metric-charts-modes">
-          {chartModes.map((each) => (
-            <span key={each} className="button button-quiet">
-              {metricChartsText.modes[each]}
-            </span>
-          ))}
-        </span>
+        {modesHeld && (
+          <span className="metric-charts-modes">
+            {chartModes.map((each) => (
+              <span key={each} className="button button-quiet">
+                {metricChartsText.modes[each]}
+              </span>
+            ))}
+          </span>
+        )}
         <SegmentedControlPlace
           label={chartGroupingText.label}
           options={groupingOptionsOf(offered)}
         />
       </div>
     ) : (
-      <Placeholder shape="toolbar" />
+      modesHeld && <Placeholder shape="toolbar" />
     )
+  // The running total note lands only beside the modes, as the charts draw daily without them.
+  const totalNoteHeld = mode === 'aggregate' && modesHeld
   // With the toggles on, a part holds a place only where the page expects it to draw, as the landed
   // charts draw it (stillstats#333); with the flag off, every part holds its places.
   const chartsHeld = part !== 'table' && (!toggles || expected.length > 0)
@@ -332,13 +350,13 @@ export function MetricChartsPlaceholder({
           ))}
           <Placeholder shape="axis" />
           {markersShown && <Placeholder shape="upload-markers" />}
-          {mode === 'aggregate' && <Placeholder shape="total-note" />}
+          {totalNoteHeld && <Placeholder shape="total-note" />}
           {notePlace && <Placeholder shape="note" />}
         </>
       )}
       {chartsHeld && !toggles && (
         <>
-          <Placeholder shape="toolbar" />
+          {modesHeld && <Placeholder shape="toolbar" stackedOnly={modesStackedOnly} />}
           <div className="metric-chart">
             <Placeholder shape="heading" />
             {engagedViewsShown && (
@@ -356,7 +374,7 @@ export function MetricChartsPlaceholder({
             </div>
           )}
           <Placeholder shape="axis" />
-          {mode === 'aggregate' && <Placeholder shape="total-note" />}
+          {totalNoteHeld && <Placeholder shape="total-note" stackedOnly={modesStackedOnly} />}
           {notePlace && <Placeholder shape="note" />}
         </>
       )}

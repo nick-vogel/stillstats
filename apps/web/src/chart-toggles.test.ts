@@ -953,9 +953,10 @@ describe('the summary placeholder holds the places the landed charts take, with 
     expect(held).toEqual(landed)
   })
 
-  // stillstats#357: with release_chart_grouping on too, the placeholder knows the grouping in force,
-  // so it holds no place for the average view duration chart, which draws by day alone
-  // (stillstats#295), under another grouping, and the toolbar with its "Group by" control.
+  // stillstats#357: with release_chart_grouping on too, the placeholder knows the grouping in force
+  // and holds the toolbar with its "Group by" control. The average view duration chart draws under
+  // every grouping (stillstats#391), and "Show numbers as" lands only beside a chart it changes, so
+  // the placeholder holds its place from the saved choice.
   describe('under the grouping in force, with release_chart_grouping on (stillstats#357)', () => {
     /** 28 days, each carrying an average view duration, and an upload, with both flags on. */
     function timedApi(saved: Preferences = {}): FakeApi {
@@ -984,53 +985,28 @@ describe('the summary placeholder holds the places the landed charts take, with 
       ['a saved Week', { chartChoice: both, chartGrouping: 'week' } as Preferences, ''],
       ['Week in the address', { chartChoice: both } as Preferences, '?group=week'],
     ])(
-      'under %s, a choice of engaged views and average view duration holds one chart and no average view duration toggle, as land, and the toolbar with Day and Week',
+      'under %s, a choice of engaged views and average view duration holds both charts and their toggles, as they land, and the toolbar with the modes, Day and Week',
       async (_, saved, address) => {
         const { held, landed, controls } = await heldThenLanded(timedApi(saved), address)
 
-        expect(landed.charts).toBe(1)
+        expect(landed.charts).toBe(2)
         expect(held).toEqual(landed)
-        expect(controls.landed.toggles).not.toContain(averageViewDuration)
-        expect(controls.held.toggles).not.toContain(averageViewDuration)
+        expect(controls.landed.toggles).toContain(averageViewDuration)
+        expect(controls.held.toggles).toContain(averageViewDuration)
         expect(controls.landed).toMatchObject({ modes: 2, segments: 2 })
         expect(controls.held).toMatchObject({ modes: 2, segments: 2 })
       },
     )
 
-    test('under Day, both charts and both toggles are held, as they land, and the toolbar with Day and Week; and a layout of the average view duration card and the charts card alone, under a saved Week, holds and lands that chart by Day, with no "Group by" control', async () => {
+    test('under a saved Week, the average view duration chart alone holds the toolbar with Day and Week and no modes, as it lands (stillstats#391)', async () => {
       const { held, landed, controls } = await heldThenLanded(
-        timedApi({ chartChoice: both, chartGrouping: 'day' }),
+        timedApi({ chartChoice: ['averageViewDuration'], chartGrouping: 'week' }),
       )
 
-      expect(landed.charts).toBe(2)
+      expect(landed.charts).toBe(1)
       expect(held).toEqual(landed)
-      expect(controls.landed.toggles).toContain(averageViewDuration)
-      expect(controls.held.toggles).toContain(averageViewDuration)
-      expect(controls.held).toMatchObject({ modes: 2, segments: 2 })
-      expect(controls.landed).toMatchObject({ modes: 2, segments: 2 })
-
-      // A grouping would empty the charts card, so the charts offer Day alone (stillstats#295).
-      rendered?.unmount()
-      rendered = null
-      const cards: Layout['cards'] = [
-        { type: 'averageViewDuration', width: 4 },
-        { type: 'charts', width: 12 },
-      ]
-      const alone = await heldThenLanded(
-        timedApi({
-          layout: { version: 1, cards, audience: true, retention: true },
-          chartChoice: ['averageViewDuration'],
-          chartGrouping: 'week',
-        }),
-      )
-
-      expect(alone.landed.charts).toBe(1)
-      expect(alone.held).toEqual(alone.landed)
-      expect(alone.controls.landed).toMatchObject({
-        toggles: [averageViewDuration],
-        segments: null,
-      })
-      expect(alone.controls.held).toMatchObject({ toggles: [averageViewDuration], segments: null })
+      expect(controls.landed).toMatchObject({ modes: 0, segments: 2 })
+      expect(controls.held).toMatchObject({ modes: 0, segments: 2 })
     })
   })
 

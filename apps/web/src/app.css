@@ -2947,7 +2947,8 @@
 /* The charts' mode buttons: their 0.9375rem text at line height 1, their padding and border. The
    charts placeholder holds it where the charts are expected to offer Day alone, and with either of
    release_chart_toggles and release_chart_grouping off; otherwise it holds the toolbar's place
-   below (stillstats issue 357). */
+   below (stillstats issue 357). Neither holds the buttons where they do not land (stillstats issue
+   391). */
 .placeholder-toolbar {
   width: min(14rem, 100%);
   height: calc(0.9375rem + 1rem + 2px);
@@ -3454,9 +3455,12 @@
 
 /* The charts stack only on a screen large enough for all of them, as stackedChartsQuery in
    stacked-charts.ts says, which a test holds this query equal to; a smaller one shows one chart, which has the engaged views legend only
-   when it is that card's. */
+   when it is that card's, and with release_chart_grouping on, the "Show numbers as" buttons and
+   the running total note only when a chart it changes shows (stillstats issue 391). */
 .metric-chart.placeholder-stacked-only,
-.placeholder-legend.placeholder-stacked-only {
+.placeholder-legend.placeholder-stacked-only,
+.placeholder-toolbar.placeholder-stacked-only,
+.placeholder-total-note.placeholder-stacked-only {
   display: none;
 }
 
@@ -3465,7 +3469,9 @@
     display: grid;
   }
 
-  .placeholder-legend.placeholder-stacked-only {
+  .placeholder-legend.placeholder-stacked-only,
+  .placeholder-toolbar.placeholder-stacked-only,
+  .placeholder-total-note.placeholder-stacked-only {
     display: block;
   }
 
