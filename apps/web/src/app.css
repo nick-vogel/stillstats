@@ -1593,8 +1593,8 @@
 
 /* A grid item of the signed-in screen (or of a video's screen), so it sticks the length of the
    page. Above the numbers table's sticky heading row and the popups opened from the page (z-index
-   0, components/ui/popup-layer.ts), and below the account menu's popup (z-index 2, in
-   components/ui/dropdown-menu.tsx). An inset panel inside the screen's column, on the page's
+   0, components/ui/popup-layer.ts), and below the account menu's popup (z-index 2, in the same
+   module). An inset panel inside the screen's column, on the page's
    background: padding on every side, so the controls stand clear of its edges, and a line all
    round with the cards' 0.75rem radius, since a bottom line alone on rounded corners reads as cut
    off. It no longer runs into the gutter, on either side or beside the sidebar (creator-analytics

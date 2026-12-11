@@ -194,11 +194,11 @@
 // an upload marker's tooltip, or its button, or a chart's hover card paints over the stuck
 // controls bar once the page scrolls it under the bar, when a popup has left its button, or when
 // the popup of a button just under the bar opens other than below it, and at 1280px and 375px
-// when anything paints over the custom range's Popover or, at 1280px, the account menu
+// when anything paints over the custom range's Popover or, at 375px, the account menu
 // (stillstats#384); at 1440px and 375px, in Everything and with the numbers table before the
-// charts, it fails when the charts or the numbers table starts other than
-// 1.5rem below what precedes it, or any other grid child other than 1rem, or two side by side are
-// other than 1rem apart (stillstats#256, which settles stillstats#166), and, with the rhythm off,
+// charts, it fails when the charts or the numbers table starts other than 1.5rem below what
+// precedes it, or any other grid child other than 1rem, or two side by side are other than 1rem
+// apart (stillstats#256, which settles stillstats#166), and, with the rhythm off,
 // when any of those gaps is other than 1rem; and in edit mode, at 1440px and 900px, it fails when
 // the revenue, impressions or CTR card's info button and remove control share any of their boxes,
 // or a press at either's centre lands elsewhere. With the chart toggles on (`release_chart_toggles`,
@@ -250,7 +250,9 @@
 // the real mouse (stillstats#130): outside edit mode a drag moves nothing and saves nothing; in edit mode a drag
 // of a card's handle onto another card puts it in that card's place, as the arrow keys would, with
 // focus on it and its place said, and "Done" saves that order; and a drag of its edge, at 1280px
-// and 1920px, snaps its width to whole columns, stopping at its minimum and at the full row.
+// and 1920px, snaps its width to whole columns, stopping at its minimum and at the full row; and
+// "Add card", opened by a real Enter with its button under the stuck controls bar, paints its menu
+// under the bar (stillstats#384).
 // Then it visits every route again in dark mode, at a 375px phone width, and in both, through the DevTools Emulation domain, each visit's step naming its mode
 // (creator-analytics#382). Neither support item step hides the item, which would take it off every
 // screen after it. It fails on any content security policy violation, and says which route or state
@@ -9957,7 +9959,10 @@ try {
   // over it, and the bar's own popup and the account menu draw over the page. Each check reads
   // Chrome's own hit testing, every 4px where a popup or its button meets the stuck bar.
   const controlsBar = `document.querySelector('.controls-bar')`
-  /** Waits out Base UI placing an open popup again after a scroll, then two frames. */
+  /**
+   * Waits for an open popup to be placed again after a scroll: Base UI places it in a promise after
+   * the scroll event, so 100ms, a margin chosen rather than measured, then two frames.
+   */
   async function placedAgain(): Promise<void> {
     await delay(100)
     await evaluate(
@@ -9976,22 +9981,22 @@ try {
       return { top: box.top, bottom: box.bottom, height: box.height, stuck: box.top <= 0.5 }
     })()`)) as { top: number; bottom: number; height: number; stuck: boolean }
   /**
-   * Where the element of `objectId`, named `held` (a popup's button), or the popup `popup`, a page
-   * expression, paints over the stuck bar: one line for each, at the first point found.
+   * Where the element of `objectId`, named `elementName` (a popup's button), or the popup `popup`,
+   * a page expression, paints over the stuck bar: one line for each, at the first point found.
    */
   async function paintedOverTheBar(
     objectId: string,
     popup: string,
     where: string,
-    held = 'its button',
+    elementName = 'its button',
   ): Promise<string[]> {
     return (await on(
       objectId,
-      `function (where, held) {
+      `function (where, elementName) {
         const bar = ${controlsBar}
         const barBox = bar.getBoundingClientRect()
         const found = []
-        for (const [name, element] of [[held, this], ['the popup', ${popup}]]) {
+        for (const [name, element] of [[elementName, this], ['the popup', ${popup}]]) {
           if (!element) continue
           const box = element.getBoundingClientRect()
           const left = Math.max(box.left, barBox.left)
@@ -10011,7 +10016,7 @@ try {
         return found
       }`,
       where,
-      held,
+      elementName,
     )) as string[]
   }
   /**
@@ -10103,7 +10108,7 @@ try {
   // With the summary rhythm on, on the paid sample channel, at 1440px and at 375px: each page popup
   // opens with its button in the middle of the window, and the page scrolls until the button's
   // centre sits under the stuck bar. The popup has closed or still sits beside its button, at most
-  // 12px from it, and neither paints over the bar. Then the page scrolls until the engaged views
+  // 12px from it, its 4px side offset with room for Base UI's shift, and neither paints over the bar. Then the page scrolls until the engaged views
   // plot's middle sits at the stuck bar's bottom, and a real pointer on the plot's lower half shows
   // its hover card, which reaches under the bar and does not paint over it. The card takes no
   // pointer events, so the step gives it them for the hit test alone.
@@ -10167,13 +10172,13 @@ try {
             `${where} it does not reach under the stuck bar: its top is ${reach}px below it`,
           )
         }
-        await evaluate(
-          `for (const each of [${hoverCard}, ...${hoverCard}.querySelectorAll('*')]) each.style.pointerEvents = 'auto'`,
-        )
+        const cardPointerEvents = (value: string) =>
+          evaluate(
+            `for (const each of [${hoverCard}, ...${hoverCard}.querySelectorAll('*')]) each.style.pointerEvents = '${value}'`,
+          )
+        await cardPointerEvents('auto')
         failures.push(...(await paintedOverTheBar(plot.objectId, hoverCard, where, 'its plot')))
-        await evaluate(
-          `for (const each of [${hoverCard}, ...${hoverCard}.querySelectorAll('*')]) each.style.pointerEvents = ''`,
-        )
+        await cardPointerEvents('')
         await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 0, y: 0 })
         if (failures.length > 0) throw new Error(failures.join('; '))
       }),
@@ -10219,10 +10224,12 @@ try {
 
   // At 1280px and 375px, on the list's route scrolled by 400px, so the summary sits under the stuck
   // bar: the custom range's Popover, opened from the date range select in the bar, is the topmost
-  // element every 8px across its box, where it meets the bar too; at 1280px the account menu,
-  // opened by a real press on the sidebar's account row, is the same. The filters in the bar are
-  // native selects, whose picker the browser draws outside the page, where no z-index reaches,
-  // and headless Chrome draws none to check (`pick`).
+  // element every 8px across its box, where it meets the bar too. At 375px, first, with the page at
+  // its top, the account menu, opened by a real press on the header's avatar, is the same where it
+  // reaches down over the whole bar; the sidebar's account menu at 1280px opens beside the account
+  // row, far from the bar. The filters in the bar are native selects, whose picker the browser
+  // draws outside the page, where no z-index reaches, and headless Chrome draws none to check
+  // (`pick`).
   for (const [width, metrics] of [
     ['1280px', viewport],
     ['375px', narrow],
@@ -10233,8 +10240,6 @@ try {
         try {
           await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
           await goTo({ path: '/app/', page: false })
-          await scrollBy(400)
-          if (!(await barBox()).stuck) throw new Error(`At ${width} the bar is not stuck`)
           /** Where something else paints over the popup `popup`, a page expression, as one line. */
           const coveredAt = async (popup: string) =>
             (await evaluate(`(() => {
@@ -10252,6 +10257,17 @@ try {
             return null
           })()`)) as string | null
           const failures: string[] = []
+          if (metrics === narrow) {
+            const { x, y } = await centreOf(await control('button', settingsName))
+            await pressAt(x, y)
+            await waitFor(menuOpen, `At ${width} the account menu did not open`, 30)
+            const menu = await coveredAt(`document.querySelector('[role="menu"]')`)
+            if (menu !== null) failures.push(`At ${width} the account menu at ${menu}`)
+            await pressKey('Escape', 27)
+            await waitFor(menuClosed, `At ${width} the account menu did not close on Escape`, 30)
+          }
+          await scrollBy(400)
+          if (!(await barBox()).stuck) throw new Error(`At ${width} the bar is not stuck`)
           const select = await control('combobox', 'Date range')
           await on(select, 'function () { this.focus() }')
           await pick(select, 'custom')
@@ -10260,15 +10276,6 @@ try {
           if (range !== null) failures.push(`At ${width} the custom range's Popover at ${range}`)
           await pressKey('Escape', 27)
           await waitFor(`!${rangeDialog}`, `At ${width} Escape did not close the dialog`, 30)
-          if (metrics === viewport) {
-            const { x, y } = await centreOf(await control('button', accountRow))
-            await pressAt(x, y)
-            await waitFor(menuOpen, `At ${width} the account menu did not open`, 30)
-            const menu = await coveredAt(`document.querySelector('[role="menu"]')`)
-            if (menu !== null) failures.push(`At ${width} the account menu at ${menu}`)
-            await pressKey('Escape', 27)
-            await waitFor(menuClosed, `At ${width} the account menu did not close on Escape`, 30)
-          }
           if (failures.length > 0) throw new Error(failures.join('; '))
         } finally {
           await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
@@ -10798,6 +10805,39 @@ try {
           },
         )
       }
+
+      // stillstats#384: "Add card" is a page popup's button. At 1280px in edit mode the page
+      // scrolls until the edit bar's "Add card" sits under the stuck controls bar, where Tab can
+      // still reach it, and a real Enter on it opens the menu at its button. Neither the menu nor
+      // its button paints over the bar.
+      await walk(
+        'state: the Add card menu opened under the stuck controls bar stays under it',
+        async () => {
+          const where = 'In light mode at 1280px in edit mode, "Add card":'
+          await everythingFrom(saved, where)
+          await editModeIn(where)
+          const addCard = await control('button', 'Add card')
+          const { y } = await centreOf(addCard)
+          await scrollBy(y - (await barBox()).height / 2)
+          const bar = await barBox()
+          const { y: under } = await centreOf(addCard)
+          if (!(bar.stuck && under > bar.top && under < bar.bottom)) {
+            throw new Error(`${where} its centre at ${under}px is not under the stuck bar`)
+          }
+          await on(addCard, 'function () { this.focus({ preventScroll: true }) }')
+          await pressKey('Enter', 13, { text: '\r' })
+          await waitFor(menuOpen, `${where} Enter opened no menu`, 30)
+          const failures = await paintedOverTheBar(
+            addCard,
+            `document.querySelector('[role="menu"]')`,
+            where,
+          )
+          await pressKey('Escape', 27)
+          await waitFor(menuClosed, `${where} Escape left the menu open`, 30)
+          await goTo({ path: '/app/', page: false })
+          if (failures.length > 0) throw new Error(failures.join('; '))
+        },
+      )
     } finally {
       await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
       await themeBackTo(saved)
