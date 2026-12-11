@@ -9641,12 +9641,13 @@ try {
     // as the toolbar, and the first chart's place sits as far below the charts card's top as the
     // landed first chart. Each reads what Chrome computed, so a stacked-only place shows only where
     // the stack does. The charts card's height is not compared: with the toggles off it differs
-    // from its place with the modes shown or not, at 1440px as the stack lands more charts than
-    // the placeholder holds, and at 375px by 36px below the first chart (measured on this branch
-    // on 2026-12-11, cause not measured).
+    // from its place whether the modes show or not, at 1440px as the stack lands more charts than
+    // the placeholder holds, and at 375px by 36px below the first chart in each of this step's
+    // four cases (measured on this branch on 2026-12-11). A likely reason, not measured: the stack
+    // draws the upload markers row with the toggles off, which their placeholder never holds.
     for (const [width, metrics] of widths) {
       await walk(
-        `state: "Show numbers as" and "Group by" hold their places with the chart toggles off at ${width}`,
+        `state: "Show numbers as", "Group by" and the running total note hold their places with the chart toggles off at ${width}`,
         () =>
           withChartToggles(
             async () => {
@@ -9655,7 +9656,8 @@ try {
               /**
                * Whether the toolbar's modes and the running total note show, the toolbar's height,
                * and the first shown chart's offset in the charts card. With the summary's rhythm on,
-               * the landed charts card's one note is the running total note.
+               * which `withChartToggles` turns on, the landed charts card draws no processed note, so
+               * its one note is the running total note.
                */
               const toolbarOf = (placeholder: boolean) =>
                 evaluate(`(() => {
