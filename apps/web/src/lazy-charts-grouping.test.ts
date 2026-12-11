@@ -118,6 +118,9 @@ describe('the charts fallback while the chunk loads, with release_chart_toggles 
 // stillstats#336: the numbers table's fallback holds a row per period the summary's own window
 // holds: the fake's ends on Sunday 4 October 2026, so the last 28 days are four whole weeks, the
 // heading row, four weeks and the total, where an unknown last day holds five weeks.
+// Limits: happy-dom lays nothing out, so this reads the rows the place is sized for. The browser walk
+// holds the summary's read, not the chunk, so no step of it measures this fallback in Chrome; Nick's
+// check at /app in staging, reloading under Week with the network throttled, covers that.
 describe("the numbers table's fallback while the chunk loads, with release_chart_grouping on (stillstats#336)", () => {
   function installGroupedApi() {
     const api = installFakeApi({})

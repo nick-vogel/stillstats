@@ -9447,7 +9447,6 @@ try {
                    * The landed table's box, its height less its heading row's lines past one, and
                    * how many of its body rows are taller than its one-line total row.
                    */
-                  let lastTallRows = 0
                   const landedTable = async () => {
                     const table = tableOf(await summaryBoxesOf(false))
                     const { headingPastOne, tallRows } = (await evaluate(`(() => {
@@ -9461,8 +9460,10 @@ try {
                         tallRows: rows.filter((row) => row.getBoundingClientRect().height > line + 0.5).length,
                       }
                     })()`)) as { headingPastOne: number; tallRows: number }
-                    lastTallRows = tallRows
-                    return table && { ...table, height: table.height - headingPastOne }
+                    return {
+                      table: table && { ...table, height: table.height - headingPastOne },
+                      tallRows,
+                    }
                   }
                   const offOf = (landed: SummaryBox | null) =>
                     landed
@@ -9473,16 +9474,18 @@ try {
                               `${key} is ${at(held[key])} held and ${at(landed[key])} landed`,
                           )
                       : ['no landed numbers table']
-                  let off = offOf(await landedTable())
+                  let landed = await landedTable()
+                  let off = offOf(landed.table)
                   for (let attempt = 0; attempt < 100 && off.length > 0; attempt++) {
                     await delay(100)
-                    off = offOf(await landedTable())
+                    landed = await landedTable()
+                    off = offOf(landed.table)
                   }
                   problems.push(
                     ...off.map((each) => `${where} the numbers table moved as it landed: ${each}`),
                   )
-                  if (lastTallRows > 0) {
-                    problems.push(`${where} ${lastTallRows} body rows take more than one line`)
+                  if (landed.tallRows > 0) {
+                    problems.push(`${where} ${landed.tallRows} body rows take more than one line`)
                   }
                 } finally {
                   await send('Fetch.disable')
