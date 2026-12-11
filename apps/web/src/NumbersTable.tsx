@@ -77,7 +77,7 @@ export function NumbersTable({
   })
   const [, ...valueColumns] = columns
   const sourceColumns = columns.filter(isSourceColumn)
-  const grouped = sourceColumns.length > 0
+  const sourcesShown = sourceColumns.length > 0
 
   function headingOf(column: ViewsColumn, rowSpan?: number) {
     return (
@@ -104,7 +104,7 @@ export function NumbersTable({
             ? 'numbers-table numbers-table-periods'
             : 'numbers-table'
         }
-        style={{ '--rows': numbersTableBoxRowsOf(grouped) } as CSSProperties}
+        style={{ '--rows': numbersTableBoxRowsOf(sourcesShown) } as CSSProperties}
         aria-labelledby={captionId}
         // biome-ignore lint/a11y/noNoninteractiveTabindex: a keyboard scrolls the box only once it has focus.
         tabIndex={0}
@@ -117,14 +117,14 @@ export function NumbersTable({
             <tr>
               {columns
                 .filter((column) => !isSourceColumn(column))
-                .map((column) => headingOf(column, grouped ? 2 : undefined))}
-              {grouped && (
+                .map((column) => headingOf(column, sourcesShown ? 2 : undefined))}
+              {sourcesShown && (
                 <th scope="colgroup" colSpan={sourceColumns.length} className="numbers-table-group">
                   {revenueSourcesText.heading}
                 </th>
               )}
             </tr>
-            {grouped && <tr>{sourceColumns.map((column) => headingOf(column))}</tr>}
+            {sourcesShown && <tr>{sourceColumns.map((column) => headingOf(column))}</tr>}
           </thead>
           <tbody>
             {rows.map((row) => (

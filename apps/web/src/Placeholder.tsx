@@ -187,10 +187,10 @@ export function TablePlaceholder({ rows }: { rows: number }) {
  * mode buttons' place. With `grouped`, whatever the toggles, the numbers table's place is as many
  * rows tall as the grouping in force is expected to give the window (`numbersTableRowsOf`,
  * stillstats#336), its calendar window ending on `lastDay` when an answer has told it, as the
- * landed table holds a row per period. The window's day count is the expected one, so a channel younger than its window, or a
- * Lifetime shorter than a grouping's threshold, lands under fewer groupings than held: its toolbar
- * lands shorter, and a chart that draws by day alone may land with no place held, the cost
- * `numbersTableRowsOf` accepts for a young channel.
+ * landed table holds a row per period. The window's day count is the expected one, so a channel
+ * younger than its window, or a Lifetime shorter than a grouping's threshold, lands under fewer
+ * groupings than held: its toolbar lands shorter, and a chart that draws by day alone may land with
+ * no place held, the cost `numbersTableRowsOf` accepts for a young channel.
  */
 export function MetricChartsPlaceholder({
   route,
@@ -353,9 +353,6 @@ export function MetricChartsPlaceholder({
       {tableHeld && (
         <>
           {saved.revenueSources !== undefined && <Placeholder shape="button" />}
-          {/* As many rows tall as the window is expected to show under the grouping in force, up
-              to the box's ten body rows, with the sources' heading row when the saved choice shows
-              them (stillstats#336). */}
           <TablePlaceholder
             rows={numbersTableRowsOf(route, revenueSourcesOf(saved), grouping, lastDay)}
           />

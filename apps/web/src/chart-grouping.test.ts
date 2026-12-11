@@ -276,7 +276,10 @@ describe('the grouping in force', () => {
 
 // stillstats#336: the numbers table's place counts the rows the grouping in force will give, with the
 // window's last day from the channel's last answer on this page load. happy-dom lays nothing out,
-// so this reads the rows the place is sized for; the browser walk measures it.
+// so this reads the rows the place is sized for. The browser walk measures the place's height in
+// Chrome, but each of its loads is a new page with no answer before it, so it never measures a
+// place sized by a remembered day; Nick's check at /app in staging, switching windows under Week,
+// covers that.
 describe("the numbers table's place under a grouping", () => {
   test("ends a calendar window on the channel's last processed day the page has had an answer for", async () => {
     // The fake's summary ends on Sunday 4 October 2026, so its last 28 days are four whole weeks:
