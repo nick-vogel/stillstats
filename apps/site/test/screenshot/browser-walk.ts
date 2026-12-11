@@ -197,7 +197,9 @@
 // the revenue sources shown and the revenue heading with them hidden, sits inside its label's
 // lines and makes the heading row no taller, and a real press on it opens its toggletip, holding
 // that line, inside the window, without sorting the column, and a real Escape closes it with focus
-// back on the button (stillstats#383); on the channel screen, alone and with the card comparison
+// back on the button (stillstats#383), as the video list's Impressions heading's "About the stored
+// history" does, holding the note on the stored history, which no line above the list holds
+// (stillstats#386); on the channel screen, alone and with the card comparison
 // on, and a video's detail screen at 1440px and 375px, it fails when the controls bar's
 // line on how current the numbers are ends a control on another row than with the line taken out of
 // the layout, sits off the date range's row or out of the bar, cuts its info button or its text,
@@ -263,7 +265,16 @@
 // held read, at 1440x900 and 375px on the last 365 days in Running total with RPM and CTR chosen,
 // under each grouping, when the charts' top or height or the numbers table's top in the placeholder
 // is not where it lands, a rate chart is not headed for the grouping in force, or a landed rate
-// chart's heading is taller than the one line its place holds (stillstats#382).
+// chart's heading is taller than the one line its place holds (stillstats#382). In a copy of
+// Everything reordered to start with the revenue, engaged views, Subscribers and watch hours
+// cards, with the chart grouping and the card comparison both off and both on, at 1440x900 and
+// 375px, it fails when nothing saved shows other than the revenue chart alone at 10rem; when, the
+// summary's read held, on the last 28 days with engaged views, watch hours, revenue and RPM chosen
+// in the address, the charts' top or height or the numbers table's top in the placeholder is not
+// where it lands, or the charts land other than revenue, RPM, engaged views and watch hours, in
+// that order; or when the first of them is not 10rem and each after it 6rem, or the element right
+// after the first chart is not the upload marker row, or either marker row holds no marker
+// (stillstats#394).
 // After those, at 1280px in light mode, it drags with
 // the real mouse (stillstats#130): outside edit mode a drag moves nothing and saves nothing; in edit mode a drag
 // of a card's handle onto another card puts it in that card's place, as the arrow keys would, with
@@ -9384,6 +9395,83 @@ try {
       )
     }
 
+    // stillstats#394: with the toggles on, the charts follow the layout's cards. In a copy of
+    // Everything whose cards start revenue, engaged views, Subscribers and watch hours, at 1440x900
+    // and 375px, with the chart grouping and the card comparison both off and both on, as staging
+    // runs all four flags: nothing saved shows the revenue chart alone at 10rem; with the summary's
+    // read held through the Fetch domain, on the last 28 days with engaged views, watch hours,
+    // revenue and RPM chosen in the address, the charts card's top and height and the numbers
+    // table's top are the placeholder's when the numbers land, and the charts land as revenue, RPM,
+    // engaged views and watch hours; the first plots at 10rem and each after it at 6rem, and the
+    // upload marker row sits right under the first chart, with the row under the axis.
+    const everythingReordered = (() => {
+      const { from: _from, ...layout } = appliedCopyOf('everything')
+      const first: string[] = ['revenue', 'engagedViews', 'subscribers', 'watchTime']
+      const cards = [
+        ...first.flatMap((type) => layout.cards.filter((card) => card.type === type)),
+        ...layout.cards.filter(({ type }) => !first.includes(type)),
+      ]
+      return { ...layout, cards }
+    })()
+    for (const [flagsName, flags] of [
+      ['the grouping and the comparison off', {}],
+      [
+        'the grouping and the comparison on',
+        { release_chart_grouping: true, release_card_comparison: true },
+      ],
+    ] as const) {
+      for (const [width, metrics] of widths) {
+        await walk(
+          `state: the charts follow the layout's card order with ${flagsName} at ${width}`,
+          () =>
+            withChartToggles(async () => {
+              const where = `With the chart toggles on in a reordered layout, with ${flagsName}, at ${width},`
+              await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+              const saved = (await preferencesCall('GET')) as Record<string, unknown>
+              await preferencesCall('PUT', { ...saved, layout: everythingReordered })
+              await goTo({ path: '/app/', page: false })
+              await chartsShownAre([toggleHeadings.revenue], `${where} with nothing saved`)
+              const [alone] = await slidersNamed(labelsOf([toggleHeadings.revenue]))
+              await plotHeightWithLabels(alone ?? '', 10, `${where} the default revenue chart`)
+
+              const four = [
+                toggleHeadings.revenue,
+                'RPM',
+                toggleHeadings.engagedViews,
+                toggleHeadings.watchTime,
+              ]
+              const problems: string[] = []
+              await chartsLanding(`${where} with four charts in the address,`, four, problems, {
+                path: '/app/?window=last28&card=engagedViews,watchTime,revenue,rpm',
+              })
+              if (problems.length > 0) throw new Error(problems.join('; '))
+              const sliders = await slidersNamed(labelsOf(four))
+              for (const [index, slider] of sliders.entries()) {
+                await plotHeightWithLabels(
+                  slider,
+                  index === 0 ? 10 : 6,
+                  `${where} the ${four[index]} chart`,
+                )
+              }
+              const markers = (await evaluate(`(() => {
+                const section = [...document.querySelectorAll('section.metric-charts')].find((each) => each.closest('.placeholders') === null)
+                const next = section?.querySelector(':scope > .metric-chart')?.nextElementSibling
+                return {
+                  underFirst: next?.matches('.upload-markers-mirror') ?? false,
+                  firstRow: next?.querySelectorAll('.upload-marker').length ?? 0,
+                  axisRow: section?.querySelectorAll(':scope > fieldset.upload-markers .upload-marker').length ?? 0,
+                }
+              })()`)) as { underFirst: boolean; firstRow: number; axisRow: number }
+              if (!markers.underFirst || markers.firstRow === 0 || markers.axisRow === 0) {
+                throw new Error(
+                  `${where} the upload marker rows are ${JSON.stringify(markers)}: no marker row right under the first chart, or a row with no marker`,
+                )
+              }
+            }, flags),
+        )
+      }
+    }
+
     // stillstats#350: with the summary's read held through the Fetch domain, at 1440x900 and 375px,
     // on the last 7 days with the net subscribers chart alone chosen in the address, the charts
     // card's top and height and the numbers table's top are the placeholder's when the numbers land,
@@ -10112,18 +10200,97 @@ try {
     )
   }
 
+  /**
+   * Fails unless, in `table` (its table at `selector`), the heading labelled `label` holds the
+   * info button named `name` beside its label, inside the label's lines, making the heading row no
+   * taller: the heading's content is as tall as its sort control, and the row as tall as with the
+   * button taken out of the layout, as a label may wrap at 375px ("Estimated revenue" does) with or
+   * without the button. A real press on the button then opens its toggletip, a dialog of its name
+   * whose first paragraph `isNote` takes, inside the window, and leaves the column unsorted; a real
+   * Escape closes it with focus back on the button (stillstats#383, stillstats#386).
+   */
+  async function headingNoteChecked(
+    table: string,
+    selector: string,
+    name: string,
+    label: string,
+    isNote: (text: string) => boolean,
+  ): Promise<void> {
+    const buttonAt = `document.querySelector('${selector} thead button[aria-label="${name}"]')`
+    await waitFor(`${buttonAt} !== null`, `The ${table} shows no "${name}" button`)
+    const { result } = (await send('Runtime.evaluate', { expression: buttonAt })) as {
+      result: { objectId?: string }
+    }
+    const button = result.objectId
+    if (!button) throw new Error(`The ${table}'s "${name}" button is gone`)
+    const heading = (await on(
+      button,
+      `function () {
+        const cell = this.closest('th')
+        const label = cell.querySelector('.sortable-heading')
+        const row = cell.parentElement.getBoundingClientRect().height
+        this.style.display = 'none'
+        const rowWithout = cell.parentElement.getBoundingClientRect().height
+        this.style.display = ''
+        return {
+          text: label?.textContent ?? null,
+          sort: cell.getAttribute('aria-sort'),
+          content: cell.firstElementChild.getBoundingClientRect().height,
+          label: label?.getBoundingClientRect().height ?? null,
+          row,
+          rowWithout,
+        }
+      }`,
+    )) as {
+      text: string | null
+      sort: string | null
+      content: number
+      label: number | null
+      row: number
+      rowWithout: number
+    }
+    if (heading.text?.replace(/[↑↓]/g, '') !== label) {
+      throw new Error(`The ${table}'s "${name}" heading reads ${JSON.stringify(heading.text)}`)
+    }
+    if (
+      heading.label === null ||
+      Math.abs(heading.content - heading.label) > 0.5 ||
+      Math.abs(heading.row - heading.rowWithout) > 0.5
+    ) {
+      throw new Error(
+        `The ${table}'s "${label}" heading is taller than its label: ${JSON.stringify(heading)}`,
+      )
+    }
+    // Into view after the measure, as taking the button out of the layout can move the table's
+    // sideways scroll.
+    await on(button, `function () { this.scrollIntoView({ block: 'center', inline: 'center' }) }`)
+    await delay(settleMs)
+    const at = await centreOf(button)
+    await pressAt(at.x, at.y)
+    await toggletipOpened(name, `A press on the ${table}'s "${name}"`, isNote)
+    const sort = await evaluate(`${buttonAt}.closest('th').getAttribute('aria-sort')`)
+    if (sort !== heading.sort) {
+      throw new Error(
+        `A press on the ${table}'s "${name}" sorted its column: ${heading.sort} to ${sort}`,
+      )
+    }
+    await toggletipClosedOnEscape(name, `the ${table}'s toggletip`)
+  }
+
+  /** The names of the info buttons in the heading rows of the table at `selector`, in order. */
+  const headingNotesIn = (selector: string) =>
+    evaluate(
+      `[...document.querySelectorAll('${selector} thead button[aria-haspopup]')].map((button) => button.getAttribute('aria-label'))`,
+    )
+
   // stillstats#383: with the summary rhythm on, at 1440px and at 375px in light mode, in
   // Everything, on the paid sample channel, in the numbers table and then the video list, the
-  // heading that holds the line on other sources shows its label beside its info button, which sits
-  // inside the label's lines and makes the heading row no taller: the heading's content is as tall
-  // as its sort control, and the row as tall as with the button taken out of the layout, as a label
-  // may wrap at 375px ("Estimated revenue" does) with or without the button. With the revenue
-  // sources shown that is the other sources heading,
-  // "Other", with "About other sources"; with them hidden it is the revenue heading, "Estimated
-  // revenue" in the numbers table and "Revenue" in the video list, with "About this revenue", and
-  // no other heading in the table holds a note. A real press on the button opens its toggletip, a
-  // dialog of its name holding the line on other sources, inside the window, and leaves the column
-  // unsorted; a real Escape closes it with focus back on the button.
+  // heading that holds the line on other sources passes `headingNoteChecked` with that line. With
+  // the revenue sources shown that is the other sources heading, "Other", with "About other
+  // sources"; with them hidden it is the revenue heading, "Estimated revenue" in the numbers table
+  // and "Revenue" in the video list, with "About this revenue". No other heading in the numbers
+  // table holds a note, and in the video list only the Impressions heading does, on the stored
+  // history (stillstats#386).
   const otherSourcesNotePlaces = [
     {
       sources: 'shown',
@@ -10155,83 +10322,25 @@ try {
             try {
               await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
               await goTo({ path: '/app/', page: false })
-              for (const [table, selector] of [
-                ['numbers table', '.numbers-table table'],
-                ['video list', '.video-list table'],
+              for (const [table, selector, historyNoted] of [
+                ['numbers table', '.numbers-table table', false],
+                ['video list', '.video-list table', true],
               ] as const) {
-                const label = labels[table]
-                const buttonAt = `document.querySelector('${selector} thead button[aria-label="${name}"]')`
-                await waitFor(`${buttonAt} !== null`, `The ${table} shows no "${name}" button`)
-                const notes = await evaluate(
-                  `[...document.querySelectorAll('${selector} thead button[aria-haspopup]')].map((button) => button.getAttribute('aria-label'))`,
+                await headingNoteChecked(
+                  table,
+                  selector,
+                  name,
+                  labels[table],
+                  (text) => text === revenueText.otherSourcesNote,
+                )
+                // The video list's Impressions heading holds the note on the stored history,
+                // which the stillstats#386 step checks.
+                const notes = ((await headingNotesIn(selector)) as string[]).filter(
+                  (note) => !historyNoted || note !== cardNoteNames.history,
                 )
                 if (JSON.stringify(notes) !== JSON.stringify([name])) {
                   throw new Error(`The ${table}'s headings hold the notes ${JSON.stringify(notes)}`)
                 }
-                const { result } = (await send('Runtime.evaluate', { expression: buttonAt })) as {
-                  result: { objectId?: string }
-                }
-                const button = result.objectId
-                if (!button) throw new Error(`The ${table}'s "${name}" button is gone`)
-                const heading = (await on(
-                  button,
-                  `function () {
-                    const cell = this.closest('th')
-                    const label = cell.querySelector('.sortable-heading')
-                    const row = cell.parentElement.getBoundingClientRect().height
-                    this.style.display = 'none'
-                    const rowWithout = cell.parentElement.getBoundingClientRect().height
-                    this.style.display = ''
-                    return {
-                      text: label?.textContent ?? null,
-                      sort: cell.getAttribute('aria-sort'),
-                      content: cell.firstElementChild.getBoundingClientRect().height,
-                      label: label?.getBoundingClientRect().height ?? null,
-                      row,
-                      rowWithout,
-                    }
-                  }`,
-                )) as {
-                  text: string | null
-                  sort: string | null
-                  content: number
-                  label: number | null
-                  row: number
-                  rowWithout: number
-                }
-                if (heading.text?.replace(/[↑↓]/g, '') !== label) {
-                  throw new Error(`The ${table}'s heading reads ${JSON.stringify(heading.text)}`)
-                }
-                if (
-                  heading.label === null ||
-                  Math.abs(heading.content - heading.label) > 0.5 ||
-                  Math.abs(heading.row - heading.rowWithout) > 0.5
-                ) {
-                  throw new Error(
-                    `The ${table}'s "${label}" heading is taller than its label: ${JSON.stringify(heading)}`,
-                  )
-                }
-                // Into view after the measure, as taking the button out of the layout can move the
-                // table's sideways scroll.
-                await on(
-                  button,
-                  `function () { this.scrollIntoView({ block: 'center', inline: 'center' }) }`,
-                )
-                await delay(settleMs)
-                const at = await centreOf(button)
-                await pressAt(at.x, at.y)
-                await toggletipOpened(
-                  name,
-                  `A press on the ${table}'s "${name}"`,
-                  (text) => text === revenueText.otherSourcesNote,
-                )
-                const sort = await evaluate(`${buttonAt}.closest('th').getAttribute('aria-sort')`)
-                if (sort !== heading.sort) {
-                  throw new Error(
-                    `A press on the ${table}'s "${name}" sorted its column: ${heading.sort} to ${sort}`,
-                  )
-                }
-                await toggletipClosedOnEscape(name, `the ${table}'s toggletip`)
               }
             } finally {
               await preferencesCall('PUT', { revenueSources: revenueSources ?? false })
@@ -10239,6 +10348,43 @@ try {
           }),
       )
     }
+  }
+
+  // stillstats#386: with the summary rhythm on, at 1440px and at 375px in light mode, in
+  // Everything, on the paid sample channel, the video list's Impressions heading passes
+  // `headingNoteChecked` with the note on the stored history under "About the stored history", no
+  // other heading in the list holds that note, and no line above the list does.
+  for (const [width, metrics] of [
+    ['1440px', wideAt(1440)],
+    ['375px', narrow],
+  ] as const) {
+    await walk(
+      `state: the Impressions heading's toggletip on the stored history opens and closes at ${width}`,
+      () =>
+        withSummaryRhythm(async () => {
+          await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+          await goTo({ path: '/app/', page: false })
+          const isHistoryNote = (text: string) =>
+            text.startsWith('Impressions and click-through rate are stored up to ')
+          await headingNoteChecked(
+            'video list',
+            '.video-list table',
+            cardNoteNames.history,
+            'Impressions',
+            isHistoryNote,
+          )
+          const notes = (await headingNotesIn('.video-list table')) as string[]
+          if (notes.filter((note) => note === cardNoteNames.history).length !== 1) {
+            throw new Error(`The video list's headings hold the notes ${JSON.stringify(notes)}`)
+          }
+          const lines = (await evaluate(
+            `[...document.querySelectorAll('.video-list-rows > p')].map(({ textContent }) => textContent)`,
+          )) as string[]
+          if (lines.some(isHistoryNote)) {
+            throw new Error(`A line above the video list holds the note: ${JSON.stringify(lines)}`)
+          }
+        }),
+    )
   }
 
   // stillstats#384: a popup that opens from the page draws under the sticky controls bar and never

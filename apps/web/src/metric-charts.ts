@@ -1,4 +1,5 @@
 import {
+  type CardType,
   type ChannelDay,
   type ChannelSummaryAnswer,
   type ChartCard,
@@ -6,6 +7,7 @@ import {
   type ChartMode,
   chartCards,
   chartGroupings,
+  type LayoutCard,
   type RevenueCurrency,
   rpmRevenueOf,
   type VideoFormatFilter,
@@ -157,7 +159,10 @@ export function chartHeadingOf(
 export interface ChartCardChoice {
   shown: readonly ChartCard[]
   choose(card: ChartCard): void
-  /** The charts the days draw: only their cards choose. */
+  /**
+   * The charts the days draw: only their cards choose. With `release_chart_toggles` on, in the
+   * order of the screen's charts, its cards' order (stillstats#394), which the toggle row lists.
+   */
   charts: ChartCard[]
   /**
    * With `release_chart_toggles` on, the default shown in place of a choice this screen cannot
@@ -686,7 +691,8 @@ export function chartsDrawnOf(
   if (days.length === 0) return []
   const inSet = chartsInSetOf(metrics, subscribersCard)
   const onDays = chartsOnDaysOf(days)
-  // The charts stack in the fixed chart order.
+  // The fixed chart order: with the toggles on, `useChartToggles` puts them in the order of the
+  // screen's cards (stillstats#394).
   return chartCards.filter(
     (card) =>
       inSet[card] &&
@@ -694,6 +700,39 @@ export function chartsDrawnOf(
       (summaryCharts || !summaryOnlyCharts.includes(card)) &&
       (grouping === 'day' || !dayOnlyCharts.includes(card)),
   )
+}
+
+/**
+ * The charts each card type's place in a layout holds (stillstats#394): its own metric's chart, the
+ * revenue card's revenue chart with RPM right after it, the Subscribers card's net subscribers
+ * chart, and none for a card that draws no chart.
+ */
+const cardCharts: Record<CardType, readonly ChartCard[]> = {
+  engagedViews: ['engagedViews'],
+  watchTime: ['watchTime'],
+  revenue: ['revenue', 'rpm'],
+  views: ['views'],
+  subscribersGained: ['subscribersGained'],
+  averageViewDuration: ['averageViewDuration'],
+  impressions: ['impressions'],
+  ctr: ['ctr'],
+  subscribers: ['subscribers'],
+  getMoreViews: [],
+  charts: [],
+  numbersTable: [],
+}
+
+/**
+ * With `release_chart_toggles` on, the channel summary's charts in the order of its layout's cards
+ * (stillstats#394): each chart at its card's place, the first card of its type when the layout
+ * holds two, then every chart whose card the layout does not hold, in the fixed chart order. Such a
+ * chart never draws on the summary, but the list holds all of them, so it still reads as the
+ * summary's charts (`MetricChartsPlaceholder` tells them from a video's detail screen's by the views
+ * chart). What is stored stays in the fixed chart order: this is the order the charts show in.
+ */
+export function chartOrderOf(cards: readonly LayoutCard[]): ChartCard[] {
+  const placed = [...new Set(cards.flatMap(({ type }) => cardCharts[type]))]
+  return [...placed, ...chartCards.filter((card) => !placed.includes(card))]
 }
 
 /**
@@ -739,18 +778,19 @@ export function chartGroupingsExpectedOf(
 
 /**
  * With `release_chart_toggles` on (stillstats#290), the charts that show: the chosen charts that
- * draw (`drawn`), in the fixed chart order whatever the press order. The empty set, every chart
- * turned off, is a choice of its own and shows none, the charts card's empty state (stillstats#291).
- * When none of a choice that is not empty draws (a choice of charts this channel or screen cannot
- * draw), or with no choice, the layout's default: the first chart it draws, engaged views in
- * Everything and revenue in Revenue only, or none when nothing draws.
+ * draw (`drawn`), in `drawn`'s order, the order of the screen's cards (stillstats#394), whatever the
+ * press order. The empty set, every chart turned off, is a choice of its own and shows none, the
+ * charts card's empty state (stillstats#291). When none of a choice that is not empty draws (a
+ * choice of charts this channel or screen cannot draw), or with no choice, the layout's default:
+ * the first chart it draws in its cards' order, engaged views in Everything, revenue in Revenue
+ * only and in any layout that starts with the revenue card, or none when nothing draws.
  */
 export function chartsShownOf(
   choice: readonly ChartCard[] | undefined,
   drawn: readonly ChartCard[],
 ): ChartCard[] {
   if (choice?.length === 0) return []
-  const shown = chartCards.filter((card) => drawn.includes(card) && choice?.includes(card))
+  const shown = drawn.filter((card) => choice?.includes(card))
   if (shown.length > 0) return shown
   const [first] = drawn
   return first ? [first] : []
@@ -759,8 +799,8 @@ export function chartsShownOf(
 /**
  * With `release_chart_toggles` on, the screen's fallback (stillstats#351): the default
  * `chartsShownOf` shows in place of a choice that is not empty and of which nothing draws, the
- * first chart drawn. None with no choice, whose default stays a live toggle, for the empty set, when
- * a chosen chart draws, or when nothing draws.
+ * first chart drawn in the screen's cards' order (stillstats#394). None with no choice, whose
+ * default stays a live toggle, for the empty set, when a chosen chart draws, or when nothing draws.
  */
 export function chartFallbackOf(
   choice: readonly ChartCard[] | undefined,
@@ -772,9 +812,9 @@ export function chartFallbackOf(
 
 /**
  * With `release_chart_toggles` on (stillstats#290), the chart choice a press on `card` saves: the
- * saved choice with `card` added, or taken out when it shows, in the fixed chart order. With
- * nothing saved, the charts shown, the default, stand in for the choice. A press turns only its
- * own chart on or off: the channel summary and a video's detail screen share the choice, so a
+ * saved choice with `card` added, or taken out when it shows, in the fixed chart order whatever
+ * order the screen shows the charts in (stillstats#394). With nothing saved, the charts shown, the
+ * default, stand in for the choice. A press turns only its own chart on or off: the channel summary and a video's detail screen share the choice, so a
  * chart one screen cannot draw stays chosen for the other, and the default shown in place of a
  * choice this screen cannot draw is not saved beside it (stillstats#342). A press on that default,
  * the screen's fallback (`chartFallbackOf`), no longer reaches here: `useChartToggles` drops it
@@ -799,7 +839,7 @@ export function chartToggledEvent(metric: ChartCard, on: boolean): ProductEvent 
 
 /**
  * With `release_chart_toggles` on, the charts the page expects to draw before the answer lands, in
- * the fixed chart order, whose toggles the placeholder's row holds the places of (stillstats#291):
+ * the order of the screen's `charts`, its cards' order (stillstats#394), whose toggles the placeholder's row holds the places of (stillstats#291):
  * the charts whose metric is in the metric set, the revenue and RPM charts only on a channel with
  * revenue consent (`revenueConsented`), as no answer without it carries revenue, and the charts that
  * draw by day alone (`dayOnlyCharts`) only under the Day grouping (`grouping`, the grouping the page
@@ -821,9 +861,8 @@ export function chartsExpectedOf(
 ): ChartCard[] {
   const inSet = chartsInSetOf(metrics, subscribersCard)
   const earning = (card: ChartCard) => card === 'revenue' || card === 'rpm'
-  return chartCards.filter(
+  return charts.filter(
     (card) =>
-      charts.includes(card) &&
       inSet[card] &&
       (revenueConsented || !earning(card)) &&
       (grouping === 'day' || !dayOnlyCharts.includes(card)),

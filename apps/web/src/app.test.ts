@@ -218,6 +218,7 @@ import {
 import { themeCopyKey } from './theme.ts'
 import { detailThumbnailSizes, listThumbnailSizes } from './thumbnail.ts'
 import { toastSeconds } from './toast.ts'
+import { openToggletips } from './toggletip-presses.ts'
 import { allTrafficSources, trafficSourceLabel } from './traffic-sources.ts'
 import { planTexts, upgradeFeatures, upgradeText } from './upgrade.ts'
 import { hideUpgradeLabel, upgradeLinkText } from './upgrade-prompt.ts'
@@ -578,6 +579,19 @@ function holdBoth(api: FakeApi, route: string) {
       for (const read of reads) read.release()
     },
   }
+}
+
+/**
+ * Sets `release_summary_rhythm` in the fake API's client settings, whatever the suite's flags, for a
+ * test of how the page draws with it at one value: CI's flag-values job runs the suite with
+ * production's flags.
+ */
+function withSummaryRhythm(api: FakeApi, on: boolean): FakeApi {
+  api.clientSettings = {
+    ...api.clientSettings,
+    flags: { ...api.clientSettings.flags, release_summary_rhythm: on },
+  }
+  return api
 }
 
 /**
@@ -1044,7 +1058,9 @@ describe('the processed note', () => {
   ] as const)(
     "under %s, sits once under the chart that takes the summary's place, %s, and not in the video list",
     async ([window, chart]) => {
-      installFakeApi()
+      // The note's place on the page, which `release_summary_rhythm` moves into the controls bar
+      // (stillstats#385).
+      withSummaryRhythm(installFakeApi(), false)
       const { container } = await render(`?window=${window}`)
 
       const notes = processedNotesOf(container)
@@ -1055,7 +1071,9 @@ describe('the processed note', () => {
   )
 
   test('in a calendar window, sits once with the summary, and not in the video list', async () => {
-    installFakeApi()
+    // The note's place on the page, which `release_summary_rhythm` moves into the controls bar
+    // (stillstats#385).
+    withSummaryRhythm(installFakeApi(), false)
     const { container } = await render()
 
     const notes = processedNotesOf(container)
@@ -1232,13 +1250,7 @@ describe('the video list in Revenue only (stillstats#103)', () => {
     [...container.querySelectorAll('.video-list p.note')].map(({ textContent }) => textContent)
 
   test('the list shows Video, Published and Revenue, and the sources once shown, with no Columns group, traffic source or minimum impressions, and the other controls stay', async () => {
-    const api = revenueOnlyListApi()
-    // The "Other sources" heading, which `release_summary_rhythm` turns to "Other"
-    // (stillstats#383), so the flag is off here whatever the suite's flags.
-    api.clientSettings = {
-      ...api.clientSettings,
-      flags: { ...api.clientSettings.flags, release_summary_rhythm: false },
-    }
+    revenueOnlyListApi()
     const { container } = await render()
 
     expect(headingsOf(container)).toEqual(['Video', 'Published', 'Revenue'])
@@ -1252,15 +1264,18 @@ describe('the video list in Revenue only (stillstats#103)', () => {
 
     await click(buttonNamed(container, 'Show revenue sources'))
 
-    expect(headingsOf(container)).toEqual([
+    // The last heading, on other sources, reads as `release_summary_rhythm` has it (stillstats#383),
+    // which heading-notes.test.ts holds with the flag off and on.
+    const headings = headingsOf(container)
+    expect(headings.slice(0, -1)).toEqual([
       'Video',
       'Published',
       'Revenue',
       'Revenue sources',
       'Ads',
       'YouTube Premium',
-      'Other sources',
     ])
+    expect(headings).toHaveLength(7)
   })
 
   test('opened at an address with a traffic source, a minimum and a views sort, every list request leaves both filters out and sorts newest first', async () => {
@@ -3239,23 +3254,33 @@ describe('the channel summary and its charts in Revenue only (stillstats#102)', 
   const pressedModeIn = (container: HTMLElement) =>
     container.querySelector('.metric-charts-modes [aria-pressed="true"]')?.textContent
 
-  test('the channel screen shows the estimated revenue card alone, with no RPM line, then "Get more views" as its own card, the note on the currency and the revenue chart alone', async () => {
+  test('the channel screen shows the estimated revenue card alone, with no RPM line, then "Get more views" as its own card, and the revenue chart alone', async () => {
     revenueOnlyApi()
     const { container } = await render()
     const card = container.querySelector('.summary-grid .card')
     const link = summaryUploadLinkIn(container)
-    const currencyNote = [...container.querySelectorAll('p.note')].find(
-      ({ textContent }) => textContent === revenueText.currencyNote,
-    )
-    if (!card || !currencyNote) throw new Error('No revenue card or currency note')
+    if (!card) throw new Error('No revenue card')
 
     expect(cardsIn(container)).toEqual([
       { label: 'Estimated revenue', text: '$5.48', detail: undefined },
     ])
     expect(card.contains(link)).toBe(false)
-    expect(inDocumentOrder([card, link, currencyNote])).toBe(true)
+    expect(inDocumentOrder([card, link])).toBe(true)
     expect(headingsIn(container)).toEqual(['Estimated revenue'])
     expect(pressedModeIn(container)).toBe('Daily')
+  })
+
+  test('with the summary rhythm off, the note on the currency follows "Get more views"', async () => {
+    // The note as a line under the cards, which `release_summary_rhythm` moves into the revenue
+    // card's toggletip (stillstats#255).
+    withSummaryRhythm(revenueOnlyApi(), false)
+    const { container } = await render()
+    const currencyNote = [...container.querySelectorAll('p.note')].find(
+      ({ textContent }) => textContent === revenueText.currencyNote,
+    )
+    if (!currencyNote) throw new Error('No currency note')
+
+    expect(inDocumentOrder([summaryUploadLinkIn(container), currencyNote])).toBe(true)
   })
 
   test('without revenue consent, the card says so with "Give revenue consent" alone, "Get more views" follows it as its own card, and no chart shows', async () => {
@@ -3337,26 +3362,22 @@ describe('the channel summary and its charts in Revenue only (stillstats#102)', 
   })
 
   test('the numbers table shows the date and the revenue, and its revenue sources while they show', async () => {
-    const api = revenueOnlyApi({ revenueSources: true })
-    // The "Other sources" heading, which `release_summary_rhythm` turns to "Other"
-    // (stillstats#383), so the flag is off here whatever the suite's flags.
-    api.clientSettings = {
-      ...api.clientSettings,
-      flags: { ...api.clientSettings.flags, release_summary_rhythm: false },
-    }
+    revenueOnlyApi({ revenueSources: true })
     const { container } = await render()
     const headings = [...container.querySelectorAll('.numbers-table thead th')].map(
       ({ textContent }) => (textContent ?? '').replace(/[↑↓]/g, ''),
     )
 
-    expect(headings).toEqual([
+    // The last heading, on other sources, reads as `release_summary_rhythm` has it (stillstats#383),
+    // which heading-notes.test.ts holds with the flag off and on.
+    expect(headings.slice(0, -1)).toEqual([
       'Date',
       'Estimated revenue',
       'Revenue sources',
       'Ads',
       'YouTube Premium',
-      'Other sources',
     ])
+    expect(headings).toHaveLength(6)
     expect(buttonNamed(container, 'Hide revenue sources')).toBeTruthy()
   })
 
@@ -3486,11 +3507,8 @@ describe('the revenue notes follow the revenue card, not the revenue answer (sti
     }
     api.summaryDays = api.days
     // The notes as lines, which `release_summary_rhythm` moves into toggletips (stillstats#255,
-    // stillstats#383), so the flag is off here whatever the suite's flags.
-    api.clientSettings = {
-      ...api.clientSettings,
-      flags: { ...api.clientSettings.flags, release_summary_rhythm: false },
-    }
+    // stillstats#383).
+    withSummaryRhythm(api, false)
     return api
   }
   const notesIn = (container: HTMLElement) =>
@@ -4131,31 +4149,39 @@ describe('the placeholder of a video Google has not processed while its detail i
     '.video-detail-breakdowns',
   ]
 
-  test('opened from its list row, holds only the awaiting answer, which then lands in its place', async () => {
-    const api = installFakeApi()
-    api.videos = [
-      { ...fakeVideo, id: 'video-awaiting', title: 'A new video', awaitingProcessing: true },
-    ]
-    const { container } = await render()
+  // `release_summary_rhythm` moves the note on how current the numbers are into the controls bar
+  // (stillstats#385), so the placeholder holds that note's place with the flag off alone.
+  test.for([
+    ['off', false, 1],
+    ['on', true, 0],
+  ] as const)(
+    "opened from its list row with the summary rhythm %s, holds only the awaiting answer, with the note's place while the note sits on the page, and the answer then lands in its place",
+    async ([, flag, notePlaceholders]) => {
+      const api = withSummaryRhythm(installFakeApi(), flag)
+      api.videos = [
+        { ...fakeVideo, id: 'video-awaiting', title: 'A new video', awaitingProcessing: true },
+      ]
+      const { container } = await render()
 
-    // The screen's own read of the list page waits too, so the row the list read is all it knows.
-    const steps = holdBoth(api, 'GET /api/channels/c-1/videos')
-    const detail = holdBoth(api, 'GET /api/channels/c-1/videos/video-awaiting')
-    await click(linkNamed(container, 'A new video'))
+      // The screen's own read of the list page waits too, so the row the list read is all it knows.
+      const steps = holdBoth(api, 'GET /api/channels/c-1/videos')
+      const detail = holdBoth(api, 'GET /api/channels/c-1/videos/video-awaiting')
+      await click(linkNamed(container, 'A new video'))
 
-    const placeholders = container.querySelector('.placeholders')
-    expect(placeholders?.querySelectorAll('.placeholder-not-processed')).toHaveLength(1)
-    expect(placeholders?.querySelectorAll('.placeholder-note')).toHaveLength(1)
-    for (const place of sectionPlaces) expect(placeholders?.querySelector(place)).toBeNull()
+      const placeholders = container.querySelector('.placeholders')
+      expect(placeholders?.querySelectorAll('.placeholder-not-processed')).toHaveLength(1)
+      expect(placeholders?.querySelectorAll('.placeholder-note')).toHaveLength(notePlaceholders)
+      for (const place of sectionPlaces) expect(placeholders?.querySelector(place)).toBeNull()
 
-    await act(async () => {
-      steps.release()
-      detail.release()
-    })
-    await settle()
-    expect(container.querySelector('.placeholders')).toBeNull()
-    expect(container.textContent).toContain(notProcessedText)
-  })
+      await act(async () => {
+        steps.release()
+        detail.release()
+      })
+      await settle()
+      expect(container.querySelector('.placeholders')).toBeNull()
+      expect(container.textContent).toContain(notProcessedText)
+    },
+  )
 
   test('opened cold at its address, which the page knows nothing of beforehand, holds every section', async () => {
     const api = installFakeApi()
@@ -7600,6 +7626,11 @@ function summaryGridIn(container: HTMLElement) {
   )
 }
 
+/** The grid row after the last row the cards take, so the first row of the next. */
+function rowAfter(...cards: ReturnType<typeof summaryGridIn>): number {
+  return Math.max(...cards.map(({ row, rows }) => row + rows))
+}
+
 /** Each type and width of the summary grid's cards, in order. */
 function summaryWidthsIn(container: HTMLElement) {
   return summaryGridIn(container).map(({ type, width }) => [type, width])
@@ -7655,12 +7686,6 @@ describe('the channel summary on the grid', () => {
     ])
     const getMoreViews = summaryGridIn(container).find(({ type }) => type === 'getMoreViews')
     expect(getMoreViews?.rows).toBe(1)
-    expect(
-      summaryGridIn(container)
-        .filter(({ type }) => type !== 'getMoreViews' && type !== 'charts')
-        .filter(({ type }) => type !== 'numbersTable')
-        .map(({ rows }) => rows),
-    ).toEqual([3, 3, 3, 3, 3, 3, 3, 3, 3])
     // The cards are the summary's own, with their labels, and the link the summary's one.
     const cards = [...container.querySelectorAll('.summary-grid .card dt')]
     expect(cards.map(({ textContent }) => textContent)).toEqual([
@@ -7677,6 +7702,19 @@ describe('the channel summary on the grid', () => {
     expect(
       summaryUploadLinkIn(container).closest('[data-card-type]')?.getAttribute('data-card-type'),
     ).toBe('getMoreViews')
+  })
+
+  test('with the summary rhythm off, Everything draws each metric card and Subscribers 3 rows high', async () => {
+    // Each card 3 rows high, which `release_summary_rhythm` makes 1 (stillstats#257).
+    withSummaryRhythm(withHistory(installFakeApi(everythingSaved)), false)
+    const { container } = await render()
+
+    expect(
+      summaryGridIn(container)
+        .filter(({ type }) => type !== 'getMoreViews' && type !== 'charts')
+        .filter(({ type }) => type !== 'numbersTable')
+        .map(({ rows }) => rows),
+    ).toEqual([3, 3, 3, 3, 3, 3, 3, 3, 3])
   })
 
   test('Revenue only draws the revenue card a third wide, "Get more views" a third wide in a row of its own under it, the charts and the numbers table', async () => {
@@ -7743,12 +7781,15 @@ describe('the channel summary on the grid', () => {
       },
     }).summaryDays = fakeDays
     const { container } = await render()
+    const grid = summaryGridIn(container)
+    const [engagedViews, watchTime, revenue] = grid
+    if (!engagedViews || !watchTime || !revenue) throw new Error('No first three cards')
 
-    expect(summaryGridIn(container).map(({ type, column, row }) => [type, column, row])).toEqual([
+    expect(grid.map(({ type, column, row }) => [type, column, row])).toEqual([
       ['engagedViews', 1, 1],
       ['watchTime', 7, 1],
-      ['revenue', 1, 4],
-      ['charts', 1, 7],
+      ['revenue', 1, rowAfter(engagedViews, watchTime)],
+      ['charts', 1, rowAfter(revenue)],
     ])
   })
 
@@ -8598,10 +8639,11 @@ describe('the rest of the metric cards (stillstats#133)', () => {
       ['averageViewDuration', 4],
     ])
     const grid = summaryGridIn(container)
+    const firstRow = grid.slice(0, 3)
     expect(grid.slice(3, 6).map(({ column, row }) => [column, row])).toEqual([
-      [1, 4],
-      [5, 4],
-      [9, 4],
+      [1, rowAfter(...firstRow)],
+      [5, rowAfter(...firstRow)],
+      [9, rowAfter(...firstRow)],
     ])
     expect(summaryCardsIn(container)).toEqual(
       expect.arrayContaining([
@@ -13715,7 +13757,7 @@ describe("a paid channel's impressions and CTR history in the channel summary (c
     return { chart, readAfter }
   }
 
-  test("the cards show the history's impressions and channel CTR, and the note under them names its newest day", async () => {
+  test("the cards show the history's impressions and channel CTR", async () => {
     paidApi()
     const { container } = await render()
 
@@ -13723,12 +13765,42 @@ describe("a paid channel's impressions and CTR history in the channel summary (c
       { label: 'Impressions', text: '400' },
       { label: 'Impressions click-through rate', text: '4.0%' },
     ])
-    expect(
-      [...container.querySelectorAll('p.note')].some(({ textContent }) =>
-        textContent?.includes(longDateOf('2026-10-04')),
-      ),
-    ).toBe(true)
   })
+
+  // `release_summary_rhythm` moves the note on the history from under the cards into the
+  // impressions and CTR cards' toggletips (stillstats#255).
+  test.for([
+    [
+      'off, under the cards',
+      false,
+      async (container: HTMLElement) =>
+        [...container.querySelectorAll('.summary-grid-notes p.note')].map(
+          ({ textContent }) => textContent,
+        ),
+    ],
+    [
+      "on, in the impressions card's toggletip",
+      true,
+      async (container: HTMLElement) => {
+        const button = container.querySelector<HTMLButtonElement>(
+          '.summary-grid [data-card-type="impressions"] button[aria-label="About the stored history"]',
+        )
+        if (!button) throw new Error('No info button on the impressions card')
+        await click(button)
+        return openToggletips().flatMap(({ texts }) => texts)
+      },
+    ],
+  ] as const)(
+    'with the summary rhythm %s, the note on the history names its newest day, and the history start in a range that starts before it',
+    async ([, on, notesIn]) => {
+      withSummaryRhythm(paidApi(), on)
+      const { container } = await render()
+      const notes = await notesIn(container)
+
+      expect(notes.some((note) => note?.includes(longDateOf('2026-10-04')))).toBe(true)
+      expect(notes.some((note) => note?.includes(longDateOf('2026-10-03')))).toBe(true)
+    },
+  )
 
   test('the impressions and CTR charts read each day daily, and the sum and the channel CTR to date as a running total', async () => {
     paidApi()
@@ -13750,7 +13822,7 @@ describe("a paid channel's impressions and CTR history in the channel summary (c
     })
   })
 
-  test('a range that starts before the history: the cards say how many of its days the history holds, the note names the history start, and only the history charts mark it, and a day before it reads no impressions', async () => {
+  test('a range that starts before the history: the cards say how many of its days the history holds, only the history charts mark it, and a day before it reads no impressions', async () => {
     paidApi()
     const { container } = await render()
 
@@ -13759,11 +13831,6 @@ describe("a paid channel's impressions and CTR history in the channel summary (c
         .slice(6, 8)
         .map(({ detail }) => detail),
     ).toEqual(['2 of 3 days', '2 of 3 days'])
-    expect(
-      [...container.querySelectorAll('p.note')].some(({ textContent }) =>
-        textContent?.includes(longDateOf('2026-10-03')),
-      ),
-    ).toBe(true)
     const marked = [...container.querySelectorAll('.metric-chart')].flatMap((chart) =>
       chart.querySelector('.history-start-line')
         ? [
@@ -13840,16 +13907,13 @@ describe("a paid channel's impressions and CTR in the video list and on the vide
     )
   }
 
-  test("the list shows a paid channel's Impressions and CTR after Engaged views, each row's numbers, and the note on the history's newest day", async () => {
+  test("the list shows a paid channel's Impressions and CTR after Engaged views, and each row's numbers", async () => {
     paidList()
     const { container } = await render('?window=last28')
     const { headings, rows } = listIn(container)
 
     expect(headings.slice(3, 6)).toEqual(['Engaged views', 'Impressions', 'CTR'])
     expect(rows[0]).toMatchObject({ Impressions: '12,340', CTR: '4.6%' })
-    expect(paragraphsIn(container)).toContain(
-      `Impressions and click-through rate are stored up to ${longDateOf('2026-10-04')}. The history starts on ${longDateOf('2026-09-10')}.`,
-    )
   })
 
   test('a row whose days start before the history carries the "N of M days" label in its Impressions and CTR cells', async () => {

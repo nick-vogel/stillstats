@@ -29,7 +29,7 @@ import type { ChartDay } from './views-chart.ts'
 // the flag off, `useChartChoice`: on a screen too small to stack the charts, a card chooses the one
 // chart that shows, and on a larger one every chart shows. With it on, `useChartToggles`: at every
 // screen size, each card toggles its chart in or out of the stack, which shows the chosen charts in
-// the fixed chart order. The channel summary and a video's detail screen (stillstats#292) both call
+// the order of the screen's cards (stillstats#394). The channel summary and a video's detail screen (stillstats#292) both call
 // the two hooks on every render and use the one the flag picks. Only `useChartToggles` offers the
 // views chart (stillstats#293), and only to the summary, as the detail screen's charts leave it out.
 
@@ -101,8 +101,10 @@ export function useChartChoice(
  * With `release_chart_toggles` on (stillstats#290), what the channel summary and a video's detail
  * screen (stillstats#292) pass their cards and their charts, at every screen size: the charts shown
  * (`chartsShownOf`), the chosen charts the days draw in the saved metric set among the screen's own
- * `charts`, none for the empty set (stillstats#291), or the screen's default, and the toggles. The
- * summary passes every chart, the views chart included (`chartsDrawnOf` with `summaryCharts`,
+ * `charts`, none for the empty set (stillstats#291), or the screen's default, and the toggles.
+ * `charts` is the screen's charts in the order of its cards, which the charts shown, the toggles
+ * and the default follow (stillstats#394). The summary passes every chart in its layout's order
+ * (`chartOrderOf`), the views chart included (`chartsDrawnOf` with `summaryCharts`,
  * stillstats#293); the detail screen its `detailCharts`, so a chosen chart it cannot
  * draw is skipped there, and a press there keeps it chosen for the summary. A press on either screen
  * keeps every chosen chart that screen cannot draw, so the empty set is saved only when the press
@@ -137,10 +139,10 @@ export function useChartToggles(
   const grouping = groupingInForceOf(chartGroupingOf(route, saved), offered)
   // With the toggles, the summary's charts include the views chart (stillstats#293), the
   // subscriber charts (stillstats#294) and the average view duration chart (stillstats#295); the
-  // detail screen's `charts` leave them out.
-  const drawn = chartsDrawnOf(days, metrics, true, subscribersCard, grouping).filter((card) =>
-    charts.includes(card),
-  )
+  // detail screen's `charts` leave them out. They draw in `charts`' order, the screen's cards'
+  // (stillstats#394).
+  const drawnFixed = chartsDrawnOf(days, metrics, true, subscribersCard, grouping)
+  const drawn = charts.filter((card) => drawnFixed.includes(card))
   const chosen = chartChoiceOf(route, saved)
   const shown = chartsShownOf(chosen, drawn)
   const fallback = chartFallbackOf(chosen, drawn)
