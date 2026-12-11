@@ -240,6 +240,11 @@ describe('the admin route for request timings (stillstats#392)', () => {
     '?from=2026-12-11T00:00:00Z&to=2026-12-10T00:00:00Z',
     '?from=2026-12-10T00:00:00Z&from=2026-12-10T01:00:00Z&to=2026-12-11T00:00:00Z',
     '?from=2026-12-10T00:00:00Z&to=2026-12-11T00:00:00Z&to=2026-12-12T00:00:00Z',
+    '?from=0000-01-01T00:00:00Z&to=2026-12-11T00:00:00Z',
+    '?from=0001-01-01T00:00:00%2B01:00&to=2026-12-11T00:00:00Z',
+    '?from=2026-12-01T00:00:00Z&to=9999-12-31T23:59:59-01:00',
+    '?from=2026-12-10T10:00:00.0005Z&to=2026-12-10T10:00:01Z',
+    '?from=2026-12-10T10:00:00Z&to=2026-12-10T10:00:00.9995Z',
   ])('a query %s answers 400 invalid_query', async (query, { web }) => {
     const { admin } = await startWithAdmin(web)
 

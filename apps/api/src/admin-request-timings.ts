@@ -13,9 +13,13 @@ export interface RequestTimingsRange {
 }
 
 const isoTimestampPattern =
-  /^(\d{4}-\d{2}-\d{2})T(\d{2}):\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/
+  /^(\d{4}-\d{2}-\d{2})T(\d{2}):\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/
 
-/** Parses a strict ISO 8601 timestamp with timezone, or undefined if malformed or non-existent. */
+/**
+ * Parses a strict ISO 8601 timestamp with timezone, at most millisecond precision, and a UTC
+ * instant in years 0001 to 9999 (the range Postgres `timestamptz` holds for ISO strings from
+ * `Date.prototype.toISOString`), or undefined otherwise.
+ */
 function parseIsoTimestamp(value: string | undefined): Date | undefined {
   if (value === undefined) return undefined
   const match = isoTimestampPattern.exec(value)
@@ -24,12 +28,15 @@ function parseIsoTimestamp(value: string | undefined): Date | undefined {
   // Date.parse accepts 24:00:00 as next-day midnight; reject hour 24 to keep timestamps canonical.
   if (!day || !isDayText(day) || Number(hour) > 23) return undefined
   const time = Date.parse(value)
-  return Number.isNaN(time) ? undefined : new Date(time)
+  if (Number.isNaN(time)) return undefined
+  const instant = new Date(time)
+  const year = instant.getUTCFullYear()
+  return year >= 1 && year <= 9999 ? instant : undefined
 }
 
 /**
  * The requested range from `from` and `to` query values, or undefined when either is missing,
- * malformed, or `to` falls before `from`.
+ * malformed, finer than a millisecond, outside UTC years 0001 to 9999, or `to` falls before `from`.
  */
 export function requestTimingsRangeOf(
   fromText: string | undefined,

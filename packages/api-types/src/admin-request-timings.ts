@@ -29,8 +29,9 @@ export interface AdminRequestTiming {
 /**
  * The answer of GET /api/admin/request-timings?from=<iso>&to=<iso>: every recorded API request
  * whose `finishedAt` falls in the half-open range `[from, to)` (`from <= finishedAt < to`),
- * oldest first. A missing, repeated or malformed `from` or `to`, or a `to` before `from`, answers
- * 400 `invalid_query`, and anyone not on the allowlist gets 404 `not_found`.
+ * oldest first. A missing, repeated, malformed, sub-millisecond, or out-of-range (outside UTC years
+ * 0001 to 9999) `from` or `to`, or a `to` before `from`, answers 400 `invalid_query`, and anyone
+ * not on the allowlist gets 404 `not_found`.
  */
 export interface AdminRequestTimingsAnswer {
   timings: AdminRequestTiming[]
