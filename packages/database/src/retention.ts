@@ -1,6 +1,5 @@
 import { sql } from 'drizzle-orm'
 import {
-  type AnyPgColumn,
   check,
   index,
   integer,
@@ -15,7 +14,7 @@ import {
 import {
   inScope,
   isScopeChannel,
-  scopeNow,
+  olderThan,
   userChannelIds,
   webPolicy,
   workerPolicy,
@@ -26,16 +25,6 @@ import {
 export const deletionReasons = ['user_deletion', 'in_app_revocation', 'google_revocation'] as const
 
 export type DeletionReason = (typeof deletionReasons)[number]
-
-/**
- * The retention window of the deletion log and of completed deletion requests: 24 months by the
- * scope's clock, so the proof outlives an audit cycle without becoming a permanent record (#1).
- * Subtracted in UTC, because a month interval on a timestamptz follows the session TimeZone and
- * would move the cut-off by an hour across a daylight saving change. A null time fails it.
- */
-function completedOver24MonthsAgo(completedAt: AnyPgColumn) {
-  return sql`${completedAt} < ((${scopeNow()} at time zone 'UTC') - interval '24 months') at time zone 'UTC'`
-}
 
 /**
  * One request to delete a channel, open until the deletion job completes it. The request outlives
@@ -77,13 +66,13 @@ export const deletionRequests = pgTable(
       using: inScope('channel', isScopeChannel(t.channelId)),
       withCheck: inScope('channel', sql`${t.channelId} is null`),
     }),
-    // A completed request keeps no channel data, and goes when the deletion log entry it produced
-    // goes. An open request has no completion time, so it is never deleted.
+    // A completed request keeps no channel data, and goes at 24 months with the deletion log entry
+    // it produced (#1). An open request has no completion time, so it is never deleted.
     workerScopePolicy(
       'deletion_requests',
       'system',
       'delete',
-      completedOver24MonthsAgo(t.completedAt),
+      olderThan(t.completedAt, '24 months'),
     ),
   ],
 )
@@ -111,7 +100,8 @@ export const deletionLog = pgTable(
     index('deletion_log_youtube_channel_hmac_idx').on(t.youtubeChannelHmac),
     workerScopePolicy('deletion_log', 'channel', 'insert'),
     workerScopePolicy('deletion_log', 'system', 'select'),
-    workerScopePolicy('deletion_log', 'system', 'delete', completedOver24MonthsAgo(t.completedAt)),
+    // 24 months so the proof outlives an audit cycle without becoming a permanent record (#1).
+    workerScopePolicy('deletion_log', 'system', 'delete', olderThan(t.completedAt, '24 months')),
   ],
 )
 

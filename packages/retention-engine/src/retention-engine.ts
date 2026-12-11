@@ -10,6 +10,7 @@ import {
   type JobName,
   jobDataOf,
   memberships,
+  requestTimings,
   type Scoped,
   subscriptionCancellations,
 } from '@creator-analytics/database'
@@ -223,6 +224,17 @@ export function createRetention({ deletionLogKey, reporter, canceller }: Retenti
      */
     async feedbackRetention(tx: Scoped<'system'>): Promise<number> {
       const result = await tx.sql.delete(feedbackMessages)
+      return result.rowCount ?? 0
+    },
+
+    /**
+     * The daily job: deletes the request timings finished more than 30 days ago by the scope's
+     * clock, and returns how many. No WHERE clause, as for the log: the system scope's delete
+     * policy on the table admits exactly those rows, so the 30-day rule is stated in the database
+     * only.
+     */
+    async requestTimingRetention(tx: Scoped<'system'>): Promise<number> {
+      const result = await tx.sql.delete(requestTimings)
       return result.rowCount ?? 0
     },
 

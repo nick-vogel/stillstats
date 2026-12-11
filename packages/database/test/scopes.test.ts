@@ -512,7 +512,7 @@ describe('seam 3: the database roles', () => {
     ])
   })
 
-  test('the system scope deletes no row of a table other than the cache, the deletion log, the deletion requests, the security events, the activity days, the feedback messages and the account cancellations', async ({
+  test('the system scope deletes no row of a table other than the cache, the deletion log, the deletion requests, the security events, the activity days, the feedback messages, the request timings and the account cancellations', async ({
     web,
     worker,
     seedChannel,
@@ -528,6 +528,7 @@ describe('seam 3: the database roles', () => {
           'security_events',
           'activity_days',
           'feedback_messages',
+          'request_timings',
           'account_cancellations',
         ].includes(table),
     )
