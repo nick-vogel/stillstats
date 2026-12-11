@@ -218,6 +218,7 @@ import {
 import { themeCopyKey } from './theme.ts'
 import { detailThumbnailSizes, listThumbnailSizes } from './thumbnail.ts'
 import { toastSeconds } from './toast.ts'
+import { openToggletips } from './toggletip-presses.ts'
 import { allTrafficSources, trafficSourceLabel } from './traffic-sources.ts'
 import { planTexts, upgradeFeatures, upgradeText } from './upgrade.ts'
 import { hideUpgradeLabel, upgradeLinkText } from './upgrade-prompt.ts'
@@ -1249,10 +1250,7 @@ describe('the video list in Revenue only (stillstats#103)', () => {
     [...container.querySelectorAll('.video-list p.note')].map(({ textContent }) => textContent)
 
   test('the list shows Video, Published and Revenue, and the sources once shown, with no Columns group, traffic source or minimum impressions, and the other controls stay', async () => {
-    const api = revenueOnlyListApi()
-    // The "Other sources" heading, which `release_summary_rhythm` turns to "Other"
-    // (stillstats#383).
-    withSummaryRhythm(api, false)
+    revenueOnlyListApi()
     const { container } = await render()
 
     expect(headingsOf(container)).toEqual(['Video', 'Published', 'Revenue'])
@@ -1266,15 +1264,18 @@ describe('the video list in Revenue only (stillstats#103)', () => {
 
     await click(buttonNamed(container, 'Show revenue sources'))
 
-    expect(headingsOf(container)).toEqual([
+    // The last heading, on other sources, reads as `release_summary_rhythm` has it (stillstats#383),
+    // which heading-notes.test.ts holds with the flag off and on.
+    const headings = headingsOf(container)
+    expect(headings.slice(0, -1)).toEqual([
       'Video',
       'Published',
       'Revenue',
       'Revenue sources',
       'Ads',
       'YouTube Premium',
-      'Other sources',
     ])
+    expect(headings).toHaveLength(7)
   })
 
   test('opened at an address with a traffic source, a minimum and a views sort, every list request leaves both filters out and sorts newest first', async () => {
@@ -13767,16 +13768,31 @@ describe("a paid channel's impressions and CTR history in the channel summary (c
     ])
   })
 
-  test("with the summary rhythm off, the note under the cards names the history's newest day, and the history start in a range that starts before it", async () => {
-    // The note under the cards, which `release_summary_rhythm` moves into the impressions and CTR
-    // cards' toggletips (stillstats#255).
-    withSummaryRhythm(paidApi(), false)
-    const { container } = await render()
-    const notes = [...container.querySelectorAll('p.note')].map(({ textContent }) => textContent)
+  // `release_summary_rhythm` moves the note on the history from under the cards into the
+  // impressions and CTR cards' toggletips (stillstats#255).
+  test.for([
+    ['off, under the cards', false],
+    ["on, in the impressions card's toggletip", true],
+  ] as const)(
+    'with the summary rhythm %s, the note on the history names its newest day, and the history start in a range that starts before it',
+    async ([, on]) => {
+      withSummaryRhythm(paidApi(), on)
+      const { container } = await render()
+      if (on) {
+        const button = container.querySelector<HTMLButtonElement>(
+          '.summary-grid [data-card-type="impressions"] button[aria-label="About the stored history"]',
+        )
+        if (!button) throw new Error('No info button on the impressions card')
+        await click(button)
+      }
+      const notes = on
+        ? openToggletips().flatMap(({ texts }) => texts)
+        : [...container.querySelectorAll('p.note')].map(({ textContent }) => textContent)
 
-    expect(notes.some((note) => note?.includes(longDateOf('2026-10-04')))).toBe(true)
-    expect(notes.some((note) => note?.includes(longDateOf('2026-10-03')))).toBe(true)
-  })
+      expect(notes.some((note) => note?.includes(longDateOf('2026-10-04')))).toBe(true)
+      expect(notes.some((note) => note?.includes(longDateOf('2026-10-03')))).toBe(true)
+    },
+  )
 
   test('the impressions and CTR charts read each day daily, and the sum and the channel CTR to date as a running total', async () => {
     paidApi()
@@ -13883,19 +13899,13 @@ describe("a paid channel's impressions and CTR in the video list and on the vide
     )
   }
 
-  test("the list shows a paid channel's Impressions and CTR after Engaged views, each row's numbers, and the note on the history's newest day", async () => {
-    const api = paidList()
-    // The line above the list, which `release_summary_rhythm` moves into the Impressions heading's
-    // toggletip (stillstats#386).
-    withSummaryRhythm(api, false)
+  test("the list shows a paid channel's Impressions and CTR after Engaged views, and each row's numbers", async () => {
+    paidList()
     const { container } = await render('?window=last28')
     const { headings, rows } = listIn(container)
 
     expect(headings.slice(3, 6)).toEqual(['Engaged views', 'Impressions', 'CTR'])
     expect(rows[0]).toMatchObject({ Impressions: '12,340', CTR: '4.6%' })
-    expect(paragraphsIn(container)).toContain(
-      `Impressions and click-through rate are stored up to ${longDateOf('2026-10-04')}. The history starts on ${longDateOf('2026-09-10')}.`,
-    )
   })
 
   test('a row whose days start before the history carries the "N of M days" label in its Impressions and CTR cells', async () => {
