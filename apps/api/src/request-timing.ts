@@ -27,12 +27,16 @@ export interface RecordedRequestTiming {
   reads: readonly RequestRead[]
 }
 
+/** Records each finished /api/ request's timing in the background, never blocking a response. */
+export interface RequestTimingWriter {
+  record(timing: RecordedRequestTiming): void
+}
+
 /**
  * Buffers finished /api/ request timings in memory and flushes them in batches in the background,
  * never blocking a response.
  */
-export interface RequestTimingWriter {
-  record(timing: RecordedRequestTiming): void
+export interface RequestTimingBatchWriter extends RequestTimingWriter {
   /** Flushes everything buffered so far and resolves once every in-flight flush has settled. */
   settled(): Promise<void>
   /**
@@ -73,7 +77,7 @@ export function createRequestTimingWriter({
   flushIntervalMs = defaultFlushIntervalMs,
   batchSize = defaultBatchSize,
   maxBuffered = defaultMaxBuffered,
-}: RequestTimingWriterOptions): RequestTimingWriter {
+}: RequestTimingWriterOptions): RequestTimingBatchWriter {
   // Capture the construction context so flushes triggered during a request never inherit that
   // request's AsyncLocalStorage (such as Sentry's request scope, whose URL may hold a channel ID).
   const runDetached = AsyncLocalStorage.snapshot()

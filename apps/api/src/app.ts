@@ -36,11 +36,7 @@ import { type CloudflareAccess, cloudflareAccessCheck } from './cloudflare-acces
 import type { EventLimit } from './event-limit.ts'
 import type { FeedbackNotifier } from './feedback-notice.ts'
 import { flagsOf } from './flags.ts'
-import {
-  createRequestTimingWriter,
-  type RequestTimingWriter,
-  requestTiming,
-} from './request-timing.ts'
+import { type RequestTimingWriter, requestTiming } from './request-timing.ts'
 import { requestTrace } from './request-trace.ts'
 import type { SecurityEventReader } from './risc.ts'
 import { adminRoute } from './routes/admin.ts'
@@ -97,11 +93,8 @@ export interface ApiDependencies {
   adminUserIds: ReadonlySet<string>
   reporter: Reporter
   logger: Logger
-  /**
-   * Persists each /api/ request's timing row in the background. Unset, builds the default writer
-   * against `database`, `reporter` and `logger`.
-   */
-  timingWriter?: RequestTimingWriter | undefined
+  /** Persists each /api/ request's timing row in the background. */
+  timingWriter: RequestTimingWriter
   /** Clock for recording when each /api/ request finished. Unset, reads system time. */
   clock?: (() => Date) | undefined
   /**
@@ -224,7 +217,6 @@ export function createApi({
   siteRoot,
 }: ApiDependencies): Hono {
   const app = new Hono()
-  const writer = timingWriter ?? createRequestTimingWriter({ database, reporter, logger })
 
   // First, so a request that did not pass Cloudflare Access reaches no route and no other
   // middleware: on staging, a request to main-box's IP with the staging host header skips
@@ -240,7 +232,7 @@ export function createApi({
   // one stored timing row written in the background. After the Access check, so a request refused
   // there is neither timed nor logged. With no path, like the middleware below, so the route
   // inventory in sign-in.test.ts keeps one entry for it.
-  app.use(requestTiming(logger, writer, clock))
+  app.use(requestTiming(logger, timingWriter, clock))
   // Every API request's trace, which leaves for GlitchTip only with a trace sample rate set, and
   // then ID-free (ADR 0023). Inside the timing, whose record of each read gives its cache result.
   app.use(requestTrace())
