@@ -762,7 +762,8 @@ export function VideoDetail({
     [channelId, video, route.window, route.range?.from, route.range?.to],
   )
 
-  // The bar's bounds stay those of the channel's last landed detail while the next one is read.
+  // The bar's bounds stay those of the channel's last landed detail while the next one is read, and
+  // with `summaryRhythm` are App's for the channel until the first one lands.
   const [landedBounds, takeBounds] = useChannelBounds(channelId)
   const bounds = landedBounds ?? (summaryRhythm ? channelBounds : null)
   useEffect(() => {

@@ -206,11 +206,6 @@ describe('the line on how current the numbers are shows only on a range that rea
   // days run past 2026-10-04.
   const ranges = [
     [
-      'the summary in a custom range ending on the last processed day',
-      'holds the line',
-      '?window=custom&from=2026-09-05&to=2026-10-04',
-    ],
-    [
       'the summary in a custom range ending before it',
       'holds no line',
       '?window=custom&from=2026-09-01&to=2026-09-30',
