@@ -270,8 +270,8 @@ export function periodsOf(days: ChartDay[], grouping: ChartGrouping): Period[] {
 
 /**
  * A period's name in the numbers table, the hover cards and the x axis, in the reader's locale:
- * "Week of 1 Dec", or "Week of 1 Dec 2025" on a range across two calendar years, "Dec 2026", "Q4
- * 2026", or the day's own place on the axis under Day.
+ * "Week of 1 Dec", or "Week of 1 Dec 2025" on a range across more than one calendar year,
+ * "Dec 2026", "Q4 2026", or the day's own place on the axis under Day.
  */
 export function periodNameOf(period: Period, locale?: string): string {
   if (period.grouping === 'day') return axisLabelOf(period.point, locale)
@@ -280,9 +280,9 @@ export function periodNameOf(period: Period, locale?: string): string {
 
 /**
  * A period's name on the x axis, after the label `before` it, if any: its name (`periodNameOf`),
- * except that a week's carries its year only where its range runs across two calendar years and its
- * year is not that of the week before it, so the first label carries none (stillstats#336, Nick on
- * 2026-12-10). The axis's labels are read together, where a row or a point is read alone.
+ * except that a week's carries its year only where its range runs across more than one calendar
+ * year and its year is not that of the week before it, so the first label carries none
+ * (stillstats#336, Nick on 2026-12-10). The axis's labels are read together, where a row or a point is read alone.
  */
 export function axisNameOf(period: Period, before: Period | undefined, locale?: string): string {
   if (period.grouping !== 'week') return periodNameOf(period, locale)
