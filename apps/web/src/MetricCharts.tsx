@@ -436,12 +436,13 @@ function MetricPlot({
  * that holds their publish day, uploads in one period sharing one tile (stillstats#280). With
  * `shown` null, every chart the days have shows, stacked on one x axis, and one cursor shows a card
  * on each; with a set, only its charts show, stacked the same way. With `toggled`
- * (`release_chart_toggles`, stillstats#290), the section is marked so each chart below the first
- * plots at 6rem at every screen size, where without it only a screen large enough to stack them
- * does; with a `choice` too, the charts part opens with the charts card's heading toggles, one per
- * chart drawn (`ChartToggles`, stillstats#291), and with every chart turned off while the days draw
- * one, it holds its empty state: the toggles, the modes, the line "Choose a card to show its chart"
- * and the processed note, with no plot, axis, upload markers or running total note. With
+ * (`release_chart_toggles`, stillstats#290), they stack in the order of `shown`, the screen's
+ * cards' (stillstats#394), and the section is marked so each chart below the first plots at 6rem at
+ * every screen size, where without it only a screen large enough to stack them does; with a
+ * `choice` too, the charts part opens with the charts card's heading toggles, one per chart drawn
+ * (`ChartToggles`, stillstats#291), and with every chart turned off while the days draw one, it
+ * holds its empty state: the toggles, the modes, the line "Choose a card to show its chart" and the
+ * processed note, with no plot, axis, upload markers or running total note. With
  * `summaryCharts`, the channel summary's with the flag on (stillstats#293), the views chart draws
  * after RPM and the engaged views chart draws engaged views alone, headed "Engaged views"; the
  * subscribers gained chart after the views chart, and with `subscribersCard`, the net subscribers
@@ -506,9 +507,9 @@ export function MetricCharts({
   navigate: Navigate
   note?: string | null
   /**
-   * The charts that show, in the fixed chart order, or null for every chart drawn: with
-   * `release_chart_toggles` off, the one chart a screen too small to stack them shows, else null;
-   * with it on (stillstats#290), the charts the cards toggled on.
+   * The charts that show, or null for every chart drawn: with `release_chart_toggles` off, the one
+   * chart a screen too small to stack them shows, else null; with it on (stillstats#290), the
+   * charts the cards toggled on, in the order they stack in, the screen's cards' (stillstats#394).
    */
   shown: readonly ChartCard[] | null
   /** The window's uploads, which the upload markers show under the axis and the plots' lines mark. */
@@ -651,6 +652,11 @@ export function MetricCharts({
     chartMode,
     { grouping, ownRates },
   ).filter(({ card }) => drawnAndShown.includes(card))
+  // With the toggles, the charts stack in the order of `shown`, the screen's cards' order, so the
+  // first card with a chart shown gets the first plot and the upload markers (stillstats#394).
+  if (toggled && shown !== null) {
+    plots.sort((a, b) => shown.indexOf(a.card) - shown.indexOf(b.card))
+  }
 
   const modes = modesShown && <ChartModes mode={mode} onChange={changeMode} />
   const toolbar = (

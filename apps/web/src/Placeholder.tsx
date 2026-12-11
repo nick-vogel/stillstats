@@ -171,7 +171,9 @@ export function TablePlaceholder({ rows }: { rows: number }) {
  * chart's place, as none lands; a channel with consent but no revenue, or without the stored
  * history, moves up by the places of those charts when the numbers land, since only the answer
  * tells. Only the screen's own `charts` hold a place, every chart by default; a video's detail
- * screen passes its `detailCharts` (stillstats#292). The net subscribers chart holds a place only
+ * screen passes its `detailCharts` (stillstats#292). The toggles' and the charts' places follow
+ * `charts`' order, the screen's cards', as they land (stillstats#394): the channel summary passes
+ * its layout's (`chartOrderOf`). The net subscribers chart holds a place only
  * with `subscribersCard`, the layout holding the Subscribers card, and with a format chosen, the
  * place of its note that it counts every format too (stillstats#294). Without `uploadMarkers`, as on the detail,
  * which draws no upload marker, it holds neither marker row.
@@ -226,6 +228,10 @@ export function MetricChartsPlaceholder({
   part?: 'charts' | 'table'
   toggles?: boolean
   revenueConsented?: boolean
+  /**
+   * The screen's charts, in the order of its cards, which the places follow (stillstats#394);
+   * every chart in the fixed chart order when absent.
+   */
   charts?: readonly ChartCard[]
   uploadMarkers?: boolean
   /** Whether the layout holds the Subscribers card, whose net subscribers chart then lands. */

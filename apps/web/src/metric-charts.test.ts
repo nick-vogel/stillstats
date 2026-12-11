@@ -6,7 +6,13 @@
 // the breakpoint falls on a real screen. The browser walk (apps/site/test/screenshot/browser-walk.ts,
 // `pnpm test:browser`) drives the stacked charts in Chrome; Nick checks their look at /app.
 
-import type { ChannelDay, RevenueCurrency, VideoDay } from '@creator-analytics/api-types'
+import {
+  builtInLayouts,
+  type ChannelDay,
+  type LayoutCard,
+  type RevenueCurrency,
+  type VideoDay,
+} from '@creator-analytics/api-types'
 import { describe, expect, test } from 'vitest'
 import { revenueCardOf } from './cards.ts'
 import { groupingsExpectedOf } from './chart-grouping.ts'
@@ -20,6 +26,7 @@ import {
   chartHeadingsOf,
   chartMetricChangedEvent,
   chartModesShownOf,
+  chartOrderOf,
   chartShownOf,
   chartsDrawnOf,
   chartsExpectedOf,
@@ -963,6 +970,101 @@ describe("the charts a video's detail screen's placeholder holds places for with
     expect(chartsHeldOf(['impressions', 'ctr'], everything, true, detailCharts)).toEqual([
       'engagedViews',
     ])
+  })
+})
+
+// stillstats#394: with the toggles on, the charts take their order from the layout's cards.
+describe("the charts in the order of the layout's cards (stillstats#394)", () => {
+  const reordered: LayoutCard[] = [
+    { type: 'revenue', width: 4 },
+    { type: 'engagedViews', width: 4 },
+    { type: 'subscribers', width: 4 },
+    { type: 'watchTime', width: 4 },
+    { type: 'charts', width: 12 },
+  ]
+
+  test('each chart takes its card place, RPM right after revenue, and the charts whose card is absent follow in the fixed order', () => {
+    expect(chartOrderOf(reordered)).toEqual([
+      'revenue',
+      'rpm',
+      'engagedViews',
+      'subscribers',
+      'watchTime',
+      'views',
+      'subscribersGained',
+      'averageViewDuration',
+      'impressions',
+      'ctr',
+    ])
+  })
+
+  test("Everything's cards give the fixed chart order", () => {
+    expect(chartOrderOf(builtInLayouts.everything.cards)).toEqual([
+      'engagedViews',
+      'watchTime',
+      'revenue',
+      'rpm',
+      'views',
+      'subscribersGained',
+      'averageViewDuration',
+      'impressions',
+      'ctr',
+      'subscribers',
+    ])
+  })
+
+  test("Revenue only's cards put revenue and RPM first", () => {
+    expect(chartOrderOf(builtInLayouts.revenue_only.cards).slice(0, 3)).toEqual([
+      'revenue',
+      'rpm',
+      'engagedViews',
+    ])
+  })
+
+  test('a second card of one type leaves its chart at the first card place', () => {
+    expect(
+      chartOrderOf([
+        { type: 'watchTime', width: 4 },
+        { type: 'engagedViews', width: 4 },
+        { type: 'watchTime', width: 4 },
+      ]).slice(0, 2),
+    ).toEqual(['watchTime', 'engagedViews'])
+  })
+
+  const ordered = ['revenue', 'rpm', 'engagedViews', 'subscribers', 'watchTime'] as const
+
+  test('the charts shown keep the order of the charts drawn', () => {
+    expect(chartsShownOf([...ordered], ordered)).toEqual([...ordered])
+    expect(chartsShownOf(['watchTime', 'engagedViews'], ordered)).toEqual([
+      'engagedViews',
+      'watchTime',
+    ])
+  })
+
+  test('the fallback is the first chart the layout draws in its order', () => {
+    const drawn = chartOrderOf([
+      { type: 'watchTime', width: 4 },
+      { type: 'engagedViews', width: 4 },
+    ]).filter((card) => card !== 'revenue' && card !== 'rpm')
+    expect(chartFallbackOf(['revenue'], drawn)).toBe('watchTime')
+  })
+
+  test('the choice a press saves stays in the fixed chart order', () => {
+    const drawn = chartOrderOf(reordered).slice(0, 5)
+    expect(chartChoiceToggledOf('engagedViews', ['watchTime', 'revenue'], drawn)).toEqual([
+      'engagedViews',
+      'watchTime',
+      'revenue',
+    ])
+  })
+
+  test('the charts expected and held keep the order of the screen charts', () => {
+    const everything = metricSetOf(everythingSaved)
+    const charts = chartOrderOf(reordered)
+    expect(chartsExpectedOf(everything, true, charts, true).slice(0, 5)).toEqual([...ordered])
+    expect(
+      chartsHeldOf(['watchTime', 'revenue', 'subscribers'], everything, true, charts, true),
+    ).toEqual(['revenue', 'subscribers', 'watchTime'])
   })
 })
 

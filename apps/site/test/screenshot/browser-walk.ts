@@ -275,9 +275,17 @@
 // screen shows, or are not held or do not land beside estimated revenue or over the stack, or the
 // toolbar's place is not as tall as the toolbar, or the first chart's place sits other than where
 // the landed first chart does, or the running total note's place shows other than where the note
-// lands; and at 1440x900 and 375px on a video's detail screen in Running
-// total, when "Show numbers as" shows over the RPM chart alone or does not show beside the revenue
-// chart (stillstats#391).
+// lands; and at 1440x900 and 375px on a video's detail screen in Running total, when "Show numbers
+// as" shows over the RPM chart alone or does not show beside the revenue chart (stillstats#391). In
+// a copy of Everything reordered to start with the revenue, engaged views, Subscribers and watch
+// hours cards, with the chart grouping and the card comparison both off and both on, at 1440x900 and
+// 375px, it fails when nothing saved shows other than the revenue chart alone at 10rem; when, the
+// summary's read held, on the last 28 days with engaged views, watch hours, revenue and RPM chosen
+// in the address, the charts' top or height or the numbers table's top in the placeholder is not
+// where it lands, or the charts land other than revenue, RPM, engaged views and watch hours, in
+// that order; or when the first of them is not 10rem and each after it 6rem, or the element right
+// after the first chart is not the upload marker row, or either marker row holds no marker
+// (stillstats#394).
 // After those, at 1280px in light mode, it drags with
 // the real mouse (stillstats#130): outside edit mode a drag moves nothing and saves nothing; in edit mode a drag
 // of a card's handle onto another card puts it in that card's place, as the arrow keys would, with
@@ -9396,6 +9404,83 @@ try {
             if (problems.length > 0) throw new Error(problems.join('; '))
           }),
       )
+    }
+
+    // stillstats#394: with the toggles on, the charts follow the layout's cards. In a copy of
+    // Everything whose cards start revenue, engaged views, Subscribers and watch hours, at 1440x900
+    // and 375px, with the chart grouping and the card comparison both off and both on, as staging
+    // runs all four flags: nothing saved shows the revenue chart alone at 10rem; with the summary's
+    // read held through the Fetch domain, on the last 28 days with engaged views, watch hours,
+    // revenue and RPM chosen in the address, the charts card's top and height and the numbers
+    // table's top are the placeholder's when the numbers land, and the charts land as revenue, RPM,
+    // engaged views and watch hours; the first plots at 10rem and each after it at 6rem, and the
+    // upload marker row sits right under the first chart, with the row under the axis.
+    const everythingReordered = (() => {
+      const { from: _from, ...layout } = appliedCopyOf('everything')
+      const first: string[] = ['revenue', 'engagedViews', 'subscribers', 'watchTime']
+      const cards = [
+        ...first.flatMap((type) => layout.cards.filter((card) => card.type === type)),
+        ...layout.cards.filter(({ type }) => !first.includes(type)),
+      ]
+      return { ...layout, cards }
+    })()
+    for (const [flagsName, flags] of [
+      ['the grouping and the comparison off', {}],
+      [
+        'the grouping and the comparison on',
+        { release_chart_grouping: true, release_card_comparison: true },
+      ],
+    ] as const) {
+      for (const [width, metrics] of widths) {
+        await walk(
+          `state: the charts follow the layout's card order with ${flagsName} at ${width}`,
+          () =>
+            withChartToggles(async () => {
+              const where = `With the chart toggles on in a reordered layout, with ${flagsName}, at ${width},`
+              await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+              const saved = (await preferencesCall('GET')) as Record<string, unknown>
+              await preferencesCall('PUT', { ...saved, layout: everythingReordered })
+              await goTo({ path: '/app/', page: false })
+              await chartsShownAre([toggleHeadings.revenue], `${where} with nothing saved`)
+              const [alone] = await slidersNamed(labelsOf([toggleHeadings.revenue]))
+              await plotHeightWithLabels(alone ?? '', 10, `${where} the default revenue chart`)
+
+              const four = [
+                toggleHeadings.revenue,
+                'RPM',
+                toggleHeadings.engagedViews,
+                toggleHeadings.watchTime,
+              ]
+              const problems: string[] = []
+              await chartsLanding(`${where} with four charts in the address,`, four, problems, {
+                path: '/app/?window=last28&card=engagedViews,watchTime,revenue,rpm',
+              })
+              if (problems.length > 0) throw new Error(problems.join('; '))
+              const sliders = await slidersNamed(labelsOf(four))
+              for (const [index, slider] of sliders.entries()) {
+                await plotHeightWithLabels(
+                  slider,
+                  index === 0 ? 10 : 6,
+                  `${where} the ${four[index]} chart`,
+                )
+              }
+              const markers = (await evaluate(`(() => {
+                const section = [...document.querySelectorAll('section.metric-charts')].find((each) => each.closest('.placeholders') === null)
+                const next = section?.querySelector(':scope > .metric-chart')?.nextElementSibling
+                return {
+                  underFirst: next?.matches('.upload-markers-mirror') ?? false,
+                  firstRow: next?.querySelectorAll('.upload-marker').length ?? 0,
+                  axisRow: section?.querySelectorAll(':scope > fieldset.upload-markers .upload-marker').length ?? 0,
+                }
+              })()`)) as { underFirst: boolean; firstRow: number; axisRow: number }
+              if (!markers.underFirst || markers.firstRow === 0 || markers.axisRow === 0) {
+                throw new Error(
+                  `${where} the upload marker rows are ${JSON.stringify(markers)}: no marker row right under the first chart, or a row with no marker`,
+                )
+              }
+            }, flags),
+        )
+      }
     }
 
     // stillstats#350: with the summary's read held through the Fetch domain, at 1440x900 and 375px,
