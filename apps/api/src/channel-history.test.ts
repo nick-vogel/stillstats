@@ -558,3 +558,117 @@ describe("seam 1: the earlier range's impressions and CTR come from the stored h
     expect(summary.body.earlier?.totals?.history).toMatchObject({ impressions: 1400 })
   })
 })
+
+// The earlier range's days (stillstats#281), which the charts' earlier line draws, are read with
+// the chart grouping and the chart layout it draws in on too. Their impressions and CTR come from
+// the stored history, day by day, as the summary's own days carry theirs.
+const chartComparing = { ...comparing, release_chart_grouping: true, release_chart_toggles: true }
+
+/** A paid channel, read with the chart flags on, whose history holds the earlier `days` given. */
+async function chartingWithHistory(
+  web: Parameters<typeof startApi>[0],
+  worker: WorkerDatabase,
+  days: string[],
+) {
+  const api = await startApi(web, { clientSettings: productionWithFlags(chartComparing) })
+  const { browser, channelId } = await connectedCreator(api)
+  await subscribeOwner(web, worker, channelId)
+  await storeHistory(worker, channelId)
+  await storeEarlierHistory(worker, channelId, days)
+  return { api, browser, channelId }
+}
+
+/** The earlier range's days as `historyDaysOf` reads the summary's own. */
+function earlierHistoryDaysIn({ earlier }: ChannelSummaryAnswer) {
+  return earlier?.daily?.map(({ day, impressions, ctr }) => ({ day, impressions, ctr }))
+}
+
+describe("seam 1: the earlier range's days carry the stored history's impressions and CTR on the days it holds (stillstats#281)", () => {
+  test('each earlier day the history holds carries its impressions and CTR, and a day it does not hold carries neither', async ({
+    web,
+    worker,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const { browser, channelId } = await chartingWithHistory(web, worker, [
+      '2026-09-27',
+      '2026-09-29',
+    ])
+
+    const summary = await readSummary(browser, channelId, {})
+
+    expect(earlierHistoryDaysIn(summary.body)).toEqual([
+      { day: '2026-09-27', impressions: 400, ctr: 0.1875 },
+      { day: '2026-09-28', impressions: undefined, ctr: undefined },
+      { day: '2026-09-29', impressions: 0, ctr: null },
+      { day: '2026-09-30', impressions: undefined, ctr: undefined },
+    ])
+  })
+
+  test("one format's earlier days count only the history of that format's videos", async ({
+    web,
+    worker,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const { browser, channelId } = await chartingWithHistory(web, worker, earlierDays)
+
+    const shorts = await readSummary(browser, channelId, { format: 'short' })
+
+    expect(earlierHistoryDaysIn(shorts.body)?.[0]).toEqual({
+      day: '2026-09-27',
+      impressions: 200,
+      ctr: 0.125,
+    })
+  })
+
+  test("a free channel's earlier days carry no impressions or CTR, whatever is stored, as its own days carry none", async ({
+    web,
+    worker,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startApi(web, { clientSettings: productionWithFlags(chartComparing) })
+    const { browser, channelId } = await connectedCreator(api)
+    await storeHistory(worker, channelId)
+    await storeEarlierHistory(worker, channelId, earlierDays)
+
+    const summary = await readSummary(browser, channelId, {})
+
+    expect(summary.body.earlier?.daily).toHaveLength(4)
+    expect(summary.body.earlier?.daily?.some((day) => 'impressions' in day)).toBe(false)
+  })
+
+  test("a failed read of the earlier days' stored history leaves them without impressions or CTR, is reported, and the summary lands with its own figures", async ({
+    web,
+    worker,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const { api, browser, channelId } = await chartingWithHistory(web, worker, earlierDays)
+    // As in the earlier totals' failure above: a sum past the read's integer on an earlier day.
+    await worker.forChannel(channelId, (tx) =>
+      tx.sql.insert(reachHistory).values(
+        [5, 6].map((trafficSourceType) => ({
+          channelId,
+          trafficSourceType,
+          videoId: 'v-video',
+          day: '2026-09-28',
+          impressions: 2_000_000_000,
+          ctr: 0.1,
+        })),
+      ),
+    )
+
+    const summary = await readSummary(browser, channelId, {})
+
+    expect(summary.status).toBe(200)
+    expect(summary.body.history).toMatchObject({ impressions: 500 })
+    expect(summary.body.earlier?.daily).toHaveLength(4)
+    expect(summary.body.earlier?.daily?.some((day) => 'impressions' in day)).toBe(false)
+    const report = api.reporter.reports.find(
+      ({ message }) => message === "The earlier range's stored history by day could not be read",
+    )
+    expect(causesOf(report?.error).join(' ')).toMatch(/out of range/)
+  })
+})

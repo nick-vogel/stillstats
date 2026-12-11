@@ -1,4 +1,5 @@
 import {
+  type ChannelDay,
   type ChannelRevenue,
   type ChannelSummaryAnswer,
   type ChannelSummaryEarlier,
@@ -32,7 +33,7 @@ import { earlierHistoryDaysOf, earlierHistoryOf, withHistoryOf } from './channel
 import { everyDayOf, withRevenueOf } from './daily-series.ts'
 import { type ReadChannelMany, scopedFreshnessTracker, type UserScope } from './freshness.ts'
 import { readPreferences } from './preferences.ts'
-import { refusedRevenue } from './revenue-part.ts'
+import { isRevenueRefusal, refusedRevenue } from './revenue-part.ts'
 import { mergeUploadBatches, publishDayOf, publishTimeOf, uploadBatchesOf } from './uploads.ts'
 import { formatOf, isOfFormat } from './video-format.ts'
 import { newestFirst } from './video-list.ts'
@@ -81,6 +82,7 @@ const summaryRevenueProbe = new Set([
   'channelDailyRevenue',
   'channelRevenueByFormat',
   'earlierChannelRevenue',
+  'earlierChannelDailyRevenue',
 ] as const)
 
 /**
@@ -171,6 +173,48 @@ async function earlierHistoryOrRefusal(
 }
 
 /**
+ * The earlier range's every day (stillstats#281), which the charts' earlier line draws: the days of
+ * its daily series, zeros for a day YouTube reports none for, with its daily revenue laid on them,
+ * or the days alone on a revenue refusal, as the summary's own days are (`revenuePartOf`). Any
+ * other refusal of either read leaves the days out, never the summary or the earlier totals. An
+ * earlier range ends before the range starts, so Google has processed every day of it.
+ */
+function earlierDaysOf(
+  range: DateRange,
+  series: ReadResult<ChannelDayTotals[]>,
+  revenue: ReadResult<ChannelDayRevenue[]>,
+): ChannelDay[] | undefined {
+  if (!series.ok) return undefined
+  const days = everyDayOf(range, range.endDate, series.value, noChannelDay)
+  if (revenue.ok) return withRevenueOf(days, revenue.value)
+  return isRevenueRefusal(revenue.refusal) ? days : undefined
+}
+
+/**
+ * The earlier range's days with the stored history's impressions and CTR laid on each day it holds
+ * (`withHistoryOf`), in a scope of its own, as `earlierHistoryOrRefusal` reads the earlier totals'.
+ * A failure of this read alone leaves the days without them, as days the history does not hold,
+ * and goes to the reporter: it never refuses the summary or the earlier part.
+ */
+async function earlierDaysWithHistory(
+  runScope: UserScope,
+  channelId: string,
+  days: ChannelDay[],
+  countsVideo: (videoId: string) => boolean,
+  reporter: Reporter,
+): Promise<ChannelDay[]> {
+  try {
+    return (await runScope((tx) => withHistoryOf(tx, channelId, days, countsVideo))).daily
+  } catch (error) {
+    reporter.report({
+      message: "The earlier range's stored history by day could not be read",
+      error,
+    })
+    return days
+  }
+}
+
+/**
  * The uploads published on a day the daily series holds (`everyDayOf`), of the format and the
  * visibility asked for, newest first, and the lifetime format of every upload. A scheduled upload
  * is never among the first. Each upload's format is its lifetime one, read as the video list reads
@@ -242,14 +286,20 @@ async function uploadsPartOf(
  * `compareToEarlierRange` on, its earlier part too (`earlierPlanOf`), read in the same wave, in the
  * same format and currency, with its impressions and CTR from the stored history when the summary
  * carries its own (`earlierHistoryOf`), over the same days as the summary's own
- * (`earlierHistoryDaysOf`).
+ * (`earlierHistoryDaysOf`). With `compareCharts` too (the route's chart flags, stillstats#281),
+ * the earlier range's every day, read in the same wave and laid with its stored history as the
+ * summary's own days are (`earlierDaysOf`, `earlierDaysWithHistory`).
  */
 export async function summariseChannel(
   gateway: YouTubeGateway,
   runScope: UserScope,
   channelId: string,
   summary: SummaryRequest,
-  { compare = false, reporter }: { compare?: boolean; reporter: Reporter },
+  {
+    compare = false,
+    compareCharts = false,
+    reporter,
+  }: { compare?: boolean; compareCharts?: boolean; reporter: Reporter },
 ): Promise<
   | { ok: true; answer: ChannelSummaryAnswer }
   | { ok: false; refusal: ReadRefusal }
@@ -284,20 +334,28 @@ export async function summariseChannel(
       : null
 
   // Wave 2: read totals, daily series, all three revenue reads, uploads, the series of every
-  // format, and the earlier range's totals and revenue when it is read, in ONE batched cache check.
+  // format, and the earlier range's totals and revenue when it is read, with its daily series and
+  // daily revenue after them for the charts' earlier line (stillstats#281), in ONE batched cache check.
   // `gateMiss: 'channelTotals'` guarantees a failing Analytics API stops before spending any Data
   // API quota on `uploads` or extra Analytics calls; once `channelTotals` answers, the rest run
   // concurrently (and `uploads` joins any concurrent `/videos` load via singleflight). The earlier
-  // revenue comes last among the probe group's reads, so the summary's own revenue read is the
+  // revenue reads come last among the probe group's reads, so the summary's own revenue read is the
   // probe whenever it misses. The series of every format holds a fixed place so the earlier reads
   // stay the only optional tail: with no format chosen it is the summary's own series, the same
   // cache key, which the gateway reads once and answers to both places.
-  const earlierReads = earlierRequest
-    ? ([
-        { name: 'earlierChannelTotals', request: earlierRequest },
-        { name: 'earlierChannelRevenue', request: { ...earlierRequest, currency } },
-      ] as const)
-    : ([] as const)
+  const earlierReads = !earlierRequest
+    ? ([] as const)
+    : compareCharts
+      ? ([
+          { name: 'earlierChannelTotals', request: earlierRequest },
+          { name: 'earlierChannelRevenue', request: { ...earlierRequest, currency } },
+          { name: 'earlierChannelDailySeries', request: earlierRequest },
+          { name: 'earlierChannelDailyRevenue', request: { ...earlierRequest, currency } },
+        ] as const)
+      : ([
+          { name: 'earlierChannelTotals', request: earlierRequest },
+          { name: 'earlierChannelRevenue', request: { ...earlierRequest, currency } },
+        ] as const)
   const [
     totals,
     series,
@@ -308,6 +366,8 @@ export async function summariseChannel(
     everyFormatRead,
     earlierTotals,
     earlierRevenue,
+    earlierSeries,
+    earlierDailyRevenue,
   ] = await readMany(
     [
       { name: 'channelTotals', request },
@@ -359,7 +419,7 @@ export async function summariseChannel(
     return format === 'all' || (videoFormat !== undefined && isOfFormat(videoFormat, format))
   }
   const history = await runScope((tx) => withHistoryOf(tx, channelId, withRevenue, countsVideo))
-  const earlier =
+  const earlierTotalsPart =
     history.history && earlierPart?.totals
       ? {
           ...earlierPart,
@@ -375,6 +435,18 @@ export async function summariseChannel(
           },
         }
       : earlierPart
+  const earlierDays =
+    earlierRequest && earlierSeries && earlierDailyRevenue
+      ? earlierDaysOf(earlierRequest, earlierSeries, earlierDailyRevenue)
+      : undefined
+  const earlierDaily =
+    earlierDays && history.history
+      ? await earlierDaysWithHistory(runScope, channelId, earlierDays, countsVideo, reporter)
+      : earlierDays
+  const earlier =
+    earlierTotalsPart && earlierDaily
+      ? { ...earlierTotalsPart, daily: earlierDaily }
+      : earlierTotalsPart
 
   return {
     ok: true,

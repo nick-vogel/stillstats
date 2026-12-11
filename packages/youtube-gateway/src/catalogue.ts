@@ -7,8 +7,16 @@ import {
 } from './reads/channel-breakdowns.ts'
 import { type CityNumbers, channelCities } from './reads/channel-cities.ts'
 import { type CountryNumbers, channelCountries } from './reads/channel-countries.ts'
-import { type ChannelDayRevenue, channelDailyRevenue } from './reads/channel-daily-revenue.ts'
-import { type ChannelDayTotals, channelDailySeries } from './reads/channel-daily-series.ts'
+import {
+  type ChannelDayRevenue,
+  channelDailyRevenue,
+  earlierChannelDailyRevenue,
+} from './reads/channel-daily-revenue.ts'
+import {
+  type ChannelDayTotals,
+  channelDailySeries,
+  earlierChannelDailySeries,
+} from './reads/channel-daily-series.ts'
 import type {
   ChannelRangeRequest,
   ChannelRevenueRequest,
@@ -66,6 +74,10 @@ export interface Reads extends VideoDetailReads {
   /** `channelRevenue` over a summary's earlier range, cached for 24 hours. */
   earlierChannelRevenue: { request: ChannelRevenueRequest; value: Revenue }
   channelDailySeries: { request: ChannelRangeRequest; value: ChannelDayTotals[] }
+  /** `channelDailySeries` over a summary's earlier range, cached for 24 hours. */
+  earlierChannelDailySeries: { request: ChannelRangeRequest; value: ChannelDayTotals[] }
+  /** `channelDailyRevenue` over a summary's earlier range, cached for 24 hours. */
+  earlierChannelDailyRevenue: { request: ChannelRevenueRequest; value: ChannelDayRevenue[] }
   channelCountries: { request: ChannelRangeRequest; value: CountryNumbers }
   /** Every format: Google answers wrong numbers to a format filter on this read. */
   channelUsStates: { request: DateRange; value: UsStateNumbers }
@@ -106,6 +118,8 @@ export const catalogue: {
   earlierChannelTotals,
   earlierChannelRevenue,
   channelDailySeries,
+  earlierChannelDailySeries,
+  earlierChannelDailyRevenue,
   channelCountries,
   channelUsStates,
   channelCities,

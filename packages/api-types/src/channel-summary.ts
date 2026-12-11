@@ -260,10 +260,20 @@ export type EarlierRefusal =
 /**
  * The **Earlier range** of a calendar window or a custom range of N days: the N days ending the
  * day before its start, in Pacific reporting days (stillstats#248). Its days, and either its totals
- * or why there are none.
+ * or why there are none. With the charts' earlier line on (stillstats#281), its every day too.
  */
-export type ChannelSummaryEarlier = CustomRange &
-  ({ totals: EarlierTotals; refusal?: never } | { refusal: EarlierRefusal; totals?: never })
+export type ChannelSummaryEarlier = CustomRange & {
+  /**
+   * Every day of the earlier range, oldest first, as the summary's `daily` carries its own: a day
+   * YouTube reports no numbers for has zeros, the revenue fields are on every day exactly when its
+   * daily revenue answered, and the history fields on exactly the days a paid channel's stored
+   * history holds, when the summary carries its own `history`. The charts' earlier line draws them.
+   * Present only with `release_chart_grouping` and `release_chart_toggles` on too, and when its
+   * reads answered: a refusal of either leaves it out, which never refuses the summary or the
+   * earlier totals.
+   */
+  daily?: ChannelDay[]
+} & ({ totals: EarlierTotals; refusal?: never } | { refusal: EarlierRefusal; totals?: never })
 
 /**
  * GET /api/channels/:channelId/summary: the whole channel over the window. Freshness is that of
