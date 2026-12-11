@@ -11,7 +11,12 @@ import { dayCtrOf, daysCarryHistory, impressionsOf } from './history.ts'
 import type { Option } from './ListSelect.tsx'
 import type { ProductEvent } from './landing.ts'
 import { heldDaysLabelOf } from './processing.ts'
-import { axisLabelOf, type ChartDay, summedColumnsOf } from './views-chart.ts'
+import {
+  axisLabelOf,
+  type ChartDay,
+  daysCarryAverageViewDuration,
+  summedColumnsOf,
+} from './views-chart.ts'
 
 // Approved by Nick word for word on 2026-12-07, in stillstats#249, and a week's name with its year,
 // "Week of 30 Nov 2025", on 2026-12-09, in stillstats#336. Change them only with Nick.
@@ -44,6 +49,15 @@ const fewestDays: Record<ChartGrouping, number> = { day: 1, week: 14, month: 60,
  */
 export function groupingsOfferedOf(dayCount: number): ChartGrouping[] {
   return chartGroupings.filter((grouping) => dayCount >= fewestDays[grouping])
+}
+
+/**
+ * The groupings the page expects the charts to offer before the answer lands, so the placeholder
+ * holds the grouping in force and the "Group by" control's place (stillstats#357): those a range of
+ * `dayCount` days offers, or every grouping for Lifetime (`null`), whose days come with the answer.
+ */
+export function groupingsExpectedOf(dayCount: number | null): ChartGrouping[] {
+  return dayCount === null ? [...chartGroupings] : groupingsOfferedOf(dayCount)
 }
 
 /**
@@ -179,11 +193,26 @@ export interface Period {
 }
 
 /**
+ * A period's average view duration in seconds (stillstats#391): its minutes watched over its views,
+ * 0 with no views, as the API fills a day YouTube returns no row for (`noChannelDay`); or none
+ * unless every day carries YouTube's own figure, so the chart draws a period exactly when it draws
+ * each of its days.
+ */
+function averageViewDurationPartOf(
+  days: ChartDay[],
+  { estimatedMinutesWatched, views }: Record<'estimatedMinutesWatched' | 'views', number>,
+): Pick<ChannelDay, 'averageViewDuration'> {
+  if (!daysCarryAverageViewDuration(days)) return {}
+  return { averageViewDuration: views === 0 ? 0 : (estimatedMinutesWatched * 60) / views }
+}
+
+/**
  * A period's figures as one point, by the grouping rule per metric (ADR 0013): engaged views, views,
  * watch time, each revenue amount, and subscribers gained and net subscribers (stillstats#294) the
  * sum of its days; impressions the sum of the days the
- * history holds, and CTR their clicks over their impressions, none with no impressions. Nothing is
- * averaged, and nothing is scaled up to a full period.
+ * history holds, and CTR their clicks over their impressions, none with no impressions; average
+ * view duration its minutes watched over its views (stillstats#391). Nothing is averaged, and
+ * nothing is scaled up to a full period.
  */
 function pointOf(days: ChartDay[]): ChartDay {
   const columns = summedColumnsOf(days)
@@ -196,8 +225,10 @@ function pointOf(days: ChartDay[]): ChartDay {
   const {
     impressions: _impressions,
     ctr: _ctr,
-    ...first
-  } = days[0] as ChartDay & Pick<ChannelDay, 'impressions' | 'ctr'>
+    averageViewDuration: _averageViewDuration,
+    ...rest
+  } = days[0] as ChartDay & Pick<ChannelDay, 'impressions' | 'ctr' | 'averageViewDuration'>
+  const first = { ...rest, ...averageViewDurationPartOf(days, sums) }
   const held = days.filter((day) => impressionsOf(day) !== null)
   if (held.length === 0) return { ...first, ...sums }
   const impressions = held.reduce((sum, day) => sum + (impressionsOf(day) ?? 0), 0)

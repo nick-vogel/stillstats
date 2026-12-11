@@ -8,11 +8,17 @@
 // or the chart's height: metric-charts.test.ts holds the line's scale and labels as pure rules, and
 // the browser walk (`pnpm test:browser`) drives the toggled stack in Chrome.
 
-import { addDays, type Layout, type Preferences } from '@creator-analytics/api-types'
+import {
+  addDays,
+  type ChannelDay,
+  type Layout,
+  type Preferences,
+} from '@creator-analytics/api-types'
 import { act } from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { track } from './analytics.ts'
 import { type FakeApi, installFakeApi, type RenderedApp, renderApp, settle } from './fake-api.ts'
+import { daysOf, earlierApi, readingAt } from './summary-charts-fixture.ts'
 
 vi.mock('./analytics.ts', () => ({ track: vi.fn() }))
 
@@ -237,96 +243,123 @@ describe('the average view duration chart with release_chart_toggles on (stillst
     expect(headingsIn(container)).toEqual(['Engaged views'])
   })
 
-  test('grouped by week, the label is no toggle and a saved choice of it shows the default, as a week has no average view duration of its own', async () => {
-    const api = timedApi({ chartChoice: ['averageViewDuration'] })
-    api.clientSettings = {
-      ...api.clientSettings,
-      flags: { ...api.clientSettings.flags, release_chart_grouping: true },
-    }
-    api.summaryDays = Array.from({ length: 21 }, (_, i) => ({
-      day: addDays('2026-09-02', i),
-      engagedViews: 1,
-      views: 2,
-      estimatedMinutesWatched: 60,
-      averageViewDuration: 100,
-    }))
-    const grouped = await render('?window=lifetime&group=week')
-
-    expect(toggleNamed(grouped, 'Average view duration')).toBeNull()
-    expect(headingsIn(grouped)).toEqual(['Engaged views'])
-    rendered?.unmount()
-
-    const byDay = await render('?window=lifetime&group=day')
-
-    expect(pressedIn(byDay, 'Average view duration')).toBe('true')
-    expect(headingsIn(byDay)).toEqual(['Average view duration'])
-  })
-
-  // stillstats#351, the #295 review's F2.1: under Week the default shown in place of the chosen
-  // average view duration chart is the screen's fallback, pressed and unavailable.
-  test('grouped by week with the average view duration chart alone chosen, the engaged views label and heading toggle are pressed and disabled, and a press on either changes nothing', async () => {
-    const api = timedApi({ chartChoice: ['averageViewDuration'], chartGrouping: 'week' })
-    api.clientSettings = {
-      ...api.clientSettings,
-      flags: { ...api.clientSettings.flags, release_chart_grouping: true },
-    }
-    api.summaryDays = Array.from({ length: 28 }, (_, i) => ({
-      day: addDays('2026-09-13', i),
-      engagedViews: 10 + i,
-      views: 20 + i,
-      estimatedMinutesWatched: 60,
-      averageViewDuration: 100 + i,
-    }))
-    const container = await render()
-    const heading = [
-      ...container.querySelectorAll<HTMLButtonElement>('.metric-charts .chart-toggles button'),
-    ].find(({ textContent }) => textContent === 'Engaged views')
-    if (!heading) throw new Error('No heading toggle named Engaged views')
-
-    expect(headingsIn(container)).toEqual(['Engaged views'])
-    expect(pressedIn(container, 'Engaged views')).toBe('true')
-    expect(toggleNamed(container, 'Engaged views')?.getAttribute('aria-disabled')).toBe('true')
-    expect(heading.getAttribute('aria-pressed')).toBe('true')
-    expect(heading.getAttribute('aria-disabled')).toBe('true')
-
-    await press(container, 'Engaged views')
-    await click(heading)
-
-    expect(lastSaveOf(api)).toBeUndefined()
-    expect(vi.mocked(track)).not.toHaveBeenCalledWith(
-      expect.objectContaining({ name: 'chart_toggled' }),
-    )
-    expect(headingsIn(container)).toEqual(['Engaged views'])
-  })
-
-  test('with the average view duration card the only chart in the layout, the "Group by" control offers no Week, so the charts card never loses its chart and its control, and a Week in the address draws by day', async () => {
+  test('with the average view duration card the only chart in the layout, the "Group by" control offers Week, and the chart draws by week', async () => {
     const cards: Layout['cards'] = [
       { type: 'averageViewDuration', width: 4 },
       { type: 'charts', width: 12 },
     ]
-    const api = timedApi({ layout: { version: 1, cards, audience: true, retention: true } })
-    api.clientSettings = {
-      ...api.clientSettings,
-      flags: { ...api.clientSettings.flags, release_chart_grouping: true },
-    }
-    api.summaryDays = Array.from({ length: 21 }, (_, i) => ({
-      day: addDays('2026-09-02', i),
-      engagedViews: 1,
-      views: 2,
-      estimatedMinutesWatched: 60,
-      averageViewDuration: 100,
-    }))
-    const byDay = await render('?window=lifetime')
-
-    expect(headingsIn(byDay)).toEqual(['Average view duration'])
-    expect(groupingsOfferedIn(byDay)).toBeNull()
-    rendered?.unmount()
-
+    const api = groupedApi({ layout: { version: 1, cards, audience: true, retention: true } })
+    api.summaryDays = viewedDays('2026-09-02', 21)
     const container = await render('?window=lifetime&group=week')
 
+    expect(groupingsOfferedIn(container)).toEqual(['Day', 'Week'])
     expect(headingsIn(container)).toEqual(['Average view duration'])
+    expect((await pointOf(container, 'Average view duration', 'End')).title).toBe('Week of Sep 21')
+  })
+})
+
+/**
+ * `count` days from `from`, each with 2 views over its day of the month in minutes watched, and an
+ * average view duration of YouTube's own that no period's minutes over its views give.
+ */
+function viewedDays(from: string, count: number): ChannelDay[] {
+  return Array.from({ length: count }, (_, i) => {
+    const day = addDays(from, i)
+    return {
+      day,
+      engagedViews: 1,
+      views: 2,
+      estimatedMinutesWatched: Number(day.slice(8)),
+      averageViewDuration: 999,
+    }
+  })
+}
+
+/** `timedApi` with `release_chart_grouping` on too. */
+function groupedApi(saved: Preferences = {}): FakeApi {
+  const api = timedApi(saved)
+  api.clientSettings = {
+    ...api.clientSettings,
+    flags: { ...api.clientSettings.flags, release_chart_grouping: true },
+  }
+  return api
+}
+
+// stillstats#391: with release_chart_grouping on, the chart draws under every grouping, each point
+// the period's minutes watched over its views, as RPM and CTR are worked out from a period's sums.
+describe('the average view duration chart under a grouping with release_chart_grouping on (stillstats#391)', () => {
+  test("under Week, each point is the week's minutes watched over its views, a partial one saying how many of its days it holds", async () => {
+    // Wednesday 2 September to Tuesday 22 September.
+    const api = groupedApi({ chartChoice: ['averageViewDuration'] })
+    api.summaryDays = viewedDays('2026-09-02', 21)
+    const container = await render('?window=lifetime&group=week')
+
     expect(pressedIn(container, 'Average view duration')).toBe('true')
-    expect(groupingsOfferedIn(container)).toBeNull()
+    expect(headingsIn(container)).toEqual(['Average view duration'])
+    // 2 to 6 September: 20 minutes over 10 views.
+    expect(await pointOf(container, 'Average view duration', 'Home')).toEqual({
+      title: 'Week of Aug 31',
+      values: 'Average view duration 2:00, 5 of 7 days',
+    })
+    // 7 to 13 September: 70 minutes over 14 views.
+    expect(await pointOf(container, 'Average view duration', 'Home', 'ArrowRight')).toEqual({
+      title: 'Week of Sep 7',
+      values: 'Average view duration 5:00',
+    })
+    // 21 and 22 September: 43 minutes over 4 views.
+    expect(await pointOf(container, 'Average view duration', 'End')).toEqual({
+      title: 'Week of Sep 21',
+      values: 'Average view duration 10:45, 2 of 7 days',
+    })
+  })
+
+  test.each([
+    // 1 to 29 June: 435 minutes over 58 views.
+    ['month', 'Jun 2026', 'Average view duration 7:30, 29 of 30 days'],
+    // 1 April to 29 June: 1,396 minutes over 180 views.
+    ['quarter', 'Q2 2026', 'Average view duration 7:45, 90 of 91 days'],
+  ] as const)(
+    "under %s, its last point is the period's minutes watched over its views",
+    async (grouping, title, values) => {
+      // Thursday 1 January to Monday 29 June, 180 days.
+      const api = groupedApi({ chartChoice: ['averageViewDuration'] })
+      api.summaryDays = viewedDays('2026-01-01', 180)
+      const container = await render(`?window=lifetime&group=${grouping}`)
+
+      expect(await pointOf(container, 'Average view duration', 'End')).toEqual({ title, values })
+    },
+  )
+
+  test("in Running total, its line stays each period's own and its heading names the grouping, while watch hours adds its periods up", async () => {
+    const api = groupedApi({ chartChoice: ['watchTime', 'averageViewDuration'] })
+    api.summaryDays = viewedDays('2026-09-02', 21)
+    const container = await render('?window=lifetime&group=week&chart=aggregate')
+
+    expect(headingsIn(container)).toEqual(['Watch hours', 'Average view duration by week'])
+    expect((await pointOf(container, 'Average view duration by week', 'End')).values).toBe(
+      'Average view duration 10:45, 2 of 7 days',
+    )
+    // Every day's minutes, 2 to 22, are 252, 4.2 hours.
+    expect((await pointOf(container, 'Watch hours', 'End')).values).toBe(
+      'Watch hours 4.2, 2 of 7 days',
+    )
+  })
+
+  test("its earlier line under Week is the earlier range's minutes watched over its views in the same days", async () => {
+    // 28 days from Wednesday 2 September, day k k minutes over 2 views, and the 28 before them
+    // 2k minutes over 2 views.
+    const timed = (scale: number) => (index: number) => ({
+      views: 2,
+      estimatedMinutesWatched: scale * (index + 1),
+      averageViewDuration: 999,
+    })
+    earlierApi(daysOf('2026-09-02', 28, timed(1)), daysOf('2026-08-05', 28, timed(2)))
+    const container = await render('?window=last28&group=week&card=averageViewDuration')
+
+    // Days 6 to 12: 63 minutes over 14 views, and the earlier days 6 to 12, 126 minutes over 14.
+    expect(await readingAt(container, 'Average view duration', 1)).toBe(
+      'Average view duration 4:30, Previous 28 days 9:00',
+    )
   })
 })
 

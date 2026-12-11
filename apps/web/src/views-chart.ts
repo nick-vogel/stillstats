@@ -80,6 +80,21 @@ export function daysCarry(days: ChartDay[], column: (typeof subscriberColumns)[n
   return days.length > 0 && days.every((day) => column in day)
 }
 
+/**
+ * A point's average view duration in seconds, or null for one that carries none: a video's day, or a
+ * day of an answer from before the field. A day's is YouTube's own (stillstats#288), and a period's
+ * its minutes watched over its views (`periodsOf`, stillstats#391). A running total point carries
+ * its own day's or period's, as the running total adds only its sums (`runningTotalOf`).
+ */
+export function averageViewDurationOf(day: ChartDay): number | null {
+  return 'averageViewDuration' in day ? (day.averageViewDuration ?? null) : null
+}
+
+/** Whether every day carries its average view duration (stillstats#295). */
+export function daysCarryAverageViewDuration(days: ChartDay[]): boolean {
+  return days.length > 0 && days.every((day) => averageViewDurationOf(day) !== null)
+}
+
 /** A day's subscribers gained, or null for a day that carries none, as a video's. */
 export function subscribersGainedOf(day: ChartDay): number | null {
   return 'subscribersGained' in day ? (day.subscribersGained ?? null) : null
