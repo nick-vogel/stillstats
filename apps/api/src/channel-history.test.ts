@@ -564,7 +564,52 @@ describe("seam 1: the earlier range's impressions and CTR come from the stored h
 // the stored history, day by day, as the summary's own days carry theirs.
 const chartComparing = { ...comparing, release_chart_grouping: true, release_chart_toggles: true }
 
-/** A paid channel, read with the chart flags on, whose history holds the earlier `days` given. */
+// Another user, whose channel's stored history the creator's reads must never count.
+const otherUser = { sub: '305984', email: 'history-other@example.com', name: 'Another Reader' }
+
+/**
+ * A second channel of the creator's and a channel of another user's, each with history held on
+ * every earlier day and far larger figures than the creator's, so a read that let either channel's
+ * rows through would change the figures the tests expect.
+ */
+async function otherChannelsWithEarlierHistory(
+  api: StartedApi,
+  worker: WorkerDatabase,
+  browser: Browser,
+): Promise<void> {
+  const connectChannel = async (as: Browser, youtubeChannelId: string) => {
+    api.google.pickChannel(youtubeChannelId)
+    api.google.setChannel(youtubeChannelId, channel)
+    await connect(as)
+    const { channels } = await channelsOf(as)
+    return channels.at(-1)?.id
+  }
+  const second = await connectChannel(browser, 'UC-history-second')
+  const others = await connectChannel(await signIn(api, otherUser), 'UC-history-other')
+  for (const channelId of [second, others]) {
+    if (!channelId) throw new Error('The other channel did not connect')
+    await worker.forChannel(channelId, async (tx) => {
+      await tx.sql.insert(reachHistory).values(
+        earlierDays.map((day) => ({
+          channelId,
+          trafficSourceType: 5,
+          videoId: 'v-video',
+          day,
+          impressions: 7000,
+          ctr: 0.5,
+        })),
+      )
+      await tx.sql
+        .insert(reachHistoryDays)
+        .values(earlierDays.map((day) => ({ channelId, day, reportCreatedAt: tx.now })))
+    })
+  }
+}
+
+/**
+ * A paid channel, read with the chart flags on, whose history holds the earlier `days` given,
+ * beside other channels whose history holds every earlier day (`otherChannelsWithEarlierHistory`).
+ */
 async function chartingWithHistory(
   web: Parameters<typeof startApi>[0],
   worker: WorkerDatabase,
@@ -575,6 +620,7 @@ async function chartingWithHistory(
   await subscribeOwner(web, worker, channelId)
   await storeHistory(worker, channelId)
   await storeEarlierHistory(worker, channelId, days)
+  await otherChannelsWithEarlierHistory(api, worker, browser)
   return { api, browser, channelId }
 }
 
