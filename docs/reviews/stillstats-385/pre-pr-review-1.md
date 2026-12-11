@@ -319,3 +319,30 @@ Not ready to merge: **3 MEDIUM** proven breaks, all merge blockers:
 1. Channel summary loses its processed-data note when the video list fails or lags behind the summary (`Finding 1`, MEDIUM — merge blocker).
 2. `.processed-line` pushes controls onto new rows, falls off the date range's row on custom ranges at 375px, and shifts the page 57–85px after load (`Finding 2`, MEDIUM — merge blocker).
 3. Greedy `flex: 1000 1 2rem` leaves a 61–190px blank chasm beside the info button and shrinks Date range by up to 238px whenever the text drops (`Finding 3`, MEDIUM — merge blocker).
+
+## Remediation: 2026-12-11
+
+| Finding | Commit | Proof | Comments added | Verify verdict |
+| --- | --- | --- | --- | --- |
+| 1 (MEDIUM) | `edeecb66` the channel summary loses its processed note when the video list fails or lags | red→green: `pnpm exec vitest run --config docs/reviews/stillstats-385/repro/vitest.config.ts --root .` (2/2 failed on `ad536a3d`, 2/2 pass); new tests in `apps/web/src/processed-note.test.ts`, including a channel switch test that goes red with the `read.key === readKey` guard removed | 1 (the `onBounds` prop doc, naming the window-on-view constraint) | fixed, proved by execution |
+| 2 (MEDIUM) | `c5f2db59` the processed line pushes the bar's controls onto new rows and shifts the page when it lands | red→green: `node docs/reviews/stillstats-385/repro/controls-bar-layout.ts` after `pnpm --filter @creator-analytics/web build` (7 `[Finding 2]` failures on `ad536a3d`, none after); browser walk passed | 0 | fixed, proved by execution |
+| 3 (MEDIUM) | `0677a912` the processed line leaves a blank gap beside its button where the text drops | red→green: same repro (5 `[Finding 3]` failures on `ad536a3d`, none after); `apps/web/src/processed-line-fit.test.ts`; browser walk passed | 1 (`biome-ignore` with its reason); the new module's prop docs | fixed, proved by execution |
+
+Full checks after the round: `pnpm lint`, `pnpm typecheck`, `pnpm test` (287 files, 7948 passed, 1 expected fail), `pnpm test:browser` (227 steps passed), `pnpm check:private` and `pnpm check:private --range origin/main..HEAD`.
+
+Surface the brief for finding 1 missed: `apps/web/src/app.test.ts`, "a custom range Calendar opened before the summary and the list answer". Its three tests held only the video list to model "no bounds yet"; once the summary feeds the bounds they hold the summary too.
+
+### Known regressions, deferred
+
+None.
+
+### Rework briefs
+
+None: no verify agent ran, since every fix is MEDIUM and its proof was executed red then green.
+
+## Approach decisions
+
+- The summary feeds the channel's bounds through `onBounds`, as `Audience` and `VideoList` already do, guarded by `read.key === readKey` so a switch never tags the last channel's answer as the new channel's.
+- The date range and the processed line share one bar item, `.controls-bar-range`, with the date range's `flex: 1 1 12rem`, so the bar's rows never depend on the line.
+- The line sits at its own width (`flex: none`). `processed-line-fit.ts` decides whether the text shows, through a ResizeObserver hold shaped like `bar-height.ts`, with the threshold the old CSS aimed for: the date range at its basis beside the whole line. Every width is read from the page, so no CSS length is copied into the code.
+- Hidden text takes the app's `.visually-hidden` class, not the brief's `visibility: hidden`. Under the old CSS a screen reader still read the clipped text, and `visibility: hidden` would have dropped it. `.visually-hidden` keeps it read, keeps `scrollWidth` at the text's full width for the next measure, and adds no width the page can scroll to.
