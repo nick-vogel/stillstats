@@ -38,7 +38,7 @@ export interface NumbersTableText {
   caption: string
   headings: Record<ViewsColumn, string>
   /** The note the other sources heading holds in its toggletip, if any (stillstats#383). */
-  otherSourcesNote?: CardNote | null
+  otherSourcesHeadingNote?: CardNote | null
   total: string
 }
 
@@ -91,7 +91,7 @@ export function NumbersTable({
         sort={headingSortOf(column, sort)}
         onSort={setSort}
         rowSpan={rowSpan}
-        note={column === 'otherSources' ? text.otherSourcesNote : null}
+        note={column === 'otherSources' ? text.otherSourcesHeadingNote : null}
       />
     )
   }

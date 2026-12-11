@@ -32,8 +32,10 @@ const otherNote = revenueText.otherSourcesNote
  */
 function earningApi(flag = true): FakeApi {
   const api = installFakeApi({ revenueColumn: true, revenueSources: true })
-  if (flag) {
-    api.clientSettings = { ...api.clientSettings, flags: { release_summary_rhythm: true } }
+  // Set either way, so the test holds in the flip run's suite too, which answers production's flags.
+  api.clientSettings = {
+    ...api.clientSettings,
+    flags: { ...api.clientSettings.flags, release_summary_rhythm: flag },
   }
   api.channels = api.channels.map((channel) => ({
     ...channel,
@@ -253,7 +255,7 @@ describe('the other sources heading holds its note in a toggletip (stillstats#38
   )
 
   test.for(tables)(
-    "with the flag off, %s shows today's heading and no info button",
+    'with the flag off, %s keeps the "Other sources" heading, with no info button',
     async ([, selector]) => {
       earningApi(false)
       const container = await render()
@@ -264,7 +266,7 @@ describe('the other sources heading holds its note in a toggletip (stillstats#38
     },
   )
 
-  test("with the flag off, today's line follows the numbers table", async () => {
+  test('with the flag off, the line on other sources follows the numbers table', async () => {
     earningApi(false)
     const container = await render()
     const line = container.querySelector('.numbers-table')?.nextElementSibling

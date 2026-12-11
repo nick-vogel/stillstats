@@ -695,7 +695,7 @@ export function MetricCharts({
             impressions: text.impressionsColumn,
             ctr: text.ctrColumn,
           },
-          otherSourcesNote: otherNoteInHeading ? otherSourcesHeading.note : null,
+          otherSourcesHeadingNote: otherNoteInHeading ? otherSourcesHeading.note : null,
           total: text.totalRow,
         }}
       />

@@ -38,8 +38,10 @@ const cardNotes = [currencyNote, noFormatNote, historyNote]
  */
 function everyNoteApi(saved: Preferences = {}, flag = true): FakeApi {
   const api = installFakeApi(saved)
-  if (flag) {
-    api.clientSettings = { ...api.clientSettings, flags: { release_summary_rhythm: true } }
+  // Set either way, so the test holds in the flip run's suite too, which answers production's flags.
+  api.clientSettings = {
+    ...api.clientSettings,
+    flags: { ...api.clientSettings.flags, release_summary_rhythm: flag },
   }
   api.channels = api.channels.map((channel) => ({
     ...channel,
