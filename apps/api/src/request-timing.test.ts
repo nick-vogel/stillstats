@@ -926,19 +926,22 @@ describe('seam 6: API requests persist their timing rows in batches (stillstats#
 
   test('the periodic timer flushes buffered rows', async ({ web, clock }) => {
     clock.set(noonToday)
-    let timerFlushed: (() => void) | undefined
-    const timerFlushedPromise = new Promise<void>((resolve) => {
-      timerFlushed = resolve
+    const reporter = recordingReporter()
+    let flushAttempted: (() => void) | undefined
+    const timerFlushed = new Promise<void>((resolve) => {
+      flushAttempted = resolve
     })
     const timerWriter = createRequestTimingWriter({
       database: {
         asAnonymous: async (work) => {
-          const result = await web.asAnonymous(work)
-          timerFlushed?.()
-          return result
+          try {
+            return await web.asAnonymous(work)
+          } finally {
+            flushAttempted?.()
+          }
         },
       },
-      reporter: recordingReporter(),
+      reporter,
       logger: createLogger(() => undefined),
       flushIntervalMs: 25,
       batchSize: 50,
@@ -952,7 +955,9 @@ describe('seam 6: API requests persist their timing rows in batches (stillstats#
         totalMs: 1.5,
         reads: [],
       })
-      await timerFlushedPromise
+      await timerFlushed
+      await timerWriter.settled()
+      expect(reporter.reports).toEqual([])
       expect(await storedTimingsOf(web)).toHaveLength(1)
     } finally {
       await timerWriter.close()
