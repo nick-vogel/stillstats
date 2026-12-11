@@ -184,3 +184,118 @@ describe('the note on how current the numbers are, in the controls bar (stillsta
     expect(bar().querySelector(`button[aria-label="${buttonName}"]`)).toBeNull()
   })
 })
+
+/** Whether the bar holds the line on how current the numbers are, its text and its button alike. */
+function barHoldsLine(): boolean {
+  const text = bar().textContent?.includes(line) ?? false
+  const button = bar().querySelector(`button[aria-label="${buttonName}"]`) !== null
+  if (text !== button) throw new Error(`The bar holds the line's ${text ? 'text' : 'button'} alone`)
+  return text
+}
+
+/** Whether a screen says it is still reading its numbers, as it does while its read is held. */
+function stillLoading(): boolean {
+  return [...document.querySelectorAll('[role="status"]')].some(({ textContent }) =>
+    textContent?.startsWith('Loading'),
+  )
+}
+
+describe('the line on how current the numbers are shows only on a range that reaches the last processed day (stillstats#398)', () => {
+  // The fake's last processed day is 2026-10-04, and `fakeVideo` was published on 2026-10-01, so
+  // by that day it has 4 days processed: its "Publish day" ended on 2026-10-01, and its first 7
+  // days run past 2026-10-04.
+  const ranges = [
+    ['the summary in the last 28 days', '?window=last28', true],
+    ['the summary in Lifetime', '?window=lifetime', true],
+    [
+      'the summary in a custom range ending on the last processed day',
+      '?window=custom&from=2026-09-05&to=2026-10-04',
+      true,
+    ],
+    [
+      'the summary in a custom range ending before it',
+      '?window=custom&from=2026-09-01&to=2026-09-30',
+      false,
+    ],
+    ['the launch chart, whose newest videos run to it', '?window=first7', true],
+    ["a video's detail screen in the last 28 days", 'videos/video-1?window=last28', true],
+    [
+      "a video's detail screen in a window after publish it is still in",
+      'videos/video-1?window=first7',
+      true,
+    ],
+    ["a video's detail screen on a publish day long past", 'videos/video-1?window=first1', false],
+    [
+      "a video's detail screen in a custom range ending before the last processed day",
+      'videos/video-1?window=custom&from=2026-09-01&to=2026-10-03',
+      false,
+    ],
+  ] as const
+
+  test.for(ranges)('on %s, the bar holds the line: %s', async ([, address, holds]) => {
+    apiWith(true)
+    rendered = await renderApp(address)
+
+    expect(document.querySelector('.controls-bar')).not.toBeNull()
+    expect(barHoldsLine()).toBe(holds)
+  })
+
+  // App renders under StrictMode, so each screen's answer is read twice and the second read is the
+  // one shown.
+  for (const [screen, from, to, holds, paths] of [
+    [
+      'the channel screen',
+      '?window=last28',
+      '?window=custom&from=2026-09-01&to=2026-09-30',
+      false,
+      ['summary', 'videos'],
+    ],
+    [
+      'the channel screen',
+      '?window=custom&from=2026-09-01&to=2026-09-30',
+      '?window=last28',
+      true,
+      ['summary', 'videos'],
+    ],
+    [
+      "a video's detail screen",
+      'videos/video-1?window=last28',
+      'videos/video-1?window=first1',
+      false,
+      ['videos/video-1'],
+    ],
+    [
+      "a video's detail screen",
+      'videos/video-1?window=first1',
+      'videos/video-1?window=first7',
+      true,
+      ['videos/video-1'],
+    ],
+  ] as const) {
+    test(`on ${screen}, a change from ${from} to ${to} decides the line from the address and the kept processed day while the next answer is read`, async () => {
+      const api = apiWith(true)
+      rendered = await renderApp(from)
+      expect(barHoldsLine()).toBe(!holds)
+      const reads = paths.flatMap((path) => [
+        api.hold(`GET /api/channels/c-1/${path}`),
+        api.hold(`GET /api/channels/c-1/${path}`),
+      ])
+
+      await act(async () => {
+        window.history.pushState(null, '', `/${to}`)
+        window.dispatchEvent(new PopStateEvent('popstate'))
+      })
+      await settle()
+
+      expect(stillLoading()).toBe(true)
+      expect(barHoldsLine()).toBe(holds)
+
+      await act(async () => {
+        for (const read of reads) read.release()
+      })
+      await settle()
+
+      expect(barHoldsLine()).toBe(holds)
+    })
+  }
+})

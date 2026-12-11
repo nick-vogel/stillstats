@@ -12,6 +12,7 @@ import {
   draftOnViewOf,
   formatFilterOptions,
   rangeFieldsOf,
+  rangeReachesLastProcessedDay,
   untouchedRangeDraft,
   windowPickedOf,
 } from './controls-bar.ts'
@@ -513,5 +514,48 @@ describe('a day picked on the custom range Calendar', () => {
       },
       event: { name: 'video_window_changed', window: 'custom', days: 14 },
     })
+  })
+})
+
+describe('whether the range in force reaches the last processed day (stillstats#398)', () => {
+  const lastDay = '2026-10-13'
+  test.for([
+    ['the last 7 days', { window: 'last7' }, undefined, true],
+    ['Lifetime', { window: 'lifetime' }, undefined, true],
+    [
+      'a custom range ending on the last processed day',
+      { window: 'custom', range: { from: '2026-10-01', to: lastDay } },
+      undefined,
+      true,
+    ],
+    [
+      'a custom range ending the day before it',
+      { window: 'custom', range: { from: '2026-10-01', to: '2026-10-12' } },
+      undefined,
+      false,
+    ],
+    ['first 7 days on the channel screen', { window: 'first7' }, undefined, true],
+    [
+      'first 7 days of a video whose seventh day is the last processed day',
+      { window: 'first7' },
+      '2026-10-07',
+      true,
+    ],
+    [
+      'first 7 days of a video whose seventh day is the day before it',
+      { window: 'first7' },
+      '2026-10-06',
+      false,
+    ],
+    ['publish day of a video published on it', { window: 'first1' }, lastDay, true],
+    [
+      'publish day of a video published the day before it',
+      { window: 'first1' },
+      '2026-10-12',
+      false,
+    ],
+    ['publish day of a video with no publish day', { window: 'first1' }, null, true],
+  ] as const)('%s: %s', ([, choice, publishDay, reaches]) => {
+    expect(rangeReachesLastProcessedDay(choice, lastDay, publishDay)).toBe(reaches)
   })
 })

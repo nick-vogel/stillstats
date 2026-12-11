@@ -1,6 +1,7 @@
 import {
   currencyOf,
   type ListedChannel,
+  pacificDayOf,
   type ThumbnailSize,
   type VideoDetailAnswer,
   type VideoFormat,
@@ -759,6 +760,15 @@ export function VideoDetail({
     if (view?.kind === 'detail' && channelId !== null) takeBounds(boundsOf(view.answer))
   }, [view, channelId, takeBounds])
   const reading = useRangeFallback(view, route, navigate) === null
+  // The video's publish day for the bar (stillstats#398): its landed answer's, else what the page
+  // last had answered of it, as the since publish placeholder reads it, so the bar decides the same
+  // while the next answer is read.
+  const publishedAt =
+    view?.kind === 'detail'
+      ? view.answer.video.publishedAt
+      : sincePublishKnownFor(video)?.publishedAt
+  const publishDay =
+    publishedAt === undefined || publishedAt === null ? publishedAt : pacificDayOf(publishedAt)
 
   // A window or currency change reads the video again behind the placeholder, which holds the since
   // publish rows this answer showed, or only the awaiting answer's places for a video Google has
@@ -810,6 +820,7 @@ export function VideoDetail({
         bounds={bounds}
         ref={bar}
         processedLine={summaryRhythm}
+        publishDay={publishDay}
       />
       <RouteLink route={routeToList(route)} navigate={navigate}>
         Back to videos
