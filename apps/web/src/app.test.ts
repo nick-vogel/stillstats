@@ -3362,23 +3362,22 @@ describe('the channel summary and its charts in Revenue only (stillstats#102)', 
   })
 
   test('the numbers table shows the date and the revenue, and its revenue sources while they show', async () => {
-    const api = revenueOnlyApi({ revenueSources: true })
-    // The "Other sources" heading, which `release_summary_rhythm` turns to "Other"
-    // (stillstats#383).
-    withSummaryRhythm(api, false)
+    revenueOnlyApi({ revenueSources: true })
     const { container } = await render()
     const headings = [...container.querySelectorAll('.numbers-table thead th')].map(
       ({ textContent }) => (textContent ?? '').replace(/[↑↓]/g, ''),
     )
 
-    expect(headings).toEqual([
+    // The last heading, on other sources, reads as `release_summary_rhythm` has it (stillstats#383),
+    // which heading-notes.test.ts holds with the flag off and on.
+    expect(headings.slice(0, -1)).toEqual([
       'Date',
       'Estimated revenue',
       'Revenue sources',
       'Ads',
       'YouTube Premium',
-      'Other sources',
     ])
+    expect(headings).toHaveLength(6)
     expect(buttonNamed(container, 'Hide revenue sources')).toBeTruthy()
   })
 
@@ -13771,23 +13770,30 @@ describe("a paid channel's impressions and CTR history in the channel summary (c
   // `release_summary_rhythm` moves the note on the history from under the cards into the
   // impressions and CTR cards' toggletips (stillstats#255).
   test.for([
-    ['off, under the cards', false],
-    ["on, in the impressions card's toggletip", true],
-  ] as const)(
-    'with the summary rhythm %s, the note on the history names its newest day, and the history start in a range that starts before it',
-    async ([, on]) => {
-      withSummaryRhythm(paidApi(), on)
-      const { container } = await render()
-      if (on) {
+    [
+      'off, under the cards',
+      false,
+      async (container: HTMLElement) =>
+        [...container.querySelectorAll('p.note')].map(({ textContent }) => textContent),
+    ],
+    [
+      "on, in the impressions card's toggletip",
+      true,
+      async (container: HTMLElement) => {
         const button = container.querySelector<HTMLButtonElement>(
           '.summary-grid [data-card-type="impressions"] button[aria-label="About the stored history"]',
         )
         if (!button) throw new Error('No info button on the impressions card')
         await click(button)
-      }
-      const notes = on
-        ? openToggletips().flatMap(({ texts }) => texts)
-        : [...container.querySelectorAll('p.note')].map(({ textContent }) => textContent)
+        return openToggletips().flatMap(({ texts }) => texts)
+      },
+    ],
+  ] as const)(
+    'with the summary rhythm %s, the note on the history names its newest day, and the history start in a range that starts before it',
+    async ([, on, notesIn]) => {
+      withSummaryRhythm(paidApi(), on)
+      const { container } = await render()
+      const notes = await notesIn(container)
 
       expect(notes.some((note) => note?.includes(longDateOf('2026-10-04')))).toBe(true)
       expect(notes.some((note) => note?.includes(longDateOf('2026-10-03')))).toBe(true)
