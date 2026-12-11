@@ -476,7 +476,8 @@ function MetricPlot({
  * `table`, the numbers table and the line on other sources. Without one, as on the video detail,
  * both in one section. With `otherNoteInHeading`, the line on other sources is no line: the other
  * sources heading reads "Other" and holds it in its toggletip, or, with the revenue sources
- * hidden, the "Estimated revenue" heading does (stillstats#383).
+ * hidden, the "Estimated revenue" heading does (stillstats#383). With `toggled` and a `chartOrder`,
+ * the numbers table's value columns follow the screen's cards, as the charts do (stillstats#397).
  */
 export function MetricCharts({
   days,
@@ -496,6 +497,7 @@ export function MetricCharts({
   choice,
   earlier = null,
   otherNoteInHeading = false,
+  chartOrder,
 }: {
   days: ChartDay[]
   total: ViewsTotal
@@ -565,6 +567,12 @@ export function MetricCharts({
    * `release_summary_rhythm` on. Off when absent, as on a video's detail screen.
    */
   otherNoteInHeading?: boolean | undefined
+  /**
+   * The screen's charts in the order of its cards (`chartOrderOf`, or a video's detail screen's
+   * `detailCharts`), which the numbers table's value columns follow with `toggled`
+   * (stillstats#397). Absent, or without `toggled`, the fixed column order.
+   */
+  chartOrder?: readonly ChartCard[] | undefined
 }) {
   const { mode, changeMode } = useChartMode(route, navigate)
   const { saved } = usePreferences()
@@ -743,6 +751,7 @@ export function MetricCharts({
           otherSourcesNoteInHeading: otherNoteInHeading && otherSourcesNoted,
           total: text.totalRow,
         }}
+        order={toggled ? chartOrder : undefined}
       />
       {!otherNoteInHeading && otherSourcesNoted && (
         <p className="note">{revenueText.otherSourcesNote}</p>

@@ -274,7 +274,9 @@
 // where it lands, or the charts land other than revenue, RPM, engaged views and watch hours, in
 // that order; or when the first of them is not 10rem and each after it 6rem, or the element right
 // after the first chart is not the upload marker row, or either marker row holds no marker
-// (stillstats#394).
+// (stillstats#394); or when the landed numbers table's columns do not run the date, revenue, RPM,
+// engaged views, watch hours, views, impressions and CTR, in the order of the cards
+// (stillstats#397).
 // After those, at 1280px in light mode, it drags with
 // the real mouse (stillstats#130): outside edit mode a drag moves nothing and saves nothing; in edit mode a drag
 // of a card's handle onto another card puts it in that card's place, as the arrow keys would, with
@@ -9403,7 +9405,10 @@ try {
     // revenue and RPM chosen in the address, the charts card's top and height and the numbers
     // table's top are the placeholder's when the numbers land, and the charts land as revenue, RPM,
     // engaged views and watch hours; the first plots at 10rem and each after it at 6rem, and the
-    // upload marker row sits right under the first chart, with the row under the axis.
+    // upload marker row sits right under the first chart, with the row under the axis. The numbers
+    // table, which holds still as the numbers land, lands its columns in the order of the cards
+    // too (stillstats#397): the date, revenue, RPM, engaged views and watch hours, then the views,
+    // impressions and CTR of the cards after them.
     const everythingReordered = (() => {
       const { from: _from, ...layout } = appliedCopyOf('everything')
       const first: string[] = ['revenue', 'engagedViews', 'subscribers', 'watchTime']
@@ -9445,6 +9450,30 @@ try {
                 path: '/app/?window=last28&card=engagedViews,watchTime,revenue,rpm',
               })
               if (problems.length > 0) throw new Error(problems.join('; '))
+              // The landed table's column headings, left to right, the revenue sources' heading
+              // read as the headings under it, each sort button's direction mark left out.
+              const columns = (await evaluate(`(() => {
+                const table = [...document.querySelectorAll('.numbers-table')].find((each) => each.closest('.placeholders') === null)
+                const [first, second] = table?.querySelectorAll('thead tr') ?? []
+                const nameOf = (heading) => ((heading.querySelector('button.sortable-heading') ?? heading).textContent ?? '').replace(/[↑↓]/g, '')
+                const sources = [...(second?.querySelectorAll('th') ?? [])].map(nameOf)
+                return [...(first?.querySelectorAll('th') ?? [])].flatMap((heading) => heading.getAttribute('scope') === 'colgroup' ? sources : [nameOf(heading)])
+              })()`)) as string[]
+              const cardOrder = [
+                'Date',
+                'Estimated revenue',
+                'RPM',
+                'Engaged views',
+                'Watch hours',
+                'Views',
+                'Impressions',
+                'CTR',
+              ]
+              if (columns.join('|') !== cardOrder.join('|')) {
+                throw new Error(
+                  `${where} the numbers table's columns are ${JSON.stringify(columns)}, not ${JSON.stringify(cardOrder)}`,
+                )
+              }
               const sliders = await slidersNamed(labelsOf(four))
               for (const [index, slider] of sliders.entries()) {
                 await plotHeightWithLabels(

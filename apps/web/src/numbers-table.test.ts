@@ -8,7 +8,12 @@
 // browser. The lines between the columns are app.css rules, which web.test.ts reads and
 // `pnpm test:browser` checks in Chrome.
 
-import type { ChannelDay, VideoDay } from '@creator-analytics/api-types'
+import {
+  type ChannelDay,
+  type ChartCard,
+  chartCards,
+  type VideoDay,
+} from '@creator-analytics/api-types'
 import { describe, expect, test } from 'vitest'
 import { revenueCardOf } from './cards.ts'
 import { periodsOf } from './chart-grouping.ts'
@@ -17,6 +22,7 @@ import {
   defaultViewsSort,
   numbersTableBoxRowsOf,
   numbersTableRowsOf,
+  tableColumnOrderOf,
   tableExpectedIn,
   tableSortLabelOf,
   type ViewsSort,
@@ -912,6 +918,85 @@ describe('the columns of the numbers table in each view (stillstats#102)', () =>
   )
 })
 
+describe('the columns of the numbers table in the order of the cards (stillstats#397)', () => {
+  // Days that carry revenue, each column's text distinct from the others'.
+  const earning: ChannelDay[] = [
+    ['2026-09-01', 10, 2, 1, 1],
+    ['2026-09-02', 1000.5, 900, 0.5, 3],
+    ['2026-09-03', 50, 40, 9, 2],
+  ].map(([date, estimatedRevenue, estimatedAdRevenue, estimatedRedPartnerRevenue, engaged]) => ({
+    day: String(date),
+    engagedViews: Number(engaged) * 1000,
+    views: 1,
+    estimatedMinutesWatched: Number(engaged) * 600,
+    estimatedRevenue: Number(estimatedRevenue),
+    estimatedAdRevenue: Number(estimatedAdRevenue),
+    estimatedRedPartnerRevenue: Number(estimatedRedPartnerRevenue),
+  }))
+  const earningTotal = {
+    engagedViews: 6000,
+    views: 3,
+    estimatedMinutesWatched: 3600,
+    estimatedRevenue: 1060.5,
+    estimatedAdRevenue: 942,
+    estimatedRedPartnerRevenue: 10.5,
+    currency: 'USD' as const,
+  }
+  const metrics = new Set(['revenue', 'engagedViews', 'watchTime'] as const)
+  // The charts of a layout whose cards run revenue, engaged views, Subscribers, watch time.
+  const order: ChartCard[] = [
+    'revenue',
+    'rpm',
+    'engagedViews',
+    'subscribers',
+    'watchTime',
+    'views',
+    'subscribersGained',
+    'averageViewDuration',
+    'impressions',
+    'ctr',
+  ]
+
+  test("run the date, then each card's columns at its place: revenue, RPM, engaged views, watch hours", () => {
+    expect(
+      dailyTableOf(earning, earningTotal, defaultViewsSort, 'en-US', { metrics, order }).columns,
+    ).toEqual(['day', 'estimatedRevenue', 'rpm', 'engagedViews', 'estimatedMinutesWatched'])
+  })
+
+  test('with the sources shown, put them right after RPM, and move the texts of the rows and the total row without changing them', () => {
+    const options = { metrics, sources: true }
+    const fixed = dailyTableOf(earning, earningTotal, defaultViewsSort, 'en-US', options)
+    const ordered = dailyTableOf(earning, earningTotal, defaultViewsSort, 'en-US', {
+      ...options,
+      order,
+    })
+
+    expect(ordered.columns).toEqual([
+      'day',
+      'estimatedRevenue',
+      'rpm',
+      'estimatedAdRevenue',
+      'estimatedRedPartnerRevenue',
+      'otherSources',
+      'engagedViews',
+      'estimatedMinutesWatched',
+    ])
+    expect(ordered.rows).toEqual(fixed.rows)
+    expect(ordered.total).toEqual(fixed.total)
+    expect(ordered.rows[0]).toEqual({
+      key: '2026-09-03',
+      day: 'Sep 3, 2026',
+      engagedViews: '2,000',
+      estimatedMinutesWatched: '20.0',
+      estimatedRevenue: '$50.00',
+      rpm: '$25.00',
+      estimatedAdRevenue: '$40.00',
+      estimatedRedPartnerRevenue: '$9.00',
+      otherSources: '$1.00',
+    })
+  })
+})
+
 describe("the numbers table's row names", () => {
   // Monday 30 November and Tuesday 1 December 2026.
   const days = [day('2026-11-30', 1, 1), day('2026-12-01', 1, 1)]
@@ -949,5 +1034,66 @@ describe('the numbers table expected before the answer (stillstats#333)', () => 
   test('in Revenue only, the revenue columns are expected with revenue consent, and no column without it', () => {
     expect(tableExpectedIn(metricSetOf(revenueOnlySaved), true)).toBe(true)
     expect(tableExpectedIn(metricSetOf(revenueOnlySaved), false)).toBe(false)
+  })
+})
+
+describe("the numbers table's column order under the cards (stillstats#397)", () => {
+  test('in a layout whose cards run revenue, engaged views, Subscribers, watch time, runs revenue, RPM, the sources, engaged views, watch time, then the columns of the charts after them', () => {
+    // `chartOrderOf` of that layout: its cards' charts, then every other chart in the fixed order.
+    const charts: ChartCard[] = [
+      'revenue',
+      'rpm',
+      'engagedViews',
+      'subscribers',
+      'watchTime',
+      'views',
+      'subscribersGained',
+      'averageViewDuration',
+      'impressions',
+      'ctr',
+    ]
+
+    expect(tableColumnOrderOf(charts)).toEqual([
+      'estimatedRevenue',
+      'rpm',
+      'estimatedAdRevenue',
+      'estimatedRedPartnerRevenue',
+      'otherSources',
+      'engagedViews',
+      'estimatedMinutesWatched',
+      'views',
+      'impressions',
+      'ctr',
+    ])
+  })
+
+  test("in Everything's order, runs engaged views, watch time, revenue, RPM, the sources, then views, impressions and CTR", () => {
+    expect(tableColumnOrderOf(chartCards)).toEqual([
+      'engagedViews',
+      'estimatedMinutesWatched',
+      'estimatedRevenue',
+      'rpm',
+      'estimatedAdRevenue',
+      'estimatedRedPartnerRevenue',
+      'otherSources',
+      'views',
+      'impressions',
+      'ctr',
+    ])
+  })
+
+  test("on a video's detail screen, with no views chart, puts views right after engaged views, whose card carries it", () => {
+    expect(tableColumnOrderOf(['engagedViews', 'watchTime', 'revenue', 'rpm'])).toEqual([
+      'engagedViews',
+      'views',
+      'estimatedMinutesWatched',
+      'estimatedRevenue',
+      'rpm',
+      'estimatedAdRevenue',
+      'estimatedRedPartnerRevenue',
+      'otherSources',
+      'impressions',
+      'ctr',
+    ])
   })
 })
