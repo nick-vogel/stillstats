@@ -10202,8 +10202,9 @@ try {
   // heading that holds the line on other sources passes `headingNoteChecked` with that line. With
   // the revenue sources shown that is the other sources heading, "Other", with "About other
   // sources"; with them hidden it is the revenue heading, "Estimated revenue" in the numbers table
-  // and "Revenue" in the video list, with "About this revenue". No other heading in either table
-  // holds a note but for the note on the stored history (stillstats#386).
+  // and "Revenue" in the video list, with "About this revenue". No other heading in the numbers
+  // table holds a note, and in the video list only the Impressions heading does, on the stored
+  // history (stillstats#386).
   const otherSourcesNotePlaces = [
     {
       sources: 'shown',
@@ -10235,9 +10236,9 @@ try {
             try {
               await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
               await goTo({ path: '/app/', page: false })
-              for (const [table, selector] of [
-                ['numbers table', '.numbers-table table'],
-                ['video list', '.video-list table'],
+              for (const [table, selector, historyNoted] of [
+                ['numbers table', '.numbers-table table', false],
+                ['video list', '.video-list table', true],
               ] as const) {
                 await headingNoteChecked(
                   table,
@@ -10246,10 +10247,10 @@ try {
                   labels[table],
                   (text) => text === revenueText.otherSourcesNote,
                 )
-                // The note on the stored history is the Impressions heading's, which the
-                // stillstats#386 step checks.
+                // The video list's Impressions heading holds the note on the stored history,
+                // which the stillstats#386 step checks.
                 const notes = ((await headingNotesIn(selector)) as string[]).filter(
-                  (note) => note !== cardNoteNames.history,
+                  (note) => !historyNoted || note !== cardNoteNames.history,
                 )
                 if (JSON.stringify(notes) !== JSON.stringify([name])) {
                   throw new Error(`The ${table}'s headings hold the notes ${JSON.stringify(notes)}`)
