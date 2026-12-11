@@ -31,7 +31,7 @@ interface Box {
 interface BarSnapshot {
   bar: Box
   controls: (Box & { text: string })[]
-  line: { box: Box; text: Box; button: Box } | null
+  line: { box: Box; text: Box; button: Box; hidden: boolean } | null
 }
 
 async function browserSocketUrl(profile: string): Promise<string> {
@@ -174,7 +174,7 @@ try {
           .filter((child) => child !== line)
           .map((child) => ({ text: (child.textContent || '').trim().slice(0, 32), ...boxOf(child) })),
         line: line && text && button
-          ? { box: boxOf(line), text: boxOf(text), button: boxOf(button) }
+          ? { box: boxOf(line), text: boxOf(text), button: boxOf(button), hidden: text.classList.contains('visually-hidden') }
           : null,
       }
       if (line) line.style.display = ''
@@ -373,7 +373,7 @@ try {
     const withLine = await barRead(false)
     const without = await barRead(true)
     if (!withLine?.line || !without) throw new Error(`${item.name}: missing bar or line`)
-    const textShown = inside(withLine.line.text, withLine.line.box)
+    const textShown = !withLine.line.hidden && inside(withLine.line.text, withLine.line.box)
     const deadSpace = Math.round(withLine.line.box.width - withLine.line.button.width - 8)
     const dateShrunk = Math.round(
       (without.controls[0]?.width ?? 0) - (withLine.controls[0]?.width ?? 0),

@@ -7,12 +7,14 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
 } from 'react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { cn } from '@/lib/utils'
 import { track } from './analytics.ts'
 import { ChunkErrorBoundary } from './ChunkErrorBoundary.tsx'
 import {
@@ -40,6 +42,7 @@ import {
 } from './custom-range.ts'
 import { ListSelect } from './ListSelect.tsx'
 import { everyMetric, type MetricSet } from './metric-set.ts'
+import { holdProcessedTextFitOn } from './processed-line-fit.ts'
 import { dataThroughOf, delayNoteOf, processedNoteName } from './processing.ts'
 import type { Navigate, Route } from './route.ts'
 import { SegmentedControl } from './SegmentedControl.tsx'
@@ -94,13 +97,42 @@ function FocusDayOnShow({ popup }: { popup: RefObject<HTMLDivElement | null> }) 
 
 /**
  * "Data through <long date>" and the info button whose toggletip holds the note on how current the
- * numbers are (`delayNoteOf`), the cards' toggletip (stillstats#385). Where the bar's row has no
- * room for the text beside the button, the text drops and the button stays (app.css).
+ * numbers are (`delayNoteOf`), the cards' toggletip (stillstats#385), after the date range in the
+ * bar's item they share. Where that item has no room for the date range at its basis beside the
+ * whole line (`processedTextFitsIn`), the text is visually hidden, still read by a screen reader,
+ * and the button stays, so the date range takes the room the text leaves.
  */
 function ProcessedLine({ lastProcessedDay }: { lastProcessedDay: string }) {
+  const line = useRef<HTMLDivElement>(null)
+  const text = useRef<HTMLSpanElement>(null)
+  const [textFits, setTextFits] = useState(true)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another day is another text to measure
+  useLayoutEffect(() => {
+    const shown = line.current
+    const words = text.current
+    const item = shown?.parentElement
+    const dateRange = shown?.previousElementSibling
+    const button = shown?.querySelector('button')
+    if (!shown || !words || !item || !dateRange || !button) return
+    return holdProcessedTextFitOn<Element>(
+      [item, words],
+      () => ({
+        item: item.clientWidth,
+        basis: Number.parseFloat(getComputedStyle(dateRange).flexBasis),
+        itemGap: Number.parseFloat(getComputedStyle(item).columnGap),
+        text: words.scrollWidth,
+        lineGap: Number.parseFloat(getComputedStyle(shown).columnGap),
+        button: button.offsetWidth,
+      }),
+      window.ResizeObserver,
+      setTextFits,
+    )
+  }, [lastProcessedDay])
   return (
-    <div className="processed-line">
-      <span className="processed-line-text">{dataThroughOf(lastProcessedDay)}</span>
+    <div className="processed-line" ref={line}>
+      <span className={cn('processed-line-text', !textFits && 'visually-hidden')} ref={text}>
+        {dataThroughOf(lastProcessedDay)}
+      </span>
       <Toggletip note={{ name: processedNoteName, texts: [delayNoteOf(lastProcessedDay)] }} />
     </div>
   )

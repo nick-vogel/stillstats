@@ -9964,9 +9964,10 @@ try {
   // holds the line on how current the numbers are. Each control in the bar ends on the row it ends
   // on with the line taken out of the layout, so the line takes no new row; the line ends on the
   // date range's row, inside the bar, its info button wholly inside the line's box, and its text
-  // either wholly inside it or dropped wholly out of view, never cut, and at 1440px shown outside a
-  // custom range. A real press on the button opens its toggletip inside the window, holding the
-  // note on the day the line names; a real Escape closes it, focus back on the button.
+  // either wholly inside it or visually hidden, with the line then no wider than the button, so no
+  // blank space sits beside it, never cut, and at 1440px shown outside a custom range. A real press
+  // on the button opens its toggletip inside the window, holding the note on the day the line
+  // names; a real Escape closes it, focus back on the button.
   for (const [width, metrics] of [
     ['1440px', wideAt(1440)],
     ['1280px', wideAt(1280)],
@@ -9996,7 +9997,11 @@ try {
             type Bar = {
               bar: Box
               controls: { text: string; bottom: number }[]
-              line: { box: Box; text: Box & { content: string }; button: Box } | null
+              line: {
+                box: Box
+                text: Box & { content: string; hidden: boolean }
+                button: Box
+              } | null
             }
             // Each child of the bar, by its text and its box's bottom, which a row's controls share
             // (app.css), and the line's boxes; with `lineOut`, read with the line taken out of the
@@ -10018,7 +10023,7 @@ try {
                 controls: [...bar.children]
                   .map((child) => ({ text: child.textContent.slice(0, 40), bottom: boxOf(child).bottom })),
                 line: line && text && button
-                  ? { box: boxOf(line), text: { ...boxOf(text), content: text.textContent }, button: boxOf(button) }
+                  ? { box: boxOf(line), text: { ...boxOf(text), content: text.textContent, hidden: text.classList.contains('visually-hidden') }, button: boxOf(button) }
                   : null,
               }
               if (line) line.style.display = ''
@@ -10060,9 +10065,15 @@ try {
             if (!inside(line.button, line.box)) {
               problems.push(`the info button is cut by the line's box: ${JSON.stringify(line)}`)
             }
-            const shown = inside(line.text, line.box)
-            if (!shown && line.text.top < line.box.bottom - 0.5) {
-              problems.push(`the text is cut, neither shown nor dropped: ${JSON.stringify(line)}`)
+            const shown = !line.text.hidden
+            if (shown && !inside(line.text, line.box)) {
+              problems.push(`the text is cut, neither shown nor hidden: ${JSON.stringify(line)}`)
+            }
+            const widthOf = ({ left, right }: Box) => right - left
+            if (!shown && widthOf(line.box) > widthOf(line.button) + 1) {
+              problems.push(
+                `the text is hidden, and blank space is left beside the button: ${JSON.stringify(line)}`,
+              )
             }
             if (width === '1440px' && !path.includes('window=custom') && !shown) {
               problems.push(`the text dropped with room for it: ${JSON.stringify(line)}`)
