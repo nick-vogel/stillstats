@@ -422,8 +422,11 @@ export async function summariseChannel(
   // lead the batch, cache hits or cached refusals by now. With its revenue refused they are its
   // probe group, so their refusal answers the earlier revenue reads and a non-monetized channel
   // makes one revenue call; with its revenue answered the channel is monetized, and the earlier
-  // revenue reads run with no probe, so a failure of one never answers the other.
-  const [, , , earlierTotals, earlierRevenue, earlierSeries, earlierDailyRevenue] = earlierRequest
+  // revenue reads run with no probe, so a failure of one never answers the other. A failure of the
+  // batch itself, such as its cache lookup's, refuses the earlier part alone with `read_failed`
+  // and goes to the reporter, as `earlierHistoryOrRefusal` does: the summary's own reads have all
+  // answered by now, and the leads' answers are not used from this batch.
+  const earlierBatch = earlierRequest
     ? await readMany(
         [
           { name: 'channelRevenue', request: inCurrency },
@@ -435,16 +438,28 @@ export async function summariseChannel(
           optionalMisses: summaryEarlierReads,
           ...('refusal' in revenue.revenue ? { probeMissGroup: summaryRevenueProbe } : {}),
         },
-      )
-    : []
+      ).catch((error: unknown) => {
+        reporter.report({ message: "The summary's earlier reads failed", error })
+        return 'read_failed' as const
+      })
+    : undefined
+  const earlierReadFailed = earlierBatch === 'read_failed'
+  const [, , , earlierTotals, earlierRevenue, earlierSeries, earlierDailyRevenue] =
+    earlierBatch && !earlierReadFailed ? earlierBatch : []
 
   const withRevenue = 'days' in revenue ? withRevenueOf(daily, revenue.days) : daily
   const earlierPart =
     earlierPlan && 'tooNew' in earlierPlan
       ? earlierPlan.tooNew
-      : earlierRequest && earlierTotals && earlierRevenue
-        ? earlierPartOf(earlierRequest, earlierTotals, earlierRevenue, currency)
-        : undefined
+      : earlierRequest && earlierReadFailed
+        ? {
+            from: earlierRequest.startDate,
+            to: earlierRequest.endDate,
+            refusal: 'read_failed' as const,
+          }
+        : earlierRequest && earlierTotals && earlierRevenue
+          ? earlierPartOf(earlierRequest, earlierTotals, earlierRevenue, currency)
+          : undefined
   const countsVideo = (videoId: string) => {
     const videoFormat = uploads.formatByVideo.get(videoId)
     return format === 'all' || (videoFormat !== undefined && isOfFormat(videoFormat, format))
@@ -467,9 +482,11 @@ export async function summariseChannel(
         }
       : earlierPart
   const earlierDays =
-    earlierRequest && earlierSeries && earlierDailyRevenue
-      ? earlierDailyOf(earlierRequest, earlierSeries, earlierDailyRevenue)
-      : undefined
+    earlierReadFailed && compareCharts
+      ? { ok: false as const, dailyRefusal: 'read_failed' as const }
+      : earlierRequest && earlierSeries && earlierDailyRevenue
+        ? earlierDailyOf(earlierRequest, earlierSeries, earlierDailyRevenue)
+        : undefined
   const earlierDaily = !earlierDays
     ? {}
     : !earlierDays.ok

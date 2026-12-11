@@ -242,11 +242,13 @@ export interface EarlierTotals {
 /**
  * Why the summary carries no earlier totals: `too_new` when the earlier range starts before the
  * channel's creation day, as a range is whole or nothing, or the refusal of the earlier read alone,
- * such as `google_failed` or `quota_reserved`. A revenue refusal of the earlier revenue read alone
- * is the totals' `revenue`, not this.
+ * such as `google_failed` or `quota_reserved`, or `read_failed` when the earlier reads failed on
+ * Stillstats' own side, as on a lost database connection (stillstats#281). A revenue refusal of the
+ * earlier revenue read alone is the totals' `revenue`, not this.
  */
 export type EarlierRefusal =
   | 'too_new'
+  | 'read_failed'
   | Extract<
       Refusal,
       | 'not_connected'

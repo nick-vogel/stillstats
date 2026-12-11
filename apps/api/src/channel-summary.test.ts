@@ -33,6 +33,7 @@ import {
   userIdOf,
 } from '../test/flows.ts'
 import { productionWithFlags, type StartedApi, startApi } from '../test/start-api.ts'
+import { summariseChannel } from './channel-summary.ts'
 
 // Emails no other test file signs in with. Test files run in parallel against one database, and
 // two files that sign in the same emails in a different order deadlock on the unique email index.
@@ -2620,6 +2621,49 @@ describe("seam 1: the earlier range's days, for the charts' earlier line (stills
       dailyRefusal: 'google_failed',
     })
     expect(summary.body.earlier).not.toHaveProperty('daily')
+  })
+
+  test('a failed cache lookup of the earlier reads refuses the earlier part alone with read_failed, is reported, and the summary lands with its own figures', async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startComparingApi(web, chartComparing)
+    const { channelId } = await earningCreator(api)
+    const userId = await userIdOf(web, creator.email)
+    const runScope = <T>(work: Parameters<typeof web.asUser<T>>[1]) => web.asUser(userId, work)
+    // The batch that holds the earlier reads gets a scope whose first call, its cache lookup,
+    // fails, as a dropped database connection would; every other batch reads as the API's does.
+    const readManyScoped: typeof api.gateway.readManyScoped = (scope, channel, items, options) =>
+      items.some(({ name }) => name === 'earlierChannelTotals')
+        ? api.gateway.readManyScoped(
+            () => Promise.reject(new Error('the earlier lookup lost its connection')),
+            channel,
+            items,
+            options,
+          )
+        : api.gateway.readManyScoped(scope, channel, items, options)
+
+    const summary = await summariseChannel(
+      { ...api.gateway, readManyScoped },
+      runScope,
+      channelId,
+      { window: 'last7', format: 'all', visibility: 'all' },
+      { compare: true, compareCharts: true, reporter: api.reporter },
+    )
+
+    if (!summary.ok) throw new Error(`The summary was refused: ${JSON.stringify(summary)}`)
+    expect([
+      summary.answer.engagedViews,
+      summary.answer.revenue,
+      summary.answer.earlier,
+      api.reporter.reports.map(({ message, error }) => [message, (error as Error).message]),
+    ]).toEqual([
+      1200,
+      expect.objectContaining({ estimatedRevenue: channelRevenue.estimatedRevenue }),
+      { ...earlier, refusal: 'read_failed', dailyRefusal: 'read_failed' },
+      [["The summary's earlier reads failed", 'the earlier lookup lost its connection']],
+    ])
   })
 
   test("a Google failure on the cards' earlier totals alone keeps the earlier range's days", async ({
