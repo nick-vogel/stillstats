@@ -188,7 +188,6 @@ function SummaryFiguresView({
   chartToggles,
   revenueConsented,
   compare,
-  bounds,
 }: {
   view: Extract<SummaryView, { kind: 'figures' }>
   route: Route
@@ -202,11 +201,6 @@ function SummaryFiguresView({
   revenueConsented: boolean
   /** Whether the cards hold the **Change** line's place (`changeShownOf`, stillstats#277). */
   compare: boolean
-  /**
-   * The channel's days from its last answer, for the numbers table's place while the charts chunk
-   * loads; with none, the summary's own last processed day ends the window (stillstats#336).
-   */
-  bounds: RangeBounds | null
 }) {
   const { saved } = usePreferences()
   const chartsCard = layoutOf(saved).cards.some(({ type }) => type === 'charts')
@@ -234,7 +228,7 @@ function SummaryFiguresView({
       total: view.total,
       route,
       navigate,
-      note: delayNoteOf(view.lastProcessedDay),
+      note: delayNoteOf(view.bounds.lastProcessedDay),
       shown,
       uploads: view.uploads,
       part,
@@ -259,7 +253,7 @@ function SummaryFiguresView({
               revenueConsented={revenueConsented}
               subscribersCard={subscribersCard}
               grouped={grouped}
-              bounds={bounds ?? { creationDay: null, lastProcessedDay: view.lastProcessedDay }}
+              bounds={view.bounds}
             />
           }
         >
@@ -745,7 +739,6 @@ export function ChannelSummaryFigures({
           chartToggles={chartToggles}
           revenueConsented={revenueConsented}
           compare={compare}
-          bounds={bounds}
         />
       )}
     </>

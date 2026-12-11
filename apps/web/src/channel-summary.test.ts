@@ -244,7 +244,7 @@ describe("what the channel summary shows for the API's answer", () => {
       daily: [],
       netSubscribersEveryFormat: false,
       total: { engagedViews: 1200, views: 34000, estimatedMinutesWatched: 74_070 },
-      lastProcessedDay: '2026-10-04',
+      bounds: { creationDay: '2019-02-28', lastProcessedDay: '2026-10-04' },
       uploads: [],
     })
   })
@@ -313,7 +313,7 @@ describe("what the channel summary shows for the API's answer", () => {
         estimatedRedPartnerRevenue: 100,
         currency: 'USD',
       },
-      lastProcessedDay: '2026-10-04',
+      bounds: { creationDay: '2019-02-28', lastProcessedDay: '2026-10-04' },
       uploads: [],
     })
   })
@@ -537,10 +537,12 @@ describe("what the channel summary shows for the API's answer", () => {
     })
   })
 
-  test('carries the last processed day, for the note under the chart', () => {
-    expect(summaryViewOf({ ...answer, lastProcessedDay: '2026-10-02' })).toMatchObject({
+  test("carries the answer's creation day and last processed day, for the note under the chart and the numbers table's place while the charts load", () => {
+    expect(
+      summaryViewOf({ ...answer, creationDay: '2026-05-10', lastProcessedDay: '2026-10-02' }),
+    ).toMatchObject({
       kind: 'figures',
-      lastProcessedDay: '2026-10-02',
+      bounds: { creationDay: '2026-05-10', lastProcessedDay: '2026-10-02' },
     })
   })
 
