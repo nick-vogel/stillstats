@@ -9508,7 +9508,7 @@ try {
                 let held: number | null = null
                 await chartsLanding(
                   where,
-                  [`RPM by ${grouping}`, `Click-through rate by ${grouping}`],
+                  [`RPM by ${grouping}`, `Impressions click-through rate by ${grouping}`],
                   problems,
                   {
                     path: `/app/?window=last365&group=${grouping}&chart=aggregate&card=rpm,ctr`,

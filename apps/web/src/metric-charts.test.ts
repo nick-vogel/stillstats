@@ -1431,7 +1431,7 @@ describe('the RPM and CTR charts as a running total with their own rates (stills
       chartHeadingOf('ctr', 'aggregate', true, { grouping: 'week', ownRates: false }),
     ]).toEqual([
       'RPM by week',
-      'Click-through rate by quarter',
+      'Impressions click-through rate by quarter',
       'RPM',
       'Impressions click-through rate',
     ])

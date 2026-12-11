@@ -63,8 +63,8 @@ export const metricChartsText = {
     averageViewDuration: 'Average view duration by day',
   } as Partial<Record<ChartCard, string>>,
   // The RPM and CTR charts' headings in Running total mode with `release_chart_grouping` on, for
-  // the grouping in force, as each keeps its own line there (stillstats#382). Drafted for Nick's
-  // approval word for word.
+  // the grouping in force, as each keeps its own line there (stillstats#382). Approved by Nick on
+  // 2026-12-11 (stillstats#382).
   runningTotalRateHeadings: {
     rpm: {
       day: 'RPM by day',
@@ -73,10 +73,10 @@ export const metricChartsText = {
       quarter: 'RPM by quarter',
     },
     ctr: {
-      day: 'Click-through rate by day',
-      week: 'Click-through rate by week',
-      month: 'Click-through rate by month',
-      quarter: 'Click-through rate by quarter',
+      day: 'Impressions click-through rate by day',
+      week: 'Impressions click-through rate by week',
+      month: 'Impressions click-through rate by month',
+      quarter: 'Impressions click-through rate by quarter',
     },
   } satisfies Record<RateOfSumsChart, Record<ChartGrouping, string>>,
   modes: { daily: 'Daily', aggregate: 'Running total' } satisfies Record<ChartMode, string>,

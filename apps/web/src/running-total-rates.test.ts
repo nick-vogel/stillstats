@@ -87,7 +87,7 @@ describe("the summary's RPM and CTR charts in Running total with release_chart_g
     const container = await render('?window=last7&chart=aggregate&card=ctr')
 
     // Day 3 at 3%, the earlier day 3 at 6%. To date they would be 2% and 4%.
-    expect(await readingAt(container, 'Click-through rate by day', 2)).toBe(
+    expect(await readingAt(container, 'Impressions click-through rate by day', 2)).toBe(
       'CTR 3.0%, Previous 7 days 6.0%',
     )
   })
@@ -115,7 +115,7 @@ describe("the summary's RPM and CTR charts in Running total with release_chart_g
     const container = await render('?window=last28&group=week&chart=aggregate&card=ctr')
 
     // Days 6 to 12 at 6% to 12% over 100 impressions each: 9%. To date it would be 6.5%.
-    expect(await readingAt(container, 'Click-through rate by week', 1)).toBe(
+    expect(await readingAt(container, 'Impressions click-through rate by week', 1)).toBe(
       'CTR 9.0%, Previous 28 days 18.0%',
     )
   })
