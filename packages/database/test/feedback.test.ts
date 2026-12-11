@@ -474,9 +474,9 @@ describe('the admin scope (creator-analytics#583)', () => {
     await seedUser(web, grantee)
     await grantBlocks(web, { email: `${grantee}@example.com`, blocks: 1 })
     // A channel's subscription payments are the release before blocks' rows, which nothing writes
-    // any more (stillstats#20).
+    // any more (stillstats#20). Request timings are read by the admin scope too (stillstats#392).
     const tables = (await web.asAnonymous(publicTables)).filter(
-      (table) => !['feedback_messages', 'subscription_payments'].includes(table),
+      (table) => !['feedback_messages', 'request_timings', 'subscription_payments'].includes(table),
     )
     const counts = (scope: Scoped<ScopeKind>) => rowCountsOf(scope, tables)
     const seen = [
