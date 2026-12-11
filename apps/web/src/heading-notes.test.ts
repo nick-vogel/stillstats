@@ -1,14 +1,15 @@
 // @vitest-environment happy-dom
 // Limits: these tests render App in happy-dom against a fake API (`fake-api.ts`), with
 // `release_summary_rhythm` on in the client settings unless a test turns it off. happy-dom lays
-// nothing out, so no test here sees where the "Other" heading's toggletip, or the revenue heading's
-// with the sources hidden, sits or that it stays inside the window; the browser walk checks both
-// at 1440px and 375px in Chrome. How happy-dom
+// nothing out, so no test here sees where the "Other" heading's toggletip, the revenue heading's
+// with the sources hidden, or the Impressions heading's on the stored history sits, or that it
+// stays inside the window; the browser walk checks each at 1440px and 375px in Chrome. How happy-dom
 // stands in for a press, Enter and a press outside, and what the walk's real ones cover, is in
 // `toggletip-presses.ts`.
 
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { type FakeApi, fakeVideo, installFakeApi, type RenderedApp, renderApp } from './fake-api.ts'
+import { longDateOf } from './processing.ts'
 import { revenueText } from './revenue.ts'
 import { click, openToggletips, press, pressEnter, pressOutside } from './toggletip-presses.ts'
 
@@ -389,5 +390,156 @@ describe('with the revenue sources hidden, the revenue heading holds the note on
 
     expect(line?.matches('p.note')).toBe(true)
     expect(line?.textContent).toBe(otherNote)
+  })
+})
+
+// The note on the stored history, word for word as the line above the list reads it with the flag
+// off: the history's newest day, and its start, as a video's days start before it.
+const historyNote = `Impressions and click-through rate are stored up to ${longDateOf('2026-10-04')}. The history starts on ${longDateOf('2026-09-10')}.`
+
+/**
+ * A paid channel whose list carries the stored history from September 10 to October 4, 2026, with
+ * a video whose days start before it, so the list shows Impressions and CTR and the note on the
+ * history; without `impressions`, the layout holds no impressions card, so the list shows CTR alone.
+ */
+function historyApi(flag = true, impressions = true): FakeApi {
+  const api = installFakeApi()
+  api.clientSettings = {
+    ...api.clientSettings,
+    flags: { ...api.clientSettings.flags, release_summary_rhythm: flag },
+  }
+  api.videos = [
+    { ...fakeVideo, impressions: 12_340, ctr: 0.0456 },
+    {
+      ...fakeVideo,
+      id: 'video-2',
+      impressions: 100,
+      ctr: 0.1,
+      historyPartial: { days: 24, of: 28 },
+    },
+  ]
+  api.listHistory = { firstDay: '2026-09-10', newestDay: '2026-10-04' }
+  const { layout } = api.preferences
+  if (!impressions && layout) {
+    api.preferences = {
+      ...api.preferences,
+      layout: { ...layout, cards: layout.cards.filter(({ type }) => type !== 'impressions') },
+    }
+  }
+  return api
+}
+
+const listSelector = '.video-list table'
+
+/** The sentences and notes above the video list's table. */
+function linesAboveList(): (string | null)[] {
+  return [...document.querySelectorAll('.video-list-rows > p')].map(
+    ({ textContent }) => textContent,
+  )
+}
+
+/** The video list's "About the stored history" button, in the heading labelled `label`. */
+function historyButtonOf(label: string): HTMLButtonElement {
+  const button = headingLabelled(listSelector, label).querySelector<HTMLButtonElement>(
+    'button[aria-label="About the stored history"]',
+  )
+  if (!button) throw new Error(`No "About the stored history" button on the "${label}" heading`)
+  return button
+}
+
+describe('the Impressions heading holds the note on the stored history in a toggletip (stillstats#386)', () => {
+  test('the Impressions heading\'s info button is "About the stored history", and its toggletip holds the note, with no line above the list', async () => {
+    historyApi()
+    const container = await render()
+
+    expect(infoButtonNamesIn(tableIn(container, listSelector))).toEqual([
+      'About the stored history',
+    ])
+    expect(linesAboveList()).not.toContain(historyNote)
+    expect(timesShown(historyNote)).toBe(0)
+
+    await click(historyButtonOf('Impressions'))
+
+    expect(openToggletips()).toEqual([{ name: 'About the stored history', texts: [historyNote] }])
+    expect(timesShown(historyNote)).toBe(1)
+  })
+
+  test('with impressions out of the layout and CTR in it, the CTR heading holds the note', async () => {
+    historyApi(true, false)
+    const container = await render()
+
+    expect(infoButtonNamesIn(tableIn(container, listSelector))).toEqual([
+      'About the stored history',
+    ])
+    expect(linesAboveList()).not.toContain(historyNote)
+
+    await click(historyButtonOf('CTR'))
+
+    expect(openToggletips()).toEqual([{ name: 'About the stored history', texts: [historyNote] }])
+  })
+
+  test.for([
+    ['a press', (button: HTMLElement) => click(button)],
+    [
+      'Enter',
+      async (button: HTMLElement) => {
+        button.focus()
+        await pressEnter()
+      },
+    ],
+  ] as const)('it opens on %s, with focus in it', async ([, open]) => {
+    historyApi()
+    await render()
+    const button = historyButtonOf('Impressions')
+
+    await open(button)
+
+    expect(openToggletips().map(({ name }) => name)).toEqual(['About the stored history'])
+    expect(button.getAttribute('aria-expanded')).toBe('true')
+    expect(document.querySelector('[role="dialog"]')?.contains(document.activeElement)).toBe(true)
+  })
+
+  test.for([
+    ['Escape', () => press('Escape')],
+    ['a press outside it', pressOutside],
+    ['a second press on its button', () => click(historyButtonOf('Impressions'))],
+  ] as const)('it closes on %s, with focus back on its button', async ([, close]) => {
+    historyApi()
+    await render()
+    const button = historyButtonOf('Impressions')
+    await click(button)
+    expect(openToggletips()).toHaveLength(1)
+
+    await close()
+
+    expect(openToggletips()).toEqual([])
+    expect(button.getAttribute('aria-expanded')).toBe('false')
+    expect(document.activeElement).toBe(button)
+  })
+
+  test('a press on the info button never sorts the column, and a press on its sort control never opens the toggletip', async () => {
+    historyApi()
+    await render()
+    const heading = () => headingLabelled(listSelector, 'Impressions')
+    const before = heading().getAttribute('aria-sort')
+
+    await click(historyButtonOf('Impressions'))
+    expect(openToggletips()).toHaveLength(1)
+    expect(heading().getAttribute('aria-sort')).toBe(before)
+    await press('Escape')
+
+    const sortControl = heading().querySelector<HTMLButtonElement>('button.sortable-heading')
+    if (!sortControl) throw new Error('No sort control on the Impressions heading')
+    await click(sortControl)
+    expect(heading().getAttribute('aria-sort')).not.toBe(before)
+    expect(openToggletips()).toEqual([])
+  })
+
+  test('with the flag off, the line shows above the list, and no heading holds an info button', async () => {
+    historyApi(false)
+    const container = await render()
+
+    expect(linesAboveList()).toContain(historyNote)
+    expect(infoButtonNamesIn(tableIn(container, listSelector))).toEqual([])
   })
 })

@@ -25,7 +25,12 @@ import {
   videoSortKeys,
   type WindowChoice,
 } from '@creator-analytics/api-types'
-import { otherSourcesHeading, otherSourcesNoteOf, type ToggletipNote } from './card-notes.ts'
+import {
+  otherSourcesHeading,
+  otherSourcesNoteOf,
+  storedHistoryNoteOf,
+  type ToggletipNote,
+} from './card-notes.ts'
 import { rangeDaysOf } from './custom-range.ts'
 import type { Figure } from './Figures.tsx'
 import { ctrTextOf, historyText } from './history.ts'
@@ -724,21 +729,37 @@ const sortableColumns = columns.filter(
   (column): column is Column & { sortKey: VideoSortKey } => column.sortKey !== undefined,
 )
 
+/** The notes the video list's headings hold in toggletips with `release_summary_rhythm` on. */
+export interface ListHeadingNotes {
+  /**
+   * Whether a revenue heading holds the note on other sources (`otherSourcesNoteOf`,
+   * stillstats#383): the other sources column's, "Other", while `sourcesShown`, and the Revenue
+   * column's, under its own label, while the sources are hidden.
+   */
+  otherSources?: boolean
+  sourcesShown?: boolean
+  /**
+   * The note on the stored history a history heading holds (`storedHistoryNoteOf`, stillstats#386),
+   * with whether the Impressions column shows, or null where the list shows no such note.
+   */
+  history?: { text: string; impressionsShown: boolean } | null
+}
+
 /**
- * A column's heading: its label and no note, except with `otherNoteInHeading`
- * (`release_summary_rhythm`, stillstats#383) the heading that holds the note on other sources in
- * its toggletip (`otherSourcesNoteOf`): the other sources column's, "Other", while `sourcesShown`,
- * and the Revenue column's, under its own label, while the sources are hidden.
+ * A column's heading: its label, and the note it holds in its toggletip (`ListHeadingNotes`), or
+ * none. The other sources column reads "Other" wherever a revenue heading holds the note on other
+ * sources.
  */
 export function listHeadingOf(
   { label, sortKey }: Pick<Column<unknown>, 'label' | 'sortKey'>,
-  otherNoteInHeading: boolean,
-  sourcesShown = true,
+  { otherSources = false, sourcesShown = true, history = null }: ListHeadingNotes = {},
 ): { label: string; note: ToggletipNote | null } {
-  if (!otherNoteInHeading || sortKey === undefined) return { label, note: null }
+  if (sortKey === undefined) return { label, note: null }
   return {
-    label: sortKey === 'otherSources' ? otherSourcesHeading.label : label,
-    note: otherSourcesNoteOf(sortKey, sourcesShown),
+    label: otherSources && sortKey === 'otherSources' ? otherSourcesHeading.label : label,
+    note:
+      (otherSources ? otherSourcesNoteOf(sortKey, sourcesShown) : null) ??
+      (history ? storedHistoryNoteOf(sortKey, history.text, history.impressionsShown) : null),
   }
 }
 
@@ -757,7 +778,7 @@ export function sortLabelOf(
   const column = sortableColumns.find(({ sortKey }) => sortKey === key)
   if (!column || !canSortBy(window, column.sortKey)) return null
   return sortAnnouncementOf(
-    listHeadingOf(column, otherNoteInHeading).label,
+    listHeadingOf(column, { otherSources: otherNoteInHeading }).label,
     descending,
     column.sortKey === 'publishedAt',
   )
