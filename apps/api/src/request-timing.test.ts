@@ -694,17 +694,21 @@ describe('seam 6: API requests persist their timing rows in batches (stillstats#
     }
     const api = await startApi(slowAnonymous, {
       clock: clock.now,
-      timingWriter: { batchSize: 1 },
+      timingWriter: { batchSize: 1, flushIntervalMs: 15 },
     })
     const browser = new Browser(api.origin)
 
     try {
       const first = await browser.fetch('/api/client-settings')
       const second = await browser.fetch('/api/client-settings')
+      // Wait past at least one periodic timer tick while flush 1 is still blocked so the timer
+      // path also exercises the single-in-flight guard.
+      await new Promise((resolve) => setTimeout(resolve, 40))
 
       expect([first.status, second.status]).toEqual([200, 200])
       expect(first.headers.get('server-timing')).toMatch(/^total;dur=/)
-      // Both responses returned while the first flush was still blocked, and no second flush started.
+      // Both responses returned while the first flush was still blocked, and neither the second
+      // request nor the periodic timer started a concurrent flush.
       expect(flushCalls).toBe(1)
       expect(maxInFlight).toBe(1)
       expect(await storedTimingsOf(web)).toEqual([])

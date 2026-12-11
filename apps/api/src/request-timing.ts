@@ -164,7 +164,7 @@ export function createRequestTimingWriter({
         buffer.splice(0, overflow)
         dropped += overflow
       }
-      if (!inFlight && buffer.length >= batchSize) {
+      if (buffer.length >= batchSize) {
         void startFlush()
       }
     },
