@@ -191,11 +191,12 @@
 // press on "About this revenue" and on "About the stored history" opens each card's toggletip,
 // holding its note, inside the window, a real Escape closes it with focus back on its button, and
 // a real Enter on the button opens it again; at 1440px and 375px it fails when that toggletip or
-// an upload marker's tooltip, or its button, paints over the stuck controls bar once the page
-// scrolls its button under the bar, when the popup has left its button, or when the popup of a
-// button just under the bar opens other than below it, and at 1280px and 375px when anything
-// paints over the custom range's Popover or, at 1280px, the account menu (stillstats#384); at 1440px and 375px, in Everything and with the
-// numbers table before the charts, it fails when the charts or the numbers table starts other than
+// an upload marker's tooltip, or its button, or a chart's hover card paints over the stuck
+// controls bar once the page scrolls it under the bar, when a popup has left its button, or when
+// the popup of a button just under the bar opens other than below it, and at 1280px and 375px
+// when anything paints over the custom range's Popover or, at 1280px, the account menu
+// (stillstats#384); at 1440px and 375px, in Everything and with the numbers table before the
+// charts, it fails when the charts or the numbers table starts other than
 // 1.5rem below what precedes it, or any other grid child other than 1rem, or two side by side are
 // other than 1rem apart (stillstats#256, which settles stillstats#166), and, with the rhythm off,
 // when any of those gaps is other than 1rem; and in edit mode, at 1440px and 900px, it fails when
@@ -9953,9 +9954,9 @@ try {
   }
 
   // stillstats#384: a popup that opens from the page draws under the sticky controls bar and never
-  // over it, and one whose button is in the bar or the sidebar draws over the page. Each check reads
+  // over it, and the bar's own popup and the account menu draw over the page. Each check reads
   // Chrome's own hit testing, every 4px where a popup or its button meets the stuck bar.
-  const stuckBar = `document.querySelector('.controls-bar')`
+  const controlsBar = `document.querySelector('.controls-bar')`
   /** Waits out Base UI placing an open popup again after a scroll, then two frames. */
   async function placedAgain(): Promise<void> {
     await delay(100)
@@ -9971,25 +9972,26 @@ try {
   /** The bar's box, and whether it is stuck at the window's top. */
   const barBox = async () =>
     (await evaluate(`(() => {
-      const box = ${stuckBar}.getBoundingClientRect()
+      const box = ${controlsBar}.getBoundingClientRect()
       return { top: box.top, bottom: box.bottom, height: box.height, stuck: box.top <= 0.5 }
     })()`)) as { top: number; bottom: number; height: number; stuck: boolean }
   /**
-   * Where the element of `objectId` (a popup's button) or the popup `popup`, a page expression,
-   * paints over the stuck bar: one line for each, at the first point found.
+   * Where the element of `objectId`, named `held` (a popup's button), or the popup `popup`, a page
+   * expression, paints over the stuck bar: one line for each, at the first point found.
    */
   async function paintedOverTheBar(
     objectId: string,
     popup: string,
     where: string,
+    held = 'its button',
   ): Promise<string[]> {
     return (await on(
       objectId,
-      `function (where) {
-        const bar = ${stuckBar}
+      `function (where, held) {
+        const bar = ${controlsBar}
         const barBox = bar.getBoundingClientRect()
         const found = []
-        for (const [name, element] of [['its button', this], ['the popup', ${popup}]]) {
+        for (const [name, element] of [[held, this], ['the popup', ${popup}]]) {
           if (!element) continue
           const box = element.getBoundingClientRect()
           const left = Math.max(box.left, barBox.left)
@@ -10009,6 +10011,7 @@ try {
         return found
       }`,
       where,
+      held,
     )) as string[]
   }
   /**
@@ -10100,9 +10103,10 @@ try {
   // With the summary rhythm on, on the paid sample channel, at 1440px and at 375px: each page popup
   // opens with its button in the middle of the window, and the page scrolls until the button's
   // centre sits under the stuck bar. The popup has closed or still sits beside its button, at most
-  // 12px from it, and neither paints over the bar. This failed before the fix: both popups sat at
-  // z-index 2 over the bar's 1, and at 1440px the info button's own z-index 1, later in the page
-  // than the bar's, painted over it too.
+  // 12px from it, and neither paints over the bar. Then the page scrolls until the engaged views
+  // plot's middle sits at the stuck bar's bottom, and a real pointer on the plot's lower half shows
+  // its hover card, which reaches under the bar and does not paint over it. The card takes no
+  // pointer events, so the step gives it them for the hit test alone.
   for (const [width, metrics] of pageWidths) {
     await walk(`state: a page's popups stay under the stuck controls bar at ${width}`, () =>
       withSummaryRhythm(async () => {
@@ -10128,14 +10132,56 @@ try {
           failures.push(...(await paintedOverTheBar(button, popup, where)))
           await close(button, where)
         }
+        const where = `At ${width} the engaged views chart's hover card:`
+        const { result: plot } = (await send('Runtime.evaluate', {
+          expression: `document.querySelector('.cursor-plot')`,
+        })) as { result: { objectId?: string } }
+        if (!plot.objectId) throw new Error(`${where} the summary shows no chart`)
+        await on(plot.objectId, `function () { this.scrollIntoView({ block: 'center' }) }`)
+        await placedAgain()
+        const plotBox = (await on(
+          plot.objectId,
+          `function () {
+            const box = this.getBoundingClientRect()
+            return { left: box.left, top: box.top, width: box.width, height: box.height }
+          }`,
+        )) as { left: number; top: number; width: number; height: number }
+        await scrollBy(plotBox.top + plotBox.height / 2 - (await barBox()).height)
+        const bar = await barBox()
+        await send('Input.dispatchMouseEvent', {
+          type: 'mouseMoved',
+          x: plotBox.left + plotBox.width / 2,
+          y: bar.bottom + plotBox.height / 4,
+        })
+        const hoverCard = `document.querySelector('.cursor-plot .ts-chart-tooltip')`
+        await waitFor(
+          `(${hoverCard}?.getBoundingClientRect().height ?? 0) > 0`,
+          `${where} the pointer on the plot showed no hover card`,
+          30,
+        )
+        const reach = (await evaluate(
+          `${hoverCard}.getBoundingClientRect().top - ${controlsBar}.getBoundingClientRect().bottom`,
+        )) as number
+        if (!bar.stuck || reach >= 0) {
+          throw new Error(
+            `${where} it does not reach under the stuck bar: its top is ${reach}px below it`,
+          )
+        }
+        await evaluate(
+          `for (const each of [${hoverCard}, ...${hoverCard}.querySelectorAll('*')]) each.style.pointerEvents = 'auto'`,
+        )
+        failures.push(...(await paintedOverTheBar(plot.objectId, hoverCard, where, 'its plot')))
+        await evaluate(
+          `for (const each of [${hoverCard}, ...${hoverCard}.querySelectorAll('*')]) each.style.pointerEvents = ''`,
+        )
+        await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 0, y: 0 })
         if (failures.length > 0) throw new Error(failures.join('; '))
       }),
     )
   }
 
   // At 1440px and at 375px, each page popup opens with its button's top 2px under the stuck bar,
-  // and opens below its button, clear of the bar. This failed before the fix: the marker's tooltip
-  // opened on its button's top side, over the bar.
+  // and opens below its button, clear of the bar.
   for (const [width, metrics] of pageWidths) {
     await walk(
       `state: a page's popup by the stuck controls bar opens below its button at ${width}`,
@@ -10182,7 +10228,7 @@ try {
     ['375px', narrow],
   ] as const) {
     await walk(
-      `state: the bar's and the sidebar's popups open over the page at ${width}`,
+      `state: the bar's popup and the account menu open over the page at ${width}`,
       async () => {
         try {
           await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })

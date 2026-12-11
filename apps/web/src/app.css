@@ -969,15 +969,6 @@
    height stay as they are. It sits above a chooser label's stretched ::after, as the RPM line
    does, so a press on it opens the note and chooses no chart. The open note's paragraphs are at the
    notes' size, a reading width wide at most. No transition (ADR 0011). */
-/* A card holding an info button is its own stacking context, as a chooser card is (creator-analytics
-   issue 268), so the button's z-index 1 counts inside the card alone. In the page's stacking
-   context it tied the sticky controls bar's 1 and, later in the page, painted over the stuck bar,
-   and it painted over a page's open popup at z-index 0 (stillstats issue 384). */
-.card:has(> dt > .card-info) {
-  position: relative;
-  z-index: 0;
-}
-
 .card dt:has(> .card-info) {
   display: flex;
   align-items: center;
@@ -1000,6 +991,16 @@
   background: none;
   color: var(--ink-soft);
   cursor: pointer;
+}
+
+/* A card holding an info button is its own stacking context, as a chooser card is
+   (creator-analytics issue 268), so the button's z-index 1 counts inside the card alone. In the
+   page's stacking context it tied the sticky controls bar's 1 and, later in the page, painted over
+   the stuck bar, and it would paint over a page's open popup at z-index 0 (stillstats issue
+   384). */
+.card:has(> dt > .card-info) {
+  position: relative;
+  z-index: 0;
 }
 
 /* In edit mode the card's remove control covers its top end, 0.5rem to 2.5rem in from its edge,
@@ -2147,9 +2148,13 @@
   font: 400 0.75rem / 1 var(--font-mono);
 }
 
-/* The plot a chart's hover card sits over. */
+/* The plot a chart's hover card sits over. Its own stacking context holds the card's z-index 1,
+   which TanStack Charts 1.2.1 sets on the card's own style, inside the plot: in the page's stacking
+   context it tied the sticky controls bar's 1 and, later in the page, painted over the stuck bar,
+   and it would paint over a page's open popup at z-index 0 (stillstats issue 384). */
 .chart-plot {
   position: relative;
+  z-index: 0;
 }
 
 /* The card inside the library's tooltip, which places it beside the line at the card's point. Its
@@ -3585,10 +3590,9 @@
    it no layout containment in Chrome, so the screen is neither a stacking context nor the
    containing block of a fixed descendant: in Chrome 158 a fixed child sat against the window, and
    a popup portaled to the body at z-index 0 painted under the controls bar's 1 (stillstats issue
-   384). The account menu, the tooltips and the toast are portaled to the body, the toast's own
-   rule below centres it on the screen's place, the fixed sidebar is the screen's sibling, and the
-   date range bar's stick follows the window, which stays the scroller (creator-analytics issues
-   477 and 508). */
+   384). So the toast's own rule below centres it on the screen's place, the fixed sidebar is the
+   screen's sibling, and the date range bar's stick follows the window, which stays the scroller
+   (creator-analytics issues 477 and 508). */
 .signed-in-screen {
   container: signed-in-screen / inline-size;
 }
@@ -3687,9 +3691,10 @@
 
 /* Opaque, at the header's width, framed in the line. Z-index 2: above the sticky controls bar's 1,
    which a 1 would tie and, later in the page, lose to (the browser walk pressed the date range
-   select through the panel), the numbers table's own stacking context and the page's popups at 0;
-   level with the bar's and the sidebar's popups (components/ui/popup-layer.ts), which Base UI
-   portals to the body's end, so one opened later shows above it; below the toast's 3. No transition or animation (ADR 0011). */
+   select through the panel), the numbers table's own stacking context and the page's popups at
+   0; level with the bar's and the sidebar's popups (components/ui/popup-layer.ts), which Base UI
+   portals to the body's end, so one opened later shows above it; below the toast's 3. No
+   transition or animation (ADR 0011). */
 .header-menu-panel:not([hidden]) {
   position: absolute;
   inset-inline: 0;

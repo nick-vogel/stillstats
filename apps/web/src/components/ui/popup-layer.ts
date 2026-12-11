@@ -12,12 +12,18 @@ import { useState } from 'react'
  *   account menu's is (dropdown-menu.tsx).
  *
  * Both are portaled to the body's end, so a 0 there is later in the page than every card. A page
- * element whose own z-index is 1 or more would paint over a `page` popup, so each such element
- * sits in a stacking context of its own (app.css).
+ * element whose own z-index is 1 or more would paint over a `page` popup, so each one inside the
+ * page, as a card's info button or a chart's hover card, sits in a stacking context of its own
+ * (app.css). The bar and the header's Menu panel are meant to.
  */
 export type PopupLayer = 'page' | 'top'
 
-/** Base UI's own `collisionPadding`, the space a popup keeps from the window's edges. */
+const positionerClassOf: Record<PopupLayer, string> = { page: 'isolate z-0', top: 'isolate z-2' }
+
+/**
+ * Base UI's own default `collisionPadding` in @base-ui/react 1.9.0, the space a popup keeps from
+ * the window's edges.
+ */
 const edgePadding = 5
 
 /** How far down the window the controls bar reaches now: 0 on a screen without one. */
@@ -43,5 +49,5 @@ export function usePopupLayer(layer: PopupLayer) {
         }
       : edgePadding,
   )
-  return { className: layer === 'page' ? 'isolate z-0' : 'isolate z-2', collisionPadding }
+  return { className: positionerClassOf[layer], collisionPadding }
 }
