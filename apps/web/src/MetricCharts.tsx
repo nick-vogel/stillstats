@@ -420,7 +420,8 @@ function MetricPlot({
 
 /**
  * Engaged views and views, watch hours, estimated revenue and RPM over the window's days, daily or
- * as a running total under one toggle, with the note under the charts and their numbers table under
+ * as a running total under one toggle, with the processed note (`note`) under the charts, where one
+ * is given (none with `release_summary_rhythm` on, stillstats#385), and their numbers table under
  * them, and the line on other sources under the table when the days carry revenue. The toggle
  * changes the charts only: the numbers table under them stays each point's own numbers in both
  * modes. With `grouped` (`release_chart_grouping`, stillstats#249), "Group by" beside the toggle
@@ -459,14 +460,14 @@ function MetricPlot({
  * the charts stacked a second, pointer-only row sits under the first plot, so a wide screen shows the
  * uploads at the top too; a screen that passes none, such as the video detail, draws no row and no
  * line.
- * With no day, it shows the note alone. It shows only the charts `chartsDrawnOf` draws in the saved
- * metric set (`metricSetOf`, stillstats#124), and the upload markers and upload day lines only with
- * the engaged views chart, which they sit under; with `toggled`, with any chart shown, the markers
- * under the first chart shown and the lines on every chart shown (stillstats#334). With no chart
- * drawn and neither engaged views nor watch time in the set, the two charts every day draws, it
- * shows nothing at all. So Revenue only (stillstats#102) shows the revenue chart, with its mode
- * switch, its note and a numbers table of the date and the revenue, and nothing with no revenue on
- * the days.
+ * With no day, it shows the note alone, or nothing with no `note`. It shows only the charts
+ * `chartsDrawnOf` draws in the saved metric set (`metricSetOf`, stillstats#124), and the upload
+ * markers and upload day lines only with the engaged views chart, which they sit under; with
+ * `toggled`, with any chart shown, the markers under the first chart shown and the lines on every
+ * chart shown (stillstats#334). With no chart drawn and neither engaged views nor watch time in the
+ * set, the two charts every day draws, it shows nothing at all. So Revenue only (stillstats#102)
+ * shows the revenue chart, with its mode switch, its note and a numbers table of the date and the
+ * revenue, and nothing with no revenue on the days.
  * With a `part`, it shows that part alone, each by the same rules, for the channel summary's grid,
  * where the charts and the numbers table are cards of their own (stillstats#127): `charts`, the
  * modes, the plots, the axis, the upload markers, the running total note and the processed note;

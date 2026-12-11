@@ -107,7 +107,7 @@ function SingleMarker({
       >
         <Shape shape={marker.shape} />
       </TooltipTrigger>
-      <TooltipContent>{marker.text}</TooltipContent>
+      <TooltipContent layer="page">{marker.text}</TooltipContent>
     </Tooltip>
   )
 }
@@ -176,7 +176,11 @@ function TileMarker({
       >
         {marker.count}
       </PopoverTrigger>
-      <PopoverContent className="upload-marker-card" {...(mirror ? { finalFocus: false } : {})}>
+      <PopoverContent
+        layer="page"
+        className="upload-marker-card"
+        {...(mirror ? { finalFocus: false } : {})}
+      >
         <ul>
           {marker.rows.map((row) => (
             <li key={row.videoId}>
