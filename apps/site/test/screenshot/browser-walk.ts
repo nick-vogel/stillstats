@@ -202,7 +202,8 @@
 // or its button, or a chart's hover card paints over the stuck controls bar once the page scrolls
 // it under the bar, when a popup has left its button, or when the popup of a button just under the
 // bar opens other than below it, and at 1280px and 375px when anything paints over the custom
-// range's Popover or, at 375px, the account menu (stillstats#384); at 1440px and 375px, in
+// range's Popover, the bar's toggletip on how current the numbers are or, at 375px, the account
+// menu (stillstats#384); at 1440px and 375px, in
 // Everything and with the numbers table before the charts, it fails when the charts or the numbers
 // table starts other than 1.5rem below what precedes it, or any other grid child other than 1rem,
 // or two side by side are other than 1rem apart (stillstats#256, which settles stillstats#166),
@@ -10360,6 +10361,49 @@ try {
           await goTo({ path: '/app/', page: false })
         }
       },
+    )
+  }
+
+  // stillstats#384 with stillstats#385: the controls bar's toggletip on how current the numbers
+  // are opens from a button in the bar, so it draws over the page as the bar's other popups do. At
+  // 1280px and 375px with the summary rhythm on, on the channel screen scrolled by 400px, so the
+  // summary sits under the stuck bar, a real press on its button opens the toggletip, and it is the
+  // topmost element every 8px across its box, 16px in from its sides and 2px from its top and its
+  // bottom, where it meets the bar too.
+  for (const [width, metrics] of [
+    ['1280px', viewport],
+    ['375px', narrow],
+  ] as const) {
+    await walk(`state: the bar's processed toggletip opens over the page at ${width}`, () =>
+      withFlags({ release_summary_rhythm: true }, async () => {
+        await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+        await goTo({ path: '/app/', page: false })
+        const button = await controlOnceShown('button', processedNoteName)
+        await scrollBy(400)
+        if (!(await barBox()).stuck) throw new Error(`At ${width} the bar is not stuck`)
+        const at = await centreOf(button)
+        await pressAt(at.x, at.y)
+        const popup = `document.querySelector('[role="dialog"][aria-label="${processedNoteName}"]')`
+        await waitFor(`${popup} !== null`, `At ${width} a press opened no toggletip`, 30)
+        await placedAgain()
+        const covered = (await evaluate(`(() => {
+          const popup = ${popup}
+          const box = popup.getBoundingClientRect()
+          for (let x = box.left + 16; x < box.right - 16; x += 8) {
+            for (let y = box.top + 2; y < box.bottom - 2; y += 8) {
+              const shown = document.elementFromPoint(x, y)
+              if (popup.contains(shown)) continue
+              return Math.round(x) + ', ' + Math.round(y) + ' shows ' + String(shown?.tagName).toLowerCase() + ' "' + (shown?.textContent ?? '').trim().slice(0, 40) + '"'
+            }
+          }
+          return null
+        })()`)) as string | null
+        if (covered !== null) {
+          throw new Error(`At ${width} the bar's processed toggletip is covered at ${covered}`)
+        }
+        await pressKey('Escape', 27)
+        await waitFor(`${popup} === null`, `At ${width} Escape did not close the toggletip`, 30)
+      }),
     )
   }
 

@@ -1,6 +1,7 @@
 import { InfoIcon } from 'lucide-react'
 import { useId } from 'react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import type { PopupLayer } from '@/components/ui/popup-layer'
 import type { ToggletipNote } from './card-notes.ts'
 
 /**
@@ -11,8 +12,16 @@ import type { ToggletipNote } from './card-notes.ts'
  * Popover, with no motion (ADR 0011). The popup is a dialog named as its button is and described by
  * its note's paragraphs, in order (stillstats#316); it holds nothing to tab to, so it takes focus
  * itself as it opens, and that description is what a screen reader reads as the note.
+ * A card's toggletip opens from the page, so it draws under the controls bar; the bar's own opens
+ * from the bar, so it takes the `top` layer and draws over the page (stillstats#384).
  */
-export function Toggletip({ note: { name, texts } }: { note: ToggletipNote }) {
+export function Toggletip({
+  note: { name, texts },
+  layer = 'page',
+}: {
+  note: ToggletipNote
+  layer?: PopupLayer
+}) {
   const id = useId()
   const describedBy = texts.map((_, index) => `${id}-${index}`).join(' ')
   return (
@@ -21,7 +30,7 @@ export function Toggletip({ note: { name, texts } }: { note: ToggletipNote }) {
         <InfoIcon aria-hidden="true" />
       </PopoverTrigger>
       <PopoverContent
-        layer="page"
+        layer={layer}
         className="card-info-popup"
         aria-label={name}
         aria-describedby={describedBy}
