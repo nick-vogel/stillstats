@@ -148,9 +148,9 @@ export type SummaryView =
        */
       netSubscribersEveryFormat: boolean
       /**
-       * The earlier range's days the charts' earlier line draws, laid as `daily` is, and the line's
-       * name, "Previous 28 days" (stillstats#281): with the comparison on (`compare`) and the answer
-       * carrying the earlier days, else null.
+       * The earlier range's days the charts' earlier line draws, laid as `daily` is, and the
+       * line's name, "Previous 28 days" (stillstats#281): with the comparison on (`compare`) and
+       * the answer carrying the earlier days, else null.
        */
       earlier: EarlierLine | null
       total: ViewsTotal

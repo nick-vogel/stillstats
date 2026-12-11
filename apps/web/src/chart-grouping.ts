@@ -285,8 +285,8 @@ export function periodsOf(days: ChartDay[], grouping: ChartGrouping): Period[] {
  * order: the earlier range's day k laid on the chosen range's day k, so under a grouping its days
  * fall in the chosen range's periods shifted back by the range's length, and each earlier point
  * sums the same days of its range as the chosen point does, by the same rule per metric
- * (`periodsOf`). An earlier day past the chosen range's days has no place and is left out. A point's
- * day is the chosen point's, so it names nothing of its own.
+ * (`periodsOf`). An earlier day past the chosen range's days has no place and is left out. A
+ * point's day is the chosen point's, so it names nothing of its own.
  */
 export function earlierPointsOf(
   earlier: ChartDay[],
