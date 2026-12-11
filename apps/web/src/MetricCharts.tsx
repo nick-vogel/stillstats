@@ -513,8 +513,9 @@ export function MetricCharts({
   choice?: ChartCardChoice | undefined
   /**
    * The earlier range's line (stillstats#281), which each chart drawn draws under its own where
-   * the earlier days would draw that chart too, or null for none: the channel summary's with the chart grouping and its chart layout on and the
-   * comparison on. Absent: none, as on a video's detail screen.
+   * the earlier days would draw that chart too, or null for none: the channel summary's with the
+   * chart grouping and its chart layout on and the comparison on. Absent: none, as on a video's
+   * detail screen.
    */
   earlier?: EarlierLine | null | undefined
 }) {
