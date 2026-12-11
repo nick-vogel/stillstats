@@ -803,7 +803,7 @@ describe('seam 6: API requests persist their timing rows in batches (stillstats#
     expect(await storedTimingsOf(web)).toHaveLength(1)
   })
 
-  test('the buffer cap drops the oldest rows when a flush is stalled, logs the drop count, and includes it if the flush fails', async ({
+  test('the buffer cap drops the oldest rows when a flush is stalled, logs the drop count, and reports once when the next flush succeeds', async ({
     web,
     clock,
   }) => {
@@ -842,10 +842,16 @@ describe('seam 6: API requests persist their timing rows in batches (stillstats#
     }
     await api.timingsSettled()
 
+    // A later flush with no new drops must not report the earlier drop count again.
+    clock.set(at(5))
+    expect((await browser.fetch('/api/client-settings')).status).toBe(200)
+    await api.timingsSettled()
+
     expect((await storedTimingsOf(web)).map(({ finishedAt }) => finishedAt)).toEqual([
       at(0),
       at(3),
       at(4),
+      at(5),
     ])
     expect(
       logEntriesOf(
@@ -854,8 +860,17 @@ describe('seam 6: API requests persist their timing rows in batches (stillstats#
         'Dropped buffered request timings because the buffer reached its cap',
       ),
     ).toEqual([expect.objectContaining({ context: { droppedTimings: '2' } })])
+    expect(api.reporter.reports).toEqual([
+      {
+        message: 'Dropped buffered request timings because the buffer reached its cap',
+        context: { droppedTimings: '2' },
+      },
+    ])
+  })
 
-    // When a flush fails after rows were dropped, the failure report includes the drop count too.
+  test('a failed flush after rows were dropped at the cap includes the drop count in its single error report', async () => {
+    const start = new Date('2026-10-07T19:00:00.000Z')
+    const at = (seconds: number) => new Date(start.getTime() + seconds * 1000)
     const failure = new Error('database still down')
     const logs: string[] = []
     const reporter = recordingReporter()
@@ -882,6 +897,7 @@ describe('seam 6: API requests persist their timing rows in batches (stillstats#
     } finally {
       await writer.close()
     }
+
     expect(reporter.reports).toEqual([
       {
         message: 'Request timings could not be saved',

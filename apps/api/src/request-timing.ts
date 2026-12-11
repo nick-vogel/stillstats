@@ -63,8 +63,8 @@ const defaultMaxBuffered = 1_000
  * transaction, at most one flush in flight at a time, on a timer and when the batch reaches
  * `batchSize`. Flushes run in the writer's construction async context so they never inherit a
  * request's scope. A deploy or restart loses at most the rows buffered since the last flush (one
- * flush interval). A failed flush is logged and reported once with ID-free context and never
- * rejects.
+ * flush interval). Dropped rows and failed flushes are logged and reported once per flush with
+ * ID-free context, and a flush never rejects.
  */
 export function createRequestTimingWriter({
   database,
@@ -98,6 +98,12 @@ export function createRequestTimingWriter({
         try {
           await database.asAnonymous((scope) => scope.sql.insert(requestTimings).values(batch))
           succeeded = true
+          if (droppedCount > 0) {
+            reporter.report({
+              message: 'Dropped buffered request timings because the buffer reached its cap',
+              context: { droppedTimings: String(droppedCount) },
+            })
+          }
         } catch (error) {
           const context = {
             timingRows: String(batch.length),
