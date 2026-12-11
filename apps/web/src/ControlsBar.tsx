@@ -1,4 +1,4 @@
-import type { RangeBounds } from '@creator-analytics/api-types'
+import type { RangeBounds, VideoRow } from '@creator-analytics/api-types'
 import {
   lazy,
   type ReactNode,
@@ -31,6 +31,7 @@ import {
   formatFilterOptions,
   formatLabel,
   rangeFieldsOf,
+  rangeReachesProcessedDayOf,
   untouchedRangeDraft,
   windowPickedOf,
 } from './controls-bar.ts'
@@ -176,7 +177,9 @@ function useCalendarMonths(): 1 | 2 {
  * sit beside the date range, before the format. With `processedLine` (`release_summary_rhythm`,
  * stillstats#385), the line on how current the numbers are sits right after the date range, in the
  * one item of the bar's row the date range takes, once the bounds give the last processed day
- * (`ProcessedLine`), so the bar's rows are the same with the line and without it.
+ * (`ProcessedLine`), so the bar's rows are the same with the line and without it. It shows only
+ * while the range in force reaches that day (`rangeReachesProcessedDayOf`, stillstats#398), which
+ * a video's screen decides with the `video` it shows.
  */
 export function ControlsBar({
   route,
@@ -185,6 +188,7 @@ export function ControlsBar({
   ref,
   metrics = everyMetric,
   processedLine = false,
+  video,
   children,
 }: {
   route: Route
@@ -194,6 +198,8 @@ export function ControlsBar({
   metrics?: MetricSet
   /** Whether the bar holds the line on how current the numbers are: off when absent. */
   processedLine?: boolean
+  /** On a video's screen, the video as far as the page knows it; absent elsewhere or unknown. */
+  video?: Pick<VideoRow, 'publishedAt'> | undefined
   children?: ReactNode
 }) {
   const [draft, setDraft] = useState(untouchedRangeDraft)
@@ -253,7 +259,11 @@ export function ControlsBar({
               step(windowPickedOf(route, picked, bounds))
             }}
           />
-          {processedLine && bounds && <ProcessedLine lastProcessedDay={bounds.lastProcessedDay} />}
+          {processedLine &&
+            bounds &&
+            rangeReachesProcessedDayOf(route, bounds.lastProcessedDay, video) && (
+              <ProcessedLine lastProcessedDay={bounds.lastProcessedDay} />
+            )}
         </div>
         {applied && (
           <PopoverTrigger

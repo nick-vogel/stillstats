@@ -18,6 +18,7 @@ import {
   renderApp,
   settle,
 } from './fake-api.ts'
+import { loadingText } from './loading.ts'
 
 vi.mock('./analytics.ts', () => ({ track: vi.fn() }))
 
@@ -183,4 +184,114 @@ describe('the note on how current the numbers are, in the controls bar (stillsta
     expect(bar().textContent).not.toContain('Data through')
     expect(bar().querySelector(`button[aria-label="${buttonName}"]`)).toBeNull()
   })
+})
+
+/** Whether the bar holds the line and its info button, failing on one without the other. */
+function barHoldsLine(): boolean {
+  const text = bar().textContent?.includes('Data through') ?? false
+  const button = bar().querySelector(`button[aria-label="${buttonName}"]`) !== null
+  if (text !== button)
+    throw new Error(`The bar holds the line's text: ${text}, its button: ${button}`)
+  return text
+}
+
+/** Moves the page to `address`, as the browser's back button would, and lets it settle. */
+async function goTo(address: string) {
+  await act(async () => window.history.pushState(null, '', `/${address}`))
+  await act(async () => window.dispatchEvent(new PopStateEvent('popstate')))
+  await settle()
+}
+
+// The fake API's video, video-1, is published on 2026-10-01 in Pacific Time, and the numbers are
+// processed up to 2026-10-04: its first day after publish ends before then, its first 7 days after.
+const ranges = [
+  [
+    'the summary on a custom range ending the day before the last processed day',
+    '?window=custom&from=2026-09-01&to=2026-10-03',
+    false,
+  ],
+  [
+    'the summary on a custom range ending on the last processed day',
+    '?window=custom&from=2026-09-01&to=2026-10-04',
+    true,
+  ],
+  ['the summary in lifetime', '?window=lifetime', true],
+  [
+    "a video's detail screen on a custom range ending months before",
+    'videos/video-1?window=custom&from=2026-01-01&to=2026-01-31',
+    false,
+  ],
+  [
+    "a video's detail screen in its first day, which ended before the last processed day",
+    'videos/video-1?window=first1',
+    false,
+  ],
+  [
+    "a video's detail screen in its first 7 days, which run past the last processed day",
+    'videos/video-1?window=first7',
+    true,
+  ],
+] as const
+
+describe('the line on how current the numbers are, only when the range reaches the last processed day (stillstats#398)', () => {
+  test.for(ranges)(
+    'with the flag on, %s (%s): the bar holds the line, %s',
+    async ([, address, held]) => {
+      apiWith(true)
+      rendered = await renderApp(address)
+
+      expect(barHoldsLine()).toBe(held)
+    },
+  )
+
+  test.for([
+    [
+      'the channel screen',
+      '?window=last28',
+      '?window=custom&from=2026-09-01&to=2026-10-03',
+      'summary',
+    ],
+    [
+      'the channel screen',
+      '?window=custom&from=2026-09-01&to=2026-10-03',
+      '?window=last28',
+      'summary',
+    ],
+    [
+      "a video's detail screen",
+      'videos/video-1?window=last28',
+      'videos/video-1?window=first1',
+      'videos/video-1',
+    ],
+    [
+      "a video's detail screen",
+      'videos/video-1?window=first1',
+      'videos/video-1?window=first7',
+      'videos/video-1',
+    ],
+  ] as const)(
+    'with the flag on, on %s, from %s to %s, the bar decides the line as the next answer is read as it does once it lands',
+    async ([, from, to, path]) => {
+      const api = apiWith(true)
+      rendered = await renderApp(from)
+      const before = barHoldsLine()
+      const reads = [
+        api.hold(`GET /api/channels/c-1/${path}`),
+        api.hold(`GET /api/channels/c-1/${path}`),
+      ]
+
+      await goTo(to)
+      const loading = path === 'summary' ? loadingText.channel : loadingText.video
+      expect(document.body.textContent).toContain(loading)
+      const reading = barHoldsLine()
+      await act(async () => {
+        for (const read of reads) read.release()
+      })
+      await settle()
+
+      expect(document.body.textContent).not.toContain(loading)
+      expect(reading).not.toBe(before)
+      expect(barHoldsLine()).toBe(reading)
+    },
+  )
 })

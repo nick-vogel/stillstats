@@ -12,6 +12,7 @@ import {
   draftOnViewOf,
   formatFilterOptions,
   rangeFieldsOf,
+  rangeReachesProcessedDayOf,
   untouchedRangeDraft,
   windowPickedOf,
 } from './controls-bar.ts'
@@ -513,5 +514,55 @@ describe('a day picked on the custom range Calendar', () => {
       },
       event: { name: 'video_window_changed', window: 'custom', days: 14 },
     })
+  })
+})
+
+describe('whether the range in force reaches the last processed day (stillstats#398)', () => {
+  const lastProcessedDay = '2026-10-04'
+  // 16:00 UTC is 09:00 in Los Angeles, so the video's publish day is 2026-10-01 in Pacific Time.
+  const video = { publishedAt: '2026-10-01T16:00:00.000Z' }
+
+  test.each(['lifetime', 'last7', 'last28', 'last90', 'last365'] as const)(
+    '%s reaches it',
+    (window) => {
+      expect(rangeReachesProcessedDayOf({ window }, lastProcessedDay)).toBe(true)
+      expect(rangeReachesProcessedDayOf({ window }, lastProcessedDay, video)).toBe(true)
+    },
+  )
+
+  test.each([
+    ['ends on it', '2026-10-04', true],
+    ['ends the day before it', '2026-10-03', false],
+    ['ends months before it', '2026-01-31', false],
+  ] as const)('a custom range that %s: %s', (_name, to, reaches) => {
+    const choice = { window: 'custom', range: { from: '2026-01-01', to } } as const
+    expect(rangeReachesProcessedDayOf(choice, lastProcessedDay)).toBe(reaches)
+    expect(rangeReachesProcessedDayOf(choice, lastProcessedDay, video)).toBe(reaches)
+  })
+
+  test.each([
+    ['first1', false],
+    ['first7', true],
+    ['first28', true],
+  ] as const)(
+    "on a video's screen, %s after a publish on 2026-10-01, Pacific Time, reaches it: %s",
+    (window, reaches) => {
+      expect(rangeReachesProcessedDayOf({ window }, lastProcessedDay, video)).toBe(reaches)
+    },
+  )
+
+  test("on a video's screen, a window after publish whose last day is the last processed day reaches it", () => {
+    expect(rangeReachesProcessedDayOf({ window: 'first7' }, '2026-10-07', video)).toBe(true)
+    expect(rangeReachesProcessedDayOf({ window: 'first7' }, '2026-10-08', video)).toBe(false)
+  })
+
+  test("on a video's screen, a window after publish reaches it for a video with no publish date", () => {
+    expect(
+      rangeReachesProcessedDayOf({ window: 'first1' }, lastProcessedDay, { publishedAt: null }),
+    ).toBe(true)
+  })
+
+  test('without a video, as on the channel screen, a window after publish reaches it', () => {
+    expect(rangeReachesProcessedDayOf({ window: 'first1' }, lastProcessedDay)).toBe(true)
   })
 })

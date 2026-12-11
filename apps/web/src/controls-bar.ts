@@ -1,9 +1,13 @@
-import type {
-  CustomRange,
-  RangeBounds,
-  VideoFormatFilter,
-  VideoWindow,
-  WindowChoice,
+import {
+  addDays,
+  type CustomRange,
+  pacificDayOf,
+  type RangeBounds,
+  type VideoFormatFilter,
+  type VideoRow,
+  type VideoWindow,
+  videoWindowDays,
+  type WindowChoice,
 } from '@creator-analytics/api-types'
 import { customRangeErrorOf, prefillOf, rangePickedOf } from './custom-range.ts'
 import type { Option } from './ListSelect.tsx'
@@ -256,4 +260,27 @@ export function dayPickedOf(
 ): RangeDraft {
   const picked = rangePickedOf(fieldDaysOf(draft, route, bounds), day)
   return dayTypedOf(draft, route, bounds, picked)
+}
+
+/**
+ * Whether the range in force runs to the last processed day, the only range the bar's line on how
+ * current the numbers are speaks to (stillstats#398): every day of a range that ends earlier is
+ * processed. Lifetime and the last 7, 28, 90 and 365 days end on that day. A custom range reaches
+ * it when it ends on it. On a video's screen, given the `video`'s publish date as far as the page
+ * knows it, a window after publish reaches it when the window's last day, counted from the Pacific
+ * publish day the API counts from (`pacificDayOf`), is that day or later, and always for a video
+ * with no publish date, whose window has no last day. Without a video, as on the channel screen,
+ * where a window after publish is each video's own, with no one last day, it reaches it, and so it
+ * does for a video the page has had no answer for. The bar decides from the route and the bounds it
+ * holds, so it decides the same while the next answer is read as once it lands.
+ */
+export function rangeReachesProcessedDayOf(
+  { window, range }: WindowChoice,
+  lastProcessedDay: string,
+  video?: Pick<VideoRow, 'publishedAt'>,
+): boolean {
+  if (window === 'custom') return range.to >= lastProcessedDay
+  if (window === 'lifetime' || isCalendarWindow(window) || video?.publishedAt == null) return true
+  const lastDay = addDays(pacificDayOf(video.publishedAt), videoWindowDays[window] - 1)
+  return lastDay >= lastProcessedDay
 }

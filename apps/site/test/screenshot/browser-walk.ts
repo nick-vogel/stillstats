@@ -10765,7 +10765,8 @@ try {
   // stillstats#385: with the summary rhythm on, at 1440px, 1280px, 768px and 375px in light mode,
   // on the channel screen, alone and with the card comparison on beside it, as in staging, whose
   // switch shares the date range's row, on a custom range with the card comparison on, whose
-  // compact range button follows the date range, and on a video's detail screen, the controls bar
+  // compact range button follows the date range, ending on the last processed day so the line
+  // shows (stillstats#398), and on a video's detail screen, the controls bar
   // holds the line on how current the numbers are. Each control in the bar ends on the row it ends
   // on with the line taken out of the layout, so the line takes no new row; the line ends on the
   // date range's row, inside the bar, its info button wholly inside the line's box, and its text
@@ -10788,7 +10789,7 @@ try {
       ],
       [
         'a custom range on the channel screen with the card comparison on',
-        '/app/?window=custom&from=2026-09-01&to=2026-09-07',
+        `/app/?window=custom&from=2026-09-01&to=${lastProcessedDay}`,
         { release_card_comparison: true },
       ],
       ["a video's detail screen", `/app/videos/${encodeURIComponent(newestVideo.id)}`, {}],
@@ -10913,6 +10914,96 @@ try {
             if (problems.length > 0) throw new Error(`${where} ${problems.join('; ')}`)
           }),
       )
+    }
+  }
+
+  // stillstats#398: with the summary rhythm on, at 1440px and 375px, on the channel screen and on a
+  // video's detail screen, the bar holds the line on how current the numbers are only while the
+  // range reaches the last processed day, and holds it or not alike while the screen's reads are
+  // held and once they land. From a range that ends earlier to one that ends on that day, and back,
+  // the move made in the app, as the address changes, so the bar keeps the bounds of the answer
+  // before. With the reads held, then landed, it reads whether the line shows, and the box of the
+  // bar and of each control, the line and its text in it, and fails when the line shows on a range
+  // that ends earlier, is missing on one that reaches the day, or when any box held is not where it
+  // lands.
+  {
+    const earlier = 'window=custom&from=2026-09-01&to=2026-09-07'
+    const reaching = `window=custom&from=2026-09-01&to=${lastProcessedDay}`
+    const video = `/app/videos/${encodeURIComponent(newestVideo.id)}`
+    let heldBarReads: string[] = []
+    listen(({ method, params }) => {
+      if (method === 'Fetch.requestPaused') heldBarReads.push(String(params.requestId))
+    })
+    type BarLayout = { line: boolean; boxes: Record<string, number[]> }
+    const barLayout = () =>
+      evaluate(`(() => {
+        const bar = document.querySelector('.controls-bar')
+        if (!bar) return null
+        const boxes = {}
+        const parts = [bar, ...bar.querySelectorAll('select, button, .processed-line, .processed-line-text')]
+        parts.forEach((part, at) => {
+          const box = part.getBoundingClientRect()
+          boxes[at + ' ' + part.tagName.toLowerCase() + '.' + part.className] = [box.left, box.top, box.width, box.height].map((each) => Math.round(each * 10) / 10)
+        })
+        return { line: bar.querySelector('.processed-line') !== null, boxes }
+      })()`) as Promise<BarLayout | null>
+    for (const [width, metrics] of [
+      ['1440px', wideAt(1440)],
+      ['375px', narrow],
+    ] as const) {
+      for (const [screen, from, to, line] of [
+        ['the channel screen', `/app/?${reaching}`, `/app/?${earlier}`, false],
+        ['the channel screen', `/app/?${earlier}`, `/app/?${reaching}`, true],
+        ["a video's detail screen", `${video}?window=last28`, `${video}?${earlier}`, false],
+        ["a video's detail screen", `${video}?${earlier}`, `${video}?window=last28`, true],
+      ] as const) {
+        await walk(
+          `state: the bar holds the processed line ${line ? 'as' : 'without it as'} it lands on ${screen}, from ${from} to ${to}, at ${width}`,
+          () =>
+            withSummaryRhythm(async () => {
+              const where = `On ${screen} at ${width}, from ${from} to ${to},`
+              await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+              await goTo({ path: from, page: false })
+              heldBarReads = []
+              await send('Fetch.enable', { patterns: [{ urlPattern: '*/api/channels/*' }] })
+              await evaluate(
+                `history.pushState(null, '', ${JSON.stringify(to)}); dispatchEvent(new PopStateEvent('popstate'))`,
+              )
+              for (let attempt = 0; attempt < 100 && heldBarReads.length === 0; attempt++) {
+                await delay(50)
+              }
+              if (heldBarReads.length === 0) throw new Error(`${where} no read was held`)
+              await placedAgain()
+              const held = await barLayout()
+              await send('Fetch.disable')
+              for (const requestId of heldBarReads) {
+                await send('Fetch.continueRequest', { requestId }).catch(() => {})
+              }
+              await ready()
+              const landed = await barLayout()
+              if (!held || !landed) throw new Error(`${where} no controls bar shows`)
+              const problems: string[] = []
+              if (held.line !== line || landed.line !== line) {
+                problems.push(
+                  `the line shows ${held.line ? '' : 'not '}while the reads are held and ${landed.line ? '' : 'not '}once they land, where it ${line ? 'reaches' : 'ends before'} the last processed day`,
+                )
+              }
+              const moved = Object.entries(landed.boxes).filter(
+                ([part, box]) =>
+                  !held.boxes[part]?.every((each, at) => Math.abs(each - (box[at] ?? 0)) <= 0.5),
+              )
+              if (
+                moved.length > 0 ||
+                Object.keys(held.boxes).length !== Object.keys(landed.boxes).length
+              ) {
+                problems.push(
+                  `the bar moves as the screen lands: held ${JSON.stringify(held.boxes)}, landed ${JSON.stringify(landed.boxes)}`,
+                )
+              }
+              if (problems.length > 0) throw new Error(`${where} ${problems.join('; ')}`)
+            }),
+        )
+      }
     }
   }
 
