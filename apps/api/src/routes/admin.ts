@@ -32,7 +32,12 @@ export function asAdmin<T>(
  */
 export function adminRoute(
   app: Hono,
-  { auth, database, adminUserIds }: Pick<ApiDependencies, 'auth' | 'database' | 'adminUserIds'>,
+  {
+    auth,
+    database,
+    adminUserIds,
+    clock,
+  }: Pick<ApiDependencies, 'auth' | 'database' | 'adminUserIds' | 'clock'>,
 ): void {
   const admin = new Hono<Admin>()
   admin.use(async (c, next) => {
@@ -44,7 +49,7 @@ export function adminRoute(
 
   adminFeedbackRoutes(admin, { database })
   adminGrantsRoutes(admin, { database })
-  adminRequestTimingsRoutes(admin, { database })
+  adminRequestTimingsRoutes(admin, { database, clock })
 
   admin.all('*', notFound)
   app.route('/api/admin', admin)

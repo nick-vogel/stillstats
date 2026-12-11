@@ -95,7 +95,10 @@ export interface ApiDependencies {
   logger: Logger
   /** Persists each /api/ request's timing row in the background. */
   timingWriter: RequestTimingWriter
-  /** Clock for recording when each /api/ request finished. Unset, reads system time. */
+  /**
+   * Clock for recording when each /api/ request finished and checking whether an admin timings
+   * window has closed. Unset, reads system time.
+   */
   clock?: (() => Date) | undefined
   /**
    * The built web app, served under /app from the API's origin so the session cookie stays
@@ -314,7 +317,7 @@ export function createApi({
   clientSettingsRoute(app, { clientSettings })
   // Before the signed-in routes too, as their check would answer a signed-out visitor 401: every
   // path under /api/admin answers 404 to anyone not on the allowlist, as an unknown route does.
-  adminRoute(app, { auth, database, adminUserIds })
+  adminRoute(app, { auth, database, adminUserIds, clock })
 
   const signedIn = new Hono<SignedIn>()
   signedIn.use(async (c, next) => {

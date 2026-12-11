@@ -16,8 +16,11 @@ const creator = { sub: '392002', email: 'admin-timings-creator@example.com', nam
 
 const notFound = { status: 404, body: { error: 'not_found' } satisfies ErrorAnswer }
 const invalidQuery = { status: 400, body: { error: 'invalid_query' } satisfies ErrorAnswer }
+const windowOpen = { status: 400, body: { error: 'window_open' } satisfies ErrorAnswer }
 // Earlier than any queried range, so sign-in requests never fall inside a test's query window.
 const signInTime = new Date('2026-12-01T00:00:00.000Z')
+// At least one minute past every test's closed query window.
+const afterWindows = new Date('2026-12-11T01:00:00.000Z')
 
 async function answerOf(response: Response) {
   const text = await response.text()
@@ -107,6 +110,7 @@ describe('the admin route for request timings (stillstats#392)', () => {
       totalMs: 6,
       reads: [],
     })
+    clock.set(afterWindows)
 
     const firstWindow = await queryTimings(
       admin,
@@ -187,6 +191,7 @@ describe('the admin route for request timings (stillstats#392)', () => {
       totalMs: 2.2,
       reads: [],
     })
+    clock.set(afterWindows)
 
     const matched = await queryTimings(
       admin,
@@ -221,10 +226,54 @@ describe('the admin route for request timings (stillstats#392)', () => {
       totalMs: 4.5,
       reads: [],
     })
+    clock.set(afterWindows)
 
     const empty = await queryTimings(admin, '?from=2026-12-09T00:00:00Z&to=2026-12-09T23:59:59Z')
 
     expect(empty).toEqual({ status: 200, body: { timings: [] } })
+  })
+
+  test('answers a window that ended at least one minute ago and refuses one that ended more recently with 400 window_open', async ({
+    web,
+    clock,
+  }) => {
+    clock.set(signInTime)
+    const { admin } = await startWithAdmin(web, clock.now)
+    await seedTiming(web, {
+      finishedAt: new Date('2026-12-10T11:59:30.000Z'),
+      method: 'GET',
+      route: '/api/me',
+      status: 200,
+      totalMs: 4.5,
+      reads: [],
+    })
+    clock.set(new Date('2026-12-10T12:01:00.000Z'))
+
+    const closed = await queryTimings(
+      admin,
+      '?from=2026-12-10T11:59:00.000Z&to=2026-12-10T12:00:00.000Z',
+    )
+    const stillOpen = await queryTimings(
+      admin,
+      '?from=2026-12-10T11:59:00.000Z&to=2026-12-10T12:00:00.001Z',
+    )
+
+    expect(closed).toEqual({
+      status: 200,
+      body: {
+        timings: [
+          {
+            finishedAt: '2026-12-10T11:59:30.000Z',
+            method: 'GET',
+            route: '/api/me',
+            status: 200,
+            totalMs: 4.5,
+            reads: [],
+          },
+        ],
+      },
+    })
+    expect(stillOpen).toEqual(windowOpen)
   })
 
   test.for([
@@ -265,6 +314,7 @@ describe('the admin route for request timings (stillstats#392)', () => {
       totalMs: 4.5,
       reads: [],
     })
+    clock.set(afterWindows)
     const path = '/api/admin/request-timings?from=2026-12-10T00:00:00Z&to=2026-12-11T00:00:00Z'
 
     const allowed = await admin.fetch(path).then(answerOf)

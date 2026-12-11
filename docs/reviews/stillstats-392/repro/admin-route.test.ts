@@ -46,6 +46,8 @@ describe('the admin route for request timings, attacked (stillstats#392)', () =>
     clock.set(signInTime)
     const { api, admin } = await startWithAdmin(web, clock.now)
     await seedTiming(web, new Date('2026-12-10T10:00:00.000Z'), '/api/one-row')
+    // Past the one-minute window-close allowance for the widest valid year-9999 upper bound.
+    clock.set(new Date(Date.UTC(9999, 11, 31, 23, 59, 59) + 60_000))
     const reportsBefore = api.reporter.reports.length
 
     const widest = await queryTimings(admin, '?from=0001-01-01T00:00:00Z&to=9999-12-31T23:59:59Z')
@@ -82,6 +84,8 @@ describe('the admin route for request timings, attacked (stillstats#392)', () =>
     const { admin } = await startWithAdmin(web, clock.now)
     await seedTiming(web, new Date('2026-12-10T10:00:00.000Z'), '/api/at-000')
     await seedTiming(web, new Date('2026-12-10T10:00:00.999Z'), '/api/at-999')
+    // Past the one-minute window-close allowance for the millisecond control query below.
+    clock.set(new Date('2026-12-10T10:02:00.000Z'))
 
     // Today this answers both rows, though 10:00:00.000 is before a `from` of 10:00:00.0005.
     const fineFrom = await queryTimings(

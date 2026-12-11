@@ -535,8 +535,9 @@ describe('seam 6: API requests persist their timing rows in batches (stillstats#
 
     clock.set(noonToday)
     const read = await timed(api, browser, `/api/channels/${channelId}/videos?window=lifetime`)
-    // Advance the clock before flushing so scope.now differs from the request's finish time.
-    clock.advance(10_000)
+    // Advance the clock before flushing so scope.now differs from the request's finish time, and
+    // past the one-minute window-close allowance before reading it back from the admin route.
+    clock.advance(65_000)
     await api.timingsSettled()
 
     const query = `?from=${encodeURIComponent(noonToday.toISOString())}&to=${encodeURIComponent(new Date(noonToday.getTime() + 1).toISOString())}`

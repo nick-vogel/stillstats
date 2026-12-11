@@ -62,6 +62,7 @@ export type ErrorCode =
   | 'revenue_figure'
   | 'invalid_grant'
   | 'unknown_email'
+  | 'window_open'
 
 export interface ErrorAnswer {
   error: ErrorCode
