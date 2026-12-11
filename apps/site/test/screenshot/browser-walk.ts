@@ -197,7 +197,9 @@
 // the revenue sources shown and the revenue heading with them hidden, sits inside its label's
 // lines and makes the heading row no taller, and a real press on it opens its toggletip, holding
 // that line, inside the window, without sorting the column, and a real Escape closes it with focus
-// back on the button (stillstats#383); on the channel screen, alone and with the card comparison
+// back on the button (stillstats#383), as the video list's Impressions heading's "About the stored
+// history" does, holding the note on the stored history, which no line above the list holds
+// (stillstats#386); on the channel screen, alone and with the card comparison
 // on, and a video's detail screen at 1440px and 375px, it fails when the controls bar's
 // line on how current the numbers are ends a control on another row than with the line taken out of
 // the layout, sits off the date range's row or out of the bar, cuts its info button or its text,
@@ -10112,18 +10114,97 @@ try {
     )
   }
 
+  /**
+   * Fails unless, in `table` (its table at `selector`), the heading labelled `label` holds the
+   * info button named `name` beside its label, inside the label's lines, making the heading row no
+   * taller: the heading's content is as tall as its sort control, and the row as tall as with the
+   * button taken out of the layout, as a label may wrap at 375px ("Estimated revenue" does) with or
+   * without the button. A real press on the button then opens its toggletip, a dialog of its name
+   * whose first paragraph `isNote` takes, inside the window, and leaves the column unsorted; a real
+   * Escape closes it with focus back on the button (stillstats#383, stillstats#386).
+   */
+  async function headingNoteChecked(
+    table: string,
+    selector: string,
+    name: string,
+    label: string,
+    isNote: (text: string) => boolean,
+  ): Promise<void> {
+    const buttonAt = `document.querySelector('${selector} thead button[aria-label="${name}"]')`
+    await waitFor(`${buttonAt} !== null`, `The ${table} shows no "${name}" button`)
+    const { result } = (await send('Runtime.evaluate', { expression: buttonAt })) as {
+      result: { objectId?: string }
+    }
+    const button = result.objectId
+    if (!button) throw new Error(`The ${table}'s "${name}" button is gone`)
+    const heading = (await on(
+      button,
+      `function () {
+        const cell = this.closest('th')
+        const label = cell.querySelector('.sortable-heading')
+        const row = cell.parentElement.getBoundingClientRect().height
+        this.style.display = 'none'
+        const rowWithout = cell.parentElement.getBoundingClientRect().height
+        this.style.display = ''
+        return {
+          text: label?.textContent ?? null,
+          sort: cell.getAttribute('aria-sort'),
+          content: cell.firstElementChild.getBoundingClientRect().height,
+          label: label?.getBoundingClientRect().height ?? null,
+          row,
+          rowWithout,
+        }
+      }`,
+    )) as {
+      text: string | null
+      sort: string | null
+      content: number
+      label: number | null
+      row: number
+      rowWithout: number
+    }
+    if (heading.text?.replace(/[↑↓]/g, '') !== label) {
+      throw new Error(`The ${table}'s "${name}" heading reads ${JSON.stringify(heading.text)}`)
+    }
+    if (
+      heading.label === null ||
+      Math.abs(heading.content - heading.label) > 0.5 ||
+      Math.abs(heading.row - heading.rowWithout) > 0.5
+    ) {
+      throw new Error(
+        `The ${table}'s "${label}" heading is taller than its label: ${JSON.stringify(heading)}`,
+      )
+    }
+    // Into view after the measure, as taking the button out of the layout can move the table's
+    // sideways scroll.
+    await on(button, `function () { this.scrollIntoView({ block: 'center', inline: 'center' }) }`)
+    await delay(settleMs)
+    const at = await centreOf(button)
+    await pressAt(at.x, at.y)
+    await toggletipOpened(name, `A press on the ${table}'s "${name}"`, isNote)
+    const sort = await evaluate(`${buttonAt}.closest('th').getAttribute('aria-sort')`)
+    if (sort !== heading.sort) {
+      throw new Error(
+        `A press on the ${table}'s "${name}" sorted its column: ${heading.sort} to ${sort}`,
+      )
+    }
+    await toggletipClosedOnEscape(name, `the ${table}'s toggletip`)
+  }
+
+  /** The names of the info buttons in the heading rows of the table at `selector`, in order. */
+  const headingNotesIn = (selector: string) =>
+    evaluate(
+      `[...document.querySelectorAll('${selector} thead button[aria-haspopup]')].map((button) => button.getAttribute('aria-label'))`,
+    )
+
   // stillstats#383: with the summary rhythm on, at 1440px and at 375px in light mode, in
   // Everything, on the paid sample channel, in the numbers table and then the video list, the
-  // heading that holds the line on other sources shows its label beside its info button, which sits
-  // inside the label's lines and makes the heading row no taller: the heading's content is as tall
-  // as its sort control, and the row as tall as with the button taken out of the layout, as a label
-  // may wrap at 375px ("Estimated revenue" does) with or without the button. With the revenue
-  // sources shown that is the other sources heading,
-  // "Other", with "About other sources"; with them hidden it is the revenue heading, "Estimated
-  // revenue" in the numbers table and "Revenue" in the video list, with "About this revenue", and
-  // no other heading in the table holds a note. A real press on the button opens its toggletip, a
-  // dialog of its name holding the line on other sources, inside the window, and leaves the column
-  // unsorted; a real Escape closes it with focus back on the button.
+  // heading that holds the line on other sources passes `headingNoteChecked` with that line. With
+  // the revenue sources shown that is the other sources heading, "Other", with "About other
+  // sources"; with them hidden it is the revenue heading, "Estimated revenue" in the numbers table
+  // and "Revenue" in the video list, with "About this revenue". No other heading in the numbers
+  // table holds a note, and in the video list only the Impressions heading does, on the stored
+  // history (stillstats#386).
   const otherSourcesNotePlaces = [
     {
       sources: 'shown',
@@ -10155,83 +10236,25 @@ try {
             try {
               await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
               await goTo({ path: '/app/', page: false })
-              for (const [table, selector] of [
-                ['numbers table', '.numbers-table table'],
-                ['video list', '.video-list table'],
+              for (const [table, selector, historyNoted] of [
+                ['numbers table', '.numbers-table table', false],
+                ['video list', '.video-list table', true],
               ] as const) {
-                const label = labels[table]
-                const buttonAt = `document.querySelector('${selector} thead button[aria-label="${name}"]')`
-                await waitFor(`${buttonAt} !== null`, `The ${table} shows no "${name}" button`)
-                const notes = await evaluate(
-                  `[...document.querySelectorAll('${selector} thead button[aria-haspopup]')].map((button) => button.getAttribute('aria-label'))`,
+                await headingNoteChecked(
+                  table,
+                  selector,
+                  name,
+                  labels[table],
+                  (text) => text === revenueText.otherSourcesNote,
+                )
+                // The video list's Impressions heading holds the note on the stored history,
+                // which the stillstats#386 step checks.
+                const notes = ((await headingNotesIn(selector)) as string[]).filter(
+                  (note) => !historyNoted || note !== cardNoteNames.history,
                 )
                 if (JSON.stringify(notes) !== JSON.stringify([name])) {
                   throw new Error(`The ${table}'s headings hold the notes ${JSON.stringify(notes)}`)
                 }
-                const { result } = (await send('Runtime.evaluate', { expression: buttonAt })) as {
-                  result: { objectId?: string }
-                }
-                const button = result.objectId
-                if (!button) throw new Error(`The ${table}'s "${name}" button is gone`)
-                const heading = (await on(
-                  button,
-                  `function () {
-                    const cell = this.closest('th')
-                    const label = cell.querySelector('.sortable-heading')
-                    const row = cell.parentElement.getBoundingClientRect().height
-                    this.style.display = 'none'
-                    const rowWithout = cell.parentElement.getBoundingClientRect().height
-                    this.style.display = ''
-                    return {
-                      text: label?.textContent ?? null,
-                      sort: cell.getAttribute('aria-sort'),
-                      content: cell.firstElementChild.getBoundingClientRect().height,
-                      label: label?.getBoundingClientRect().height ?? null,
-                      row,
-                      rowWithout,
-                    }
-                  }`,
-                )) as {
-                  text: string | null
-                  sort: string | null
-                  content: number
-                  label: number | null
-                  row: number
-                  rowWithout: number
-                }
-                if (heading.text?.replace(/[↑↓]/g, '') !== label) {
-                  throw new Error(`The ${table}'s heading reads ${JSON.stringify(heading.text)}`)
-                }
-                if (
-                  heading.label === null ||
-                  Math.abs(heading.content - heading.label) > 0.5 ||
-                  Math.abs(heading.row - heading.rowWithout) > 0.5
-                ) {
-                  throw new Error(
-                    `The ${table}'s "${label}" heading is taller than its label: ${JSON.stringify(heading)}`,
-                  )
-                }
-                // Into view after the measure, as taking the button out of the layout can move the
-                // table's sideways scroll.
-                await on(
-                  button,
-                  `function () { this.scrollIntoView({ block: 'center', inline: 'center' }) }`,
-                )
-                await delay(settleMs)
-                const at = await centreOf(button)
-                await pressAt(at.x, at.y)
-                await toggletipOpened(
-                  name,
-                  `A press on the ${table}'s "${name}"`,
-                  (text) => text === revenueText.otherSourcesNote,
-                )
-                const sort = await evaluate(`${buttonAt}.closest('th').getAttribute('aria-sort')`)
-                if (sort !== heading.sort) {
-                  throw new Error(
-                    `A press on the ${table}'s "${name}" sorted its column: ${heading.sort} to ${sort}`,
-                  )
-                }
-                await toggletipClosedOnEscape(name, `the ${table}'s toggletip`)
               }
             } finally {
               await preferencesCall('PUT', { revenueSources: revenueSources ?? false })
@@ -10239,6 +10262,43 @@ try {
           }),
       )
     }
+  }
+
+  // stillstats#386: with the summary rhythm on, at 1440px and at 375px in light mode, in
+  // Everything, on the paid sample channel, the video list's Impressions heading passes
+  // `headingNoteChecked` with the note on the stored history under "About the stored history", no
+  // other heading in the list holds that note, and no line above the list does.
+  for (const [width, metrics] of [
+    ['1440px', wideAt(1440)],
+    ['375px', narrow],
+  ] as const) {
+    await walk(
+      `state: the Impressions heading's toggletip on the stored history opens and closes at ${width}`,
+      () =>
+        withSummaryRhythm(async () => {
+          await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+          await goTo({ path: '/app/', page: false })
+          const isHistoryNote = (text: string) =>
+            text.startsWith('Impressions and click-through rate are stored up to ')
+          await headingNoteChecked(
+            'video list',
+            '.video-list table',
+            cardNoteNames.history,
+            'Impressions',
+            isHistoryNote,
+          )
+          const notes = (await headingNotesIn('.video-list table')) as string[]
+          if (notes.filter((note) => note === cardNoteNames.history).length !== 1) {
+            throw new Error(`The video list's headings hold the notes ${JSON.stringify(notes)}`)
+          }
+          const lines = (await evaluate(
+            `[...document.querySelectorAll('.video-list-rows > p')].map(({ textContent }) => textContent)`,
+          )) as string[]
+          if (lines.some(isHistoryNote)) {
+            throw new Error(`A line above the video list holds the note: ${JSON.stringify(lines)}`)
+          }
+        }),
+    )
   }
 
   // stillstats#384: a popup that opens from the page draws under the sticky controls bar and never
