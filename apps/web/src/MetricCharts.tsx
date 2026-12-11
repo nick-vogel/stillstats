@@ -522,8 +522,9 @@ export function MetricCharts({
    */
   earlier?: EarlierLine | null | undefined
   /**
-   * Whether `release_summary_rhythm` is on, which the channel summary passes (stillstats#383): off
-   * when absent, as on a video's detail screen.
+   * Whether the numbers table's other sources heading reads "Other" and holds the line on other
+   * sources in its toggletip, in place of the line under the table (stillstats#383): the channel
+   * summary's with `release_summary_rhythm` on. Off when absent, as on a video's detail screen.
    */
   otherNoteInHeading?: boolean | undefined
 }) {
@@ -694,7 +695,7 @@ export function MetricCharts({
             impressions: text.impressionsColumn,
             ctr: text.ctrColumn,
           },
-          ...(otherNoteInHeading && { notes: { otherSources: otherSourcesHeading.note } }),
+          otherSourcesNote: otherNoteInHeading ? otherSourcesHeading.note : null,
           total: text.totalRow,
         }}
       />

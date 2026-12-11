@@ -9887,6 +9887,51 @@ try {
     )
   }
 
+  /** The open toggletip named `name`: a dialog of its button's name. */
+  const toggletipOf = (name: string) =>
+    `document.querySelector('[role="dialog"][aria-label="${name}"]')`
+
+  /**
+   * Fails, naming `what`, unless the toggletip named `name` opens within about three seconds,
+   * inside the window, its first paragraph a text `isFirstNote` takes.
+   */
+  async function toggletipOpened(
+    name: string,
+    what: string,
+    isFirstNote: (text: string) => boolean,
+  ): Promise<void> {
+    const popup = toggletipOf(name)
+    await waitFor(`${popup} !== null`, `${what} opened no toggletip`, 30)
+    const read = (await evaluate(`(() => {
+      const box = ${popup}.getBoundingClientRect()
+      return {
+        text: ${popup}.querySelector('p')?.textContent ?? null,
+        inside: box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight,
+        box: { left: box.left, top: box.top, right: box.right, bottom: box.bottom },
+        window: { width: innerWidth, height: innerHeight },
+      }
+    })()`)) as { text: string | null; inside: boolean }
+    if (read.text === null || !isFirstNote(read.text)) {
+      throw new Error(`${what} opened on ${JSON.stringify(read.text)} first`)
+    }
+    if (!read.inside) {
+      throw new Error(`${what} opened a toggletip outside the window: ${JSON.stringify(read)}`)
+    }
+  }
+
+  /**
+   * A real Escape on the open toggletip named `name`: fails, naming `what`, unless it closes with
+   * focus back on its button.
+   */
+  async function toggletipClosedOnEscape(name: string, what: string): Promise<void> {
+    await pressKey('Escape', 27)
+    await waitFor(`${toggletipOf(name)} === null`, `Escape left ${what} open`, 30)
+    const focused = await focusedRoleAndName()
+    if (focused !== `button ${name}`) {
+      throw new Error(`After Escape on ${what}, focus is on ${focused}`)
+    }
+  }
+
   // stillstats#255: with the summary rhythm on, at 1440px and at 375px in light mode, in
   // Everything, on the paid sample channel, a real press on the revenue card's "About this revenue"
   // opens its toggletip, a dialog of that name holding the note on the currency first, inside the
@@ -9911,42 +9956,13 @@ try {
           const button = await controlOnceShown('button', name)
           await on(button, `function () { this.scrollIntoView({ block: 'center' }) }`)
           await delay(settleMs)
-          const popup = `document.querySelector('[role="dialog"][aria-label="${name}"]')`
-          const opened = async (how: string) => {
-            await waitFor(`${popup} !== null`, `${how} on "${name}" opened no toggletip`, 30)
-            const read = (await evaluate(`(() => {
-              const box = ${popup}.getBoundingClientRect()
-              return {
-                text: ${popup}.querySelector('p')?.textContent ?? null,
-                inside: box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight,
-                box: { left: box.left, top: box.top, right: box.right, bottom: box.bottom },
-                window: { width: innerWidth, height: innerHeight },
-              }
-            })()`)) as { text: string | null; inside: boolean }
-            if (read.text === null || !isFirstNote(read.text)) {
-              throw new Error(`"${name}" opened on ${JSON.stringify(read.text)} first`)
-            }
-            if (!read.inside) {
-              throw new Error(
-                `"${name}"'s toggletip is not inside the window: ${JSON.stringify(read)}`,
-              )
-            }
-          }
-          const closedOnEscape = async () => {
-            await pressKey('Escape', 27)
-            await waitFor(`${popup} === null`, `Escape left "${name}"'s toggletip open`, 30)
-            const focused = await focusedRoleAndName()
-            if (focused !== `button ${name}`) {
-              throw new Error(`After Escape on "${name}"'s toggletip, focus is on ${focused}`)
-            }
-          }
           const at = await centreOf(button)
           await pressAt(at.x, at.y)
-          await opened('A press')
-          await closedOnEscape()
+          await toggletipOpened(name, `A press on "${name}"`, isFirstNote)
+          await toggletipClosedOnEscape(name, `"${name}"'s toggletip`)
           await pressKey('Enter', 13, { text: '\r' })
-          await opened('Enter')
-          await closedOnEscape()
+          await toggletipOpened(name, `Enter on "${name}"`, isFirstNote)
+          await toggletipClosedOnEscape(name, `"${name}"'s toggletip`)
         }
       }),
     )
@@ -9971,7 +9987,6 @@ try {
           await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
           await goTo({ path: '/app/', page: false })
           const { name, texts } = otherSourcesHeading.note
-          const popup = `document.querySelector('[role="dialog"][aria-label="${name}"]')`
           for (const [table, selector] of [
             ['numbers table', '.numbers-table table'],
             ['video list', '.video-list table'],
@@ -10011,40 +10026,18 @@ try {
             }
             const at = await centreOf(button)
             await pressAt(at.x, at.y)
-            await waitFor(
-              `${popup} !== null`,
-              `A press on the ${table}'s "${name}" opened nothing`,
-              30,
+            await toggletipOpened(
+              name,
+              `A press on the ${table}'s "${name}"`,
+              (text) => text === texts[0],
             )
-            const read = (await evaluate(`(() => {
-              const box = ${popup}.getBoundingClientRect()
-              return {
-                text: ${popup}.querySelector('p')?.textContent ?? null,
-                inside: box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight,
-                sort: ${buttonAt}.closest('th').getAttribute('aria-sort'),
-                box: { left: box.left, top: box.top, right: box.right, bottom: box.bottom },
-                window: { width: innerWidth, height: innerHeight },
-              }
-            })()`)) as { text: string | null; inside: boolean; sort: string | null }
-            if (read.text !== texts[0]) {
-              throw new Error(`The ${table}'s "${name}" opened on ${JSON.stringify(read.text)}`)
-            }
-            if (!read.inside) {
+            const sort = await evaluate(`${buttonAt}.closest('th').getAttribute('aria-sort')`)
+            if (sort !== heading.sort) {
               throw new Error(
-                `The ${table}'s "${name}" toggletip is not inside the window: ${JSON.stringify(read)}`,
+                `A press on the ${table}'s "${name}" sorted its column: ${heading.sort} to ${sort}`,
               )
             }
-            if (read.sort !== heading.sort) {
-              throw new Error(
-                `A press on the ${table}'s "${name}" sorted its column: ${heading.sort} to ${read.sort}`,
-              )
-            }
-            await pressKey('Escape', 27)
-            await waitFor(`${popup} === null`, `Escape left the ${table}'s toggletip open`, 30)
-            const focused = await focusedRoleAndName()
-            if (focused !== `button ${name}`) {
-              throw new Error(`After Escape on the ${table}'s toggletip, focus is on ${focused}`)
-            }
+            await toggletipClosedOnEscape(name, `the ${table}'s toggletip`)
           }
         } finally {
           await preferencesCall('PUT', { revenueSources: revenueSources ?? false })
