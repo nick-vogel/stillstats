@@ -175,15 +175,16 @@ export interface SummaryStart {
  * holds the charts card (`useChartToggles`), the views card among them, whose views chart takes the
  * views line off the engaged views chart (`summaryCharts`, stillstats#293), and the subscribers
  * gained card and the Subscribers card, whose net subscribers chart draws while the layout holds it
- * (stillstats#294), and the average view duration card, whose chart draws under the Day grouping
- * alone (stillstats#295). The charts stack, and the charts card's heading lists their toggles, in
- * the order of the layout's cards (`chartOrderOf`, stillstats#394), edit mode's draft included, so
- * a card moved there moves its chart at once, and the numbers table's value columns follow the
- * same order (stillstats#397). With `grouped` (`release_chart_grouping`,
- * stillstats#249) the charts and the numbers table group their days by the grouping in force, and
- * with `chartToggles` too, the charts draw the earlier range's line under their own while the cards
- * show their change (stillstats#281), and in Running total mode the RPM and CTR charts keep each
- * point's own rate (stillstats#382).
+ * (stillstats#294), and the average view duration card (stillstats#295). The charts stack, and
+ * the charts card's heading lists their toggles, in the order of the layout's cards
+ * (`chartOrderOf`, stillstats#394), edit mode's draft included, so a card moved there moves its
+ * chart at once, and the numbers table's value columns follow the same order (stillstats#397).
+ * With `grouped` (`release_chart_grouping`, stillstats#249) the charts and the
+ * numbers table group their days by the grouping in force, the average view duration chart among
+ * them (stillstats#391), and with `chartToggles` too, the charts draw the earlier range's line
+ * under their own while the cards show their change (stillstats#281), in Running total mode the
+ * RPM and CTR charts keep each point's own rate (stillstats#382), and "Show numbers as" shows only
+ * beside a chart it changes (stillstats#391).
  */
 function SummaryFiguresView({
   view,
@@ -226,7 +227,6 @@ function SummaryFiguresView({
     chartsCard,
     chartOrder,
     subscribersCard,
-    grouped,
   )
   const { choice, shown } = chartToggles ? toggles : stackChoice
   const Charts = useChartOfMount(LoadedMetricCharts, LazyMetricCharts)
@@ -273,6 +273,7 @@ function SummaryFiguresView({
               charts={chartOrder}
               subscribersCard={subscribersCard}
               grouped={grouped}
+              ownRates={grouped}
               bounds={view.bounds}
               otherNoteInHeading={summaryRhythm}
               notePlace={!summaryRhythm}
@@ -406,6 +407,7 @@ function ChannelSummaryPlaceholder({
               charts={chartOrder}
               subscribersCard={subscribersCard}
               grouped={grouped}
+              ownRates={grouped}
               bounds={bounds}
               notePlace={!rhythm}
             />
@@ -418,6 +420,7 @@ function ChannelSummaryPlaceholder({
               charts={chartOrder}
               subscribersCard={subscribersCard}
               grouped={grouped}
+              ownRates={grouped}
               bounds={bounds}
               otherNoteInHeading={rhythm}
               notePlace={!rhythm}

@@ -252,8 +252,8 @@
 // and disabled, or a real press on the label changes the saved choice (stillstats#351); and with
 // the chart grouping on beside the toggles, the summary's read held, at 1440x900 and 375px on the
 // last 28 days with engaged views and average view duration chosen in the address, when the charts'
-// top or height or the numbers table's top in the placeholder is not where it lands, under Week,
-// where the average view duration chart draws by day alone, and under Day, where it draws, and on
+// top or height or the numbers table's top in the placeholder is not where it lands, under Week
+// and under Day, where the average view duration chart draws under both (stillstats#391), and on
 // the last 365 days when the toolbar's held place is not as tall as the landed toolbar under Day,
 // Week, Month or Quarter (stillstats#357); and with the same held read, at 1440x900 and 375px on
 // the last 90 and the last 28 days under Week, when the numbers table's top or height in the
@@ -262,12 +262,23 @@
 // days by day and under Week, when the charts' top or height or the numbers table's top in the
 // placeholder is not where it lands, or the engaged views chart paints no earlier line in the
 // accent at a stroke opacity under 1 before its chosen line (stillstats#281); and with the same
-// held read, at 1440x900 and 375px on the last 365 days in Running total with RPM and CTR chosen,
-// under each grouping, when the charts' top or height or the numbers table's top in the placeholder
-// is not where it lands, a rate chart is not headed for the grouping in force, or a landed rate
-// chart's heading is taller than the one line its place holds (stillstats#382). In a copy of
-// Everything reordered to start with the revenue, engaged views, Subscribers and watch hours
-// cards, with the chart grouping and the card comparison both off and both on, at 1440x900 and
+// held read, at 1440x900 and 375px on the last 365 days in Running total with watch hours, RPM and
+// CTR chosen, under each grouping, when the charts' top or height or the numbers table's top in the
+// placeholder is not where it lands, a rate chart is not headed for the grouping in force, or a
+// landed rate chart's heading is taller than the one line its place holds (stillstats#382); and with
+// the same held read, at 1440x900 and 375px in Running total on the last 365 and the last 7 days,
+// when "Show numbers as" is held or lands over RPM and CTR alone, or is not held or does not land
+// beside watch hours, or the first chart's place sits other than where the landed first chart does
+// in the charts card, or the charts' top or height or the numbers table's top is not where it
+// lands; and with the toggles off, the same held read, at 1440x900 and 375px in Running total on the
+// last 365 and the last 7 days, when the modes are held or land over the one RPM chart a small
+// screen shows, or are not held or do not land beside estimated revenue or over the stack, or the
+// toolbar's place is not as tall as the toolbar, or the first chart's place sits other than where
+// the landed first chart does, or the running total note's place shows other than where the note
+// lands; and at 1440x900 and 375px on a video's detail screen in Running total, when "Show numbers
+// as" shows over the RPM chart alone or does not show beside the revenue chart (stillstats#391). In
+// a copy of Everything reordered to start with the revenue, engaged views, Subscribers and watch
+// hours cards, with the chart grouping and the card comparison both off and both on, at 1440x900 and
 // 375px, it fails when nothing saved shows other than the revenue chart alone at 10rem; when, the
 // summary's read held, on the last 28 days with engaged views, watch hours, revenue and RPM chosen
 // in the address, the charts' top or height or the numbers table's top in the placeholder is not
@@ -9555,8 +9566,8 @@ try {
     // stillstats#357: with the chart grouping on beside the toggles, the summary's read held through
     // the Fetch domain, at 1440x900 and 375px, the charts card's top and height and the numbers
     // table's top are the placeholder's when the numbers land, on the last 28 days with engaged views
-    // and average view duration chosen in the address: under Week, where the average view duration
-    // chart draws by day alone so neither it nor its place shows, and under Day, where both draw.
+    // and average view duration chosen in the address, under Week and under Day, where both draw
+    // (stillstats#391).
     // On the last 365 days, which offer all four groupings, the toolbar's held place is as tall as
     // the landed toolbar, with its "Group by" control, under each grouping.
     for (const [width, metrics] of widths) {
@@ -9567,10 +9578,8 @@ try {
             async () => {
               await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
               const problems: string[] = []
-              for (const [grouping, headings] of [
-                ['week', [toggleHeadings.engagedViews]],
-                ['day', [toggleHeadings.engagedViews, 'Average view duration']],
-              ] as const) {
+              for (const grouping of ['week', 'day'] as const) {
+                const headings = [toggleHeadings.engagedViews, 'Average view duration']
                 await chartsLanding(
                   `With the chart toggles and the grouping on at ${width}, under ${grouping}, with engaged views and average view duration chosen,`,
                   [...headings],
@@ -9613,10 +9622,11 @@ try {
     // stillstats#382: with the chart grouping on beside the toggles, the summary's read held through
     // the Fetch domain, at 1440x900 and 375px, the charts card's top and height and the numbers
     // table's top are the placeholder's when the numbers land in Running total mode on the last 365
-    // days with RPM and CTR chosen, under each grouping, where each rate chart keeps its own line and
-    // is headed for the grouping in force, and each landed heading is no taller than the one line
-    // its place holds. At 1440px the charts card grows to its row, so its height alone would not
-    // show a heading that wraps.
+    // days with watch hours, RPM and CTR chosen, under each grouping, where each rate chart keeps its
+    // own line and is headed for the grouping in force, and each landed heading is no taller than
+    // the one line its place holds. Watch hours keeps "Show numbers as" on view, which RPM and CTR
+    // alone would hide (stillstats#391). At 1440px the charts card grows to its row, so its height
+    // alone would not show a heading that wraps.
     for (const [width, metrics] of widths) {
       await walk(
         `state: the rate charts hold their places in Running total as the numbers land at ${width}`,
@@ -9626,14 +9636,18 @@ try {
               await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
               const problems: string[] = []
               for (const grouping of ['day', 'week', 'month', 'quarter'] as const) {
-                const where = `With the chart grouping on at ${width}, in Running total under ${grouping}, with RPM and CTR chosen,`
+                const where = `With the chart grouping on at ${width}, in Running total under ${grouping}, with watch hours, RPM and CTR chosen,`
                 let held: number | null = null
                 await chartsLanding(
                   where,
-                  [`RPM by ${grouping}`, `Impressions click-through rate by ${grouping}`],
+                  [
+                    toggleHeadings.watchTime,
+                    `RPM by ${grouping}`,
+                    `Impressions click-through rate by ${grouping}`,
+                  ],
                   problems,
                   {
-                    path: `/app/?window=last365&group=${grouping}&chart=aggregate&card=rpm,ctr`,
+                    path: `/app/?window=last365&group=${grouping}&chart=aggregate&card=watchTime,rpm,ctr`,
                     whileHeld: async () => {
                       held = (await evaluate(
                         `document.querySelector('.placeholders .metric-charts .metric-chart .placeholder-heading')?.getBoundingClientRect().height ?? null`,
@@ -9656,6 +9670,228 @@ try {
                       `${where} the heading "${heading}" is ${at(height)} tall, past its place's ${at(place)}`,
                     )
                   }
+                }
+              }
+              if (problems.length > 0) throw new Error(problems.join('; '))
+            },
+            { release_chart_grouping: true },
+          ),
+      )
+    }
+
+    // stillstats#391: with the chart grouping on beside the toggles, the summary's read held through
+    // the Fetch domain, at 1440x900 and 375px, "Show numbers as" is held exactly where it lands: not
+    // over RPM and CTR alone, which draw the same in both modes, and beside watch hours, which adds
+    // its days up, on the last 365 days, beside "Group by", and on the last 7, which offer Day alone.
+    // The first chart's place sits as far below the charts card's top as the landed first chart, so
+    // the toolbar's place is as tall as the toolbar, and the charts card and the numbers table land
+    // where they were held. Running total is saved in the address, so a held running total note
+    // would show too.
+    for (const [width, metrics] of widths) {
+      await walk(
+        `state: "Show numbers as" holds its place only beside a chart it changes at ${width}`,
+        () =>
+          withChartToggles(
+            async () => {
+              await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+              const problems: string[] = []
+              /** Whether the modes show in the charts card, and its first chart's offset in it. */
+              const toolbarOf = (placeholder: boolean) =>
+                evaluate(`(() => {
+                  const grid = ${placeholder} ? document.querySelector('.placeholders .summary-grid') : ${landedGrid}
+                  const charts = grid?.querySelector(':scope > [data-card-type="charts"] .metric-charts')
+                  const chart = charts?.querySelector('.metric-chart')
+                  if (!charts || !chart) return null
+                  const shown = (each) => getComputedStyle(each).display !== 'none'
+                  return {
+                    modes: ${placeholder}
+                      ? [...charts.querySelectorAll('.metric-charts-modes, .placeholder-toolbar')].some(shown)
+                      : charts.querySelector('fieldset[aria-label="Show numbers as"]') !== null,
+                    offset: chart.getBoundingClientRect().top - charts.getBoundingClientRect().top,
+                  }
+                })()`) as Promise<{ modes: boolean; offset: number } | null>
+              for (const window of ['last365', 'last7'] as const) {
+                for (const [cards, headings, modes] of [
+                  ['rpm,ctr', ['RPM', 'Impressions click-through rate'], false],
+                  ['watchTime,rpm', [toggleHeadings.watchTime, 'RPM by day'], true],
+                ] as const) {
+                  const where = `With the chart grouping on at ${width}, on ${window} in Running total with ${cards} chosen,`
+                  let held: Awaited<ReturnType<typeof toolbarOf>> = null
+                  await chartsLanding(where, [...headings], problems, {
+                    path: `/app/?window=${window}&chart=aggregate&card=${cards}`,
+                    whileHeld: async () => {
+                      held = await toolbarOf(true)
+                    },
+                  })
+                  const landed = await toolbarOf(false)
+                  const place = held as Awaited<ReturnType<typeof toolbarOf>>
+                  if (!place || !landed) {
+                    problems.push(`${where} no charts card ${place ? 'landed' : 'was held'}`)
+                    continue
+                  }
+                  if (place.modes !== modes || landed.modes !== modes) {
+                    problems.push(
+                      `${where} the modes are ${place.modes ? '' : 'not '}held and ${landed.modes ? '' : 'not '}landed, where they should ${modes ? '' : 'not '}show`,
+                    )
+                  }
+                  if (Math.abs(place.offset - landed.offset) > 0.5) {
+                    problems.push(
+                      `${where} the first chart sits ${at(place.offset)} into the held card and ${at(landed.offset)} into the landed one`,
+                    )
+                  }
+                }
+              }
+              if (problems.length > 0) throw new Error(problems.join('; '))
+            },
+            { release_chart_grouping: true },
+          ),
+      )
+    }
+
+    // stillstats#391: with the chart grouping on and the toggles off, the summary's read held
+    // through the Fetch domain, at 1440x900 and 375px in Running total on the last 365 days, beside
+    // "Group by", and on the last 7, which offer Day alone, the toolbar is held as it lands: at 375px,
+    // where the one chart the card chose shows, the modes are neither held nor landed over RPM and
+    // are both beside estimated revenue, and at 1440px, where the stack holds a chart that adds its
+    // days up, both, and the running total note's place with them. The toolbar's place is as tall
+    // as the toolbar, and the first chart's place sits as far below the charts card's top as the
+    // landed first chart. Each reads what Chrome computed, so a stacked-only place shows only where
+    // the stack does. The charts card's height is not compared: with the toggles off it differs
+    // from its place whether the modes show or not, at 1440px as the stack lands more charts than
+    // the placeholder holds, and at 375px by 36px below the first chart in each of this step's
+    // four cases (measured on stillstats#391's branch on 2026-12-11). A likely reason, not measured: the stack
+    // draws the upload markers row with the toggles off, which their placeholder never holds.
+    for (const [width, metrics] of widths) {
+      await walk(
+        `state: "Show numbers as", "Group by" and the running total note hold their places with the chart toggles off at ${width}`,
+        () =>
+          withChartToggles(
+            async () => {
+              await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+              const problems: string[] = []
+              /**
+               * Whether the toolbar's modes and the running total note show, the toolbar's height,
+               * and the first shown chart's offset in the charts card. With the summary's rhythm on,
+               * which `withChartToggles` turns on, the landed charts card draws no processed note, so
+               * its one note is the running total note.
+               */
+              const toolbarOf = (placeholder: boolean) =>
+                evaluate(`(() => {
+                  const grid = ${placeholder} ? document.querySelector('.placeholders .summary-grid') : ${landedGrid}
+                  const charts = grid?.querySelector(':scope > [data-card-type="charts"] .metric-charts')
+                  const shown = (each) => each.getClientRects().length > 0
+                  const chart = [...(charts?.querySelectorAll('.metric-chart') ?? [])].find(shown)
+                  if (!charts || !chart || (!${placeholder} && !chart.querySelector('h2'))) return null
+                  const toolbar = [...charts.querySelectorAll(':scope > .metric-charts-toolbar, :scope > .placeholder-toolbar, :scope > .metric-charts-modes')].find(shown)
+                  return {
+                    modes: ${placeholder}
+                      ? [...charts.querySelectorAll('.metric-charts-modes, .placeholder-toolbar')].some(shown)
+                      : charts.querySelector('fieldset[aria-label="Show numbers as"]') !== null,
+                    note: [...charts.querySelectorAll('${placeholder ? '.placeholder-total-note' : ':scope > p.note'}')].some(shown),
+                    toolbar: toolbar ? toolbar.getBoundingClientRect().height : 0,
+                    offset: chart.getBoundingClientRect().top - charts.getBoundingClientRect().top,
+                  }
+                })()`) as Promise<{
+                  modes: boolean
+                  note: boolean
+                  toolbar: number
+                  offset: number
+                } | null>
+              for (const window of ['last365', 'last7'] as const) {
+                for (const [card, alone] of [
+                  ['rpm', false],
+                  ['revenue', true],
+                ] as const) {
+                  const modes = width === '1440px' || alone
+                  const where = `With the chart toggles off and the grouping on at ${width}, on ${window} in Running total with ${card} chosen,`
+                  heldSummaryReads.length = 0
+                  await send('Fetch.enable', {
+                    patterns: [{ urlPattern: '*/api/channels/*/summary*' }],
+                  })
+                  let place: Awaited<ReturnType<typeof toolbarOf>> = null
+                  try {
+                    await send('Page.navigate', {
+                      url: `${stub.origin}/app/?window=${window}&chart=aggregate&card=${card}`,
+                    })
+                    await awaitHeldSummaryRead(`${where} the summary read was never held`)
+                    await waitFor(
+                      `document.querySelector('.placeholders .summary-grid > [data-card-type="charts"] .metric-chart') !== null`,
+                      `${where} the summary placeholder held no charts place`,
+                    )
+                    place = await toolbarOf(true)
+                  } finally {
+                    await send('Fetch.disable')
+                  }
+                  let landed = await toolbarOf(false)
+                  const off = () =>
+                    !landed ||
+                    !place ||
+                    Math.abs(place.offset - landed.offset) > 0.5 ||
+                    landed.modes !== modes ||
+                    landed.note !== modes
+                  for (let attempt = 0; attempt < 100 && off(); attempt++) {
+                    await delay(100)
+                    landed = await toolbarOf(false)
+                  }
+                  if (!place || !landed) {
+                    problems.push(`${where} no charts card ${place ? 'landed' : 'was held'}`)
+                    continue
+                  }
+                  for (const [name, part] of [
+                    ['modes', 'modes'],
+                    ['running total note', 'note'],
+                  ] as const) {
+                    if (place[part] !== modes || landed[part] !== modes) {
+                      problems.push(
+                        `${where} the ${name} ${place[part] ? 'is' : 'is not'} held and ${landed[part] ? 'lands' : 'does not land'}, where it should ${modes ? '' : 'not '}show`,
+                      )
+                    }
+                  }
+                  if (Math.abs(place.toolbar - landed.toolbar) > 0.5) {
+                    problems.push(
+                      `${where} the toolbar is ${at(place.toolbar)} tall held and ${at(landed.toolbar)} landed`,
+                    )
+                  }
+                  if (Math.abs(place.offset - landed.offset) > 0.5) {
+                    problems.push(
+                      `${where} the first chart sits ${at(place.offset)} into the held card and ${at(landed.offset)} into the landed one`,
+                    )
+                  }
+                }
+              }
+              if (problems.length > 0) throw new Error(problems.join('; '))
+            },
+            { release_chart_toggles: false, release_chart_grouping: true },
+          ),
+      )
+    }
+
+    // stillstats#391: on a video's detail screen with the chart grouping on beside the toggles, at
+    // 1440x900 and 375px, "Show numbers as" does not show over the RPM chart alone, which draws the
+    // same in both modes, and shows beside the revenue chart, which adds its days up.
+    for (const [width, metrics] of widths) {
+      await walk(
+        `state: "Show numbers as" shows on a video's detail screen only beside a chart it changes at ${width}`,
+        () =>
+          withChartToggles(
+            async () => {
+              await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+              const problems: string[] = []
+              for (const [cards, headings, modes] of [
+                ['rpm', ['RPM'], false],
+                ['revenue,rpm', [toggleHeadings.revenue, 'RPM by day'], true],
+              ] as const) {
+                const where = `On a video's detail screen at ${width} in Running total with ${cards} chosen,`
+                await goTo({
+                  path: `/app/videos/${encodeURIComponent(newestVideo.id)}?chart=aggregate&card=${cards}`,
+                  page: false,
+                })
+                await chartsShownAre([...headings], where)
+                const shown = await evaluate(
+                  `document.querySelector('section.metric-charts fieldset[aria-label="Show numbers as"]') !== null`,
+                )
+                if (shown !== modes) {
+                  problems.push(`${where} "Show numbers as" ${shown ? 'shows' : 'does not show'}`)
                 }
               }
               if (problems.length > 0) throw new Error(problems.join('; '))

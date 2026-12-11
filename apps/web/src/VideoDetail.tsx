@@ -435,6 +435,7 @@ export function VideoDetailScreen({
             metrics={metrics}
             sections={sections}
             chartToggles={chartToggles}
+            ownRates={ownRates}
             revenueConsented={revenueConsented}
             summaryRhythm={summaryRhythm}
           />
@@ -489,8 +490,10 @@ export function VideoDetailScreen({
  * revenue chart, with no smaller figures and no since publish table (`sections`); the awaiting
  * answer's are the same. With `chartToggles` (stillstats#292), the charts' place holds the places
  * of the chosen charts the screen draws (`detailCharts`), the revenue and RPM ones only with
- * `revenueConsented`, and no upload marker rows, as the detail draws none. With `summaryRhythm`
- * (stillstats#385) it holds no place for the note on how current the numbers are, as none lands.
+ * `revenueConsented`, and no upload marker rows, as the detail draws none. With `ownRates`
+ * (`release_chart_grouping`), it holds the "Show numbers as" place only where a chart it changes
+ * lands (stillstats#391). With `summaryRhythm` (stillstats#385) it holds no place for the note on
+ * how current the numbers are, as none lands.
  */
 function VideoDetailPlaceholder({
   video,
@@ -499,6 +502,7 @@ function VideoDetailPlaceholder({
   metrics,
   sections,
   chartToggles,
+  ownRates,
   revenueConsented,
   summaryRhythm,
 }: {
@@ -508,6 +512,7 @@ function VideoDetailPlaceholder({
   metrics: MetricSet
   sections: DetailSections
   chartToggles: boolean
+  ownRates: boolean
   revenueConsented: boolean
   summaryRhythm: boolean
 }) {
@@ -541,6 +546,7 @@ function VideoDetailPlaceholder({
         toggles={chartToggles}
         revenueConsented={revenueConsented}
         charts={detailCharts}
+        ownRates={ownRates}
         uploadMarkers={false}
         notePlace={!summaryRhythm}
       />

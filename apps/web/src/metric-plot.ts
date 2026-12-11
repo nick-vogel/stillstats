@@ -11,9 +11,10 @@ import type { ChartCursorController } from '@tanstack/charts/cursor'
 import { decorative } from '@tanstack/charts/mark/decorative'
 import { scaleLinear } from '@tanstack/charts/scales/linear'
 import { dayCtrOf, impressionsOf } from './history.ts'
-import { averageViewDurationOf, dayRpmOf, revenueOf } from './metric-charts.ts'
+import { dayRpmOf, revenueOf } from './metric-charts.ts'
 import { cursorPlotOf } from './plot-definition.ts'
 import {
+  averageViewDurationOf,
   type ChartDay,
   type ChartPoint,
   netSubscribersOf,

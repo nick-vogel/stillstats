@@ -16,6 +16,7 @@ import {
   axisNameOf,
   chartGroupingText,
   earlierPointsOf,
+  groupingsOfferedOf,
   type Period,
   periodHoverOf,
   periodsOf,
@@ -25,9 +26,9 @@ import { historyStartIndexOf, historyText } from './history.ts'
 import {
   averageViewDurationHoverOf,
   type ChartCardChoice,
-  chartGroupingsOfferedOf,
   chartHeadingOf,
   chartHeadingsOf,
+  chartModesShownOf,
   chartsDrawnOf,
   ctrHoverOf,
   engagedViewsHoverOf,
@@ -139,10 +140,10 @@ interface Plot {
  * chart, and the net subscribers chart last, with a line at zero and, with `netEveryFormat`, the
  * note that it counts every format. With `summaryCharts` too, exactly when every day carries it
  * (stillstats#295), the average view duration chart after the subscribers gained chart, in minutes
- * and seconds, headed in its `mode` (`chartHeadingOf`): "by day" in Running total mode, as its line
- * stays each day's own. With the `headingOptions`' own rates (stillstats#382), the RPM and CTR
- * charts are headed in Running total mode for their grouping too, as their lines stay each point's
- * own.
+ * and seconds, headed in its `mode` for the grouping in force (`chartHeadingOf`), such as "by day"
+ * in Running total mode, as its line stays each point's own. With the `headingOptions`' own rates
+ * (stillstats#382), the RPM and CTR charts are headed in Running total mode for their grouping too,
+ * as their lines stay each point's own.
  */
 function plotsOf(
   charts: MetricLines,
@@ -240,7 +241,7 @@ function plotsOf(
     if (charts.averageViewDuration && labels.averageViewDuration) {
       plots.push({
         card: 'averageViewDuration',
-        heading: chartHeadingOf('averageViewDuration', mode, summaryCharts),
+        heading: chartHeadingOf('averageViewDuration', mode, summaryCharts, headingOptions),
         legend: false,
         topText: labels.averageViewDuration.top,
         bottomText: labels.averageViewDuration.bottom,
@@ -426,10 +427,9 @@ function MetricPlot({
  * them, and the line on other sources under the table when the days carry revenue. The toggle
  * changes the charts only: the numbers table under them stays each point's own numbers in both
  * modes. With `grouped` (`release_chart_grouping`, stillstats#249), "Group by" beside the toggle
- * offers the groupings the range holds two periods of, less each under which no chart draws while
- * Day draws one (`chartGroupingsOfferedOf`, stillstats#295), hidden when it offers Day alone; the
- * grouping in force is the address's, then the saved preference, then Day, or the largest offered
- * when the range cannot hold that one (`useChartGrouping`). The charts, their axis
+ * offers the groupings the range holds two periods of (`groupingsOfferedOf`), hidden when it offers
+ * Day alone; the grouping in force is the address's, then the saved preference, then Day, or the
+ * largest offered when the range cannot hold that one (`useChartGrouping`). The charts, their axis
  * and the numbers table then read the range's periods (`periodsOf`): a point per period, named
  * for it, the segment into a partial one dashed, its hover card and its table row saying how many
  * of its days it holds, and the upload markers and their day lines sit at the point of the period
@@ -447,12 +447,16 @@ function MetricPlot({
  * after RPM and the engaged views chart draws engaged views alone, headed "Engaged views"; the
  * subscribers gained chart after the views chart, and with `subscribersCard`, the net subscribers
  * chart last, from a line at zero, noting with `netSubscribersEveryFormat` that it counts every
- * format (stillstats#294). With `summaryCharts` too, under the Day grouping alone, the average view
- * duration chart after the subscribers gained chart, each day's own figure in both modes, headed
- * "Average view duration by day" in Running total mode (stillstats#295). With `ownRates`
- * (`release_chart_grouping`, stillstats#382), the RPM and CTR charts draw each point's own rate in
- * Running total mode, as daily, with their earlier line and hover cards, headed for the grouping in
- * force, such as "RPM by week", since a running total adds sums only. The
+ * format (stillstats#294). With `summaryCharts` too, the average view duration chart after the
+ * subscribers gained chart, each point's own figure in both modes, a period's its minutes watched
+ * over its views (stillstats#391), headed for the grouping in force in Running total mode, such as
+ * "Average view duration by day" (stillstats#295). With `ownRates` (`release_chart_grouping`,
+ * stillstats#382), the RPM and CTR charts draw each point's own rate in Running total mode, as
+ * daily, with their earlier line and hover cards, headed for the grouping in force, such as "RPM
+ * by week", since a running total adds sums only; and "Show numbers as" shows only where a chart
+ * shown draws differently in Running total mode (`chartModesShownOf`, stillstats#391), so not over
+ * the rates alone or the empty state, where the charts draw daily whatever the mode saved, with no
+ * running total note. The
  * revenue chart shows only when the days carry
  * revenue and the total names its currency, which its amounts show in, and the RPM chart after it
  * exactly then. The mode is the address's, then the saved preference, then daily (`chartModeOf`).
@@ -579,11 +583,18 @@ export function MetricCharts({
   const adsAndPremiumOnly = rpmAdsAndPremiumOnlyOf(saved)
   const metrics = metricSetOf(saved)
   const offered = useMemo<ChartGrouping[]>(
-    () =>
-      grouped ? chartGroupingsOfferedOf(days, metrics, summaryCharts, subscribersCard) : ['day'],
-    [grouped, days, metrics, summaryCharts, subscribersCard],
+    () => (grouped ? groupingsOfferedOf(days.length) : ['day']),
+    [grouped, days],
   )
   const { grouping, changeGrouping } = useChartGrouping(route, navigate, offered)
+  const drawnOf = (drawnDays: ChartDay[]) =>
+    chartsDrawnOf(drawnDays, metrics, summaryCharts, subscribersCard)
+  const drawn = drawnOf(days)
+  const drawnAndShown = drawn.filter((card) => shown === null || shown.includes(card))
+  // While "Show numbers as" hides, the charts draw daily whatever mode is saved, so a saved Running
+  // total heads no chart "by week" with no control left to leave it (stillstats#391).
+  const modesShown = chartModesShownOf(drawnAndShown, ownRates)
+  const chartMode: ChartMode = modesShown ? mode : 'daily'
   // Kept across renders, so each plot's definition changes only with the days, the grouping, the
   // mode or the RPM switch.
   const periods = useMemo(() => periodsOf(days, grouping), [days, grouping])
@@ -591,17 +602,17 @@ export function MetricCharts({
   const earlierCharts = useMemo(
     () =>
       earlier
-        ? metricChartsOf(earlierPointsOf(earlier.days, days, grouping), mode, {
+        ? metricChartsOf(earlierPointsOf(earlier.days, days, grouping), chartMode, {
             adsAndPremiumOnly,
             ownRates,
           })
         : null,
-    [earlier, days, grouping, mode, adsAndPremiumOnly, ownRates],
+    [earlier, days, grouping, chartMode, adsAndPremiumOnly, ownRates],
   )
   const charts = useMemo(() => {
-    const own = metricChartsOf(pointDays, mode, { adsAndPremiumOnly, ownRates })
+    const own = metricChartsOf(pointDays, chartMode, { adsAndPremiumOnly, ownRates })
     return own && withEarlierScalesOf(own, earlierCharts)
-  }, [pointDays, mode, adsAndPremiumOnly, ownRates, earlierCharts])
+  }, [pointDays, chartMode, adsAndPremiumOnly, ownRates, earlierCharts])
   const points = useMemo(
     () => periodPointsOf(periods, charts?.points, earlierCharts?.points),
     [charts, periods, earlierCharts],
@@ -617,18 +628,13 @@ export function MetricCharts({
   const xs = useMemo(() => points.map((_, index) => index), [points])
   // One cursor for every chart, created here so a pointer, tap or key on any plot moves them all.
   const group = useChartCursor(xs)
-  const drawnOf = (drawnDays: ChartDay[]) =>
-    chartsDrawnOf(drawnDays, metrics, summaryCharts, subscribersCard, grouping)
-  const drawn = drawnOf(days)
   // A chart draws the earlier line only where the earlier days would draw that chart themselves,
   // so a refused earlier revenue read draws no revenue line at zero (stillstats#281).
   const earlierDrawn = earlier ? drawnOf(earlier.days) : []
   // With the toggles on, the upload markers sit under the first chart shown, whatever chart that
   // is, and their day lines on every chart shown (stillstats#334); without them, under the engaged
   // views chart, so they show with it.
-  const uploadsShown = toggled
-    ? drawn.some((card) => shown === null || shown.includes(card))
-    : drawn.includes('engagedViews')
+  const uploadsShown = toggled ? drawnAndShown.length > 0 : drawn.includes('engagedViews')
   const shownUploads = uploadsShown ? uploads : undefined
   const dayPlaces = useUploadDayPlaces(shownUploads, periods)
   const historyStart = historyStartIndexOf(pointDays)
@@ -651,16 +657,16 @@ export function MetricCharts({
     adsAndPremiumOnly,
     summaryCharts,
     netSubscribersEveryFormat,
-    mode,
+    chartMode,
     { grouping, ownRates },
-  ).filter(({ card }) => drawn.includes(card) && (shown === null || shown.includes(card)))
+  ).filter(({ card }) => drawnAndShown.includes(card))
   // With the toggles, the charts stack in the order of `shown`, the screen's cards' order, so the
   // first card with a chart shown gets the first plot and the upload markers (stillstats#394).
   if (toggled && shown !== null) {
     plots.sort((a, b) => shown.indexOf(a.card) - shown.indexOf(b.card))
   }
 
-  const modes = <ChartModes mode={mode} onChange={changeMode} />
+  const modes = modesShown && <ChartModes mode={mode} onChange={changeMode} />
   const toolbar = (
     <>
       {toggled && choice && (
@@ -724,7 +730,7 @@ export function MetricCharts({
       {shownUploads && (
         <UploadMarkers uploads={shownUploads} points={periods} route={route} navigate={navigate} />
       )}
-      {mode === 'aggregate' && <p className="note">{text.runningTotalNote}</p>}
+      {chartMode === 'aggregate' && <p className="note">{text.runningTotalNote}</p>}
       {noteLine}
     </>
   )
