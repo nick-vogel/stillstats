@@ -61,9 +61,8 @@ const logger = createLogger()
 const reporter = errorTrackingReporter(logger)
 
 const pool = new pg.Pool({ connectionString: required('DATABASE_URL') })
-const boss = await startJobRunner(pool, { reporter })
 const database = await openWebDatabase(pool, {
-  jobs: jobQueue(boss),
+  jobs: jobQueue(await startJobRunner(pool, { reporter })),
 })
 const baseURL = required('BETTER_AUTH_URL')
 const clientId = required('GOOGLE_CLIENT_ID')
@@ -100,7 +99,7 @@ const timingWriter = createRequestTimingWriter({ database, reporter, logger })
 // The web app and the site send to the relay's project, with its website client, not the relay's.
 const clientSettings = clientSettingsOf(deployment, process.env, flags)
 
-const server = serve(
+serve(
   {
     fetch: createApi({
       database,
@@ -125,16 +124,3 @@ const server = serve(
     logger.info('API listening', { port: String(info.port) })
   },
 )
-
-let closing = false
-for (const signal of ['SIGTERM', 'SIGINT'] as const) {
-  process.once(signal, async () => {
-    if (closing) return
-    closing = true
-    await new Promise<void>((resolve) => server.close(() => resolve()))
-    await modules.gateway.refreshesSettled()
-    await timingWriter.close()
-    await boss.stop({ graceful: true })
-    await pool.end()
-  })
-}

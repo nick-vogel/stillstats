@@ -891,37 +891,6 @@ describe('seam 6: API requests persist their timing rows in batches (stillstats#
     ])
   })
 
-  test('closing the writer on shutdown flushes buffered rows in one transaction', async ({
-    web,
-    clock,
-  }) => {
-    clock.set(noonToday)
-    let anonymousTransactions = 0
-    const countedWeb: WebDatabase = {
-      asUser: web.asUser.bind(web),
-      asAdmin: web.asAdmin.bind(web),
-      asAnonymous: (work) => {
-        anonymousTransactions += 1
-        return web.asAnonymous(work)
-      },
-    }
-    const api = await startApi(countedWeb, {
-      clock: clock.now,
-      timingWriter: { flushIntervalMs: 60_000, batchSize: 50 },
-    })
-    const browser = new Browser(api.origin)
-
-    await browser.fetch('/api/client-settings')
-    await browser.fetch('/api/client-settings')
-    expect(anonymousTransactions).toBe(0)
-    expect(await storedTimingsOf(web)).toEqual([])
-
-    await api.closeTimings()
-
-    expect(anonymousTransactions).toBe(1)
-    expect(await storedTimingsOf(web)).toHaveLength(2)
-  })
-
   test('the periodic timer flushes buffered rows, and flushes triggered during a request run outside the request async context', async ({
     web,
     clock,

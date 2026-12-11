@@ -81,8 +81,6 @@ export interface StartedApi {
   fakeStripe: FakeStripe | undefined
   /** Flushes buffered request timings and resolves once every in-flight flush has settled. */
   timingsSettled(): Promise<void>
-  /** Stops the request timing flush timer and flushes any buffered rows, as on shutdown. */
-  closeTimings(): Promise<void>
 }
 
 /**
@@ -273,6 +271,5 @@ export async function startApi(
     vault: modules.vault,
     fakeStripe,
     timingsSettled: () => timingWriter.settled(),
-    closeTimings: () => timingWriter.close(),
   }
 }

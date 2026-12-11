@@ -36,8 +36,8 @@ export interface RequestTimingWriter {
   /** Flushes everything buffered so far and resolves once every in-flight flush has settled. */
   settled(): Promise<void>
   /**
-   * Stops the periodic flush timer and flushes any remaining buffered rows. Safe to call more than
-   * once; resolves once the final flush has settled.
+   * Stops the periodic flush timer, discards buffered rows, and waits for any in-flight flush to
+   * settle. Safe to call more than once.
    */
   close(): Promise<void>
 }
@@ -60,10 +60,11 @@ const defaultMaxBuffered = 1_000
 
 /**
  * Buffers request timings in memory and flushes them as one multi-row insert per anonymous-scope
- * transaction, at most one flush in flight at a time, on a timer, when the batch reaches
- * `batchSize`, and on `close()`. Flushes run in the writer's construction async context so they
- * never inherit a request's scope. A failed flush is logged and reported once with ID-free context
- * and never rejects.
+ * transaction, at most one flush in flight at a time, on a timer and when the batch reaches
+ * `batchSize`. Flushes run in the writer's construction async context so they never inherit a
+ * request's scope. A deploy or restart loses at most the rows buffered since the last flush (one
+ * flush interval). A failed flush is logged and reported once with ID-free context and never
+ * rejects.
  */
 export function createRequestTimingWriter({
   database,
@@ -79,7 +80,6 @@ export function createRequestTimingWriter({
   const buffer: (typeof requestTimings.$inferInsert)[] = []
   let dropped = 0
   let inFlight: Promise<void> | null = null
-  let closed = false
 
   function startFlush(): Promise<void> {
     if (inFlight) return inFlight
@@ -112,7 +112,7 @@ export function createRequestTimingWriter({
         }
       })().finally(() => {
         inFlight = null
-        if (succeeded && !closed && buffer.length >= batchSize) {
+        if (succeeded && buffer.length >= batchSize) {
           void startFlush()
         }
       }),
@@ -134,7 +134,6 @@ export function createRequestTimingWriter({
 
   return {
     record({ finishedAt, method, route, status, totalMs, reads }) {
-      if (closed) return
       // Pin the four stored fields so a field added to ReadTiming later cannot reach jsonb unreviewed.
       const storedReads: RequestRead[] = reads.map(({ name, cache, googleMs, databaseMs }) => ({
         name,
@@ -161,9 +160,9 @@ export function createRequestTimingWriter({
     },
     settled: drain,
     async close() {
-      closed = true
       clearInterval(timer)
-      await drain()
+      buffer.length = 0
+      await inFlight
     },
   }
 }
