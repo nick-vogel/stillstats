@@ -1175,6 +1175,11 @@ describe('seam 6: API requests persist their timing rows in batches (stillstats#
     clock,
   }) => {
     clock.set(noonToday)
+    // Fake only setInterval/clearInterval so the test controls when the periodic tick lands by
+    // ordering rather than wall-clock time, while Postgres I/O and setImmediate stay real.
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    const flushIntervalMs = 5_000
+    const reporter = recordingReporter()
     let releaseFirstFlush: (() => void) | undefined
     const firstFlushBlocked = new Promise<void>((resolve) => {
       releaseFirstFlush = resolve
@@ -1194,16 +1199,18 @@ describe('seam 6: API requests persist their timing rows in batches (stillstats#
           flushCalls += 1
           const call = flushCalls
           if (call === 1) await firstFlushBlocked
-          const result = await web.asAnonymous(work)
-          if (call === 1) firstFlushDone?.()
-          if (call === 2) secondFlushDone?.()
-          return result
+          try {
+            return await web.asAnonymous(work)
+          } finally {
+            if (call === 1) firstFlushDone?.()
+            if (call === 2) secondFlushDone?.()
+          }
         },
       },
-      reporter: recordingReporter(),
+      reporter,
       logger: createLogger(() => undefined),
       batchSize: 2,
-      flushIntervalMs: 60,
+      flushIntervalMs,
     })
 
     try {
@@ -1218,14 +1225,12 @@ describe('seam 6: API requests persist their timing rows in batches (stillstats#
       await new Promise((resolve) => setImmediate(resolve))
       expect(flushCalls).toBe(1)
 
-      await Promise.race([
-        secondFlushFinished,
-        new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error('periodic timer did not flush the buffered row')), 500),
-        ),
-      ])
-
+      vi.advanceTimersByTime(flushIntervalMs)
       expect(flushCalls).toBe(2)
+      await secondFlushFinished
+      await writer.settled()
+
+      expect(reporter.reports).toEqual([])
       expect((await storedTimingsOf(web)).map(({ route }) => route)).toEqual([
         '/api/one',
         '/api/two',
@@ -1234,6 +1239,7 @@ describe('seam 6: API requests persist their timing rows in batches (stillstats#
     } finally {
       releaseFirstFlush?.()
       await writer.close()
+      vi.useRealTimers()
     }
   })
 })
