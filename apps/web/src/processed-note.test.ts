@@ -66,8 +66,17 @@ function openToggletips(): { name: string | null; texts: (string | null)[] }[] {
 
 describe('the note on how current the numbers are, in the controls bar (stillstats#385)', () => {
   test.for(screens)(
-    'with the flag on, on %s, the bar says the day once, its toggletip holds the note, and nothing else draws it',
+    "on %s, the flag moves the note from today's place into the bar, where the day shows once and its toggletip holds the note",
     async ([, address]) => {
+      apiWith(false)
+      rendered = await renderApp(address)
+
+      expect(timesShown(note)).toBe(1)
+      expect(bar().textContent).not.toContain(note)
+      expect(timesShown(line)).toBe(0)
+      expect(bar().querySelector(`button[aria-label="${buttonName}"]`)).toBeNull()
+
+      rendered.unmount()
       apiWith(true)
       rendered = await renderApp(address)
 
@@ -94,19 +103,6 @@ describe('the note on how current the numbers are, in the controls bar (stillsta
     expect(bar().textContent).toContain(line)
     expect(timesShown(note)).toBe(0)
   })
-
-  test.for(screens)(
-    "with the flag off, on %s, the note shows in today's place and the bar holds no line",
-    async ([, address]) => {
-      apiWith(false)
-      rendered = await renderApp(address)
-
-      expect(timesShown(note)).toBe(1)
-      expect(bar().textContent).not.toContain(note)
-      expect(timesShown(line)).toBe(0)
-      expect(bar().querySelector(`button[aria-label="${buttonName}"]`)).toBeNull()
-    },
-  )
 
   test('with the flag on, the bar shows nothing until an answer gives the processed day', async () => {
     const api = apiWith(true)

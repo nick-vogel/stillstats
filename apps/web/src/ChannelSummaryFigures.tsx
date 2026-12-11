@@ -163,22 +163,22 @@ export interface SummaryStart {
  * processed note is the controls bar's (stillstats#385), so none sits under the charts. The notes
  * sit in a row of their own before the charts: the note on the currency when revenue shows, the
  * note on the revenue tied to no format when there is any, the note on a paid channel's stored
- * history, and an ended channel's note on its purge date, with the subscribe-again link to
- * Settings for its owner. With
- * `summaryRhythm` (`release_summary_rhythm`, stillstats#255) the grid holds no notes row: each card's
- * note is in its toggletip (`cardNoteOf`), and the purge note, with its link, follows the grid, so
- * the screen's gap puts it 1.5rem under the grid's last card, and each metric card and the
- * Subscribers card is as tall as the lines its type can show, a row as its tallest card
- * (stillstats#257). On a screen too small to stack the charts, the cards choose the one that shows,
- * where more than one is drawn. With `chartToggles` (`release_chart_toggles`, stillstats#290), at
- * every screen size, the cards toggle the charts that show while the layout holds the charts card
- * (`useChartToggles`), the views card among them, whose views chart takes the views line off the
- * engaged views chart (`summaryCharts`, stillstats#293), and the subscribers gained card and the
- * Subscribers card, whose net subscribers chart draws while the layout holds it (stillstats#294),
- * and the average view duration card, whose chart draws under the Day grouping alone
- * (stillstats#295). With `grouped` (`release_chart_grouping`, stillstats#249) the charts and the
- * numbers table group their days by the grouping in force, and with `chartToggles` too, the charts
- * draw the earlier range's line under their own while the cards show their change (stillstats#281).
+ * history, and an ended channel's note on its purge date, with the subscribe-again link to Settings
+ * for its owner. With `summaryRhythm` (`release_summary_rhythm`, stillstats#255) the grid holds no
+ * notes row: each card's note is in its toggletip (`cardNoteOf`), and the purge note, with its
+ * link, follows the grid, so the screen's gap puts it 1.5rem under the grid's last card, and each
+ * metric card and the Subscribers card is as tall as the lines its type can show, a row as its
+ * tallest card (stillstats#257). On a screen too small to stack the charts, the cards choose the
+ * one that shows, where more than one is drawn. With `chartToggles` (`release_chart_toggles`,
+ * stillstats#290), at every screen size, the cards toggle the charts that show while the layout
+ * holds the charts card (`useChartToggles`), the views card among them, whose views chart takes the
+ * views line off the engaged views chart (`summaryCharts`, stillstats#293), and the subscribers
+ * gained card and the Subscribers card, whose net subscribers chart draws while the layout holds it
+ * (stillstats#294), and the average view duration card, whose chart draws under the Day grouping
+ * alone (stillstats#295). With `grouped` (`release_chart_grouping`, stillstats#249) the charts and
+ * the numbers table group their days by the grouping in force, and with `chartToggles` too, the
+ * charts draw the earlier range's line under their own while the cards show their change
+ * (stillstats#281).
  */
 function SummaryFiguresView({
   view,
@@ -491,19 +491,18 @@ function AfterPublishPlace({
  * their cards and the purge note ends the summary (stillstats#255), and the processed note is the
  * controls bar's (stillstats#385). In a window after publish it asks the API for nothing, and in
  * its place shows the launch chart or, under "Publish day", the top by publish day engaged views,
- * both from the video list's answer (`list`). The list's row marked
- * (`markedVideoId`) accents its line, and a line selected on the chart marks its row (`onMark`); the
- * chart shows its own selection only while the mark is the chart's (`markedBy`). It
- * reads again when the saved currency changes, and only once every save made so far has settled, so
- * revenue never comes back in the currency before the change. With no channel yet, while the
- * channels are read, it holds the summary's place and reads nothing. In edit mode (`edit`,
- * stillstats#129) the grid's cards are focusable, each with its remove control; the placeholder and
- * a refusal carry no edit controls. Where the summary shows, App's `start` (stillstats#132) puts
- * "Choose a layout" in its whole place on a first run, while the summary is still read behind it,
- * so a pick draws its cards at once; and when the layout on view, edit mode's draft included, holds
- * no cards, the empty grid's "Add card" and "Choose default layout" above the grid, kept mounted
- * while the summary is read, so focus in them is not lost when it lands. Without `start`, as outside
- * App, neither shows.
+ * both from the video list's answer (`list`). The list's row marked (`markedVideoId`) accents its
+ * line, and a line selected on the chart marks its row (`onMark`); the chart shows its own
+ * selection only while the mark is the chart's (`markedBy`). It reads again when the saved currency
+ * changes, and only once every save made so far has settled, so revenue never comes back in the
+ * currency before the change. With no channel yet, while the channels are read, it holds the
+ * summary's place and reads nothing. In edit mode (`edit`, stillstats#129) the grid's cards are
+ * focusable, each with its remove control; the placeholder and a refusal carry no edit controls.
+ * Where the summary shows, App's `start` (stillstats#132) puts "Choose a layout" in its whole place
+ * on a first run, while the summary is still read behind it, so a pick draws its cards at once; and
+ * when the layout on view, edit mode's draft included, holds no cards, the empty grid's "Add card"
+ * and "Choose default layout" above the grid, kept mounted while the summary is read, so focus in
+ * them is not lost when it lands. Without `start`, as outside App, neither shows.
  */
 export function ChannelSummaryFigures({
   channel,
