@@ -6,6 +6,7 @@ import {
   daysFrom,
 } from '@creator-analytics/api-types'
 import type { HoverCard } from './chart-slider.ts'
+import { rangeDaysOf } from './custom-range.ts'
 import { dayCtrOf, daysCarryHistory, impressionsOf } from './history.ts'
 import type { Option } from './ListSelect.tsx'
 import type { ProductEvent } from './landing.ts'
@@ -193,7 +194,7 @@ function pointOf(days: ChartDay[]): ChartDay {
  * included, as `periodsOf` groups them: one a day under Day.
  */
 export function periodCountOf(from: string, to: string, grouping: ChartGrouping): number {
-  if (grouping === 'day') return daysFrom(from, to) + 1
+  if (grouping === 'day') return rangeDaysOf({ from, to })
   const { startOf, lengthOf } = periodRules[grouping]
   let count = 0
   for (let start = startOf(from); start <= to; start = addDays(start, lengthOf(start))) count += 1
