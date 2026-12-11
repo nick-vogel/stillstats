@@ -1,7 +1,6 @@
 import {
   type ChannelDay,
   type ChartGrouping,
-  lastDaysOf,
   otherSourcesOf,
   type RangeBounds,
   type RevenueAmounts,
@@ -12,11 +11,11 @@ import {
   type WindowChoice,
 } from '@creator-analytics/api-types'
 import { mostPeriodsOf, type Period, periodCountOf, periodNameOf } from './chart-grouping.ts'
-import { rangeDaysOf } from './custom-range.ts'
+import { prefillOf, rangeDaysOf } from './custom-range.ts'
 import { ctrTextOf, daysCarryHistory } from './history.ts'
 import { everyMetric, type MetricSet, rpmShownIn } from './metric-set.ts'
 import { moneyTextOf, rpmOf } from './revenue.ts'
-import { isCalendarWindow } from './route.ts'
+import { isWindowAfterPublish } from './route.ts'
 import { isSourceColumn, sortAnnouncementOf, type TableSort } from './tables.ts'
 import { daysCarryRevenue, type NumberColumn, numberColumns } from './views-chart.ts'
 import { watchHoursTextOf } from './watch-hours.ts'
@@ -320,8 +319,7 @@ export function windowDaysOf(choice: WindowChoice): number | null {
  * takes its height: its box's rows, with as many body rows as the window is expected to hold periods
  * up to ten. A custom range holds the periods its own days fall in (`periodCountOf`). Under a
  * grouping (stillstats#336), `bounds`, the channel's days from its last answer when there is one,
- * start and end the other windows as the API does: Lifetime from the creation day, and a calendar
- * window on the last processed day, from no earlier than the creation day. Otherwise a window holds
+ * start and end Lifetime and a calendar window as the API does (`prefillOf`). Otherwise a window holds
  * the most periods its days (`windowDaysOf`) can fall in (`mostPeriodsOf`), and Lifetime the whole
  * box.
  */
@@ -344,17 +342,9 @@ function periodsExpectedOf(
   bounds: RangeBounds | null,
 ): number | null {
   if (choice.window === 'custom') return periodCountOf(choice.range.from, choice.range.to, grouping)
-  if (grouping !== 'day' && bounds !== null) {
-    if (choice.window === 'lifetime') {
-      return bounds.creationDay
-        ? periodCountOf(bounds.creationDay, bounds.lastProcessedDay, grouping)
-        : null
-    }
-    if (isCalendarWindow(choice.window)) {
-      const days = videoWindowDays[choice.window]
-      const { from, to } = lastDaysOf(days, bounds.lastProcessedDay, bounds.creationDay)
-      return periodCountOf(from, to, grouping)
-    }
+  if (grouping !== 'day' && bounds !== null && !isWindowAfterPublish(choice.window)) {
+    const { from, to } = prefillOf(choice, bounds)
+    return from === '' ? null : periodCountOf(from, to, grouping)
   }
   const days = windowDaysOf(choice)
   return days === null ? null : mostPeriodsOf(days, grouping)
