@@ -186,6 +186,17 @@ describe('profileArgv', () => {
     ])
   })
 
+  it("runs the API package's perf-pull for perf-pull", () => {
+    expect(profileArgv({ profile: 'perf-pull', args: ['--from', '2026-12-11'] })).toEqual([
+      'pnpm',
+      '--filter',
+      '@creator-analytics/api',
+      'perf-pull',
+      '--from',
+      '2026-12-11',
+    ])
+  })
+
   // The wrapper runs a fixed command per profile. A command of the caller's choosing, such as
   // `env`, would print every decrypted value.
   it('refuses a profile it does not know', () => {
