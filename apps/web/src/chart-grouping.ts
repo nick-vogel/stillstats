@@ -274,6 +274,18 @@ export function periodNameOf(period: Period, locale?: string): string {
 }
 
 /**
+ * A period's name on the x axis, after the label `before` it, if any: its name (`periodNameOf`),
+ * except that a week's carries its year only where its range runs across two calendar years and its
+ * year is not that of the week before it, so the first label carries none (stillstats#336, Nick on
+ * 2026-12-10). The axis's labels are read together, where a row or a point is read alone.
+ */
+export function axisNameOf(period: Period, before: Period | undefined, locale?: string): string {
+  if (period.grouping !== 'week') return periodNameOf(period, locale)
+  const yearChanged = before !== undefined && yearOf(before.start) !== yearOf(period.start)
+  return periodRules.week.nameOf(period.start, locale, period.acrossYears && yearChanged)
+}
+
+/**
  * A hover card at a period's point: titled with the period's name, then a line that says how much
  * of the period it holds when it holds only part of it. The impressions and CTR charts (`history`)
  * say how much the stored history holds when it holds less than the range does.
