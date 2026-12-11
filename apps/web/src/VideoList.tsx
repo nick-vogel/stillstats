@@ -64,6 +64,7 @@ import {
   detailColumnsShownOf,
   hideSourcesOn,
   historyFiltersShownOf,
+  type ListHeadingNotes,
   listCaptionOf,
   listColumnsShownOf,
   listCurrencyNoteOf,
@@ -464,7 +465,8 @@ export function VideoList({
   /**
    * Whether `release_summary_rhythm` is on (stillstats#244), which App reads: off when absent. With
    * it on, the other sources heading reads "Other" and holds its note in a toggletip, or, with the
-   * revenue sources hidden, the Revenue heading holds it (stillstats#383).
+   * revenue sources hidden, the Revenue heading holds it (stillstats#383), and the Impressions
+   * heading, or the CTR heading without it, holds the note on the stored history (stillstats#386).
    */
   summaryRhythm?: boolean | undefined
 }) {
@@ -706,7 +708,7 @@ export function VideoList({
           markedVideoId={markedVideoId}
           onRowHover={onRowHover}
           controlsBar={controlsBar}
-          otherNoteInHeading={summaryRhythm}
+          notesInHeadings={summaryRhythm}
           onTableRead={() => {
             tableRead.current = true
           }}
@@ -734,7 +736,7 @@ export function VideoListRows({
   onRowHover,
   controlsBar,
   onTableRead,
-  otherNoteInHeading = false,
+  notesInHeadings = false,
 }: {
   shown: Omit<VideoListShown, 'body'>
   /** The shown body, which a refusal replaces before it gets here. */
@@ -755,12 +757,14 @@ export function VideoListRows({
    */
   onTableRead: () => void
   /**
-   * Whether the other sources heading reads "Other" and holds its note in a toggletip, or, with the
-   * revenue sources hidden, the Revenue heading holds it, wherever the list shows its revenue
-   * sources' button (`sourcesButtonShownOf`), as the sources could show there
-   * (`release_summary_rhythm`, stillstats#383). Off when absent.
+   * Whether headings hold the list's notes in toggletips (`release_summary_rhythm`), in place of
+   * lines: the other sources heading reads "Other" and holds its note, or, with the revenue sources
+   * hidden, the Revenue heading holds it, wherever the list shows its revenue sources' button
+   * (`sourcesButtonShownOf`), as the sources could show there (stillstats#383); and the Impressions
+   * heading, or, without it, the CTR heading, holds the note on the stored history, which leaves the
+   * line above the table (stillstats#386). Off when absent.
    */
-  otherNoteInHeading?: boolean | undefined
+  notesInHeadings?: boolean | undefined
 }) {
   const table = useRef<HTMLTableElement>(null)
   const tableShown = body.kind !== 'empty' && body.kind !== 'placeholder-empty'
@@ -795,13 +799,23 @@ export function VideoListRows({
       : undefined
   const sourceColumns = shownColumns.filter(({ column }) => column.source)
   const grouped = sourceColumns.length > 0
-  const noteInHeading = otherNoteInHeading && sourcesButtonShownOf(answer, switches)
+  const headingNotes: ListHeadingNotes = {
+    otherSources: notesInHeadings && sourcesButtonShownOf(answer, switches),
+    sourcesShown: grouped,
+    history:
+      notesInHeadings && historyNote
+        ? {
+            text: historyNote,
+            impressionsShown: shownColumns.some(({ column }) => column.sortKey === 'impressions'),
+          }
+        : null,
+  }
 
   function headingOf({ column, narrowOnly }: (typeof shownColumns)[number], rowSpan?: number) {
     return (
       <SortableHeading
         key={column.label}
-        {...listHeadingOf(column, noteInHeading, grouped)}
+        {...listHeadingOf(column, headingNotes)}
         sort={listHeadingSortOf(column, route.window, route.sort)}
         onSort={(sort) => {
           onTableRead()
@@ -823,7 +837,7 @@ export function VideoListRows({
         <>
           {newestAverageText && <p>{newestAverageText}</p>}
           {newestHistoryAverageText && <p>{newestHistoryAverageText}</p>}
-          {historyNote && <p className="note">{historyNote}</p>}
+          {historyNote && !notesInHeadings && <p className="note">{historyNote}</p>}
           {averageViewedNote && <p className="note">{averageViewedNote}</p>}
           {revenueNote && <p className="note">{revenueNote}</p>}
           <div className="video-list-scroll">

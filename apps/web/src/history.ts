@@ -121,9 +121,10 @@ export function historyStartIndexOf(days: ChartDay[]): number | null {
 }
 
 /**
- * The note on the history above the video list and in the video screen's traffic sources: the
- * newest day it holds (ADR 0017), and the history start when some numbers shown start before it
- * (`startsBefore`), as their "N of M days" labels say.
+ * The note on the history above the video list, or in a history heading's toggletip with
+ * `release_summary_rhythm` on (`storedHistoryNoteOf`, stillstats#386), and in the video screen's
+ * traffic sources: the newest day it holds (ADR 0017), and the history start when some numbers
+ * shown start before it (`startsBefore`), as their "N of M days" labels say.
  */
 export function historyNewestNoteOf(
   { firstDay, newestDay }: VideoListHistory,
