@@ -252,6 +252,7 @@ function SummaryFiguresView({
               revenueConsented={revenueConsented}
               subscribersCard={subscribersCard}
               grouped={grouped}
+              lastDay={view.lastProcessedDay}
             />
           }
         >
@@ -666,12 +667,18 @@ export function ChannelSummaryFigures({
   )
 
   // The channel's last processed day, where the placeholder of its next read ends a calendar window
-  // (stillstats#336).
+  // (stillstats#336): only from an answer read for this channel, as a switch of channel renders once
+  // with the last channel's answer still on view.
   useEffect(() => {
-    if (channelId !== null && view?.kind === 'figures') {
+    if (
+      channelId !== null &&
+      view?.kind === 'figures' &&
+      read?.kind === 'read' &&
+      read.key.startsWith(`${channelId}?`)
+    ) {
       rememberLastProcessedDayOf(channelId, view.lastProcessedDay)
     }
-  }, [channelId, view])
+  }, [channelId, view, read])
   const landed = useRangeFallback(view, route, navigate)
   const shown = summary !== null
   // Preload the chart library chunk in the background once the screen mounts so it lands alongside

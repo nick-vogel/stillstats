@@ -114,3 +114,32 @@ describe('the charts fallback while the chunk loads, with release_chart_toggles 
     expect(held).toEqual(landed)
   })
 })
+
+// stillstats#336: the numbers table's fallback holds a row per period the summary's own window
+// holds, its last day the answer's: the fake's ends on Sunday 4 October 2026, so the last 28 days
+// are four whole weeks, the heading row, four weeks and the total, where an unknown last day holds
+// five weeks.
+describe("the numbers table's fallback while the chunk loads, with release_chart_grouping on (stillstats#336)", () => {
+  test("under Week, it holds a row for each week of the answer's window", async () => {
+    const api = installFakeApi({})
+    api.clientSettings = {
+      ...api.clientSettings,
+      flags: { ...api.clientSettings.flags, release_chart_grouping: true },
+    }
+    api.summaryDays = Array.from({ length: 28 }, (_, i) => ({
+      day: addDays('2026-09-07', i),
+      engagedViews: 10 + i,
+      views: 20 + i,
+      estimatedMinutesWatched: 60,
+    }))
+
+    rendered = await renderApp('?window=last28&group=week')
+    const rows = rendered.container
+      .querySelector<HTMLElement>(
+        '.summary-grid > [data-card-type="numbersTable"] .placeholder-table',
+      )
+      ?.style.getPropertyValue('--rows')
+
+    expect(rows).toBe('6')
+  })
+})
