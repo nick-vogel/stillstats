@@ -969,6 +969,15 @@
    height stay as they are. It sits above a chooser label's stretched ::after, as the RPM line
    does, so a press on it opens the note and chooses no chart. The open note's paragraphs are at the
    notes' size, a reading width wide at most. No transition (ADR 0011). */
+/* A card holding an info button is its own stacking context, as a chooser card is (creator-analytics
+   issue 268), so the button's z-index 1 counts inside the card alone. In the page's stacking
+   context it tied the sticky controls bar's 1 and, later in the page, painted over the stuck bar,
+   and it painted over a page's open popup at z-index 0 (stillstats issue 384). */
+.card:has(> dt > .card-info) {
+  position: relative;
+  z-index: 0;
+}
+
 .card dt:has(> .card-info) {
   display: flex;
   align-items: center;
@@ -1582,8 +1591,9 @@
 }
 
 /* A grid item of the signed-in screen (or of a video's screen), so it sticks the length of the
-   page. Above the numbers table's sticky heading row, and below the account menu's popup (z-index
-   2, in components/ui/dropdown-menu.tsx). An inset panel inside the screen's column, on the page's
+   page. Above the numbers table's sticky heading row and the popups opened from the page (z-index
+   0, components/ui/popup-layer.ts), and below the account menu's popup (z-index 2, in
+   components/ui/dropdown-menu.tsx). An inset panel inside the screen's column, on the page's
    background: padding on every side, so the controls stand clear of its edges, and a line all
    round with the cards' 0.75rem radius, since a bottom line alone on rounded corners reads as cut
    off. It no longer runs into the gutter, on either side or beside the sidebar (creator-analytics
@@ -3571,12 +3581,14 @@
 }
 
 /* The screen is the container its notes' and its paragraphs' places read, so they hold the same
-   lines beside the open sidebar, the collapsed one and none. Its inline-size containment also
-   applies layout containment, so the screen is a stacking context and the containing block of a
-   fixed descendant: the account menu, the tooltips and the toast are portaled to the body, so the
-   screen holds none of them, and the toast's own rule below centres it on the screen's place, the
-   fixed sidebar is the screen's sibling, and the date range bar's stick still follows the window,
-   which stays the scroller (creator-analytics issues 477 and 508). */
+   lines beside the open sidebar, the collapsed one and none. Its inline-size container type gives
+   it no layout containment in Chrome, so the screen is neither a stacking context nor the
+   containing block of a fixed descendant: in Chrome 158 a fixed child sat against the window, and
+   a popup portaled to the body at z-index 0 painted under the controls bar's 1 (stillstats issue
+   384). The account menu, the tooltips and the toast are portaled to the body, the toast's own
+   rule below centres it on the screen's place, the fixed sidebar is the screen's sibling, and the
+   date range bar's stick follows the window, which stays the scroller (creator-analytics issues
+   477 and 508). */
 .signed-in-screen {
   container: signed-in-screen / inline-size;
 }
@@ -3675,9 +3687,9 @@
 
 /* Opaque, at the header's width, framed in the line. Z-index 2: above the sticky controls bar's 1,
    which a 1 would tie and, later in the page, lose to (the browser walk pressed the date range
-   select through the panel), and the numbers table's own stacking context at 0; level with the
-   popups (components/ui), which Base UI portals to the body's end, so one opened later shows
-   above it; below the toast's 3. No transition or animation (ADR 0011). */
+   select through the panel), the numbers table's own stacking context and the page's popups at 0;
+   level with the bar's and the sidebar's popups (components/ui/popup-layer.ts), which Base UI
+   portals to the body's end, so one opened later shows above it; below the toast's 3. No transition or animation (ADR 0011). */
 .header-menu-panel:not([hidden]) {
   position: absolute;
   inset-inline: 0;

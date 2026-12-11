@@ -205,6 +205,7 @@ export function ControlsBar({
           </PopoverTrigger>
         )}
         <PopoverContent
+          layer="top"
           ref={popup}
           anchor={opener}
           initialFocus={() => focusTargetDayIn(popup.current) ?? true}

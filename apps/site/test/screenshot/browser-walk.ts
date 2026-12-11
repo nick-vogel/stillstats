@@ -190,7 +190,11 @@
 // its card, or on Last 365 days when the impressions or CTR line is not "No history". At 1440px and 375px a real
 // press on "About this revenue" and on "About the stored history" opens each card's toggletip,
 // holding its note, inside the window, a real Escape closes it with focus back on its button, and
-// a real Enter on the button opens it again; at 1440px and 375px, in Everything and with the
+// a real Enter on the button opens it again; at 1440px and 375px it fails when that toggletip or
+// an upload marker's tooltip, or its button, paints over the stuck controls bar once the page
+// scrolls its button under the bar, when the popup has left its button, or when the popup of a
+// button just under the bar opens other than below it, and at 1280px and 375px when anything
+// paints over the custom range's Popover or, at 1280px, the account menu (stillstats#384); at 1440px and 375px, in Everything and with the
 // numbers table before the charts, it fails when the charts or the numbers table starts other than
 // 1.5rem below what precedes it, or any other grid child other than 1rem, or two side by side are
 // other than 1rem apart (stillstats#256, which settles stillstats#166), and, with the rhythm off,
@@ -9945,6 +9949,286 @@ try {
           await closedOnEscape()
         }
       }),
+    )
+  }
+
+  // stillstats#384: a popup that opens from the page draws under the sticky controls bar and never
+  // over it, and one whose button is in the bar or the sidebar draws over the page. Each check reads
+  // Chrome's own hit testing, every 4px where a popup or its button meets the stuck bar.
+  const stuckBar = `document.querySelector('.controls-bar')`
+  /** Waits out Base UI placing an open popup again after a scroll, then two frames. */
+  async function placedAgain(): Promise<void> {
+    await delay(100)
+    await evaluate(
+      'new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))',
+    )
+  }
+  /** Scrolls the page by `by` pixels and waits for the popups to be placed again. */
+  async function scrollBy(by: number): Promise<void> {
+    await evaluate(`window.scrollTo({ top: window.scrollY + ${by}, behavior: 'instant' })`)
+    await placedAgain()
+  }
+  /** The bar's box, and whether it is stuck at the window's top. */
+  const barBox = async () =>
+    (await evaluate(`(() => {
+      const box = ${stuckBar}.getBoundingClientRect()
+      return { top: box.top, bottom: box.bottom, height: box.height, stuck: box.top <= 0.5 }
+    })()`)) as { top: number; bottom: number; height: number; stuck: boolean }
+  /**
+   * Where the element of `objectId` (a popup's button) or the popup `popup`, a page expression,
+   * paints over the stuck bar: one line for each, at the first point found.
+   */
+  async function paintedOverTheBar(
+    objectId: string,
+    popup: string,
+    where: string,
+  ): Promise<string[]> {
+    return (await on(
+      objectId,
+      `function (where) {
+        const bar = ${stuckBar}
+        const barBox = bar.getBoundingClientRect()
+        const found = []
+        for (const [name, element] of [['its button', this], ['the popup', ${popup}]]) {
+          if (!element) continue
+          const box = element.getBoundingClientRect()
+          const left = Math.max(box.left, barBox.left)
+          const right = Math.min(box.right, barBox.right)
+          const top = Math.max(box.top, barBox.top)
+          const bottom = Math.min(box.bottom, barBox.bottom)
+          search: for (let x = left + 1; x < right - 1; x += 4) {
+            for (let y = top + 1; y < bottom - 1; y += 4) {
+              const shown = document.elementFromPoint(x, y)
+              if (bar.contains(shown)) continue
+              const text = (shown?.textContent ?? '').trim().slice(0, 40)
+              found.push(where + ' ' + name + ' paints over the stuck bar at ' + Math.round(x) + ', ' + Math.round(y) + ': ' + String(shown?.tagName).toLowerCase() + ' "' + text + '"')
+              break search
+            }
+          }
+        }
+        return found
+      }`,
+      where,
+    )) as string[]
+  }
+  /**
+   * How the popup `popup`, a page expression, sits against its button, the element of `objectId`:
+   * null when it is closed, and otherwise its top, whether it is below the button, and the gap
+   * between them, negative where they overlap.
+   */
+  async function popupBeside(
+    objectId: string,
+    popup: string,
+  ): Promise<{ top: number; below: boolean; gap: number } | null> {
+    return (await on(
+      objectId,
+      `function () {
+        const popup = ${popup}
+        if (!popup) return null
+        const box = popup.getBoundingClientRect()
+        const button = this.getBoundingClientRect()
+        const below = box.top >= button.top
+        return { top: box.top, below, gap: below ? box.top - button.bottom : button.top - box.bottom }
+      }`,
+    )) as { top: number; below: boolean; gap: number } | null
+  }
+  /** The element of `objectId`'s top. */
+  const topOf = async (objectId: string) =>
+    (await on(objectId, 'function () { return this.getBoundingClientRect().top }')) as number
+  const revenueToggletip = `document.querySelector('[role="dialog"][aria-label="${cardNoteNames.revenue}"]')`
+  const markerTooltip = `document.querySelector('[data-slot="tooltip-content"]')`
+  /**
+   * A page popup: its name in a failure, the popup as a page expression, the element its button
+   * scrolls with (the revenue card's info button, or the upload marker row), and how it opens and
+   * closes, the opening giving its button.
+   */
+  type PagePopup = {
+    what: string
+    popup: string
+    holder: () => Promise<string>
+    open: (where: string) => Promise<string>
+    close: (button: string, where: string) => Promise<void>
+  }
+  const pagePopups: PagePopup[] = [
+    {
+      what: "the revenue card's toggletip",
+      popup: revenueToggletip,
+      holder: () => controlOnceShown('button', cardNoteNames.revenue),
+      // A real press on the info button.
+      open: async (where) => {
+        const button = await control('button', cardNoteNames.revenue)
+        const at = await centreOf(button)
+        await pressAt(at.x, at.y)
+        await waitFor(`${revenueToggletip} !== null`, `${where} the press opened no toggletip`, 30)
+        return button
+      },
+      close: async (_button, where) => {
+        await pressKey('Escape', 27)
+        await waitFor(`${revenueToggletip} === null`, `${where} Escape left it open`, 30)
+      },
+    },
+    {
+      what: "the second upload marker's tooltip",
+      popup: markerTooltip,
+      holder: () => controlOnceShown('group', 'Uploads'),
+      // A real Right arrow from the first marker, as the creator-analytics#281 step does.
+      open: async (where) => {
+        await on(
+          await control('group', 'Uploads'),
+          `function () { ${uploadMarkersIn}[0].focus({ preventScroll: true }) }`,
+        )
+        await pressKey('ArrowRight', 39)
+        await waitFor(`${markerTooltip} !== null`, `${where} the marker shows no tooltip`, 30)
+        const { result } = (await send('Runtime.evaluate', {
+          expression: 'document.activeElement',
+        })) as { result: { objectId?: string } }
+        if (!result.objectId) throw new Error(`${where} no marker is focused`)
+        return result.objectId
+      },
+      close: async (button, where) => {
+        await pressKey('Escape', 27)
+        await on(button, 'function () { this.blur() }')
+        await waitFor(`${markerTooltip} === null`, `${where} the tooltip did not close`, 30)
+      },
+    },
+  ]
+  const pageWidths = [
+    ['1440px', wideAt(1440)],
+    ['375px', narrow],
+  ] as const
+
+  // With the summary rhythm on, on the paid sample channel, at 1440px and at 375px: each page popup
+  // opens with its button in the middle of the window, and the page scrolls until the button's
+  // centre sits under the stuck bar. The popup has closed or still sits beside its button, at most
+  // 12px from it, and neither paints over the bar. This failed before the fix: both popups sat at
+  // z-index 2 over the bar's 1, and at 1440px the info button's own z-index 1, later in the page
+  // than the bar's, painted over it too.
+  for (const [width, metrics] of pageWidths) {
+    await walk(`state: a page's popups stay under the stuck controls bar at ${width}`, () =>
+      withSummaryRhythm(async () => {
+        await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+        await goTo({ path: '/app/', page: false })
+        const failures: string[] = []
+        for (const { what, popup, holder, open, close } of pagePopups) {
+          const where = `At ${width} ${what}:`
+          await on(await holder(), `function () { this.scrollIntoView({ block: 'center' }) }`)
+          await placedAgain()
+          const button = await open(where)
+          const { y } = await centreOf(button)
+          await scrollBy(y - (await barBox()).height / 2)
+          const bar = await barBox()
+          const { y: under } = await centreOf(button)
+          if (!(bar.stuck && under > bar.top && under < bar.bottom)) {
+            throw new Error(`${where} its button's centre at ${under}px is not under the stuck bar`)
+          }
+          const beside = await popupBeside(button, popup)
+          if (beside && (beside.gap < -1 || beside.gap > 12)) {
+            failures.push(`${where} the open popup is ${beside.gap}px from its button`)
+          }
+          failures.push(...(await paintedOverTheBar(button, popup, where)))
+          await close(button, where)
+        }
+        if (failures.length > 0) throw new Error(failures.join('; '))
+      }),
+    )
+  }
+
+  // At 1440px and at 375px, each page popup opens with its button's top 2px under the stuck bar,
+  // and opens below its button, clear of the bar. This failed before the fix: the marker's tooltip
+  // opened on its button's top side, over the bar.
+  for (const [width, metrics] of pageWidths) {
+    await walk(
+      `state: a page's popup by the stuck controls bar opens below its button at ${width}`,
+      () =>
+        withSummaryRhythm(async () => {
+          await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+          await goTo({ path: '/app/', page: false })
+          const failures: string[] = []
+          for (const { what, popup, holder, open, close } of pagePopups) {
+            const where = `At ${width} ${what}:`
+            const held = await holder()
+            await on(held, `function () { this.scrollIntoView({ block: 'center' }) }`)
+            await placedAgain()
+            await scrollBy((await topOf(held)) - (await barBox()).height - 2)
+            const bar = await barBox()
+            const gap = (await topOf(held)) - bar.bottom
+            if (!bar.stuck || gap < 1 || gap > 3) {
+              throw new Error(`${where} its button is not just under the stuck bar: ${gap}px`)
+            }
+            const button = await open(where)
+            const beside = await popupBeside(button, popup)
+            if (!beside) {
+              failures.push(`${where} the popup closed as it opened`)
+            } else if (!beside.below || beside.gap < -1 || beside.top < bar.bottom - 0.5) {
+              failures.push(
+                `${where} the popup did not open below its button, clear of the bar: ${JSON.stringify({ ...beside, barBottom: bar.bottom })}`,
+              )
+            }
+            await close(button, where)
+          }
+          if (failures.length > 0) throw new Error(failures.join('; '))
+        }),
+    )
+  }
+
+  // At 1280px and 375px, on the list's route scrolled by 400px, so the summary sits under the stuck
+  // bar: the custom range's Popover, opened from the date range select in the bar, is the topmost
+  // element every 8px across its box, where it meets the bar too; at 1280px the account menu,
+  // opened by a real press on the sidebar's account row, is the same. The filters in the bar are
+  // native selects, whose picker the browser draws outside the page, where no z-index reaches,
+  // and headless Chrome draws none to check (`pick`).
+  for (const [width, metrics] of [
+    ['1280px', viewport],
+    ['375px', narrow],
+  ] as const) {
+    await walk(
+      `state: the bar's and the sidebar's popups open over the page at ${width}`,
+      async () => {
+        try {
+          await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+          await goTo({ path: '/app/', page: false })
+          await scrollBy(400)
+          if (!(await barBox()).stuck) throw new Error(`At ${width} the bar is not stuck`)
+          /** Where something else paints over the popup `popup`, a page expression, as one line. */
+          const coveredAt = async (popup: string) =>
+            (await evaluate(`(() => {
+            const popup = ${popup}
+            const box = popup.getBoundingClientRect()
+            // 16px in from the sides, clear of the rounded corners, and 2px from the top and the
+            // bottom, so the band where the Popover meets the bar is read.
+            for (let x = box.left + 16; x < box.right - 16; x += 8) {
+              for (let y = box.top + 2; y < box.bottom - 2; y += 8) {
+                const shown = document.elementFromPoint(x, y)
+                if (popup.contains(shown)) continue
+                return Math.round(x) + ', ' + Math.round(y) + ' shows ' + String(shown?.tagName).toLowerCase() + ' "' + (shown?.textContent ?? '').trim().slice(0, 40) + '"'
+              }
+            }
+            return null
+          })()`)) as string | null
+          const failures: string[] = []
+          const select = await control('combobox', 'Date range')
+          await on(select, 'function () { this.focus() }')
+          await pick(select, 'custom')
+          await waitFor(`!!${rangeDialog}`, `At ${width} "Custom range" opened no dialog`, 30)
+          const range = await coveredAt(rangeDialog)
+          if (range !== null) failures.push(`At ${width} the custom range's Popover at ${range}`)
+          await pressKey('Escape', 27)
+          await waitFor(`!${rangeDialog}`, `At ${width} Escape did not close the dialog`, 30)
+          if (metrics === viewport) {
+            const { x, y } = await centreOf(await control('button', accountRow))
+            await pressAt(x, y)
+            await waitFor(menuOpen, `At ${width} the account menu did not open`, 30)
+            const menu = await coveredAt(`document.querySelector('[role="menu"]')`)
+            if (menu !== null) failures.push(`At ${width} the account menu at ${menu}`)
+            await pressKey('Escape', 27)
+            await waitFor(menuClosed, `At ${width} the account menu did not close on Escape`, 30)
+          }
+          if (failures.length > 0) throw new Error(failures.join('; '))
+        } finally {
+          await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
+          await goTo({ path: '/app/', page: false })
+        }
+      },
     )
   }
 

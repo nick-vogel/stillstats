@@ -19,7 +19,12 @@ export function Toggletip({ note: { name, texts } }: { note: CardNote }) {
       <PopoverTrigger className="card-info" aria-label={name}>
         <InfoIcon aria-hidden="true" />
       </PopoverTrigger>
-      <PopoverContent className="card-info-popup" aria-label={name} aria-describedby={describedBy}>
+      <PopoverContent
+        layer="page"
+        className="card-info-popup"
+        aria-label={name}
+        aria-describedby={describedBy}
+      >
         {texts.map((text, index) => (
           <p key={text} id={`${id}-${index}`}>
             {text}
