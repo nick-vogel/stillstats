@@ -1,6 +1,6 @@
 {
-  "release_card_comparison": false,
-  "release_chart_grouping": false,
+  "release_card_comparison": true,
+  "release_chart_grouping": true,
   "release_chart_toggles": true,
-  "release_summary_rhythm": false
+  "release_summary_rhythm": true
 }
