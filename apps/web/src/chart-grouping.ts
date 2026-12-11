@@ -213,6 +213,7 @@ function pointOf(days: ChartDay[]): ChartDay {
  * included, as `periodsOf` groups them: one a day under Day.
  */
 export function periodCountOf(from: string, to: string, grouping: ChartGrouping): number {
+  if (from > to) return 0
   if (grouping === 'day') return rangeDaysOf({ from, to })
   const { numberOf } = periodRules[grouping]
   return numberOf(to) - numberOf(from) + 1

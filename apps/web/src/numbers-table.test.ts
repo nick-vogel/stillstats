@@ -346,6 +346,16 @@ describe('the rows the numbers table holds a place for while its numbers are rea
       ).toBe(rows)
     },
   )
+
+  // A channel created inside YouTube's processing delay has a creation day after its last processed
+  // day, so its window holds no day and the place only its heading and total rows.
+  test.each(['lifetime', 'last28'] as const)(
+    '%s under Week on a channel created after its last processed day holds no period: 2',
+    (window) => {
+      const bounds = { creationDay: '2026-10-07', lastProcessedDay: '2026-10-06' }
+      expect(numbersTableRowsOf({ window }, false, 'week', bounds)).toBe(2)
+    },
+  )
 })
 
 // stillstats#357: the days a window is expected to hold, which the charts placeholder works the
