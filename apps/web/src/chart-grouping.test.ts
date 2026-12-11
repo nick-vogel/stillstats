@@ -353,6 +353,24 @@ describe("the numbers table's place under a grouping", () => {
   )
 })
 
+describe('a custom range at the edge of the years an address takes, under a grouping', () => {
+  // The address takes December 9999, which the API refuses as outside the channel's days. The
+  // placeholder draws first, so it has to finish counting the range's periods for the refusal to
+  // land and the page to fall back to the last 28 days.
+  test.each(['week', 'month', 'quarter'] as const)(
+    'under %s, the placeholder draws, the API refuses the range and the page falls back to the last 28 days',
+    async (grouping) => {
+      const api = groupingApi(daysOf('2026-09-07', 28))
+      const refused = { status: 400, body: { error: 'invalid_range' } }
+      api.failNext('GET /api/channels/c-1/summary', refused)
+      api.failNext('GET /api/channels/c-1/videos', refused)
+      await render(`?window=custom&from=9999-12-01&to=9999-12-31&group=${grouping}`)
+
+      expect(rendered?.address()).toBe(`?group=${grouping}`)
+    },
+  )
+})
+
 /** How many groupings a toolbar offers, or null with no toolbar, as under Day alone. */
 function segmentsIn(toolbar: Element | null | undefined): number | null {
   return toolbar ? toolbar.querySelectorAll('[data-slot="radio-group-item"]').length : null

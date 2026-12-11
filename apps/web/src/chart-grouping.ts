@@ -77,6 +77,15 @@ function yearOf(day: string | undefined): string | undefined {
   return day?.slice(0, 4)
 }
 
+function yearNumberOf(day: string): number {
+  return Number(day.slice(0, 4))
+}
+
+/** A day's month, 0 for January. */
+function monthNumberOf(day: string): number {
+  return Number(day.slice(5, 7)) - 1
+}
+
 /** The first day of the month `months` months after the month of `day`. */
 function monthStartOf(day: string, months = 0): string {
   const date = dateOf(day)
@@ -100,6 +109,12 @@ const periodRules: Record<
   {
     startOf: (day: string) => string
     lengthOf: (start: string) => number
+    /**
+     * The number of a day's period in a count of every period, read from the day's text alone, so
+     * the periods between two days take the same few steps for any four-digit year an address
+     * holds, where stepping through them reaches a year a date's text cannot write.
+     */
+    numberOf: (day: string) => number
     /** Its name; `withYear` asks a name that may leave its year out to carry it. */
     nameOf: (start: string, locale: string | undefined, withYear: boolean) => string
   }
@@ -108,6 +123,8 @@ const periodRules: Record<
     // getUTCDay counts from Sunday, 0; a week runs Monday to Sunday.
     startOf: (day) => addDays(day, -((dateOf(day).getUTCDay() + 6) % 7)),
     lengthOf: () => 7,
+    // Monday 5 January 1970 starts week 0.
+    numberOf: (day) => Math.floor(daysFrom('1970-01-05', day) / 7),
     nameOf: (start, locale, withYear) =>
       chartGroupingText.weekOf(
         dateTextOf(
@@ -120,11 +137,13 @@ const periodRules: Record<
   month: {
     startOf: (day) => monthStartOf(day),
     lengthOf: (start) => daysFrom(start, monthStartOf(start, 1)),
+    numberOf: (day) => yearNumberOf(day) * 12 + monthNumberOf(day),
     nameOf: (start, locale) => dateTextOf(start, { month: 'short', year: 'numeric' }, locale),
   },
   quarter: {
     startOf: (day) => monthStartOf(day, -(dateOf(day).getUTCMonth() % 3)),
     lengthOf: (start) => daysFrom(start, monthStartOf(start, 3)),
+    numberOf: (day) => yearNumberOf(day) * 4 + Math.floor(monthNumberOf(day) / 3),
     nameOf: (start, locale) =>
       chartGroupingText.quarterOf(
         Math.floor(dateOf(start).getUTCMonth() / 3) + 1,
@@ -195,18 +214,9 @@ function pointOf(days: ChartDay[]): ChartDay {
  */
 export function periodCountOf(from: string, to: string, grouping: ChartGrouping): number {
   if (grouping === 'day') return rangeDaysOf({ from, to })
-  const { startOf, lengthOf } = periodRules[grouping]
-  let count = 0
-  for (let start = startOf(from); start <= to; start = addDays(start, lengthOf(start))) count += 1
-  return count
+  const { numberOf } = periodRules[grouping]
+  return numberOf(to) - numberOf(from) + 1
 }
-
-/**
- * `mostPeriodsOf`'s answers, by grouping and day count, as each is the same on every call. Uncached,
- * a month or a quarter took 10 to 28ms a call in Vitest on 2026-12-10, longer than a frame, and the
- * placeholder renders it on each read.
- */
-const mostPeriods = new Map<string, number>()
 
 /**
  * The most periods of `grouping` a range of `dayCount` days can fall in, wherever it ends, which it
@@ -216,15 +226,11 @@ const mostPeriods = new Map<string, number>()
  */
 export function mostPeriodsOf(dayCount: number, grouping: ChartGrouping): number {
   if (grouping === 'day') return dayCount
-  const key = `${grouping}:${dayCount}`
-  const known = mostPeriods.get(key)
-  if (known !== undefined) return known
   let most = 0
   for (let offset = 0; offset < (grouping === 'week' ? 7 : 4 * 365 + 1); offset++) {
     const to = addDays('2024-01-01', offset)
     most = Math.max(most, periodCountOf(addDays(to, 1 - dayCount), to, grouping))
   }
-  mostPeriods.set(key, most)
   return most
 }
 

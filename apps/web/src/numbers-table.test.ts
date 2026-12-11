@@ -327,6 +327,25 @@ describe('the rows the numbers table holds a place for while its numbers are rea
     const range = { from: '2026-09-02', to: '2026-09-22' }
     expect(numbersTableRowsOf({ window: 'custom', range }, false, 'week', null)).toBe(6)
   })
+
+  // An address takes any four-digit year, and the API refuses a range outside the channel's days
+  // only once the placeholder has drawn. Wednesday 1 to Friday 31 December 9999 falls in five weeks,
+  // and Saturday 1 to Thursday 20 January in the year 0 in four.
+  test.each([
+    ['9999-12-01', '9999-12-31', 'week', 7],
+    ['9999-12-01', '9999-12-31', 'month', 3],
+    ['9999-12-01', '9999-12-31', 'quarter', 3],
+    ['0000-01-01', '0000-01-20', 'week', 6],
+    ['0000-01-01', '0000-01-20', 'month', 3],
+    ['0000-01-01', '0000-01-20', 'quarter', 3],
+  ] as const)(
+    'a custom range from %s to %s at the edge of the years an address takes holds its periods under %s: %i',
+    (from, to, grouping, rows) => {
+      expect(
+        numbersTableRowsOf({ window: 'custom', range: { from, to } }, false, grouping, null),
+      ).toBe(rows)
+    },
+  )
 })
 
 // stillstats#357: the days a window is expected to hold, which the charts placeholder works the
