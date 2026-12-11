@@ -986,4 +986,236 @@ describe('seam 6: API requests persist their timing rows in batches (stillstats#
 
     expect(observedStores).toEqual([undefined, undefined])
   })
+
+  const sampleTiming = (route: string, offsetSeconds: number) => ({
+    finishedAt: new Date(noonToday.getTime() + offsetSeconds * 1000),
+    method: 'GET',
+    route,
+    status: 200,
+    totalMs: 1,
+    reads: [] as RequestRead[],
+  })
+
+  test('a full batch buffered during an in-flight flush chains immediately once the first flush succeeds', async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    let releaseFirstFlush: (() => void) | undefined
+    const firstFlushBlocked = new Promise<void>((resolve) => {
+      releaseFirstFlush = resolve
+    })
+    let firstFlushDone: (() => void) | undefined
+    const firstFlushFinished = new Promise<void>((resolve) => {
+      firstFlushDone = resolve
+    })
+    let secondFlushDone: (() => void) | undefined
+    const secondFlushFinished = new Promise<void>((resolve) => {
+      secondFlushDone = resolve
+    })
+    let flushCalls = 0
+    const writer = createRequestTimingWriter({
+      database: {
+        asAnonymous: async (work) => {
+          flushCalls += 1
+          const call = flushCalls
+          if (call === 1) await firstFlushBlocked
+          const result = await web.asAnonymous(work)
+          if (call === 1) firstFlushDone?.()
+          if (call === 2) secondFlushDone?.()
+          return result
+        },
+      },
+      reporter: recordingReporter(),
+      logger: createLogger(() => undefined),
+      batchSize: 2,
+      flushIntervalMs: 60_000,
+    })
+
+    try {
+      writer.record(sampleTiming('/api/one', 1))
+      writer.record(sampleTiming('/api/two', 2))
+      writer.record(sampleTiming('/api/three', 3))
+      writer.record(sampleTiming('/api/four', 4))
+      expect(flushCalls).toBe(1)
+
+      releaseFirstFlush?.()
+      await firstFlushFinished
+      // Let flush 1's finally handler run and start the chained flush without waiting on the timer.
+      await new Promise((resolve) => setImmediate(resolve))
+      expect(flushCalls).toBe(2)
+      await secondFlushFinished
+
+      expect((await storedTimingsOf(web)).map(({ route }) => route)).toEqual([
+        '/api/one',
+        '/api/two',
+        '/api/three',
+        '/api/four',
+      ])
+    } finally {
+      releaseFirstFlush?.()
+      await writer.close()
+    }
+  })
+
+  test('a failed flush does not immediately chain another flush even when a full batch is waiting', async () => {
+    let releaseFirstFlush: (() => void) | undefined
+    const firstFlushBlocked = new Promise<void>((resolve) => {
+      releaseFirstFlush = resolve
+    })
+    let firstFlushRejected: (() => void) | undefined
+    const firstFlushDone = new Promise<void>((resolve) => {
+      firstFlushRejected = resolve
+    })
+    let flushCalls = 0
+    const reporter = recordingReporter()
+    const writer = createRequestTimingWriter({
+      database: {
+        asAnonymous: async () => {
+          flushCalls += 1
+          if (flushCalls === 1) {
+            await firstFlushBlocked
+            firstFlushRejected?.()
+            throw new Error('database unavailable')
+          }
+          throw new Error('unexpected chained flush')
+        },
+      },
+      reporter,
+      logger: createLogger(() => undefined),
+      batchSize: 2,
+      flushIntervalMs: 60_000,
+    })
+
+    try {
+      writer.record(sampleTiming('/api/one', 1))
+      writer.record(sampleTiming('/api/two', 2))
+      writer.record(sampleTiming('/api/three', 3))
+      writer.record(sampleTiming('/api/four', 4))
+      expect(flushCalls).toBe(1)
+
+      releaseFirstFlush?.()
+      await firstFlushDone
+      await new Promise((resolve) => setImmediate(resolve))
+
+      expect(flushCalls).toBe(1)
+      expect(reporter.reports).toHaveLength(1)
+    } finally {
+      releaseFirstFlush?.()
+      await writer.close()
+    }
+  })
+
+  test('settled flushes rows buffered below batchSize while a flush was in flight', async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    let releaseFirstFlush: (() => void) | undefined
+    const firstFlushBlocked = new Promise<void>((resolve) => {
+      releaseFirstFlush = resolve
+    })
+    let flushCalls = 0
+    const writer = createRequestTimingWriter({
+      database: {
+        asAnonymous: async (work) => {
+          flushCalls += 1
+          if (flushCalls === 1) await firstFlushBlocked
+          return web.asAnonymous(work)
+        },
+      },
+      reporter: recordingReporter(),
+      logger: createLogger(() => undefined),
+      batchSize: 2,
+      flushIntervalMs: 60_000,
+    })
+
+    try {
+      writer.record(sampleTiming('/api/one', 1))
+      writer.record(sampleTiming('/api/two', 2))
+      writer.record(sampleTiming('/api/three', 3))
+      expect(flushCalls).toBe(1)
+
+      const settled = writer.settled()
+      releaseFirstFlush?.()
+      await settled
+
+      expect(flushCalls).toBe(2)
+      expect((await storedTimingsOf(web)).map(({ route }) => route)).toEqual([
+        '/api/one',
+        '/api/two',
+        '/api/three',
+      ])
+    } finally {
+      releaseFirstFlush?.()
+      await writer.close()
+    }
+  })
+
+  test('rows buffered below batchSize while a flush is in flight wait for the next periodic timer tick rather than chaining immediately', async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    let releaseFirstFlush: (() => void) | undefined
+    const firstFlushBlocked = new Promise<void>((resolve) => {
+      releaseFirstFlush = resolve
+    })
+    let firstFlushDone: (() => void) | undefined
+    const firstFlushFinished = new Promise<void>((resolve) => {
+      firstFlushDone = resolve
+    })
+    let secondFlushDone: (() => void) | undefined
+    const secondFlushFinished = new Promise<void>((resolve) => {
+      secondFlushDone = resolve
+    })
+    let flushCalls = 0
+    const writer = createRequestTimingWriter({
+      database: {
+        asAnonymous: async (work) => {
+          flushCalls += 1
+          const call = flushCalls
+          if (call === 1) await firstFlushBlocked
+          const result = await web.asAnonymous(work)
+          if (call === 1) firstFlushDone?.()
+          if (call === 2) secondFlushDone?.()
+          return result
+        },
+      },
+      reporter: recordingReporter(),
+      logger: createLogger(() => undefined),
+      batchSize: 2,
+      flushIntervalMs: 60,
+    })
+
+    try {
+      writer.record(sampleTiming('/api/one', 1))
+      writer.record(sampleTiming('/api/two', 2))
+      writer.record(sampleTiming('/api/three', 3))
+      expect(flushCalls).toBe(1)
+
+      releaseFirstFlush?.()
+      await firstFlushFinished
+      // Flush 1's finally runs on the next tick without chaining a partial batch immediately.
+      await new Promise((resolve) => setImmediate(resolve))
+      expect(flushCalls).toBe(1)
+
+      await Promise.race([
+        secondFlushFinished,
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error('periodic timer did not flush the buffered row')), 500),
+        ),
+      ])
+
+      expect(flushCalls).toBe(2)
+      expect((await storedTimingsOf(web)).map(({ route }) => route)).toEqual([
+        '/api/one',
+        '/api/two',
+        '/api/three',
+      ])
+    } finally {
+      releaseFirstFlush?.()
+      await writer.close()
+    }
+  })
 })
