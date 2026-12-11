@@ -631,7 +631,11 @@ describe('seam 6: API requests persist their timing rows in batches (stillstats#
         return web.asAnonymous(work)
       },
     }
-    const api = await startApi(countedWeb, { clock: clock.now })
+    const api = await startApi(countedWeb, {
+      clock: clock.now,
+      // Long enough that no periodic tick lands mid-test and splits the batch.
+      timingWriter: { flushIntervalMs: 3_600_000 },
+    })
     const browser = new Browser(api.origin)
 
     const responses = await Promise.all(
@@ -651,7 +655,11 @@ describe('seam 6: API requests persist their timing rows in batches (stillstats#
     const firstFinish = new Date('2026-10-07T19:00:00.000Z')
     const secondFinish = new Date('2026-10-07T19:00:05.000Z')
     const flushTime = new Date('2026-10-07T19:00:30.000Z')
-    const api = await startApi(web, { clock: clock.now })
+    const api = await startApi(web, {
+      clock: clock.now,
+      // Long enough that no periodic tick flushes before clock.set(flushTime).
+      timingWriter: { flushIntervalMs: 3_600_000 },
+    })
     const browser = new Browser(api.origin)
 
     clock.set(firstFinish)
@@ -732,7 +740,11 @@ describe('seam 6: API requests persist their timing rows in batches (stillstats#
       asAdmin: web.asAdmin.bind(web),
       asAnonymous: () => Promise.reject(failure),
     }
-    const api = await startApi(failingAnonymous, { clock: clock.now })
+    const api = await startApi(failingAnonymous, {
+      clock: clock.now,
+      // Long enough that no periodic tick lands mid-test and splits the failed batch.
+      timingWriter: { flushIntervalMs: 3_600_000 },
+    })
     const browser = new Browser(api.origin)
     const channelId = randomUUID()
 
@@ -884,7 +896,8 @@ describe('seam 6: API requests persist their timing rows in batches (stillstats#
       logger: createLogger((_level, line) => logs.push(line)),
       batchSize: 10,
       maxBuffered: 2,
-      flushIntervalMs: 60_000,
+      // Long enough that no periodic tick lands before settled() flushes the single batch.
+      flushIntervalMs: 3_600_000,
     })
     try {
       for (const second of [0, 1, 2, 3]) {
@@ -1026,7 +1039,8 @@ describe('seam 6: API requests persist their timing rows in batches (stillstats#
       reporter: recordingReporter(),
       logger: createLogger(() => undefined),
       batchSize: 2,
-      flushIntervalMs: 60_000,
+      // Long enough that no periodic tick lands mid-test and changes the flush count.
+      flushIntervalMs: 3_600_000,
     })
 
     try {
@@ -1081,7 +1095,8 @@ describe('seam 6: API requests persist their timing rows in batches (stillstats#
       reporter,
       logger: createLogger(() => undefined),
       batchSize: 2,
-      flushIntervalMs: 60_000,
+      // Long enough that no periodic tick lands mid-test and changes the flush count.
+      flushIntervalMs: 3_600_000,
     })
 
     try {
@@ -1124,7 +1139,8 @@ describe('seam 6: API requests persist their timing rows in batches (stillstats#
       reporter: recordingReporter(),
       logger: createLogger(() => undefined),
       batchSize: 2,
-      flushIntervalMs: 60_000,
+      // Long enough that no periodic tick triggers flush 2 before settled().
+      flushIntervalMs: 3_600_000,
     })
 
     try {
