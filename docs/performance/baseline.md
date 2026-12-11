@@ -201,12 +201,12 @@ For stillstats#215, which decided on these numbers (no framework migration; the 
 
 The same causes against the p75 answer on `/app/` before #146, which is where 234 of the 298 answers were:
 
-| Answer      |      p75 | Server: cold Google reads | Server: list rebuild |         Browser: startup and bundle |                                             Browser: no answer kept |
-| ----------- | -------: | ------------------------: | -------------------: | ----------------------------------: | ------------------------------------------------------------------: |
-| Warm change |   745 ms |                         0 |   about 380 ms (51%) |                                   0 | 38% of changes are returns; a client cache saves their whole 745 ms |
-| Cold change | 4,627 ms |      about 3,880 ms (84%) |    about 380 ms (8%) |                                   0 |                                                     0, a first look |
-| Warm load   | 1,292 ms |                         0 |   about 380 ms (29%) | about 348 ms (27%), removed by #146 |                                  up to 75% of loads repeat a window |
-| Cold load   | 3,122 ms |      about 1,830 ms (59%) |   about 380 ms (12%) | about 348 ms (11%), removed by #146 |                                                     0, a first look |
+| Answer      |      p75 | Server: cold Google reads | Server: list rebuild |         Browser: startup and bundle |                                                                                 Browser: no answer kept |
+| ----------- | -------: | ------------------------: | -------------------: | ----------------------------------: | ------------------------------------------------------------------------------------------------------: |
+| Warm change |   745 ms |                         0 |   about 380 ms (51%) |                                   0 |                         46 of the 118 warm changes are returns; a client cache saves their whole 745 ms |
+| Cold change | 4,627 ms |      about 3,880 ms (84%) |    about 380 ms (8%) |                                   0 | 0: a first look, or a read past the server cache's window, where stillstats#219 shows no browser answer |
+| Warm load   | 1,292 ms |                         0 |   about 380 ms (29%) | about 348 ms (27%), removed by #146 |                     68 of the 75 warm loads repeat a window, 32 of them coming back from another screen |
+| Cold load   | 3,122 ms |      about 1,830 ms (59%) |   about 380 ms (12%) | about 348 ms (11%), removed by #146 | 0: a first look, or a read past the server cache's window, where stillstats#219 shows no browser answer |
 
 The cold Google share is the cold p75 less the warm p75 of the same answer. The reads awaited in one transaction sit inside the cold Google share (they make it longer, not separate). The session read is under 32 ms of any answer (under 5% of a warm change), and the `quota_usage` lock was not seen.
 
@@ -245,7 +245,7 @@ The API log line covers less than the window. The API container restarted on 202
 | `/app/retention`  |     0 |         |         |     1 |      40 |                       904, 60 |
 | `/app/audience`   |     0 |         |         |     2 |      46 |                               |
 
-`/app/` meets the budget (LCP 2,500 ms, INP 200 ms) at p75. `/app/videos/:id` misses INP at 260 ms, on 7 interactions: its two slowest, 432 and 456 ms, came from one session within one minute, and the other five are 40 to 88 ms. That is too few to call a miss of the stillstats#215 trigger, and it is the number to watch.
+`/app/` meets the budget (LCP 2,500 ms, INP 200 ms) at p75. `/app/videos/:id` misses INP at 260 ms, on 7 reports. A report is one screen view's INP, the slowest of its interactions, so 7 reports are 7 screen views. The two slowest, 432 and 456 ms, came from two views in one session within one minute, and the other five are 40 to 88 ms. That is too few to call a miss of the stillstats#215 trigger, and it is the number to watch.
 
 ### The time to the answer
 
@@ -279,7 +279,7 @@ A warm `/app/` answer, load or change, now takes about half as long at p75 as it
 
 - **The cold-cache target, p75 under 3,000 ms (stillstats#217):** met on every budget screen with a cold answer: `/app/` load 2,788 ms (n 15), `/app/` change 1,758 (n 5), `/app/videos/:id` load 1,620 (n 3), `/app/audience` load 1,106 (n 3). Retention had no cold answer. The `/app/` load clears the target by 212 ms, so it is the one to watch.
 - **The change budget, warm p75 under 500 ms for a filter, sort or page change (stillstats#218):** met for filters, 309 ms (n 15, from 724). No sort or page change was made in the window, so those two have no production number yet.
-- **The API p95 budget, warm:** met. `GET .../videos` 217 ms (n 44) and `GET .../summary` 230 ms (n 5), against 1,000; `GET /api/channels` 46 ms (n 18), against 500. From the API log line.
+- **The API p95 budget, warm:** met on the three routes the API log line holds enough warm requests for: `GET .../videos` 217 ms (n 44) and `GET .../summary` 230 ms (n 5), against 1,000; `GET /api/channels` 46 ms (n 18), against 500. The other budget routes, `GET .../videos/:videoId`, `GET .../audience` and `GET .../retention-curves`, had one warm request or none in the log, so they get no verdict here.
 
 ### The API per route
 
@@ -350,18 +350,20 @@ This is what stillstats#219 targets. Its share splits three ways, because a cach
 | An `/app/` window loaded again, coming back from another screen        | 32 loads, 30.6 s, 9%           | 7 loads, 2.0 s, 3%         | yes                         |
 | An `/app/` window loaded again by a reload or a new tab                | 49 loads, 73.3 s, 21%          | 14 loads, 13.9 s, 19%      | no                          |
 
-**What stillstats#219 as written can save: 7% of the felt wait after the fixes (2.9 plus 2.0 s of 73.6), down from 21% before #146.** Counting the reloads, which only an answer kept across a page load could save, the ceiling is 25%, from 42%. A warm change is now 295 ms at p50, so a toggled-back change it saves is a third of a second, where before it was more than half a second. A load counted as a reload is one whose session's previous answer was on the same screen; the events carry no flag for a page load, so this split is an estimate, like the baseline's count of returns.
+**What stillstats#219 as written can save, by this estimate: 7% of the felt wait after the fixes (2.9 plus 2.0 s of 73.6), down from 21% before #146.** Counting the reloads, which only an answer kept across a page load could save, the ceiling is 25%, from 42%. A warm change is now 295 ms at p50, so a toggled-back change it saves is a third of a second, where before it was more than half a second. Every part is an estimate, with two limits. The events carry what changed, never its value, so a control taken from A to B to C within a minute counts its third change as a return though C was never shown. And a load counted as a reload is one whose session's previous answer was on the same screen, since the events carry no flag for a page load.
 
 ### The p75 wait, cause by cause
 
 The same causes against the p75 answer on `/app/` after the fixes, where 62 of the 77 answers were:
 
-| Answer      |      p75 | Server: cold Google reads | Server: list rebuild | Browser: startup and bundle |                                              Browser: no answer kept |
-| ----------- | -------: | ------------------------: | -------------------: | --------------------------: | -------------------------------------------------------------------: |
-| Warm change |   358 ms |                         0 |    about 35 ms (10%) |                           0 | 7 of 24 changes are returns; a client cache saves their whole 358 ms |
-| Cold change | 1,758 ms |      about 1,400 ms (80%) |     about 35 ms (2%) |                           0 |                                                      0, a first look |
-| Warm load   |   599 ms |                         0 |     about 35 ms (6%) |          about 109 ms (18%) |                 7 of 21 repeated loads come back from another screen |
-| Cold load   | 2,788 ms |      about 2,190 ms (79%) |     about 35 ms (1%) |           about 109 ms (4%) |                                                      0, a first look |
+| Answer      |      p75 | Server: cold Google reads | Server: list rebuild | Browser: startup and bundle |                                                                                 Browser: no answer kept |
+| ----------- | -------: | ------------------------: | -------------------: | --------------------------: | ------------------------------------------------------------------------------------------------------: |
+| Warm change |   358 ms |                         0 |    about 35 ms (10%) |                           0 |                           7 of the 18 warm changes are returns; a client cache saves their whole 358 ms |
+| Cold change | 1,758 ms |      about 1,400 ms (80%) |     about 35 ms (2%) |                           0 | 0: a first look, or a read past the server cache's window, where stillstats#219 shows no browser answer |
+| Warm load   |   599 ms |                         0 |     about 35 ms (6%) |          about 109 ms (18%) |                      18 of the 24 warm loads repeat a window, 7 of them coming back from another screen |
+| Cold load   | 2,788 ms |      about 2,190 ms (79%) |     about 35 ms (1%) |           about 109 ms (4%) | 0: a first look, or a read past the server cache's window, where stillstats#219 shows no browser answer |
+
+A cold answer can still be a return: 3 of the window's 21 repeated `/app/` loads were cold (16 returns before #146), after their reads had outlived the server cache. The browser cache saves none of them: stillstats#219's acceptance criteria show no browser answer past the server cache's window.
 
 ## The sample rate
 
