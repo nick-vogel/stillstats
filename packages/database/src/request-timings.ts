@@ -1,7 +1,6 @@
 import type { RequestRead } from '@creator-analytics/reporter'
 import { sql } from 'drizzle-orm'
 import {
-  type AnyPgColumn,
   check,
   doublePrecision,
   index,
@@ -13,16 +12,7 @@ import {
   timestamp,
   uuid,
 } from 'drizzle-orm/pg-core'
-import { inScope, scopeNow, webRole, workerScopePolicy } from './access.ts'
-
-/**
- * The retention window of a request timing row: 30 days by the scope's clock. Subtracted in UTC,
- * as the deletion log's 24 months and feedback's 1 year are, so the cut-off does not move across
- * a daylight saving change.
- */
-function finishedOver30DaysAgo(finishedAt: AnyPgColumn) {
-  return sql`${finishedAt} < ((${scopeNow()} at time zone 'UTC') - interval '30 days') at time zone 'UTC'`
-}
+import { inScope, olderThan, webRole, workerScopePolicy } from './access.ts'
 
 /**
  * One finished request under /api/: when it finished, method, matched route pattern (never its
@@ -55,6 +45,6 @@ export const requestTimings = pgTable(
       to: webRole,
       using: inScope('admin'),
     }),
-    workerScopePolicy('request_timings', 'system', 'delete', finishedOver30DaysAgo(t.finishedAt)),
+    workerScopePolicy('request_timings', 'system', 'delete', olderThan(t.finishedAt, '30 days')),
   ],
 )

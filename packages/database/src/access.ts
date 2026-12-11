@@ -59,6 +59,18 @@ export function scopeNow(): SQL {
   return sql`${setting('app.now')}::timestamptz`
 }
 
+/**
+ * Whether `column` is older than `interval` by the scope's clock. Subtracted in UTC because a
+ * calendar interval on a timestamptz follows the session TimeZone and would move the cut-off across
+ * a daylight saving change. A null value fails it.
+ */
+export function olderThan(
+  column: SQLWrapper,
+  interval: `${number} ${'day' | 'days' | 'month' | 'months' | 'year' | 'years'}`,
+): SQL {
+  return sql`${column} < ((${scopeNow()} at time zone 'UTC') - interval '${sql.raw(interval)}') at time zone 'UTC'`
+}
+
 export function isScopeUser(userId: SQLWrapper): SQL {
   return sql`${userId} = ${setting('app.user_id')}`
 }
