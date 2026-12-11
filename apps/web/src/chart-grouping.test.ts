@@ -19,6 +19,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import { track } from './analytics.ts'
 import { periodsOf } from './chart-grouping.ts'
 import { type FakeApi, installFakeApi, type RenderedApp, renderApp, settle } from './fake-api.ts'
+import { averageViewDurationOf } from './metric-charts.ts'
 
 vi.mock('./analytics.ts', () => ({ track: vi.fn() }))
 
@@ -554,6 +555,33 @@ describe("a period's subscribers", () => {
 
     expect(period?.point).not.toHaveProperty('subscribersGained')
     expect(period?.point).not.toHaveProperty('netSubscribers')
+  })
+})
+
+// stillstats#391: a period's average view duration is its own minutes watched over its own views,
+// never an average of its days' figures (ADR 0013).
+describe("a period's average view duration", () => {
+  test('is its minutes watched over its views, in seconds, 0 with no views, and absent when a day carries none', () => {
+    // Monday 7 September to Wednesday 9 September: 60 minutes over 30 views, 10 over 0, and 20 over
+    // 10. Their own figures average 80 seconds; 90 minutes over 40 views is 135.
+    const timed = [
+      { estimatedMinutesWatched: 60, views: 30, averageViewDuration: 120 },
+      { estimatedMinutesWatched: 10, views: 0, averageViewDuration: 0 },
+      { estimatedMinutesWatched: 20, views: 10, averageViewDuration: 120 },
+    ]
+    const days = daysOf('2026-09-07', 3).map((day, i) => ({ ...day, ...timed[i] }))
+    const unviewed = days.map((day) => ({ ...day, views: 0 }))
+    const [first, , third] = days
+    if (!first || !third) throw new Error('three days')
+    const { averageViewDuration: _, ...older } = third
+
+    expect(periodsOf(days, 'week').map(({ point }) => averageViewDurationOf(point))).toEqual([135])
+    expect(periodsOf(unviewed, 'week').map(({ point }) => averageViewDurationOf(point))).toEqual([
+      0,
+    ])
+    expect(
+      periodsOf([first, older], 'week').map(({ point }) => averageViewDurationOf(point)),
+    ).toEqual([null])
   })
 })
 
