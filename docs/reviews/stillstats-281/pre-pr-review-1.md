@@ -33,7 +33,13 @@ Every executed attack ran against HEAD `184fd5d3` on Node 26.3.0 and vitest 5.1.
 | 14. `MetricCharts` passed `earlier` with `summaryCharts={false}` (`withEarlierHoverOf` multi-value card)                                    | Code inspection (`git grep`)                                                                                                                                                                                                               | Cleared                                                                                                                                                                                                                                                                                                                                                                   |
 | 15. `stub-api.ts` `withoutRevenueConsent` when `earlier` is `too_new` vs `totals` + `daily`                                                 | Code inspection                                                                                                                                                                                                                            | Cleared                                                                                                                                                                                                                                                                                                                                                                   |
 
-**Overall:** Every changed unit across the API, gateway cache, grouping logic, summary view, chart scaling/hover, and TanStack Charts scene generation withstood 12 executed adversarial attacks covering edge inputs, concurrency, failure paths, caller contracts, and all promises of stillstats#281 and ADR 0011. No proven break was found; the branch is ready to merge.
+**Overall:** The 12 executed attacks in the table above held, and the three inspections cleared. They cover only what each row names: the earlier range's edges, cache windows and consent, coalescing, Google failures, the flag and preference gating, grouping, scales and hover, the switch, stored history, and the plot's scene. They do not cover:
+
+- The charts card's height and placeholder at 1440px and 375px. That is the browser walk (`pnpm test:browser`), which the implementer ran separately; this pass did not run it.
+- A tight Analytics quota shared between the summary's own reads and its earlier reads. No attack spent quota down, and CodeRabbit later found that the earlier reads could take the units the summary's own revenue reads needed (fixed in `10408c3e`).
+- Google's real reports for an earlier range and the live quota, which the fake cannot show. Nick checks those on his channel in staging.
+
+No proven break was found within that scope.
 
 ## Confirmed Issues
 
