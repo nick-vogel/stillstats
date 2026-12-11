@@ -92,7 +92,7 @@ export function createRequestTimingWriter({
       (async () => {
         if (droppedCount > 0) {
           logger.warn('Dropped buffered request timings because the buffer reached its cap', {
-            dropped: String(droppedCount),
+            droppedTimings: String(droppedCount),
           })
         }
         try {
@@ -100,8 +100,8 @@ export function createRequestTimingWriter({
           succeeded = true
         } catch (error) {
           const context = {
-            rows: String(batch.length),
-            ...(droppedCount > 0 ? { dropped: String(droppedCount) } : {}),
+            timingRows: String(batch.length),
+            ...(droppedCount > 0 ? { droppedTimings: String(droppedCount) } : {}),
           }
           logger.error('Request timings could not be saved', context, error)
           reporter.report({

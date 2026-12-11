@@ -743,7 +743,7 @@ describe('seam 6: API requests persist their timing rows in batches (stillstats#
     expect(api.reporter.reports).toEqual([
       {
         message: 'Request timings could not be saved',
-        context: { rows: '3' },
+        context: { timingRows: '3' },
         error: failure,
       },
     ])
@@ -752,7 +752,7 @@ describe('seam 6: API requests persist their timing rows in batches (stillstats#
       expect.objectContaining({
         level: 'error',
         message: 'Request timings could not be saved',
-        context: { rows: '3' },
+        context: { timingRows: '3' },
       }),
     ])
     expect(JSON.stringify(api.reporter.reports)).not.toContain(channelId)
@@ -793,12 +793,12 @@ describe('seam 6: API requests persist their timing rows in batches (stillstats#
     expect(api.reporter.reports).toEqual([
       {
         message: 'Request timings could not be saved',
-        context: { rows: '1' },
+        context: { timingRows: '1' },
         error: failure,
       },
     ])
     expect(logEntriesOf(api, 'error', 'Request timings could not be saved')).toEqual([
-      expect.objectContaining({ context: { rows: '1' } }),
+      expect.objectContaining({ context: { timingRows: '1' } }),
     ])
     expect(await storedTimingsOf(web)).toHaveLength(1)
   })
@@ -853,7 +853,7 @@ describe('seam 6: API requests persist their timing rows in batches (stillstats#
         'warn',
         'Dropped buffered request timings because the buffer reached its cap',
       ),
-    ).toEqual([expect.objectContaining({ context: { dropped: '2' } })])
+    ).toEqual([expect.objectContaining({ context: { droppedTimings: '2' } })])
 
     // When a flush fails after rows were dropped, the failure report includes the drop count too.
     const failure = new Error('database still down')
@@ -885,7 +885,7 @@ describe('seam 6: API requests persist their timing rows in batches (stillstats#
     expect(reporter.reports).toEqual([
       {
         message: 'Request timings could not be saved',
-        context: { rows: '2', dropped: '2' },
+        context: { timingRows: '2', droppedTimings: '2' },
         error: failure,
       },
     ])

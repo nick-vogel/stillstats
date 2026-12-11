@@ -62,8 +62,8 @@ describe('the scrubbing hook', () => {
         unitsUsable: 9000,
         countedDay: '2026-11-10',
         requeues: 10,
-        rows: 50,
-        dropped: 12,
+        timingRows: 50,
+        droppedTimings: 12,
       },
     })
 
@@ -79,8 +79,8 @@ describe('the scrubbing hook', () => {
       unitsUsable: '9000',
       countedDay: '2026-11-10',
       requeues: '10',
-      rows: '50',
-      dropped: '12',
+      timingRows: '50',
+      droppedTimings: '12',
     })
   })
 
