@@ -164,11 +164,27 @@ describe('the admin route for request timings (stillstats#392)', () => {
     clock.set(signInTime)
     const { admin } = await startWithAdmin(web, clock.now)
     await seedTiming(web, {
+      finishedAt: new Date('2026-12-10T04:59:59.999-05:00'),
+      method: 'GET',
+      route: '/api/before-offset',
+      status: 200,
+      totalMs: 3.1,
+      reads: [],
+    })
+    await seedTiming(web, {
       finishedAt: new Date('2026-12-10T10:30:00.000Z'),
       method: 'GET',
       route: '/api/me',
       status: 200,
       totalMs: 4.5,
+      reads: [],
+    })
+    await seedTiming(web, {
+      finishedAt: new Date('2026-12-10T13:00:00.000+02:00'),
+      method: 'GET',
+      route: '/api/at-offset-end',
+      status: 200,
+      totalMs: 2.2,
       reads: [],
     })
 
