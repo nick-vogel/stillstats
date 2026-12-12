@@ -726,7 +726,8 @@ export function App({
       : null
   // The days a custom range can cover on the channel screen and the Audience screen, from the last
   // answer of the summary, of the video list, which is read in every window, or of the Audience
-  // screen. They are the channel's own, so another channel's are dropped.
+  // screen, or with `release_summary_rhythm` of a video's detail screen (stillstats#398). They are
+  // the channel's own, so another channel's are dropped.
   const [channelBounds, takeListBounds] = useChannelBounds(shownChannelId)
   const address = addressOf(route)
   const failedSaveOnView = failedSaveOn(failedSave, address)
@@ -1665,6 +1666,8 @@ export function App({
                           chartToggles={flagOf(clientSettings, 'release_chart_toggles')}
                           ownRates={flagOf(clientSettings, 'release_chart_grouping')}
                           summaryRhythm={summaryRhythm}
+                          channelBounds={channelBounds}
+                          onBounds={takeListBounds}
                         />
                       </Suspense>
                     ) : screenShown && route.retention ? (

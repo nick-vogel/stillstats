@@ -184,3 +184,222 @@ describe('the note on how current the numbers are, in the controls bar (stillsta
     expect(bar().querySelector(`button[aria-label="${buttonName}"]`)).toBeNull()
   })
 })
+
+/** Whether the bar holds the line on how current the numbers are, its text and its button alike. */
+function barHoldsLine(): boolean {
+  const text = bar().textContent?.includes(line) ?? false
+  const button = bar().querySelector(`button[aria-label="${buttonName}"]`) !== null
+  if (text !== button) throw new Error(`The bar holds the line's ${text ? 'text' : 'button'} alone`)
+  return text
+}
+
+/** Whether a screen says it is still reading its numbers, as it does while its read is held. */
+function stillLoading(): boolean {
+  return [...document.querySelectorAll('[role="status"]')].some(({ textContent }) =>
+    textContent?.startsWith('Loading'),
+  )
+}
+
+describe('the line on how current the numbers are shows only on a range that reaches the last processed day (stillstats#398)', () => {
+  // The fake's last processed day is 2026-10-04, and `fakeVideo` was published on 2026-10-01, so
+  // by that day it has 4 days processed: its "Publish day" ended on 2026-10-01, and its first 7
+  // days run past 2026-10-04.
+  const ranges = [
+    [
+      'the summary in a custom range ending before it',
+      'holds no line',
+      '?window=custom&from=2026-09-01&to=2026-09-30',
+    ],
+    ['the launch chart, whose newest videos run to it', 'holds the line', '?window=first7'],
+    [
+      "a video's detail screen in a window after publish it is still in",
+      'holds the line',
+      'videos/video-1?window=first7',
+    ],
+    [
+      "a video's detail screen on a publish day long past",
+      'holds no line',
+      'videos/video-1?window=first1',
+    ],
+    [
+      "a video's detail screen in a custom range ending before the last processed day",
+      'holds no line',
+      'videos/video-1?window=custom&from=2026-09-01&to=2026-10-03',
+    ],
+  ] as const
+
+  test.for(ranges)('on %s, the bar %s', async ([, holds, address]) => {
+    apiWith(true)
+    rendered = await renderApp(address)
+
+    expect(document.querySelector('.controls-bar')).not.toBeNull()
+    expect(barHoldsLine()).toBe(holds === 'holds the line')
+  })
+
+  test("a video's detail screen opened from the channel screen holds the line while its own answer is read, as it does once that lands", async () => {
+    const api = apiWith(true)
+    rendered = await renderApp('?window=last28')
+    expect(barHoldsLine()).toBe(true)
+    // App renders under StrictMode, so the screen's answer is read twice.
+    const reads = [
+      api.hold('GET /api/channels/c-1/videos/video-1'),
+      api.hold('GET /api/channels/c-1/videos/video-1'),
+    ]
+
+    await act(async () => {
+      window.history.pushState(null, '', '/videos/video-1?window=last28')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    await settle()
+
+    expect(document.querySelector('.video-detail')).not.toBeNull()
+    expect(stillLoading()).toBe(true)
+    expect(barHoldsLine()).toBe(true)
+
+    await act(async () => {
+      for (const read of reads) read.release()
+    })
+    await settle()
+
+    expect(barHoldsLine()).toBe(true)
+  })
+
+  async function follow(name: string) {
+    const link = [...document.querySelectorAll('a')].find(({ textContent }) =>
+      textContent?.includes(name),
+    )
+    if (!link) throw new Error(`No "${name}" link`)
+    await act(async () => link.click())
+    await settle()
+  }
+
+  test("a video's detail screen opened by its address gives the channel screen its processed day, so Back to videos holds the line while the list is read", async () => {
+    const api = apiWith(true)
+    rendered = await renderApp('videos/video-1?window=last28')
+    expect(barHoldsLine()).toBe(true)
+    const reads = ['summary', 'summary', 'videos', 'videos'].map((path) =>
+      api.hold(`GET /api/channels/c-1/${path}`),
+    )
+
+    await follow('Back to videos')
+
+    expect(document.querySelector('.video-detail')).toBeNull()
+    expect(stillLoading()).toBe(true)
+    expect(barHoldsLine()).toBe(true)
+
+    await act(async () => {
+      for (const read of reads) read.release()
+    })
+    await settle()
+
+    expect(barHoldsLine()).toBe(true)
+  })
+
+  test("a video's detail screen opened by its address, then its sponsor report, holds the line on Back to video while the video is read again", async () => {
+    const api = apiWith(true)
+    rendered = await renderApp('videos/video-1?window=last28')
+    expect(barHoldsLine()).toBe(true)
+    await follow('Sponsor report')
+    const reads = [
+      api.hold('GET /api/channels/c-1/videos/video-1'),
+      api.hold('GET /api/channels/c-1/videos/video-1'),
+    ]
+
+    await follow('Back to video')
+
+    expect(document.querySelector('.video-detail')).not.toBeNull()
+    expect(stillLoading()).toBe(true)
+    expect(barHoldsLine()).toBe(true)
+
+    await act(async () => {
+      for (const read of reads) read.release()
+    })
+    await settle()
+
+    expect(barHoldsLine()).toBe(true)
+  })
+
+  test("a video's detail screen moved to another channel holds no line while that channel is read, so neither the screen nor App keeps the first channel's day for it", async () => {
+    const api = apiWith(true)
+    api.channels = [fakeChannel, { ...fakeChannel, id: 'c-2', title: 'Second channel' }]
+    rendered = await renderApp('videos/video-1?channel=c-1&window=last28')
+    expect(barHoldsLine()).toBe(true)
+    const inner = globalThis.fetch
+    vi.stubGlobal('fetch', (input: string, init?: RequestInit) =>
+      new URL(input, 'http://localhost').pathname.startsWith('/api/channels/c-2/')
+        ? new Promise<Response>(() => {})
+        : inner(input, init),
+    )
+
+    await act(async () => {
+      window.history.pushState(null, '', '/videos/video-1?channel=c-2&window=last28')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    await settle()
+    expect(barHoldsLine()).toBe(false)
+
+    await follow('Back to videos')
+
+    expect(rendered.address()).toContain('channel=c-2')
+    expect(barHoldsLine()).toBe(false)
+  })
+
+  // App renders under StrictMode, so each screen's answer is read twice and the second read is the
+  // one shown.
+  for (const [screen, from, to, holds, paths] of [
+    [
+      'the channel screen',
+      '?window=last28',
+      '?window=custom&from=2026-09-01&to=2026-09-30',
+      false,
+      ['summary', 'videos'],
+    ],
+    [
+      'the channel screen',
+      '?window=custom&from=2026-09-01&to=2026-09-30',
+      '?window=last28',
+      true,
+      ['summary', 'videos'],
+    ],
+    [
+      "a video's detail screen",
+      'videos/video-1?window=last28',
+      'videos/video-1?window=first1',
+      false,
+      ['videos/video-1'],
+    ],
+    [
+      "a video's detail screen",
+      'videos/video-1?window=first1',
+      'videos/video-1?window=first7',
+      true,
+      ['videos/video-1'],
+    ],
+  ] as const) {
+    test(`on ${screen}, a change from ${from} to ${to} ${holds ? 'shows the line' : 'shows no line'} while the next answer is read, decided from the address and the kept processed day, and once it lands`, async () => {
+      const api = apiWith(true)
+      rendered = await renderApp(from)
+      expect(barHoldsLine()).toBe(!holds)
+      const reads = paths.flatMap((path) => [
+        api.hold(`GET /api/channels/c-1/${path}`),
+        api.hold(`GET /api/channels/c-1/${path}`),
+      ])
+
+      await act(async () => {
+        window.history.pushState(null, '', `/${to}`)
+        window.dispatchEvent(new PopStateEvent('popstate'))
+      })
+      await settle()
+
+      expect(stillLoading()).toBe(true)
+      expect(barHoldsLine()).toBe(holds)
+
+      await act(async () => {
+        for (const read of reads) read.release()
+      })
+      await settle()
+
+      expect(barHoldsLine()).toBe(holds)
+    })
+  }
+})

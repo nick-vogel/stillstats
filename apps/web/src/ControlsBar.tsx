@@ -31,6 +31,7 @@ import {
   formatFilterOptions,
   formatLabel,
   rangeFieldsOf,
+  rangeReachesLastProcessedDay,
   untouchedRangeDraft,
   windowPickedOf,
 } from './controls-bar.ts'
@@ -176,7 +177,10 @@ function useCalendarMonths(): 1 | 2 {
  * sit beside the date range, before the format. With `processedLine` (`release_summary_rhythm`,
  * stillstats#385), the line on how current the numbers are sits right after the date range, in the
  * one item of the bar's row the date range takes, once the bounds give the last processed day
- * (`ProcessedLine`), so the bar's rows are the same with the line and without it.
+ * (`ProcessedLine`), so the bar's rows are the same with the line and without it. It shows only
+ * while the range on view reaches that day (`rangeReachesLastProcessedDay`, stillstats#398), read
+ * from the route and the bounds the bar holds, so the bar decides the same while the next answer
+ * is read as once it lands.
  */
 export function ControlsBar({
   route,
@@ -185,6 +189,7 @@ export function ControlsBar({
   ref,
   metrics = everyMetric,
   processedLine = false,
+  publishDay,
   children,
 }: {
   route: Route
@@ -194,6 +199,11 @@ export function ControlsBar({
   metrics?: MetricSet
   /** Whether the bar holds the line on how current the numbers are: off when absent. */
   processedLine?: boolean
+  /**
+   * The publish day of the video on view, as YYYY-MM-DD in Pacific Time, null for a video with none:
+   * absent on the channel screen, and for a video the page has had no answer for.
+   */
+  publishDay?: string | null | undefined
   children?: ReactNode
 }) {
   const [draft, setDraft] = useState(untouchedRangeDraft)
@@ -253,7 +263,11 @@ export function ControlsBar({
               step(windowPickedOf(route, picked, bounds))
             }}
           />
-          {processedLine && bounds && <ProcessedLine lastProcessedDay={bounds.lastProcessedDay} />}
+          {processedLine &&
+            bounds &&
+            rangeReachesLastProcessedDay(route, bounds.lastProcessedDay, publishDay) && (
+              <ProcessedLine lastProcessedDay={bounds.lastProcessedDay} />
+            )}
         </div>
         {applied && (
           <PopoverTrigger

@@ -205,7 +205,12 @@
 // the layout, sits off the date range's row or out of the bar, cuts its info button or its text,
 // drops its text at 1440px, or when a real press on its button opens no toggletip inside the window
 // holding the note on the line's day, or a real Escape leaves focus off the button
-// (stillstats#385); at 1440px and 375px it fails when that toggletip or an upload marker's tooltip,
+// (stillstats#385); at 1440px and 375px, on the channel screen and a video's detail screen, it
+// fails when the bar holds that line on a custom range ending before the last processed day or
+// misses it on the last 28 days, there, on a video's detail screen opened from the channel
+// screen or on the list reached by "Back to videos" from a video's detail screen opened by its
+// address, while the change's reads are held or once they land, or when
+// anything in the bar moves as the answer lands (stillstats#398); at 1440px and 375px it fails when that toggletip or an upload marker's tooltip,
 // or its button, or a chart's hover card paints over the stuck controls bar once the page scrolls
 // it under the bar, when a popup has left its button, or when the popup of a button just under the
 // bar opens other than below it, and at 1280px and 375px when anything paints over the custom
@@ -319,6 +324,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 import {
+  addDays,
   appliedCopyOf,
   type ChannelSummaryAnswer,
   daysFrom,
@@ -11030,7 +11036,8 @@ try {
   // stillstats#385: with the summary rhythm on, at 1440px, 1280px, 768px and 375px in light mode,
   // on the channel screen, alone and with the card comparison on beside it, as in staging, whose
   // switch shares the date range's row, on a custom range with the card comparison on, whose
-  // compact range button follows the date range, and on a video's detail screen, the controls bar
+  // compact range button follows the date range, that range ending on the last processed day so the
+  // bar holds the line (stillstats#398), and on a video's detail screen, the controls bar
   // holds the line on how current the numbers are. Each control in the bar ends on the row it ends
   // on with the line taken out of the layout, so the line takes no new row; the line ends on the
   // date range's row, inside the bar, its info button wholly inside the line's box, and its text
@@ -11053,7 +11060,7 @@ try {
       ],
       [
         'a custom range on the channel screen with the card comparison on',
-        '/app/?window=custom&from=2026-09-01&to=2026-09-07',
+        `/app/?window=custom&from=2026-10-07&to=${lastProcessedDay}`,
         { release_card_comparison: true },
       ],
       ["a video's detail screen", `/app/videos/${encodeURIComponent(newestVideo.id)}`, {}],
@@ -11178,6 +11185,141 @@ try {
             if (problems.length > 0) throw new Error(`${where} ${problems.join('; ')}`)
           }),
       )
+    }
+  }
+
+  // stillstats#398: with the summary rhythm on, at 1440px and 375px, the controls bar holds the line
+  // on how current the numbers are only on a range that reaches the last processed day, and its
+  // placeholder decides the same from the address and the day the bar holds, so nothing in it moves
+  // as the answer lands. On the channel screen and on the newest video's detail screen, from a
+  // custom range ending before that day, a pick of the last 28 days, then Back to the custom range;
+  // from the channel screen in the last 28 days, the newest video's detail screen opened in the
+  // page, whose bar takes the channel's bounds until the video's own answer lands; and from that
+  // detail screen opened by its address, a real click on "Back to videos", whose bar takes the
+  // bounds the detail screen's answer gave App.
+  // With each change's reads held through the Fetch domain, the bar holds the line or not as the
+  // range says, its button with it, and each child of the bar, and the line, has the box it has
+  // once the reads are let go and the answer lands. The stub answers a video's detail in calendar
+  // windows only, so a window after publish on that screen is left to processed-note.test.ts.
+  {
+    type BarBoxes = {
+      line: boolean
+      button: boolean
+      boxes: { text: string; left: number; top: number; width: number; height: number }[]
+    }
+    const barBoxes = () =>
+      evaluate(`(() => {
+        const bar = document.querySelector('.controls-bar')
+        if (!bar) return null
+        const line = bar.querySelector('.processed-line')
+        return {
+          line: line !== null,
+          button: bar.querySelector('button[aria-label="${processedNoteName}"]') !== null,
+          boxes: [...bar.children, ...(line ? [line] : [])].map((child) => {
+            const box = child.getBoundingClientRect()
+            return { text: child.textContent.slice(0, 40), left: box.left, top: box.top, width: box.width, height: box.height }
+          }),
+        }
+      })()`) as Promise<BarBoxes | null>
+    const offBetween = (held: BarBoxes, landed: BarBoxes) => {
+      if (held.line !== landed.line || held.boxes.length !== landed.boxes.length) return true
+      return held.boxes.some((box, index) => {
+        const other = landed.boxes[index]
+        return (
+          !other ||
+          (['left', 'top', 'width', 'height'] as const).some(
+            (key) => Math.abs(box[key] - other[key]) > 0.5,
+          )
+        )
+      })
+    }
+    const detailPath = `/app/videos/${encodeURIComponent(newestVideo.id)}`
+    const opened = `opening the newest video's detail screen`
+    const backToVideos = 'a click on "Back to videos"'
+    const picks = [
+      ['a pick of the last 28 days', 'last28', true],
+      ['Back to the custom range', null, false],
+    ] as const
+    for (const [width, metrics] of [
+      ['1440px', wideAt(1440)],
+      ['375px', narrow],
+    ] as const) {
+      for (const [screen, path, changes] of [
+        ['the channel screen', '/app/?window=custom&from=2026-09-01&to=2026-09-07', picks],
+        [
+          "a video's detail screen",
+          `${detailPath}?window=custom&from=${newestVideo.publishDay}&to=${addDays(lastProcessedDay, -1)}`,
+          picks,
+        ],
+        [
+          'the channel screen, then a video',
+          '/app/?window=last28',
+          [[opened, `${detailPath}?window=last28`, true]],
+        ],
+        [
+          "a video's detail screen opened by its address, then the list",
+          `${detailPath}?window=last28`,
+          [[backToVideos, null, true]],
+        ],
+      ] as const) {
+        await walk(
+          `state: the processed line shows on a range that reaches the last processed day, held and landed, on ${screen} at ${width}`,
+          () =>
+            withFlags({ release_summary_rhythm: true }, async () => {
+              const where = `On ${screen} at ${width},`
+              await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+              await goTo({ path, page: false })
+              await waitFor(
+                `document.querySelector('[aria-busy="true"]') === null`,
+                `${where} the screen never landed`,
+              )
+              const problems: string[] = []
+              for (const [change, window, holds] of changes) {
+                heldSummaryReads.length = 0
+                await send('Fetch.enable', { patterns: [{ urlPattern: '*/api/channels/*' }] })
+                try {
+                  if (change === opened) {
+                    await evaluate(
+                      `history.pushState(null, '', ${JSON.stringify(window)}); dispatchEvent(new PopStateEvent('popstate'))`,
+                    )
+                  } else if (change === backToVideos) {
+                    await click(await control('link', 'Back to videos'))
+                  } else if (window === null) await evaluate('history.back()')
+                  else await pick(await control('combobox', 'Date range'), window)
+                  await awaitHeld(heldSummaryReads, `${where} after ${change}, no read was held`)
+                  await placedAgain()
+                  const held = await barBoxes()
+                  await send('Fetch.disable')
+                  await waitFor(
+                    `document.querySelector('[aria-busy="true"]') === null`,
+                    `${where} after ${change}, the screen never landed`,
+                  )
+                  await placedAgain()
+                  const landed = await barBoxes()
+                  if (!held || !landed) throw new Error(`${where} after ${change}, no bar shows`)
+                  for (const [state, read] of [
+                    ['held', held],
+                    ['landed', landed],
+                  ] as const) {
+                    if (read.line !== holds || read.button !== holds) {
+                      problems.push(
+                        `after ${change}, ${state}, the bar holds ${read.line ? 'the' : 'no'} line and ${read.button ? 'its' : 'no'} button`,
+                      )
+                    }
+                  }
+                  if (offBetween(held, landed)) {
+                    problems.push(
+                      `after ${change}, the bar moved as the answer landed: ${JSON.stringify({ held, landed })}`,
+                    )
+                  }
+                } finally {
+                  await send('Fetch.disable')
+                }
+              }
+              if (problems.length > 0) throw new Error(`${where} ${problems.join('; ')}`)
+            }),
+        )
+      }
     }
   }
 
