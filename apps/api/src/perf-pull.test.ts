@@ -360,7 +360,7 @@ describe("the OpenPanel export's paging", () => {
       const { fetch } = fakeOpenPanel(live, {
         drops,
         onRequest: (count) => {
-          if (arrivals.includes(count)) live.unshift({ ...event(99), id: `event-new-${count}` })
+          if ((arrivals as readonly number[]).includes(count)) live.unshift({ ...event(99), id: `event-new-${count}` })
         },
       })
 
