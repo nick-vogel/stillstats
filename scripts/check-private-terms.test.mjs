@@ -308,7 +308,7 @@ describe('pnpm check:private', () => {
           'Mozilla/5.0 Chrome/141.0.0.0 Safari/537.36',
           'Version 1.2.3.4.5 and 1.2.3, and 300.1.1.1.',
           'The preview on https://192.0.2.10.nip.io, and build v10.0.0.1.',
-          'Versions v10.0.0.1.2, v1.10.0.0.1, V1.2.3.4 and 10.0.0.1.2.',
+          'Versions v10.0.0.1.2, v1.10.0.0.1, V1.2.3.4, v1.10.0.0.1-beta and 10.0.0.1.2.',
           '',
         ].join('\n'),
       )
@@ -368,6 +368,14 @@ describe('pnpm check:private', () => {
       `root@v2.${tailnetAddress}.nip.io`,
       `${tailnetAddress}.3s`,
       `https://${tailnetAddress}.1a.nip.io`,
+      `https://worker-2.${tailnetAddress}.nip.io`,
+      `ip-10-0-0-1.${tailnetAddress}.nip.io`,
+      `db_1.${tailnetAddress}`,
+      `nodé1.${tailnetAddress}`,
+      `https://${tailnetAddress}.1-a.nip.io`,
+      `${tailnetAddress}.3_s`,
+      `${tailnetAddress}.3ñ`,
+      `\\\\v2.${tailnetAddress}\\share`,
     ])(
       'fails an IPv4 address that looks like a version, SVG path data or part of a name: %s',
       async (input) => {

@@ -107,17 +107,22 @@ const homeFolder =
 /**
  * A dotted quad is exactly four numbers in a row within a run of dotted labels, so a fifth number on either side makes
  * it a longer dotted number, and a label holding a letter is a name beside it, as in `node1.<ip>.nip.io` or `<ip>.3s`.
- * A run's first label `v1` is a version mark whose number counts as one of the row's (`v1.10.0.0.1`), unless the run
- * follows `-`, `_`, `/` or `@` and so is part of a host name. One straight after a browser's product token in a user
- * agent, such as `Chrome/`, is a version, not an address.
+ * A number at the end of a row that `-`, `_` or a letter joins to a name may be part of that name instead
+ * (`worker-2.<ip>`, `<ip>.1-a.nip.io`), so the row is read both with and without it. A run's first label `v1` is a
+ * version mark whose number counts as one of the row's (`v1.10.0.0.1`), unless something that joins a host name or a
+ * path comes before it. One straight after a browser's product token in a user agent, such as `Chrome/`, is a version,
+ * not an address.
  */
 const dottedRun = /[A-Za-z0-9]+(?:\.[A-Za-z0-9]+)*/g
 const versionMark = /^[vV]\d+$/
+const joinsName = /[-_\p{L}\p{N}]/u
+const joinsHost = /[-_/@\\\p{L}\p{N}]/u
 const browserToken = /\b(?:Chrome|Chromium|CriOS|Edg|HeadlessChrome|OPR)\/$/
 const dottedQuads = function* (text) {
   for (const { 0: run, index } of text.matchAll(dottedRun)) {
     const labels = run.split('.')
-    const marked = versionMark.test(labels[0]) && !/[-_/@]/.test(text[index - 1] ?? '')
+    const before = text[index - 1] ?? ''
+    const marked = versionMark.test(labels[0]) && !joinsHost.test(before)
     let from = -1
     for (let at = 0; at <= labels.length; at++) {
       if (at < labels.length && (/^\d+$/.test(labels[at]) || (at === 0 && marked))) {
@@ -125,14 +130,21 @@ const dottedQuads = function* (text) {
         continue
       }
       if (from < 0) continue
-      const quad = labels.slice(from, at)
-      if (
-        quad.length === 4 &&
-        !(from === 0 && marked) &&
-        quad.every((label) => label.length <= 3) &&
-        !(from === 0 && browserToken.test(text.slice(Math.max(0, index - 20), index)))
-      ) {
-        yield quad.map(Number)
+      const heads = from === 0 && joinsName.test(before) ? [0, 1] : [from]
+      const tails =
+        at === labels.length && joinsName.test(text[index + run.length] ?? '') ? [at, at - 1] : [at]
+      for (const head of heads) {
+        for (const tail of tails) {
+          const quad = labels.slice(head, tail)
+          if (
+            quad.length === 4 &&
+            !(head === 0 && marked) &&
+            quad.every((label) => label.length <= 3) &&
+            !(head === 0 && browserToken.test(text.slice(Math.max(0, index - 20), index)))
+          ) {
+            yield quad.map(Number)
+          }
+        }
       }
       from = -1
     }
