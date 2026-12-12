@@ -307,6 +307,16 @@ describe('the Limits check, lint/test-limits.mjs', () => {
         },
       ],
     },
+    ...[
+      'regex-slashes-before-saved-page.ts',
+      'regex-slash-then-saved-page.ts',
+      'regex-quotes-then-saved-page.ts',
+    ].map((fixture) => ({
+      name: `a test that names a saved page after a regular expression, ${fixture}`,
+      placements: [
+        { fixture: `test-limits/${fixture}`, at: 'apps/extension/src/surfaces/dashboard.test.ts' },
+      ],
+    })),
     {
       name: 'a test whose first comment is not its Limits header',
       placements: [

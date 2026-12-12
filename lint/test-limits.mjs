@@ -26,7 +26,7 @@ const fakeGoogleImport =
 const fakeGoogleModule = /^packages\/fake-google\/src\//
 const savedPage = /fixtures\/(?:studio|youtube)\b/
 const stringOrComment =
-  /'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`|\/\/[^\n]*|\/\*[\s\S]*?\*\//g
+  /'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`|(?<=(?:^|[(,=:[!&|?{};>]|\breturn)\s*)\/(?![*/])(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n[])+\/[dgimsuvy]*|\/\/[^\n]*|\/\*[\s\S]*?\*\//gm
 const typeOnlyImport =
   /^\s*(?:import|export)\s+type\s+(?:\{[^}]*\}|\*(?:\s+as\s+[\w$]+)?|[\w$]+)\s+from\s*['"][^'"]+['"]/gm
 const inlineTypeOnlyImport =
@@ -57,7 +57,7 @@ function resolve(file, specifier) {
 
 function stripComments(text) {
   return text.replace(stringOrComment, (match) =>
-    match.startsWith('/') ? match.replace(/[^\n]/g, ' ') : match,
+    /^\/[/*]/.test(match) ? match.replace(/[^\n]/g, ' ') : match,
   )
 }
 
