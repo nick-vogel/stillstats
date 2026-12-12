@@ -20,6 +20,7 @@
     "perf:pull": "node scripts/with-env.mjs perf-pull",
     "env:check": "node scripts/check-local-env.mjs",
     "check:private": "node scripts/check-private-terms.mjs",
+    "evals:check": "node evals/check-graders.mjs",
     "flags": "pnpm --silent --filter @creator-analytics/api flags",
     "fonts": "pnpm --filter @creator-analytics/visual-system fonts"
   },

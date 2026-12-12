@@ -1,0 +1,6 @@
+{
+  "kind": "probe",
+  "solution": "solution.patch",
+  "hidden": ["packages/youtube-gateway/test/eval-channel-snippet-uploads.test.ts"],
+  "grader": "grade.mjs"
+}

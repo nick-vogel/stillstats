@@ -11,7 +11,8 @@
       "**",
       "!packages/database/drizzle/meta",
       "!apps/extension/test/fixtures/studio",
-      "!apps/extension/test/fixtures/youtube"
+      "!apps/extension/test/fixtures/youtube",
+      "!evals/tasks/*/prompt.md"
     ]
   },
   "formatter": {
@@ -85,7 +86,10 @@
   ],
   "overrides": [
     {
-      "includes": ["packages/youtube-gateway/**"],
+      "includes": [
+        "packages/youtube-gateway/**",
+        "evals/tasks/*/hidden/packages/youtube-gateway/**"
+      ],
       "linter": {
         "rules": {
           "style": {
