@@ -1535,18 +1535,18 @@ function savesOf(api: FakeApi): number {
 }
 
 /**
- * A click where a creator's lands on the watch hours card in edit mode. happy-dom does no hit
+ * A click where a creator's lands on the card of `type` in edit mode. happy-dom does no hit
  * testing, so this clicks what a press at the card's centre reaches in Chrome: its label's
  * `button.card-choose` when there is one, since its `::after` covers the whole card (app.css),
  * and otherwise the card's body, the `dl`.
  */
-async function clickWatchHoursCard(container: HTMLElement): Promise<void> {
+async function clickCardInEditMode(container: HTMLElement, type: string): Promise<void> {
   const card = container.querySelector<HTMLElement>(
-    '.summary-grid-editing[data-card-type="watchTime"]',
+    `.summary-grid-editing[data-card-type="${type}"]`,
   )
   const target =
     card?.querySelector<HTMLElement>('button.card-choose') ?? card?.querySelector<HTMLElement>('dl')
-  if (!target) throw new Error('No watch hours card in edit mode')
+  if (!target) throw new Error(`No ${type} card in edit mode`)
   await click(target)
 }
 
@@ -1554,11 +1554,12 @@ async function clickWatchHoursCard(container: HTMLElement): Promise<void> {
 // saves until "Done", so no metric card and not the Subscribers card is a chart toggle there, with
 // the flag on or off. The charts card's heading keeps its toggles, which follow the draft's order.
 describe("in edit mode the cards are no chart toggles, and the charts card's heading still is (stillstats#411)", () => {
-  test('with the flag on at 1440x900, no card or RPM line is a toggle, a click on a card saves nothing, and the heading keeps its toggles', async () => {
-    const api = paidApi({ layout: appliedCopyOf('everything') })
+  test('with the flag on at 1440x900, no card, Subscribers or RPM line is a toggle, a click on a card saves nothing, and the heading keeps its toggles', async () => {
+    const api = orderedApi({ layout: appliedCopyOf('everything') })
     setViewport({ width: 1440, height: 900 })
     const container = await render()
     expect(toggleNamed(container, 'Watch hours')).not.toBeNull()
+    expect(toggleNamed(container, 'Subscribers')).not.toBeNull()
     expect(toggleNamed(container, 'RPM')).not.toBeNull()
 
     await startEditMode(container)
@@ -1572,7 +1573,8 @@ describe("in edit mode the cards are no chart toggles, and the charts card's hea
       ),
     ).toHaveLength(0)
 
-    await clickWatchHoursCard(container)
+    await clickCardInEditMode(container, 'watchTime')
+    await clickCardInEditMode(container, 'subscribers')
 
     expect(savesOf(api)).toBe(saves)
     expect(rendered?.address()).toBe(address)
@@ -1618,7 +1620,7 @@ describe("in edit mode the cards are no chart toggles, and the charts card's hea
       ),
     ).toHaveLength(0)
 
-    await clickWatchHoursCard(container)
+    await clickCardInEditMode(container, 'watchTime')
 
     expect(savesOf(api)).toBe(saves)
     expect(rendered?.address()).toBe(address)
