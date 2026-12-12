@@ -279,6 +279,20 @@ describe('pnpm check:private', () => {
       for (const result of [tree, range, stdin]) expect(result.stderr).not.toContain('jordan')
     })
 
+    it('passes the made-up /Users/someone before a full stop, and still fails a user whose name only starts with someone', async () => {
+      await scratch()
+      for (const input of [
+        'Write /Users/someone.',
+        'See /home/someone.',
+        'See /Users/someone. Next sentence.',
+      ])
+        expect(check(['--stdin'], { input }).status).toBe(0)
+      for (const name of ['Users/someone.else/x', 'home/someone-else'])
+        expect(check(['--stdin'], { input: `Open /${name}` }).stderr).toContain(
+          'stdin holds a home folder path',
+        )
+    })
+
     it('passes the documentation ranges, loopback, SVG path data and a user agent version, and fails another IPv4 address', async () => {
       const first = await scratch()
       await commit(

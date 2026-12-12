@@ -100,9 +100,9 @@ const terms = (listExists ? readFileSync(termsFile, 'utf8') : '')
     }
   })
 
-/** A home folder at the start of a path: any user but the made-up `someone` the rule allows. */
+/** A home folder at the start of a path: any user but the made-up `someone` the rule allows, a full stop after it too. */
 const homeFolder =
-  /(?<![\w.-])\/(?:Users|home)\/(?!someone(?:\/|[^A-Za-z0-9._-]|$))[A-Za-z0-9._-]+(?:\/|(?![A-Za-z0-9._-]))/
+  /(?<![\w.-])\/(?:Users|home)\/(?!someone(?![A-Za-z0-9_-]|\.[A-Za-z0-9_-]))[A-Za-z0-9._-]+(?:\/|(?![A-Za-z0-9._-]))/
 
 /**
  * A dotted quad that no digit, letter or dot runs into, though a sentence's full stop may follow it. One straight
