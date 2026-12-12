@@ -141,7 +141,7 @@ The parts of YouTube's estimated revenue (`estimatedRevenue`, in the creator's c
 _Avoid_: Revenue streams, income
 
 **Currency**:
-The creator's preferred currency for revenue, a preference: one of the codes Google's Analytics API documents for its `currency` parameter, USD by default. Google converts at its daily exchange rate. The payout currency is in AdSense, which no API exposes, so the app never guesses it.
+The creator's preferred currency for revenue, a preference: one of the codes Google's Analytics API documents for its `currency` parameter, USD by default. Every revenue read asks Google for it, and Google converts at its daily exchange rate. The payout currency is in AdSense, which no API exposes, so the app never guesses it.
 _Avoid_: Payout currency, local currency
 
 **RPM**:
