@@ -304,6 +304,7 @@ describe('pnpm check:private', () => {
           '<path d="M1.41.58.55 0 10.20.30.40z"></path>',
           'Mozilla/5.0 Chrome/141.0.0.0 Safari/537.36',
           'Version 1.2.3.4.5 and 1.2.3, and 300.1.1.1.',
+          'The preview on https://192.0.2.10.nip.io, and build v10.0.0.1.',
           '',
         ].join('\n'),
       )
@@ -345,8 +346,16 @@ describe('pnpm check:private', () => {
       `const d = "${tailnetAddress}"`,
       `let d = "ssh root@${tailnetAddress}"`,
       `<path d="ssh ${tailnetAddress}"></path>`,
+      `https://${tailnetAddress}.nip.io/api`,
+      `http://${tailnetAddress}.sslip.io:3000`,
+      `${tailnetAddress.split('.').reverse().join('.')}.in-addr.arpa`,
+      `docs/${tailnetAddress}.md`,
+      `${tailnetAddress}.log`,
+      `The box is ${tailnetAddress}.Restart it.`,
+      `host_${tailnetAddress}`,
+      `${tailnetAddress}_prod`,
     ])(
-      'fails an IPv4 address that only looks like a version or SVG path data: %s',
+      'fails an IPv4 address that looks like a version, SVG path data or part of a name: %s',
       async (input) => {
         await scratch()
         const result = check(['--stdin'], { input })
