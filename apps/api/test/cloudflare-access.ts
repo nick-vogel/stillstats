@@ -2,7 +2,7 @@ import { createLocalJWKSet, exportJWK, generateKeyPair, type JWK, SignJWT } from
 import type { CloudflareAccess } from '../src/cloudflare-access.ts'
 
 const keyId = 'fake-access-1'
-const teamIssuer = 'https://a-test-team.cloudflareaccess.com'
+const teamIssuer = 'https://example.cloudflareaccess.com'
 const applicationAud = 'a-test-application-aud-tag'
 
 type PrivateKey = Awaited<ReturnType<typeof generateKeyPair>>['privateKey']

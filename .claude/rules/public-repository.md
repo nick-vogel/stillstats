@@ -4,12 +4,10 @@
 
 ## What never lands
 
-- **The name of any organization the maintainer works for or with, other than the LLC that operates Stillstats**, in any form: the name, its initials, its domain, its Cloudflare Access team domain, and an email address at its domain. Write `example.cloudflareaccess.com` for a team domain.
+- **The name of any organization the maintainer works for or with, other than the LLC that operates Stillstats**, in any form: the name, its initials, its domain, and an email address at its domain.
 - **A real creator's data**: channel and video IDs, titles, descriptions, revenue and analytics figures, subscriptions and recommendations, from the maintainer's channel or anyone else's. A saved Studio or youtube.com page gets sample figures and sample IDs before it is committed (below).
-- **Real network details**: the server's public IP address, a tailnet address, a host name that is not already in `docs/deploy.md`. Write documentation addresses from RFC 5737 (`192.0.2.x`, `198.51.100.x`).
+- **Real network details**: the server's public IPv6 address, a tailnet IPv6 address, a host name that is not already in `docs/deploy.md`.
 - **Secrets and their near relatives**: a token, a key, a webhook URL, a database URL with a password, a Cloudflare Access AUD tag. GitHub secrets and the private secrets repo hold those.
-- **A home folder**, in any path. Write `~/` or a made-up user such as `/Users/someone`.
-- **An author or committer address other than a GitHub noreply address.**
 - **Files whose license forbids a public repository**: the Fontshare fonts (Cabinet Grotesk and Switzer, ITF Free Font License), which `pnpm fonts` copies from the private `nick-vogel/stillstats-fonts`, and YouTube Studio's own stylesheet, `apps/extension/test/fixtures/studio/studio.css`, which `extract-studio-styles.ts` writes locally. `.gitignore` names both.
 
 ## Saved Google pages
@@ -18,9 +16,9 @@ A saved Studio or youtube.com page has its scripts and session data stripped, an
 
 ## The check
 
-`pnpm check:private` fails when the tree holds a term from the maintainer's private list. With `--range origin/main..HEAD` it reads each line the commits add, their messages and their authors, since a term added and later removed is still in the public history. With `--stdin` it reads a pull request's title and body. The list lives outside the repository, at `PRIVATE_TERMS_FILE` or `~/.config/stillstats/private-terms.txt`, because it names what it guards: never commit it, and never quote one of its terms in a commit, a review doc or a pull request. Where no list exists, as in a contributor's clone, the check passes with a note, and this rule is the whole guard.
+`pnpm check:private` (`scripts/check-private-terms.mjs`) fails when the tree holds a term from the maintainer's private list, or what its checks that need no list find: a home folder path, an IPv4 address outside the RFC 5737 documentation ranges and loopback, a Cloudflare Access team domain other than `example.cloudflareaccess.com`, and an author or committer address that is not a GitHub noreply address. Its header names what each allows. With `--range origin/main..HEAD` it reads each line the commits add, their messages and their authors, since a value added and later removed is still in the public history. With `--stdin` it reads a pull request's title and body. The list lives outside the repository, at `PRIVATE_TERMS_FILE` or `~/.config/stillstats/private-terms.txt`, because it names what it guards: never commit it, and never quote one of its terms in a commit, a review doc or a pull request. Where no list exists, as in a contributor's clone or in CI, the check skips the list terms with a note, and the checks that need no list still run.
 
-Run it before every push, and on every pull request before its merge. On the maintainer's Mac a local pre-push hook runs it on the pushed commits. A list term is a floor, not the rule: a new name that the list does not hold yet still never lands, and it goes on the list in the same session that finds it.
+CI runs it on every push and every pull request, its title and body included (`.github/workflows/public-repository.yml`). On the maintainer's Mac a local pre-push hook runs it on the pushed commits. A list term is a floor, not the rule: a new name that the list does not hold yet still never lands, and it goes on the list in the same session that finds it.
 
 ## The tracker
 

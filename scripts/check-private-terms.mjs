@@ -1,15 +1,24 @@
 #!/usr/bin/env node
-// Fails when the tree, a range of commits, or text on stdin holds a term from the maintainer's private list
-// (.claude/rules/public-repository.md). The list lives outside the repository, at PRIVATE_TERMS_FILE or
-// ~/.config/stillstats/private-terms.txt, because it names what it guards. Where no list exists, as in a
-// contributor's clone, the check notes that and passes.
+// Fails when the tree, a range of commits, or text on stdin holds what the public repository rule
+// (.claude/rules/public-repository.md) keeps out. Two kinds of check run:
+//
+// - The list check: a term from the maintainer's private list. The list lives outside the repository, at
+//   PRIVATE_TERMS_FILE or ~/.config/stillstats/private-terms.txt, because it names what it guards. Where no
+//   list exists, as in a contributor's clone or in CI, the check notes that and skips only the list terms.
+// - The checks that need no list, which run everywhere: a home folder path (`~/` and the made-up
+//   `/Users/someone` pass), an IPv4 address outside the RFC 5737 documentation ranges and loopback, a
+//   Cloudflare Access team domain other than example.cloudflareaccess.com, and, for a range, a commit author
+//   or committer address that is not a GitHub noreply address.
+//
+// A finding names where it is and which check found it, never the matched text: CI logs are public.
 //
 //   node scripts/check-private-terms.mjs                 every tracked text file of the working tree
 //   node scripts/check-private-terms.mjs --range A..B    each line the commits in A..B add, their messages, and their
 //                                                        author and committer names and addresses
 //   node scripts/check-private-terms.mjs --stdin         the text on stdin, such as a pull request's title and body
 //
-// Binary files are not read: a term inside an image's bytes is outside what this check can see.
+// Binary files are not read: a term inside an image's bytes is outside what this check can see. This file
+// imports nothing local: the maintainer's pre-push hook copies it alone out of the pushed commit and runs it.
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -68,13 +77,12 @@ if (range !== undefined) {
 
 const termsFile =
   process.env.PRIVATE_TERMS_FILE || join(homedir(), '.config/stillstats/private-terms.txt')
-if (!existsSync(termsFile)) {
+const listExists = existsSync(termsFile)
+if (!listExists)
   console.error(`check:private: no private terms file at ${termsFile}, so nothing was checked.`)
-  process.exit(0)
-}
 
 const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-const terms = readFileSync(termsFile, 'utf8')
+const terms = (listExists ? readFileSync(termsFile, 'utf8') : '')
   .split('\n')
   .map((line, index) => ({ line: line.trim(), number: index + 1 }))
   .filter(({ line }) => line !== '' && !line.startsWith('#'))
@@ -90,10 +98,62 @@ const terms = readFileSync(termsFile, 'utf8')
     }
   })
 
+/** A home folder at the start of a path: any user but the made-up `someone` the rule allows. */
+const homeFolder =
+  /(?<![\w.-])\/(?:Users|home)\/(?!someone(?:\/|[^A-Za-z0-9._-]|$))[A-Za-z0-9._-]+(?:\/|(?![A-Za-z0-9._-]))/
+
+/**
+ * A dotted quad that no digit, letter or dot runs into, though a sentence's full stop may follow it. One straight
+ * after a product token such as `Chrome/` is a version, not an address.
+ */
+const dottedQuad = /(?<![\w.])(?<![A-Za-z]\/)(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?!\w|\.\w)/g
+/** An SVG path's data, such as `d="M1.41.58.55 0"`, which reads as dotted quads and holds no address. */
+const svgPathData = /(?<![\w-])d\s*=\s*(?:"[^"]*"|'[^']*')/g
+/** RFC 5737's three documentation ranges, loopback, and 0.0.0.0. */
+const allowedAddress = ([a, b, c, d]) =>
+  (a === 192 && b === 0 && c === 2) ||
+  (a === 198 && b === 51 && c === 100) ||
+  (a === 203 && b === 0 && c === 113) ||
+  a === 127 ||
+  (a === 0 && b === 0 && c === 0 && d === 0)
+const outsideDocumentationRanges = (text) => {
+  for (const match of text.replace(svgPathData, '').matchAll(dottedQuad)) {
+    const octets = match.slice(1, 5).map(Number)
+    if (octets.every((octet) => octet <= 255) && !allowedAddress(octets)) return true
+  }
+  return false
+}
+
+/** A Cloudflare Access team domain's labels: `<team>.cloudflareaccess.com` and the bare domain have none. */
+const accessDomain = /([a-z0-9-]+(?:\.[a-z0-9-]+)*)\.cloudflareaccess\.com/gi
+const otherAccessTeam = (text) =>
+  [...text.matchAll(accessDomain)].some((match) => match[1].toLowerCase() !== 'example')
+
+/**
+ * A GitHub noreply address: `<login>@users.noreply.github.com`, the `<id>+<login>` form, a bot's `[bot]` login, or
+ * GitHub's own `noreply@github.com`, which commits every merge and web edit made on GitHub.
+ */
+const noreplyAddress =
+  /^(?:(?:\d+\+)?[A-Za-z0-9-]+(?:\[bot\])?@users\.noreply\.github\.com|noreply@github\.com)$/i
+
+/** The checks that need no list, each a test over one line or text and what a finding says it holds. */
+const listFree = [
+  { holds: 'a home folder path', test: (text) => homeFolder.test(text) },
+  {
+    holds: 'an IP address outside the documentation ranges',
+    test: outsideDocumentationRanges,
+  },
+  {
+    holds: 'a Cloudflare Access team domain other than example.cloudflareaccess.com',
+    test: otherAccessTeam,
+  },
+]
+
 const found = []
 const scan = (where, text) => {
   for (const { number, pattern } of terms)
     if (pattern.test(text)) found.push(`${where} holds the term on line ${number} of ${termsFile}`)
+  for (const { holds, test } of listFree) if (test(text)) found.push(`${where} holds ${holds}`)
 }
 
 if (stdins.length > 0) {
@@ -106,6 +166,15 @@ if (stdins.length > 0) {
       `commit ${short}'s author and committer`,
       git('show', '-s', '--format=%an <%ae>%n%cn <%ce>', sha),
     )
+    const [authorAddress, committerAddress] = git('show', '-s', '--format=%ae%n%ce', sha).split(
+      '\n',
+    )
+    for (const [role, address] of [
+      ['author', authorAddress],
+      ['committer', committerAddress],
+    ])
+      if (!noreplyAddress.test(address))
+        found.push(`commit ${short}'s ${role} address is not a GitHub noreply address`)
     for (const path of git(
       'diff-tree',
       '--no-commit-id',

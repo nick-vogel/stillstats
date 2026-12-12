@@ -9,6 +9,11 @@ import { afterEach, describe, expect, it } from 'vitest'
 // the real list stays outside the repository, since it names what it guards (.claude/rules/public-repository.md).
 const SCRIPT = fileURLToPath(new URL('./check-private-terms.mjs', import.meta.url))
 const TERMS = ['# a comment', '', 'Example Fellowship', 'word:EXF', 'retired-host-01'].join('\n')
+// The values the list-free checks refuse are built here at runtime, so this file passes the tree check itself.
+const homeFolder = ['', 'Users', 'jordan'].join('/')
+const tailnetAddress = [100, 64, 0, 7].join('.')
+const teamLabel = 'harbor-crew'
+const teamDomain = `${teamLabel}.cloudflareaccess.com`
 
 let dir
 afterEach(async () => {
@@ -225,5 +230,167 @@ describe('pnpm check:private', () => {
     const result = check([], { terms: join(dir, 'no-such-terms.txt') })
     expect(result.status).toBe(0)
     expect(result.stderr).toContain('no private terms file')
+  })
+
+  it('still runs the checks that need no list where no terms file exists', async () => {
+    await scratch()
+    await commit('notes.md', `Open ${homeFolder}/notes.md\n`)
+    const result = check([], { terms: join(dir, 'no-such-terms.txt') })
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain('no private terms file')
+    expect(result.stderr).toContain('notes.md:1 holds a home folder path')
+  })
+
+  // Each check's passing and failing cases share one test, so the test fails on a check that does not exist.
+  describe('the checks that need no list', () => {
+    it('passes ~/ and the made-up /Users/someone, and fails another home folder wherever it is, never printing it', async () => {
+      const first = await scratch()
+      await commit(
+        'notes.md',
+        'Save it to ~/Downloads/page.html.\nThe user /Users/someone, at /Users/someone/x.\nhttps://www.youtube.com/home/feed\n',
+      )
+      expect(check([]).status).toBe(0)
+      expect(check(['--range', `${first}..HEAD`]).status).toBe(0)
+      expect(check(['--stdin'], { input: 'Open /Users/someone/x and ~/x' }).status).toBe(0)
+
+      const before = git('rev-parse', 'HEAD')
+      await commit('notes.md', `clean\nOpen ${homeFolder}/x.txt\n`, `Read ${homeFolder}`)
+      const tree = check([])
+      expect(tree.status).toBe(1)
+      expect(tree.stderr).toContain('notes.md:2 holds a home folder path')
+      const range = check(['--range', `${before}..HEAD`])
+      expect(range.status).toBe(1)
+      expect(range.stderr).toContain(', notes.md holds a home folder path')
+      expect(range.stderr).toContain("'s message holds a home folder path")
+      const stdin = check(['--stdin'], {
+        input: `Fix the chart\n\nSee ${homeFolder.replace('Users', 'home')}`,
+      })
+      expect(stdin.status).toBe(1)
+      expect(stdin.stderr).toContain('stdin holds a home folder path')
+      for (const result of [tree, range, stdin]) expect(result.stderr).not.toContain('jordan')
+    })
+
+    it('passes the documentation ranges, loopback, SVG path data and a user agent version, and fails another IPv4 address', async () => {
+      const first = await scratch()
+      await commit(
+        'notes.md',
+        [
+          'Hosts 192.0.2.10, 198.51.100.7 and 203.0.113.255, in 192.0.2.0/24.',
+          'The API on 127.0.0.1:3000 listens on 0.0.0.0.',
+          '<path d="M1.41.58.55 0 10.20.30.40z"></path>',
+          'Mozilla/5.0 Chrome/141.0.0.0 Safari/537.36',
+          'Version 1.2.3.4.5 and 1.2.3, and 300.1.1.1.',
+          '',
+        ].join('\n'),
+      )
+      expect(check([]).status).toBe(0)
+      expect(check(['--range', `${first}..HEAD`]).status).toBe(0)
+      expect(check(['--stdin'], { input: 'Point it at 198.51.100.7.' }).status).toBe(0)
+
+      const before = git('rev-parse', 'HEAD')
+      await commit(
+        'hosts.md',
+        `clean\nThe box is on ${tailnetAddress}.\n`,
+        `Reach ${tailnetAddress}`,
+      )
+      const tree = check([])
+      expect(tree.status).toBe(1)
+      expect(tree.stderr).toContain(
+        'hosts.md:2 holds an IP address outside the documentation ranges',
+      )
+      const range = check(['--range', `${before}..HEAD`])
+      expect(range.status).toBe(1)
+      expect(range.stderr).toContain(
+        ', hosts.md holds an IP address outside the documentation ranges',
+      )
+      expect(range.stderr).toContain(
+        "'s message holds an IP address outside the documentation ranges",
+      )
+      const stdin = check(['--stdin'], {
+        input: `Fix the chart\n\nSee http://${tailnetAddress}:8080`,
+      })
+      expect(stdin.status).toBe(1)
+      expect(stdin.stderr).toContain('stdin holds an IP address outside the documentation ranges')
+      for (const result of [tree, range, stdin]) expect(result.stderr).not.toContain(tailnetAddress)
+    })
+
+    it('passes example.cloudflareaccess.com in any case and a placeholder, and fails another team domain', async () => {
+      const first = await scratch()
+      await commit(
+        'notes.md',
+        'Issuer https://example.cloudflareaccess.com, or EXAMPLE.cloudflareaccess.com.\nYour <team>.cloudflareaccess.com, on cloudflareaccess.com.\n',
+      )
+      expect(check([]).status).toBe(0)
+      expect(check(['--range', `${first}..HEAD`]).status).toBe(0)
+      expect(check(['--stdin'], { input: 'Set it to example.cloudflareaccess.com' }).status).toBe(0)
+
+      const before = git('rev-parse', 'HEAD')
+      await commit(
+        'deploy.md',
+        `clean\nThe issuer is https://${teamDomain}.\n`,
+        `Trust ${teamDomain.toUpperCase()}`,
+      )
+      const tree = check([])
+      expect(tree.status).toBe(1)
+      const holds = 'holds a Cloudflare Access team domain other than example.cloudflareaccess.com'
+      expect(tree.stderr).toContain(`deploy.md:2 ${holds}`)
+      const range = check(['--range', `${before}..HEAD`])
+      expect(range.status).toBe(1)
+      expect(range.stderr).toContain(`, deploy.md ${holds}`)
+      expect(range.stderr).toContain(`'s message ${holds}`)
+      const stdin = check(['--stdin'], { input: `Fix the login\n\nOn sub.${teamDomain}` })
+      expect(stdin.status).toBe(1)
+      expect(stdin.stderr).toContain(`stdin ${holds}`)
+      for (const result of [tree, range, stdin]) expect(result.stderr).not.toMatch(/harbor/i)
+    })
+
+    it('passes GitHub noreply author and committer addresses, and fails another address in a range', async () => {
+      const first = await scratch()
+      await commit('notes.md', 'one\n')
+      git('config', 'user.email', '1234567+maintainer@users.noreply.github.com')
+      await commit('notes.md', 'two\n')
+      git('config', 'user.email', '49699333+dependabot[bot]@users.noreply.github.com')
+      await commit('notes.md', 'three\n')
+      const merged = spawnSync('git', ['commit', '-q', '--allow-empty', '-m', 'Merged on GitHub'], {
+        cwd: dir,
+        encoding: 'utf8',
+        env: { ...process.env, GIT_COMMITTER_EMAIL: 'noreply@github.com' },
+      })
+      expect(merged.status).toBe(0)
+      expect(check(['--range', `${first}..HEAD`]).status).toBe(0)
+
+      const before = git('rev-parse', 'HEAD')
+      const authoredCommit = spawnSync('git', ['commit', '-q', '--allow-empty', '-m', 'Four'], {
+        cwd: dir,
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          GIT_AUTHOR_EMAIL: ['jordan', 'example.com'].join('@'),
+          GIT_COMMITTER_EMAIL: 'maintainer@users.noreply.github.com',
+        },
+      })
+      expect(authoredCommit.status).toBe(0)
+      const authored = git('rev-parse', 'HEAD')
+      const author = check(['--range', `${before}..HEAD`])
+      expect(author.status).toBe(1)
+      expect(author.stderr).toContain(
+        `commit ${authored.slice(0, 7)}'s author address is not a GitHub noreply address`,
+      )
+      expect(author.stderr).not.toContain('committer address')
+      expect(author.stderr).not.toContain('jordan')
+
+      git('config', 'user.email', 'maintainer@users.noreply.github.com')
+      const after = authored
+      const committed = spawnSync('git', ['commit', '-q', '--allow-empty', '-m', 'Clean'], {
+        cwd: dir,
+        encoding: 'utf8',
+        env: { ...process.env, GIT_COMMITTER_EMAIL: ['ops', 'example.com'].join('@') },
+      })
+      expect(committed.status).toBe(0)
+      const committer = check(['--range', `${after}..HEAD`])
+      expect(committer.status).toBe(1)
+      expect(committer.stderr).toContain("'s committer address is not a GitHub noreply address")
+      expect(committer.stderr).not.toContain("'s author address")
+    })
   })
 })
