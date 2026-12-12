@@ -482,3 +482,37 @@ describe("a video's detail screen's heading toggles and empty state (stillstats#
     })
   })
 })
+
+/** The numbers table's columns, left to right, the revenue sources' heading read as theirs. */
+function tableColumnsIn(container: HTMLElement): string[] {
+  const nameOf = (heading: Element) =>
+    ((heading.querySelector('button.sortable-heading') ?? heading).textContent ?? '').replace(
+      /[↑↓]/g,
+      '',
+    )
+  const [first, second] = container.querySelectorAll('.numbers-table thead tr')
+  const sources = [...(second?.querySelectorAll('th') ?? [])].map(nameOf)
+  return [...(first?.querySelectorAll('th') ?? [])].flatMap((heading) =>
+    heading.getAttribute('scope') === 'colgroup' ? sources : [nameOf(heading)],
+  )
+}
+
+// stillstats#397: the detail screen's numbers table follows its own cards, whose engaged views
+// card carries the views, so views sits right after engaged views.
+describe("a video's detail screen's numbers table follows its cards with release_chart_toggles on (stillstats#397)", () => {
+  test('the columns run the date, engaged views, views, watch hours, revenue and RPM, the revenue sources right after RPM', async () => {
+    paidDetailApi({ revenueSources: true })
+
+    expect(tableColumnsIn(await render())).toEqual([
+      'Date',
+      'Engaged views',
+      'Views',
+      'Watch hours',
+      'Estimated revenue',
+      'RPM',
+      'Ads',
+      'YouTube Premium',
+      'Other sources',
+    ])
+  })
+})

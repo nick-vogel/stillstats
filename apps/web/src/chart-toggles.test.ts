@@ -1180,6 +1180,37 @@ describe('the summary placeholder holds the places the landed charts take, with 
   })
 })
 
+/** Starts edit mode as a creator does: the sidebar's "Layout" item, then "Edit layout". */
+async function startEditMode(container: HTMLElement): Promise<void> {
+  const named = (buttons: Iterable<HTMLButtonElement>, name: string) => {
+    const button = [...buttons].find(({ textContent }) => textContent?.trim() === name)
+    if (!button) throw new Error(`No button named ${name}`)
+    return button
+  }
+  await click(
+    named(
+      container.querySelectorAll<HTMLButtonElement>(`nav[aria-label="${sidebarLabel}"] button`),
+      layoutItemText,
+    ),
+  )
+  await click(named(document.querySelectorAll('[role="dialog"] button'), 'Edit layout'))
+}
+
+/** Unmounts the app on view, so the test renders it again. */
+function unmountApp(): void {
+  rendered?.unmount()
+  rendered = null
+}
+
+/** Sends `key` to the focused element, as a keyboard does. */
+async function pressKey(key: string): Promise<void> {
+  const target = document.activeElement ?? document.body
+  await act(async () => {
+    target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+  })
+  await settle()
+}
+
 // stillstats#394: with the toggles on, the charts and the heading's toggles take their order from
 // the layout's cards, while the saved choice and the address keep the fixed chart order.
 describe("the charts follow the layout's card order, with release_chart_toggles on (stillstats#394)", () => {
@@ -1190,37 +1221,6 @@ describe("the charts follow the layout's card order, with release_chart_toggles 
     'rpm',
     'subscribers',
   ]
-
-  /** Starts edit mode as a creator does: the sidebar's "Layout" item, then "Edit layout". */
-  async function startEditMode(container: HTMLElement): Promise<void> {
-    const named = (buttons: Iterable<HTMLButtonElement>, name: string) => {
-      const button = [...buttons].find(({ textContent }) => textContent?.trim() === name)
-      if (!button) throw new Error(`No button named ${name}`)
-      return button
-    }
-    await click(
-      named(
-        container.querySelectorAll<HTMLButtonElement>(`nav[aria-label="${sidebarLabel}"] button`),
-        layoutItemText,
-      ),
-    )
-    await click(named(document.querySelectorAll('[role="dialog"] button'), 'Edit layout'))
-  }
-
-  /** Unmounts the app on view, so the test renders it again. */
-  function unmountApp(): void {
-    rendered?.unmount()
-    rendered = null
-  }
-
-  /** Sends `key` to the focused element, as a keyboard does. */
-  async function pressKey(key: string): Promise<void> {
-    const target = document.activeElement ?? document.body
-    await act(async () => {
-      target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
-    })
-    await settle()
-  }
 
   test('with all their charts chosen, the charts stack and the heading lists its toggles in the order of the cards, RPM right after revenue', async () => {
     orderedApi({ layout: reorderedLayout, chartChoice: allFive })
@@ -1352,5 +1352,159 @@ describe("the charts follow the layout's card order, with release_chart_toggles 
     setViewport({ width: 375, height: 812 })
     flagOff({ layout: reorderedLayout })
     expect(headingsIn(await render())).toEqual(['Engaged views and views'])
+  })
+})
+
+/** The landed numbers table, outside the placeholder. */
+function landedTableIn(container: HTMLElement): HTMLElement {
+  const table = [...container.querySelectorAll<HTMLElement>('.numbers-table')].find(
+    (each) => !each.closest('.placeholders'),
+  )
+  if (!table) throw new Error('No landed numbers table')
+  return table
+}
+
+/** A heading's name: its sort button's text, the direction mark left out, or its own text. */
+function headingNameOf(heading: Element): string {
+  const named = heading.querySelector('button.sortable-heading') ?? heading
+  return (named.textContent ?? '').replace(/[↑↓]/g, '')
+}
+
+/**
+ * The landed numbers table's columns, left to right: its first heading row, with the revenue
+ * sources' heading read as the source headings under it.
+ */
+function tableColumnsIn(container: HTMLElement): string[] {
+  const [first, second] = landedTableIn(container).querySelectorAll('thead tr')
+  const sources = [...(second?.querySelectorAll('th') ?? [])].map(headingNameOf)
+  return [...(first?.querySelectorAll('th') ?? [])].flatMap((heading) =>
+    heading.getAttribute('scope') === 'colgroup' ? sources : [headingNameOf(heading)],
+  )
+}
+
+/** The numbers table's first body row, its date then its cells, left to right. */
+function firstRowIn(container: HTMLElement): (string | null)[] {
+  const row = landedTableIn(container).querySelector('tbody tr')
+  return [...(row?.children ?? [])].map(({ textContent }) => textContent)
+}
+
+// stillstats#397: with the toggles on, the numbers table's value columns take the order of the
+// layout's cards, as the charts do, the date first and RPM and the revenue sources after revenue.
+describe("the numbers table's columns follow the layout's card order, with release_chart_toggles on (stillstats#397)", () => {
+  const reorderedColumns = ['Date', 'Estimated revenue', 'RPM', 'Engaged views', 'Watch hours']
+
+  test('in a layout whose cards run revenue, engaged views, watch time, the columns run the date, revenue, RPM, engaged views, watch hours', async () => {
+    orderedApi({ layout: reorderedLayout })
+    expect(tableColumnsIn(await render())).toEqual(reorderedColumns)
+  })
+
+  test('with the revenue sources shown, they sit right after RPM, under their heading', async () => {
+    orderedApi({ layout: reorderedLayout, revenueSources: true })
+    const container = await render()
+
+    expect(tableColumnsIn(container)).toEqual([
+      'Date',
+      'Estimated revenue',
+      'RPM',
+      'Ads',
+      'YouTube Premium',
+      'Other sources',
+      'Engaged views',
+      'Watch hours',
+    ])
+    const firstRow = landedTableIn(container).querySelectorAll('thead tr:first-child th')
+    expect(firstRow[3]?.textContent).toBe('Revenue sources')
+  })
+
+  test('with the chart grouping, the card comparison and the summary rhythm on too, as in staging, the columns keep the order of the cards', async () => {
+    const api = orderedApi({ layout: reorderedLayout })
+    api.clientSettings = {
+      ...api.clientSettings,
+      flags: {
+        ...api.clientSettings.flags,
+        release_chart_grouping: true,
+        release_card_comparison: true,
+        release_summary_rhythm: true,
+      },
+    }
+
+    expect(tableColumnsIn(await render())).toEqual(reorderedColumns)
+  })
+
+  test('moving a card in edit mode moves its column to match', async () => {
+    orderedApi({ layout: reorderedLayout })
+    const container = await render()
+    await startEditMode(container)
+    const revenueCard = container.querySelector<HTMLElement>(
+      '.summary-grid > [data-card-type="revenue"][tabindex="0"]',
+    )
+    if (!revenueCard) throw new Error('No focusable revenue card')
+    await act(async () => revenueCard.focus())
+
+    await pressKey('ArrowRight')
+
+    expect(tableColumnsIn(container)).toEqual([
+      'Date',
+      'Engaged views',
+      'Estimated revenue',
+      'RPM',
+      'Watch hours',
+    ])
+  })
+
+  test("Everything's columns follow its cards, views, impressions and CTR after RPM, and Revenue only's are the date and the revenue", async () => {
+    paidApi()
+    expect(tableColumnsIn(await render())).toEqual([
+      'Date',
+      'Engaged views',
+      'Watch hours',
+      'Estimated revenue',
+      'RPM',
+      'Views',
+      'Impressions',
+      'CTR',
+    ])
+    unmountApp()
+
+    paidApi(revenueOnlySaved)
+    expect(tableColumnsIn(await render())).toEqual(['Date', 'Estimated revenue'])
+  })
+
+  test('sorting by a moved column still sorts by it and announces it as before, its row read in the order of the cards', async () => {
+    orderedApi({ layout: reorderedLayout })
+    const container = await render()
+    const revenueHeading = [
+      ...landedTableIn(container).querySelectorAll<HTMLButtonElement>('button.sortable-heading'),
+    ].find((button) => headingNameOf(button) === 'Estimated revenue')
+    if (!revenueHeading) throw new Error('No Estimated revenue heading')
+
+    await click(revenueHeading)
+
+    // Oct 3 earned $3.00 over 600 engaged views and 300 minutes, Oct 4 $2.48.
+    expect(firstRowIn(container)).toEqual(['Oct 3, 2026', '$3.00', '$5.00', '600', '5.0'])
+    expect(revenueHeading.closest('th')?.getAttribute('aria-sort')).toBe('descending')
+    expect(landedTableIn(container).previousElementSibling?.textContent).toBe(
+      'Estimated revenue, highest first',
+    )
+  })
+
+  test('with the flag off, the same layout keeps the fixed column order, where with it on the order is the cards', async () => {
+    orderedApi({ layout: reorderedLayout })
+    expect(tableColumnsIn(await render())).toEqual(reorderedColumns)
+    unmountApp()
+
+    const api = orderedApi({ layout: reorderedLayout })
+    api.clientSettings = {
+      ...api.clientSettings,
+      flags: { ...api.clientSettings.flags, release_chart_toggles: false },
+    }
+
+    expect(tableColumnsIn(await render())).toEqual([
+      'Date',
+      'Engaged views',
+      'Watch hours',
+      'Estimated revenue',
+      'RPM',
+    ])
   })
 })
