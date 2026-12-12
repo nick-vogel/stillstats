@@ -1,4 +1,4 @@
-import type { RangeBounds, VideoRow } from '@creator-analytics/api-types'
+import type { RangeBounds } from '@creator-analytics/api-types'
 import {
   lazy,
   type ReactNode,
@@ -179,7 +179,7 @@ function useCalendarMonths(): 1 | 2 {
  * one item of the bar's row the date range takes, once the bounds give the last processed day
  * (`ProcessedLine`), so the bar's rows are the same with the line and without it. It shows only
  * while the range in force reaches that day (`rangeReachesProcessedDayOf`, stillstats#398), which
- * a video's screen decides with the `video` it shows.
+ * a video's screen decides with the video's publish date (`videoPublishedAt`).
  */
 export function ControlsBar({
   route,
@@ -188,7 +188,7 @@ export function ControlsBar({
   ref,
   metrics = everyMetric,
   processedLine = false,
-  video,
+  videoPublishedAt,
   children,
 }: {
   route: Route
@@ -198,8 +198,11 @@ export function ControlsBar({
   metrics?: MetricSet
   /** Whether the bar holds the line on how current the numbers are: off when absent. */
   processedLine?: boolean
-  /** On a video's screen, the video as far as the page knows it; absent elsewhere or unknown. */
-  video?: Pick<VideoRow, 'publishedAt'> | undefined
+  /**
+   * On a video's screen, the video's publish date as far as the page knows it, null for a video
+   * with none. Absent on another screen, or while the page has had no answer for the video.
+   */
+  videoPublishedAt?: string | null | undefined
   children?: ReactNode
 }) {
   const [draft, setDraft] = useState(untouchedRangeDraft)
@@ -261,7 +264,7 @@ export function ControlsBar({
           />
           {processedLine &&
             bounds &&
-            rangeReachesProcessedDayOf(route, bounds.lastProcessedDay, video) && (
+            rangeReachesProcessedDayOf(route, bounds.lastProcessedDay, videoPublishedAt) && (
               <ProcessedLine lastProcessedDay={bounds.lastProcessedDay} />
             )}
         </div>

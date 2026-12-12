@@ -520,49 +520,64 @@ describe('a day picked on the custom range Calendar', () => {
 describe('whether the range in force reaches the last processed day (stillstats#398)', () => {
   const lastProcessedDay = '2026-10-04'
   // 16:00 UTC is 09:00 in Los Angeles, so the video's publish day is 2026-10-01 in Pacific Time.
-  const video = { publishedAt: '2026-10-01T16:00:00.000Z' }
-
-  test.each(['lifetime', 'last7', 'last28', 'last90', 'last365'] as const)(
-    '%s reaches it',
-    (window) => {
-      expect(rangeReachesProcessedDayOf({ window }, lastProcessedDay)).toBe(true)
-      expect(rangeReachesProcessedDayOf({ window }, lastProcessedDay, video)).toBe(true)
-    },
-  )
+  const publishedAt = '2026-10-01T16:00:00.000Z'
 
   test.each([
-    ['ends on it', '2026-10-04', true],
-    ['ends the day before it', '2026-10-03', false],
-    ['ends months before it', '2026-01-31', false],
-  ] as const)('a custom range that %s: %s', (_name, to, reaches) => {
-    const choice = { window: 'custom', range: { from: '2026-01-01', to } } as const
+    ['lifetime', true, { window: 'lifetime' }],
+    ['the last 7 days', true, { window: 'last7' }],
+    ['the last 28 days', true, { window: 'last28' }],
+    ['the last 90 days', true, { window: 'last90' }],
+    ['the last 365 days', true, { window: 'last365' }],
+    [
+      'a custom range ending on it',
+      true,
+      { window: 'custom', range: { from: '2026-01-01', to: '2026-10-04' } },
+    ],
+    [
+      'a custom range ending the day before it',
+      false,
+      { window: 'custom', range: { from: '2026-01-01', to: '2026-10-03' } },
+    ],
+    [
+      'a custom range ending months before it',
+      false,
+      { window: 'custom', range: { from: '2026-01-01', to: '2026-01-31' } },
+    ],
+  ] as const)('on either screen, %s, reaches it: %s', (_name, reaches, choice) => {
     expect(rangeReachesProcessedDayOf(choice, lastProcessedDay)).toBe(reaches)
-    expect(rangeReachesProcessedDayOf(choice, lastProcessedDay, video)).toBe(reaches)
+    expect(rangeReachesProcessedDayOf(choice, lastProcessedDay, publishedAt)).toBe(reaches)
   })
 
   test.each([
-    ['first1', false],
-    ['first7', true],
-    ['first28', true],
+    ["a video's first day, which ended on 2026-10-01", false, 'first1', '2026-10-04', publishedAt],
+    ["a video's first 7 days, which end on 2026-10-07", true, 'first7', '2026-10-04', publishedAt],
+    ["a video's first 28 days", true, 'first28', '2026-10-04', publishedAt],
+    [
+      "a video's first 7 days, ending on the last processed day",
+      true,
+      'first7',
+      '2026-10-07',
+      publishedAt,
+    ],
+    [
+      "a video's first 7 days, ending the day before the last processed day",
+      false,
+      'first7',
+      '2026-10-08',
+      publishedAt,
+    ],
+    ['the first day of a video with no publish date', true, 'first1', '2026-10-04', null],
+    [
+      'the first day, with no video, as on the channel screen',
+      true,
+      'first1',
+      '2026-10-04',
+      undefined,
+    ],
   ] as const)(
-    "on a video's screen, %s after a publish on 2026-10-01, Pacific Time, reaches it: %s",
-    (window, reaches) => {
-      expect(rangeReachesProcessedDayOf({ window }, lastProcessedDay, video)).toBe(reaches)
+    'a window after publish, %s, reaches it: %s',
+    (_name, reaches, window, processed, published) => {
+      expect(rangeReachesProcessedDayOf({ window }, processed, published)).toBe(reaches)
     },
   )
-
-  test("on a video's screen, a window after publish whose last day is the last processed day reaches it", () => {
-    expect(rangeReachesProcessedDayOf({ window: 'first7' }, '2026-10-07', video)).toBe(true)
-    expect(rangeReachesProcessedDayOf({ window: 'first7' }, '2026-10-08', video)).toBe(false)
-  })
-
-  test("on a video's screen, a window after publish reaches it for a video with no publish date", () => {
-    expect(
-      rangeReachesProcessedDayOf({ window: 'first1' }, lastProcessedDay, { publishedAt: null }),
-    ).toBe(true)
-  })
-
-  test('without a video, as on the channel screen, a window after publish reaches it', () => {
-    expect(rangeReachesProcessedDayOf({ window: 'first1' }, lastProcessedDay)).toBe(true)
-  })
 })

@@ -810,7 +810,9 @@ export function VideoDetail({
         bounds={bounds}
         ref={bar}
         processedLine={summaryRhythm}
-        video={view?.kind === 'detail' ? view.answer.video : sincePublishKnownFor(video)}
+        videoPublishedAt={
+          (view?.kind === 'detail' ? view.answer.video : sincePublishKnownFor(video))?.publishedAt
+        }
       />
       <RouteLink route={routeToList(route)} navigate={navigate}>
         Back to videos

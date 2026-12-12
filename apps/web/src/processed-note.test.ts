@@ -64,6 +64,22 @@ function bar(): HTMLElement {
   return only
 }
 
+/** Whether the bar holds the line and its info button, failing on one without the other. */
+function barHoldsLine(): boolean {
+  const text = bar().textContent?.includes('Data through') ?? false
+  const button = bar().querySelector(`button[aria-label="${buttonName}"]`) !== null
+  if (text !== button)
+    throw new Error(`The bar holds the line's text: ${text}, its button: ${button}`)
+  return text
+}
+
+/** Moves the page to `address`, as the browser's back button would, and lets it settle. */
+async function goTo(address: string) {
+  await act(async () => window.history.pushState(null, '', `/${address}`))
+  await act(async () => window.dispatchEvent(new PopStateEvent('popstate')))
+  await settle()
+}
+
 /** The open toggletips, found by their role in the document's body, as their name and texts. */
 function openToggletips(): { name: string | null; texts: (string | null)[] }[] {
   return [...document.querySelectorAll<HTMLElement>('[role="dialog"]')].map((dialog) => ({
@@ -82,7 +98,7 @@ describe('the note on how current the numbers are, in the controls bar (stillsta
       expect(timesShown(note)).toBe(1)
       expect(bar().textContent).not.toContain(note)
       expect(timesShown(line)).toBe(0)
-      expect(bar().querySelector(`button[aria-label="${buttonName}"]`)).toBeNull()
+      expect(barHoldsLine()).toBe(false)
 
       rendered.unmount()
       apiWith(true)
@@ -121,8 +137,7 @@ describe('the note on how current the numbers are, in the controls bar (stillsta
     )
     rendered = await renderApp('?window=last28')
 
-    expect(bar().textContent).not.toContain('Data through')
-    expect(bar().querySelector(`button[aria-label="${buttonName}"]`)).toBeNull()
+    expect(barHoldsLine()).toBe(false)
 
     await act(async () => {
       for (const read of reads) read.release()
@@ -142,7 +157,7 @@ describe('the note on how current the numbers are, in the controls bar (stillsta
 
     expect(document.querySelector('.summary-grid')).not.toBeNull()
     expect(bar().textContent).toContain(line)
-    expect(bar().querySelector(`button[aria-label="${buttonName}"]`)).not.toBeNull()
+    expect(barHoldsLine()).toBe(true)
 
     await act(async () => {
       for (const read of reads) read.release()
@@ -160,7 +175,7 @@ describe('the note on how current the numbers are, in the controls bar (stillsta
 
     expect(document.querySelector('.summary-grid')).not.toBeNull()
     expect(bar().textContent).toContain(line)
-    expect(bar().querySelector(`button[aria-label="${buttonName}"]`)).not.toBeNull()
+    expect(barHoldsLine()).toBe(true)
     expect(timesShown(note)).toBe(0)
   })
 
@@ -176,31 +191,12 @@ describe('the note on how current the numbers are, in the controls bar (stillsta
     rendered = await renderApp('?window=last28')
     expect(bar().textContent).toContain(line)
 
-    await act(async () => window.history.pushState(null, '', '/?channel=c-2&window=last28'))
-    await act(async () => window.dispatchEvent(new PopStateEvent('popstate')))
-    await settle()
+    await goTo('?channel=c-2&window=last28')
 
     expect(rendered.address()).toContain('channel=c-2')
-    expect(bar().textContent).not.toContain('Data through')
-    expect(bar().querySelector(`button[aria-label="${buttonName}"]`)).toBeNull()
+    expect(barHoldsLine()).toBe(false)
   })
 })
-
-/** Whether the bar holds the line and its info button, failing on one without the other. */
-function barHoldsLine(): boolean {
-  const text = bar().textContent?.includes('Data through') ?? false
-  const button = bar().querySelector(`button[aria-label="${buttonName}"]`) !== null
-  if (text !== button)
-    throw new Error(`The bar holds the line's text: ${text}, its button: ${button}`)
-  return text
-}
-
-/** Moves the page to `address`, as the browser's back button would, and lets it settle. */
-async function goTo(address: string) {
-  await act(async () => window.history.pushState(null, '', `/${address}`))
-  await act(async () => window.dispatchEvent(new PopStateEvent('popstate')))
-  await settle()
-}
 
 // The fake API's video, video-1, is published on 2026-10-01 in Pacific Time, and the numbers are
 // processed up to 2026-10-04: its first day after publish ends before then, its first 7 days after.

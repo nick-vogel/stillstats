@@ -10922,10 +10922,12 @@ try {
   // range reaches the last processed day, and holds it or not alike while the screen's reads are
   // held and once they land. From a range that ends earlier to one that ends on that day, and back,
   // the move made in the app, as the address changes, so the bar keeps the bounds of the answer
-  // before. With the reads held, then landed, it reads whether the line shows, and the box of the
-  // bar and of each control, the line and its text in it, and fails when the line shows on a range
-  // that ends earlier, is missing on one that reaches the day, or when any box held is not where it
-  // lands.
+  // before. On a video's detail screen it moves between a custom range and the last 28 days: the
+  // stub answers a video's detail in no window after publish, so processed-note.test.ts alone
+  // covers one there. With the reads held, then landed, it reads whether the line shows, and the
+  // box of the bar and of each control, the line and its text in it, and fails when the line shows
+  // on a range that ends earlier, is missing on one that reaches the day, or when any box held is
+  // not where it lands.
   {
     const earlier = 'window=custom&from=2026-09-01&to=2026-09-07'
     const reaching = `window=custom&from=2026-09-01&to=${lastProcessedDay}`
