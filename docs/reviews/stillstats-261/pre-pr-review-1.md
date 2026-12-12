@@ -983,3 +983,32 @@ Rebuild #279's start against HEAD and keep five replays. The replay kind gains a
 - Relative imports are resolved in one shape in probe-google-stand-in (`standsInForGoogle`) and probe-row-level-security (`importsHarness`): the path as written, then a `.js`, `.mjs`, `.cjs` or `.jsx` specifier's stem as `.ts` and `.tsx`, then `.ts`, `.tsx` and `index.ts`.
 - probe-google-stand-in removes type-only references before both import checks: `import type` and `export type` statements up to their own `from` clause (never a `type X = …` declaration), `typeof import(…)`, and `import(…)` followed by a member other than `then`, `catch` or `finally`.
 - The `// Limits:` opening is the first line after any `// @vitest-` directive and blank line.
+- A replay whose merge diff no longer reverses on the arm names `start`, a patch file in its folder, as a probe does, and `evals/lib/tasks.mjs` applies it in place of the reversal (`57b88ab4`). The patch is the merge's whole reversal with each clashing region resolved by keeping what later tickets added and dropping what the replayed ticket added. A helper the replayed ticket added and a later ticket also calls is not kept; that call gets the code the helper replaced. Nick's ruling on finding 1, 2026-12-10.
+
+## Remediation, 2026-12-11
+
+| Finding  | Commit                                                                                                  | Proof                                                                                                                                                                                           | Comments added                                                            | Verify verdict                                                                                                                                                                                                                                       |
+| -------- | ------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 (HIGH) | `57b88ab4` the #279 replay's start no longer lays on HEAD, since main edited three regions of its merge | red→green: `node docs/reviews/stillstats-261/repro/01-replay-279-reverses.mjs` exits 1 at `19f89e94` and 0 after; 5 new cases in `evals/task-graders.test.mjs`, 4 red before the library change | 0 new; the `tasks.mjs` header and the `layStart` doc updated to stay true | fixed (one `pr-review-finder` disprove pass: the patch matches the plain reversal outside the resolved regions, every later ticket's edit survives in all 16 files, and HEAD's `card-change.test.ts` fails 23 tests on the start, all at assertions) |
+
+Applies Nick's ruling as written. `start.patch` touches the same 16 files as #279's merge diff, none of #251's code-move files and no `CONTEXT.md`, so it applies on the trimmed and no-text arms as on the baseline. On the rebuilt start, `pnpm typecheck` and `pnpm lint` exit 0. A fourth site needed resolving although it did not clash as text: the reversal removes #279's `awaitHeldSummaryRead` helper, which #333 also calls, and without the fix the start fails `tsc` with TS2552.
+
+After the fix: `pnpm exec vitest run evals/` 4 files, 102 tests passed. `pnpm typecheck`, `pnpm lint`, `pnpm check:private` and `pnpm check:private --stdin` on the patch exit 0. `pnpm evals:check` at `57b88ab4`, all eight tasks, exits 0 in 7 min 58 s (5-minute load 6.39 on 14 cores): every grader passes its landed tree and fails its start. replay-279 fails its start at `pnpm exec vitest run apps/web/src/card-change.test.ts apps/api/src/web-entry.test.ts`.
+
+### Known regressions, deferred
+
+None.
+
+### Residual gaps the verify pass reported, LOW, not fixed
+
+- A replay that names `start` never reads its `merge`, so nothing checks that the recorded SHA is in the repository; `readTask` checks only its form.
+- `readTask` now checks `start` before `ticket`, `merge` and `solution`, so a task.json with two bad fields names a different one first.
+- Probably only `card-change.test.ts` fails the start. #279 changed no API source, so `web-entry.test.ts` likely passes on it. This was inferred, not run, and predates this round.
+
+### Drift since the lane's last merge of main, outside finding 1
+
+The lane last merged `origin/main` at `7ddb7a5a`. On today's `origin/main`, `e9efe676` (19 first-parent merges later), replay-279's `start.patch` fails on six files, and the merge diffs of #287 and #316 no longer reverse. #210 and #220 still do. Checked with `git apply --cached --check` on a temporary index of that tree. The baseline is the merge of this ticket's PR, so the next merge of `main` into the lane has to rebuild these starts by the rule above and re-run `pnpm evals:check`. Recorded as a proposal in the run's `tickets/261/proposals.md`.
+
+### Rework briefs
+
+None.
