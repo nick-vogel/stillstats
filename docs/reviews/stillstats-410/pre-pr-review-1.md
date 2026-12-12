@@ -143,6 +143,6 @@ Ready to open PR with one **LOW** follow-up (or quick pre-merge fix): **0 CRITIC
 
 Scope: CRITICAL, HIGH and MEDIUM, the default. This review confirmed none, so no finding was in scope. Finding 1 is LOW and deliberately deferred, unworked, for Nick to opt in to (eng-pipeline#34). No code changed this round, so no typecheck, suite run or verify agent was needed: the tree's code is the one this review ran its checks on at `d88f692a`.
 
-| Finding | Commit     | Proof | Comments added | Verify verdict                                                                                                                                                         |
-| ------- | ---------- | ----- | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Finding | Commit     | Proof | Comments added | Verify verdict                                                                                                                                                      |
+| ------- | ---------- | ----- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1 (LOW) | — deferred | —     | —              | LOW tail, default scope (eng-pipeline#34). Fails only once `release_chart_grouping` is on, so it does not gate `#296`'s flip; it must land before `#283`'s flip PR. |
