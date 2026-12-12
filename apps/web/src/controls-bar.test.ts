@@ -566,6 +566,14 @@ describe('whether the range in force reaches the last processed day (stillstats#
       '2026-10-08',
       publishedAt,
     ],
+    [
+      "a video's first 7 days, counted from its Pacific publish day, 2026-10-01, not its UTC one",
+      false,
+      'first7',
+      '2026-10-08',
+      // 20:00 on 2026-10-01 in Los Angeles, already 2026-10-02 in UTC.
+      '2026-10-02T03:00:00.000Z',
+    ],
     ['the first day of a video with no publish date', true, 'first1', '2026-10-04', null],
     [
       'the first day, with no video, as on the channel screen',
