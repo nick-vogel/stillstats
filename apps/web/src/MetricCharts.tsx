@@ -567,8 +567,8 @@ export function MetricCharts({
   /**
    * Whether the numbers table's other sources heading reads "Other" and holds the line on other
    * sources in its toggletip, or, with the revenue sources hidden, its "Estimated revenue" heading
-   * does, in place of the line under the table (stillstats#383): the channel summary's with
-   * `release_summary_rhythm` on. Off when absent, as on a video's detail screen.
+   * does, in place of the line under the table (stillstats#383): the channel summary's and a
+   * video's detail screen's (stillstats#413) with `release_summary_rhythm` on. Off when absent.
    */
   otherNoteInHeading?: boolean | undefined
   /**
