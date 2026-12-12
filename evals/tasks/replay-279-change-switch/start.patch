@@ -1,8 +1,8 @@
 diff --git a/README.md b/README.md
-index a3114d7f..a3e7d13d 100644
+index 11fd56fe..a522ac64 100644
 --- a/README.md
 +++ b/README.md
-@@ -139,7 +139,6 @@ The web app reads `VITE_OPENPANEL_API_URL` at build time, and the OpenPanel clie
+@@ -140,7 +140,6 @@ The web app reads `VITE_OPENPANEL_API_URL` at build time, and the OpenPanel clie
  - `layout_saved`, with nothing more, sent once "Save layout" in edit mode has updated the saved layout the current layout came from (stillstats#131). It carries no channel ID, user ID or layout name
  - `layout_saved_as_new`, with nothing more, sent once "Save as new layout" in edit mode has saved the edits under a new name (stillstats#131). It carries no channel ID, user ID or layout name
  - `rpm_sources_toggled`, with its new state, `on` or `off`, from "Count only ads and YouTube Premium in RPM" on the Settings screen
@@ -67,10 +67,10 @@ index 382179c8..381e26f0 100644
      web,
    }) => {
 diff --git a/apps/site/test/screenshot/browser-walk.ts b/apps/site/test/screenshot/browser-walk.ts
-index 4b59fd77..56c7d0d9 100644
+index 50d405bc..a502a0d9 100644
 --- a/apps/site/test/screenshot/browser-walk.ts
 +++ b/apps/site/test/screenshot/browser-walk.ts
-@@ -8016,27 +8016,9 @@ try {
+@@ -8151,27 +8151,9 @@ try {
    // on the page is not compared, only its distance under the card above it, though the placeholder
    // now holds every card's place, the history cards' too (stillstats#133).
    const heldSummaryReads: string[] = []
@@ -99,7 +99,7 @@ index 4b59fd77..56c7d0d9 100644
    /**
     * The box of the element at `selector`, its top read from the bottom of the lowest card, or card
     * place, above it on the summary's grid.
-@@ -8078,7 +8060,10 @@ try {
+@@ -8213,7 +8195,10 @@ try {
            `document.querySelector('.placeholder-short-card') !== null`,
            'The summary placeholder held no place for the short card',
          )
@@ -111,7 +111,7 @@ index 4b59fd77..56c7d0d9 100644
          const place = await underCardsBoxOf('.placeholder-short-card')
          await send('Fetch.disable')
          await waitFor(
-@@ -8368,7 +8353,12 @@ try {
+@@ -8503,7 +8488,12 @@ try {
            `document.querySelector('.placeholders .summary-grid > [data-card-type="numbersTable"]') !== null`,
            `${where} the summary placeholder held no place for the numbers table`,
          )
@@ -125,7 +125,7 @@ index 4b59fd77..56c7d0d9 100644
          const place = await summaryBoxesOf(true)
          if (!place) throw new Error(`${where} no summary placeholder shows`)
          await send('Fetch.disable')
-@@ -8554,20 +8544,6 @@ try {
+@@ -8690,20 +8680,6 @@ try {
        withFlags({ release_summary_rhythm: true, release_card_comparison: true }, act)
      /** One line of a card's smaller lines, the change line's: 0.9375rem at a line height of 1.4. */
      const smallerLine = 0.9375 * 16 * 1.4
@@ -146,7 +146,7 @@ index 4b59fd77..56c7d0d9 100644
      for (const [width, metrics] of widths) {
        await walk(
          `state: the summary lands in its placeholder's places with the card comparison on at ${width}`,
-@@ -8595,9 +8571,21 @@ try {
+@@ -8731,9 +8707,21 @@ try {
          withCardComparison(async () => {
            await send('Emulation.setDeviceMetricsOverride', { ...wideAt(1440), mobile: false })
            const where = 'With the card comparison on at 1440px'
@@ -169,7 +169,7 @@ index 4b59fd77..56c7d0d9 100644
            }
            const saved = (await preferencesCall('GET')) as object
            try {
-@@ -8606,13 +8594,13 @@ try {
+@@ -8742,13 +8730,13 @@ try {
              await preferencesCall('PUT', { compareToEarlierRange: false })
              const off = await heightsOn('/app/?window=last28')
              const problems: string[] = []
@@ -186,7 +186,7 @@ index 4b59fd77..56c7d0d9 100644
                  )
                }
                if (Math.abs(without - held) > 0.5) {
-@@ -8629,112 +8617,6 @@ try {
+@@ -8765,112 +8753,6 @@ try {
          }),
      )
  
@@ -299,7 +299,7 @@ index 4b59fd77..56c7d0d9 100644
      await walk("state: the change line is one line at each comparing card's narrowest width", () =>
        withCardComparison(async () => {
          const comparing = rowSharers.filter((type) => type !== 'subscribers')
-@@ -9144,7 +9026,12 @@ try {
+@@ -9298,7 +9180,12 @@ try {
            `document.querySelector('.placeholders .summary-grid > [data-card-type="numbersTable"]') !== null`,
            `${where} the summary placeholder held no place for the numbers table`,
          )
@@ -313,7 +313,39 @@ index 4b59fd77..56c7d0d9 100644
          const placesHeld = await evaluate(
            `document.querySelectorAll('.placeholders .metric-charts .metric-chart').length`,
          )
-@@ -9355,7 +9242,11 @@ try {
+@@ -9820,7 +9707,16 @@ try {
+                     await send('Page.navigate', {
+                       url: `${stub.origin}/app/?window=${window}&chart=aggregate&card=${card}`,
+                     })
+-                    await awaitHeldSummaryRead(`${where} the summary read was never held`)
++                    for (
++                      let attempt = 0;
++                      attempt < 100 && heldSummaryReads.length === 0;
++                      attempt++
++                    ) {
++                      await delay(50)
++                    }
++                    if (heldSummaryReads.length === 0) {
++                      throw new Error(`${where} the summary read was never held`)
++                    }
+                     await waitFor(
+                       `document.querySelector('.placeholders .summary-grid > [data-card-type="charts"] .metric-chart') !== null`,
+                       `${where} the summary placeholder held no charts place`,
+@@ -9943,7 +9839,12 @@ try {
+                     `document.querySelector('.placeholders .summary-grid > [data-card-type="numbersTable"]') !== null`,
+                     `${where} the summary placeholder held no place for the numbers table`,
+                   )
+-                  await awaitHeldSummaryRead(`${where} the summary read was never held`)
++                  for (let attempt = 0; attempt < 100 && heldSummaryReads.length === 0; attempt++) {
++                    await delay(50)
++                  }
++                  if (heldSummaryReads.length === 0) {
++                    throw new Error(`${where} the summary read was never held`)
++                  }
+                   const tableOf = (boxes: SummaryBox[] | null) =>
+                     boxes?.find(({ type }) => type === 'numbersTable') ?? null
+                   const held = tableOf(await summaryBoxesOf(true))
+@@ -10098,7 +9999,11 @@ try {
                    `document.querySelector('.placeholders .summary-grid > [data-card-type="numbersTable"]') !== null`,
                    `${where} the summary placeholder held no numbers table cell`,
                  )
@@ -326,8 +358,22 @@ index 4b59fd77..56c7d0d9 100644
                  const place = await sectionBoxesOf(true)
                  if (!place) throw new Error(`${where} no summary placeholder shows`)
                  // stillstats#334: the places held, the charts' and the upload marker rows', counted
+@@ -11300,7 +11205,12 @@ try {
+                     await click(await control('link', 'Back to videos'))
+                   } else if (window === null) await evaluate('history.back()')
+                   else await pick(await control('combobox', 'Date range'), window)
+-                  await awaitHeld(heldSummaryReads, `${where} after ${change}, no read was held`)
++                  for (let attempt = 0; attempt < 100 && heldSummaryReads.length === 0; attempt++) {
++                    await delay(50)
++                  }
++                  if (heldSummaryReads.length === 0) {
++                    throw new Error(`${where} after ${change}, no read was held`)
++                  }
+                   await placedAgain()
+                   const held = await barBoxes()
+                   await send('Fetch.disable')
 diff --git a/apps/web/src/App.tsx b/apps/web/src/App.tsx
-index 7f3635c8..f763bc7b 100644
+index 56fe7a1b..2961e466 100644
 --- a/apps/web/src/App.tsx
 +++ b/apps/web/src/App.tsx
 @@ -51,7 +51,6 @@ import {
@@ -347,20 +393,18 @@ index 7f3635c8..f763bc7b 100644
    // Whether a reset has succeeded since the screen opened, so a first read that lands after it,
    // with the values the server held before it, puts none of them back.
    const resetSinceOpened = useRef(false)
-@@ -707,12 +704,6 @@ export function App({
-   const screenSwitches = screenSwitchesOf(shownSaved)
+@@ -708,10 +705,6 @@ export function App({
    const metrics = metricSetOf(shownSaved)
    const studioLinkView = studioLinkViewOf(shownSaved)
+   const summaryRhythm = flagOf(clientSettings, 'release_summary_rhythm')
 -  // Whether the summary's cards compare with the earlier range (stillstats#248). Until
 -  // stillstats#259 removes the rhythm flag, the change rides on it, so it never lands on the old
 -  // fixed-height cards.
--  const cardComparison =
--    flagOf(clientSettings, 'release_card_comparison') &&
--    flagOf(clientSettings, 'release_summary_rhythm')
+-  const cardComparison = flagOf(clientSettings, 'release_card_comparison') && summaryRhythm
    const shownChannelId = channelOnView ? channelOnView.id : null
    // Whether the user may subscribe the channel on view: not until the entitlements answer lands.
    const canUpgrade = canUpgradeOf(entitlements, shownChannelId)
-@@ -790,7 +781,6 @@ export function App({
+@@ -790,7 +783,6 @@ export function App({
        (read) => {
          const reset = resetSinceOpened.current
          confirmed.current = preferencesAfterRead(read, confirmed.current, reset)
@@ -368,7 +412,7 @@ index 7f3635c8..f763bc7b 100644
          setSaved((current) => preferencesAfterRead(read, current, reset))
          setServerPreferencesKnown(true)
          setPreferencesRead(true)
-@@ -809,15 +799,12 @@ export function App({
+@@ -809,15 +801,12 @@ export function App({
    const preferences = useMemo(
      () => ({
        saved: saved ?? {},
@@ -384,7 +428,7 @@ index 7f3635c8..f763bc7b 100644
              setFailedSave((failed) => failedSaveAfterSuccessOf(failed, change))
              if (change.currency !== undefined) showSuccess(currencySavedNotice)
              return true
-@@ -846,7 +833,7 @@ export function App({
+@@ -846,7 +835,7 @@ export function App({
        },
        settled,
      }),
@@ -393,7 +437,7 @@ index 7f3635c8..f763bc7b 100644
    )
    // What every screen reads: the preferences, with edit mode's draft as the layout while it lasts.
    const shownPreferences = useMemo(
-@@ -1051,7 +1038,6 @@ export function App({
+@@ -1051,7 +1040,6 @@ export function App({
      // comparison switch and the chart grouping at their defaults (stillstats#245).
      const afterReset = preferencesAnswerOf({ layout: appliedCopyOf('everything') })
      confirmed.current = afterReset
@@ -401,31 +445,30 @@ index 7f3635c8..f763bc7b 100644
      setServerPreferencesKnown(true)
      // A change made while the reset ran stays: its save queued behind the reset's, so the server
      // holds it once that lands, and its own failure puts the default back.
-@@ -1700,9 +1686,7 @@ export function App({
-                             bounds={channelBounds}
+@@ -1705,9 +1693,7 @@ export function App({
                              ref={controlsBar}
                              metrics={metrics}
+                             processedLine={summaryRhythm}
 -                          >
 -                            {cardComparison && <ChangeSwitch route={route} />}
 -                          </ControlsBar>
 +                          />
-                           {editDraft && (
-                             <EditLayoutBar
-                               layout={editDraft.layout}
-@@ -1743,7 +1727,12 @@ export function App({
-                             summaryRhythm={flagOf(clientSettings, 'release_summary_rhythm')}
-                             grouped={flagOf(clientSettings, 'release_chart_grouping')}
-                             chartToggles={flagOf(clientSettings, 'release_chart_toggles')}
--                            cardComparison={cardComparison}
-+                            cardComparison={
-+                              // Until stillstats#259 removes the rhythm flag, the change rides on
-+                              // it, so it never lands on the old fixed-height cards.
-+                              flagOf(clientSettings, 'release_card_comparison') &&
-+                              flagOf(clientSettings, 'release_summary_rhythm')
-+                            }
-                           />
-                           <VideoList
-                             channel={channelOnView}
+                           <div className="channel-content">
+                             {editDraft && (
+                               <EditLayoutBar
+@@ -1749,7 +1735,11 @@ export function App({
+                               summaryRhythm={summaryRhythm}
+                               grouped={flagOf(clientSettings, 'release_chart_grouping')}
+                               chartToggles={flagOf(clientSettings, 'release_chart_toggles')}
+-                              cardComparison={cardComparison}
++                              cardComparison={
++                                // Until stillstats#259 removes the rhythm flag, the change rides
++                                // on it, so it never lands on the old fixed-height cards.
++                                flagOf(clientSettings, 'release_card_comparison') && summaryRhythm
++                              }
+                               bounds={channelBounds}
+                               onBounds={takeListBounds}
+                             />
 diff --git a/apps/web/src/ChangeSwitch.tsx b/apps/web/src/ChangeSwitch.tsx
 deleted file mode 100644
 index 37e737ff..00000000
@@ -459,17 +502,15 @@ index 37e737ff..00000000
 -  )
 -}
 diff --git a/apps/web/src/ChannelSummaryFigures.tsx b/apps/web/src/ChannelSummaryFigures.tsx
-index e3a6f781..598a71a4 100644
+index a9a86b71..63b8407f 100644
 --- a/apps/web/src/ChannelSummaryFigures.tsx
 +++ b/apps/web/src/ChannelSummaryFigures.tsx
-@@ -3,14 +3,12 @@ import {
-   type CardType,
-   type ChannelSummaryAnswer,
-   chartCards,
--  currencyOf,
+@@ -5,12 +5,11 @@ import {
+   currencyOf,
    type ErrorAnswer,
    type ListedChannel,
 -  type Preferences,
+   type RangeBounds,
    type RefusalAnswer,
    type SummaryRequest,
  } from '@creator-analytics/api-types'
@@ -478,7 +519,7 @@ index e3a6f781..598a71a4 100644
  import { readAnswer } from './api.ts'
  import { MetricCard, ShortCard } from './Cards.tsx'
  import { ChunkErrorBoundary } from './ChunkErrorBoundary.tsx'
-@@ -38,7 +36,6 @@ import {
+@@ -39,7 +38,6 @@ import {
  } from './Placeholder.tsx'
  import { PublishDayTop } from './PublishDayTop.tsx'
  import {
@@ -486,7 +527,7 @@ index e3a6f781..598a71a4 100644
    layoutOf,
    metricSetOf,
    rpmAdsAndPremiumOnlyOf,
-@@ -91,50 +88,20 @@ export async function preloadLaunchChart(): Promise<void> {
+@@ -92,50 +90,30 @@ export async function preloadLaunchChart(): Promise<void> {
    await loadLaunchChart()
  }
  
@@ -494,11 +535,13 @@ index e3a6f781..598a71a4 100644
 - * The summary's answer, or the API's refusal, which the view is built from at render, and the
 - * change switch on the server when its read was sent (stillstats#279).
 - */
--type SummaryRead = {
--  kind: 'read'
--  body: ChannelSummaryAnswer | RefusalAnswer | ErrorAnswer
++/** The summary's answer, or the API's refusal, which the view is built from at render. */
+ type SummaryRead = {
+   kind: 'read'
+   body: ChannelSummaryAnswer | RefusalAnswer | ErrorAnswer
 -  /** The channel, query and currency read, so a refresh of the change fills only its own window. */
--  key: string
++  /** The channel, query and currency read, so only the answer for the window on view gives bounds. */
+   key: string
 -} & SentWith
 -
 -/**
@@ -510,9 +553,7 @@ index e3a6f781..598a71a4 100644
 -/** Whether the server holds the change switch on this moment, as `confirmedNow` gives it. */
 -function serverCompareOn(confirmedNow: (() => Preferences) | undefined): boolean {
 -  return compareToEarlierRangeOf(confirmedNow?.() ?? {})
--}
-+/** The summary's answer, or the API's refusal, which the view is built from at render. */
-+type SummaryRead = { kind: 'read'; body: ChannelSummaryAnswer | RefusalAnswer | ErrorAnswer }
+ }
  
  /**
 - * Reads the summary's answer, with the change switch on the server as `sentWith` gives it as the
@@ -525,25 +566,24 @@ index e3a6f781..598a71a4 100644
 + * change of the metric set, the RPM switch or the view reads nothing again (stillstats#129): an add
 + * or a remove in edit mode keeps the grid drawn, and focus where it is.
   */
--async function readSummary(
--  channelId: string,
--  query: SummaryRequest,
--  key: string,
+ async function readSummary(
+   channelId: string,
+   query: SummaryRequest,
+   key: string,
 -  sentWith: () => SentWith,
--): Promise<SummaryRead> {
+ ): Promise<SummaryRead> {
 -  const sent = sentWith()
-+async function readSummary(channelId: string, query: SummaryRequest): Promise<SummaryRead> {
    return {
      kind: 'read',
      body: await readAnswer<ChannelSummaryAnswer>(
        `/api/channels/${channelId}/summary?${summaryQueryOf(query)}`,
      ),
--    key,
+     key,
 -    ...sent,
    }
  }
  
-@@ -529,53 +496,11 @@ export function ChannelSummaryFigures({
+@@ -603,53 +581,11 @@ export function ChannelSummaryFigures({
    const channelId = channel === null ? null : channel.id
    const revenueConsented = channel !== null && channel.revenueConsentedAt !== null
    const { window, range, format } = route
@@ -598,17 +638,12 @@ index e3a6f781..598a71a4 100644
    // The cards are built from the answer at render, so a change of the RPM switch, the metric set or
    // the view builds them again and reads nothing. The metric set is a shared set (`metricSetOf`),
    // the same object while it holds the same metrics, so the view is built again only when it changes.
-@@ -583,61 +508,11 @@ export function ChannelSummaryFigures({
-   const metrics = metricSetOf(saved)
-   // The view the "Get more views" event reports, for that event alone (`studio_link_opened`).
-   const studioLinkView = studioLinkViewOf(saved)
--  const readKey =
--    summary && channelId !== null
--      ? `${channelId}?${summaryQueryOf(summary)}&currency=${currencyOf(saved)}`
--      : ''
+@@ -662,56 +598,10 @@ export function ChannelSummaryFigures({
+       ? `${channelId}?${summaryQueryOf(summary)}&currency=${currencyOf(saved)}`
+       : ''
    useViewInSavedCurrency(
 -    summary && channelId !== null ? () => readSummary(channelId, summary, readKey, sentWith) : null,
-+    summary && channelId !== null ? () => readSummary(channelId, summary) : null,
++    summary && channelId !== null ? () => readSummary(channelId, summary, readKey) : null,
      setRead,
      [channelId, window, range?.from, range?.to, format, visibility],
    )
@@ -661,7 +696,7 @@ index e3a6f781..598a71a4 100644
    const view = useMemo<SummaryView | null>(
      () =>
        read?.kind === 'read'
-@@ -645,12 +520,10 @@ export function ChannelSummaryFigures({
+@@ -719,12 +609,10 @@ export function ChannelSummaryFigures({
              adsAndPremiumOnly,
              metrics,
              view: studioLinkView,
@@ -677,7 +712,7 @@ index e3a6f781..598a71a4 100644
  
    const landed = useRangeFallback(view, route, navigate)
 diff --git a/apps/web/src/ControlsBar.tsx b/apps/web/src/ControlsBar.tsx
-index 3fc7e3ed..3b474633 100644
+index 965d3560..bc120d2b 100644
 --- a/apps/web/src/ControlsBar.tsx
 +++ b/apps/web/src/ControlsBar.tsx
 @@ -1,7 +1,6 @@
@@ -688,33 +723,46 @@ index 3fc7e3ed..3b474633 100644
    type Ref,
    type RefObject,
    Suspense,
-@@ -120,9 +119,7 @@ function useCalendarMonths(): 1 | 2 {
+@@ -172,15 +171,13 @@ function useCalendarMonths(): 1 | 2 {
   * the control that opened it as it closes. Opening and closing send no event; Apply sends the
   * window change. The channel screen passes a `ref`, which the video list's heading rows read to sit
   * under the bar, and the metric set (`metrics`), which leaves the windows after publish out of its
 - * date range without engaged views (stillstats#102, stillstats#125); every metric by default. A
 - * screen's own controls (`children`), such as the channel summary's change switch (stillstats#279),
-- * sit beside the date range, before the format.
-+ * date range without engaged views (stillstats#102, stillstats#125); every metric by default.
+- * sit beside the date range, before the format. With `processedLine` (`release_summary_rhythm`,
+- * stillstats#385), the line on how current the numbers are sits right after the date range, in the
+- * one item of the bar's row the date range takes, once the bounds give the last processed day
+- * (`ProcessedLine`), so the bar's rows are the same with the line and without it. It shows only
+- * while the range on view reaches that day (`rangeReachesLastProcessedDay`, stillstats#398), read
+- * from the route and the bounds the bar holds, so the bar decides the same while the next answer
+- * is read as once it lands.
++ * date range without engaged views (stillstats#102, stillstats#125); every metric by default. With
++ * `processedLine` (`release_summary_rhythm`, stillstats#385), the line on how current the numbers
++ * are sits right after the date range, in the one item of the bar's row the date range takes, once
++ * the bounds give the last processed day (`ProcessedLine`), so the bar's rows are the same with the
++ * line and without it. It shows only while the range on view reaches that day
++ * (`rangeReachesLastProcessedDay`, stillstats#398), read from the route and the bounds the bar
++ * holds, so the bar decides the same while the next answer is read as once it lands.
   */
  export function ControlsBar({
    route,
-@@ -130,14 +127,12 @@ export function ControlsBar({
-   bounds,
-   ref,
+@@ -190,7 +187,6 @@ export function ControlsBar({
    metrics = everyMetric,
+   processedLine = false,
+   publishDay,
 -  children,
  }: {
    route: Route
    navigate: Navigate
-   bounds: RangeBounds | null
-   ref?: Ref<HTMLDivElement>
-   metrics?: MetricSet
+@@ -204,7 +200,6 @@ export function ControlsBar({
+    * absent on the channel screen, and for a video the page has had no answer for.
+    */
+   publishDay?: string | null | undefined
 -  children?: ReactNode
  }) {
    const [draft, setDraft] = useState(untouchedRangeDraft)
    const kept = draftOnViewOf(draft, route)
-@@ -228,7 +223,6 @@ export function ControlsBar({
+@@ -303,7 +298,6 @@ export function ControlsBar({
            )}
          </PopoverContent>
        </Popover>
@@ -723,7 +771,7 @@ index 3fc7e3ed..3b474633 100644
          <SegmentedControl
            label={formatLabel}
 diff --git a/apps/web/src/card-change.test.ts b/apps/web/src/card-change.test.ts
-index ddf12b0e..6094bed9 100644
+index c1ddc8d9..3b49e3f1 100644
 --- a/apps/web/src/card-change.test.ts
 +++ b/apps/web/src/card-change.test.ts
 @@ -11,21 +11,9 @@ import {
@@ -762,7 +810,7 @@ index ddf12b0e..6094bed9 100644
    const children = rendered.container.querySelectorAll<HTMLElement>(
      '.summary-grid > [data-card-type]',
    )
-@@ -433,684 +415,3 @@ describe("the change line's place and its text at a card's width (stillstats#277
+@@ -804,774 +786,3 @@ describe("the change line's place and its text at a card's width (stillstats#277
      },
    )
  })
@@ -1260,6 +1308,24 @@ index ddf12b0e..6094bed9 100644
 -  ): Promise<void> {
 -    const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) }, flags)
 -    api.preferences = { ...api.preferences, compareToEarlierRange: compareSaved }
+-    // With the charts' earlier line on (stillstats#281), two days, so a key step on the engaged
+-    // views chart reads its card again, and the earlier range's two days under them.
+-    const charting = flags.release_chart_grouping === true
+-    if (charting) {
+-      api.summaryDays = [
+-        { day: '2026-10-03', engagedViews: 600, views: 700, estimatedMinutesWatched: 300 },
+-        { day: '2026-10-04', engagedViews: 600, views: 800, estimatedMinutesWatched: 438 },
+-      ]
+-      if (api.summaryEarlier) {
+-        api.summaryEarlier = {
+-          ...api.summaryEarlier,
+-          daily: [
+-            { day: '2026-09-05', engagedViews: 500, views: 600, estimatedMinutesWatched: 200 },
+-            { day: '2026-09-06', engagedViews: 400, views: 500, estimatedMinutesWatched: 100 },
+-          ],
+-        }
+-      }
+-    }
 -    rendered = await renderApp('?window=last28')
 -    const container = rendered.container
 -    const isRead = ({ method, path }: { method: string; path: string }) =>
@@ -1299,6 +1365,36 @@ index ddf12b0e..6094bed9 100644
 -        expect(twin, `${where(step)}: a second read of ${query} while one is out`).toBeUndefined()
 -        sent.push({ query, moves: windowMoves, answered: false })
 -      }
+-    }
+-
+-    /**
+-     * Whether the engaged views chart draws the earlier line, read off its hover card at its first
+-     * point after a step from its last, or null with no chart drawn.
+-     */
+-    async function earlierLineShown(): Promise<boolean | null> {
+-      const plot = container.querySelector<HTMLElement>('.metric-chart .chart-plot')
+-      if (!plot) return null
+-      const key = (name: string) =>
+-        act(async () => {
+-          plot.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true }))
+-        })
+-      await act(async () => plot.focus())
+-      await key('End')
+-      await key('Home')
+-      const reading = container.querySelector(
+-        '.metric-chart p.visually-hidden[aria-live="polite"] > span',
+-      )?.textContent
+-      await key('Escape')
+-      return reading?.includes('Previous 28 days') ?? false
+-    }
+-
+-    async function checkEarlierLine(step: string): Promise<void> {
+-      if (!charting || !figures()) return
+-      // The charts' earlier line shows exactly when the cards' change does: one switch, one read.
+-      const changeShown = linesOnView().engagedViews != null
+-      expect(await earlierLineShown(), `${where(step)}: the earlier line against the change`).toBe(
+-        changeShown,
+-      )
 -    }
 -
 -    function checkLines(step: string): void {
@@ -1379,10 +1475,17 @@ index ddf12b0e..6094bed9 100644
 -      }
 -      noteSent(step)
 -      checkLines(step)
+-      await checkEarlierLine(step)
 -      if (step === 'read fails' && before.figures) {
 -        // Once a window's figures have landed, only a refresh of the change is read over them, and
--        // its failure never takes them away.
+-        // its failure never takes them away, nor the charts' own line.
 -        expect(figures(), `${where(step)}: a failed refresh took the figures away`).toBe(true)
+-        if (charting) {
+-          expect(
+-            container.querySelector('.metric-chart .chart-plot'),
+-            `${where(step)}: a failed refresh took the chart away`,
+-          ).not.toBeNull()
+-        }
 -      }
 -      if (step === 'switch' && before.placeholders) {
 -        // A press while the window is read sends nothing: the read out is the one that fills it.
@@ -1392,12 +1495,17 @@ index ddf12b0e..6094bed9 100644
 -      }
 -    }
 -
--    for (let round = 0; round < 40; round += 1) {
--      const landed = (await settleSave(false)) || (await settleRead(false))
--      noteSent('the end')
--      checkLines('the end')
--      if (!landed) break
+-    async function landEverything(step: string): Promise<void> {
+-      for (let round = 0; round < 40; round += 1) {
+-        const landed = (await settleSave(false)) || (await settleRead(false))
+-        noteSent(step)
+-        checkLines(step)
+-        await checkEarlierLine(step)
+-        if (!landed) break
+-      }
 -    }
+-
+-    await landEverything('the end')
 -
 -    // A window with no view landed has a read out or an alert: once everything lands, the cards
 -    // hold figures, or the summary's alert stands in their place, never placeholders or nothing.
@@ -1412,6 +1520,26 @@ index ddf12b0e..6094bed9 100644
 -    if (!flags.release_card_comparison) {
 -      // With the flags off, the summary is read once for each window, as before stillstats#279.
 -      expect(reads().length, `${where('the end')}: reads with the flags off`).toBe(windowMoves)
+-    }
+-    if (charting) {
+-      // Every run ends with the change on and its read landed, so the earlier line's check can
+-      // fail on each: a window whose read failed is read again, and a switch left off goes on.
+-      if (!figures()) {
+-        await chooseWindow(cycle[(cycle.indexOf(current) + 1) % cycle.length] ?? 'last28')
+-        noteSent('the recovery')
+-        await landEverything('the recovery')
+-      }
+-      const shown = container.querySelector<HTMLInputElement>('.controls-bar input[role="switch"]')
+-      if (shown && !shown.checked) {
+-        await act(async () => shown.click())
+-        await settle()
+-        noteSent('the recovery')
+-        await landEverything('the recovery')
+-      }
+-      expect(
+-        [linesOnView().engagedViews != null, await earlierLineShown()],
+-        `${where('the recovery')}: the change and the earlier line, on`,
+-      ).toEqual([true, true])
 -    }
 -  }
 -
@@ -1439,6 +1567,16 @@ index ddf12b0e..6094bed9 100644
 -    },
 -  )
 -
+-  // stillstats#281: the charts' earlier line rides on the same read and the same switch.
+-  const chartFlags = { ...bothFlags, release_chart_grouping: true, release_chart_toggles: true }
+-
+-  test.for(runsOf(everyStep, ['window', 'switch'], 3).map((steps) => [steps.join(', ')] as const))(
+-    'with the chart flags on too and the switch saved on: %s',
+-    async ([run]) => {
+-      await play(run.split(', ') as Step[], chartFlags, true)
+-    },
+-  )
+-
 -  test.for(
 -    runsOf(['window', 'back', 'read lands', 'read fails'], ['window'], 3).map(
 -      (steps) => [steps.join(', ')] as const,
@@ -1448,10 +1586,10 @@ index ddf12b0e..6094bed9 100644
 -  })
 -})
 diff --git a/apps/web/src/card-change.ts b/apps/web/src/card-change.ts
-index a8bd33b1..83d2bf70 100644
+index 118d2ef2..4c1e24b5 100644
 --- a/apps/web/src/card-change.ts
 +++ b/apps/web/src/card-change.ts
-@@ -6,13 +6,10 @@ import {
+@@ -7,14 +7,11 @@ import {
    type Preferences,
    type RevenueCurrency,
    type VideoWindow,
@@ -1460,13 +1598,14 @@ index a8bd33b1..83d2bf70 100644
  import type { RatioLine } from './cards.ts'
 -import type { ProductEvent } from './landing.ts'
 -import { compareToEarlierRangeOf } from './preferences.ts'
+ import { timeLabelOf } from './retention.ts'
  import { wrappableMoneyTextOf } from './revenue.ts'
 -import { isCalendarWindow, type Route } from './route.ts'
 +import { isCalendarWindow } from './route.ts'
  import { watchHoursTextOf } from './watch-hours.ts'
  
- // Every text here is approved by Nick word for word on 2026-12-07, in stillstats#248, and the short
-@@ -69,26 +66,7 @@ export function changeShownOf(
+ // Every text here is approved by Nick word for word on 2026-12-07, in stillstats#248 and
+@@ -83,26 +80,7 @@ export function changeShownOf(
    window: VideoWindow,
    saved: Preferences,
  ): boolean {
@@ -1495,7 +1634,7 @@ index a8bd33b1..83d2bf70 100644
  
  /**
 diff --git a/apps/web/src/fake-api.ts b/apps/web/src/fake-api.ts
-index 4c6e7e48..1c7c0ea8 100644
+index 204f6fcd..25bf41b5 100644
 --- a/apps/web/src/fake-api.ts
 +++ b/apps/web/src/fake-api.ts
 @@ -73,7 +73,6 @@ import './VideoDetail.tsx'
@@ -1506,7 +1645,7 @@ index 4c6e7e48..1c7c0ea8 100644
  
  export const fakeChannel: ListedChannel = {
    id: 'c-1',
-@@ -181,7 +180,6 @@ function summaryOf(
+@@ -182,7 +181,6 @@ function summaryOf(
      summarySubscriberTotal,
      summaryEarlier,
      summaryEveryFormatSubscribers,
@@ -1514,7 +1653,7 @@ index 4c6e7e48..1c7c0ea8 100644
      fromCache,
    }: Pick<
      FakeApi,
-@@ -192,7 +190,6 @@ function summaryOf(
+@@ -194,7 +192,6 @@ function summaryOf(
      | 'summarySubscriberTotal'
      | 'summaryEarlier'
      | 'summaryEveryFormatSubscribers'
@@ -1522,30 +1661,30 @@ index 4c6e7e48..1c7c0ea8 100644
      | 'fromCache'
    >,
    query: URLSearchParams,
-@@ -219,7 +216,7 @@ function summaryOf(
+@@ -221,7 +218,7 @@ function summaryOf(
      ...(format !== 'all' && summaryEveryFormatSubscribers
        ? { everyFormatSubscribers: summaryEveryFormatSubscribers }
        : {}),
 -    ...(summaryEarlier && compareToEarlierRangeOf(preferences) ? { earlier: summaryEarlier } : {}),
 +    ...(summaryEarlier ? { earlier: summaryEarlier } : {}),
      ...freshness,
+     creationDay,
      fromCache,
-   }
-@@ -498,8 +495,7 @@ export interface FakeApi {
+@@ -510,8 +507,7 @@ export interface FakeApi {
     */
    summarySubscriberTotal?: number
    /**
 -   * The earlier range the channel summary answers in every window while the stored
 -   * `compareToEarlierRange` is on, as the API reads it, which the cards' change reads
 +   * The earlier range the channel summary answers in every window, which the cards' change reads
-    * (stillstats#248): absent unless set, as with the comparison off.
+    * (stillstats#248), and with its `daily`, the charts' earlier line (stillstats#281): absent
+    * unless set, as with the comparison off.
     */
-   summaryEarlier?: ChannelSummaryAnswer['earlier']
 diff --git a/apps/web/src/landing.ts b/apps/web/src/landing.ts
-index 69e4fee7..928ebb5b 100644
+index 60c08d88..4ddbed6b 100644
 --- a/apps/web/src/landing.ts
 +++ b/apps/web/src/landing.ts
-@@ -63,8 +63,6 @@ export type ProductEvent =
+@@ -66,8 +66,6 @@ export type ProductEvent =
    | { name: 'chart_toggled'; metric: ChartCard; on: boolean }
    | { name: 'currency_changed'; currency: RevenueCurrency }
    | { name: 'rpm_sources_toggled'; state: 'on' | 'off' }

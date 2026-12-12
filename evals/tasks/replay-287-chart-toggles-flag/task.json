@@ -2,6 +2,7 @@
   "kind": "replay",
   "ticket": "stillstats#287",
   "merge": "ebfe5ea6b8181d63eedf65f03f34c1a8beee37e5",
+  "start": "start.patch",
   "hidden": [
     "apps/api/src/client-settings.test.ts",
     "apps/web/src/client-settings.test.ts",
