@@ -29,6 +29,7 @@ import type { AskBackground, BackgroundRequest } from '../messages.ts'
 import type { UploadsRead } from '../product-api.ts'
 import { lineClicks } from './line-clicks.ts'
 import { giveUpAfterMs, passEveryMs, reportThrough, watchPage } from './page-watcher.ts'
+import { loadYouTubePage, savedVideoIds } from './saved-pages.ts'
 import { shorts } from './shorts.ts'
 import {
   capsuleOf,
@@ -36,8 +37,6 @@ import {
   eventsIn,
   failingAcrossTheKeep,
   fakeYouTubeBackground,
-  loadYouTubePage,
-  savedVideoIds,
   separatorBefore,
   shownOn,
   studioChanges,
