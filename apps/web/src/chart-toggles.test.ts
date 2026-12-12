@@ -1534,13 +1534,20 @@ function savesOf(api: FakeApi): number {
   ).length
 }
 
-/** A click where a creator's lands on the watch hours card in edit mode: its body, the `dl`. */
+/**
+ * A click where a creator's lands on the watch hours card in edit mode. happy-dom does no hit
+ * testing, so this clicks what a press at the card's centre reaches in Chrome: its label's
+ * `button.card-choose` when there is one, since its `::after` covers the whole card (app.css),
+ * and otherwise the card's body, the `dl`.
+ */
 async function clickWatchHoursCard(container: HTMLElement): Promise<void> {
-  const body = container.querySelector<HTMLElement>(
-    '.summary-grid-editing[data-card-type="watchTime"] dl',
+  const card = container.querySelector<HTMLElement>(
+    '.summary-grid-editing[data-card-type="watchTime"]',
   )
-  if (!body) throw new Error('No watch hours card in edit mode')
-  await click(body)
+  const target =
+    card?.querySelector<HTMLElement>('button.card-choose') ?? card?.querySelector<HTMLElement>('dl')
+  if (!target) throw new Error('No watch hours card in edit mode')
+  await click(target)
 }
 
 // stillstats#411: in edit mode a click on a card focuses it for moving and resizing, and nothing
