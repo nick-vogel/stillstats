@@ -45,11 +45,12 @@ async function commit(file, text, message = 'A change') {
   return git('rev-parse', 'HEAD')
 }
 
-function check(args, { terms = join(dir, 'terms.txt'), input } = {}) {
+function check(args, { terms = join(dir, 'terms.txt'), input, timeout } = {}) {
   return spawnSync('node', [SCRIPT, ...args], {
     cwd: dir,
     encoding: 'utf8',
     input,
+    timeout,
     env: { ...process.env, PRIVATE_TERMS_FILE: terms },
   })
 }
@@ -385,6 +386,38 @@ describe('pnpm check:private', () => {
       expect(stdin.stderr).toContain(`stdin ${holds}`)
       for (const result of [tree, range, stdin]) expect(result.stderr).not.toMatch(/harbor/i)
     })
+
+    it('reads a long run of letters, digits and dots in linear time, and still fails a team domain at its end', async () => {
+      await scratch()
+      const run = 'a'.repeat(300_000)
+      const dotted = 'a.'.repeat(150_000)
+      for (const input of [run, dotted, `${run} example.cloudflareaccess.com`]) {
+        const result = check(['--stdin'], { input, timeout: 10_000 })
+        expect(result.signal).toBeNull()
+        expect(result.status).toBe(0)
+      }
+      const result = check(['--stdin'], { input: `${dotted} ${teamDomain}`, timeout: 10_000 })
+      expect(result.signal).toBeNull()
+      expect(result.status).toBe(1)
+    }, 60_000)
+
+    it.each([
+      `.${teamDomain}`,
+      `*.${teamDomain}`,
+      ['sub', 'example.cloudflareaccess.com'].join('.'),
+      `${teamDomain}..example.cloudflareaccess.com`,
+      `example.cloudflareaccess.com ${teamDomain}`,
+    ])(
+      'fails a team domain other than example.cloudflareaccess.com however it is joined: %s',
+      async (input) => {
+        await scratch()
+        const result = check(['--stdin'], { input })
+        expect(result.status).toBe(1)
+        expect(result.stderr).toContain(
+          'stdin holds a Cloudflare Access team domain other than example.cloudflareaccess.com',
+        )
+      },
+    )
 
     it('passes GitHub noreply author and committer addresses, and fails another address in a range', async () => {
       const first = await scratch()

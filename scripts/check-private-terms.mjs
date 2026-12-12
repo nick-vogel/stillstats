@@ -127,10 +127,17 @@ const outsideDocumentationRanges = (text) => {
   return false
 }
 
-/** A Cloudflare Access team domain's labels: `<team>.cloudflareaccess.com` and the bare domain have none. */
-const accessDomain = /([a-z0-9-]+(?:\.[a-z0-9-]+)*)\.cloudflareaccess\.com/gi
-const otherAccessTeam = (text) =>
-  [...text.matchAll(accessDomain)].some((match) => match[1].toLowerCase() !== 'example')
+/** Labels joined by single dots, such as a domain: `<team>.cloudflareaccess.com` and the bare domain hold no team. */
+const dottedLabels = /[a-z0-9-]+(?:\.[a-z0-9-]+)*/gi
+const otherAccessTeam = (text) => {
+  if (!/cloudflareaccess\.com/i.test(text)) return false
+  for (const [labels] of text.matchAll(dottedLabels)) {
+    const domain = labels.toLowerCase()
+    const team = domain.lastIndexOf('.cloudflareaccess.com')
+    if (team > 0 && domain.slice(0, team) !== 'example') return true
+  }
+  return false
+}
 
 /**
  * A GitHub noreply address: `<login>@users.noreply.github.com`, the `<id>+<login>` form, a bot's `[bot]` login, or
