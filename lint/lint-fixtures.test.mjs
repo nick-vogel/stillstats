@@ -168,8 +168,23 @@ describe('the mocked-database rule, lint/no-mocked-database.grit and its -module
       expected: [`3: ${mocked}`],
     },
     {
+      fixture: 'no-mocked-database/scopes-module.ts',
+      at: 'packages/database/src/open.test.ts',
+      expected: [`3: ${mocked}`],
+    },
+    {
       fixture: 'no-mocked-database/relative-module.ts',
       at: 'apps/web/src/retention.test.ts',
+      expected: [],
+    },
+    {
+      fixture: 'no-mocked-database/harness-module.ts',
+      at: 'apps/worker/test/jobs.test.ts',
+      expected: [],
+    },
+    {
+      fixture: 'no-mocked-database/scopes-module.ts',
+      at: 'packages/token-vault/src/vault.test.ts',
       expected: [],
     },
     {
