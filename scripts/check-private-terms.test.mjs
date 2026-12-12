@@ -241,6 +241,15 @@ describe('pnpm check:private', () => {
     expect(result.stderr).toContain('notes.md:1 holds a home folder path')
   })
 
+  it('says only the list terms went unchecked where no terms file exists, since the other checks ran', async () => {
+    await scratch()
+    await commit('notes.md', 'clean\n')
+    const result = check([], { terms: join(dir, 'no-such-terms.txt') })
+    expect(result.status).toBe(0)
+    expect(result.stderr).toContain('so its terms were not checked')
+    expect(result.stderr).not.toContain('nothing was checked')
+  })
+
   // Each check's passing and failing cases share one test, so the test fails on a check that does not exist.
   describe('the checks that need no list', () => {
     it('passes ~/ and the made-up /Users/someone, and fails another home folder wherever it is, never printing it', async () => {

@@ -79,7 +79,9 @@ const termsFile =
   process.env.PRIVATE_TERMS_FILE || join(homedir(), '.config/stillstats/private-terms.txt')
 const listExists = existsSync(termsFile)
 if (!listExists)
-  console.error(`check:private: no private terms file at ${termsFile}, so nothing was checked.`)
+  console.error(
+    `check:private: no private terms file at ${termsFile}, so its terms were not checked.`,
+  )
 
 const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const terms = (listExists ? readFileSync(termsFile, 'utf8') : '')
