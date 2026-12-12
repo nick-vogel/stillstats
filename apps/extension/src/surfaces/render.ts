@@ -183,7 +183,8 @@ export interface OpenedLink extends SurfaceLink {
 export type LineOpened = (click: LineClick) => void
 
 function lineOf(document: Document, view: LineView, lineOpened?: LineOpened): HTMLElement {
-  if (view.link === null) return element(document, 'div', { className: 'answer', text: view.text })
+  if (view.line === 'access-line')
+    return element(document, 'div', { className: 'answer', text: view.text })
   const line = element(document, 'div', { className: 'answer' })
   if (view.text) line.append(view.text, ' ')
   line.append(

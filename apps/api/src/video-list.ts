@@ -2,6 +2,7 @@ import {
   consentSortKeys,
   currencyOf,
   historySortKeys,
+  latestPublicUpload,
   type NewestAverage,
   newestAverageSize,
   otherSourcesOf,
@@ -423,10 +424,7 @@ function newestAverageOf(
   const newest = rows
     .filter(
       (video) =>
-        video.privacy === 'public' &&
-        !video.scheduled &&
-        !video.partial &&
-        isOfFormat(video.format, formatFilter),
+        latestPublicUpload(video) && !video.partial && isOfFormat(video.format, formatFilter),
     )
     .toSorted(newestFirst)
     .slice(0, newestAverageSize)
