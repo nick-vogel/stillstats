@@ -29,6 +29,8 @@ const stringOrComment =
   /'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`|\/\/[^\n]*|\/\*[\s\S]*?\*\//g
 const typeOnlyImport =
   /^\s*(?:import|export)\s+type\s+(?:\{[^}]*\}|\*(?:\s+as\s+[\w$]+)?|[\w$]+)\s+from\s*['"][^'"]+['"]/gm
+const inlineTypeOnlyImport =
+  /^\s*(?:import|export)\s*\{\s*type\s+[\w$]+(?:\s+as\s+[\w$]+)?(?:\s*,\s*type\s+[\w$]+(?:\s+as\s+[\w$]+)?)*\s*,?\s*\}\s*from\s*['"][^'"]+['"]/gm
 const importType =
   /\btypeof\s+import\s*\(\s*['"`][^'"`]+['"`]\s*\)|\bimport\s*\(\s*['"`][^'"`]+['"`]\s*\)(?=\s*\.\s*(?!(?:then|catch|finally)\b)[\w$])/g
 const relativeImport = /(?:from|import)\s*\(?\s*['"`](\.{1,2}\/[^'"`]+)['"`]/g
@@ -64,6 +66,7 @@ function standsInForGoogle(file, seen = new Set()) {
   seen.add(file)
   const runtime = stripComments(readFileSync(file, 'utf8'))
     .replace(typeOnlyImport, '')
+    .replace(inlineTypeOnlyImport, '')
     .replace(importType, '')
   if (fakeGoogleImport.test(runtime)) return true
   if (savedPage.test(runtime)) return true

@@ -278,6 +278,12 @@ describe('the Limits check, lint/test-limits.mjs', () => {
       ],
     },
     {
+      name: 'a test that imports a type and a value from the fake Google server in one clause',
+      placements: [
+        { fixture: 'test-limits/inline-type-and-value.ts', at: 'apps/api/src/channels.test.ts' },
+      ],
+    },
+    {
       name: 'a test that names a saved youtube.com page',
       placements: [
         { fixture: 'test-limits/saved-page.ts', at: 'apps/extension/src/surfaces/watch.test.ts' },
@@ -333,6 +339,22 @@ describe('the Limits check, lint/test-limits.mjs', () => {
     {
       name: 'a type-only import of the fake Google server',
       placements: [{ fixture: 'test-limits/type-only.ts', at: 'apps/api/src/types.test.ts' }],
+    },
+    {
+      name: 'an inline type-only import of the fake Google server',
+      placements: [
+        { fixture: 'test-limits/inline-type-only.ts', at: 'apps/api/src/types.test.ts' },
+      ],
+    },
+    {
+      name: 'an inline type-only import of a saved-page helper',
+      placements: [
+        { fixture: 'test-limits/saved-page.ts', at: 'apps/extension/src/surfaces/saved-pages.ts' },
+        {
+          fixture: 'test-limits/inline-type-only-helper.ts',
+          at: 'apps/extension/src/surfaces/pure.test.ts',
+        },
+      ],
     },
     {
       name: 'a test that stands in for nothing',
