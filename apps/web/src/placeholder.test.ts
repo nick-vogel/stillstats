@@ -780,20 +780,37 @@ test("the video detail placeholder holds the delay note's place under the charts
   expect(note).toBeLessThan(markup.indexOf('placeholder-table'))
 })
 
-/** The video detail placeholder's markup for `video` on `route`, before its answer. */
-function detailPlaceholderOf(video: string, route: Route = defaultRoute): string {
-  return renderToStaticMarkup(
-    createElement(
-      PreferencesContext,
-      { value: { saved: {}, save: () => {}, settled: async () => {} } },
-      createElement(VideoDetail, {
-        channel: null,
-        video,
-        route,
-        navigate: () => {},
-        onGiveRevenueConsent: () => {},
-      }),
-    ),
+test('with the summary rhythm on, the video detail placeholder holds no place for the other sources note under its numbers table, as none lands there, where with it off it does, the revenue sources shown or hidden (stillstats#413)', () => {
+  const note = 'placeholder-other-sources-note'
+  for (const saved of [{ revenueSources: true }, { revenueSources: false }]) {
+    const rhythmOn = detailPlaceholderOf('dQw4w9WgXcQ', defaultRoute, saved, true)
+
+    expect(detailPlaceholderOf('dQw4w9WgXcQ', defaultRoute, saved)).toContain(note)
+    expect(rhythmOn).toContain('placeholder-table')
+    expect(rhythmOn).not.toContain(note)
+  }
+})
+
+/**
+ * The video detail placeholder's markup for `video` on `route`, before its answer, under `saved` as
+ * the saved preferences and with `release_summary_rhythm` on or off.
+ */
+function detailPlaceholderOf(
+  video: string,
+  route: Route = defaultRoute,
+  saved: Preferences = {},
+  summaryRhythm = false,
+): string {
+  return markupWith(
+    saved,
+    createElement(VideoDetail, {
+      channel: null,
+      video,
+      route,
+      navigate: () => {},
+      onGiveRevenueConsent: () => {},
+      summaryRhythm,
+    }),
   )
 }
 

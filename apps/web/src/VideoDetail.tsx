@@ -237,7 +237,8 @@ function VideoDetailHead({
  * that shows (`useChartChoice`). With `ownRates` (`release_chart_grouping`, stillstats#382), the RPM
  * chart keeps each day's own RPM in Running total mode, headed "RPM by day". With `summaryRhythm`
  * (`release_summary_rhythm`, stillstats#385) the note on how current the numbers are is the
- * controls bar's, so none shows here.
+ * controls bar's, so none shows here, and the line on other sources is in a revenue heading's
+ * toggletip of the numbers table, as on the channel summary (stillstats#413).
  */
 function VideoDetailSections({
   answer,
@@ -293,6 +294,7 @@ function VideoDetailSections({
         choice={chartToggles ? choice : undefined}
         ownRates={ownRates}
         chartOrder={detailCharts}
+        otherNoteInHeading={summaryRhythm}
       />
       {/* From the answer alone, never the window: the same in every date range. */}
       {sections.sincePublish && <SincePublishTable sincePublish={answer.sincePublish} />}
@@ -333,7 +335,8 @@ function VideoDetailBreakdowns({ answer }: { answer: VideoDetailAnswer }) {
  * (`release_chart_toggles`, stillstats#292), the cards toggle the charts, and the placeholder holds
  * the chosen charts' places, the revenue and RPM ones only with `revenueConsented`. With
  * `summaryRhythm` (`release_summary_rhythm`, stillstats#385) the note on how current the numbers
- * are is the controls bar's, so neither the sections nor their placeholder hold it.
+ * are is the controls bar's, so neither the sections nor their placeholder hold it, and the line on
+ * other sources is in a revenue heading's toggletip, so neither holds that line (stillstats#413).
  */
 export function VideoDetailScreen({
   video,
@@ -496,7 +499,8 @@ export function VideoDetailScreen({
  * `revenueConsented`, and no upload marker rows, as the detail draws none. With `ownRates`
  * (`release_chart_grouping`), it holds the "Show numbers as" place only where a chart it changes
  * lands (stillstats#391). With `summaryRhythm` (stillstats#385) it holds no place for the note on
- * how current the numbers are, as none lands.
+ * how current the numbers are, as none lands, nor for the line on other sources under the numbers
+ * table, which a revenue heading's toggletip holds (stillstats#413).
  */
 function VideoDetailPlaceholder({
   video,
@@ -552,6 +556,7 @@ function VideoDetailPlaceholder({
         ownRates={ownRates}
         uploadMarkers={false}
         notePlace={!summaryRhythm}
+        otherNoteInHeading={summaryRhythm}
       />
       {sections.sincePublish && (
         <div className="video-detail-section">
