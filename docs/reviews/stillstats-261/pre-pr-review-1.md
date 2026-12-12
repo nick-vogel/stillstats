@@ -1012,3 +1012,9 @@ The lane last merged `origin/main` at `7ddb7a5a`. On today's `origin/main`, `e9e
 ### Rework briefs
 
 None.
+
+## Finding 1, open again after the merge of origin/main, Nick's ruling, 2026-12-12
+
+Finding 1 is open again on `441279a9`, the lane's merge of `origin/main` at `570cb496`. On that HEAD, replay-279's `start.patch` fails on `App.tsx`, `ChannelSummaryFigures.tsx`, `ControlsBar.tsx`, `card-change.ts` and `card-change.test.ts`; #287's merge diff no longer reverses (`apps/api/flags/staging.json`); #316's no longer reverses (`summary-notes.test.ts`, `Toggletip.tsx`). #210 and #220 still reverse.
+
+Nick's ruling: before the PR goes to the merge owner, rebuild the starts of #279, #287 and #316 on this HEAD as `start` patches, by the mechanism of "Finding 1, Nick's ruling, 2026-12-10" and commit `57b88ab4`, keeping each later ticket's edits and dropping only what the replayed ticket added. #210 and #220 keep their reversed merge diffs. Each patch applies on every arm, touches none of #251's code-move files and no `CONTEXT.md`, and passes `pnpm check:private`. `pnpm evals:check` must pass all eight tasks on the resulting HEAD: each replay passes its landed tree and fails its start. A start that cannot be made to fail its grader leaves finding 1 open. The full ruling is in the ticket's plan.
