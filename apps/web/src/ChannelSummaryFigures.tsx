@@ -179,6 +179,9 @@ export interface SummaryStart {
  * the charts card's heading lists their toggles, in the order of the layout's cards
  * (`chartOrderOf`, stillstats#394), edit mode's draft included, so a card moved there moves its
  * chart at once, and the numbers table's value columns follow the same order (stillstats#397).
+ * In edit mode the cards are no toggles, with the flag on or off, so a click on one focuses it for
+ * moving and resizing and nothing saves until "Done", while the charts card's heading keeps its
+ * toggles (stillstats#411).
  * With `grouped` (`release_chart_grouping`, stillstats#249) the charts and the
  * numbers table group their days by the grouping in force, the average view duration chart among
  * them (stillstats#391), and with `chartToggles` too, the charts draw the earlier range's line
@@ -316,7 +319,8 @@ function SummaryFiguresView({
             <MetricCard
               card={card}
               columns={width}
-              choice={choice}
+              // In edit mode a click on a card focuses it for moving and resizing (stillstats#411).
+              choice={edit ? undefined : choice}
               note={summaryRhythm && type !== 'notes' ? cardNoteOf(view, type) : null}
               onGiveRevenueConsent={onGiveRevenueConsent}
             />

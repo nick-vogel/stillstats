@@ -13,6 +13,7 @@
 
 import {
   addDays,
+  appliedCopyOf,
   type ChannelDay,
   type Layout,
   type Preferences,
@@ -22,6 +23,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import { track } from './analytics.ts'
 import { type FakeApi, installFakeApi, type RenderedApp, renderApp, settle } from './fake-api.ts'
 import { layoutItemText } from './layout-dialog.ts'
+import { editBarLabel, editDoneText } from './layout-edit.ts'
 import { revenueOnlySaved } from './layout-seeds.ts'
 import { sidebarLabel } from './sidebar.ts'
 
@@ -1511,5 +1513,108 @@ describe("the numbers table's columns follow the layout's card order, with relea
       'Estimated revenue',
       'RPM',
     ])
+  })
+})
+
+/** The edit mode bar's "Done", which saves the edits and ends edit mode. */
+function doneIn(container: HTMLElement): HTMLButtonElement {
+  const done = [
+    ...container.querySelectorAll<HTMLButtonElement>(
+      `section[aria-label="${editBarLabel}"] button`,
+    ),
+  ].find(({ textContent }) => textContent?.trim() === editDoneText)
+  if (!done) throw new Error('No Done button in the edit mode bar')
+  return done
+}
+
+/** The number of preferences saves the fake API has had. */
+function savesOf(api: FakeApi): number {
+  return api.requests.filter(
+    ({ method, path }) => `${method} ${path}` === 'PUT /api/me/preferences',
+  ).length
+}
+
+/** A click where a creator's lands on the watch hours card in edit mode: its body, the `dl`. */
+async function clickWatchHoursCard(container: HTMLElement): Promise<void> {
+  const body = container.querySelector<HTMLElement>(
+    '.summary-grid-editing[data-card-type="watchTime"] dl',
+  )
+  if (!body) throw new Error('No watch hours card in edit mode')
+  await click(body)
+}
+
+// stillstats#411: in edit mode a click on a card focuses it for moving and resizing, and nothing
+// saves until "Done", so no metric card and not the Subscribers card is a chart toggle there, with
+// the flag on or off. The charts card's heading keeps its toggles, which follow the draft's order.
+describe("in edit mode the cards are no chart toggles, and the charts card's heading still is (stillstats#411)", () => {
+  test('with the flag on at 1440x900, no card or RPM line is a toggle, a click on a card saves nothing, and the heading keeps its toggles', async () => {
+    const api = paidApi({ layout: appliedCopyOf('everything') })
+    setViewport({ width: 1440, height: 900 })
+    const container = await render()
+    expect(toggleNamed(container, 'Watch hours')).not.toBeNull()
+    expect(toggleNamed(container, 'RPM')).not.toBeNull()
+
+    await startEditMode(container)
+    vi.mocked(track).mockClear()
+    const saves = savesOf(api)
+    const address = rendered?.address()
+
+    expect(
+      container.querySelectorAll(
+        '.summary-grid button.card-choose, .summary-grid button.card-choose-detail',
+      ),
+    ).toHaveLength(0)
+
+    await clickWatchHoursCard(container)
+
+    expect(savesOf(api)).toBe(saves)
+    expect(rendered?.address()).toBe(address)
+    expect(vi.mocked(track)).not.toHaveBeenCalled()
+    expect(headingsIn(container)).toEqual(['Engaged views'])
+    expect(headingTogglesIn(container)[0]).toEqual(['Engaged views', 'true'])
+    expect(headingToggleNamed(container, 'Watch hours')?.getAttribute('aria-pressed')).toBe('false')
+  })
+
+  test('with the flag on, after "Done" the cards are toggles again, and a press on watch hours shows its chart', async () => {
+    paidApi({ layout: appliedCopyOf('everything') })
+    setViewport({ width: 1440, height: 900 })
+    const container = await render()
+    await startEditMode(container)
+    expect(toggleNamed(container, 'Watch hours')).toBeNull()
+
+    await click(doneIn(container))
+
+    expect(pressedIn(container, 'Watch hours')).toBe('false')
+    await press(container, 'Watch hours')
+    expect(headingsIn(container)).toEqual(['Engaged views', 'Watch hours'])
+    expect(pressedIn(container, 'Watch hours')).toBe('true')
+  })
+
+  test('with the flag off, at 1000x710, where the cards choose the chart outside edit mode, in it none does and a click on a card saves nothing', async () => {
+    const api = togglesApi({ layout: appliedCopyOf('everything') })
+    api.clientSettings = {
+      ...api.clientSettings,
+      flags: { ...api.clientSettings.flags, release_chart_toggles: false },
+    }
+    setViewport({ width: 1000, height: 710 })
+    const container = await render()
+    expect(toggleNamed(container, 'Watch hours')).not.toBeNull()
+
+    await startEditMode(container)
+    vi.mocked(track).mockClear()
+    const saves = savesOf(api)
+    const address = rendered?.address()
+
+    expect(
+      container.querySelectorAll(
+        '.summary-grid button.card-choose, .summary-grid button.card-choose-detail',
+      ),
+    ).toHaveLength(0)
+
+    await clickWatchHoursCard(container)
+
+    expect(savesOf(api)).toBe(saves)
+    expect(rendered?.address()).toBe(address)
+    expect(vi.mocked(track)).not.toHaveBeenCalled()
   })
 })

@@ -11587,11 +11587,11 @@ try {
       // stillstats#255: with the summary rhythm on, in edit mode, on the paid sample channel, the
       // revenue, impressions and CTR cards' info buttons and their remove controls share no part of
       // their boxes, and, the card scrolled into view, a press at the centre of each lands on that
-      // control. In Everything, at 1440px, where the cards are plain and 4 columns wide, and at
-      // 900px, where they choose their chart. Neither reaches a narrow 3-column card: 900px drops
-      // the screen to one column, and 1440px holds 4-column cards. So in a copy of Everything with
-      // those three cards at 3 columns, at 950px, where they choose their chart, and at 960px and
-      // 1024px, where they are plain: the 12-column screen's narrowest widths, where the label and
+      // control. In Everything, at 1440px, where the cards are 4 columns wide, and at 900px. In edit
+      // mode no card chooses its chart at any width (stillstats#411), so each label is plain text.
+      // Neither reaches a narrow 3-column card: 900px drops the screen to one column, and 1440px
+      // holds 4-column cards. So in a copy of Everything with those three cards at 3 columns, at
+      // 950px, 960px and 1024px: the 12-column screen's narrowest widths, where the label and
       // the info button do not fit side by side beside the remove control (stillstats#315). The
       // button leaves the label's line only there: wherever the label's widest word, the gap and
       // the button fit in the head, the button stays on the label's line, as it does outside edit
