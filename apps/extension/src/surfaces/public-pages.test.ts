@@ -1,7 +1,3 @@
-// Limits: these answer the reads through a fake background, with the helpers in testing.ts beside
-// the saved youtube.com pages, so they show which uploads a public page asks for and what it does
-// with each answer, not what the live youtube.com pages hold. The human step is the hand check on
-// the live pages in a signed-in browser.
 import type { ListedChannel } from '@creator-analytics/api-types'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { signedInReadKeptMs } from '../kept.ts'

@@ -7,7 +7,7 @@
 // name or by a relative path into packages/fake-google/src, never by a type-only import, or names
 // a saved Studio or youtube.com page under apps/extension/test/fixtures outside a comment line, or
 // a module it imports by a relative path does either, as apps/api/test/start-api.ts and
-// apps/extension/src/surfaces/testing.ts do.
+// apps/extension/src/surfaces/saved-pages.ts do.
 //
 // It is a script, not a Biome plugin, because a GritQL plugin can neither match a comment nor read
 // the file's path or follow its imports (Biome 2.6). It keeps its own copy of these definitions:

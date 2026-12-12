@@ -21,12 +21,12 @@ import type { AskBackground, BackgroundRequest } from '../messages.ts'
 import type { UploadsRead } from '../product-api.ts'
 import { lineClicks } from './line-clicks.ts'
 import { giveUpAfterMs, passEveryMs, reportThrough, watchPage } from './page-watcher.ts'
+import { loadYouTubePage } from './saved-pages.ts'
 import {
   capsuleOf,
   eventsIn,
   failingAcrossTheKeep,
   fakeYouTubeBackground,
-  loadYouTubePage,
   separatorBefore,
   shownOn,
   studioChanges,
