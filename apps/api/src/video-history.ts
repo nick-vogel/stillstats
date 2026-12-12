@@ -1,6 +1,7 @@
 import {
   addDays,
   daysFrom,
+  latestPublicUpload,
   type NewestTrafficSourceAverage,
   type NewestVideoHistoryAverage,
   newestAverageSize,
@@ -124,8 +125,8 @@ export interface UploadReach {
 }
 
 /**
- * Whether the newest average counts the upload: public and not scheduled (the glossary's Latest
- * upload), of the format, and with its whole window after publish held.
+ * Whether the newest average counts the upload: one of the latest public uploads, of the format,
+ * and with its whole window after publish held.
  */
 export function qualifiesForNewestAverage(
   { video, publishDay }: Pick<UploadReach, 'video' | 'publishDay'>,
@@ -134,8 +135,7 @@ export function qualifiesForNewestAverage(
   held: ReadonlySet<string>,
 ): boolean {
   return (
-    video.privacy === 'public' &&
-    !video.scheduled &&
+    latestPublicUpload(video) &&
     isOfFormat(video.format, formatFilter) &&
     publishDay !== null &&
     heldCountOf(wholeWindowOf(window, publishDay), held) === videoWindowDays[window]
