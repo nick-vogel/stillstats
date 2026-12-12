@@ -1,5 +1,9 @@
 // @vitest-environment jsdom
 // @vitest-environment-options {"url": "https://studio.youtube.com/channel/UC1/dashboard"}
+// Limits: these drive a jsdom page that stands in for Studio, with the helpers in testing.ts beside
+// the saved youtube.com pages, so they show what the watch does with each change, not when live
+// Studio draws, redraws or navigates. The human step is the hand check on live Studio in a
+// signed-in browser.
 import type { ExtensionEvent } from '@creator-analytics/api-types'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { AskBackground, BackgroundRequest } from '../messages.ts'

@@ -13,7 +13,9 @@ The fake server answers the way Google's documentation says Google answers. A sa
 
 The human step for the APIs is Nick signing in on the deployed product and reading his own channel. For a saved page it is the hand check on the live page in a signed-in browser, recorded on its issue, and a new save of the fixture once the live page has moved. Each fixture folder's `README.md` records what was saved and when.
 
+`lint/test-limits.mjs`, run by `pnpm lint`, fails a test under `apps/` or `packages/` that stands in for Google and does not open with a `// Limits:` header, after any `// @vitest-` directive. It judges the header's place, never its words.
+
 A review fails a change that:
 
-- adds a test against the fake Google server or a saved page with no statement of what it cannot observe;
+- writes a `// Limits:` header that does not say what the stand-in cannot observe;
 - names no human step for what it leaves to the real Google.

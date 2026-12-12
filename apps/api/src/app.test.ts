@@ -1,3 +1,6 @@
+// Limits: these tests run the API beside the fake Google server that start-api.ts starts, so they
+// cannot show Google's real sign-in, consent screen or quota. The human step is Nick signing in on
+// the deployed product and loading /app/.
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { type JobQueue, webDatabase } from '@creator-analytics/database'

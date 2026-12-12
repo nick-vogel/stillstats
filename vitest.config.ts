@@ -15,11 +15,13 @@ export default defineConfig({
   resolve: { alias: { '@': fileURLToPath(new URL('./apps/web/src', import.meta.url)) } },
   test: {
     // The env wrapper's tests (scripts/lib), with the packages', so CI runs them bare. The eval
-    // task set's own tests (evals/), never the hidden tests its tasks hold.
+    // task set's own tests (evals/), never the hidden tests its tasks hold. The lint rules' fixture
+    // tests (lint/).
     include: [
       '{apps,packages}/*/{src,test}/**/*.test.ts',
       'scripts/**/*.test.mjs',
       'evals/**/*.test.mjs',
+      'lint/**/*.test.mjs',
     ],
     globalSetup: ['packages/database/test/global-setup.ts'],
     hookTimeout: 120_000,
