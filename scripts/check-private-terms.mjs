@@ -105,12 +105,39 @@ const homeFolder =
   /(?<![\w.-])\/(?:Users|home)\/(?!someone(?![A-Za-z0-9_-]|\.[A-Za-z0-9_-]))[A-Za-z0-9._-]+(?:\/|(?![A-Za-z0-9._-]))/
 
 /**
- * A dotted quad that no digit or letter runs into and no fifth dotted number extends, though a name and a dot may
- * sit on either side of it, as in a full stop, a file extension or a wildcard DNS name such as `app.<ip>.nip.io`.
- * One straight after a browser's product token in a user agent, such as `Chrome/`, is a version, not an address.
+ * A dotted quad is exactly four numbers in a row within a run of dotted labels, so a fifth number on either side makes
+ * it a longer dotted number, and a label holding a letter is a name beside it, as in `node1.<ip>.nip.io` or `<ip>.3s`.
+ * A run's first label `v1` is a version mark whose number counts as one of the row's (`v1.10.0.0.1`), unless the run
+ * follows `-`, `_`, `/` or `@` and so is part of a host name. One straight after a browser's product token in a user
+ * agent, such as `Chrome/`, is a version, not an address.
  */
-const dottedQuad =
-  /(?<![A-Za-z0-9]|\d\.)(?<!\b(?:Chrome|Chromium|CriOS|Edg|HeadlessChrome|OPR)\/)(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?![A-Za-z0-9]|\.\d)/g
+const dottedRun = /[A-Za-z0-9]+(?:\.[A-Za-z0-9]+)*/g
+const versionMark = /^[vV]\d+$/
+const browserToken = /\b(?:Chrome|Chromium|CriOS|Edg|HeadlessChrome|OPR)\/$/
+const dottedQuads = function* (text) {
+  for (const { 0: run, index } of text.matchAll(dottedRun)) {
+    const labels = run.split('.')
+    const marked = versionMark.test(labels[0]) && !/[-_/@]/.test(text[index - 1] ?? '')
+    let from = -1
+    for (let at = 0; at <= labels.length; at++) {
+      if (at < labels.length && (/^\d+$/.test(labels[at]) || (at === 0 && marked))) {
+        if (from < 0) from = at
+        continue
+      }
+      if (from < 0) continue
+      const quad = labels.slice(from, at)
+      if (
+        quad.length === 4 &&
+        !(from === 0 && marked) &&
+        quad.every((label) => label.length <= 3) &&
+        !(from === 0 && browserToken.test(text.slice(Math.max(0, index - 20), index)))
+      ) {
+        yield quad.map(Number)
+      }
+      from = -1
+    }
+  }
+}
 /** An SVG `<path>`'s data, such as `d="M1.41.58.55 0"`, which reads as dotted quads and holds no address. */
 const svgPathData = /(?<=<path\b[^<>]*\s)d\s*=\s*(?:"\s*[Mm][^"]*"|'\s*[Mm][^']*')/g
 /** RFC 5737's three documentation ranges, loopback, and 0.0.0.0. */
@@ -121,8 +148,7 @@ const allowedAddress = ([a, b, c, d]) =>
   a === 127 ||
   (a === 0 && b === 0 && c === 0 && d === 0)
 const outsideDocumentationRanges = (text) => {
-  for (const match of text.replace(svgPathData, '').matchAll(dottedQuad)) {
-    const octets = match.slice(1, 5).map(Number)
+  for (const octets of dottedQuads(text.replace(svgPathData, ''))) {
     if (octets.every((octet) => octet <= 255) && !allowedAddress(octets)) return true
   }
   return false

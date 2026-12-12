@@ -308,6 +308,7 @@ describe('pnpm check:private', () => {
           'Mozilla/5.0 Chrome/141.0.0.0 Safari/537.36',
           'Version 1.2.3.4.5 and 1.2.3, and 300.1.1.1.',
           'The preview on https://192.0.2.10.nip.io, and build v10.0.0.1.',
+          'Versions v10.0.0.1.2, v1.10.0.0.1, V1.2.3.4 and 10.0.0.1.2.',
           '',
         ].join('\n'),
       )
@@ -359,6 +360,14 @@ describe('pnpm check:private', () => {
       `The box is ${tailnetAddress}.Restart it.`,
       `host_${tailnetAddress}`,
       `${tailnetAddress}_prod`,
+      `https://node1.${tailnetAddress}.nip.io/api`,
+      `s3.${tailnetAddress}`,
+      `web01.${tailnetAddress}`,
+      `https://api-v2.${tailnetAddress}.nip.io`,
+      `https://v2.${tailnetAddress}.nip.io`,
+      `root@v2.${tailnetAddress}.nip.io`,
+      `${tailnetAddress}.3s`,
+      `https://${tailnetAddress}.1a.nip.io`,
     ])(
       'fails an IPv4 address that looks like a version, SVG path data or part of a name: %s',
       async (input) => {
