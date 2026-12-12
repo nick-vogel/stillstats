@@ -3,10 +3,11 @@
 // with a `// Limits:` header: the first line that is neither blank nor a `// @vitest-` directive
 // starts with `// Limits:`. It judges the header's place, never its words.
 //
-// A test stands in for Google when it imports packages/fake-google at run time, never by a
-// type-only import, or names a saved Studio or youtube.com page under apps/extension/test/fixtures
-// outside a comment line, or a module it imports by a relative path does either, as
-// apps/api/test/start-api.ts and apps/extension/src/surfaces/testing.ts do.
+// A test stands in for Google when it imports packages/fake-google at run time, by its package
+// name or by a relative path into packages/fake-google/src, never by a type-only import, or names
+// a saved Studio or youtube.com page under apps/extension/test/fixtures outside a comment line, or
+// a module it imports by a relative path does either, as apps/api/test/start-api.ts and
+// apps/extension/src/surfaces/testing.ts do.
 //
 // It is a script, not a Biome plugin, because a GritQL plugin can neither match a comment nor read
 // the file's path or follow its imports (Biome 2.6). It keeps its own copy of these definitions:
@@ -21,6 +22,8 @@ const suiteTest = /^(?:apps|packages)\/[^/]+\/(?:src|test)\/.+\.test\.tsx?$/
 
 const fakeGoogleImport =
   /(?:from\s+|import\s*\(\s*)['"`](?:@creator-analytics\/fake-google|[^'"`]*fake-google\/src[^'"`]*)['"`]/
+// A module of the fake Google server itself, which its own tests reach by a relative path.
+const fakeGoogleModule = /^packages\/fake-google\/src\//
 const savedPage = /fixtures\/(?:studio|youtube)\b/
 const commentLine = /^\s*(?:\/\/|\/\*|\*).*$/gm
 const typeOnlyImport =
@@ -57,7 +60,8 @@ function standsInForGoogle(file, seen = new Set()) {
   if (savedPage.test(runtime.replace(commentLine, ''))) return true
   return [...runtime.matchAll(relativeImport)].some(([, specifier]) => {
     const module = resolve(file, specifier)
-    return module !== undefined && standsInForGoogle(module, seen)
+    if (module === undefined) return false
+    return fakeGoogleModule.test(module) || standsInForGoogle(module, seen)
   })
 }
 

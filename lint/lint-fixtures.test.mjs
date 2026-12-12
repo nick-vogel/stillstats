@@ -207,6 +207,10 @@ describe('the Limits check, lint/test-limits.mjs', () => {
   const missing = (file) =>
     `${file} stands in for Google and does not open with a // Limits: header (.claude/rules/youtube-test-limits.md)`
   const startApi = { fixture: 'test-limits/start-api.ts', at: 'apps/api/test/start-api.ts' }
+  const fakeGoogleModule = {
+    fixture: 'test-limits/fake-google-module.ts',
+    at: 'packages/fake-google/src/index.ts',
+  }
 
   const failing = [
     {
@@ -226,6 +230,26 @@ describe('the Limits check, lint/test-limits.mjs', () => {
       placements: [
         startApi,
         { fixture: 'test-limits/through-helper.ts', at: 'apps/api/src/app.test.ts' },
+      ],
+    },
+    {
+      name: 'a test inside the fake Google server that imports it by a relative path',
+      placements: [
+        fakeGoogleModule,
+        {
+          fixture: 'test-limits/fake-google-relative.ts',
+          at: 'packages/fake-google/src/fake-google.test.ts',
+        },
+      ],
+    },
+    {
+      name: "a test beside the fake Google server's sources that imports them by a relative path",
+      placements: [
+        fakeGoogleModule,
+        {
+          fixture: 'test-limits/fake-google-from-test.ts',
+          at: 'packages/fake-google/test/reports.test.ts',
+        },
       ],
     },
     {
