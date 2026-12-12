@@ -138,3 +138,11 @@ Under `STILLSTATS_SUITE_FLAGS='{"release_chart_grouping":true,"release_chart_tog
 ## Verdict
 
 Ready to open PR with one **LOW** follow-up (or quick pre-merge fix): **0 CRITICAL, 0 HIGH, 0 MEDIUM, 1 LOW** — no merge blockers for `stillstats#410` or the `#296` production flip (`release_chart_toggles: true`). Finding 1 (`apps/web/src/app.test.ts:3532-3565` and `:13989-14010` failing when `STILLSTATS_SUITE_FLAGS` enables `release_chart_grouping`) is a test-only break with no production user path that can be fixed before merge or tracked ahead of `#283`.
+
+## Remediation — 2026-12-11
+
+Scope: CRITICAL, HIGH and MEDIUM, the default. This review confirmed none, so no finding was in scope. Finding 1 is LOW and deliberately deferred, unworked, for Nick to opt in to (eng-pipeline#34). No code changed this round, so no typecheck, suite run or verify agent was needed: the tree's code is the one this review ran its checks on at `d88f692a`.
+
+| Finding | Commit     | Proof | Comments added | Verify verdict                                                                                                                                                         |
+| ------- | ---------- | ----- | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 (LOW) | — deferred | —     | —              | LOW tail, default scope (eng-pipeline#34). Fails only once `release_chart_grouping` is on, so it does not gate `#296`'s flip; it must land before `#283`'s flip PR. |
