@@ -259,6 +259,15 @@ describe('the Limits check, lint/test-limits.mjs', () => {
       ],
     },
     {
+      name: 'a test that names a saved Studio page',
+      placements: [
+        {
+          fixture: 'test-limits/saved-studio-page.ts',
+          at: 'apps/extension/src/surfaces/dashboard.test.ts',
+        },
+      ],
+    },
+    {
       name: 'a test whose first comment is not its Limits header',
       placements: [
         {
