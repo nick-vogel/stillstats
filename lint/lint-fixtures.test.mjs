@@ -138,6 +138,16 @@ describe('the mocked-database rule, lint/no-mocked-database.grit and its -module
       expected: [`3: ${mocked}`],
     },
     {
+      fixture: 'no-mocked-database/database-package.ts',
+      at: 'apps/api/test/fake-db.ts',
+      expected: [`3: ${mocked}`],
+    },
+    {
+      fixture: 'no-mocked-database/pg.ts',
+      at: 'packages/accounts/test/vault-setup.ts',
+      expected: [`3: ${mocked}`],
+    },
+    {
       fixture: 'no-mocked-database/database-template.ts',
       at: 'apps/web/src/app.test.ts',
       expected: [`3: ${mocked}`],
