@@ -4,7 +4,7 @@
 // either provider's side: a new answer shape, a new paging fault, a rate limit or a credential the
 // provider stopped taking. The human step that does is the run itself, `pnpm perf:pull`, whose
 // manifest names each export's count, its paging and what it still lacks.
-import { existsSync } from 'node:fs'
+import { existsSync, writeFileSync } from 'node:fs'
 import { mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -31,7 +31,6 @@ import {
 const now = new Date('2026-12-28T14:00:00.000Z')
 
 const env = {
-  HOME: '/Users/someone',
   STILLSTATS_SESSION_COOKIE: 'better-auth.session_token=the-session-value',
   OPENPANEL_API_URL: 'https://openpanel.example.com/api',
   OPENPANEL_READ_CLIENT_ID: 'the-client-id',
@@ -675,6 +674,24 @@ describe("the pull's folder", () => {
     expect(outRefusalOf(out)).toMatch(/already holds a pull/)
     await expect(writePerfPull(out, samplePull())).rejects.toThrow(/already holds a pull/)
     expect(await readdir(out)).toEqual(['request-timings.json'])
+  })
+
+  test('a file that appears after the check is still not written over, and the manifest is left out', async () => {
+    const out = join(await mkdtemp(join(tmpdir(), 'perf-pull-')), 'window')
+    const pull = samplePull()
+    // Another pull writes request-timings.json while this one is writing glitchtip.json.
+    const raced = Object.assign([...pull.glitchTip], {
+      toJSON() {
+        writeFileSync(join(out, 'request-timings.json'), 'the other pull\n')
+        return [...pull.glitchTip]
+      },
+    })
+
+    await expect(writePerfPull(out, { ...pull, glitchTip: raced })).rejects.toThrow(
+      /request-timings\.json exists; name a new --out/,
+    )
+    expect(await readFile(join(out, 'request-timings.json'), 'utf8')).toBe('the other pull\n')
+    expect(existsSync(join(out, 'manifest.json'))).toBe(false)
   })
 
   test('a file in the place of the folder is refused', async () => {
