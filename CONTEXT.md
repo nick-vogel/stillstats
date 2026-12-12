@@ -35,7 +35,7 @@ The Google OAuth grant that lets the product read one channel's data on a user's
 _Avoid_: Integration, link
 
 **Revenue consent**:
-A separate, opt-in connection step that grants access to a channel's revenue data. `apps/api/src/channel-summary.test.ts` holds what a channel without it shows.
+A separate, opt-in connection step that grants access to a channel's revenue data. `apps/api/src/channel-summary.test.ts`, `apps/api/src/video-revenue.test.ts` and `apps/web/src/app.test.ts` hold what a channel without it shows.
 _Avoid_: Monetization scope (in product language)
 
 **Consent screen**:
