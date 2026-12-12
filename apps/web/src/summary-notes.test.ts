@@ -214,8 +214,9 @@ describe("the summary's notes on their cards (stillstats#255)", () => {
     }
   })
 
-  // With release_chart_toggles off, the flag-off screen, which #297 removes with the flag: a card's
-  // label is no chart toggle.
+  // Pinned to release_chart_toggles off, where a card's label is no chart toggle. The rule outlives
+  // the flag: when #297 removes it, keep this test, drop the pin, and leave the chart toggle buttons
+  // out of what it reads.
   test('only the revenue, impressions and CTR cards carry an info button, each with its approved name', async () => {
     const api = everyNoteApi()
     api.clientSettings = {
@@ -231,8 +232,9 @@ describe("the summary's notes on their cards (stillstats#255)", () => {
     ])
   })
 
-  // With release_chart_toggles off, the flag-off screen, which #297 removes with the flag: a card's
-  // label is no chart toggle.
+  // Pinned to release_chart_toggles off, where a card's label is no chart toggle. The rule outlives
+  // the flag: when #297 removes it, keep this test, drop the pin, and leave the chart toggle buttons
+  // out of what it reads.
   test('the revenue card carries no info button when no revenue note shows', async () => {
     const api = everyNoteApi()
     api.clientSettings = {
@@ -344,8 +346,9 @@ describe("the summary's notes on their cards (stillstats#255)", () => {
     expect(openToggletips()[0]?.texts).toEqual([historyNote])
   })
 
-  // With release_chart_toggles off, the flag-off screen, which #297 removes with the flag: a card's
-  // label is no chart toggle.
+  // Pinned to release_chart_toggles off, where a card's label is no chart toggle. The rule outlives
+  // the flag: when #297 removes it, keep this test, drop the pin, and leave the chart toggle buttons
+  // out of what it reads.
   test("with the flag off, the summary shows today's notes row before the charts, and no info button", async () => {
     const api = everyNoteApi({}, false)
     api.clientSettings = {

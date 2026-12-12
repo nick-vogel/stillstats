@@ -486,8 +486,9 @@ describe('the charts under a grouping', () => {
     }
   }
 
-  // With release_chart_toggles off, the flag-off screen, which #297 removes with the flag: the
-  // engaged views chart reads its views line beside it.
+  // Pinned to release_chart_toggles off, where the engaged views chart reads its views line beside
+  // it. The grouped sums outlive the flag: when #297 removes it, keep this test, drop the pin and
+  // the ", Views ..." part of the expected values.
   test('in running total mode, each point is the running total at its period’s end, and a partial one says how many days it holds', async () => {
     // Wednesday 2 September to Tuesday 22 September, each day's engaged views its day of the month.
     const api = groupingApi(
@@ -531,8 +532,9 @@ describe('the charts under a grouping', () => {
     expect(axisIn(container)).toEqual(['Week of Dec 22', 'Week of Jan 5, 2026'])
   })
 
-  // With release_chart_toggles off, the flag-off screen, which #297 removes with the flag: the
-  // engaged views chart reads its views line beside it.
+  // Pinned to release_chart_toggles off, where the engaged views chart reads its views line beside
+  // it. The grouped sums outlive the flag: when #297 removes it, keep this test, drop the pin and
+  // the ", Views ..." part of the expected values.
   test('daily, each point is its period’s own sum', async () => {
     const api = groupingApi(
       daysOf('2026-09-02', 21, (day) => ({ engagedViews: Number(day.slice(8)) })),
