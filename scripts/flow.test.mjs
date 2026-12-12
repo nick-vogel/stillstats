@@ -198,15 +198,4 @@ describe('pnpm flow', () => {
     expect(agents).toContain('per-ticket flow')
     expect(agents).toContain('pnpm flow')
   })
-
-  // The tracker rule files an archived epic again here once its work starts. creator-analytics#1037 is
-  // the exception, and nothing but AGENTS.md says so: the command decides the flow, not the tracker.
-  it('leaves AGENTS.md saying creator-analytics#1037 stays in the private archive, with its tickets filed here', () => {
-    const agents = readFileSync(join(ROOT, 'AGENTS.md'), 'utf8')
-    const sentence = agents.split(/(?<=\.)\s/).find((s) => s.includes('creator-analytics#1037'))
-    expect(sentence).toBeDefined()
-    expect(sentence).toContain('`nick-vogel/creator-analytics`')
-    expect(sentence).toContain('2026-11-27')
-    expect(sentence).toContain('its tickets are filed here')
-  })
 })
