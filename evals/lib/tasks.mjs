@@ -10,11 +10,14 @@
 //   - `grader`: `"replay"` for the shared replay grader (evals/graders/replay.mjs), or the name of
 //     a script in the task's folder, such as `"grade.mjs"`.
 // - Per kind:
-//   - `"replay"`, a ticket that landed: `ticket` (`stillstats#<n>`) and `merge`, the full SHA of the
-//     pull request's merge commit. The start is the arm commit with the merge's whole diff
-//     (`git diff <merge>^1 <merge>`, review docs included) reversed. The landed tree is the arm
-//     commit as it is. A hidden test is written back from the arm commit (`git show
-//     <arm>:<path>`), so an arm whose own commits changed that file grades against its version.
+//   - `"replay"`, a ticket that landed: `ticket` (`stillstats#<n>`), `merge`, the full SHA of the
+//     pull request's merge commit, and `start`, an optional patch file in the folder. The start is
+//     the arm commit with the merge's whole diff (`git diff <merge>^1 <merge>`, review docs
+//     included) reversed, or, when the task names a `start`, the arm commit with that patch applied
+//     in its place: the reversal rebuilt by hand once later commits edit the merge's lines, with
+//     `merge` kept as the record of what landed. The landed tree is the arm commit as it is. A
+//     hidden test is written back from the arm commit (`git show <arm>:<path>`), so an arm whose
+//     own commits changed that file grades against its version.
 //   - `"probe"`, a task written for the eval: `solution`, a patch file in the folder, and `start`,
 //     an optional one. The start is the arm commit with `start` applied; the landed tree is the
 //     start with `solution` applied. A hidden test is copied from the task's `hidden/` folder,
@@ -93,7 +96,8 @@ export function readTask(tasksDir, id) {
     fail(id, '`hidden` is a list of repository paths')
   }
   const grader = json.grader === 'replay' ? replayGrader : taskFile(id, dir, json.grader, 'grader')
-  const task = { id, dir, kind: json.kind, hidden: json.hidden, grader }
+  const start = json.start === undefined ? undefined : taskFile(id, dir, json.start, 'start')
+  const task = { id, dir, kind: json.kind, hidden: json.hidden, grader, start }
 
   if (json.kind === 'replay') {
     if (typeof json.ticket !== 'string' || !/^[\w-]+#\d+$/.test(json.ticket)) {
@@ -109,13 +113,12 @@ export function readTask(tasksDir, id) {
   }
 
   const solution = taskFile(id, dir, json.solution, 'solution')
-  const start = json.start === undefined ? undefined : taskFile(id, dir, json.start, 'start')
   const held = filesUnder(join(dir, 'hidden')).sort()
   const listed = [...json.hidden].sort()
   if (held.join('\n') !== listed.join('\n')) {
     fail(id, `\`hidden\` lists ${listed.join(', ')}, and hidden/ holds ${held.join(', ')}`)
   }
-  return { ...task, solution, start }
+  return { ...task, solution }
 }
 
 /** Every task in the folder, in name order, or the ones named. */
@@ -158,11 +161,12 @@ function mergeDiff(task, git) {
 }
 
 /**
- * Lays the task's start into a tree that holds the arm commit: a replay's merge reversed, or a
- * probe's start patch applied. Refuses when the reversal or the patch does not apply.
+ * Lays the task's start into a tree that holds the arm commit: its start patch applied when it
+ * names one, or else a replay's merge reversed. Refuses when the patch or the reversal does not
+ * apply.
  */
 export function layStart(task, { tree, git }) {
-  if (task.kind === 'replay') {
+  if (task.kind === 'replay' && !task.start) {
     applyPatch(task, tree, mergeDiff(task, git), {
       reverse: true,
       what: `the diff of ${task.ticket}'s merge ${task.merge.slice(0, 12)} does not reverse on this tree`,

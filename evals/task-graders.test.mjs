@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
+import { grade as gradeTask, layLanded, layStart, readTask, restoreHidden } from './lib/tasks.mjs'
 
 // The task set's own graders, each run on a scratch tree (a git repository) with a stand-in `pnpm`
 // on the PATH: a script that logs each call and answers it the way the test's handler says. The
@@ -83,6 +84,128 @@ describe('replay-279-change-switch', () => {
 
   it('states that the fake API answers the earlier part only with the stored switch on', () => {
     expect(prompt).toMatch(/apps\/web\/src\/fake-api\.ts[^\n]*compareToEarlierRange[^\n]* on\b/)
+  })
+})
+
+describe('a replay that names its own start', () => {
+  const task = 'replay-value'
+  const startPatch = [
+    'diff --git a/src/value.mjs b/src/value.mjs',
+    '--- a/src/value.mjs',
+    '+++ b/src/value.mjs',
+    '@@ -1 +1 @@',
+    '-export const value = 2 // read by the report',
+    '+export const value = 1 // read by the report',
+    'diff --git a/test/value.test.mjs b/test/value.test.mjs',
+    'deleted file mode 100644',
+    '--- a/test/value.test.mjs',
+    '+++ /dev/null',
+    '@@ -1 +0,0 @@',
+    "-import { value } from '../src/value.mjs'; if (value !== 2) process.exit(1)",
+    '',
+  ].join('\n')
+
+  async function movedOnTree(fields = {}) {
+    await scratch('')
+    await write('src/value.mjs', 'export const value = 1\n')
+    gitIn('add', '-A')
+    gitIn('commit', '-q', '-m', 'First commit')
+    gitIn('checkout', '-q', '-b', 'value-two')
+    await write('src/value.mjs', 'export const value = 2\n')
+    await write(
+      'test/value.test.mjs',
+      "import { value } from '../src/value.mjs'; if (value !== 2) process.exit(1)\n",
+    )
+    gitIn('add', '-A')
+    gitIn('commit', '-q', '-m', 'Make the value two')
+    gitIn('checkout', '-q', 'main')
+    gitIn('merge', '-q', '--no-ff', 'value-two', '-m', 'Merge the value two')
+    const merge = gitIn('rev-parse', 'HEAD').trim()
+    await write('src/value.mjs', 'export const value = 2 // read by the report\n')
+    gitIn('commit', '-q', '-am', 'A later ticket notes the reader')
+    const arm = gitIn('rev-parse', 'HEAD').trim()
+
+    const folder = join(dir, 'tasks', task)
+    await mkdir(folder, { recursive: true })
+    await writeFile(
+      join(folder, 'task.json'),
+      JSON.stringify({
+        kind: 'replay',
+        ticket: 'example#1',
+        merge,
+        hidden: ['test/value.test.mjs'],
+        grader: 'grade.mjs',
+        start: 'start.patch',
+        ...fields,
+      }),
+    )
+    await writeFile(join(folder, 'prompt.md'), '# Make the value two\n')
+    await writeFile(join(folder, 'start.patch'), startPatch)
+    await writeFile(
+      join(folder, 'grade.mjs'),
+      [
+        "import { spawnSync } from 'node:child_process'",
+        "process.exit(spawnSync('node', ['test/value.test.mjs']).status ?? 1)",
+        '',
+      ].join('\n'),
+    )
+    return { tree: join(dir, 'tree'), arm, git: join(dir, 'tree') }
+  }
+
+  const value = () => readFileSync(join(dir, 'tree', 'src/value.mjs'), 'utf8')
+
+  it('lays its start from its patch, where the merge no longer reverses', async () => {
+    const where = await movedOnTree()
+    const replay = readTask(join(dir, 'tasks'), task)
+
+    layStart(replay, where)
+
+    expect(value()).toBe('export const value = 1 // read by the report\n')
+    expect(existsSync(join(dir, 'tree', 'test/value.test.mjs'))).toBe(false)
+  })
+
+  it('fails its grader on the start with the hidden test written back from the arm, and passes it on the landed tree', async () => {
+    const where = await movedOnTree()
+    const replay = readTask(join(dir, 'tasks'), task)
+
+    layStart(replay, where)
+    await restoreHidden(replay, where)
+    const start = await gradeTask(replay, where)
+    gitIn('reset', '-q', '--hard', 'HEAD')
+    layLanded(replay, where)
+    await restoreHidden(replay, where)
+    const landed = await gradeTask(replay, where)
+
+    expect(start.pass).toBe(false)
+    expect(landed.pass).toBe(true)
+    expect(value()).toBe('export const value = 2 // read by the report\n')
+  })
+
+  it('refuses when its start patch does not apply on the tree', async () => {
+    const where = await movedOnTree()
+    await write('src/value.mjs', 'export const value = 3\n')
+    const replay = readTask(join(dir, 'tasks'), task)
+
+    expect(() => layStart(replay, where)).toThrow(
+      `${task}: its start patch does not apply on this tree`,
+    )
+  })
+
+  it('refuses a task.json whose start names a file its folder lacks', async () => {
+    await movedOnTree({ start: 'missing.patch' })
+
+    expect(() => readTask(join(dir, 'tasks'), task)).toThrow(
+      `${task}: \`start\` names missing.patch, which the task's folder lacks`,
+    )
+  })
+
+  it('still reverses its merge when it names no start', async () => {
+    const where = await movedOnTree({ start: undefined })
+    const replay = readTask(join(dir, 'tasks'), task)
+
+    expect(() => layStart(replay, where)).toThrow(
+      /replay-value: the diff of example#1's merge [0-9a-f]{12} does not reverse on this tree/,
+    )
   })
 })
 

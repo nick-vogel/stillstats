@@ -2,6 +2,7 @@
   "kind": "replay",
   "ticket": "stillstats#279",
   "merge": "18af53fc5ccec001fbf8ce47daf467786af9e41d",
+  "start": "start.patch",
   "hidden": ["apps/web/src/card-change.test.ts", "apps/api/src/web-entry.test.ts"],
   "grader": "replay"
 }

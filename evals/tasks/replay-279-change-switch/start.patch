@@ -1,0 +1,2045 @@
+diff --git a/README.md b/README.md
+index a3114d7f..a3e7d13d 100644
+--- a/README.md
++++ b/README.md
+@@ -139,7 +139,6 @@ The web app reads `VITE_OPENPANEL_API_URL` at build time, and the OpenPanel clie
+ - `layout_saved`, with nothing more, sent once "Save layout" in edit mode has updated the saved layout the current layout came from (stillstats#131). It carries no channel ID, user ID or layout name
+ - `layout_saved_as_new`, with nothing more, sent once "Save as new layout" in edit mode has saved the edits under a new name (stillstats#131). It carries no channel ID, user ID or layout name
+ - `rpm_sources_toggled`, with its new state, `on` or `off`, from "Count only ads and YouTube Premium in RPM" on the Settings screen
+-- `card_change_toggled`, with its new state, `on` or `off`, from the switch in the controls bar that turns the channel summary cards' change against the earlier range on or off, named for that range, such as "Compare to the previous 28 days", with `release_card_comparison` and `release_summary_rhythm` on (stillstats#279). It carries no window, day count, channel ID or user ID
+ - `page_size_changed`, with the size: 10, 25 or 50, from "Videos per page" on the video list
+ - `visibility_changed`, with `public` or `all`, from the "Show unlisted and private" switch on the video list
+ - `list_column_toggled`, with the column, `views`, `watchTime` or `revenue`, and its state, `on` or `off`, from the "Columns" switches on the video list. The `revenue` switch shows only on a channel with revenue consent
+diff --git a/apps/api/src/web-entry.test.ts b/apps/api/src/web-entry.test.ts
+index 382179c8..381e26f0 100644
+--- a/apps/api/src/web-entry.test.ts
++++ b/apps/api/src/web-entry.test.ts
+@@ -298,51 +298,6 @@ describe('web app assets and entry HTML bootstrap', () => {
+     })
+   })
+ 
+-  // stillstats#279: the server's preload of the summary is the API's own summary read, which reads
+-  // the stored comparison switch, so the preloaded answer matches what the screen asks for.
+-  test.for([
+-    [false, 'no earlier part'],
+-    [true, 'its earlier part'],
+-  ] as const)(
+-    'with the comparison switch saved %s, the preloaded summary carries %s',
+-    async ([compareToEarlierRange, _part], { web }) => {
+-      const api = await startApi(web, {
+-        webRoot: await webRootWithFullIndex(),
+-        clientSettings: {
+-          environment: 'production',
+-          version: null,
+-          commit: null,
+-          releasePath: null,
+-          openPanelClientId: null,
+-          flags: {
+-            ...suiteFlags(process.env.STILLSTATS_SUITE_FLAGS),
+-            release_card_comparison: true,
+-            release_summary_rhythm: true,
+-          },
+-        },
+-      })
+-      const browser = await signIn(api, creator)
+-      api.google.pickChannel(youtubeChannelId)
+-      api.google.setChannel(youtubeChannelId, {
+-        title: 'Channel',
+-        createdAt: '2020-01-01T00:00:00Z',
+-        uploads: [],
+-      })
+-      await connect(browser)
+-      await savePreferences(browser, { compareToEarlierRange })
+-
+-      const [summaryPreload] = preloadHrefsOf(await (await browser.fetch('/app/')).text())
+-      if (!summaryPreload?.includes('/summary?')) throw new Error('No summary preload')
+-      const response = await browser.fetch(summaryPreload)
+-      const preloaded = (await response.json()) as object
+-
+-      // A refusal carries no earlier part either, so the answer has to be a summary first.
+-      expect(response.status).toBe(200)
+-      expect(preloaded).toMatchObject({ window: 'last28', engagedViews: expect.any(Number) })
+-      expect('earlier' in preloaded).toBe(compareToEarlierRange)
+-    },
+-  )
+-
+   test('a malformed percent-encoding on /app/videos/:id keeps bootstrap intact and emits no preloads', async ({
+     web,
+   }) => {
+diff --git a/apps/site/test/screenshot/browser-walk.ts b/apps/site/test/screenshot/browser-walk.ts
+index 4b59fd77..56c7d0d9 100644
+--- a/apps/site/test/screenshot/browser-walk.ts
++++ b/apps/site/test/screenshot/browser-walk.ts
+@@ -8016,27 +8016,9 @@ try {
+   // on the page is not compared, only its distance under the card above it, though the placeholder
+   // now holds every card's place, the history cards' too (stillstats#133).
+   const heldSummaryReads: string[] = []
+-  // The preference saves the change switch step holds (stillstats#279): a held PUT to
+-  // /api/me/preferences goes here, and every other held request to `heldSummaryReads`.
+-  const heldPreferenceSaves: string[] = []
+   listen(({ method, params }) => {
+-    if (method !== 'Fetch.requestPaused') return
+-    const { url, method: verb } = params.request as { url: string; method: string }
+-    if (verb === 'PUT' && new URL(url).pathname === '/api/me/preferences') {
+-      heldPreferenceSaves.push(String(params.requestId))
+-    } else heldSummaryReads.push(String(params.requestId))
++    if (method === 'Fetch.requestPaused') heldSummaryReads.push(String(params.requestId))
+   })
+-  /** Waits up to five seconds for a request to be held in `held`, and throws `never` when none is. */
+-  async function awaitHeld(held: string[], never: string): Promise<void> {
+-    for (let attempt = 0; attempt < 100 && held.length === 0; attempt++) {
+-      await delay(50)
+-    }
+-    if (held.length === 0) throw new Error(never)
+-  }
+-  /** Waits up to five seconds for a summary read to be held, and throws `never` when none is. */
+-  async function awaitHeldSummaryRead(never: string): Promise<void> {
+-    await awaitHeld(heldSummaryReads, never)
+-  }
+   /**
+    * The box of the element at `selector`, its top read from the bottom of the lowest card, or card
+    * place, above it on the summary's grid.
+@@ -8078,7 +8060,10 @@ try {
+           `document.querySelector('.placeholder-short-card') !== null`,
+           'The summary placeholder held no place for the short card',
+         )
+-        await awaitHeldSummaryRead('The summary read was never held')
++        for (let attempt = 0; attempt < 100 && heldSummaryReads.length === 0; attempt++) {
++          await delay(50)
++        }
++        if (heldSummaryReads.length === 0) throw new Error('The summary read was never held')
+         const place = await underCardsBoxOf('.placeholder-short-card')
+         await send('Fetch.disable')
+         await waitFor(
+@@ -8368,7 +8353,12 @@ try {
+           `document.querySelector('.placeholders .summary-grid > [data-card-type="numbersTable"]') !== null`,
+           `${where} the summary placeholder held no place for the numbers table`,
+         )
+-        await awaitHeldSummaryRead(`${where} the summary read was never held`)
++        for (let attempt = 0; attempt < 100 && heldSummaryReads.length === 0; attempt++) {
++          await delay(50)
++        }
++        if (heldSummaryReads.length === 0) {
++          throw new Error(`${where} the summary read was never held`)
++        }
+         const place = await summaryBoxesOf(true)
+         if (!place) throw new Error(`${where} no summary placeholder shows`)
+         await send('Fetch.disable')
+@@ -8554,20 +8544,6 @@ try {
+       withFlags({ release_summary_rhythm: true, release_card_comparison: true }, act)
+     /** One line of a card's smaller lines, the change line's: 0.9375rem at a line height of 1.4. */
+     const smallerLine = 0.9375 * 16 * 1.4
+-    /** The change line's place, --card-line-place: its one line and the gap above it. */
+-    const changeLinePlace = 0.25 * 16 + smallerLine
+-    /**
+-     * The comparing cards of Everything's first two rows, which share a row with comparing cards
+-     * alone at 1440px and sit alone on a row at 375px, so each card's height is its own type's place.
+-     */
+-    const firstRowsComparing = [
+-      'engagedViews',
+-      'watchTime',
+-      'revenue',
+-      'views',
+-      'subscribersGained',
+-      'averageViewDuration',
+-    ]
+     for (const [width, metrics] of widths) {
+       await walk(
+         `state: the summary lands in its placeholder's places with the card comparison on at ${width}`,
+@@ -8595,9 +8571,21 @@ try {
+         withCardComparison(async () => {
+           await send('Emulation.setDeviceMetricsOverride', { ...wideAt(1440), mobile: false })
+           const where = 'With the card comparison on at 1440px'
++          // The change line's place, --card-line-place: its one line and the gap above it.
++          const line = 0.25 * 16 + smallerLine
++          // The comparing cards of the first two rows, which share a row with comparing cards alone,
++          // so each card's height is its own type's place.
++          const comparing = [
++            'engagedViews',
++            'watchTime',
++            'revenue',
++            'views',
++            'subscribersGained',
++            'averageViewDuration',
++          ]
+           const heightsOn = async (path: string) => {
+             const { landed } = await summaryLanding(where, { path })
+-            return firstRowsComparing.map((type) => boxOf(landed, type, where).height)
++            return comparing.map((type) => boxOf(landed, type, where).height)
+           }
+           const saved = (await preferencesCall('GET')) as object
+           try {
+@@ -8606,13 +8594,13 @@ try {
+             await preferencesCall('PUT', { compareToEarlierRange: false })
+             const off = await heightsOn('/app/?window=last28')
+             const problems: string[] = []
+-            firstRowsComparing.forEach((type, index) => {
++            comparing.forEach((type, index) => {
+               const held = lifetime[index] as number
+               const on = compared[index] as number
+               const without = off[index] as number
+-              if (Math.abs(on - held - changeLinePlace) > 0.5) {
++              if (Math.abs(on - held - line) > 0.5) {
+                 problems.push(
+-                  `${type} is ${at(on)} on Last 28 days and ${at(held)} on Lifetime, not ${at(changeLinePlace)} taller`,
++                  `${type} is ${at(on)} on Last 28 days and ${at(held)} on Lifetime, not ${at(line)} taller`,
+                 )
+               }
+               if (Math.abs(without - held) > 0.5) {
+@@ -8629,112 +8617,6 @@ try {
+         }),
+     )
+ 
+-    // stillstats#279: with the card comparison on, in Everything on the paid sample channel on Last
+-    // 28 days, at 1440px and 375px, pressing the switch in the controls bar off makes each comparing
+-    // card one change line's place shorter at once, while its preference save is still held by the
+-    // DevTools Fetch domain, and reads nothing again; pressing it on gives each card its height back
+-    // while its save is held, then while the summary's read again is held, before any change line
+-    // fills, then keeps it once the read lands and the lines fill.
+-    for (const [width, metrics] of widths) {
+-      await walk(
+-        `state: the change switch makes each comparing card shorter and gives its height back before the read lands at ${width}`,
+-        () =>
+-          withCardComparison(async () => {
+-            await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+-            const where = `With the card comparison on at ${width}`
+-            const changeSwitch = `document.querySelector('.controls-bar input[role="switch"]')`
+-            const filledLines = `(${landedGrid}?.querySelectorAll('.card-change:not(:empty)').length ?? 0)`
+-            const heightsNow = async () => {
+-              const landed = await summaryBoxesOf(false)
+-              if (!landed) throw new Error(`${where} no landed summary grid shows`)
+-              return firstRowsComparing.map((type) => boxOf(landed, type, where).height)
+-            }
+-            /** The heights once each is `expected`'s, or the last read within about five seconds. */
+-            const heightsOnce = async (expected: number[]) => {
+-              let heights = await heightsNow()
+-              const off = () =>
+-                heights.some((each, i) => Math.abs(each - (expected[i] as number)) > 0.5)
+-              for (let attempt = 0; attempt < 50 && off(); attempt++) {
+-                await delay(100)
+-                heights = await heightsNow()
+-              }
+-              return heights
+-            }
+-            const differ = (label: string, got: number[], expected: number[]) =>
+-              firstRowsComparing.flatMap((type, i) =>
+-                Math.abs((got[i] as number) - (expected[i] as number)) > 0.5
+-                  ? [
+-                      `${label} ${type} is ${at(got[i] as number)}, not ${at(expected[i] as number)}`,
+-                    ]
+-                  : [],
+-              )
+-            const saved = (await preferencesCall('GET')) as object
+-            const problems: string[] = []
+-            try {
+-              await preferencesCall('DELETE')
+-              const { landed, problems: landing } = await summaryLanding(where, {
+-                path: '/app/?window=last28',
+-              })
+-              problems.push(...landing)
+-              const on = firstRowsComparing.map((type) => boxOf(landed, type, where).height)
+-              const shorter = on.map((height) => height - changeLinePlace)
+-              if ((await evaluate(`${changeSwitch}?.checked ?? null`)) !== true) {
+-                throw new Error(`${where} no switch on in the controls bar`)
+-              }
+-              heldSummaryReads.length = 0
+-              heldPreferenceSaves.length = 0
+-              await send('Fetch.enable', {
+-                patterns: [
+-                  { urlPattern: '*/api/channels/*/summary*' },
+-                  { urlPattern: '*/api/me/preferences' },
+-                ],
+-              })
+-              /** Waits for the press's preference save to be held, measures, then lets it go. */
+-              const whileSaveHeld = async (pressed: string, expected: number[]) => {
+-                await awaitHeld(heldPreferenceSaves, `${where} ${pressed}, no save was sent`)
+-                const save = heldPreferenceSaves.shift() as string
+-                problems.push(
+-                  ...differ(
+-                    `${pressed} with the save held,`,
+-                    await heightsOnce(expected),
+-                    expected,
+-                  ),
+-                )
+-                await send('Fetch.continueRequest', { requestId: save })
+-              }
+-              await evaluate(`${changeSwitch}.click()`)
+-              await whileSaveHeld('pressed off', shorter)
+-              await delay(500)
+-              if (heldSummaryReads.length > 0) {
+-                problems.push('pressed off, the summary was read again')
+-              }
+-              await evaluate(`${changeSwitch}.click()`)
+-              await whileSaveHeld('pressed on', on)
+-              await awaitHeldSummaryRead(`${where} pressed on, the summary was never read again`)
+-              const held = await heightsOnce(on)
+-              if (((await evaluate(filledLines)) as number) > 0) {
+-                problems.push('pressed on, a change line filled while the read was held')
+-              }
+-              problems.push(...differ('pressed on with the read held,', held, on))
+-              await send('Fetch.disable')
+-              for (let attempt = 0; attempt < 50; attempt++) {
+-                if (((await evaluate(filledLines)) as number) > 0) break
+-                await delay(100)
+-              }
+-              if (((await evaluate(filledLines)) as number) === 0) {
+-                problems.push('pressed on, no change line filled once the read landed')
+-              }
+-              problems.push(...differ('once the read landed,', await heightsNow(), on))
+-            } finally {
+-              await send('Fetch.disable')
+-              await preferencesCall('DELETE')
+-              if (Object.keys(saved).length > 0) await preferencesCall('PUT', saved)
+-            }
+-            if (problems.length > 0) throw new Error(`${where}: ${problems.join('; ')}`)
+-          }),
+-      )
+-    }
+-
+     await walk("state: the change line is one line at each comparing card's narrowest width", () =>
+       withCardComparison(async () => {
+         const comparing = rowSharers.filter((type) => type !== 'subscribers')
+@@ -9144,7 +9026,12 @@ try {
+           `document.querySelector('.placeholders .summary-grid > [data-card-type="numbersTable"]') !== null`,
+           `${where} the summary placeholder held no place for the numbers table`,
+         )
+-        await awaitHeldSummaryRead(`${where} the summary read was never held`)
++        for (let attempt = 0; attempt < 100 && heldSummaryReads.length === 0; attempt++) {
++          await delay(50)
++        }
++        if (heldSummaryReads.length === 0) {
++          throw new Error(`${where} the summary read was never held`)
++        }
+         const placesHeld = await evaluate(
+           `document.querySelectorAll('.placeholders .metric-charts .metric-chart').length`,
+         )
+@@ -9355,7 +9242,11 @@ try {
+                   `document.querySelector('.placeholders .summary-grid > [data-card-type="numbersTable"]') !== null`,
+                   `${where} the summary placeholder held no numbers table cell`,
+                 )
+-                await awaitHeldSummaryRead(`${where} the summary read was never held`)
++                for (let attempt = 0; attempt < 100 && heldSummaryReads.length === 0; attempt++) {
++                  await delay(50)
++                }
++                if (heldSummaryReads.length === 0)
++                  throw new Error(`${where} the summary read was never held`)
+                 const place = await sectionBoxesOf(true)
+                 if (!place) throw new Error(`${where} no summary placeholder shows`)
+                 // stillstats#334: the places held, the charts' and the upload marker rows', counted
+diff --git a/apps/web/src/App.tsx b/apps/web/src/App.tsx
+index 7f3635c8..f763bc7b 100644
+--- a/apps/web/src/App.tsx
++++ b/apps/web/src/App.tsx
+@@ -51,7 +51,6 @@ import {
+ import { SidebarProvider, useSidebarColumn } from '@/components/ui/sidebar'
+ import { Toaster } from '@/components/ui/toast'
+ import { track } from './analytics.ts'
+-import { ChangeSwitch } from './ChangeSwitch.tsx'
+ import {
+   ChannelSummaryFigures,
+   type SummaryEdit,
+@@ -553,8 +552,6 @@ export function App({
+   const [preferencesRead, setPreferencesRead] = useState(() => signedInBootstrap !== null)
+   // The values the server last confirmed, which a failed save goes back to.
+   const confirmed = useRef<Preferences>(signedInBootstrap?.preferences ?? {})
+-  const [confirmedSaved, setConfirmedSaved] = useState<Preferences>(() => confirmed.current)
+-  const [confirmedNow] = useState(() => () => confirmed.current)
+   // Whether a reset has succeeded since the screen opened, so a first read that lands after it,
+   // with the values the server held before it, puts none of them back.
+   const resetSinceOpened = useRef(false)
+@@ -707,12 +704,6 @@ export function App({
+   const screenSwitches = screenSwitchesOf(shownSaved)
+   const metrics = metricSetOf(shownSaved)
+   const studioLinkView = studioLinkViewOf(shownSaved)
+-  // Whether the summary's cards compare with the earlier range (stillstats#248). Until
+-  // stillstats#259 removes the rhythm flag, the change rides on it, so it never lands on the old
+-  // fixed-height cards.
+-  const cardComparison =
+-    flagOf(clientSettings, 'release_card_comparison') &&
+-    flagOf(clientSettings, 'release_summary_rhythm')
+   const shownChannelId = channelOnView ? channelOnView.id : null
+   // Whether the user may subscribe the channel on view: not until the entitlements answer lands.
+   const canUpgrade = canUpgradeOf(entitlements, shownChannelId)
+@@ -790,7 +781,6 @@ export function App({
+       (read) => {
+         const reset = resetSinceOpened.current
+         confirmed.current = preferencesAfterRead(read, confirmed.current, reset)
+-        setConfirmedSaved(confirmed.current)
+         setSaved((current) => preferencesAfterRead(read, current, reset))
+         setServerPreferencesKnown(true)
+         setPreferencesRead(true)
+@@ -809,15 +799,12 @@ export function App({
+   const preferences = useMemo(
+     () => ({
+       saved: saved ?? {},
+-      confirmed: confirmedSaved,
+-      confirmedNow,
+       save(change: Preferences): Promise<boolean> {
+         setSaved((current) => ({ ...current, ...change }))
+         const id = saves.started(change)
+         return writePreferences(() => savePreferences(change)).then(
+           () => {
+             confirmed.current = { ...confirmed.current, ...change }
+-            setConfirmedSaved(confirmed.current)
+             setFailedSave((failed) => failedSaveAfterSuccessOf(failed, change))
+             if (change.currency !== undefined) showSuccess(currencySavedNotice)
+             return true
+@@ -846,7 +833,7 @@ export function App({
+       },
+       settled,
+     }),
+-    [saved, confirmedSaved, confirmedNow, writePreferences, settled, navigate, saves, showSuccess],
++    [saved, writePreferences, settled, navigate, saves, showSuccess],
+   )
+   // What every screen reads: the preferences, with edit mode's draft as the layout while it lasts.
+   const shownPreferences = useMemo(
+@@ -1051,7 +1038,6 @@ export function App({
+     // comparison switch and the chart grouping at their defaults (stillstats#245).
+     const afterReset = preferencesAnswerOf({ layout: appliedCopyOf('everything') })
+     confirmed.current = afterReset
+-    setConfirmedSaved(afterReset)
+     setServerPreferencesKnown(true)
+     // A change made while the reset ran stays: its save queued behind the reset's, so the server
+     // holds it once that lands, and its own failure puts the default back.
+@@ -1700,9 +1686,7 @@ export function App({
+                             bounds={channelBounds}
+                             ref={controlsBar}
+                             metrics={metrics}
+-                          >
+-                            {cardComparison && <ChangeSwitch route={route} />}
+-                          </ControlsBar>
++                          />
+                           {editDraft && (
+                             <EditLayoutBar
+                               layout={editDraft.layout}
+@@ -1743,7 +1727,12 @@ export function App({
+                             summaryRhythm={flagOf(clientSettings, 'release_summary_rhythm')}
+                             grouped={flagOf(clientSettings, 'release_chart_grouping')}
+                             chartToggles={flagOf(clientSettings, 'release_chart_toggles')}
+-                            cardComparison={cardComparison}
++                            cardComparison={
++                              // Until stillstats#259 removes the rhythm flag, the change rides on
++                              // it, so it never lands on the old fixed-height cards.
++                              flagOf(clientSettings, 'release_card_comparison') &&
++                              flagOf(clientSettings, 'release_summary_rhythm')
++                            }
+                           />
+                           <VideoList
+                             channel={channelOnView}
+diff --git a/apps/web/src/ChangeSwitch.tsx b/apps/web/src/ChangeSwitch.tsx
+deleted file mode 100644
+index 37e737ff..00000000
+--- a/apps/web/src/ChangeSwitch.tsx
++++ /dev/null
+@@ -1,26 +0,0 @@
+-import { track } from './analytics.ts'
+-import { changeSwitchNameOf, changeToggledEvent } from './card-change.ts'
+-import { compareToEarlierRangeOf, usePreferences } from './preferences.ts'
+-import type { Route } from './route.ts'
+-import { Switch } from './Switch.tsx'
+-
+-/**
+- * The switch in the controls bar that turns the summary cards' **Change** on and off
+- * (stillstats#279). Its state lives in the saved preferences alone, never in the address, as the
+- * API reads the same saved value for the earlier read.
+- */
+-export function ChangeSwitch({ route }: { route: Route }) {
+-  const { saved, save } = usePreferences()
+-  const name = changeSwitchNameOf(route)
+-  if (name === null) return null
+-  return (
+-    <Switch
+-      label={name}
+-      checked={compareToEarlierRangeOf(saved)}
+-      onChange={(on) => {
+-        save({ compareToEarlierRange: on })
+-        track(changeToggledEvent(on))
+-      }}
+-    />
+-  )
+-}
+diff --git a/apps/web/src/ChannelSummaryFigures.tsx b/apps/web/src/ChannelSummaryFigures.tsx
+index e3a6f781..598a71a4 100644
+--- a/apps/web/src/ChannelSummaryFigures.tsx
++++ b/apps/web/src/ChannelSummaryFigures.tsx
+@@ -3,14 +3,12 @@ import {
+   type CardType,
+   type ChannelSummaryAnswer,
+   chartCards,
+-  currencyOf,
+   type ErrorAnswer,
+   type ListedChannel,
+-  type Preferences,
+   type RefusalAnswer,
+   type SummaryRequest,
+ } from '@creator-analytics/api-types'
+-import { type ComponentType, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
++import { type ComponentType, lazy, Suspense, useEffect, useMemo, useState } from 'react'
+ import { readAnswer } from './api.ts'
+ import { MetricCard, ShortCard } from './Cards.tsx'
+ import { ChunkErrorBoundary } from './ChunkErrorBoundary.tsx'
+@@ -38,7 +36,6 @@ import {
+ } from './Placeholder.tsx'
+ import { PublishDayTop } from './PublishDayTop.tsx'
+ import {
+-  compareToEarlierRangeOf,
+   layoutOf,
+   metricSetOf,
+   rpmAdsAndPremiumOnlyOf,
+@@ -91,50 +88,20 @@ export async function preloadLaunchChart(): Promise<void> {
+   await loadLaunchChart()
+ }
+ 
+-/**
+- * The summary's answer, or the API's refusal, which the view is built from at render, and the
+- * change switch on the server when its read was sent (stillstats#279).
+- */
+-type SummaryRead = {
+-  kind: 'read'
+-  body: ChannelSummaryAnswer | RefusalAnswer | ErrorAnswer
+-  /** The channel, query and currency read, so a refresh of the change fills only its own window. */
+-  key: string
+-} & SentWith
+-
+-/**
+- * The change switch on the server when a summary read is sent: whether it was on, so the answer
+- * carries the earlier part, and how many turns off had landed, so an off since makes it stale.
+- */
+-type SentWith = { compareOn: boolean; offsLanded: number }
+-
+-/** Whether the server holds the change switch on this moment, as `confirmedNow` gives it. */
+-function serverCompareOn(confirmedNow: (() => Preferences) | undefined): boolean {
+-  return compareToEarlierRangeOf(confirmedNow?.() ?? {})
+-}
++/** The summary's answer, or the API's refusal, which the view is built from at render. */
++type SummaryRead = { kind: 'read'; body: ChannelSummaryAnswer | RefusalAnswer | ErrorAnswer }
+ 
+ /**
+- * Reads the summary's answer, with the change switch on the server as `sentWith` gives it as the
+- * read is sent: a caller calls it once the saves before the read have settled (`settled()`), so the
+- * server holds what `sentWith` finds. The view is built from it at render
+- * (`summaryViewOf`), not here, so a change of the metric set, the RPM switch or the view reads
+- * nothing again (stillstats#129): an add or a remove in edit mode keeps the grid drawn, and focus
+- * where it is.
++ * Reads the summary's answer. The view is built from it at render (`summaryViewOf`), not here, so a
++ * change of the metric set, the RPM switch or the view reads nothing again (stillstats#129): an add
++ * or a remove in edit mode keeps the grid drawn, and focus where it is.
+  */
+-async function readSummary(
+-  channelId: string,
+-  query: SummaryRequest,
+-  key: string,
+-  sentWith: () => SentWith,
+-): Promise<SummaryRead> {
+-  const sent = sentWith()
++async function readSummary(channelId: string, query: SummaryRequest): Promise<SummaryRead> {
+   return {
+     kind: 'read',
+     body: await readAnswer<ChannelSummaryAnswer>(
+       `/api/channels/${channelId}/summary?${summaryQueryOf(query)}`,
+     ),
+-    key,
+-    ...sent,
+   }
+ }
+ 
+@@ -529,53 +496,11 @@ export function ChannelSummaryFigures({
+   const channelId = channel === null ? null : channel.id
+   const revenueConsented = channel !== null && channel.revenueConsentedAt !== null
+   const { window, range, format } = route
+-  const { saved, confirmed, confirmedNow, settled } = usePreferences()
++  const { saved } = usePreferences()
+   // The uploads follow the video list's visibility switch, so a change of it reads again.
+   const visibility = visibilityOf(route, saved)
+   const summary = summaryRequestOf(route, visibility)
+   const compare = changeShownOf(cardComparison, window, saved)
+-  // The cards' place follows `compare`, the creator's choice as it shows; the change follows the
+-  // server's. Each answer carries the switch on the server as its read was sent (`SentWith`). Its
+-  // change shows while the creator has the switch on, the server has it on now and had it on when
+-  // the read was sent, no turn off is out, and no off has landed since. A turn off's save may land,
+-  // so the change shows nothing until it has settled; one that fails shows the change it kept
+-  // (stillstats#279).
+-  const confirmedCompare = changeShownOf(cardComparison, window, confirmed ?? saved)
+-  const [compareOffs, setCompareOffs] = useState({
+-    compare,
+-    offs: 0,
+-    offsSettled: 0,
+-    offsLanded: 0,
+-  })
+-  if (compare !== compareOffs.compare) {
+-    setCompareOffs({
+-      ...compareOffs,
+-      compare,
+-      offs: compareOffs.offs + (compare ? 0 : 1),
+-    })
+-  }
+-  // The offs landed so far, as a read sent once the saves before it have settled finds them, which
+-  // can be before the render that shows the last one.
+-  const offsLandedNow = useRef(0)
+-  useEffect(() => {
+-    const offs = compareOffs.offs
+-    if (offs === 0) return
+-    void settled().then(() => {
+-      if (!serverCompareOn(confirmedNow)) offsLandedNow.current += 1
+-      setCompareOffs((now) => ({
+-        ...now,
+-        offsSettled: Math.max(now.offsSettled, offs),
+-        offsLanded: offsLandedNow.current,
+-      }))
+-    })
+-  }, [compareOffs.offs, settled, confirmedNow])
+-  const offPending = compareOffs.offsSettled < compareOffs.offs
+-  const [sentWith] = useState(
+-    () => (): SentWith => ({
+-      compareOn: serverCompareOn(confirmedNow),
+-      offsLanded: offsLandedNow.current,
+-    }),
+-  )
+   // The cards are built from the answer at render, so a change of the RPM switch, the metric set or
+   // the view builds them again and reads nothing. The metric set is a shared set (`metricSetOf`),
+   // the same object while it holds the same metrics, so the view is built again only when it changes.
+@@ -583,61 +508,11 @@ export function ChannelSummaryFigures({
+   const metrics = metricSetOf(saved)
+   // The view the "Get more views" event reports, for that event alone (`studio_link_opened`).
+   const studioLinkView = studioLinkViewOf(saved)
+-  const readKey =
+-    summary && channelId !== null
+-      ? `${channelId}?${summaryQueryOf(summary)}&currency=${currencyOf(saved)}`
+-      : ''
+   useViewInSavedCurrency(
+-    summary && channelId !== null ? () => readSummary(channelId, summary, readKey, sentWith) : null,
++    summary && channelId !== null ? () => readSummary(channelId, summary) : null,
+     setRead,
+     [channelId, window, range?.from, range?.to, format, visibility],
+   )
+-  const compareShown = compare && confirmedCompare && !offPending
+-  const answerCarriesChange =
+-    read?.kind === 'read' && read.compareOn && read.offsLanded === compareOffs.offsLanded
+-  // The switch never cancels or repeats the window's read above, which waits only for the saves out
+-  // when the window changed, as every read does (`useViewInSavedCurrency`). A turn on
+-  // the server has confirmed reads the summary again for its earlier part, with the cards kept,
+-  // once the window's answer has landed: the refresh is owed while that answer cannot show the
+-  // change, held back while the switch shows off, and started again when it shows on, as a failed
+-  // off puts it. A refresh that fails keeps the cards, with no change line (stillstats#279).
+-  const refreshOwed =
+-    compareShown && read?.kind === 'read' && read.key === readKey && !answerCarriesChange
+-  // The refresh out, by the window and the offs landed it was owed for, and whether one is still
+-  // owed and for which window, as the refresh finds them once the saves before it have settled.
+-  const refreshing = useRef<string | null>(null)
+-  const refreshNow = useRef({ owed: refreshOwed, key: readKey })
+-  useEffect(() => {
+-    refreshNow.current = { owed: refreshOwed, key: readKey }
+-  })
+-  // An off does not cancel a refresh already sent, so an off that fails shows that refresh's change
+-  // rather than reading again; one not sent yet is not sent while the switch shows off.
+-  // biome-ignore lint/correctness/useExhaustiveDependencies: `readKey` names the channel and query the refresh reads
+-  useEffect(() => {
+-    if (!refreshOwed || !summary || channelId === null) return
+-    const owedFor = `${readKey}#${compareOffs.offsLanded}`
+-    if (refreshing.current === owedFor) return
+-    refreshing.current = owedFor
+-    void settled().then(async () => {
+-      if (!refreshNow.current.owed || refreshNow.current.key !== readKey) {
+-        if (refreshing.current === owedFor) refreshing.current = null
+-        return
+-      }
+-      const refreshed = await readSummary(channelId, summary, readKey, sentWith)
+-      if (refreshing.current === owedFor) refreshing.current = null
+-      // A refusal or an error arrives as the answer (`readAnswer`), so only a summary replaces the
+-      // one on view, only for the window still on view, and only if no off has landed since it was
+-      // sent: such an answer cannot show the change, and a later refresh's may already be on view.
+-      if (
+-        refreshed.key === refreshNow.current.key &&
+-        refreshed.offsLanded === offsLandedNow.current &&
+-        !('refusal' in refreshed.body) &&
+-        !('error' in refreshed.body)
+-      ) {
+-        setRead(refreshed)
+-      }
+-    })
+-  }, [refreshOwed, readKey, compareOffs.offsLanded, settled])
+   const view = useMemo<SummaryView | null>(
+     () =>
+       read?.kind === 'read'
+@@ -645,12 +520,10 @@ export function ChannelSummaryFigures({
+             adsAndPremiumOnly,
+             metrics,
+             view: studioLinkView,
+-            // An answer that cannot show the change keeps its place held (`compare` below) until
+-            // one that can lands.
+-            compare: compareShown && answerCarriesChange,
++            compare,
+           })
+         : read,
+-    [read, adsAndPremiumOnly, metrics, studioLinkView, compareShown, answerCarriesChange],
++    [read, adsAndPremiumOnly, metrics, studioLinkView, compare],
+   )
+ 
+   const landed = useRangeFallback(view, route, navigate)
+diff --git a/apps/web/src/ControlsBar.tsx b/apps/web/src/ControlsBar.tsx
+index 3fc7e3ed..3b474633 100644
+--- a/apps/web/src/ControlsBar.tsx
++++ b/apps/web/src/ControlsBar.tsx
+@@ -1,7 +1,6 @@
+ import type { RangeBounds } from '@creator-analytics/api-types'
+ import {
+   lazy,
+-  type ReactNode,
+   type Ref,
+   type RefObject,
+   Suspense,
+@@ -120,9 +119,7 @@ function useCalendarMonths(): 1 | 2 {
+  * the control that opened it as it closes. Opening and closing send no event; Apply sends the
+  * window change. The channel screen passes a `ref`, which the video list's heading rows read to sit
+  * under the bar, and the metric set (`metrics`), which leaves the windows after publish out of its
+- * date range without engaged views (stillstats#102, stillstats#125); every metric by default. A
+- * screen's own controls (`children`), such as the channel summary's change switch (stillstats#279),
+- * sit beside the date range, before the format.
++ * date range without engaged views (stillstats#102, stillstats#125); every metric by default.
+  */
+ export function ControlsBar({
+   route,
+@@ -130,14 +127,12 @@ export function ControlsBar({
+   bounds,
+   ref,
+   metrics = everyMetric,
+-  children,
+ }: {
+   route: Route
+   navigate: Navigate
+   bounds: RangeBounds | null
+   ref?: Ref<HTMLDivElement>
+   metrics?: MetricSet
+-  children?: ReactNode
+ }) {
+   const [draft, setDraft] = useState(untouchedRangeDraft)
+   const kept = draftOnViewOf(draft, route)
+@@ -228,7 +223,6 @@ export function ControlsBar({
+           )}
+         </PopoverContent>
+       </Popover>
+-      {children}
+       {barShowsFormat(route) && (
+         <SegmentedControl
+           label={formatLabel}
+diff --git a/apps/web/src/card-change.test.ts b/apps/web/src/card-change.test.ts
+index ddf12b0e..6094bed9 100644
+--- a/apps/web/src/card-change.test.ts
++++ b/apps/web/src/card-change.test.ts
+@@ -11,21 +11,9 @@ import {
+   type ChannelSummaryEarlier,
+   type EarlierTotals,
+ } from '@creator-analytics/api-types'
+-import { act } from 'react'
+ import { afterEach, describe, expect, test, vi } from 'vitest'
+-import { track } from './analytics.ts'
+-import { dateRangeLabel } from './controls-bar.ts'
+-import {
+-  type FakeApi,
+-  fakeChannel,
+-  installFakeApi,
+-  type RenderedApp,
+-  renderApp,
+-  settle,
+-} from './fake-api.ts'
++import { type FakeApi, installFakeApi, type RenderedApp, renderApp } from './fake-api.ts'
+ import { everythingSaved } from './layout-seeds.ts'
+-import { failedSaveNotice } from './preferences.ts'
+-import { videosLinkText } from './sidebar.ts'
+ 
+ vi.mock('./analytics.ts', () => ({ track: vi.fn() }))
+ 
+@@ -105,12 +93,6 @@ type Line = { shown: string; spoken: string }
+  */
+ async function changeLinesIn(address = '?window=last28'): Promise<Record<string, Line | null>> {
+   rendered = await renderApp(address)
+-  return linesOnView()
+-}
+-
+-/** Each card's change line on the app already rendered, as `changeLinesIn` reads it. */
+-function linesOnView(): Record<string, Line | null> {
+-  if (!rendered) throw new Error('No app rendered')
+   const children = rendered.container.querySelectorAll<HTMLElement>(
+     '.summary-grid > [data-card-type]',
+   )
+@@ -433,684 +415,3 @@ describe("the change line's place and its text at a card's width (stillstats#277
+     },
+   )
+ })
+-
+-describe('the switch in the controls bar that turns the change on and off (stillstats#279)', () => {
+-  const summaryRead = `GET /api/channels/${fakeChannel.id}/summary`
+-
+-  /** The switch in the controls bar, or null with none. */
+-  function changeSwitch(): HTMLInputElement | null {
+-    return (
+-      rendered?.container.querySelector<HTMLInputElement>('.controls-bar input[role="switch"]') ??
+-      null
+-    )
+-  }
+-
+-  function changeSwitchName(): string | null {
+-    return changeSwitch()?.closest('label')?.textContent ?? null
+-  }
+-
+-  async function press(element: HTMLElement): Promise<void> {
+-    await act(async () => element.click())
+-    await settle()
+-  }
+-
+-  function summaryReadsOf(api: FakeApi): number {
+-    return api.requests.filter(({ method, path }) => `${method} ${path}` === summaryRead).length
+-  }
+-
+-  /** Picks a window in the controls bar's Date range select, as `video-player.test.ts` does. */
+-  async function chooseWindow(value: string): Promise<void> {
+-    const select = [...(rendered?.container.querySelectorAll('label') ?? [])]
+-      .find((label) => label.firstChild?.textContent === dateRangeLabel)
+-      ?.querySelector('select')
+-    if (!select) throw new Error(`No ${dateRangeLabel} select`)
+-    await act(async () => {
+-      select.value = value
+-      select.dispatchEvent(new Event('change', { bubbles: true }))
+-    })
+-    await settle()
+-  }
+-
+-  function savesOf(api: FakeApi): unknown[] {
+-    return api.requests
+-      .filter(({ method, path }) => method === 'PUT' && path === '/api/me/preferences')
+-      .map(({ body }) => body)
+-  }
+-
+-  test.for([
+-    ['Last 7 days', '?window=last7', 'Compare to the previous 7 days'],
+-    ['Last 28 days', '?window=last28', 'Compare to the previous 28 days'],
+-    ['Last 90 days', '?window=last90', 'Compare to the previous 90 days'],
+-    ['Last 365 days', '?window=last365', 'Compare to the previous 365 days'],
+-    [
+-      'a custom range of 10 days',
+-      '?window=custom&from=2026-09-01&to=2026-09-10',
+-      'Compare to the previous 10 days',
+-    ],
+-    [
+-      'a one-day range',
+-      '?window=custom&from=2026-09-05&to=2026-09-05',
+-      'Compare to the previous day',
+-    ],
+-  ] as const)('on %s the switch names its earlier range', async ([_case, address, name]) => {
+-    comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
+-    rendered = await renderApp(address)
+-
+-    expect(changeSwitchName()).toBe(name)
+-    expect(changeSwitch()?.checked).toBe(true)
+-  })
+-
+-  test.for([
+-    ['on Lifetime', '?window=lifetime', bothFlags],
+-    ['in a window after publish', '?window=first28', bothFlags],
+-    ['with the card comparison flag off', '?window=last28', { release_summary_rhythm: true }],
+-    ['with the summary rhythm flag off', '?window=last28', { release_card_comparison: true }],
+-  ] as const)('there is no switch %s', async ([_case, address, flags]) => {
+-    comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) }, flags)
+-    rendered = await renderApp(address)
+-
+-    expect(rendered.container.querySelector('.controls-bar')).not.toBeNull()
+-    expect(changeSwitch()).toBeNull()
+-  })
+-
+-  test('pressing it off saves the preference and takes every change line away at once, with no read again', async () => {
+-    const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
+-    rendered = await renderApp('?window=last28')
+-    const reads = summaryReadsOf(api)
+-    const switchOn = changeSwitch()
+-    if (!switchOn) throw new Error('No switch in the controls bar')
+-    expect(comparingLines(linesOnView()).engagedViews?.shown).toBe('+200 (+20.0%)')
+-
+-    await press(switchOn)
+-
+-    expect(changeSwitch()?.checked).toBe(false)
+-    expect(savesOf(api)).toEqual([{ compareToEarlierRange: false }])
+-    const lines = linesOnView()
+-    expect(Object.values(lines).every((line) => line === null)).toBe(true)
+-    expect(summaryReadsOf(api)).toBe(reads)
+-  })
+-
+-  test('pressing it on saves the preference and reads the summary again with the cards kept on view, and the change fills when the read lands', async () => {
+-    const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
+-    api.preferences = { ...api.preferences, compareToEarlierRange: false }
+-    rendered = await renderApp('?window=last28')
+-    const reads = summaryReadsOf(api)
+-    const switchOff = changeSwitch()
+-    if (!switchOff) throw new Error('No switch in the controls bar')
+-    expect(Object.values(linesOnView()).every((line) => line === null)).toBe(true)
+-    const read = api.hold(summaryRead)
+-
+-    await press(switchOff)
+-
+-    expect(changeSwitch()?.checked).toBe(true)
+-    expect(savesOf(api)).toEqual([{ compareToEarlierRange: true }])
+-    // The cards stay on view with their figures while the summary is read again, with no change
+-    // yet. The line's place they hold meanwhile is layout, which the browser walk measures.
+-    expect(rendered.container.querySelector('.placeholders')).toBeNull()
+-    const engagedViews = rendered.container.querySelector(
+-      '.summary-grid > [data-card-type="engagedViews"] .card dd',
+-    )
+-    expect(engagedViews?.textContent).toBe('1,200')
+-    expect(Object.values(linesOnView()).every((line) => line === null)).toBe(true)
+-    expect(summaryReadsOf(api)).toBe(reads + 1)
+-
+-    await act(async () => read.release())
+-    await settle()
+-
+-    expect(comparingLines(linesOnView())).toMatchObject({
+-      engagedViews: { shown: '+200 (+20.0%)' },
+-      views: { shown: '+300 (+25.0%)' },
+-    })
+-  })
+-
+-  test('pressed off and on again, the change fills from the summary read again, never from the answer before it', async () => {
+-    const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
+-    rendered = await renderApp('?window=last28')
+-    const shown = changeSwitch()
+-    if (!shown) throw new Error('No switch in the controls bar')
+-    await press(shown)
+-    api.summaryEarlier = { ...previous28, totals: totalsOf(1100, 1200, 600, 40, 5) }
+-    const read = api.hold(summaryRead)
+-
+-    await press(shown)
+-
+-    expect(Object.values(linesOnView()).every((line) => line === null)).toBe(true)
+-
+-    await act(async () => read.release())
+-    await settle()
+-
+-    expect(comparingLines(linesOnView()).engagedViews?.shown).toBe('+100 (+9.1%)')
+-  })
+-
+-  test('a turn on whose save fails reads nothing again, and the landed summary stays', async () => {
+-    const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
+-    api.preferences = { ...api.preferences, compareToEarlierRange: false }
+-    rendered = await renderApp('?window=last28')
+-    const reads = summaryReadsOf(api)
+-    const shown = changeSwitch()
+-    if (!shown) throw new Error('No switch in the controls bar')
+-    api.failNext('PUT /api/me/preferences')
+-    api.failNext(summaryRead)
+-
+-    await press(shown)
+-
+-    expect(changeSwitch()?.checked).toBe(false)
+-    expect(document.body.textContent).toContain(failedSaveNotice)
+-    expect(summaryReadsOf(api)).toBe(reads)
+-    expect(rendered.container.querySelector('.summary-grid')).not.toBeNull()
+-  })
+-
+-  test('pressed on then off before the first save lands, it reads nothing again', async () => {
+-    const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
+-    api.preferences = { ...api.preferences, compareToEarlierRange: false }
+-    rendered = await renderApp('?window=last28')
+-    const reads = summaryReadsOf(api)
+-    const shown = changeSwitch()
+-    if (!shown) throw new Error('No switch in the controls bar')
+-    const save = api.hold('PUT /api/me/preferences')
+-
+-    await press(shown)
+-    await press(shown)
+-    await act(async () => save.release())
+-    await settle()
+-
+-    expect(changeSwitch()?.checked).toBe(false)
+-    expect(summaryReadsOf(api)).toBe(reads)
+-  })
+-
+-  test('a turn off whose save fails keeps the change it showed, and reads nothing again', async () => {
+-    const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
+-    rendered = await renderApp('?window=last28')
+-    const reads = summaryReadsOf(api)
+-    const shown = changeSwitch()
+-    if (!shown) throw new Error('No switch in the controls bar')
+-    api.failNext('PUT /api/me/preferences')
+-    api.failNext(summaryRead)
+-
+-    await press(shown)
+-
+-    expect(changeSwitch()?.checked).toBe(true)
+-    expect(document.body.textContent).toContain(failedSaveNotice)
+-    expect(summaryReadsOf(api)).toBe(reads)
+-    expect(comparingLines(linesOnView()).engagedViews?.shown).toBe('+200 (+20.0%)')
+-  })
+-
+-  test('turned off while its read waits behind another save, the change reads nothing, and the landed summary stays', async () => {
+-    const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
+-    api.preferences = { ...api.preferences, compareToEarlierRange: false }
+-    rendered = await renderApp('?window=last28')
+-    const reads = summaryReadsOf(api)
+-    const shown = changeSwitch()
+-    const views = [...rendered.container.querySelectorAll('label.list-switch')]
+-      .find((label) => label.textContent === 'Views')
+-      ?.querySelector('input')
+-    if (!shown || !views) throw new Error('No change switch or Views switch')
+-    const onSave = api.hold('PUT /api/me/preferences')
+-    const viewsSave = api.hold('PUT /api/me/preferences')
+-
+-    await press(shown)
+-    await press(views)
+-    await act(async () => onSave.release())
+-    await settle()
+-    await press(shown)
+-    api.failNext(summaryRead)
+-    await act(async () => viewsSave.release())
+-    await settle()
+-
+-    expect(changeSwitch()?.checked).toBe(false)
+-    expect(summaryReadsOf(api)).toBe(reads)
+-    expect(rendered.container.querySelector('.summary-grid')).not.toBeNull()
+-  })
+-
+-  test("pressed on, then another window chosen before the save lands, that window's one read fills the change", async () => {
+-    const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
+-    api.preferences = { ...api.preferences, compareToEarlierRange: false }
+-    rendered = await renderApp('?window=last28')
+-    const reads = summaryReadsOf(api)
+-    const shown = changeSwitch()
+-    if (!shown) throw new Error('No switch in the controls bar')
+-    const onSave = api.hold('PUT /api/me/preferences')
+-
+-    await press(shown)
+-    await chooseWindow('last7')
+-    await act(async () => onSave.release())
+-    await settle()
+-
+-    expect(summaryReadsOf(api)).toBe(reads + 1)
+-    expect(comparingLines(linesOnView()).engagedViews?.shown).toBe('+200 (+20.0%)')
+-  })
+-
+-  test('a refresh of the change still out when an off save fails fills the change, with no read again', async () => {
+-    const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
+-    api.preferences = { ...api.preferences, compareToEarlierRange: false }
+-    rendered = await renderApp('?window=last28')
+-    const reads = summaryReadsOf(api)
+-    const shown = changeSwitch()
+-    if (!shown) throw new Error('No switch in the controls bar')
+-    const refresh = api.hold(summaryRead)
+-
+-    await press(shown)
+-    expect(summaryReadsOf(api)).toBe(reads + 1)
+-    api.failNext('PUT /api/me/preferences')
+-    await press(shown)
+-    await act(async () => refresh.release())
+-    await settle()
+-
+-    expect(changeSwitch()?.checked).toBe(true)
+-    expect(summaryReadsOf(api)).toBe(reads + 1)
+-    expect(comparingLines(linesOnView()).engagedViews?.shown).toBe('+200 (+20.0%)')
+-  })
+-
+-  test("a refresh sent before an off that landed, landing after the next on's refresh, leaves that change on view", async () => {
+-    const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
+-    api.preferences = { ...api.preferences, compareToEarlierRange: false }
+-    rendered = await renderApp('?window=last28')
+-    const reads = summaryReadsOf(api)
+-    const shown = changeSwitch()
+-    if (!shown) throw new Error('No switch in the controls bar')
+-    const before = api.hold(summaryRead)
+-
+-    await press(shown)
+-    await press(shown)
+-    await press(shown)
+-    expect(comparingLines(linesOnView()).engagedViews?.shown).toBe('+200 (+20.0%)')
+-    await act(async () => before.release())
+-    await settle()
+-
+-    expect(comparingLines(linesOnView()).engagedViews?.shown).toBe('+200 (+20.0%)')
+-    expect(summaryReadsOf(api)).toBe(reads + 2)
+-  })
+-
+-  test('a refresh of the change that fails keeps the figures on view, with no change line', async () => {
+-    const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
+-    api.preferences = { ...api.preferences, compareToEarlierRange: false }
+-    rendered = await renderApp('?window=last28')
+-    const reads = summaryReadsOf(api)
+-    const shown = changeSwitch()
+-    if (!shown) throw new Error('No switch in the controls bar')
+-    api.failNext(summaryRead)
+-
+-    await press(shown)
+-
+-    expect(summaryReadsOf(api)).toBe(reads + 1)
+-    expect(rendered.container.querySelector('.summary-grid [data-card-type]')).not.toBeNull()
+-    expect(rendered.container.querySelector('.summary-grid .placeholder-card')).toBeNull()
+-    expect(Object.values(linesOnView()).every((line) => line === null)).toBe(true)
+-  })
+-
+-  test("pressed while a new window is read, the switch sends no read, and the window's read fills the cards", async () => {
+-    const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
+-    rendered = await renderApp('?window=last28')
+-    const reads = summaryReadsOf(api)
+-    const windowRead = api.hold(summaryRead)
+-    await chooseWindow('last7')
+-    const shown = changeSwitch()
+-    if (!shown) throw new Error('No switch in the controls bar')
+-
+-    await press(shown)
+-
+-    expect(summaryReadsOf(api)).toBe(reads + 1)
+-
+-    await act(async () => windowRead.release())
+-    await settle()
+-
+-    expect(summaryReadsOf(api)).toBe(reads + 1)
+-    expect(rendered.container.querySelector('.summary-grid .placeholder-card')).toBeNull()
+-  })
+-
+-  test("back to a window before the other window's read lands, the summary fills, with the flags off as with them on", async () => {
+-    for (const flags of [{}, bothFlags]) {
+-      const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) }, flags)
+-      rendered = await renderApp('?window=last28')
+-      const reads = summaryReadsOf(api)
+-      const otherRead = api.hold(summaryRead)
+-
+-      await chooseWindow('last7')
+-      await chooseWindow('last28')
+-      await act(async () => otherRead.release())
+-      await settle()
+-
+-      expect(summaryReadsOf(api)).toBe(reads + 2)
+-      expect(rendered.container.querySelector('.summary-grid .placeholder-card')).toBeNull()
+-      rendered.unmount()
+-      rendered = null
+-    }
+-  })
+-
+-  test('turned on and off again while the new window is read, the summary still fills for that window', async () => {
+-    const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
+-    api.preferences = { ...api.preferences, compareToEarlierRange: false }
+-    rendered = await renderApp('?window=last28')
+-    const windowRead = api.hold(summaryRead)
+-    await chooseWindow('last90')
+-    const shown = changeSwitch()
+-    const views = [...rendered.container.querySelectorAll('label.list-switch')]
+-      .find((label) => label.textContent === 'Views')
+-      ?.querySelector('input')
+-    if (!shown || !views) throw new Error('No change switch or Views switch')
+-    expect(rendered.container.querySelector('.summary-grid .placeholder-card')).not.toBeNull()
+-    const onSave = api.hold('PUT /api/me/preferences')
+-    const viewsSave = api.hold('PUT /api/me/preferences')
+-
+-    await press(shown)
+-    await press(views)
+-    await act(async () => onSave.release())
+-    await settle()
+-    await press(shown)
+-    await act(async () => viewsSave.release())
+-    await settle()
+-    await act(async () => windowRead.release())
+-    await settle()
+-
+-    expect(changeSwitch()?.checked).toBe(false)
+-    expect(rendered.container.querySelector('.summary-grid .placeholder-card')).toBeNull()
+-    expect(rendered.container.querySelector('.summary-grid [data-card-type]')).not.toBeNull()
+-  })
+-
+-  test('turned off while its read waits behind another save, and that off save fails, the change fills from the read it held back', async () => {
+-    const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
+-    api.preferences = { ...api.preferences, compareToEarlierRange: false }
+-    rendered = await renderApp('?window=last28')
+-    const shown = changeSwitch()
+-    const views = [...rendered.container.querySelectorAll('label.list-switch')]
+-      .find((label) => label.textContent === 'Views')
+-      ?.querySelector('input')
+-    if (!shown || !views) throw new Error('No change switch or Views switch')
+-    const onSave = api.hold('PUT /api/me/preferences')
+-    const viewsSave = api.hold('PUT /api/me/preferences')
+-    api.failNext('PUT /api/me/preferences')
+-
+-    await press(shown)
+-    await press(views)
+-    await act(async () => onSave.release())
+-    await settle()
+-    await press(shown)
+-    await act(async () => viewsSave.release())
+-    await settle()
+-
+-    expect(changeSwitch()?.checked).toBe(true)
+-    expect(document.body.textContent).toContain(failedSaveNotice)
+-    expect(comparingLines(linesOnView()).engagedViews?.shown).toBe('+200 (+20.0%)')
+-  })
+-
+-  test('pressed off and on again before the off save lands, the change shows nothing until the summary read again lands', async () => {
+-    const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
+-    rendered = await renderApp('?window=last28')
+-    const shown = changeSwitch()
+-    if (!shown) throw new Error('No switch in the controls bar')
+-    const offSave = api.hold('PUT /api/me/preferences')
+-
+-    await press(shown)
+-    await press(shown)
+-
+-    expect(changeSwitch()?.checked).toBe(true)
+-    expect(Object.values(linesOnView()).every((line) => line === null)).toBe(true)
+-
+-    api.summaryEarlier = { ...previous28, totals: totalsOf(1100, 1200, 600, 40, 5) }
+-    await act(async () => offSave.release())
+-    await settle()
+-
+-    expect(comparingLines(linesOnView()).engagedViews?.shown).toBe('+100 (+9.1%)')
+-  })
+-
+-  test('a press sends the change switch event with its new state', async () => {
+-    comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
+-    rendered = await renderApp('?window=last28')
+-    vi.mocked(track).mockClear()
+-
+-    const shown = changeSwitch()
+-    if (!shown) throw new Error('No switch in the controls bar')
+-    await press(shown)
+-    await press(shown)
+-
+-    expect(vi.mocked(track).mock.calls).toEqual([
+-      [{ name: 'card_change_toggled', state: 'off' }],
+-      [{ name: 'card_change_toggled', state: 'on' }],
+-    ])
+-  })
+-
+-  test('"Reset preferences" turns it back on, on screen and in the stored preference', async () => {
+-    vi.stubGlobal('confirm', () => true)
+-    const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
+-    api.preferences = { ...api.preferences, compareToEarlierRange: false }
+-    rendered = await renderApp('settings')
+-    const reset = [...rendered.container.querySelectorAll('button')].find(
+-      ({ textContent }) => textContent === 'Reset preferences',
+-    )
+-    if (!reset) throw new Error('No "Reset preferences" button')
+-
+-    await press(reset)
+-    const videos = [...rendered.container.querySelectorAll<HTMLAnchorElement>('a')].find(
+-      ({ textContent }) => textContent === videosLinkText,
+-    )
+-    if (!videos) throw new Error('No link to the channel screen')
+-    await press(videos)
+-
+-    // The stored half is the API's DELETE, which apps/api/src/preferences.test.ts holds; here the
+-    // fake answers the earlier part only once its stored switch is on again.
+-    expect(changeSwitch()?.checked).toBe(true)
+-    expect(comparingLines(linesOnView()).engagedViews?.shown).toBe('+200 (+20.0%)')
+-  })
+-})
+-
+-describe('the summary read over every short run of window, switch, save and read events (stillstats#279)', () => {
+-  // Each run renders the summary at Last 28 days with every later summary read and preference
+-  // save held, plays its events in order, then lands whatever is still held, oldest first. The
+-  // invariants are checked after every event: the races CodeRabbit found on PR #339 were each a
+-  // sequence of two to four of these.
+-  type Step =
+-    | 'window'
+-    | 'back'
+-    | 'switch'
+-    | 'save lands'
+-    | 'save fails'
+-    | 'read lands'
+-    | 'read fails'
+-  const cycle = ['last28', 'last7', 'last90']
+-  const summaryRead = `GET /api/channels/${fakeChannel.id}/summary`
+-
+-  /** Every run of 1 to `length` steps from `alphabet` that starts with one of `firsts`. */
+-  function runsOf(alphabet: Step[], firsts: Step[], length: number): Step[][] {
+-    let runs: Step[][] = firsts.map((first) => [first])
+-    const all = [...runs]
+-    for (let size = 2; size <= length; size += 1) {
+-      runs = runs.flatMap((run) => alphabet.map((step) => [...run, step]))
+-      all.push(...runs)
+-    }
+-    return all
+-  }
+-
+-  async function play(
+-    steps: Step[],
+-    flags: Record<string, boolean>,
+-    compareSaved: boolean,
+-  ): Promise<void> {
+-    const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) }, flags)
+-    api.preferences = { ...api.preferences, compareToEarlierRange: compareSaved }
+-    rendered = await renderApp('?window=last28')
+-    const container = rendered.container
+-    const isRead = ({ method, path }: { method: string; path: string }) =>
+-      `${method} ${path}` === summaryRead
+-    const isSave = ({ method, path }: { method: string; path: string }) =>
+-      method === 'PUT' && path === '/api/me/preferences'
+-    const readsBefore = api.requests.filter(isRead).length
+-    const savesBefore = api.requests.filter(isSave).length
+-    const readHolds = Array.from({ length: 24 }, () => api.hold(summaryRead))
+-    const saveHolds = Array.from({ length: 24 }, () => api.hold('PUT /api/me/preferences'))
+-    let readsSettled = 0
+-    let savesSettled = 0
+-    let windowMoves = 0
+-    let current = 'last28'
+-    let previous: string | null = null
+-    // Each read sent, with its query and the window moves made before it was sent.
+-    const sent: { query: string; moves: number; answered: boolean }[] = []
+-    // The reads sent before an off save last landed, whose answers cannot show a change.
+-    let offLandedAt: number | null = null
+-    let answeredSinceOff = false
+-
+-    const reads = () => api.requests.filter(isRead).slice(readsBefore)
+-    const saves = () => api.requests.filter(isSave).slice(savesBefore)
+-    const placeholders = () => container.querySelector('.summary-grid .placeholder-card') !== null
+-    const figures = () =>
+-      container.querySelector('.summary-grid [data-card-type]') !== null && !placeholders()
+-    const where = (step: string) => `${steps.join(', ')} (at ${step})`
+-
+-    function noteSent(step: string): void {
+-      for (const read of reads().slice(sent.length)) {
+-        const query = read.query.toString()
+-        const twin = sent.find(
+-          (each) => !each.answered && each.query === query && each.moves === windowMoves,
+-        )
+-        // A read for the window on screen is never sent again while one is out, unless the
+-        // window moved away and back in between.
+-        expect(twin, `${where(step)}: a second read of ${query} while one is out`).toBeUndefined()
+-        sent.push({ query, moves: windowMoves, answered: false })
+-      }
+-    }
+-
+-    function checkLines(step: string): void {
+-      if (offLandedAt === null || answeredSinceOff) return
+-      // After an off lands, no change shows until a read sent after it has landed.
+-      const shown = Object.values(linesOnView()).filter((line) => line !== null)
+-      expect(shown, `${where(step)}: a change line from before the off`).toEqual([])
+-    }
+-
+-    async function chooseWindow(value: string): Promise<void> {
+-      const select = [...container.querySelectorAll('label')]
+-        .find((label) => label.firstChild?.textContent === dateRangeLabel)
+-        ?.querySelector('select')
+-      if (!select) throw new Error(`No ${dateRangeLabel} select`)
+-      await act(async () => {
+-        select.value = value
+-        select.dispatchEvent(new Event('change', { bubbles: true }))
+-      })
+-      await settle()
+-    }
+-
+-    async function settleRead(fails: boolean): Promise<boolean> {
+-      if (readsSettled >= reads().length) return false
+-      const index = readsSettled
+-      readsSettled += 1
+-      const hold = readHolds[index]
+-      if (!hold) throw new Error('Too few held reads')
+-      await act(async () => (fails ? hold.fail() : hold.release()))
+-      await settle()
+-      const read = sent[index]
+-      if (read) read.answered = true
+-      if (!fails && offLandedAt !== null && index >= offLandedAt) answeredSinceOff = true
+-      return true
+-    }
+-
+-    async function settleSave(fails: boolean): Promise<boolean> {
+-      if (savesSettled >= saves().length) return false
+-      const index = savesSettled
+-      savesSettled += 1
+-      const hold = saveHolds[index]
+-      if (!hold) throw new Error('Too few held saves')
+-      const body = saves()[index]?.body as { compareToEarlierRange?: boolean } | undefined
+-      const readsOut = reads().length
+-      await act(async () => (fails ? hold.fail() : hold.release()))
+-      if (!fails && body?.compareToEarlierRange === false) {
+-        offLandedAt = readsOut
+-        answeredSinceOff = false
+-      }
+-      await settle()
+-      return true
+-    }
+-
+-    for (const step of steps) {
+-      const before = { placeholders: placeholders(), figures: figures(), reads: reads().length }
+-      if (step === 'window' || step === 'back') {
+-        const next =
+-          step === 'window'
+-            ? (cycle[(cycle.indexOf(current) + 1) % cycle.length] ?? 'last28')
+-            : previous
+-        if (next !== null) {
+-          previous = current
+-          current = next
+-          windowMoves += 1
+-          await chooseWindow(next)
+-        }
+-      } else if (step === 'switch') {
+-        const shown = container.querySelector<HTMLInputElement>(
+-          '.controls-bar input[role="switch"]',
+-        )
+-        if (shown) {
+-          await act(async () => shown.click())
+-          await settle()
+-        }
+-      } else if (step === 'save lands' || step === 'save fails') {
+-        await settleSave(step === 'save fails')
+-      } else {
+-        await settleRead(step === 'read fails')
+-      }
+-      noteSent(step)
+-      checkLines(step)
+-      if (step === 'read fails' && before.figures) {
+-        // Once a window's figures have landed, only a refresh of the change is read over them, and
+-        // its failure never takes them away.
+-        expect(figures(), `${where(step)}: a failed refresh took the figures away`).toBe(true)
+-      }
+-      if (step === 'switch' && before.placeholders) {
+-        // A press while the window is read sends nothing: the read out is the one that fills it.
+-        expect(reads().length, `${where(step)}: a read sent for the switch alone`).toBe(
+-          before.reads,
+-        )
+-      }
+-    }
+-
+-    for (let round = 0; round < 40; round += 1) {
+-      const landed = (await settleSave(false)) || (await settleRead(false))
+-      noteSent('the end')
+-      checkLines('the end')
+-      if (!landed) break
+-    }
+-
+-    // A window with no view landed has a read out or an alert: once everything lands, the cards
+-    // hold figures, or the summary's alert stands in their place, never placeholders or nothing.
+-    const summaryAlert = [...container.querySelectorAll('p[role="alert"]')].some(
+-      (alert) => alert.textContent !== '' && alert.textContent !== failedSaveNotice,
+-    )
+-    expect(placeholders(), `${where('the end')}: the cards stay placeholders`).toBe(false)
+-    expect(
+-      figures() || summaryAlert,
+-      `${where('the end')}: neither figures nor the summary's alert`,
+-    ).toBe(true)
+-    if (!flags.release_card_comparison) {
+-      // With the flags off, the summary is read once for each window, as before stillstats#279.
+-      expect(reads().length, `${where('the end')}: reads with the flags off`).toBe(windowMoves)
+-    }
+-  }
+-
+-  const everyStep: Step[] = [
+-    'window',
+-    'back',
+-    'switch',
+-    'save lands',
+-    'save fails',
+-    'read lands',
+-    'read fails',
+-  ]
+-
+-  test.for(runsOf(everyStep, ['window', 'switch'], 3).map((steps) => [steps.join(', ')] as const))(
+-    'with the flags on and the switch saved on: %s',
+-    async ([run]) => {
+-      await play(run.split(', ') as Step[], bothFlags, true)
+-    },
+-  )
+-
+-  test.for(runsOf(everyStep, ['window', 'switch'], 3).map((steps) => [steps.join(', ')] as const))(
+-    'with the flags on and the switch saved off: %s',
+-    async ([run]) => {
+-      await play(run.split(', ') as Step[], bothFlags, false)
+-    },
+-  )
+-
+-  test.for(
+-    runsOf(['window', 'back', 'read lands', 'read fails'], ['window'], 3).map(
+-      (steps) => [steps.join(', ')] as const,
+-    ),
+-  )('with the flags off: %s', async ([run]) => {
+-    await play(run.split(', ') as Step[], {}, true)
+-  })
+-})
+diff --git a/apps/web/src/card-change.ts b/apps/web/src/card-change.ts
+index a8bd33b1..83d2bf70 100644
+--- a/apps/web/src/card-change.ts
++++ b/apps/web/src/card-change.ts
+@@ -6,13 +6,10 @@ import {
+   type Preferences,
+   type RevenueCurrency,
+   type VideoWindow,
+-  videoWindowDays,
+ } from '@creator-analytics/api-types'
+ import type { RatioLine } from './cards.ts'
+-import type { ProductEvent } from './landing.ts'
+-import { compareToEarlierRangeOf } from './preferences.ts'
+ import { wrappableMoneyTextOf } from './revenue.ts'
+-import { isCalendarWindow, type Route } from './route.ts'
++import { isCalendarWindow } from './route.ts'
+ import { watchHoursTextOf } from './watch-hours.ts'
+ 
+ // Every text here is approved by Nick word for word on 2026-12-07, in stillstats#248, and the short
+@@ -69,26 +66,7 @@ export function changeShownOf(
+   window: VideoWindow,
+   saved: Preferences,
+ ): boolean {
+-  return cardComparison && isCalendarWindow(window) && compareToEarlierRangeOf(saved)
+-}
+-
+-/**
+- * The name of the switch in the controls bar that turns the **Change** on and off (stillstats#279):
+- * the **Earlier range** it compares to, with the window's own day count, "Compare to the previous
+- * 28 days", or "Compare to the previous day" for a one-day range. Null where the switch does not
+- * show: on lifetime and in a window after publish, which have no earlier range. Approved by Nick
+- * word for word on 2026-12-07, in stillstats#279.
+- */
+-export function changeSwitchNameOf({ window, range }: Route, locale?: string): string | null {
+-  if (!isCalendarWindow(window)) return null
+-  const days =
+-    window === 'custom' ? range && daysFrom(range.from, range.to) + 1 : videoWindowDays[window]
+-  return days === undefined ? null : `Compare to ${previousOf(days, locale)}`
+-}
+-
+-/** The event a press of the change switch sends: its new state, and nothing else. */
+-export function changeToggledEvent(on: boolean): ProductEvent {
+-  return { name: 'card_change_toggled', state: on ? 'on' : 'off' }
++  return cardComparison && isCalendarWindow(window) && saved.compareToEarlierRange !== false
+ }
+ 
+ /**
+diff --git a/apps/web/src/fake-api.ts b/apps/web/src/fake-api.ts
+index 4c6e7e48..1c7c0ea8 100644
+--- a/apps/web/src/fake-api.ts
++++ b/apps/web/src/fake-api.ts
+@@ -73,7 +73,6 @@ import './VideoDetail.tsx'
+ import './WhatsNew.tsx'
+ import { readClientSettings } from './client-settings.ts'
+ import { boundsOf } from './custom-range.ts'
+-import { compareToEarlierRangeOf } from './preferences.ts'
+ 
+ export const fakeChannel: ListedChannel = {
+   id: 'c-1',
+@@ -181,7 +180,6 @@ function summaryOf(
+     summarySubscriberTotal,
+     summaryEarlier,
+     summaryEveryFormatSubscribers,
+-    preferences,
+     fromCache,
+   }: Pick<
+     FakeApi,
+@@ -192,7 +190,6 @@ function summaryOf(
+     | 'summarySubscriberTotal'
+     | 'summaryEarlier'
+     | 'summaryEveryFormatSubscribers'
+-    | 'preferences'
+     | 'fromCache'
+   >,
+   query: URLSearchParams,
+@@ -219,7 +216,7 @@ function summaryOf(
+     ...(format !== 'all' && summaryEveryFormatSubscribers
+       ? { everyFormatSubscribers: summaryEveryFormatSubscribers }
+       : {}),
+-    ...(summaryEarlier && compareToEarlierRangeOf(preferences) ? { earlier: summaryEarlier } : {}),
++    ...(summaryEarlier ? { earlier: summaryEarlier } : {}),
+     ...freshness,
+     fromCache,
+   }
+@@ -498,8 +495,7 @@ export interface FakeApi {
+    */
+   summarySubscriberTotal?: number
+   /**
+-   * The earlier range the channel summary answers in every window while the stored
+-   * `compareToEarlierRange` is on, as the API reads it, which the cards' change reads
++   * The earlier range the channel summary answers in every window, which the cards' change reads
+    * (stillstats#248): absent unless set, as with the comparison off.
+    */
+   summaryEarlier?: ChannelSummaryAnswer['earlier']
+diff --git a/apps/web/src/landing.ts b/apps/web/src/landing.ts
+index 69e4fee7..928ebb5b 100644
+--- a/apps/web/src/landing.ts
++++ b/apps/web/src/landing.ts
+@@ -63,8 +63,6 @@ export type ProductEvent =
+   | { name: 'chart_toggled'; metric: ChartCard; on: boolean }
+   | { name: 'currency_changed'; currency: RevenueCurrency }
+   | { name: 'rpm_sources_toggled'; state: 'on' | 'off' }
+-  /** The switch in the controls bar that turns the cards' **Change** on or off (stillstats#279). */
+-  | { name: 'card_change_toggled'; state: 'on' | 'off' }
+   | { name: 'page_size_changed'; size: PageSize }
+   | { name: 'visibility_changed'; visibility: Visibility }
+   | { name: 'list_column_toggled'; column: OptionalColumn; state: 'on' | 'off' }
+diff --git a/apps/web/src/preferences.ts b/apps/web/src/preferences.ts
+index 2bf40628..ab90bc3f 100644
+--- a/apps/web/src/preferences.ts
++++ b/apps/web/src/preferences.ts
+@@ -39,7 +39,6 @@ export const preferenceDefaults: Required<
+     | 'chartMode'
+     | 'chartCard'
+     | 'chartGrouping'
+-    | 'compareToEarlierRange'
+     | 'pageSize'
+     | 'visibility'
+     | 'viewsColumn'
+@@ -55,7 +54,6 @@ export const preferenceDefaults: Required<
+   chartMode: 'daily',
+   chartCard: 'engagedViews',
+   chartGrouping: 'day',
+-  compareToEarlierRange: true,
+   pageSize: 10,
+   visibility: 'public',
+   viewsColumn: false,
+@@ -81,14 +79,6 @@ export function chartGroupingOf(route: Route, saved: Preferences): ChartGrouping
+   return settingOf(route.chartGrouping, saved.chartGrouping, preferenceDefaults.chartGrouping)
+ }
+ 
+-/**
+- * Whether the summary's cards show their **Change**: the saved switch, else on (stillstats#279). The
+- * address carries none, and the API reads the same saved value for the earlier read.
+- */
+-export function compareToEarlierRangeOf(saved: Preferences): boolean {
+-  return saved.compareToEarlierRange ?? preferenceDefaults.compareToEarlierRange
+-}
+-
+ /**
+  * The chart choice, the set of charts the creator chose: the address's, then the saved set, then
+  * the saved chart card as a set of one, which is all a choice made before the set holds
+@@ -382,13 +372,6 @@ export function columnPreferenceOf(column: OptionalColumn, on: boolean): Prefere
+ 
+ export interface SavedPreferences {
+   saved: Preferences
+-  /** The values the server last confirmed, which `saved` runs ahead of while a save is out. */
+-  confirmed?: Preferences
+-  /**
+-   * The values the server holds this moment, which `confirmed` shows only at the next render: a
+-   * caller that awaits `settled()` reads here whether a save it waited on landed.
+-   */
+-  confirmedNow?: () => Preferences
+   /** Saves the values given, and leaves every other saved preference as it was. */
+   save(change: Preferences): void
+   /**
+diff --git a/apps/web/src/route.ts b/apps/web/src/route.ts
+index d0dd354f..531c2f13 100644
+--- a/apps/web/src/route.ts
++++ b/apps/web/src/route.ts
+@@ -24,7 +24,6 @@ import {
+   videoSortKeys,
+   videoWindows,
+   visibilities,
+-  type WindowAfterPublish,
+   type WindowChoice,
+   windowsAfterPublish,
+ } from '@creator-analytics/api-types'
+@@ -162,9 +161,7 @@ export function isWindowAfterPublish(window: VideoWindow): boolean {
+ }
+ 
+ /** Whether a window is a calendar window: the last 7, 28, 90 or 365 days, or a custom range. */
+-export function isCalendarWindow(
+-  window: VideoWindow,
+-): window is Exclude<VideoWindow, 'lifetime' | WindowAfterPublish> {
++export function isCalendarWindow(window: VideoWindow): boolean {
+   return window !== 'lifetime' && !isWindowAfterPublish(window)
+ }
+ 
+diff --git a/docs/reviews/stillstats-279/pre-pr-review-1.md b/docs/reviews/stillstats-279/pre-pr-review-1.md
+deleted file mode 100644
+index cd6a60fd..00000000
+--- a/docs/reviews/stillstats-279/pre-pr-review-1.md
++++ /dev/null
+@@ -1,230 +0,0 @@
+-# Pre-PR review: stillstats#279 A switch in the controls bar turns the change off (adversarial)
+-
+-**Branch:** `stillstats-279-comparison-switch` vs `origin/main` (merge-base `dfa3ccc0`, "Merge pull request #312 from nick-vogel/stillstats-277-change-line-place")
+-**Reviewed at:** HEAD `fbe7eea1` (stillstats#279 Review pass 2: the walk steps read the shared constants by name, and the turn counter says what it counts), 0 files with uncommitted changes, 0 untracked files at the start; vs `$BASE` 13 files changed, +491 / −60
+-**Reviewed against:** `nick-vogel/stillstats#279`, parent epic `nick-vogel/stillstats#245` (card comparison & switch sections), `AGENTS.md`, `.claude/rules/` (`public-repository.md`, `row-level-security-tests.md`, `youtube-test-limits.md`), and global rules in `~/.claude/rules/`
+-**Date:** 2026-12-09
+-**Reviewer:** Gemini 4 Neon (high), adversarial pass
+-
+-## What was verified and how
+-
+-| Check                                                                                                                                 | Method                                                                                                                                                                                           | Result                                                                                                                                                                                       |
+-| ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+-| Existing web unit suites                                                                                                              | `vitest run` (with `globalSetup: []`) on `card-change.test.ts`, `preferences.test.ts`, `controls-bar.test.ts`, `route.test.ts`, `components.test.ts`, `custom-range-focus.test.ts` at `fbe7eea1` | 6 files, 605 passed                                                                                                                                                                          |
+-| Web typecheck                                                                                                                         | `pnpm --filter @creator-analytics/web typecheck` at `fbe7eea1`                                                                                                                                   | exit 0                                                                                                                                                                                       |
+-| Attack 1 — Failed `PUT /api/me/preferences` on turn-on                                                                                | Preserved happy-dom repro `docs/reviews/stillstats-279/repro/change-switch-save-and-race.test.ts` (Finding 1)                                                                                    | **broke:** fired `GET /summary` after revert (`2` reads vs `1`) and replaced `.summary-grid` with `p[role="alert"]` during outage                                                            |
+-| Attack 2 — Rapid ON then OFF while `PUT(true)` is in flight                                                                           | Preserved happy-dom repro `docs/reviews/stillstats-279/repro/change-switch-save-and-race.test.ts` (Finding 2)                                                                                    | **broke:** fired `GET /summary` between `PUT(true)` and `PUT(false)` (`2` reads vs `1`) while server still held `compareToEarlierRange: true`                                                |
+-| Attack 3 — Failed `PUT /api/me/preferences` on turn-off                                                                               | Preserved happy-dom repro `docs/reviews/stillstats-279/repro/change-switch-save-and-race.test.ts` (Finding 3)                                                                                    | **broke:** incremented `turnsOn` on revert, blanked valid change lines, fired redundant `GET /summary` (`2` reads vs `1`), and replaced `.summary-grid` with `p[role="alert"]` during outage |
+-| Attack 4 — Rapid OFF → ON (held) → OFF → ON (held), out-of-order responses                                                            | Executed happy-dom probe releasing turn-1 summary before turn-2                                                                                                                                  | **held:** turn-1 answer never filled change lines; turn-2 answer filled `+50 (+4.3%)`                                                                                                        |
+-| Attack 5 — Window transitions (`last28 → first28 → last28`, `last28(OFF) → lifetime → last28 → ON`)                                   | Executed happy-dom probe cycling select windows and switch state                                                                                                                                 | **held:** switch hid/reappeared and change lines stayed accurate                                                                                                                             |
+-| Attack 6 — Turn switch ON while initial summary read (with switch OFF) is held                                                        | Executed happy-dom probe toggling switch during held initial read                                                                                                                                | **held:** placeholder gained `data-compare` immediately, old read did not clobber, final view showed `+200 (+20.0%)`                                                                         |
+-| Attack 7 — Clearing dep (format change) after a `keptDeps` turn-on re-read                                                            | Executed happy-dom probe switching format to Videos after toggling switch ON                                                                                                                     | **held:** cleared to `.placeholders` until the new summary landed                                                                                                                            |
+-| Attack 8 — `changeSwitchNameOf` boundary dates and window variants                                                                    | Executed direct unit probe on DST 1-day/2-day, leap-day 3-day, 1,000-day, missing custom `range`, `lifetime`, and all `windowsAfterPublish`                                                      | **held:** exact approved strings and `null` on non-comparing windows                                                                                                                         |
+-| Attack 9 — Address isolation, Audience/VideoDetail exclusion, event payload keys                                                      | Executed happy-dom probe checking `window.location.search`, `track` call keys, and `.controls-bar` on Audience and VideoDetail                                                                   | **held:** URL untouched, `card_change_toggled` carried only `name` and `state`, no switch on Audience or VideoDetail                                                                         |
+-| Attack 10 — Custom range Popover + `ChangeSwitch` interaction                                                                         | Executed happy-dom probe opening custom range Popover on `last28` and toggling switch                                                                                                            | **held:** label stayed for 28 days and switch toggled cleanly                                                                                                                                |
+-| Attack 11 — Edit mode + `ChangeSwitch` interaction                                                                                    | Executed happy-dom probe entering edit mode and toggling switch OFF then ON                                                                                                                      | **held:** edit draft stayed mounted, `data-compare` and change lines toggled accurately                                                                                                      |
+-| Attack 12 — In-flight `Reset preferences` + invalid custom range fallback                                                             | Executed happy-dom probe navigating back to channel screen while `DELETE /api/me/preferences` was held, and failing custom range with `invalid_range`                                            | **held:** reset turned switch on and filled change lines once settled; fallback updated switch label to 28 days                                                                              |
+-| Attack 13 — Inverted custom range (`from > to`) in `changeSwitchNameOf`                                                               | Executed unit call + traced `route.ts:197-201` and `controls-bar.ts:90`                                                                                                                          | **cleared:** upstream validators reject `from > to` before constructing any `Route`                                                                                                          |
+-| Attack 14 — Optimistic `track(changeToggledEvent(on))` before save settles                                                            | Static check against `ChartModes.tsx:10-25` and `Settings.tsx:83-85`                                                                                                                             | **cleared:** matches the repo's convention for chart mode and RPM switch events                                                                                                              |
+-| Attack 15 — Caller contracts for `ControlsBar` and `isCalendarWindow`                                                                 | `git grep` across `apps/` and `packages/` + typecheck                                                                                                                                            | **cleared:** `children` is optional and `isCalendarWindow` only narrows its return type                                                                                                      |
+-| Attack 16 — CSS truncation / overflow on `.controls-bar .list-switch`                                                                 | Static inspection of `apps/web/src/app.css:1512-1537`                                                                                                                                            | **cleared:** `.controls-bar` uses `flex-wrap: wrap` and `.list-switch` sets no clipping or ellipsis                                                                                          |
+-| Attack 17 — API preload test (`apps/api/src/web-entry.test.ts`) and Chrome browser walk (`apps/site/test/screenshot/browser-walk.ts`) | Static inspection of `web-entry.ts:114-119`, `channel-summary.ts:233`, `web-entry.test.ts:303-340`, `browser-walk.ts:8584-8673`                                                                  | **not run:** API test requires PostgreSQL via `packages/database/test/global-setup.ts` and browser walk requires a built app + headless Chrome server                                        |
+-
+-**Overall:** The happy-path switch label, visibility, URL isolation, event shape, window transitions, edit-mode behavior, and reset flow hold. However, driving the summary re-read from optimistic `saved.compareToEarlierRange` (via a monotonically increasing `turnsOn` counter that never checks server confirmation or cancels on turn-off) produces three proven MEDIUM breaks on failed preference saves and rapid ON→OFF toggles. Fix all three through one unified confirmation-backed mechanism before opening the PR.
+-
+-## Confirmed Issues
+-
+-### 1. Failed `PUT /api/me/preferences` on turn-on still fires `GET /summary` after reverting to off, wiping out the landed summary during an outage — MEDIUM
+-
+-- **Location:** `apps/web/src/ChannelSummaryFigures.tsx:489-511`, `apps/web/src/preferences.ts:399-423`, `apps/web/src/App.tsx:554-555,790,806-844,1047`
+-- **Attribution:** introduced by `160933ba` ("stillstats#279 A switch in the controls bar turns the change off") and `1cebe6cf` ("stillstats#279 Review pass 1: an answer from before the change turned on never fills its line"). At `$BASE` (`dfa3ccc0`), `ChannelSummaryFigures.tsx:476-488` had neither `compareTurns` nor `keptDeps`, and `useViewInSavedCurrency` in `preferences.ts:387-402` only ran on clearing deps.
+-- **Real-world trigger:** A creator with the comparison switch off opens the channel summary (which lands with bare figures). During a brief network disconnect, deploy hiccup, or API 500, they click the switch on. `PUT /api/me/preferences` fails and reverts the switch back to off with the failed-save toast, yet the uncancelled `settled().then(readSummary)` still fires `GET /api/channels/:id/summary`. In that same outage, `GET /summary` fails and replaces the creator's working summary grid with `<p role="alert">`. Even if `GET /summary` succeeds, an unwanted summary read is sent after the switch already reverted to off.
+-
+-**Evidence** — `apps/web/src/ChannelSummaryFigures.tsx:489-511`
+-
+-```tsx
+-  const compare = changeShownOf(cardComparison, window, saved)
+-  const [compareTurns, setCompareTurns] = useState({ compare, turnsOn: 0 })
+-  if (compareTurns.compare !== compare) {
+-    setCompareTurns({ compare, turnsOn: compareTurns.turnsOn + (compare ? 1 : 0) })
+-  }
+-  useViewInSavedCurrency(
+-    summary && channelId !== null
+-      ? () => readSummary(channelId, summary, compareTurns.turnsOn)
+-      : null,
+-    setRead,
+-    [channelId, window, range?.from, range?.to, format, visibility],
+-    [compareTurns.turnsOn],
+-  )
+-```
+-
+-**Failure mode** — Starting with `compareToEarlierRange: false` and a landed summary, `PUT /api/me/preferences` fails (500) and `GET /api/channels/c-1/summary` fails (500). `save({ compareToEarlierRange: true })` optimistically flips `compare` to `true`, incrementing `compareTurns.turnsOn` to `1` and scheduling `settled().then(readSummary)`. When `PUT` rejects, `App.tsx:823` reverts `saved.compareToEarlierRange` to `false` (leaving `compareTurns.turnsOn === 1`, so `useViewInSavedCurrency`'s effect does not clean up), `writeQueue` swallows the rejection in `last = written.catch(() => undefined)`, `settled()` resolves, and `GET /summary` fires (`2` summary reads instead of `1`) and overwrites `.summary-grid` with `p[role="alert"]`. Proved by `docs/reviews/stillstats-279/repro/change-switch-save-and-race.test.ts` (Finding 1).
+-
+-**Recommended fix** — Expose server-confirmed preferences (`confirmed?: Preferences`) on `SavedPreferences` from `App.tsx`, and trigger `ChannelSummaryFigures`'s turn-on re-read only once the server confirms comparison is on (`confirmedCompare`) while the creator still wants it on (`compare`) after comparison had been confirmed off (`needsRead`). This one mechanism closes Findings 1, 2, and 3 together:
+-
+-```diff
+---- a/apps/web/src/preferences.ts
+-+++ b/apps/web/src/preferences.ts
+-@@ -370,6 +370,7 @@ export function columnPreferenceOf(column: OptionalColumn, on: boolean): Prefere
+- export interface SavedPreferences {
+-   saved: Preferences
+-+  confirmed?: Preferences
+-   save(change: Preferences): void
+-   settled(): Promise<void>
+- }
+-```
+-
+-```diff
+---- a/apps/web/src/App.tsx
+-+++ b/apps/web/src/App.tsx
+-@@ -553,6 +553,7 @@ export function App({
+-   const [preferencesRead, setPreferencesRead] = useState(() => signedInBootstrap !== null)
+-   const confirmed = useRef<Preferences>(signedInBootstrap?.preferences ?? {})
+-+  const [confirmedSaved, setConfirmedSaved] = useState<Preferences>(() => confirmed.current)
+-   const resetSinceOpened = useRef(false)
+-```
+-Update `setConfirmedSaved(confirmed.current)` right after each of the three assignments to `confirmed.current` (`App.tsx:790`, `App.tsx:814`, `App.tsx:1047`), and include `confirmed: confirmedSaved` in `preferences` (`App.tsx:806-844`, adding `confirmedSaved` to its `useMemo` deps).
+-
+-```diff
+---- a/apps/web/src/ChannelSummaryFigures.tsx
+-+++ b/apps/web/src/ChannelSummaryFigures.tsx
+-@@ -485,15 +485,20 @@ export function ChannelSummaryFigures({
+--  const { saved } = usePreferences()
+-+  const { saved, confirmed } = usePreferences()
+-   const visibility = visibilityOf(route, saved)
+-   const summary = summaryRequestOf(route, visibility)
+-   const compare = changeShownOf(cardComparison, window, saved)
+--  const [compareTurns, setCompareTurns] = useState({ compare, turnsOn: 0 })
+--  if (compareTurns.compare !== compare) {
+--    setCompareTurns({ compare, turnsOn: compareTurns.turnsOn + (compare ? 1 : 0) })
+-+  const confirmedCompare = changeShownOf(cardComparison, window, confirmed ?? saved)
+-+  const [compareTurns, setCompareTurns] = useState({ needsRead: !confirmedCompare, turnsOn: 0 })
+-+  if (!confirmedCompare && !compareTurns.needsRead) {
+-+    setCompareTurns({ needsRead: true, turnsOn: compareTurns.turnsOn })
+-+  } else if (confirmedCompare && compare && compareTurns.needsRead) {
+-+    setCompareTurns({ needsRead: false, turnsOn: compareTurns.turnsOn + 1 })
+-   }
+-@@ -519,7 +524,7 @@ export function ChannelSummaryFigures({
+--            compare: compare && read.turn === compareTurns.turnsOn,
+-+            compare: compare && !compareTurns.needsRead && read.turn === compareTurns.turnsOn,
+-           })
+-         : read,
+--    [read, adsAndPremiumOnly, metrics, studioLinkView, compare, compareTurns.turnsOn],
+-+    [read, adsAndPremiumOnly, metrics, studioLinkView, compare, compareTurns.needsRead, compareTurns.turnsOn],
+-   )
+-```
+-
+-**Remediation brief**
+-
+-- **Design intent:** `compare` (optimistic `saved`) drives layout immediately: pressing the switch off collapses cards and removes change lines at once, and pressing it on restores card height at once before the re-read lands. `confirmedCompare` (from the server-confirmed preferences, defaulting to `saved` when a direct test provider omits `confirmed`) governs server reads: `needsRead` flips to `true` only once the server has confirmed comparison off (or the window has no earlier range), and a new turn (`turnsOn + 1`) starts only when `confirmedCompare && compare && needsRead`. While `needsRead` is `true` or `read.turn !== compareTurns.turnsOn`, change lines stay blank so stale earlier figures from before a turn-off never flash during `PUT(true)` or during the held `GET /summary`. Residual failure case: if `PUT(true)` succeeds so `GET /summary` is already in flight over HTTP and the user clicks off before that HTTP response arrives, a failing `GET /summary` can still surface a refusal alert; if the remediator also wants to shield that in-flight HTTP case, guard `setRead` on kept-view reads against `compare` turning off, without cancelling clearing reads.
+-- **Full surface:** `apps/web/src/preferences.ts:370-379` (`SavedPreferences`), `apps/web/src/App.tsx:554-556,790,806-844,1047` (`confirmed` ref/state and `preferences` memo — `shownPreferences` at `App.tsx:846-849` spreads `preferences` so it inherits `confirmed` automatically), `apps/web/src/ChannelSummaryFigures.tsx:485-526` (`compareTurns` and `summaryViewOf` call). Direct `PreferencesContext` providers in `apps/web/src/components.test.ts:84`, `apps/web/src/lazy-chart-remount.test.ts:96`, `apps/web/src/lazy-charts.test.ts:117`, and `apps/web/src/placeholder.test.ts:49,185,483,503` require no edits because `confirmed` is optional and falls back to `saved`.
+-- **Must preserve:**
+-  - Optimistic card expansion on pressing the switch on (before `PUT` or `GET /summary` settles) and immediate collapse on pressing off (`SummaryGrid` and `ChannelSummaryPlaceholder` keep receiving `compare`, never `confirmedCompare`): pinned by `apps/site/test/screenshot/browser-walk.ts:8584-8673` and `apps/web/src/card-change.test.ts:482-535`.
+-  - Pressing off (saved) then on again must re-read the summary and keep change lines empty until the new read lands (never filling from the answer read before turning off): pinned by `apps/web/src/card-change.test.ts:517-535` and `apps/site/test/screenshot/browser-walk.ts:8657-8666`.
+-  - Turning on while the initial summary read (started with switch off) is held must still re-read and land with change lines; switching `lifetime → last28` with switch on must issue only one `GET /summary`; `"Reset preferences"` while `DELETE` is held must turn the switch on and fill change lines once `DELETE` settles; a clearing dep change (format/window/currency) after a kept-view turn-on must still clear to `.placeholders`: pinned by `apps/web/src/card-change.test.ts`, `apps/web/src/preferences.test.ts`, and `apps/web/src/app.test.ts`.
+-  - When `GET /api/me/preferences` fails on startup (`App.tsx:795-799`), `confirmedSaved` stays `{}` (`compareToEarlierRangeOf({}) === true`), matching `saved ?? {}`.
+-- **Do not touch:** `apps/web/src/ChangeSwitch.tsx` (`track` remains optimistic per Attack 14 dismissal), `apps/web/src/card-change.ts` (`changeSwitchNameOf` per Attack 13 dismissal), `apps/web/src/ControlsBar.tsx`, and `apps/web/src/route.ts` (per Attack 15 dismissal).
+-- **Proof:** `pnpm exec vitest run --config docs/reviews/stillstats-279/repro/vitest.config.ts --root .` (Finding 1 test in `docs/reviews/stillstats-279/repro/change-switch-save-and-race.test.ts`: currently fails with `expected 2 to be 1`, and `.summary-grid` becomes `null` replaced by `p[role="alert"]`).
+-
+-### 2. Rapid ON then OFF toggle while `PUT(true)` is in flight fires `GET /summary` between the two saves while the server still holds `compareToEarlierRange: true` — MEDIUM
+-
+-- **Location:** `apps/web/src/ChannelSummaryFigures.tsx:489-511`, `apps/web/src/preferences.ts:399-423,432-444`
+-- **Attribution:** introduced by `160933ba` ("stillstats#279 A switch in the controls bar turns the change off") and `1cebe6cf` ("stillstats#279 Review pass 1: an answer from before the change turned on never fills its line"). Verified with `git show dfa3ccc0:apps/web/src/ChannelSummaryFigures.tsx` and `git log -S compareTurns dfa3ccc0..HEAD`.
+-- **Real-world trigger:** A creator with the switch off accidentally clicks it on and immediately clicks it back off before the `PUT /api/me/preferences` round-trip finishes (e.g., a double-click on a normal or mobile connection). Because the ON effect queued `settled()` directly behind `PUT(true)`, and the OFF click did not increment `compareTurns.turnsOn` (so `useViewInSavedCurrency`'s effect never cleaned up or cancelled `latestOnly`), `settled()` resolves as soon as `PUT(true)` finishes and **before `PUT(false)` runs**. The client fires `GET /api/channels/:id/summary` while the server still holds `compareToEarlierRange: true`, executing the earlier-range YouTube Analytics queries for a switch the creator already turned off (violating epic #245's rule that a turned-off switch makes no earlier read).
+-
+-**Evidence** — `apps/web/src/preferences.ts:415-422`
+-
+-```tsx
+-    const clearing = [...deps, currency, settled]
+-    const last = cleared.current
+-    if (!last || clearing.some((each, index) => !Object.is(each, last[index]))) setView(null)
+-    cleared.current = clearing
+-    return latestOnly(settled().then(read), setView, (message) =>
+-      setView({ kind: 'refused', message }),
+-    )
+-  }, [...deps, currency, settled, ...keptDeps])
+-```
+-
+-**Failure mode** — Starting with `compareToEarlierRange: false` and a landed summary, holding `PUT /api/me/preferences`, pressing the switch ON then OFF, and releasing the held `PUT(true)` produces the exact request sequence: `PUT /api/me/preferences {"compareToEarlierRange":true}` → `GET /api/channels/c-1/summary` → `PUT /api/me/preferences {"compareToEarlierRange":false}` (`2` summary reads instead of `1`). Proved by `docs/reviews/stillstats-279/repro/change-switch-save-and-race.test.ts` (Finding 2).
+-
+-**Recommended fix** — Closed by the exact same `confirmed` + `compareTurns` (`needsRead` / `turnsOn`) mechanism in Finding 1: when `PUT(true)` resolves while the creator has already clicked OFF, `confirmedCompare` is `true` while `compare` is `false`, so `confirmedCompare && compare && compareTurns.needsRead` is `false`, `turnsOn` does not increment, and no `GET /summary` fires before `PUT(false)`.
+-
+-**Remediation brief**
+-
+-- **Design intent:** Same unified mechanism as Finding 1: never start a turn-on summary re-read unless both the server has confirmed comparison on (`confirmedCompare`) and the creator's latest optimistic choice is still on (`compare`).
+-- **Full surface:** Same files and lines as Finding 1 (`apps/web/src/preferences.ts:370-379`, `apps/web/src/App.tsx:554-556,790,806-844,1047`, `apps/web/src/ChannelSummaryFigures.tsx:485-526`).
+-- **Must preserve:** Same invariants and suites as Finding 1 (`apps/web/src/card-change.test.ts`, `apps/site/test/screenshot/browser-walk.ts`, `apps/web/src/preferences.test.ts`, `apps/web/src/app.test.ts`), plus rapid OFF → ON while `PUT(false)` is in flight (which transitions `confirmedCompare` `true → false → true` and re-reads after `PUT(true)` succeeds).
+-- **Do not touch:** Same as Finding 1 (`ChangeSwitch.tsx`, `card-change.ts`, `ControlsBar.tsx`, `route.ts`).
+-- **Proof:** `pnpm exec vitest run --config docs/reviews/stillstats-279/repro/vitest.config.ts --root .` (Finding 2 test in `docs/reviews/stillstats-279/repro/change-switch-save-and-race.test.ts`: currently fails with `expected 2 to be 1`).
+-
+-### 3. Failed `PUT /api/me/preferences` on turn-off increments `compareTurns.turnsOn` on revert, blanking valid change lines and firing a redundant `GET /summary` that wipes the summary during an outage — MEDIUM
+-
+-- **Location:** `apps/web/src/ChannelSummaryFigures.tsx:489-526`
+-- **Attribution:** introduced by `160933ba` ("stillstats#279 A switch in the controls bar turns the change off") and `1cebe6cf` ("stillstats#279 Review pass 1: an answer from before the change turned on never fills its line"). Verified with `git show dfa3ccc0:apps/web/src/ChannelSummaryFigures.tsx` and `git log -S compareTurns dfa3ccc0..HEAD`.
+-- **Real-world trigger:** A creator opens the channel summary with the comparison switch on (default) and valid change lines displayed (`+200 (+20.0%)`). During a brief network glitch or API 500, they click the switch off. `PUT /api/me/preferences` fails, so the app reverts the switch back to on with the failed-save toast. Because `ChannelSummaryFigures` treats every `false → true` change of optimistic `compare` as a new turn-on, it increments `compareTurns.turnsOn`, hides the already-valid change lines while a redundant `GET /api/channels/:id/summary` runs, and—if the same outage fails `GET /summary`—replaces the entire landed summary grid with `<p role="alert">`.
+-
+-**Evidence** — `apps/web/src/ChannelSummaryFigures.tsx:493-496,522`
+-
+-```tsx
+-  const [compareTurns, setCompareTurns] = useState({ compare, turnsOn: 0 })
+-  if (compareTurns.compare !== compare) {
+-    setCompareTurns({ compare, turnsOn: compareTurns.turnsOn + (compare ? 1 : 0) })
+-  }
+-...
+-            compare: compare && read.turn === compareTurns.turnsOn,
+-```
+-
+-**Failure mode** — Starting with `compareToEarlierRange: true` and a landed summary showing `+200 (+20.0%)`, pressing the switch off when `PUT /api/me/preferences` fails reverts `compare` `false → true`, increments `compareTurns.turnsOn` from `0` to `1`, blanks the change lines (`null` while the redundant summary read is held because `read.turn === 0 !== 1`), fires a redundant `GET /api/channels/c-1/summary` (`2` reads instead of `1`), and when `GET /summary` also fails during the outage, replaces `.summary-grid` with `p[role="alert"]`. Proved by `docs/reviews/stillstats-279/repro/change-switch-save-and-race.test.ts` (Finding 3).
+-
+-**Recommended fix** — Closed by the exact same `confirmed` + `compareTurns` (`needsRead` / `turnsOn`) mechanism in Finding 1: when `PUT(false)` fails, `confirmedCompare` never becomes `false`, so `needsRead` remains `false`, `turnsOn` stays `0 === read.turn`, valid change lines immediately reappear on revert, and no `GET /summary` fires.
+-
+-**Remediation brief**
+-
+-- **Design intent:** Same unified mechanism as Finding 1: a failed turn-off never changed the server's `compareToEarlierRange`, so the landed `read` still belongs to the active confirmed turn and must keep displaying its change lines with zero re-reads.
+-- **Full surface:** Same files and lines as Finding 1 (`apps/web/src/preferences.ts:370-379`, `apps/web/src/App.tsx:554-556,790,806-844,1047`, `apps/web/src/ChannelSummaryFigures.tsx:485-526`).
+-- **Must preserve:** Same invariants and suites as Finding 1 (including `apps/web/src/card-change.test.ts:517-535`: a _succeeded_ turn-off followed by turn-on must still set `needsRead: true` and then increment `turnsOn` so stale change lines never fill before the fresh read lands).
+-- **Do not touch:** Same as Finding 1 (`ChangeSwitch.tsx`, `card-change.ts`, `ControlsBar.tsx`, `route.ts`).
+-- **Proof:** `pnpm exec vitest run --config docs/reviews/stillstats-279/repro/vitest.config.ts --root .` (Finding 3 test in `docs/reviews/stillstats-279/repro/change-switch-save-and-race.test.ts`: currently fails with `expected 2 to be 1`, and `.summary-grid` becomes `null` replaced by `p[role="alert"]`).
+-
+-## Reviewed and Dismissed
+-
+-- held: rapid OFF → ON (held) → OFF → ON (held) with turn-1 summary released before turn-2 — `latestOnly` and `read.turn === compareTurns.turnsOn` kept turn-1 stale change lines out and filled `+50 (+4.3%)` when turn-2 landed.
+-- held: window transitions `last28 → first28 → last28` and `last28 (OFF) → lifetime → last28 → ON` — switch visibility, checked state, and change lines stayed accurate across every transition.
+-- held: turning the switch ON while the initial summary read (started with switch OFF) is held — placeholder gained `data-compare` immediately, the initial read did not clobber, and `+200 (+20.0%)` filled once the new read landed.
+-- held: changing format (`Videos`, a clearing dep) after a `keptDeps` turn-on re-read — `useViewInSavedCurrency` cleared to `.placeholders` before the new format's summary landed.
+-- held: `changeSwitchNameOf` boundary dates — 1-day DST custom range (`"Compare to the previous day"`), 2-day DST range, 3-day leap-day range, 1,000-day range (`"Compare to the previous 1,000 days"`), missing custom `range` (`null`), `lifetime` (`null`), and all five `windowsAfterPublish` values (`null`).
+-- held: promise checks — pressing the switch left `window.location.search` unchanged, `card_change_toggled` emitted only `name` and `state`, and Audience and VideoDetail screens rendered no `ChangeSwitch` inside `.controls-bar`.
+-- held: custom range Popover + `ChangeSwitch` — opening the Popover on `last28` kept the switch labelled for 28 days and toggling the switch worked cleanly.
+-- held: edit mode + `ChangeSwitch` — toggling off and on in edit mode preserved `.summary-grid-editing` and updated `data-compare` and change lines.
+-- held: in-flight `Reset preferences` (`DELETE /api/me/preferences` held while navigating back to the channel screen) turned the switch on and filled `+200 (+20.0%)` once settled, and an `invalid_range` custom-range fallback updated the switch label to `"Compare to the previous 28 days"`.
+-- cleared: `apps/web/src/route.ts:197-201` and `apps/web/src/controls-bar.ts:90`, an inverted custom range (`from > to`) cannot reach `ChangeSwitch` because every custom `Route` is validated by `customRangeOfDays` or `customRangeErrorOf`.
+-- cleared: `apps/web/src/ChartModes.tsx:10-25` and `apps/web/src/Settings.tsx:83-85`, calling `track(changeToggledEvent(on))` synchronously on change matches the repo's convention for chart mode and RPM switch product events.
+-- cleared: `apps/web/src/ControlsBar.tsx:133,140` and `apps/web/src/route.ts:165-169`, `children` is optional for all existing `ControlsBar` callers (`Audience.tsx`, `VideoDetail.tsx`, tests) and `isCalendarWindow` only narrows the TypeScript return type with unchanged runtime behavior.
+-- cleared: `apps/web/src/app.css:1512-1537`, `.controls-bar` wraps via `flex-wrap: wrap` and `.list-switch` sets no `overflow: hidden` or `text-overflow: ellipsis`, so the switch label is not clipped at 375px or 1440px.
+-- not run: `apps/api/src/web-entry.test.ts:303-340` (server preload test) requires PostgreSQL via `packages/database/test/global-setup.ts`, and `apps/site/test/screenshot/browser-walk.ts:8584-8673` requires a built app and headless Chrome server; both were inspected statically and match `apps/api/src/web-entry.ts:114-119` and `apps/api/src/channel-summary.ts:233`.
+-
+-## Verdict
+-
+-Not ready to open the PR — **3 MEDIUM** breaks (merge blockers), 0 CRITICAL, 0 HIGH, 0 LOW. All three stem from driving summary re-reads from optimistic `saved.compareToEarlierRange` rather than server-confirmed state and resolve together via the single unified mechanism in Finding 1.
+-
+-## Remediation, 2026-12-09
+-
+-Scope: the three MEDIUM findings, one cluster with one mechanism. No LOW finding was confirmed.
+-
+-| Finding    | Commit                                                                                                                                                             | Proof                                                                                                                                                                                                                                                                                                                                                                    | Comments added                                                                                                                                                         | Verify verdict      |
+-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+-| 1 (MEDIUM) | `d2836943` stillstats#279 pre-PR review 1 finding 1: A turn on whose save fails still reads the summary, and can replace it with an alert                          | red then green: "a turn on whose save fails reads nothing again, and the landed summary stays" in `pnpm exec vitest run apps/web/src/card-change.test.ts`, red with "expected 2 to be 1" before the fix; `pnpm exec vitest run --config docs/reviews/stillstats-279/repro/vitest.config.ts --root .` passes 3 of 3 after it; the web suite passes (85 files, 3102 tests) | 2: why the cards' place and the summary's read follow different sources, and what `confirmed` holds against `saved`; the old 3-line `compareTurns` comment is replaced | proved by execution |
+-| 2 (MEDIUM) | `7aca6c17` stillstats#279 pre-PR review 1 finding 2: Pressed on then off before the first save lands, the summary is read while the server still has the switch on | red then green: "pressed on then off before the first save lands, it reads nothing again", red with "expected 2 to be 1" before finding 1's fix                                                                                                                                                                                                                          | 0                                                                                                                                                                      | proved by execution |
+-| 3 (MEDIUM) | `1a9a22a8` stillstats#279 pre-PR review 1 finding 3: A turn off whose save fails blanks the change it showed and reads the summary again                           | red then green: "a turn off whose save fails keeps the change it showed, and reads nothing again", red with "expected 2 to be 1" before finding 1's fix                                                                                                                                                                                                                  | 0                                                                                                                                                                      | proved by execution |
+-
+-### Known regressions, deferred
+-
+-None.
+-
+-### Rework briefs
+-
+-None.
+-
+-### Approach decisions, this round
+-
+-- The switch's re-read (findings 1 to 3): one gate on the server-confirmed preferences. App publishes `confirmed` beside `saved` in the preferences context, set wherever its confirmed ref already is (the first read, a save's success, a reset); the summary keeps the cards' place on `saved` and starts a turn only once `confirmed` has the switch on after having it off, while `saved` still has it on. Mirrors the confirmed ref App already keeps for a failed save's revert. The residual case the brief names, a re-read already out when the creator turns the switch off and that read failing outright, is left as the summary's alert, as on any failed summary read.
+diff --git a/docs/reviews/stillstats-279/repro/change-switch-save-and-race.test.ts b/docs/reviews/stillstats-279/repro/change-switch-save-and-race.test.ts
+deleted file mode 100644
+index 82f4f933..00000000
+--- a/docs/reviews/stillstats-279/repro/change-switch-save-and-race.test.ts
++++ /dev/null
+@@ -1,158 +0,0 @@
+-// @vitest-environment happy-dom
+-
+-import { afterEach, describe, expect, test, vi } from 'vitest'
+-import { act } from '../../../../apps/web/node_modules/react/index.js'
+-import {
+-  type FakeApi,
+-  fakeChannel,
+-  installFakeApi,
+-  type RenderedApp,
+-  renderApp,
+-  settle,
+-} from '../../../../apps/web/src/fake-api.ts'
+-import { everythingSaved } from '../../../../apps/web/src/layout-seeds.ts'
+-import { failedSaveNotice } from '../../../../apps/web/src/preferences.ts'
+-import type {
+-  ChannelSummaryEarlier,
+-  EarlierTotals,
+-} from '../../../../packages/api-types/src/index.ts'
+-
+-vi.mock('../../../../apps/web/src/analytics.ts', () => ({ track: vi.fn() }))
+-
+-let rendered: RenderedApp | null = null
+-
+-afterEach(() => {
+-  rendered?.unmount()
+-  rendered = null
+-  localStorage.clear()
+-})
+-
+-const bothFlags = { release_card_comparison: true, release_summary_rhythm: true }
+-const previous28 = { from: '2026-08-10', to: '2026-09-06' }
+-const summaryRead = `GET /api/channels/${fakeChannel.id}/summary`
+-
+-function totalsOf(
+-  engagedViews: number,
+-  views: number,
+-  estimatedMinutesWatched: number,
+-  subscribersGained: number,
+-  estimatedRevenue: number,
+-): EarlierTotals {
+-  return {
+-    engagedViews,
+-    views,
+-    estimatedMinutesWatched,
+-    subscribersGained,
+-    averageViewDuration: 200,
+-    revenue: { estimatedRevenue, currency: 'USD' },
+-  }
+-}
+-
+-function comparingApi(
+-  earlier: ChannelSummaryEarlier = { ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) },
+-): FakeApi {
+-  const api = installFakeApi(everythingSaved)
+-  api.clientSettings = { ...api.clientSettings, flags: bothFlags }
+-  api.channels = api.channels.map((channel) => ({
+-    ...channel,
+-    revenueConsentedAt: '2026-10-01T00:00:00.000Z',
+-  }))
+-  api.summaryDays = [
+-    {
+-      day: '2026-10-04',
+-      engagedViews: 1200,
+-      views: 1500,
+-      estimatedMinutesWatched: 738,
+-      estimatedRevenue: 5.48,
+-      estimatedAdRevenue: 4,
+-      estimatedRedPartnerRevenue: 0,
+-    },
+-  ]
+-  api.summaryRevenue = {
+-    estimatedRevenue: 5.48,
+-    estimatedAdRevenue: 4,
+-    estimatedRedPartnerRevenue: 0,
+-    currency: 'USD',
+-    noFormatRevenue: 0,
+-    everyFormatRevenue: 5.48,
+-  }
+-  api.summaryEarlier = earlier
+-  return api
+-}
+-
+-function changeSwitch(): HTMLInputElement {
+-  const input = rendered?.container.querySelector<HTMLInputElement>(
+-    '.controls-bar input[role="switch"]',
+-  )
+-  if (!input) throw new Error('No switch in the controls bar')
+-  return input
+-}
+-
+-function summaryReadsOf(api: FakeApi): number {
+-  return api.requests.filter(({ method, path }) => `${method} ${path}` === summaryRead).length
+-}
+-
+-function engagedChange(): string | null {
+-  return (
+-    rendered?.container.querySelector(
+-      '.summary-grid > [data-card-type="engagedViews"] .card-change [aria-hidden="true"]',
+-    )?.textContent ?? null
+-  )
+-}
+-
+-async function press(el: HTMLElement): Promise<void> {
+-  await act(async () => el.click())
+-  await settle()
+-}
+-
+-describe('stillstats#279 adversarial repros', () => {
+-  test('Finding 1: failed PUT on turn-ON must not fire GET /summary or wipe the landed summary during an outage', async () => {
+-    const api = comparingApi()
+-    api.preferences = { ...api.preferences, compareToEarlierRange: false }
+-    rendered = await renderApp('?window=last28')
+-    const readsBefore = summaryReadsOf(api)
+-    api.failNext('PUT /api/me/preferences')
+-    api.failNext(summaryRead)
+-
+-    await press(changeSwitch())
+-
+-    expect(changeSwitch().checked).toBe(false)
+-    expect(document.body.textContent).toContain(failedSaveNotice)
+-    expect(summaryReadsOf(api)).toBe(readsBefore)
+-    expect(rendered.container.querySelector('.summary-grid')).not.toBeNull()
+-    expect(rendered.container.querySelector('p[role="alert"]')).toBeNull()
+-  })
+-
+-  test('Finding 2: rapid ON then OFF while PUT(true) is in flight must not fire GET /summary before PUT(false)', async () => {
+-    const api = comparingApi()
+-    api.preferences = { ...api.preferences, compareToEarlierRange: false }
+-    rendered = await renderApp('?window=last28')
+-    const readsBefore = summaryReadsOf(api)
+-
+-    const heldPutOn = api.hold('PUT /api/me/preferences')
+-    await press(changeSwitch())
+-    await press(changeSwitch())
+-    await act(async () => heldPutOn.release())
+-    await settle()
+-
+-    expect(changeSwitch().checked).toBe(false)
+-    expect(summaryReadsOf(api)).toBe(readsBefore)
+-  })
+-
+-  test('Finding 3: failed PUT on turn-OFF must keep valid change lines and not fire a redundant GET /summary', async () => {
+-    const api = comparingApi()
+-    rendered = await renderApp('?window=last28')
+-    expect(engagedChange()).toBe('+200 (+20.0%)')
+-    const readsBefore = summaryReadsOf(api)
+-    api.failNext('PUT /api/me/preferences')
+-    api.failNext(summaryRead)
+-
+-    await press(changeSwitch())
+-
+-    expect(changeSwitch().checked).toBe(true)
+-    expect(document.body.textContent).toContain(failedSaveNotice)
+-    expect(summaryReadsOf(api)).toBe(readsBefore)
+-    expect(rendered.container.querySelector('.summary-grid')).not.toBeNull()
+-    expect(engagedChange()).toBe('+200 (+20.0%)')
+-  })
+-})
+diff --git a/docs/reviews/stillstats-279/repro/vitest.config.ts b/docs/reviews/stillstats-279/repro/vitest.config.ts
+deleted file mode 100644
+index 4d05d5aa..00000000
+--- a/docs/reviews/stillstats-279/repro/vitest.config.ts
++++ /dev/null
+@@ -1,11 +0,0 @@
+-import { defineConfig } from 'vitest/config'
+-import base from '../../../../vitest.config.ts'
+-
+-export default defineConfig({
+-  ...base,
+-  test: {
+-    ...base.test,
+-    include: ['docs/reviews/stillstats-279/repro/*.test.ts'],
+-    globalSetup: [],
+-  },
+-})
