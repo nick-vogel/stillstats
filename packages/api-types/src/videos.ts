@@ -161,6 +161,15 @@ export type VideoFormatFilter = (typeof videoFormatFilters)[number]
 export type VideoPrivacy = 'public' | 'unlisted' | 'private'
 
 /**
+ * Whether an upload counts as one of the channel's latest uploads: public, and not scheduled. An
+ * unlisted, private or scheduled upload does not count. Every average of the newest uploads counts
+ * through this rule: the average engaged views, and the newest average impressions and CTR.
+ */
+export function latestPublicUpload(video: Pick<VideoRow, 'privacy' | 'scheduled'>): boolean {
+  return video.privacy === 'public' && !video.scheduled
+}
+
+/**
  * The traffic source types the video list filters impressions and CTR by: the Analytics API's
  * `insightTrafficSourceType` for each Reporting API code the stored history maps onto one, and
  * `REPORTING_<code>` for the codes with no counterpart that the web app names. A code YouTube adds
