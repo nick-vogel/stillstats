@@ -1,5 +1,6 @@
 import {
   type ChannelDay,
+  type ChartCard,
   type ChartGrouping,
   otherSourcesOf,
   type RangeBounds,
@@ -38,6 +39,51 @@ export function isHistoryColumn(column: string): column is HistoryColumn {
 
 /** The columns that hold a number: every day's, then the history's, then the revenue's. */
 export type ValueColumn = NumberColumn | HistoryColumn | RevenueColumn
+
+/**
+ * The value columns each chart's place puts in the numbers table (stillstats#397): its own metric's
+ * column, the revenue chart's revenue with RPM's place right after it, RPM's own column with the
+ * revenue sources after it, and none for a chart the table has no column of.
+ */
+const chartColumns: Record<ChartCard, readonly ValueColumn[]> = {
+  engagedViews: ['engagedViews'],
+  views: ['views'],
+  watchTime: ['estimatedMinutesWatched'],
+  revenue: ['estimatedRevenue'],
+  rpm: ['rpm', ...revenueSourceSortKeys],
+  impressions: ['impressions'],
+  ctr: ['ctr'],
+  subscribersGained: [],
+  averageViewDuration: [],
+  subscribers: [],
+}
+
+/** Every value column, in the fixed column order `valueCellsOf` gives them in. */
+const fixedValueColumns: readonly ValueColumn[] = [
+  ...numberColumns,
+  ...historyColumns,
+  ...revenueColumns,
+]
+
+/**
+ * With `release_chart_toggles` on, the numbers table's value columns in the order of a screen's
+ * charts (stillstats#397), the order of its cards (`chartOrderOf`, or a video's detail screen's
+ * `detailCharts`): each chart's columns at its place, RPM and then the revenue sources right after
+ * the revenue. Where the charts hold no views chart, as on a video's detail screen, whose engaged
+ * views card carries the views, views sits right after engaged views. Every value column the charts
+ * place nowhere follows, in the fixed column order, so the list always holds every value column;
+ * which of them show is `viewsTableOf`'s.
+ */
+export function tableColumnOrderOf(charts: readonly ChartCard[]): ValueColumn[] {
+  const viewsCharted = charts.includes('views')
+  const placed = charts.flatMap((chart) =>
+    chart === 'engagedViews' && !viewsCharted
+      ? (['engagedViews', 'views'] as const)
+      : chartColumns[chart],
+  )
+  const unique = [...new Set(placed)]
+  return [...unique, ...fixedValueColumns.filter((column) => !unique.includes(column))]
+}
 
 type CellText = (value: number, locale?: string) => string
 
@@ -148,7 +194,10 @@ export type ViewsRow = {
 } & Partial<Record<ValueColumn, string>>
 
 export interface ViewsTable {
-  /** The columns the table shows, in order: the day, then its numbers. */
+  /**
+   * The columns the table shows, in order: the day, then its numbers, in the fixed column order or
+   * the screen's cards' (`order`, stillstats#397).
+   */
   columns: ['day', ...ValueColumn[]]
   /** The sort in force: the one asked for, or newest day first when its column is hidden. */
   sort: ViewsSort
@@ -254,7 +303,10 @@ function sorted(
  * default: Revenue only's set gives the date and the revenue alone, with the source columns under
  * the same rule (stillstats#102). Its rows are the periods `periodsOf` groups the days into
  * (stillstats#249), each day on its own under Day: each row is named for its period and, under a
- * grouping, carries how much of it the range and the history hold.
+ * grouping, carries how much of it the range and the history hold. Its value columns run in the
+ * fixed column order, or, given `order`, a screen's charts in the order of its cards with
+ * `release_chart_toggles` on, in that order (`tableColumnOrderOf`, stillstats#397): the order moves
+ * the columns, the rows' texts and the total row's with them, and never changes which show.
  */
 export function viewsTableOf(
   periods: Period[],
@@ -265,12 +317,24 @@ export function viewsTableOf(
     sources = false,
     adsAndPremiumOnly = false,
     metrics = everyMetric,
-  }: { sources?: boolean; adsAndPremiumOnly?: boolean; metrics?: MetricSet } = {},
+    order,
+  }: {
+    sources?: boolean
+    adsAndPremiumOnly?: boolean
+    metrics?: MetricSet
+    order?: readonly ChartCard[] | undefined
+  } = {},
 ): ViewsTable {
   const days = periods.map(({ point }) => point)
-  const cells = valueCellsOf(
+  const fixed = valueCellsOf(
     daysCarryRevenue(days) ? total.currency : undefined,
     daysCarryHistory(days),
+  )
+  const columnOrder = order && tableColumnOrderOf(order)
+  const cells = (
+    columnOrder
+      ? fixed.toSorted((a, b) => columnOrder.indexOf(a.column) - columnOrder.indexOf(b.column))
+      : fixed
   )
     .filter(({ column }) => sources || !isSourceColumn(column))
     .filter(({ column }) => columnShownIn(column, metrics))

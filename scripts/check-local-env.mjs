@@ -3,8 +3,8 @@
 // eng-pipeline#58. A copy of phon's `scripts/check-local-env.mjs`, itself a twin
 // of Riverbed's and one private repository's.
 //
-// It audits what `pnpm migrate`, `pnpm build:extension:staging` and
-// `pnpm cold-cache-walk` would start from: this project's `local.env` in the secrets repo
+// It audits what `pnpm migrate`, `pnpm build:extension:staging`,
+// `pnpm cold-cache-walk` and `pnpm perf:pull` would start from: this project's `local.env` in the secrets repo
 // (`~/.config/sops/envs/creator-analytics/local.env`,
 // see `scripts/lib/with-env.mjs`) over the root `.env`, or `.env` alone when there
 // is no secrets repo. It asks three things, and prints names only, never a value:

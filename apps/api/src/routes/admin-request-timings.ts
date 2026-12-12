@@ -11,7 +11,7 @@ const repeatedQueryRefusals = {
 } as const
 
 // Gives buffered rows time to flush before a window can be read, so repeated reads see the same rows.
-const windowCloseAllowanceMs = 60_000
+export const windowCloseAllowanceMs = 60_000
 
 /**
  * The admin route for request timings (stillstats#392), on the admin router (`adminRoute`), behind

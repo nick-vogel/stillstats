@@ -231,7 +231,9 @@ function VideoDetailHead({
  * toggle their charts in or out of the stack, as on the channel summary (`useChartToggles` over
  * `detailCharts`), and the stacked-charts breakpoint does not apply. The charts card's heading
  * repeats those toggles, and every chart turned off shows its empty state, as on the summary
- * (stillstats#291). Without it, on a screen too small to stack the charts, the cards choose the one
+ * (stillstats#291), and the numbers table's value columns follow the cards' order, views right
+ * after engaged views, whose card carries it (`detailCharts`, stillstats#397). Without it, on a
+ * screen too small to stack the charts, the cards choose the one
  * that shows (`useChartChoice`). With `ownRates` (`release_chart_grouping`, stillstats#382), the RPM
  * chart keeps each day's own RPM in Running total mode, headed "RPM by day". With `summaryRhythm`
  * (`release_summary_rhythm`, stillstats#385) the note on how current the numbers are is the
@@ -290,6 +292,7 @@ function VideoDetailSections({
         toggled={chartToggles}
         choice={chartToggles ? choice : undefined}
         ownRates={ownRates}
+        chartOrder={detailCharts}
       />
       {/* From the answer alone, never the window: the same in every date range. */}
       {sections.sincePublish && <SincePublishTable sincePublish={answer.sincePublish} />}
