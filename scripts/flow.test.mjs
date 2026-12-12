@@ -134,12 +134,43 @@ describe('pnpm flow', () => {
     expect(result.stderr).toContain('stillstats-17-old')
   })
 
-  // Which branches exist differs between this checkout and CI's, so this asserts the shape only.
-  it('reads the real branch listing from git when none is injected', () => {
-    const result = flow(['stillstats#251'])
-    expect(result.stderr).toBe('')
-    expect(result.status).toBe(0)
-    expect(result.stdout).toMatch(/^flow: (per-ticket|epic-branch)\nbase: \S+\n/)
+  // Which branches exist differs between this checkout and CI's, so git reads a scratch repository
+  // through GIT_DIR, which runFromRepoRoot leaves in place: a local branch, a remote-tracking branch,
+  // and a tag, which is no branch.
+  it('reads the local and remote-tracking branches from git when no listing is injected', () => {
+    dir = mkdtempSync(join(tmpdir(), 'flow-'))
+    const env = {
+      ...process.env,
+      GIT_DIR: join(dir, 'repository.git'),
+      GIT_AUTHOR_NAME: 'flow test',
+      GIT_AUTHOR_EMAIL: 'flow-test@example.invalid',
+      GIT_COMMITTER_NAME: 'flow test',
+      GIT_COMMITTER_EMAIL: 'flow-test@example.invalid',
+    }
+    delete env.FLOW_BRANCH_LISTING
+    const git = (...args) => {
+      const result = spawnSync('git', args, { encoding: 'utf8', env })
+      expect(result.stderr).toBe('')
+      expect(result.status).toBe(0)
+      return result.stdout.trim()
+    }
+    git('init', '--quiet', '--bare', env.GIT_DIR)
+    const commit = git('commit-tree', git('mktree'), '-m', 'flow test')
+    git('update-ref', 'refs/heads/stillstats-17-pro-tier', commit)
+    git('update-ref', 'refs/remotes/origin/stillstats-18-remote-only', commit)
+    git('update-ref', 'refs/tags/stillstats-19-a-tag', commit)
+
+    const run = (reference) => spawnSync('node', [SCRIPT, reference], { encoding: 'utf8', env })
+    for (const [reference, stdout] of [
+      ['stillstats#17', 'flow: epic-branch\nbase: stillstats-17-pro-tier\n'],
+      ['stillstats#18', 'flow: epic-branch\nbase: stillstats-18-remote-only\n'],
+      ['stillstats#19', 'flow: per-ticket\nbase: main\n'],
+    ]) {
+      const result = run(reference)
+      expect(result.stderr).toBe('')
+      expect(result.status).toBe(0)
+      expect(result.stdout).toBe(stdout)
+    }
   })
 
   it('exits 1 with git’s error when git cannot read the branches', () => {
