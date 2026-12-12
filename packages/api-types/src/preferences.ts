@@ -67,11 +67,12 @@ export type Theme = (typeof themes)[number]
  */
 export const viewPreferences = ['everything', 'revenue'] as const
 /**
- * @deprecated The view came before the layout, which replaced it. It is kept only so the previous
- * release's images, which read it, show the creator's latest choice. The remove release one release
- * after the layouts release (stillstats#122), stillstats#134, drops it and every read of it, once
- * stillstats#190 decides what `studio_link_opened` reports in its place: `studioLinkViewOf` is its
- * last reader.
+ * @deprecated The view came before the layout, which replaced it. The web app derives it from the
+ * layout and saves it beside the layout only so the previous release's images, which read it, show
+ * the creator's latest choice. The saved view is still read by the server's `/app/*` preload
+ * (`apps/api/src/web-entry.ts`). The remove release one release after the layouts release
+ * (stillstats#122), stillstats#134, drops it and every read of it. What `studio_link_opened`
+ * reports in its place is stillstats#190's decision.
  */
 export type ViewPreference = (typeof viewPreferences)[number]
 
