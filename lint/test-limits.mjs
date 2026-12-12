@@ -3,10 +3,10 @@
 // with a `// Limits:` header: the first line that is neither blank nor a `// @vitest-` directive
 // starts with `// Limits:`. It judges the header's place, never its words.
 //
-// A test stands in for Google when it imports packages/fake-google at run time, by its package
-// name or by a relative path into packages/fake-google/src, never by a type-only import, or names
-// a saved Studio or youtube.com page under apps/extension/test/fixtures outside a comment, or a
-// module it imports by a relative path does either, as apps/api/test/start-api.ts and
+// A test stands in for Google when it imports packages/fake-google for more than its types, by its
+// package name or by a relative path into packages/fake-google/src, or names a saved Studio or
+// youtube.com page under apps/extension/test/fixtures outside a comment, or a module it imports by
+// a relative path does either, as apps/api/test/start-api.ts and
 // apps/extension/src/surfaces/saved-pages.ts do.
 //
 // It is a script, not a Biome plugin, because a GritQL plugin can neither match a comment nor read
