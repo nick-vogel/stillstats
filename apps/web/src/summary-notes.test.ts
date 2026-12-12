@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 // Limits: these tests render App in happy-dom against a fake API (`fake-api.ts`), with
-// `release_summary_rhythm` on in the client settings unless a test turns it off. happy-dom lays
+// `release_summary_rhythm` on in the client settings unless a test turns it off, and
+// `release_chart_toggles` off in the info button tests, whose cards' labels it makes toggles. The
+// other tests take the suite's `release_chart_toggles`, as they hold under both. happy-dom lays
 // nothing out, so no test here sees where a toggletip sits, that it stays inside the window, or that
 // the purge note sits 1.5rem under the numbers table; the browser walk checks the toggletip's place
 // at 1440px and 375px in Chrome. How happy-dom stands in for a press, Enter and a press outside,
@@ -212,8 +214,15 @@ describe("the summary's notes on their cards (stillstats#255)", () => {
     }
   })
 
+  // Pinned to release_chart_toggles off, where a card's label is no chart toggle. The rule outlives
+  // the flag: when #297 removes it, keep this test, drop the pin, and leave the chart toggle buttons
+  // out of what it reads.
   test('only the revenue, impressions and CTR cards carry an info button, each with its approved name', async () => {
-    everyNoteApi()
+    const api = everyNoteApi()
+    api.clientSettings = {
+      ...api.clientSettings,
+      flags: { ...api.clientSettings.flags, release_chart_toggles: false },
+    }
     const container = await render()
 
     expect(cardButtonsIn(container)).toEqual([
@@ -223,8 +232,15 @@ describe("the summary's notes on their cards (stillstats#255)", () => {
     ])
   })
 
+  // Pinned to release_chart_toggles off, where a card's label is no chart toggle. The rule outlives
+  // the flag: when #297 removes it, keep this test, drop the pin, and leave the chart toggle buttons
+  // out of what it reads.
   test('the revenue card carries no info button when no revenue note shows', async () => {
     const api = everyNoteApi()
+    api.clientSettings = {
+      ...api.clientSettings,
+      flags: { ...api.clientSettings.flags, release_chart_toggles: false },
+    }
     api.channels = api.channels.map((channel) => ({ ...channel, revenueConsentedAt: null }))
     api.summaryRevenue = { refusal: 'consent_missing' }
     const container = await render()
@@ -330,8 +346,15 @@ describe("the summary's notes on their cards (stillstats#255)", () => {
     expect(openToggletips()[0]?.texts).toEqual([historyNote])
   })
 
+  // Pinned to release_chart_toggles off, where a card's label is no chart toggle. The rule outlives
+  // the flag: when #297 removes it, keep this test, drop the pin, and leave the chart toggle buttons
+  // out of what it reads.
   test("with the flag off, the summary shows today's notes row before the charts, and no info button", async () => {
-    everyNoteApi({}, false)
+    const api = everyNoteApi({}, false)
+    api.clientSettings = {
+      ...api.clientSettings,
+      flags: { ...api.clientSettings.flags, release_chart_toggles: false },
+    }
     const container = await render()
     const row = container.querySelector('.summary-grid > .summary-grid-notes')
     if (!row) throw new Error('No notes row')

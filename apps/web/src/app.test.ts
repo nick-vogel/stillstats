@@ -65,6 +65,7 @@ import {
   type AdminFeedbackMessage,
   appliedCopyOf,
   type ChannelEntitlement,
+  type ChartCard,
   type EntitlementsAnswer,
   type Layout,
   type ListedChannel,
@@ -593,6 +594,26 @@ function withSummaryRhythm(api: FakeApi, on: boolean): FakeApi {
   }
   return api
 }
+
+/**
+ * Sets `release_chart_toggles` in the fake API's client settings, whatever the suite's flags, for a
+ * test of how the page draws with it at one value: CI's flag-values job runs the suite with
+ * production's flags.
+ */
+function withChartToggles(api: FakeApi, on: boolean): FakeApi {
+  api.clientSettings = {
+    ...api.clientSettings,
+    flags: { ...api.clientSettings.flags, release_chart_toggles: on },
+  }
+  return api
+}
+
+/**
+ * The values of `release_chart_toggles` a test of a rule that outlives the flag runs at: off, the
+ * flag-off screen, which #297 removes with the flag, then on, where the rule stays.
+ */
+const chartToggleStates = ['off', 'on'] as const
+type ChartToggleState = (typeof chartToggleStates)[number]
 
 /**
  * The channel summary's "Get more views" (stillstats#123), the one link so named outside the
@@ -2216,8 +2237,13 @@ describe("a video's detail screen", () => {
 
   // happy-dom moves no focus with a relatedTarget, so these tests dispatch the focusout a browser
   // would, with its relatedTarget set; React's onBlur listens for focusout.
-  async function stackedPlots() {
-    installFakeApi()
+  // With release_chart_toggles off, every chart stacks; with it on, the saved chart choice of
+  // engaged views and watch hours stacks those two.
+  async function stackedPlots(toggles: ChartToggleState) {
+    withChartToggles(
+      installFakeApi(toggles === 'on' ? { chartChoice: ['engagedViews', 'watchTime'] } : {}),
+      toggles === 'on',
+    )
     const { container } = await render('videos/video-1')
     const [first, second] = container.querySelectorAll<HTMLElement>('.metric-chart')
     const firstPlot = first?.querySelector<HTMLElement>('.chart-plot')
@@ -2244,70 +2270,87 @@ describe("a video's detail screen", () => {
     return { firstPlot, secondPlot, press, leaveFor, shown, liveRegion }
   }
 
-  test('keeps the card on every stacked chart when focus moves from one stacked plot to another', async () => {
-    const { secondPlot, press, leaveFor, shown } = await stackedPlots()
-    await press('ArrowRight')
-    const before = shown()
-    expect(before[0]?.[1]).not.toBe(sliderTextOf(null))
+  test.for(chartToggleStates)(
+    'keeps the card on every stacked chart when focus moves from one stacked plot to another, with release_chart_toggles %s',
+    async (toggles) => {
+      const { secondPlot, press, leaveFor, shown } = await stackedPlots(toggles)
+      await press('ArrowRight')
+      const before = shown()
+      expect(before[0]?.[1]).not.toBe(sliderTextOf(null))
 
-    await leaveFor(secondPlot)
-    expect(shown()).toEqual(before)
-  })
+      await leaveFor(secondPlot)
+      expect(shown()).toEqual(before)
+    },
+  )
 
-  test('keeps the card when focus moves inside a stacked plot, as a click on its chart moves it', async () => {
-    const { firstPlot, press, leaveFor, shown } = await stackedPlots()
-    await press('ArrowRight')
-    const before = shown()
-    // The svg the library draws, which a click focuses: an svg element, not an HTML one.
-    const inside = firstPlot.querySelector('svg')
-    if (!inside) throw new Error('No chart svg inside the stacked plot')
+  test.for(chartToggleStates)(
+    'keeps the card when focus moves inside a stacked plot, as a click on its chart moves it, with release_chart_toggles %s',
+    async (toggles) => {
+      const { firstPlot, press, leaveFor, shown } = await stackedPlots(toggles)
+      await press('ArrowRight')
+      const before = shown()
+      // The svg the library draws, which a click focuses: an svg element, not an HTML one.
+      const inside = firstPlot.querySelector('svg')
+      if (!inside) throw new Error('No chart svg inside the stacked plot')
 
-    await leaveFor(inside)
-    expect(shown()).toEqual(before)
-  })
+      await leaveFor(inside)
+      expect(shown()).toEqual(before)
+    },
+  )
 
-  test('hides the card on every stacked chart when focus leaves the stack', async () => {
-    const { press, leaveFor, shown } = await stackedPlots()
-    await press('ArrowRight')
+  test.for(chartToggleStates)(
+    'hides the card on every stacked chart when focus leaves the stack, with release_chart_toggles %s',
+    async (toggles) => {
+      const { press, leaveFor, shown } = await stackedPlots(toggles)
+      await press('ArrowRight')
 
-    await leaveFor(document.body)
-    expect(shown().map(([, valueText]) => valueText)).toEqual([
-      sliderTextOf(null),
-      sliderTextOf(null),
-    ])
-  })
+      await leaveFor(document.body)
+      expect(shown().map(([, valueText]) => valueText)).toEqual([
+        sliderTextOf(null),
+        sliderTextOf(null),
+      ])
+    },
+  )
 
-  test('on a stacked plot, Home on the first point announces nothing new, End reads the last point, and Escape hides the card and empties the live region', async () => {
-    const { press, shown, liveRegion } = await stackedPlots()
-    await press('ArrowRight')
-    const announced = liveRegion()
-    expect(announced?.textContent).toBe('Engaged views 600, Views 700')
+  test.for(chartToggleStates)(
+    'on a stacked plot, Home on the first point announces nothing new, End reads the last point, and Escape hides the card and empties the live region, with release_chart_toggles %s',
+    async (toggles) => {
+      const { press, shown, liveRegion } = await stackedPlots(toggles)
+      await press('ArrowRight')
+      const announced = liveRegion()
+      expect(announced?.textContent).toBe('Engaged views 600, Views 700')
 
-    await press('Home')
-    expect(shown()[0]?.[0]).toBe('1')
-    // A new announcement is a new node; Home on the first point keeps the one there.
-    expect(liveRegion()).toBe(announced)
-    expect(liveRegion()?.textContent).toBe('Engaged views 600, Views 700')
+      await press('Home')
+      expect(shown()[0]?.[0]).toBe('1')
+      // A new announcement is a new node; Home on the first point keeps the one there.
+      expect(liveRegion()).toBe(announced)
+      expect(liveRegion()?.textContent).toBe('Engaged views 600, Views 700')
 
-    await press('End')
-    expect(shown()[0]?.[0]).toBe('2')
-    expect(liveRegion()?.textContent).toBe('Engaged views 600, Views 800')
+      await press('End')
+      expect(shown()[0]?.[0]).toBe('2')
+      expect(liveRegion()?.textContent).toBe('Engaged views 600, Views 800')
 
-    await press('Escape')
-    expect(shown()[0]?.[1]).toBe(sliderTextOf(null))
-    expect(liveRegion()?.textContent).toBe('')
-  })
+      await press('Escape')
+      expect(shown()[0]?.[1]).toBe(sliderTextOf(null))
+      expect(liveRegion()?.textContent).toBe('')
+    },
+  )
 
   // creator-analytics#374: a pointer empties the live region, so a key step onto the point it
   // holds reads that point, rather than nothing again. The move goes to the library's svg in its
   // own coordinates (viewBox 0 0 640 320), which happy-dom's identity `getScreenCTM` resolves.
-  test.for([
-    ['Home', 0, '1', 'Engaged views 600, Views 700'],
-    ['End', 640, '2', 'Engaged views 600, Views 800'],
-  ] as const)(
-    'announces the values when %s lands on the day the pointer already holds',
-    async ([key, clientX, day, values]) => {
-      const { firstPlot, press, liveRegion } = await stackedPlots()
+  test.for(
+    chartToggleStates.flatMap(
+      (toggles) =>
+        [
+          ['Home', toggles, 0, '1', 'Engaged views 600, Views 700'],
+          ['End', toggles, 640, '2', 'Engaged views 600, Views 800'],
+        ] as const,
+    ),
+  )(
+    'announces the values when %s lands on the day the pointer already holds, with release_chart_toggles %s',
+    async ([key, toggles, clientX, day, values]) => {
+      const { firstPlot, press, liveRegion } = await stackedPlots(toggles)
       const svg = firstPlot.querySelector('.cursor-plot-chart svg')
       if (!svg) throw new Error('No library svg in the plot')
       await act(async () => {
@@ -2331,36 +2374,42 @@ describe("a video's detail screen", () => {
 
   // A new window's read clears the screen behind its placeholder, so the charts mount again on the
   // new days: this pins what a creator sees, the card gone, whichever rule hides it.
-  test('hides the card on every stacked chart and empties the live region when a date range brings another day count', async () => {
-    const api = installFakeApi()
-    const { container } = await render('videos/video-1')
-    const plots = () => [...container.querySelectorAll<HTMLElement>('.metric-chart .chart-plot')]
-    const [firstPlot] = plots()
-    if (!firstPlot) throw new Error('No metric chart plot')
-    await act(async () => firstPlot.focus())
-    await act(async () => {
-      firstPlot.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
-    })
-    expect(plots().map((plot) => plot.getAttribute('aria-valuetext'))).toEqual([
-      'Oct 3, 2026',
-      'Oct 3, 2026',
-    ])
-    const liveRegion = () =>
-      container.querySelector('.metric-chart p.visually-hidden[aria-live="polite"] > span')
-    expect(liveRegion()?.textContent).toBe('Engaged views 600, Views 700')
+  test.for(chartToggleStates)(
+    'hides the card on every stacked chart and empties the live region when a date range brings another day count, with release_chart_toggles %s',
+    async (toggles) => {
+      const api = withChartToggles(
+        installFakeApi(toggles === 'on' ? { chartChoice: ['engagedViews', 'watchTime'] } : {}),
+        toggles === 'on',
+      )
+      const { container } = await render('videos/video-1')
+      const plots = () => [...container.querySelectorAll<HTMLElement>('.metric-chart .chart-plot')]
+      const [firstPlot] = plots()
+      if (!firstPlot) throw new Error('No metric chart plot')
+      await act(async () => firstPlot.focus())
+      await act(async () => {
+        firstPlot.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+      })
+      expect(plots().map((plot) => plot.getAttribute('aria-valuetext'))).toEqual([
+        'Oct 3, 2026',
+        'Oct 3, 2026',
+      ])
+      const liveRegion = () =>
+        container.querySelector('.metric-chart p.visually-hidden[aria-live="polite"] > span')
+      expect(liveRegion()?.textContent).toBe('Engaged views 600, Views 700')
 
-    api.days = [
-      { day: '2026-10-02', engagedViews: 100, views: 200, estimatedMinutesWatched: 60 },
-      ...api.days,
-    ]
-    await choose(container, 'Date range', 'last90')
+      api.days = [
+        { day: '2026-10-02', engagedViews: 100, views: 200, estimatedMinutesWatched: 60 },
+        ...api.days,
+      ]
+      await choose(container, 'Date range', 'last90')
 
-    expect(plots().map((plot) => plot.getAttribute('aria-valuetext'))).toEqual([
-      sliderTextOf(null),
-      sliderTextOf(null),
-    ])
-    expect(liveRegion()?.textContent ?? '').toBe('')
-  })
+      expect(plots().map((plot) => plot.getAttribute('aria-valuetext'))).toEqual([
+        sliderTextOf(null),
+        sliderTextOf(null),
+      ])
+      expect(liveRegion()?.textContent ?? '').toBe('')
+    },
+  )
 
   // The retention section has no class of its own, so each of its two plots is found by its slider
   // role and its approved accessible name, with the app's own live region beside it. fakeVideo has
@@ -2517,8 +2566,8 @@ describe("a video's detail screen in Revenue only (stillstats#104)", () => {
    * A video with a retention curve and a traffic source that earned $5.48 over its 1,200 engaged
    * views, on a channel with revenue consent, in Revenue only.
    */
-  function revenueOnlyDetailApi(): FakeApi {
-    const api = earningDetailApi(revenueOnlySaved)
+  function revenueOnlyDetailApi(saved: Preferences = {}): FakeApi {
+    const api = earningDetailApi({ ...revenueOnlySaved, ...saved })
     api.retention = retentionCurve
     api.trafficSources = [{ type: 'YT_SEARCH', engagedViews: 1000, views: 1200 }]
     return api
@@ -2596,8 +2645,9 @@ describe("a video's detail screen in Revenue only (stillstats#104)", () => {
     beforeEach(() => setViewport({ width: 375, height: 812 }))
     afterEach(() => setViewport({ width: 1024, height: 768 }))
 
+    // With release_chart_toggles off, the flag-off screen, which #297 removes with the flag.
     test('the revenue card chooses no chart, the revenue chart shows alone, and no chart choice is saved', async () => {
-      const api = revenueOnlyDetailApi()
+      const api = withChartToggles(revenueOnlyDetailApi(), false)
       const { container } = await render('videos/video-1')
 
       expect(container.querySelector('button.card-choose')).toBeNull()
@@ -2614,34 +2664,43 @@ describe("a video's detail screen in Revenue only (stillstats#104)", () => {
     })
   })
 
-  test('Everything applied from the layout dialog brings back every card, chart and section, "Sponsor report" included', async () => {
-    revenueOnlyDetailApi()
-    const { container } = await render('videos/video-1')
-    expect(headLinksIn(container)).not.toContain('Sponsor report')
+  // With release_chart_toggles on, the saved chart choice of the four charts shows them again.
+  test.for(chartToggleStates)(
+    'Everything applied from the layout dialog brings back every card, chart and section, "Sponsor report" included, with release_chart_toggles %s',
+    async (toggles) => {
+      withChartToggles(
+        revenueOnlyDetailApi(
+          toggles === 'on' ? { chartChoice: ['engagedViews', 'watchTime', 'revenue', 'rpm'] } : {},
+        ),
+        toggles === 'on',
+      )
+      const { container } = await render('videos/video-1')
+      expect(headLinksIn(container)).not.toContain('Sponsor report')
 
-    await applyLayout(container, 'Everything')
+      await applyLayout(container, 'Everything')
 
-    expect(headLinksIn(container)).toEqual([
-      'Watch on YouTube',
-      'Edit in YouTube Studio',
-      'Sponsor report',
-    ])
-    expect(cardsIn(container).map(({ label }) => label)).toEqual([
-      'Engaged views',
-      'Watch hours',
-      'Estimated revenue',
-    ])
-    expect(cardsIn(container)[2]?.detail).toBe('RPM: $4.57')
-    expect(container.querySelector('.figures-smaller')).not.toBeNull()
-    expect(chartHeadingsIn(container)).toEqual([
-      'Engaged views and views',
-      'Watch hours',
-      'Estimated revenue',
-      'RPM',
-    ])
-    expect(sectionHeadingsIn(container)).toEqual(expect.arrayContaining(hiddenSections))
-    expect(container.querySelector('.video-player')).not.toBeNull()
-  })
+      expect(headLinksIn(container)).toEqual([
+        'Watch on YouTube',
+        'Edit in YouTube Studio',
+        'Sponsor report',
+      ])
+      expect(cardsIn(container).map(({ label }) => label)).toEqual([
+        'Engaged views',
+        'Watch hours',
+        'Estimated revenue',
+      ])
+      expect(cardsIn(container)[2]?.detail).toBe('RPM: $4.57')
+      expect(container.querySelector('.figures-smaller')).not.toBeNull()
+      expect(chartHeadingsIn(container)).toEqual([
+        'Engaged views and views',
+        'Watch hours',
+        'Estimated revenue',
+        'RPM',
+      ])
+      expect(sectionHeadingsIn(container)).toEqual(expect.arrayContaining(hiddenSections))
+      expect(container.querySelector('.video-player')).not.toBeNull()
+    },
+  )
 })
 
 describe('the RPM chart and its chooser (creator-analytics#356)', () => {
@@ -2653,8 +2712,9 @@ describe('the RPM chart and its chooser (creator-analytics#356)', () => {
     return line
   }
 
+  // With release_chart_toggles off, the flag-off screen, which #297 removes with the flag.
   test('where the charts stack, the RPM chart is the fourth, after the revenue chart', async () => {
-    earningDetailApi()
+    withChartToggles(earningDetailApi(), false)
     const { container } = await render('videos/video-1')
 
     expect(headingsIn(container)).toEqual([
@@ -2681,8 +2741,9 @@ describe('the RPM chart and its chooser (creator-analytics#356)', () => {
       expect(headingsIn(container)).toEqual(['Engaged views and views'])
     })
 
+    // With release_chart_toggles off, the flag-off screen, which #297 removes with the flag.
     test('a press on the RPM line shows the RPM chart alone, pressed, and saves, writes and sends the choice', async () => {
-      const api = earningDetailApi()
+      const api = withChartToggles(earningDetailApi(), false)
       const { container, address } = await render('videos/video-1')
 
       await click(rpmLineIn(container))
@@ -2717,7 +2778,7 @@ describe('the RPM chart and its chooser (creator-analytics#356)', () => {
     // A choice of several, made with release_chart_toggles on (stillstats#289), shows its first
     // chart in the fixed chart order where only one chart shows.
     test('a saved chart choice of RPM and watch hours shows the watch hours chart alone', async () => {
-      earningDetailApi({ chartChoice: ['rpm', 'watchTime'] })
+      withChartToggles(earningDetailApi({ chartChoice: ['rpm', 'watchTime'] }), false)
       const { container } = await render('videos/video-1')
 
       expect(headingsIn(container)).toEqual(['Watch hours'])
@@ -3381,8 +3442,9 @@ describe('the channel summary and its charts in Revenue only (stillstats#102)', 
     expect(buttonNamed(container, 'Hide revenue sources')).toBeTruthy()
   })
 
+  // With release_chart_toggles off, the flag-off screen, which #297 removes with the flag.
   test('no upload marker and no upload day line show, with an upload in the window', async () => {
-    revenueOnlyApi()
+    withChartToggles(revenueOnlyApi(), false)
     const { container } = await render()
 
     expect(container.querySelector('.upload-markers')).toBeNull()
@@ -3393,8 +3455,9 @@ describe('the channel summary and its charts in Revenue only (stillstats#102)', 
     beforeEach(() => setViewport({ width: 375, height: 812 }))
     afterEach(() => setViewport({ width: 1024, height: 768 }))
 
+    // With release_chart_toggles off, the flag-off screen, which #297 removes with the flag.
     test('no card chooses a chart, the revenue chart shows alone, and the saved chart card stays', async () => {
-      const api = revenueOnlyApi({ chartCard: 'watchTime' })
+      const api = withChartToggles(revenueOnlyApi({ chartCard: 'watchTime' }), false)
       const { container } = await render()
 
       expect(container.querySelector('button.card-choose, button.card-choose-detail')).toBeNull()
@@ -3434,8 +3497,9 @@ describe('the channel summary and its charts in Revenue only (stillstats#102)', 
     },
   )
 
+  // With release_chart_toggles off, the flag-off screen, which #297 removes with the flag.
   test('Everything applied from the layout dialog brings back every metric card, every chart in the saved mode and the windows after publish, with no reload', async () => {
-    revenueOnlyApi({ chartMode: 'aggregate' })
+    withChartToggles(revenueOnlyApi({ chartMode: 'aggregate' }), false)
     const { container } = await render()
     expect(cardsIn(container)).toHaveLength(1)
 
@@ -3454,6 +3518,47 @@ describe('the channel summary and its charts in Revenue only (stillstats#102)', 
     ])
     expect(headingsIn(container)).toEqual([
       'Engaged views and views',
+      'Watch hours',
+      'Estimated revenue',
+      'RPM',
+    ])
+    expect(pressedModeIn(container)).toBe('Running total')
+    expect(container.querySelector('.upload-markers')).not.toBeNull()
+    expect(windowsIn(container)).toContain('first7')
+  })
+
+  // With the toggles on, the saved chart choice of the four charts shows them in the layout's card
+  // order, and the engaged views chart's heading names engaged views alone (stillstats#293).
+  test('Everything applied from the layout dialog brings back every metric card, every chart of the saved chart choice in the saved mode and the windows after publish, with no reload, with release_chart_toggles on', async () => {
+    const api = withChartToggles(
+      revenueOnlyApi({
+        chartMode: 'aggregate',
+        chartChoice: ['engagedViews', 'watchTime', 'revenue', 'rpm'],
+      }),
+      true,
+    )
+    api.clientSettings = {
+      ...api.clientSettings,
+      flags: { ...api.clientSettings.flags, release_chart_grouping: false },
+    }
+    const { container } = await render()
+    expect(cardsIn(container)).toHaveLength(1)
+
+    await applyLayout(container, 'Everything')
+
+    expect(cardsIn(container).map(({ label, detail }) => ({ label, detail }))).toEqual([
+      { label: 'Engaged views', detail: '1,500 views' },
+      { label: 'Watch hours', detail: undefined },
+      { label: 'Estimated revenue', detail: 'RPM: $4.57' },
+      { label: 'Views', detail: undefined },
+      { label: 'Subscribers gained', detail: undefined },
+      { label: 'Average view duration', detail: undefined },
+      { label: 'Impressions', detail: undefined },
+      { label: 'Impressions click-through rate', detail: undefined },
+      { label: 'Subscribers', detail: undefined },
+    ])
+    expect(headingsIn(container)).toEqual([
+      'Engaged views',
       'Watch hours',
       'Estimated revenue',
       'RPM',
@@ -3611,6 +3716,17 @@ describe('the RPM switch on Settings (creator-analytics#357)', () => {
   })
 
   describe("on a video's page, ads are half the revenue", () => {
+    /**
+     * The video's page with the switch saved `on`: with release_chart_toggles off, every chart
+     * stacks; with it on, the RPM chart shows as the saved chart choice.
+     */
+    function rpmPageApi(on: boolean, toggles: ChartToggleState): FakeApi {
+      const saved: Preferences = { rpmAdsAndPremiumOnly: on }
+      return withChartToggles(
+        earningDetailApi(toggles === 'on' ? { ...saved, chartChoice: ['rpm'] } : saved),
+        toggles === 'on',
+      )
+    }
     /** The numbers table's RPM cells, by row, then its total row's. */
     function numbersTableRpmOf(container: HTMLElement) {
       const table = container.querySelector('.numbers-table table')
@@ -3663,53 +3779,64 @@ describe('the RPM switch on Settings (creator-analytics#357)', () => {
 
     // $2.74 of ads over 1,200 engaged views, against $5.48 in all. By day, $1.50 and $1.24 of ads
     // over 600 each, against $3.00 and $2.48.
-    test('with the switch on, the revenue card, the numbers table and the RPM chart count only ads and YouTube Premium', async () => {
-      earningDetailApi({ rpmAdsAndPremiumOnly: true })
-      const { container } = await render('videos/video-1')
+    test.for(chartToggleStates)(
+      'with the switch on, the revenue card, the numbers table and the RPM chart count only ads and YouTube Premium, with release_chart_toggles %s',
+      async (toggles) => {
+        rpmPageApi(true, toggles)
+        const { container } = await render('videos/video-1')
 
-      expect(rpmLineOf(container)).toBe('RPM: $2.28')
-      expect(numbersTableRpmOf(container)).toEqual({ rows: ['$2.07', '$2.50'], total: ['$2.28'] })
-      expect(await rpmChartCardOf(container)).toBe('RPM $2.07')
-    })
+        expect(rpmLineOf(container)).toBe('RPM: $2.28')
+        expect(numbersTableRpmOf(container)).toEqual({ rows: ['$2.07', '$2.50'], total: ['$2.28'] })
+        expect(await rpmChartCardOf(container)).toBe('RPM $2.07')
+      },
+    )
 
-    test('with the switch off, each RPM counts the whole revenue, as before', async () => {
-      earningDetailApi({ rpmAdsAndPremiumOnly: false })
-      const { container } = await render('videos/video-1')
+    test.for(chartToggleStates)(
+      'with the switch off, each RPM counts the whole revenue, as before, with release_chart_toggles %s',
+      async (toggles) => {
+        rpmPageApi(false, toggles)
+        const { container } = await render('videos/video-1')
 
-      expect(rpmLineOf(container)).toBe('RPM: $4.57')
-      expect(numbersTableRpmOf(container)).toEqual({ rows: ['$4.13', '$5.00'], total: ['$4.57'] })
-      expect(await rpmChartCardOf(container)).toBe('RPM $4.13')
-    })
+        expect(rpmLineOf(container)).toBe('RPM: $4.57')
+        expect(numbersTableRpmOf(container)).toEqual({ rows: ['$4.13', '$5.00'], total: ['$4.57'] })
+        expect(await rpmChartCardOf(container)).toBe('RPM $4.13')
+      },
+    )
 
     // With the switch on, $1.50 and $1.24 of ads over 600 engaged views each: an RPM of $2.50, the
     // scale's top, then $2.07, 0.83 of it. With it off, $5.00 and $4.13 against a top of $5.
-    test.each([
-      [true, '$2.5'],
-      [false, '$5'],
-    ])(
-      "with the switch saved %s, the RPM chart's scale tops at %s and its line draws each day's RPM against it",
-      async (on, top) => {
-        earningDetailApi({ rpmAdsAndPremiumOnly: on })
+    test.each(
+      chartToggleStates.flatMap((toggles) => [
+        [true, '$2.5', toggles],
+        [false, '$5', toggles],
+      ]),
+    )(
+      "with the switch saved %s, the RPM chart's scale tops at %s and its line draws each day's RPM against it, with release_chart_toggles %s",
+      async (on, top, toggles) => {
+        rpmPageApi(on, toggles)
         const { container } = await render('videos/video-1')
 
         expect(rpmScaleAndLineOf(container)).toEqual({ labels: [top, '0'], heights: [1, 0.83] })
       },
     )
 
-    test('every RPM label stays RPM with the switch on', async () => {
-      earningDetailApi({ rpmAdsAndPremiumOnly: true })
-      const { container } = await render('videos/video-1')
+    test.for(chartToggleStates)(
+      'every RPM label stays RPM with the switch on, with release_chart_toggles %s',
+      async (toggles) => {
+        rpmPageApi(true, toggles)
+        const { container } = await render('videos/video-1')
 
-      expect(rpmLineOf(container)?.startsWith('RPM: ')).toBe(true)
-      expect(
-        [...container.querySelectorAll('.metric-chart h2')].map(({ textContent }) => textContent),
-      ).toContain('RPM')
-      expect(
-        [...container.querySelectorAll('.numbers-table thead th')].some(
-          ({ textContent }) => (textContent ?? '').replace(/[↑↓]/g, '') === 'RPM',
-        ),
-      ).toBe(true)
-    })
+        expect(rpmLineOf(container)?.startsWith('RPM: ')).toBe(true)
+        expect(
+          [...container.querySelectorAll('.metric-chart h2')].map(({ textContent }) => textContent),
+        ).toContain('RPM')
+        expect(
+          [...container.querySelectorAll('.numbers-table thead th')].some(
+            ({ textContent }) => (textContent ?? '').replace(/[↑↓]/g, '') === 'RPM',
+          ),
+        ).toBe(true)
+      },
+    )
   })
 
   // The channel earned $5.48 over its 1,200 engaged views, $2.74 of it from ads, on both days.
@@ -7830,20 +7957,24 @@ describe('the channel summary on the grid', () => {
     )
   })
 
+  // With release_chart_toggles off, the flag-off screen, which #297 removes with the flag.
   test("while the summary is read, its placeholder holds the layout's places in its order, at the same widths, the charts and the numbers table each their own", async () => {
-    const api = installFakeApi({
-      layout: {
-        version: 1,
-        cards: [
-          { type: 'numbersTable', width: 8 },
-          { type: 'revenue', width: 5 },
-          { type: 'getMoreViews', width: 3 },
-          { type: 'charts', width: 12 },
-        ],
-        audience: true,
-        retention: true,
-      },
-    })
+    const api = withChartToggles(
+      installFakeApi({
+        layout: {
+          version: 1,
+          cards: [
+            { type: 'numbersTable', width: 8 },
+            { type: 'revenue', width: 5 },
+            { type: 'getMoreViews', width: 3 },
+            { type: 'charts', width: 12 },
+          ],
+          audience: true,
+          retention: true,
+        },
+      }),
+      false,
+    )
     holdBoth(api, 'GET /api/channels/c-1/summary')
     const { container } = await render()
     const places = [
@@ -7868,6 +7999,55 @@ describe('the channel summary on the grid', () => {
     ])
     expect(places[0]?.querySelector('.placeholder-chart')).toBeNull()
     expect(places[3]?.querySelector('.placeholder-table')).toBeNull()
+  })
+
+  // With the toggles on, a part holds a place only where the page expects it to draw
+  // (stillstats#333), so the channel has revenue consent, and the layout's revenue card draws the
+  // revenue chart and the numbers table's revenue columns. With no engaged views card the RPM chart
+  // draws nowhere, so the charts place holds the one chart place of the saved revenue chart.
+  test("while the summary is read, its placeholder holds the layout's places in its order, at the same widths, the charts and the numbers table each their own, with release_chart_toggles on", async () => {
+    const api = withChartToggles(
+      earningDetailApi({
+        layout: {
+          version: 1,
+          cards: [
+            { type: 'numbersTable', width: 8 },
+            { type: 'revenue', width: 5 },
+            { type: 'getMoreViews', width: 3 },
+            { type: 'charts', width: 12 },
+          ],
+          audience: true,
+          retention: true,
+        },
+        chartChoice: ['revenue'],
+      }),
+      true,
+    )
+    holdBoth(api, 'GET /api/channels/c-1/summary')
+    const { container } = await render()
+    const places = [
+      ...(container
+        .querySelector('.placeholders')
+        ?.querySelectorAll<HTMLElement>('.summary-grid > [data-card-type]') ?? []),
+    ]
+
+    expect(
+      places.map((place) => [
+        place.dataset.cardType,
+        Number(place.style.getPropertyValue('--card-width')),
+        place.querySelector(
+          '.placeholder-card, .placeholder-short-card, .placeholder-table, .placeholder-chart',
+        )?.classList[1],
+      ]),
+    ).toEqual([
+      ['numbersTable', 8, 'placeholder-table'],
+      ['revenue', 5, 'placeholder-card'],
+      ['getMoreViews', 3, 'placeholder-short-card'],
+      ['charts', 12, 'placeholder-chart'],
+    ])
+    expect(places[0]?.querySelector('.placeholder-chart')).toBeNull()
+    expect(places[3]?.querySelector('.placeholder-table')).toBeNull()
+    expect(places[3]?.querySelectorAll('.placeholder-chart')).toHaveLength(1)
   })
 })
 
@@ -13701,8 +13881,8 @@ describe('the admin feedback screen (creator-analytics#583)', () => {
 describe("a paid channel's impressions and CTR history in the channel summary (creator-analytics#783)", () => {
   // The fake summary's days run 2026-10-02 to 2026-10-04, and the history holds the last two: 100
   // impressions at 10%, then 300 at 2%, a channel CTR of 4% over both.
-  function paidApi(): FakeApi {
-    const api = installFakeApi()
+  function paidApi(saved: Preferences = {}): FakeApi {
+    const api = installFakeApi(saved)
     api.summaryDays = [
       { day: '2026-10-02', engagedViews: 600, views: 700, estimatedMinutesWatched: 300 },
       {
@@ -13802,54 +13982,75 @@ describe("a paid channel's impressions and CTR history in the channel summary (c
     },
   )
 
-  test('the impressions and CTR charts read each day daily, and the sum and the channel CTR to date as a running total', async () => {
-    paidApi()
-    const { container } = await render()
-    const daily = [
-      await chartNamed(container, 'Impressions').readAfter('End'),
-      await chartNamed(container, 'Impressions click-through rate').readAfter('End'),
-    ]
+  /**
+   * The paid channel with release_chart_toggles off, where every chart stacks, or on, with the
+   * saved chart choice `chartChoice`.
+   */
+  function paidApiWith(toggles: ChartToggleState, chartChoice: ChartCard[]): FakeApi {
+    return withChartToggles(paidApi(toggles === 'on' ? { chartChoice } : {}), toggles === 'on')
+  }
 
-    await click(buttonNamed(container, 'Running total'))
-    const running = [
-      await chartNamed(container, 'Impressions').readAfter('End'),
-      await chartNamed(container, 'Impressions click-through rate').readAfter('End'),
-    ]
+  test.for(chartToggleStates)(
+    'the impressions and CTR charts read each day daily, and the sum and the channel CTR to date as a running total, with release_chart_toggles %s',
+    async (toggles) => {
+      const api = paidApiWith(toggles, ['impressions', 'ctr'])
+      api.clientSettings = {
+        ...api.clientSettings,
+        flags: { ...api.clientSettings.flags, release_chart_grouping: false },
+      }
+      const { container } = await render()
+      const daily = [
+        await chartNamed(container, 'Impressions').readAfter('End'),
+        await chartNamed(container, 'Impressions click-through rate').readAfter('End'),
+      ]
 
-    expect({ daily, running }).toEqual({
-      daily: ['Impressions 300', 'CTR 2.0%'],
-      running: ['Impressions 400', 'CTR 4.0%'],
-    })
-  })
+      await click(buttonNamed(container, 'Running total'))
+      const running = [
+        await chartNamed(container, 'Impressions').readAfter('End'),
+        await chartNamed(container, 'Impressions click-through rate').readAfter('End'),
+      ]
 
-  test('a range that starts before the history: the cards say how many of its days the history holds, only the history charts mark it, and a day before it reads no impressions', async () => {
-    paidApi()
-    const { container } = await render()
+      expect({ daily, running }).toEqual({
+        daily: ['Impressions 300', 'CTR 2.0%'],
+        running: ['Impressions 400', 'CTR 4.0%'],
+      })
+    },
+  )
 
-    expect(
-      cardsIn(container)
-        .slice(6, 8)
-        .map(({ detail }) => detail),
-    ).toEqual(['2 of 3 days', '2 of 3 days'])
-    const marked = [...container.querySelectorAll('.metric-chart')].flatMap((chart) =>
-      chart.querySelector('.history-start-line')
-        ? [
-            [
-              chart.querySelector('h2')?.textContent,
-              (chart.querySelector('.history-start-line') as HTMLElement).style.left,
-            ],
-          ]
-        : [],
-    )
-    expect(marked).toEqual([
-      ['Impressions', '50%'],
-      ['Impressions click-through rate', '50%'],
-    ])
-    expect(await chartNamed(container, 'Impressions').readAfter('Home')).toBe('Impressions')
-  })
+  // With the toggles on, the engaged views chart shows too, so the mark on the history charts alone
+  // means something.
+  test.for(chartToggleStates)(
+    'a range that starts before the history: the cards say how many of its days the history holds, only the history charts mark it, and a day before it reads no impressions, with release_chart_toggles %s',
+    async (toggles) => {
+      paidApiWith(toggles, ['engagedViews', 'impressions', 'ctr'])
+      const { container } = await render()
 
+      expect(
+        cardsIn(container)
+          .slice(6, 8)
+          .map(({ detail }) => detail),
+      ).toEqual(['2 of 3 days', '2 of 3 days'])
+      const marked = [...container.querySelectorAll('.metric-chart')].flatMap((chart) =>
+        chart.querySelector('.history-start-line')
+          ? [
+              [
+                chart.querySelector('h2')?.textContent,
+                (chart.querySelector('.history-start-line') as HTMLElement).style.left,
+              ],
+            ]
+          : [],
+      )
+      expect(marked).toEqual([
+        ['Impressions', '50%'],
+        ['Impressions click-through rate', '50%'],
+      ])
+      expect(await chartNamed(container, 'Impressions').readAfter('Home')).toBe('Impressions')
+    },
+  )
+
+  // With release_chart_toggles off, the flag-off screen, which #297 removes with the flag.
   test('a free channel, whose summary carries no history, shows the impressions and CTR cards saying none is stored, and no impressions or CTR chart (stillstats#133)', async () => {
-    const api = installFakeApi()
+    const api = withChartToggles(installFakeApi(), false)
     api.summaryDays = api.days
     const { container } = await render()
 
@@ -13864,6 +14065,27 @@ describe("a paid channel's impressions and CTR history in the channel summary (c
     expect(
       [...container.querySelectorAll('.metric-chart h2')].map(({ textContent }) => textContent),
     ).toEqual(['Engaged views and views', 'Watch hours'])
+  })
+
+  // A saved choice of the history charts alone draws nothing on a channel with no history, so the
+  // summary shows its fallback, the first chart of the layout's cards, as the views chart's heading
+  // names engaged views alone with the toggles on (stillstats#293, stillstats#351).
+  test('a free channel, whose summary carries no history, shows the impressions and CTR cards saying none is stored, and no impressions or CTR chart even when they are the saved chart choice, with release_chart_toggles on (stillstats#133)', async () => {
+    const api = withChartToggles(installFakeApi({ chartChoice: ['impressions', 'ctr'] }), true)
+    api.summaryDays = api.days
+    const { container } = await render()
+
+    expect(cardsIn(container).slice(6, 8)).toEqual([
+      { label: 'Impressions', text: 'No stored history in this range', detail: undefined },
+      {
+        label: 'Impressions click-through rate',
+        text: 'No stored history in this range',
+        detail: undefined,
+      },
+    ])
+    expect(
+      [...container.querySelectorAll('.metric-chart h2')].map(({ textContent }) => textContent),
+    ).toEqual(['Engaged views'])
   })
 })
 
@@ -14133,8 +14355,9 @@ describe("a paid channel's impressions and CTR in the video list and on the vide
         (card) => card.querySelector('dt')?.textContent === label,
       )
 
+    // With release_chart_toggles off, the flag-off screen, which #297 removes with the flag.
     test("the video's impressions and CTR cards choose no chart, and the cards before them still choose theirs", async () => {
-      const api = installFakeApi()
+      const api = withChartToggles(installFakeApi(), false)
       api.trafficSources = [
         { type: 'YT_SEARCH', engagedViews: 50, views: 60, impressions: 3000, ctr: 0.021 },
       ]
@@ -14194,8 +14417,8 @@ describe('a free channel shows only its own numbers, and the upgrade screen (cre
   }
 
   /** The paid channel of the same product, whose answers carry its history. */
-  function paidApi(): FakeApi {
-    const api = installFakeApi()
+  function paidApi(saved: Preferences = {}): FakeApi {
+    const api = installFakeApi(saved)
     api.entitlements = entitlementsOf(
       { blocks: 1, slotsInUse: 1 },
       { channelId: fakeChannel.id, tier: 'paid' },
@@ -14285,18 +14508,25 @@ describe('a free channel shows only its own numbers, and the upgrade screen (cre
     expect(container.textContent).not.toMatch(/sample/i)
   })
 
-  test("a Pro channel still sees its own impressions and CTR in the summary's cards, charts, numbers table and video list, with no sample mark", async () => {
-    paidApi()
-    const { container } = await render('?window=last28')
+  // With release_chart_toggles on, the impressions and CTR charts show as the saved chart choice.
+  test.for(chartToggleStates)(
+    "a Pro channel still sees its own impressions and CTR in the summary's cards, charts, numbers table and video list, with no sample mark, with release_chart_toggles %s",
+    async (toggles) => {
+      withChartToggles(
+        paidApi(toggles === 'on' ? { chartChoice: ['impressions', 'ctr'] } : {}),
+        toggles === 'on',
+      )
+      const { container } = await render('?window=last28')
 
-    expect(reachOn(container)).toEqual({
-      cards: ['Impressions', 'Impressions click-through rate'],
-      charts: ['Impressions', 'Impressions click-through rate'],
-      table: ['Impressions', 'CTR'],
-      list: ['Impressions', 'CTR'],
-    })
-    expect(container.textContent).not.toMatch(/sample/i)
-  })
+      expect(reachOn(container)).toEqual({
+        cards: ['Impressions', 'Impressions click-through rate'],
+        charts: ['Impressions', 'Impressions click-through rate'],
+        table: ['Impressions', 'CTR'],
+        list: ['Impressions', 'CTR'],
+      })
+      expect(container.textContent).not.toMatch(/sample/i)
+    },
+  )
 
   test("a Pro channel still sees its own impressions and CTR in a video's traffic sources", async () => {
     paidApi()

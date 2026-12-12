@@ -1398,8 +1398,13 @@ describe("the numbers table's columns follow the layout's card order, with relea
     expect(tableColumnsIn(await render())).toEqual(reorderedColumns)
   })
 
+  // The last heading reads "Other sources" only with release_summary_rhythm off (stillstats#383).
   test('with the revenue sources shown, they sit right after RPM, under their heading', async () => {
-    orderedApi({ layout: reorderedLayout, revenueSources: true })
+    const api = orderedApi({ layout: reorderedLayout, revenueSources: true })
+    api.clientSettings = {
+      ...api.clientSettings,
+      flags: { ...api.clientSettings.flags, release_summary_rhythm: false },
+    }
     const container = await render()
 
     expect(tableColumnsIn(container)).toEqual([
