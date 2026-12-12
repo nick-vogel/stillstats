@@ -49,7 +49,9 @@
 // pair's cursor apart from the stacked charts' (creator-analytics#370), under a tap beside a point
 // (creator-analytics#390) and a finger scroll (creator-analytics#396), then the launch chart under
 // a pointer, at its nearest point in both directions, under the keys, a tap (creator-analytics#371)
-// and a finger scroll (creator-analytics#396), then the Audience screen's cards in more than one
+// and a finger scroll (creator-analytics#396), and its card over the video list at 1440px on a
+// layout of the engaged views card alone, which nothing of the list paints over (stillstats#384),
+// then the Audience screen's cards in more than one
 // column at the desktop width, in more at 2560px, and in one at 375px, at each as many columns as
 // 18rem ones fit, no card taller than its content and each card in the column the packing by height
 // assigns, in DOM order down each column (creator-analytics#711), its
@@ -186,13 +188,39 @@
 // at 1440px and 375px; at 1440px when a comparing card of the first two rows on Last 28 days is not
 // one line taller than on Lifetime, or, with the comparison preference off, not Lifetime's height;
 // and on Last 365 days and the channel's too-new first 28 days, at 3, 4, 5 and 6 columns on a
-// 640px grid and at 320px, when a change line is taller than one line or wider than its card. At 1440px and 375px a real
+// 640px grid and at 1440px, 375px and 320px, when a change line is taller than one line or wider than
+// its card, or on Last 365 days when the impressions or CTR line is not "No history". At 1440px and 375px a real
 // press on "About this revenue" and on "About the stored history" opens each card's toggletip,
 // holding its note, inside the window, a real Escape closes it with focus back on its button, and
-// a real Enter on the button opens it again; at 1440px and 375px, in Everything and with the
-// numbers table before the charts, it fails when the charts or the numbers table starts other than
-// 1.5rem below what precedes it, or any other grid child other than 1rem, or two side by side are
-// other than 1rem apart (stillstats#256, which settles stillstats#166), and, with the rhythm off,
+// a real Enter on the button opens it again; at 1440px and 375px, in the numbers table, the
+// video list and a video's detail screen's numbers table (stillstats#413), the info button of the
+// heading that holds the line on other sources, "Other" with the revenue sources shown and the
+// revenue heading with them hidden, sits inside its label's lines and makes the heading row no
+// taller, and a real press on it opens its toggletip, holding that line, inside the window,
+// without sorting the column, and a real Escape closes it with focus back on the button
+// (stillstats#383), as the video list's Impressions heading's "About the stored
+// history" does, holding the note on the stored history, which no line above the list holds
+// (stillstats#386); on the channel screen, alone and with the card comparison
+// on, and a video's detail screen at 1440px and 375px, it fails when the controls bar's
+// line on how current the numbers are ends a control on another row than with the line taken out of
+// the layout, sits off the date range's row or out of the bar, cuts its info button or its text,
+// drops its text at 1440px, or when a real press on its button opens no toggletip inside the window
+// holding the note on the line's day, or a real Escape leaves focus off the button
+// (stillstats#385); at 1440px and 375px, on the channel screen and a video's detail screen, it
+// fails when the bar holds that line on a custom range ending before the last processed day or
+// misses it on the last 28 days, there, on a video's detail screen opened from the channel
+// screen or on the list reached by "Back to videos" from a video's detail screen opened by its
+// address, while the change's reads are held or once they land, or when
+// anything in the bar moves as the answer lands (stillstats#398); at 1440px and 375px it fails when that toggletip or an upload marker's tooltip,
+// or its button, or a chart's hover card paints over the stuck controls bar once the page scrolls
+// it under the bar, when a popup has left its button, or when the popup of a button just under the
+// bar opens other than below it, and at 1280px and 375px when anything paints over the custom
+// range's Popover, the bar's toggletip on how current the numbers are or, at 375px, the account
+// menu (stillstats#384); at 1440px and 375px, in
+// Everything and with the numbers table before the charts, it fails when the charts or the numbers
+// table starts other than 1.5rem below what precedes it, or any other grid child other than 1rem,
+// or two side by side are other than 1rem apart (stillstats#256, which settles stillstats#166),
+// and, with the rhythm off,
 // when any of those gaps is other than 1rem; and in edit mode, at 1440px and 900px, it fails when
 // the revenue, impressions or CTR card's info button and remove control share any of their boxes,
 // or a press at either's centre lands elsewhere. With the chart toggles on (`release_chart_toggles`,
@@ -215,7 +243,7 @@
 // card no shorter than with one chart; and on a video's detail screen (stillstats#292),
 // when the default shows other than engaged views alone, when a real press on the watch hours label
 // does not save a choice of two, and, the video's read held, when the placeholder holds other than
-// two chart places or the charts part, from the section's top to the note under the axis, is not
+// two chart places or the charts part, from the section's top to the bottom of its axis, is not
 // as tall as it lands; and at 1440x900 on the last 7 days, which hold the sample's losing day,
 // when a real press on the Subscribers card's label does not show the net subscribers chart after
 // engaged views, when its zero line does not lie inside its plot, strictly above its bottom edge
@@ -227,12 +255,52 @@
 // note, and with every format, or either then holds a note (stillstats#350); and at 1440x900 on a
 // video's detail screen with only impressions and CTR saved, when the engaged views label or
 // heading toggle reads on Chrome's accessibility tree as other than a button of its name, pressed
-// and disabled, or a real press on the label changes the saved choice (stillstats#351).
+// and disabled, or a real press on the label changes the saved choice (stillstats#351); and with
+// the chart grouping on beside the toggles, the summary's read held, at 1440x900 and 375px on the
+// last 28 days with engaged views and average view duration chosen in the address, when the charts'
+// top or height or the numbers table's top in the placeholder is not where it lands, under Week
+// and under Day, where the average view duration chart draws under both (stillstats#391), and on
+// the last 365 days when the toolbar's held place is not as tall as the landed toolbar under Day,
+// Week, Month or Quarter (stillstats#357); and with the same held read, at 1440x900 and 375px on
+// the last 90 and the last 28 days under Week, when the numbers table's top or height in the
+// placeholder is not where it lands, or a landed body row takes more than one line (stillstats#336);
+// and with the card comparison on too, the same held read, at 1440x900 and 375px on the last 28
+// days by day and under Week, when the charts' top or height or the numbers table's top in the
+// placeholder is not where it lands, or the engaged views chart paints no earlier line in the
+// accent at a stroke opacity under 1 before its chosen line (stillstats#281); and with the same
+// held read, at 1440x900 and 375px on the last 365 days in Running total with watch hours, RPM and
+// CTR chosen, under each grouping, when the charts' top or height or the numbers table's top in the
+// placeholder is not where it lands, a rate chart is not headed for the grouping in force, or a
+// landed rate chart's heading is taller than the one line its place holds (stillstats#382); and with
+// the same held read, at 1440x900 and 375px in Running total on the last 365 and the last 7 days,
+// when "Show numbers as" is held or lands over RPM and CTR alone, or is not held or does not land
+// beside watch hours, or the first chart's place sits other than where the landed first chart does
+// in the charts card, or the charts' top or height or the numbers table's top is not where it
+// lands; and with the toggles off, the same held read, at 1440x900 and 375px in Running total on the
+// last 365 and the last 7 days, when the modes are held or land over the one RPM chart a small
+// screen shows, or are not held or do not land beside estimated revenue or over the stack, or the
+// toolbar's place is not as tall as the toolbar, or the first chart's place sits other than where
+// the landed first chart does, or the running total note's place shows other than where the note
+// lands; and at 1440x900 and 375px on a video's detail screen in Running total, when "Show numbers
+// as" shows over the RPM chart alone or does not show beside the revenue chart (stillstats#391). In
+// a copy of Everything reordered to start with the revenue, engaged views, Subscribers and watch
+// hours cards, with the chart grouping and the card comparison both off and both on, at 1440x900 and
+// 375px, it fails when nothing saved shows other than the revenue chart alone at 10rem; when, the
+// summary's read held, on the last 28 days with engaged views, watch hours, revenue and RPM chosen
+// in the address, the charts' top or height or the numbers table's top in the placeholder is not
+// where it lands, or the charts land other than revenue, RPM, engaged views and watch hours, in
+// that order; or when the first of them is not 10rem and each after it 6rem, or the element right
+// after the first chart is not the upload marker row, or either marker row holds no marker
+// (stillstats#394); or when the landed numbers table's columns do not run the date, revenue, RPM,
+// engaged views, watch hours, views, impressions and CTR, in the order of the cards
+// (stillstats#397).
 // After those, at 1280px in light mode, it drags with
 // the real mouse (stillstats#130): outside edit mode a drag moves nothing and saves nothing; in edit mode a drag
 // of a card's handle onto another card puts it in that card's place, as the arrow keys would, with
 // focus on it and its place said, and "Done" saves that order; and a drag of its edge, at 1280px
-// and 1920px, snaps its width to whole columns, stopping at its minimum and at the full row.
+// and 1920px, snaps its width to whole columns, stopping at its minimum and at the full row; and
+// "Add card", opened by a real Enter with its button under the stuck controls bar, paints its menu
+// under the bar (stillstats#384).
 // Then it visits every route again in dark mode, at a 375px phone width, and in both, through the DevTools Emulation domain, each visit's step naming its mode
 // (creator-analytics#382). Neither support item step hides the item, which would take it off every
 // screen after it. It fails on any content security policy violation, and says which route or state
@@ -257,6 +325,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 import {
+  addDays,
   appliedCopyOf,
   type ChannelSummaryAnswer,
   daysFrom,
@@ -281,7 +350,8 @@ import {
   audienceGapRem,
   packAudienceCards,
 } from '../../../web/src/audience-columns.ts'
-import { cardNoteNames } from '../../../web/src/card-notes.ts'
+import { cardNoteNames, otherSourcesHeading } from '../../../web/src/card-notes.ts'
+import { processedNoteName } from '../../../web/src/processing.ts'
 import { revenueText } from '../../../web/src/revenue.ts'
 import { settingsName } from '../../../web/src/settings-name.ts'
 import { sidebarColumnQuery } from '../../../web/src/sidebar-column.ts'
@@ -4364,6 +4434,71 @@ try {
     await pointerAway()
     await on(slider, 'function () { this.blur() }')
     await launchStateWhere(slider, showsNoLaunch, 'Focus and the pointer leaving left a card')
+  })
+
+  // stillstats#384: on a layout of the engaged views card alone, which shows no average view
+  // duration note above the list, the launch chart's card under its plot reaches over the video
+  // list's heading row, and the list paints over none of it. The card takes no pointer events, so
+  // the step gives it them for the hit test alone.
+  await walk("state: the launch chart's card paints over the video list", async () => {
+    const { layout } = (await (await fetch(`${stub.origin}/api/me/preferences`)).json()) as {
+      layout: object
+    }
+    const putLayout = (value: object) =>
+      fetch(`${stub.origin}/api/me/preferences`, {
+        method: 'PUT',
+        body: JSON.stringify({ layout: value }),
+      })
+    await putLayout({ ...layout, cards: [{ type: 'engagedViews', width: 4 }] })
+    try {
+      await send('Emulation.setDeviceMetricsOverride', { ...wideAt(1440), mobile: false })
+      await send('Page.navigate', { url: `${stub.origin}${launchAddress}` })
+      await ready()
+      const slider = await launchSlider()
+      const at = await launchPointAt(slider, 1, 0.5)
+      await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y + 40 })
+      await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y })
+      await launchStateWhere(slider, (state) => state.card !== null, 'The pointer showed no card')
+      const hoverCard = `document.querySelector('.launch-chart .ts-chart-tooltip')`
+      const cardPointerEvents = (value: string) =>
+        evaluate(
+          `for (const each of [${hoverCard}, ...${hoverCard}.querySelectorAll('*')]) each.style.pointerEvents = '${value}'`,
+        )
+      await cardPointerEvents('auto')
+      const covered = (await evaluate(`(() => {
+        const card = ${hoverCard}
+        const list = document.querySelector('.video-list-scroll')
+        const cardBox = card.getBoundingClientRect()
+        const listBox = list.getBoundingClientRect()
+        const top = Math.max(cardBox.top, listBox.top)
+        const bottom = Math.min(cardBox.bottom, listBox.bottom)
+        if (bottom - top < 2) return { reach: Math.round(cardBox.bottom - listBox.top), at: null }
+        for (let x = cardBox.left + 1; x < cardBox.right - 1; x += 4) {
+          for (let y = top + 1; y < bottom - 1; y += 4) {
+            const shown = document.elementFromPoint(x, y)
+            if (card.contains(shown)) continue
+            const text = (shown?.textContent ?? '').trim().slice(0, 40)
+            const where = Math.round(x) + ', ' + Math.round(y)
+            const what = String(shown?.tagName).toLowerCase() + ' "' + text + '"'
+            return { reach: Math.round(cardBox.bottom - listBox.top), at: where + ': ' + what }
+          }
+        }
+        return { reach: Math.round(cardBox.bottom - listBox.top), at: null }
+      })()`)) as { reach: number; at: string | null }
+      await cardPointerEvents('')
+      await pointerAway()
+      if (covered.reach < 2) {
+        throw new Error(
+          `The launch chart's card does not reach over the video list: its bottom is ${-covered.reach}px above it`,
+        )
+      }
+      if (covered.at !== null) {
+        throw new Error(`The video list paints over the launch chart's card at ${covered.at}`)
+      }
+    } finally {
+      await putLayout(layout)
+      await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
+    }
   })
 
   /** A drawn point of the launch chart, by its line and its day, where the plot lays it out. */
@@ -8545,10 +8680,11 @@ try {
     // two rows on Last 28 days is one line, the change line's place, taller than on Lifetime, and
     // with the stored compareToEarlierRange off, set through the preferences API as the switch
     // will, as tall as on Lifetime. Then, on Last 365 days, whose changes are the sample channel's
-    // widest, and on the channel's first 28 days, where every card says it is too new, the change
-    // line of every comparing card that has one is one line and shows all its text: at each width
-    // in columns where the line's room changes (3, 4, 5 and 6), each card at that width on a grid
-    // at its narrowest, 40rem, and every card as wide as the grid at 320px, the narrowest window.
+    // widest and whose impressions and CTR say "No history", and on the channel's first 28 days,
+    // where every card says it is too new, the change line of every comparing card that has one is
+    // one line and shows all its text: at each width in columns where the line's room changes (3, 4,
+    // 5 and 6), each card at that width on a grid at its narrowest, 40rem, and in the Everything
+    // layout at 1440px and 375px, the approval sizes, and at 320px, the narrowest window.
     /** Runs `act` with the card comparison on, as `withFlags` does. */
     const withCardComparison = (act: () => Promise<void>) =>
       withFlags({ release_summary_rhythm: true, release_card_comparison: true }, act)
@@ -8761,18 +8897,30 @@ try {
             })()`)) as ChangeLineBox[] | null
           }
           if (!read || read.length === 0) return [`${where} no card shows a change line`]
-          return (read as ChangeLineBox[])
-            .filter(({ height, over }) => Math.abs(height - smallerLine) > 0.5 || over > 0)
-            .map(
-              ({ type, text, height, over }) =>
-                `${where} ${type}'s "${text}" is ${at(height)} tall and ${at(over)} too wide`,
-            )
+          const boxes = read as ChangeLineBox[]
+          // On Last 365 days the earlier range starts before the paid sample channel's history, so
+          // the impressions and CTR cards' line is the short form "No history" (stillstats#278).
+          const unreached = where.includes('Last 365 days')
+            ? ['impressions', 'ctr'].filter(
+                (type) => boxes.find((box) => box.type === type)?.text !== 'No history',
+              )
+            : []
+          return [
+            ...unreached.map((type) => `${where} ${type}'s line is not "No history"`),
+            ...boxes
+              .filter(({ height, over }) => Math.abs(height - smallerLine) > 0.5 || over > 0)
+              .map(
+                ({ type, text, height, over }) =>
+                  `${where} ${type}'s "${text}" is ${at(height)} tall and ${at(over)} too wide`,
+              ),
+          ]
         }
         const saved = (await preferencesCall('GET')) as {
           layout?: { cards: { type: string; width: number }[] }
         }
-        // Last 365 days, whose changes are the sample channel's widest, and the channel's first 28
-        // days, whose earlier range starts before the channel, so every card says it is too new.
+        // Last 365 days, whose changes are the sample channel's widest and whose earlier range
+        // starts before the stored history, and the channel's first 28 days, whose earlier range
+        // starts before the channel, so every card says it is too new.
         const ranges = [
           ['Last 365 days', '/app/?window=last365'],
           ["the channel's first 28 days", '/app/?window=custom&from=2024-08-20&to=2024-09-16'],
@@ -8802,10 +8950,12 @@ try {
           }
           await preferencesCall('DELETE')
           if (saved.layout) await preferencesCall('PUT', { layout: saved.layout })
-          await send('Emulation.setDeviceMetricsOverride', { ...wideAt(320), mobile: false })
-          for (const [name, path] of ranges) {
-            await goTo({ path, page: false })
-            problems.push(...(await lineProblems(`on ${name} at 320px`)))
+          for (const [width, metrics] of [...widths, ['320px', wideAt(320)]] as const) {
+            await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+            for (const [name, path] of ranges) {
+              await goTo({ path, page: false })
+              problems.push(...(await lineProblems(`on ${name} at ${width}`)))
+            }
           }
         } finally {
           await preferencesCall('DELETE')
@@ -8888,12 +9038,16 @@ try {
     // which has revenue and a stored history, so all six charts draw. The saved chart choice is
     // cleared before and after, so the steps start from the default and the steps after them keep it.
     /**
-     * Runs `act` with the chart toggles on and no chart choice saved; after `act` the flags go off,
+     * Runs `act` with the chart toggles on, and `flags` beside them, and no chart choice saved;
+     * after `act` the flags go off,
      * the summary's reads are let go, the saved preferences are as before with no chart choice, the
      * window is 1280px again and the page loads again with the flags off.
      */
-    async function withChartToggles(act: () => Promise<void>): Promise<void> {
-      stub.setFlags({ release_chart_toggles: true, release_summary_rhythm: true })
+    async function withChartToggles(
+      act: () => Promise<void>,
+      flags: Record<string, boolean> = {},
+    ): Promise<void> {
+      stub.setFlags({ release_chart_toggles: true, release_summary_rhythm: true, ...flags })
       const {
         chartChoice: _choice,
         chartCard: _card,
@@ -9261,6 +9415,110 @@ try {
       )
     }
 
+    // stillstats#394: with the toggles on, the charts follow the layout's cards. In a copy of
+    // Everything whose cards start revenue, engaged views, Subscribers and watch hours, at 1440x900
+    // and 375px, with the chart grouping and the card comparison both off and both on, as staging
+    // runs all four flags: nothing saved shows the revenue chart alone at 10rem; with the summary's
+    // read held through the Fetch domain, on the last 28 days with engaged views, watch hours,
+    // revenue and RPM chosen in the address, the charts card's top and height and the numbers
+    // table's top are the placeholder's when the numbers land, and the charts land as revenue, RPM,
+    // engaged views and watch hours; the first plots at 10rem and each after it at 6rem, and the
+    // upload marker row sits right under the first chart, with the row under the axis. The numbers
+    // table, which holds still as the numbers land, lands its columns in the order of the cards
+    // too (stillstats#397): the date, revenue, RPM, engaged views and watch hours, then the views,
+    // impressions and CTR of the cards after them.
+    const everythingReordered = (() => {
+      const { from: _from, ...layout } = appliedCopyOf('everything')
+      const first: string[] = ['revenue', 'engagedViews', 'subscribers', 'watchTime']
+      const cards = [
+        ...first.flatMap((type) => layout.cards.filter((card) => card.type === type)),
+        ...layout.cards.filter(({ type }) => !first.includes(type)),
+      ]
+      return { ...layout, cards }
+    })()
+    for (const [flagsName, flags] of [
+      ['the grouping and the comparison off', {}],
+      [
+        'the grouping and the comparison on',
+        { release_chart_grouping: true, release_card_comparison: true },
+      ],
+    ] as const) {
+      for (const [width, metrics] of widths) {
+        await walk(
+          `state: the charts follow the layout's card order with ${flagsName} at ${width}`,
+          () =>
+            withChartToggles(async () => {
+              const where = `With the chart toggles on in a reordered layout, with ${flagsName}, at ${width},`
+              await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+              const saved = (await preferencesCall('GET')) as Record<string, unknown>
+              await preferencesCall('PUT', { ...saved, layout: everythingReordered })
+              await goTo({ path: '/app/', page: false })
+              await chartsShownAre([toggleHeadings.revenue], `${where} with nothing saved`)
+              const [alone] = await slidersNamed(labelsOf([toggleHeadings.revenue]))
+              await plotHeightWithLabels(alone ?? '', 10, `${where} the default revenue chart`)
+
+              const four = [
+                toggleHeadings.revenue,
+                'RPM',
+                toggleHeadings.engagedViews,
+                toggleHeadings.watchTime,
+              ]
+              const problems: string[] = []
+              await chartsLanding(`${where} with four charts in the address,`, four, problems, {
+                path: '/app/?window=last28&card=engagedViews,watchTime,revenue,rpm',
+              })
+              if (problems.length > 0) throw new Error(problems.join('; '))
+              // The landed table's column headings, left to right, the revenue sources' heading
+              // read as the headings under it, each sort button's direction mark left out.
+              const columns = (await evaluate(`(() => {
+                const table = [...document.querySelectorAll('.numbers-table')].find((each) => each.closest('.placeholders') === null)
+                const [first, second] = table?.querySelectorAll('thead tr') ?? []
+                const nameOf = (heading) => ((heading.querySelector('button.sortable-heading') ?? heading).textContent ?? '').replace(/[↑↓]/g, '')
+                const sources = [...(second?.querySelectorAll('th') ?? [])].map(nameOf)
+                return [...(first?.querySelectorAll('th') ?? [])].flatMap((heading) => heading.getAttribute('scope') === 'colgroup' ? sources : [nameOf(heading)])
+              })()`)) as string[]
+              const cardOrder = [
+                'Date',
+                'Estimated revenue',
+                'RPM',
+                'Engaged views',
+                'Watch hours',
+                'Views',
+                'Impressions',
+                'CTR',
+              ]
+              if (columns.join('|') !== cardOrder.join('|')) {
+                throw new Error(
+                  `${where} the numbers table's columns are ${JSON.stringify(columns)}, not ${JSON.stringify(cardOrder)}`,
+                )
+              }
+              const sliders = await slidersNamed(labelsOf(four))
+              for (const [index, slider] of sliders.entries()) {
+                await plotHeightWithLabels(
+                  slider,
+                  index === 0 ? 10 : 6,
+                  `${where} the ${four[index]} chart`,
+                )
+              }
+              const markers = (await evaluate(`(() => {
+                const section = [...document.querySelectorAll('section.metric-charts')].find((each) => each.closest('.placeholders') === null)
+                const next = section?.querySelector(':scope > .metric-chart')?.nextElementSibling
+                return {
+                  underFirst: next?.matches('.upload-markers-mirror') ?? false,
+                  firstRow: next?.querySelectorAll('.upload-marker').length ?? 0,
+                  axisRow: section?.querySelectorAll(':scope > fieldset.upload-markers .upload-marker').length ?? 0,
+                }
+              })()`)) as { underFirst: boolean; firstRow: number; axisRow: number }
+              if (!markers.underFirst || markers.firstRow === 0 || markers.axisRow === 0) {
+                throw new Error(
+                  `${where} the upload marker rows are ${JSON.stringify(markers)}: no marker row right under the first chart, or a row with no marker`,
+                )
+              }
+            }, flags),
+        )
+      }
+    }
+
     // stillstats#350: with the summary's read held through the Fetch domain, at 1440x900 and 375px,
     // on the last 7 days with the net subscribers chart alone chosen in the address, the charts
     // card's top and height and the numbers table's top are the placeholder's when the numbers land,
@@ -9309,6 +9567,491 @@ try {
             }
             if (problems.length > 0) throw new Error(problems.join('; '))
           }),
+      )
+    }
+
+    // stillstats#357: with the chart grouping on beside the toggles, the summary's read held through
+    // the Fetch domain, at 1440x900 and 375px, the charts card's top and height and the numbers
+    // table's top are the placeholder's when the numbers land, on the last 28 days with engaged views
+    // and average view duration chosen in the address, under Week and under Day, where both draw
+    // (stillstats#391).
+    // On the last 365 days, which offer all four groupings, the toolbar's held place is as tall as
+    // the landed toolbar, with its "Group by" control, under each grouping.
+    for (const [width, metrics] of widths) {
+      await walk(
+        `state: the charts hold the places of the grouping in force as the numbers land at ${width}`,
+        () =>
+          withChartToggles(
+            async () => {
+              await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+              const problems: string[] = []
+              for (const grouping of ['week', 'day'] as const) {
+                const headings = [toggleHeadings.engagedViews, 'Average view duration']
+                await chartsLanding(
+                  `With the chart toggles and the grouping on at ${width}, under ${grouping}, with engaged views and average view duration chosen,`,
+                  [...headings],
+                  problems,
+                  {
+                    path: `/app/?window=last28&group=${grouping}&card=engagedViews,averageViewDuration`,
+                  },
+                )
+              }
+              const toolbarHeight = (placeholder: boolean) =>
+                evaluate(`(() => {
+                  const toolbar = [...document.querySelectorAll('.metric-charts-toolbar')].find(
+                    (each) => (each.closest('.placeholders') !== null) === ${placeholder},
+                  )
+                  return toolbar ? toolbar.getBoundingClientRect().height : null
+                })()`) as Promise<number | null>
+              for (const grouping of ['day', 'week', 'month', 'quarter'] as const) {
+                const where = `With the chart toggles and the grouping on at ${width}, on the last 365 days under ${grouping},`
+                let held: number | null = null
+                await chartsLanding(where, [toggleHeadings.engagedViews], problems, {
+                  path: `/app/?window=last365&group=${grouping}`,
+                  whileHeld: async () => {
+                    held = await toolbarHeight(true)
+                  },
+                })
+                const landed = await toolbarHeight(false)
+                if (held === null || landed === null || Math.abs(held - landed) > 0.5) {
+                  problems.push(
+                    `${where} the toolbar's place is ${held === null ? 'missing' : at(held)} held and the toolbar ${landed === null ? 'missing' : at(landed)} landed`,
+                  )
+                }
+              }
+              if (problems.length > 0) throw new Error(problems.join('; '))
+            },
+            { release_chart_grouping: true },
+          ),
+      )
+    }
+
+    // stillstats#382: with the chart grouping on beside the toggles, the summary's read held through
+    // the Fetch domain, at 1440x900 and 375px, the charts card's top and height and the numbers
+    // table's top are the placeholder's when the numbers land in Running total mode on the last 365
+    // days with watch hours, RPM and CTR chosen, under each grouping, where each rate chart keeps its
+    // own line and is headed for the grouping in force, and each landed heading is no taller than
+    // the one line its place holds. Watch hours keeps "Show numbers as" on view, which RPM and CTR
+    // alone would hide (stillstats#391). At 1440px the charts card grows to its row, so its height
+    // alone would not show a heading that wraps.
+    for (const [width, metrics] of widths) {
+      await walk(
+        `state: the rate charts hold their places in Running total as the numbers land at ${width}`,
+        () =>
+          withChartToggles(
+            async () => {
+              await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+              const problems: string[] = []
+              for (const grouping of ['day', 'week', 'month', 'quarter'] as const) {
+                const where = `With the chart grouping on at ${width}, in Running total under ${grouping}, with watch hours, RPM and CTR chosen,`
+                let held: number | null = null
+                await chartsLanding(
+                  where,
+                  [
+                    toggleHeadings.watchTime,
+                    `RPM by ${grouping}`,
+                    `Impressions click-through rate by ${grouping}`,
+                  ],
+                  problems,
+                  {
+                    path: `/app/?window=last365&group=${grouping}&chart=aggregate&card=watchTime,rpm,ctr`,
+                    whileHeld: async () => {
+                      held = (await evaluate(
+                        `document.querySelector('.placeholders .metric-charts .metric-chart .placeholder-heading')?.getBoundingClientRect().height ?? null`,
+                      )) as number | null
+                    },
+                  },
+                )
+                const landed =
+                  (await evaluate(`[...document.querySelectorAll('section.metric-charts .metric-chart h2')]
+                  .filter((heading) => heading.closest('.placeholders') === null)
+                  .map((heading) => [heading.textContent, heading.getBoundingClientRect().height])`)) as [
+                    string,
+                    number,
+                  ][]
+                const place = held as number | null
+                if (place === null) problems.push(`${where} the placeholder holds no heading place`)
+                for (const [heading, height] of landed) {
+                  if (place !== null && height > place + 0.5) {
+                    problems.push(
+                      `${where} the heading "${heading}" is ${at(height)} tall, past its place's ${at(place)}`,
+                    )
+                  }
+                }
+              }
+              if (problems.length > 0) throw new Error(problems.join('; '))
+            },
+            { release_chart_grouping: true },
+          ),
+      )
+    }
+
+    // stillstats#391: with the chart grouping on beside the toggles, the summary's read held through
+    // the Fetch domain, at 1440x900 and 375px, "Show numbers as" is held exactly where it lands: not
+    // over RPM and CTR alone, which draw the same in both modes, and beside watch hours, which adds
+    // its days up, on the last 365 days, beside "Group by", and on the last 7, which offer Day alone.
+    // The first chart's place sits as far below the charts card's top as the landed first chart, so
+    // the toolbar's place is as tall as the toolbar, and the charts card and the numbers table land
+    // where they were held. Running total is saved in the address, so a held running total note
+    // would show too.
+    for (const [width, metrics] of widths) {
+      await walk(
+        `state: "Show numbers as" holds its place only beside a chart it changes at ${width}`,
+        () =>
+          withChartToggles(
+            async () => {
+              await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+              const problems: string[] = []
+              /** Whether the modes show in the charts card, and its first chart's offset in it. */
+              const toolbarOf = (placeholder: boolean) =>
+                evaluate(`(() => {
+                  const grid = ${placeholder} ? document.querySelector('.placeholders .summary-grid') : ${landedGrid}
+                  const charts = grid?.querySelector(':scope > [data-card-type="charts"] .metric-charts')
+                  const chart = charts?.querySelector('.metric-chart')
+                  if (!charts || !chart) return null
+                  const shown = (each) => getComputedStyle(each).display !== 'none'
+                  return {
+                    modes: ${placeholder}
+                      ? [...charts.querySelectorAll('.metric-charts-modes, .placeholder-toolbar')].some(shown)
+                      : charts.querySelector('fieldset[aria-label="Show numbers as"]') !== null,
+                    offset: chart.getBoundingClientRect().top - charts.getBoundingClientRect().top,
+                  }
+                })()`) as Promise<{ modes: boolean; offset: number } | null>
+              for (const window of ['last365', 'last7'] as const) {
+                for (const [cards, headings, modes] of [
+                  ['rpm,ctr', ['RPM', 'Impressions click-through rate'], false],
+                  ['watchTime,rpm', [toggleHeadings.watchTime, 'RPM by day'], true],
+                ] as const) {
+                  const where = `With the chart grouping on at ${width}, on ${window} in Running total with ${cards} chosen,`
+                  let held: Awaited<ReturnType<typeof toolbarOf>> = null
+                  await chartsLanding(where, [...headings], problems, {
+                    path: `/app/?window=${window}&chart=aggregate&card=${cards}`,
+                    whileHeld: async () => {
+                      held = await toolbarOf(true)
+                    },
+                  })
+                  const landed = await toolbarOf(false)
+                  const place = held as Awaited<ReturnType<typeof toolbarOf>>
+                  if (!place || !landed) {
+                    problems.push(`${where} no charts card ${place ? 'landed' : 'was held'}`)
+                    continue
+                  }
+                  if (place.modes !== modes || landed.modes !== modes) {
+                    problems.push(
+                      `${where} the modes are ${place.modes ? '' : 'not '}held and ${landed.modes ? '' : 'not '}landed, where they should ${modes ? '' : 'not '}show`,
+                    )
+                  }
+                  if (Math.abs(place.offset - landed.offset) > 0.5) {
+                    problems.push(
+                      `${where} the first chart sits ${at(place.offset)} into the held card and ${at(landed.offset)} into the landed one`,
+                    )
+                  }
+                }
+              }
+              if (problems.length > 0) throw new Error(problems.join('; '))
+            },
+            { release_chart_grouping: true },
+          ),
+      )
+    }
+
+    // stillstats#391: with the chart grouping on and the toggles off, the summary's read held
+    // through the Fetch domain, at 1440x900 and 375px in Running total on the last 365 days, beside
+    // "Group by", and on the last 7, which offer Day alone, the toolbar is held as it lands: at 375px,
+    // where the one chart the card chose shows, the modes are neither held nor landed over RPM and
+    // are both beside estimated revenue, and at 1440px, where the stack holds a chart that adds its
+    // days up, both, and the running total note's place with them. The toolbar's place is as tall
+    // as the toolbar, and the first chart's place sits as far below the charts card's top as the
+    // landed first chart. Each reads what Chrome computed, so a stacked-only place shows only where
+    // the stack does. The charts card's height is not compared: with the toggles off it differs
+    // from its place whether the modes show or not, at 1440px as the stack lands more charts than
+    // the placeholder holds, and at 375px by 36px below the first chart in each of this step's
+    // four cases (measured on stillstats#391's branch on 2026-12-11). A likely reason, not measured: the stack
+    // draws the upload markers row with the toggles off, which their placeholder never holds.
+    for (const [width, metrics] of widths) {
+      await walk(
+        `state: "Show numbers as", "Group by" and the running total note hold their places with the chart toggles off at ${width}`,
+        () =>
+          withChartToggles(
+            async () => {
+              await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+              const problems: string[] = []
+              /**
+               * Whether the toolbar's modes and the running total note show, the toolbar's height,
+               * and the first shown chart's offset in the charts card. With the summary's rhythm on,
+               * which `withChartToggles` turns on, the landed charts card draws no processed note, so
+               * its one note is the running total note.
+               */
+              const toolbarOf = (placeholder: boolean) =>
+                evaluate(`(() => {
+                  const grid = ${placeholder} ? document.querySelector('.placeholders .summary-grid') : ${landedGrid}
+                  const charts = grid?.querySelector(':scope > [data-card-type="charts"] .metric-charts')
+                  const shown = (each) => each.getClientRects().length > 0
+                  const chart = [...(charts?.querySelectorAll('.metric-chart') ?? [])].find(shown)
+                  if (!charts || !chart || (!${placeholder} && !chart.querySelector('h2'))) return null
+                  const toolbar = [...charts.querySelectorAll(':scope > .metric-charts-toolbar, :scope > .placeholder-toolbar, :scope > .metric-charts-modes')].find(shown)
+                  return {
+                    modes: ${placeholder}
+                      ? [...charts.querySelectorAll('.metric-charts-modes, .placeholder-toolbar')].some(shown)
+                      : charts.querySelector('fieldset[aria-label="Show numbers as"]') !== null,
+                    note: [...charts.querySelectorAll('${placeholder ? '.placeholder-total-note' : ':scope > p.note'}')].some(shown),
+                    toolbar: toolbar ? toolbar.getBoundingClientRect().height : 0,
+                    offset: chart.getBoundingClientRect().top - charts.getBoundingClientRect().top,
+                  }
+                })()`) as Promise<{
+                  modes: boolean
+                  note: boolean
+                  toolbar: number
+                  offset: number
+                } | null>
+              for (const window of ['last365', 'last7'] as const) {
+                for (const [card, alone] of [
+                  ['rpm', false],
+                  ['revenue', true],
+                ] as const) {
+                  const modes = width === '1440px' || alone
+                  const where = `With the chart toggles off and the grouping on at ${width}, on ${window} in Running total with ${card} chosen,`
+                  heldSummaryReads.length = 0
+                  await send('Fetch.enable', {
+                    patterns: [{ urlPattern: '*/api/channels/*/summary*' }],
+                  })
+                  let place: Awaited<ReturnType<typeof toolbarOf>> = null
+                  try {
+                    await send('Page.navigate', {
+                      url: `${stub.origin}/app/?window=${window}&chart=aggregate&card=${card}`,
+                    })
+                    await awaitHeldSummaryRead(`${where} the summary read was never held`)
+                    await waitFor(
+                      `document.querySelector('.placeholders .summary-grid > [data-card-type="charts"] .metric-chart') !== null`,
+                      `${where} the summary placeholder held no charts place`,
+                    )
+                    place = await toolbarOf(true)
+                  } finally {
+                    await send('Fetch.disable')
+                  }
+                  let landed = await toolbarOf(false)
+                  const off = () =>
+                    !landed ||
+                    !place ||
+                    Math.abs(place.offset - landed.offset) > 0.5 ||
+                    landed.modes !== modes ||
+                    landed.note !== modes
+                  for (let attempt = 0; attempt < 100 && off(); attempt++) {
+                    await delay(100)
+                    landed = await toolbarOf(false)
+                  }
+                  if (!place || !landed) {
+                    problems.push(`${where} no charts card ${place ? 'landed' : 'was held'}`)
+                    continue
+                  }
+                  for (const [name, part] of [
+                    ['modes', 'modes'],
+                    ['running total note', 'note'],
+                  ] as const) {
+                    if (place[part] !== modes || landed[part] !== modes) {
+                      problems.push(
+                        `${where} the ${name} ${place[part] ? 'is' : 'is not'} held and ${landed[part] ? 'lands' : 'does not land'}, where it should ${modes ? '' : 'not '}show`,
+                      )
+                    }
+                  }
+                  if (Math.abs(place.toolbar - landed.toolbar) > 0.5) {
+                    problems.push(
+                      `${where} the toolbar is ${at(place.toolbar)} tall held and ${at(landed.toolbar)} landed`,
+                    )
+                  }
+                  if (Math.abs(place.offset - landed.offset) > 0.5) {
+                    problems.push(
+                      `${where} the first chart sits ${at(place.offset)} into the held card and ${at(landed.offset)} into the landed one`,
+                    )
+                  }
+                }
+              }
+              if (problems.length > 0) throw new Error(problems.join('; '))
+            },
+            { release_chart_toggles: false, release_chart_grouping: true },
+          ),
+      )
+    }
+
+    // stillstats#391: on a video's detail screen with the chart grouping on beside the toggles, at
+    // 1440x900 and 375px, "Show numbers as" does not show over the RPM chart alone, which draws the
+    // same in both modes, and shows beside the revenue chart, which adds its days up.
+    for (const [width, metrics] of widths) {
+      await walk(
+        `state: "Show numbers as" shows on a video's detail screen only beside a chart it changes at ${width}`,
+        () =>
+          withChartToggles(
+            async () => {
+              await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+              const problems: string[] = []
+              for (const [cards, headings, modes] of [
+                ['rpm', ['RPM'], false],
+                ['revenue,rpm', [toggleHeadings.revenue, 'RPM by day'], true],
+              ] as const) {
+                const where = `On a video's detail screen at ${width} in Running total with ${cards} chosen,`
+                await goTo({
+                  path: `/app/videos/${encodeURIComponent(newestVideo.id)}?chart=aggregate&card=${cards}`,
+                  page: false,
+                })
+                await chartsShownAre([...headings], where)
+                const shown = await evaluate(
+                  `document.querySelector('section.metric-charts fieldset[aria-label="Show numbers as"]') !== null`,
+                )
+                if (shown !== modes) {
+                  problems.push(`${where} "Show numbers as" ${shown ? 'shows' : 'does not show'}`)
+                }
+              }
+              if (problems.length > 0) throw new Error(problems.join('; '))
+            },
+            { release_chart_grouping: true },
+          ),
+      )
+    }
+
+    // stillstats#336: with the chart grouping on beside the toggles, the summary's read held through
+    // the Fetch domain, at 1440x900 and 375px, the numbers table's top and height are the
+    // placeholder's when its rows land under Week: on the last 90 days, whose 14 weeks fill the
+    // box's ten body rows, and on the last 28 days, whose 5 weeks hold fewer rows than its days.
+    // A table shorter than its box draws no line under its last row, so it lands 1px shorter than
+    // its place, as a table of days does on the last 7 days; that one, up to 1.5px, is allowed.
+    // At 375px a column heading wraps to a second line, which the place's one heading row does not
+    // hold for a table of days either (app.css, .numbers-table), so a landed table shorter than its
+    // box is read less its heading row's lines past one. Each landed body row is one line, as tall as the
+    // total row, at every width.
+    for (const [width, metrics] of widths) {
+      await walk(
+        `state: the numbers table holds the grouped rows' place as the numbers land at ${width}`,
+        () =>
+          withChartToggles(
+            async () => {
+              await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+              const problems: string[] = []
+              for (const [window, allowed] of [
+                ['last90', 0.5],
+                ['last28', 1.5],
+              ] as const) {
+                const where = `With the chart grouping on at ${width}, on ${window} under Week,`
+                heldSummaryReads.length = 0
+                await send('Fetch.enable', {
+                  patterns: [{ urlPattern: '*/api/channels/*/summary*' }],
+                })
+                try {
+                  await send('Page.navigate', {
+                    url: `${stub.origin}/app/?window=${window}&group=week`,
+                  })
+                  await waitFor(
+                    `document.querySelector('.placeholders .summary-grid > [data-card-type="numbersTable"]') !== null`,
+                    `${where} the summary placeholder held no place for the numbers table`,
+                  )
+                  await awaitHeldSummaryRead(`${where} the summary read was never held`)
+                  const tableOf = (boxes: SummaryBox[] | null) =>
+                    boxes?.find(({ type }) => type === 'numbersTable') ?? null
+                  const held = tableOf(await summaryBoxesOf(true))
+                  if (!held) throw new Error(`${where} the placeholder holds no numbers table`)
+                  await send('Fetch.disable')
+                  await waitFor(
+                    `(() => { const grid = ${landedGrid}; return grid !== undefined && grid.querySelector(':scope > [data-card-type="numbersTable"] table caption')?.textContent === 'Numbers by week' })()`,
+                    `${where} the numbers table never landed by week`,
+                  )
+                  /**
+                   * The landed table's box, its height less its heading row's lines past one, and
+                   * how many of its body rows are taller than its one-line total row.
+                   */
+                  const landedTable = async () => {
+                    const table = tableOf(await summaryBoxesOf(false))
+                    const { headingPastOne, tallRows } = (await evaluate(`(() => {
+                      const box = ${landedGrid}?.querySelector(':scope > [data-card-type="numbersTable"] .numbers-table')
+                      const line = box?.querySelector('tfoot tr')?.getBoundingClientRect().height ?? 0
+                      const heading = box?.querySelector('thead')?.getBoundingClientRect().height ?? 0
+                      const rows = [...(box?.querySelectorAll('tbody tr') ?? [])]
+                      return {
+                        // A box that scrolls is its rows' height whatever its heading's lines.
+                        headingPastOne: box && box.scrollHeight > box.clientHeight ? 0 : Math.max(0, heading - line),
+                        tallRows: rows.filter((row) => row.getBoundingClientRect().height > line + 0.5).length,
+                      }
+                    })()`)) as { headingPastOne: number; tallRows: number }
+                    return {
+                      table: table && { ...table, height: table.height - headingPastOne },
+                      tallRows,
+                    }
+                  }
+                  const offOf = (landed: SummaryBox | null) =>
+                    landed
+                      ? (['top', 'height'] as const)
+                          .filter((key) => Math.abs(held[key] - landed[key]) > allowed)
+                          .map(
+                            (key) =>
+                              `${key} is ${at(held[key])} held and ${at(landed[key])} landed`,
+                          )
+                      : ['no landed numbers table']
+                  let landed = await landedTable()
+                  let off = offOf(landed.table)
+                  for (let attempt = 0; attempt < 100 && off.length > 0; attempt++) {
+                    await delay(100)
+                    landed = await landedTable()
+                    off = offOf(landed.table)
+                  }
+                  problems.push(
+                    ...off.map((each) => `${where} the numbers table moved as it landed: ${each}`),
+                  )
+                  if (landed.tallRows > 0) {
+                    problems.push(`${where} ${landed.tallRows} body rows take more than one line`)
+                  }
+                } finally {
+                  await send('Fetch.disable')
+                }
+              }
+              if (problems.length > 0) throw new Error(problems.join('; '))
+            },
+            { release_chart_grouping: true },
+          ),
+      )
+    }
+
+    // stillstats#281: with the card comparison and the chart grouping on beside the toggles, the
+    // summary's read held through the Fetch domain, at 1440x900 and 375px on the last 28 days by
+    // day and under Week, the charts card's top and height and the numbers table's top are the
+    // placeholder's when the numbers land, so the earlier line moves nothing; and on the engaged
+    // views chart, Chrome paints the earlier line in the accent at a stroke opacity under 1 before
+    // the chosen line, at full opacity, so the earlier line sits under it.
+    for (const [width, metrics] of widths) {
+      await walk(`state: the earlier line is drawn under the chosen one at ${width}`, () =>
+        withChartToggles(
+          async () => {
+            await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+            const problems: string[] = []
+            for (const grouping of ['day', 'week'] as const) {
+              const where = `With the comparison and the grouping on at ${width}, on the last 28 days under ${grouping},`
+              await chartsLanding(where, [toggleHeadings.engagedViews], problems, {
+                path: `/app/?window=last28&group=${grouping}`,
+              })
+              const plot = `document.querySelector('section.metric-charts .metric-chart .cursor-plot-chart svg')`
+              await waitFor(
+                `(${plot}?.querySelectorAll('path, polyline').length ?? 0) > 1`,
+                `${where} the engaged views chart drew no lines`,
+              )
+              const lines = (await evaluate(`(() => {
+                const probe = document.createElement('span')
+                probe.style.color = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()
+                document.body.append(probe)
+                const accent = getComputedStyle(probe).color
+                probe.remove()
+                return [...${plot}.querySelectorAll('path, polyline')]
+                  .filter((line) => getComputedStyle(line).stroke === accent)
+                  .map((line) => Number(getComputedStyle(line).strokeOpacity))
+              })()`)) as number[]
+              const firstQuiet = lines.findIndex((opacity) => opacity > 0 && opacity < 1)
+              const firstChosen = lines.indexOf(1)
+              if (firstQuiet === -1 || firstChosen === -1 || firstQuiet > firstChosen) {
+                problems.push(
+                  `${where} the accent lines' stroke opacities in paint order are ${JSON.stringify(lines)}: no quieter earlier line painted before the chosen one`,
+                )
+              }
+            }
+            if (problems.length > 0) throw new Error(problems.join('; '))
+          },
+          { release_chart_grouping: true, release_card_comparison: true },
+        ),
       )
     }
 
@@ -9438,9 +10181,10 @@ try {
     // video's read held through the Fetch domain, a load of its address with no chart choice in it
     // holds two chart places, and the charts part's height is the placeholder's when the numbers
     // land. The detail's charts and numbers table share one section, so the charts part runs from
-    // the section's top to the bottom of the note on how current the numbers are. The section's
-    // own top is not compared: the cards and what sits between them and the charts move it as they
-    // land, and the revenue sources button under the note moves the table, the cost
+    // the section's top to the bottom of the axis, the rhythm on beside the toggles putting the
+    // note on how current the numbers are in the controls bar (stillstats#385). The section's own
+    // top is not compared: the cards and what sits between them and the charts move it as they
+    // land, and the revenue sources button under the axis moves the table, the cost
     // creator-analytics#509 accepted, neither of them the charts'.
     const detailPath = `/app/videos/${encodeURIComponent(newestVideo.id)}`
     for (const [width, metrics] of widths) {
@@ -9467,14 +10211,15 @@ try {
             }
             /**
              * The charts part's height in the section, held or landed: from the section's top to
-             * the bottom of the note on how current the numbers are, the last of the charts part.
+             * the bottom of the axis, the last of the charts part in daily mode, as the note on how
+             * current the numbers are is the controls bar's with the rhythm on (stillstats#385).
              */
-            const chartsPartOf = (section: string, note: string) =>
+            const chartsPartOf = (section: string, axis: string) =>
               evaluate(`(() => {
                 const section = document.querySelector('${section}')
-                const note = section?.querySelector(':scope > ${note}')
-                return section && note
-                  ? { chartsHeight: note.getBoundingClientRect().bottom - section.getBoundingClientRect().top }
+                const axis = section?.querySelector(':scope > ${axis}')
+                return section && axis
+                  ? { chartsHeight: axis.getBoundingClientRect().bottom - section.getBoundingClientRect().top }
                   : null
               })()`) as Promise<{ chartsHeight: number } | null>
             heldSummaryReads.length = 0
@@ -9506,7 +10251,7 @@ try {
               }
               const held = await chartsPartOf(
                 '[aria-busy="true"] .metric-charts',
-                '.placeholder-note',
+                '.placeholder-axis',
               )
               if (!held) throw new Error(`${where} the placeholder holds no charts part`)
               await send('Fetch.disable')
@@ -9517,7 +10262,7 @@ try {
                       .filter((key) => Math.abs(held[key] - landed[key]) > 0.5)
                       .map((key) => `${key} is ${at(held[key])} held and ${at(landed[key])} landed`)
                   : ['no landed charts part']
-              const landed = () => chartsPartOf('section.metric-charts', 'p.note')
+              const landed = () => chartsPartOf('section.metric-charts', '.metric-charts-axis')
               let off = offOf(await landed())
               for (let attempt = 0; attempt < 100 && off.length > 0; attempt++) {
                 await delay(100)
@@ -9646,6 +10391,51 @@ try {
     )
   }
 
+  /** The open toggletip named `name`: a dialog of its button's name. */
+  const toggletipOf = (name: string) =>
+    `document.querySelector('[role="dialog"][aria-label="${name}"]')`
+
+  /**
+   * Fails, naming `what`, unless the toggletip named `name` opens within about three seconds,
+   * inside the window, its first paragraph a text `isFirstNote` takes.
+   */
+  async function toggletipOpened(
+    name: string,
+    what: string,
+    isFirstNote: (text: string) => boolean,
+  ): Promise<void> {
+    const popup = toggletipOf(name)
+    await waitFor(`${popup} !== null`, `${what} opened no toggletip`, 30)
+    const read = (await evaluate(`(() => {
+      const box = ${popup}.getBoundingClientRect()
+      return {
+        text: ${popup}.querySelector('p')?.textContent ?? null,
+        inside: box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight,
+        box: { left: box.left, top: box.top, right: box.right, bottom: box.bottom },
+        window: { width: innerWidth, height: innerHeight },
+      }
+    })()`)) as { text: string | null; inside: boolean }
+    if (read.text === null || !isFirstNote(read.text)) {
+      throw new Error(`${what} opened on ${JSON.stringify(read.text)} first`)
+    }
+    if (!read.inside) {
+      throw new Error(`${what} opened a toggletip outside the window: ${JSON.stringify(read)}`)
+    }
+  }
+
+  /**
+   * A real Escape on the open toggletip named `name`: fails, naming `what`, unless it closes with
+   * focus back on its button.
+   */
+  async function toggletipClosedOnEscape(name: string, what: string): Promise<void> {
+    await pressKey('Escape', 27)
+    await waitFor(`${toggletipOf(name)} === null`, `Escape left ${what} open`, 30)
+    const focused = await focusedRoleAndName()
+    if (focused !== `button ${name}`) {
+      throw new Error(`After Escape on ${what}, focus is on ${focused}`)
+    }
+  }
+
   // stillstats#255: with the summary rhythm on, at 1440px and at 375px in light mode, in
   // Everything, on the paid sample channel, a real press on the revenue card's "About this revenue"
   // opens its toggletip, a dialog of that name holding the note on the currency first, inside the
@@ -9670,45 +10460,881 @@ try {
           const button = await controlOnceShown('button', name)
           await on(button, `function () { this.scrollIntoView({ block: 'center' }) }`)
           await delay(settleMs)
-          const popup = `document.querySelector('[role="dialog"][aria-label="${name}"]')`
-          const opened = async (how: string) => {
-            await waitFor(`${popup} !== null`, `${how} on "${name}" opened no toggletip`, 30)
-            const read = (await evaluate(`(() => {
-              const box = ${popup}.getBoundingClientRect()
-              return {
-                text: ${popup}.querySelector('p')?.textContent ?? null,
-                inside: box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight,
-                box: { left: box.left, top: box.top, right: box.right, bottom: box.bottom },
-                window: { width: innerWidth, height: innerHeight },
-              }
-            })()`)) as { text: string | null; inside: boolean }
-            if (read.text === null || !isFirstNote(read.text)) {
-              throw new Error(`"${name}" opened on ${JSON.stringify(read.text)} first`)
-            }
-            if (!read.inside) {
-              throw new Error(
-                `"${name}"'s toggletip is not inside the window: ${JSON.stringify(read)}`,
-              )
-            }
-          }
-          const closedOnEscape = async () => {
-            await pressKey('Escape', 27)
-            await waitFor(`${popup} === null`, `Escape left "${name}"'s toggletip open`, 30)
-            const focused = await focusedRoleAndName()
-            if (focused !== `button ${name}`) {
-              throw new Error(`After Escape on "${name}"'s toggletip, focus is on ${focused}`)
-            }
-          }
           const at = await centreOf(button)
           await pressAt(at.x, at.y)
-          await opened('A press')
-          await closedOnEscape()
+          await toggletipOpened(name, `A press on "${name}"`, isFirstNote)
+          await toggletipClosedOnEscape(name, `"${name}"'s toggletip`)
           await pressKey('Enter', 13, { text: '\r' })
-          await opened('Enter')
-          await closedOnEscape()
+          await toggletipOpened(name, `Enter on "${name}"`, isFirstNote)
+          await toggletipClosedOnEscape(name, `"${name}"'s toggletip`)
         }
       }),
     )
+  }
+
+  /**
+   * Fails unless, in `table` (its table at `selector`), the heading labelled `label` holds the
+   * info button named `name` beside its label, inside the label's lines, making the heading row no
+   * taller: the heading's content is as tall as its sort control, and the row as tall as with the
+   * button taken out of the layout, as a label may wrap at 375px ("Estimated revenue" does) with or
+   * without the button. A real press on the button then opens its toggletip, a dialog of its name
+   * whose first paragraph `isNote` takes, inside the window, and leaves the column unsorted; a real
+   * Escape closes it with focus back on the button (stillstats#383, stillstats#386).
+   */
+  async function headingNoteChecked(
+    table: string,
+    selector: string,
+    name: string,
+    label: string,
+    isNote: (text: string) => boolean,
+  ): Promise<void> {
+    const buttonAt = `document.querySelector('${selector} thead button[aria-label="${name}"]')`
+    await waitFor(`${buttonAt} !== null`, `The ${table} shows no "${name}" button`)
+    const { result } = (await send('Runtime.evaluate', { expression: buttonAt })) as {
+      result: { objectId?: string }
+    }
+    const button = result.objectId
+    if (!button) throw new Error(`The ${table}'s "${name}" button is gone`)
+    const heading = (await on(
+      button,
+      `function () {
+        const cell = this.closest('th')
+        const label = cell.querySelector('.sortable-heading')
+        const row = cell.parentElement.getBoundingClientRect().height
+        this.style.display = 'none'
+        const rowWithout = cell.parentElement.getBoundingClientRect().height
+        this.style.display = ''
+        return {
+          text: label?.textContent ?? null,
+          sort: cell.getAttribute('aria-sort'),
+          content: cell.firstElementChild.getBoundingClientRect().height,
+          label: label?.getBoundingClientRect().height ?? null,
+          row,
+          rowWithout,
+        }
+      }`,
+    )) as {
+      text: string | null
+      sort: string | null
+      content: number
+      label: number | null
+      row: number
+      rowWithout: number
+    }
+    if (heading.text?.replace(/[↑↓]/g, '') !== label) {
+      throw new Error(`The ${table}'s "${name}" heading reads ${JSON.stringify(heading.text)}`)
+    }
+    if (
+      heading.label === null ||
+      Math.abs(heading.content - heading.label) > 0.5 ||
+      Math.abs(heading.row - heading.rowWithout) > 0.5
+    ) {
+      throw new Error(
+        `The ${table}'s "${label}" heading is taller than its label: ${JSON.stringify(heading)}`,
+      )
+    }
+    // Into view after the measure, as taking the button out of the layout can move the table's
+    // sideways scroll.
+    await on(button, `function () { this.scrollIntoView({ block: 'center', inline: 'center' }) }`)
+    await delay(settleMs)
+    const at = await centreOf(button)
+    await pressAt(at.x, at.y)
+    await toggletipOpened(name, `A press on the ${table}'s "${name}"`, isNote)
+    const sort = await evaluate(`${buttonAt}.closest('th').getAttribute('aria-sort')`)
+    if (sort !== heading.sort) {
+      throw new Error(
+        `A press on the ${table}'s "${name}" sorted its column: ${heading.sort} to ${sort}`,
+      )
+    }
+    await toggletipClosedOnEscape(name, `the ${table}'s toggletip`)
+  }
+
+  /** The names of the info buttons in the heading rows of the table at `selector`, in order. */
+  const headingNotesIn = (selector: string) =>
+    evaluate(
+      `[...document.querySelectorAll('${selector} thead button[aria-haspopup]')].map((button) => button.getAttribute('aria-label'))`,
+    )
+
+  // stillstats#383: with the summary rhythm on, at 1440px and at 375px in light mode, in
+  // Everything, on the paid sample channel, in the numbers table and then the video list, and then
+  // in the numbers table of the newest video's detail screen (stillstats#413), the heading that
+  // holds the line on other sources passes `headingNoteChecked` with that line. With the revenue
+  // sources shown that is the other sources heading, "Other", with "About other sources"; with
+  // them hidden it is the revenue heading, "Estimated revenue" in a numbers table and "Revenue" in
+  // the video list, with "About this revenue". No other heading in a numbers table holds a note,
+  // and in the video list only the Impressions heading does, on the stored history
+  // (stillstats#386).
+  const otherSourcesNotePlaces = [
+    {
+      sources: 'shown',
+      name: otherSourcesHeading.note.name,
+      labels: {
+        'numbers table': otherSourcesHeading.label,
+        'video list': otherSourcesHeading.label,
+      },
+    },
+    {
+      sources: 'hidden',
+      name: cardNoteNames.revenue,
+      labels: { 'numbers table': 'Estimated revenue', 'video list': 'Revenue' },
+    },
+  ] as const
+  for (const [width, metrics] of [
+    ['1440px', wideAt(1440)],
+    ['375px', narrow],
+  ] as const) {
+    for (const { sources, name, labels } of otherSourcesNotePlaces) {
+      await walk(
+        `state: the heading's toggletip on other sources, the sources ${sources}, opens and closes at ${width}`,
+        () =>
+          withSummaryRhythm(async () => {
+            const { revenueSources } = (await preferencesCall('GET')) as {
+              revenueSources?: boolean
+            }
+            await preferencesCall('PUT', { revenueSources: sources === 'shown' })
+            try {
+              await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+              const detailPath = `/app/videos/${encodeURIComponent(newestVideo.id)}`
+              let shownPath: string | null = null
+              for (const [table, path, kind, selector, historyNoted] of [
+                ['numbers table', '/app/', 'numbers table', '.numbers-table table', false],
+                ['video list', '/app/', 'video list', '.video-list table', true],
+                [
+                  "video's numbers table",
+                  detailPath,
+                  'numbers table',
+                  '.numbers-table table',
+                  false,
+                ],
+              ] as const) {
+                if (path !== shownPath) {
+                  await goTo({ path, page: false })
+                  shownPath = path
+                }
+                await headingNoteChecked(
+                  table,
+                  selector,
+                  name,
+                  labels[kind],
+                  (text) => text === revenueText.otherSourcesNote,
+                )
+                // The video list's Impressions heading holds the note on the stored history,
+                // which the stillstats#386 step checks.
+                const notes = ((await headingNotesIn(selector)) as string[]).filter(
+                  (note) => !historyNoted || note !== cardNoteNames.history,
+                )
+                if (JSON.stringify(notes) !== JSON.stringify([name])) {
+                  throw new Error(`The ${table}'s headings hold the notes ${JSON.stringify(notes)}`)
+                }
+              }
+            } finally {
+              await preferencesCall('PUT', { revenueSources: revenueSources ?? false })
+            }
+          }),
+      )
+    }
+  }
+
+  // stillstats#386: with the summary rhythm on, at 1440px and at 375px in light mode, in
+  // Everything, on the paid sample channel, the video list's Impressions heading passes
+  // `headingNoteChecked` with the note on the stored history under "About the stored history", no
+  // other heading in the list holds that note, and no line above the list does.
+  for (const [width, metrics] of [
+    ['1440px', wideAt(1440)],
+    ['375px', narrow],
+  ] as const) {
+    await walk(
+      `state: the Impressions heading's toggletip on the stored history opens and closes at ${width}`,
+      () =>
+        withSummaryRhythm(async () => {
+          await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+          await goTo({ path: '/app/', page: false })
+          const isHistoryNote = (text: string) =>
+            text.startsWith('Impressions and click-through rate are stored up to ')
+          await headingNoteChecked(
+            'video list',
+            '.video-list table',
+            cardNoteNames.history,
+            'Impressions',
+            isHistoryNote,
+          )
+          const notes = (await headingNotesIn('.video-list table')) as string[]
+          if (notes.filter((note) => note === cardNoteNames.history).length !== 1) {
+            throw new Error(`The video list's headings hold the notes ${JSON.stringify(notes)}`)
+          }
+          const lines = (await evaluate(
+            `[...document.querySelectorAll('.video-list-rows > p')].map(({ textContent }) => textContent)`,
+          )) as string[]
+          if (lines.some(isHistoryNote)) {
+            throw new Error(`A line above the video list holds the note: ${JSON.stringify(lines)}`)
+          }
+        }),
+    )
+  }
+
+  // stillstats#384: a popup that opens from the page draws under the sticky controls bar and never
+  // over it, and the bar's own popup and the account menu draw over the page. Each check reads
+  // Chrome's own hit testing, every 4px where a popup or its button meets the stuck bar.
+  const controlsBar = `document.querySelector('.controls-bar')`
+  /**
+   * Waits for an open popup to be placed again after a scroll: @base-ui/react 1.9.0 places it in
+   * a promise after the scroll event, so 100ms, a margin chosen rather than measured, then two
+   * frames.
+   */
+  async function placedAgain(): Promise<void> {
+    await delay(100)
+    await evaluate(
+      'new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))',
+    )
+  }
+  /** Scrolls the page by `by` pixels and waits for the popups to be placed again. */
+  async function scrollBy(by: number): Promise<void> {
+    await evaluate(`window.scrollTo({ top: window.scrollY + ${by}, behavior: 'instant' })`)
+    await placedAgain()
+  }
+  /** The bar's box, and whether it is stuck at the window's top. */
+  const barBox = async () =>
+    (await evaluate(`(() => {
+      const box = ${controlsBar}.getBoundingClientRect()
+      return { top: box.top, bottom: box.bottom, height: box.height, stuck: box.top <= 0.5 }
+    })()`)) as { top: number; bottom: number; height: number; stuck: boolean }
+  /**
+   * Where the element of `objectId`, named `elementName` (a popup's button), or the popup `popup`,
+   * a page expression, paints over the stuck bar: one line for each, at the first point found.
+   */
+  async function paintedOverTheBar(
+    objectId: string,
+    popup: string,
+    where: string,
+    elementName = 'its button',
+  ): Promise<string[]> {
+    return (await on(
+      objectId,
+      `function (where, elementName) {
+        const bar = ${controlsBar}
+        const barBox = bar.getBoundingClientRect()
+        const found = []
+        for (const [name, element] of [[elementName, this], ['the popup', ${popup}]]) {
+          if (!element) continue
+          const box = element.getBoundingClientRect()
+          const left = Math.max(box.left, barBox.left)
+          const right = Math.min(box.right, barBox.right)
+          const top = Math.max(box.top, barBox.top)
+          const bottom = Math.min(box.bottom, barBox.bottom)
+          search: for (let x = left + 1; x < right - 1; x += 4) {
+            for (let y = top + 1; y < bottom - 1; y += 4) {
+              const shown = document.elementFromPoint(x, y)
+              if (bar.contains(shown)) continue
+              const text = (shown?.textContent ?? '').trim().slice(0, 40)
+              found.push(where + ' ' + name + ' paints over the stuck bar at ' + Math.round(x) + ', ' + Math.round(y) + ': ' + String(shown?.tagName).toLowerCase() + ' "' + text + '"')
+              break search
+            }
+          }
+        }
+        return found
+      }`,
+      where,
+      elementName,
+    )) as string[]
+  }
+  /**
+   * How the popup `popup`, a page expression, sits against its button, the element of `objectId`:
+   * null when it is closed, and otherwise its top, whether it is below the button, and the gap
+   * between them, negative where they overlap.
+   */
+  async function popupBeside(
+    objectId: string,
+    popup: string,
+  ): Promise<{ top: number; below: boolean; gap: number } | null> {
+    return (await on(
+      objectId,
+      `function () {
+        const popup = ${popup}
+        if (!popup) return null
+        const box = popup.getBoundingClientRect()
+        const button = this.getBoundingClientRect()
+        const below = box.top >= button.top
+        return { top: box.top, below, gap: below ? box.top - button.bottom : button.top - box.bottom }
+      }`,
+    )) as { top: number; below: boolean; gap: number } | null
+  }
+  /** The element of `objectId`'s top. */
+  const topOf = async (objectId: string) =>
+    (await on(objectId, 'function () { return this.getBoundingClientRect().top }')) as number
+  const revenueToggletip = `document.querySelector('[role="dialog"][aria-label="${cardNoteNames.revenue}"]')`
+  const markerTooltip = `document.querySelector('[data-slot="tooltip-content"]')`
+  /**
+   * A page popup: its name in a failure, the popup as a page expression, the element its button
+   * scrolls with (the revenue card's info button, or the upload marker row), and how it opens and
+   * closes, the opening giving its button.
+   */
+  type PagePopup = {
+    what: string
+    popup: string
+    holder: () => Promise<string>
+    open: (where: string) => Promise<string>
+    close: (button: string, where: string) => Promise<void>
+  }
+  const pagePopups: PagePopup[] = [
+    {
+      what: "the revenue card's toggletip",
+      popup: revenueToggletip,
+      holder: () => controlOnceShown('button', cardNoteNames.revenue),
+      // A real press on the info button.
+      open: async (where) => {
+        const button = await control('button', cardNoteNames.revenue)
+        const at = await centreOf(button)
+        await pressAt(at.x, at.y)
+        await waitFor(`${revenueToggletip} !== null`, `${where} the press opened no toggletip`, 30)
+        return button
+      },
+      close: async (_button, where) => {
+        await pressKey('Escape', 27)
+        await waitFor(`${revenueToggletip} === null`, `${where} Escape left it open`, 30)
+      },
+    },
+    {
+      what: "the second upload marker's tooltip",
+      popup: markerTooltip,
+      holder: () => controlOnceShown('group', 'Uploads'),
+      // A real Right arrow from the first marker, as the creator-analytics#281 step does.
+      open: async (where) => {
+        await on(
+          await control('group', 'Uploads'),
+          `function () { ${uploadMarkersIn}[0].focus({ preventScroll: true }) }`,
+        )
+        await pressKey('ArrowRight', 39)
+        await waitFor(`${markerTooltip} !== null`, `${where} the marker shows no tooltip`, 30)
+        const { result } = (await send('Runtime.evaluate', {
+          expression: 'document.activeElement',
+        })) as { result: { objectId?: string } }
+        if (!result.objectId) throw new Error(`${where} no marker is focused`)
+        return result.objectId
+      },
+      close: async (button, where) => {
+        await pressKey('Escape', 27)
+        await on(button, 'function () { this.blur() }')
+        await waitFor(`${markerTooltip} === null`, `${where} the tooltip did not close`, 30)
+      },
+    },
+  ]
+  const pageWidths = [
+    ['1440px', wideAt(1440)],
+    ['375px', narrow],
+  ] as const
+
+  // With the summary rhythm on, on the paid sample channel, at 1440px and at 375px: each page popup
+  // opens with its button in the middle of the window, and the page scrolls until the button's
+  // centre sits under the stuck bar. The popup has closed or still sits beside its button, at most
+  // 12px from it, its 4px side offset with 8px to spare, a margin chosen rather than measured, and
+  // neither paints over the bar. Then the page scrolls until the engaged views plot's middle sits
+  // at the stuck bar's bottom, and a real pointer on the plot's lower half shows
+  // its hover card, which reaches under the bar and does not paint over it. The card takes no
+  // pointer events, so the step gives it them for the hit test alone.
+  for (const [width, metrics] of pageWidths) {
+    await walk(`state: a page's popups stay under the stuck controls bar at ${width}`, () =>
+      withSummaryRhythm(async () => {
+        await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+        await goTo({ path: '/app/', page: false })
+        const failures: string[] = []
+        for (const { what, popup, holder, open, close } of pagePopups) {
+          const where = `At ${width} ${what}:`
+          await on(await holder(), `function () { this.scrollIntoView({ block: 'center' }) }`)
+          await placedAgain()
+          const button = await open(where)
+          const { y } = await centreOf(button)
+          await scrollBy(y - (await barBox()).height / 2)
+          const bar = await barBox()
+          const { y: under } = await centreOf(button)
+          if (!(bar.stuck && under > bar.top && under < bar.bottom)) {
+            throw new Error(`${where} its button's centre at ${under}px is not under the stuck bar`)
+          }
+          const beside = await popupBeside(button, popup)
+          if (beside && (beside.gap < -1 || beside.gap > 12)) {
+            failures.push(`${where} the open popup is ${beside.gap}px from its button`)
+          }
+          failures.push(...(await paintedOverTheBar(button, popup, where)))
+          await close(button, where)
+        }
+        const where = `At ${width} the engaged views chart's hover card:`
+        const { result: plot } = (await send('Runtime.evaluate', {
+          expression: `document.querySelector('.cursor-plot')`,
+        })) as { result: { objectId?: string } }
+        if (!plot.objectId) throw new Error(`${where} the summary shows no chart`)
+        await on(plot.objectId, `function () { this.scrollIntoView({ block: 'center' }) }`)
+        await placedAgain()
+        const plotBox = (await on(
+          plot.objectId,
+          `function () {
+            const box = this.getBoundingClientRect()
+            return { left: box.left, top: box.top, width: box.width, height: box.height }
+          }`,
+        )) as { left: number; top: number; width: number; height: number }
+        await scrollBy(plotBox.top + plotBox.height / 2 - (await barBox()).height)
+        const bar = await barBox()
+        await send('Input.dispatchMouseEvent', {
+          type: 'mouseMoved',
+          x: plotBox.left + plotBox.width / 2,
+          y: bar.bottom + plotBox.height / 4,
+        })
+        const hoverCard = `document.querySelector('.cursor-plot .ts-chart-tooltip')`
+        await waitFor(
+          `(${hoverCard}?.getBoundingClientRect().height ?? 0) > 0`,
+          `${where} the pointer on the plot showed no hover card`,
+          30,
+        )
+        const reach = (await evaluate(
+          `${hoverCard}.getBoundingClientRect().top - ${controlsBar}.getBoundingClientRect().bottom`,
+        )) as number
+        if (!bar.stuck || reach >= 0) {
+          throw new Error(
+            `${where} it does not reach under the stuck bar: its top is ${reach}px below it`,
+          )
+        }
+        const cardPointerEvents = (value: string) =>
+          evaluate(
+            `for (const each of [${hoverCard}, ...${hoverCard}.querySelectorAll('*')]) each.style.pointerEvents = '${value}'`,
+          )
+        await cardPointerEvents('auto')
+        failures.push(...(await paintedOverTheBar(plot.objectId, hoverCard, where, 'its plot')))
+        await cardPointerEvents('')
+        await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 0, y: 0 })
+        if (failures.length > 0) throw new Error(failures.join('; '))
+      }),
+    )
+  }
+
+  // At 1440px and at 375px, each page popup opens with its button's top 2px under the stuck bar,
+  // and opens below its button, clear of the bar.
+  for (const [width, metrics] of pageWidths) {
+    await walk(
+      `state: a page's popup by the stuck controls bar opens below its button at ${width}`,
+      () =>
+        withSummaryRhythm(async () => {
+          await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+          await goTo({ path: '/app/', page: false })
+          const failures: string[] = []
+          for (const { what, popup, holder, open, close } of pagePopups) {
+            const where = `At ${width} ${what}:`
+            const held = await holder()
+            await on(held, `function () { this.scrollIntoView({ block: 'center' }) }`)
+            await placedAgain()
+            await scrollBy((await topOf(held)) - (await barBox()).height - 2)
+            const bar = await barBox()
+            const gap = (await topOf(held)) - bar.bottom
+            if (!bar.stuck || gap < 1 || gap > 3) {
+              throw new Error(`${where} its button is not just under the stuck bar: ${gap}px`)
+            }
+            const button = await open(where)
+            const beside = await popupBeside(button, popup)
+            if (!beside) {
+              failures.push(`${where} the popup closed as it opened`)
+            } else if (!beside.below || beside.gap < -1 || beside.top < bar.bottom - 0.5) {
+              failures.push(
+                `${where} the popup did not open below its button, clear of the bar: ${JSON.stringify({ ...beside, barBottom: bar.bottom })}`,
+              )
+            }
+            await close(button, where)
+          }
+          if (failures.length > 0) throw new Error(failures.join('; '))
+        }),
+    )
+  }
+
+  // At 1280px and 375px, on the list's route scrolled by 400px, so the summary sits under the stuck
+  // bar: the custom range's Popover, opened from the date range select in the bar, is the topmost
+  // element every 8px across its box, where it meets the bar too. At 375px, first, with the page at
+  // its top, the account menu, opened by a real press on the header's avatar, is the same where it
+  // reaches down over the whole bar; the sidebar's account menu at 1280px opens beside the account
+  // row, far from the bar. The filters in the bar are native selects, whose picker the browser
+  // draws outside the page, where no z-index reaches, and headless Chrome draws none to check
+  // (`pick`).
+  for (const [width, metrics] of [
+    ['1280px', viewport],
+    ['375px', narrow],
+  ] as const) {
+    await walk(
+      `state: the bar's popup ${metrics === narrow ? 'and the account menu open' : 'opens'} over the page at ${width}`,
+      async () => {
+        try {
+          await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+          await goTo({ path: '/app/', page: false })
+          /** Where something else paints over the popup `popup`, a page expression, as one line. */
+          const coveredAt = async (popup: string) =>
+            (await evaluate(`(() => {
+            const popup = ${popup}
+            const box = popup.getBoundingClientRect()
+            // 16px in from the sides, clear of the rounded corners, and 2px from the top and the
+            // bottom, so the band where the Popover meets the bar is read.
+            for (let x = box.left + 16; x < box.right - 16; x += 8) {
+              for (let y = box.top + 2; y < box.bottom - 2; y += 8) {
+                const shown = document.elementFromPoint(x, y)
+                if (popup.contains(shown)) continue
+                return Math.round(x) + ', ' + Math.round(y) + ' shows ' + String(shown?.tagName).toLowerCase() + ' "' + (shown?.textContent ?? '').trim().slice(0, 40) + '"'
+              }
+            }
+            return null
+          })()`)) as string | null
+          const failures: string[] = []
+          if (metrics === narrow) {
+            const { x, y } = await centreOf(await control('button', settingsName))
+            await pressAt(x, y)
+            await waitFor(menuOpen, `At ${width} the account menu did not open`, 30)
+            const menu = await coveredAt(`document.querySelector('[role="menu"]')`)
+            if (menu !== null) failures.push(`At ${width} the account menu at ${menu}`)
+            await pressKey('Escape', 27)
+            await waitFor(menuClosed, `At ${width} the account menu did not close on Escape`, 30)
+          }
+          await scrollBy(400)
+          if (!(await barBox()).stuck) throw new Error(`At ${width} the bar is not stuck`)
+          const select = await control('combobox', 'Date range')
+          await on(select, 'function () { this.focus() }')
+          await pick(select, 'custom')
+          await waitFor(`!!${rangeDialog}`, `At ${width} "Custom range" opened no dialog`, 30)
+          const range = await coveredAt(rangeDialog)
+          if (range !== null) failures.push(`At ${width} the custom range's Popover at ${range}`)
+          await pressKey('Escape', 27)
+          await waitFor(`!${rangeDialog}`, `At ${width} Escape did not close the dialog`, 30)
+          if (failures.length > 0) throw new Error(failures.join('; '))
+        } finally {
+          await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
+          await goTo({ path: '/app/', page: false })
+        }
+      },
+    )
+  }
+
+  // stillstats#384 with stillstats#385: the controls bar's toggletip on how current the numbers
+  // are opens from a button in the bar, so it draws over the page as the bar's other popups do. At
+  // 1280px and 375px with the summary rhythm on, on the channel screen scrolled by 400px, so the
+  // summary sits under the stuck bar, a real press on its button opens the toggletip, and it is the
+  // topmost element every 8px across its box, 16px in from its sides and 2px from its top and its
+  // bottom, where it meets the bar too.
+  for (const [width, metrics] of [
+    ['1280px', viewport],
+    ['375px', narrow],
+  ] as const) {
+    await walk(`state: the bar's processed toggletip opens over the page at ${width}`, () =>
+      withFlags({ release_summary_rhythm: true }, async () => {
+        await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+        await goTo({ path: '/app/', page: false })
+        const button = await controlOnceShown('button', processedNoteName)
+        await scrollBy(400)
+        if (!(await barBox()).stuck) throw new Error(`At ${width} the bar is not stuck`)
+        const at = await centreOf(button)
+        await pressAt(at.x, at.y)
+        const popup = `document.querySelector('[role="dialog"][aria-label="${processedNoteName}"]')`
+        await waitFor(`${popup} !== null`, `At ${width} a press opened no toggletip`, 30)
+        await placedAgain()
+        const covered = (await evaluate(`(() => {
+          const popup = ${popup}
+          const box = popup.getBoundingClientRect()
+          for (let x = box.left + 16; x < box.right - 16; x += 8) {
+            for (let y = box.top + 2; y < box.bottom - 2; y += 8) {
+              const shown = document.elementFromPoint(x, y)
+              if (popup.contains(shown)) continue
+              return Math.round(x) + ', ' + Math.round(y) + ' shows ' + String(shown?.tagName).toLowerCase() + ' "' + (shown?.textContent ?? '').trim().slice(0, 40) + '"'
+            }
+          }
+          return null
+        })()`)) as string | null
+        if (covered !== null) {
+          throw new Error(`At ${width} the bar's processed toggletip is covered at ${covered}`)
+        }
+        await pressKey('Escape', 27)
+        await waitFor(`${popup} === null`, `At ${width} Escape did not close the toggletip`, 30)
+      }),
+    )
+  }
+
+  // stillstats#385: with the summary rhythm on, at 1440px, 1280px, 768px and 375px in light mode,
+  // on the channel screen, alone and with the card comparison on beside it, as in staging, whose
+  // switch shares the date range's row, on a custom range with the card comparison on, whose
+  // compact range button follows the date range, that range ending on the last processed day so the
+  // bar holds the line (stillstats#398), and on a video's detail screen, the controls bar
+  // holds the line on how current the numbers are. Each control in the bar ends on the row it ends
+  // on with the line taken out of the layout, so the line takes no new row; the line ends on the
+  // date range's row, inside the bar, its info button wholly inside the line's box, and its text
+  // either wholly inside it or visually hidden, with the line then no wider than the button, so no
+  // blank space sits beside it, never cut, and at 1440px shown outside a custom range. A real press
+  // on the button opens its toggletip inside the window, holding the note on the day the line
+  // names; a real Escape closes it, focus back on the button.
+  for (const [width, metrics] of [
+    ['1440px', wideAt(1440)],
+    ['1280px', wideAt(1280)],
+    ['768px', wideAt(768)],
+    ['375px', narrow],
+  ] as const) {
+    for (const [screen, path, flags] of [
+      ['the channel screen', '/app/', {}],
+      [
+        'the channel screen with the card comparison on',
+        '/app/',
+        { release_card_comparison: true },
+      ],
+      [
+        'a custom range on the channel screen with the card comparison on',
+        `/app/?window=custom&from=2026-10-07&to=${lastProcessedDay}`,
+        { release_card_comparison: true },
+      ],
+      ["a video's detail screen", `/app/videos/${encodeURIComponent(newestVideo.id)}`, {}],
+    ] as const) {
+      await walk(
+        `state: the processed line sits in the controls bar on ${screen} at ${width}`,
+        () =>
+          withFlags({ release_summary_rhythm: true, ...flags }, async () => {
+            const where = `On ${screen} at ${width},`
+            type Box = { top: number; bottom: number; left: number; right: number }
+            type Bar = {
+              bar: Box
+              controls: { text: string; bottom: number }[]
+              line: {
+                box: Box
+                text: Box & { content: string; hidden: boolean }
+                button: Box
+              } | null
+            }
+            // Each child of the bar, by its text and its box's bottom, which a row's controls share
+            // (app.css), and the line's boxes; with `lineOut`, read with the line taken out of the
+            // layout, then put back.
+            const barRead = (lineOut: boolean) =>
+              evaluate(`(() => {
+              const bar = document.querySelector('.controls-bar')
+              if (!bar) return null
+              const boxOf = (element) => {
+                const box = element.getBoundingClientRect()
+                return { top: box.top, bottom: box.bottom, left: box.left, right: box.right }
+              }
+              const line = bar.querySelector('.processed-line')
+              const text = line?.querySelector('.processed-line-text')
+              const button = line?.querySelector('button')
+              if (line && ${lineOut}) line.style.display = 'none'
+              const read = {
+                bar: boxOf(bar),
+                controls: [...bar.children]
+                  .map((child) => ({ text: child.textContent.slice(0, 40), bottom: boxOf(child).bottom })),
+                line: line && text && button
+                  ? { box: boxOf(line), text: { ...boxOf(text), content: text.textContent, hidden: text.classList.contains('visually-hidden') }, button: boxOf(button) }
+                  : null,
+              }
+              if (line) line.style.display = ''
+              return read
+            })()`) as Promise<Bar | null>
+            await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+            await goTo({ path, page: false })
+            await waitFor(
+              `document.querySelector('.controls-bar .processed-line') !== null`,
+              `${where} the bar never held the line`,
+            )
+            const withLine = await barRead(false)
+            const without = await barRead(true)
+            const line = withLine?.line
+            if (!withLine || !without || !line) throw new Error(`${where} the bar holds no line`)
+            const problems: string[] = []
+            const near = (a: number, b: number) => Math.abs(a - b) <= 0.5
+            const inside = (inner: Box, outer: Box) =>
+              inner.top >= outer.top - 0.5 &&
+              inner.bottom <= outer.bottom + 0.5 &&
+              inner.left >= outer.left - 0.5 &&
+              inner.right <= outer.right + 0.5
+            const moved = withLine.controls.filter(
+              (control, index) =>
+                control.text !== without.controls[index]?.text ||
+                !near(control.bottom, without.controls[index]?.bottom ?? Number.NaN),
+            )
+            if (withLine.controls.length !== without.controls.length || moved.length > 0) {
+              problems.push(
+                `the line moved a control to another row: ${JSON.stringify({ without: without.controls, with: withLine.controls })}`,
+              )
+            }
+            if (!near(line.box.bottom, withLine.controls[0]?.bottom ?? Number.NaN)) {
+              problems.push(`the line is not on the date range's row: ${JSON.stringify(withLine)}`)
+            }
+            if (!inside(line.box, withLine.bar)) {
+              problems.push(`the line runs out of the bar: ${JSON.stringify(withLine)}`)
+            }
+            if (!inside(line.button, line.box)) {
+              problems.push(`the info button is cut by the line's box: ${JSON.stringify(line)}`)
+            }
+            const shown = !line.text.hidden
+            if (shown && !inside(line.text, line.box)) {
+              problems.push(`the text is cut, neither shown nor hidden: ${JSON.stringify(line)}`)
+            }
+            const widthOf = ({ left, right }: Box) => right - left
+            if (!shown && widthOf(line.box) > widthOf(line.button) + 1) {
+              problems.push(
+                `the text is hidden, and blank space is left beside the button: ${JSON.stringify(line)}`,
+              )
+            }
+            if (width === '1440px' && !path.includes('window=custom') && !shown) {
+              problems.push(`the text dropped with room for it: ${JSON.stringify(line)}`)
+            }
+            const day = /^Data through (.+)$/.exec(line.text.content)?.[1]
+            if (!day) problems.push(`the line reads ${JSON.stringify(line.text.content)}`)
+            const button = await controlOnceShown('button', processedNoteName)
+            const at = await centreOf(button)
+            await pressAt(at.x, at.y)
+            const popup = `document.querySelector('[role="dialog"][aria-label="${processedNoteName}"]')`
+            await waitFor(`${popup} !== null`, `${where} a press opened no toggletip`, 30)
+            const read = (await evaluate(`(() => {
+            const box = ${popup}.getBoundingClientRect()
+            return {
+              texts: [...${popup}.querySelectorAll('p')].map(({ textContent }) => textContent),
+              inside: box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight,
+            }
+          })()`)) as { texts: string[]; inside: boolean }
+            const note = `YouTube has processed data up to ${day}. New numbers usually take two to three days to appear.`
+            if (read.texts.join('|') !== note) {
+              problems.push(
+                `the toggletip holds ${JSON.stringify(read.texts)}, not the note on ${day}`,
+              )
+            }
+            if (!read.inside) problems.push('the toggletip is not inside the window')
+            await pressKey('Escape', 27)
+            await waitFor(`${popup} === null`, `${where} Escape left the toggletip open`, 30)
+            const focused = await focusedRoleAndName()
+            if (focused !== `button ${processedNoteName}`) {
+              problems.push(`after Escape, focus is on ${focused}`)
+            }
+            if (problems.length > 0) throw new Error(`${where} ${problems.join('; ')}`)
+          }),
+      )
+    }
+  }
+
+  // stillstats#398: with the summary rhythm on, at 1440px and 375px, the controls bar holds the line
+  // on how current the numbers are only on a range that reaches the last processed day, and its
+  // placeholder decides the same from the address and the day the bar holds, so nothing in it moves
+  // as the answer lands. On the channel screen and on the newest video's detail screen, from a
+  // custom range ending before that day, a pick of the last 28 days, then Back to the custom range;
+  // from the channel screen in the last 28 days, the newest video's detail screen opened in the
+  // page, whose bar takes the channel's bounds until the video's own answer lands; and from that
+  // detail screen opened by its address, a real click on "Back to videos", whose bar takes the
+  // bounds the detail screen's answer gave App.
+  // With each change's reads held through the Fetch domain, the bar holds the line or not as the
+  // range says, its button with it, and each child of the bar, and the line, has the box it has
+  // once the reads are let go and the answer lands. The stub answers a video's detail in calendar
+  // windows only, so a window after publish on that screen is left to processed-note.test.ts.
+  {
+    type BarBoxes = {
+      line: boolean
+      button: boolean
+      boxes: { text: string; left: number; top: number; width: number; height: number }[]
+    }
+    const barBoxes = () =>
+      evaluate(`(() => {
+        const bar = document.querySelector('.controls-bar')
+        if (!bar) return null
+        const line = bar.querySelector('.processed-line')
+        return {
+          line: line !== null,
+          button: bar.querySelector('button[aria-label="${processedNoteName}"]') !== null,
+          boxes: [...bar.children, ...(line ? [line] : [])].map((child) => {
+            const box = child.getBoundingClientRect()
+            return { text: child.textContent.slice(0, 40), left: box.left, top: box.top, width: box.width, height: box.height }
+          }),
+        }
+      })()`) as Promise<BarBoxes | null>
+    const offBetween = (held: BarBoxes, landed: BarBoxes) => {
+      if (held.line !== landed.line || held.boxes.length !== landed.boxes.length) return true
+      return held.boxes.some((box, index) => {
+        const other = landed.boxes[index]
+        return (
+          !other ||
+          (['left', 'top', 'width', 'height'] as const).some(
+            (key) => Math.abs(box[key] - other[key]) > 0.5,
+          )
+        )
+      })
+    }
+    const detailPath = `/app/videos/${encodeURIComponent(newestVideo.id)}`
+    const opened = `opening the newest video's detail screen`
+    const backToVideos = 'a click on "Back to videos"'
+    const picks = [
+      ['a pick of the last 28 days', 'last28', true],
+      ['Back to the custom range', null, false],
+    ] as const
+    for (const [width, metrics] of [
+      ['1440px', wideAt(1440)],
+      ['375px', narrow],
+    ] as const) {
+      for (const [screen, path, changes] of [
+        ['the channel screen', '/app/?window=custom&from=2026-09-01&to=2026-09-07', picks],
+        [
+          "a video's detail screen",
+          `${detailPath}?window=custom&from=${newestVideo.publishDay}&to=${addDays(lastProcessedDay, -1)}`,
+          picks,
+        ],
+        [
+          'the channel screen, then a video',
+          '/app/?window=last28',
+          [[opened, `${detailPath}?window=last28`, true]],
+        ],
+        [
+          "a video's detail screen opened by its address, then the list",
+          `${detailPath}?window=last28`,
+          [[backToVideos, null, true]],
+        ],
+      ] as const) {
+        await walk(
+          `state: the processed line shows on a range that reaches the last processed day, held and landed, on ${screen} at ${width}`,
+          () =>
+            withFlags({ release_summary_rhythm: true }, async () => {
+              const where = `On ${screen} at ${width},`
+              await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+              await goTo({ path, page: false })
+              await waitFor(
+                `document.querySelector('[aria-busy="true"]') === null`,
+                `${where} the screen never landed`,
+              )
+              const problems: string[] = []
+              for (const [change, window, holds] of changes) {
+                heldSummaryReads.length = 0
+                await send('Fetch.enable', { patterns: [{ urlPattern: '*/api/channels/*' }] })
+                try {
+                  if (change === opened) {
+                    await evaluate(
+                      `history.pushState(null, '', ${JSON.stringify(window)}); dispatchEvent(new PopStateEvent('popstate'))`,
+                    )
+                  } else if (change === backToVideos) {
+                    await click(await control('link', 'Back to videos'))
+                  } else if (window === null) await evaluate('history.back()')
+                  else await pick(await control('combobox', 'Date range'), window)
+                  await awaitHeld(heldSummaryReads, `${where} after ${change}, no read was held`)
+                  await placedAgain()
+                  const held = await barBoxes()
+                  await send('Fetch.disable')
+                  await waitFor(
+                    `document.querySelector('[aria-busy="true"]') === null`,
+                    `${where} after ${change}, the screen never landed`,
+                  )
+                  await placedAgain()
+                  const landed = await barBoxes()
+                  if (!held || !landed) throw new Error(`${where} after ${change}, no bar shows`)
+                  for (const [state, read] of [
+                    ['held', held],
+                    ['landed', landed],
+                  ] as const) {
+                    if (read.line !== holds || read.button !== holds) {
+                      problems.push(
+                        `after ${change}, ${state}, the bar holds ${read.line ? 'the' : 'no'} line and ${read.button ? 'its' : 'no'} button`,
+                      )
+                    }
+                  }
+                  if (offBetween(held, landed)) {
+                    problems.push(
+                      `after ${change}, the bar moved as the answer landed: ${JSON.stringify({ held, landed })}`,
+                    )
+                  }
+                } finally {
+                  await send('Fetch.disable')
+                }
+              }
+              if (problems.length > 0) throw new Error(`${where} ${problems.join('; ')}`)
+            }),
+        )
+      }
+    }
   }
 
   // stillstats#256, which settles stillstats#166: the summary's two gaps, at 1440px and at 375px in
@@ -9975,11 +11601,11 @@ try {
       // stillstats#255: with the summary rhythm on, in edit mode, on the paid sample channel, the
       // revenue, impressions and CTR cards' info buttons and their remove controls share no part of
       // their boxes, and, the card scrolled into view, a press at the centre of each lands on that
-      // control. In Everything, at 1440px, where the cards are plain and 4 columns wide, and at
-      // 900px, where they choose their chart. Neither reaches a narrow 3-column card: 900px drops
-      // the screen to one column, and 1440px holds 4-column cards. So in a copy of Everything with
-      // those three cards at 3 columns, at 950px, where they choose their chart, and at 960px and
-      // 1024px, where they are plain: the 12-column screen's narrowest widths, where the label and
+      // control. In Everything, at 1440px, where the cards are 4 columns wide, and at 900px. In edit
+      // mode no card chooses its chart at any width (stillstats#411), so each label is plain text.
+      // Neither reaches a narrow 3-column card: 900px drops the screen to one column, and 1440px
+      // holds 4-column cards. So in a copy of Everything with those three cards at 3 columns, at
+      // 950px, 960px and 1024px: the 12-column screen's narrowest widths, where the label and
       // the info button do not fit side by side beside the remove control (stillstats#315). The
       // button leaves the label's line only there: wherever the label's widest word, the gap and
       // the button fit in the head, the button stays on the label's line, as it does outside edit
@@ -10231,6 +11857,42 @@ try {
           },
         )
       }
+
+      // stillstats#384: "Add card" is a page popup's button. At 1280px in edit mode the page
+      // scrolls until the edit bar's "Add card" sits under the stuck controls bar, where Tab can
+      // still reach it, and a real Enter on it opens the menu at its button. Neither the menu nor
+      // its button paints over the bar.
+      await walk(
+        'state: the Add card menu opened under the stuck controls bar stays under it',
+        async () => {
+          const mode = 'light mode at 1280px in edit mode'
+          const where = `In ${mode}, "Add card":`
+          // The resize steps above leave the window at 1920px.
+          await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
+          await everythingFrom(saved, mode)
+          await editModeIn(mode)
+          const addCard = await control('button', 'Add card')
+          const { y } = await centreOf(addCard)
+          await scrollBy(y - (await barBox()).height / 2)
+          const bar = await barBox()
+          const { y: under } = await centreOf(addCard)
+          if (!(bar.stuck && under > bar.top && under < bar.bottom)) {
+            throw new Error(`${where} its centre at ${under}px is not under the stuck bar`)
+          }
+          await on(addCard, 'function () { this.focus({ preventScroll: true }) }')
+          await pressKey('Enter', 13, { text: '\r' })
+          await waitFor(menuOpen, `${where} Enter opened no menu`, 30)
+          const failures = await paintedOverTheBar(
+            addCard,
+            `document.querySelector('[role="menu"]')`,
+            where,
+          )
+          await pressKey('Escape', 27)
+          await waitFor(menuClosed, `${where} Escape left the menu open`, 30)
+          await goTo({ path: '/app/', page: false })
+          if (failures.length > 0) throw new Error(failures.join('; '))
+        },
+      )
     } finally {
       await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
       await themeBackTo(saved)

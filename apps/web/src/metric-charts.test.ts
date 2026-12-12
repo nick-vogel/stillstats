@@ -6,9 +6,17 @@
 // the breakpoint falls on a real screen. The browser walk (apps/site/test/screenshot/browser-walk.ts,
 // `pnpm test:browser`) drives the stacked charts in Chrome; Nick checks their look at /app.
 
-import type { ChannelDay, RevenueCurrency, VideoDay } from '@creator-analytics/api-types'
+import {
+  builtInLayouts,
+  type ChannelDay,
+  type LayoutCard,
+  type RevenueCurrency,
+  type VideoDay,
+} from '@creator-analytics/api-types'
 import { describe, expect, test } from 'vitest'
 import { revenueCardOf } from './cards.ts'
+import { groupingsExpectedOf } from './chart-grouping.ts'
+import { dayCtrOf } from './history.ts'
 import { everythingSaved, revenueOnlySaved } from './layout-seeds.ts'
 import {
   averageViewDurationHoverOf,
@@ -17,6 +25,8 @@ import {
   chartHeadingOf,
   chartHeadingsOf,
   chartMetricChangedEvent,
+  chartModesShownOf,
+  chartOrderOf,
   chartShownOf,
   chartsDrawnOf,
   chartsExpectedOf,
@@ -929,6 +939,24 @@ describe('the charts expected before the answer lands with the toggles (stillsta
   })
 })
 
+// stillstats#357: the groupings the placeholder expects the charts to offer, from the window's day
+// count, as the landed charts offer them from the days.
+describe('the groupings expected before the answer lands (stillstats#357)', () => {
+  test.each([
+    [13, ['day']],
+    [14, ['day', 'week']],
+    [28, ['day', 'week']],
+    [90, ['day', 'week', 'month']],
+    [365, ['day', 'week', 'month', 'quarter']],
+  ] as const)('over %i days, are %j', (dayCount, groupings) => {
+    expect(groupingsExpectedOf(dayCount)).toEqual(groupings)
+  })
+
+  test('over Lifetime, whose days come with the answer, are all four', () => {
+    expect(groupingsExpectedOf(null)).toEqual(['day', 'week', 'month', 'quarter'])
+  })
+})
+
 describe("the charts a video's detail screen's placeholder holds places for with the toggles (stillstats#292)", () => {
   const everything = metricSetOf(everythingSaved)
 
@@ -942,6 +970,101 @@ describe("the charts a video's detail screen's placeholder holds places for with
     expect(chartsHeldOf(['impressions', 'ctr'], everything, true, detailCharts)).toEqual([
       'engagedViews',
     ])
+  })
+})
+
+// stillstats#394: with the toggles on, the charts take their order from the layout's cards.
+describe("the charts in the order of the layout's cards (stillstats#394)", () => {
+  const reordered: LayoutCard[] = [
+    { type: 'revenue', width: 4 },
+    { type: 'engagedViews', width: 4 },
+    { type: 'subscribers', width: 4 },
+    { type: 'watchTime', width: 4 },
+    { type: 'charts', width: 12 },
+  ]
+
+  test('each chart takes its card place, RPM right after revenue, and the charts whose card is absent follow in the fixed order', () => {
+    expect(chartOrderOf(reordered)).toEqual([
+      'revenue',
+      'rpm',
+      'engagedViews',
+      'subscribers',
+      'watchTime',
+      'views',
+      'subscribersGained',
+      'averageViewDuration',
+      'impressions',
+      'ctr',
+    ])
+  })
+
+  test("Everything's cards give the fixed chart order", () => {
+    expect(chartOrderOf(builtInLayouts.everything.cards)).toEqual([
+      'engagedViews',
+      'watchTime',
+      'revenue',
+      'rpm',
+      'views',
+      'subscribersGained',
+      'averageViewDuration',
+      'impressions',
+      'ctr',
+      'subscribers',
+    ])
+  })
+
+  test("Revenue only's cards put revenue and RPM first", () => {
+    expect(chartOrderOf(builtInLayouts.revenue_only.cards).slice(0, 3)).toEqual([
+      'revenue',
+      'rpm',
+      'engagedViews',
+    ])
+  })
+
+  test('a second card of one type leaves its chart at the first card place', () => {
+    expect(
+      chartOrderOf([
+        { type: 'watchTime', width: 4 },
+        { type: 'engagedViews', width: 4 },
+        { type: 'watchTime', width: 4 },
+      ]).slice(0, 2),
+    ).toEqual(['watchTime', 'engagedViews'])
+  })
+
+  const ordered = ['revenue', 'rpm', 'engagedViews', 'subscribers', 'watchTime'] as const
+
+  test('the charts shown keep the order of the charts drawn', () => {
+    expect(chartsShownOf([...ordered], ordered)).toEqual([...ordered])
+    expect(chartsShownOf(['watchTime', 'engagedViews'], ordered)).toEqual([
+      'engagedViews',
+      'watchTime',
+    ])
+  })
+
+  test('the fallback is the first chart the layout draws in its order', () => {
+    const drawn = chartOrderOf([
+      { type: 'watchTime', width: 4 },
+      { type: 'engagedViews', width: 4 },
+    ]).filter((card) => card !== 'revenue' && card !== 'rpm')
+    expect(chartFallbackOf(['revenue'], drawn)).toBe('watchTime')
+  })
+
+  test('the choice a press saves stays in the fixed chart order', () => {
+    const drawn = chartOrderOf(reordered).slice(0, 5)
+    expect(chartChoiceToggledOf('engagedViews', ['watchTime', 'revenue'], drawn)).toEqual([
+      'engagedViews',
+      'watchTime',
+      'revenue',
+    ])
+  })
+
+  test('the charts expected and held keep the order of the screen charts', () => {
+    const everything = metricSetOf(everythingSaved)
+    const charts = chartOrderOf(reordered)
+    expect(chartsExpectedOf(everything, true, charts, true).slice(0, 5)).toEqual([...ordered])
+    expect(
+      chartsHeldOf(['watchTime', 'revenue', 'subscribers'], everything, true, charts, true),
+    ).toEqual(['revenue', 'subscribers', 'watchTime'])
   })
 })
 
@@ -1135,7 +1258,7 @@ describe('the subscribers gained and net subscribers charts', () => {
 })
 
 // stillstats#295: the average view duration chart, YouTube's own figure for each day, on the
-// channel summary's toggled stack alone and by day alone.
+// channel summary's toggled stack alone.
 describe('the average view duration chart', () => {
   const everything = metricSetOf(everythingSaved)
   const revenueOnly = metricSetOf(revenueOnlySaved)
@@ -1177,22 +1300,6 @@ describe('the average view duration chart', () => {
       'rpm',
     ])
   })
-
-  test.each(['week', 'month', 'quarter'] as const)(
-    "never draws grouped by %s, as a period's average view duration is no sum of its days",
-    (grouping) => {
-      expect(chartsDrawnOf(timedDays, everything, true, false, grouping)).toEqual([
-        'engagedViews',
-        'watchTime',
-        'revenue',
-        'rpm',
-        'views',
-      ])
-      expect(chartsDrawnOf(timedDays, everything, true, false, 'day')).toContain(
-        'averageViewDuration',
-      )
-    },
-  )
 
   test('draws only when every day carries the figure and its metric is in the set', () => {
     const [first, second, third] = timedDays
@@ -1288,5 +1395,80 @@ describe('the average view duration chart', () => {
       'Engaged views and views',
       'Average view duration',
     ])
+  })
+})
+
+// stillstats#382: a running total adds sums only. With `ownRates` (`release_chart_grouping`), the
+// RPM and CTR charts draw each point's own rate in Running total, as they do daily.
+describe('the RPM and CTR charts as a running total with their own rates (stillstats#382)', () => {
+  const held = (date: string, impressions: number, ctr: number): ChannelDay => ({
+    ...earned(date, 10, 20, 60, 0),
+    impressions,
+    ctr,
+  })
+  // An RPM of 100, then 300: to date, 100 then 200. A CTR of 2%, then 10%: to date, 2% then 8%.
+  const days = [
+    { ...held('2026-09-01', 100, 0.02), estimatedRevenue: 1, estimatedAdRevenue: 0.5 },
+    { ...held('2026-09-02', 300, 0.1), estimatedRevenue: 3, estimatedAdRevenue: 1.5 },
+  ]
+  /** The days the RPM and CTR charts draw, as a running total with their own rates. */
+  const rateDaysOf = (options: { adsAndPremiumOnly?: boolean } = {}) => {
+    const charts = metricChartsOf(days, 'aggregate', { ownRates: true, ...options })
+    return { charts, drawn: (charts?.ratePoints ?? charts?.points ?? []).map(({ day }) => day) }
+  }
+  const own = rateDaysOf()
+
+  test("each point of the RPM chart is the point's own RPM, on a scale to the highest of them", () => {
+    expect([own.drawn.map((day) => dayRpmOf(day)), own.charts?.rpm]).toEqual([
+      [100, 300],
+      { top: 300 },
+    ])
+  })
+
+  test("each point of the CTR chart is the point's own CTR, on a scale to the highest of them", () => {
+    expect([own.drawn.map((day) => dayCtrOf(day)), own.charts?.ctr]).toEqual([
+      [0.02, 0.1],
+      { top: 0.1 },
+    ])
+  })
+
+  test('with the RPM switch on, each point of the RPM chart is its own ads and YouTube Premium RPM', () => {
+    // Half of each day's revenue is ads: $0.50 then $1.50 over 10 engaged views. To date, 50 then 100.
+    const switched = rateDaysOf({ adsAndPremiumOnly: true })
+
+    expect([switched.drawn.map((day) => dayRpmOf(day, true)), switched.charts?.rpm]).toEqual([
+      [50, 150],
+      { top: 150 },
+    ])
+  })
+
+  test('the RPM and CTR charts are headed for the grouping in force only as a running total with their own rates', () => {
+    expect([
+      chartHeadingOf('rpm', 'aggregate', true, { grouping: 'week', ownRates: true }),
+      chartHeadingOf('ctr', 'aggregate', true, { grouping: 'quarter', ownRates: true }),
+      chartHeadingOf('rpm', 'daily', true, { grouping: 'week', ownRates: true }),
+      chartHeadingOf('ctr', 'aggregate', true, { grouping: 'week', ownRates: false }),
+    ]).toEqual([
+      'RPM by week',
+      'Impressions click-through rate by quarter',
+      'RPM',
+      'Impressions click-through rate',
+    ])
+  })
+})
+
+// stillstats#391: "Show numbers as" shows only where a chart shown would change between the modes.
+describe('whether "Show numbers as" shows over the charts shown (stillstats#391)', () => {
+  test('with release_chart_grouping on, it hides when every chart shown keeps its own line, or none shows, and shows beside any running total, where with the flag off it shows whatever the charts shown, as RPM and CTR then draw a rate to date', () => {
+    expect([
+      chartModesShownOf(['rpm', 'averageViewDuration', 'ctr'], true),
+      chartModesShownOf(['averageViewDuration'], true),
+      chartModesShownOf([], true),
+      chartModesShownOf(['rpm', 'revenue'], true),
+      chartModesShownOf(['watchTime', 'averageViewDuration'], true),
+      chartModesShownOf(['subscribers'], true),
+      chartModesShownOf(['rpm', 'ctr'], false),
+      chartModesShownOf([], false),
+    ]).toEqual([false, false, false, true, true, true, true, true])
   })
 })

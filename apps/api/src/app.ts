@@ -36,7 +36,7 @@ import { type CloudflareAccess, cloudflareAccessCheck } from './cloudflare-acces
 import type { EventLimit } from './event-limit.ts'
 import type { FeedbackNotifier } from './feedback-notice.ts'
 import { flagsOf } from './flags.ts'
-import { requestTiming } from './request-timing.ts'
+import { type RequestTimingWriter, requestTiming } from './request-timing.ts'
 import { requestTrace } from './request-trace.ts'
 import type { SecurityEventReader } from './risc.ts'
 import { adminRoute } from './routes/admin.ts'
@@ -93,6 +93,13 @@ export interface ApiDependencies {
   adminUserIds: ReadonlySet<string>
   reporter: Reporter
   logger: Logger
+  /** Persists each /api/ request's timing row in the background. */
+  timingWriter: RequestTimingWriter
+  /**
+   * Clock for recording when each /api/ request finished and checking whether an admin timings
+   * window has closed. Unset, reads system time.
+   */
+  clock?: (() => Date) | undefined
   /**
    * The built web app, served under /app from the API's origin so the session cookie stays
    * first-party.
@@ -207,6 +214,8 @@ export function createApi({
   adminUserIds,
   reporter,
   logger,
+  timingWriter,
+  clock,
   webRoot,
   siteRoot,
 }: ApiDependencies): Hono {
@@ -222,10 +231,11 @@ export function createApi({
   // separate route entry.
   app.use(compress())
 
-  // Every API request reports where its time went, in its Server-Timing header and one log line.
-  // After the Access check, so a request refused there is neither timed nor logged. With no path,
-  // like the middleware below, so the route inventory in sign-in.test.ts keeps one entry for it.
-  app.use(requestTiming(logger))
+  // Every API request reports where its time went, in its Server-Timing header, one log line and
+  // one stored timing row written in the background. After the Access check, so a request refused
+  // there is neither timed nor logged. With no path, like the middleware below, so the route
+  // inventory in sign-in.test.ts keeps one entry for it.
+  app.use(requestTiming(logger, timingWriter, clock))
   // Every API request's trace, which leaves for GlitchTip only with a trace sample rate set, and
   // then ID-free (ADR 0023). Inside the timing, whose record of each read gives its cache result.
   app.use(requestTrace())
@@ -307,7 +317,7 @@ export function createApi({
   clientSettingsRoute(app, { clientSettings })
   // Before the signed-in routes too, as their check would answer a signed-out visitor 401: every
   // path under /api/admin answers 404 to anyone not on the allowlist, as an unknown route does.
-  adminRoute(app, { auth, database, adminUserIds })
+  adminRoute(app, { auth, database, adminUserIds, clock })
 
   const signedIn = new Hono<SignedIn>()
   signedIn.use(async (c, next) => {
@@ -392,7 +402,7 @@ export function createApi({
   retentionCurvesRoute(signedIn, { database, gateway })
   sponsorReportRoute(signedIn, { database, gateway })
   // The flags' values are the client settings' own, so the API and the web app read one set.
-  channelSummaryRoute(signedIn, { database, gateway }, flagsOf(clientSettings.flags))
+  channelSummaryRoute(signedIn, { database, gateway, reporter }, flagsOf(clientSettings.flags))
   audienceRoute(signedIn, { database, gateway })
   eventRelayRoute(signedIn, { eventRelay, eventLimit })
   // One transaction: the revoked connection, the deletion request with its jobs and the ended

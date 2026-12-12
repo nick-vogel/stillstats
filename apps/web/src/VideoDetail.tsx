@@ -1,6 +1,8 @@
 import {
   currencyOf,
   type ListedChannel,
+  pacificDayOf,
+  type RangeBounds,
   type ThumbnailSize,
   type VideoDetailAnswer,
   type VideoFormat,
@@ -12,6 +14,7 @@ import {
   type CSSProperties,
   type ReactNode,
   type RefObject,
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -228,8 +231,14 @@ function VideoDetailHead({
  * toggle their charts in or out of the stack, as on the channel summary (`useChartToggles` over
  * `detailCharts`), and the stacked-charts breakpoint does not apply. The charts card's heading
  * repeats those toggles, and every chart turned off shows its empty state, as on the summary
- * (stillstats#291). Without it, on a screen too small to stack the charts, the cards choose the one
- * that shows (`useChartChoice`).
+ * (stillstats#291), and the numbers table's value columns follow the cards' order, views right
+ * after engaged views, whose card carries it (`detailCharts`, stillstats#397). Without it, on a
+ * screen too small to stack the charts, the cards choose the one
+ * that shows (`useChartChoice`). With `ownRates` (`release_chart_grouping`, stillstats#382), the RPM
+ * chart keeps each day's own RPM in Running total mode, headed "RPM by day". With `summaryRhythm`
+ * (`release_summary_rhythm`, stillstats#385) the note on how current the numbers are is the
+ * controls bar's, so none shows here, and the line on other sources is in a revenue heading's
+ * toggletip of the numbers table, as on the channel summary (stillstats#413).
  */
 function VideoDetailSections({
   answer,
@@ -239,6 +248,8 @@ function VideoDetailSections({
   metrics,
   sections,
   chartToggles,
+  ownRates,
+  summaryRhythm,
 }: {
   answer: VideoDetailAnswer
   route: Route
@@ -247,8 +258,10 @@ function VideoDetailSections({
   metrics: MetricSet
   sections: DetailSections
   chartToggles: boolean
+  ownRates: boolean
+  summaryRhythm: boolean
 }) {
-  const delayNote = delayNoteOf(answer.lastProcessedDay)
+  const delayNote = summaryRhythm ? null : delayNoteOf(answer.lastProcessedDay)
   const adsAndPremiumOnly = rpmAdsAndPremiumOnlyOf(usePreferences().saved)
   const headline = headlineOf(answer, undefined, { adsAndPremiumOnly, metrics })
   const currencyNote = detailCurrencyNoteOf(answer, metrics)
@@ -262,7 +275,7 @@ function VideoDetailSections({
     return (
       <>
         <p>{notProcessedText}</p>
-        <p className="note">{delayNote}</p>
+        {delayNote && <p className="note">{delayNote}</p>}
       </>
     )
   return (
@@ -279,6 +292,9 @@ function VideoDetailSections({
         shown={shown}
         toggled={chartToggles}
         choice={chartToggles ? choice : undefined}
+        ownRates={ownRates}
+        chartOrder={detailCharts}
+        otherNoteInHeading={summaryRhythm}
       />
       {/* From the answer alone, never the window: the same in every date range. */}
       {sections.sincePublish && <SincePublishTable sincePublish={answer.sincePublish} />}
@@ -317,7 +333,10 @@ function VideoDetailBreakdowns({ answer }: { answer: VideoDetailAnswer }) {
  * "Sponsor report", and none of audience retention, its player, or the breakdowns
  * (`detailSectionsOf`), so nothing loads from YouTube there at all. With `chartToggles`
  * (`release_chart_toggles`, stillstats#292), the cards toggle the charts, and the placeholder holds
- * the chosen charts' places, the revenue and RPM ones only with `revenueConsented`.
+ * the chosen charts' places, the revenue and RPM ones only with `revenueConsented`. With
+ * `summaryRhythm` (`release_summary_rhythm`, stillstats#385) the note on how current the numbers
+ * are is the controls bar's, so neither the sections nor their placeholder hold it, and the line on
+ * other sources is in a revenue heading's toggletip, so neither holds that line (stillstats#413).
  */
 export function VideoDetailScreen({
   video,
@@ -329,7 +348,9 @@ export function VideoDetailScreen({
   navigate,
   onGiveRevenueConsent,
   chartToggles = false,
+  ownRates = false,
   revenueConsented = false,
+  summaryRhythm = false,
 }: {
   video: string
   /** The video's detail, or null while it is read. */
@@ -344,8 +365,15 @@ export function VideoDetailScreen({
   onGiveRevenueConsent: () => void
   /** Whether `release_chart_toggles` is on (stillstats#292): off when absent. */
   chartToggles?: boolean
+  /**
+   * Whether `release_chart_grouping` is on, so the RPM chart keeps each day's own RPM in Running
+   * total mode (stillstats#382): off when absent.
+   */
+  ownRates?: boolean
   /** Whether the channel on view has revenue consent, for the placeholder's chart places. */
   revenueConsented?: boolean
+  /** Whether `release_summary_rhythm` is on (stillstats#385): off when absent. */
+  summaryRhythm?: boolean
 }) {
   const { saved } = usePreferences()
   const metrics = metricSetOf(saved)
@@ -402,6 +430,8 @@ export function VideoDetailScreen({
             metrics={metrics}
             sections={sections}
             chartToggles={chartToggles}
+            ownRates={ownRates}
+            summaryRhythm={summaryRhythm}
           />
         ) : (
           <VideoDetailPlaceholder
@@ -411,7 +441,9 @@ export function VideoDetailScreen({
             metrics={metrics}
             sections={sections}
             chartToggles={chartToggles}
+            ownRates={ownRates}
             revenueConsented={revenueConsented}
+            summaryRhythm={summaryRhythm}
           />
         )}
         {!awaiting && sections.audienceRetention && (
@@ -464,7 +496,11 @@ export function VideoDetailScreen({
  * revenue chart, with no smaller figures and no since publish table (`sections`); the awaiting
  * answer's are the same. With `chartToggles` (stillstats#292), the charts' place holds the places
  * of the chosen charts the screen draws (`detailCharts`), the revenue and RPM ones only with
- * `revenueConsented`, and no upload marker rows, as the detail draws none.
+ * `revenueConsented`, and no upload marker rows, as the detail draws none. With `ownRates`
+ * (`release_chart_grouping`), it holds the "Show numbers as" place only where a chart it changes
+ * lands (stillstats#391). With `summaryRhythm` (stillstats#385) it holds no place for the note on
+ * how current the numbers are, as none lands, nor for the line on other sources under the numbers
+ * table, which a revenue heading's toggletip holds (stillstats#413).
  */
 function VideoDetailPlaceholder({
   video,
@@ -473,7 +509,9 @@ function VideoDetailPlaceholder({
   metrics,
   sections,
   chartToggles,
+  ownRates,
   revenueConsented,
+  summaryRhythm,
 }: {
   video: string
   route: Route
@@ -481,7 +519,9 @@ function VideoDetailPlaceholder({
   metrics: MetricSet
   sections: DetailSections
   chartToggles: boolean
+  ownRates: boolean
   revenueConsented: boolean
+  summaryRhythm: boolean
 }) {
   const head = withHead && (
     <div className="video-detail-head">
@@ -500,7 +540,7 @@ function VideoDetailPlaceholder({
       <>
         {head}
         <Placeholder shape="not-processed" />
-        <Placeholder shape="note" />
+        {!summaryRhythm && <Placeholder shape="note" />}
       </>
     )
   return (
@@ -513,7 +553,10 @@ function VideoDetailPlaceholder({
         toggles={chartToggles}
         revenueConsented={revenueConsented}
         charts={detailCharts}
+        ownRates={ownRates}
         uploadMarkers={false}
+        notePlace={!summaryRhythm}
+        otherNoteInHeading={summaryRhythm}
       />
       {sections.sincePublish && (
         <div className="video-detail-section">
@@ -666,6 +709,10 @@ export function VideoDetail({
   navigate,
   onGiveRevenueConsent,
   chartToggles = false,
+  ownRates = false,
+  summaryRhythm = false,
+  channelBounds = null,
+  onBounds,
 }: {
   channel: ListedChannel | null
   video: string
@@ -678,11 +725,30 @@ export function VideoDetail({
    * outside App. The one way the flag reaches the detail screen.
    */
   chartToggles?: boolean | undefined
+  /**
+   * Whether `release_chart_grouping` is on (stillstats#382), which App reads: off when absent, as
+   * outside App. The detail's charts stay by day; with it, the RPM chart keeps each day's own RPM
+   * in Running total mode.
+   */
+  ownRates?: boolean | undefined
+  /**
+   * Whether `release_summary_rhythm` is on (stillstats#385), which App reads: off when absent, as
+   * outside App. With it, the note on how current the numbers are is the controls bar's.
+   */
+  summaryRhythm?: boolean | undefined
+  /**
+   * The bounds App holds for the channel on view, from its last answer on the channel screen, or
+   * none. With `summaryRhythm`, the bar takes them until the screen's own answer lands, so a video
+   * opened from the list decides its processed line as it will once it lands (stillstats#398).
+   */
+  channelBounds?: RangeBounds | null
+  /** Takes the bounds of each landed answer for the channel on view, with `summaryRhythm` only. */
+  onBounds?: ((bounds: RangeBounds) => void) | undefined
 }) {
   const channelId = channel === null ? null : channel.id
   const revenueConsented = channel !== null && channel.revenueConsentedAt !== null
-  const [held, setView] = useState<VideoDetailView | null>(null)
-  const view = viewOfVideo(held, video)
+  const [held, setHeld] = useState<{ channelId: string; view: VideoDetailView } | null>(null)
+  const view = held?.channelId === channelId ? viewOfVideo(held.view, video) : null
   const opened = useRef<string | null>(null)
   // The video a step is opening, whose arrival sends no `video_detail_opened`: the next open clears
   // it, so a later arrival by Back or Forward counts.
@@ -708,18 +774,37 @@ export function VideoDetail({
     if (!wasStepped) track({ name: 'video_detail_opened' })
   }, [video, channelId])
 
+  const setView = useCallback(
+    (next: VideoDetailView | null) =>
+      setHeld(next && channelId !== null ? { channelId, view: next } : null),
+    [channelId],
+  )
   useViewInSavedCurrency(
     channelId === null ? null : () => readVideoDetail(channelId, video, route),
     setView,
     [channelId, video, route.window, route.range?.from, route.range?.to],
   )
 
-  // The bar's bounds stay those of the channel's last landed detail while the next one is read.
-  const [bounds, takeBounds] = useChannelBounds(channelId)
+  // The bar's bounds stay those of the channel's last landed detail while the next one is read, and
+  // with `summaryRhythm` are App's for the channel until the first one lands.
+  const [landedBounds, takeBounds] = useChannelBounds(channelId)
+  const bounds = landedBounds ?? (summaryRhythm ? channelBounds : null)
   useEffect(() => {
-    if (view?.kind === 'detail' && channelId !== null) takeBounds(boundsOf(view.answer))
-  }, [view, channelId, takeBounds])
+    if (view?.kind !== 'detail' || channelId === null) return
+    const landed = boundsOf(view.answer)
+    takeBounds(landed)
+    if (summaryRhythm) onBounds?.(landed)
+  }, [view, channelId, takeBounds, summaryRhythm, onBounds])
   const reading = useRangeFallback(view, route, navigate) === null
+  // The video's publish day for the bar (stillstats#398): its landed answer's, else what the page
+  // last had answered of it, as the since publish placeholder reads it, so the bar decides the same
+  // while the next answer is read.
+  const publishedAt =
+    view?.kind === 'detail'
+      ? view.answer.video.publishedAt
+      : sincePublishKnownFor(video)?.publishedAt
+  const publishDay =
+    publishedAt === undefined || publishedAt === null ? publishedAt : pacificDayOf(publishedAt)
 
   // A window or currency change reads the video again behind the placeholder, which holds the since
   // publish rows this answer showed, or only the awaiting answer's places for a video Google has
@@ -765,7 +850,14 @@ export function VideoDetail({
   return (
     <section className="video-detail" ref={screen}>
       {/* Outside the answer, in every state, so the control keeps its focus while the next window is read. */}
-      <ControlsBar route={route} navigate={navigate} bounds={bounds} ref={bar} />
+      <ControlsBar
+        route={route}
+        navigate={navigate}
+        bounds={bounds}
+        ref={bar}
+        processedLine={summaryRhythm}
+        publishDay={publishDay}
+      />
       <RouteLink route={routeToList(route)} navigate={navigate}>
         Back to videos
       </RouteLink>
@@ -784,7 +876,9 @@ export function VideoDetail({
             navigate={navigate}
             onGiveRevenueConsent={onGiveRevenueConsent}
             chartToggles={chartToggles}
+            ownRates={ownRates}
             revenueConsented={revenueConsented}
+            summaryRhythm={summaryRhythm}
           />
         )
       )}

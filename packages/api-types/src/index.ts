@@ -11,6 +11,12 @@ export {
   adminGrantMaxBlocks,
 } from './admin-grants.ts'
 export type {
+  AdminRequestTiming,
+  AdminRequestTimingsAnswer,
+  RequestTimingCacheResult,
+  RequestTimingRead,
+} from './admin-request-timings.ts'
+export type {
   AgeGroup,
   AudienceAnswer,
   AudienceQuery,
@@ -49,6 +55,8 @@ export {
   type ChannelSummaryAnswer,
   type ChannelSummaryEarlier,
   type ChannelSummaryQuery,
+  type EarlierHistory,
+  type EarlierHistoryRefusal,
   type EarlierRefusal,
   type EarlierRevenue,
   type EarlierTotals,

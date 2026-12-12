@@ -7,12 +7,14 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
 } from 'react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { cn } from '@/lib/utils'
 import { track } from './analytics.ts'
 import { ChunkErrorBoundary } from './ChunkErrorBoundary.tsx'
 import {
@@ -29,6 +31,7 @@ import {
   formatFilterOptions,
   formatLabel,
   rangeFieldsOf,
+  rangeReachesLastProcessedDay,
   untouchedRangeDraft,
   windowPickedOf,
 } from './controls-bar.ts'
@@ -40,8 +43,11 @@ import {
 } from './custom-range.ts'
 import { ListSelect } from './ListSelect.tsx'
 import { everyMetric, type MetricSet } from './metric-set.ts'
+import { holdProcessedTextFitOn } from './processed-line-fit.ts'
+import { dataThroughOf, delayNoteOf, processedNoteName } from './processing.ts'
 import type { Navigate, Route } from './route.ts'
 import { SegmentedControl } from './SegmentedControl.tsx'
+import { Toggletip } from './Toggletip.tsx'
 
 const CustomRangeCalendar = lazy(() =>
   import('./CustomRangeCalendar.tsx').then((module) => ({ default: module.CustomRangeCalendar })),
@@ -90,6 +96,52 @@ function FocusDayOnShow({ popup }: { popup: RefObject<HTMLDivElement | null> }) 
   return null
 }
 
+/**
+ * "Data through <long date>" and the info button whose toggletip holds the note on how current the
+ * numbers are (`delayNoteOf`), the cards' toggletip (stillstats#385), after the date range in the
+ * bar's item they share. Where that item has no room for the date range at its basis beside the
+ * whole line (`processedTextFitsIn`), the text is visually hidden, still read by a screen reader,
+ * and the button stays, so the date range takes the room the text leaves.
+ */
+function ProcessedLine({ lastProcessedDay }: { lastProcessedDay: string }) {
+  const line = useRef<HTMLDivElement>(null)
+  const text = useRef<HTMLSpanElement>(null)
+  const [textFits, setTextFits] = useState(true)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another day is another text to measure
+  useLayoutEffect(() => {
+    const shown = line.current
+    const words = text.current
+    const item = shown?.parentElement
+    const dateRange = shown?.previousElementSibling
+    const button = shown?.querySelector('button')
+    if (!shown || !words || !item || !dateRange || !button) return
+    return holdProcessedTextFitOn<Element>(
+      [item, words],
+      () => ({
+        item: item.clientWidth,
+        basis: Number.parseFloat(getComputedStyle(dateRange).flexBasis),
+        itemGap: Number.parseFloat(getComputedStyle(item).columnGap),
+        text: words.scrollWidth,
+        lineGap: Number.parseFloat(getComputedStyle(shown).columnGap),
+        button: button.offsetWidth,
+      }),
+      window.ResizeObserver,
+      setTextFits,
+    )
+  }, [lastProcessedDay])
+  return (
+    <div className="processed-line" ref={line}>
+      <span className={cn('processed-line-text', !textFits && 'visually-hidden')} ref={text}>
+        {dataThroughOf(lastProcessedDay)}
+      </span>
+      <Toggletip
+        note={{ name: processedNoteName, texts: [delayNoteOf(lastProcessedDay)] }}
+        layer="top"
+      />
+    </div>
+  )
+}
+
 function subscribeToViewport(onChange: () => void): () => void {
   const query = window.matchMedia(twoMonthsQuery)
   query.addEventListener('change', onChange)
@@ -122,7 +174,13 @@ function useCalendarMonths(): 1 | 2 {
  * under the bar, and the metric set (`metrics`), which leaves the windows after publish out of its
  * date range without engaged views (stillstats#102, stillstats#125); every metric by default. A
  * screen's own controls (`children`), such as the channel summary's change switch (stillstats#279),
- * sit beside the date range, before the format.
+ * sit beside the date range, before the format. With `processedLine` (`release_summary_rhythm`,
+ * stillstats#385), the line on how current the numbers are sits right after the date range, in the
+ * one item of the bar's row the date range takes, once the bounds give the last processed day
+ * (`ProcessedLine`), so the bar's rows are the same with the line and without it. It shows only
+ * while the range on view reaches that day (`rangeReachesLastProcessedDay`, stillstats#398), read
+ * from the route and the bounds the bar holds, so the bar decides the same while the next answer
+ * is read as once it lands.
  */
 export function ControlsBar({
   route,
@@ -130,6 +188,8 @@ export function ControlsBar({
   bounds,
   ref,
   metrics = everyMetric,
+  processedLine = false,
+  publishDay,
   children,
 }: {
   route: Route
@@ -137,6 +197,13 @@ export function ControlsBar({
   bounds: RangeBounds | null
   ref?: Ref<HTMLDivElement>
   metrics?: MetricSet
+  /** Whether the bar holds the line on how current the numbers are: off when absent. */
+  processedLine?: boolean
+  /**
+   * The publish day of the video on view, as YYYY-MM-DD in Pacific Time, null for a video with none:
+   * absent on the channel screen, and for a video the page has had no answer for.
+   */
+  publishDay?: string | null | undefined
   children?: ReactNode
 }) {
   const [draft, setDraft] = useState(untouchedRangeDraft)
@@ -184,17 +251,24 @@ export function ControlsBar({
           step(windowPickedOf(route, 'custom', bounds))
         }}
       >
-        <ListSelect
-          className="flex-[1_1_12rem]"
-          label={dateRangeLabel}
-          value={window}
-          options={barWindowOptionsOf(route, metrics)}
-          ref={select}
-          onChange={(picked) => {
-            setOpenedFrom('select')
-            step(windowPickedOf(route, picked, bounds))
-          }}
-        />
+        <div className="controls-bar-range">
+          <ListSelect
+            className="min-w-0 flex-[1_1_12rem]"
+            label={dateRangeLabel}
+            value={window}
+            options={barWindowOptionsOf(route, metrics)}
+            ref={select}
+            onChange={(picked) => {
+              setOpenedFrom('select')
+              step(windowPickedOf(route, picked, bounds))
+            }}
+          />
+          {processedLine &&
+            bounds &&
+            rangeReachesLastProcessedDay(route, bounds.lastProcessedDay, publishDay) && (
+              <ProcessedLine lastProcessedDay={bounds.lastProcessedDay} />
+            )}
+        </div>
         {applied && (
           <PopoverTrigger
             ref={compact}
@@ -205,6 +279,7 @@ export function ControlsBar({
           </PopoverTrigger>
         )}
         <PopoverContent
+          layer="top"
           ref={popup}
           anchor={opener}
           initialFocus={() => focusTargetDayIn(popup.current) ?? true}

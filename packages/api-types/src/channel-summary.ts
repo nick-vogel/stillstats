@@ -197,6 +197,29 @@ export interface EarlierRevenue {
 }
 
 /**
+ * The earlier range's impressions and CTR from the stored history, counted as the summary's
+ * `history` counts its own, of the format asked for (stillstats#278).
+ */
+export interface EarlierHistory {
+  impressions: number
+  /** The channel CTR over the earlier range, from 0 to 1 (ADR 0013). Null with no impressions. */
+  ctr: number | null
+  /** Never present, as on `EarlierRevenue`, so `refusal` tells this from `EarlierHistoryRefusal`. */
+  refusal?: never
+}
+
+/**
+ * Why the earlier totals carry no impressions or CTR: `history_not_held` when the stored history
+ * does not hold every day of the earlier range, as a range is whole or nothing, such as one that
+ * starts before the **History start** or holds the days of a **Free period**, or is no longer
+ * readable, as an ended channel's past its purge date; `history_failed` when
+ * the read of it failed, which refuses this figure alone and never the summary.
+ */
+export interface EarlierHistoryRefusal {
+  refusal: 'history_not_held' | 'history_failed'
+}
+
+/**
  * The earlier range's totals, YouTube's own for the channel or the summary's format, each read as
  * the summary reads its own.
  */
@@ -209,16 +232,23 @@ export interface EarlierTotals {
   averageViewDuration: number
   /** Its estimated revenue, or why it carries none, as the summary's `revenue` says. */
   revenue: EarlierRevenue | RevenueRefusal
+  /**
+   * Its impressions and CTR from the stored history, which costs no YouTube read, or why it
+   * carries none. Present exactly when the summary carries its own `history`.
+   */
+  history?: EarlierHistory | EarlierHistoryRefusal
 }
 
 /**
  * Why the summary carries no earlier totals: `too_new` when the earlier range starts before the
  * channel's creation day, as a range is whole or nothing, or the refusal of the earlier read alone,
- * such as `google_failed` or `quota_reserved`. A revenue refusal of the earlier revenue read alone
- * is the totals' `revenue`, not this.
+ * such as `google_failed` or `quota_reserved`, or `read_failed` when the earlier reads failed on
+ * Stillstats' own side, as on a lost database connection (stillstats#281). A revenue refusal of the
+ * earlier revenue read alone is the totals' `revenue`, not this.
  */
 export type EarlierRefusal =
   | 'too_new'
+  | 'read_failed'
   | Extract<
       Refusal,
       | 'not_connected'
@@ -232,10 +262,23 @@ export type EarlierRefusal =
 /**
  * The **Earlier range** of a calendar window or a custom range of N days: the N days ending the
  * day before its start, in Pacific reporting days (stillstats#248). Its days, and either its totals
- * or why there are none.
+ * or why there are none. With the charts' earlier line on (stillstats#281), its every day too.
  */
-export type ChannelSummaryEarlier = CustomRange &
-  ({ totals: EarlierTotals; refusal?: never } | { refusal: EarlierRefusal; totals?: never })
+export type ChannelSummaryEarlier = CustomRange & {
+  /**
+   * Every day of the earlier range, oldest first, as the summary's `daily` carries its own: a day
+   * YouTube reports no numbers for has zeros, the revenue fields are on every day exactly when its
+   * daily revenue answered, and the history fields on exactly the days a paid channel's stored
+   * history holds, when the summary carries its own `history`. The charts' earlier line draws them.
+   * Present only with `release_chart_grouping` and `release_chart_toggles` on too, and when its
+   * reads answered: a revenue refusal of its daily revenue leaves the days without revenue, and any
+   * other refusal of either read leaves them out for `dailyRefusal`. Neither refuses the summary or
+   * the earlier totals.
+   */
+  daily?: ChannelDay[]
+  /** Why `daily` is missing when the charts asked for it and a read of the earlier days refused. */
+  dailyRefusal?: Exclude<EarlierRefusal, 'too_new'>
+} & ({ totals: EarlierTotals; refusal?: never } | { refusal: EarlierRefusal; totals?: never })
 
 /**
  * GET /api/channels/:channelId/summary: the whole channel over the window. Freshness is that of

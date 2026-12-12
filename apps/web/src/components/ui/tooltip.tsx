@@ -1,12 +1,14 @@
 import { Tooltip as TooltipPrimitive } from '@base-ui/react/tooltip'
 import { cn } from '@/lib/utils'
+import { type PopupLayer, usePopupLayer } from './popup-layer.ts'
 
 // shadcn's Tooltip, restyled as the collapsed sidebar's names: a bordered box on the page's
 // background in the body's ink, at the support item's 0.875rem, on the theme's token colours (ADR
 // 0014 rule 2), with shadcn's inverted fill, radius, kbd, slide, fade, zoom and motion classes gone,
-// and its arrow, whose fill was shadcn's ink, dropped. The positioner sits at z-index 2, as the
-// account menu's does: above the controls bar (z-index 1 in app.css) and below the toast (z-index
-// 3). Base UI opens it on a hover and on a focus of its trigger, and not on a touch device.
+// and its arrow, whose fill was shadcn's ink, dropped. The positioner sits in the content's
+// `layer`: under the controls bar for a tooltip on the page, over it for one on the sidebar
+// (popup-layer.ts). Base UI opens it on a hover and on a focus of its trigger, and not on a touch
+// device.
 function TooltipProvider({ delay = 0, ...props }: TooltipPrimitive.Provider.Props) {
   return <TooltipPrimitive.Provider data-slot="tooltip-provider" delay={delay} {...props} />
 }
@@ -25,18 +27,21 @@ function TooltipContent({
   sideOffset = 4,
   align = 'center',
   alignOffset = 0,
+  layer,
   children,
   ...props
 }: TooltipPrimitive.Popup.Props &
-  Pick<TooltipPrimitive.Positioner.Props, 'align' | 'alignOffset' | 'side' | 'sideOffset'>) {
+  Pick<TooltipPrimitive.Positioner.Props, 'align' | 'alignOffset' | 'side' | 'sideOffset'> & {
+    layer: PopupLayer
+  }) {
   return (
     <TooltipPrimitive.Portal>
-      <TooltipPrimitive.Positioner
+      <TooltipPositioner
+        layer={layer}
         align={align}
         alignOffset={alignOffset}
         side={side}
         sideOffset={sideOffset}
-        className="isolate z-2"
       >
         <TooltipPrimitive.Popup
           data-slot="tooltip-content"
@@ -48,8 +53,24 @@ function TooltipContent({
         >
           {children}
         </TooltipPrimitive.Popup>
-      </TooltipPrimitive.Positioner>
+      </TooltipPositioner>
     </TooltipPrimitive.Portal>
+  )
+}
+
+function TooltipPositioner({
+  layer,
+  ...props
+}: Omit<TooltipPrimitive.Positioner.Props, 'className' | 'collisionPadding'> & {
+  layer: PopupLayer
+}) {
+  const { className, collisionPadding } = usePopupLayer(layer)
+  return (
+    <TooltipPrimitive.Positioner
+      className={className}
+      collisionPadding={collisionPadding}
+      {...props}
+    />
   )
 }
 

@@ -1,4 +1,3 @@
-import { AsyncLocalStorage } from 'node:async_hooks'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import pg from 'pg'
 import type { JobWithMetadata, PgBoss } from 'pg-boss'
@@ -41,6 +40,8 @@ export {
 } from './pro.ts'
 export { seedChannel, seedUser } from './seed.ts'
 
+import { turnQueueOf } from './turn-queue.ts'
+
 /** The connections to the database of the Vitest worker with this VITEST_POOL_ID. */
 export function databaseUrlsOf(poolId: number): DatabaseUrls {
   const urls = inject('workerDatabaseUrls')[poolId - 1]
@@ -78,51 +79,11 @@ function testClock(): TestClock {
 // The drizzle adapter hands pg-boss timestamps as text, so the times are read back as dates.
 const jobTimes = ['createdOn', 'startAfter', 'startedOn', 'completedOn', 'keepUntil'] as const
 
-/** Runs scope openings one at a time; a scope opened inside a running one runs at once. */
-type TakeTurn = <T>(openScope: () => Promise<T>) => Promise<T>
-
-/**
- * A test runs every scope as a savepoint on its one connection, and a scope's SET LOCAL settings
- * belong to the whole transaction. Two scopes open at once would read each other's role and user,
- * collide on one savepoint name, and abort the transaction for both (Postgres 25P02), so a test's
- * scopes, `web` and `worker` alike, take turns. A scope opened inside a running scope cannot wait
- * for it, so it runs at once, as a savepoint inside its parent.
- */
-function oneAtATime(): TakeTurn {
-  const currentScope = new AsyncLocalStorage<{ running: boolean }>()
-  let previous: Promise<unknown> = Promise.resolve()
-  return (openScope) => {
-    if (currentScope.getStore()?.running) return openScope()
-    const turn = previous.then(() => {
-      const scope = { running: true }
-      return currentScope.run(scope, openScope).finally(() => {
-        // Work the scope started and did not await still carries this store once the scope
-        // settles. A scope that work opens then must queue, since running at once would collide
-        // with whichever scope holds the next turn.
-        scope.running = false
-      })
-    })
-    previous = turn.catch(() => undefined)
-    return turn
-  }
-}
-
-const turnQueues = new WeakMap<DrizzleTransaction, TakeTurn>()
-
-/** The one turn-taking queue of a test's transaction, shared by its `web` and `worker`. */
-function turnQueueOf(transaction: DrizzleTransaction): TakeTurn {
-  let takeTurn = turnQueues.get(transaction)
-  if (!takeTurn) {
-    takeTurn = oneAtATime()
-    turnQueues.set(transaction, takeTurn)
-  }
-  return takeTurn
-}
-
 /**
  * A test built on this `test` runs as the non-owner login role inside one transaction that rolls
- * back. Scopes opened on `web` or `worker` become savepoints inside it, one at a time even under
- * `Promise.all`, and so does every job they enqueue.
+ * back, along with every job its scopes enqueue. Scopes opened on `web` or `worker` become
+ * savepoints inside it, taking turns one at a time even under `Promise.all` on the same queue as
+ * `findJobs` and `readFeedbackMessages`.
  *
  * Limits: production gives each scope its own pooled connection, so these tests cannot show two
  * requests or scopes running in parallel. A scope's work must not await a request to an API the
@@ -189,19 +150,23 @@ export const test = base.extend<{
     }
   },
   jobs: async ({ boss }, use) => use(jobQueue(boss)),
-  findJobs: async ({ boss, transaction }, use) =>
-    use(async (name) => {
-      const jobs = await boss.findJobs<Record<string, string>>(name, {
-        db: transactionDb(transaction),
-      })
-      for (const job of jobs) {
-        for (const time of jobTimes) {
-          const value: unknown = job[time]
-          if (typeof value === 'string') Object.assign(job, { [time]: new Date(value) })
+  findJobs: async ({ boss, transaction }, use) => {
+    const takeTurn = turnQueueOf(transaction)
+    await use((name) =>
+      takeTurn(async () => {
+        const jobs = await boss.findJobs<Record<string, string>>(name, {
+          db: transactionDb(transaction),
+        })
+        for (const job of jobs) {
+          for (const time of jobTimes) {
+            const value: unknown = job[time]
+            if (typeof value === 'string') Object.assign(job, { [time]: new Date(value) })
+          }
         }
-      }
-      return jobs.sort((a, b) => a.createdOn.getTime() - b.createdOn.getTime())
-    }),
+        return jobs.sort((a, b) => a.createdOn.getTime() - b.createdOn.getTime())
+      }),
+    )
+  },
   // biome-ignore lint/correctness/noEmptyPattern: Vitest reads a fixture's dependencies from this pattern.
   clock: async ({}, use) => use(testClock()),
   web: async ({ transaction, jobs, clock }, use) => {

@@ -30,6 +30,8 @@ import {
   type CustomRange,
   consentSortKeys,
   daysFrom,
+  type EarlierHistory,
+  type EarlierHistoryRefusal,
   type EntitlementsAnswer,
   type Freshness,
   lastDaysOf,
@@ -176,13 +178,12 @@ function ctrOf({ impressions, clicks }: { impressions: number; clicks: number })
 }
 
 /**
- * A paid channel's history over the summary's days, as the API answers it: each day from the
- * history start carries its impressions and CTR, and the answer carries the range's totals, the
- * history start and its newest day, the last processed day.
+ * The days with the impressions and CTR of `videos` laid on each day the sample history holds,
+ * from its start on, and their total reach.
  */
-function withHistory(answer: ChannelSummaryAnswer, videos: SampleVideo[]): ChannelSummaryAnswer {
+function daysWithReach(days: ChannelDay[], videos: SampleVideo[]) {
   const total = { impressions: 0, clicks: 0 }
-  const daily = answer.daily.map((channelDay) => {
+  const daily = days.map((channelDay) => {
     if (channelDay.day < historyStartDay) return channelDay
     const reach = { impressions: 0, clicks: 0 }
     for (const video of videos) {
@@ -194,6 +195,16 @@ function withHistory(answer: ChannelSummaryAnswer, videos: SampleVideo[]): Chann
     total.clicks += reach.clicks
     return { ...channelDay, impressions: reach.impressions, ctr: ctrOf(reach) }
   })
+  return { daily, total }
+}
+
+/**
+ * A paid channel's history over the summary's days, as the API answers it: each day from the
+ * history start carries its impressions and CTR, and the answer carries the range's totals, the
+ * history start and its newest day, the last processed day.
+ */
+function withHistory(answer: ChannelSummaryAnswer, videos: SampleVideo[]): ChannelSummaryAnswer {
+  const { daily, total } = daysWithReach(answer.daily, videos)
   return {
     ...answer,
     daily,
@@ -289,11 +300,40 @@ function figuresOver(range: CustomRange, format: VideoFormatFilter) {
 }
 
 /**
+ * The earlier range's impressions and CTR from a paid channel's history (stillstats#278), as the
+ * API answers them: `history_not_held` when the range starts before the history start, else its
+ * videos' reach over its days. The sample history holds every day from its start to the last
+ * processed day, so it has no gap and no lag.
+ */
+function earlierHistoryOf(
+  range: CustomRange,
+  videos: SampleVideo[],
+): EarlierHistory | EarlierHistoryRefusal {
+  if (range.from < historyStartDay) return { refusal: 'history_not_held' }
+  const reach = { impressions: 0, clicks: 0 }
+  for (const day of daysOf(range)) {
+    for (const video of videos) {
+      const videoReach = videoReachOf(video, day)
+      reach.impressions += videoReach?.impressions ?? 0
+      reach.clicks += videoReach?.clicks ?? 0
+    }
+  }
+  return { impressions: reach.impressions, ctr: ctrOf(reach) }
+}
+
+/**
  * The earlier range of `range` (stillstats#248), as the API answers it: the same number of days
  * ending the day before its start, `too_new` when it starts before the channel's creation day, else
- * its totals in the same format and currency.
+ * its totals in the same format and currency, with its stored history's when `history`, and with
+ * `charts`, the API's chart flags on (stillstats#281), its every day, the history's reach on the
+ * days it holds when `history`.
  */
-function earlierOf(range: CustomRange, format: VideoFormatFilter): ChannelSummaryEarlier {
+function earlierOf(
+  range: CustomRange,
+  format: VideoFormatFilter,
+  history: boolean,
+  charts: boolean,
+): ChannelSummaryEarlier {
   const days = daysFrom(range.from, range.to) + 1
   const from = addDays(range.from, -days)
   const to = addDays(range.from, -1)
@@ -309,7 +349,11 @@ function earlierOf(range: CustomRange, format: VideoFormatFilter): ChannelSummar
       subscribersGained: figures.subscribersGained,
       averageViewDuration: figures.averageViewDuration,
       revenue: { estimatedRevenue: figures.estimatedRevenue, currency: 'USD' },
+      ...(history && { history: earlierHistoryOf({ from, to }, figures.videos) }),
     },
+    ...(charts && {
+      daily: history ? daysWithReach(figures.daily, figures.videos).daily : figures.daily,
+    }),
   }
 }
 
@@ -359,6 +403,7 @@ function withoutRevenueConsent(answer: ChannelSummaryAnswer): ChannelSummaryAnsw
           earlier: {
             ...earlier,
             totals: { ...earlier.totals, revenue: { refusal: 'consent_missing' } },
+            ...(earlier.daily && { daily: earlier.daily.map(revenueFreeOf) }),
           },
         }
       : {}),
@@ -367,12 +412,14 @@ function withoutRevenueConsent(answer: ChannelSummaryAnswer): ChannelSummaryAnsw
 
 /**
  * The summary's answer, with its earlier range (`earlierOf`) when `compare`, the API's card flags
- * on with the stored `compareToEarlierRange` on, on any window but lifetime.
+ * on with the stored `compareToEarlierRange` on, on any window but lifetime, and its every day
+ * with `compareCharts`, the API's chart flags on too (stillstats#281).
  */
 function summaryOf(
   query: URLSearchParams,
   history: boolean,
   compare: boolean,
+  compareCharts: boolean,
 ): ChannelSummaryAnswer | null {
   const chosen = windowOf(query)
   const format = formatOf(query)
@@ -428,7 +475,7 @@ function summaryOf(
     ...rangeBounds,
     ...freshness,
     ...(compare && chosen.window !== 'lifetime'
-      ? { earlier: earlierOf(chosen.range, format) }
+      ? { earlier: earlierOf(chosen.range, format, history, compareCharts) }
       : {}),
   }
   return history ? withHistory(answer, videos) : answer
@@ -1322,7 +1369,9 @@ export async function startStubApi(
         flags.release_card_comparison === true &&
         flags.release_summary_rhythm === true &&
         preferences.compareToEarlierRange !== false
-      const answer = summaryOf(url.searchParams, history, compare)
+      const compareCharts =
+        compare && flags.release_chart_grouping === true && flags.release_chart_toggles === true
+      const answer = summaryOf(url.searchParams, history, compare, compareCharts)
       if (!answer) return missing()
       return sendJson(response, 200, revenueConsented ? answer : withoutRevenueConsent(answer))
     }

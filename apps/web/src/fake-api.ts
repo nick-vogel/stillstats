@@ -174,6 +174,7 @@ const summaryWindows = videoWindows.filter(
 
 function summaryOf(
   {
+    creationDay,
     summaryRevenue,
     summaryDays,
     summaryUploads,
@@ -185,6 +186,7 @@ function summaryOf(
     fromCache,
   }: Pick<
     FakeApi,
+    | 'creationDay'
     | 'summaryRevenue'
     | 'summaryDays'
     | 'summaryUploads'
@@ -221,6 +223,7 @@ function summaryOf(
       : {}),
     ...(summaryEarlier && compareToEarlierRangeOf(preferences) ? { earlier: summaryEarlier } : {}),
     ...freshness,
+    creationDay,
     fromCache,
   }
 }
@@ -231,6 +234,7 @@ const audienceWindows = summaryWindows.filter(
 
 function audienceOf(
   {
+    creationDay,
     countries,
     usStates,
     cities,
@@ -256,12 +260,14 @@ function audienceOf(
     operatingSystems,
     subscriberSplit,
     ...freshness,
+    creationDay,
     fromCache,
   }
 }
 
 function videoListOf(
   {
+    creationDay,
     videos,
     pageCount,
     listRevenue,
@@ -285,6 +291,7 @@ function videoListOf(
     ...(listHistory ? { history: listHistory } : {}),
     ...(listHistory && isAfterPublish && newestHistoryAverage ? { newestHistoryAverage } : {}),
     ...freshness,
+    creationDay,
     fromCache,
   }
 }
@@ -292,6 +299,7 @@ function videoListOf(
 function videoDetailOf(
   video: VideoRow,
   {
+    creationDay,
     days,
     retention,
     detailRevenue,
@@ -301,6 +309,7 @@ function videoDetailOf(
     fromCache,
   }: Pick<
     FakeApi,
+    | 'creationDay'
     | 'days'
     | 'retention'
     | 'detailRevenue'
@@ -360,6 +369,7 @@ function videoDetailOf(
     ...(detailRevenue ? { revenue: detailRevenue } : {}),
     ...(history ? { history } : {}),
     ...freshness,
+    creationDay,
     fromCache,
   }
 }
@@ -475,6 +485,8 @@ export interface FakeApi {
    * `summaryDays` with the revenue fields, along with a revenue, as the API answers.
    */
   summaryRevenue: ChannelSummaryAnswer['revenue']
+  /** The channel's creation day, which every answer carries: `fakeBounds`' unless set. */
+  creationDay: string | null
   /** The days the channel summary answers in every window: none unless set, so no chart draws. */
   summaryDays: ChannelSummaryAnswer['daily']
   /** The uploads the channel summary answers in every window: none unless set, so no marker draws. */
@@ -500,7 +512,8 @@ export interface FakeApi {
   /**
    * The earlier range the channel summary answers in every window while the stored
    * `compareToEarlierRange` is on, as the API reads it, which the cards' change reads
-   * (stillstats#248): absent unless set, as with the comparison off.
+   * (stillstats#248), and with its `daily`, the charts' earlier line (stillstats#281): absent
+   * unless set, as with the comparison off.
    */
   summaryEarlier?: ChannelSummaryAnswer['earlier']
   /**
@@ -1094,6 +1107,7 @@ export function installFakeApi(preferences: Preferences = {}): FakeApi {
     trafficSources: [],
     playability: {},
     summaryRevenue: { refusal: 'consent_missing' },
+    creationDay: freshness.creationDay,
     summaryDays: [],
     summaryUploads: [],
     listRevenue: { refusal: 'consent_missing' },

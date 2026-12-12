@@ -10,6 +10,7 @@ import {
 } from '@creator-analytics/api-types'
 import type { Hono } from 'hono'
 import { recordActivityDay } from '../activity-days.ts'
+import type { ApiDependencies } from '../app.ts'
 import { summariseChannel } from '../channel-summary.ts'
 import type { Flags } from '../flags.ts'
 import { isOneOf } from '../one-of.ts'
@@ -52,14 +53,19 @@ function summaryRequestOf(
 /**
  * GET /api/channels/:channelId/summary. It reads the earlier range only with
  * `release_card_comparison` on and, until stillstats#259 removes it, `release_summary_rhythm` too,
- * so the change never lands on the old fixed-height cards (stillstats#248).
+ * so the change never lands on the old fixed-height cards (stillstats#248). It reads the earlier
+ * range's days for the charts' earlier line only with those on and `release_chart_grouping` and
+ * `release_chart_toggles` too, since the line draws only in the chart layout of the toggles
+ * (stillstats#281), so no flag-off deploy spends a query on a line no one sees.
  */
 export function channelSummaryRoute(
   signedIn: Hono<SignedIn>,
-  { database, gateway }: ChannelReading,
+  { database, gateway, reporter }: ChannelReading & Pick<ApiDependencies, 'reporter'>,
   flags: Pick<Flags, 'read'>,
 ): void {
   const compare = flags.read('release_card_comparison') && flags.read('release_summary_rhythm')
+  const compareCharts =
+    compare && flags.read('release_chart_grouping') && flags.read('release_chart_toggles')
   signedIn.get('/channels/:channelId/summary', recordActivityDay(database), async (c) => {
     const single = singleQueryOf(c.req.queries(), repeatedSummaryRefusals)
     if (!single.ok) {
@@ -75,7 +81,7 @@ export function channelSummaryRoute(
       (work) => database.asUser(userId, work),
       channelId,
       parsed.request,
-      { compare },
+      { compare, compareCharts, reporter },
     )
     if (!summary.ok) return answerFailedRead(c, summary)
     return c.json(summary.answer satisfies ChannelSummaryAnswer)

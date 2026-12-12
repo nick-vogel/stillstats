@@ -16,8 +16,10 @@
 import { addDays, type ChannelDay, type Preferences } from '@creator-analytics/api-types'
 import { act } from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
+import { track } from './analytics.ts'
 import { periodsOf } from './chart-grouping.ts'
 import { type FakeApi, installFakeApi, type RenderedApp, renderApp, settle } from './fake-api.ts'
+import { averageViewDurationOf } from './views-chart.ts'
 
 vi.mock('./analytics.ts', () => ({ track: vi.fn() }))
 
@@ -236,6 +238,21 @@ describe('the grouping in force', () => {
     expect(rendered?.address()).toBe('?window=last90&group=month')
   })
 
+  // stillstats#336: the OpenPanel product event, sent as a chart mode change sends its own.
+  test('once chosen, sends the grouping alone as its product event', async () => {
+    groupingApi(days)
+    const container = await render('?window=last90')
+    vi.mocked(track).mockClear()
+
+    await chooseGrouping(container, 'Month')
+    await chooseGrouping(container, 'Week')
+
+    expect(vi.mocked(track).mock.calls).toEqual([
+      [{ name: 'chart_grouping_changed', grouping: 'month' }],
+      [{ name: 'chart_grouping_changed', grouping: 'week' }],
+    ])
+  })
+
   test('after "Reset preferences", is Day again on screen, whatever the address and the preference held', async () => {
     vi.stubGlobal('confirm', () => true)
     groupingApi(days, { chartGrouping: 'month' })
@@ -257,6 +274,108 @@ describe('the grouping in force', () => {
     expect(captionIn(container)).toBe('Numbers by day')
   })
 })
+
+// stillstats#336: the numbers table's place counts the rows the grouping in force will give, with the
+// window's days from the channel's last answer on this page load. happy-dom lays nothing out, so
+// this reads the rows the place is sized for. The browser walk measures the place's height in
+// Chrome, but each of its loads is a new page with no answer before it, so it never measures a
+// place sized by an earlier answer's days; Nick's check at /app in staging, switching windows under
+// Week, covers that.
+describe("the numbers table's place under a grouping", () => {
+  test("ends a calendar window on the channel's last processed day the page has had an answer for", async () => {
+    // The fake's summary ends on Sunday 4 October 2026, so its last 28 days are four whole weeks:
+    // the heading row, four weeks and the total, where an unknown last day holds five weeks.
+    const api = groupingApi(daysOf('2026-09-07', 28))
+    const container = await render('?window=last90&group=week')
+    const read = api.hold('GET /api/channels/c-1/summary')
+
+    await act(async () => window.history.pushState(null, '', '/?window=last28&group=week'))
+    await act(async () => window.dispatchEvent(new PopStateEvent('popstate')))
+    await settle()
+    const rows = container
+      .querySelector<HTMLElement>('.placeholders .placeholder-table')
+      ?.style.getPropertyValue('--rows')
+    await act(async () => read.release())
+
+    expect(rows).toBe('6')
+  })
+
+  // stillstats#336 pre-PR review 1 finding 1: a channel younger than its window lands under the
+  // groupings its own days offer, so the place holds the rows and the toolbar of the one in force.
+  test.each([
+    // 148 days, under the 180 Quarter takes: six months.
+    ['lifetime', 'quarter', '2026-05-10', 148, { rows: 8, segments: 3 }],
+    // 45 days, under the 60 Month takes: seven weeks.
+    ['last90', 'month', '2026-08-21', 45, { rows: 9, segments: 2 }],
+    // 10 days, under the 14 Week takes: ten days.
+    ['last28', 'week', '2026-09-25', 10, { rows: 12, segments: null }],
+  ] as const)(
+    '%s under %s on a channel created %s holds the place of the grouping its %i days land under, once the page has had an answer',
+    async (windowChoice, grouping, creationDay, count, landed) => {
+      const api = groupingApi(daysOf(creationDay, count))
+      api.clientSettings = {
+        ...api.clientSettings,
+        flags: { ...api.clientSettings.flags, release_chart_toggles: true },
+      }
+      api.creationDay = creationDay
+      const container = await render('?window=last7')
+      const read = api.hold('GET /api/channels/c-1/summary')
+
+      await act(async () =>
+        window.history.pushState(null, '', `/?window=${windowChoice}&group=${grouping}`),
+      )
+      await act(async () => window.dispatchEvent(new PopStateEvent('popstate')))
+      await settle()
+      const placeholders = container.querySelector('.placeholders')
+      const held = {
+        rows: Number(
+          placeholders
+            ?.querySelector<HTMLElement>('.placeholder-table')
+            ?.style.getPropertyValue('--rows'),
+        ),
+        segments: segmentsIn(placeholders?.querySelector('.metric-charts-toolbar')),
+      }
+      await act(async () => read.release())
+      await settle()
+      const bodyRows = container.querySelectorAll(
+        '[data-card-type="numbersTable"] .numbers-table tbody tr',
+      ).length
+
+      expect({
+        held,
+        landed: {
+          rows: 1 + Math.min(bodyRows, 10) + 1,
+          segments: segmentsIn(
+            container.querySelector('section.metric-charts .metric-charts-toolbar'),
+          ),
+        },
+      }).toEqual({ held: landed, landed })
+    },
+  )
+})
+
+describe('a custom range at the edge of the years an address takes, under a grouping', () => {
+  // The address takes December 9999, which the API refuses as outside the channel's days. The
+  // placeholder draws first, so it has to finish counting the range's periods for the refusal to
+  // land and the page to fall back to the last 28 days.
+  test.each(['week', 'month', 'quarter'] as const)(
+    'under %s, the placeholder draws, the API refuses the range and the page falls back to the last 28 days',
+    async (grouping) => {
+      const api = groupingApi(daysOf('2026-09-07', 28))
+      const refused = { status: 400, body: { error: 'invalid_range' } }
+      api.failNext('GET /api/channels/c-1/summary', refused)
+      api.failNext('GET /api/channels/c-1/videos', refused)
+      await render(`?window=custom&from=9999-12-01&to=9999-12-31&group=${grouping}`)
+
+      expect(rendered?.address()).toBe(`?group=${grouping}`)
+    },
+  )
+})
+
+/** How many groupings a toolbar offers, or null with no toolbar, as under Day alone. */
+function segmentsIn(toolbar: Element | null | undefined): number | null {
+  return toolbar ? toolbar.querySelectorAll('[data-slot="radio-group-item"]').length : null
+}
 
 describe('the numbers table under a grouping', () => {
   test('sums each Monday-to-Sunday week, a partial first and last week saying how many of its days it holds', async () => {
@@ -367,9 +486,18 @@ describe('the charts under a grouping', () => {
     }
   }
 
+  // Pinned to release_chart_toggles off, where the engaged views chart reads its views line beside
+  // it. The grouped sums outlive the flag: when #297 removes it, keep this test, drop the pin and
+  // the ", Views ..." part of the expected values.
   test('in running total mode, each point is the running total at its period’s end, and a partial one says how many days it holds', async () => {
     // Wednesday 2 September to Tuesday 22 September, each day's engaged views its day of the month.
-    groupingApi(daysOf('2026-09-02', 21, (day) => ({ engagedViews: Number(day.slice(8)) })))
+    const api = groupingApi(
+      daysOf('2026-09-02', 21, (day) => ({ engagedViews: Number(day.slice(8)) })),
+    )
+    api.clientSettings = {
+      ...api.clientSettings,
+      flags: { ...api.clientSettings.flags, release_chart_toggles: false },
+    }
     const container = await render('?window=lifetime&group=week&chart=aggregate')
 
     expect(await lastPointOf(container)).toEqual({
@@ -378,8 +506,43 @@ describe('the charts under a grouping', () => {
     })
   })
 
+  // stillstats#336: Monday 22 December 2025 to Sunday 11 January 2026, three weeks across two
+  // calendar years, in happy-dom's en-US.
+  test('across two calendar years, a point names its week with its year', async () => {
+    groupingApi(daysOf('2025-12-22', 21))
+    const container = await render('?window=lifetime&group=week&chart=daily')
+
+    expect((await lastPointOf(container)).title).toBe('Week of Jan 5, 2026')
+  })
+
+  /** The x axis's labels, first to last. */
+  function axisIn(container: HTMLElement): string[] {
+    return [...container.querySelectorAll('.metric-charts-axis span')].map(
+      ({ textContent }) => textContent ?? '',
+    )
+  }
+
+  // stillstats#336, Nick on 2026-12-10: the axis's labels are read together, so a label carries
+  // its year only where the year changes from the label before it, and the first one none. Monday
+  // 22 December 2025 to Sunday 11 January 2026.
+  test('the x axis under Week across two calendar years gives the year to the label after the change alone', async () => {
+    groupingApi(daysOf('2025-12-22', 21))
+    const container = await render('?window=lifetime&group=week&chart=daily')
+
+    expect(axisIn(container)).toEqual(['Week of Dec 22', 'Week of Jan 5, 2026'])
+  })
+
+  // Pinned to release_chart_toggles off, where the engaged views chart reads its views line beside
+  // it. The grouped sums outlive the flag: when #297 removes it, keep this test, drop the pin and
+  // the ", Views ..." part of the expected values.
   test('daily, each point is its period’s own sum', async () => {
-    groupingApi(daysOf('2026-09-02', 21, (day) => ({ engagedViews: Number(day.slice(8)) })))
+    const api = groupingApi(
+      daysOf('2026-09-02', 21, (day) => ({ engagedViews: Number(day.slice(8)) })),
+    )
+    api.clientSettings = {
+      ...api.clientSettings,
+      flags: { ...api.clientSettings.flags, release_chart_toggles: false },
+    }
     const container = await render('?window=lifetime&group=week&chart=daily')
 
     expect(await lastPointOf(container)).toEqual({
@@ -410,6 +573,33 @@ describe("a period's subscribers", () => {
 
     expect(period?.point).not.toHaveProperty('subscribersGained')
     expect(period?.point).not.toHaveProperty('netSubscribers')
+  })
+})
+
+// stillstats#391: a period's average view duration is its own minutes watched over its own views,
+// never an average of its days' figures (ADR 0013).
+describe("a period's average view duration", () => {
+  test('is its minutes watched over its views, in seconds, 0 with no views, and absent when a day carries none', () => {
+    // Monday 7 September to Wednesday 9 September: 60 minutes over 30 views, 10 over 0, and 20 over
+    // 10. Their own figures average 80 seconds; 90 minutes over 40 views is 135.
+    const timed = [
+      { estimatedMinutesWatched: 60, views: 30, averageViewDuration: 120 },
+      { estimatedMinutesWatched: 10, views: 0, averageViewDuration: 0 },
+      { estimatedMinutesWatched: 20, views: 10, averageViewDuration: 120 },
+    ]
+    const days = daysOf('2026-09-07', 3).map((day, i) => ({ ...day, ...timed[i] }))
+    const unviewed = days.map((day) => ({ ...day, views: 0 }))
+    const [first, , third] = days
+    if (!first || !third) throw new Error('three days')
+    const { averageViewDuration: _, ...older } = third
+
+    expect(periodsOf(days, 'week').map(({ point }) => averageViewDurationOf(point))).toEqual([135])
+    expect(periodsOf(unviewed, 'week').map(({ point }) => averageViewDurationOf(point))).toEqual([
+      0,
+    ])
+    expect(
+      periodsOf([first, older], 'week').map(({ point }) => averageViewDurationOf(point)),
+    ).toEqual([null])
   })
 })
 

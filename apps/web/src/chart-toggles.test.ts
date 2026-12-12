@@ -7,10 +7,13 @@
 // height, the stacked charts sharing one left edge, or the placeholder holding the charts' places
 // when the numbers land: web.test.ts holds the heights in the stylesheet, and the browser walk
 // (`pnpm test:browser`) measures all three in Chrome at 1440x900 and 375px. With the flag off, the
-// summary's chart choice is app.test.ts's, whose tests this ticket leaves unchanged.
+// summary's chart choice is app.test.ts's, whose tests this ticket leaves unchanged. The charts and
+// the heading's toggles follow the layout's cards (stillstats#394), so a test in Everything, whose
+// cards run in the fixed chart order, reads them in that order.
 
 import {
   addDays,
+  appliedCopyOf,
   type ChannelDay,
   type Layout,
   type Preferences,
@@ -19,7 +22,10 @@ import { act } from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { track } from './analytics.ts'
 import { type FakeApi, installFakeApi, type RenderedApp, renderApp, settle } from './fake-api.ts'
+import { layoutItemText } from './layout-dialog.ts'
+import { editBarLabel, editDoneText } from './layout-edit.ts'
 import { revenueOnlySaved } from './layout-seeds.ts'
+import { sidebarLabel } from './sidebar.ts'
 
 vi.mock('./analytics.ts', () => ({ track: vi.fn() }))
 
@@ -471,6 +477,49 @@ function subscribersApi(saved: Preferences = {}): FakeApi {
   return api
 }
 
+/**
+ * stillstats#394: a layout whose cards run revenue, engaged views, Subscribers and watch time, then
+ * the charts card and the numbers table, so its charts stack as revenue, RPM, engaged views, net
+ * subscribers and watch hours.
+ */
+const reorderedLayout: Layout = {
+  version: 1,
+  cards: [
+    { type: 'revenue', width: 4 },
+    { type: 'engagedViews', width: 4 },
+    { type: 'subscribers', width: 4 },
+    { type: 'watchTime', width: 4 },
+    { type: 'charts', width: 12 },
+    { type: 'numbersTable', width: 12 },
+  ],
+  audience: true,
+  retention: true,
+}
+
+/** The headings of `reorderedLayout`'s five charts, in the order of its cards. */
+const reorderedHeadings = [
+  'Estimated revenue',
+  'RPM',
+  'Engaged views',
+  'Net subscribers',
+  'Watch hours',
+]
+
+/**
+ * The paid channel, whose days also gain and lose subscribers, with its Subscribers card's total,
+ * so every chart of `reorderedLayout` draws.
+ */
+function orderedApi(saved: Preferences = {}): FakeApi {
+  const api = paidApi(saved)
+  api.summarySubscriberTotal = 412
+  api.summaryDays = api.summaryDays.map((day, index) => ({
+    ...day,
+    subscribersGained: index === 0 ? 12 : 3,
+    subscribersLost: index === 0 ? 2 : 8,
+  }))
+  return api
+}
+
 function chartHeaded(container: HTMLElement, heading: string): HTMLElement | null {
   return (
     [...container.querySelectorAll<HTMLElement>('.metric-chart')].find(
@@ -728,6 +777,12 @@ describe("the charts card's empty state with release_chart_toggles on (stillstat
 
   test('a press on the only chart shown saves the empty set and shows the toggles, the modes and the line, with no plot, axis or upload markers', async () => {
     const api = withUpload(paidApi())
+    // With release_chart_grouping on, the modes hide over no chart (stillstats#391,
+    // chart-modes-shown.test.ts), so the flip run sets it off here.
+    api.clientSettings = {
+      ...api.clientSettings,
+      flags: { ...api.clientSettings.flags, release_chart_grouping: false },
+    }
     const container = await render()
     expect(chartsPartsIn(container)).toEqual({
       charts: 1,
@@ -879,12 +934,29 @@ describe('the summary placeholder holds the places the landed charts take, with 
       ['charts', 'numbersTable'].filter(
         (type) => grid?.querySelector(`[data-card-type="${type}"]`)?.innerHTML === '',
       )
+    /**
+     * The heading toggles by name, and the toolbar's parts: the modes, and the "Group by" control
+     * with its segment count, or none (stillstats#357).
+     */
+    const controlsIn = (charts: Element | null) => {
+      const toolbar = charts?.querySelector('.metric-charts-toolbar')
+      return {
+        toggles: [...(charts?.querySelectorAll('.chart-toggles .button') ?? [])].map(
+          ({ textContent }) => textContent,
+        ),
+        modes: charts?.querySelectorAll('.metric-charts-modes .button').length ?? 0,
+        segments: toolbar
+          ? toolbar.querySelectorAll('[data-slot="radio-group-item"]').length
+          : null,
+      }
+    }
     const before = placesIn(
       held,
       '.placeholder-legend',
       '.placeholder-upload-markers',
       '.placeholder-charts-empty',
     )
+    const heldControls = controlsIn(held?.querySelector('.metric-charts') ?? null)
     const heldEmpty = emptyCellsIn(held?.querySelector('.summary-grid') ?? null)
     await act(async () => {
       for (const read of reads) read.release()
@@ -899,6 +971,10 @@ describe('the summary placeholder holds the places the landed charts take, with 
       emptyCells: {
         held: heldEmpty,
         landed: emptyCellsIn(container.querySelector('.summary-grid')),
+      },
+      controls: {
+        held: heldControls,
+        landed: controlsIn(container.querySelector('.metric-charts')),
       },
       held: before,
       landed: placesIn(
@@ -930,6 +1006,63 @@ describe('the summary placeholder holds the places the landed charts take, with 
 
     expect(landed).toEqual({ charts: 2, legends: 0, markerRows: 2, toggleRows: 1, emptyLines: 0 })
     expect(held).toEqual(landed)
+  })
+
+  // stillstats#357: with release_chart_grouping on too, the placeholder knows the grouping in force
+  // and holds the toolbar with its "Group by" control. The average view duration chart draws under
+  // every grouping (stillstats#391), and "Show numbers as" lands only beside a chart it changes, so
+  // the placeholder holds its place from the saved choice.
+  describe('under the grouping in force, with release_chart_grouping on (stillstats#357)', () => {
+    /** 28 days, each carrying an average view duration, and an upload, with both flags on. */
+    function timedApi(saved: Preferences = {}): FakeApi {
+      const api = togglesApi(saved)
+      api.clientSettings = {
+        ...api.clientSettings,
+        flags: { ...api.clientSettings.flags, release_chart_grouping: true },
+      }
+      api.summaryDays = Array.from({ length: 28 }, (_, i) => ({
+        day: addDays('2026-09-13', i),
+        engagedViews: 10 + i,
+        views: 20 + i,
+        estimatedMinutesWatched: 60,
+        averageViewDuration: 100 + i,
+      }))
+      // An upload in the window, so the marker rows the placeholder holds land too.
+      api.summaryUploads = [
+        { id: 'video-1', title: 'A video', publishDay: '2026-09-20', format: 'video' },
+      ]
+      return api
+    }
+    const both: Preferences['chartChoice'] = ['engagedViews', 'averageViewDuration']
+    const averageViewDuration = 'Average view duration'
+
+    test.each([
+      ['a saved Week', { chartChoice: both, chartGrouping: 'week' } as Preferences, ''],
+      ['Week in the address', { chartChoice: both } as Preferences, '?group=week'],
+    ])(
+      'under %s, a choice of engaged views and average view duration holds both charts and their toggles, as they land, and the toolbar with the modes, Day and Week',
+      async (_, saved, address) => {
+        const { held, landed, controls } = await heldThenLanded(timedApi(saved), address)
+
+        expect(landed.charts).toBe(2)
+        expect(held).toEqual(landed)
+        expect(controls.landed.toggles).toContain(averageViewDuration)
+        expect(controls.held.toggles).toContain(averageViewDuration)
+        expect(controls.landed).toMatchObject({ modes: 2, segments: 2 })
+        expect(controls.held).toMatchObject({ modes: 2, segments: 2 })
+      },
+    )
+
+    test('under a saved Week, the average view duration chart alone holds the toolbar with Day and Week and no modes, as it lands (stillstats#391)', async () => {
+      const { held, landed, controls } = await heldThenLanded(
+        timedApi({ chartChoice: ['averageViewDuration'], chartGrouping: 'week' }),
+      )
+
+      expect(landed.charts).toBe(1)
+      expect(held).toEqual(landed)
+      expect(controls.landed).toMatchObject({ modes: 0, segments: 2 })
+      expect(controls.held).toMatchObject({ modes: 0, segments: 2 })
+    })
   })
 
   test('a saved choice of revenue and RPM on a channel without revenue consent holds engaged views alone, as it lands', async () => {
@@ -1017,6 +1150,25 @@ describe('the summary placeholder holds the places the landed charts take, with 
     expect(consented.held).toEqual(consented.landed)
   })
 
+  // stillstats#394: the placeholder reads the same layout, so the toggles' and the charts' places
+  // are in the order of its cards, as they land.
+  test("in a reordered layout, the toggle row's places are in the order of the cards, as the toggles land, and the charts' places as many as land (stillstats#394)", async () => {
+    const api = orderedApi({
+      layout: reorderedLayout,
+      chartChoice: ['engagedViews', 'watchTime', 'revenue'],
+    })
+    api.summaryUploads = [
+      { id: 'video-1', title: 'A video', publishDay: '2026-10-03', format: 'video' },
+    ]
+
+    const { held, landed, controls } = await heldThenLanded(api)
+
+    expect(controls.landed.toggles).toEqual(reorderedHeadings)
+    expect(controls.held.toggles).toEqual(controls.landed.toggles)
+    expect(landed).toEqual({ charts: 3, legends: 0, markerRows: 2, toggleRows: 1, emptyLines: 0 })
+    expect(held).toEqual(landed)
+  })
+
   test('the saved empty set holds the toggle row and the empty line, as it lands (stillstats#291)', async () => {
     const api = paidApi({ chartChoice: [] })
     api.summaryUploads = [
@@ -1027,5 +1179,451 @@ describe('the summary placeholder holds the places the landed charts take, with 
 
     expect(landed).toEqual({ charts: 0, legends: 0, markerRows: 0, toggleRows: 1, emptyLines: 1 })
     expect(held).toEqual(landed)
+  })
+})
+
+/** Starts edit mode as a creator does: the sidebar's "Layout" item, then "Edit layout". */
+async function startEditMode(container: HTMLElement): Promise<void> {
+  const named = (buttons: Iterable<HTMLButtonElement>, name: string) => {
+    const button = [...buttons].find(({ textContent }) => textContent?.trim() === name)
+    if (!button) throw new Error(`No button named ${name}`)
+    return button
+  }
+  await click(
+    named(
+      container.querySelectorAll<HTMLButtonElement>(`nav[aria-label="${sidebarLabel}"] button`),
+      layoutItemText,
+    ),
+  )
+  await click(named(document.querySelectorAll('[role="dialog"] button'), 'Edit layout'))
+}
+
+/** Unmounts the app on view, so the test renders it again. */
+function unmountApp(): void {
+  rendered?.unmount()
+  rendered = null
+}
+
+/** Sends `key` to the focused element, as a keyboard does. */
+async function pressKey(key: string): Promise<void> {
+  const target = document.activeElement ?? document.body
+  await act(async () => {
+    target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+  })
+  await settle()
+}
+
+// stillstats#394: with the toggles on, the charts and the heading's toggles take their order from
+// the layout's cards, while the saved choice and the address keep the fixed chart order.
+describe("the charts follow the layout's card order, with release_chart_toggles on (stillstats#394)", () => {
+  const allFive: Preferences['chartChoice'] = [
+    'engagedViews',
+    'watchTime',
+    'revenue',
+    'rpm',
+    'subscribers',
+  ]
+
+  test('with all their charts chosen, the charts stack and the heading lists its toggles in the order of the cards, RPM right after revenue', async () => {
+    orderedApi({ layout: reorderedLayout, chartChoice: allFive })
+    const container = await render()
+
+    expect(headingsIn(container)).toEqual(reorderedHeadings)
+    expect(headingTogglesIn(container)).toEqual(reorderedHeadings.map((name) => [name, 'true']))
+  })
+
+  test('with the chart grouping and the card comparison on too, as in staging, the charts and the toggles keep the order of the cards', async () => {
+    const api = orderedApi({ layout: reorderedLayout, chartChoice: allFive })
+    api.clientSettings = {
+      ...api.clientSettings,
+      flags: {
+        ...api.clientSettings.flags,
+        release_chart_grouping: true,
+        release_card_comparison: true,
+        release_summary_rhythm: true,
+      },
+    }
+    const container = await render()
+
+    expect(headingsIn(container)).toEqual(reorderedHeadings)
+    expect(headingTogglesIn(container).map(([name]) => name)).toEqual(reorderedHeadings)
+  })
+
+  test('moving a card in edit mode moves its chart and its toggle to match, while edit mode lasts', async () => {
+    orderedApi({ layout: reorderedLayout, chartChoice: allFive })
+    const container = await render()
+    await startEditMode(container)
+    const revenueCard = container.querySelector<HTMLElement>(
+      '.summary-grid > [data-card-type="revenue"][tabindex="0"]',
+    )
+    if (!revenueCard) throw new Error('No focusable revenue card')
+    await act(async () => revenueCard.focus())
+
+    await pressKey('ArrowRight')
+
+    const moved = ['Engaged views', 'Estimated revenue', 'RPM', 'Net subscribers', 'Watch hours']
+    expect(headingsIn(container)).toEqual(moved)
+    expect(headingTogglesIn(container).map(([name]) => name)).toEqual(moved)
+  })
+
+  test('with nothing saved, the layout opens on its first card with a chart: revenue here, engaged views in Everything, revenue in Revenue only', async () => {
+    orderedApi({ layout: reorderedLayout })
+    const reordered = await render()
+    expect(headingsIn(reordered)).toEqual(['Estimated revenue'])
+    expect(pressedIn(reordered, 'Estimated revenue')).toBe('true')
+    unmountApp()
+
+    paidApi()
+    expect(headingsIn(await render())).toEqual(['Engaged views'])
+    unmountApp()
+
+    paidApi(revenueOnlySaved)
+    expect(headingsIn(await render())).toEqual(['Estimated revenue'])
+  })
+
+  test("a saved choice the screen can't draw falls back to the layout's first drawable chart, pressed and disabled, and a press on it saves nothing", async () => {
+    const api = togglesApi({
+      layout: {
+        ...reorderedLayout,
+        cards: [
+          { type: 'watchTime', width: 4 },
+          { type: 'engagedViews', width: 4 },
+          { type: 'revenue', width: 4 },
+          { type: 'charts', width: 12 },
+        ],
+      },
+      chartChoice: ['revenue'],
+      chartCard: 'revenue',
+    })
+    const container = await render()
+    const heading = headingToggleNamed(container, 'Watch hours')
+
+    expect(headingsIn(container)).toEqual(['Watch hours'])
+    expect(pressedIn(container, 'Watch hours')).toBe('true')
+    expect(toggleNamed(container, 'Watch hours')?.getAttribute('aria-disabled')).toBe('true')
+    expect(heading?.getAttribute('aria-pressed')).toBe('true')
+    expect(heading?.getAttribute('aria-disabled')).toBe('true')
+    expect(toggleNamed(container, 'Engaged views')?.getAttribute('aria-disabled')).toBeNull()
+
+    await press(container, 'Watch hours')
+    await pressHeading(container, 'Watch hours')
+
+    expect(lastSaveOf(api)).toBeUndefined()
+    expect(rendered?.address()).toBe('')
+    expect(headingsIn(container)).toEqual(['Watch hours'])
+  })
+
+  test('the saved choice and the address after a press are listed in the fixed chart order, while the charts stack in the order of the cards', async () => {
+    const api = orderedApi({ layout: reorderedLayout })
+    const container = await render()
+
+    await press(container, 'Engaged views')
+    await press(container, 'Watch hours')
+
+    expect(lastSaveOf(api)).toEqual({
+      chartChoice: ['engagedViews', 'watchTime', 'revenue'],
+      chartCard: 'engagedViews',
+    })
+    expect(rendered?.address()).toBe('?card=engagedViews,watchTime,revenue')
+    expect(headingsIn(container)).toEqual(['Estimated revenue', 'Engaged views', 'Watch hours'])
+  })
+
+  test("with the flag off, the same layout stacks its charts in the fixed chart order, and a small screen shows engaged views, where with it on the order is the cards'", async () => {
+    const flagOff = (saved: Preferences) => {
+      const api = orderedApi(saved)
+      api.clientSettings = {
+        ...api.clientSettings,
+        flags: { ...api.clientSettings.flags, release_chart_toggles: false },
+      }
+      return api
+    }
+    setViewport({ width: 1440, height: 900 })
+    orderedApi({ layout: reorderedLayout, chartChoice: allFive })
+    expect(headingsIn(await render())).toEqual(reorderedHeadings)
+    unmountApp()
+
+    flagOff({ layout: reorderedLayout, chartChoice: allFive })
+    expect(headingsIn(await render())).toEqual([
+      'Engaged views and views',
+      'Watch hours',
+      'Estimated revenue',
+      'RPM',
+    ])
+    unmountApp()
+
+    setViewport({ width: 375, height: 812 })
+    flagOff({ layout: reorderedLayout })
+    expect(headingsIn(await render())).toEqual(['Engaged views and views'])
+  })
+})
+
+/** The landed numbers table, outside the placeholder. */
+function landedTableIn(container: HTMLElement): HTMLElement {
+  const table = [...container.querySelectorAll<HTMLElement>('.numbers-table')].find(
+    (each) => !each.closest('.placeholders'),
+  )
+  if (!table) throw new Error('No landed numbers table')
+  return table
+}
+
+/** A heading's name: its sort button's text, the direction mark left out, or its own text. */
+function headingNameOf(heading: Element): string {
+  const named = heading.querySelector('button.sortable-heading') ?? heading
+  return (named.textContent ?? '').replace(/[↑↓]/g, '')
+}
+
+/**
+ * The landed numbers table's columns, left to right: its first heading row, with the revenue
+ * sources' heading read as the source headings under it.
+ */
+function tableColumnsIn(container: HTMLElement): string[] {
+  const [first, second] = landedTableIn(container).querySelectorAll('thead tr')
+  const sources = [...(second?.querySelectorAll('th') ?? [])].map(headingNameOf)
+  return [...(first?.querySelectorAll('th') ?? [])].flatMap((heading) =>
+    heading.getAttribute('scope') === 'colgroup' ? sources : [headingNameOf(heading)],
+  )
+}
+
+/** The numbers table's first body row, its date then its cells, left to right. */
+function firstRowIn(container: HTMLElement): (string | null)[] {
+  const row = landedTableIn(container).querySelector('tbody tr')
+  return [...(row?.children ?? [])].map(({ textContent }) => textContent)
+}
+
+// stillstats#397: with the toggles on, the numbers table's value columns take the order of the
+// layout's cards, as the charts do, the date first and RPM and the revenue sources after revenue.
+describe("the numbers table's columns follow the layout's card order, with release_chart_toggles on (stillstats#397)", () => {
+  const reorderedColumns = ['Date', 'Estimated revenue', 'RPM', 'Engaged views', 'Watch hours']
+
+  test('in a layout whose cards run revenue, engaged views, watch time, the columns run the date, revenue, RPM, engaged views, watch hours', async () => {
+    orderedApi({ layout: reorderedLayout })
+    expect(tableColumnsIn(await render())).toEqual(reorderedColumns)
+  })
+
+  // The last heading reads "Other sources" only with release_summary_rhythm off (stillstats#383).
+  test('with the revenue sources shown, they sit right after RPM, under their heading', async () => {
+    const api = orderedApi({ layout: reorderedLayout, revenueSources: true })
+    api.clientSettings = {
+      ...api.clientSettings,
+      flags: { ...api.clientSettings.flags, release_summary_rhythm: false },
+    }
+    const container = await render()
+
+    expect(tableColumnsIn(container)).toEqual([
+      'Date',
+      'Estimated revenue',
+      'RPM',
+      'Ads',
+      'YouTube Premium',
+      'Other sources',
+      'Engaged views',
+      'Watch hours',
+    ])
+    const firstRow = landedTableIn(container).querySelectorAll('thead tr:first-child th')
+    expect(firstRow[3]?.textContent).toBe('Revenue sources')
+  })
+
+  test('with the chart grouping, the card comparison and the summary rhythm on too, as in staging, the columns keep the order of the cards', async () => {
+    const api = orderedApi({ layout: reorderedLayout })
+    api.clientSettings = {
+      ...api.clientSettings,
+      flags: {
+        ...api.clientSettings.flags,
+        release_chart_grouping: true,
+        release_card_comparison: true,
+        release_summary_rhythm: true,
+      },
+    }
+
+    expect(tableColumnsIn(await render())).toEqual(reorderedColumns)
+  })
+
+  test('moving a card in edit mode moves its column to match', async () => {
+    orderedApi({ layout: reorderedLayout })
+    const container = await render()
+    await startEditMode(container)
+    const revenueCard = container.querySelector<HTMLElement>(
+      '.summary-grid > [data-card-type="revenue"][tabindex="0"]',
+    )
+    if (!revenueCard) throw new Error('No focusable revenue card')
+    await act(async () => revenueCard.focus())
+
+    await pressKey('ArrowRight')
+
+    expect(tableColumnsIn(container)).toEqual([
+      'Date',
+      'Engaged views',
+      'Estimated revenue',
+      'RPM',
+      'Watch hours',
+    ])
+  })
+
+  test("Everything's columns follow its cards, views, impressions and CTR after RPM, and Revenue only's are the date and the revenue", async () => {
+    paidApi()
+    expect(tableColumnsIn(await render())).toEqual([
+      'Date',
+      'Engaged views',
+      'Watch hours',
+      'Estimated revenue',
+      'RPM',
+      'Views',
+      'Impressions',
+      'CTR',
+    ])
+    unmountApp()
+
+    paidApi(revenueOnlySaved)
+    expect(tableColumnsIn(await render())).toEqual(['Date', 'Estimated revenue'])
+  })
+
+  test('sorting by a moved column still sorts by it and announces it as before, its row read in the order of the cards', async () => {
+    orderedApi({ layout: reorderedLayout })
+    const container = await render()
+    const revenueHeading = [
+      ...landedTableIn(container).querySelectorAll<HTMLButtonElement>('button.sortable-heading'),
+    ].find((button) => headingNameOf(button) === 'Estimated revenue')
+    if (!revenueHeading) throw new Error('No Estimated revenue heading')
+
+    await click(revenueHeading)
+
+    // Oct 3 earned $3.00 over 600 engaged views and 300 minutes, Oct 4 $2.48.
+    expect(firstRowIn(container)).toEqual(['Oct 3, 2026', '$3.00', '$5.00', '600', '5.0'])
+    expect(revenueHeading.closest('th')?.getAttribute('aria-sort')).toBe('descending')
+    expect(landedTableIn(container).previousElementSibling?.textContent).toBe(
+      'Estimated revenue, highest first',
+    )
+  })
+
+  test('with the flag off, the same layout keeps the fixed column order, where with it on the order is the cards', async () => {
+    orderedApi({ layout: reorderedLayout })
+    expect(tableColumnsIn(await render())).toEqual(reorderedColumns)
+    unmountApp()
+
+    const api = orderedApi({ layout: reorderedLayout })
+    api.clientSettings = {
+      ...api.clientSettings,
+      flags: { ...api.clientSettings.flags, release_chart_toggles: false },
+    }
+
+    expect(tableColumnsIn(await render())).toEqual([
+      'Date',
+      'Engaged views',
+      'Watch hours',
+      'Estimated revenue',
+      'RPM',
+    ])
+  })
+})
+
+/** The edit mode bar's "Done", which saves the edits and ends edit mode. */
+function doneIn(container: HTMLElement): HTMLButtonElement {
+  const done = [
+    ...container.querySelectorAll<HTMLButtonElement>(
+      `section[aria-label="${editBarLabel}"] button`,
+    ),
+  ].find(({ textContent }) => textContent?.trim() === editDoneText)
+  if (!done) throw new Error('No Done button in the edit mode bar')
+  return done
+}
+
+/** The number of preferences saves the fake API has had. */
+function savesOf(api: FakeApi): number {
+  return api.requests.filter(
+    ({ method, path }) => `${method} ${path}` === 'PUT /api/me/preferences',
+  ).length
+}
+
+/**
+ * A click where a creator's lands on the card of `type` in edit mode. happy-dom does no hit
+ * testing, so this clicks what a press at the card's centre reaches in Chrome: its label's
+ * `button.card-choose` when there is one, since its `::after` covers the whole card (app.css),
+ * and otherwise the card's body, the `dl`.
+ */
+async function clickCardInEditMode(container: HTMLElement, type: string): Promise<void> {
+  const card = container.querySelector<HTMLElement>(
+    `.summary-grid-editing[data-card-type="${type}"]`,
+  )
+  const target =
+    card?.querySelector<HTMLElement>('button.card-choose') ?? card?.querySelector<HTMLElement>('dl')
+  if (!target) throw new Error(`No ${type} card in edit mode`)
+  await click(target)
+}
+
+// stillstats#411: in edit mode a click on a card focuses it for moving and resizing, and nothing
+// saves until "Done", so no metric card and not the Subscribers card is a chart toggle there, with
+// the flag on or off. The charts card's heading keeps its toggles, which follow the draft's order.
+describe("in edit mode the cards are no chart toggles, and the charts card's heading still is (stillstats#411)", () => {
+  test('with the flag on at 1440x900, no card, Subscribers or RPM line is a toggle, a click on a card saves nothing, and the heading keeps its toggles', async () => {
+    const api = orderedApi({ layout: appliedCopyOf('everything') })
+    setViewport({ width: 1440, height: 900 })
+    const container = await render()
+    expect(toggleNamed(container, 'Watch hours')).not.toBeNull()
+    expect(toggleNamed(container, 'Subscribers')).not.toBeNull()
+    expect(toggleNamed(container, 'RPM')).not.toBeNull()
+
+    await startEditMode(container)
+    vi.mocked(track).mockClear()
+    const saves = savesOf(api)
+    const address = rendered?.address()
+
+    expect(
+      container.querySelectorAll(
+        '.summary-grid button.card-choose, .summary-grid button.card-choose-detail',
+      ),
+    ).toHaveLength(0)
+
+    await clickCardInEditMode(container, 'watchTime')
+    await clickCardInEditMode(container, 'subscribers')
+
+    expect(savesOf(api)).toBe(saves)
+    expect(rendered?.address()).toBe(address)
+    expect(vi.mocked(track)).not.toHaveBeenCalled()
+    expect(headingsIn(container)).toEqual(['Engaged views'])
+    expect(headingTogglesIn(container)[0]).toEqual(['Engaged views', 'true'])
+    expect(headingToggleNamed(container, 'Watch hours')?.getAttribute('aria-pressed')).toBe('false')
+  })
+
+  test('with the flag on, after "Done" the cards are toggles again, and a press on watch hours shows its chart', async () => {
+    paidApi({ layout: appliedCopyOf('everything') })
+    setViewport({ width: 1440, height: 900 })
+    const container = await render()
+    await startEditMode(container)
+    expect(toggleNamed(container, 'Watch hours')).toBeNull()
+
+    await click(doneIn(container))
+
+    expect(pressedIn(container, 'Watch hours')).toBe('false')
+    await press(container, 'Watch hours')
+    expect(headingsIn(container)).toEqual(['Engaged views', 'Watch hours'])
+    expect(pressedIn(container, 'Watch hours')).toBe('true')
+  })
+
+  test('with the flag off, at 1000x710, where the cards choose the chart outside edit mode, in it none does and a click on a card saves nothing', async () => {
+    const api = togglesApi({ layout: appliedCopyOf('everything') })
+    api.clientSettings = {
+      ...api.clientSettings,
+      flags: { ...api.clientSettings.flags, release_chart_toggles: false },
+    }
+    setViewport({ width: 1000, height: 710 })
+    const container = await render()
+    expect(toggleNamed(container, 'Watch hours')).not.toBeNull()
+
+    await startEditMode(container)
+    vi.mocked(track).mockClear()
+    const saves = savesOf(api)
+    const address = rendered?.address()
+
+    expect(
+      container.querySelectorAll(
+        '.summary-grid button.card-choose, .summary-grid button.card-choose-detail',
+      ),
+    ).toHaveLength(0)
+
+    await clickCardInEditMode(container, 'watchTime')
+
+    expect(savesOf(api)).toBe(saves)
+    expect(rendered?.address()).toBe(address)
+    expect(vi.mocked(track)).not.toHaveBeenCalled()
   })
 })

@@ -9,8 +9,7 @@
 // `dimensions=day` query, for every format and with each format's filter: the live check of
 // 2026-12-07 recorded in `channel-daily-series.ts` showed it does, and Nick reading his own
 // channel's summary on the deployed product covers any change since.
-import type { ChannelSummaryAnswer, ClientSettingsAnswer } from '@creator-analytics/api-types'
-import { suiteFlags } from '@creator-analytics/api-types/testing'
+import type { ChannelSummaryAnswer } from '@creator-analytics/api-types'
 import {
   connections,
   deletionRequests,
@@ -33,7 +32,8 @@ import {
   signIn,
   userIdOf,
 } from '../test/flows.ts'
-import { type StartedApi, startApi } from '../test/start-api.ts'
+import { productionWithFlags, type StartedApi, startApi } from '../test/start-api.ts'
+import { summariseChannel } from './channel-summary.ts'
 
 // Emails no other test file signs in with. Test files run in parallel against one database, and
 // two files that sign in the same emails in a different order deadlock on the unique email index.
@@ -97,13 +97,20 @@ function readAnalyticsQuota(web: WebDatabase) {
 // 90% of the Analytics API's 100,000 queries a day.
 const usableAnalyticsQueries = 90_000
 
-/** Spends all but the next two queries of the Analytics API's usable quota for today. */
-async function spendAnalyticsQuotaToTheLastTwoQueries(web: WebDatabase) {
+/** Spends all but the next `left` queries of the Analytics API's usable quota for today. */
+async function spendAnalyticsQuotaToTheLast(web: WebDatabase, left: number) {
   await web.asUser('quota-writer', async (tx) => {
-    await tx.sql
-      .insert(quotaUsage)
-      .values({ api: 'analytics', quotaDay: quotaDayOf(tx.now), units: usableAnalyticsQueries - 2 })
+    await tx.sql.insert(quotaUsage).values({
+      api: 'analytics',
+      quotaDay: quotaDayOf(tx.now),
+      units: usableAnalyticsQueries - left,
+    })
   })
+}
+
+/** Spends all but the next two queries of the Analytics API's usable quota for today. */
+function spendAnalyticsQuotaToTheLastTwoQueries(web: WebDatabase) {
+  return spendAnalyticsQuotaToTheLast(web, 2)
 }
 
 /**
@@ -1492,8 +1499,8 @@ function revenueQueriesOf(api: StartedApi) {
 }
 
 /** A creator with revenue consent, whose channel earns `channelRevenue`. */
-async function earningCreator(api: StartedApi) {
-  const connected = await connectedCreator(api)
+async function earningCreator(api: StartedApi, fakeChannel: FakeChannel = channel) {
+  const connected = await connectedCreator(api, fakeChannel)
   api.google.setRevenue('UC-summariser', channelRevenue)
   api.google.setLastProcessedDay('2026-10-04')
   await giveRevenueConsent(connected.browser, connected.channelId)
@@ -2106,23 +2113,11 @@ describe('seam 1: the channel summary spends quota once per cache window', () =>
 // that Google's real totals for two ranges differ as the fixture's do: Nick reading his own
 // channel's change against Studio's figures for the two ranges on staging covers that.
 
-/** Production's client settings with the suite's flags, and these flags as given. */
-function settingsWithFlags(flags: Record<string, boolean>): ClientSettingsAnswer {
-  return {
-    environment: 'production',
-    version: null,
-    commit: null,
-    releasePath: null,
-    openPanelClientId: null,
-    flags: { ...suiteFlags(process.env.STILLSTATS_SUITE_FLAGS), ...flags },
-  }
-}
-
 const comparing = { release_card_comparison: true, release_summary_rhythm: true }
 
 /** The API with the earlier read's two flags on, or as `flags` sets them. */
 function startComparingApi(web: WebDatabase, flags: Record<string, boolean> = comparing) {
-  return startApi(web, { clientSettings: settingsWithFlags(flags) })
+  return startApi(web, { clientSettings: productionWithFlags(flags) })
 }
 
 /** The Analytics queries over the range from `from` to `to`. */
@@ -2314,6 +2309,46 @@ describe('seam 1: the earlier range of the channel summary', () => {
     expect(queriesOver(api, earlier)).toHaveLength(4)
   })
 
+  test("with quota left for the summary's own six queries alone, the summary lands with its revenue and its earlier part carries quota_reserved", async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startComparingApi(web)
+    const { browser, channelId } = await earningCreator(api)
+    await spendAnalyticsQuotaToTheLast(web, 6)
+
+    const summary = await readSummary(browser, channelId, { window: 'last7' })
+
+    expect([summary.status, summary.body.revenue, summary.body.earlier?.refusal]).toEqual([
+      200,
+      expect.objectContaining({ estimatedRevenue: channelRevenue.estimatedRevenue }),
+      'quota_reserved',
+    ])
+  })
+
+  test("with quota left for the summary's own queries and its uploads' classification alone, the summary lands with its upload and its earlier part carries quota_reserved", async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startComparingApi(web)
+    const { browser, channelId } = await earningCreator(api, {
+      ...channel,
+      uploads: [publishedUpload('an-upload', '2026-10-01T19:00:00Z')],
+    })
+    // The six queries of the summary's own reads and one for its upload's content type.
+    await spendAnalyticsQuotaToTheLast(web, 7)
+
+    const summary = await readSummary(browser, channelId, { window: 'last7' })
+
+    expect([
+      summary.status,
+      summary.body.uploads?.map(({ id }) => id),
+      summary.body.earlier?.refusal,
+    ]).toEqual([200, ['an-upload'], 'quota_reserved'])
+  })
+
   test('a channel outside the YouTube Partner Program stops after one revenue call, and its earlier part carries not_monetized as its revenue', async ({
     web,
     clock,
@@ -2388,5 +2423,351 @@ describe('seam 1: the earlier range of the channel summary', () => {
     const summary = await readSummary(browser, channelId, { window: 'last7' })
 
     expect(summary.body).toMatchObject({ fetchedAt: noonToday.toISOString(), fromCache: false })
+  })
+})
+
+// The earlier range's days (stillstats#281), which the charts' earlier line draws, are read only
+// with the chart grouping and the chart layout it draws in (`release_chart_grouping`,
+// `release_chart_toggles`) on too, beside the cards' earlier read. The fake answers a daily report
+// over any range from the days its fixture holds, so these tests cannot show which days Google's
+// real daily series leaves out of an earlier range, or its real numbers there: Nick reading his own
+// channel's charts with the flags on in staging, against Studio's figures for the two ranges,
+// covers that.
+
+const chartComparing = { ...comparing, release_chart_grouping: true, release_chart_toggles: true }
+
+/** The Analytics queries over the range from `from` to `to` that ask for its days. */
+function dailyQueriesOver(api: StartedApi, range: { from: string; to: string }) {
+  return queriesOver(api, range).filter((query) => query.get('dimensions') === 'day')
+}
+
+describe("seam 1: the earlier range's days, for the charts' earlier line (stillstats#281)", () => {
+  // Last 7 days ends on 2026-10-04, the last processed day, so its earlier range is these days.
+  const earlier = { from: '2026-09-21', to: '2026-09-27' }
+
+  test("the earlier range's every day comes in the same answer, each with its numbers and its revenue, read with the format filter and in the saved currency", async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startComparingApi(web, chartComparing)
+    const { browser, channelId } = await connectedCreator(api, {
+      ...channelWithFormats,
+      formats: {
+        ...channelWithFormats.formats,
+        shorts: {
+          ...channelWithFormats.formats?.shorts,
+          days: {
+            ...channelWithFormats.formats?.shorts?.days,
+            '2026-09-22': {
+              engagedViews: 40,
+              views: 60,
+              estimatedMinutesWatched: 20,
+              subscribersGained: 3,
+              subscribersLost: 1,
+              averageViewDuration: 25,
+            },
+          },
+          revenueDays: { '2026-09-23': { estimatedRevenue: 0.5, estimatedAdRevenue: 0.4 } },
+        },
+      },
+    })
+    api.google.setRevenue('UC-summariser', channelRevenue)
+    api.google.setLastProcessedDay('2026-10-04')
+    await giveRevenueConsent(browser, channelId)
+    await savePreferences(browser, { currency: 'EUR' })
+
+    const summary = await readSummary(browser, channelId, { window: 'last7', format: 'short' })
+
+    const noRevenue = { estimatedRevenue: 0, estimatedAdRevenue: 0, estimatedRedPartnerRevenue: 0 }
+    expect(summary.status).toBe(200)
+    // This channel's last row is on 2026-10-03, so Last 7 days ends there, and its earlier range
+    // runs from 2026-09-20 to 2026-09-26.
+    expect(summary.body.earlier?.daily).toEqual([
+      ...['2026-09-20', '2026-09-21'].map((day) => ({ ...zeroDay(day), ...noRevenue })),
+      {
+        day: '2026-09-22',
+        engagedViews: 40,
+        views: 60,
+        estimatedMinutesWatched: 20,
+        subscribersGained: 3,
+        subscribersLost: 1,
+        averageViewDuration: 25,
+        ...noRevenue,
+      },
+      { ...zeroDay('2026-09-23'), ...noRevenue, estimatedRevenue: 0.5, estimatedAdRevenue: 0.4 },
+      ...['2026-09-24', '2026-09-25', '2026-09-26'].map((day) => ({
+        ...zeroDay(day),
+        ...noRevenue,
+      })),
+    ])
+    expect(
+      dailyQueriesOver(api, { from: '2026-09-20', to: '2026-09-26' }).map((query) => [
+        query.get('filters'),
+        query.get('currency'),
+      ]),
+    ).toEqual(
+      expect.arrayContaining([
+        ['creatorContentType==shorts', null],
+        ['creatorContentType==shorts', 'EUR'],
+      ]),
+    )
+  })
+
+  test('a cold summary makes two Analytics queries more than the cards alone, one within 24 hours makes none for the earlier range, and one 24 hours after its read reads it again', async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startComparingApi(web, chartComparing)
+    const { browser, channelId } = await earningCreator(api)
+
+    await readSummary(browser, channelId, { window: 'last7' })
+    const cold = api.google.analyticsRequests.length
+    const coldQuota = await readAnalyticsQuota(web)
+    clock.set(new Date(noonToday.getTime() + 24 * hourMs - 1000))
+    await readSummary(browser, channelId, { window: 'last7' })
+    const warm = dailyQueriesOver(api, earlier).length
+    clock.set(new Date(noonToday.getTime() + 24 * hourMs))
+    await readSummary(browser, channelId, { window: 'last7' })
+
+    // The cards' eight, and the earlier range's daily series and daily revenue.
+    expect(cold).toBe(10)
+    expect(coldQuota).toEqual([{ units: 10 }])
+    expect(warm).toBe(2)
+    expect(dailyQueriesOver(api, earlier)).toHaveLength(4)
+  })
+
+  test('only with both chart flags on and the switch on does the summary carry the earlier days and ask Google for them', async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const read = async (flags: Record<string, boolean>, compareToEarlierRange = true) => {
+      const api = await startComparingApi(web, flags)
+      const { browser, channelId } = await earningCreator(api)
+      if (!compareToEarlierRange) await savePreferences(browser, { compareToEarlierRange })
+      const summary = await readSummary(browser, channelId, { window: 'last7' })
+      return [summary.body.earlier?.daily?.length, dailyQueriesOver(api, earlier).length]
+    }
+
+    // The cards' flags, lifetime and a too-new channel gate the earlier part as a whole, which the
+    // earlier range's own tests above cover.
+    expect([
+      await read(chartComparing),
+      await read({ ...chartComparing, release_chart_grouping: false }),
+      await read({ ...chartComparing, release_chart_toggles: false }),
+      await read(chartComparing, false),
+    ]).toEqual([
+      [7, 2],
+      [undefined, 0],
+      [undefined, 0],
+      [undefined, 0],
+    ])
+  })
+
+  test("a Google failure on the earlier range's days alone lands the summary and the cards' earlier totals, with no earlier days and why", async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startComparingApi(web, chartComparing)
+    const { browser, channelId } = await earningCreator(api)
+    api.google.failAnalytics(
+      500,
+      undefined,
+      (query) =>
+        query.get('dimensions') === 'day' &&
+        query.get('startDate') === earlier.from &&
+        query.get('endDate') === earlier.to,
+    )
+
+    const summary = await readSummary(browser, channelId, { window: 'last7' })
+
+    expect(summary.status).toBe(200)
+    expect(summary.body.daily).toHaveLength(7)
+    expect(summary.body.earlier).toMatchObject({
+      ...earlier,
+      totals: { engagedViews: 1200, revenue: { estimatedRevenue: 42.8 } },
+      dailyRefusal: 'google_failed',
+    })
+    expect(summary.body.earlier).not.toHaveProperty('daily')
+  })
+
+  test("a Google failure on the earlier range's daily revenue alone leaves the earlier days out, with why, as a range's own revenue failure refuses its days", async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startComparingApi(web, chartComparing)
+    const { browser, channelId } = await earningCreator(api)
+    api.google.failAnalytics(
+      500,
+      undefined,
+      (query) =>
+        query.get('dimensions') === 'day' &&
+        (query.get('metrics') ?? '').includes('estimatedRevenue') &&
+        query.get('startDate') === earlier.from &&
+        query.get('endDate') === earlier.to,
+    )
+
+    const summary = await readSummary(browser, channelId, { window: 'last7' })
+
+    expect(summary.status).toBe(200)
+    expect(summary.body.revenue).toMatchObject({ estimatedRevenue: 42.8 })
+    expect(summary.body.earlier).toMatchObject({
+      ...earlier,
+      totals: { engagedViews: 1200 },
+      dailyRefusal: 'google_failed',
+    })
+    expect(summary.body.earlier).not.toHaveProperty('daily')
+  })
+
+  test('a failed cache lookup of the earlier reads refuses the earlier part alone with read_failed, is reported, and the summary lands with its own figures', async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startComparingApi(web, chartComparing)
+    const { channelId } = await earningCreator(api)
+    const userId = await userIdOf(web, creator.email)
+    const runScope = <T>(work: Parameters<typeof web.asUser<T>>[1]) => web.asUser(userId, work)
+    // The batch that holds the earlier reads gets a scope whose first call, its cache lookup,
+    // fails, as a dropped database connection would; every other batch reads as the API's does.
+    const readManyScoped: typeof api.gateway.readManyScoped = (scope, channel, items, options) =>
+      items.some(({ name }) => name === 'earlierChannelTotals')
+        ? api.gateway.readManyScoped(
+            () => Promise.reject(new Error('the earlier lookup lost its connection')),
+            channel,
+            items,
+            options,
+          )
+        : api.gateway.readManyScoped(scope, channel, items, options)
+
+    const summary = await summariseChannel(
+      { ...api.gateway, readManyScoped },
+      runScope,
+      channelId,
+      { window: 'last7', format: 'all', visibility: 'all' },
+      { compare: true, compareCharts: true, reporter: api.reporter },
+    )
+
+    if (!summary.ok) throw new Error(`The summary was refused: ${JSON.stringify(summary)}`)
+    expect([
+      summary.answer.engagedViews,
+      summary.answer.revenue,
+      summary.answer.earlier,
+      api.reporter.reports.map(({ message, error }) => [message, (error as Error).message]),
+    ]).toEqual([
+      1200,
+      expect.objectContaining({ estimatedRevenue: channelRevenue.estimatedRevenue }),
+      { ...earlier, refusal: 'read_failed', dailyRefusal: 'read_failed' },
+      [["The summary's earlier reads failed", 'the earlier lookup lost its connection']],
+    ])
+  })
+
+  test("a Google failure on the cards' earlier totals alone keeps the earlier range's days", async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startComparingApi(web, chartComparing)
+    const { browser, channelId } = await earningCreator(api)
+    api.google.failAnalytics(
+      500,
+      undefined,
+      (query) =>
+        !query.has('dimensions') &&
+        query.get('startDate') === earlier.from &&
+        query.get('endDate') === earlier.to,
+    )
+
+    const summary = await readSummary(browser, channelId, { window: 'last7' })
+
+    expect(summary.status).toBe(200)
+    expect(summary.body.earlier).toMatchObject({ ...earlier, refusal: 'google_failed' })
+    expect(summary.body.earlier?.daily).toHaveLength(7)
+  })
+
+  test("a not_monetized from the earlier daily revenue read stays cached 6 hours, as the range's own does, so it no longer answers the range's own revenue after that", async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startComparingApi(web, chartComparing)
+    const { browser, channelId } = await earningCreator(api)
+    // The revenue reads probe as one group, and a read answered by another's refusal caches none of
+    // its own, so the earlier daily revenue read meets the 403 itself only as the one revenue miss:
+    // its first read fails, every other read is cached, and the next read is its alone.
+    let failing = true
+    api.google.failAnalytics(
+      500,
+      undefined,
+      (query) =>
+        failing &&
+        query.get('dimensions') === 'day' &&
+        (query.get('metrics') ?? '').includes('estimatedRevenue') &&
+        query.get('startDate') === earlier.from,
+    )
+    await readSummary(browser, channelId, { window: 'last7' })
+    failing = false
+    api.google.setPartnerProgram('UC-summariser', false)
+    clock.set(new Date(noonToday.getTime() + 0.1 * hourMs))
+    const refused = await readSummary(browser, channelId, { window: 'last7' })
+    api.google.setPartnerProgram('UC-summariser', true)
+    // Past the range's own revenue entries, read at noon, and past 6 hours of the refusal.
+    clock.set(new Date(noonToday.getTime() + 6.5 * hourMs))
+
+    const summary = await readSummary(browser, channelId, { window: 'last7' })
+
+    expect([
+      refused.body.earlier?.daily?.some((day) => 'estimatedRevenue' in day),
+      summary.body.revenue,
+      summary.body.earlier?.daily?.every((day) => 'estimatedRevenue' in day),
+    ]).toEqual([
+      false,
+      expect.objectContaining({ estimatedRevenue: channelRevenue.estimatedRevenue }),
+      true,
+    ])
+  })
+
+  test("with quota left for the summary's own queries and the cards' earlier two alone, the summary and the earlier totals land, and the earlier days carry quota_reserved", async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startComparingApi(web, chartComparing)
+    const { browser, channelId } = await earningCreator(api)
+    await spendAnalyticsQuotaToTheLast(web, 8)
+
+    const summary = await readSummary(browser, channelId, { window: 'last7' })
+
+    expect([
+      summary.status,
+      summary.body.revenue,
+      summary.body.earlier?.totals?.engagedViews,
+      summary.body.earlier?.dailyRefusal,
+    ]).toEqual([
+      200,
+      expect.objectContaining({ estimatedRevenue: channelRevenue.estimatedRevenue }),
+      1200,
+      'quota_reserved',
+    ])
+  })
+
+  test('a channel outside the YouTube Partner Program stops after one revenue call, and its earlier days carry no revenue', async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startComparingApi(web, chartComparing)
+    const { browser, channelId } = await earningCreator(api)
+    api.google.setPartnerProgram('UC-summariser', false)
+
+    const summary = await readSummary(browser, channelId, { window: 'last7' })
+
+    expect(summary.body.earlier?.daily).toHaveLength(7)
+    expect(summary.body.earlier?.daily?.some((day) => 'estimatedRevenue' in day)).toBe(false)
+    expect(revenueQueriesOf(api)).toHaveLength(1)
   })
 })

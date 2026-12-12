@@ -243,8 +243,9 @@ describe("what the channel summary shows for the API's answer", () => {
       purgeNote: null,
       daily: [],
       netSubscribersEveryFormat: false,
+      earlier: null,
       total: { engagedViews: 1200, views: 34000, estimatedMinutesWatched: 74_070 },
-      lastProcessedDay: '2026-10-04',
+      bounds: { creationDay: '2019-02-28', lastProcessedDay: '2026-10-04' },
       uploads: [],
     })
   })
@@ -304,6 +305,7 @@ describe("what the channel summary shows for the API's answer", () => {
       purgeNote: null,
       daily: earningDaily,
       netSubscribersEveryFormat: false,
+      earlier: null,
       total: {
         engagedViews: 1200,
         views: 34000,
@@ -313,7 +315,7 @@ describe("what the channel summary shows for the API's answer", () => {
         estimatedRedPartnerRevenue: 100,
         currency: 'USD',
       },
-      lastProcessedDay: '2026-10-04',
+      bounds: { creationDay: '2019-02-28', lastProcessedDay: '2026-10-04' },
       uploads: [],
     })
   })
@@ -537,10 +539,12 @@ describe("what the channel summary shows for the API's answer", () => {
     })
   })
 
-  test('carries the last processed day, for the note under the chart', () => {
-    expect(summaryViewOf({ ...answer, lastProcessedDay: '2026-10-02' })).toMatchObject({
+  test("carries the answer's creation day and last processed day, for the note under the chart and the numbers table's place while the charts load", () => {
+    expect(
+      summaryViewOf({ ...answer, creationDay: '2026-05-10', lastProcessedDay: '2026-10-02' }),
+    ).toMatchObject({
       kind: 'figures',
-      lastProcessedDay: '2026-10-02',
+      bounds: { creationDay: '2026-05-10', lastProcessedDay: '2026-10-02' },
     })
   })
 
@@ -963,5 +967,104 @@ describe("the summary view's uploads", () => {
     const view = summaryViewOf({ ...answer, uploads: [...uploads] }, 'en-US')
 
     expect(view).toMatchObject({ kind: 'figures', uploads })
+  })
+})
+
+describe("the average view duration card's change (stillstats#278)", () => {
+  test('a range with no views, which has no average view duration, keeps its change line empty against an earlier range with views', () => {
+    // Google omits the rows of a range with no data, which the API reads as a zero of each metric.
+    const noViews: ChannelSummaryAnswer = {
+      ...answer,
+      window: 'custom',
+      engagedViews: 0,
+      views: 0,
+      estimatedMinutesWatched: 0,
+      subscribersGained: 0,
+      averageViewDuration: 0,
+      earlier: {
+        from: '2026-10-01',
+        to: '2026-10-01',
+        totals: {
+          engagedViews: 30,
+          views: 40,
+          estimatedMinutesWatched: 133,
+          subscribersGained: 0,
+          averageViewDuration: 200,
+          revenue: { refusal: 'consent_missing' },
+        },
+      },
+    }
+
+    const view = summaryViewOf(noViews, 'en-US', { compare: true })
+    const card =
+      view.kind === 'figures'
+        ? view.cards.find((each) => each.type === 'averageViewDuration')
+        : undefined
+
+    expect(card?.change).toBeNull()
+  })
+})
+
+describe("the charts' earlier line in the summary view (stillstats#281)", () => {
+  const earlierDay = {
+    day: '2026-09-06',
+    engagedViews: 4,
+    views: 6,
+    estimatedMinutesWatched: 8,
+    subscribersGained: 5,
+    subscribersLost: 2,
+    estimatedRevenue: 1.5,
+    estimatedAdRevenue: 1,
+    estimatedRedPartnerRevenue: 0,
+  }
+  const comparing: ChannelSummaryAnswer = {
+    ...answer,
+    window: 'last28',
+    earlier: {
+      from: '2026-08-10',
+      to: '2026-09-06',
+      refusal: 'google_failed',
+      daily: [earlierDay],
+    },
+  }
+  const earlierOf = (body: ChannelSummaryAnswer) => {
+    const view = summaryViewOf(body, 'en-US', { compare: true })
+    return view.kind === 'figures' ? view.earlier : undefined
+  }
+
+  test("is named for the earlier range's own day count, and its days carry their own net subscribers with every format", () => {
+    expect(earlierOf(comparing)).toMatchObject({
+      name: 'Previous 28 days',
+      days: [{ day: '2026-09-06', netSubscribers: 3 }],
+    })
+  })
+
+  test('its days carry no net subscribers with a format chosen, as no read gives their whole channel’s', () => {
+    const days = earlierOf({ ...comparing, format: 'short', everyFormatSubscribers: [] })?.days
+
+    expect(days?.map((day) => 'netSubscribers' in day)).toEqual([false])
+  })
+
+  test('its days carry no revenue where the revenue card shows none, as the range’s own carry none', () => {
+    const days = earlierOf(comparing)?.days
+
+    expect(days?.map((day) => 'estimatedRevenue' in day)).toEqual([false])
+  })
+
+  test('its days carry their revenue where the revenue card shows it', () => {
+    const days = earlierOf({
+      ...comparing,
+      revenue: {
+        estimatedRevenue: 9,
+        estimatedAdRevenue: 7,
+        estimatedRedPartnerRevenue: 1,
+        currency: 'USD',
+        noFormatRevenue: 0,
+        everyFormatRevenue: 9,
+      },
+      daily: [{ ...earlierDay, day: '2026-10-04', estimatedRevenue: 9 }],
+    })?.days
+
+    expect(days?.map((day) => day.estimatedRevenue)).toEqual([1.5])
   })
 })

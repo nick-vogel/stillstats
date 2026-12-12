@@ -20,6 +20,7 @@ import { cloudflareAccessKeys, cloudflareAccessSettingsOf } from './cloudflare-a
 import { flagsOfEnvironment } from './flags.ts'
 import { createModules } from './modules.ts'
 import { emailSettingsOf } from './notification-email.ts'
+import { createRequestTimingWriter } from './request-timing.ts'
 import { googleRiscConfigurationUrl } from './risc.ts'
 import { clientSettingsOf } from './routes/client-settings.ts'
 import { supportSettingsOf } from './support.ts'
@@ -94,6 +95,7 @@ const modules = createModules({
 const webRoot = process.env.WEB_ROOT ?? fileURLToPath(new URL('../../web/dist', import.meta.url))
 const siteRoot = process.env.SITE_ROOT ?? fileURLToPath(new URL('../../site/dist', import.meta.url))
 const port = Number(process.env.PORT ?? 3000)
+const timingWriter = createRequestTimingWriter({ database, reporter })
 // The web app and the site send to the relay's project, with its website client, not the relay's.
 const clientSettings = clientSettingsOf(deployment, process.env, flags)
 
@@ -103,6 +105,7 @@ serve(
       database,
       auth,
       ...modules,
+      timingWriter,
       support,
       billing: billingSettings && createBilling({ settings: billingSettings, baseURL }),
       cloudflareAccess: accessSettings && {

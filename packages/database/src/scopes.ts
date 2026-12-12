@@ -35,10 +35,11 @@ export interface WebDatabase {
   asUser<T>(userId: string, work: Work<'user', T>): Promise<T>
   asAnonymous<T>(work: Work<'anonymous', T>): Promise<T>
   /**
-   * The admin scope, which reads every feedback message and sets only its "Done" time. Only the
-   * API enters it, and only for a user on the allowlist. It sets `app.user_id` to the admin's ID,
-   * to record whose scope it is; every policy and function that reads the setting also checks the
-   * scope is `user`, so the ID admits nothing more.
+   * The admin scope, which reads every feedback message (setting only its "Done" time), manages
+   * Pro grants, and reads request timings. Only the API enters it, and only for a user on the
+   * allowlist. It sets `app.user_id` to the admin's ID, to record whose scope it is; every policy
+   * and function that reads the setting also checks the scope is `user`, so the ID admits nothing
+   * more.
    */
   asAdmin<T>(userId: string, work: Work<'admin', T>): Promise<T>
 }

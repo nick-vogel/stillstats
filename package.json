@@ -17,6 +17,7 @@
     "build:extension:staging": "node scripts/with-env.mjs build:extension:staging",
     "cold-cache-walk": "node scripts/with-env.mjs cold-cache-walk",
     "migrate": "node scripts/with-env.mjs migrate",
+    "perf:pull": "node scripts/with-env.mjs perf-pull",
     "env:check": "node scripts/check-local-env.mjs",
     "check:private": "node scripts/check-private-terms.mjs",
     "evals:check": "node evals/check-graders.mjs",

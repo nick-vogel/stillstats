@@ -993,6 +993,16 @@
   cursor: pointer;
 }
 
+/* A card holding an info button is its own stacking context, as a chooser card is
+   (creator-analytics issue 268), so the button's z-index 1 counts inside the card alone. In the
+   page's stacking context it tied the sticky controls bar's 1 and, later in the page, painted over
+   the stuck bar, and it would paint over a page's open popup at z-index 0 (stillstats issue
+   384). */
+.card:has(> dt > .card-info) {
+  position: relative;
+  z-index: 0;
+}
+
 /* In edit mode the card's remove control covers its top end, 0.5rem to 2.5rem in from its edge,
    level with the label's line, so the card's head keeps that place clear: 2.5rem and a 0.5rem gap
    less the card's 1.25rem inline padding. The reserve is on the head, not the info button, and the
@@ -1037,6 +1047,21 @@
 
 .card-info-popup p {
   margin: 0;
+}
+
+/* A column heading's note behind its info button (stillstats issue 383): the button follows the
+   heading's sort control on its line, the pair centred in the cell as a heading is. The button takes
+   the heading's font, so 1lh is the heading's line, and the 1.5rem target's negative block margin
+   keeps it inside that line, so the heading row stays as tall as it was. */
+.heading-with-info {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.heading-with-info > .card-info {
+  font: inherit;
+  margin-block: calc((1lh - 1.5rem) / 2);
 }
 
 /* A sentence in place of the number, such as why there is no revenue, and its link. */
@@ -1582,16 +1607,16 @@
 }
 
 /* A grid item of the signed-in screen (or of a video's screen), so it sticks the length of the
-   page. Above the numbers table's sticky heading row, and below the account menu's popup (z-index
-   2, in components/ui/dropdown-menu.tsx). An inset panel inside the screen's column, on the page's
-   background: padding on every side, so the controls stand clear of its edges, and a line all
-   round with the cards' 0.75rem radius, since a bottom line alone on rounded corners reads as cut
-   off. It no longer runs into the gutter, on either side or beside the sidebar (creator-analytics
-   issue 350). The bar's own box stays square, so its fill hides what scrolls under its corners
-   once it sticks: a rounded box paints nothing outside its curve, and the page showed through
-   there. The rounded line is the ::before below, and the padding's extra 1px is the width the line
-   would take as the box's own border, so the controls sit where they did (creator-analytics issue
-   461). */
+   page. Above the numbers table's sticky heading row and the popups opened from the page (z-index
+   0, components/ui/popup-layer.ts), and below the account menu's popup (z-index 2, in the same
+   module). An inset panel inside the screen's column, on the page's background: padding on every
+   side, so the controls stand clear of its edges, and a line all round with the cards' 0.75rem
+   radius, since a bottom line alone on rounded corners reads as cut off. It no longer runs into
+   the gutter, on either side or beside the sidebar (creator-analytics issue 350). The bar's own
+   box stays square, so its fill hides what scrolls under its corners once it sticks: a rounded
+   box paints nothing outside its curve, and the page showed through there. The rounded line is
+   the ::before below, and the padding's extra 1px is the width the line would take as the box's
+   own border, so the controls sit where they did (creator-analytics issue 461). */
 .controls-bar {
   position: sticky;
   top: 0;
@@ -1610,6 +1635,36 @@
   border: 1px solid var(--line);
   border-radius: 0.75rem;
   pointer-events: none;
+}
+
+/* The date range and the line on how current the numbers are (stillstats issue 385), as one item of
+   the bar's row with the date range's own basis, so the line takes no place in the row and the bar
+   wraps where it does without the line. */
+.controls-bar-range {
+  display: flex;
+  flex: 1 1 12rem;
+  align-items: end;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+/* The line on how current the numbers are, right after the date range: its text, then the info
+   button of the cards' toggletip, at their own width. ControlsBar.tsx hides the text where its item
+   cannot hold the date range at its 12rem basis beside the whole line, so the line is the button
+   alone and the date range takes the rest. The box is the select's height and sits on its item's
+   bottom line, so the button and the text centre on the select. */
+.processed-line {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.5rem;
+  height: calc(2.4rem + 2px);
+}
+
+.processed-line-text {
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+  white-space: nowrap;
 }
 
 /* On a narrow screen the table scrolls sideways under its headings, the video column fixed at the
@@ -2137,9 +2192,34 @@
   font: 400 0.75rem / 1 var(--font-mono);
 }
 
-/* The plot a chart's hover card sits over. */
+/* The plot a chart's hover card sits over. Its own stacking context holds the card's z-index 1,
+   which TanStack Charts 1.2.1 sets on the card's own style, inside the plot: in the page's stacking
+   context it tied the sticky controls bar's 1 and, later in the page, painted over the stuck bar,
+   and it would paint over a page's open popup at z-index 0 (stillstats issue 384). */
 .chart-plot {
   position: relative;
+  z-index: 0;
+}
+
+/* The channel screen under its controls bar, laid out as the screen lays out its children. Its own
+   stacking context keeps everything in it under the sticky bar's z-index 1 and under a page's
+   popup, which portals after it at z-index 0, so a plot in it can rise over the video list. Its
+   zero minimum width keeps the list's sideways scroll from widening the screen (stillstats
+   issue 384). */
+.channel-content {
+  position: relative;
+  z-index: 0;
+  display: grid;
+  align-content: start;
+  gap: 1.5rem;
+  min-width: 0;
+}
+
+/* The launch chart's card hangs under its plot, over the top of the video list below when no note
+   sits between them: the plot over the list's stacking context, so the list's headings paint under
+   the card (stillstats issue 384). */
+.launch-chart .chart-plot {
+  z-index: 1;
 }
 
 /* The card inside the library's tooltip, which places it beside the line at the card's point. Its
@@ -2819,6 +2899,16 @@
   white-space: nowrap;
 }
 
+/* Under a grouping each row keeps one line, its period's name and "4 of 7 days" whole, so the
+   table is as tall as its place (numbersTableRowsOf) at every width and scrolls sideways on a
+   narrow screen, as the since publish table does (stillstats issue 336). Chrome gave every week's
+   row on the last 28 days a second line at 375px on 2026-12-10, a table of five weeks 97px taller
+   than its place. Under Day a row may wrap, as a table of days fills its box. */
+.numbers-table-periods tbody th,
+.numbers-table-periods tbody td {
+  white-space: nowrap;
+}
+
 /* Its line above it, as the line under the last day scrolls away behind it. */
 .numbers-table tfoot th,
 .numbers-table tfoot td {
@@ -2869,10 +2959,34 @@
   height: calc(1.125rem * 1.05);
 }
 
-/* The charts' mode buttons: their 0.9375rem text at line height 1, their padding and border. */
+/* The charts' mode buttons: their 0.9375rem text at line height 1, their padding and border. The
+   charts placeholder holds it where the charts are expected to offer Day alone, and with either of
+   release_chart_toggles and release_chart_grouping off; otherwise it holds the toolbar's place
+   below (stillstats issue 357). Neither holds the buttons where they do not land (stillstats issue
+   391). */
 .placeholder-toolbar {
   width: min(14rem, 100%);
   height: calc(0.9375rem + 1rem + 2px);
+}
+
+/* The toolbar's place under the grouping (stillstats issue 357): the landed toolbar's markup, the
+   modes and the "Group by" control in their own classes, so it takes the landed toolbar's box and
+   wraps where it does at every width. No rule here sets its box. Each name is hidden in the fill's
+   colour, outside Tailwind's layers so it wins over the control's muted text, and the modes', the
+   label's and the segments' boxes take the fill, so no name shows. It never reacts to the
+   pointer, so no hover shows on it. */
+.placeholder-metric-charts-toolbar {
+  pointer-events: none;
+}
+
+.app .placeholder-metric-charts-toolbar * {
+  color: var(--line);
+}
+
+.app .placeholder-metric-charts-toolbar .button,
+.app .placeholder-metric-charts-toolbar [data-slot="segmented-control-label"],
+.app .placeholder-metric-charts-toolbar [data-slot="radio-group-item"] {
+  background: var(--line);
 }
 
 /* The engaged views chart's legend, a line of its 0.9375rem text. */
@@ -3356,9 +3470,13 @@
 
 /* The charts stack only on a screen large enough for all of them, as stackedChartsQuery in
    stacked-charts.ts says, which a test holds this query equal to; a smaller one shows one chart, which has the engaged views legend only
-   when it is that card's. */
+   when it is that card's, and with release_chart_grouping on, the "Show numbers as" buttons and
+   the running total note only when a chart it changes shows (stillstats issue 391). */
+.metric-charts-modes.placeholder-stacked-only,
 .metric-chart.placeholder-stacked-only,
-.placeholder-legend.placeholder-stacked-only {
+.placeholder-legend.placeholder-stacked-only,
+.placeholder-toolbar.placeholder-stacked-only,
+.placeholder-total-note.placeholder-stacked-only {
   display: none;
 }
 
@@ -3367,7 +3485,13 @@
     display: grid;
   }
 
-  .placeholder-legend.placeholder-stacked-only {
+  .metric-charts-modes.placeholder-stacked-only {
+    display: flex;
+  }
+
+  .placeholder-legend.placeholder-stacked-only,
+  .placeholder-toolbar.placeholder-stacked-only,
+  .placeholder-total-note.placeholder-stacked-only {
     display: block;
   }
 
@@ -3538,12 +3662,13 @@
 }
 
 /* The screen is the container its notes' and its paragraphs' places read, so they hold the same
-   lines beside the open sidebar, the collapsed one and none. Its inline-size containment also
-   applies layout containment, so the screen is a stacking context and the containing block of a
-   fixed descendant: the account menu, the tooltips and the toast are portaled to the body, so the
-   screen holds none of them, and the toast's own rule below centres it on the screen's place, the
-   fixed sidebar is the screen's sibling, and the date range bar's stick still follows the window,
-   which stays the scroller (creator-analytics issues 477 and 508). */
+   lines beside the open sidebar, the collapsed one and none. Its inline-size container type gives
+   it no layout containment in Chrome, so the screen is neither a stacking context nor the
+   containing block of a fixed descendant: in Chrome 158 a fixed child sat against the window, and
+   a popup portaled to the body at z-index 0 painted under the controls bar's 1 (stillstats issue
+   384). So the toast's own rule below centres it on the screen's place, the fixed sidebar is the
+   screen's sibling, and the date range bar's stick follows the window, which stays the scroller
+   (creator-analytics issues 477 and 508). */
 .signed-in-screen {
   container: signed-in-screen / inline-size;
 }
@@ -3642,9 +3767,10 @@
 
 /* Opaque, at the header's width, framed in the line. Z-index 2: above the sticky controls bar's 1,
    which a 1 would tie and, later in the page, lose to (the browser walk pressed the date range
-   select through the panel), and the numbers table's own stacking context at 0; level with the
-   popups (components/ui), which Base UI portals to the body's end, so one opened later shows
-   above it; below the toast's 3. No transition or animation (ADR 0011). */
+   select through the panel), the numbers table's own stacking context and the page's popups at
+   0; level with the bar's and the sidebar's popups (components/ui/popup-layer.ts), which Base UI
+   portals to the body's end, so one opened later shows above it; below the toast's 3. No
+   transition or animation (ADR 0011). */
 .header-menu-panel:not([hidden]) {
   position: absolute;
   inset-inline: 0;

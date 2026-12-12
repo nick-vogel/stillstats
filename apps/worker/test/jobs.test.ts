@@ -13,6 +13,7 @@ import {
   proEnds,
   reachHistory,
   readCache,
+  requestTimings,
   securityEvents,
 } from '@creator-analytics/database'
 import {
@@ -40,7 +41,7 @@ import {
   type SubscriptionCanceller,
 } from '@creator-analytics/retention-engine'
 import type { ConnectionProbe } from '@creator-analytics/token-vault'
-import { eq } from 'drizzle-orm'
+import { asc, eq } from 'drizzle-orm'
 import type { WorkHandler } from 'pg-boss'
 import { describe, expect, onTestFinished } from 'vitest'
 import { jobHandlers, work } from '../src/jobs.ts'
@@ -144,9 +145,10 @@ describe('seam 2: the job worker', () => {
   })
 
   // Only the system scope deletes an expired cache row, a deletion log entry past 24 months, a
-  // request completed more than 24 months ago or a feedback message handled more than one year
-  // ago, so a handler that ran in any other scope would leave each row in place.
-  test('the cache sweep, the deletion log retention, the deletion request retention and the feedback retention run in the system scope', async ({
+  // request completed more than 24 months ago, a feedback message handled more than one year ago
+  // or a request timing finished more than 30 days ago, so a handler that ran in any other scope
+  // would leave each row in place.
+  test('the cache sweep, the deletion log retention, the deletion request retention, the feedback retention and the request timing retention run in the system scope', async ({
     web,
     worker,
     transaction,
@@ -195,12 +197,43 @@ describe('seam 2: the job worker', () => {
         doneAt: expiredAt,
       }),
     )
+    const recentAt = new Date('2026-10-01T12:00:00.000Z')
+    await web.asAnonymous((tx) =>
+      tx.sql.insert(requestTimings).values([
+        {
+          finishedAt: expiredAt,
+          method: 'GET',
+          route: '/api/expired',
+          status: 200,
+          totalMs: 12.5,
+          reads: [],
+        },
+        {
+          finishedAt: recentAt,
+          method: 'GET',
+          route: '/api/recent',
+          status: 200,
+          totalMs: 8.2,
+          reads: [],
+        },
+      ]),
+    )
     expect(await readFeedbackMessages(transaction)).toHaveLength(1)
     const readRows = async () => ({
       cache: await worker.forChannel(channelId, (tx) => tx.sql.select().from(readCache)),
       log: await worker.asSystem((tx) => tx.sql.select().from(deletionLog)),
+      timings: await web.asAdmin('system-jobs-admin', (tx) =>
+        tx.sql
+          .select({ route: requestTimings.route })
+          .from(requestTimings)
+          .orderBy(asc(requestTimings.finishedAt)),
+      ),
     })
-    expect(await readRows()).toEqual({ cache: [expect.anything()], log: [expect.anything()] })
+    expect(await readRows()).toEqual({
+      cache: [expect.anything()],
+      log: [expect.anything()],
+      timings: [{ route: '/api/expired' }, { route: '/api/recent' }],
+    })
     const handlers = handlersWith()
 
     // A scheduled job carries no data.
@@ -208,8 +241,9 @@ describe('seam 2: the job worker', () => {
     await handlers.deletionLogRetention(worker, {})
     await handlers.deletionRequestRetention(worker, {})
     await handlers.feedbackRetention(worker, {})
+    await handlers.requestTimingRetention(worker, {})
 
-    expect(await readRows()).toEqual({ cache: [], log: [] })
+    expect(await readRows()).toEqual({ cache: [], log: [], timings: [{ route: '/api/recent' }] })
     expect(await readFeedbackMessages(transaction)).toEqual([])
     await seedCompletedRequest()
     const retention = createRetention({ deletionLogKey: 'key', reporter: recordingReporter() })

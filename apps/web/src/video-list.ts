@@ -25,6 +25,12 @@ import {
   videoSortKeys,
   type WindowChoice,
 } from '@creator-analytics/api-types'
+import {
+  otherSourcesHeading,
+  otherSourcesNoteOf,
+  storedHistoryNoteOf,
+  type ToggletipNote,
+} from './card-notes.ts'
 import { rangeDaysOf } from './custom-range.ts'
 import type { Figure } from './Figures.tsx'
 import { ctrTextOf, historyText } from './history.ts'
@@ -723,16 +729,60 @@ const sortableColumns = columns.filter(
   (column): column is Column & { sortKey: VideoSortKey } => column.sortKey !== undefined,
 )
 
-// The sort text is approved by Nick on 2026-10-07. Change it only with Nick.
+/** The notes the video list's headings hold in toggletips with `release_summary_rhythm` on. */
+export interface ListHeadingNotes {
+  /**
+   * Whether a revenue heading holds the note on other sources (`otherSourcesNoteOf`,
+   * stillstats#383): the other sources column's, "Other", while `sourcesShown`, and the Revenue
+   * column's, under its own label, while the sources are hidden.
+   */
+  otherSources?: boolean
+  /** Whether the list shows its revenue source columns: on when absent. */
+  sourcesShown?: boolean
+  /**
+   * The note on the stored history a history heading holds (`storedHistoryNoteOf`, stillstats#386),
+   * with whether the Impressions column shows, or null where the list shows no such note.
+   */
+  history?: { text: string; impressionsShown: boolean } | null
+}
+
 /**
- * A sort named by its column's heading and direction, which a screen reader announces when a heading
- * sorts the list. Null for a sort the window cannot sort by.
+ * A column's heading: its label, and the note it holds in its toggletip (`ListHeadingNotes`), or
+ * none. The other sources column reads "Other" wherever a revenue heading holds the note on other
+ * sources.
  */
-export function sortLabelOf(window: VideoWindow, sort: VideoSort): string | null {
+export function listHeadingOf(
+  { label, sortKey }: Pick<Column<unknown>, 'label' | 'sortKey'>,
+  { otherSources = false, sourcesShown = true, history = null }: ListHeadingNotes = {},
+): { label: string; note: ToggletipNote | null } {
+  if (sortKey === undefined) return { label, note: null }
+  return {
+    label: otherSources && sortKey === 'otherSources' ? otherSourcesHeading.label : label,
+    note:
+      (otherSources ? otherSourcesNoteOf(sortKey, sourcesShown) : null) ??
+      (history ? storedHistoryNoteOf(sortKey, history.text, history.impressionsShown) : null),
+  }
+}
+
+// The sort text is approved by Nick on 2026-10-07, and the "Other" heading in it on 2026-12-11
+// (stillstats#383). Change it only with Nick.
+/**
+ * A sort named by its column's heading (`listHeadingOf`) and direction, which a screen reader
+ * announces when a heading sorts the list. Null for a sort the window cannot sort by.
+ */
+export function sortLabelOf(
+  window: VideoWindow,
+  sort: VideoSort,
+  otherSources = false,
+): string | null {
   const { key, descending } = sortPartsOf(sort)
   const column = sortableColumns.find(({ sortKey }) => sortKey === key)
   if (!column || !canSortBy(window, column.sortKey)) return null
-  return sortAnnouncementOf(column.label, descending, column.sortKey === 'publishedAt')
+  return sortAnnouncementOf(
+    listHeadingOf(column, { otherSources }).label,
+    descending,
+    column.sortKey === 'publishedAt',
+  )
 }
 
 // The page size and visibility text is approved word for word in creator-analytics#75. Change it

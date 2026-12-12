@@ -1,16 +1,17 @@
 import {
+  type CardType,
   type ChannelDay,
   type ChannelSummaryAnswer,
   type ChartCard,
   type ChartGrouping,
   type ChartMode,
   chartCards,
+  type LayoutCard,
   type RevenueCurrency,
   rpmRevenueOf,
   type VideoFormatFilter,
 } from '@creator-analytics/api-types'
 import { cardLabels, type RpmOptions } from './cards.ts'
-import { groupingsOfferedOf } from './chart-grouping.ts'
 import type { HoverCard } from './chart-slider.ts'
 import { ctrTextOf, dayCtrOf, daysCarryHistory, historyText, impressionsOf } from './history.ts'
 import type { ProductEvent } from './landing.ts'
@@ -18,11 +19,13 @@ import { everyMetric, type MetricSet, rpmShownIn } from './metric-set.ts'
 import { timeLabelOf } from './retention.ts'
 import { axisMoneyTextOf, moneyTextOf, rpmOf } from './revenue.ts'
 import {
+  averageViewDurationOf,
   axisCountTextOf,
   axisLabelOf,
   type ChartDay,
   type ChartPoint,
   daysCarry,
+  daysCarryAverageViewDuration,
   daysCarryRevenue,
   netSubscribersOf,
   type SummaryDay,
@@ -55,12 +58,30 @@ export const metricChartsText = {
   // The channel summary's engaged views chart with the toggles on, which draws no views line, as the
   // views chart draws the views (stillstats#293). Approved by Nick on 2026-12-07 (stillstats#246).
   engagedViewsAloneHeading: 'Engaged views',
-  // The headings a chart takes in Running total mode in place of its own: the average view duration
-  // chart keeps its daily line there, as the summary never works an average view duration out
-  // (ADR 0013), and says so (stillstats#295). Drafted for Nick's approval word for word.
-  runningTotalHeadings: {
-    averageViewDuration: 'Average view duration by day',
-  } as Partial<Record<ChartCard, string>>,
+  // The headings a rate's chart takes in Running total mode, where it keeps its own line, for the
+  // grouping in force. Average view duration's by day is #295's; the RPM and CTR headings were
+  // approved by Nick on 2026-12-11 (stillstats#382); average view duration's by week, month and
+  // quarter are named word for word in stillstats#391.
+  runningTotalRateHeadings: {
+    rpm: {
+      day: 'RPM by day',
+      week: 'RPM by week',
+      month: 'RPM by month',
+      quarter: 'RPM by quarter',
+    },
+    ctr: {
+      day: 'Impressions click-through rate by day',
+      week: 'Impressions click-through rate by week',
+      month: 'Impressions click-through rate by month',
+      quarter: 'Impressions click-through rate by quarter',
+    },
+    averageViewDuration: {
+      day: 'Average view duration by day',
+      week: 'Average view duration by week',
+      month: 'Average view duration by month',
+      quarter: 'Average view duration by quarter',
+    },
+  } satisfies Record<OwnLineChart, Record<ChartGrouping, string>>,
   modes: { daily: 'Daily', aggregate: 'Running total' } satisfies Record<ChartMode, string>,
   modesLabel: 'Show numbers as',
   runningTotalNote:
@@ -91,15 +112,62 @@ export function chartHeadingsOf(summaryCharts: boolean): Record<ChartCard, strin
 }
 
 /**
- * A chart's own heading on a screen in a mode, over its heading toggle's (`chartHeadingsOf`): in
- * Running total mode, the average view duration chart, which keeps its daily line, is headed
- * "Average view duration by day" (stillstats#295); every other chart, and every chart daily, keeps
- * the heading its toggle has.
+ * The charts of a rate the product works out from a day's or a period's sums: with
+ * `release_chart_grouping` on (`ownRates`), each draws its points' own rate in Running total mode,
+ * as daily, since a running total adds sums only (stillstats#382).
  */
-export function chartHeadingOf(card: ChartCard, mode: ChartMode, summaryCharts: boolean): string {
-  const runningTotal =
-    mode === 'aggregate' ? metricChartsText.runningTotalHeadings[card] : undefined
-  return runningTotal ?? chartHeadingsOf(summaryCharts)[card]
+const rateOfSumsCharts = ['rpm', 'ctr'] as const satisfies readonly ChartCard[]
+type RateOfSumsChart = (typeof rateOfSumsCharts)[number]
+
+export function isRateOfSumsChart(card: ChartCard): card is RateOfSumsChart {
+  return (rateOfSumsCharts as readonly ChartCard[]).includes(card)
+}
+
+/** The charts of a rate, each of which can keep its own line in Running total mode. */
+type OwnLineChart = RateOfSumsChart | 'averageViewDuration'
+
+/**
+ * Whether a chart draws the same line in Running total mode as daily: the average view duration
+ * chart whatever the flag, as a day's figure is YouTube's own and a running total never adds it
+ * (stillstats#295), and with `ownRates` (`release_chart_grouping`) the RPM and CTR charts
+ * (stillstats#382).
+ */
+export function keepsOwnLine(card: ChartCard, ownRates: boolean): card is OwnLineChart {
+  return card === 'averageViewDuration' || (ownRates && isRateOfSumsChart(card))
+}
+
+/**
+ * Whether "Show numbers as" shows over the charts `shown`: with `ownRates`
+ * (`release_chart_grouping`), only when one of them draws differently in Running total mode, so
+ * not when every chart shown keeps its own line (`keepsOwnLine`), or none shows (stillstats#391);
+ * always with the flag off. The charts then draw daily, whatever the mode saved.
+ */
+export function chartModesShownOf(shown: readonly ChartCard[], ownRates: boolean): boolean {
+  return !ownRates || shown.some((card) => !keepsOwnLine(card, ownRates))
+}
+
+/** A chart heading's options: the grouping in force, and whether the rates keep their own line. */
+export interface HeadingOptions {
+  grouping: ChartGrouping
+  ownRates: boolean
+}
+
+/**
+ * A chart's own heading on a screen in a mode, over its heading toggle's (`chartHeadingsOf`): in
+ * Running total mode, a chart that keeps its own line (`keepsOwnLine`) is headed for the grouping
+ * in force, such as "Average view duration by day" (stillstats#295) or "RPM by week"
+ * (stillstats#382, stillstats#391); every other chart, and every chart daily, keeps the heading its
+ * toggle has.
+ */
+export function chartHeadingOf(
+  card: ChartCard,
+  mode: ChartMode,
+  summaryCharts: boolean,
+  { grouping, ownRates }: HeadingOptions = { grouping: 'day', ownRates: false },
+): string {
+  if (mode === 'aggregate' && keepsOwnLine(card, ownRates))
+    return metricChartsText.runningTotalRateHeadings[card][grouping]
+  return chartHeadingsOf(summaryCharts)[card]
 }
 
 /**
@@ -112,7 +180,10 @@ export function chartHeadingOf(card: ChartCard, mode: ChartMode, summaryCharts: 
 export interface ChartCardChoice {
   shown: readonly ChartCard[]
   choose(card: ChartCard): void
-  /** The charts the days draw: only their cards choose. */
+  /**
+   * The charts the days draw: only their cards choose. With `release_chart_toggles` on, in the
+   * order of the screen's charts, its cards' order (stillstats#394), which the toggle row lists.
+   */
   charts: ChartCard[]
   /**
    * With `release_chart_toggles` on, the default shown in place of a choice this screen cannot
@@ -137,6 +208,12 @@ export interface EngagedViewsLines {
 export interface MetricLines {
   /** The drawn days, one array for every chart, so one point reads them all. */
   points: ChartPoint[]
+  /**
+   * The points the RPM and CTR charts draw where they differ from `points`: in Running total mode
+   * with `ownRates`, each point's own figures before the running total, as daily (stillstats#382).
+   * Absent: they draw `points`.
+   */
+  ratePoints?: ChartPoint[]
   engagedViews: EngagedViewsLines
   /**
    * Engaged views alone, the channel summary's engaged views chart with the toggles on, which draws
@@ -153,8 +230,9 @@ export interface MetricLines {
    */
   subscribers: MetricLine | null
   /**
-   * The average view duration chart's line, in seconds, each day's own figure in both modes, or null
-   * unless every drawn day carries one (stillstats#295).
+   * The average view duration chart's line, in seconds, each point's own figure in both modes, or
+   * null unless every drawn point carries one (stillstats#295): a day's YouTube's own, and a
+   * period's its minutes watched over its views (`periodsOf`, stillstats#391).
    */
   averageViewDuration: MetricLine | null
   /** The top is in minutes, as the days carry them, and shows as watch hours. */
@@ -197,20 +275,6 @@ export function withNetSubscribersOf(
   return days.map((day) => ({ ...day, netSubscribers: netOf(everyFormatOf.get(day.day) ?? {}) }))
 }
 
-/**
- * A day's average view duration in seconds, YouTube's own (stillstats#288), or null for a day that
- * carries none: a video's, or a day of an answer from before the field. A running total day carries
- * its own day's, as the running total adds only its sums (`runningTotalOf`).
- */
-export function averageViewDurationOf(day: ChartDay): number | null {
-  return 'averageViewDuration' in day ? (day.averageViewDuration ?? null) : null
-}
-
-/** Whether every day carries its average view duration (stillstats#295). */
-function daysCarryAverageViewDuration(days: ChartDay[]): boolean {
-  return days.length > 0 && days.every((day) => averageViewDurationOf(day) !== null)
-}
-
 /** A day's estimated revenue, or 0 for a day that carries none. */
 export function revenueOf(day: ChartDay): number {
   return 'estimatedRevenue' in day ? (day.estimatedRevenue ?? 0) : 0
@@ -244,28 +308,41 @@ function lineOf(values: number[]): MetricLine {
   return bottom < 0 ? { top, bottom } : { top }
 }
 
+/** The stacked charts' options: the RPM switch, and whether the rates keep their own line. */
+type MetricChartsOptions = RpmOptions & {
+  /**
+   * Whether the RPM and CTR charts draw each point's own rate in Running total mode, as daily, in
+   * place of the rate to date (`release_chart_grouping`, stillstats#382). Off when absent.
+   */
+  ownRates?: boolean
+}
+
 /**
  * Engaged views and views, watch hours, estimated revenue and RPM, and impressions and CTR over
  * the window's days in one mode, each on its own scale and every one over the same days, or null
  * with no day. The API puts revenue on the days exactly when the revenue part answered, so the
  * revenue and RPM charts are there only then, and the history on the days a paid channel's history
  * holds, so the impressions and CTR charts are there only then. The RPM scale follows the RPM
- * switch (`adsAndPremiumOnly`), off by default.
+ * switch (`adsAndPremiumOnly`), off by default. In Running total mode the RPM and CTR charts draw
+ * the rate to date, or with `ownRates` each point's own rate (`ratePoints`, stillstats#382).
  */
 export function metricChartsOf(
   days: ChartDay[],
   mode: ChartMode,
-  { adsAndPremiumOnly = false }: RpmOptions = {},
+  { adsAndPremiumOnly = false, ownRates = false }: MetricChartsOptions = {},
 ): MetricLines | null {
   const views = viewsChartOf(days, mode)
   if (!views) return null
   const drawn = views.points.map(({ day }) => day)
+  const drawsOwnRates = ownRates && mode === 'aggregate'
+  const rateDays = drawsOwnRates ? days : drawn
   const earning = daysCarryRevenue(drawn)
   const held = daysCarryHistory(drawn)
   const present = (values: (number | null)[]) =>
     values.filter((value): value is number => value !== null)
   return {
     points: views.points,
+    ...(drawsOwnRates ? { ratePoints: days.map((day) => ({ day })) } : {}),
     engagedViews: { top: views.top },
     engagedViewsOnly: lineOf(drawn.map(({ engagedViews }) => engagedViews)),
     views: lineOf(drawn.map(({ views }) => views)),
@@ -280,15 +357,52 @@ export function metricChartsOf(
       : null,
     watchTime: lineOf(drawn.map(({ estimatedMinutesWatched }) => estimatedMinutesWatched)),
     revenue: earning ? lineOf(drawn.map(revenueOf)) : null,
-    rpm: earning
-      ? lineOf(
-          drawn
-            .map((day) => dayRpmOf(day, adsAndPremiumOnly))
-            .filter((rpm): rpm is number => rpm !== null),
-        )
-      : null,
+    rpm: earning ? lineOf(present(rateDays.map((day) => dayRpmOf(day, adsAndPremiumOnly)))) : null,
     impressions: held ? lineOf(present(drawn.map(impressionsOf))) : null,
-    ctr: held ? lineOf(present(drawn.map(dayCtrOf))) : null,
+    ctr: held ? lineOf(present(rateDays.map(dayCtrOf))) : null,
+  }
+}
+
+/** A line's scale wide enough for `earlier` too, or `own` as it is with no earlier line. */
+function widerOf<Line extends MetricLine | null>(own: Line, earlier: MetricLine | null): Line {
+  if (own === null || earlier === null) return own
+  return lineOf([own.top, own.bottom ?? 0, earlier.top, earlier.bottom ?? 0]) as Line
+}
+
+/**
+ * The charts' lines with each scale wide enough for the earlier range's line on the same chart
+ * (stillstats#281), so neither line is drawn past an edge: its top the highest of both, its bottom
+ * the lowest. A chart is drawn exactly when the chosen range's days draw it, so a line the earlier
+ * days lack, such as revenue on a refused earlier revenue read, leaves the scale as it is.
+ */
+export function withEarlierScalesOf(charts: MetricLines, earlier: MetricLines | null): MetricLines {
+  if (!earlier) return charts
+  return {
+    ...charts,
+    engagedViews: { top: Math.max(charts.engagedViews.top, earlier.engagedViews.top) },
+    engagedViewsOnly: widerOf(charts.engagedViewsOnly, earlier.engagedViewsOnly),
+    views: widerOf(charts.views, earlier.views),
+    subscribersGained: widerOf(charts.subscribersGained, earlier.subscribersGained),
+    subscribers: widerOf(charts.subscribers, earlier.subscribers),
+    averageViewDuration: widerOf(charts.averageViewDuration, earlier.averageViewDuration),
+    watchTime: widerOf(charts.watchTime, earlier.watchTime),
+    revenue: widerOf(charts.revenue, earlier.revenue),
+    rpm: widerOf(charts.rpm, earlier.rpm),
+    impressions: widerOf(charts.impressions, earlier.impressions),
+    ctr: widerOf(charts.ctr, earlier.ctr),
+  }
+}
+
+/**
+ * A hover card with the earlier line's figure at its point after its own (stillstats#281): the
+ * line's name, "Previous 28 days", and the first figure of the chart's own card at the earlier
+ * point, or the name alone where the earlier point has none, as on a day the stored history does
+ * not hold.
+ */
+export function withEarlierHoverOf(card: HoverCard, earlier: HoverCard, name: string): HoverCard {
+  return {
+    ...card,
+    values: [...card.values, { label: name, value: earlier.values[0]?.value ?? '' }],
   }
 }
 
@@ -405,9 +519,10 @@ export function netSubscribersHoverOf(day: ChartDay, locale?: string): HoverCard
 }
 
 /**
- * The average view duration chart's hover card at a day (stillstats#295): the day's own figure as
- * YouTube returned it, in minutes and seconds as the card shows it, in both modes, or the label with
- * no value on a day that carries none.
+ * The average view duration chart's hover card at a point (stillstats#295): its own figure, a day's
+ * as YouTube returned it or a period's minutes watched over its views (stillstats#391), in minutes
+ * and seconds as the card shows it, in both modes, or the label with no value on a day that carries
+ * none.
  */
 export function averageViewDurationHoverOf(day: ChartDay, locale?: string): HoverCard {
   const seconds = averageViewDurationOf(day)
@@ -553,13 +668,6 @@ const summaryOnlyCharts: readonly ChartCard[] = [
 ]
 
 /**
- * The charts that draw by day alone (stillstats#295): the average view duration chart, as a
- * period's average view duration is no sum of its days, and working one out from Google's daily
- * ratios gives a figure YouTube never reported (ADR 0013).
- */
-const dayOnlyCharts: readonly ChartCard[] = ['averageViewDuration']
-
-/**
  * The charts the days draw in the metric set (`metrics`, stillstats#124), which are the cards a
  * screen too small to stack them lets choose, each only when its metric is in the set: none with no
  * day, the revenue and RPM charts only when the days carry revenue, and the impressions and CTR
@@ -572,62 +680,73 @@ const dayOnlyCharts: readonly ChartCard[] = ['averageViewDuration']
  * chart instead. So do the subscribers gained chart, after the views chart, and the net subscribers
  * chart, last, which needs the Subscribers card in the layout (`subscribersCard`) and the days'
  * net subscribers (stillstats#294). So does the average view duration chart, after the subscribers
- * gained chart, which needs every day's own figure and draws only under the Day grouping
- * (`grouping`, the grouping in force, Day by default; stillstats#295).
+ * gained chart, which needs every day's own figure (stillstats#295) and draws under every grouping
+ * (stillstats#391).
  */
 export function chartsDrawnOf(
   days: ChartDay[],
   metrics: MetricSet = everyMetric,
   summaryCharts = false,
   subscribersCard = false,
-  grouping: ChartGrouping = 'day',
 ): ChartCard[] {
   if (days.length === 0) return []
   const inSet = chartsInSetOf(metrics, subscribersCard)
   const onDays = chartsOnDaysOf(days)
-  // The charts stack in the fixed chart order.
+  // The fixed chart order: with the toggles on, `useChartToggles` puts them in the order of the
+  // screen's cards (stillstats#394).
   return chartCards.filter(
-    (card) =>
-      inSet[card] &&
-      onDays[card] &&
-      (summaryCharts || !summaryOnlyCharts.includes(card)) &&
-      (grouping === 'day' || !dayOnlyCharts.includes(card)),
+    (card) => inSet[card] && onDays[card] && (summaryCharts || !summaryOnlyCharts.includes(card)),
   )
 }
 
 /**
- * The groupings the charts offer over `days` with `release_chart_grouping` on: those the range holds
- * two periods of (`groupingsOfferedOf`), less each one under which no chart draws while Day draws
- * one, as when the average view duration chart is the only chart in the set (stillstats#295). Such
- * a grouping would empty the charts card, its "Group by" control with it, and leave no way back to
- * Day.
+ * The charts each card type's place in a layout holds (stillstats#394): its own metric's chart, the
+ * revenue card's revenue chart with RPM right after it, the Subscribers card's net subscribers
+ * chart, and none for a card that draws no chart.
  */
-export function chartGroupingsOfferedOf(
-  days: ChartDay[],
-  metrics: MetricSet,
-  summaryCharts: boolean,
-  subscribersCard: boolean,
-): ChartGrouping[] {
-  const drawnBy = (grouping: ChartGrouping) =>
-    chartsDrawnOf(days, metrics, summaryCharts, subscribersCard, grouping).length > 0
-  const byDay = drawnBy('day')
-  return groupingsOfferedOf(days.length).filter((grouping) => !byDay || drawnBy(grouping))
+const cardCharts: Record<CardType, readonly ChartCard[]> = {
+  engagedViews: ['engagedViews'],
+  watchTime: ['watchTime'],
+  revenue: ['revenue', 'rpm'],
+  views: ['views'],
+  subscribersGained: ['subscribersGained'],
+  averageViewDuration: ['averageViewDuration'],
+  impressions: ['impressions'],
+  ctr: ['ctr'],
+  subscribers: ['subscribers'],
+  getMoreViews: [],
+  charts: [],
+  numbersTable: [],
+}
+
+/**
+ * With `release_chart_toggles` on, the channel summary's charts in the order of its layout's cards
+ * (stillstats#394): each chart at its card's place, the first card of its type when the layout
+ * holds two, then every chart whose card the layout does not hold, in the fixed chart order. Such a
+ * chart never draws on the summary, but the list holds all of them, so it still reads as the
+ * summary's charts (`MetricChartsPlaceholder` tells them from a video's detail screen's by the views
+ * chart). What is stored stays in the fixed chart order: this is the order the charts show in.
+ */
+export function chartOrderOf(cards: readonly LayoutCard[]): ChartCard[] {
+  const placed = [...new Set(cards.flatMap(({ type }) => cardCharts[type]))]
+  return [...placed, ...chartCards.filter((card) => !placed.includes(card))]
 }
 
 /**
  * With `release_chart_toggles` on (stillstats#290), the charts that show: the chosen charts that
- * draw (`drawn`), in the fixed chart order whatever the press order. The empty set, every chart
- * turned off, is a choice of its own and shows none, the charts card's empty state (stillstats#291).
- * When none of a choice that is not empty draws (a choice of charts this channel or screen cannot
- * draw), or with no choice, the layout's default: the first chart it draws, engaged views in
- * Everything and revenue in Revenue only, or none when nothing draws.
+ * draw (`drawn`), in `drawn`'s order, the order of the screen's cards (stillstats#394), whatever the
+ * press order. The empty set, every chart turned off, is a choice of its own and shows none, the
+ * charts card's empty state (stillstats#291). When none of a choice that is not empty draws (a
+ * choice of charts this channel or screen cannot draw), or with no choice, the layout's default:
+ * the first chart it draws in its cards' order, engaged views in Everything, revenue in Revenue
+ * only and in any layout that starts with the revenue card, or none when nothing draws.
  */
 export function chartsShownOf(
   choice: readonly ChartCard[] | undefined,
   drawn: readonly ChartCard[],
 ): ChartCard[] {
   if (choice?.length === 0) return []
-  const shown = chartCards.filter((card) => drawn.includes(card) && choice?.includes(card))
+  const shown = drawn.filter((card) => choice?.includes(card))
   if (shown.length > 0) return shown
   const [first] = drawn
   return first ? [first] : []
@@ -636,8 +755,8 @@ export function chartsShownOf(
 /**
  * With `release_chart_toggles` on, the screen's fallback (stillstats#351): the default
  * `chartsShownOf` shows in place of a choice that is not empty and of which nothing draws, the
- * first chart drawn. None with no choice, whose default stays a live toggle, for the empty set, when
- * a chosen chart draws, or when nothing draws.
+ * first chart drawn in the screen's cards' order (stillstats#394). None with no choice, whose
+ * default stays a live toggle, for the empty set, when a chosen chart draws, or when nothing draws.
  */
 export function chartFallbackOf(
   choice: readonly ChartCard[] | undefined,
@@ -649,9 +768,9 @@ export function chartFallbackOf(
 
 /**
  * With `release_chart_toggles` on (stillstats#290), the chart choice a press on `card` saves: the
- * saved choice with `card` added, or taken out when it shows, in the fixed chart order. With
- * nothing saved, the charts shown, the default, stand in for the choice. A press turns only its
- * own chart on or off: the channel summary and a video's detail screen share the choice, so a
+ * saved choice with `card` added, or taken out when it shows, in the fixed chart order whatever
+ * order the screen shows the charts in (stillstats#394). With nothing saved, the charts shown, the
+ * default, stand in for the choice. A press turns only its own chart on or off: the channel summary and a video's detail screen share the choice, so a
  * chart one screen cannot draw stays chosen for the other, and the default shown in place of a
  * choice this screen cannot draw is not saved beside it (stillstats#342). A press on that default,
  * the screen's fallback (`chartFallbackOf`), no longer reaches here: `useChartToggles` drops it
@@ -676,15 +795,16 @@ export function chartToggledEvent(metric: ChartCard, on: boolean): ProductEvent 
 
 /**
  * With `release_chart_toggles` on, the charts the page expects to draw before the answer lands, in
- * the fixed chart order, whose toggles the placeholder's row holds the places of (stillstats#291):
- * the charts whose metric is in the metric set, the revenue and RPM charts only on a channel with
- * revenue consent (`revenueConsented`), as no answer without it carries revenue. Otherwise the
- * answer decides whether the revenue, RPM, impressions and CTR charts draw, so their places hold
- * whatever lands, as the cards' placeholder holds the revenue and history cards' places
- * (stillstats#133). Only the screen's own `charts` count, every chart by default, and a video's
- * detail screen's `detailCharts` there (stillstats#292). With none, the placeholder holds no charts
- * place at all, as no chart lands (stillstats#333). The net subscribers chart counts with the
- * Subscribers card in the layout (`subscribersCard`, stillstats#294), whatever the answer.
+ * the order of the screen's `charts`, its cards' order (stillstats#394), whose toggles the
+ * placeholder's row holds the places of (stillstats#291): the charts whose metric is in the metric
+ * set, the revenue and RPM charts only on a channel with revenue consent (`revenueConsented`), as no
+ * answer without it carries revenue. The revenue consent is what the placeholder can know; the
+ * answer decides whether the revenue, RPM, impressions and CTR charts draw, so their places hold whatever lands, as the
+ * cards' placeholder holds the revenue and history cards' places (stillstats#133). Only the
+ * screen's own `charts` count, every chart by default, and a video's detail screen's `detailCharts`
+ * there (stillstats#292). With none, the placeholder holds no charts place at all, as no chart
+ * lands (stillstats#333). The net subscribers chart counts with the Subscribers card in the layout
+ * (`subscribersCard`, stillstats#294), whatever the answer.
  */
 export function chartsExpectedOf(
   metrics: MetricSet,
@@ -694,9 +814,7 @@ export function chartsExpectedOf(
 ): ChartCard[] {
   const inSet = chartsInSetOf(metrics, subscribersCard)
   const earning = (card: ChartCard) => card === 'revenue' || card === 'rpm'
-  return chartCards.filter(
-    (card) => charts.includes(card) && inSet[card] && (revenueConsented || !earning(card)),
-  )
+  return charts.filter((card) => inSet[card] && (revenueConsented || !earning(card)))
 }
 
 /**
@@ -713,6 +831,39 @@ export function chartsHeldOf(
   subscribersCard = false,
 ): ChartCard[] {
   return chartsShownOf(choice, chartsExpectedOf(metrics, revenueConsented, charts, subscribersCard))
+}
+
+/**
+ * With `release_chart_toggles` off, where the placeholder holds the "Show numbers as" place before
+ * the answer lands (stillstats#391), as `chartModesShownOf` decides it over the charts that land:
+ * on a screen large enough to stack them, over every chart the page expects in the stack
+ * (`chartsExpectedOf`, less the charts only the toggled stack draws); on a smaller one, where the
+ * stack holds more than one, over the chart the card chose (`card`, `chartShownOf`) alone. So
+ * `true` everywhere, `'stacked'` on a screen that stacks them alone, or `false` nowhere. The answer
+ * decides whether the revenue, RPM, impressions and CTR charts draw, so their places hold as they
+ * are expected, as `chartsHeldOf` holds them.
+ */
+export function stackModesHeldOf(
+  card: ChartCard,
+  metrics: MetricSet,
+  revenueConsented: boolean,
+  charts: readonly ChartCard[],
+  ownRates: boolean,
+): boolean | 'stacked' {
+  const stack = chartsExpectedOf(metrics, revenueConsented, charts).filter(
+    (chart) => !summaryOnlyCharts.includes(chart),
+  )
+  const chosen = chartShownOf(card, stack.includes('revenue'), stack.includes('impressions'))
+  const stacked = chartModesShownOf(stack, ownRates)
+  const alone =
+    stack.length < 2
+      ? stacked
+      : chartModesShownOf(
+          stack.filter((chart) => chart === chosen),
+          ownRates,
+        )
+  if (stacked === alone) return stacked
+  return stacked && 'stacked'
 }
 
 /**

@@ -46,10 +46,15 @@ describe('expectedNames', () => {
 })
 
 describe('the real .env.example', () => {
-  // The source files of the two wrapped commands: the migration's CLI and the staging build's
-  // token read. The wrapper fails a run on any name the file sets that has not arrived, so a
-  // name no wrapped command reads would fail `pnpm migrate` for a value it never uses.
-  const READERS = ['packages/database/src/migrate-cli.ts', 'apps/extension/src/staging-access.ts']
+  // The source files of the wrapped commands that read the file's names: the migration's CLI,
+  // the staging build's token read and the timing pull's settings. The wrapper fails a run on any
+  // name the file sets that has not arrived, so a name no wrapped command reads would fail
+  // `pnpm migrate` for a value it never uses.
+  const READERS = [
+    'packages/database/src/migrate-cli.ts',
+    'apps/extension/src/staging-access.ts',
+    'apps/api/src/perf-pull.ts',
+  ]
   const sources = READERS.map((path) => readFileSync(resolve(REPO_ROOT, path), 'utf8'))
   const names = expectedNames(EXAMPLE)
 
@@ -60,6 +65,7 @@ describe('the real .env.example', () => {
   // Anti-vacuity: an empty file, or a reader that lost its names, would pass the rule above.
   it('names at least one value each wrapped command reads', () => {
     expect(sources.map((source) => names.some((name) => source.includes(name)))).toEqual([
+      true,
       true,
       true,
     ])
@@ -173,12 +179,13 @@ describe('the scripts that need values run through the env wrapper', () => {
         'migrate',
         'build:extension:staging',
         'cold-cache-walk',
+        'perf:pull',
         'lint',
         'typecheck',
         'test',
         'build',
       ].map(wrapped),
-    ).toEqual([true, true, true, false, false, false, false])
+    ).toEqual([true, true, true, true, false, false, false, false])
   })
 })
 

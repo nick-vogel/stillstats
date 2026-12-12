@@ -39,3 +39,15 @@ export const channelDailySeries: ReadDefinition<ChannelRangeRequest, ChannelDayT
   cacheWindowMs: 6 * hourMs,
   fetch: (google, request) => channelDailyMetrics(google, request, channelDayMetricNames),
 }
+
+/**
+ * `channelDailySeries` over the earlier range a channel summary's charts draw (stillstats#281),
+ * cached for 24 hours as `earlierChannelTotals` is, the most ADR 0006 allows: an earlier range
+ * lies wholly before the range on view. Its own key, so an entry of the 6-hour read is never
+ * answered for 24 hours.
+ */
+export const earlierChannelDailySeries: ReadDefinition<ChannelRangeRequest, ChannelDayTotals[]> = {
+  ...channelDailySeries,
+  cacheKey: (request) => channelRangeKeyOf('earlierChannelDailySeries', request),
+  cacheWindowMs: 24 * hourMs,
+}
