@@ -323,6 +323,25 @@ describe('pnpm check:private', () => {
       for (const result of [tree, range, stdin]) expect(result.stderr).not.toContain(tailnetAddress)
     })
 
+    it.each([
+      `https://example.com/${tailnetAddress}`,
+      `hosts/${tailnetAddress}`,
+      `docs/${tailnetAddress}-notes.md`,
+      `const d = "${tailnetAddress}"`,
+      `let d = "ssh root@${tailnetAddress}"`,
+      `<path d="ssh ${tailnetAddress}"></path>`,
+    ])(
+      'fails an IPv4 address that only looks like a version or SVG path data: %s',
+      async (input) => {
+        await scratch()
+        const result = check(['--stdin'], { input })
+        expect(result.status).toBe(1)
+        expect(result.stderr).toContain(
+          'stdin holds an IP address outside the documentation ranges',
+        )
+      },
+    )
+
     it('passes example.cloudflareaccess.com in any case and a placeholder, and fails another team domain', async () => {
       const first = await scratch()
       await commit(

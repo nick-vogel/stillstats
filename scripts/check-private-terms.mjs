@@ -106,11 +106,12 @@ const homeFolder =
 
 /**
  * A dotted quad that no digit, letter or dot runs into, though a sentence's full stop may follow it. One straight
- * after a product token such as `Chrome/` is a version, not an address.
+ * after a browser's product token in a user agent, such as `Chrome/`, is a version, not an address.
  */
-const dottedQuad = /(?<![\w.])(?<![A-Za-z]\/)(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?!\w|\.\w)/g
-/** An SVG path's data, such as `d="M1.41.58.55 0"`, which reads as dotted quads and holds no address. */
-const svgPathData = /(?<![\w-])d\s*=\s*(?:"[^"]*"|'[^']*')/g
+const dottedQuad =
+  /(?<![\w.])(?<!\b(?:Chrome|Chromium|CriOS|Edg|HeadlessChrome|OPR)\/)(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?!\w|\.\w)/g
+/** An SVG `<path>`'s data, such as `d="M1.41.58.55 0"`, which reads as dotted quads and holds no address. */
+const svgPathData = /(?<=<path\b[^<>]*\s)d\s*=\s*(?:"\s*[Mm][^"]*"|'\s*[Mm][^']*')/g
 /** RFC 5737's three documentation ranges, loopback, and 0.0.0.0. */
 const allowedAddress = ([a, b, c, d]) =>
   (a === 192 && b === 0 && c === 2) ||
