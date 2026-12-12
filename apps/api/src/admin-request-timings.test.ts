@@ -1,3 +1,6 @@
+// Limits: these tests sign in through the fake Google server that start-api.ts starts, so they
+// cannot show Google's real consent screen or the account it signs in. The human step is Nick
+// signing in on the deployed product and reading the request timings as the admin.
 import type {
   AdminRequestTiming,
   AdminRequestTimingsAnswer,

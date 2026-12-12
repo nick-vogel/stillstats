@@ -12,7 +12,7 @@ Row-level security is how the database keeps channels apart (ADR 0002), and only
 
 Seed the rows the policy has to refuse beside the rows it has to admit: another channel's row, another user's row. A fixture that holds only admitted rows passes against a policy that admits everything.
 
-A mock or an in-memory stand-in for the database cannot answer a row-level security question, so a test that uses one makes no claim about which rows are visible.
+An in-memory stand-in for the database cannot answer a row-level security question, so a test that uses one makes no claim about which rows are visible.
 
 A review fails a change that:
 

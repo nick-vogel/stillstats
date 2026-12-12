@@ -1,3 +1,6 @@
+// Limits: these tests sign in through the fake Google server that start-api.ts starts, so they
+// cannot show Google's real consent screen or the account it signs in. The human step is Nick
+// signing in on the deployed product and saving a layout on his own channel.
 import { randomUUID } from 'node:crypto'
 import {
   appliedCopyOf,

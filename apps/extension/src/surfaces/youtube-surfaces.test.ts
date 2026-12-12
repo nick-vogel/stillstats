@@ -13,11 +13,10 @@ import type { ExtensionSurface, ListedChannel } from '@creator-analytics/api-typ
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { UploadsRead } from '../product-api.ts'
 import { giveUpAfterMs, passEveryMs, reportThrough, shownFrom, watchPage } from './page-watcher.ts'
+import { loadYouTubePage, savedVideoIds } from './saved-pages.ts'
 import {
   eventsIn,
   fakeYouTubeBackground,
-  loadYouTubePage,
-  savedVideoIds,
   shownOn,
   uploadsAskedIn,
   uploadsOf,

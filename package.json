@@ -8,7 +8,7 @@
     "node": ">=24.22.1 <25"
   },
   "scripts": {
-    "lint": "biome check .",
+    "lint": "biome check . && node lint/test-limits.mjs",
     "format": "biome check --write .",
     "typecheck": "pnpm -r typecheck",
     "test": "vitest run",

@@ -15,5 +15,5 @@ The human step for the APIs is Nick signing in on the deployed product and readi
 
 A review fails a change that:
 
-- adds a test against the fake Google server or a saved page with no statement of what it cannot observe;
+- writes a `// Limits:` header that does not say what the stand-in cannot observe;
 - names no human step for what it leaves to the real Google.
