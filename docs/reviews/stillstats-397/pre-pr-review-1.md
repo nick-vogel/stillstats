@@ -119,9 +119,9 @@ export function tableColumnOrderOf(charts: readonly ChartCard[]): ValueColumn[] 
 
 ## Remediation (2026-12-11)
 
-| Finding | Commit | Proof | Comments added | Verify verdict |
-| --- | --- | --- | --- | --- |
-| 1 (LOW) | deferred, no commit | not run: outside the default remediation scope (CRITICAL, HIGH, MEDIUM) | 0 | deferred: LOW tail, reported to Nick for a decision |
+| Finding | Commit              | Proof                                                                   | Comments added | Verify verdict                                      |
+| ------- | ------------------- | ----------------------------------------------------------------------- | -------------- | --------------------------------------------------- |
+| 1 (LOW) | deferred, no commit | not run: outside the default remediation scope (CRITICAL, HIGH, MEDIUM) | 0              | deferred: LOW tail, reported to Nick for a decision |
 
 No CRITICAL, HIGH or MEDIUM finding was confirmed, so this round changed no code and ran no verify pass. Finding 1 stays open as a LOW: its brief, proof command and preserved repro under `docs/reviews/stillstats-397/repro/` are unchanged, ready if the LOW tail is opted in.
 
