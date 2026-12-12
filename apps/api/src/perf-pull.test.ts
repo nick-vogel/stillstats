@@ -349,6 +349,42 @@ describe("the OpenPanel export's paging", () => {
     expect(pulled).toMatchObject({ totalCount: 26, missing: 0 })
   })
 
+  test.for([
+    ['the first page read one row a page, and the whole export', 25, { 1: ['event-20'] }, [8, 22]],
+    ['the wide pages, and the whole export', 20, {}, [2, 20]],
+  ] as const)(
+    'events sent during %s leave nothing missing, and every older row is read',
+    async ([, held, drops, arrivals]) => {
+      const live = events.slice(0, held).reverse()
+      const older = live.map(({ id }) => id)
+      const { fetch } = fakeOpenPanel(live, {
+        drops,
+        onRequest: (count) => {
+          if (arrivals.includes(count)) live.unshift({ ...event(99), id: `event-new-${count}` })
+        },
+      })
+
+      const pulled = await pullOpenPanelEvents(openPanel, 'answer_shown', { fetch, pageSize: 10 })
+
+      expect(pulled.events.map(({ id }) => id)).toEqual(expect.arrayContaining(older))
+      expect(pulled).toMatchObject({ totalCount: live.length, missing: 0 })
+    },
+  )
+
+  test('events sent on every request end the pull all the same, with what it lacks reported', async () => {
+    const live = [...events].reverse()
+    const { fetch, requests } = fakeOpenPanel(live, {
+      drops: { 1: ['event-20'] },
+      onRequest: (count) => live.unshift({ ...event(99), id: `event-new-${count}` }),
+    })
+
+    const pulled = await pullOpenPanelEvents(openPanel, 'answer_shown', { fetch, pageSize: 10 })
+
+    expect(pulled.missing).toBeGreaterThan(0)
+    expect(pulled.missing).toBe(pulled.totalCount - pulled.events.length)
+    expect(requests.length).toBeLessThan(500)
+  })
+
   test('a 503 is tried again, and the page it held is kept', async () => {
     const { fetch: answer } = fakeOpenPanel(events.slice(0, 5))
     let failures = 1

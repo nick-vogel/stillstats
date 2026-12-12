@@ -268,7 +268,9 @@ export interface PulledOpenPanelEvents {
  * first page again one row a page, and if still short, the whole export one row a page. `paging`
  * and `missing` say which it took and what it still lacks. The export's count is the largest any of
  * its answers gave, since an event sent during the pull raises it and moves every older row a place
- * on, which could take a dropped row out of the first page's reach.
+ * on, which could take a dropped row out of the first page's reach. So after a one-row-a-page read
+ * whose count grew, it reads the new rows at the front and the rows moved past its reach, while each
+ * round finds fewer new rows than the last.
  */
 export async function pullOpenPanelEvents(
   { apiUrl, clientId, clientSecret, projectId }: OpenPanelSettings,
@@ -301,16 +303,27 @@ export async function pullOpenPanelEvents(
   keep(first.data)
   const widePages = pagesUpTo(Math.ceil(totalCount / pageSize)).slice(1)
   for (const page of await inPool(widePages, 6, (page) => read(pageSize, page))) keep(page.data)
+  const readOneRowAPage = async (reach: number) => {
+    let before = totalCount
+    let lastArrived = Number.POSITIVE_INFINITY
+    for (const page of await inPool(pagesUpTo(reach), 6, (page) => read(1, page))) keep(page.data)
+    while (byId.size < totalCount && totalCount > before && totalCount - before < lastArrived) {
+      lastArrived = totalCount - before
+      const arrived = pagesUpTo(lastArrived)
+      const pages = [...new Set([...arrived, ...arrived.map((place) => reach + place)])]
+      reach += arrived.length
+      before = totalCount
+      for (const page of await inPool(pages, 6, (page) => read(1, page))) keep(page.data)
+    }
+  }
   let paging: OpenPanelPaging = 'wide'
   if (byId.size < totalCount) {
     paging = 'first page one row a page'
-    const firstRows = pagesUpTo(Math.min(pageSize, totalCount))
-    for (const page of await inPool(firstRows, 6, (page) => read(1, page))) keep(page.data)
+    await readOneRowAPage(Math.min(pageSize, totalCount))
   }
   if (byId.size < totalCount) {
     paging = 'one row a page'
-    for (const page of await inPool(pagesUpTo(totalCount), 6, (page) => read(1, page)))
-      keep(page.data)
+    await readOneRowAPage(totalCount)
   }
   return {
     events: [...byId.values()],
