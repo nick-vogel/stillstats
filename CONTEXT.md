@@ -192,7 +192,7 @@ A metric card's line under its figure that sets the figure against the **Earlier
 _Avoid_: Delta, trend, comparison (the **Comparison row** and the **Retention comparison** are other things)
 
 **Window after publish**:
-A window that runs from each video's own publish day: the publish day, or the first 7, 28, 90 or 365 days, with the publish day as day 1. Only a video has a publish day.
+A window that runs from each video's own publish day: the publish day, or the first 7, 28, 90 or 365 days, with the publish day as day 1. Only a video has a publish day. A video whose window Google has not processed to its end is partial and carries the days it has, for example 10 of 28.
 _Avoid_: Launch window, first week
 
 **Last processed day**:
