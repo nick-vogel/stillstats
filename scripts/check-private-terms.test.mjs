@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -8,6 +8,9 @@ import { afterEach, describe, expect, it } from 'vitest'
 // check-private-terms.mjs against a scratch git repository and a scratch terms file. The terms here are made up:
 // the real list stays outside the repository, since it names what it guards (.claude/rules/public-repository.md).
 const SCRIPT = fileURLToPath(new URL('./check-private-terms.mjs', import.meta.url))
+const WORKFLOW = fileURLToPath(
+  new URL('../.github/workflows/public-repository.yml', import.meta.url),
+)
 const TERMS = ['# a comment', '', 'Example Fellowship', 'word:EXF', 'retired-host-01'].join('\n')
 // The values the list-free checks refuse are built here at runtime, so this file passes the tree check itself.
 const homeFolder = ['', 'Users', 'jordan'].join('/')
@@ -475,6 +478,74 @@ describe('pnpm check:private', () => {
       expect(committer.status).toBe(1)
       expect(committer.stderr).toContain("'s committer address is not a GitHub noreply address")
       expect(committer.stderr).not.toContain("'s author address")
+    })
+  })
+
+  describe("the workflow's push step", () => {
+    async function pushStep(env) {
+      const workflow = await readFile(WORKFLOW, 'utf8')
+      const block = workflow.match(
+        /name: The lines, messages and addresses the push adds\n[\s\S]*?run: \|\n((?: {10}.*\n)+)/,
+      )
+      expect(block).not.toBeNull()
+      const run = block[1]
+        .replace(/^ {10}/gm, '')
+        .replace('scripts/check-private-terms.mjs', SCRIPT)
+      return spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', run], {
+        cwd: dir,
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          PRIVATE_TERMS_FILE: join(dir, 'no-such-terms.txt'),
+          CREATED: 'false',
+          ...env,
+        },
+      })
+    }
+
+    it("passes a branch that merges main, without reading main's own history", async () => {
+      await scratch()
+      git('checkout', '-q', '-b', 'feature')
+      const before = await commit('feature.md', 'clean\n')
+      git('checkout', '-q', 'main')
+      await commit('deploy.md', `${teamDomain}\n`, 'An old main commit')
+      git('update-ref', 'refs/remotes/origin/main', await commit('deploy.md', 'clean\n'))
+      git('checkout', '-q', 'feature')
+      git('merge', '-q', '--no-edit', 'origin/main')
+      const result = await pushStep({
+        BEFORE: before,
+        GITHUB_SHA: git('rev-parse', 'HEAD'),
+        GITHUB_REF: 'refs/heads/feature',
+      })
+      expect(result.status).toBe(0)
+    })
+
+    it('fails a branch push whose previous push, superseded in the queue, added an address', async () => {
+      const first = await scratch()
+      git('update-ref', 'refs/remotes/origin/main', first)
+      git('checkout', '-q', '-b', 'feature')
+      await commit('notes.md', 'clean\n')
+      const superseded = await commit('notes.md', `host ${tailnetAddress}\n`)
+      const result = await pushStep({
+        BEFORE: superseded,
+        GITHUB_SHA: await commit('notes.md', 'clean again\n'),
+        GITHUB_REF: 'refs/heads/feature',
+      })
+      expect(result.status).toBe(1)
+      expect(result.stderr).toContain('holds an IP address outside the documentation ranges')
+    })
+
+    it('fails a push to main that adds an address, reading from the previous tip', async () => {
+      const first = await scratch()
+      const pushed = await commit('notes.md', `host ${tailnetAddress}\n`)
+      git('update-ref', 'refs/remotes/origin/main', pushed)
+      const result = await pushStep({
+        BEFORE: first,
+        GITHUB_SHA: pushed,
+        GITHUB_REF: 'refs/heads/main',
+      })
+      expect(result.status).toBe(1)
+      expect(result.stderr).toContain('holds an IP address outside the documentation ranges')
     })
   })
 })

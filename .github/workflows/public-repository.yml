@@ -41,15 +41,16 @@ jobs:
       # The script imports nothing outside Node, so there is no install.
       - name: The tree
         run: node scripts/check-private-terms.mjs
-      # A new branch has no previous tip, and a force push's previous tip is not in the clone: both read
-      # what the push holds beyond main.
+      # A push to any branch but main reads all the branch holds beyond main, so merging main in reads none of
+      # main's own history, and a push whose run a later push superseded in the queue is still read. A push to
+      # main reads from its previous tip, or from origin/main when there is none or the clone lacks it.
       - name: The lines, messages and addresses the push adds
         if: github.event_name == 'push'
         env:
           BEFORE: ${{ github.event.before }}
           CREATED: ${{ github.event.created }}
         run: |
-          if [ "$CREATED" = true ] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+          if [ "$GITHUB_REF" != refs/heads/main ] || [ "$CREATED" = true ] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
             base=origin/main
           else
             base=$BEFORE
