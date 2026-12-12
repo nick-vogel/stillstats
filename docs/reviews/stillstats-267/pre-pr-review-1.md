@@ -250,3 +250,28 @@ const deleted = await worker.asSystem(retention.feedbackRetention)
 ## Verdict
 
 Not ready to merge: **4 MEDIUM** breaks (merge blockers) and **1 LOW** break (follow-up). Fix Findings 1–4 before merging PR #424; Finding 5 can be fixed alongside them or tracked as a follow-up.
+
+## Remediation, 2026-12-12
+
+| Finding    | Commit                                                                                                                                               | Proof                                                                                                                                                    | Comments added | Verify verdict                                     |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- | -------------------------------------------------- |
+| 1 (MEDIUM) | `80c373ec` stillstats#267 pre-PR review 1 finding 1: Video list's partial-history rule for CTR sorts went with no test for the CTR sort              | red→green: `node docs/reviews/stillstats-267/repro/video-list-ctr-partial.mjs` (exit 1, 39 of 39 green under the mutation; then exit 0)                  | 0              | proved by execution                                |
+| 2 (MEDIUM) | `d2a68a7f` stillstats#267 pre-PR review 1 finding 2: Feedback message's one year after it is handled went with no test that tells handled from sent  | red→green: `node docs/reviews/stillstats-267/repro/feedback-retention-handled-at.mjs` (exit 1, live policy on `created_at`, 33 of 33 green; then exit 0) | 0              | proved by execution                                |
+| 3 (MEDIUM) | `a1c6e849` stillstats#267 pre-PR review 1 finding 3: Refusal's not_monetized 6-hour cache went with no test on a video's detail                      | red→green: `node docs/reviews/stillstats-267/repro/refusal-video-detail-not-monetized-ttl.mjs` (exit 1, 43 of 43 green under the mutation; then exit 0)  | 0              | proved by execution                                |
+| 4 (MEDIUM) | `a7b14e59` stillstats#267 pre-PR review 1 finding 4: Edit mode, Earlier range and Video player pointers left out files that hold their removed rules | red→green: `node docs/reviews/stillstats-267/repro/incomplete-pointers.mjs` (exit 1 on all three pointers; then exit 0)                                  | 0              | proved by execution                                |
+| 5 (LOW)    | n/a, deferred                                                                                                                                        | n/a                                                                                                                                                      | n/a            | deferred: LOW tail left for Nick (eng-pipeline#34) |
+
+Preserve checks after the round: `pnpm exec biome check CONTEXT.md` and `pnpm lint` pass, `pnpm typecheck` passes, `pnpm check:private` and `pnpm check:private --range origin/main..HEAD` pass. `CONTEXT.md` keeps its 10 section headings, 100 term headings and 89 `_Avoid_:` lines, and goes from 6,526 to 6,668 words. Every restored sentence matches `1f745f1b:CONTEXT.md` word for word. The removal record outside the repository (the pull request body) moves the rows of findings 1 to 3 to `Kept`, `No enforcer found`, drops the Video list line under `Reworded`, names the added files in the three `Added in its place` lines of finding 4, and gives the new total.
+
+### Known regressions, deferred
+
+- None. No fix was reworked, and no verify agent ran: every fix is a `CONTEXT.md` line whose proof was executed red before and green after.
+
+### Rework briefs
+
+- None.
+
+## Approach decisions
+
+- A removed sentence whose enforcer misses one of its read paths or one of its cases goes back word for word, and its row moves from its entry's table to `Kept`, `No enforcer found`, in the removal record (findings 1 to 3, mirroring `bca1dee6` for Currency and `84c1fb6a` for History start). A kept sentence that read through a cut one returns to its original wording (Video list's "For the same channels").
+- A pointer added in place of removed text names every file that holds part of what it replaced, a source constant included when it alone states a value, and the record's `Added in its place` line names the same files (finding 4, mirroring `53fef92b` for Revenue consent).
