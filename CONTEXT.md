@@ -75,7 +75,7 @@ The metrics the app shows on every screen: the list's columns, a video's detail,
 _Avoid_: Visible metrics, metric filter
 
 **View (the preference)**:
-The choice between Everything and Revenue only that came before the **Layout**, which replaced it. It is kept only so the previous release's images, which read it, show the creator's latest choice; a later release removes it.
+The choice between Everything and Revenue only that came before the **Layout**, which replaced it. `ViewPreference` (`packages/api-types/src/preferences.ts`) is deprecated, and its tag says why it is kept and when it goes.
 _Avoid_: The plain word "view" where YouTube's views or a screen could be meant
 
 **Feedback message**:
@@ -230,7 +230,7 @@ Whether a video plays in an embedded player, Google's `status.embeddable` beside
 Whether a video is made for kids, Google's `status.madeForKids` beside its privacy status, false when Google leaves it out. A video made for kids sends no player event (Developer Policies III.E.4.j).
 
 **Latest upload**:
-The channel's newest upload whose privacy status is public. An unlisted, private or scheduled video does not count, whatever the visibility setting says (Nick, 2026-10-19). The same rule picks the uploads the video list's average engaged views counts (#243). For a paid channel it also picks the uploads the newest average impressions and CTR counts, among those whose whole window after publish the stored history holds (#785).
+The channel's newest upload whose privacy status is public, whatever the visibility setting says (Nick, 2026-10-19). `latestPublicUpload` (`packages/api-types/src/videos.ts`) chooses it at every call site, and says what does not count and which averages count through it. The newest average impressions and CTR is a paid channel's, and `qualifiesForNewestAverage` adds its window rule.
 _Avoid_: Latest video card (Studio's card for the newest upload, a different thing)
 
 **Upload marker**:
@@ -325,19 +325,19 @@ Studio's analytics page for one video. The extension adds the video's engaged vi
 _Avoid_: Video detail screen (the web app's own screen for a video), analytics panel
 
 **Sign-in line**:
-The one line a surface shows instead of figures when the creator has no stillstats.com session in that browser, or it has expired: "Sign in at stillstats.com", linking the web app in a new tab. The popup shows the same link. The extension has no sign-in of its own; it reuses the web app's session.
+The one line a surface shows instead of figures when the creator has no stillstats.com session in that browser, or it has expired. `statusLines` (`apps/extension/src/surfaces/states.ts`) holds its words and link. The popup shows the same link. The extension has no sign-in of its own; it reuses the web app's session.
 _Avoid_: Login prompt
 
 **Refusal line**:
-The one line a surface shows instead of figures when the API answers a refusal: "Reconnect in Stillstats" for `connection_revoked` or `not_connected`, and "Try again later" for any other, such as `quota_reserved` or `google_failed`. A read that fails with no answer shows "Try again later" too. Each links the web app in a new tab and never covers Studio. Kept distinct from the sign-in line and the connect prompt.
+The one line a surface shows instead of figures when the API answers a refusal, or a read fails with no answer. `statusLines` holds its two texts and `lineOf` which refusal shows which. It never covers Studio.
 _Avoid_: Refusal message (the web app's sentence for a refusal, `refusalMessageOf`)
 
 **Access line**:
-The one line a surface shows instead of figures when the creator has let the extension run on Studio but withheld its host access to stillstats.com, in Chrome's or Firefox's site access setting, or by granting Chrome's request beside the extensions icon on a Studio tab, which grants only that tab's origin: "Allow access to stillstats.com". The background checks host access before it reads, as the popup does, and answers this state without asking the API, so a surface in this state never shows the sign-in line or "Try again later". The line links nothing: no surface can make the grant itself, since a click in Studio is not a user action the browser lets the extension ask for host access in, so the creator makes it with the popup's "Allow access" or in the browser's site access setting. It differs from the sign-in line, whose creator has no stillstats.com session: the access line's creator may be signed in, and the fix is in the browser, not at stillstats.com. It differs from the refusal line, which answers a refusal from the API or a read that failed: the fix here is a browser grant, not a reconnect or a retry. It is also distinct from the popup's prompt to grant site access, which asks for the same grant inside the popup.
+The one line a surface shows instead of figures when the creator has let the extension run on Studio but withheld its host access to stillstats.com, in Chrome's or Firefox's site access setting, or by granting Chrome's request beside the extensions icon on a Studio tab, which grants only that tab's origin. `statusLines` holds its words. The background checks host access before it reads, as the popup does, and answers this state without asking the API, so a surface in this state never shows the sign-in line or "Try again later". No surface can make the grant itself, since a click in Studio is not a user action the browser lets the extension ask for host access in, so the creator makes it with the popup's "Allow access" or in the browser's site access setting. It differs from the sign-in line, whose creator has no stillstats.com session: the access line's creator may be signed in, and the fix is in the browser, not at stillstats.com. It differs from the refusal line, which answers a refusal from the API or a read that failed: the fix here is a browser grant, not a reconnect or a retry. It is also distinct from the popup's prompt to grant site access, which asks for the same grant inside the popup.
 _Avoid_: Access prompt (the popup's prompt with "Allow access", as `apps/extension/src/popup.test.ts` names it)
 
 **Connect prompt**:
-What a surface shows instead of figures when Studio has a channel open that matches, by YouTube channel id, none of the channels the user reaches through memberships: "This channel is not in Stillstats." with a "Connect it" link that opens the web app in a new tab, where the creator makes the connection. Kept distinct from "Reconnect in Stillstats", the refusal line for a channel whose connection was revoked or is missing, and from the popup's prompt to grant site access.
+What a surface shows instead of figures when Studio has a channel open that matches, by YouTube channel id, none of the channels the user reaches through memberships. `statusLines` holds its words and link, which opens the web app, where the creator makes the connection. Kept distinct from the popup's prompt to grant site access.
 _Avoid_: Connect button, reconnect prompt
 
 **YouTube access**:

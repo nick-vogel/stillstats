@@ -236,6 +236,7 @@ export {
   consentSortKeys,
   defaultVideoWindow,
   historySortKeys,
+  latestPublicUpload,
   maxVideoIds,
   type NewestAverage,
   type NewestHistoryAverage,

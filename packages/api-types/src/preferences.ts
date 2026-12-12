@@ -66,6 +66,13 @@ export type Theme = (typeof themes)[number]
  * outside any channel, so it applies to each of the user's channels.
  */
 export const viewPreferences = ['everything', 'revenue'] as const
+/**
+ * @deprecated The view came before the layout, which replaced it. It is kept only so the previous
+ * release's images, which read it, show the creator's latest choice. The remove release one release
+ * after the layouts release (stillstats#122), stillstats#134, drops it and every read of it, once
+ * stillstats#190 decides what `studio_link_opened` reports in its place: `studioLinkViewOf` is its
+ * last reader.
+ */
 export type ViewPreference = (typeof viewPreferences)[number]
 
 /**
