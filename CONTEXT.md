@@ -390,7 +390,7 @@ One published version of the app, which is the API, the worker, the web app and 
 _Avoid_: Deploy (a merge to `main` deploys staging, and that is no release), build
 
 **Release note**:
-The markdown file for one release in `packages/releases/notes/`, named by its version. `Release` (`packages/releases/src/read-release-content.ts`) names its frontmatter fields. Its body says what changed in plain words for creators. The GitHub release body is a copy of it.
+The markdown file for one release in `packages/releases/notes/`, named by its version. `releaseOf` (`packages/releases/src/read-release-content.ts`) names and checks its frontmatter fields. Its body says what changed in plain words for creators. The GitHub release body is a copy of it.
 _Avoid_: Changelog, release notes (for one file)
 
 **Release page**:
