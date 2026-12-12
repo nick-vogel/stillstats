@@ -67,7 +67,7 @@ Where the channel summary draws its **Layout**'s cards: 12 columns on a wide scr
 _Avoid_: Dashboard, canvas, board
 
 **Edit mode**:
-The state of the channel summary in which the creator adds, removes, moves and resizes the **Layout**'s **Cards** on the **Grid**, and sets the Audience and Retention switches. `apps/web/src/app.test.ts` holds how it starts, moves and resizes cards, and ends.
+The state of the channel summary in which the creator adds, removes, moves and resizes the **Layout**'s **Cards** on the **Grid**, and sets the Audience and Retention switches. `apps/web/src/app.test.ts`, `apps/web/src/layout-edit.ts` and `apps/site/test/screenshot/browser-walk.ts` hold how it starts, moves and resizes cards, and ends.
 _Avoid_: Customize mode, design mode, editing the dashboard
 
 **Metric set**:
@@ -184,7 +184,7 @@ A window of days that ends at the last day Google has processed and starts its l
 _Avoid_: Rolling window
 
 **Earlier range**:
-The days a calendar window or a custom range is set against: the same number of days, ending the day before the range starts, in Pacific reporting days. `apps/api/src/channel-summary.test.ts`, `apps/api/src/channel-history.test.ts` and `apps/web/src/earlier-line.test.ts` hold when it has numbers and how the charts draw it.
+The days a calendar window or a custom range is set against: the same number of days, ending the day before the range starts, in Pacific reporting days. `apps/api/src/channel-summary.test.ts`, `apps/api/src/channel-history.test.ts`, `apps/web/src/earlier-line.test.ts` and `apps/web/src/metric-plot.test.ts` hold when it has numbers and how the charts draw it.
 _Avoid_: Previous period, comparison range, baseline
 
 **Change**:
@@ -246,7 +246,7 @@ The web app's page at `/app/retention` that draws up to 5 of a Pro channel's sto
 _Avoid_: Retention window (a different thing), benchmark, ranking
 
 **Video player**:
-YouTube's player on the video detail screen, loaded from YouTube as the screen opens, when the video has a duration and a retention curve and Google has processed it (ADR 0020). `apps/web/src/video-player.test.ts` holds how it loads and moves.
+YouTube's player on the video detail screen, loaded from YouTube as the screen opens, when the video has a duration and a retention curve and Google has processed it (ADR 0020). `apps/web/src/video-player.test.ts` and `apps/web/src/youtube-player.test.ts` hold how it loads and moves.
 _Avoid_: Embed, facade
 
 **Player placeholder**:
