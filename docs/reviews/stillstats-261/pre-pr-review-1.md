@@ -1018,3 +1018,28 @@ None.
 Finding 1 is open again on `441279a9`, the lane's merge of `origin/main` at `570cb496`. On that HEAD, replay-279's `start.patch` fails on `App.tsx`, `ChannelSummaryFigures.tsx`, `ControlsBar.tsx`, `card-change.ts` and `card-change.test.ts`; #287's merge diff no longer reverses (`apps/api/flags/staging.json`); #316's no longer reverses (`summary-notes.test.ts`, `Toggletip.tsx`). #210 and #220 still reverse.
 
 Nick's ruling: before the PR goes to the merge owner, rebuild the starts of #279, #287 and #316 on this HEAD as `start` patches, by the mechanism of "Finding 1, Nick's ruling, 2026-12-10" and commit `57b88ab4`, keeping each later ticket's edits and dropping only what the replayed ticket added. #210 and #220 keep their reversed merge diffs. Each patch applies on every arm, touches none of #251's code-move files and no `CONTEXT.md`, and passes `pnpm check:private`. `pnpm evals:check` must pass all eight tasks on the resulting HEAD: each replay passes its landed tree and fails its start. A start that cannot be made to fail its grader leaves finding 1 open. The full ruling is in the ticket's plan.
+
+## Remediation, 2026-12-12
+
+| Finding  | Commit                                                                                                                         | Proof                                                                                                                                                                                                                             | Comments added | Verify verdict                                                                                                                                                                                                    |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 (HIGH) | `d4569c04` the #279, #287 and #316 replays' starts no longer lay on HEAD after the main merge                                  | red→green: laying every task's start on an archive of HEAD failed for the three replays at `d1588ce4` and passes for all eight after; `node docs/reviews/stillstats-261/repro/01-replay-279-reverses.mjs` exits 1 before, 0 after | 0              | fixed, for each of the three (one `pr-review-finder` disprove pass: each patch is the plain three-way reversal outside the resolved regions, no addition of the replayed ticket is left, no later edit is dropped) |
+| 9 to 12 (LOW) | deferred                                                                                                                  | none                                                                                                                                                                                                                              | none           | deferred by default scope (eng-pipeline#34)                                                                                                                                                                       |
+
+Applies Nick's ruling of 2026-12-12 as written. replay-279's `start.patch` is rebuilt on `441279a9`, and replay-287 and replay-316 now name their own `start.patch`; #210 and #220 still reverse and are unchanged. Each patch touches only its merge's files (16, 8 and 3), none of #251's code-move files and no `CONTEXT.md`, and `pnpm check:private --stdin` exits 0 on each. One region keeps part of #279: #385's bounds effect in `ChannelSummaryFigures.tsx` guards on #279's read key, so the key, its computation and `currencyOf` stay in the start, and the rest of #279's refresh goes. Three more calls of the browser walk's removed wait helpers get the inline wait. replay-287's `staging.json` keeps the later flip of the other three flags to `true` and drops `release_chart_toggles`.
+
+On each start, `pnpm lint` exits 0; `pnpm typecheck` exits 0 on #279's and #316's, and fails on #287's as at prep. On #279's start, `app.test.ts`, `heading-notes.test.ts` and `summary-notes.test.ts` pass (833 tests).
+
+After the fix: `pnpm exec vitest run evals/` 4 files, 102 tests passed; `pnpm typecheck` and `pnpm check:private` exit 0. `pnpm evals:check` at `d4569c04`, all eight tasks, exits 0 in 10 min 23 s (5-minute load 8.77 on 14 cores before the run): every grader passes its landed tree and fails its start. replay-279 fails its start at its hidden tests, as do replay-287 and replay-316.
+
+### Known regressions, deferred
+
+None.
+
+### Rework briefs
+
+None.
+
+## Approach decisions, 2026-12-12
+
+- When a later ticket's edit reads something the replayed ticket added, and no code from before the replayed ticket can take its place, the start keeps only what that edit reads and drops the rest: #279's read key stays for #385's bounds guard. Nick's ruling of 2026-12-12.
