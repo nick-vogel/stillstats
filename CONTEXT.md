@@ -278,7 +278,7 @@ The product API's list of one channel's uploads, `GET /api/channels/:channelId/v
 _Avoid_: Content list (Studio's own list of uploads), uploads list (YouTube's playlist the API reads the uploads from)
 
 **Refusal**:
-An answer that says why the API cannot answer a valid request for this channel: the channel's connection, its consent, the quota, a Google failure, a video the channel does not hold, or a channel outside the YouTube Partner Program. Kept distinct from an error code, which names a request the API turns away by its own rules, malformed or not allowed (such as `invalid_window`, `invalid_range`, `window_after_publish`, `sort_after_publish`, `invalid_visibility` or `invalid_preference`), or a failure of the API itself (`unauthenticated`, `not_found`, `internal`).
+An answer that says why the API cannot answer a valid request for this channel: the channel's connection, its consent, the quota, a Google failure, a video the channel does not hold, or a channel outside the YouTube Partner Program. `not_monetized` is Google's 403 to a revenue read for a channel outside the program, cached for 6 hours like an answer; the channel summary, the video list and a video's detail carry it in place of revenue, and carry `consent_missing` the same way for a channel without revenue consent. Kept distinct from an error code, which names a request the API turns away by its own rules, malformed or not allowed (such as `invalid_window`, `invalid_range`, `window_after_publish`, `sort_after_publish`, `invalid_visibility` or `invalid_preference`), or a failure of the API itself (`unauthenticated`, `not_found`, `internal`).
 _Avoid_: Error (for a refusal)
 
 **Freshness**:
