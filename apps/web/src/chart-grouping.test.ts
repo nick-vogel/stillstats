@@ -486,9 +486,17 @@ describe('the charts under a grouping', () => {
     }
   }
 
+  // With release_chart_toggles off, the flag-off screen, which #297 removes with the flag: the
+  // engaged views chart reads its views line beside it.
   test('in running total mode, each point is the running total at its period’s end, and a partial one says how many days it holds', async () => {
     // Wednesday 2 September to Tuesday 22 September, each day's engaged views its day of the month.
-    groupingApi(daysOf('2026-09-02', 21, (day) => ({ engagedViews: Number(day.slice(8)) })))
+    const api = groupingApi(
+      daysOf('2026-09-02', 21, (day) => ({ engagedViews: Number(day.slice(8)) })),
+    )
+    api.clientSettings = {
+      ...api.clientSettings,
+      flags: { ...api.clientSettings.flags, release_chart_toggles: false },
+    }
     const container = await render('?window=lifetime&group=week&chart=aggregate')
 
     expect(await lastPointOf(container)).toEqual({
@@ -523,8 +531,16 @@ describe('the charts under a grouping', () => {
     expect(axisIn(container)).toEqual(['Week of Dec 22', 'Week of Jan 5, 2026'])
   })
 
+  // With release_chart_toggles off, the flag-off screen, which #297 removes with the flag: the
+  // engaged views chart reads its views line beside it.
   test('daily, each point is its period’s own sum', async () => {
-    groupingApi(daysOf('2026-09-02', 21, (day) => ({ engagedViews: Number(day.slice(8)) })))
+    const api = groupingApi(
+      daysOf('2026-09-02', 21, (day) => ({ engagedViews: Number(day.slice(8)) })),
+    )
+    api.clientSettings = {
+      ...api.clientSettings,
+      flags: { ...api.clientSettings.flags, release_chart_toggles: false },
+    }
     const container = await render('?window=lifetime&group=week&chart=daily')
 
     expect(await lastPointOf(container)).toEqual({
