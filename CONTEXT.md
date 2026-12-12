@@ -79,7 +79,7 @@ The choice between Everything and Revenue only that came before the **Layout**, 
 _Avoid_: The plain word "view" where YouTube's views or a screen could be meant
 
 **Feedback message**:
-A message a signed-in creator sends to Nick from the web app's "Send feedback" item, which sits beside "Support Stillstats" in the sidebar, or from the popup's "Send feedback" link, which opens the same form: its type (something wrong, an idea, or other), its text, the name of the screen it was sent from (the video list, a video's detail, Audience, Settings, "What's new" or the extension, for a message from the popup's link, never a path, a channel or a video), the app version, a reply address only when the creator chooses to give one, and the time it was handled. Nick reads every message on the admin feedback screen and marks each one "Done", which sets the time it was handled.
+A message a signed-in creator sends to Nick from the web app's "Send feedback" item, which sits beside "Support Stillstats" in the sidebar, or from the popup's "Send feedback" link, which opens the same form: its type (something wrong, an idea, or other), its text, the name of the screen it was sent from (the video list, a video's detail, Audience, Settings, "What's new" or the extension, for a message from the popup's link, never a path, a channel or a video), the app version, a reply address only when the creator chooses to give one, and the time it was handled. Nick reads every message on the admin feedback screen and marks each one "Done", which sets the time it was handled. It cascades from its user, so "Delete me" removes it, and it is deleted one year after it is handled.
 _Avoid_: Ticket, support request, report (the error reports GlitchTip holds)
 
 ### Plans
