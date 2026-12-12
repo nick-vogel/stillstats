@@ -116,3 +116,19 @@ export function tableColumnOrderOf(charts: readonly ChartCard[]): ValueColumn[] 
 ## Verdict
 
 **Ready to merge with one LOW follow-up** (**0 CRITICAL, 0 HIGH, 0 MEDIUM, 1 LOW** — zero merge blockers). Finding 1 (`apps/web/src/numbers-table.ts:77-86`) only triggers when an exported caller passes a partial `ChartCard[]` containing `'revenue'` without `'rpm'`; no current production caller does, so it can be fixed as a quick follow-up or before merge.
+
+## Remediation (2026-12-11)
+
+| Finding | Commit | Proof | Comments added | Verify verdict |
+| --- | --- | --- | --- | --- |
+| 1 (LOW) | deferred, no commit | not run: outside the default remediation scope (CRITICAL, HIGH, MEDIUM) | 0 | deferred: LOW tail, reported to Nick for a decision |
+
+No CRITICAL, HIGH or MEDIUM finding was confirmed, so this round changed no code and ran no verify pass. Finding 1 stays open as a LOW: its brief, proof command and preserved repro under `docs/reviews/stillstats-397/repro/` are unchanged, ready if the LOW tail is opted in.
+
+### Known regressions, deferred
+
+- None. This round made no code change.
+
+### Rework briefs
+
+- None.
