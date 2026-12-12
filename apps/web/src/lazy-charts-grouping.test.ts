@@ -57,9 +57,10 @@ afterEach(() => {
 })
 
 /**
- * The charts card's places the grouping decides: its charts, whether a heading toggle names the
- * average view duration chart, which draws by day alone (stillstats#295), and its toolbar's parts.
- * The other toggles are left out, as the answer decides which of them land (stillstats#133).
+ * The charts card's places the grouping and the choice decide: its charts, whether a heading toggle
+ * names the average view duration chart, and its toolbar's parts, the modes landing only beside a
+ * chart they change (stillstats#391). The other toggles are left out, as the answer decides which
+ * of them land (stillstats#133).
  */
 function placesIn(container: HTMLElement) {
   const charts = container.querySelector('.summary-grid .metric-charts')
@@ -75,44 +76,47 @@ function placesIn(container: HTMLElement) {
 }
 
 describe('the charts fallback while the chunk loads, with release_chart_toggles and release_chart_grouping on (stillstats#357)', () => {
-  test('under a saved Week, it holds the places the charts land in: one chart, no average view duration toggle, and the toolbar with Day and Week', async () => {
-    const saved: Preferences = {
-      chartChoice: ['engagedViews', 'averageViewDuration'],
-      chartGrouping: 'week',
-    }
-    const api = installFakeApi(saved)
-    api.clientSettings = {
-      ...api.clientSettings,
-      flags: {
-        ...api.clientSettings.flags,
-        release_chart_toggles: true,
-        release_chart_grouping: true,
-      },
-    }
-    api.summaryDays = Array.from({ length: 28 }, (_, i) => ({
-      day: addDays('2026-09-13', i),
-      engagedViews: 10 + i,
-      views: 20 + i,
-      estimatedMinutesWatched: 60,
-      averageViewDuration: 100 + i,
-    }))
+  test.each([
+    [['engagedViews', 'averageViewDuration'], { charts: 2, modes: 2 }],
+    [['averageViewDuration'], { charts: 1, modes: 0 }],
+  ] as const)(
+    'under a saved Week with %j chosen, it holds the places the charts land in, the average view duration toggle and the toolbar with Day and Week',
+    async (chartChoice, places) => {
+      const saved: Preferences = { chartChoice: [...chartChoice], chartGrouping: 'week' }
+      const api = installFakeApi(saved)
+      api.clientSettings = {
+        ...api.clientSettings,
+        flags: {
+          ...api.clientSettings.flags,
+          release_chart_toggles: true,
+          release_chart_grouping: true,
+        },
+      }
+      api.summaryDays = Array.from({ length: 28 }, (_, i) => ({
+        day: addDays('2026-09-13', i),
+        engagedViews: 10 + i,
+        views: 20 + i,
+        estimatedMinutesWatched: 60,
+        averageViewDuration: 100 + i,
+      }))
 
-    rendered = await renderApp()
-    const { container } = rendered
-    expect(container.querySelector('.placeholders')).toBeNull()
-    expect(
-      container.querySelector('.summary-grid .metric-charts .placeholder-chart'),
-    ).not.toBeNull()
-    const held = placesIn(container)
+      rendered = await renderApp()
+      const { container } = rendered
+      expect(container.querySelector('.placeholders')).toBeNull()
+      expect(
+        container.querySelector('.summary-grid .metric-charts .placeholder-chart'),
+      ).not.toBeNull()
+      const held = placesIn(container)
 
-    await act(async () => chunk.release())
-    await settle()
-    expect(container.querySelector('.summary-grid .metric-charts .placeholder-chart')).toBeNull()
-    const landed = placesIn(container)
+      await act(async () => chunk.release())
+      await settle()
+      expect(container.querySelector('.summary-grid .metric-charts .placeholder-chart')).toBeNull()
+      const landed = placesIn(container)
 
-    expect(landed).toEqual({ charts: 1, averageViewDurationToggle: false, modes: 2, segments: 2 })
-    expect(held).toEqual(landed)
-  })
+      expect(landed).toEqual({ ...places, averageViewDurationToggle: true, segments: 2 })
+      expect(held).toEqual(landed)
+    },
+  )
 })
 
 // stillstats#336: the numbers table's fallback holds a row per period the summary's own window
