@@ -200,7 +200,7 @@ The latest day whose numbers Google has processed for a channel: `lastProcessedD
 _Avoid_: Freshness (when the API read the numbers from Google, a different thing)
 
 **History start**:
-The first day a channel's stored history holds. A calendar window, lifetime or a window after publish that starts before it is partial: it carries the "N of M days" label and a note that gives this day. A channel summary range with a gap after it, the days of a Free period, carries the label too.
+The first day a channel's stored history holds. A calendar window, lifetime or a window after publish that starts before it is partial: it carries the "N of M days" label and a note that gives this day.
 _Avoid_: Backfill, first day (unqualified)
 
 **Grouping**:
