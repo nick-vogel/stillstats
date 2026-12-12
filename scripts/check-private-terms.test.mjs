@@ -350,6 +350,8 @@ describe('pnpm check:private', () => {
       `let d = "ssh root@${tailnetAddress}"`,
       `<path d="ssh ${tailnetAddress}"></path>`,
       `https://${tailnetAddress}.nip.io/api`,
+      `https://app.${tailnetAddress}.nip.io/api`,
+      `host.${tailnetAddress}`,
       `http://${tailnetAddress}.sslip.io:3000`,
       `${tailnetAddress.split('.').reverse().join('.')}.in-addr.arpa`,
       `docs/${tailnetAddress}.md`,

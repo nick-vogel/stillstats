@@ -105,12 +105,12 @@ const homeFolder =
   /(?<![\w.-])\/(?:Users|home)\/(?!someone(?![A-Za-z0-9_-]|\.[A-Za-z0-9_-]))[A-Za-z0-9._-]+(?:\/|(?![A-Za-z0-9._-]))/
 
 /**
- * A dotted quad that no digit, letter or dot runs into, though a dot and a name may follow it, as in a full stop, a
- * file extension or a wildcard DNS name such as `<ip>.nip.io`. One straight after a browser's product token in a
- * user agent, such as `Chrome/`, is a version, not an address.
+ * A dotted quad that no digit or letter runs into and no fifth dotted number extends, though a name and a dot may
+ * sit on either side of it, as in a full stop, a file extension or a wildcard DNS name such as `app.<ip>.nip.io`.
+ * One straight after a browser's product token in a user agent, such as `Chrome/`, is a version, not an address.
  */
 const dottedQuad =
-  /(?<![A-Za-z0-9.])(?<!\b(?:Chrome|Chromium|CriOS|Edg|HeadlessChrome|OPR)\/)(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?![A-Za-z0-9]|\.\d)/g
+  /(?<![A-Za-z0-9]|\d\.)(?<!\b(?:Chrome|Chromium|CriOS|Edg|HeadlessChrome|OPR)\/)(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?![A-Za-z0-9]|\.\d)/g
 /** An SVG `<path>`'s data, such as `d="M1.41.58.55 0"`, which reads as dotted quads and holds no address. */
 const svgPathData = /(?<=<path\b[^<>]*\s)d\s*=\s*(?:"\s*[Mm][^"]*"|'\s*[Mm][^']*')/g
 /** RFC 5737's three documentation ranges, loopback, and 0.0.0.0. */
