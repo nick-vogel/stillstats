@@ -29,9 +29,9 @@ const otherNote = revenueText.otherSourcesNote
 
 /**
  * A channel with revenue consent that earned $5.48 over two days, and a video in its list that
- * earned $6, with the list's revenue column shown, and the revenue sources too unless `sources` is
- * false, so both tables show the other sources column, or, without the sources, the revenue column
- * alone.
+ * earned $6, and $5.48 over the same two days on its detail screen, with the list's revenue column
+ * shown, and the revenue sources too unless `sources` is false, so every table shows the other
+ * sources column, or, without the sources, the revenue column alone.
  */
 function earningApi(flag = true, sources = true): FakeApi {
   const api = installFakeApi({ revenueColumn: true, revenueSources: sources })
@@ -71,6 +71,8 @@ function earningApi(flag = true, sources = true): FakeApi {
     noFormatRevenue: 0,
     everyFormatRevenue: 5.48,
   }
+  api.days = api.summaryDays
+  api.detailRevenue = { ...amounts(5.48), currency: 'USD' }
   api.listRevenue = { currency: 'USD', reported: true }
   api.videos = [
     {
@@ -84,14 +86,25 @@ function earningApi(flag = true, sources = true): FakeApi {
   return api
 }
 
-async function render(): Promise<HTMLElement> {
-  rendered = await renderApp('?window=last28')
+const summaryAddress = '?window=last28'
+const videoAddress = `videos/${fakeVideo.id}?window=last28`
+
+async function render(address = summaryAddress): Promise<HTMLElement> {
+  rendered = await renderApp(address)
   return rendered.container
 }
 
+/** Each table that holds an other sources column, its selector, and the address it shows on. */
 const tables = [
-  ['the numbers table', '.numbers-table table'],
-  ['the video list', '.video-list table'],
+  ['the numbers table', '.numbers-table table', summaryAddress],
+  ['the video list', '.video-list table', summaryAddress],
+  ["a video's detail screen's numbers table", '.numbers-table table', videoAddress],
+] as const
+
+/** Each screen whose numbers table has the line on other sources under it with the flag off. */
+const numbersTables = [
+  ['the channel summary', summaryAddress],
+  ["a video's detail screen", videoAddress],
 ] as const
 
 function tableIn(container: HTMLElement, selector: string): HTMLTableElement {
@@ -158,9 +171,9 @@ function timesShown(text: string): number {
 describe('the other sources heading holds its note in a toggletip (stillstats#383)', () => {
   test.for(tables)(
     'in %s the heading reads "Other", its info button is "About other sources", and its toggletip holds the note, shown nowhere else',
-    async ([, selector]) => {
+    async ([, selector, address]) => {
       earningApi()
-      const container = await render()
+      const container = await render(address)
       const table = tableIn(container, selector)
 
       expect(sourceHeadingsOf(table)).toEqual(['Ads', 'YouTube Premium', 'Other'])
@@ -176,21 +189,22 @@ describe('the other sources heading holds its note in a toggletip (stillstats#38
 
   describe('the toggletip opens and closes', () => {
     test.for(
-      tables.flatMap(([where, selector]) => [
-        [where, 'a press', selector, (button: HTMLElement) => click(button)] as const,
+      tables.flatMap(([where, selector, address]) => [
+        [where, 'a press', selector, address, (button: HTMLElement) => click(button)] as const,
         [
           where,
           'Enter',
           selector,
+          address,
           async (button: HTMLElement) => {
             button.focus()
             await pressEnter()
           },
         ] as const,
       ]),
-    )('in %s it opens on %s, with focus in it', async ([, , selector, open]) => {
+    )('in %s it opens on %s, with focus in it', async ([, , selector, address, open]) => {
       earningApi()
-      await render()
+      await render(address)
       const button = infoButtonOf(selector)
 
       await open(button)
@@ -201,36 +215,40 @@ describe('the other sources heading holds its note in a toggletip (stillstats#38
     })
 
     test.for(
-      tables.flatMap(([where, selector]) => [
-        [where, 'Escape', selector, () => press('Escape')] as const,
-        [where, 'a press outside it', selector, pressOutside] as const,
+      tables.flatMap(([where, selector, address]) => [
+        [where, 'Escape', selector, address, () => press('Escape')] as const,
+        [where, 'a press outside it', selector, address, pressOutside] as const,
         [
           where,
           'a second press on its button',
           selector,
+          address,
           () => click(infoButtonOf(selector)),
         ] as const,
       ]),
-    )('in %s it closes on %s, with focus back on its button', async ([, , selector, close]) => {
-      earningApi()
-      await render()
-      const button = infoButtonOf(selector)
-      await click(button)
-      expect(openToggletips()).toHaveLength(1)
+    )(
+      'in %s it closes on %s, with focus back on its button',
+      async ([, , selector, address, close]) => {
+        earningApi()
+        await render(address)
+        const button = infoButtonOf(selector)
+        await click(button)
+        expect(openToggletips()).toHaveLength(1)
 
-      await close()
+        await close()
 
-      expect(openToggletips()).toEqual([])
-      expect(button.getAttribute('aria-expanded')).toBe('false')
-      expect(document.activeElement).toBe(button)
-    })
+        expect(openToggletips()).toEqual([])
+        expect(button.getAttribute('aria-expanded')).toBe('false')
+        expect(document.activeElement).toBe(button)
+      },
+    )
   })
 
   test.for(tables)(
     'in %s a press on the info button never sorts the column, and a press on its sort control never opens the toggletip',
-    async ([, selector]) => {
+    async ([, selector, address]) => {
       earningApi()
-      const container = await render()
+      const container = await render(address)
       const ariaSort = () => otherHeadingOf(tableIn(container, selector)).getAttribute('aria-sort')
       expect(ariaSort()).toBe('none')
 
@@ -247,9 +265,9 @@ describe('the other sources heading holds its note in a toggletip (stillstats#38
 
   test.for(tables)(
     'in %s a sort by the other sources column is announced by its heading, "Other"',
-    async ([, selector]) => {
+    async ([, selector, address]) => {
       earningApi()
-      await render()
+      await render(address)
 
       await click(sortControlOf(selector))
 
@@ -259,9 +277,9 @@ describe('the other sources heading holds its note in a toggletip (stillstats#38
 
   test.for(tables)(
     'with the flag off, %s keeps the "Other sources" heading, with no info button',
-    async ([, selector]) => {
+    async ([, selector, address]) => {
       earningApi(false)
-      const container = await render()
+      const container = await render(address)
       const table = tableIn(container, selector)
 
       expect(sourceHeadingsOf(table)).toEqual(['Ads', 'YouTube Premium', 'Other sources'])
@@ -269,20 +287,32 @@ describe('the other sources heading holds its note in a toggletip (stillstats#38
     },
   )
 
-  test('with the flag off, the line on other sources follows the numbers table', async () => {
-    earningApi(false)
-    const container = await render()
-    const line = container.querySelector('.numbers-table')?.nextElementSibling
+  test.for(numbersTables)(
+    'with the flag off, on %s the line on other sources follows the numbers table',
+    async ([, address]) => {
+      earningApi(false)
+      const container = await render(address)
+      const line = container.querySelector('.numbers-table')?.nextElementSibling
 
-    expect(line?.matches('p.note')).toBe(true)
-    expect(line?.textContent).toBe(otherNote)
-  })
+      expect(line?.matches('p.note')).toBe(true)
+      expect(line?.textContent).toBe(otherNote)
+    },
+  )
 })
 
-/** Each table's revenue column heading, as each table names it, which the flag leaves as it is. */
+/**
+ * Each table's revenue column heading, as each table names it, which the flag leaves as it is, and
+ * the address the table shows on.
+ */
 const revenueTables = [
-  ['the numbers table', '.numbers-table table', 'Estimated revenue'],
-  ['the video list', '.video-list table', 'Revenue'],
+  ['the numbers table', '.numbers-table table', 'Estimated revenue', summaryAddress],
+  ['the video list', '.video-list table', 'Revenue', summaryAddress],
+  [
+    "a video's detail screen's numbers table",
+    '.numbers-table table',
+    'Estimated revenue',
+    videoAddress,
+  ],
 ] as const
 
 /** The heading in the table's first heading row whose text, without its sort mark, is `label`. */
@@ -313,9 +343,9 @@ function revenueInfoButtonOf(selector: string, label: string): HTMLButtonElement
 describe('with the revenue sources hidden, the revenue heading holds the note on other sources in a toggletip (stillstats#383)', () => {
   test.for(revenueTables)(
     'in %s the heading keeps its label, its info button is "About this revenue", and its toggletip holds the note, shown nowhere else',
-    async ([, selector, label]) => {
+    async ([, selector, label, address]) => {
       earningApi(true, false)
-      const container = await render()
+      const container = await render(address)
       const table = tableIn(container, selector)
 
       expect(table.querySelectorAll('thead > tr')).toHaveLength(1)
@@ -332,9 +362,9 @@ describe('with the revenue sources hidden, the revenue heading holds the note on
 
   test.for(revenueTables)(
     'in %s the toggletip opens on Enter and closes on Escape, with focus back on its button',
-    async ([, selector, label]) => {
+    async ([, selector, label, address]) => {
       earningApi(true, false)
-      await render()
+      await render(address)
       const button = revenueInfoButtonOf(selector, label)
 
       button.focus()
@@ -350,9 +380,9 @@ describe('with the revenue sources hidden, the revenue heading holds the note on
 
   test.for(revenueTables)(
     'in %s a press on the info button never sorts the column, and a press on its sort control never opens the toggletip',
-    async ([, selector, label]) => {
+    async ([, selector, label, address]) => {
       earningApi(true, false)
-      await render()
+      await render(address)
       const heading = () => headingLabelled(selector, label)
       const before = heading().getAttribute('aria-sort')
 
@@ -379,23 +409,26 @@ describe('with the revenue sources hidden, the revenue heading holds the note on
 
   test.for(revenueTables)(
     'with the flag off, %s keeps its revenue heading with no info button',
-    async ([, selector, label]) => {
+    async ([, selector, label, address]) => {
       earningApi(false, false)
-      const container = await render()
+      const container = await render(address)
 
       expect(headingLabelled(selector, label)).toBeTruthy()
       expect(infoButtonNamesIn(tableIn(container, selector))).toEqual([])
     },
   )
 
-  test('with the flag off, the line on other sources still follows the numbers table', async () => {
-    earningApi(false, false)
-    const container = await render()
-    const line = container.querySelector('.numbers-table')?.nextElementSibling
+  test.for(numbersTables)(
+    'with the flag off, on %s the line on other sources still follows the numbers table',
+    async ([, address]) => {
+      earningApi(false, false)
+      const container = await render(address)
+      const line = container.querySelector('.numbers-table')?.nextElementSibling
 
-    expect(line?.matches('p.note')).toBe(true)
-    expect(line?.textContent).toBe(otherNote)
-  })
+      expect(line?.matches('p.note')).toBe(true)
+      expect(line?.textContent).toBe(otherNote)
+    },
+  )
 })
 
 // The note on the stored history, word for word as the line above the list reads it with the flag

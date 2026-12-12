@@ -192,12 +192,13 @@
 // its card, or on Last 365 days when the impressions or CTR line is not "No history". At 1440px and 375px a real
 // press on "About this revenue" and on "About the stored history" opens each card's toggletip,
 // holding its note, inside the window, a real Escape closes it with focus back on its button, and
-// a real Enter on the button opens it again; at 1440px and 375px, in the numbers table and the
-// video list, the info button of the heading that holds the line on other sources, "Other" with
-// the revenue sources shown and the revenue heading with them hidden, sits inside its label's
-// lines and makes the heading row no taller, and a real press on it opens its toggletip, holding
-// that line, inside the window, without sorting the column, and a real Escape closes it with focus
-// back on the button (stillstats#383), as the video list's Impressions heading's "About the stored
+// a real Enter on the button opens it again; at 1440px and 375px, in the numbers table, the
+// video list and a video's detail screen's numbers table (stillstats#413), the info button of the
+// heading that holds the line on other sources, "Other" with the revenue sources shown and the
+// revenue heading with them hidden, sits inside its label's lines and makes the heading row no
+// taller, and a real press on it opens its toggletip, holding that line, inside the window,
+// without sorting the column, and a real Escape closes it with focus back on the button
+// (stillstats#383), as the video list's Impressions heading's "About the stored
 // history" does, holding the note on the stored history, which no line above the list holds
 // (stillstats#386); on the channel screen, alone and with the card comparison
 // on, and a video's detail screen at 1440px and 375px, it fails when the controls bar's
@@ -10555,13 +10556,14 @@ try {
     )
 
   // stillstats#383: with the summary rhythm on, at 1440px and at 375px in light mode, in
-  // Everything, on the paid sample channel, in the numbers table and then the video list, the
-  // heading that holds the line on other sources passes `headingNoteChecked` with that line. With
-  // the revenue sources shown that is the other sources heading, "Other", with "About other
-  // sources"; with them hidden it is the revenue heading, "Estimated revenue" in the numbers table
-  // and "Revenue" in the video list, with "About this revenue". No other heading in the numbers
-  // table holds a note, and in the video list only the Impressions heading does, on the stored
-  // history (stillstats#386).
+  // Everything, on the paid sample channel, in the numbers table and then the video list, and then
+  // in the numbers table of the newest video's detail screen (stillstats#413), the heading that
+  // holds the line on other sources passes `headingNoteChecked` with that line. With the revenue
+  // sources shown that is the other sources heading, "Other", with "About other sources"; with
+  // them hidden it is the revenue heading, "Estimated revenue" in a numbers table and "Revenue" in
+  // the video list, with "About this revenue". No other heading in a numbers table holds a note,
+  // and in the video list only the Impressions heading does, on the stored history
+  // (stillstats#386).
   const otherSourcesNotePlaces = [
     {
       sources: 'shown',
@@ -10592,16 +10594,28 @@ try {
             await preferencesCall('PUT', { revenueSources: sources === 'shown' })
             try {
               await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
-              await goTo({ path: '/app/', page: false })
-              for (const [table, selector, historyNoted] of [
-                ['numbers table', '.numbers-table table', false],
-                ['video list', '.video-list table', true],
+              const detailPath = `/app/videos/${encodeURIComponent(newestVideo.id)}`
+              let shownPath: string | null = null
+              for (const [table, path, kind, selector, historyNoted] of [
+                ['numbers table', '/app/', 'numbers table', '.numbers-table table', false],
+                ['video list', '/app/', 'video list', '.video-list table', true],
+                [
+                  "video's numbers table",
+                  detailPath,
+                  'numbers table',
+                  '.numbers-table table',
+                  false,
+                ],
               ] as const) {
+                if (path !== shownPath) {
+                  await goTo({ path, page: false })
+                  shownPath = path
+                }
                 await headingNoteChecked(
                   table,
                   selector,
                   name,
-                  labels[table],
+                  labels[kind],
                   (text) => text === revenueText.otherSourcesNote,
                 )
                 // The video list's Impressions heading holds the note on the stored history,
