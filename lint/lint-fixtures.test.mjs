@@ -293,6 +293,15 @@ describe('the Limits check, lint/test-limits.mjs', () => {
       ],
     },
     {
+      name: 'a test that names a saved page on a line that opens with a block comment',
+      placements: [
+        {
+          fixture: 'test-limits/saved-page-after-comment.ts',
+          at: 'apps/extension/src/surfaces/dashboard.test.ts',
+        },
+      ],
+    },
+    {
       name: 'a test whose first comment is not its Limits header',
       placements: [
         {
@@ -335,6 +344,49 @@ describe('the Limits check, lint/test-limits.mjs', () => {
       name: 'a module it imports that names a saved page only in a comment',
       placements: [
         { fixture: 'test-limits/selector-comment.ts', at: 'apps/extension/src/selectors/card.ts' },
+        {
+          fixture: 'test-limits/imports-selector.ts',
+          at: 'apps/extension/src/surfaces/selectors.test.ts',
+        },
+      ],
+    },
+    {
+      name: 'a test that names the fake Google server only in a comment',
+      placements: [
+        { fixture: 'test-limits/fake-google-comment.ts', at: 'apps/api/src/pure.test.ts' },
+      ],
+    },
+    {
+      name: 'a module it imports that names a saved-page helper only in a comment',
+      placements: [
+        { fixture: 'test-limits/saved-page.ts', at: 'apps/extension/src/surfaces/saved-pages.ts' },
+        { fixture: 'test-limits/helper-comment.ts', at: 'apps/extension/src/surfaces/testing.ts' },
+        {
+          fixture: 'test-limits/imports-helper.ts',
+          at: 'apps/extension/src/surfaces/page-watcher.test.ts',
+        },
+      ],
+    },
+    {
+      name: 'a module it imports that names a saved page only in a trailing comment',
+      placements: [
+        {
+          fixture: 'test-limits/selector-trailing-comment.ts',
+          at: 'apps/extension/src/selectors/card.ts',
+        },
+        {
+          fixture: 'test-limits/imports-selector.ts',
+          at: 'apps/extension/src/surfaces/selectors.test.ts',
+        },
+      ],
+    },
+    {
+      name: 'a module it imports that names a saved page only in a block comment',
+      placements: [
+        {
+          fixture: 'test-limits/selector-block-comment.ts',
+          at: 'apps/extension/src/selectors/card.ts',
+        },
         {
           fixture: 'test-limits/imports-selector.ts',
           at: 'apps/extension/src/surfaces/selectors.test.ts',

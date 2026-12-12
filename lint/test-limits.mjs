@@ -5,8 +5,8 @@
 //
 // A test stands in for Google when it imports packages/fake-google at run time, by its package
 // name or by a relative path into packages/fake-google/src, never by a type-only import, or names
-// a saved Studio or youtube.com page under apps/extension/test/fixtures outside a comment line, or
-// a module it imports by a relative path does either, as apps/api/test/start-api.ts and
+// a saved Studio or youtube.com page under apps/extension/test/fixtures outside a comment, or a
+// module it imports by a relative path does either, as apps/api/test/start-api.ts and
 // apps/extension/src/surfaces/saved-pages.ts do.
 //
 // It is a script, not a Biome plugin, because a GritQL plugin can neither match a comment nor read
@@ -25,7 +25,8 @@ const fakeGoogleImport =
 // A module of the fake Google server itself, which its own tests reach by a relative path.
 const fakeGoogleModule = /^packages\/fake-google\/src\//
 const savedPage = /fixtures\/(?:studio|youtube)\b/
-const commentLine = /^\s*(?:\/\/|\/\*|\*).*$/gm
+const stringOrComment =
+  /'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`|\/\/[^\n]*|\/\*[\s\S]*?\*\//g
 const typeOnlyImport =
   /^\s*(?:import|export)\s+type\s+(?:\{[^}]*\}|\*(?:\s+as\s+[\w$]+)?|[\w$]+)\s+from\s*['"][^'"]+['"]/gm
 const importType =
@@ -52,12 +53,20 @@ function resolve(file, specifier) {
   ].find((path) => existsSync(path) && statSync(path).isFile())
 }
 
+function stripComments(text) {
+  return text.replace(stringOrComment, (match) =>
+    match.startsWith('/') ? match.replace(/[^\n]/g, ' ') : match,
+  )
+}
+
 function standsInForGoogle(file, seen = new Set()) {
   if (seen.has(file)) return false
   seen.add(file)
-  const runtime = readFileSync(file, 'utf8').replace(typeOnlyImport, '').replace(importType, '')
+  const runtime = stripComments(readFileSync(file, 'utf8'))
+    .replace(typeOnlyImport, '')
+    .replace(importType, '')
   if (fakeGoogleImport.test(runtime)) return true
-  if (savedPage.test(runtime.replace(commentLine, ''))) return true
+  if (savedPage.test(runtime)) return true
   return [...runtime.matchAll(relativeImport)].some(([, specifier]) => {
     const module = resolve(file, specifier)
     if (module === undefined) return false
