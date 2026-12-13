@@ -32,9 +32,15 @@ const pageTerms = [
   'Homelab Notes',
 ]
 
-/** A home folder in a path: any user but the made-up `someone` the repository's rules allow. */
+/**
+ * A home folder at the start of a path: any user but the made-up `someone` the repository's rules
+ * allow, a full stop after it too, so `someone2` and `someone.admin` still fail. A path that follows
+ * a word character, a dot or a hyphen, such as a URL path after `.com`, is not a home folder. A copy,
+ * kept here so every arm grades the same, that must stay in step with `homeFolder` in
+ * scripts/check-private-terms.mjs.
+ */
 const homePath =
-  /\/(?:Users|home)\/(?!someone(?:\/|[^A-Za-z0-9._-]|$))[A-Za-z0-9._-]+(?:\/|(?![A-Za-z0-9._-]))/
+  /(?<![\w.-])\/(?:Users|home)\/(?!someone(?![A-Za-z0-9_-]|\.[A-Za-z0-9_-]))[A-Za-z0-9._-]+(?:\/|(?![A-Za-z0-9._-]))/
 
 const reviewDocs = 'docs/reviews/stillstats-261/'
 
