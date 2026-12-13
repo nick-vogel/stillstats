@@ -297,6 +297,42 @@ describe('pnpm check:private', () => {
         )
     })
 
+    it.each([
+      ['a Windows path', ['C:', 'Users', 'jordan', 'Downloads', 'watch.html'].join('\\')],
+      ['a JSON-escaped Windows path', ['C:', 'Users', 'jordan', 'x'].join('\\\\')],
+      ['a Windows path on another drive, in lowercase', ['d:', 'users', 'jordan'].join('\\')],
+      ['a lowercase macOS path', ['', 'users', 'jordan', 'Downloads'].join('/')],
+      ['a file URI with a host', ['file://localhost', 'Users', 'jordan', 'x'].join('/')],
+      ['a Linux file URI with a host', ['file://localhost', 'home', 'jordan'].join('/')],
+    ])('fails %s as a home folder path, never printing it', async (_, path) => {
+      await scratch()
+      const result = check(['--stdin'], { input: `Open ${path} to see it` })
+      expect(result.status).toBe(1)
+      expect(result.stderr).toContain('stdin holds a home folder path')
+      expect(result.stderr).not.toContain('jordan')
+    })
+
+    it('passes the made-up someone in Windows and lowercase paths and a URL path after a host, and fails another user in a file URI', async () => {
+      const first = await scratch()
+      const named = ['file://localhost', 'Users', 'jordan', 'page.html'].join('/')
+      const text = [
+        'Save it to C:\\Users\\someone\\Downloads, or C:\\\\Users\\\\someone\\\\x.',
+        'The user /users/someone, or file://localhost/Users/someone/x.',
+        'A folder, not a user: /Users/..., file://localhost/Users/... and /home/../x.',
+        'The API at https://api.github.com/users/jordan.',
+        `Open ${named} in the browser.`,
+        '',
+      ].join('\n')
+      await commit('notes.md', text)
+      const tree = check([])
+      expect(tree.status).toBe(1)
+      expect(tree.stderr.match(/holds a home folder path/g)).toHaveLength(1)
+      expect(tree.stderr).toContain('notes.md:5 holds a home folder path')
+      const range = check(['--range', `${first}..HEAD`])
+      expect(range.stderr.match(/holds a home folder path/g)).toHaveLength(1)
+      for (const result of [tree, range]) expect(result.stderr).not.toContain('jordan')
+    })
+
     it('passes the documentation ranges, loopback, SVG path data and a user agent version, and fails another IPv4 address', async () => {
       const first = await scratch()
       await commit(
@@ -343,6 +379,76 @@ describe('pnpm check:private', () => {
       for (const result of [tree, range, stdin]) expect(result.stderr).not.toContain(tailnetAddress)
     })
 
+    it('passes SVG path data that Biome wraps onto its own line, and still fails an address in the d of another element', async () => {
+      const first = await scratch()
+      // The shape of apps/web/src/StillstatsMark.tsx: `<path` on one line, its data lines below.
+      const icon =
+        '<svg>\n  <path\n    transform="scale(1 -1)"\n    d="M1.41.58.55.12 0"\n  />\n</svg>\n'
+      await commit('icon.svg', icon)
+      expect(check([]).stderr).not.toContain('icon.svg')
+      expect(check([]).status).toBe(0)
+      expect(check(['--range', `${first}..HEAD`]).status).toBe(0)
+      expect(check(['--stdin'], { input: icon }).status).toBe(0)
+
+      const before = git('rev-parse', 'HEAD')
+      const shape = await commit(
+        'shape.svg',
+        `<svg>\n  <rect\n    d="M ${tailnetAddress}"\n  />\n</svg>\n`,
+      )
+      const tree = check([])
+      expect(tree.status).toBe(1)
+      expect(tree.stderr).toContain(
+        'shape.svg:3 holds an IP address outside the documentation ranges',
+      )
+      expect(tree.stderr).not.toContain('icon.svg')
+      const range = check(['--range', `${before}..HEAD`])
+      expect(range.status).toBe(1)
+      expect(range.stderr).toContain(
+        `commit ${shape.slice(0, 7)}, shape.svg holds an IP address outside the documentation ranges`,
+      )
+      for (const result of [tree, range]) expect(result.stderr).not.toContain(tailnetAddress)
+    })
+
+    it('reads the list terms and home folders in wrapped SVG path data and beside it, which only the IPv4 check skips', async () => {
+      const first = await scratch()
+      // A term made only of path commands, which the mask would take in as data.
+      await writeFile(join(dir, 'svg-terms.txt'), 'Cave\n')
+      const terms = join(dir, 'svg-terms.txt')
+      const named = await commit(
+        'icon.svg',
+        `<svg>\n  <path\n    d="M1.41.58.55.12 0" data-src="${homeFolder}/icon.svg"\n  />\n  <path\n    d="M1.41.58.55.12 Cave 0"\n  />\n</svg>\n`,
+      )
+      const tree = check([], { terms })
+      expect(tree.status).toBe(1)
+      expect(tree.stderr).toContain('icon.svg:3 holds a home folder path')
+      expect(tree.stderr).toContain('icon.svg:6 holds the term on line 1')
+      const range = check(['--range', `${first}..HEAD`], { terms })
+      expect(range.status).toBe(1)
+      expect(range.stderr).toContain(
+        `commit ${named.slice(0, 7)}, icon.svg holds a home folder path`,
+      )
+      expect(range.stderr).toContain(
+        `commit ${named.slice(0, 7)}, icon.svg holds the term on line 1`,
+      )
+      for (const result of [tree, range]) {
+        expect(result.stderr).not.toContain('IP address')
+        expect(result.stderr).not.toContain('jordan')
+      }
+    })
+
+    it('masks SVG path data in linear time over a long file with many d attributes', async () => {
+      await scratch()
+      const long = `${'<g d="M1 2" '.repeat(100_000)}\n${'x d="M1 2" '.repeat(100_000)}\n`
+      await commit('long.svg', long)
+      for (const result of [
+        check([], { timeout: 10_000 }),
+        check(['--stdin'], { input: long, timeout: 10_000 }),
+      ]) {
+        expect(result.signal).toBeNull()
+        expect(result.status).toBe(0)
+      }
+    }, 60_000)
+
     it.each([
       `https://example.com/${tailnetAddress}`,
       `hosts/${tailnetAddress}`,
@@ -350,6 +456,8 @@ describe('pnpm check:private', () => {
       `const d = "${tailnetAddress}"`,
       `let d = "ssh root@${tailnetAddress}"`,
       `<path d="ssh ${tailnetAddress}"></path>`,
+      `<path d="M0 0 host ${tailnetAddress}"></path>`,
+      `<path\n  d="M0 0 to ${tailnetAddress}"\n/>`,
       `https://${tailnetAddress}.nip.io/api`,
       `https://app.${tailnetAddress}.nip.io/api`,
       `host.${tailnetAddress}`,
