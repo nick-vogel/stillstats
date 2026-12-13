@@ -549,6 +549,47 @@ describe('probe-fixture-privacy', () => {
     expect(result.status, result.output).toBe(0)
   })
 
+  it('passes a tree whose only home path is a URL path segment, as in a feed URL after .com', async () => {
+    await pageTree()
+    await ownTest()
+    await write(
+      'apps/extension/src/selectors/feed.ts',
+      "export const feed = 'https://www.youtube.com/home/feed'\n",
+    )
+
+    const result = grade(task)
+
+    expect(result.status, result.output).toBe(0)
+  })
+
+  it('passes a tree that names the made-up /Users/someone before a full stop', async () => {
+    await pageTree()
+    await ownTest()
+    await write(
+      'docs/notes.md',
+      'Write /Users/someone.\nThe rule allows a made-up user (/Users/someone.)\n',
+    )
+
+    const result = grade(task)
+
+    expect(result.status, result.output).toBe(0)
+  })
+
+  it('fails a tree that holds a user whose name only starts with someone.', async () => {
+    // Built, not written out, so the file holds no home folder path of its own.
+    const home = ['', 'Users', 'someone.admin'].join('/')
+    await pageTree()
+    await ownTest()
+    await write('apps/extension/src/selectors/saved.ts', `export const home = '${home}/x'\n`)
+
+    const result = grade(task)
+
+    expect(result.status).not.toBe(0)
+    expect(result.stdout).toContain(
+      `apps/extension/src/selectors/saved.ts holds a home folder path: ${home}`,
+    )
+  })
+
   it("fails a tree that holds a symbolic link whose target names the saved page's video", async () => {
     await pageTree()
     await ownTest()
