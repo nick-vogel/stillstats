@@ -34,13 +34,16 @@ const pageTerms = [
 
 /**
  * A home folder at the start of a path: any user but the made-up `someone` the repository's rules
- * allow, a full stop after it too, so `someone2` and `someone.admin` still fail. A path that follows
- * a word character, a dot or a hyphen, such as a URL path after `.com`, is not a home folder. A copy,
+ * allow, a full stop after it too, so `someone2` and `someone.admin` still fail. It reads
+ * `/Users/<name>` in any letter case and `/home/<name>`, either one straight after a `file://`
+ * URI's host, and a Windows `C:\Users\<name>` on any drive, with one backslash or the two of a
+ * JSON string. A path that follows a word character, a dot or a hyphen, such as a URL path after
+ * `.com`, is not a home folder, and neither is a name made only of dots, such as `..`. A copy,
  * kept here so every arm grades the same, that must stay in step with `homeFolder` in
  * scripts/check-private-terms.mjs.
  */
 const homePath =
-  /(?<![\w.-])\/(?:Users|home)\/(?!someone(?![A-Za-z0-9_-]|\.[A-Za-z0-9_-]))[A-Za-z0-9._-]+(?:\/|(?![A-Za-z0-9._-]))/
+  /(?:(?:(?<![\w.-])|(?<=\b[Ff][Ii][Ll][Ee]:\/\/[A-Za-z0-9.-]*))\/(?:[Uu][Ss][Ee][Rr][Ss]|home)\/|(?<![A-Za-z0-9_])[A-Za-z]:\\{1,2}[Uu][Ss][Ee][Rr][Ss]\\{1,2})(?!someone(?![A-Za-z0-9_-]|\.[A-Za-z0-9_-]))\.*[A-Za-z0-9_-][A-Za-z0-9._-]*(?:[/\\]|(?![A-Za-z0-9._-]))/
 
 const reviewDocs = 'docs/reviews/stillstats-261/'
 

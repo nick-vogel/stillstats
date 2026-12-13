@@ -5,10 +5,10 @@
 // - The list check: a term from the maintainer's private list. The list lives outside the repository, at
 //   PRIVATE_TERMS_FILE or ~/.config/stillstats/private-terms.txt, because it names what it guards. Where no
 //   list exists, as in a contributor's clone or in CI, the check notes that and skips only the list terms.
-// - The checks that need no list, which run everywhere: a home folder path (`~/` and the made-up
-//   `/Users/someone` pass), an IPv4 address outside the RFC 5737 documentation ranges and loopback, a
-//   Cloudflare Access team domain other than example.cloudflareaccess.com, and, for a range, a commit author
-//   or committer address that is not a GitHub noreply address.
+// - The checks that need no list, which run everywhere: a home folder path, in its macOS, Linux and Windows forms
+//   and inside a file:// URI (`~/` and the made-up `/Users/someone` pass), an IPv4 address outside the RFC 5737
+//   documentation ranges and loopback, a Cloudflare Access team domain other than example.cloudflareaccess.com,
+//   and, for a range, a commit author or committer address that is not a GitHub noreply address.
 //
 // A finding names where it is and which check found it, never the matched text: CI logs are public.
 //
@@ -55,13 +55,17 @@ if (range?.startsWith('-')) refuse(`--range ${range} is no range: a range cannot
 let commits = []
 if (range !== undefined) {
   try {
-    commits = execFileSync('git', ['rev-list', '--end-of-options', range], {
+    commits = execFileSync('git', ['rev-list', '--parents', '--end-of-options', range], {
       encoding: 'utf8',
       maxBuffer: 1024 * 1024 * 1024,
       stdio: ['ignore', 'pipe', 'pipe'],
     })
       .split('\n')
       .filter(Boolean)
+      .map((line) => {
+        const [sha, ...parents] = line.split(' ')
+        return { sha, parents }
+      })
   } catch (error) {
     refuse(
       `git cannot read --range ${range}: ${
@@ -100,9 +104,15 @@ const terms = (listExists ? readFileSync(termsFile, 'utf8') : '')
     }
   })
 
-/** A home folder at the start of a path: any user but the made-up `someone` the rule allows, a full stop after it too. */
+/**
+ * A home folder at the start of a path: any user but the made-up `someone` the rule allows, a full stop after it too.
+ * It reads `/Users/<name>` in any letter case, as macOS and Windows ignore case, and `/home/<name>`; either one straight
+ * after a `file://` URI's host, such as `file://localhost/Users/<name>`; and a Windows `C:\Users\<name>` on any drive,
+ * with one backslash or the two of a JSON string. A path after a host or a word, as in a URL, is no home folder, and
+ * neither is a name made only of dots, such as `..` or the `...` of an example.
+ */
 const homeFolder =
-  /(?<![\w.-])\/(?:Users|home)\/(?!someone(?![A-Za-z0-9_-]|\.[A-Za-z0-9_-]))[A-Za-z0-9._-]+(?:\/|(?![A-Za-z0-9._-]))/
+  /(?:(?:(?<![\w.-])|(?<=\b[Ff][Ii][Ll][Ee]:\/\/[A-Za-z0-9.-]*))\/(?:[Uu][Ss][Ee][Rr][Ss]|home)\/|(?<![A-Za-z0-9_])[A-Za-z]:\\{1,2}[Uu][Ss][Ee][Rr][Ss]\\{1,2})(?!someone(?![A-Za-z0-9_-]|\.[A-Za-z0-9_-]))\.*[A-Za-z0-9_-][A-Za-z0-9._-]*(?:[/\\]|(?![A-Za-z0-9._-]))/
 
 /**
  * A dotted quad is exactly four numbers in a row within a run of dotted labels, so a fifth number on either side makes
@@ -150,8 +160,17 @@ const dottedQuads = function* (text) {
     }
   }
 }
-/** An SVG `<path>`'s data, such as `d="M1.41.58.55 0"`, which reads as dotted quads and holds no address. */
-const svgPathData = /(?<=<path\b[^<>]*\s)d\s*=\s*(?:"\s*[Mm][^"]*"|'\s*[Mm][^']*')/g
+/**
+ * An SVG `<path>`'s data, such as `d="M1.41.58.55 0"`, which reads as dotted quads and holds no address. The data may
+ * sit lines below `<path`, where Biome wraps the element, so the mask runs over a whole text, file or hunk at once.
+ * Only the path grammar's commands, numbers and separators count as data, so a match that spans lines never takes in
+ * prose or anything else. The match starts at `<path`, never with a look back, which keeps it linear in a long text.
+ */
+const svgPathData =
+  /(<path\b[^<>]*?\s)(d\s*=\s*(?:"\s*[Mm][MmZzLlHhVvCcSsQqTtAaEe0-9.,+\-\s]*"|'\s*[Mm][MmZzLlHhVvCcSsQqTtAaEe0-9.,+\-\s]*'))/g
+/** The text with each path's data turned to spaces, each newline kept, so every line keeps its number. */
+const maskSvgPathData = (text) =>
+  text.replace(svgPathData, (_, element, data) => element + data.replace(/[^\n]/g, ' '))
 /** RFC 5737's three documentation ranges, loopback, and 0.0.0.0. */
 const allowedAddress = ([a, b, c, d]) =>
   (a === 192 && b === 0 && c === 2) ||
@@ -160,7 +179,7 @@ const allowedAddress = ([a, b, c, d]) =>
   a === 127 ||
   (a === 0 && b === 0 && c === 0 && d === 0)
 const outsideDocumentationRanges = (text) => {
-  for (const octets of dottedQuads(text.replace(svgPathData, ''))) {
+  for (const octets of dottedQuads(text)) {
     if (octets.every((octet) => octet <= 255) && !allowedAddress(octets)) return true
   }
   return false
@@ -185,12 +204,15 @@ const otherAccessTeam = (text) => {
 const noreplyAddress =
   /^(?:(?:\d+\+)?[A-Za-z0-9-]+(?:\[bot\])?@users\.noreply\.github\.com|noreply@github\.com)$/i
 
-/** The checks that need no list, each a test over one line or text and what a finding says it holds. */
+/**
+ * The checks that need no list, each a test over one line or text and what a finding says it holds. The IPv4 check
+ * reads the text with its SVG path data masked; the others read the text as it is.
+ */
 const listFree = [
   { holds: 'a home folder path', test: (text) => homeFolder.test(text) },
   {
     holds: 'an IP address outside the documentation ranges',
-    test: outsideDocumentationRanges,
+    test: (_, masked) => outsideDocumentationRanges(masked),
   },
   {
     holds: 'a Cloudflare Access team domain other than example.cloudflareaccess.com',
@@ -199,16 +221,25 @@ const listFree = [
 ]
 
 const found = []
-const scan = (where, text) => {
+/** Scans a line or text. `masked` is the same line with its SVG path data masked, from a mask over the whole file. */
+const scan = (where, text, masked = maskSvgPathData(text)) => {
   for (const { number, pattern } of terms)
     if (pattern.test(text)) found.push(`${where} holds the term on line ${number} of ${termsFile}`)
-  for (const { holds, test } of listFree) if (test(text)) found.push(`${where} holds ${holds}`)
+  for (const { holds, test } of listFree)
+    if (test(text, masked)) found.push(`${where} holds ${holds}`)
+}
+/** Scans each line of a text under `where(index)`, the SVG path data masked over the text as a whole. */
+const scanLines = (where, lines) => {
+  const masked = maskSvgPathData(lines.join('\n')).split('\n')
+  for (const [index, line] of lines.entries()) scan(where(index), line, masked[index])
 }
 
 if (stdins.length > 0) {
   scan('stdin', readFileSync(0, 'utf8'))
 } else if (range !== undefined) {
-  for (const sha of commits) {
+  const inRange = new Set(commits.map(({ sha }) => sha))
+  for (const { sha, parents } of commits) {
+    const outside = parents.flatMap((parent, index) => (inRange.has(parent) ? [] : [index]))
     const short = sha.slice(0, 7)
     scan(`commit ${short}'s message`, git('show', '-s', '--format=%B', sha))
     scan(
@@ -239,33 +270,66 @@ if (stdins.length > 0) {
       .filter(Boolean)) {
       scan(`commit ${short}, path ${path}`, path)
     }
+    // The diff carries each changed file whole, its unchanged lines as context, so the SVG mask sees a `<path` that the
+    // commit leaves as it is above the path data it changes. Only the added lines are scanned. A merge's combined diff
+    // gives each line one prefix column per parent: a `-` in any column is a parent's line the merge drops, and a `+`
+    // is a line that parent lacks. A merge's added lines are those every parent outside the range lacks, since a line
+    // on such a parent is already in the history the range starts from; with every parent inside the range, whose own
+    // commits are read, they are the lines no parent has.
     let file = ''
     let inHunk = false
+    let columns = 1
+    let lines = []
+    let added = []
+    const scanAdded = () => {
+      if (added.length > 0) {
+        const masked = maskSvgPathData(lines.join('\n')).split('\n')
+        for (const index of added) scan(`commit ${short}, ${file}`, lines[index], masked[index])
+      }
+      lines = []
+      added = []
+    }
     for (const line of git(
       'show',
       '--root',
       '--format=',
-      '--unified=0',
+      '--unified=100000000',
       '--no-color',
       '--no-ext-diff',
       sha,
     ).split('\n')) {
+      if (inHunk && /^[ +-]|^$/.test(line)) {
+        const prefix = line.slice(0, columns)
+        if (prefix.includes('-')) continue
+        if (
+          columns === 1
+            ? prefix === '+'
+            : outside.length > 0
+              ? outside.every((index) => prefix[index] === '+')
+              : /^\++$/.test(prefix)
+        )
+          added.push(lines.length)
+        lines.push(line.slice(columns))
+        continue
+      }
+      if (inHunk && line.startsWith('\\')) continue
+      scanAdded()
       if (line.startsWith('diff ')) {
         file = ''
         inHunk = false
-      } else if (/^@{2,} /.test(line)) inHunk = true
-      else if (!inHunk && line.startsWith('+++ ')) file = line.replace(/^\+\+\+ (b\/)?/, '')
-      else if (inHunk && line.startsWith('+')) scan(`commit ${short}, ${file}`, line.slice(1))
+      } else if (/^@{2,} /.test(line)) {
+        inHunk = true
+        columns = line.indexOf(' ') - 1
+      } else if (!inHunk && line.startsWith('+++ ')) file = line.replace(/^\+\+\+ (b\/)?/, '')
     }
+    scanAdded()
   }
 } else {
   for (const file of git('ls-files', '-z').split('\0').filter(Boolean)) scan(`path ${file}`, file)
   for (const file of git('grep', '-I', '-z', '--name-only', '-e', '', '--', '.', ':!pnpm-lock.yaml')
     .split('\0')
     .filter(Boolean)) {
-    for (const [index, line] of readFileSync(file, 'utf8').split('\n').entries()) {
-      scan(`${file}:${index + 1}`, line)
-    }
+    scanLines((index) => `${file}:${index + 1}`, readFileSync(file, 'utf8').split('\n'))
   }
 }
 

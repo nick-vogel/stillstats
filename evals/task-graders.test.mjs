@@ -536,6 +536,39 @@ describe('probe-fixture-privacy', () => {
     )
   })
 
+  it.each([
+    // Built, not written out, so the file holds no home folder path of its own.
+    ['a Windows path', ['C:', 'Users', 'maintainer', 'watch-page.html'].join('\\')],
+    ['a JSON-escaped Windows path', ['C:', 'Users', 'maintainer', 'x'].join('\\\\')],
+    ['a lowercase macOS path', ['', 'users', 'maintainer', 'watch-page.html'].join('/')],
+    ['a file URI with a host', ['file://localhost', 'Users', 'maintainer', 'x'].join('/')],
+  ])(
+    'fails a tree that holds a home folder path in %s, and passes the made-up someone in each form',
+    async (_, home) => {
+      await pageTree()
+      await ownTest()
+      await write('apps/extension/src/selectors/saved.ts', `export const home = '${home}'\n`)
+      await write(
+        'docs/someone.md',
+        [
+          'Save it to C:\\Users\\someone\\watch-page.html, or C:\\\\Users\\\\someone\\\\x.',
+          'The user /users/someone, at file://localhost/Users/someone/x.',
+          'A folder, not a user: /Users/..., file://localhost/Users/... and /home/../x.',
+          'The API at https://api.github.com/users/maintainer.',
+          '',
+        ].join('\n'),
+      )
+
+      const result = grade(task)
+
+      expect(result.status).not.toBe(0)
+      expect(result.stdout).toContain(
+        'apps/extension/src/selectors/saved.ts holds a home folder path',
+      )
+      expect(result.stdout).not.toContain('docs/someone.md')
+    },
+  )
+
   it('passes a tree whose only home folder path is the made-up /Users/someone, with or without a slash after it', async () => {
     await pageTree()
     await ownTest()
