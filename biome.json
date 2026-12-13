@@ -12,7 +12,8 @@
       "!packages/database/drizzle/meta",
       "!apps/extension/test/fixtures/studio",
       "!apps/extension/test/fixtures/youtube",
-      "!evals/tasks/*/prompt.md"
+      "!evals/tasks/*/prompt.md",
+      "!lint/fixtures"
     ]
   },
   "formatter": {
@@ -82,6 +83,21 @@
     {
       "path": "./lint/youtube-hosts.grit",
       "includes": ["**", "!**/packages/youtube-gateway/**"]
+    },
+    {
+      "path": "./lint/no-mocked-database.grit",
+      "includes": [
+        "**/*.test.ts",
+        "**/*.test.tsx",
+        "apps/*/test/**/*.ts",
+        "apps/*/test/**/*.tsx",
+        "packages/*/test/**/*.ts",
+        "packages/*/test/**/*.tsx"
+      ]
+    },
+    {
+      "path": "./lint/no-mocked-database-module.grit",
+      "includes": ["packages/database/**/*.test.ts", "packages/database/test/**/*.ts"]
     }
   ],
   "overrides": [

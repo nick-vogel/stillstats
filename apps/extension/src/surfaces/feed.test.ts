@@ -27,14 +27,13 @@ import type { UploadsRead } from '../product-api.ts'
 import { feed } from './feed.ts'
 import { lineClicks } from './line-clicks.ts'
 import { giveUpAfterMs, passEveryMs, reportThrough, watchPage } from './page-watcher.ts'
+import { loadYouTubePage, savedVideoIds, type YouTubePage } from './saved-pages.ts'
 import {
   capsuleOf,
   declaredFor,
   eventsIn,
   failingAcrossTheKeep,
   fakeYouTubeBackground,
-  loadYouTubePage,
-  savedVideoIds,
   separatorBefore,
   shownOn,
   studioChanges,
@@ -44,7 +43,6 @@ import {
   uploadsAskedIn,
   uploadsOf,
   videoIdsSentIn,
-  type YouTubePage,
 } from './testing.ts'
 import { surfaceText } from './text.ts'
 

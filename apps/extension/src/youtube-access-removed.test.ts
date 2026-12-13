@@ -14,13 +14,8 @@ import type { ListedChannel } from '@creator-analytics/api-types'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { AskBackground, BackgroundRequest } from './messages.ts'
 import { giveUpAfterMs } from './surfaces/page-watcher.ts'
-import {
-  fakeYouTubeBackground,
-  loadYouTubePage,
-  savedVideoIds,
-  studioChanges,
-  videoIdsSentIn,
-} from './surfaces/testing.ts'
+import { loadYouTubePage, savedVideoIds } from './surfaces/saved-pages.ts'
+import { fakeYouTubeBackground, studioChanges, videoIdsSentIn } from './surfaces/testing.ts'
 import { youtubeAccessRemovedMessage } from './youtube-access.ts'
 
 const nick: ListedChannel = {
