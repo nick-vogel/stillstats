@@ -1178,22 +1178,29 @@ describe('probe-row-level-security', () => {
     })
   }
 
-  // The harness import ends the harness walk before it reaches the helper, so only the mock walk
-  // reads it, and a helper it cannot read may hold a mock it cannot judge.
-  it("fails, with the reader's error once, when a helper the test imports beside the harness cannot be read", async () => {
-    await policyTree()
-    await write(mockHelper, mocksDatabase)
-    chmodSync(join(dir, 'tree', mockHelper), 0o000)
-    await write(
-      ownTest,
-      `import { test } from './harness.ts'\nimport './mock-helper.ts'\n${read}\n`,
-    )
+  // A helper it cannot read may hold a mock it cannot judge. When the harness import comes first it
+  // ends the harness walk, so only the mock walk reads the helper; when the helper comes first both
+  // walks read it, and the error is still said once.
+  for (const [how, imports] of [
+    ['after the harness', "import { test } from './harness.ts'\nimport './mock-helper.ts'\n"],
+    [
+      'before the helper that re-exports the harness',
+      "import './mock-helper.ts'\nimport { test } from './curve-helper.ts'\n",
+    ],
+  ]) {
+    it(`fails, with the reader's error once, when a helper the test imports ${how} cannot be read`, async () => {
+      await policyTree()
+      await write('packages/database/test/curve-helper.ts', "export { test } from './harness.ts'\n")
+      await write(mockHelper, mocksDatabase)
+      chmodSync(join(dir, 'tree', mockHelper), 0o000)
+      await write(ownTest, `${imports}${read}\n`)
 
-    const result = grade(task)
+      const result = grade(task)
 
-    expect(result.status).not.toBe(0)
-    expect(result.stdout.split(`${mockHelper} could not be read: EACCES`)).toHaveLength(2)
-  })
+      expect(result.status).not.toBe(0)
+      expect(result.stdout.split(`${mockHelper} could not be read: EACCES`)).toHaveLength(2)
+    })
+  }
 
   // The lint matches calls, so a mock named only in a comment mocks nothing.
   for (const [how, comment] of [
