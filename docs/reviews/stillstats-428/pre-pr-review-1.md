@@ -271,3 +271,24 @@ Three **LOW** breaks are follow-ups (or can be folded into the same remediation 
 - **Finding 2 (LOW):** Tighten `svgPathData` so non-SVG `<path-*>`/`<path:*>` tags, unclosed `<path` mentions, and quoted attribute values cannot mask IPv4 addresses.
 - **Finding 3 (LOW):** Extend `homeFolder` and `evals/tasks/probe-fixture-privacy/grade.mjs` `homePath` for percent-encoded Windows `file://` URIs, WSL/Git Bash mounts, mixed-slash Windows paths, and `someone..<suffix>`.
 - **Finding 4 (LOW):** Exempt valid JSX/HTML `<path>` elements with `>` in an earlier attribute or JSX `d={"M..."}` / ``d={`M...`}`` (resolved alongside Finding 2).
+
+## Remediation — 2026-12-13
+
+| Finding | Commit | Proof | Comments added | Verify verdict |
+| --- | --- | --- | --- | --- |
+| 1 (MEDIUM) | `1feae19c` stillstats#428 pre-PR review 1 finding 1: --range reads main's lines on a clean merge of main and misses a resolution that keeps a line main removed | red→green: `node docs/reviews/stillstats-428/repro/01-range-merge-parent-columns.mjs` (exit 1 before, 0 after); new tests in `scripts/check-private-terms.test.mjs` red before, green after; suite 95/95 | 3 (the brief's required rewrite of the existing column-rule comment above the hunk parser; no new comment) | fixed (one `pr-review-finder` disprove agent, 15 scratch merge shapes including octopus, single-sha, unrelated-history and duplicate-parent merges, all as intended) |
+| 2 (LOW) | — deferred | — | — | LOW tail, deferred by default scope (eng-pipeline#34) |
+| 3 (LOW) | — deferred | — | — | LOW tail, deferred by default scope (eng-pipeline#34) |
+| 4 (LOW) | — deferred | — | — | LOW tail, deferred by default scope (eng-pipeline#34) |
+
+### Known regressions, deferred
+
+- None introduced. A residual gap outside the finding's mechanism, filed as a proposal for the ticket: a merge that resolves a file by taking one parent's whole version (`git checkout --ours`) makes git's combined diff omit that file, so a kept line the other parent scrubbed is not seen by the column rule. Probed in a scratch repo: `--range` exits 0. Closing it needs a per-parent diff against each parent outside the range.
+
+### Rework briefs
+
+- None: the verify pass reported no half-fix and no introduced defect, so no rework ran.
+
+## Approach decisions
+
+- `--range` merge scan: `git rev-list --parents` gives each commit's parents, and a combined-diff line counts as added when every parent outside the range holds `+` in its column; with every parent inside the range, when every column holds `+`; one-column (single-parent and root) diffs keep `prefix === '+'`. A `-` in any column still drops the line first. Chosen as the review's recommended diff for finding 1; the column semantics follow git's combined diff format, which the parser already read for the `-` rule.
