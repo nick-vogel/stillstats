@@ -43,20 +43,38 @@ jobs:
         run: node scripts/check-private-terms.mjs
       # A push to any branch but main reads all the branch holds beyond main, so merging main in reads none of
       # main's own history, and a push whose run a later push superseded in the queue is still read. A push to
-      # main reads from its previous tip, or from origin/main when there is none or the clone lacks it.
+      # main reads from its previous tip, and a push that creates main reads all its history. A push to main whose
+      # previous tip the clone lacks, as after a force push, reads the tip's own commit and then fails, since what
+      # the push replaced cannot be read.
       - name: The lines, messages and addresses the push adds
         if: github.event_name == 'push'
         env:
           BEFORE: ${{ github.event.before }}
           CREATED: ${{ github.event.created }}
         run: |
-          if [ "$GITHUB_REF" != refs/heads/main ] || [ "$CREATED" = true ] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
-            base=origin/main
+          missing=
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            range="origin/main..$GITHUB_SHA"
+          elif [ "$CREATED" = true ]; then
+            range="$GITHUB_SHA"
+          elif git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            range="$BEFORE..$GITHUB_SHA"
           else
-            base=$BEFORE
+            missing=true
+            if git rev-parse -q --verify "$GITHUB_SHA^1" >/dev/null; then
+              range="$GITHUB_SHA^1..$GITHUB_SHA"
+            else
+              range="$GITHUB_SHA"
+            fi
           fi
-          echo "Reading $base..$GITHUB_SHA"
-          node scripts/check-private-terms.mjs --range "$base..$GITHUB_SHA"
+          echo "Reading $range"
+          status=0
+          node scripts/check-private-terms.mjs --range "$range" || status=$?
+          if [ -n "$missing" ]; then
+            echo "::error::The clone lacks main's previous tip $BEFORE, so what this push replaced cannot be read"
+            exit 1
+          fi
+          exit "$status"
       # A pull request from a fork fires no push here, so its commits are read at this step.
       - name: The lines, messages and addresses the pull request adds
         if: github.event_name == 'pull_request'
