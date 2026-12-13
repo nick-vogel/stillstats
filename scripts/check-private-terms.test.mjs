@@ -566,5 +566,73 @@ describe('pnpm check:private', () => {
       expect(result.status).toBe(1)
       expect(result.stderr).toContain('holds an IP address outside the documentation ranges')
     })
+
+    // A force push to main leaves its previous tip out of the clone, since checkout fetches only what is
+    // reachable, and origin/main is then the pushed tip itself.
+    const missingTip = 'f'.repeat(40)
+
+    it('fails a push to main whose previous tip the clone lacks, even when the tip is clean', async () => {
+      await scratch()
+      const pushed = await commit('notes.md', 'clean\n')
+      git('update-ref', 'refs/remotes/origin/main', pushed)
+      const result = await pushStep({
+        BEFORE: missingTip,
+        GITHUB_SHA: pushed,
+        GITHUB_REF: 'refs/heads/main',
+      })
+      expect(result.status).toBe(1)
+      expect(result.stdout).toContain(`::error::The clone lacks main's previous tip ${missingTip}`)
+    })
+
+    it("still reads the tip's own commit when main's previous tip is missing, and prints what it finds", async () => {
+      await scratch()
+      const pushed = await commit('notes.md', `host ${tailnetAddress}\n`)
+      git('update-ref', 'refs/remotes/origin/main', pushed)
+      const result = await pushStep({
+        BEFORE: missingTip,
+        GITHUB_SHA: pushed,
+        GITHUB_REF: 'refs/heads/main',
+      })
+      expect(result.status).toBe(1)
+      expect(result.stderr).toContain('holds an IP address outside the documentation ranges')
+      expect(result.stdout).toContain(`::error::The clone lacks main's previous tip ${missingTip}`)
+    })
+
+    it("reads the root commit when main's previous tip is missing and the tip has no parent", async () => {
+      dir = await mkdtemp(join(tmpdir(), 'private-terms-'))
+      git('init', '-q', '-b', 'main')
+      git('config', 'user.name', 'Maintainer')
+      git('config', 'user.email', 'maintainer@users.noreply.github.com')
+      const root = await commit('notes.md', `host ${tailnetAddress}\n`, 'First commit')
+      git('update-ref', 'refs/remotes/origin/main', root)
+      const result = await pushStep({
+        BEFORE: missingTip,
+        GITHUB_SHA: root,
+        GITHUB_REF: 'refs/heads/main',
+      })
+      expect(result.status).toBe(1)
+      expect(result.stderr).toContain('holds an IP address outside the documentation ranges')
+      expect(result.stderr).not.toContain('cannot read --range')
+      expect(result.stdout).toContain(`::error::The clone lacks main's previous tip ${missingTip}`)
+    })
+
+    it('reads every commit a push that creates main carries, and passes a clean one', async () => {
+      const created = { BEFORE: '0'.repeat(40), CREATED: 'true', GITHUB_REF: 'refs/heads/main' }
+      await scratch()
+      await commit('notes.md', `host ${tailnetAddress}\n`)
+      const tip = await commit('notes.md', 'clean\n')
+      git('update-ref', 'refs/remotes/origin/main', tip)
+      const dirty = await pushStep({ ...created, GITHUB_SHA: tip })
+      expect(dirty.status).toBe(1)
+      expect(dirty.stderr).toContain('holds an IP address outside the documentation ranges')
+
+      await rm(dir, { recursive: true, force: true })
+      await scratch()
+      const cleanTip = await commit('notes.md', 'clean\n')
+      git('update-ref', 'refs/remotes/origin/main', cleanTip)
+      const clean = await pushStep({ ...created, GITHUB_SHA: cleanTip })
+      expect(clean.status).toBe(0)
+      expect(clean.stdout).toContain(`Reading ${cleanTip}`)
+    })
   })
 })
