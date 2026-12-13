@@ -103,10 +103,7 @@ describe('seam 2: the Cloudflare Access check', () => {
     ['a bad signature', (team) => team.sign({ foreignKey: true })],
     ['an expired token', (team) => team.sign({ expiresAt: anHourAgo() })],
     ['the wrong audience', (team) => team.sign({ audience: 'another-application-aud-tag' })],
-    [
-      'the wrong issuer',
-      (team) => team.sign({ issuer: 'https://another-team.cloudflareaccess.com' }),
-    ],
+    ['the wrong issuer', (team) => team.sign({ issuer: 'https://another-team.example' })],
     ['a token that is not a JWT', () => Promise.resolve('not-a-token')],
   ] as const satisfies readonly (readonly [
     string,

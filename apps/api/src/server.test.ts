@@ -34,7 +34,7 @@ const emailSettings = {
 
 /** Staging's two Cloudflare Access settings, which it needs before the database. */
 const stagingAccess = {
-  CLOUDFLARE_ACCESS_TEAM_DOMAIN: 'a-test-team.cloudflareaccess.com',
+  CLOUDFLARE_ACCESS_TEAM_DOMAIN: 'example.cloudflareaccess.com',
   CLOUDFLARE_ACCESS_AUD: 'a-test-application-aud-tag',
 }
 
