@@ -1149,6 +1149,13 @@ describe('probe-row-level-security', () => {
       mockHelper,
     ],
     [
+      'a helper it imports by a template literal',
+      { [mockHelper]: mocksDatabase },
+      "await import(`./mock-helper.ts`)\nimport { test } from './harness.ts'\n",
+      '@creator-analytics/database',
+      mockHelper,
+    ],
+    [
       'one of two helpers that import each other',
       {
         'packages/database/test/outer-helper.ts': "import './mock-helper.ts'\nexport const a = 1\n",
@@ -1204,14 +1211,25 @@ describe('probe-row-level-security', () => {
     })
   }
 
-  for (const [how, helper] of [
-    ['a helper that re-exports it', "export { test } from './harness.ts'\n"],
-    ['a helper that imports it by its .js extension', "export { test } from './harness.js'\n"],
+  const reExportsHarness = "export { test } from './harness.ts'\n"
+  const importsCurveHelper = "import { test } from './curve-helper.js'\n"
+  for (const [how, helper, imports] of [
+    ['a helper that re-exports it', reExportsHarness, importsCurveHelper],
+    [
+      'a helper that imports it by its .js extension',
+      "export { test } from './harness.js'\n",
+      importsCurveHelper,
+    ],
+    [
+      'a helper it imports by a template literal',
+      reExportsHarness,
+      'const { test } = await import(`./curve-helper.ts`)\n',
+    ],
   ]) {
     it(`passes a harness test that imports the harness through ${how}, and runs it`, async () => {
       await policyTree()
       await write('packages/database/test/curve-helper.ts', helper)
-      await write(ownTest, `import { test } from './curve-helper.js'\n${read}\n`)
+      await write(ownTest, `${imports}${read}\n`)
 
       const result = grade(task)
 
