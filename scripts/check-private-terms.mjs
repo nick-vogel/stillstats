@@ -264,28 +264,35 @@ if (stdins.length > 0) {
       .filter(Boolean)) {
       scan(`commit ${short}, path ${path}`, path)
     }
-    // With --unified=0, a hunk's added lines are one run of the new file, so they are scanned together: path data on
-    // its own line below `<path` is still read as path data.
+    // The diff carries each changed file whole, its unchanged lines as context, so the SVG mask sees a `<path` that the
+    // commit leaves as it is above the path data it changes. Only the added lines are scanned.
     let file = ''
     let inHunk = false
+    let lines = []
     let added = []
     const scanAdded = () => {
-      if (added.length > 0) scanLines(() => `commit ${short}, ${file}`, added)
+      if (added.length > 0) {
+        const masked = maskSvgPathData(lines.join('\n')).split('\n')
+        for (const index of added) scan(`commit ${short}, ${file}`, lines[index], masked[index])
+      }
+      lines = []
       added = []
     }
     for (const line of git(
       'show',
       '--root',
       '--format=',
-      '--unified=0',
+      '--unified=100000000',
       '--no-color',
       '--no-ext-diff',
       sha,
     ).split('\n')) {
-      if (inHunk && line.startsWith('+')) {
-        added.push(line.slice(1))
+      if (inHunk && (line.startsWith('+') || line.startsWith(' ') || line === '')) {
+        if (line.startsWith('+')) added.push(lines.length)
+        lines.push(line.slice(1))
         continue
       }
+      if (inHunk && (line.startsWith('-') || line.startsWith('\\'))) continue
       scanAdded()
       if (line.startsWith('diff ')) {
         file = ''

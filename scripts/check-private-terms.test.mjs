@@ -409,6 +409,26 @@ describe('pnpm check:private', () => {
       for (const result of [tree, range]) expect(result.stderr).not.toContain(tailnetAddress)
     })
 
+    it('passes a commit that changes only the data of a wrapped SVG path, and reads only the lines a commit adds', async () => {
+      await scratch()
+      const icon = (data, transform = 'scale(1 -1)') =>
+        `<svg>\n  <path\n    transform="${transform}"\n    d="${data}"\n  />\n</svg>\n`
+      await commit('icon.svg', icon('M0 0z'))
+      await commit('hosts.md', `The box was on ${tailnetAddress}.\n`)
+      // Only the d line changes: `<path` and the transform line stay as they were.
+      const before = git('rev-parse', 'HEAD')
+      await commit('icon.svg', icon(['M1', '41', '58', '55.12 0'].join('.')))
+      // `<path` and d change, with the unchanged transform line between them.
+      await commit(
+        'icon.svg',
+        icon(['M1', '41', '58', '55.13 0'].join('.')).replace('<path', '<path class="mark"'),
+      )
+      await commit('hosts.md', `The box was on ${tailnetAddress}.\nIt moved.\n`)
+      const range = check(['--range', `${before}..HEAD`])
+      expect(range.stderr).toBe('')
+      expect(range.status).toBe(0)
+    })
+
     it('reads the list terms and home folders in wrapped SVG path data and beside it, which only the IPv4 check skips', async () => {
       const first = await scratch()
       // A term made only of path commands, which the mask would take in as data.
