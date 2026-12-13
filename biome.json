@@ -86,18 +86,11 @@
     },
     {
       "path": "./lint/no-mocked-database.grit",
-      "includes": [
-        "**/*.test.ts",
-        "**/*.test.tsx",
-        "apps/*/test/**/*.ts",
-        "apps/*/test/**/*.tsx",
-        "packages/*/test/**/*.ts",
-        "packages/*/test/**/*.tsx"
-      ]
+      "includes": ["**/*.ts", "**/*.tsx"]
     },
     {
       "path": "./lint/no-mocked-database-module.grit",
-      "includes": ["packages/database/**/*.test.ts", "packages/database/test/**/*.ts"]
+      "includes": ["packages/database/**/*.ts", "packages/database/**/*.tsx"]
     }
   ],
   "overrides": [

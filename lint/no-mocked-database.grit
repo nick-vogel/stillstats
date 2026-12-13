@@ -1,18 +1,19 @@
 language js
 
 // A vi.mock or vi.doMock of a database module: a specifier that names the database package, Drizzle
-// or Postgres, or is exactly `pg`. Only Postgres through the harness can show which rows row-level
-// security lets through (ADR 0002), so a test that mocks the database makes no claim about them.
-// lint/no-mocked-database-module.grit covers the relative modules inside packages/database, which
-// this pattern cannot name. biome.json scopes both to tests.
+// or Postgres, or is `pg`, `pg-pool`, or a subpath of either. Only Postgres through the harness can
+// show which rows row-level security lets through (ADR 0002), so a test that mocks the database makes
+// no claim about them. lint/no-mocked-database-module.grit covers the relative modules inside
+// packages/database, which this pattern cannot name. biome.json runs this one on every TypeScript
+// file, a test helper under src/ included, since no production file calls vi.mock.
 or {
   `vi.mock($specifier, $...)`,
   `vi.doMock($specifier, $...)`
 } as $mock where {
   $specifier <: or {
-    r"^['\"`](?:[^'\"`$]*(?:database|drizzle|postgres)[^'\"`$]*|pg)['\"`]$",
+    r"^['\"`](?:[^'\"`$]*(?:database|drizzle|postgres)[^'\"`$]*|pg(?:-pool)?(?:/[^'\"`$]*)?)['\"`]$",
     `import($module)` where {
-      $module <: r"^['\"`](?:[^'\"`$]*(?:database|drizzle|postgres)[^'\"`$]*|pg)['\"`]$"
+      $module <: r"^['\"`](?:[^'\"`$]*(?:database|drizzle|postgres)[^'\"`$]*|pg(?:-pool)?(?:/[^'\"`$]*)?)['\"`]$"
     }
   },
   register_diagnostic(span=$mock, message="A test that mocks the database cannot show which rows row-level security lets through (ADR 0002).")

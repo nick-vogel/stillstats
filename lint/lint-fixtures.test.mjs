@@ -128,6 +128,21 @@ describe('the mocked-database rule, lint/no-mocked-database.grit and its -module
       expected: [`3: ${mocked}`],
     },
     {
+      fixture: 'no-mocked-database/pg-subpath.ts',
+      at: 'apps/api/src/pg-subpath.test.ts',
+      expected: [`3: ${mocked}`],
+    },
+    {
+      fixture: 'no-mocked-database/pg-pool.ts',
+      at: 'apps/api/src/pg-pool.test.ts',
+      expected: [`3: ${mocked}`],
+    },
+    {
+      fixture: 'no-mocked-database/pg-pool-import.ts',
+      at: 'packages/accounts/test/pool-setup.ts',
+      expected: [`3: ${mocked}`],
+    },
+    {
       fixture: 'no-mocked-database/drizzle.ts',
       at: 'apps/web/src/reads.test.tsx',
       expected: [`3: ${mocked}`],
@@ -198,9 +213,29 @@ describe('the mocked-database rule, lint/no-mocked-database.grit and its -module
       expected: [],
     },
     {
+      fixture: 'no-mocked-database/pg-boss.ts',
+      at: 'apps/worker/src/queue.test.ts',
+      expected: [`3: ${mocked}`],
+    },
+    {
       fixture: 'no-mocked-database/database-package.ts',
       at: 'apps/api/src/setup.ts',
-      expected: [],
+      expected: [`3: ${mocked}`],
+    },
+    {
+      fixture: 'no-mocked-database/database-package.ts',
+      at: 'apps/api/src/test-helper.ts',
+      expected: [`3: ${mocked}`],
+    },
+    {
+      fixture: 'no-mocked-database/relative-module.ts',
+      at: 'packages/database/src/test-helper.ts',
+      expected: [`3: ${mocked}`],
+    },
+    {
+      fixture: 'no-mocked-database/database-and-analytics.ts',
+      at: 'apps/web/src/test-setup.ts',
+      expected: [`3: ${mocked}`],
     },
   ])
 })
