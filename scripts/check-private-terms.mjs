@@ -265,9 +265,12 @@ if (stdins.length > 0) {
       scan(`commit ${short}, path ${path}`, path)
     }
     // The diff carries each changed file whole, its unchanged lines as context, so the SVG mask sees a `<path` that the
-    // commit leaves as it is above the path data it changes. Only the added lines are scanned.
+    // commit leaves as it is above the path data it changes. Only the added lines are scanned. A merge's combined diff
+    // gives each line one prefix column per parent: a `-` in any column is a parent's line the merge drops, and a `+`
+    // in the first is a line the merge adds to its first parent.
     let file = ''
     let inHunk = false
+    let columns = 1
     let lines = []
     let added = []
     const scanAdded = () => {
@@ -287,18 +290,22 @@ if (stdins.length > 0) {
       '--no-ext-diff',
       sha,
     ).split('\n')) {
-      if (inHunk && (line.startsWith('+') || line.startsWith(' ') || line === '')) {
-        if (line.startsWith('+')) added.push(lines.length)
-        lines.push(line.slice(1))
+      if (inHunk && /^[ +-]|^$/.test(line)) {
+        const prefix = line.slice(0, columns)
+        if (prefix.includes('-')) continue
+        if (prefix.startsWith('+')) added.push(lines.length)
+        lines.push(line.slice(columns))
         continue
       }
-      if (inHunk && (line.startsWith('-') || line.startsWith('\\'))) continue
+      if (inHunk && line.startsWith('\\')) continue
       scanAdded()
       if (line.startsWith('diff ')) {
         file = ''
         inHunk = false
-      } else if (/^@{2,} /.test(line)) inHunk = true
-      else if (!inHunk && line.startsWith('+++ ')) file = line.replace(/^\+\+\+ (b\/)?/, '')
+      } else if (/^@{2,} /.test(line)) {
+        inHunk = true
+        columns = line.indexOf(' ') - 1
+      } else if (!inHunk && line.startsWith('+++ ')) file = line.replace(/^\+\+\+ (b\/)?/, '')
     }
     scanAdded()
   }

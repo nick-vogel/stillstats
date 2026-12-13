@@ -48,6 +48,21 @@ async function commit(file, text, message = 'A change') {
   return git('rev-parse', 'HEAD')
 }
 
+// Merges a side branch into main with `resolved` in place of both sides' `file`. A resolution that differs from both
+// parents makes `git show` print a combined diff: one prefix column per parent, and each parent's lost lines in it.
+async function merge(file, ours, theirs, resolved) {
+  git('checkout', '-q', '-b', 'side')
+  await commit(file, theirs)
+  git('checkout', '-q', 'main')
+  await commit(file, ours)
+  spawnSync('git', ['merge', '-q', '--no-commit', '--no-ff', 'side'], { cwd: dir })
+  await writeFile(join(dir, file), resolved)
+  git('add', file)
+  git('commit', '-q', '--no-edit')
+  git('branch', '-q', '-D', 'side')
+  return git('rev-parse', 'HEAD')
+}
+
 function check(args, { terms = join(dir, 'terms.txt'), input, timeout } = {}) {
   return spawnSync('node', [SCRIPT, ...args], {
     cwd: dir,
@@ -427,6 +442,40 @@ describe('pnpm check:private', () => {
       const range = check(['--range', `${before}..HEAD`])
       expect(range.stderr).toBe('')
       expect(range.status).toBe(0)
+    })
+
+    it('passes a merge that resolves a conflict in the data of a wrapped SVG path', async () => {
+      await scratch()
+      const icon = (data, indent = '    ') =>
+        `<svg>\n  <path\n${indent}transform="scale(1 -1)"\n${indent}d="${data}"\n  />\n</svg>\n`
+      const dotted = ['M1', '41', '58', '55.12 0'].join('.')
+      await commit('icon.svg', icon('M0 0z'))
+      await commit('flat.svg', icon('M0 0z', ''))
+      const before = git('rev-parse', 'HEAD')
+      await merge('icon.svg', icon('M2 2z'), icon('M3 3z'), icon(dotted))
+      await merge('flat.svg', icon('M2 2z', ''), icon('M3 3z', ''), icon(dotted, ''))
+      const range = check(['--range', `${before}..HEAD`])
+      expect(range.stderr).toBe('')
+      expect(range.status).toBe(0)
+    })
+
+    it("fails a merge that drops one parent's <path line above an address in another element's d", async () => {
+      await scratch()
+      const shape = (data, path = '') => `<svg>\n  <rect\n${path}  d="${data}"\n  />\n</svg>\n`
+      await commit('shape.svg', shape('M0 0z'))
+      const before = git('rev-parse', 'HEAD')
+      const merged = await merge(
+        'shape.svg',
+        shape('M2 2z'),
+        shape('M2 2z', '  <path\n'),
+        shape(`M ${tailnetAddress}`),
+      )
+      const range = check(['--range', `${before}..HEAD`])
+      expect(range.status).toBe(1)
+      expect(range.stderr).toContain(
+        `commit ${merged.slice(0, 7)}, shape.svg holds an IP address outside the documentation ranges`,
+      )
+      expect(range.stderr).not.toContain(tailnetAddress)
     })
 
     it('reads the list terms and home folders in wrapped SVG path data and beside it, which only the IPv4 check skips', async () => {
