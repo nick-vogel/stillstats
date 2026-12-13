@@ -478,6 +478,25 @@ describe('pnpm check:private', () => {
       expect(range.stderr).not.toContain(tailnetAddress)
     })
 
+    it('fails a merge that keeps a line its parent outside the range removed, whichever parent that is', async () => {
+      const kept = `old ${tailnetAddress}\nline2-kept\nline2-scrubbed\n`
+      for (const [ours, theirs, outside] of [
+        [`old ${tailnetAddress}\nline2-kept\n`, 'scrubbed\nline2-scrubbed\n', '^2'],
+        ['scrubbed\nline2-scrubbed\n', `old ${tailnetAddress}\nline2-kept\n`, '^1'],
+      ]) {
+        await scratch()
+        await commit('notes.md', `old ${tailnetAddress}\nline2\n`)
+        const merged = await merge('notes.md', ours, theirs, kept)
+        const range = check(['--range', `${merged}${outside}..${merged}`])
+        expect(range.status).toBe(1)
+        expect(range.stderr).toContain(
+          `commit ${merged.slice(0, 7)}, notes.md holds an IP address outside the documentation ranges`,
+        )
+        expect(range.stderr).not.toContain(tailnetAddress)
+        await rm(dir, { recursive: true, force: true })
+      }
+    })
+
     it('reads the list terms and home folders in wrapped SVG path data and beside it, which only the IPv4 check skips', async () => {
       const first = await scratch()
       // A term made only of path commands, which the mask would take in as data.
@@ -713,6 +732,30 @@ describe('pnpm check:private', () => {
         GITHUB_SHA: git('rev-parse', 'HEAD'),
         GITHUB_REF: 'refs/heads/feature',
       })
+      expect(result.status).toBe(0)
+    })
+
+    it("passes a branch that merges main where both changed one file, without reading main's lines in it", async () => {
+      await scratch()
+      const notes = (edits) =>
+        `${Array.from({ length: 20 }, (_, i) => edits[i] ?? `line ${i + 1}`).join('\n')}\n`
+      await commit('notes.md', notes({}))
+      git('checkout', '-q', '-b', 'feature')
+      const before = await commit('notes.md', notes({ 19: 'a feature edit' }))
+      git('checkout', '-q', 'main')
+      git(
+        'update-ref',
+        'refs/remotes/origin/main',
+        await commit('notes.md', notes({ 0: `host ${tailnetAddress}` }), 'An old main line'),
+      )
+      git('checkout', '-q', 'feature')
+      git('merge', '-q', '--no-edit', 'origin/main')
+      const result = await pushStep({
+        BEFORE: before,
+        GITHUB_SHA: git('rev-parse', 'HEAD'),
+        GITHUB_REF: 'refs/heads/feature',
+      })
+      expect(result.stderr).not.toContain('notes.md')
       expect(result.status).toBe(0)
     })
 

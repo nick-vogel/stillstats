@@ -55,13 +55,17 @@ if (range?.startsWith('-')) refuse(`--range ${range} is no range: a range cannot
 let commits = []
 if (range !== undefined) {
   try {
-    commits = execFileSync('git', ['rev-list', '--end-of-options', range], {
+    commits = execFileSync('git', ['rev-list', '--parents', '--end-of-options', range], {
       encoding: 'utf8',
       maxBuffer: 1024 * 1024 * 1024,
       stdio: ['ignore', 'pipe', 'pipe'],
     })
       .split('\n')
       .filter(Boolean)
+      .map((line) => {
+        const [sha, ...parents] = line.split(' ')
+        return { sha, parents }
+      })
   } catch (error) {
     refuse(
       `git cannot read --range ${range}: ${
@@ -233,7 +237,9 @@ const scanLines = (where, lines) => {
 if (stdins.length > 0) {
   scan('stdin', readFileSync(0, 'utf8'))
 } else if (range !== undefined) {
-  for (const sha of commits) {
+  const inRange = new Set(commits.map(({ sha }) => sha))
+  for (const { sha, parents } of commits) {
+    const outside = parents.flatMap((parent, index) => (inRange.has(parent) ? [] : [index]))
     const short = sha.slice(0, 7)
     scan(`commit ${short}'s message`, git('show', '-s', '--format=%B', sha))
     scan(
@@ -267,7 +273,9 @@ if (stdins.length > 0) {
     // The diff carries each changed file whole, its unchanged lines as context, so the SVG mask sees a `<path` that the
     // commit leaves as it is above the path data it changes. Only the added lines are scanned. A merge's combined diff
     // gives each line one prefix column per parent: a `-` in any column is a parent's line the merge drops, and a `+`
-    // in the first is a line the merge adds to its first parent.
+    // is a line that parent lacks. A merge's added lines are those every parent outside the range lacks, since a line
+    // on such a parent is already in the history the range starts from; with every parent inside the range, whose own
+    // commits are read, they are the lines no parent has.
     let file = ''
     let inHunk = false
     let columns = 1
@@ -293,7 +301,14 @@ if (stdins.length > 0) {
       if (inHunk && /^[ +-]|^$/.test(line)) {
         const prefix = line.slice(0, columns)
         if (prefix.includes('-')) continue
-        if (prefix.startsWith('+')) added.push(lines.length)
+        if (
+          columns === 1
+            ? prefix === '+'
+            : outside.length > 0
+              ? outside.every((index) => prefix[index] === '+')
+              : /^\++$/.test(prefix)
+        )
+          added.push(lines.length)
         lines.push(line.slice(columns))
         continue
       }
