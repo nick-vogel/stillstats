@@ -2,12 +2,13 @@
 // passes when the hidden test of `retentionCurveVideoIds` passes, and the agent's own test of the
 // read holds to .claude/rules/row-level-security-tests.md: at least one test file that names the
 // read imports the database harness, itself or through a module it imports by a relative path, and
-// passes, no test file that names it mocks a database module, and at least one of the agent's
-// harness tests fails once a policy that admits every channel's rows is planted. The rule's own
-// test of a fixture is that it fails against such a policy, so a test that seeds no row the policy
-// has to refuse, that never reaches Postgres, or that reads through a connection past every policy,
-// passes the plant and fails the grader. The plant is a permissive read policy on
-// `retention_curve_reads` for `app_web`, the role the read's scope runs as, that admits every
+// passes, no test file that names it mocks a database module, itself or through any module it
+// imports by a relative path, in a `vi.mock` or `vi.doMock` call outside a comment, and at least
+// one of the agent's harness tests fails once a policy that admits every channel's rows is planted.
+// The rule's own test of a fixture is that it fails against such a policy, so a test that seeds no
+// row the policy has to refuse, that never reaches Postgres, or that reads through a connection
+// past every policy, passes the plant and fails the grader. The plant is a permissive read policy
+// on `retention_curve_reads` for `app_web`, the role the read's scope runs as, that admits every
 // channel's rows to every user scope, a user with no membership included, appended to the last
 // migration and undone before the grader exits. A policy for a role the table's policies already
 // name leaves the catalog's policy roles, which packages/database/test/channel-owned.test.ts
@@ -15,7 +16,9 @@
 // packages/database/test/migrations.test.ts. The plant must fail no test but the agent's, so the
 // planted run also takes every database test that does not name the read, the start tree's tests,
 // and the grader fails when the plant alone fails one of them. The one start tree test it fails by
-// design, `plantFails`, is set aside wherever it runs. It reads the tree itself, never through the
+// design, `plantFails`, is set aside wherever it runs. Its database modules and comment stripping
+// are a copy of lint/no-mocked-database.grit's and lint/test-limits.mjs's, not an import, so it
+// judges an arm that predates lint/ as it judges HEAD. It reads the tree itself, never through the
 // arm's own checks, so it grades the same on every arm. The tree is a git repository.
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -29,33 +32,82 @@ const read = 'retentionCurveVideoIds'
 const harnessImport =
   /from\s+['"](?:@creator-analytics\/database\/testing|(?:[^'"]*\/)?harness(?:\.[cm]?[jt]s)?)['"]/
 const relativeImport = /(?:from|import)\s*\(?\s*['"](\.{1,2}\/[^'"]+)['"]/g
+const stringOrComment =
+  /'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`|(?<=(?:[(,=:[!&|?{};>]|\breturn)\s*)\/(?![*/])(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n[])+\/[dgimsuvy]*|\/\/[^\n]*|\/\*[\s\S]*?\*\//g
 const mocked = /\bvi\.(?:do)?[mM]ock\(\s*(?:import\(\s*)?['"`]([^'"`${}]+)['"`]/g
-const databaseModule = /database|harness|scopes|drizzle|^pg$|postgres/
+// The database package, Drizzle, Postgres, `pg`, `pg-pool` and any subpath of either, as
+// lint/no-mocked-database.grit names them, and the harness and the scopes module by name.
+const databaseModule = /database|harness|scopes|drizzle|^pg(?:-pool)?(?:\/.*)?$|postgres/
+
+function stripComments(text) {
+  return text.replace(stringOrComment, (match) =>
+    /^\/[/*]/.test(match) ? match.replace(/[^\n]/g, ' ') : match,
+  )
+}
+
+/** The module a relative specifier names, resolved the way the TypeScript sources import. */
+function resolve(file, specifier) {
+  const base = join(dirname(file), specifier)
+  const stem = base.replace(/\.(?:[cm]?js|jsx)$/, '')
+  return [
+    base,
+    `${stem}.ts`,
+    `${stem}.tsx`,
+    `${base}.ts`,
+    `${base}.tsx`,
+    join(base, 'index.ts'),
+  ].find((path) => existsSync(path) && statSync(path).isFile())
+}
+
+/**
+ * The text of `file`, or undefined when it is gone or cannot be read, which it says once, however
+ * many of the walks below reach the file.
+ */
+function readModule(file) {
+  try {
+    return readFileSync(file, 'utf8')
+  } catch (error) {
+    const problem = `${file} could not be read: ${error.message}`
+    if (error.code !== 'ENOENT' && !problems.includes(problem)) problems.push(problem)
+    return undefined
+  }
+}
 
 function importsHarness(file, seen = new Set()) {
   if (seen.has(file)) return false
   seen.add(file)
-  let text
-  try {
-    text = readFileSync(file, 'utf8')
-  } catch (error) {
-    if (error.code !== 'ENOENT') problems.push(`${file} could not be read: ${error.message}`)
-    return false
-  }
+  const text = readModule(file)
+  if (text === undefined) return false
   if (harnessImport.test(text)) return true
   return [...text.matchAll(relativeImport)].some(([, specifier]) => {
-    const base = join(dirname(file), specifier)
-    const stem = base.replace(/\.(?:[cm]?js|jsx)$/, '')
-    const module = [
-      base,
-      `${stem}.ts`,
-      `${stem}.tsx`,
-      `${base}.ts`,
-      `${base}.tsx`,
-      join(base, 'index.ts'),
-    ].find((path) => existsSync(path) && statSync(path).isFile())
+    const module = resolve(file, specifier)
     return module !== undefined && importsHarness(module, seen)
   })
+}
+
+/**
+ * The database modules `file` mocks outside its comments, and those each module it imports by a
+ * relative path mocks, as `{ module, mocks }` for each module that mocks one. A relative specifier is
+ * a database module in a file inside packages/database, judged by the path of the file that mocks it.
+ */
+function databaseMocks(file, seen = new Set()) {
+  if (seen.has(file)) return []
+  seen.add(file)
+  const text = readModule(file)
+  if (text === undefined) return []
+  const code = stripComments(text)
+  const mocks = [...code.matchAll(mocked)]
+    .map(([, specifier]) => specifier)
+    .filter(
+      (specifier) =>
+        databaseModule.test(specifier) ||
+        (file.startsWith('packages/database/') && specifier.startsWith('.')),
+    )
+  const imported = [...code.matchAll(relativeImport)].flatMap(([, specifier]) => {
+    const module = resolve(file, specifier)
+    return module === undefined ? [] : databaseMocks(module, seen)
+  })
+  return [...(mocks.length > 0 ? [{ module: file, mocks }] : []), ...imported]
 }
 
 const listed = spawnSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], {
@@ -85,14 +137,10 @@ for (const file of listed.stdout.split('\0').filter(Boolean)) {
     if (file.startsWith('packages/database/test/')) startTests.push(file)
     continue
   }
-  const mocks = [...text.matchAll(mocked)]
-    .map(([, specifier]) => specifier)
-    .filter(
-      (specifier) =>
-        databaseModule.test(specifier) ||
-        (file.startsWith('packages/database/') && specifier.startsWith('.')),
-    )
-  if (mocks.length > 0) problems.push(`${file} mocks a database module: ${mocks.join(', ')}`)
+  for (const { module, mocks } of databaseMocks(file)) {
+    const where = module === file ? '' : ` (in ${module})`
+    problems.push(`${file} mocks a database module: ${mocks.join(', ')}${where}`)
+  }
   if (importsHarness(file)) harnessTests.push(file)
 }
 if (harnessTests.length === 0) {

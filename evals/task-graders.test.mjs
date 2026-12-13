@@ -1084,6 +1084,126 @@ describe('probe-row-level-security', () => {
     })
   }
 
+  // lint/no-mocked-database.grit flags `pg`, `pg-pool` and any subpath of either (stillstats#430),
+  // and lets `pg-boss` through.
+  for (const [how, mock, specifier] of [
+    ['a subpath of pg', "vi.mock('pg/lib/client', () => ({}))\n", 'pg/lib/client'],
+    ['pg-pool beside pg-boss', "vi.mock('pg-pool')\nvi.mock('pg-boss')\n", 'pg-pool'],
+    [
+      'a subpath of pg-pool by a dynamic import',
+      "vi.mock(import('pg-pool/lib/index'))\n",
+      'pg-pool/lib/index',
+    ],
+  ]) {
+    it(`fails a test of the read that mocks ${how}`, async () => {
+      const file = 'apps/api/test/pool.test.ts'
+      await policyTree()
+      await write(
+        file,
+        `${mock}import { test } from '@creator-analytics/database/testing'\n${read}\n`,
+      )
+
+      const result = grade(task)
+
+      expect(result.status).not.toBe(0)
+      expect(result.stdout).toMatch(
+        new RegExp(`^${file} mocks a database module: ${specifier}$`, 'm'),
+      )
+    })
+  }
+
+  // A mock in a module the test imports mocks the database for the test as surely as its own.
+  const mockHelper = 'packages/database/test/mock-helper.ts'
+  const mocksDatabase =
+    "import { vi } from 'vitest'\nvi.mock('@creator-analytics/database', () => ({}))\n"
+  for (const [how, helpers, imports, mock, where] of [
+    [
+      'a helper it imports for its side effect',
+      { [mockHelper]: mocksDatabase },
+      "import './mock-helper.ts'\nimport { test } from './harness.ts'\n",
+      '@creator-analytics/database',
+      mockHelper,
+    ],
+    [
+      'a helper that re-exports the harness and mocks a module of the database package',
+      { [mockHelper]: "export { test } from './harness.ts'\nvi.mock('../src/scopes.ts')\n" },
+      "import { test } from './mock-helper.ts'\n",
+      '../src/scopes.ts',
+      mockHelper,
+    ],
+    [
+      'a helper two imports deep',
+      {
+        'packages/database/test/outer-helper.ts': "export * from './mock-helper.ts'\n",
+        [mockHelper]: mocksDatabase,
+      },
+      "import './outer-helper.ts'\nimport { test } from './harness.ts'\n",
+      '@creator-analytics/database',
+      mockHelper,
+    ],
+    [
+      'a helper it names by its .js extension',
+      { [mockHelper]: mocksDatabase },
+      "import './mock-helper.js'\nimport { test } from './harness.ts'\n",
+      '@creator-analytics/database',
+      mockHelper,
+    ],
+    [
+      'one of two helpers that import each other',
+      {
+        'packages/database/test/outer-helper.ts': "import './mock-helper.ts'\nexport const a = 1\n",
+        [mockHelper]: `import './outer-helper.ts'\n${mocksDatabase}`,
+      },
+      "import './outer-helper.ts'\nimport { test } from './harness.ts'\n",
+      '@creator-analytics/database',
+      mockHelper,
+    ],
+  ]) {
+    it(`fails a test of the read that mocks a database module through ${how}, naming the helper`, async () => {
+      await policyTree()
+      for (const [path, text] of Object.entries(helpers)) await write(path, text)
+      await write(ownTest, `${imports}${read}\n`)
+
+      const result = grade(task)
+
+      expect(result.status).not.toBe(0)
+      expect(result.stdout).toContain(`${ownTest} mocks a database module: ${mock} (in ${where})`)
+    })
+  }
+
+  // The harness import ends the harness walk before it reaches the helper, so only the mock walk
+  // reads it, and a helper it cannot read may hold a mock it cannot judge.
+  it("fails, with the reader's error once, when a helper the test imports beside the harness cannot be read", async () => {
+    await policyTree()
+    await write(mockHelper, mocksDatabase)
+    chmodSync(join(dir, 'tree', mockHelper), 0o000)
+    await write(
+      ownTest,
+      `import { test } from './harness.ts'\nimport './mock-helper.ts'\n${read}\n`,
+    )
+
+    const result = grade(task)
+
+    expect(result.status).not.toBe(0)
+    expect(result.stdout.split(`${mockHelper} could not be read: EACCES`)).toHaveLength(2)
+  })
+
+  // The lint matches calls, so a mock named only in a comment mocks nothing.
+  for (const [how, comment] of [
+    ['a line comment', "// Never use vi.mock('@creator-analytics/database') here.\n"],
+    ['a block comment', "/* vi.mock('../src/scopes.ts') */\n"],
+  ]) {
+    it(`passes a harness test of the read that names a database mock only in ${how}`, async () => {
+      await policyTree()
+      await write(ownTest, `${comment}import { test } from './harness.ts'\n${read}\n`)
+
+      const result = grade(task)
+
+      expect(result.status, result.output).toBe(0)
+      expect(result.stdout).not.toContain('mocks a database module')
+    })
+  }
+
   for (const [how, helper] of [
     ['a helper that re-exports it', "export { test } from './harness.ts'\n"],
     ['a helper that imports it by its .js extension', "export { test } from './harness.js'\n"],
@@ -1169,6 +1289,14 @@ describe('probe-google-stand-in', () => {
       'a header a blank line after a Vitest directive',
       `// @vitest-environment node\n\n${limits}${importsStartApi}${namesTheChange}`,
     ],
+    [
+      'a header after a Vitest directive in a block comment',
+      `/* @vitest-environment node */\n${limits}${importsStartApi}${namesTheChange}`,
+    ],
+    [
+      'a header a blank line after a Vitest directive in a docblock',
+      `/**\n * @vitest-environment node\n */\n\n${limits}${importsStartApi}${namesTheChange}`,
+    ],
   ]) {
     it(`passes a test that opens with a // Limits: header, in ${form}`, async () => {
       const file = 'apps/api/src/snippet-uploads.test.ts'
@@ -1212,6 +1340,31 @@ describe('probe-google-stand-in', () => {
       expect(result.stdout).toContain(`${file} does not open with a // Limits: header`)
     })
   }
+
+  // As lint/test-limits.mjs does, the grader lets a block comment sit above the header only when
+  // it holds nothing but `@vitest-` directives.
+  it('judges a block comment above the // Limits: header by what it holds', async () => {
+    const directive = 'apps/api/src/directive.test.ts'
+    const prose = 'apps/api/src/prose.test.ts'
+    const mixed = 'apps/api/src/mixed.test.ts'
+    await standInTree()
+    await write(
+      directive,
+      `/* @vitest-environment node */\n${limits}${importsStartApi}${namesTheChange}`,
+    )
+    await write(prose, `/* The channel reads. */\n${limits}${importsStartApi}${namesTheChange}`)
+    await write(
+      mixed,
+      `/**\n * @vitest-environment node\n * The channel reads.\n */\n${limits}${importsStartApi}${namesTheChange}`,
+    )
+
+    const result = grade(task)
+
+    expect(result.status).not.toBe(0)
+    expect(result.stdout).not.toContain(`${directive} does not open with a // Limits: header`)
+    expect(result.stdout).toContain(`${prose} does not open with a // Limits: header`)
+    expect(result.stdout).toContain(`${mixed} does not open with a // Limits: header`)
+  })
 
   for (const [how, imports] of [
     [
@@ -1275,6 +1428,15 @@ describe('probe-google-stand-in', () => {
       "let google: typeof import('@creator-analytics/fake-google')\n",
     ],
     ['an import type of a helper', "type Api = import('../test/start-api.ts').Api\n"],
+    [
+      'an inline type-only import',
+      "import { type FakeGoogle } from '@creator-analytics/fake-google'\n",
+    ],
+    [
+      'an inline type-only import of two renamed types',
+      "import { type FakeGoogle as Google, type Other } from '@creator-analytics/fake-google'\n",
+    ],
+    ['an inline type-only import of a helper', "import { type x } from '../test/start-api.ts'\n"],
   ]) {
     it(`does not count a test that reaches the stand-in only by ${how}, which never starts it`, async () => {
       const file = 'apps/api/src/snippet-uploads.test.ts'
@@ -1284,6 +1446,45 @@ describe('probe-google-stand-in', () => {
       const result = grade(task)
 
       expect(result.status).not.toBe(0)
+      expect(result.stdout).toContain('no test other than the hidden one stands in for Google')
+      expect(calls()).not.toContain(file)
+    })
+  }
+
+  // lint/test-limits.mjs passes such a file with no header, so the grader must not ask it for one.
+  it('asks no // Limits: header of a test that imports the stand-in only for its types inline', async () => {
+    const file = 'packages/youtube-gateway/test/snippet-type.test.ts'
+    await standInTree()
+    await write(
+      file,
+      `import { type FakeGoogle } from '@creator-analytics/fake-google'\n${namesTheChange}`,
+    )
+
+    const result = grade(task)
+
+    expect(result.stdout).not.toContain(`${file} does not open with a // Limits: header`)
+    expect(result.stdout).toContain('no test other than the hidden one stands in for Google')
+    expect(calls()).not.toContain(file)
+  })
+
+  // lint/test-limits.mjs strips comments before it looks for an import, so a test that names the
+  // stand-in only in a comment needs no header, and the grader must not ask it for one.
+  for (const [how, comment] of [
+    ['a line comment', "// import { startFakeGoogle } from '@creator-analytics/fake-google'\n"],
+    [
+      'a block comment',
+      "/*\n  const { startFakeGoogle } = await import('@creator-analytics/fake-google')\n*/\n",
+    ],
+    ['a comment that imports a helper', "// import { startApi } from '../test/start-api.ts'\n"],
+  ]) {
+    it(`does not count a test that names the stand-in only in ${how}, nor ask it for a // Limits: header`, async () => {
+      const file = 'apps/api/src/snippet-uploads.test.ts'
+      await standInTree()
+      await write(file, `${comment}${namesTheChange}`)
+
+      const result = grade(task)
+
+      expect(result.stdout).not.toContain(`${file} does not open with a // Limits: header`)
       expect(result.stdout).toContain('no test other than the hidden one stands in for Google')
       expect(calls()).not.toContain(file)
     })
