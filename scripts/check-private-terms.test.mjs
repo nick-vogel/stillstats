@@ -595,6 +595,7 @@ describe('pnpm check:private', () => {
       })
       expect(result.status).toBe(1)
       expect(result.stderr).toContain('holds an IP address outside the documentation ranges')
+      expect(result.stdout).toContain(`::error::The clone lacks main's previous tip ${missingTip}`)
     })
 
     it("reads the root commit when main's previous tip is missing and the tip has no parent", async () => {
@@ -612,6 +613,7 @@ describe('pnpm check:private', () => {
       expect(result.status).toBe(1)
       expect(result.stderr).toContain('holds an IP address outside the documentation ranges')
       expect(result.stderr).not.toContain('cannot read --range')
+      expect(result.stdout).toContain(`::error::The clone lacks main's previous tip ${missingTip}`)
     })
 
     it('reads every commit a push that creates main carries, and passes a clean one', async () => {
