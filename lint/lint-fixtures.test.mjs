@@ -242,9 +242,10 @@ describe('the mocked-database rule, lint/no-mocked-database.grit and its -module
 
 /**
  * Runs lint/test-limits.mjs in a scratch git repository that holds each fixture at its repository
- * path, untracked, and returns its exit code and the lines it printed.
+ * path, untracked, and returns its exit code and the lines it printed. `cwd` is the folder inside
+ * the scratch repository it runs from, the root by default.
  */
-function checkLimits(placements) {
+function checkLimits(placements, { cwd = '.' } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'test-limits-'))
   try {
     const init = spawnSync('git', ['init', '-q'], { cwd: dir, encoding: 'utf8' })
@@ -253,8 +254,9 @@ function checkLimits(placements) {
       mkdirSync(join(dir, dirname(at)), { recursive: true })
       writeFileSync(join(dir, at), readFileSync(join(fixtures, fixture)))
     }
+    mkdirSync(join(dir, cwd), { recursive: true })
     const run = spawnSync('node', [join(root, 'lint/test-limits.mjs')], {
-      cwd: dir,
+      cwd: join(dir, cwd),
       encoding: 'utf8',
     })
     return { status: run.status, lines: `${run.stdout}${run.stderr}`.split('\n').filter(Boolean) }
@@ -334,6 +336,24 @@ describe('the Limits check, lint/test-limits.mjs', () => {
       ],
     },
     {
+      name: 'a test that names a saved youtube.com page in split path segments',
+      placements: [
+        {
+          fixture: 'test-limits/saved-page-segments.ts',
+          at: 'apps/extension/src/surfaces/watch.test.ts',
+        },
+      ],
+    },
+    {
+      name: 'a test that names a saved Studio page in split path segments',
+      placements: [
+        {
+          fixture: 'test-limits/saved-studio-segments.ts',
+          at: 'apps/extension/src/surfaces/dashboard.test.ts',
+        },
+      ],
+    },
+    {
       name: 'a test that names a saved page on a line that opens with a block comment',
       placements: [
         {
@@ -361,6 +381,15 @@ describe('the Limits check, lint/test-limits.mjs', () => {
         },
       ],
     },
+    {
+      name: 'a test whose first block comment is no Vitest directive',
+      placements: [
+        {
+          fixture: 'test-limits/header-below-block-comment.ts',
+          at: 'apps/api/src/channels.test.ts',
+        },
+      ],
+    },
   ]
   for (const { name, placements } of failing) {
     test(`fails ${name} with no Limits header at the top`, () => {
@@ -377,6 +406,24 @@ describe('the Limits check, lint/test-limits.mjs', () => {
       placements: [
         {
           fixture: 'test-limits/header-after-directive.ts',
+          at: 'apps/extension/src/surfaces/card.test.ts',
+        },
+      ],
+    },
+    {
+      name: 'a Limits header after a one-line block-comment @vitest- directive',
+      placements: [
+        {
+          fixture: 'test-limits/header-after-block-directive.ts',
+          at: 'apps/extension/src/surfaces/block-directive.test.ts',
+        },
+      ],
+    },
+    {
+      name: 'a Limits header after a docblock @vitest- directive and a blank line',
+      placements: [
+        {
+          fixture: 'test-limits/header-after-docblock-directive.ts',
           at: 'apps/extension/src/surfaces/card.test.ts',
         },
       ],
@@ -399,6 +446,12 @@ describe('the Limits check, lint/test-limits.mjs', () => {
           fixture: 'test-limits/inline-type-only-helper.ts',
           at: 'apps/extension/src/surfaces/pure.test.ts',
         },
+      ],
+    },
+    {
+      name: 'a test that names a fixtures folder that holds no saved page in split path segments',
+      placements: [
+        { fixture: 'test-limits/other-fixture-segments.ts', at: 'apps/web/src/highlights.test.ts' },
       ],
     },
     {
@@ -476,6 +529,42 @@ describe('the Limits check, lint/test-limits.mjs', () => {
       expect(checkLimits(placements)).toEqual({ status: 0, lines: [] })
     })
   }
+
+  test('fails a test in the folder it runs from, by its repository path', () => {
+    const { status, lines } = checkLimits(
+      [{ fixture: 'test-limits/fake-google-direct.ts', at: 'apps/api/src/channels.test.ts' }],
+      { cwd: 'apps/api' },
+    )
+
+    expect(status).toBe(1)
+    expect(lines).toEqual([missing('apps/api/src/channels.test.ts')])
+  })
+
+  test('fails a test outside the folder it runs from', () => {
+    const { status, lines } = checkLimits(
+      [{ fixture: 'test-limits/saved-page.ts', at: 'apps/extension/src/surfaces/watch.test.ts' }],
+      { cwd: 'apps/api' },
+    )
+
+    expect(status).toBe(1)
+    expect(lines).toEqual([missing('apps/extension/src/surfaces/watch.test.ts')])
+  })
+
+  test('reads each header against the whole checkout when run from a folder below the root', () => {
+    const { status, lines } = checkLimits(
+      [
+        {
+          fixture: 'test-limits/header-after-directive.ts',
+          at: 'apps/extension/src/surfaces/card.test.ts',
+        },
+        { fixture: 'test-limits/saved-page.ts', at: 'apps/extension/src/surfaces/watch.test.ts' },
+      ],
+      { cwd: 'apps/extension/src' },
+    )
+
+    expect(status).toBe(1)
+    expect(lines).toEqual([missing('apps/extension/src/surfaces/watch.test.ts')])
+  })
 
   test('names every failing file in one run', () => {
     const { status, lines } = checkLimits([
