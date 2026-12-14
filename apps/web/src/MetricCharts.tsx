@@ -7,11 +7,13 @@ import type {
 } from '@creator-analytics/api-types'
 import { Fragment, type ReactNode, useMemo } from 'react'
 import { everyFormatText } from './audience.ts'
+import { ChartAxis, useAxisWidth } from './ChartAxis.tsx'
 import { ChartGroupings, ChartModes, useChartGrouping, useChartMode } from './ChartModes.tsx'
 import { ChartToggles } from './ChartToggles.tsx'
 import { type ChartCursorGroup, CursorPlot, useChartCursor } from './CursorPlot.tsx'
 import { otherSourcesHeading, sectionNoteOf } from './card-notes.ts'
 import type { EarlierLine } from './channel-summary.ts'
+import { axisTicksOf, periodDotsFit, placeOf } from './chart-axis.ts'
 import {
   axisNameOf,
   chartGroupingText,
@@ -71,7 +73,6 @@ import {
   UploadMarkers,
   useUploadDayPlaces,
 } from './UploadMarkers.tsx'
-import { placeOf } from './upload-markers.ts'
 import {
   type ChartDay,
   type ChartPoint,
@@ -330,12 +331,14 @@ function periodPointsOf(
 
 function MetricPlot({
   plot,
+  showDots,
   points,
   earlierName,
   group,
   overlay,
 }: {
   plot: Plot
+  showDots: boolean
   points: PeriodPoint[]
   /** The earlier line's name, "Previous 28 days", while it draws (stillstats#281), else null. */
   earlierName: string | null
@@ -354,6 +357,7 @@ function MetricPlot({
   const definition = useMemo(
     () =>
       metricPlotDefinitionOf({
+        showDots,
         points,
         series,
         earlierSeries,
@@ -361,7 +365,7 @@ function MetricPlot({
         domain: [bottom, top],
         cursor,
       }),
-    [points, series, earlierSeries, earlier, bottom, top, cursor],
+    [points, series, earlierSeries, earlier, bottom, top, cursor, showDots],
   )
   const history = isHistoryColumn(plot.card)
   const cardAt = ({ day, period, earlier: earlierDay }: PeriodPoint) => {
@@ -424,7 +428,7 @@ function MetricPlot({
  * for it, the segment into a partial one dashed, its hover card and its table row saying how many
  * of its days it holds, and the upload markers and their day lines sit at the point of the period
  * that holds their publish day, uploads in one period sharing one tile (stillstats#280). With
- * `shown` null, every chart the days have shows, stacked on one x axis, and one cursor shows a card
+ * `shown` null, every chart the days have shows, stacked with aligned x axes, and one cursor shows a card
  * on each; with a set, only its charts show, stacked the same way. With `toggled`
  * (`release_chart_toggles`, stillstats#290), they stack in the order of `shown`, the screen's
  * cards' (stillstats#394), and the section is marked so each chart below the first plots at 6rem at
@@ -577,6 +581,19 @@ export function MetricCharts({
   // Kept across renders, so each plot's definition changes only with the days, the grouping, the
   // mode or the RPM switch.
   const periods = useMemo(() => periodsOf(days, grouping), [days, grouping])
+  const { widthRem, measure } = useAxisWidth()
+  const showDots = grouping !== 'day' && periodDotsFit(periods.length, widthRem)
+  const ticks = useMemo(
+    () =>
+      axisTicksOf(
+        periods.length,
+        widthRem,
+        (i, previous) =>
+          axisNameOf(periods[i] as Period, previous === undefined ? undefined : periods[previous]),
+        showDots,
+      ),
+    [periods, widthRem, showDots],
+  )
   const pointDays = useMemo(() => periods.map(({ point }) => point), [periods])
   const earlierCharts = useMemo(
     () =>
@@ -618,14 +635,11 @@ export function MetricCharts({
   const dayPlaces = useUploadDayPlaces(shownUploads, periods)
   const historyStart = historyStartIndexOf(pointDays)
   const first = days[0]
-  const last = days.at(-1)
-  const firstPeriod = periods[0]
-  const lastPeriod = periods.at(-1)
   const chartsShown = drawn.length > 0 || metrics.has('engagedViews') || metrics.has('watchTime')
   const tableShown =
     viewsTableOf(periods, total, defaultViewsSort, undefined, { metrics }).columns.length > 1
   if (!(part !== 'table' && chartsShown) && !(part !== 'charts' && tableShown)) return null
-  if (!charts || !first || !last || !firstPeriod || !lastPeriod) return null
+  if (!charts || !first) return null
 
   const plots = plotsOf(
     charts,
@@ -670,6 +684,7 @@ export function MetricCharts({
         <Fragment key={plot.card}>
           <MetricPlot
             plot={plot}
+            showDots={showDots}
             points={isRateOfSumsChart(plot.card) ? ratePoints : points}
             earlierName={earlier && earlierDrawn.includes(plot.card) ? earlier.name : null}
             group={group}
@@ -685,6 +700,7 @@ export function MetricCharts({
               </>
             }
           />
+          <ChartAxis ticks={ticks} measure={index === 0 ? measure : null} />
           {shownUploads && index === 0 && plots.length > 1 && (
             <UploadMarkers
               uploads={shownUploads}
@@ -696,10 +712,6 @@ export function MetricCharts({
           )}
         </Fragment>
       ))}
-      <div className="metric-charts-axis" aria-hidden="true">
-        <span>{axisNameOf(firstPeriod, undefined)}</span>
-        {lastPeriod !== firstPeriod && <span>{axisNameOf(lastPeriod, firstPeriod)}</span>}
-      </div>
       {shownUploads && (
         <UploadMarkers uploads={shownUploads} points={periods} route={route} navigate={navigate} />
       )}

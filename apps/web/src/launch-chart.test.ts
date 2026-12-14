@@ -11,6 +11,7 @@ import { describe, expect, test } from 'vitest'
 import { announcementAfter, silence, sliderTextOf } from './chart-slider.ts'
 import {
   launchAccentOf,
+  launchAxisOf,
   launchChartEmpty,
   launchChartOf,
   launchDayCardOf,
@@ -156,8 +157,9 @@ describe('the launch chart', () => {
   })
 
   test('labels the axis from "Day 1" to the window\'s length', () => {
-    expect(launchChartOf([complete], 'first28', 'daily').axis).toEqual(['Day 1', 'Day 28'])
-    expect(launchChartOf([], 'first365', 'daily').axis).toEqual(['Day 1', 'Day 365'])
+    const days = launchChartOf([complete], 'first28', 'daily').days
+    expect(launchAxisOf(days, 0).map(({ label }) => label)).toEqual(['Day 1', 'Day 28'])
+    expect(launchAxisOf(365, 40)).toContainEqual({ place: 0.5, label: 'Day 183' })
   })
 
   test("spans the window's length in days, however few days a line has", () => {

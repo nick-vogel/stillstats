@@ -132,7 +132,7 @@ export function TablePlaceholder({ rows }: { rows: number }) {
 /**
  * The charts' place, as `MetricCharts` lays out its section: the mode buttons, the engaged views
  * chart, and on a screen large enough to stack them, the watch hours chart, 6rem tall as its chart
- * is below engaged views' 10rem (app.css), then the axis, the running total note in that mode, and
+ * is below engaged views' 10rem (app.css), each with its axis, then the running total note and
  * the numbers table, whose place is the same in both modes since the table stays daily. It holds no
  * place for the note on how current the numbers are, the controls bar's (stillstats#385). On a smaller screen the one chart is the chosen card's, so the
  * engaged views legend's place holds only for that card. It holds no place for the revenue chart,
@@ -331,12 +331,12 @@ export function MetricChartsPlaceholder({
                 {card === 'engagedViews' && <Placeholder shape="legend" />}
                 <Placeholder shape="chart" />
               </div>
+              <Placeholder shape="axis" />
               {markersShown && index === 0 && held.length > 1 && (
                 <Placeholder shape="upload-markers" />
               )}
             </Fragment>
           ))}
-          <Placeholder shape="axis" />
           {markersShown && <Placeholder shape="upload-markers" />}
           {totalNoteHeld && <Placeholder shape="total-note" />}
         </>
@@ -354,13 +354,14 @@ export function MetricChartsPlaceholder({
             )}
             <Placeholder shape="chart" />
           </div>
+          <Placeholder shape="axis" />
           {engagedViewsShown && (
             <div className="metric-chart placeholder-stacked-only">
               <Placeholder shape="heading" />
               <Placeholder shape="chart" />
+              <Placeholder shape="axis" />
             </div>
           )}
-          <Placeholder shape="axis" />
           {totalNoteHeld && <Placeholder shape="total-note" stackedOnly={modesStackedOnly} />}
         </>
       )}

@@ -14,6 +14,7 @@ import { heldDaysLabelOf } from './processing.ts'
 import {
   axisLabelOf,
   type ChartDay,
+  dayAfterPublishOf,
   daysCarryAverageViewDuration,
   summedColumnsOf,
 } from './views-chart.ts'
@@ -334,31 +335,35 @@ export function earlierPointsOf(
   return periodsOf(laid, grouping).map(({ point }) => point)
 }
 
-/**
- * A period's name in the numbers table, the hover cards and the x axis, in the reader's locale:
- * "Week of 1 Dec", or "Week of 1 Dec 2025" on a range across more than one calendar year or
- * wherever `withYear` asks for it, "Dec 2026", "Q4 2026", or the day's own place on the axis under
- * Day.
- */
-export function periodNameOf(
-  period: Period,
-  locale?: string,
-  withYear = period.acrossYears,
-): string {
+/** The full period name for a table row or hover card, with the year on weeks
+ * when the range crosses a calendar year. */
+export function periodNameOf(period: Period, locale?: string): string {
   if (period.grouping === 'day') return axisLabelOf(period.point, locale)
-  return periodRules[period.grouping].nameOf(period.start, locale, withYear)
+  return periodRules[period.grouping].nameOf(period.start, locale, period.acrossYears)
 }
 
 /**
- * A period's name on the x axis, after the label `before` it, if any: its name (`periodNameOf`),
- * except that a week's carries its year only where its range runs across more than one calendar
- * year and its year is not that of the week before it, so the first label carries none
- * (stillstats#336, Nick on 2026-12-10). The axis's labels are read together, where a row or a point
- * is read alone.
+ * Compact dates on the axis. A week sits at its Monday, with the year only where it changes
+ * from the previous visible label (stillstats#336). The card and table keep the full name.
  */
 export function axisNameOf(period: Period, before: Period | undefined, locale?: string): string {
+  if (
+    period.grouping === 'month' ||
+    period.grouping === 'quarter' ||
+    (period.grouping === 'day' && dayAfterPublishOf(period.point) !== undefined)
+  ) {
+    return periodNameOf(period, locale)
+  }
   const yearChanged = before !== undefined && yearOf(before.start) !== yearOf(period.start)
-  return periodNameOf(period, locale, period.acrossYears && yearChanged)
+  return dateTextOf(
+    period.start,
+    {
+      day: 'numeric',
+      month: 'short',
+      ...(period.acrossYears && yearChanged ? { year: 'numeric' } : {}),
+    },
+    locale,
+  )
 }
 
 /**

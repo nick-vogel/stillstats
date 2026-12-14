@@ -715,7 +715,7 @@ test("while the video's detail is read, the audience retention section holds onl
     ([, shape]) => shape,
   )
 
-  expect(places).toEqual(['heading', 'chart', 'line', 'line', 'chart', 'line'])
+  expect(places).toEqual(['heading', 'chart', 'axis', 'line', 'line', 'chart', 'axis', 'line'])
 })
 
 // creator-analytics#337: each chart's slider and its live region read its values, so the pair
@@ -1473,7 +1473,7 @@ describe('the upload marker row under the metric charts', () => {
     (_, shown) => {
       const markup = chartsWith(shown, uploads)
       const row = markup.indexOf('class="upload-markers"')
-      const axis = markup.indexOf('metric-charts-axis')
+      const axis = markup.lastIndexOf('metric-charts-axis')
 
       expect(row).toBeGreaterThan(axis)
       expect(markup.slice(axis, row)).not.toContain('<p')

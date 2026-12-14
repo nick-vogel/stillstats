@@ -36,10 +36,11 @@ const pointsOf = (days: VideoDay[]): ChartPoint[] => days.map((day) => ({ day })
 const days = pointsOf([dayOf('2026-09-01', 1), dayOf('2026-09-02', 3), dayOf('2026-09-03', 2)])
 const oneDay = pointsOf([dayOf('2026-09-01', 2)])
 
-const stacked = (card: keyof typeof stackedSeries, points: ChartPoint[]) =>
+const stacked = (card: keyof typeof stackedSeries, points: ChartPoint[], showDots = false) =>
   metricPlotDefinitionOf({
     points,
     series: stackedSeries[card],
+    showDots,
     domain: yDomainOf(6, -1),
     cursor: createChartCursor<number, number>(),
   })
@@ -188,6 +189,13 @@ describe("every chart's colours", () => {
     const planted = coloursUnder({ nodes: [{ style: { stroke } }] })
 
     expect(straysAmong(planted)).toEqual([{ key: 'stroke', colour: stroke }])
+  })
+
+  test('separate the grouped dots from their lines with the background colour', () => {
+    const scene = createChartScene(stacked('engagedViews', days, true), { width: 400, height: 160 })
+    const colours = coloursUnder(scene.nodes)
+    expect(colours).toContainEqual({ key: 'stroke', colour: 'var(--bg)' })
+    expect(straysAmong(colours)).toEqual([])
   })
 
   test('include the line the cursor draws', () => {
