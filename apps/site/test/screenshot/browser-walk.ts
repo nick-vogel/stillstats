@@ -257,11 +257,13 @@
 // engaged views, when its zero line does not lie inside its plot, strictly above its bottom edge
 // and below its top, or when its bottom scale label is not below zero (stillstats#294); and, the
 // summary's read held, at 1440x900 and 375px on the last 7 days with the net subscribers chart
-// alone in the address, when the charts' top or height or the numbers table's top in the
-// placeholder is not where it lands, with Shorts chosen and with every format, or when either then
-// holds a note line, the chart's note that it counts every format being in its heading's
-// toggletip with the summary rhythm on beside the toggles, or the chart lands an
-// "About these numbers" button other than under Shorts alone (stillstats#350, stillstats#482); and at 1440x900 on a
+// alone in the address, with Shorts chosen and with every format, when the charts' height in the
+// placeholder is not where it lands, and with the summary rhythm on their top or the numbers
+// table's top either, or, with the rhythm off, the placeholder then holds other than one place for the
+// chart's note that it counts every format under Shorts, or the chart lands other than that note,
+// and with every format, or either then holds a note (stillstats#350), or, with it on, either holds
+// a note line or the chart lands an "About these numbers" button other than under Shorts alone
+// (stillstats#482); and at 1440x900 on a
 // video's detail screen with only impressions and CTR saved, when the engaged views label or
 // heading toggle reads on Chrome's accessibility tree as other than a button of its name, pressed
 // and disabled, or a real press on the label changes the saved choice (stillstats#351); and with
@@ -9551,54 +9553,75 @@ try {
     // stillstats#350: with the summary's read held through the Fetch domain, at 1440x900 and 375px,
     // on the last 7 days with the net subscribers chart alone chosen in the address, the charts
     // card's top and height and the numbers table's top are the placeholder's when the numbers land,
-    // with Shorts chosen and with every format. The toggles here ride with the summary rhythm on, so
-    // since stillstats#482 the note that the chart counts every format is in its heading's
-    // toggletip, "About these numbers", under Shorts alone: neither the placeholder nor the chart
-    // holds a note line under either format, and the button shows under Shorts alone.
+    // with Shorts chosen and with every format, first with the summary rhythm off, then on. With it
+    // off, under Shorts the chart lands its one-line note that it counts every format and the
+    // placeholder holds that note's place; with every format neither shows. With it off the notes
+    // row comes in above the charts as the summary lands (stillstats#167, which the rhythm fixes),
+    // so the charts' and the table's tops move by that row and are not compared; the charts'
+    // height, which holds the note's place, still is. With it on
+    // (stillstats#482), the note is in the heading's toggletip, "About these numbers", which shows
+    // under Shorts alone, and neither the placeholder nor the chart holds a note line.
     for (const [width, metrics] of widths) {
-      await walk(
-        `state: the net subscribers chart's every-format note holds its place as the numbers land at ${width}`,
-        () =>
-          withChartToggles(async () => {
-            await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
-            const problems: string[] = []
-            for (const [format, buttons] of [
-              ['short', 1],
-              ['all', 0],
-            ] as const) {
-              const where = `With the chart toggles on at ${width}, the net subscribers chart, format ${format},`
-              const heldNotes = () =>
-                evaluate(
-                  `document.querySelectorAll('.placeholders .metric-chart .placeholder-net-every-format-note').length`,
-                )
-              let held: unknown = null
-              await chartsLanding(where, ['Net subscribers'], problems, {
-                path: `/app/?window=last7${format === 'all' ? '' : `&format=${format}`}&card=subscribers`,
-                whileHeld: async () => {
-                  held = await heldNotes()
-                },
-              })
-              if (held !== 0) {
-                problems.push(`${where} the placeholder holds ${String(held)} note places, not 0`)
-              }
-              const landed = (await evaluate(`(() => {
-                const chart = [...document.querySelectorAll('section.metric-charts .metric-chart')].find(
-                  (each) => each.closest('.placeholders') === null && each.querySelector('h2')?.textContent === 'Net subscribers',
-                )
-                return {
-                  notes: [...(chart?.querySelectorAll('p.note') ?? [])].map(({ textContent }) => textContent),
-                  buttons: chart?.querySelectorAll('button[aria-label="${sectionNoteName}"]').length ?? 0,
+      for (const rhythm of [false, true]) {
+        await walk(
+          `state: the net subscribers chart's every-format note holds its place as the numbers land, the summary rhythm ${rhythm ? 'on' : 'off'}, at ${width}`,
+          () =>
+            withChartToggles(
+              async () => {
+                await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+                const problems: string[] = []
+                for (const format of ['short', 'all'] as const) {
+                  const chosen = format === 'short'
+                  const expected = {
+                    held: chosen && !rhythm ? 1 : 0,
+                    notes: chosen && !rhythm ? ['These numbers count every format.'] : [],
+                    buttons: chosen && rhythm ? 1 : 0,
+                  }
+                  const where = `With the chart toggles on and the summary rhythm ${rhythm ? 'on' : 'off'} at ${width}, the net subscribers chart, format ${format},`
+                  let held: unknown = null
+                  const landing: string[] = []
+                  await chartsLanding(where, ['Net subscribers'], landing, {
+                    path: `/app/?window=last7${chosen ? `&format=${format}` : ''}&card=subscribers`,
+                    whileHeld: async () => {
+                      held = await evaluate(
+                        `document.querySelectorAll('.placeholders .metric-chart .placeholder-net-every-format-note').length`,
+                      )
+                    },
+                  })
+                  problems.push(
+                    ...landing.filter(
+                      (problem) => rhythm || !/: (chartsTop|tableTop) is /.test(problem),
+                    ),
+                  )
+                  if (held !== expected.held) {
+                    problems.push(
+                      `${where} the placeholder holds ${String(held)} note places, not ${expected.held}`,
+                    )
+                  }
+                  const landed = (await evaluate(`(() => {
+                    const chart = [...document.querySelectorAll('section.metric-charts .metric-chart')].find(
+                      (each) => each.closest('.placeholders') === null && each.querySelector('h2')?.textContent === 'Net subscribers',
+                    )
+                    return {
+                      notes: [...(chart?.querySelectorAll('p.note') ?? [])].map(({ textContent }) => textContent),
+                      buttons: chart?.querySelectorAll('button[aria-label="${sectionNoteName}"]').length ?? 0,
+                    }
+                  })()`)) as { notes: string[]; buttons: number }
+                  if (
+                    JSON.stringify(landed.notes) !== JSON.stringify(expected.notes) ||
+                    landed.buttons !== expected.buttons
+                  ) {
+                    problems.push(
+                      `${where} the chart lands the notes ${JSON.stringify(landed.notes)} and ${landed.buttons} "${sectionNoteName}" buttons, not ${JSON.stringify(expected.notes)} and ${expected.buttons}`,
+                    )
+                  }
                 }
-              })()`)) as { notes: string[]; buttons: number }
-              if (landed.notes.length > 0 || landed.buttons !== buttons) {
-                problems.push(
-                  `${where} the chart lands the notes ${JSON.stringify(landed.notes)} and ${landed.buttons} "${sectionNoteName}" buttons, not none and ${buttons}`,
-                )
-              }
-            }
-            if (problems.length > 0) throw new Error(problems.join('; '))
-          }),
-      )
+                if (problems.length > 0) throw new Error(problems.join('; '))
+              },
+              { release_summary_rhythm: rhythm },
+            ),
+        )
+      }
     }
 
     // stillstats#357: with the chart grouping on beside the toggles, the summary's read held through

@@ -114,6 +114,7 @@ import {
   type RenderedApp,
   renderApp,
   settle,
+  withSummaryRhythm,
 } from './fake-api.ts'
 import {
   dailyLimitText,
@@ -580,19 +581,6 @@ function holdBoth(api: FakeApi, route: string) {
       for (const read of reads) read.release()
     },
   }
-}
-
-/**
- * Sets `release_summary_rhythm` in the fake API's client settings, whatever the suite's flags, for a
- * test of how the page draws with it at one value: CI's flag-values job runs the suite with
- * production's flags.
- */
-function withSummaryRhythm(api: FakeApi, on: boolean): FakeApi {
-  api.clientSettings = {
-    ...api.clientSettings,
-    flags: { ...api.clientSettings.flags, release_summary_rhythm: on },
-  }
-  return api
 }
 
 /**

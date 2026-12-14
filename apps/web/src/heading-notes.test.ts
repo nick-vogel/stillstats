@@ -10,7 +10,14 @@
 // `toggletip-presses.ts`.
 
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { type FakeApi, fakeVideo, installFakeApi, type RenderedApp, renderApp } from './fake-api.ts'
+import {
+  type FakeApi,
+  fakeVideo,
+  installFakeApi,
+  type RenderedApp,
+  renderApp,
+  withSummaryRhythm,
+} from './fake-api.ts'
 import { longDateOf } from './processing.ts'
 import { revenueText } from './revenue.ts'
 import { click, openToggletips, press, pressEnter, pressOutside } from './toggletip-presses.ts'
@@ -36,12 +43,11 @@ const otherNote = revenueText.otherSourcesNote
  * sources column, or, without the sources, the revenue column alone.
  */
 function earningApi(flag = true, sources = true): FakeApi {
-  const api = installFakeApi({ revenueColumn: true, revenueSources: sources })
   // Set either way, so the test holds in the flip run's suite too, which answers production's flags.
-  api.clientSettings = {
-    ...api.clientSettings,
-    flags: { ...api.clientSettings.flags, release_summary_rhythm: flag },
-  }
+  const api = withSummaryRhythm(
+    installFakeApi({ revenueColumn: true, revenueSources: sources }),
+    flag,
+  )
   api.channels = api.channels.map((channel) => ({
     ...channel,
     revenueConsentedAt: '2026-10-01T00:00:00.000Z',
@@ -124,9 +130,10 @@ function sourceHeadingsOf(table: HTMLTableElement): string[] {
   )
 }
 
-/** Each info button in the table's heading rows, as its accessible name. */
-function infoButtonNamesIn(table: HTMLTableElement): (string | null)[] {
-  return [...table.querySelectorAll('thead button[aria-haspopup]')].map((button) =>
+/** Each info button in `element`, as its accessible name: a table's heading rows', or a section's. */
+function infoButtonNamesIn(element: HTMLElement): (string | null)[] {
+  const scope = element instanceof HTMLTableElement ? element.tHead : element
+  return [...(scope?.querySelectorAll('button[aria-haspopup]') ?? [])].map((button) =>
     button.getAttribute('aria-label'),
   )
 }
@@ -443,11 +450,7 @@ const historyNote = `Impressions and click-through rate are stored up to ${longD
  * history; without `impressions`, the layout holds no impressions card, so the list shows CTR alone.
  */
 function historyApi(flag = true, impressions = true): FakeApi {
-  const api = installFakeApi()
-  api.clientSettings = {
-    ...api.clientSettings,
-    flags: { ...api.clientSettings.flags, release_summary_rhythm: flag },
-  }
+  const api = withSummaryRhythm(installFakeApi(), flag)
   api.videos = [
     { ...fakeVideo, impressions: 12_340, ctr: 0.0456 },
     {
@@ -595,15 +598,11 @@ const numbersName = 'About these numbers'
  * Subscribers card in the layout, over two days that gain 12 and lose 2, then gain 3 and lose 8,
  * and the whole channel's days for a format chosen, so the chart counts every format under one.
  */
-function netSubscribersApi(flag = true): FakeApi {
-  const api = installFakeApi({ chartChoice: ['subscribers'] })
+function netSubscribersApi(): FakeApi {
+  const api = withSummaryRhythm(installFakeApi({ chartChoice: ['subscribers'] }), true)
   api.clientSettings = {
     ...api.clientSettings,
-    flags: {
-      ...api.clientSettings.flags,
-      release_summary_rhythm: flag,
-      release_chart_toggles: true,
-    },
+    flags: { ...api.clientSettings.flags, release_chart_toggles: true },
   }
   api.summarySubscriberTotal = 412
   api.summaryDays = [
@@ -631,14 +630,9 @@ function netSubscribersApi(flag = true): FakeApi {
   return api
 }
 
-/** The fake API with `release_summary_rhythm` at `flag`, for the Audience screen. */
-function audienceApi(flag = true): FakeApi {
-  const api = installFakeApi()
-  api.clientSettings = {
-    ...api.clientSettings,
-    flags: { ...api.clientSettings.flags, release_summary_rhythm: flag },
-  }
-  return api
+/** The fake API with `release_summary_rhythm` on, for the Audience screen. */
+function audienceApi(): FakeApi {
+  return withSummaryRhythm(installFakeApi(), true)
 }
 
 /** The landed net subscribers chart, found by its heading. */
@@ -657,13 +651,6 @@ function audienceSection(heading: string): HTMLElement {
   )
   if (!section) throw new Error(`No section headed ${heading}`)
   return section
-}
-
-/** Each info button in `element`, as its accessible name. */
-function infoNamesIn(element: HTMLElement): (string | null)[] {
-  return [...element.querySelectorAll('button[aria-haspopup]')].map((button) =>
-    button.getAttribute('aria-label'),
-  )
 }
 
 /** The text of each note line in `element`. */
@@ -688,12 +675,12 @@ const audienceNoted = [
 ] as const
 
 describe('the net subscribers, Cities and US states headings hold their notes in a toggletip (stillstats#482)', () => {
-  test('with a format chosen, the net subscribers chart\'s heading holds "About these numbers", whose toggletip holds the every-format note, with no line under the heading', async () => {
+  test("with a format chosen, the net subscribers chart's heading holds its info button, whose toggletip holds the every-format note, with no line under the heading", async () => {
     netSubscribersApi()
     await render(`${summaryAddress}&format=short`)
     const chart = netChart()
 
-    expect(infoNamesIn(chart)).toEqual([numbersName])
+    expect(infoButtonNamesIn(chart)).toEqual([numbersName])
     expect(noteLinesIn(chart)).toEqual([])
     expect(timesShown(everyFormatNote)).toBe(0)
 
@@ -705,23 +692,23 @@ describe('the net subscribers, Cities and US states headings hold their notes in
   test('the net subscribers chart holds its info button only with a format chosen: with every format it has no button and no line', async () => {
     netSubscribersApi()
     await render(`${summaryAddress}&format=short`)
-    expect(infoNamesIn(netChart())).toEqual([numbersName])
+    expect(infoButtonNamesIn(netChart())).toEqual([numbersName])
     rendered?.unmount()
 
     await render(summaryAddress)
 
-    expect(infoNamesIn(netChart())).toEqual([])
+    expect(infoButtonNamesIn(netChart())).toEqual([])
     expect(noteLinesIn(netChart())).toEqual([])
   })
 
   test.for(audienceNoted)(
-    'with every format, the "%s" heading holds "About these numbers", whose toggletip holds the few-views note, with no note line',
+    'with every format, the "%s" heading holds its info button, whose toggletip holds the few-views note, with no note line',
     async ([heading, fewViews]) => {
       audienceApi()
       await render('audience')
       const section = audienceSection(heading)
 
-      expect(infoNamesIn(section)).toEqual([numbersName])
+      expect(infoButtonNamesIn(section)).toEqual([numbersName])
       expect(noteLinesIn(section)).toEqual([])
 
       await click(numbersButtonIn(section))
@@ -756,11 +743,11 @@ describe('the net subscribers, Cities and US states headings hold their notes in
       const other = heading === cities ? usStates : cities
       const section = audienceSection(heading)
 
-      expect(infoNamesIn(section)).toEqual([])
+      expect(infoButtonNamesIn(section)).toEqual([])
       expect([...section.querySelectorAll('p')].map(({ textContent }) => textContent)).toEqual([
         'YouTube has no numbers for this window.',
       ])
-      expect(infoNamesIn(audienceSection(other))).toEqual([numbersName])
+      expect(infoButtonNamesIn(audienceSection(other))).toEqual([numbersName])
     },
   )
 
@@ -844,29 +831,4 @@ describe('the net subscribers, Cities and US states headings hold their notes in
       },
     )
   })
-
-  test("with the flag off, the every-format line follows the net subscribers chart's heading, with no info button", async () => {
-    netSubscribersApi(false)
-    await render(`${summaryAddress}&format=short`)
-    const chart = netChart()
-    const line = chart.querySelector('h2')?.nextElementSibling
-
-    expect(infoNamesIn(chart)).toEqual([])
-    expect(line?.matches('p.note')).toBe(true)
-    expect(line?.textContent).toBe(everyFormatNote)
-  })
-
-  test.for(audienceNoted)(
-    'with the flag off, the "%s" section ends with its few-views line, then the every-format line under a format, with no info button',
-    async ([heading, fewViews]) => {
-      audienceApi(false)
-      await render('audience?format=short')
-      const section = audienceSection(heading)
-      const lastTwo = [...section.children].slice(-2)
-
-      expect(infoNamesIn(section)).toEqual([])
-      expect(lastTwo.map((each) => each.matches('p.note'))).toEqual([true, true])
-      expect(lastTwo.map(({ textContent }) => textContent)).toEqual([fewViews, everyFormatNote])
-    },
-  )
 })

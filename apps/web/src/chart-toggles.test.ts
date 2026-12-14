@@ -21,7 +21,14 @@ import {
 import { act } from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { track } from './analytics.ts'
-import { type FakeApi, installFakeApi, type RenderedApp, renderApp, settle } from './fake-api.ts'
+import {
+  type FakeApi,
+  installFakeApi,
+  type RenderedApp,
+  renderApp,
+  settle,
+  withSummaryRhythm,
+} from './fake-api.ts'
 import { layoutItemText } from './layout-dialog.ts'
 import { editBarLabel, editDoneText } from './layout-edit.ts'
 import { revenueOnlySaved } from './layout-seeds.ts'
@@ -43,20 +50,6 @@ function setViewport(viewport: { width: number; height: number }): void {
   ;(
     window as unknown as { happyDOM: { setViewport(size: typeof viewport): void } }
   ).happyDOM.setViewport(viewport)
-}
-
-/**
- * Pins `release_summary_rhythm` off in the fake API's client settings, whatever the suite's flags,
- * for a test of the line under the net subscribers chart's heading: with the flag on, the heading's
- * toggletip holds it (stillstats#482, tested in heading-notes.test.ts), and CI's flag-values job
- * runs the suite with production's flags.
- */
-function withSummaryRhythmOff(api: FakeApi): FakeApi {
-  api.clientSettings = {
-    ...api.clientSettings,
-    flags: { ...api.clientSettings.flags, release_summary_rhythm: false },
-  }
-  return api
 }
 
 /** The fake API with `release_chart_toggles` on, and the preferences `saved`. */
@@ -618,8 +611,9 @@ describe('the subscribers gained and net subscribers charts with release_chart_t
 
   test("with a format chosen, the net chart reads the whole channel's days and notes it counts every format, while the gained chart follows the format", async () => {
     // Pinned off: the note is a line under the heading with the flag off alone (stillstats#482).
-    const api = withSummaryRhythmOff(
+    const api = withSummaryRhythm(
       subscribersApi({ chartChoice: ['subscribersGained', 'subscribers'] }),
+      false,
     )
     // Every format gains 5 and loses 9 on 2026-10-03, and gains 7 and loses 1 on 2026-10-04.
     api.summaryEveryFormatSubscribers = [
@@ -1110,8 +1104,9 @@ describe('the summary placeholder holds the places the landed charts take, with 
     const subscribersApiWithUpload = () => {
       // Pinned off: the note and its place sit under the heading with the flag off alone
       // (stillstats#482).
-      const api = withSummaryRhythmOff(
+      const api = withSummaryRhythm(
         subscribersApi({ chartChoice: ['subscribersGained', 'subscribers'] }),
+        false,
       )
       api.summaryUploads = [
         { id: 'video-1', title: 'A video', publishDay: '2026-10-03', format: 'short' },
@@ -1423,11 +1418,7 @@ describe("the numbers table's columns follow the layout's card order, with relea
 
   // The last heading reads "Other sources" only with release_summary_rhythm off (stillstats#383).
   test('with the revenue sources shown, they sit right after RPM, under their heading', async () => {
-    const api = orderedApi({ layout: reorderedLayout, revenueSources: true })
-    api.clientSettings = {
-      ...api.clientSettings,
-      flags: { ...api.clientSettings.flags, release_summary_rhythm: false },
-    }
+    withSummaryRhythm(orderedApi({ layout: reorderedLayout, revenueSources: true }), false)
     const container = await render()
 
     expect(tableColumnsIn(container)).toEqual([
