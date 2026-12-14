@@ -18,7 +18,14 @@ import { act } from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { track } from './analytics.ts'
 import { periodsOf } from './chart-grouping.ts'
-import { type FakeApi, installFakeApi, type RenderedApp, renderApp, settle } from './fake-api.ts'
+import {
+  type FakeApi,
+  installFakeApi,
+  type RenderedApp,
+  renderApp,
+  settle,
+  withChartGrouping,
+} from './fake-api.ts'
 import { averageViewDurationOf } from './views-chart.ts'
 
 vi.mock('./analytics.ts', () => ({ track: vi.fn() }))
@@ -49,11 +56,7 @@ function daysOf(
  * whatever the suite's flags.
  */
 function groupingApi(days: ChannelDay[], saved: Preferences = {}, grouping = true): FakeApi {
-  const api = installFakeApi(saved)
-  api.clientSettings = {
-    ...api.clientSettings,
-    flags: { ...api.clientSettings.flags, release_chart_grouping: grouping },
-  }
+  const api = withChartGrouping(installFakeApi(saved), grouping)
   api.summaryDays = days
   return api
 }

@@ -1835,8 +1835,7 @@ describe("seam 1: revenue in the creator's currency", () => {
     clock.set(noonToday)
     const api = await startComparingApi(web)
     const { browser, channelId } = await earningCreator(api)
-    await savePreferences(browser, noEarlierRange)
-    await savePreferences(browser, { currency: 'EUR' })
+    await savePreferences(browser, { ...noEarlierRange, currency: 'EUR' })
 
     const summary = await readSummary(browser, channelId, { window: 'last28' })
 
@@ -2363,7 +2362,8 @@ describe('seam 1: the earlier range of the channel summary', () => {
       clock.set(new Date(noonToday.getTime() + 24 * hourMs))
       await readSummary(browser, channelId, { window: 'last7' })
 
-      // Six with revenue consent today, and the earlier range's totals and revenue.
+      // Six with revenue consent today, and the earlier range's totals and revenue, with the grouping
+      // on its daily series and daily revenue too.
       expect(cold).toBe(coldQueries)
       expect(coldQuota).toEqual([{ units: coldQueries }])
       expect(warm).toBe(earlierQueries)
