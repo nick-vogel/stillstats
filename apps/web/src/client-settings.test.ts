@@ -89,6 +89,16 @@ describe('a feature behind a flag', () => {
     expect(flagOf(settings, 'release_chart_toggles')).toBe(true)
   })
 
+  test('reads release_date_range_picker by its name alone, as the fake API carries it', async () => {
+    const api = installFakeApi()
+    expect(typeof api.clientSettings.flags.release_date_range_picker).toBe('boolean')
+
+    api.clientSettings = { ...api.clientSettings, flags: { release_date_range_picker: true } }
+    const settings = await readClientSettings()
+
+    expect(flagOf(settings, 'release_date_range_picker')).toBe(true)
+  })
+
   test('reads only a name the registry holds: any other name is a type error', async () => {
     const api = installFakeApi()
     api.clientSettings = { ...api.clientSettings, flags: { release_misspelt: true } }

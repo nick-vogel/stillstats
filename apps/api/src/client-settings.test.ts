@@ -140,6 +140,7 @@ describe('the client settings', () => {
           'release_card_comparison',
           'release_chart_grouping',
           'release_chart_toggles',
+          'release_date_range_picker',
         ] as const
       ).map((flag) => [environment, flag] as const),
     ),

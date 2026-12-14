@@ -32,6 +32,9 @@ export const flags = [
   { name: 'release_summary_rhythm', kind: 'release', default: false, epic: 'stillstats#244' },
   { name: 'release_card_comparison', kind: 'release', default: false, epic: 'stillstats#245' },
   { name: 'release_chart_grouping', kind: 'release', default: false, epic: 'stillstats#245' },
+  // On in staging from its first ticket, by Nick's call, so each ticket of the epic shows there as
+  // it merges. Production stays off until the epic's flip ticket, stillstats#500.
+  { name: 'release_date_range_picker', kind: 'release', default: false, epic: 'stillstats#493' },
 ] as const satisfies readonly FlagDefinition[]
 
 export type FlagName = (typeof flags)[number]['name']
