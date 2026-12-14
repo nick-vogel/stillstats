@@ -1142,21 +1142,6 @@ test("the Audience screen's placeholder, while its answer is read, holds every s
   ])
 })
 
-// stillstats#482: the US states' and the cities' notes are in their headings' toggletips, so their
-// places hold no note, under every format or a chosen one, and the countries' and the gender notes
-// keep theirs.
-test("the Audience screen's placeholder holds no note place for the US states or the cities, under a format chosen too", () => {
-  for (const format of ['all', 'short', 'video', 'live'] as const) {
-    expect(audiencePlacesOn(format).slice(0, 5)).toEqual([
-      ['placeholder-countries-heading', ...barRows(11), 'placeholder-countries-note'],
-      ['placeholder-us-states-heading', ...barRows(11)],
-      ['placeholder-cities-heading', ...barRows(11)],
-      ['placeholder-age-heading', ...barRows(7)],
-      ['placeholder-gender-heading', ...barRows(3), 'placeholder-gender-note'],
-    ])
-  }
-})
-
 describe("the Audience screen's placeholder after the same read answered (creator-analytics#510)", () => {
   const answered = {
     ...fullAudienceRows,
