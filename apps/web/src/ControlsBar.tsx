@@ -174,8 +174,8 @@ function useCalendarMonths(): 1 | 2 {
  * under the bar, and the metric set (`metrics`), which leaves the windows after publish out of its
  * date range without engaged views (stillstats#102, stillstats#125); every metric by default. A
  * screen's own controls (`children`), such as the channel summary's change switch (stillstats#279),
- * sit beside the date range, before the format. With `processedLine` (`release_summary_rhythm`,
- * stillstats#385), the line on how current the numbers are sits right after the date range, in the
+ * sit beside the date range, before the format. With `processedLine`, as the channel screen and a
+ * video's detail screen take it (stillstats#385), the line on how current the numbers are sits right after the date range, in the
  * one item of the bar's row the date range takes, once the bounds give the last processed day
  * (`ProcessedLine`), so the bar's rows are the same with the line and without it. It shows only
  * while the range on view reaches that day (`rangeReachesLastProcessedDay`, stillstats#398), read

@@ -50,17 +50,11 @@ export type PlaceholderShape =
   | 'since-publish-table'
   | 'thumbnail'
   | 'line'
-  | 'note'
   | 'first-rows-note'
   | 'launch-total-note'
-  | 'other-sources-note'
   | 'not-processed'
   | 'total-note'
   | 'countries-note'
-  | 'us-states-note'
-  | 'cities-note'
-  | 'every-format-note'
-  | 'net-every-format-note'
   | 'gender-note'
   | 'countries-heading'
   | 'us-states-heading'
@@ -138,23 +132,22 @@ export function TablePlaceholder({ rows }: { rows: number }) {
 /**
  * The charts' place, as `MetricCharts` lays out its section: the mode buttons, the engaged views
  * chart, and on a screen large enough to stack them, the watch hours chart, 6rem tall as its chart
- * is below engaged views' 10rem (app.css), then the axis, the running total note in that mode, the
- * note on how current the numbers are, and the numbers table, whose place is the same in both modes
- * since the table stays daily. On a smaller screen the one chart is the chosen card's, so the
+ * is below engaged views' 10rem (app.css), then the axis, the running total note in that mode, and
+ * the numbers table, whose place is the same in both modes since the table stays daily. It holds no
+ * place for the note on how current the numbers are, the controls bar's (stillstats#385). On a smaller screen the one chart is the chosen card's, so the
  * engaged views legend's place holds only for that card. It holds no place for the revenue chart,
- * which shows only once the answer carries revenue, but holds the revenue sources button's, and the
- * other sources note's under the table, once the user has saved a choice of the sources, unless
- * `otherNoteInHeading` puts the note in a revenue heading's toggletip (stillstats#383).
- * They made it on a channel with revenue, and the choice is theirs on every channel, a channel
- * without revenue included: there the page moves up the button's and the note's height when the
- * numbers land, a cost accepted for a still page on a channel with revenue (creator-analytics#509).
+ * which shows only once the answer carries revenue, but holds the revenue sources button's once
+ * the user has saved a choice of the sources; the note on other sources is in a revenue heading's
+ * toggletip (stillstats#383), so no line under the table holds a place. They made the choice on a
+ * channel with revenue, and it is theirs on every channel, a channel without revenue included:
+ * there the page moves up the button's height when the numbers land, a cost accepted for a still page on a channel with revenue (creator-analytics#509).
  * The mode and the card are the ones `MetricCharts` takes from the route and the saved preference.
  * The legend and the second stacked chart hold their places only when the saved metric set
  * (`metricSetOf`, stillstats#124) holds engaged views; without it, as in Revenue only
  * (stillstats#102), it holds one chart's place, with no legend and no second chart. With a `part`,
  * as `MetricCharts` takes it on the channel summary's grid (stillstats#127), it holds that part's
- * places alone: `charts`, up to the note on how current the numbers are; `table`, the revenue
- * sources button, the table and the other sources note.
+ * places alone: `charts`, up to the running total note; `table`, the revenue sources button and the
+ * table.
  * With `toggles` (`release_chart_toggles`, stillstats#290), at every screen size, it holds a place
  * for each chart the saved choice shows (`chartsHeldOf`), the first at 10rem and each after it at
  * 6rem (app.css). The engaged views chart lands with its views line and legend on the channel
@@ -173,13 +166,13 @@ export function TablePlaceholder({ rows }: { rows: number }) {
  * screen passes its `detailCharts` (stillstats#292). The toggles' and the charts' places follow
  * `charts`' order, the screen's cards', as they land (stillstats#394): the channel summary passes
  * its layout's (`chartOrderOf`). The net subscribers chart holds a place only
- * with `subscribersCard`, the layout holding the Subscribers card, and with a format chosen, the
- * place of its note that it counts every format too (stillstats#294), unless
- * `everyFormatNoteInHeading` puts that note in its heading's toggletip (stillstats#482). Without `uploadMarkers`, as on the detail,
- * which draws no upload marker, it holds neither marker row.
+ * with `subscribersCard`, the layout holding the Subscribers card (stillstats#294); its note that it
+ * counts every format is in its heading's toggletip (stillstats#482), so it holds no line's place.
+ * Without `uploadMarkers`, as on the detail, which draws no upload marker, it holds neither marker
+ * row.
  * With `toggles` and a chart the page expects to draw (`chartsExpectedOf`), it first holds the
  * place of the charts card's heading toggles, one per expected chart (stillstats#291); for the
- * saved empty set, the toggles', the toolbar's, the empty state's line's and the note's alone.
+ * saved empty set, the toggles', the toolbar's and the empty state's line's alone.
  * With `toggles`, a part holds no place where nothing can draw for the layout and the channel's
  * revenue consent, as the landed charts then render nothing (stillstats#333): the charts part none
  * where no chart is expected, and the table part none where no numbers table column beside the day
@@ -207,8 +200,6 @@ export function TablePlaceholder({ rows }: { rows: number }) {
  * one, so a channel younger than its window, or a Lifetime shorter than a grouping's threshold,
  * lands under fewer groupings than held: its toolbar lands shorter, the cost the table's place
  * under Day accepts for a young channel too.
- * Without `notePlace`, as with `release_summary_rhythm` on, where the note on how current the
- * numbers are is the controls bar's (stillstats#385), it holds no place for that note.
  */
 export function MetricChartsPlaceholder({
   route,
@@ -221,9 +212,6 @@ export function MetricChartsPlaceholder({
   grouped = false,
   ownRates = false,
   bounds = null,
-  otherNoteInHeading = false,
-  everyFormatNoteInHeading = false,
-  notePlace = true,
 }: {
   route: Route
   part?: 'charts' | 'table'
@@ -251,18 +239,6 @@ export function MetricChartsPlaceholder({
    * `grouped`.
    */
   bounds?: RangeBounds | null
-  /**
-   * Whether a revenue heading of the numbers table holds the note on other sources in its
-   * toggletip (`release_summary_rhythm`, stillstats#383), so no line under the table lands.
-   */
-  otherNoteInHeading?: boolean
-  /**
-   * Whether the net subscribers chart's heading holds its note that it counts every format in its
-   * toggletip (`release_summary_rhythm`, stillstats#482), so no line under the heading lands.
-   */
-  everyFormatNoteInHeading?: boolean
-  /** Whether it holds the place of the note on how current the numbers are: on when absent. */
-  notePlace?: boolean
 }) {
   const { saved } = usePreferences()
   const mode = chartModeOf(route, saved)
@@ -343,7 +319,6 @@ export function MetricChartsPlaceholder({
         <>
           {toolbar}
           <Placeholder shape="charts-empty" />
-          {notePlace && <Placeholder shape="note" />}
         </>
       )}
       {chartsHeld && toggles && held.length > 0 && (
@@ -354,11 +329,6 @@ export function MetricChartsPlaceholder({
               <div className="metric-chart">
                 <Placeholder shape="heading" />
                 {card === 'engagedViews' && <Placeholder shape="legend" />}
-                {/* The net subscribers chart's note that it counts every format (stillstats#294), in
-                    the one line that note takes at every width (stillstats#350). */}
-                {card === 'subscribers' && route.format !== 'all' && !everyFormatNoteInHeading && (
-                  <Placeholder shape="net-every-format-note" />
-                )}
                 <Placeholder shape="chart" />
               </div>
               {markersShown && index === 0 && held.length > 1 && (
@@ -369,7 +339,6 @@ export function MetricChartsPlaceholder({
           <Placeholder shape="axis" />
           {markersShown && <Placeholder shape="upload-markers" />}
           {totalNoteHeld && <Placeholder shape="total-note" />}
-          {notePlace && <Placeholder shape="note" />}
         </>
       )}
       {chartsHeld && !toggles && (
@@ -393,7 +362,6 @@ export function MetricChartsPlaceholder({
           )}
           <Placeholder shape="axis" />
           {totalNoteHeld && <Placeholder shape="total-note" stackedOnly={modesStackedOnly} />}
-          {notePlace && <Placeholder shape="note" />}
         </>
       )}
       {tableHeld && (
@@ -402,9 +370,6 @@ export function MetricChartsPlaceholder({
           <TablePlaceholder
             rows={numbersTableRowsOf(route, revenueSourcesOf(saved), grouping, bounds)}
           />
-          {saved.revenueSources !== undefined && !otherNoteInHeading && (
-            <Placeholder shape="other-sources-note" />
-          )}
         </>
       )}
     </div>
@@ -439,19 +404,15 @@ export function LoadingStatus({ text }: { text: string | null }) {
  * the page size, as the list takes it from the route and the saved preference
  * (creator-analytics#325). So only a page the list has not answered on this page load, of 10 rows
  * or fewer at a larger page size, holds the note's place, which never fills
- * (creator-analytics#314). Both end with the delay note's place, as the note sits last under either,
- * but without `notePlace`, as with `release_summary_rhythm` on, where that note is the controls
- * bar's (stillstats#385).
+ * (creator-analytics#314). Neither holds a place for the note on how current the numbers are, the
+ * controls bar's (stillstats#385).
  */
 export function AfterPublishPlaceholder({
   route,
   channel,
-  notePlace = true,
 }: {
   route: Route
   channel: ListedChannel | null
-  /** Whether it holds the place of the note on how current the numbers are: on when absent. */
-  notePlace?: boolean
 }) {
   const { saved } = usePreferences()
   if (route.window === 'first1') {
@@ -464,7 +425,6 @@ export function AfterPublishPlaceholder({
         ) : (
           <PlaceholderBarRows rows={rows} />
         )}
-        {notePlace && <Placeholder shape="note" />}
       </div>
     )
   }
@@ -480,7 +440,6 @@ export function AfterPublishPlaceholder({
         <Placeholder shape="first-rows-note" />
       )}
       {chartModeOf(route, saved) === 'aggregate' && <Placeholder shape="launch-total-note" />}
-      {notePlace && <Placeholder shape="note" />}
     </div>
   )
 }

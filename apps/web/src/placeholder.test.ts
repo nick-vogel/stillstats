@@ -52,7 +52,6 @@ function chartsPlaceholderOn(
   subscribersCard = false,
   grouped = false,
   ownRates = false,
-  everyFormatNoteInHeading = false,
 ): string {
   return renderToStaticMarkup(
     createElement(
@@ -66,7 +65,6 @@ function chartsPlaceholderOn(
         subscribersCard,
         grouped,
         ownRates,
-        everyFormatNoteInHeading,
       }),
     ),
   )
@@ -175,7 +173,7 @@ describe('the charts placeholder with the chart toggles (stillstats#290)', () =>
 
   // stillstats#333: without revenue consent no chart and no numbers table column can draw in
   // Revenue only, so the landed charts render nothing, and the placeholder holds nothing either.
-  test('Revenue only without revenue consent holds nothing, in either part, as nothing lands, where the flag off holds the toolbar, one chart, the axis, the note and the table', () => {
+  test('Revenue only without revenue consent holds nothing, in either part, as nothing lands, where the flag off holds the toolbar, one chart, the axis and the table', () => {
     for (const part of [undefined, 'charts', 'table'] as const) {
       expect(chartsPlaceholderOn(defaultRoute, revenueOnlySaved, true, false, part)).toBe('')
     }
@@ -187,7 +185,6 @@ describe('the charts placeholder with the chart toggles (stillstats#290)', () =>
       'heading',
       'chart',
       'axis',
-      'note',
       'table',
     ])
   })
@@ -240,20 +237,21 @@ describe("the charts placeholder's heading toggles and empty state (stillstats#2
     )
   })
 
-  test('the saved empty set holds the toggle places, the toolbar, the empty line and the note, and no chart, axis or marker row', () => {
+  test('the saved empty set holds the toggle places, the toolbar and the empty line, and no chart, axis or marker row', () => {
     const markup = chartsPlaceholderOn(defaultRoute, { chartChoice: [] }, true)
     const shapes = [...markup.matchAll(/class="placeholder placeholder-([\w-]+)"/g)].map(
       ([, shape]) => shape,
     )
 
     expect(togglePlacesIn(markup)).toHaveLength(9)
-    expect(shapes).toEqual(['toolbar', 'charts-empty', 'note', 'table'])
+    expect(shapes).toEqual(['toolbar', 'charts-empty', 'table'])
     expect(markup).not.toContain('class="metric-chart"')
   })
 
-  // stillstats#294: the net subscribers chart lands only with the Subscribers card in the layout,
-  // and with a format chosen under its note that it counts every format.
-  test('with the Subscribers card in the layout, holds the net subscribers toggle place last, and a saved net chart its place, with a note place under a format', () => {
+  // stillstats#294: the net subscribers chart lands only with the Subscribers card in the layout.
+  // Its note that it counts every format is in its heading's toggletip (stillstats#482), so with a
+  // format chosen its place holds no note.
+  test('with the Subscribers card in the layout, holds the net subscribers toggle place last, and a saved net chart its place, with no note place under a format', () => {
     const saved: Preferences = { chartChoice: ['subscribers'] }
     const all = chartsPlaceholderOn(defaultRoute, { ...saved }, true, true, 'charts', true)
     const short = chartsPlaceholderOn(
@@ -274,37 +272,12 @@ describe("the charts placeholder's heading toggles and empty state (stillstats#2
 
     expect(togglePlacesIn(all)?.at(-1)).toBe('Net subscribers')
     expect(chartShapesOf(all)).toEqual(['heading', 'chart'])
-    expect(chartShapesOf(short)).toEqual(['heading', 'net-every-format-note', 'chart'])
+    expect(chartShapesOf(short)).toEqual(['heading', 'chart'])
     // Without the card, the saved net chart holds the default's place, engaged views with its
     // legend (stillstats#481), and no toggle place.
     const without = chartsPlaceholderOn(defaultRoute, { ...saved }, true, true, 'charts')
     expect(togglePlacesIn(without)).not.toContain('Net subscribers')
     expect(chartShapesOf(without)).toEqual(['heading', 'legend', 'chart'])
-  })
-
-  // stillstats#482: with release_summary_rhythm on, the note that the net subscribers chart counts
-  // every format is in its heading's toggletip, so with a format chosen its place holds no note.
-  test('with the every-format note in the heading, a saved net chart holds its heading and chart places alone under a format', () => {
-    const shapesOf = (inHeading: boolean) => {
-      const markup = chartsPlaceholderOn(
-        { ...defaultRoute, format: 'short' },
-        { chartChoice: ['subscribers'] },
-        true,
-        true,
-        'charts',
-        true,
-        false,
-        false,
-        inHeading,
-      )
-      const shapes = [...markup.matchAll(/class="placeholder placeholder-([\w-]+)"/g)].map(
-        ([, shape]) => shape,
-      )
-      return shapes.slice(shapes.indexOf('heading'), shapes.indexOf('axis'))
-    }
-
-    expect(shapesOf(true)).toEqual(['heading', 'chart'])
-    expect(shapesOf(false)).toEqual(['heading', 'net-every-format-note', 'chart'])
   })
 })
 
@@ -397,7 +370,7 @@ describe("the charts placeholder's toolbar under the grouping (stillstats#357)",
     )
 
     expect(toolbarPlaceIn(markup)?.segments).toEqual(['Day', 'Week'])
-    expect(shapesOf(markup)).toEqual(['charts-empty', 'note'])
+    expect(shapesOf(markup)).toEqual(['charts-empty'])
   })
 })
 
@@ -466,28 +439,13 @@ test("the charts placeholder holds the revenue sources button's place once a rev
   expect(chartsPlaceholderOn(defaultRoute)).not.toContain(button)
 })
 
-test("the charts placeholder holds the other sources note's place under the numbers table once a revenue sources choice is saved, shown or hidden, and none with nothing saved (creator-analytics#509)", () => {
-  const note = 'placeholder-other-sources-note'
-  for (const revenueSources of [true, false]) {
-    const markup = chartsPlaceholderOn(defaultRoute, { revenueSources })
-    expect(markup).toContain(note)
-    expect(markup.indexOf('placeholder-table')).toBeLessThan(markup.indexOf(note))
-  }
-  expect(chartsPlaceholderOn(defaultRoute)).not.toContain(note)
-})
-
-test("with the other sources note in its heading's toggletip, the charts placeholder holds no place for it under the numbers table, a revenue sources choice saved or not (stillstats#383)", () => {
+test("the charts placeholder holds no place for the other sources note under the numbers table, which a revenue heading's toggletip holds, a revenue sources choice saved or not (stillstats#383)", () => {
   for (const saved of [{ revenueSources: true }, { revenueSources: false }, {}]) {
     const markup = markupWith(
       saved,
-      createElement(MetricChartsPlaceholder, {
-        route: defaultRoute,
-        part: 'table',
-        otherNoteInHeading: true,
-      }),
+      createElement(MetricChartsPlaceholder, { route: defaultRoute, part: 'table' }),
     )
-    expect(markup).toContain('placeholder-table')
-    expect(markup).not.toContain('placeholder-other-sources-note')
+    expect(markup).toMatch(/placeholder-table"[^>]*><\/div><\/div>$/)
   }
 })
 
@@ -554,7 +512,6 @@ function launchChartOn(route: Route, videos: VideoRow[], saved: Preferences = {}
       markedVideoId: null,
       markedBy: null,
       onMark: () => {},
-      note: 'YouTube has processed data up to Sep 30.',
     }),
   )
 }
@@ -572,7 +529,6 @@ const placeholderParts: Record<string, string> = {
   'first-rows-note': 'first-rows note',
   'launch-total-note': 'total note',
   'total-note': 'total note',
-  note: 'note',
 }
 
 /**
@@ -686,8 +642,8 @@ describe('the launch chart placeholder after the list answered the same page (cr
 })
 
 // The accepted jump of the shape, which the PR for creator-analytics#314 names: when no row on the
-// page is processed, the empty answer keeps the heading and the delay note in their order, and the
-// toolbar, plot and axis places drop for its sentence, so what follows moves up. At page size 25 or
+// page is processed, the empty answer keeps the heading, and the toolbar, plot and axis places drop
+// for its sentence, so what follows moves up. At page size 25 or
 // 50 the first-10 note's place drops too, as creator-analytics#311 rules that note out under the
 // empty state while the placeholder still predicts it from the page size. In running total mode the
 // total note's place drops too, as the empty answer draws no running total and so holds no note on
@@ -698,7 +654,7 @@ test.each([
   { size: 10, chart: 'aggregate' },
   { size: 25, chart: 'aggregate' },
 ] as const)(
-  "the launch chart's empty answer at page size $size, $chart drops the placeholder's toolbar, plot, axis, first-10 note and total note for its sentence and keeps the delay note, the accepted jump",
+  "the launch chart's empty answer at page size $size, $chart drops the placeholder's toolbar, plot, axis, first-10 note and total note for its sentence, the accepted jump",
   ({ size, chart }) => {
     const route: Route = { ...defaultRoute, window: 'first28', chart, pageSize: size }
     const empty = launchPartsOf(launchChartOn(route, pageOf(size, false)))
@@ -706,33 +662,10 @@ test.each([
 
     const firstRows = size > 10 ? ['first-rows note'] : []
     const total = chart === 'aggregate' ? ['total note'] : []
-    expect(empty).toEqual(['heading', 'text', 'note'])
-    expect(placeholder).toEqual([
-      'toolbar',
-      'heading',
-      'plot',
-      'axis',
-      ...firstRows,
-      ...total,
-      'note',
-    ])
+    expect(empty).toEqual(['heading', 'text'])
+    expect(placeholder).toEqual(['toolbar', 'heading', 'plot', 'axis', ...firstRows, ...total])
   },
 )
-
-test("the launch chart placeholder holds the delay note's place last, under the axis and the running total note", () => {
-  const daily = afterPublishPlaceholderOn({ ...defaultRoute, window: 'first28', chart: 'daily' })
-  const total = afterPublishPlaceholderOn({
-    ...defaultRoute,
-    window: 'first28',
-    chart: 'aggregate',
-  })
-
-  expect(daily.match(/placeholder-note/g)).toHaveLength(1)
-  expect(daily.indexOf('placeholder-note')).toBeGreaterThan(daily.indexOf('placeholder-axis'))
-  expect(total.indexOf('placeholder-note')).toBeGreaterThan(
-    total.indexOf('placeholder-launch-total-note'),
-  )
-})
 
 test("the launch chart placeholder in running total mode holds its own note's place, not the summary's (creator-analytics#324)", () => {
   const markup = afterPublishPlaceholderOn({
@@ -743,13 +676,6 @@ test("the launch chart placeholder in running total mode holds its own note's pl
 
   expect(markup).toContain('placeholder-launch-total-note')
   expect(markup).not.toContain('placeholder-total-note')
-})
-
-test("the publish day top placeholder holds the delay note's place under its bars", () => {
-  const markup = afterPublishPlaceholderOn({ ...defaultRoute, window: 'first1' })
-
-  expect(markup.match(/placeholder-note/g)).toHaveLength(1)
-  expect(markup.indexOf('placeholder-note')).toBeGreaterThan(markup.lastIndexOf('placeholder-bar'))
 })
 
 describe("the publish day top placeholder's bars (creator-analytics#510)", () => {
@@ -778,57 +704,32 @@ describe("the publish day top placeholder's bars (creator-analytics#510)", () =>
     )
   })
 
-  test("after the same read answered no video it holds the empty text's place in place of the bars, then the delay note's place", () => {
+  test("after the same read answered no video it holds the empty text's place in place of the bars, and nothing after it", () => {
     const channel = channelOf('pd-empty')
     rememberPublishDayTopRowsOf(channel.id, listReadOf(first1, channel, {}).query, 0)
     const markup = afterPublishPlaceholderOn(first1, {}, channel)
     expect(barRowsOf(markup)).toBe(0)
     expect(markup.match(/placeholder-publish-day-empty-text/g)).toHaveLength(1)
-    expect(markup.indexOf('placeholder-publish-day-empty-text')).toBeLessThan(
-      markup.indexOf('placeholder-note'),
-    )
+    expect(markup).toMatch(/placeholder-publish-day-empty-text"[^>]*><\/div><\/div>$/)
   })
 })
 
-test("the video detail placeholder holds the delay note's place under the charts' axis, above their numbers table", () => {
-  const markup = renderToStaticMarkup(
-    createElement(
-      PreferencesContext,
-      { value: { saved: {}, save: () => {}, settled: async () => {} } },
-      createElement(VideoDetail, {
-        channel: null,
-        video: 'dQw4w9WgXcQ',
-        route: { ...defaultRoute, chart: 'daily' },
-        navigate: () => {},
-        onGiveRevenueConsent: () => {},
-      }),
-    ),
-  )
-  const note = markup.indexOf('placeholder-note')
-  expect(note).toBeGreaterThan(markup.indexOf('placeholder-axis'))
-  expect(note).toBeLessThan(markup.indexOf('placeholder-table'))
-})
-
-test('with the summary rhythm on, the video detail placeholder holds no place for the other sources note under its numbers table, as none lands there, where with it off it does, the revenue sources shown or hidden (stillstats#413)', () => {
-  const note = 'placeholder-other-sources-note'
+test('the video detail placeholder holds no place for a note under its numbers table, as none lands there, the revenue sources shown or hidden (stillstats#413)', () => {
   for (const saved of [{ revenueSources: true }, { revenueSources: false }]) {
-    const rhythmOn = detailPlaceholderOf('dQw4w9WgXcQ', defaultRoute, saved, true)
+    const markup = detailPlaceholderOf('dQw4w9WgXcQ', defaultRoute, saved)
 
-    expect(detailPlaceholderOf('dQw4w9WgXcQ', defaultRoute, saved)).toContain(note)
-    expect(rhythmOn).toContain('placeholder-table')
-    expect(rhythmOn).not.toContain(note)
+    expect(markup).toMatch(/placeholder-table"[^>]*><\/div><\/div>/)
   }
 })
 
 /**
  * The video detail placeholder's markup for `video` on `route`, before its answer, under `saved` as
- * the saved preferences and with `release_summary_rhythm` on or off.
+ * the saved preferences.
  */
 function detailPlaceholderOf(
   video: string,
   route: Route = defaultRoute,
   saved: Preferences = {},
-  summaryRhythm = false,
 ): string {
   return markupWith(
     saved,
@@ -838,7 +739,6 @@ function detailPlaceholderOf(
       route,
       navigate: () => {},
       onGiveRevenueConsent: () => {},
-      summaryRhythm,
     }),
   )
 }
@@ -902,8 +802,8 @@ describe('the charts placeholder\'s "Show numbers as" place (stillstats#391)', (
     const rate = toggledOn(last7, { chartChoice: ['averageViewDuration'] })
     const empty = toggledOn(last7, { chartChoice: [] })
 
-    expect(placesOf(rate)).toEqual(['heading', 'chart', 'axis', 'upload-markers', 'note'])
-    expect(placesOf(empty)).toEqual(['charts-empty', 'note'])
+    expect(placesOf(rate)).toEqual(['heading', 'chart', 'axis', 'upload-markers'])
+    expect(placesOf(empty)).toEqual(['charts-empty'])
   })
 
   test('with the toggles off, holds the modes place and the running total note on a screen that stacks the charts alone, when the card chose a rate', () => {
@@ -1158,7 +1058,6 @@ test("the video detail placeholder holds traffic sources and the subscriber spli
   expect(markup.lastIndexOf('placeholder-chart')).toBeLessThan(gridStart)
   expect(sections).toHaveLength(2)
   expect(sections.map((inner) => inner.match(/placeholder-bar-row/g)?.length ?? 0)).toEqual([3, 0])
-  expect(grid).not.toContain('placeholder-note')
 })
 
 // "Subscribers and non-subscribers (engaged views)" wraps to two lines in a breakdowns column
@@ -1191,13 +1090,9 @@ test("the video detail placeholder holds the subscriber split's heading place in
  * entry, since its line and bar are its own. The placeholder is one busy container packed into
  * the landed screen's columns (creator-analytics#350, #711), and each section's place sits in a
  * card of its own, as each section does; a card's own classes are its look, not a place, so they
- * stay out of the list. With `summaryRhythm`, the screen as `release_summary_rhythm` draws it.
+ * stay out of the list.
  */
-function audiencePlacesOn(
-  format: Route['format'],
-  channelId = 'c-1',
-  summaryRhythm = false,
-): string[][] {
+function audiencePlacesOn(format: Route['format'], channelId = 'c-1'): string[][] {
   const markup = renderToStaticMarkup(
     createElement(Audience, {
       channelId,
@@ -1205,7 +1100,6 @@ function audiencePlacesOn(
       navigate: () => {},
       bounds: null,
       onBounds: () => {},
-      summaryRhythm,
     }),
   )
   // Before any layout the cards render in one column in DOM order (Audience.tsx), as SSR markup
@@ -1250,8 +1144,8 @@ test("the Audience screen's placeholder, while its answer is read, holds every s
   // On a first read each section holds the most bars it draws (creator-analytics#510).
   expect(audiencePlacesOn('all')).toEqual([
     ['placeholder-countries-heading', ...barRows(11), 'placeholder-countries-note'],
-    ['placeholder-us-states-heading', ...barRows(11), 'placeholder-us-states-note'],
-    ['placeholder-cities-heading', ...barRows(11), 'placeholder-cities-note'],
+    ['placeholder-us-states-heading', ...barRows(11)],
+    ['placeholder-cities-heading', ...barRows(11)],
     ['placeholder-age-heading', ...barRows(7)],
     ['placeholder-gender-heading', ...barRows(3), 'placeholder-gender-note'],
     ['placeholder-devices-heading', ...barRows(8)],
@@ -1266,25 +1160,12 @@ test("the Audience screen's placeholder, while its answer is read, holds every s
   ])
 })
 
-test("the Audience screen's placeholder holds the US states' and the cities' every format note places, after their own notes, only when the route chooses a format", () => {
-  for (const format of ['short', 'video', 'live'] as const) {
-    const [, usStates, cities, ...rest] = audiencePlacesOn(format)
-    expect(usStates?.slice(-2)).toEqual([
-      'placeholder-us-states-note',
-      'placeholder-every-format-note',
-    ])
-    expect(cities?.slice(-2)).toEqual(['placeholder-cities-note', 'placeholder-every-format-note'])
-    expect(rest.flat()).not.toContain('placeholder-every-format-note')
-  }
-  expect(audiencePlacesOn('all').flat()).not.toContain('placeholder-every-format-note')
-})
-
-// stillstats#482: with release_summary_rhythm on, the US states' and the cities' notes are in their
-// headings' toggletips, so their places hold no note, under every format or a chosen one, and the
-// countries' and the gender notes keep theirs.
-test("with the summary rhythm on, the Audience screen's placeholder holds no note place for the US states or the cities", () => {
-  for (const format of ['all', 'short'] as const) {
-    expect(audiencePlacesOn(format, 'c-1', true).slice(0, 5)).toEqual([
+// stillstats#482: the US states' and the cities' notes are in their headings' toggletips, so their
+// places hold no note, under every format or a chosen one, and the countries' and the gender notes
+// keep theirs.
+test("the Audience screen's placeholder holds no note place for the US states or the cities, under a format chosen too", () => {
+  for (const format of ['all', 'short', 'video', 'live'] as const) {
+    expect(audiencePlacesOn(format).slice(0, 5)).toEqual([
       ['placeholder-countries-heading', ...barRows(11), 'placeholder-countries-note'],
       ['placeholder-us-states-heading', ...barRows(11)],
       ['placeholder-cities-heading', ...barRows(11)],
@@ -1313,18 +1194,8 @@ describe("the Audience screen's placeholder after the same read answered (creato
     remember('aud-same', 'short')
     expect(audiencePlacesOn('short', 'aud-same').slice(0, 7)).toEqual([
       ['placeholder-countries-heading', ...barRows(4), 'placeholder-countries-note'],
-      [
-        'placeholder-us-states-heading',
-        ...barRows(2),
-        'placeholder-us-states-note',
-        'placeholder-every-format-note',
-      ],
-      [
-        'placeholder-cities-heading',
-        ...barRows(11),
-        'placeholder-cities-note',
-        'placeholder-every-format-note',
-      ],
+      ['placeholder-us-states-heading', ...barRows(2)],
+      ['placeholder-cities-heading', ...barRows(11)],
       ['placeholder-age-heading', ...barRows(6)],
       ['placeholder-gender-heading', 'placeholder-audience-empty-text'],
       ['placeholder-devices-heading', ...barRows(1)],
@@ -1354,16 +1225,14 @@ const sectionPlaces = [
   'video-detail-breakdowns',
 ]
 
-test("the video detail placeholder for a video the page knows Google has not processed holds only the awaiting answer's paragraph and note, under the head's place", () => {
+test("the video detail placeholder for a video the page knows Google has not processed holds only the awaiting answer's paragraph, under the head's place", () => {
   rememberAwaitingProcessingOf([{ id: 'awaitingVideo1', awaitingProcessing: true }])
   const markup = detailPlaceholderOf('awaitingVideo1')
 
   expect(markup).toContain('<div class="placeholders" aria-busy="true">')
   expect(markup.match(/placeholder-not-processed\b/g)).toHaveLength(1)
-  expect(markup.match(/placeholder-note\b/g)).toHaveLength(1)
-  expect(markup.indexOf('placeholder-not-processed')).toBeLessThan(
-    markup.indexOf('placeholder-note'),
-  )
+  // Nothing follows it: the note on how current the numbers are is the controls bar's (stillstats#385).
+  expect(markup).toMatch(/placeholder-not-processed"[^>]*><\/div><\/div>/)
   // The head's place, since no list row heads the screen.
   expect(markup).toContain('placeholder-thumbnail')
   for (const place of sectionPlaces) expect(markup).not.toContain(place)

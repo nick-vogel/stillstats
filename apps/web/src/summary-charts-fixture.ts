@@ -13,7 +13,6 @@ import { type FakeApi, installFakeApi } from './fake-api.ts'
 /** Every flag the earlier line needs: the card comparison and the chart grouping and layout. */
 export const chartFlags = {
   release_card_comparison: true,
-  release_summary_rhythm: true,
   release_chart_grouping: true,
   release_chart_toggles: true,
 }

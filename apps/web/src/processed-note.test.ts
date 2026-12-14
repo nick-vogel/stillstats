@@ -35,14 +35,14 @@ const note =
 const line = 'Data through October 4, 2026'
 const buttonName = 'About the processed data'
 
-/** The fake API with `release_summary_rhythm` on or off. */
-function apiWith(flag: boolean) {
+/** The fake API with every flag off, whatever the suite's flags. */
+function quietApi() {
   const api = installFakeApi()
-  api.clientSettings = { ...api.clientSettings, flags: { release_summary_rhythm: flag } }
+  api.clientSettings = { ...api.clientSettings, flags: {} }
   return api
 }
 
-/** Each screen the note is drawn on today, by its address. */
+/** Each screen whose controls bar holds the note, by its address. */
 const screens = [
   ['the summary in a calendar window', '?window=last28'],
   ['the launch chart', '?window=first7'],
@@ -73,18 +73,9 @@ function openToggletips(): { name: string | null; texts: (string | null)[] }[] {
 
 describe('the note on how current the numbers are, in the controls bar (stillstats#385)', () => {
   test.for(screens)(
-    "on %s, the flag moves the note from today's place into the bar, where the day shows once and its toggletip holds the note",
+    'on %s, the note is in the bar, where the day shows once and its toggletip holds the note',
     async ([, address]) => {
-      apiWith(false)
-      rendered = await renderApp(address)
-
-      expect(timesShown(note)).toBe(1)
-      expect(bar().textContent).not.toContain(note)
-      expect(timesShown(line)).toBe(0)
-      expect(bar().querySelector(`button[aria-label="${buttonName}"]`)).toBeNull()
-
-      rendered.unmount()
-      apiWith(true)
+      quietApi()
       rendered = await renderApp(address)
 
       expect(timesShown(line)).toBe(1)
@@ -101,8 +92,8 @@ describe('the note on how current the numbers are, in the controls bar (stillsta
     },
   )
 
-  test("with the flag on, a video Google has not processed says so, and the note is in the bar's toggletip alone", async () => {
-    const api = apiWith(true)
+  test("a video Google has not processed says so, and the note is in the bar's toggletip alone", async () => {
+    const api = quietApi()
     api.videos = [{ ...fakeVideo, awaitingProcessing: true }]
     rendered = await renderApp(`videos/${fakeVideo.id}`)
 
@@ -111,8 +102,8 @@ describe('the note on how current the numbers are, in the controls bar (stillsta
     expect(timesShown(note)).toBe(0)
   })
 
-  test('with the flag on, the bar shows nothing until an answer gives the processed day', async () => {
-    const api = apiWith(true)
+  test('the bar shows nothing until an answer gives the processed day', async () => {
+    const api = quietApi()
     // App renders under StrictMode, so each screen's answer is read twice and the second read is
     // the one shown.
     const reads = ['summary', 'summary', 'videos', 'videos'].map((path) =>
@@ -131,8 +122,8 @@ describe('the note on how current the numbers are, in the controls bar (stillsta
     expect(bar().textContent).toContain(line)
   })
 
-  test("with the flag on, the summary's answer gives the bar the processed day while the video list is still read", async () => {
-    const api = apiWith(true)
+  test("the summary's answer gives the bar the processed day while the video list is still read", async () => {
+    const api = quietApi()
     const reads = [
       api.hold('GET /api/channels/c-1/videos'),
       api.hold('GET /api/channels/c-1/videos'),
@@ -151,8 +142,8 @@ describe('the note on how current the numbers are, in the controls bar (stillsta
     expect(timesShown(line)).toBe(1)
   })
 
-  test("with the flag on, the summary's answer gives the bar the processed day when the video list fails", async () => {
-    const api = apiWith(true)
+  test("the summary's answer gives the bar the processed day when the video list fails", async () => {
+    const api = quietApi()
     api.failNext('GET /api/channels/c-1/videos')
     api.failNext('GET /api/channels/c-1/videos')
     rendered = await renderApp('?window=last28')
@@ -163,8 +154,8 @@ describe('the note on how current the numbers are, in the controls bar (stillsta
     expect(timesShown(note)).toBe(0)
   })
 
-  test("with the flag on, a channel switch drops the other channel's processed day until the new channel's answer lands", async () => {
-    const api = apiWith(true)
+  test("a channel switch drops the other channel's processed day until the new channel's answer lands", async () => {
+    const api = quietApi()
     api.channels = [fakeChannel, { ...fakeChannel, id: 'c-2', title: 'Second channel' }]
     const inner = globalThis.fetch
     vi.stubGlobal('fetch', (input: string, init?: RequestInit) =>
@@ -229,7 +220,7 @@ describe('the line on how current the numbers are shows only on a range that rea
   ] as const
 
   test.for(ranges)('on %s, the bar %s', async ([, holds, address]) => {
-    apiWith(true)
+    quietApi()
     rendered = await renderApp(address)
 
     expect(document.querySelector('.controls-bar')).not.toBeNull()
@@ -237,7 +228,7 @@ describe('the line on how current the numbers are shows only on a range that rea
   })
 
   test("a video's detail screen opened from the channel screen holds the line while its own answer is read, as it does once that lands", async () => {
-    const api = apiWith(true)
+    const api = quietApi()
     rendered = await renderApp('?window=last28')
     expect(barHoldsLine()).toBe(true)
     // App renders under StrictMode, so the screen's answer is read twice.
@@ -274,7 +265,7 @@ describe('the line on how current the numbers are shows only on a range that rea
   }
 
   test("a video's detail screen opened by its address gives the channel screen its processed day, so Back to videos holds the line while the list is read", async () => {
-    const api = apiWith(true)
+    const api = quietApi()
     rendered = await renderApp('videos/video-1?window=last28')
     expect(barHoldsLine()).toBe(true)
     const reads = ['summary', 'summary', 'videos', 'videos'].map((path) =>
@@ -296,7 +287,7 @@ describe('the line on how current the numbers are shows only on a range that rea
   })
 
   test("a video's detail screen opened by its address, then its sponsor report, holds the line on Back to video while the video is read again", async () => {
-    const api = apiWith(true)
+    const api = quietApi()
     rendered = await renderApp('videos/video-1?window=last28')
     expect(barHoldsLine()).toBe(true)
     await follow('Sponsor report')
@@ -320,7 +311,7 @@ describe('the line on how current the numbers are shows only on a range that rea
   })
 
   test("a video's detail screen moved to another channel holds no line while that channel is read, so neither the screen nor App keeps the first channel's day for it", async () => {
-    const api = apiWith(true)
+    const api = quietApi()
     api.channels = [fakeChannel, { ...fakeChannel, id: 'c-2', title: 'Second channel' }]
     rendered = await renderApp('videos/video-1?channel=c-1&window=last28')
     expect(barHoldsLine()).toBe(true)
@@ -377,7 +368,7 @@ describe('the line on how current the numbers are shows only on a range that rea
     ],
   ] as const) {
     test(`on ${screen}, a change from ${from} to ${to} ${holds ? 'shows the line' : 'shows no line'} while the next answer is read, decided from the address and the kept processed day, and once it lands`, async () => {
-      const api = apiWith(true)
+      const api = quietApi()
       rendered = await renderApp(from)
       expect(barHoldsLine()).toBe(!holds)
       const reads = paths.flatMap((path) => [

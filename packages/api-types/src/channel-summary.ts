@@ -337,8 +337,8 @@ export interface ChannelSummaryAnswer extends Freshness, RangeBounds {
   subscriberTotal?: number
   /**
    * The earlier range's days and totals, which the cards' **Change** reads (stillstats#248).
-   * Present only with `release_card_comparison` and `release_summary_rhythm` on and the user's
-   * `compareToEarlierRange` preference on, on a calendar window or a custom range: never on
+   * Present only with `release_card_comparison` on and the user's `compareToEarlierRange`
+   * preference on, on a calendar window or a custom range: never on
    * lifetime. Its refusal never refuses the summary.
    */
   earlier?: ChannelSummaryEarlier

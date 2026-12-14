@@ -21,14 +21,7 @@ import {
 import { act } from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { track } from './analytics.ts'
-import {
-  type FakeApi,
-  installFakeApi,
-  type RenderedApp,
-  renderApp,
-  settle,
-  withSummaryRhythm,
-} from './fake-api.ts'
+import { type FakeApi, installFakeApi, type RenderedApp, renderApp, settle } from './fake-api.ts'
 import { layoutItemText } from './layout-dialog.ts'
 import { editBarLabel, editDoneText } from './layout-edit.ts'
 import { revenueOnlySaved } from './layout-seeds.ts'
@@ -639,12 +632,10 @@ describe('the subscribers gained and net subscribers charts with release_chart_t
     expect(await hoverOf(container, 'Subscribers gained', ['End'])).toBe('Subscribers gained 15')
   })
 
-  test("with a format chosen, the net chart reads the whole channel's days and notes it counts every format, while the gained chart follows the format", async () => {
-    // Pinned off: the note is a line under the heading with the flag off alone (stillstats#482).
-    const api = withSummaryRhythm(
-      subscribersApi({ chartChoice: ['subscribersGained', 'subscribers'] }),
-      false,
-    )
+  // The net chart's note that it counts every format is in its heading's toggletip, which
+  // heading-notes.test.ts holds (stillstats#482).
+  test("with a format chosen, the net chart reads the whole channel's days, while the gained chart follows the format", async () => {
+    const api = subscribersApi({ chartChoice: ['subscribersGained', 'subscribers'] })
     // Every format gains 5 and loses 9 on 2026-10-03, and gains 7 and loses 1 on 2026-10-04.
     api.summaryEveryFormatSubscribers = [
       { day: '2026-10-03', subscribersGained: 5, subscribersLost: 9 },
@@ -656,9 +647,7 @@ describe('the subscribers gained and net subscribers charts with release_chart_t
     expect(await hoverOf(container, 'Net subscribers', ['ArrowRight'])).toBe('Net subscribers -4')
     expect(await hoverOf(container, 'Net subscribers', ['End'])).toBe('Net subscribers 6')
     expect(await hoverOf(container, 'Subscribers gained', ['End'])).toBe('Subscribers gained 3')
-    expect(chartNotesIn(container, 'Net subscribers')).toEqual([
-      'These numbers count every format.',
-    ])
+    expect(chartNotesIn(container, 'Net subscribers')).toEqual([])
     expect(chartNotesIn(container, 'Subscribers gained')).toEqual([])
   })
 
@@ -958,11 +947,6 @@ describe('the summary placeholder holds the places the landed charts take, with 
     ]
     const container = await render(address)
     const held = container.querySelector('.placeholders')
-    // The notes under a chart's heading, as the net subscribers chart's (stillstats#294), each in
-    // the one-line place the landed note takes (stillstats#350).
-    const heldChartNotes = held?.querySelectorAll(
-      '.metric-chart .placeholder-net-every-format-note',
-    ).length
     const placesIn = (charts: Element | null, legend: string, markers: string, empty: string) => ({
       charts: charts?.querySelectorAll('.metric-chart').length,
       legends: charts?.querySelectorAll(legend).length,
@@ -1005,10 +989,6 @@ describe('the summary placeholder holds the places the landed charts take, with 
     await settle()
     expect(container.querySelector('.placeholders')).toBeNull()
     return {
-      chartNotes: {
-        held: heldChartNotes,
-        landed: container.querySelectorAll('.metric-charts .metric-chart p.note').length,
-      },
       emptyCells: {
         held: heldEmpty,
         landed: emptyCellsIn(container.querySelector('.summary-grid')),
@@ -1157,14 +1137,9 @@ describe('the summary placeholder holds the places the landed charts take, with 
     expect(held).toEqual(landed)
   })
 
-  test('a saved choice of subscribers gained and net subscribers holds both charts, as they land, and with a format chosen the net chart’s note on every format (stillstats#294)', async () => {
+  test('a saved choice of subscribers gained and net subscribers holds both charts, as they land, with a format chosen too (stillstats#294)', async () => {
     const subscribersApiWithUpload = () => {
-      // Pinned off: the note and its place sit under the heading with the flag off alone
-      // (stillstats#482).
-      const api = withSummaryRhythm(
-        subscribersApi({ chartChoice: ['subscribersGained', 'subscribers'] }),
-        false,
-      )
+      const api = subscribersApi({ chartChoice: ['subscribersGained', 'subscribers'] })
       api.summaryUploads = [
         { id: 'video-1', title: 'A video', publishDay: '2026-10-03', format: 'short' },
       ]
@@ -1180,7 +1155,6 @@ describe('the summary placeholder holds the places the landed charts take, with 
       emptyLines: 0,
     })
     expect(all.held).toEqual(all.landed)
-    expect(all.chartNotes).toEqual({ held: 0, landed: 0 })
 
     rendered?.unmount()
     rendered = null
@@ -1193,7 +1167,6 @@ describe('the summary placeholder holds the places the landed charts take, with 
 
     expect(short.landed.charts).toBe(2)
     expect(short.held).toEqual(short.landed)
-    expect(short.chartNotes).toEqual({ held: 1, landed: 1 })
   })
 
   test('Revenue only holds no charts card or numbers table without revenue consent, as neither lands, and the revenue chart and its marker row with it (stillstats#333, stillstats#334)', async () => {
@@ -1313,7 +1286,6 @@ describe("the charts follow the layout's card order, with release_chart_toggles 
         ...api.clientSettings.flags,
         release_chart_grouping: true,
         release_card_comparison: true,
-        release_summary_rhythm: true,
       },
     }
     const container = await render()
@@ -1483,9 +1455,8 @@ describe("the numbers table's columns follow the layout's card order, with relea
     expect(tableColumnsIn(await render())).toEqual(reorderedColumns)
   })
 
-  // The last heading reads "Other sources" only with release_summary_rhythm off (stillstats#383).
   test('with the revenue sources shown, they sit right after RPM, under their heading', async () => {
-    withSummaryRhythm(orderedApi({ layout: reorderedLayout, revenueSources: true }), false)
+    orderedApi({ layout: reorderedLayout, revenueSources: true })
     const container = await render()
 
     expect(tableColumnsIn(container)).toEqual([
@@ -1494,7 +1465,7 @@ describe("the numbers table's columns follow the layout's card order, with relea
       'RPM',
       'Ads',
       'YouTube Premium',
-      'Other sources',
+      'Other',
       'Engaged views',
       'Watch hours',
     ])
@@ -1502,7 +1473,7 @@ describe("the numbers table's columns follow the layout's card order, with relea
     expect(firstRow[3]?.textContent).toBe('Revenue sources')
   })
 
-  test('with the chart grouping, the card comparison and the summary rhythm on too, as in staging, the columns keep the order of the cards', async () => {
+  test('with the chart grouping and the card comparison on too, as in staging, the columns keep the order of the cards', async () => {
     const api = orderedApi({ layout: reorderedLayout })
     api.clientSettings = {
       ...api.clientSettings,
@@ -1510,7 +1481,6 @@ describe("the numbers table's columns follow the layout's card order, with relea
         ...api.clientSettings.flags,
         release_chart_grouping: true,
         release_card_comparison: true,
-        release_summary_rhythm: true,
       },
     }
 

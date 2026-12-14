@@ -1968,15 +1968,6 @@ describe('the web app in the visual system', () => {
   // order, so a stray or a missing one goes red (creator-analytics#477).
   for (const [note, place, lineCounts] of [
     [
-      "delay note, the longest month's,",
-      '.placeholder-note',
-      [
-        [null, '4'],
-        ['@container signed-in-screen (min-width: 18.3125rem)', '3'],
-        ['@container signed-in-screen (min-width: 24.9375rem)', '2'],
-      ],
-    ],
-    [
       'running total note',
       '.placeholder-total-note',
       [
@@ -1984,11 +1975,6 @@ describe('the web app in the visual system', () => {
         ['@container signed-in-screen (min-width: 20.0625rem)', '2'],
         ['@container signed-in-screen (min-width: 38.5rem)', '1'],
       ],
-    ],
-    [
-      "net subscribers chart's every-format note",
-      '.placeholder-net-every-format-note',
-      [[null, '1']],
     ],
     [
       "launch chart's first-10 note",
@@ -2005,14 +1991,6 @@ describe('the web app in the visual system', () => {
         [null, '3'],
         ['@container signed-in-screen (min-width: 20.875rem)', '2'],
         ['@container signed-in-screen (min-width: 39.5625rem)', '1'],
-      ],
-    ],
-    [
-      "revenue sources' other sources note",
-      '.placeholder-other-sources-note',
-      [
-        [null, '2'],
-        ['@container signed-in-screen (min-width: 25.6875rem)', '1'],
       ],
     ],
   ] as const) {
@@ -2044,32 +2022,6 @@ describe('the web app in the visual system', () => {
         [null, '4'],
         ['@container audience-card (min-width: 16.41rem)', '3'],
         ['@container audience-card (min-width: 23.38rem)', '2'],
-      ],
-    ],
-    [
-      'US states',
-      '.placeholder-us-states-note',
-      [
-        [null, '4'],
-        ['@container audience-card (min-width: 16.19rem)', '3'],
-        ['@container audience-card (min-width: 23.54rem)', '2'],
-      ],
-    ],
-    [
-      'cities',
-      '.placeholder-cities-note',
-      [
-        [null, '4'],
-        ['@container audience-card (min-width: 15.64rem)', '3'],
-        ['@container audience-card (min-width: 21.655rem)', '2'],
-      ],
-    ],
-    [
-      'every format',
-      '.placeholder-every-format-note',
-      [
-        [null, '2'],
-        ['@container audience-card (min-width: 16.4903rem)', '1'],
       ],
     ],
     [
@@ -2195,9 +2147,8 @@ describe('the web app in the visual system', () => {
         'head-text': '.video-detail-head > div:not(.placeholder)',
         'audience-card': '.audience-column > [data-slot="card"]',
         'video-breakdown': '.video-detail-breakdowns > .video-detail-section',
-        // A summary card's place at its width with the summary rhythm on, which its placeholder
-        // holds (stillstats#317).
-        'summary-card': '.summary-grid[data-rhythm] > [data-card-type="ctr"]',
+        // A summary card's place at its width, which its placeholder holds (stillstats#317).
+        'summary-card': '.summary-grid > [data-card-type="ctr"]',
       }
 
       for (const [name, box] of Object.entries(containers)) {
