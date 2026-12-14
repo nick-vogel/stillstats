@@ -651,3 +651,45 @@ describe('the Audience answer refuses as the channel summary does', () => {
     expect(api.google.analyticsRequests.at(-1)?.get('dimensions')).toBe('country')
   })
 })
+
+describe('last12months and last24months on Audience (stillstats#496)', () => {
+  test.for([
+    ['last12months', '2023-03-01', '2024-02-29'],
+    ['last24months', '2022-03-01', '2024-02-29'],
+  ] as const)(
+    '%s reads the resolved days through a leap day',
+    async ([window, startDate, endDate], { web, clock }) => {
+      clock.set(new Date('2024-03-04T19:00:00Z'))
+      const api = await startApi(web)
+      const { browser, channelId } = await connectedCreator(api)
+      api.google.setLastProcessedDay('2024-02-29')
+
+      const audience = await readAudience(browser, channelId, { window })
+
+      expect(audience.status).toBe(200)
+      expect(audience.body.window).toBe(window)
+      expect(
+        countryQueriesOf(api).map((query) => [query.get('startDate'), query.get('endDate')]),
+      ).toEqual([[startDate, endDate]])
+    },
+  )
+
+  test.for([
+    { window: 'last12months', from: '2023-03-01' },
+    { window: 'last12months', to: '2024-02-29' },
+    { window: 'last24months', from: '2022-03-01' },
+    { window: 'last24months', to: '2024-02-29' },
+  ] as const)(
+    'refuses dates on %o with invalid_range before any read',
+    async (query, { web, clock }) => {
+      clock.set(noonToday)
+      const api = await startApi(web)
+      const { browser, channelId } = await connectedCreator(api)
+
+      const refused = await readAudience(browser, channelId, query)
+
+      expect(refused).toEqual({ status: 400, body: { error: 'invalid_range' } })
+      expect(api.google.analyticsRequests).toHaveLength(0)
+    },
+  )
+})

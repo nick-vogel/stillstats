@@ -3,8 +3,8 @@ import {
   type CustomRange,
   daysFrom,
   lastDaysOf,
+  rollingCalendarRangeOf,
   type VideoWindow,
-  videoWindowDays,
   type WindowAfterPublish,
   type WindowChoice,
   windowsAfterPublish,
@@ -82,7 +82,7 @@ export function rangeOf(
   if (creationDay && creationDay > processedThrough) {
     return { startDate: creationDay, endDate: creationDay }
   }
-  return dateRangeOf(lastDaysOf(videoWindowDays[window], processedThrough, creationDay))
+  return dateRangeOf(rollingCalendarRangeOf(window, processedThrough, creationDay))
 }
 
 /**

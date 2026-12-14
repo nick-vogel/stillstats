@@ -62,7 +62,7 @@ describe("the walk's parser reads the API's own Server-Timing", () => {
   })
 })
 
-const calendarWindows = ['last7', 'last28', 'last90', 'last365']
+const calendarWindows = ['last7', 'last28', 'last90', 'last12months', 'last24months', 'last365']
 const afterPublish = ['first1', 'first7', 'first28', 'first90', 'first365']
 
 describe("the walk's plan covers every budget screen's reads in every window", () => {
@@ -134,7 +134,7 @@ describe("the walk's plan covers every budget screen's reads in every window", (
       window: 'last7',
       query: 'window=last7',
     })
-    expect(steps).toHaveLength(31)
+    expect(steps).toHaveLength(39)
   })
 })
 

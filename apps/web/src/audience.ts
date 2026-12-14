@@ -2,7 +2,6 @@ import type {
   AgeGroup,
   AudienceAnswer,
   AudienceRequest,
-  AudienceWindow,
   City,
   Country,
   Device,
@@ -15,7 +14,7 @@ import type {
   UsState,
   VideoFormatFilter,
 } from '@creator-analytics/api-types'
-import { defaultVideoWindow } from '@creator-analytics/api-types'
+import { defaultVideoWindow, rollingCalendarWindows } from '@creator-analytics/api-types'
 import { boundsOf } from './custom-range.ts'
 import { isRangeRefusal, type RefusedRangeView, refusalMessageOf } from './refusals.ts'
 import type { Route } from './route.ts'
@@ -32,18 +31,16 @@ export const noNumbersText = 'YouTube has no numbers for this window.'
 /** The note a section read for every format shows when a format is chosen. */
 export const everyFormatText = 'These numbers count every format.'
 
-const presetWindows = ['last7', 'last28', 'last90', 'last365'] as const satisfies readonly Exclude<
-  AudienceWindow,
-  'custom'
->[]
-
 /**
  * The Audience answer a route reads: its calendar window or custom range, and its format. The
  * Audience route holds a calendar window only (`routeToAudience`); any other reads the last 28 days.
  */
 export function audienceRequestOf({ window, range, format }: Route): AudienceRequest {
   if (window === 'custom') return { window, range, format }
-  return { window: presetWindows.find((each) => each === window) ?? defaultVideoWindow, format }
+  return {
+    window: rollingCalendarWindows.find((each) => each === window) ?? defaultVideoWindow,
+    format,
+  }
 }
 
 /**

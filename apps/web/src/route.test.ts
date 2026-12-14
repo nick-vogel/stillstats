@@ -858,6 +858,22 @@ describe("the list's window after the retention comparison and the Audience scre
     )
   })
 
+  test.for(['last12months', 'last24months'] as const)(
+    '%s writes cleanly with no dates, drops stray from/to, and stays in Audience return addresses (stillstats#496)',
+    (window) => {
+      const list = routeOf('', `?window=${window}&from=2025-01-01&to=2025-12-31`)
+      expect(list.window).toBe(window)
+      expect(list.range).toBeUndefined()
+      expect(addressOf(list)).toBe(`?window=${window}`)
+
+      const audience = routeToAudience(list)
+      expect(addressOf(audience)).toBe(`audience?window=${window}`)
+      const changed = routeWithControl(audience, { window: 'last7' })
+      expect(addressOf(changed)).toBe(`audience?window=last7&listWindow=${window}`)
+      expect(addressOf(routeToList(changed))).toBe(`?window=${window}`)
+    },
+  )
+
   test("a sort the list's window cannot sort by, chosen on the retention comparison, is newest first back on the list", () => {
     const retention = routeToRetention(routeOf('', '?channel=c-2&window=first7'))
     const sorted = routeWithControl(retention, { sort: '-averageViewPercentage' })

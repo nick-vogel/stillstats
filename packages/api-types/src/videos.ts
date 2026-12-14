@@ -4,29 +4,58 @@ import type { Freshness } from './freshness.ts'
 import type { Visibility } from './preferences.ts'
 
 /**
+ * The rolling month windows: calendar months ending on the channel's last processed day, whose
+ * day count varies across leap years (`rollingCalendarRangeOf`, stillstats#496).
+ */
+export const rollingMonthWindows = ['last12months', 'last24months'] as const
+export type RollingMonthWindow = (typeof rollingMonthWindows)[number]
+
+/** How many calendar months each rolling month window goes back from the last processed day. */
+export const rollingWindowMonths: Record<RollingMonthWindow, number> = {
+  last12months: 12,
+  last24months: 24,
+}
+
+/**
+ * The rolling calendar windows, each ending at the last processed day (`RangeBounds`): fixed day
+ * counts (`last7`, `last28`, `last90`, `last365`) and rolling calendar months (`last12months`,
+ * `last24months`).
+ */
+export const rollingCalendarWindows = [
+  'last7',
+  'last28',
+  'last90',
+  ...rollingMonthWindows,
+  'last365',
+] as const
+export type RollingCalendarWindow = (typeof rollingCalendarWindows)[number]
+
+/**
  * The days a video list counts each video's numbers over. A calendar window ends at the last
- * processed day (`RangeBounds`) and starts the window's length before it: `last7` is that day and
- * the 6 days before it, so it holds 7 days of numbers. Lifetime runs from the channel's creation day
+ * processed day (`RangeBounds`) and starts its length before it: `last7` is that day and the 6
+ * days before it, so it holds 7 days of numbers, and `last12months` and `last24months` go back 12
+ * or 24 calendar months (`rollingCalendarRangeOf`). Lifetime runs from the channel's creation day
  * to today, and no calendar window starts before that day. `custom` is a calendar window over the
  * days the query's `from` and `to` name (`CustomRange`). A window after publish runs from each
  * video's publish day.
  */
 export const videoWindows = [
   'lifetime',
-  'last7',
-  'last28',
-  'last90',
-  'last365',
+  ...rollingCalendarWindows,
   'custom',
   ...windowsAfterPublish,
 ] as const
 export type VideoWindow = (typeof videoWindows)[number]
 
 /**
- * How many days each window but lifetime and a custom range covers, a calendar window's or a window
- * after publish's.
+ * How many days each fixed-day window covers: a fixed-day calendar window or a window after
+ * publish. Rolling month windows (`last12months`, `last24months`) depend on the end date and
+ * resolve through `rollingCalendarRangeOf`.
  */
-export const videoWindowDays: Record<Exclude<VideoWindow, 'lifetime' | 'custom'>, number> = {
+export const videoWindowDays: Record<
+  Exclude<VideoWindow, 'lifetime' | 'custom' | RollingMonthWindow>,
+  number
+> = {
   last7: 7,
   last28: 28,
   last90: 90,

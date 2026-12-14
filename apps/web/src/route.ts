@@ -157,11 +157,14 @@ function oneOf<T extends string>(list: readonly T[], text: string | null, fallba
   return isOneOf(list, text) ? text : fallback
 }
 
-export function isWindowAfterPublish(window: VideoWindow): boolean {
+export function isWindowAfterPublish(window: VideoWindow): window is WindowAfterPublish {
   return isOneOf(windowsAfterPublish, window)
 }
 
-/** Whether a window is a calendar window: the last 7, 28, 90 or 365 days, or a custom range. */
+/**
+ * Whether a window is a calendar window: the last 7, 28, 90 or 365 days, the last 12 or 24 months,
+ * or a custom range.
+ */
 export function isCalendarWindow(
   window: VideoWindow,
 ): window is Exclude<VideoWindow, 'lifetime' | WindowAfterPublish> {

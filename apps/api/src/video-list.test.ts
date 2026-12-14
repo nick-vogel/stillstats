@@ -2809,3 +2809,54 @@ describe('seam 1: list requests in flight at once', () => {
     }
   })
 })
+
+describe('last12months and last24months on the video list (stillstats#496)', () => {
+  test('last12months and last24months read the resolved days through a leap day', async ({
+    web,
+    clock,
+  }) => {
+    clock.set(new Date('2024-03-04T19:00:00Z'))
+    const api = await startApi(web)
+    const { browser, channelId } = await connectedCreator(api, [
+      upload(1, {
+        publishedAt: '2021-01-01T12:00:00Z',
+        rangeMetrics: [
+          { startDate: '2023-03-01', endDate: '2024-02-29', metrics: windowNumbers(366) },
+          { startDate: '2022-03-01', endDate: '2024-02-29', metrics: windowNumbers(731) },
+        ],
+      }),
+    ])
+    api.google.setLastProcessedDay('2024-02-29')
+
+    const [twelve, twentyFour] = await Promise.all([
+      listVideos(browser, channelId, { window: 'last12months' }),
+      listVideos(browser, channelId, { window: 'last24months' }),
+    ])
+
+    expect(twelve.status).toBe(200)
+    expect(twelve.body.window).toBe('last12months')
+    expect(twelve.body.videos[0]).toMatchObject(windowNumbers(366))
+    expect(twentyFour.status).toBe(200)
+    expect(twentyFour.body.window).toBe('last24months')
+    expect(twentyFour.body.videos[0]).toMatchObject(windowNumbers(731))
+  })
+
+  test.for([
+    { window: 'last12months', from: '2023-03-01' },
+    { window: 'last12months', to: '2024-02-29' },
+    { window: 'last24months', from: '2022-03-01' },
+    { window: 'last24months', to: '2024-02-29' },
+  ] as const)(
+    'refuses dates on %o with invalid_range before any read',
+    async (query, { web, clock }) => {
+      clock.set(noonToday)
+      const api = await startApi(web)
+      const { browser, channelId } = await connectedCreator(api, [upload(1)])
+
+      const refused = await listVideos(browser, channelId, query)
+
+      expect(refused).toEqual({ status: 400, body: { error: 'invalid_range' } })
+      expect(api.google.analyticsRequests).toHaveLength(0)
+    },
+  )
+})

@@ -1,0 +1,323 @@
+// @vitest-environment happy-dom
+// Limits: these tests render App in happy-dom against a fake API (`fake-api.ts`), whose answers
+// carry the bounds each test sets. happy-dom renders the native select and checks its options,
+// address writes and Change switch label, not browser-native dropdown styling or layout; the API
+// tests cover the live query bounds against Postgres and the fake Google server.
+
+import { addDays, type ChannelDay, type Preferences } from '@creator-analytics/api-types'
+import { act } from 'react'
+import { afterEach, describe, expect, test, vi } from 'vitest'
+import { dateRangeLabel } from './controls-bar.ts'
+import {
+  type FakeApi,
+  installFakeApi,
+  type RenderedApp,
+  renderApp,
+  settle,
+  withChartGrouping,
+} from './fake-api.ts'
+
+vi.mock('./analytics.ts', () => ({ track: vi.fn() }))
+
+let rendered: RenderedApp | null = null
+
+afterEach(() => {
+  rendered?.unmount()
+  rendered = null
+  vi.restoreAllMocks()
+  localStorage.clear()
+  document.documentElement.removeAttribute('data-theme')
+})
+
+function dateRangeApi(
+  on: boolean,
+  preferences: Preferences = {},
+  extraFlags: Record<string, boolean> = {},
+): FakeApi {
+  const api = installFakeApi(preferences)
+  api.clientSettings = {
+    ...api.clientSettings,
+    flags: {
+      ...api.clientSettings.flags,
+      release_date_range_picker: on,
+      ...extraFlags,
+    },
+  }
+  return api
+}
+
+function dateRangeSelect(): HTMLSelectElement {
+  const select = [...(rendered?.container.querySelectorAll('label') ?? [])]
+    .find((label) => label.firstChild?.textContent === dateRangeLabel)
+    ?.querySelector('select')
+  if (!select) throw new Error(`No ${dateRangeLabel} select`)
+  return select
+}
+
+function optionEntriesOf(select: HTMLSelectElement): Array<[string, string]> {
+  return [...select.options].map((option) => [option.value, option.textContent ?? ''])
+}
+
+async function chooseWindow(value: string): Promise<void> {
+  const select = dateRangeSelect()
+  await act(async () => {
+    select.value = value
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  await settle()
+}
+
+function changeSwitch(): HTMLInputElement | null {
+  return (
+    rendered?.container.querySelector<HTMLInputElement>('.controls-bar input[role="switch"]') ??
+    null
+  )
+}
+
+function changeSwitchName(): string | null {
+  return changeSwitch()?.closest('label')?.textContent?.trim() ?? null
+}
+
+function dailySeries(from: string, count: number): ChannelDay[] {
+  return Array.from({ length: count }, (_, index) => ({
+    day: addDays(from, index),
+    engagedViews: 100,
+    views: 150,
+    estimatedMinutesWatched: 60,
+  }))
+}
+
+describe('Last 12 months and Last 24 months in the date range control (stillstats#496)', () => {
+  test.for([
+    [
+      'the channel screen',
+      '?window=last28',
+      [
+        ['lifetime', 'Lifetime'],
+        ['last7', 'Last 7 days'],
+        ['last28', 'Last 28 days'],
+        ['last90', 'Last 90 days'],
+        ['last12months', 'Last 12 months'],
+        ['last24months', 'Last 24 months'],
+        ['custom', 'Custom range'],
+        ['first1', 'Publish day'],
+        ['first7', 'First 7 days after publish'],
+        ['first28', 'First 28 days after publish'],
+        ['first90', 'First 90 days after publish'],
+        ['first365', 'First 365 days after publish'],
+      ],
+      [
+        ['lifetime', 'Lifetime'],
+        ['last7', 'Last 7 days'],
+        ['last28', 'Last 28 days'],
+        ['last90', 'Last 90 days'],
+        ['last365', 'Last 365 days'],
+        ['custom', 'Custom range'],
+        ['first1', 'Publish day'],
+        ['first7', 'First 7 days after publish'],
+        ['first28', 'First 28 days after publish'],
+        ['first90', 'First 90 days after publish'],
+        ['first365', 'First 365 days after publish'],
+      ],
+    ],
+    [
+      "a video's detail screen",
+      'videos/video-1?window=last28',
+      [
+        ['lifetime', 'Lifetime'],
+        ['last7', 'Last 7 days'],
+        ['last28', 'Last 28 days'],
+        ['last90', 'Last 90 days'],
+        ['last12months', 'Last 12 months'],
+        ['last24months', 'Last 24 months'],
+        ['custom', 'Custom range'],
+        ['first1', 'Publish day'],
+        ['first7', 'First 7 days after publish'],
+        ['first28', 'First 28 days after publish'],
+        ['first90', 'First 90 days after publish'],
+        ['first365', 'First 365 days after publish'],
+      ],
+      [
+        ['lifetime', 'Lifetime'],
+        ['last7', 'Last 7 days'],
+        ['last28', 'Last 28 days'],
+        ['last90', 'Last 90 days'],
+        ['last365', 'Last 365 days'],
+        ['custom', 'Custom range'],
+        ['first1', 'Publish day'],
+        ['first7', 'First 7 days after publish'],
+        ['first28', 'First 28 days after publish'],
+        ['first90', 'First 90 days after publish'],
+        ['first365', 'First 365 days after publish'],
+      ],
+    ],
+    [
+      'the Audience screen',
+      'audience?window=last28',
+      [
+        ['last7', 'Last 7 days'],
+        ['last28', 'Last 28 days'],
+        ['last90', 'Last 90 days'],
+        ['last12months', 'Last 12 months'],
+        ['last24months', 'Last 24 months'],
+        ['custom', 'Custom range'],
+      ],
+      [
+        ['last7', 'Last 7 days'],
+        ['last28', 'Last 28 days'],
+        ['last90', 'Last 90 days'],
+        ['last365', 'Last 365 days'],
+        ['custom', 'Custom range'],
+      ],
+    ],
+  ] as const)(
+    'on %s, flag on offers Last 12 months and Last 24 months after Last 90 days and drops Last 365 days, while flag off matches the tip',
+    async ([_screen, address, flagOnOptions, flagOffOptions]) => {
+      dateRangeApi(true)
+      rendered = await renderApp(address)
+      expect(optionEntriesOf(dateRangeSelect())).toEqual(flagOnOptions)
+      rendered.unmount()
+      rendered = null
+
+      dateRangeApi(false)
+      rendered = await renderApp(address)
+      expect(optionEntriesOf(dateRangeSelect())).toEqual(flagOffOptions)
+    },
+  )
+
+  test('choosing Last 12 months or Last 24 months writes the address once and reads that window with no dates', async () => {
+    const api = dateRangeApi(true)
+    rendered = await renderApp('?window=last28')
+    const pushState = vi.spyOn(window.history, 'pushState')
+    const replaceState = vi.spyOn(window.history, 'replaceState')
+
+    await chooseWindow('last12months')
+
+    expect(window.location.search).toBe('?window=last12months')
+    expect(pushState).toHaveBeenCalledTimes(1)
+    expect(replaceState).not.toHaveBeenCalled()
+    expect(
+      api.requests
+        .filter(({ path }) => path.endsWith('/summary') || path.endsWith('/videos'))
+        .slice(-2)
+        .map(({ path, query }) => [path, query.get('window'), query.get('from'), query.get('to')]),
+    ).toEqual(
+      expect.arrayContaining([
+        ['/api/channels/c-1/summary', 'last12months', null, null],
+        ['/api/channels/c-1/videos', 'last12months', null, null],
+      ]),
+    )
+
+    await chooseWindow('last24months')
+
+    expect(window.location.search).toBe('?window=last24months')
+    expect(pushState).toHaveBeenCalledTimes(2)
+    expect(replaceState).not.toHaveBeenCalled()
+  })
+
+  test('with the flag on, a window=last365 address shows "Last 365 days" and reads 365 days, and picking another window drops it from the list', async () => {
+    const api = dateRangeApi(true, {}, { release_card_comparison: true })
+    api.lastProcessedDay = '2024-02-29'
+    rendered = await renderApp('?window=last365')
+
+    const select = dateRangeSelect()
+    expect(select.value).toBe('last365')
+    expect(optionEntriesOf(select)).toContainEqual(['last365', 'Last 365 days'])
+    expect(changeSwitchName()).toBe('Compare to the previous 365 days')
+    expect(
+      api.requests.some(
+        ({ path, query }) => path.endsWith('/summary') && query.get('window') === 'last365',
+      ),
+    ).toBe(true)
+
+    await chooseWindow('last12months')
+
+    expect(dateRangeSelect().value).toBe('last12months')
+    expect(optionEntriesOf(dateRangeSelect()).map(([value]) => value)).not.toContain('last365')
+    expect(changeSwitchName()).toBe('Compare to the previous 366 days')
+  })
+
+  test.for([
+    ['last12months', '2026-12-12', '2019-02-28', 'Compare to the previous 365 days'],
+    ['last24months', '2026-12-12', '2019-02-28', 'Compare to the previous 730 days'],
+    ['last12months', '2024-02-29', '2019-02-28', 'Compare to the previous 366 days'],
+    ['last24months', '2024-02-29', '2019-02-28', 'Compare to the previous 731 days'],
+    ['last12months', '2025-02-28', '2019-02-28', 'Compare to the previous 366 days'],
+    ['last12months', '2025-03-01', '2019-02-28', 'Compare to the previous 365 days'],
+    ['last12months', '2026-12-12', '2026-05-03', 'Compare to the previous 224 days'],
+  ] as const)(
+    'on %s through %s (created %s), the Change switch reads "%s"',
+    async ([window, lastProcessedDay, creationDay, expected]) => {
+      const api = dateRangeApi(true, {}, { release_card_comparison: true })
+      api.lastProcessedDay = lastProcessedDay
+      api.creationDay = creationDay
+      rendered = await renderApp(`?window=${window}`)
+
+      expect(changeSwitchName()).toBe(expected)
+    },
+  )
+
+  test('on Audience, choosing Last 12 months writes the address once, reads Audience for last12months, and keeps the list window in the return address', async () => {
+    const api = dateRangeApi(true)
+    rendered = await renderApp('audience?window=last12months')
+    const pushState = vi.spyOn(window.history, 'pushState')
+
+    expect(
+      api.requests.some(
+        ({ path, query }) => path.endsWith('/audience') && query.get('window') === 'last12months',
+      ),
+    ).toBe(true)
+
+    await chooseWindow('last24months')
+
+    expect(window.location.search).toBe('?window=last24months&listWindow=last12months')
+    expect(pushState).toHaveBeenCalledTimes(1)
+    expect(
+      api.requests.some(
+        ({ path, query }) => path.endsWith('/audience') && query.get('window') === 'last24months',
+      ),
+    ).toBe(true)
+  })
+
+  test('grouping counts the resolved days of Last 12 months and retains the saved grouping after a shorter range forces a fallback', async () => {
+    const api = withChartGrouping(
+      dateRangeApi(true, { chartGrouping: 'quarter' }, { release_chart_toggles: true }),
+      true,
+    )
+    api.lastProcessedDay = '2026-12-12'
+    api.summaryDays = dailySeries('2025-12-13', 365)
+    rendered = await renderApp('?window=last12months')
+
+    const groupButtons = () => {
+      const group = [...(rendered?.container.querySelectorAll('[role="radiogroup"]') ?? [])].find(
+        (each) =>
+          document.getElementById(each.getAttribute('aria-labelledby') ?? '')?.textContent ===
+          'Group by',
+      )
+      return [...(group?.querySelectorAll('[role="radio"]') ?? [])].map((radio) => [
+        radio.textContent?.trim(),
+        radio.getAttribute('aria-checked'),
+      ])
+    }
+
+    expect(groupButtons()).toEqual([
+      ['Day', 'false'],
+      ['Week', 'false'],
+      ['Month', 'false'],
+      ['Quarter', 'true'],
+    ])
+
+    api.summaryDays = dailySeries('2026-12-06', 7)
+    await chooseWindow('last7')
+    expect(groupButtons()).toEqual([])
+
+    api.summaryDays = dailySeries('2025-12-13', 365)
+    await chooseWindow('last12months')
+    expect(groupButtons()).toEqual([
+      ['Day', 'false'],
+      ['Week', 'false'],
+      ['Month', 'false'],
+      ['Quarter', 'true'],
+    ])
+  })
+})

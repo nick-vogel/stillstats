@@ -688,6 +688,7 @@ export function VideoDetail({
   onGiveRevenueConsent,
   chartToggles = false,
   ownRates = false,
+  dateRangePicker = false,
   channelBounds = null,
   onBounds,
 }: {
@@ -708,6 +709,10 @@ export function VideoDetail({
    * in Running total mode.
    */
   ownRates?: boolean | undefined
+  /**
+   * Whether `release_date_range_picker` is on (stillstats#496), which App reads: off when absent.
+   */
+  dateRangePicker?: boolean | undefined
   /**
    * The bounds App holds for the channel on view, from its last answer on the channel screen, or
    * none. The bar takes them until the screen's own answer lands, so a video opened from the list
@@ -828,6 +833,7 @@ export function VideoDetail({
         bounds={bounds}
         ref={bar}
         processedLine
+        dateRangePicker={dateRangePicker}
         publishDay={publishDay}
       />
       <RouteLink route={routeToList(route)} navigate={navigate}>

@@ -18,7 +18,7 @@ import {
 } from './controls-bar.ts'
 import { customRangeErrorOf, customRangeText, prefillOf } from './custom-range.ts'
 import { everythingSaved, revenueOnlySaved } from './layout-seeds.ts'
-import type { MetricSet } from './metric-set.ts'
+import { everyMetric, type MetricSet } from './metric-set.ts'
 import { metricSetOf } from './preferences.ts'
 import { defaultRoute, type Route, searchOf } from './route.ts'
 
@@ -109,6 +109,82 @@ describe('the date range in the bar with a metric set', () => {
     expect(values.filter((value) => value.startsWith('first'))).toEqual(['first28'])
     expect(values).toContain('lifetime')
   })
+})
+
+describe('the date range in the bar with release_date_range_picker (stillstats#496)', () => {
+  const valuesOf = (route: Route, dateRangePicker: boolean, metrics: MetricSet = everyMetric) =>
+    barWindowOptionsOf(route, metrics, dateRangePicker).map(({ value }) => value)
+
+  test('with the flag on, Last 12 months and Last 24 months sit after Last 90 days and before Custom range on every screen and Last 365 days leaves, where with the flag off the control is as at the tip', () => {
+    expect(valuesOf(channelScreen, true)).toEqual([
+      'lifetime',
+      'last7',
+      'last28',
+      'last90',
+      'last12months',
+      'last24months',
+      'custom',
+      'first1',
+      'first7',
+      'first28',
+      'first90',
+      'first365',
+    ])
+    expect(valuesOf(channelScreen, true, metricSetOf(revenueOnlySaved))).toEqual([
+      'lifetime',
+      'last7',
+      'last28',
+      'last90',
+      'last12months',
+      'last24months',
+      'custom',
+    ])
+    expect(valuesOf(detailScreen, true)).toEqual(valuesOf(channelScreen, true))
+    expect(valuesOf(audienceScreen, true)).toEqual([
+      'last7',
+      'last28',
+      'last90',
+      'last12months',
+      'last24months',
+      'custom',
+    ])
+    expect(valuesOf(channelScreen, false)).toEqual([
+      'lifetime',
+      'last7',
+      'last28',
+      'last90',
+      'last365',
+      'custom',
+      'first1',
+      'first7',
+      'first28',
+      'first90',
+      'first365',
+    ])
+    expect(valuesOf(detailScreen, false)).toEqual(valuesOf(channelScreen, false))
+    expect(valuesOf(audienceScreen, false)).toEqual([
+      'last7',
+      'last28',
+      'last90',
+      'last365',
+      'custom',
+    ])
+  })
+
+  test.for([
+    ['the channel screen', channelScreen],
+    ["a video's detail screen", detailScreen],
+    ['the Audience screen', audienceScreen],
+  ] as const)(
+    'with the flag on, %s keeps Last 365 days while it is active and drops it on another window',
+    ([_screen, screen]) => {
+      const onLast365 = valuesOf({ ...screen, window: 'last365' }, true)
+      expect(onLast365).toContain('last365')
+      expect(onLast365).toContain('last12months')
+      expect(onLast365).toContain('last24months')
+      expect(valuesOf({ ...screen, window: 'last12months' }, true)).not.toContain('last365')
+    },
+  )
 })
 
 describe('the format in the bar', () => {

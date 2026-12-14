@@ -709,6 +709,8 @@ export function App({
   const studioLinkView = studioLinkViewOf(shownSaved)
   // Whether the summary's cards compare with the earlier range (stillstats#248).
   const cardComparison = flagOf(clientSettings, 'release_card_comparison')
+  // Whether the date range picker epic's choices are on (stillstats#496).
+  const dateRangePicker = flagOf(clientSettings, 'release_date_range_picker')
   const shownChannelId = channelOnView ? channelOnView.id : null
   // Whether the user may subscribe the channel on view: not until the entitlements answer lands.
   const canUpgrade = canUpgradeOf(entitlements, shownChannelId)
@@ -1662,6 +1664,7 @@ export function App({
                           onGiveRevenueConsent={giveShownChannelRevenueConsent}
                           chartToggles={flagOf(clientSettings, 'release_chart_toggles')}
                           ownRates={flagOf(clientSettings, 'release_chart_grouping')}
+                          dateRangePicker={dateRangePicker}
                           channelBounds={channelBounds}
                           onBounds={takeListBounds}
                         />
@@ -1682,6 +1685,7 @@ export function App({
                           navigate={navigate}
                           bounds={channelBounds}
                           onBounds={takeListBounds}
+                          dateRangePicker={dateRangePicker}
                         />
                       </Suspense>
                     ) : (
@@ -1701,8 +1705,11 @@ export function App({
                             ref={controlsBar}
                             metrics={metrics}
                             processedLine
+                            dateRangePicker={dateRangePicker}
                           >
-                            {cardComparison && <ChangeSwitch route={route} />}
+                            {cardComparison && (
+                              <ChangeSwitch route={route} bounds={channelBounds} />
+                            )}
                           </ControlsBar>
                           <div className="channel-content">
                             {editDraft && (

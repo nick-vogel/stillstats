@@ -175,6 +175,7 @@ const summaryWindows = videoWindows.filter(
 function summaryOf(
   {
     creationDay,
+    lastProcessedDay,
     summaryRevenue,
     summaryDays,
     summaryUploads,
@@ -187,6 +188,7 @@ function summaryOf(
   }: Pick<
     FakeApi,
     | 'creationDay'
+    | 'lastProcessedDay'
     | 'summaryRevenue'
     | 'summaryDays'
     | 'summaryUploads'
@@ -223,6 +225,7 @@ function summaryOf(
       : {}),
     ...(summaryEarlier && compareToEarlierRangeOf(preferences) ? { earlier: summaryEarlier } : {}),
     ...freshness,
+    lastProcessedDay,
     creationDay,
     fromCache,
   }
@@ -235,6 +238,7 @@ const audienceWindows = summaryWindows.filter(
 function audienceOf(
   {
     creationDay,
+    lastProcessedDay,
     countries,
     usStates,
     cities,
@@ -260,6 +264,7 @@ function audienceOf(
     operatingSystems,
     subscriberSplit,
     ...freshness,
+    lastProcessedDay,
     creationDay,
     fromCache,
   }
@@ -268,6 +273,7 @@ function audienceOf(
 function videoListOf(
   {
     creationDay,
+    lastProcessedDay,
     videos,
     pageCount,
     listRevenue,
@@ -291,6 +297,7 @@ function videoListOf(
     ...(listHistory ? { history: listHistory } : {}),
     ...(listHistory && isAfterPublish && newestHistoryAverage ? { newestHistoryAverage } : {}),
     ...freshness,
+    lastProcessedDay,
     creationDay,
     fromCache,
   }
@@ -300,6 +307,7 @@ function videoDetailOf(
   video: VideoRow,
   {
     creationDay,
+    lastProcessedDay,
     days,
     retention,
     detailRevenue,
@@ -310,6 +318,7 @@ function videoDetailOf(
   }: Pick<
     FakeApi,
     | 'creationDay'
+    | 'lastProcessedDay'
     | 'days'
     | 'retention'
     | 'detailRevenue'
@@ -369,6 +378,7 @@ function videoDetailOf(
     ...(detailRevenue ? { revenue: detailRevenue } : {}),
     ...(history ? { history } : {}),
     ...freshness,
+    lastProcessedDay,
     creationDay,
     fromCache,
   }
@@ -487,6 +497,8 @@ export interface FakeApi {
   summaryRevenue: ChannelSummaryAnswer['revenue']
   /** The channel's creation day, which every answer carries: `fakeBounds`' unless set. */
   creationDay: string | null
+  /** The channel's last processed day, which every answer carries: `fakeBounds`' unless set. */
+  lastProcessedDay: string
   /** The days the channel summary answers in every window: none unless set, so no chart draws. */
   summaryDays: ChannelSummaryAnswer['daily']
   /** The uploads the channel summary answers in every window: none unless set, so no marker draws. */
@@ -1121,6 +1133,7 @@ export function installFakeApi(preferences: Preferences = {}): FakeApi {
     playability: {},
     summaryRevenue: { refusal: 'consent_missing' },
     creationDay: freshness.creationDay,
+    lastProcessedDay: freshness.lastProcessedDay,
     summaryDays: [],
     summaryUploads: [],
     listRevenue: { refusal: 'consent_missing' },

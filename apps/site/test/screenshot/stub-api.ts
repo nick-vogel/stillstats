@@ -34,7 +34,6 @@ import {
   type EarlierHistoryRefusal,
   type EntitlementsAnswer,
   type Freshness,
-  lastDaysOf,
   otherSourcesOf,
   type PartialWindow,
   type Preferences,
@@ -44,6 +43,8 @@ import {
   type RangeBounds,
   type RetentionCurvesAnswer,
   type RevenueAmounts,
+  rollingCalendarRangeOf,
+  rollingCalendarWindows,
   type SavedLayout,
   type SavedLayoutsAnswer,
   type SincePublish,
@@ -122,8 +123,6 @@ function daysOf({ from, to }: CustomRange): string[] {
 
 type CalendarWindow = Exclude<SummaryWindow, 'custom' | 'lifetime'>
 
-const calendarWindows = ['last7', 'last28', 'last90', 'last365'] as const
-
 /** The window a query asks for and its days, or none for a window the sample does not answer. */
 function windowOf(query: URLSearchParams): { window: SummaryWindow; range: CustomRange } | null {
   const window = query.get('window') ?? 'last28'
@@ -134,11 +133,11 @@ function windowOf(query: URLSearchParams): { window: SummaryWindow; range: Custo
     if (!from || !to || to < from) return null
     return { window, range: { from, to } }
   }
-  const calendar = calendarWindows.find((each): each is CalendarWindow => each === window)
+  const calendar = rollingCalendarWindows.find((each): each is CalendarWindow => each === window)
   if (!calendar) return null
   return {
     window: calendar,
-    range: lastDaysOf(videoWindowDays[calendar], lastProcessedDay, creationDay),
+    range: rollingCalendarRangeOf(calendar, lastProcessedDay, creationDay),
   }
 }
 

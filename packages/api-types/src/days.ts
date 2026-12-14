@@ -1,5 +1,10 @@
 import type { WindowAfterPublish } from './channel-summary.ts'
-import { type CustomRange, videoWindowDays } from './videos.ts'
+import {
+  type CustomRange,
+  type RollingCalendarWindow,
+  rollingWindowMonths,
+  videoWindowDays,
+} from './videos.ts'
 
 /**
  * Days as the API and the web app write them, YYYY-MM-DD, counted in whole days. Both apps read a
@@ -49,6 +54,47 @@ export function daysFrom(from: string, day: string): number {
 export function lastDaysOf(days: number, lastDay: string, creationDay: string | null): CustomRange {
   const start = addDays(lastDay, -(days - 1))
   return { from: creationDay && creationDay > start ? creationDay : start, to: lastDay }
+}
+
+/**
+ * The days a rolling window of `months` calendar months covers (stillstats#493, Decisions, item 2):
+ * end on `lastDay`, move back `months` calendar months, use 28 February when that year has no 29
+ * February, and start on the following day, starting no earlier than the channel's creation day
+ * when Google gives one.
+ */
+export function lastMonthsOf(
+  months: number,
+  lastDay: string,
+  creationDay: string | null,
+): CustomRange {
+  const [year = 0, month = 1, day = 1] = lastDay.split('-').map(Number)
+  const totalMonths = year * 12 + (month - 1) - months
+  const targetYear = Math.floor(totalMonths / 12)
+  const targetMonth = (((totalMonths % 12) + 12) % 12) + 1
+  const daysInMonth = new Date(Date.UTC(targetYear, targetMonth, 0)).getUTCDate()
+  const anchor = [
+    String(targetYear).padStart(4, '0'),
+    String(targetMonth).padStart(2, '0'),
+    String(Math.min(day, daysInMonth)).padStart(2, '0'),
+  ].join('-')
+  const start = addDays(anchor, 1)
+  return { from: creationDay && creationDay > start ? creationDay : start, to: lastDay }
+}
+
+/**
+ * The days a rolling calendar window covers, ending on `lastDay` and starting no earlier than the
+ * channel's creation day when Google gives one. One shared rule for the API's reads and the web
+ * app (the Change switch, the Calendar's prefill and the picker's previews, stillstats#496).
+ */
+export function rollingCalendarRangeOf(
+  window: RollingCalendarWindow,
+  lastDay: string,
+  creationDay: string | null,
+): CustomRange {
+  if (window === 'last12months' || window === 'last24months') {
+    return lastMonthsOf(rollingWindowMonths[window], lastDay, creationDay)
+  }
+  return lastDaysOf(videoWindowDays[window], lastDay, creationDay)
 }
 
 /**

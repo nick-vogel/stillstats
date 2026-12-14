@@ -383,7 +383,13 @@ export function windowDaysOf(
     const { from, to } = prefillOf(choice, bounds)
     return from === '' ? null : Math.max(0, rangeDaysOf({ from, to }))
   }
-  if (choice.window === 'lifetime') return null
+  if (
+    choice.window === 'lifetime' ||
+    choice.window === 'last12months' ||
+    choice.window === 'last24months'
+  ) {
+    return null
+  }
   return choice.window === 'custom' ? rangeDaysOf(choice.range) : videoWindowDays[choice.window]
 }
 
