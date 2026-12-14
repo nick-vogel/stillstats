@@ -157,11 +157,10 @@ function zeroDay(day: string) {
   }
 }
 
-// The earlier read's two flags (stillstats#248): `release_card_comparison` and, until
-// stillstats#259 removes it, `release_summary_rhythm`.
-const comparing = { release_card_comparison: true, release_summary_rhythm: true }
+// The earlier read's flag (stillstats#248).
+const comparing = { release_card_comparison: true }
 
-/** The API with the earlier read's two flags on, or as `flags` sets them. */
+/** The API with the earlier read's flag on, or as `flags` sets them. */
 function startComparingApi(web: WebDatabase, flags: Record<string, boolean> = comparing) {
   return startApi(web, { clientSettings: productionWithFlags(flags) })
 }
@@ -2324,7 +2323,6 @@ describe('seam 1: the earlier range of the channel summary', () => {
 
   test.for([
     ['the card flag off', { ...comparing, release_card_comparison: false }, {}, 'last28'],
-    ['the rhythm flag off', { ...comparing, release_summary_rhythm: false }, {}, 'last28'],
     ['lifetime', comparing, {}, 'lifetime'],
     ['the stored preference off', comparing, { compareToEarlierRange: false }, 'last28'],
   ] as const)(

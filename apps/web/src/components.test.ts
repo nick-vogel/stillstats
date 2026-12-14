@@ -25,7 +25,7 @@ import { createElement, createRef, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeAll, describe, expect, test } from 'vitest'
 import { AudienceRetention } from './AudienceRetention.tsx'
-import { everyFormatText, noNumbersText } from './audience.ts'
+import { noNumbersText } from './audience.ts'
 import { Cards } from './Cards.tsx'
 import { ChannelSummaryFigures, preloadLaunchChart } from './ChannelSummaryFigures.tsx'
 import { Cities } from './Cities.tsx'
@@ -394,18 +394,15 @@ describe.each([
     expect(rows[10]).toEqual(last)
   })
 
-  test('for every format, one note follows the bars', () => {
-    const markup = markupOf(of('some', 'all'))
+  // The notes' texts, the few-views note and with a format chosen "These numbers count every
+  // format.", are in the toggletip, which heading-notes.test.ts opens (stillstats#482).
+  test("no note follows the bars: the heading's info button holds the notes, a format chosen or not", () => {
+    for (const format of ['all', 'short'] as const) {
+      const markup = markupOf(of('some', format))
 
-    expect(notesOf(markup)).toHaveLength(1)
-    expect(markup.indexOf('<p class="note">')).toBeGreaterThan(markup.indexOf('</ul>'))
-  })
-
-  test(`with a format chosen, "${everyFormatText}" follows the few-views note`, () => {
-    const notes = notesOf(markupOf(of('some', 'short')))
-
-    expect(notes).toHaveLength(2)
-    expect(notes[1]).toBe(everyFormatText)
+      expect(notesOf(markup)).toEqual([])
+      expect(markup).toContain('aria-label="About these numbers"')
+    }
   })
 
   test(`with no row, shows its heading and "${noNumbersText}", no bars and no note, a format chosen or not`, () => {
@@ -1108,7 +1105,10 @@ describe("the channel summary's place in a window after publish", () => {
     return /aria-label="([^"]*)"/.exec(slider)?.[1]
   }
 
-  /** The processed note of every list answer here, as the markup holds it. */
+  /**
+   * The processed note of every list answer here, as the markup would hold it: none, as it is the
+   * controls bar's (stillstats#385).
+   */
   const processedNote = `<p class="note">${htmlOf(delayNoteOf('2026-10-04'))}</p>`
   const first28: Route = { ...defaultRoute, window: 'first28', chart: 'daily' }
   const launchList = listOf('first28', [
@@ -1121,7 +1121,7 @@ describe("the channel summary's place in a window after publish", () => {
   ])
 
   test.for(['first7', 'first28', 'first90', 'first365'] as const)(
-    'under %s, shows the launch chart with its approved heading and label, one line per video with a processed day, and the processed note under it',
+    'under %s, shows the launch chart with its approved heading and label, one line per video with a processed day, and no processed note',
     (window) => {
       const markup = placeOf(
         { ...first28, window },
@@ -1135,8 +1135,7 @@ describe("the channel summary's place in a window after publish", () => {
       expect(markup).toContain(`<span>Day ${videoWindowDays[window]}</span>`)
       expect(markup).not.toContain('The channel summary covers')
       expect(markup).not.toContain(htmlOf(launchChartText.empty))
-      expect(markup.split(processedNote)).toHaveLength(2)
-      expect(markup.indexOf(processedNote)).toBeGreaterThan(markup.indexOf('metric-charts-axis'))
+      expect(markup).not.toContain(processedNote)
     },
   )
 
@@ -1147,7 +1146,7 @@ describe("the channel summary's place in a window after publish", () => {
     expect(markup).not.toContain('upload-markers')
   })
 
-  test('obeys "Show numbers as", and under "Running total" shows its approved sentence, with the processed note after it', () => {
+  test('obeys "Show numbers as", and under "Running total" shows its approved sentence, with no processed note', () => {
     const daily = placeOf(first28, { kind: 'list', channelId: 'c-1', answer: launchList })
     const total = placeOf(
       { ...first28, chart: 'aggregate' },
@@ -1159,9 +1158,7 @@ describe("the channel summary's place in a window after publish", () => {
     expect(daily).not.toContain(htmlOf(launchChartText.runningTotalNote))
     expect(total).toMatch(/aria-pressed="true"[^>]*>Running total</)
     expect(total).toContain(`<p class="note">${htmlOf(launchChartText.runningTotalNote)}</p>`)
-    expect(total.indexOf(processedNote)).toBeGreaterThan(
-      total.indexOf(htmlOf(launchChartText.runningTotalNote)),
-    )
+    expect(total).not.toContain(processedNote)
   })
 
   test('labels its top in compact notation', () => {
@@ -1231,7 +1228,7 @@ describe("the channel summary's place in a window after publish", () => {
     expect(markup).not.toContain('aria-live')
   }
 
-  test('with no row processed, shows its heading and approved empty sentence in place of the plot, axis and toggle, with the processed note under it', () => {
+  test('with no row processed, shows its heading and approved empty sentence in place of the plot, axis and toggle, with no processed note', () => {
     const markup = placeOf(first28, { kind: 'list', channelId: 'c-1', answer: unprocessedList })
 
     expect(markup).toContain(`<h2>${htmlOf(launchChartText.heading)}</h2>`)
@@ -1241,10 +1238,7 @@ describe("the channel summary's place in a window after publish", () => {
     )
     expectNoPlot(markup)
     expect(markup).not.toContain('The channel summary covers')
-    expect(markup.split(processedNote)).toHaveLength(2)
-    expect(markup.indexOf(processedNote)).toBeGreaterThan(
-      markup.indexOf(htmlOf(launchChartText.empty)),
-    )
+    expect(markup).not.toContain(processedNote)
   })
 
   test('with no row processed under "Running total", shows no running total sentence', () => {
@@ -1302,7 +1296,7 @@ describe("the channel summary's place in a window after publish", () => {
     expect(launchLinesIn(markup)).toBe(1)
   })
 
-  test('under "Publish day", shows the top as bars with its approved heading, titles linked to the detail screen, no rank number, and the processed note under the bars', () => {
+  test('under "Publish day", shows the top as bars with its approved heading, titles linked to the detail screen, no rank number, and no processed note', () => {
     const markup = placeOf(
       { ...defaultRoute, window: 'first1' },
       {
@@ -1340,21 +1334,17 @@ describe("the channel summary's place in a window after publish", () => {
     expect(markup).not.toContain('data-launch-position')
     expect(markup).not.toMatch(/#\d|\b\d+ of \d+\b/)
     expect(markup).not.toContain('The channel summary covers')
-    expect(markup.split(processedNote)).toHaveLength(2)
-    expect(markup.indexOf(processedNote)).toBeGreaterThan(markup.indexOf('</ul>'))
+    expect(markup).not.toContain(processedNote)
   })
 
-  test('under "Publish day", with no processed publish day, says so in its approved text, with the processed note under it', () => {
+  test('under "Publish day", with no processed publish day, says so in its approved text, with no processed note', () => {
     const markup = placeOf(
       { ...defaultRoute, window: 'first1' },
       { kind: 'list', channelId: 'c-1', answer: listOf('first1', [launchRow('a', [])], []) },
     )
 
     expect(markup).toContain(`<p>${htmlOf(publishDayTopText.empty)}</p>`)
-    expect(markup.split(processedNote)).toHaveLength(2)
-    expect(markup.indexOf(processedNote)).toBeGreaterThan(
-      markup.indexOf(htmlOf(publishDayTopText.empty)),
-    )
+    expect(markup).not.toContain(processedNote)
   })
 
   test("holds a chart's place, not the last channel's chart, while the list still shows another channel's answer", () => {
@@ -1438,30 +1428,6 @@ describe("a list row's launch chart swatch", () => {
     expect(markup).not.toMatch(/<(svg|rect)[^>]* style=/)
     expect(swatchOf(rowOf(undefined))).toBeNull()
   })
-})
-
-test("the summary's processed note sits under the metric charts' axis and above their numbers table, as in every calendar window", () => {
-  const day: VideoDay = {
-    day: '2026-09-01',
-    engagedViews: 1,
-    views: 1,
-    estimatedMinutesWatched: 0,
-  }
-  const note = delayNoteOf('2026-10-04')
-  const markup = markupOf(
-    createElement(MetricCharts, {
-      days: [day],
-      total: { engagedViews: 1, views: 1, estimatedMinutesWatched: 0 },
-      route: { ...defaultRoute, chart: 'daily' },
-      navigate: noop,
-      note,
-      shown: null,
-    }),
-  )
-  const at = markup.indexOf(`<p class="note">${note}</p>`)
-
-  expect(at).toBeGreaterThan(markup.indexOf('metric-charts-axis'))
-  expect(at).toBeLessThan(markup.indexOf('numbers-table'))
 })
 
 describe('the upload marker row under the metric charts', () => {
@@ -1680,7 +1646,6 @@ describe('the metric charts in each view (stillstats#102)', () => {
         total: earningTotal,
         route: { ...defaultRoute, chart: 'daily' },
         navigate: noop,
-        note: delayNoteOf('2026-10-04'),
         shown: null,
         uploads,
       }),
@@ -1695,7 +1660,7 @@ describe('the metric charts in each view (stillstats#102)', () => {
     [
       ...markup
         .slice(markup.indexOf('<thead>'), markup.indexOf('</thead>'))
-        .matchAll(/<th(?: [^>]*)?>(?:<button[^>]*>)?([^<]*)/g),
+        .matchAll(/<th(?: [^>]*)?>(?:<span class="heading-with-info">)?(?:<button[^>]*>)?([^<]*)/g),
     ].map(([, heading]) => heading)
 
   test('in Revenue only, show the revenue chart alone with the Daily and Running total switch, and no upload marker or upload day line, where Everything shows every chart and the uploads', () => {
@@ -1726,7 +1691,7 @@ describe('the metric charts in each view (stillstats#102)', () => {
       'Revenue sources',
       'Ads',
       'YouTube Premium',
-      'Other sources',
+      'Other',
     ])
     expect(chartsIn('revenue', earningDays)).toContain('Show revenue sources')
   })
@@ -2414,7 +2379,7 @@ describe('the RPM column of the video list', () => {
         'Average viewed',
         'Subscribers gained',
       ],
-      ['Ads', 'YouTube Premium', 'Other sources'],
+      ['Ads', 'YouTube Premium', 'Other'],
     ])
     for (const label of ['Revenue', 'RPM', 'Average viewed']) {
       expect(first?.find(({ text }) => text === label)?.attributes).toContain('rowSpan="2"')
@@ -2542,14 +2507,14 @@ describe('the video list in Revenue only (stillstats#103)', () => {
     expect(cellsOf(markup)).toEqual(['Upload r', 'Sep 1, 2026'])
   })
 
-  test('in a window after publish, the newest average sentences, the history note and the average viewed note leave, and the revenue note stays', () => {
+  // The note on the stored history is in a history heading's toggletip (stillstats#386).
+  test('in a window after publish, the newest average sentences and the average viewed note leave, and the revenue note stays', () => {
     const unreported = answerIn('first7', { currency: 'USD', reported: false })
     const revenueOnly = paragraphsOf(rowsOf(unreported, 'revenue'))
     const everything = paragraphsOf(rowsOf(unreported, 'everything'))
     const left = [
       newestAverageTextOf(unreported),
       newestHistoryAverageTextOf(unreported),
-      'Impressions and click-through rate are stored up to October 4, 2026. The history starts on September 3, 2026.',
       averageViewedNoteOf('first7'),
     ]
 

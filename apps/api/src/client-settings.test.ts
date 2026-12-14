@@ -136,7 +136,6 @@ describe('the client settings', () => {
     (['production', 'staging'] as const).flatMap((environment) =>
       (
         [
-          'release_summary_rhythm',
           'release_card_comparison',
           'release_chart_grouping',
           'release_chart_toggles',

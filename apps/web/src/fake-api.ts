@@ -1074,21 +1074,9 @@ function responseOf({ status, body }: Answer): Response {
 }
 
 /**
- * Sets `release_summary_rhythm` in the fake API's client settings, whatever the suite's flags, for a
- * test of how the page draws with it at one value: CI's flag-values job runs the suite with
+ * Sets `release_chart_grouping` in the fake API's client settings, whatever the suite's flags, for
+ * a test of how the page draws with it at one value: CI's flag-values job runs the suite with
  * production's flags.
- */
-export function withSummaryRhythm(api: FakeApi, on: boolean): FakeApi {
-  api.clientSettings = {
-    ...api.clientSettings,
-    flags: { ...api.clientSettings.flags, release_summary_rhythm: on },
-  }
-  return api
-}
-
-/**
- * Sets `release_chart_grouping` in the fake API's client settings, whatever the suite's flags, as
- * `withSummaryRhythm` does for `release_summary_rhythm`.
  */
 export function withChartGrouping(api: FakeApi, on: boolean): FakeApi {
   api.clientSettings = {

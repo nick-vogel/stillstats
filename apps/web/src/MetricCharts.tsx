@@ -63,7 +63,6 @@ import {
   viewsTableOf,
 } from './numbers-table.ts'
 import { metricSetOf, rpmAdsAndPremiumOnlyOf, usePreferences } from './preferences.ts'
-import { revenueText } from './revenue.ts'
 import type { Navigate, Route } from './route.ts'
 import { SectionHeading } from './SectionHeading.tsx'
 import {
@@ -125,12 +124,10 @@ interface Plot {
   domain: [number, number]
   cardOf: (day: ChartDay) => HoverCard
   /**
-   * A note under the heading, the net subscribers chart's, that it counts every format; or, with
-   * `noteInHeading`, in the heading's toggletip (stillstats#482).
+   * A note in the heading's toggletip, the net subscribers chart's, that it counts every format
+   * (stillstats#482).
    */
   note?: string
-  /** Whether the heading's info button holds `note` in place of the line under the heading. */
-  noteInHeading?: boolean
   /** Whether the plot draws a line at zero: the net subscribers chart's alone (stillstats#294). */
   zeroLine?: boolean
 }
@@ -144,8 +141,7 @@ interface Plot {
  * `summaryCharts` (stillstats#293), the views chart sits after RPM. With `summaryCharts` too,
  * exactly when the days carry them (stillstats#294), the subscribers gained chart after the views
  * chart, and the net subscribers chart last, with a line at zero and, with `netEveryFormat`, the
- * note that it counts every format, under its heading, or with `everyFormatNoteInHeading` in its
- * heading's toggletip (stillstats#482). With `summaryCharts` too, exactly when every day carries it
+ * note that it counts every format in its heading's toggletip (stillstats#482). With `summaryCharts` too, exactly when every day carries it
  * (stillstats#295), the average view duration chart after the subscribers gained chart, in minutes
  * and seconds, headed in its `mode` for the grouping in force (`chartHeadingOf`), such as "by day"
  * in Running total mode, as its line stays each point's own. With the `headingOptions`' own rates
@@ -160,7 +156,6 @@ function plotsOf(
   netEveryFormat: boolean,
   mode: ChartMode,
   headingOptions: HeadingOptions,
-  everyFormatNoteInHeading: boolean,
 ): Plot[] {
   const { engagedViews, views, watchTime, revenue, rpm, impressions, ctr } = charts
   const labels = scaleLabelsOf(charts, currency)
@@ -283,7 +278,7 @@ function plotsOf(
       domain: yDomainOf(charts.subscribers.top, charts.subscribers.bottom),
       cardOf: netSubscribersHoverOf,
       zeroLine: true,
-      ...(netEveryFormat ? { note: everyFormatText, noteInHeading: everyFormatNoteInHeading } : {}),
+      ...(netEveryFormat ? { note: everyFormatText } : {}),
     })
   }
   return plots
@@ -379,11 +374,7 @@ function MetricPlot({
   }
   return (
     <div className="metric-chart">
-      <SectionHeading
-        heading={heading}
-        note={plot.note && plot.noteInHeading ? sectionNoteOf([plot.note]) : null}
-      />
-      {plot.note && !plot.noteInHeading && <p className="note">{plot.note}</p>}
+      <SectionHeading heading={heading} note={plot.note ? sectionNoteOf([plot.note]) : null} />
       {plot.legend && (
         <ul className="views-chart-legend">
           <li>
@@ -423,9 +414,7 @@ function MetricPlot({
 
 /**
  * Engaged views and views, watch hours, estimated revenue and RPM over the window's days, daily or
- * as a running total under one toggle, with the processed note (`note`) under the charts, where one
- * is given (none with `release_summary_rhythm` on, stillstats#385), and their numbers table under
- * them, and the line on other sources under the table when the days carry revenue. The toggle
+ * as a running total under one toggle, and their numbers table under them, and the line on other sources under the table when the days carry revenue. The toggle
  * changes the charts only: the numbers table under them stays each point's own numbers in both
  * modes. With `grouped` (`release_chart_grouping`, stillstats#249), "Group by" beside the toggle
  * offers the groupings the range holds two periods of (`groupingsOfferedOf`), hidden when it offers
@@ -442,15 +431,13 @@ function MetricPlot({
  * every screen size, where without it only a screen large enough to stack them does; with a
  * `choice` too, the charts part opens with the charts card's heading toggles, one per chart drawn
  * (`ChartToggles`, stillstats#291), and with every chart turned off while the days draw one, it
- * holds its empty state: the toggles, the modes, the line "Choose a card to show its chart" and the
- * processed note, with no plot, axis, upload markers or running total note. With
+ * holds its empty state: the toggles, the modes and the line "Choose a card to show its chart", with
+ * no plot, axis, upload markers or running total note. With
  * `summaryCharts`, the channel summary's with the flag on (stillstats#293), the views chart draws
  * after RPM, while the engaged views chart keeps its views line (stillstats#481); the
  * subscribers gained chart after the views chart, and with `subscribersCard`, the net subscribers
  * chart last, from a line at zero, noting with `netSubscribersEveryFormat` that it counts every
- * format (stillstats#294), or with `everyFormatNoteInHeading` (`release_summary_rhythm`,
- * stillstats#482) holding that note in its heading's toggletip, "About these numbers", in place of
- * the line. With `summaryCharts` too, the average view duration chart after the
+ * format (stillstats#294) in its heading's toggletip, "About these numbers" (stillstats#482). With `summaryCharts` too, the average view duration chart after the
  * subscribers gained chart, each point's own figure in both modes, a period's its minutes watched
  * over its views (stillstats#391), headed for the grouping in force in Running total mode, such as
  * "Average view duration by day" (stillstats#295). With `ownRates` (`release_chart_grouping`,
@@ -469,7 +456,7 @@ function MetricPlot({
  * the charts stacked a second, pointer-only row sits under the first plot, so a wide screen shows the
  * uploads at the top too; a screen that passes none, such as the video detail, draws no row and no
  * line.
- * With no day, it shows the note alone, or nothing with no `note`. It shows only the charts
+ * With no day, it shows nothing. It shows only the charts
  * `chartsDrawnOf` draws in the saved metric set (`metricSetOf`, stillstats#124), and the upload
  * markers and upload day lines only with the engaged views chart, which they sit under; with
  * `toggled`, with any chart shown, the markers under the first chart shown and the lines on every
@@ -479,11 +466,10 @@ function MetricPlot({
  * revenue, and nothing with no revenue on the days.
  * With a `part`, it shows that part alone, each by the same rules, for the channel summary's grid,
  * where the charts and the numbers table are cards of their own (stillstats#127): `charts`, the
- * modes, the plots, the axis, the upload markers, the running total note and the processed note;
- * `table`, the numbers table and the line on other sources. Without one, as on the video detail,
- * both in one section. With `otherNoteInHeading`, the line on other sources is no line: the other
- * sources heading reads "Other" and holds it in its toggletip, or, with the revenue sources
- * hidden, the "Estimated revenue" heading does (stillstats#383). With `toggled` and a `chartOrder`,
+ * modes, the plots, the axis, the upload markers and the running total note; `table`, the numbers
+ * table. Without one, as on the video detail, both in one section. The line on other sources is no
+ * line under the table: the other sources heading reads "Other" and holds it in its toggletip, or,
+ * with the revenue sources hidden, the "Estimated revenue" heading does (stillstats#383). With `toggled` and a `chartOrder`,
  * the numbers table's value columns follow the screen's cards, as the charts do (stillstats#397).
  */
 export function MetricCharts({
@@ -491,7 +477,6 @@ export function MetricCharts({
   total,
   route,
   navigate,
-  note,
   shown,
   uploads,
   part,
@@ -503,15 +488,12 @@ export function MetricCharts({
   netSubscribersEveryFormat = false,
   choice,
   earlier = null,
-  otherNoteInHeading = false,
-  everyFormatNoteInHeading = false,
   chartOrder,
 }: {
   days: ChartDay[]
   total: ViewsTotal
   route: Route
   navigate: Navigate
-  note?: string | null
   /**
    * The charts that show, or null for every chart drawn: with `release_chart_toggles` off, the one
    * chart a screen too small to stack them shows, else null; with it on (stillstats#290), the
@@ -568,19 +550,6 @@ export function MetricCharts({
    * detail screen.
    */
   earlier?: EarlierLine | null | undefined
-  /**
-   * Whether the numbers table's other sources heading reads "Other" and holds the line on other
-   * sources in its toggletip, or, with the revenue sources hidden, its "Estimated revenue" heading
-   * does, in place of the line under the table (stillstats#383): the channel summary's and a
-   * video's detail screen's (stillstats#413) with `release_summary_rhythm` on. Off when absent.
-   */
-  otherNoteInHeading?: boolean | undefined
-  /**
-   * Whether the net subscribers chart's heading holds its note that it counts every format in its
-   * toggletip, in place of the line under the heading (stillstats#482): the channel summary's with
-   * `release_summary_rhythm` on. Off when absent.
-   */
-  everyFormatNoteInHeading?: boolean | undefined
   /**
    * The screen's charts in the order of its cards (`chartOrderOf`, or a video's detail screen's
    * `detailCharts`), which the numbers table's value columns follow with `toggled`
@@ -656,10 +625,7 @@ export function MetricCharts({
   const tableShown =
     viewsTableOf(periods, total, defaultViewsSort, undefined, { metrics }).columns.length > 1
   if (!(part !== 'table' && chartsShown) && !(part !== 'charts' && tableShown)) return null
-  const noteLine = note && <p className="note">{note}</p>
-  if (!charts || !first || !last || !firstPeriod || !lastPeriod) {
-    return part === 'table' ? null : noteLine || null
-  }
+  if (!charts || !first || !last || !firstPeriod || !lastPeriod) return null
 
   const plots = plotsOf(
     charts,
@@ -669,7 +635,6 @@ export function MetricCharts({
     netSubscribersEveryFormat,
     chartMode,
     { grouping, ownRates },
-    everyFormatNoteInHeading,
   ).filter(({ card }) => drawnAndShown.includes(card))
   // With the toggles, the charts stack in the order of `shown`, the screen's cards' order, so the
   // first card with a chart shown gets the first plot and the upload markers (stillstats#394).
@@ -697,7 +662,6 @@ export function MetricCharts({
     <>
       {toolbar}
       <p className="charts-empty">{text.emptyCharts}</p>
-      {noteLine}
     </>
   ) : (
     <>
@@ -740,38 +704,32 @@ export function MetricCharts({
         <UploadMarkers uploads={shownUploads} points={periods} route={route} navigate={navigate} />
       )}
       {chartMode === 'aggregate' && <p className="note">{text.runningTotalNote}</p>}
-      {noteLine}
     </>
   )
-  // Where the line on other sources shows with the flag off, and the heading holds it with it on.
+  // Where a revenue heading holds the note on other sources (stillstats#383).
   const otherSourcesNoted = metrics.has('revenue') && daysCarryRevenue(days)
   const tablePart = (
-    <>
-      <NumbersTable
-        periods={periods}
-        total={total}
-        text={{
-          caption: text.tableCaptions[grouping],
-          headings: {
-            day: dayAfterPublishOf(first) === undefined ? text.dateColumn : text.dayColumn,
-            engagedViews: seriesNames.engagedViews,
-            views: seriesNames.views,
-            estimatedMinutesWatched: text.watchHoursColumn,
-            ...text.revenueColumns,
-            ...(otherNoteInHeading && { otherSources: otherSourcesHeading.label }),
-            rpm: text.rpmColumn,
-            impressions: text.impressionsColumn,
-            ctr: text.ctrColumn,
-          },
-          otherSourcesNoteInHeading: otherNoteInHeading && otherSourcesNoted,
-          total: text.totalRow,
-        }}
-        order={toggled ? chartOrder : undefined}
-      />
-      {!otherNoteInHeading && otherSourcesNoted && (
-        <p className="note">{revenueText.otherSourcesNote}</p>
-      )}
-    </>
+    <NumbersTable
+      periods={periods}
+      total={total}
+      text={{
+        caption: text.tableCaptions[grouping],
+        headings: {
+          day: dayAfterPublishOf(first) === undefined ? text.dateColumn : text.dayColumn,
+          engagedViews: seriesNames.engagedViews,
+          views: seriesNames.views,
+          estimatedMinutesWatched: text.watchHoursColumn,
+          ...text.revenueColumns,
+          otherSources: otherSourcesHeading.label,
+          rpm: text.rpmColumn,
+          impressions: text.impressionsColumn,
+          ctr: text.ctrColumn,
+        },
+        otherSourcesNoteInHeading: otherSourcesNoted,
+        total: text.totalRow,
+      }}
+      order={toggled ? chartOrder : undefined}
+    />
   )
 
   return (

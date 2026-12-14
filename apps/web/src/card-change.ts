@@ -72,9 +72,8 @@ export interface ChangeLine extends RatioLine {
 
 /**
  * Whether the summary's cards hold the **Change** line's place (stillstats#277): with the card
- * comparison on (`release_card_comparison` with, until stillstats#259, `release_summary_rhythm`),
- * on a window with an **Earlier range**, a calendar window or a custom range, never lifetime or a
- * window after publish, and with the creator's `compareToEarlierRange` preference on, as the API
+ * comparison on (`release_card_comparison`), on a window with an **Earlier range**, a calendar
+ * window or a custom range, never lifetime or a window after publish, and with the creator's `compareToEarlierRange` preference on, as the API
  * reads it. Each is known before the summary lands, so the placeholder and the landed cards hold
  * the same place, and the answer's earlier part never decides it.
  */

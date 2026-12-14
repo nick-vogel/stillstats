@@ -7,8 +7,8 @@ import type { TopBar } from './top-bars.ts'
 
 /**
  * A section of engaged views bars under its heading, each with its number and share, then each
- * note. With `notesInHeading`, as the Cities and US states sections take it with
- * `release_summary_rhythm` on (stillstats#482), the notes are no lines: the heading's info button,
+ * note. With `notesInHeading`, as the Cities and US states sections take it (stillstats#482), the
+ * notes are no lines: the heading's info button,
  * "About these numbers", holds them in its toggletip, in their order. With no bar, the heading and
  * the empty state alone, with no button.
  */

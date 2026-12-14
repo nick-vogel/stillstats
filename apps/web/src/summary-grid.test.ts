@@ -1,9 +1,8 @@
 // Limits: these tests place items of made-up heights, as every metric card and the Subscribers card
-// is 3 rows in the card catalog, and 1 row with `release_summary_rhythm` on (stillstats#257), whose
-// heights by type the stylesheet sets, so no real layout shows a row of two heights. The places the
-// built-in layouts, the stub's saved layout and edit mode give with the flag off are held in
-// app.test.ts, and the heights Chrome draws with it on in the browser walk. The grid's test renders its first markup through React's server renderer, so it
-// shows the custom properties the stylesheet places a card by, not where Chrome draws it.
+// is 1 row in the card catalog (stillstats#257, #259), whose heights by type the stylesheet sets, so
+// no real layout shows a row of two heights. The heights Chrome draws are held in the browser walk.
+// The grid's test renders its first markup through React's server renderer, so it shows the custom
+// properties the stylesheet places a card by, not where Chrome draws it.
 
 import {
   appliedCopyOf,
@@ -181,12 +180,9 @@ const layoutOf = (key: BuiltInLayoutKey): Layout => appliedCopyOf(key)
 const rowsOf = (places: { type: string; row: number; rows: number; rowRows: number }[]) =>
   places.map(({ type, row, rows, rowRows }) => [type, row, rows, rowRows])
 
-describe('the summary grid with the summary rhythm on', () => {
+describe('the summary grid', () => {
   test('Everything puts each three cards in a row of their own, one row high, then "Get more views", the charts and the numbers table each in theirs', () => {
-    const places = summaryGridOf(layoutOf('everything'), fullView, undefined, {
-      notesRow: false,
-      rhythm: true,
-    })
+    const places = summaryGridOf(layoutOf('everything'), fullView)
 
     expect(rowsOf(places)).toEqual([
       ['engagedViews', 1, 1, 1],
@@ -205,10 +201,7 @@ describe('the summary grid with the summary rhythm on', () => {
   })
 
   test('Revenue only puts "Get more views" under the revenue card', () => {
-    const places = summaryGridOf(layoutOf('revenue_only'), fullView, undefined, {
-      notesRow: false,
-      rhythm: true,
-    })
+    const places = summaryGridOf(layoutOf('revenue_only'), fullView)
 
     expect(places.map(({ type, column, row }) => [type, column, row])).toEqual([
       ['revenue', 1, 1],
@@ -221,27 +214,9 @@ describe('the summary grid with the summary rhythm on', () => {
   test.each(['everything', 'revenue_only'] as const)(
     "the placeholder's places in %s are the landed grid's",
     (key) => {
-      const landed = summaryGridOf(layoutOf(key), fullView, undefined, {
-        notesRow: false,
-        rhythm: true,
-      })
-
-      expect(summaryPlacesOf(layoutOf(key), { rhythm: true })).toEqual(
-        landed.map(({ card: _, ...place }) => place),
-      )
-    },
-  )
-
-  test.each(['everything', 'revenue_only'] as const)(
-    "with it off, %s's cards are the catalog's height and the placeholder's places the landed grid's",
-    (key) => {
       const landed = summaryGridOf(layoutOf(key), fullView)
-      const places = summaryPlacesOf(layoutOf(key))
 
-      expect(places).toEqual(landed.map(({ card: _, ...place }) => place))
-      expect(places.map(({ type, rows }) => [type, rows])).toEqual(
-        layoutOf(key).cards.map(({ type }) => [type, cardTypes[type].rows]),
-      )
+      expect(summaryPlacesOf(layoutOf(key))).toEqual(landed.map(({ card: _, ...place }) => place))
     },
   )
 })
@@ -249,8 +224,8 @@ describe('the summary grid with the summary rhythm on', () => {
 describe('SummaryGrid', () => {
   test("draws a card shorter than its row at the row's height", () => {
     const items = placementsOf([
-      { key: '0', type: 'views' as const, width: 4, rows: 3 },
-      { key: '1', type: 'revenue' as const, width: 4, rows: 2 },
+      { key: '0', index: 0, type: 'views' as const, width: 4, rows: 3 },
+      { key: '1', index: 1, type: 'revenue' as const, width: 4, rows: 2 },
     ])
 
     // Each child holds its card type.
@@ -260,5 +235,35 @@ describe('SummaryGrid', () => {
     expect(markup).toContain(
       '<div data-card-type="revenue" style="--card-width:4;--card-rows:3;--card-column:5;--card-row:1">',
     )
+  })
+
+  test("marks each child of a row after the first that holds a section's start, so the cards beside it move down with it", () => {
+    const items = summaryGridOf(
+      {
+        cards: [
+          { type: 'views', width: 4 },
+          { type: 'charts', width: 8 },
+          { type: 'getMoreViews', width: 4 },
+          { type: 'revenue', width: 4 },
+        ],
+      } as Layout,
+      fullView,
+    )
+    // "Get more views" sits beside the charts, and revenue starts the row after them.
+    expect(items.map(({ type, column, row }) => [type, column, row])).toEqual([
+      ['views', 1, 1],
+      ['charts', 1, 2],
+      ['getMoreViews', 9, 2],
+      ['revenue', 1, 3],
+    ])
+
+    const grid: ComponentProps<typeof SummaryGrid> = { items, children: ({ type }) => type }
+    const markup = renderToStaticMarkup(createElement(SummaryGrid, grid))
+
+    expect(markup).toContain('<div class="summary-grid">')
+    expect(markup).toContain('<div data-card-type="charts" data-section-row=""')
+    expect(markup).toContain('<div data-card-type="getMoreViews" data-section-row=""')
+    expect(markup).toContain('<dl data-card-type="views" style=')
+    expect(markup).toContain('<dl data-card-type="revenue" style=')
   })
 })

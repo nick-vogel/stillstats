@@ -317,7 +317,6 @@ describe('web app assets and entry HTML bootstrap', () => {
           flags: {
             ...suiteFlags(process.env.STILLSTATS_SUITE_FLAGS),
             release_card_comparison: true,
-            release_summary_rhythm: true,
           },
         },
       })

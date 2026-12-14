@@ -10,25 +10,16 @@ const fewViewsNote =
 /**
  * The US states the channel's engaged views came from, most engaged views first, then the note,
  * and with a format chosen the note that the states count every format, as the API reads them for
- * every format. With no state, the heading and the empty state alone. With `notesInHeading`
- * (`release_summary_rhythm`, stillstats#482), the heading's toggletip holds the notes in place of
- * the lines.
+ * every format, both in the heading's toggletip (stillstats#482). With no state, the heading and the
+ * empty state alone.
  */
-export function UsStates({
-  usStates,
-  format,
-  notesInHeading = false,
-}: {
-  usStates: UsState[]
-  format: VideoFormatFilter
-  notesInHeading?: boolean
-}) {
+export function UsStates({ usStates, format }: { usStates: UsState[]; format: VideoFormatFilter }) {
   return (
     <TopBarsSection
       heading="US states (engaged views)"
       bars={usStateBarsOf(usStates)}
       notes={format === 'all' ? [fewViewsNote] : [fewViewsNote, everyFormatText]}
-      notesInHeading={notesInHeading}
+      notesInHeading
     />
   )
 }

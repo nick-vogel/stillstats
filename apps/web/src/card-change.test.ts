@@ -37,7 +37,7 @@ afterEach(() => {
   localStorage.clear()
 })
 
-const bothFlags = { release_card_comparison: true, release_summary_rhythm: true }
+const cardFlag = { release_card_comparison: true }
 
 /** The Last 28 days' earlier range. */
 const previous28 = { from: '2026-08-10', to: '2026-09-06' }
@@ -48,7 +48,7 @@ const previous28 = { from: '2026-08-10', to: '2026-09-06' }
  */
 function comparingApi(
   earlier: ChannelSummaryEarlier | undefined,
-  flags: Record<string, boolean> = bothFlags,
+  flags: Record<string, boolean> = cardFlag,
 ): FakeApi {
   const api = installFakeApi(everythingSaved)
   api.clientSettings = { ...api.clientSettings, flags }
@@ -348,20 +348,17 @@ describe("the five comparing cards' change against the earlier range (stillstats
     ])
   })
 
-  test.for([
-    ['release_card_comparison off', { ...bothFlags, release_card_comparison: false }],
-    ['release_summary_rhythm off', { ...bothFlags, release_summary_rhythm: false }],
-  ] as const)(
-    'with %s, no card shows a change, whatever the answer holds',
-    async ([_case, flags]) => {
-      comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) }, flags)
+  test('with release_card_comparison off, no card shows a change, whatever the answer holds', async () => {
+    comparingApi(
+      { ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) },
+      { release_card_comparison: false },
+    )
 
-      const lines = await changeLinesIn()
+    const lines = await changeLinesIn()
 
-      expect(Object.keys(lines).length).toBeGreaterThan(0)
-      expect(Object.values(lines).every((line) => line === null)).toBe(true)
-    },
-  )
+    expect(Object.keys(lines).length).toBeGreaterThan(0)
+    expect(Object.values(lines).every((line) => line === null)).toBe(true)
+  })
 })
 
 /**
@@ -872,10 +869,9 @@ describe('the switch in the controls bar that turns the change on and off (still
   })
 
   test.for([
-    ['on Lifetime', '?window=lifetime', bothFlags],
-    ['in a window after publish', '?window=first28', bothFlags],
-    ['with the card comparison flag off', '?window=last28', { release_summary_rhythm: true }],
-    ['with the summary rhythm flag off', '?window=last28', { release_card_comparison: true }],
+    ['on Lifetime', '?window=lifetime', cardFlag],
+    ['in a window after publish', '?window=first28', cardFlag],
+    ['with the card comparison flag off', '?window=last28', {}],
   ] as const)('there is no switch %s', async ([_case, address, flags]) => {
     comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) }, flags)
     rendered = await renderApp(address)
@@ -1130,7 +1126,7 @@ describe('the switch in the controls bar that turns the change on and off (still
   })
 
   test("back to a window before the other window's read lands, the summary fills, with the flags off as with them on", async () => {
-    for (const flags of [{}, bothFlags]) {
+    for (const flags of [{}, cardFlag]) {
       const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) }, flags)
       rendered = await renderApp('?window=last28')
       const reads = summaryReadsOf(api)
@@ -1546,19 +1542,19 @@ describe('the summary read over every short run of window, switch, save and read
   test.for(runsOf(everyStep, ['window', 'switch'], 3).map((steps) => [steps.join(', ')] as const))(
     'with the flags on and the switch saved on: %s',
     async ([run]) => {
-      await play(run.split(', ') as Step[], bothFlags, true)
+      await play(run.split(', ') as Step[], cardFlag, true)
     },
   )
 
   test.for(runsOf(everyStep, ['window', 'switch'], 3).map((steps) => [steps.join(', ')] as const))(
     'with the flags on and the switch saved off: %s',
     async ([run]) => {
-      await play(run.split(', ') as Step[], bothFlags, false)
+      await play(run.split(', ') as Step[], cardFlag, false)
     },
   )
 
   // stillstats#281: the charts' earlier line rides on the same read and the same switch.
-  const chartFlags = { ...bothFlags, release_chart_grouping: true, release_chart_toggles: true }
+  const chartFlags = { ...cardFlag, release_chart_grouping: true, release_chart_toggles: true }
 
   test.for(runsOf(everyStep, ['window', 'switch'], 3).map((steps) => [steps.join(', ')] as const))(
     'with the chart flags on too and the switch saved on: %s',
