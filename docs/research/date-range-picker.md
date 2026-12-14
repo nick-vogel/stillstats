@@ -2,7 +2,7 @@
 
 A creator wants to decide which of November's uploads to follow up in December. The last 28 days cut off the start of November and take in part of December. The Calendar can answer the question today, if the creator finds both ends. Which ranges are worth a place of their own, and what does November compare to?
 
-Read on 2026-12-14. The code here is `main` at `e75c9392`. The terms are the glossary's ([CONTEXT.md](../../CONTEXT.md)). The sources are public, listed below. All the examples are made up. **Nick chose C, the grouped list beside the month grid, with rolling 12 and 24 months.** This is a design decision. The comparison rule below remains a recommendation. All proposed UI copy, including accessible names, dates and the mock-ups, is draft copy for Nick's word-for-word approval.
+Read on 2026-12-14. The code here is `main` at `e75c9392`. The terms are the glossary's ([CONTEXT.md](../../CONTEXT.md)). The sources are public, listed below. All the examples are made up. **Nick chose C, the grouped list beside the month grid, with rolling 12 and 24 months.** This is a design decision. The comparison rule and the leap-day boundary below remain recommendations. All proposed UI copy, including accessible names, dates and the mock-ups, is draft copy for Nick's word-for-word approval.
 
 ## The chosen picker
 
@@ -12,13 +12,13 @@ Read on 2026-12-14. The code here is `main` at `e75c9392`. The terms are the glo
 - **The month grid** shows the twelve months of one year. The arrows browse without applying a range. The button below the grid takes the displayed year, through the last processed day where needed. Two smaller buttons take the preceding years. With data through 12 December 2026 the three read “2026 to date”, “2025” and “2024”. Each applies its dates immediately. Browse back once and they become “All of 2025”, “2024” and “2023”.
 - **Custom range and After publish** open their own views. The first takes two dates and Apply. The second applies one of the five existing choices immediately. Back returns to the picker. Close leaves the applied dates alone.
 - A month or year picks fixed dates. An address opened in February still answers the December question. A rolling link follows the channel's last processed day.
-- Keep #245's **Earlier range**, the same number of days immediately before, and give the dates under the switch. November's 30 days go against 2 to 31 October. The missing 1 October is the best reason to spell that out.
+- **Recommended, still open:** keep #245's **Earlier range**, the same number of days immediately before, and give the dates under the switch. November's 30 days go against 2 to 31 October. The missing 1 October is the best reason to spell that out.
 
 ## Where the picker stands
 
-- **One control serves three screens.** `apps/web/src/windows.ts` has 11 choices, Lifetime first, four rolling windows, Custom range and five windows after publish. `controls-bar.ts` offers only the four and Custom range on Audience. A video's detail offers all 11. The channel screen without engaged views leaves out the windows after publish, except one already in the address. Keep those rules. The channel summary alone puts the Change switch here.
+- **One control serves three screens.** `apps/web/src/windows.ts` has 11 choices, Lifetime first, four calendar windows, Custom range and five windows after publish. `controls-bar.ts` offers only the four and Custom range on Audience. A video's detail offers all 11. The channel screen without engaged views leaves out the windows after publish, except one already in the address. Keep those rules. The channel summary alone puts the Change switch here.
 - **Two steps for a custom range.** `ListSelect.tsx` uses a native select, so the phone draws its own picker. Custom range opens the Calendar on the days in view. It shows two months from 40rem and one below. Apply commits both ends. The compact date button reopens it. The designs fold that button’s dates into a single trigger. Custom range still reopens the Calendar on those dates. `custom-range.ts` and `ControlsBar.tsx` already have the prefill, bounds, date formatting and return of focus.
-- **One pair of days reaches the reads.** `route.ts` parses and writes the `WindowChoice` from `packages/api-types/src/videos.ts`. `summaryQueryOf` and `videoListQueryOf` send `window` and, for custom, `from` and `to`. `apps/api/src/window-query.ts` rejects dates on any other window. `calendar-range.ts` checks the channel bounds in `customRangeOf`, reached through `calendarRangeOf` and `spanOf`. A rolling window can start late for a young channel. A custom range outside the bounds is refused.
+- **One pair of days reaches the reads.** `route.ts` parses and writes the `WindowChoice` from `packages/api-types/src/videos.ts`. `summaryQueryOf` and `videoListQueryOf` send `window` and, for custom, `from` and `to`. `apps/api/src/window-query.ts` rejects dates on any other window. `calendar-range.ts` checks the channel bounds in `customRangeOf`, reached through `calendarRangeOf` and `spanOf`. A calendar window can start late for a young channel. A custom range outside the bounds is refused.
 - **The end has a meaning.** YouTube counts Pacific reporting days, even the 23 and 25 hour ones. A query can end early at the last day available for all its metrics. Processing typically takes 48 to 72 hours. Stillstats's `processedThroughOf` uses the later of the latest row in its search and four Pacific days before today. Treat that as the app's bound. A particular series can still lag. Lifetime has its own rule, through today in `rangeOf`, with the processed day shown separately.
 
 ## What other products put within reach
@@ -33,7 +33,7 @@ Read on 2026-12-14. The code here is `main` at `e75c9392`. The terms are the glo
 
 ### A. One list, with the dates alongside
 
-Five familiar rows, two months, two years, then Custom range and After publish. That is nine direct choices and two actions at most, against 15 choices if all the windows sit together. Months go before years because the last complete month falls out of a rolling window within weeks and takes two exact picks to recover. A whole year is less often needed. That order is a design judgment to test.
+Five familiar rows, two months, two years, then Custom range and After publish. That is nine direct choices and two actions at most, against 15 choices if all the windows sit together. Months go before years because the last complete month falls out of Last 28 days within weeks and takes two exact picks to recover. A whole year is less often needed. That order is a design judgment to test.
 
 The open picker shows the last processed day above the rows. A check and the accent mark the choice. A press on a range closes it and changes the address once. Custom range opens the existing Calendar, with Apply still required. After publish opens the five existing choices in the same space, with a way back. Open there if one is selected. Omit the action when there are no such choices.
 
@@ -49,7 +49,7 @@ This earns its extra press if a creator often goes back to an arbitrary month, f
 
 C keeps A's date previews and B's grid. Six rows face a four-column grid of months and the three year choices. The grid replaces separate entries for this month and last month. No tab hides either group. Reopening a selected month or year shows its year. Reopening a window after publish starts in the five choices with the selected one checked. Keep the existing screen restrictions. Audience gets the new rolling ranges and calendar choices, with Lifetime and After publish still absent.
 
-The cost is space. In headless Chrome at 1440 by 900 the panel measures about 684 by 509 CSS pixels and covers part of the summary while open. At 375 by 812 the list stacks above the grid, with Custom range and After publish side by side. The sheet is about 763 pixels high including its bottom padding. At 375 by 667 the choices scroll between the heading and those two actions. Let longer dates wrap. The custom Calendar keeps its own breakpoint.
+The cost is space. In the spike's static prototype, not the app, rendered in headless Chrome at 1440 by 900, the panel measures about 684 by 509 CSS pixels and covers part of the summary while open. At 375 by 812 the list stacks above the grid, with Custom range and After publish side by side. The sheet is about 763 pixels high including its bottom padding. At 375 by 667 the choices scroll between the heading and those two actions. Let longer dates wrap. The custom Calendar keeps its own breakpoint.
 
 Use labelled groups of buttons. Give the trigger its current dates, the selected row a programmatic state and each abbreviated date its full spoken year. Move focus to the choice on open, keep it within a modal sheet, let Escape dismiss without a read and return focus to the opener. Back from the second view returns to its action. Keep the Calendar's day focus. Static renders test fit only. Check keyboard, zoom, VoiceOver and TalkBack before trading the native control for the new picker.
 
@@ -71,7 +71,7 @@ Here is the channel summary with data through 12 December 2026. The channel pred
 
 ### How the rolling months work
 
-End on the last processed Pacific day. Move back 12 or 24 calendar months and start on the following day. If 29 February has no counterpart, use 28 February before taking that step. Both ends count. With data through 29 February 2024 the last 12 months start on 1 March 2023. With data through 28 February 2025 they start on 29 February 2024. Both have 366 days. Through 12 December 2024 the two choices span 366 and 731 days. A creator who wants January through December can pick a year directly.
+End on the last processed Pacific day. Move back 12 or 24 calendar months and start on the following day. The proposed rule, still open: if 29 February has no counterpart, use 28 February before taking that step. Both ends count. With data through 29 February 2024 the last 12 months start on 1 March 2023. With data through 28 February 2025 they start on 29 February 2024. Both have 366 days. Through 12 December 2024 the two choices span 366 and 731 days. A creator who wants January through December can pick a year directly.
 
 **The links need two new window values.** Proposed keys are `window=last12months` and `window=last24months`, without `from` or `to`. Preserve the same choice in Audience's return address. Keep accepting `window=last365` for a rolling 365 days. Show its original label while active and remove the extra row once the creator picks something else. No 730-day window shipped.
 
@@ -118,8 +118,9 @@ Keep comparison off Lifetime and windows after publish. With the saved switch of
 
 1. Check finding November, returning to Last 28 days and finding Publish day on a short phone. Check the calendar year buttons against the arrows that only browse.
 2. Verify fixed and rolling links across New Year, leap day, a change of channel and a bookmark carrying `last365`. Check the same dates on every screen. The prototype exercises local examples only.
-3. Confirm equal days with the dates shown, or take on calendar comparisons. Ask what November should show for a steady 100 views a day before showing the examples.
-4. Review all draft copy word for word, including “Recent”, “From 13 Dec 2025”, “From 13 Dec 2024”, “1 to 12”, “All of 2025”, “Part of 2022”, “After publish”, “Day one is the day each video was published.”, “Close date range”, “Back to date ranges”, “Previous year”, “Next year”, “Pick an end day.” and “Compare to the previous day”. Read abbreviated months as full months with the year. Keep the existing names for the three short rolling windows, Lifetime, Custom range, Apply and the five windows after publish.
+3. Confirm the leap-day boundary in “How the rolling months work”.
+4. Confirm equal days with the dates shown, or take on calendar comparisons. Ask what November should show for a steady 100 views a day before showing the examples.
+5. Review all draft copy word for word, including “Recent”, “From 13 Dec 2025”, “From 13 Dec 2024”, “1 to 12”, “All of 2025”, “Part of 2022”, “After publish”, “Day one is the day each video was published.”, “Close date range”, “Back to date ranges”, “Previous year”, “Next year” and “Pick an end day.” “Part of 2022” names the shown year's button when the channel starts within that year, with the actual dates under it. Read abbreviated months as full months with the year. Keep the existing names for Last 7 days, Last 28 days and Last 90 days, Lifetime, Custom range, Apply, the five windows after publish and the Change switch's approved names.
 
 ## Sources
 
