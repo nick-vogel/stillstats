@@ -3488,7 +3488,8 @@ describe('the channel summary and its charts in Revenue only (stillstats#102)', 
 
   // With release_chart_toggles off, the flag-off screen, which #297 removes with the flag. Pinned to
   // release_chart_grouping off too, where the RPM chart's heading in running total mode is "RPM"
-  // (stillstats#382), as in the toggles-on test below.
+  // (stillstats#382), as in the toggles-on test's off row below. If #285 lands first, drop the
+  // grouping pin and expect "RPM by day".
   test('Everything applied from the layout dialog brings back every metric card, every chart in the saved mode and the windows after publish, with no reload', async () => {
     withChartGrouping(withChartToggles(revenueOnlyApi({ chartMode: 'aggregate' }), false), false)
     const { container } = await render()
@@ -3521,7 +3522,7 @@ describe('the channel summary and its charts in Revenue only (stillstats#102)', 
   // With the toggles on, the saved chart choice of the four charts shows them in the layout's card
   // order, and the engaged views chart keeps its views line and heading (stillstats#481). With
   // release_chart_grouping on, the RPM chart's heading in running total mode says it reads by day
-  // (stillstats#382).
+  // (stillstats#382). When #285 removes the flag, drop the off row.
   test.for([
     ['off', 'RPM'],
     ['on', 'RPM by day'],
