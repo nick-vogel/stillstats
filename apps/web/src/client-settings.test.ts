@@ -2,7 +2,6 @@
 // Limits: these tests render a test feature behind a test flag, with the client settings read from
 // the fake API as main.tsx reads them, so their cases do not depend on which features sit behind the
 // registry's flags. The API's own tests hold the values the real answer carries.
-import { flags } from '@creator-analytics/api-types'
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, onTestFinished, test, vi } from 'vitest'
@@ -80,7 +79,7 @@ describe('a feature behind a flag', () => {
     expect(flagOf(settings, 'release_summary_rhythm')).toBe(true)
   })
 
-  test.for(flags.map(({ name }) => name))(
+  test.for(['release_chart_toggles', 'release_date_range_picker'] as const)(
     'reads %s by its name alone, as the fake API carries it',
     async (name) => {
       const api = installFakeApi()
