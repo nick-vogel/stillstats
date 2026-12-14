@@ -79,15 +79,18 @@ describe('a feature behind a flag', () => {
     expect(flagOf(settings, 'release_card_comparison')).toBe(true)
   })
 
-  test('reads release_chart_toggles by its name alone, as the fake API carries it', async () => {
-    const api = installFakeApi()
-    expect(typeof api.clientSettings.flags.release_chart_toggles).toBe('boolean')
+  test.for(['release_chart_toggles', 'release_date_range_picker'] as const)(
+    'reads %s by its name alone, as the fake API carries it',
+    async (name) => {
+      const api = installFakeApi()
+      expect(typeof api.clientSettings.flags[name]).toBe('boolean')
 
-    api.clientSettings = { ...api.clientSettings, flags: { release_chart_toggles: true } }
-    const settings = await readClientSettings()
+      api.clientSettings = { ...api.clientSettings, flags: { [name]: true } }
+      const settings = await readClientSettings()
 
-    expect(flagOf(settings, 'release_chart_toggles')).toBe(true)
-  })
+      expect(flagOf(settings, name)).toBe(true)
+    },
+  )
 
   test('reads only a name the registry holds: any other name is a type error', async () => {
     const api = installFakeApi()
