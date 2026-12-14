@@ -260,6 +260,7 @@ function SummaryFiguresView({
       // takes both (stillstats#281).
       earlier: grouped && chartToggles ? view.earlier : null,
       otherNoteInHeading: summaryRhythm,
+      everyFormatNoteInHeading: summaryRhythm,
       // The numbers table's columns follow the same order, with the flag on alone, whether or not
       // the layout holds the charts card (stillstats#397).
       chartOrder,
@@ -279,6 +280,7 @@ function SummaryFiguresView({
               ownRates={grouped}
               bounds={view.bounds}
               otherNoteInHeading={summaryRhythm}
+              everyFormatNoteInHeading={summaryRhythm}
               notePlace={!summaryRhythm}
             />
           }
@@ -413,6 +415,7 @@ function ChannelSummaryPlaceholder({
               grouped={grouped}
               ownRates={grouped}
               bounds={bounds}
+              everyFormatNoteInHeading={rhythm}
               notePlace={!rhythm}
             />
           ) : type === 'numbersTable' ? (

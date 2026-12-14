@@ -122,9 +122,22 @@ function cardsInDomOrder(grid: Element, columns: readonly (readonly number[])[])
  * bars; and the subscriber split's heading, two figures and bar, with no line under it. Each bars
  * section holds as many bars as `rows` says (creator-analytics#510). Each heading's and each note's
  * place holds the lines app.css measured that heading or note wrapping to at its card's width.
+ * With `notesInHeading` (`release_summary_rhythm`, stillstats#482), the US states' and the cities'
+ * notes are in their headings' toggletips, so their places hold no note, and each heading's place
+ * still holds its heading's lines, as the info button keeps to the heading's row.
  */
-function AudiencePlaceholder({ format, rows }: { format: VideoFormatFilter; rows: AudienceRows }) {
+function AudiencePlaceholder({
+  format,
+  rows,
+  notesInHeading,
+}: {
+  format: VideoFormatFilter
+  rows: AudienceRows
+  notesInHeading: boolean
+}) {
   const everyFormat: PlaceholderShape[] = format === 'all' ? [] : ['every-format-note']
+  const usStatesNotes: PlaceholderShape[] = notesInHeading ? [] : ['us-states-note', ...everyFormat]
+  const citiesNotes: PlaceholderShape[] = notesInHeading ? [] : ['cities-note', ...everyFormat]
   return (
     <AudienceColumns
       busy
@@ -139,13 +152,13 @@ function AudiencePlaceholder({ format, rows }: { format: VideoFormatFilter; rows
           key="us-states"
           heading="us-states-heading"
           rows={rows.usStates}
-          notes={['us-states-note', ...everyFormat]}
+          notes={usStatesNotes}
         />,
         <BarsSectionPlaceholder
           key="cities"
           heading="cities-heading"
           rows={rows.cities}
-          notes={['cities-note', ...everyFormat]}
+          notes={citiesNotes}
         />,
         <BarsSectionPlaceholder key="age" heading="age-heading" rows={rows.ageGroups} notes={[]} />,
         <BarsSectionPlaceholder
@@ -221,6 +234,8 @@ function BarsSectionPlaceholder({
  * the every format notes' places included when the route chooses a format, each bars section as
  * many bars as the same read last answered on this page load, else the most it draws. With no channel it reads
  * nothing.
+ * With `summaryRhythm` (`release_summary_rhythm`, stillstats#482), the US states' and the
+ * cities' notes are in their headings' toggletips, and their places hold none.
  */
 export function Audience({
   channelId,
@@ -228,12 +243,15 @@ export function Audience({
   navigate,
   bounds,
   onBounds,
+  summaryRhythm = false,
 }: {
   channelId: string | null
   route: Route
   navigate: Navigate
   bounds: RangeBounds | null
   onBounds: (bounds: RangeBounds) => void
+  /** Whether `release_summary_rhythm` is on (stillstats#482): off when absent. */
+  summaryRhythm?: boolean
 }) {
   const [view, setView] = useState<TimedAudienceView | null>(null)
   const query = audienceQueryOf(audienceRequestOf(route)).toString()
@@ -273,6 +291,7 @@ export function Audience({
         <AudiencePlaceholder
           format={route.format}
           rows={audienceRowsExpectedFor(channelId, query)}
+          notesInHeading={summaryRhythm}
         />
       ) : landed.kind === 'refused' ? (
         <p role="alert">{landed.message}</p>
@@ -283,10 +302,18 @@ export function Audience({
               <Countries countries={landed.countries} />
             </Card>,
             <Card key="us-states">
-              <UsStates usStates={landed.usStates} format={landed.format} />
+              <UsStates
+                usStates={landed.usStates}
+                format={landed.format}
+                notesInHeading={summaryRhythm}
+              />
             </Card>,
             <Card key="cities">
-              <Cities cities={landed.cities} format={landed.format} />
+              <Cities
+                cities={landed.cities}
+                format={landed.format}
+                notesInHeading={summaryRhythm}
+              />
             </Card>,
             <Card key="age">
               <AgeGroups ageGroups={landed.ageGroups} />

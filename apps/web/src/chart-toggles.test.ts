@@ -45,6 +45,20 @@ function setViewport(viewport: { width: number; height: number }): void {
   ).happyDOM.setViewport(viewport)
 }
 
+/**
+ * Pins `release_summary_rhythm` off in the fake API's client settings, whatever the suite's flags,
+ * for a test of the line under the net subscribers chart's heading: with the flag on, the heading's
+ * toggletip holds it (stillstats#482, tested in heading-notes.test.ts), and CI's flag-values job
+ * runs the suite with production's flags.
+ */
+function withSummaryRhythmOff(api: FakeApi): FakeApi {
+  api.clientSettings = {
+    ...api.clientSettings,
+    flags: { ...api.clientSettings.flags, release_summary_rhythm: false },
+  }
+  return api
+}
+
 /** The fake API with `release_chart_toggles` on, and the preferences `saved`. */
 function togglesApi(saved: Preferences = {}): FakeApi {
   const api = installFakeApi(saved)
@@ -603,7 +617,10 @@ describe('the subscribers gained and net subscribers charts with release_chart_t
   })
 
   test("with a format chosen, the net chart reads the whole channel's days and notes it counts every format, while the gained chart follows the format", async () => {
-    const api = subscribersApi({ chartChoice: ['subscribersGained', 'subscribers'] })
+    // Pinned off: the note is a line under the heading with the flag off alone (stillstats#482).
+    const api = withSummaryRhythmOff(
+      subscribersApi({ chartChoice: ['subscribersGained', 'subscribers'] }),
+    )
     // Every format gains 5 and loses 9 on 2026-10-03, and gains 7 and loses 1 on 2026-10-04.
     api.summaryEveryFormatSubscribers = [
       { day: '2026-10-03', subscribersGained: 5, subscribersLost: 9 },
@@ -1091,7 +1108,11 @@ describe('the summary placeholder holds the places the landed charts take, with 
 
   test('a saved choice of subscribers gained and net subscribers holds both charts, as they land, and with a format chosen the net chart’s note on every format (stillstats#294)', async () => {
     const subscribersApiWithUpload = () => {
-      const api = subscribersApi({ chartChoice: ['subscribersGained', 'subscribers'] })
+      // Pinned off: the note and its place sit under the heading with the flag off alone
+      // (stillstats#482).
+      const api = withSummaryRhythmOff(
+        subscribersApi({ chartChoice: ['subscribersGained', 'subscribers'] }),
+      )
       api.summaryUploads = [
         { id: 'video-1', title: 'A video', publishDay: '2026-10-03', format: 'short' },
       ]

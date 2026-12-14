@@ -2,8 +2,10 @@
 // Limits: these tests render App in happy-dom against a fake API (`fake-api.ts`), with
 // `release_summary_rhythm` on in the client settings unless a test turns it off. happy-dom lays
 // nothing out, so no test here sees where the "Other" heading's toggletip, the revenue heading's
-// with the sources hidden, or the Impressions heading's on the stored history sits, or that it
-// stays inside the window; the browser walk checks each at 1440px and 375px in Chrome. How happy-dom
+// with the sources hidden, the Impressions heading's on the stored history, or the net subscribers,
+// Cities and US states headings' (stillstats#482) sits, that it stays inside the window, or that a
+// heading's row keeps its height with its button; the browser walk checks each at 1440px and 375px
+// in Chrome. How happy-dom
 // stands in for a press, Enter and a press outside, and what the walk's real ones cover, is in
 // `toggletip-presses.ts`.
 
@@ -576,4 +578,295 @@ describe('the Impressions heading holds the note on the stored history in a togg
     expect(linesAboveList()).toContain(historyNote)
     expect(infoButtonNamesIn(tableIn(container, listSelector))).toEqual([])
   })
+})
+
+// The notes on the net subscribers chart and the Cities and US states sections, word for word as
+// the lines under them read with the flag off (stillstats#294, creator-analytics#268).
+const everyFormatNote = 'These numbers count every format.'
+const citiesNote =
+  "YouTube leaves out cities with few views, so the cities can add up to less than the channel's total."
+const usStatesNote =
+  'YouTube leaves out states with few views, so the states can add up to less than the United States total.'
+// The info button's name on those three headings, approved word for word by Nick on 2026-12-13.
+const numbersName = 'About these numbers'
+
+/**
+ * A channel whose summary draws the net subscribers chart alone, with the chart toggles on and the
+ * Subscribers card in the layout, over two days that gain 12 and lose 2, then gain 3 and lose 8,
+ * and the whole channel's days for a format chosen, so the chart counts every format under one.
+ */
+function netSubscribersApi(flag = true): FakeApi {
+  const api = installFakeApi({ chartChoice: ['subscribers'] })
+  api.clientSettings = {
+    ...api.clientSettings,
+    flags: {
+      ...api.clientSettings.flags,
+      release_summary_rhythm: flag,
+      release_chart_toggles: true,
+    },
+  }
+  api.summarySubscriberTotal = 412
+  api.summaryDays = [
+    {
+      day: '2026-10-03',
+      engagedViews: 600,
+      views: 700,
+      estimatedMinutesWatched: 300,
+      subscribersGained: 12,
+      subscribersLost: 2,
+    },
+    {
+      day: '2026-10-04',
+      engagedViews: 600,
+      views: 800,
+      estimatedMinutesWatched: 438,
+      subscribersGained: 3,
+      subscribersLost: 8,
+    },
+  ]
+  api.summaryEveryFormatSubscribers = [
+    { day: '2026-10-03', subscribersGained: 5, subscribersLost: 9 },
+    { day: '2026-10-04', subscribersGained: 7, subscribersLost: 1 },
+  ]
+  return api
+}
+
+/** The fake API with `release_summary_rhythm` at `flag`, for the Audience screen. */
+function audienceApi(flag = true): FakeApi {
+  const api = installFakeApi()
+  api.clientSettings = {
+    ...api.clientSettings,
+    flags: { ...api.clientSettings.flags, release_summary_rhythm: flag },
+  }
+  return api
+}
+
+/** The landed net subscribers chart, found by its heading. */
+function netChart(): HTMLElement {
+  const chart = [...document.querySelectorAll<HTMLElement>('.metric-chart')].find(
+    (each) => each.querySelector('h2')?.textContent === 'Net subscribers',
+  )
+  if (!chart) throw new Error('No net subscribers chart')
+  return chart
+}
+
+/** The Audience section headed `heading`. */
+function audienceSection(heading: string): HTMLElement {
+  const section = [...document.querySelectorAll<HTMLElement>('section')].find(
+    (each) => each.querySelector('h2')?.textContent === heading,
+  )
+  if (!section) throw new Error(`No section headed ${heading}`)
+  return section
+}
+
+/** Each info button in `element`, as its accessible name. */
+function infoNamesIn(element: HTMLElement): (string | null)[] {
+  return [...element.querySelectorAll('button[aria-haspopup]')].map((button) =>
+    button.getAttribute('aria-label'),
+  )
+}
+
+/** The text of each note line in `element`. */
+function noteLinesIn(element: HTMLElement): (string | null)[] {
+  return [...element.querySelectorAll('.note')].map(({ textContent }) => textContent)
+}
+
+/** The "About these numbers" button in `element`. */
+function numbersButtonIn(element: HTMLElement): HTMLButtonElement {
+  const button = element.querySelector<HTMLButtonElement>(`button[aria-label="${numbersName}"]`)
+  if (!button) throw new Error(`No "${numbersName}" button`)
+  return button
+}
+
+const cities = 'Cities (engaged views)'
+const usStates = 'US states (engaged views)'
+
+/** The Cities and the US states sections: each heading and its few-views note. */
+const audienceNoted = [
+  [cities, citiesNote],
+  [usStates, usStatesNote],
+] as const
+
+describe('the net subscribers, Cities and US states headings hold their notes in a toggletip (stillstats#482)', () => {
+  test('with a format chosen, the net subscribers chart\'s heading holds "About these numbers", whose toggletip holds the every-format note, with no line under the heading', async () => {
+    netSubscribersApi()
+    await render(`${summaryAddress}&format=short`)
+    const chart = netChart()
+
+    expect(infoNamesIn(chart)).toEqual([numbersName])
+    expect(noteLinesIn(chart)).toEqual([])
+    expect(timesShown(everyFormatNote)).toBe(0)
+
+    await click(numbersButtonIn(chart))
+
+    expect(openToggletips()).toEqual([{ name: numbersName, texts: [everyFormatNote] }])
+  })
+
+  test('the net subscribers chart holds its info button only with a format chosen: with every format it has no button and no line', async () => {
+    netSubscribersApi()
+    await render(`${summaryAddress}&format=short`)
+    expect(infoNamesIn(netChart())).toEqual([numbersName])
+    rendered?.unmount()
+
+    await render(summaryAddress)
+
+    expect(infoNamesIn(netChart())).toEqual([])
+    expect(noteLinesIn(netChart())).toEqual([])
+  })
+
+  test.for(audienceNoted)(
+    'with every format, the "%s" heading holds "About these numbers", whose toggletip holds the few-views note, with no note line',
+    async ([heading, fewViews]) => {
+      audienceApi()
+      await render('audience')
+      const section = audienceSection(heading)
+
+      expect(infoNamesIn(section)).toEqual([numbersName])
+      expect(noteLinesIn(section)).toEqual([])
+
+      await click(numbersButtonIn(section))
+
+      expect(openToggletips()).toEqual([{ name: numbersName, texts: [fewViews] }])
+    },
+  )
+
+  test.for(audienceNoted)(
+    'with a format chosen, the "%s" toggletip holds the few-views note, then the every-format note, with no note line',
+    async ([heading, fewViews]) => {
+      audienceApi()
+      await render('audience?format=short')
+      const section = audienceSection(heading)
+
+      expect(noteLinesIn(section)).toEqual([])
+
+      await click(numbersButtonIn(section))
+
+      expect(openToggletips()).toEqual([{ name: numbersName, texts: [fewViews, everyFormatNote] }])
+      expect(timesShown(everyFormatNote)).toBe(1)
+    },
+  )
+
+  test.for(audienceNoted)(
+    'with no bars, the "%s" section shows its empty state, with no info button and no note, while the other section with bars keeps its button',
+    async ([heading]) => {
+      const api = audienceApi()
+      if (heading === cities) api.cities = []
+      else api.usStates = []
+      await render('audience?format=short')
+      const other = heading === cities ? usStates : cities
+      const section = audienceSection(heading)
+
+      expect(infoNamesIn(section)).toEqual([])
+      expect([...section.querySelectorAll('p')].map(({ textContent }) => textContent)).toEqual([
+        'YouTube has no numbers for this window.',
+      ])
+      expect(infoNamesIn(audienceSection(other))).toEqual([numbersName])
+    },
+  )
+
+  /** Each toggletip: where it is, the address it shows on, and how to find its section. */
+  const places = [
+    [
+      'the net subscribers chart',
+      () => netSubscribersApi(),
+      `${summaryAddress}&format=short`,
+      netChart,
+    ],
+    [
+      'the Cities section',
+      () => audienceApi(),
+      'audience?format=short',
+      () => audienceSection(cities),
+    ],
+    [
+      'the US states section',
+      () => audienceApi(),
+      'audience?format=short',
+      () => audienceSection(usStates),
+    ],
+  ] as const
+
+  describe('each toggletip opens and closes', () => {
+    test.for(
+      places.flatMap(([where, api, address, of]) => [
+        [where, 'a press', api, address, of, (button: HTMLElement) => click(button)] as const,
+        [
+          where,
+          'Enter',
+          api,
+          address,
+          of,
+          async (button: HTMLElement) => {
+            button.focus()
+            await pressEnter()
+          },
+        ] as const,
+      ]),
+    )('in %s it opens on %s, with focus in it', async ([, , api, address, of, open]) => {
+      api()
+      await render(address)
+      const button = numbersButtonIn(of())
+
+      await open(button)
+
+      expect(openToggletips().map(({ name }) => name)).toEqual([numbersName])
+      expect(button.getAttribute('aria-expanded')).toBe('true')
+      expect(document.querySelector('[role="dialog"]')?.contains(document.activeElement)).toBe(true)
+    })
+
+    test.for(
+      places.flatMap(([where, api, address, of]) => [
+        [where, 'Escape', api, address, of, () => press('Escape')] as const,
+        [where, 'a press outside it', api, address, of, pressOutside] as const,
+        [
+          where,
+          'a second press on its button',
+          api,
+          address,
+          of,
+          () => click(numbersButtonIn(of())),
+        ] as const,
+      ]),
+    )(
+      'in %s it closes on %s, with focus back on its button',
+      async ([, , api, address, of, close]) => {
+        api()
+        await render(address)
+        const button = numbersButtonIn(of())
+        await click(button)
+        expect(openToggletips()).toHaveLength(1)
+
+        await close()
+
+        expect(openToggletips()).toEqual([])
+        expect(button.getAttribute('aria-expanded')).toBe('false')
+        expect(document.activeElement).toBe(button)
+      },
+    )
+  })
+
+  test("with the flag off, the every-format line follows the net subscribers chart's heading, with no info button", async () => {
+    netSubscribersApi(false)
+    await render(`${summaryAddress}&format=short`)
+    const chart = netChart()
+    const line = chart.querySelector('h2')?.nextElementSibling
+
+    expect(infoNamesIn(chart)).toEqual([])
+    expect(line?.matches('p.note')).toBe(true)
+    expect(line?.textContent).toBe(everyFormatNote)
+  })
+
+  test.for(audienceNoted)(
+    'with the flag off, the "%s" section ends with its few-views line, then the every-format line under a format, with no info button',
+    async ([heading, fewViews]) => {
+      audienceApi(false)
+      await render('audience?format=short')
+      const section = audienceSection(heading)
+      const lastTwo = [...section.children].slice(-2)
+
+      expect(infoNamesIn(section)).toEqual([])
+      expect(lastTwo.map((each) => each.matches('p.note'))).toEqual([true, true])
+      expect(lastTwo.map(({ textContent }) => textContent)).toEqual([fewViews, everyFormatNote])
+    },
+  )
 })

@@ -175,7 +175,8 @@ export function TablePlaceholder({ rows }: { rows: number }) {
  * `charts`' order, the screen's cards', as they land (stillstats#394): the channel summary passes
  * its layout's (`chartOrderOf`). The net subscribers chart holds a place only
  * with `subscribersCard`, the layout holding the Subscribers card, and with a format chosen, the
- * place of its note that it counts every format too (stillstats#294). Without `uploadMarkers`, as on the detail,
+ * place of its note that it counts every format too (stillstats#294), unless
+ * `everyFormatNoteInHeading` puts that note in its heading's toggletip (stillstats#482). Without `uploadMarkers`, as on the detail,
  * which draws no upload marker, it holds neither marker row.
  * With `toggles` and a chart the page expects to draw (`chartsExpectedOf`), it first holds the
  * place of the charts card's heading toggles, one per expected chart (stillstats#291); for the
@@ -222,6 +223,7 @@ export function MetricChartsPlaceholder({
   ownRates = false,
   bounds = null,
   otherNoteInHeading = false,
+  everyFormatNoteInHeading = false,
   notePlace = true,
 }: {
   route: Route
@@ -255,6 +257,11 @@ export function MetricChartsPlaceholder({
    * toggletip (`release_summary_rhythm`, stillstats#383), so no line under the table lands.
    */
   otherNoteInHeading?: boolean
+  /**
+   * Whether the net subscribers chart's heading holds its note that it counts every format in its
+   * toggletip (`release_summary_rhythm`, stillstats#482), so no line under the heading lands.
+   */
+  everyFormatNoteInHeading?: boolean
   /** Whether it holds the place of the note on how current the numbers are: on when absent. */
   notePlace?: boolean
 }) {
@@ -354,7 +361,7 @@ export function MetricChartsPlaceholder({
                 {card === 'engagedViews' && !summaryCharts && <Placeholder shape="legend" />}
                 {/* The net subscribers chart's note that it counts every format (stillstats#294), in
                     the one line that note takes at every width (stillstats#350). */}
-                {card === 'subscribers' && route.format !== 'all' && (
+                {card === 'subscribers' && route.format !== 'all' && !everyFormatNoteInHeading && (
                   <Placeholder shape="net-every-format-note" />
                 )}
                 <Placeholder shape="chart" />

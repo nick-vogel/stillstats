@@ -63,6 +63,21 @@ export function storedHistoryNoteOf(
   return null
 }
 
+// The info button's name on the net subscribers chart's heading and on the Cities and US states
+// headings, the same in all three. Approved word for word by Nick on 2026-12-13 (stillstats#482).
+// Change it only with Nick.
+export const sectionNoteName = 'About these numbers'
+
+/**
+ * The note a section's heading holds with `release_summary_rhythm` on (stillstats#482), the net
+ * subscribers chart's or the Cities or US states section's: `texts`, the lines that sit under the
+ * heading or the bars with the flag off, word for word and in their order, under
+ * "About these numbers". Null with no text, as no line shows then.
+ */
+export function sectionNoteOf(texts: readonly string[]): ToggletipNote | null {
+  return texts.length > 0 ? { name: sectionNoteName, texts: [...texts] } : null
+}
+
 /**
  * The summary view's notes a card can hold, each null when it does not show. Written out, not
  * picked from `SummaryView`, so the browser walk reads the names here without the view's modules.

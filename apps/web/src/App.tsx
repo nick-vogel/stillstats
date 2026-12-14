@@ -1686,6 +1686,7 @@ export function App({
                           navigate={navigate}
                           bounds={channelBounds}
                           onBounds={takeListBounds}
+                          summaryRhythm={summaryRhythm}
                         />
                       </Suspense>
                     ) : (

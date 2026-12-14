@@ -52,6 +52,7 @@ function chartsPlaceholderOn(
   subscribersCard = false,
   grouped = false,
   ownRates = false,
+  everyFormatNoteInHeading = false,
 ): string {
   return renderToStaticMarkup(
     createElement(
@@ -65,6 +66,7 @@ function chartsPlaceholderOn(
         subscribersCard,
         grouped,
         ownRates,
+        everyFormatNoteInHeading,
       }),
     ),
   )
@@ -276,6 +278,31 @@ describe("the charts placeholder's heading toggles and empty state (stillstats#2
     const without = chartsPlaceholderOn(defaultRoute, { ...saved }, true, true, 'charts')
     expect(togglePlacesIn(without)).not.toContain('Net subscribers')
     expect(chartShapesOf(without)).toEqual(['heading', 'chart'])
+  })
+
+  // stillstats#482: with release_summary_rhythm on, the note that the net subscribers chart counts
+  // every format is in its heading's toggletip, so with a format chosen its place holds no note.
+  test('with the every-format note in the heading, a saved net chart holds its heading and chart places alone under a format', () => {
+    const shapesOf = (inHeading: boolean) => {
+      const markup = chartsPlaceholderOn(
+        { ...defaultRoute, format: 'short' },
+        { chartChoice: ['subscribers'] },
+        true,
+        true,
+        'charts',
+        true,
+        false,
+        false,
+        inHeading,
+      )
+      const shapes = [...markup.matchAll(/class="placeholder placeholder-([\w-]+)"/g)].map(
+        ([, shape]) => shape,
+      )
+      return shapes.slice(shapes.indexOf('heading'), shapes.indexOf('axis'))
+    }
+
+    expect(shapesOf(true)).toEqual(['heading', 'chart'])
+    expect(shapesOf(false)).toEqual(['heading', 'net-every-format-note', 'chart'])
   })
 })
 
@@ -1162,9 +1189,13 @@ test("the video detail placeholder holds the subscriber split's heading place in
  * entry, since its line and bar are its own. The placeholder is one busy container packed into
  * the landed screen's columns (creator-analytics#350, #711), and each section's place sits in a
  * card of its own, as each section does; a card's own classes are its look, not a place, so they
- * stay out of the list.
+ * stay out of the list. With `summaryRhythm`, the screen as `release_summary_rhythm` draws it.
  */
-function audiencePlacesOn(format: Route['format'], channelId = 'c-1'): string[][] {
+function audiencePlacesOn(
+  format: Route['format'],
+  channelId = 'c-1',
+  summaryRhythm = false,
+): string[][] {
   const markup = renderToStaticMarkup(
     createElement(Audience, {
       channelId,
@@ -1172,6 +1203,7 @@ function audiencePlacesOn(format: Route['format'], channelId = 'c-1'): string[][
       navigate: () => {},
       bounds: null,
       onBounds: () => {},
+      summaryRhythm,
     }),
   )
   // Before any layout the cards render in one column in DOM order (Audience.tsx), as SSR markup
@@ -1243,6 +1275,21 @@ test("the Audience screen's placeholder holds the US states' and the cities' eve
     expect(rest.flat()).not.toContain('placeholder-every-format-note')
   }
   expect(audiencePlacesOn('all').flat()).not.toContain('placeholder-every-format-note')
+})
+
+// stillstats#482: with release_summary_rhythm on, the US states' and the cities' notes are in their
+// headings' toggletips, so their places hold no note, under every format or a chosen one, and the
+// countries' and the gender notes keep theirs.
+test("with the summary rhythm on, the Audience screen's placeholder holds no note place for the US states or the cities", () => {
+  for (const format of ['all', 'short'] as const) {
+    expect(audiencePlacesOn(format, 'c-1', true).slice(0, 5)).toEqual([
+      ['placeholder-countries-heading', ...barRows(11), 'placeholder-countries-note'],
+      ['placeholder-us-states-heading', ...barRows(11)],
+      ['placeholder-cities-heading', ...barRows(11)],
+      ['placeholder-age-heading', ...barRows(7)],
+      ['placeholder-gender-heading', ...barRows(3), 'placeholder-gender-note'],
+    ])
+  }
 })
 
 describe("the Audience screen's placeholder after the same read answered (creator-analytics#510)", () => {

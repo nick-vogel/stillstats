@@ -65,7 +65,9 @@
 // sources note under its numbers table among them, on a saved revenue sources choice
 // (creator-analytics#509), each Audience
 // heading's place as tall as its heading, at 320px and 1440px too (creator-analytics#463), and
-// each one-line section heading's place on a video's page as tall as its heading
+// with the summary rhythm on, from 320px to 2560px and at 375px, each Audience heading's place as
+// tall as its heading row with its info button and each note's place as tall as its note, the US
+// states and the cities holding none (stillstats#482), and each one-line section heading's place on a video's page as tall as its heading
 // (creator-analytics#468), and its breakdowns' heading places as tall as their headings, wrapped or
 // not, at 320px and 1440px too (creator-analytics#512), every Audience card's bar rows and a video's traffic sources rows as
 // tall as their places from 320px to 1440px with the longest names YouTube answers
@@ -200,7 +202,13 @@
 // without sorting the column, and a real Escape closes it with focus back on the button
 // (stillstats#383), as the video list's Impressions heading's "About the stored
 // history" does, holding the note on the stored history, which no line above the list holds
-// (stillstats#386); on the channel screen, alone and with the card comparison
+// (stillstats#386); at 1440px and 375px, with the chart toggles on too, the net subscribers chart's
+// heading on the last 7 days with Shorts chosen and the Cities and US states headings on the
+// Audience screen with Shorts chosen fail when the section shows a note line, when the info button
+// "About these numbers" makes the heading row taller or the heading wrap to more lines, or when a
+// real press or a real Enter on it opens no toggletip inside the window holding the notes that sat
+// under that heading, in their order, or a real Escape leaves focus off the button, and the Cities
+// button or its open toggletip paints over the stuck controls bar (stillstats#482); on the channel screen, alone and with the card comparison
 // on, and a video's detail screen at 1440px and 375px, it fails when the controls bar's
 // line on how current the numbers are ends a control on another row than with the line taken out of
 // the layout, sits off the date range's row or out of the bar, cuts its info button or its text,
@@ -250,9 +258,10 @@
 // and below its top, or when its bottom scale label is not below zero (stillstats#294); and, the
 // summary's read held, at 1440x900 and 375px on the last 7 days with the net subscribers chart
 // alone in the address, when the charts' top or height or the numbers table's top in the
-// placeholder is not where it lands, with Shorts chosen, or the placeholder then holds other than
-// one place for the chart's note that it counts every format, or the chart lands other than that
-// note, and with every format, or either then holds a note (stillstats#350); and at 1440x900 on a
+// placeholder is not where it lands, with Shorts chosen and with every format, or when either then
+// holds a note line, the chart's note that it counts every format being in its heading's
+// toggletip with the summary rhythm on beside the toggles, or the chart lands an
+// "About these numbers" button other than under Shorts alone (stillstats#350, stillstats#482); and at 1440x900 on a
 // video's detail screen with only impressions and CTR saved, when the engaged views label or
 // heading toggle reads on Chrome's accessibility tree as other than a button of its name, pressed
 // and disabled, or a real press on the label changes the saved choice (stillstats#351); and with
@@ -350,7 +359,7 @@ import {
   audienceGapRem,
   packAudienceCards,
 } from '../../../web/src/audience-columns.ts'
-import { cardNoteNames, otherSourcesHeading } from '../../../web/src/card-notes.ts'
+import { cardNoteNames, otherSourcesHeading, sectionNoteName } from '../../../web/src/card-notes.ts'
 import { processedNoteName } from '../../../web/src/processing.ts'
 import { revenueText } from '../../../web/src/revenue.ts'
 import { settingsName } from '../../../web/src/settings-name.ts'
@@ -5300,7 +5309,7 @@ try {
             await control('heading', name),
             `function () {
               const card = this.closest('[data-slot="card"]')
-              return ${heightsOf(`card.querySelectorAll('h2, p.note')`)}
+              return ${heightsOf(`card.querySelectorAll('.section-heading-with-info, h2:not(.section-heading-with-info > h2), p.note')`)}
             }`,
           )) as number[],
         )
@@ -5341,6 +5350,14 @@ try {
     },
   }
 
+  // stillstats#482: the Audience screen with the summary rhythm on, where the US states' and the
+  // cities' notes are in their headings' toggletips: each heading's place is as tall as its heading
+  // row with its info button, and no note place is held for them, at 375px too.
+  const audienceNotesInHeadings: HeldScreen = {
+    ...audienceNotes,
+    widths: [320, 375, 768, 1280, 1440, 1920, 2560],
+  }
+
   async function placesHoldWhatLands(
     screen: HeldScreen,
     state: 'expanded' | 'collapsed',
@@ -5359,7 +5376,7 @@ try {
         `${screen.path} at ${width}px, sidebar ${state}: no place shows beside the sidebar`,
         100,
       )
-      if (screen === audienceNotes)
+      if (screen.path.startsWith('/app/audience'))
         await audiencePlaceholderPacked(`${screen.path} at ${width}px, sidebar ${state}`)
       const places = (await evaluate(screen.places)) as number[][]
       const headings = screen.headings?.widths.includes(width) ? screen.headings : null
@@ -5436,16 +5453,28 @@ try {
             // The stub saves the state; the next page reads it.
             await delay(settleMs)
           }
-          for (const width of [320, 768, 1280, 1440, 1920, 2560]) {
+          for (const width of [320, 375, 768, 1280, 1440, 1920, 2560]) {
             // Below 48rem the collapsed sidebar lays the screen out as the open one does.
             if (state === 'collapsed' && width < 768) continue
             await send('Emulation.setDeviceMetricsOverride', { ...wideAt(width), mobile: false })
-            for (const screen of [audienceNotes, videoNotes]) {
+            for (const screen of [audienceNotes, videoNotes, audienceNotesInHeadings]) {
               if (!screen.widths.includes(width) && !screen.headings?.widths.includes(width))
                 continue
-              await placesHoldWhatLands(screen, state, width).catch((error: Error) => {
-                failures.push(error.message)
-              })
+              // The stub serves the summary rhythm for that screen alone; the app reads it at load.
+              stub.setFlags(
+                screen === audienceNotesInHeadings ? { release_summary_rhythm: true } : {},
+              )
+              try {
+                await placesHoldWhatLands(screen, state, width).catch((error: Error) => {
+                  failures.push(
+                    screen === audienceNotesInHeadings
+                      ? `With the summary rhythm on, ${error.message}`
+                      : error.message,
+                  )
+                })
+              } finally {
+                stub.setFlags({})
+              }
             }
           }
         }
@@ -9522,8 +9551,10 @@ try {
     // stillstats#350: with the summary's read held through the Fetch domain, at 1440x900 and 375px,
     // on the last 7 days with the net subscribers chart alone chosen in the address, the charts
     // card's top and height and the numbers table's top are the placeholder's when the numbers land,
-    // with Shorts chosen, where the chart lands with its one-line note that it counts every format
-    // and the placeholder holds that note's place, and with every format, where neither shows.
+    // with Shorts chosen and with every format. The toggles here ride with the summary rhythm on, so
+    // since stillstats#482 the note that the chart counts every format is in its heading's
+    // toggletip, "About these numbers", under Shorts alone: neither the placeholder nor the chart
+    // holds a note line under either format, and the button shows under Shorts alone.
     for (const [width, metrics] of widths) {
       await walk(
         `state: the net subscribers chart's every-format note holds its place as the numbers land at ${width}`,
@@ -9531,7 +9562,7 @@ try {
           withChartToggles(async () => {
             await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
             const problems: string[] = []
-            for (const [format, notes] of [
+            for (const [format, buttons] of [
               ['short', 1],
               ['all', 0],
             ] as const) {
@@ -9547,21 +9578,21 @@ try {
                   held = await heldNotes()
                 },
               })
-              if (held !== notes) {
-                problems.push(
-                  `${where} the placeholder holds ${String(held)} note places, not ${notes}`,
-                )
+              if (held !== 0) {
+                problems.push(`${where} the placeholder holds ${String(held)} note places, not 0`)
               }
               const landed = (await evaluate(`(() => {
                 const chart = [...document.querySelectorAll('section.metric-charts .metric-chart')].find(
                   (each) => each.closest('.placeholders') === null && each.querySelector('h2')?.textContent === 'Net subscribers',
                 )
-                return [...(chart?.querySelectorAll('p.note') ?? [])].map(({ textContent }) => textContent)
-              })()`)) as string[]
-              const expected = notes === 1 ? ['These numbers count every format.'] : []
-              if (landed.join('|') !== expected.join('|')) {
+                return {
+                  notes: [...(chart?.querySelectorAll('p.note') ?? [])].map(({ textContent }) => textContent),
+                  buttons: chart?.querySelectorAll('button[aria-label="${sectionNoteName}"]').length ?? 0,
+                }
+              })()`)) as { notes: string[]; buttons: number }
+              if (landed.notes.length > 0 || landed.buttons !== buttons) {
                 problems.push(
-                  `${where} the chart lands the notes ${JSON.stringify(landed)}, not ${JSON.stringify(expected)}`,
+                  `${where} the chart lands the notes ${JSON.stringify(landed.notes)} and ${landed.buttons} "${sectionNoteName}" buttons, not none and ${buttons}`,
                 )
               }
             }
@@ -10937,6 +10968,153 @@ try {
             await close(button, where)
           }
           if (failures.length > 0) throw new Error(failures.join('; '))
+        }),
+    )
+  }
+
+  // stillstats#482: with the summary rhythm and the chart toggles on, at 1440px and at 375px in
+  // light mode, on the paid sample channel: on the last 7 days with Shorts chosen and the net
+  // subscribers chart in the address, then on the Audience screen with Shorts chosen, the Cities
+  // and the US states headings, each heading passes `sectionNoteChecked`, its toggletip holding the
+  // notes that sat under it, in their order. On the Audience screen, where no `.channel-content`
+  // holds the page under the bar, the Cities button and its open toggletip, the page scrolled until
+  // the button's centre sits under the stuck bar, do not paint over the bar (stillstats#384).
+  const everyFormatNote = 'These numbers count every format.'
+  const sectionNotes = [
+    {
+      what: 'the net subscribers chart',
+      path: '/app/?window=last7&format=short&card=subscribers',
+      section: `[...document.querySelectorAll('section.metric-charts .metric-chart')].find((each) => each.closest('.placeholders') === null && each.querySelector('h2')?.textContent === 'Net subscribers')`,
+      texts: [everyFormatNote],
+    },
+    {
+      what: 'the Cities section',
+      path: '/app/audience?format=short',
+      section: `[...document.querySelectorAll('.audience-grid:not([aria-busy]) section')].find((each) => each.querySelector('h2')?.textContent === 'Cities (engaged views)')`,
+      texts: [
+        "YouTube leaves out cities with few views, so the cities can add up to less than the channel's total.",
+        everyFormatNote,
+      ],
+    },
+    {
+      what: 'the US states section',
+      path: '/app/audience?format=short',
+      section: `[...document.querySelectorAll('.audience-grid:not([aria-busy]) section')].find((each) => each.querySelector('h2')?.textContent === 'US states (engaged views)')`,
+      texts: [
+        'YouTube leaves out states with few views, so the states can add up to less than the United States total.',
+        everyFormatNote,
+      ],
+    },
+  ] as const
+
+  /**
+   * Fails unless the section `section` (a page expression) shows no note line, and its heading
+   * holds the info button "About these numbers" after the h2, inside the heading's lines: the
+   * heading row is as tall as with the button taken out of the layout, the h2 takes as many lines
+   * as without it, and the button's box sits inside the row. A real press on the button then opens
+   * its toggletip inside the window, its paragraphs `texts` in order; a real Escape closes it with
+   * focus back on the button; a real Enter opens it again and Escape closes it. Gives the button.
+   */
+  async function sectionNoteChecked(
+    what: string,
+    section: string,
+    texts: readonly string[],
+  ): Promise<string> {
+    const buttonAt = `(${section})?.querySelector('button[aria-label="${sectionNoteName}"]')`
+    await waitFor(`(${buttonAt} ?? null) !== null`, `${what} shows no "${sectionNoteName}" button`)
+    const { result } = (await send('Runtime.evaluate', { expression: buttonAt })) as {
+      result: { objectId?: string }
+    }
+    const button = result.objectId
+    if (!button) throw new Error(`${what}'s "${sectionNoteName}" button is gone`)
+    const heading = (await on(
+      button,
+      `function () {
+        const row = this.parentElement
+        const h2 = row.querySelector(':scope > h2')
+        const lineHeight = parseFloat(getComputedStyle(h2).lineHeight)
+        const box = row.getBoundingClientRect()
+        const own = this.getBoundingClientRect()
+        const read = {
+          row: box.height,
+          lines: Math.round(h2.getBoundingClientRect().height / lineHeight),
+          inside: own.top >= box.top - 4 && own.bottom <= box.bottom + 4,
+          notes: row.closest('section, .metric-chart').querySelectorAll('.note').length,
+        }
+        this.style.display = 'none'
+        read.rowWithout = row.getBoundingClientRect().height
+        read.linesWithout = Math.round(h2.getBoundingClientRect().height / lineHeight)
+        this.style.display = ''
+        return read
+      }`,
+    )) as {
+      row: number
+      rowWithout: number
+      lines: number
+      linesWithout: number
+      inside: boolean
+      notes: number
+    }
+    if (
+      Math.abs(heading.row - heading.rowWithout) > 0.5 ||
+      heading.lines !== heading.linesWithout ||
+      !heading.inside
+    ) {
+      throw new Error(`${what}'s heading row is taller with its button: ${JSON.stringify(heading)}`)
+    }
+    if (heading.notes !== 0) throw new Error(`${what} shows ${heading.notes} note lines`)
+    await on(button, `function () { this.scrollIntoView({ block: 'center' }) }`)
+    await delay(settleMs)
+    const isFirst = (text: string) => text === texts[0]
+    const allTexts = async () =>
+      (await evaluate(
+        `[...${toggletipOf(sectionNoteName)}.querySelectorAll('p')].map(({ textContent }) => textContent)`,
+      )) as string[]
+    const at = await centreOf(button)
+    await pressAt(at.x, at.y)
+    await toggletipOpened(sectionNoteName, `A press on ${what}'s "${sectionNoteName}"`, isFirst)
+    const shown = await allTexts()
+    if (JSON.stringify(shown) !== JSON.stringify(texts)) {
+      throw new Error(`${what}'s toggletip holds ${JSON.stringify(shown)}`)
+    }
+    await toggletipClosedOnEscape(sectionNoteName, `${what}'s toggletip`)
+    await pressKey('Enter', 13, { text: '\r' })
+    await toggletipOpened(sectionNoteName, `Enter on ${what}'s "${sectionNoteName}"`, isFirst)
+    await toggletipClosedOnEscape(sectionNoteName, `${what}'s toggletip`)
+    return button
+  }
+
+  for (const [width, metrics] of pageWidths) {
+    await walk(
+      `state: the net subscribers, Cities and US states headings' toggletips open and close at ${width}`,
+      () =>
+        withFlags({ release_summary_rhythm: true, release_chart_toggles: true }, async () => {
+          await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+          let shownPath: string | null = null
+          for (const { what, path, section, texts } of sectionNotes) {
+            if (path !== shownPath) {
+              await goTo({ path, page: false })
+              shownPath = path
+            }
+            const button = await sectionNoteChecked(`At ${width} ${what}`, section, texts)
+            if (what !== 'the Cities section') continue
+            const where = `At ${width} ${what}'s toggletip:`
+            const at = await centreOf(button)
+            await pressAt(at.x, at.y)
+            await toggletipOpened(sectionNoteName, `${where} a press`, (text) => text === texts[0])
+            const { y } = await centreOf(button)
+            await scrollBy(y - (await barBox()).height / 2)
+            const bar = await barBox()
+            const { y: under } = await centreOf(button)
+            if (!(bar.stuck && under > bar.top && under < bar.bottom)) {
+              throw new Error(
+                `${where} its button's centre at ${under}px is not under the stuck bar`,
+              )
+            }
+            const painted = await paintedOverTheBar(button, toggletipOf(sectionNoteName), where)
+            await pressKey('Escape', 27)
+            if (painted.length > 0) throw new Error(painted.join('; '))
+          }
         }),
     )
   }

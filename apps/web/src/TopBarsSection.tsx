@@ -1,25 +1,36 @@
 import { noNumbersText } from './audience.ts'
 import { Bar } from './Bar.tsx'
+import { sectionNoteOf } from './card-notes.ts'
+import { SectionHeading } from './SectionHeading.tsx'
 import { numberWithShareOf } from './share.ts'
 import type { TopBar } from './top-bars.ts'
 
 /**
  * A section of engaged views bars under its heading, each with its number and share, then each
- * note. With no bar, the heading and the empty state alone.
+ * note. With `notesInHeading`, as the Cities and US states sections take it with
+ * `release_summary_rhythm` on (stillstats#482), the notes are no lines: the heading's info button,
+ * "About these numbers", holds them in its toggletip, in their order. With no bar, the heading and
+ * the empty state alone, with no button.
  */
 export function TopBarsSection({
   heading,
   bars,
   notes,
+  notesInHeading = false,
 }: {
   heading: string
   bars: TopBar[]
   notes: string[]
+  notesInHeading?: boolean
 }) {
+  const empty = bars.length === 0
   return (
     <section className="video-detail-section">
-      <h2>{heading}</h2>
-      {bars.length === 0 ? (
+      <SectionHeading
+        heading={heading}
+        note={notesInHeading && !empty ? sectionNoteOf(notes) : null}
+      />
+      {empty ? (
         <p>{noNumbersText}</p>
       ) : (
         <>
@@ -32,11 +43,12 @@ export function TopBarsSection({
               </li>
             ))}
           </ul>
-          {notes.map((note) => (
-            <p key={note} className="note">
-              {note}
-            </p>
-          ))}
+          {!notesInHeading &&
+            notes.map((note) => (
+              <p key={note} className="note">
+                {note}
+              </p>
+            ))}
         </>
       )}
     </section>
