@@ -1076,7 +1076,7 @@ function responseOf({ status, body }: Answer): Response {
 /**
  * Sets `release_summary_rhythm` in the fake API's client settings, whatever the suite's flags, for a
  * test of how the page draws with it at one value: CI's flag-values job runs the suite with
- * production's flags. The pin the web app's tests share (stillstats#482).
+ * production's flags.
  */
 export function withSummaryRhythm(api: FakeApi, on: boolean): FakeApi {
   api.clientSettings = {
