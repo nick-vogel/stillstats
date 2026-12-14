@@ -28,6 +28,8 @@ import {
   type ChannelsAnswer,
   type ClientSettingsAnswer,
   type CustomRange,
+  calendarWindowRangeOf,
+  calendarWindows,
   consentSortKeys,
   daysFrom,
   type EarlierHistory,
@@ -43,8 +45,6 @@ import {
   type RangeBounds,
   type RetentionCurvesAnswer,
   type RevenueAmounts,
-  rollingCalendarRangeOf,
-  rollingCalendarWindows,
   type SavedLayout,
   type SavedLayoutsAnswer,
   type SincePublish,
@@ -133,11 +133,11 @@ function windowOf(query: URLSearchParams): { window: SummaryWindow; range: Custo
     if (!from || !to || to < from) return null
     return { window, range: { from, to } }
   }
-  const calendar = rollingCalendarWindows.find((each): each is CalendarWindow => each === window)
+  const calendar = calendarWindows.find((each): each is CalendarWindow => each === window)
   if (!calendar) return null
   return {
     window: calendar,
-    range: rollingCalendarRangeOf(calendar, lastProcessedDay, creationDay),
+    range: calendarWindowRangeOf(calendar, lastProcessedDay, creationDay),
   }
 }
 

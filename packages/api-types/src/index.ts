@@ -91,6 +91,7 @@ export {
 } from './currencies.ts'
 export {
   addDays,
+  calendarWindowRangeOf,
   customRangeOfDays,
   daysFrom,
   daysProcessedSince,
@@ -99,7 +100,6 @@ export {
   lastDaysOf,
   lastMonthsOf,
   pacificDayOf,
-  rollingCalendarRangeOf,
   utcDayOf,
 } from './days.ts'
 export { retentionAndSharingLines } from './disclosure.ts'
@@ -234,7 +234,12 @@ export {
 } from './upgrade.ts'
 export type * from './video-detail.ts'
 export {
+  type CalendarMonthWindow,
+  type CalendarWindow,
   type CustomRange,
+  calendarMonthWindows,
+  calendarWindowMonths,
+  calendarWindows,
   consentSortKeys,
   defaultVideoWindow,
   historySortKeys,
@@ -248,14 +253,9 @@ export {
   publishDayTopSize,
   type RangeBounds,
   type ReachTrafficSourceType,
-  type RollingCalendarWindow,
-  type RollingMonthWindow,
   reachTrafficSourceTypes,
   revenueSortKeys,
   revenueSourceSortKeys,
-  rollingCalendarWindows,
-  rollingMonthWindows,
-  rollingWindowMonths,
   type ThumbnailSize,
   type VideoFormat,
   type VideoFormatFilter,

@@ -1,12 +1,12 @@
 import { describe, expect, test } from 'vitest'
 import {
+  calendarWindowRangeOf,
   customRangeOfDays,
   daysFrom,
   daysProcessedSince,
   isDayText,
   isWindowFinished,
   pacificDayOf,
-  rollingCalendarRangeOf,
 } from './days.ts'
 
 describe('a day in a query or the address', () => {
@@ -115,7 +115,7 @@ describe('whether a video has finished a window after publish', () => {
   })
 })
 
-describe('rolling calendar window ranges (stillstats#496)', () => {
+describe('calendar window ranges (stillstats#496)', () => {
   test.for([
     ['last12months', '2026-12-12', null, { from: '2025-12-13', to: '2026-12-12' }, 365],
     ['last24months', '2026-12-12', null, { from: '2024-12-13', to: '2026-12-12' }, 730],
@@ -132,7 +132,7 @@ describe('rolling calendar window ranges (stillstats#496)', () => {
   ] as const)(
     '%s through %s (created %s) resolves to %o (%i days)',
     ([window, lastDay, creationDay, expected, days]) => {
-      const range = rollingCalendarRangeOf(window, lastDay, creationDay)
+      const range = calendarWindowRangeOf(window, lastDay, creationDay)
 
       expect(range).toEqual(expected)
       expect(daysFrom(range.from, range.to) + 1).toBe(days)

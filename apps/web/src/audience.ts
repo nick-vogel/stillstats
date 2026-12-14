@@ -14,7 +14,7 @@ import type {
   UsState,
   VideoFormatFilter,
 } from '@creator-analytics/api-types'
-import { defaultVideoWindow, rollingCalendarWindows } from '@creator-analytics/api-types'
+import { calendarWindows, defaultVideoWindow } from '@creator-analytics/api-types'
 import { boundsOf } from './custom-range.ts'
 import { isRangeRefusal, type RefusedRangeView, refusalMessageOf } from './refusals.ts'
 import type { Route } from './route.ts'
@@ -38,7 +38,7 @@ export const everyFormatText = 'These numbers count every format.'
 export function audienceRequestOf({ window, range, format }: Route): AudienceRequest {
   if (window === 'custom') return { window, range, format }
   return {
-    window: rollingCalendarWindows.find((each) => each === window) ?? defaultVideoWindow,
+    window: calendarWindows.find((each) => each === window) ?? defaultVideoWindow,
     format,
   }
 }

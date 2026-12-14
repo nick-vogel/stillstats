@@ -1,8 +1,8 @@
 import type { WindowAfterPublish } from './channel-summary.ts'
 import {
+  type CalendarWindow,
   type CustomRange,
-  type RollingCalendarWindow,
-  rollingWindowMonths,
+  calendarWindowMonths,
   videoWindowDays,
 } from './videos.ts'
 
@@ -57,7 +57,7 @@ export function lastDaysOf(days: number, lastDay: string, creationDay: string | 
 }
 
 /**
- * The days a rolling window of `months` calendar months covers (stillstats#493, Decisions, item 2):
+ * The days a calendar window of `months` calendar months covers (stillstats#493, Decisions, item 2):
  * end on `lastDay`, move back `months` calendar months, use 28 February when that year has no 29
  * February, and start on the following day, starting no earlier than the channel's creation day
  * when Google gives one.
@@ -82,17 +82,17 @@ export function lastMonthsOf(
 }
 
 /**
- * The days a rolling calendar window covers, ending on `lastDay` and starting no earlier than the
+ * The days a calendar window covers, ending on `lastDay` and starting no earlier than the
  * channel's creation day when Google gives one. One shared rule for the API's reads and the web
  * app (the Change switch, the Calendar's prefill and the picker's previews, stillstats#496).
  */
-export function rollingCalendarRangeOf(
-  window: RollingCalendarWindow,
+export function calendarWindowRangeOf(
+  window: CalendarWindow,
   lastDay: string,
   creationDay: string | null,
 ): CustomRange {
   if (window === 'last12months' || window === 'last24months') {
-    return lastMonthsOf(rollingWindowMonths[window], lastDay, creationDay)
+    return lastMonthsOf(calendarWindowMonths[window], lastDay, creationDay)
   }
   return lastDaysOf(videoWindowDays[window], lastDay, creationDay)
 }
