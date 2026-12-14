@@ -278,6 +278,38 @@ describe('Last 12 months and Last 24 months in the date range control (stillstat
     },
   )
 
+  test('on last12months, the Change switch hides before bounds land and shows once they do', async () => {
+    const api = dateRangeApi(true, {}, { release_card_comparison: true })
+    api.lastProcessedDay = '2026-12-12'
+    api.creationDay = '2019-02-28'
+    const heldSummary = api.hold('GET /api/channels/c-1/summary')
+    const heldVideos = api.hold('GET /api/channels/c-1/videos')
+
+    rendered = await renderApp('?window=last12months')
+    expect(changeSwitch()).toBeNull()
+
+    heldSummary.release()
+    heldVideos.release()
+    await settle()
+    expect(changeSwitchName()).toBe('Compare to the previous 365 days')
+  })
+
+  test('on last12months, the Change switch hides when creationDay is after lastProcessedDay and shows the singular label on one day', async () => {
+    const afterApi = dateRangeApi(true, {}, { release_card_comparison: true })
+    afterApi.lastProcessedDay = '2026-12-12'
+    afterApi.creationDay = '2026-12-13'
+    rendered = await renderApp('?window=last12months')
+    expect(changeSwitch()).toBeNull()
+    rendered.unmount()
+    rendered = null
+
+    const oneDayApi = dateRangeApi(true, {}, { release_card_comparison: true })
+    oneDayApi.lastProcessedDay = '2026-12-12'
+    oneDayApi.creationDay = '2026-12-12'
+    rendered = await renderApp('?window=last12months')
+    expect(changeSwitchName()).toBe('Compare to the previous day')
+  })
+
   test('on Audience, choosing Last 12 months writes the address once, reads Audience for last12months, and keeps the list window in the return address', async () => {
     const api = dateRangeApi(true)
     rendered = await renderApp('audience?window=last12months')
