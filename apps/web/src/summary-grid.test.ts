@@ -243,17 +243,27 @@ describe('SummaryGrid', () => {
         cards: [
           { type: 'views', width: 4 },
           { type: 'charts', width: 8 },
+          { type: 'getMoreViews', width: 4 },
           { type: 'revenue', width: 4 },
         ],
       } as Layout,
       fullView,
     )
+    // "Get more views" sits beside the charts, and revenue starts the row after them.
+    expect(items.map(({ type, column, row }) => [type, column, row])).toEqual([
+      ['views', 1, 1],
+      ['charts', 1, 2],
+      ['getMoreViews', 9, 2],
+      ['revenue', 1, 3],
+    ])
 
     const grid: ComponentProps<typeof SummaryGrid> = { items, children: ({ type }) => type }
     const markup = renderToStaticMarkup(createElement(SummaryGrid, grid))
 
     expect(markup).toContain('<div class="summary-grid">')
     expect(markup).toContain('<div data-card-type="charts" data-section-row=""')
-    expect(markup).not.toContain('<dl data-card-type="views" data-section-row')
+    expect(markup).toContain('<div data-card-type="getMoreViews" data-section-row=""')
+    expect(markup).toContain('<dl data-card-type="views" style=')
+    expect(markup).toContain('<dl data-card-type="revenue" style=')
   })
 })
