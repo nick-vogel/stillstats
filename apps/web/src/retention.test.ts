@@ -115,6 +115,14 @@ describe('the time axis under the retention charts', () => {
     expect(retentionAxisOf(600, 40, 'en-US')).toContainEqual({ place: 0.5, label: '5:00' })
   })
 
+  test('keeps the midpoint when a narrow percentage axis drops the quarter marks', () => {
+    const labels = (width: number) =>
+      retentionAxisOf(null, width, 'en-US').map(({ label }) => label)
+    expect(labels(17)).toEqual(['0%', '25%', '50%', '75%', '100%'])
+    expect(labels(11)).toEqual(['0%', '50%', '100%'])
+    expect(labels(5)).toEqual(['0%', '100%'])
+  })
+
   test('labels the share of the video without a common duration', () => {
     expect(retentionAxisOf(null, 40, 'en-US').map(({ label }) => label)).toEqual([
       '0%',

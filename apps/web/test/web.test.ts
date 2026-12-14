@@ -2184,6 +2184,9 @@ describe('the web app in the visual system', () => {
 
       expect(valueIn(own, chart, 'display')).toBe('none')
       expect(valueIn(own, chart, 'display', stackedChartsQuery)).toBe('grid')
+      const axis = '.placeholder-axis.placeholder-stacked-only'
+      expect(valueIn(own, axis, 'display')).toBe('none')
+      expect(valueIn(own, axis, 'display', stackedChartsQuery)).toBe('block')
     },
   )
 

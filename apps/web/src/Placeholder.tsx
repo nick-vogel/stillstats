@@ -154,10 +154,9 @@ export function TablePlaceholder({ rows }: { rows: number }) {
  * summary and a video's detail screen alike (stillstats#481), so its place holds the legend's on
  * both. With a chart place, whatever chart it holds and
  * whatever the metric set, Revenue only included (stillstats#334), it holds the upload marker rows'
- * places too, under every grouping, as the charts draw
- * them at a period's point (stillstats#280): the row under the axis, and the mirror row under the
- * first chart's place when it holds more than one, since it cannot know before the answer whether
- * the window holds an upload. A window with none moves up by the rows when the numbers land, the
+ * places too, under every grouping (stillstats#280). The row sits under the last chart's axis and
+ * a stack repeats it under the first chart's axis. Before the answer the placeholder cannot know
+ * whether the window holds an upload. A window with none moves up by the rows when the numbers land, the
  * cost creator-analytics#509 accepted for the revenue sources button.
  * Without `revenueConsented`, the channel on view's revenue consent, it holds no revenue or RPM
  * chart's place, as none lands; a channel with consent but no revenue, or without the stored
@@ -298,8 +297,7 @@ export function MetricChartsPlaceholder({
   // charts draw it (stillstats#333); with the flag off, every part holds its places.
   const chartsHeld = part !== 'table' && (!toggles || expected.length > 0)
   const tableHeld = part !== 'charts' && (!toggles || tableExpectedIn(metrics, revenueConsented))
-  // With the toggles on, the marker rows sit under the first chart place, whatever chart it holds,
-  // so they are held wherever a chart place is (stillstats#334); the flag off holds none.
+  // Any first chart can carry the upload row under its axis, including Revenue (stillstats#334).
   const markersShown = uploadMarkers && chartsHeld && toggles && held.length > 0
   if (!chartsHeld && !tableHeld) return null
   return (
@@ -356,11 +354,13 @@ export function MetricChartsPlaceholder({
           </div>
           <Placeholder shape="axis" />
           {engagedViewsShown && (
-            <div className="metric-chart placeholder-stacked-only">
-              <Placeholder shape="heading" />
-              <Placeholder shape="chart" />
-              <Placeholder shape="axis" />
-            </div>
+            <>
+              <div className="metric-chart placeholder-stacked-only">
+                <Placeholder shape="heading" />
+                <Placeholder shape="chart" />
+              </div>
+              <Placeholder shape="axis" stackedOnly />
+            </>
           )}
           {totalNoteHeld && <Placeholder shape="total-note" stackedOnly={modesStackedOnly} />}
         </>

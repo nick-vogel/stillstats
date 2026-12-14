@@ -5773,9 +5773,9 @@ try {
 
   /**
    * Waits until the slider's plot is `rems` tall at the root's font size, the library's svg inside
-   * it spans the plot's top to its bottom, and each of the chart's two axis labels is centred
-   * within the plot, the top one wholly above the bottom one, and throws with every box when it
-   * does not. The labels sit centred on the plot's edges by design, so their boxes straddle them.
+   * it spans the plot's top to its bottom, and the x labels fit across the plot without overlap.
+   * The two y labels straddle the plot's edges, so check their centres and the gap between them.
+   * Reports the boxes if any of these checks fail.
    */
   async function plotHeightWithLabels(slider: string, rems: number, what: string): Promise<void> {
     let boxes: unknown = null

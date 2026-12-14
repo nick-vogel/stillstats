@@ -114,8 +114,8 @@ export function AudienceRetention({
 
 /**
  * The share of viewers still watching, and Google's relative retention drawn beside it, as
- * Google's own comparison and never a grade (ADR 0011). With the video's duration, both charts run
- * over a time axis. The two charts share one cursor of their own on the video position axis, so a
+ * Google's own comparison and never a grade (ADR 0011). Both axes show elapsed time when the
+ * duration is known and percentage of the video otherwise. They share one cursor, so a
  * pointer, a tap or a key on either shows a card on both at the same point; the stacked charts on
  * the same screen keep theirs. Once the video player has played, the playhead shows on both at its
  * time, beside the cursor and never moving it. With the video player on the screen, a click, a tap,

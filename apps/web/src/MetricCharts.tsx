@@ -590,7 +590,7 @@ export function MetricCharts({
         widthRem,
         (i, previous) =>
           axisNameOf(periods[i] as Period, previous === undefined ? undefined : periods[previous]),
-        showDots,
+        { minorTicks: showDots },
       ),
     [periods, widthRem, showDots],
   )

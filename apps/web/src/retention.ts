@@ -84,7 +84,7 @@ export function retentionAxisOf(durationSeconds: number | null, widthRem: number
     return axisTicksOf(durationSeconds + 1, widthRem, (second) => timeLabelOf(second, locale))
   }
   const percent = new Intl.NumberFormat(locale, { style: 'percent' })
-  return axisTicksOf(5, widthRem, (i) => percent.format(i / 4))
+  return axisTicksOf(5, widthRem, (i) => percent.format(i / 4), { labelCounts: [5, 3, 2] })
 }
 
 /** A share still watching as the hover cards show it: a percentage to one decimal. */

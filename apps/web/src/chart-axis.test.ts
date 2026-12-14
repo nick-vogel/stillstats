@@ -1,3 +1,6 @@
+// Limits: these tests use supplied plot widths and estimated text widths. The Chrome walk
+// checks the rendered labels for overlap and the weekly ticks against the plotted points.
+// Check the typography in a real browser with the reader's locale and zoom level.
 import { describe, expect, test } from 'vitest'
 import { axisTicksOf, periodDotsFit } from './chart-axis.ts'
 
@@ -31,7 +34,7 @@ describe('the x axis', () => {
   test('gives spaced periods a tick between labels and hides crowded dots', () => {
     expect(periodDotsFit(13, 18)).toBe(true)
     expect(periodDotsFit(53, 18)).toBe(false)
-    const ticks = axisTicksOf(13, 18, day, true)
+    const ticks = axisTicksOf(13, 18, day, { minorTicks: true })
     expect(ticks).toHaveLength(13)
     expect(ticks[1]).toEqual({ place: 1 / 12, label: null })
     expect(ticks.at(-1)).toEqual({ place: 1, label: 'Day 13' })

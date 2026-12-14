@@ -26,13 +26,18 @@ export function axisTicksOf(
   count: number,
   widthRem: number,
   labelOf: (index: number, previous: number | undefined) => string,
-  minorTicks = false,
+  options: { minorTicks?: boolean; labelCounts?: readonly number[] } = {},
 ): AxisTick[] {
   if (!count) return []
   if (count === 1) return [{ place: 0.5, label: labelOf(0, undefined) }]
   const last = count - 1
-  const limit = Math.min(7, count, Math.max(2, 1 + Math.floor(widthRem / 5)))
-  for (let size = limit; size >= 2; size--) {
+  // Dates get at least 5rem per interval. Short percentage labels can use closer,
+  // equally spaced candidates and rely on the text fit below.
+  const limit = options.labelCounts
+    ? count
+    : Math.min(count, Math.max(2, 1 + Math.floor(widthRem / 5)))
+  for (const size of options.labelCounts ?? [7, 6, 5, 4, 3, 2]) {
+    if (size > limit) continue
     const labels = new Map<number, string>()
     let previous: number | undefined
     let right = 0
@@ -48,7 +53,9 @@ export function axisTicksOf(
       right = left + width
     }
     if (labels.size === size) {
-      const indices = minorTicks ? Array.from({ length: count }, (_, i) => i) : [...labels.keys()]
+      const indices = options.minorTicks
+        ? Array.from({ length: count }, (_, i) => i)
+        : [...labels.keys()]
       return indices.map((i) => ({ place: placeOf(i, count), label: labels.get(i) ?? null }))
     }
   }
