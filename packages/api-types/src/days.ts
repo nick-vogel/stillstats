@@ -63,11 +63,7 @@ export function lastDaysOf(days: number, lastDay: string, creationDay: string | 
  * February, and start on the following day, starting no earlier than the channel's creation day
  * when Google gives one.
  */
-export function lastMonthsOf(
-  months: number,
-  lastDay: string,
-  creationDay: string | null,
-): CustomRange {
+function lastMonthsOf(months: number, lastDay: string, creationDay: string | null): CustomRange {
   const [year = 0, month = 1, day = 1] = lastDay.split('-').map(Number)
   const totalMonths = year * 12 + (month - 1) - months
   const targetYear = Math.floor(totalMonths / 12)

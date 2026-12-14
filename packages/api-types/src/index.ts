@@ -98,7 +98,6 @@ export {
   isDayText,
   isWindowFinished,
   lastDaysOf,
-  lastMonthsOf,
   pacificDayOf,
   utcDayOf,
 } from './days.ts'
@@ -234,11 +233,7 @@ export {
 } from './upgrade.ts'
 export type * from './video-detail.ts'
 export {
-  type CalendarMonthWindow,
-  type CalendarWindow,
   type CustomRange,
-  calendarMonthWindows,
-  calendarWindowMonths,
   calendarWindows,
   consentSortKeys,
   defaultVideoWindow,
