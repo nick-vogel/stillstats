@@ -314,14 +314,12 @@ describe('Last 12 months and Last 24 months in the date range control (stillstat
   })
 
   test('grouping counts the resolved days of Last 12 months and retains the saved grouping after a shorter range forces a fallback', async () => {
-    const api = withChartGrouping(
-      dateRangeApi(true, { chartGrouping: 'quarter' }, { release_chart_toggles: true }),
-      true,
-    )
-    api.lastProcessedDay = '2026-12-12'
-    api.summaryDays = dailySeries('2025-12-13', 365)
-    rendered = await renderApp('?window=last12months')
-
+    const placeholderGroupSegments = () => {
+      const toolbar = rendered?.container.querySelector('.placeholder-metric-charts-toolbar')
+      return [...(toolbar?.querySelectorAll('[data-slot="radio-group-item"]') ?? [])].map((item) =>
+        item.textContent?.trim(),
+      )
+    }
     const groupButtons = () => {
       const group = [...(rendered?.container.querySelectorAll('[role="radiogroup"]') ?? [])].find(
         (each) =>
@@ -334,24 +332,48 @@ describe('Last 12 months and Last 24 months in the date range control (stillstat
       ])
     }
 
-    expect(groupButtons()).toEqual([
-      ['Day', 'false'],
-      ['Week', 'false'],
-      ['Month', 'false'],
-      ['Quarter', 'true'],
-    ])
-
+    const api = withChartGrouping(
+      dateRangeApi(true, { chartGrouping: 'quarter' }, { release_chart_toggles: true }),
+      true,
+    )
+    api.creationDay = '2019-02-28'
+    api.lastProcessedDay = '2026-12-12'
     api.summaryDays = dailySeries('2026-12-06', 7)
-    await chooseWindow('last7')
+    rendered = await renderApp('?window=last7')
+
     expect(groupButtons()).toEqual([])
+    expect(api.preferences.chartGrouping).toBe('quarter')
+
+    const held = api.hold('GET /api/channels/c-1/summary')
+    await chooseWindow('last12months')
+    expect(placeholderGroupSegments()).toEqual(['Day', 'Week', 'Month', 'Quarter'])
 
     api.summaryDays = dailySeries('2025-12-13', 365)
-    await chooseWindow('last12months')
+    held.release()
+    await settle()
     expect(groupButtons()).toEqual([
       ['Day', 'false'],
       ['Week', 'false'],
       ['Month', 'false'],
       ['Quarter', 'true'],
     ])
+    rendered.unmount()
+    rendered = null
+
+    // A young channel clips Last 12 months to its creation day (103 days: Month, not Quarter).
+    const youngApi = withChartGrouping(
+      dateRangeApi(true, { chartGrouping: 'quarter' }, { release_chart_toggles: true }),
+      true,
+    )
+    youngApi.creationDay = '2026-09-01'
+    youngApi.lastProcessedDay = '2026-12-12'
+    youngApi.summaryDays = dailySeries('2026-12-06', 7)
+    rendered = await renderApp('?window=last7')
+
+    const heldYoung = youngApi.hold('GET /api/channels/c-1/summary')
+    await chooseWindow('last12months')
+    expect(placeholderGroupSegments()).toEqual(['Day', 'Week', 'Month'])
+    heldYoung.release()
+    await settle()
   })
 })
