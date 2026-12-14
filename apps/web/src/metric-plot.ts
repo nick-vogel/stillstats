@@ -101,10 +101,11 @@ export const stackedSeries: Record<ChartCard, MetricSeries[]> = {
 }
 
 /**
- * The channel summary's engaged views chart with the toggles on: engaged views alone, as the views
- * chart draws the views (stillstats#293).
+ * The series of the engaged views chart's earlier line (stillstats#481): engaged views alone, as its
+ * hover card gives the earlier engaged views only, so the chart draws no earlier views line beside
+ * its views line.
  */
-export const engagedViewsAloneSeries: MetricSeries[] = [
+export const engagedViewsEarlierSeries: MetricSeries[] = [
   { key: 'engagedViews', numberOf: ({ engagedViews }) => engagedViews, look: 'accent' },
 ]
 
@@ -130,19 +131,21 @@ export function zeroPlaceOf([bottom, top]: [number, number]): number {
 type Row = { i: number } & Record<string, number | null>
 
 /**
- * A plot's row at index `i`: each series' number on the chosen range's day, and on the earlier
- * range's day at the same index, when the earlier line draws, none past its days.
+ * A plot's row at index `i`: each series' number on the chosen range's day, and each of the
+ * `earlierSeries`' on the earlier range's day at the same index, when the earlier line draws, none
+ * past its days.
  */
 function rowOf(
   series: MetricSeries[],
+  earlierSeries: MetricSeries[],
   day: ChartDay,
   i: number,
   earlierDay: ChartDay | undefined,
 ): Row {
   return Object.assign(
     { i },
-    ...series.map(({ key, numberOf }) => ({
-      [key]: numberOf(day),
+    ...series.map(({ key, numberOf }) => ({ [key]: numberOf(day) })),
+    ...earlierSeries.map(({ key, numberOf }) => ({
       [earlierKeyOf(key)]: earlierDay ? numberOf(earlierDay) : null,
     })),
   )
@@ -163,28 +166,34 @@ function rowOf(
  * neighbour by a dashed segment rather than the solid line, drawn as a decorative line of its own,
  * so the line no one sees along the bottom edge owns the focus at every point there too.
  * With `earlier` (stillstats#281), the earlier range's points, each at the index of the chosen
- * point it lines up with, each series draws an earlier line first, under its own, in its quieter
- * look (`earlierLook`), broken where the earlier range has no number, dashed into a partial period
- * as the chosen line is, and decorative throughout, so the chosen line keeps the focus.
+ * point it lines up with, each of the `earlierSeries` (every series when absent) draws an earlier
+ * line first, under the chosen lines, in its quieter look (`earlierLook`), broken where the earlier
+ * range has no number, dashed into a partial period as the chosen line is, and decorative
+ * throughout, so the chosen line keeps the focus.
  */
 export function metricPlotDefinitionOf({
   points,
   series,
+  earlierSeries = series,
   earlier,
   domain,
   cursor,
 }: {
   points: ChartPoint[]
   series: MetricSeries[]
+  /** The series whose earlier lines draw with `earlier`: every one of `series` when absent. */
+  earlierSeries?: MetricSeries[] | undefined
   earlier?: readonly (ChartDay | undefined)[] | undefined
   domain: [number, number]
   cursor: ChartCursorController<number, number>
 }) {
-  const rows = points.map(({ day }, i) => rowOf(series, day, i, earlier?.[i]))
+  const rowAt = (day: ChartDay, i: number, earlierDay: ChartDay | undefined) =>
+    rowOf(series, earlierSeries, day, i, earlierDay)
+  const rows = points.map(({ day }, i) => rowAt(day, i, earlier?.[i]))
   const [bottom, top] = domain
   const single = points.length === 1 ? points[0] : undefined
   const edges = single
-    ? [rowOf(series, single.day, -1, earlier?.[0]), rowOf(series, single.day, 1, earlier?.[0])]
+    ? [rowAt(single.day, -1, earlier?.[0]), rowAt(single.day, 1, earlier?.[0])]
     : []
   const partialSegmentEnds = single
     ? []
@@ -238,7 +247,7 @@ export function metricPlotDefinitionOf({
     return [line, ...dashed, ...dots]
   }
   const earlierLines = earlier
-    ? series.flatMap(({ key, look }) => linesOf(earlierKeyOf(key), look, true))
+    ? earlierSeries.flatMap(({ key, look }) => linesOf(earlierKeyOf(key), look, true))
     : []
   const lines = series.flatMap(({ key, look }) => linesOf(key, look, false))
   // A line with a gap, or one whose partial segments leave its own line a gap at a partial point.

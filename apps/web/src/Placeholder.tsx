@@ -14,7 +14,6 @@ import {
 } from './chart-grouping.ts'
 import { launchChartRows } from './launch-chart.ts'
 import {
-  chartHeadingsOf,
   chartModesShownOf,
   chartsExpectedOf,
   chartsHeldOf,
@@ -158,9 +157,9 @@ export function TablePlaceholder({ rows }: { rows: number }) {
  * sources button, the table and the other sources note.
  * With `toggles` (`release_chart_toggles`, stillstats#290), at every screen size, it holds a place
  * for each chart the saved choice shows (`chartsHeldOf`), the first at 10rem and each after it at
- * 6rem (app.css). The channel summary's engaged views chart lands with no legend, as it draws
- * engaged views alone (stillstats#293), so its place holds none; a video's detail screen's keeps
- * its views line, so its place holds the legend. With a chart place, whatever chart it holds and
+ * 6rem (app.css). The engaged views chart lands with its views line and legend on the channel
+ * summary and a video's detail screen alike (stillstats#481), so its place holds the legend's on
+ * both. With a chart place, whatever chart it holds and
  * whatever the metric set, Revenue only included (stillstats#334), it holds the upload marker rows'
  * places too, under every grouping, as the charts draw
  * them at a period's point (stillstats#280): the row under the axis, and the mirror row under the
@@ -276,10 +275,6 @@ export function MetricChartsPlaceholder({
   const expected = toggles
     ? chartsExpectedOf(metrics, revenueConsented, charts, subscribersCard)
     : []
-  // The summary's charts, where the views chart draws and engaged views draws alone, are the ones
-  // that hold the views chart; a video's detail screen's `detailCharts` do not (stillstats#293).
-  const summaryCharts = (charts ?? chartCards).includes('views')
-  const headings = chartHeadingsOf(summaryCharts)
   const held = toggles
     ? chartsHeldOf(chartChoiceOf(route, saved), metrics, revenueConsented, charts, subscribersCard)
     : []
@@ -339,7 +334,7 @@ export function MetricChartsPlaceholder({
         <div className="chart-toggles placeholder-chart-toggles" aria-hidden="true">
           {expected.map((card) => (
             <span key={card} className="button button-quiet chart-toggle placeholder-chart-toggle">
-              {headings[card]}
+              {metricChartsText.headings[card]}
             </span>
           ))}
         </div>
@@ -358,7 +353,7 @@ export function MetricChartsPlaceholder({
             <Fragment key={card}>
               <div className="metric-chart">
                 <Placeholder shape="heading" />
-                {card === 'engagedViews' && !summaryCharts && <Placeholder shape="legend" />}
+                {card === 'engagedViews' && <Placeholder shape="legend" />}
                 {/* The net subscribers chart's note that it counts every format (stillstats#294), in
                     the one line that note takes at every width (stillstats#350). */}
                 {card === 'subscribers' && route.format !== 'all' && !everyFormatNoteInHeading && (

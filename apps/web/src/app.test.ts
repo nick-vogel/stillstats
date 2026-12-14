@@ -3516,7 +3516,7 @@ describe('the channel summary and its charts in Revenue only (stillstats#102)', 
   })
 
   // With the toggles on, the saved chart choice of the four charts shows them in the layout's card
-  // order, and the engaged views chart's heading names engaged views alone (stillstats#293).
+  // order, and the engaged views chart keeps its views line and heading (stillstats#481).
   test('Everything applied from the layout dialog brings back every metric card, every chart of the saved chart choice in the saved mode and the windows after publish, with no reload, with release_chart_toggles on', async () => {
     const api = withChartToggles(
       revenueOnlyApi({
@@ -3546,7 +3546,7 @@ describe('the channel summary and its charts in Revenue only (stillstats#102)', 
       { label: 'Subscribers', detail: undefined },
     ])
     expect(headingsIn(container)).toEqual([
-      'Engaged views',
+      'Engaged views and views',
       'Watch hours',
       'Estimated revenue',
       'RPM',
@@ -14060,8 +14060,8 @@ describe("a paid channel's impressions and CTR history in the channel summary (c
   })
 
   // A saved choice of the history charts alone draws nothing on a channel with no history, so the
-  // summary shows its fallback, the first chart of the layout's cards, as the views chart's heading
-  // names engaged views alone with the toggles on (stillstats#293, stillstats#351).
+  // summary shows its fallback, the first chart of the layout's cards, the engaged views chart with
+  // its views line (stillstats#351, stillstats#481).
   test('a free channel, whose summary carries no history, shows the impressions and CTR cards saying none is stored, and no impressions or CTR chart even when they are the saved chart choice, with release_chart_toggles on (stillstats#133)', async () => {
     const api = withChartToggles(installFakeApi({ chartChoice: ['impressions', 'ctr'] }), true)
     api.summaryDays = api.days
@@ -14077,7 +14077,7 @@ describe("a paid channel's impressions and CTR history in the channel summary (c
     ])
     expect(
       [...container.querySelectorAll('.metric-chart h2')].map(({ textContent }) => textContent),
-    ).toEqual(['Engaged views'])
+    ).toEqual(['Engaged views and views'])
   })
 })
 

@@ -3,6 +3,7 @@ import { createChartCursor } from '@tanstack/charts/cursor'
 import { createChartScene } from '@tanstack/charts/scene'
 import { describe, expect, test } from 'vitest'
 import {
+  engagedViewsEarlierSeries,
   metricPlotDefinitionOf,
   rpmSeriesOf,
   stackedSeries,
@@ -436,6 +437,32 @@ describe("the earlier range's line", () => {
     expect(dashed.map(({ points }) => points.map(([, y]) => y))).toEqual([
       [size.height / 2, 0],
       [0, size.height / 2],
+    ])
+  })
+  // stillstats#481: the engaged views chart draws its views line again, and the earlier range's
+  // engaged views line alone under it, never an earlier views line.
+  test("on the engaged views chart, draws the earlier range's engaged views line alone, under both of the chosen range's lines", () => {
+    const scene = createChartScene(
+      metricPlotDefinitionOf({
+        points: pointsOf([dayOf(1, 4), dayOf(2, 4)]),
+        series: stackedSeries.engagedViews,
+        earlierSeries: engagedViewsEarlierSeries,
+        earlier: [dayOf(4, 8), dayOf(0, 8)],
+        domain: [0, 4],
+        cursor: createChartCursor<number, number>(),
+      }),
+      size,
+    )
+
+    const lines = linesOf(scene.nodes).map(({ points, style }) => ({
+      stroke: style?.stroke,
+      quiet: ((style as { strokeOpacity?: number } | undefined)?.strokeOpacity ?? 1) < 1,
+      ys: points.map(([, y]) => y),
+    }))
+    expect(lines).toEqual([
+      { stroke: 'var(--accent)', quiet: true, ys: [0, size.height] },
+      { stroke: 'var(--ink-soft)', quiet: false, ys: [0, 0] },
+      { stroke: 'var(--accent)', quiet: false, ys: [(size.height * 3) / 4, size.height / 2] },
     ])
   })
 })

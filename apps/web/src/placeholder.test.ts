@@ -105,13 +105,14 @@ describe('the charts placeholder with the chart toggles (stillstats#290)', () =>
     }
   }
 
-  // The summary's engaged views chart lands with no legend with the toggles on (stillstats#293).
-  test('nothing saved holds one chart place, with no legend, and the marker row under the axis', () => {
+  // The summary's engaged views chart lands with its views line and legend with the toggles on
+  // (stillstats#481), so its place holds the legend's.
+  test('nothing saved holds one chart place, with the legend, and the marker row under the axis', () => {
     const markup = chartsPlaceholderOn(defaultRoute, {}, true)
 
     expect(placesIn(markup)).toEqual({
       section: 'video-detail-section metric-charts metric-charts-toggled',
-      places: [['heading', 'chart']],
+      places: [['heading', 'legend', 'chart']],
       markerRows: 1,
       stackedOnly: false,
     })
@@ -120,7 +121,7 @@ describe('the charts placeholder with the chart toggles (stillstats#290)', () =>
     )
   })
 
-  test('a saved choice of engaged views, revenue and CTR holds three, with no legend, and a marker row under the first', () => {
+  test('a saved choice of engaged views, revenue and CTR holds three, the legend in the first, and a marker row under the first', () => {
     const markup = chartsPlaceholderOn(
       defaultRoute,
       { chartChoice: ['engagedViews', 'revenue', 'ctr'] },
@@ -130,7 +131,7 @@ describe('the charts placeholder with the chart toggles (stillstats#290)', () =>
     expect(placesIn(markup)).toEqual({
       section: 'video-detail-section metric-charts metric-charts-toggled',
       places: [
-        ['heading', 'chart'],
+        ['heading', 'legend', 'chart'],
         ['heading', 'chart'],
         ['heading', 'chart'],
       ],
@@ -143,13 +144,13 @@ describe('the charts placeholder with the chart toggles (stillstats#290)', () =>
     expect(mirror).toBeLessThan(charts[1] ?? -1)
   })
 
-  test('a saved choice of engaged views and views holds two places, and a marker row under the first (stillstats#293)', () => {
+  test('a saved choice of engaged views and views holds two places, the legend in the first, and a marker row under the first (stillstats#293, stillstats#481)', () => {
     expect(
       placesIn(chartsPlaceholderOn(defaultRoute, { chartChoice: ['engagedViews', 'views'] }, true)),
     ).toEqual({
       section: 'video-detail-section metric-charts metric-charts-toggled',
       places: [
-        ['heading', 'chart'],
+        ['heading', 'legend', 'chart'],
         ['heading', 'chart'],
       ],
       markerRows: 2,
@@ -199,7 +200,7 @@ describe("the charts placeholder's heading toggles and empty state (stillstats#2
     const markup = chartsPlaceholderOn(defaultRoute, {}, true)
 
     expect(togglePlacesIn(markup)).toEqual([
-      'Engaged views',
+      'Engaged views and views',
       'Watch hours',
       'Estimated revenue',
       'RPM',
@@ -226,7 +227,7 @@ describe("the charts placeholder's heading toggles and empty state (stillstats#2
 
   test('without revenue consent, holds no revenue or RPM toggle place, and in Revenue only no toggle row, as no chart is expected', () => {
     expect(togglePlacesIn(chartsPlaceholderOn(defaultRoute, {}, true, false))).toEqual([
-      'Engaged views',
+      'Engaged views and views',
       'Watch hours',
       'Views',
       'Subscribers gained',
@@ -274,10 +275,11 @@ describe("the charts placeholder's heading toggles and empty state (stillstats#2
     expect(togglePlacesIn(all)?.at(-1)).toBe('Net subscribers')
     expect(chartShapesOf(all)).toEqual(['heading', 'chart'])
     expect(chartShapesOf(short)).toEqual(['heading', 'net-every-format-note', 'chart'])
-    // Without the card, the saved net chart holds the default's place, and no toggle place.
+    // Without the card, the saved net chart holds the default's place, engaged views with its
+    // legend (stillstats#481), and no toggle place.
     const without = chartsPlaceholderOn(defaultRoute, { ...saved }, true, true, 'charts')
     expect(togglePlacesIn(without)).not.toContain('Net subscribers')
-    expect(chartShapesOf(without)).toEqual(['heading', 'chart'])
+    expect(chartShapesOf(without)).toEqual(['heading', 'legend', 'chart'])
   })
 
   // stillstats#482: with release_summary_rhythm on, the note that the net subscribers chart counts

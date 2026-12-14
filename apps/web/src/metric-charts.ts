@@ -55,9 +55,6 @@ export const metricChartsText = {
     // (stillstats#294), as its hover card's label too.
     subscribers: 'Net subscribers',
   } satisfies Record<ChartCard, string>,
-  // The channel summary's engaged views chart with the toggles on, which draws no views line, as the
-  // views chart draws the views (stillstats#293). Approved by Nick on 2026-12-07 (stillstats#246).
-  engagedViewsAloneHeading: 'Engaged views',
   // The headings a rate's chart takes in Running total mode, where it keeps its own line, for the
   // grouping in force. Average view duration's by day is #295's; the RPM and CTR headings were
   // approved by Nick on 2026-12-11 (stillstats#382); average view duration's by week, month and
@@ -97,18 +94,6 @@ export const metricChartsText = {
   // The charts card's line with every chart turned off. Approved word for word by Nick on
   // 2026-12-07 (stillstats#291). Change it only with Nick.
   emptyCharts: 'Choose a card to show its chart',
-}
-
-/**
- * Each chart's heading on a screen, which its heading toggle repeats (stillstats#291): with
- * `summaryCharts`, the channel summary's charts with `release_chart_toggles` on, the engaged views
- * chart draws engaged views alone and is headed "Engaged views" (stillstats#293); elsewhere, as on
- * a video's detail screen, it keeps its views line and "Engaged views and views".
- */
-export function chartHeadingsOf(summaryCharts: boolean): Record<ChartCard, string> {
-  return summaryCharts
-    ? { ...metricChartsText.headings, engagedViews: metricChartsText.engagedViewsAloneHeading }
-    : metricChartsText.headings
 }
 
 /**
@@ -153,21 +138,20 @@ export interface HeadingOptions {
 }
 
 /**
- * A chart's own heading on a screen in a mode, over its heading toggle's (`chartHeadingsOf`): in
- * Running total mode, a chart that keeps its own line (`keepsOwnLine`) is headed for the grouping
- * in force, such as "Average view duration by day" (stillstats#295) or "RPM by week"
- * (stillstats#382, stillstats#391); every other chart, and every chart daily, keeps the heading its
- * toggle has.
+ * A chart's own heading in a mode, over its heading toggle's (`metricChartsText.headings`, which
+ * the channel summary and a video's detail screen share, stillstats#481): in Running total mode, a
+ * chart that keeps its own line (`keepsOwnLine`) is headed for the grouping in force, such as
+ * "Average view duration by day" (stillstats#295) or "RPM by week" (stillstats#382,
+ * stillstats#391); every other chart, and every chart daily, keeps the heading its toggle has.
  */
 export function chartHeadingOf(
   card: ChartCard,
   mode: ChartMode,
-  summaryCharts: boolean,
   { grouping, ownRates }: HeadingOptions = { grouping: 'day', ownRates: false },
 ): string {
   if (mode === 'aggregate' && keepsOwnLine(card, ownRates))
     return metricChartsText.runningTotalRateHeadings[card][grouping]
-  return chartHeadingsOf(summaryCharts)[card]
+  return metricChartsText.headings[card]
 }
 
 /**
@@ -216,8 +200,8 @@ export interface MetricLines {
   ratePoints?: ChartPoint[]
   engagedViews: EngagedViewsLines
   /**
-   * Engaged views alone, the channel summary's engaged views chart with the toggles on, which draws
-   * no views line and so scales to the highest engaged views day (stillstats#293).
+   * Engaged views alone, which the engaged views chart's earlier line draws (stillstats#481), so
+   * the earlier range widens that chart's scale by its engaged views only.
    */
   engagedViewsOnly: MetricLine
   /** The views chart's line (stillstats#293). */
@@ -379,7 +363,8 @@ export function withEarlierScalesOf(charts: MetricLines, earlier: MetricLines | 
   if (!earlier) return charts
   return {
     ...charts,
-    engagedViews: { top: Math.max(charts.engagedViews.top, earlier.engagedViews.top) },
+    // The earlier line on the engaged views chart draws engaged views alone (stillstats#481).
+    engagedViews: { top: Math.max(charts.engagedViews.top, earlier.engagedViewsOnly.top) },
     engagedViewsOnly: widerOf(charts.engagedViewsOnly, earlier.engagedViewsOnly),
     views: widerOf(charts.views, earlier.views),
     subscribersGained: widerOf(charts.subscribersGained, earlier.subscribersGained),
@@ -426,7 +411,6 @@ export function scaleLabelsOf(
   locale?: string,
 ): {
   engagedViews: ScaleLabels
-  engagedViewsOnly: ScaleLabels
   views: ScaleLabels
   subscribersGained: ScaleLabels | null
   subscribers: ScaleLabels | null
@@ -437,8 +421,7 @@ export function scaleLabelsOf(
   impressions: ScaleLabels | null
   ctr: ScaleLabels | null
 } {
-  const { engagedViews, engagedViewsOnly, views, watchTime, revenue, rpm, impressions, ctr } =
-    charts
+  const { engagedViews, views, watchTime, revenue, rpm, impressions, ctr } = charts
   const zero = axisCountTextOf(0, locale)
   const countLabelsOf = (line: MetricLine | null): ScaleLabels | null =>
     line && {
@@ -454,7 +437,6 @@ export function scaleLabelsOf(
       : null
   return {
     engagedViews: { top: axisCountTextOf(engagedViews.top, locale), bottom: zero },
-    engagedViewsOnly: { top: axisCountTextOf(engagedViewsOnly.top, locale), bottom: zero },
     views: { top: axisCountTextOf(views.top, locale), bottom: zero },
     subscribersGained: countLabelsOf(charts.subscribersGained),
     subscribers: countLabelsOf(charts.subscribers),
@@ -475,17 +457,6 @@ export function viewsHoverOf(day: ChartDay, locale?: string): HoverCard {
   return {
     title: axisLabelOf(day, locale),
     values: [{ label: seriesNames.views, value: day.views.toLocaleString(locale) }],
-  }
-}
-
-/**
- * The hover card of the channel summary's engaged views chart with the toggles on, which draws no
- * views line: the day's engaged views alone (stillstats#293).
- */
-export function engagedViewsHoverOf(day: ChartDay, locale?: string): HoverCard {
-  return {
-    title: axisLabelOf(day, locale),
-    values: [{ label: seriesNames.engagedViews, value: day.engagedViews.toLocaleString(locale) }],
   }
 }
 
