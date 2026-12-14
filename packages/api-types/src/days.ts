@@ -3,6 +3,7 @@ import {
   type CalendarWindow,
   type CustomRange,
   calendarWindowMonths,
+  isCalendarMonthWindow,
   videoWindowDays,
 } from './videos.ts'
 
@@ -91,7 +92,7 @@ export function calendarWindowRangeOf(
   lastDay: string,
   creationDay: string | null,
 ): CustomRange {
-  if (window === 'last12months' || window === 'last24months') {
+  if (isCalendarMonthWindow(window)) {
     return lastMonthsOf(calendarWindowMonths[window], lastDay, creationDay)
   }
   return lastDaysOf(videoWindowDays[window], lastDay, creationDay)

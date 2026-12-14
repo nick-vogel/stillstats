@@ -8,6 +8,7 @@ import {
   isWindowFinished,
   pacificDayOf,
 } from './days.ts'
+import { isCalendarMonthWindow, videoWindows } from './videos.ts'
 
 describe('a day in a query or the address', () => {
   test.each(['2026-10-07', '2024-02-29'])('%s is a day', (text) => {
@@ -138,4 +139,11 @@ describe('calendar window ranges (stillstats#496)', () => {
       expect(daysFrom(range.from, range.to) + 1).toBe(days)
     },
   )
+
+  test('isCalendarMonthWindow identifies only the calendar month windows', () => {
+    expect(videoWindows.filter((window) => isCalendarMonthWindow(window))).toEqual([
+      'last12months',
+      'last24months',
+    ])
+  })
 })

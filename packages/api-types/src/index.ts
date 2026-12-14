@@ -243,6 +243,7 @@ export {
   consentSortKeys,
   defaultVideoWindow,
   historySortKeys,
+  isCalendarMonthWindow,
   latestPublicUpload,
   maxVideoIds,
   type NewestAverage,

@@ -2,6 +2,7 @@ import {
   type ChannelDay,
   type ChartCard,
   type ChartGrouping,
+  isCalendarMonthWindow,
   otherSourcesOf,
   type RangeBounds,
   type RevenueAmounts,
@@ -383,11 +384,7 @@ export function windowDaysOf(
     const { from, to } = prefillOf(choice, bounds)
     return from === '' ? null : Math.max(0, rangeDaysOf({ from, to }))
   }
-  if (
-    choice.window === 'lifetime' ||
-    choice.window === 'last12months' ||
-    choice.window === 'last24months'
-  ) {
+  if (choice.window === 'lifetime' || isCalendarMonthWindow(choice.window)) {
     return null
   }
   return choice.window === 'custom' ? rangeDaysOf(choice.range) : videoWindowDays[choice.window]

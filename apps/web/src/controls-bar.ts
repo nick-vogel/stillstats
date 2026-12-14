@@ -1,6 +1,7 @@
 import {
   type CustomRange,
   daysProcessedSince,
+  isCalendarMonthWindow,
   type RangeBounds,
   type VideoFormatFilter,
   type VideoWindow,
@@ -41,7 +42,7 @@ function isOfferedByPickerFlag(
   dateRangePicker: boolean,
 ): boolean {
   if (dateRangePicker) return value !== 'last365' || active === 'last365'
-  return (value !== 'last12months' && value !== 'last24months') || value === active
+  return !isCalendarMonthWindow(value) || value === active
 }
 
 /**

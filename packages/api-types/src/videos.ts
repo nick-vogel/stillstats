@@ -10,6 +10,11 @@ import type { Visibility } from './preferences.ts'
 export const calendarMonthWindows = ['last12months', 'last24months'] as const
 export type CalendarMonthWindow = (typeof calendarMonthWindows)[number]
 
+/** Whether a window is one of the calendar month windows (`last12months`, `last24months`). */
+export function isCalendarMonthWindow(window: VideoWindow): window is CalendarMonthWindow {
+  return (calendarMonthWindows as readonly string[]).includes(window)
+}
+
 /** How many calendar months each calendar month window goes back from the last processed day. */
 export const calendarWindowMonths: Record<CalendarMonthWindow, number> = {
   last12months: 12,

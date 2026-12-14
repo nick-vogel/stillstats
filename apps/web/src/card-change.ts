@@ -5,6 +5,7 @@ import {
   type EarlierHistory,
   type EarlierTotals,
   gridColumns,
+  isCalendarMonthWindow,
   type Preferences,
   type RangeBounds,
   type RevenueCurrency,
@@ -105,7 +106,7 @@ export function changeSwitchNameOf(
   if (window === 'custom') {
     return range ? `Compare to ${previousOf(daysFrom(range.from, range.to) + 1, locale)}` : null
   }
-  if (window === 'last12months' || window === 'last24months') {
+  if (isCalendarMonthWindow(window)) {
     if (!bounds) return null
     const resolved = calendarWindowRangeOf(window, bounds.lastProcessedDay, bounds.creationDay)
     const days = daysFrom(resolved.from, resolved.to) + 1
