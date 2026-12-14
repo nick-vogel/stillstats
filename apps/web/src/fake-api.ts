@@ -1087,6 +1087,18 @@ export function withSummaryRhythm(api: FakeApi, on: boolean): FakeApi {
 }
 
 /**
+ * Sets `release_chart_grouping` in the fake API's client settings, whatever the suite's flags, as
+ * `withSummaryRhythm` does for `release_summary_rhythm`.
+ */
+export function withChartGrouping(api: FakeApi, on: boolean): FakeApi {
+  api.clientSettings = {
+    ...api.clientSettings,
+    flags: { ...api.clientSettings.flags, release_chart_grouping: on },
+  }
+  return api
+}
+
+/**
  * Puts the fake API in place of `fetch`, answering as the server does for a signed-in creator with
  * one channel and `preferences` saved. The test's `afterEach` undoes it with `vi.unstubAllGlobals`.
  * The creator is one who used Stillstats before layouts: the server holds a copy of Everything

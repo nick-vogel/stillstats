@@ -291,13 +291,17 @@ function causesOf(error: unknown): string[] {
   return error instanceof Error ? [error.message, ...causesOf(error.cause)] : []
 }
 
-/** A paid channel whose history holds the summary's days, and the earlier `days` given. */
+/**
+ * A paid channel whose history holds the summary's days, and the earlier `days` given, with the
+ * earlier read's flags on, or as `flags` sets them.
+ */
 async function paidWithHistory(
   web: Parameters<typeof startApi>[0],
   worker: WorkerDatabase,
   days: string[],
+  flags: Record<string, boolean> = comparing,
 ) {
-  const api = await startApi(web, { clientSettings: productionWithFlags(comparing) })
+  const api = await startApi(web, { clientSettings: productionWithFlags(flags) })
   const { browser, channelId } = await connectedCreator(api)
   await subscribeOwner(web, worker, channelId)
   await storeHistory(worker, channelId)
@@ -306,23 +310,31 @@ async function paidWithHistory(
 }
 
 describe("seam 1: the earlier range's impressions and CTR come from the stored history (stillstats#278)", () => {
-  test('with the history holding every day of the earlier range, the earlier part carries its impressions and CTR, and the cold read makes no Analytics query more than the sum cards do', async ({
-    web,
-    worker,
-    clock,
-  }) => {
-    clock.set(noonToday)
-    const { api, browser, channelId } = await paidWithHistory(web, worker, earlierDays)
+  // With release_chart_grouping on, the earlier range's days are read for the charts too
+  // (stillstats#281), their daily series one query more. The rule outlives the flag: when #285
+  // removes it, drop the off row.
+  test.for([
+    ['off', 5],
+    ['on', 6],
+  ] as const)(
+    'with the history holding every day of the earlier range, the earlier part carries its impressions and CTR, and the cold read makes no Analytics query more than the sum cards do, with release_chart_grouping %s',
+    async ([grouping, queries], { web, worker, clock }) => {
+      clock.set(noonToday)
+      const { api, browser, channelId } = await paidWithHistory(web, worker, earlierDays, {
+        ...chartComparing,
+        release_chart_grouping: grouping === 'on',
+      })
 
-    const summary = await readSummary(browser, channelId, {})
+      const summary = await readSummary(browser, channelId, {})
 
-    // (200 x 0.25 + 200 x 0.125) / 400
-    expect(summary.body.earlier?.totals?.history).toEqual({ impressions: 400, ctr: 0.1875 })
-    // The last processed day's search, the totals, the daily series and the uploads' content
-    // types, then the earlier range's totals: no revenue read without revenue consent, and none
-    // for the history.
-    expect(api.google.analyticsRequests).toHaveLength(5)
-  })
+      // (200 x 0.25 + 200 x 0.125) / 400
+      expect(summary.body.earlier?.totals?.history).toEqual({ impressions: 400, ctr: 0.1875 })
+      // The last processed day's search, the totals, the daily series and the uploads' content
+      // types, then the earlier range's totals, and with the grouping on its daily series: no
+      // revenue read without revenue consent, and none for the history.
+      expect(api.google.analyticsRequests).toHaveLength(queries)
+    },
+  )
 
   test("one format's earlier part counts only the history of that format's videos", async ({
     web,
