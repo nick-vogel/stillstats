@@ -123,8 +123,8 @@ Ready to merge with 1 LOW follow-up (0 CRITICAL, 0 HIGH, 0 MEDIUM merge blockers
 
 Scope: CRITICAL, HIGH and MEDIUM, the default. This doc holds none: its one Confirmed Issue, finding 1, is LOW and deliberately deferred, unworked, for Nick to opt in to (eng-pipeline#34). No code changed this round, so no typecheck, suite run or verify agent was needed: the tree's code is the one this review ran every full check on at `3d231cf2`.
 
-| Finding | Commit                                 | Proof                                                                                 | Comments added | Verify verdict |
-| ------- | -------------------------------------- | ------------------------------------------------------------------------------------- | -------------- | -------------- |
+| Finding | Commit                                 | Proof                                                                                                        | Comments added | Verify verdict |
+| ------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------ | -------------- | -------------- |
 | 1 (LOW) | — deferred (LOW tail, eng-pipeline#34) | — not run this round; the brief's proof is `docs/reviews/stillstats-481/repro/six-rem-hover-card-overlap.ts` | —              | —              |
 
 ### Known regressions, deferred
