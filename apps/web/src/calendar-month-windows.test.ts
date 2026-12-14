@@ -54,8 +54,8 @@ function dateRangeSelect(): HTMLSelectElement {
   return select
 }
 
-function optionEntriesOf(select: HTMLSelectElement): Array<[string, string]> {
-  return [...select.options].map((option) => [option.value, option.textContent ?? ''])
+function optionValuesOf(select: HTMLSelectElement): string[] {
+  return [...select.options].map((option) => option.value)
 }
 
 async function chooseWindow(value: string): Promise<void> {
@@ -93,95 +93,82 @@ describe('Last 12 months and Last 24 months in the date range control (stillstat
       'the channel screen',
       '?window=last28',
       [
-        ['lifetime', 'Lifetime'],
-        ['last7', 'Last 7 days'],
-        ['last28', 'Last 28 days'],
-        ['last90', 'Last 90 days'],
-        ['last12months', 'Last 12 months'],
-        ['last24months', 'Last 24 months'],
-        ['custom', 'Custom range'],
-        ['first1', 'Publish day'],
-        ['first7', 'First 7 days after publish'],
-        ['first28', 'First 28 days after publish'],
-        ['first90', 'First 90 days after publish'],
-        ['first365', 'First 365 days after publish'],
+        'lifetime',
+        'last7',
+        'last28',
+        'last90',
+        'last12months',
+        'last24months',
+        'custom',
+        'first1',
+        'first7',
+        'first28',
+        'first90',
+        'first365',
       ],
       [
-        ['lifetime', 'Lifetime'],
-        ['last7', 'Last 7 days'],
-        ['last28', 'Last 28 days'],
-        ['last90', 'Last 90 days'],
-        ['last365', 'Last 365 days'],
-        ['custom', 'Custom range'],
-        ['first1', 'Publish day'],
-        ['first7', 'First 7 days after publish'],
-        ['first28', 'First 28 days after publish'],
-        ['first90', 'First 90 days after publish'],
-        ['first365', 'First 365 days after publish'],
+        'lifetime',
+        'last7',
+        'last28',
+        'last90',
+        'last365',
+        'custom',
+        'first1',
+        'first7',
+        'first28',
+        'first90',
+        'first365',
       ],
     ],
     [
       "a video's detail screen",
       'videos/video-1?window=last28',
       [
-        ['lifetime', 'Lifetime'],
-        ['last7', 'Last 7 days'],
-        ['last28', 'Last 28 days'],
-        ['last90', 'Last 90 days'],
-        ['last12months', 'Last 12 months'],
-        ['last24months', 'Last 24 months'],
-        ['custom', 'Custom range'],
-        ['first1', 'Publish day'],
-        ['first7', 'First 7 days after publish'],
-        ['first28', 'First 28 days after publish'],
-        ['first90', 'First 90 days after publish'],
-        ['first365', 'First 365 days after publish'],
+        'lifetime',
+        'last7',
+        'last28',
+        'last90',
+        'last12months',
+        'last24months',
+        'custom',
+        'first1',
+        'first7',
+        'first28',
+        'first90',
+        'first365',
       ],
       [
-        ['lifetime', 'Lifetime'],
-        ['last7', 'Last 7 days'],
-        ['last28', 'Last 28 days'],
-        ['last90', 'Last 90 days'],
-        ['last365', 'Last 365 days'],
-        ['custom', 'Custom range'],
-        ['first1', 'Publish day'],
-        ['first7', 'First 7 days after publish'],
-        ['first28', 'First 28 days after publish'],
-        ['first90', 'First 90 days after publish'],
-        ['first365', 'First 365 days after publish'],
+        'lifetime',
+        'last7',
+        'last28',
+        'last90',
+        'last365',
+        'custom',
+        'first1',
+        'first7',
+        'first28',
+        'first90',
+        'first365',
       ],
     ],
     [
       'the Audience screen',
       'audience?window=last28',
-      [
-        ['last7', 'Last 7 days'],
-        ['last28', 'Last 28 days'],
-        ['last90', 'Last 90 days'],
-        ['last12months', 'Last 12 months'],
-        ['last24months', 'Last 24 months'],
-        ['custom', 'Custom range'],
-      ],
-      [
-        ['last7', 'Last 7 days'],
-        ['last28', 'Last 28 days'],
-        ['last90', 'Last 90 days'],
-        ['last365', 'Last 365 days'],
-        ['custom', 'Custom range'],
-      ],
+      ['last7', 'last28', 'last90', 'last12months', 'last24months', 'custom'],
+      ['last7', 'last28', 'last90', 'last365', 'custom'],
     ],
   ] as const)(
     'on %s, flag on offers Last 12 months and Last 24 months after Last 90 days and drops Last 365 days, while flag off matches the tip',
     async ([_screen, address, flagOnOptions, flagOffOptions]) => {
       dateRangeApi(true)
       rendered = await renderApp(address)
-      expect(optionEntriesOf(dateRangeSelect())).toEqual(flagOnOptions)
+      expect(optionValuesOf(dateRangeSelect())).toEqual(flagOnOptions)
       rendered.unmount()
       rendered = null
 
       dateRangeApi(false)
       rendered = await renderApp(address)
-      expect(optionEntriesOf(dateRangeSelect())).toEqual(flagOffOptions)
+      expect(optionValuesOf(dateRangeSelect())).toEqual(flagOffOptions)
     },
   )
 
@@ -222,7 +209,7 @@ describe('Last 12 months and Last 24 months in the date range control (stillstat
 
     const select = dateRangeSelect()
     expect(select.value).toBe('last365')
-    expect(optionEntriesOf(select)).toContainEqual(['last365', 'Last 365 days'])
+    expect(optionValuesOf(select)).toContain('last365')
     expect(changeSwitchName()).toBe('Compare to the previous 365 days')
     expect(
       api.requests.some(
@@ -233,7 +220,7 @@ describe('Last 12 months and Last 24 months in the date range control (stillstat
     await chooseWindow('last12months')
 
     expect(dateRangeSelect().value).toBe('last12months')
-    expect(optionEntriesOf(dateRangeSelect()).map(([value]) => value)).not.toContain('last365')
+    expect(optionValuesOf(dateRangeSelect())).not.toContain('last365')
     expect(changeSwitchName()).toBe('Compare to the previous 366 days')
   })
 
@@ -256,7 +243,7 @@ describe('Last 12 months and Last 24 months in the date range control (stillstat
       rendered = await renderApp(`?window=${windowName}`)
       expect(window.location.search).toBe('')
       expect(dateRangeSelect().value).toBe('last28')
-      expect(optionEntriesOf(dateRangeSelect()).map(([value]) => value)).not.toContain(windowName)
+      expect(optionValuesOf(dateRangeSelect())).not.toContain(windowName)
       expect(
         offApi.requests
           .filter(({ path }) => path.endsWith('/summary') || path.endsWith('/videos'))

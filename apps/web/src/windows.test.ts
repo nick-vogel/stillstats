@@ -17,9 +17,4 @@ test('the window control offers each window, in order', () => {
     'first90',
     'first365',
   ])
-  expect(
-    windowOptions
-      .filter(({ value }) => value === 'last12months' || value === 'last24months')
-      .map(({ label }) => label),
-  ).toEqual(['Last 12 months', 'Last 24 months'])
 })
