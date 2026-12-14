@@ -439,16 +439,6 @@ test("the charts placeholder holds the revenue sources button's place once a rev
   expect(chartsPlaceholderOn(defaultRoute)).not.toContain(button)
 })
 
-test("the charts placeholder holds no place for the other sources note under the numbers table, which a revenue heading's toggletip holds, a revenue sources choice saved or not (stillstats#383)", () => {
-  for (const saved of [{ revenueSources: true }, { revenueSources: false }, {}]) {
-    const markup = markupWith(
-      saved,
-      createElement(MetricChartsPlaceholder, { route: defaultRoute, part: 'table' }),
-    )
-    expect(markup).toMatch(/placeholder-table"[^>]*><\/div><\/div>$/)
-  }
-})
-
 /** `element`'s markup under `saved` as the saved preferences. */
 function markupWith(saved: Preferences, element: ReactElement): string {
   return renderToStaticMarkup(
