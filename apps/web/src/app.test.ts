@@ -3486,8 +3486,8 @@ describe('the channel summary and its charts in Revenue only (stillstats#102)', 
     },
   )
 
-  // With release_chart_toggles off, the flag-off screen, which #297 removes with the flag. Pinned to
-  // release_chart_grouping off too, where the RPM chart's heading in running total mode is "RPM"
+  // With release_chart_toggles off, the flag-off screen, which #297 removes with the flag. Pinned
+  // to release_chart_grouping off too, where the RPM chart's heading in running total mode is "RPM"
   // (stillstats#382), as in the toggles-on test's off row below. If #285 lands first, drop the
   // grouping pin and expect "RPM by day".
   test('Everything applied from the layout dialog brings back every metric card, every chart in the saved mode and the windows after publish, with no reload', async () => {

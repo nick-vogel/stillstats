@@ -330,8 +330,8 @@ describe("seam 1: the earlier range's impressions and CTR come from the stored h
       // (200 x 0.25 + 200 x 0.125) / 400
       expect(summary.body.earlier?.totals?.history).toEqual({ impressions: 400, ctr: 0.1875 })
       // The last processed day's search, the totals, the daily series and the uploads' content
-      // types, then the earlier range's totals, and with the grouping on its daily series: no revenue
-      // read without revenue consent, and none for the history.
+      // types, then the earlier range's totals, and with the grouping on its daily series: no
+      // revenue read without revenue consent, and none for the history.
       expect(api.google.analyticsRequests).toHaveLength(queries)
     },
   )

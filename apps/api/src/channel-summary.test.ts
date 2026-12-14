@@ -157,8 +157,8 @@ function zeroDay(day: string) {
   }
 }
 
-// The earlier read's two flags (stillstats#248): `release_card_comparison` and, until stillstats#259
-// removes it, `release_summary_rhythm`.
+// The earlier read's two flags (stillstats#248): `release_card_comparison` and, until
+// stillstats#259 removes it, `release_summary_rhythm`.
 const comparing = { release_card_comparison: true, release_summary_rhythm: true }
 
 /** The API with the earlier read's two flags on, or as `flags` sets them. */
@@ -2141,10 +2141,10 @@ describe('seam 1: the channel summary spends quota once per cache window', () =>
 })
 
 // The earlier range (stillstats#248), read with `comparing`'s flags on. The fake answers a totals
-// or revenue report over a range its fixture keys (`totalsByRange`, `byRange`) with that range's numbers, so
-// an earlier total these tests see is the earlier query's, never the range's own. It cannot show
-// that Google's real totals for two ranges differ as the fixture's do: Nick reading his own
-// channel's change against Studio's figures for the two ranges on staging covers that.
+// or revenue report over a range its fixture keys (`totalsByRange`, `byRange`) with that range's
+// numbers, so an earlier total these tests see is the earlier query's, never the range's own. It
+// cannot show that Google's real totals for two ranges differ as the fixture's do: Nick reading his
+// own channel's change against Studio's figures for the two ranges on staging covers that.
 
 // The earlier range's days (stillstats#281), which the charts' earlier line draws, are read only
 // with the chart grouping and the chart layout it draws in (`release_chart_grouping`,
@@ -2588,6 +2588,7 @@ describe("seam 1: the earlier range's days, for the charts' earlier line (stills
     clock.set(new Date(noonToday.getTime() + 24 * hourMs - 1000))
     await readSummary(browser, channelId, { window: 'last7' })
     const warm = dailyQueriesOver(api, earlier).length
+    const warmWithTotals = queriesOver(api, earlier).length
     clock.set(new Date(noonToday.getTime() + 24 * hourMs))
     await readSummary(browser, channelId, { window: 'last7' })
 
@@ -2597,6 +2598,7 @@ describe("seam 1: the earlier range's days, for the charts' earlier line (stills
     expect(warm).toBe(2)
     expect(dailyQueriesOver(api, earlier)).toHaveLength(4)
     // The cards' earlier totals and revenue keep the same 24 hours beside them (stillstats#248).
+    expect(warmWithTotals).toBe(4)
     expect(queriesOver(api, earlier)).toHaveLength(8)
   })
 
