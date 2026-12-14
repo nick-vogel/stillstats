@@ -266,9 +266,9 @@ describe("a video's detail screen toggles its charts with release_chart_toggles 
     )
   })
 
-  // The views line itself is the detail's today. This stays as the guard that a summary-only drop
-  // of the views line (stillstats#293) keeps the line and the heading on the detail screen, which
-  // has no views card.
+  // The views line itself is the detail's today, and the channel summary's again since
+  // stillstats#481 undid its summary-only drop (stillstats#293). This stays as the guard that the
+  // detail screen, which has no views card, keeps the line and the heading.
   test('the engaged views chart keeps its views line and heading, alone and stacked over watch hours', async () => {
     paidDetailApi()
     const container = await render()

@@ -9128,6 +9128,8 @@ try {
     }
     /** The cards' toggles: a card's label, or the revenue card's RPM line. */
     const cardToggles = '.card-choose, .card-choose-detail'
+    /** The engaged views card's label, which names its card toggle: not its chart's heading. */
+    const engagedViewsLabel = 'Engaged views'
     /** The charts card heading's toggles (stillstats#291). */
     const headingToggles = 'section.metric-charts .chart-toggles'
     /** A real press on the card toggle named `name`, the card's label, centred in the window. */
@@ -9147,11 +9149,10 @@ try {
       }
       throw new Error(`${what}: "${name}" in ${scope} is aria-pressed ${String(state)}`)
     }
-    // The summary's engaged views chart draws engaged views alone with the toggles on, and a video's
-    // detail screen's keeps its views line and its heading (stillstats#293).
+    // The engaged views chart keeps its views line and its heading on the channel summary and a
+    // video's detail screen alike (stillstats#481), so its heading toggle has that name on both.
     const toggleHeadings = {
-      engagedViews: 'Engaged views',
-      detailEngagedViews: 'Engaged views and views',
+      engagedViews: 'Engaged views and views',
       watchTime: 'Watch hours',
       revenue: 'Estimated revenue',
       ctr: 'Impressions click-through rate',
@@ -9418,7 +9419,10 @@ try {
     // stillstats#394: with the toggles on, the charts follow the layout's cards. In a copy of
     // Everything whose cards start revenue, engaged views, Subscribers and watch hours, at 1440x900
     // and 375px, with the chart grouping and the card comparison both off and both on, as staging
-    // runs all four flags: nothing saved shows the revenue chart alone at 10rem; with the summary's
+    // runs all four flags: first, in Everything with nothing saved, the charts card's top and height
+    // and the numbers table's top are the placeholder's when engaged views lands alone, with its
+    // views line and legend (stillstats#481); then nothing saved shows the revenue chart alone at
+    // 10rem; with the summary's
     // read held through the Fetch domain, on the last 28 days with engaged views, watch hours,
     // revenue and RPM chosen in the address, the charts card's top and height and the numbers
     // table's top are the placeholder's when the numbers land, and the charts land as revenue, RPM,
@@ -9450,6 +9454,13 @@ try {
             withChartToggles(async () => {
               const where = `With the chart toggles on in a reordered layout, with ${flagsName}, at ${width},`
               await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+              const landingProblems: string[] = []
+              await chartsLanding(
+                `With the chart toggles on in Everything, with ${flagsName}, at ${width}, with nothing saved,`,
+                [toggleHeadings.engagedViews],
+                landingProblems,
+              )
+              if (landingProblems.length > 0) throw new Error(landingProblems.join('; '))
               const saved = (await preferencesCall('GET')) as Record<string, unknown>
               await preferencesCall('PUT', { ...saved, layout: everythingReordered })
               await goTo({ path: '/app/', page: false })
@@ -10013,7 +10024,8 @@ try {
     // day and under Week, the charts card's top and height and the numbers table's top are the
     // placeholder's when the numbers land, so the earlier line moves nothing; and on the engaged
     // views chart, Chrome paints the earlier line in the accent at a stroke opacity under 1 before
-    // the chosen line, at full opacity, so the earlier line sits under it.
+    // the chosen line, at full opacity, so the earlier line sits under it. The chart's views line,
+    // in soft ink, has no earlier line of its own (stillstats#481).
     for (const [width, metrics] of widths) {
       await walk(`state: the earlier line is drawn under the chosen one at ${width}`, () =>
         withChartToggles(
@@ -10030,16 +10042,28 @@ try {
                 `(${plot}?.querySelectorAll('path, polyline').length ?? 0) > 1`,
                 `${where} the engaged views chart drew no lines`,
               )
-              const lines = (await evaluate(`(() => {
-                const probe = document.createElement('span')
-                probe.style.color = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()
-                document.body.append(probe)
-                const accent = getComputedStyle(probe).color
-                probe.remove()
-                return [...${plot}.querySelectorAll('path, polyline')]
-                  .filter((line) => getComputedStyle(line).stroke === accent)
-                  .map((line) => Number(getComputedStyle(line).strokeOpacity))
-              })()`)) as number[]
+              const opacitiesOf = (token: string) =>
+                evaluate(`(() => {
+                  const probe = document.createElement('span')
+                  probe.style.color = getComputedStyle(document.documentElement).getPropertyValue('${token}').trim()
+                  document.body.append(probe)
+                  const colour = getComputedStyle(probe).color
+                  probe.remove()
+                  return [...${plot}.querySelectorAll('path, polyline')]
+                    .filter((line) => getComputedStyle(line).stroke === colour)
+                    .map((line) => Number(getComputedStyle(line).strokeOpacity))
+                })()`) as Promise<number[]>
+              const lines = await opacitiesOf('--accent')
+              const viewsLines = await opacitiesOf('--ink-soft')
+              if (viewsLines.filter((opacity) => opacity === 1).length === 0) {
+                problems.push(`${where} the engaged views chart painted no views line`)
+              }
+              const quietViews = viewsLines.filter((opacity) => opacity > 0 && opacity < 1)
+              if (quietViews.length > 0) {
+                problems.push(
+                  `${where} the engaged views chart painted ${quietViews.length} quieter views lines, an earlier views line no hover card reads`,
+                )
+              }
               const firstQuiet = lines.findIndex((opacity) => opacity > 0 && opacity < 1)
               const firstChosen = lines.indexOf(1)
               if (firstQuiet === -1 || firstChosen === -1 || firstQuiet > firstChosen) {
@@ -10195,9 +10219,9 @@ try {
             const where = `On a video's detail screen with the chart toggles on at ${width},`
             await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
             await goTo({ path: detailPath, page: false })
-            await chartsShownAre([toggleHeadings.detailEngagedViews], `${where} by default`)
+            await chartsShownAre([toggleHeadings.engagedViews], `${where} by default`)
             await pressCardToggle(toggleHeadings.watchTime)
-            const two = [toggleHeadings.detailEngagedViews, toggleHeadings.watchTime]
+            const two = [toggleHeadings.engagedViews, toggleHeadings.watchTime]
             await chartsShownAre(two, `${where} after a press on watch hours`)
             let saved = (await preferencesCall('GET')) as { chartChoice?: string[] }
             for (let attempt = 0; attempt < 30 && saved.chartChoice?.length !== 2; attempt++) {
@@ -10291,11 +10315,11 @@ try {
           await preferencesCall('PUT', { chartChoice: ['impressions', 'ctr'] })
           await send('Emulation.setDeviceMetricsOverride', { ...wideAt(1440), mobile: false })
           await goTo({ path: detailPath, page: false })
-          await chartsShownAre([toggleHeadings.detailEngagedViews], `${where} by default`)
+          await chartsShownAre([toggleHeadings.engagedViews], `${where} by default`)
           const problems: string[] = []
           for (const [scope, name, what] of [
-            [cardToggles, toggleHeadings.engagedViews, 'the engaged views label'],
-            [headingToggles, toggleHeadings.detailEngagedViews, 'the engaged views heading toggle'],
+            [cardToggles, engagedViewsLabel, 'the engaged views label'],
+            [headingToggles, toggleHeadings.engagedViews, 'the engaged views heading toggle'],
           ] as const) {
             const { nodes } = (await send('Accessibility.getPartialAXTree', {
               objectId: await buttonWithin(scope, name),
@@ -10321,7 +10345,7 @@ try {
               problems.push(`${where} ${what} reads ${JSON.stringify(read)}`)
             }
           }
-          await pressCardToggle(toggleHeadings.engagedViews)
+          await pressCardToggle(engagedViewsLabel)
           await delay(settleMs)
           const saved = (await preferencesCall('GET')) as { chartChoice?: string[] }
           if (saved.chartChoice?.join(',') !== 'impressions,ctr') {
@@ -10329,7 +10353,7 @@ try {
               `${where} a press on the engaged views label saved ${JSON.stringify(saved.chartChoice)}`,
             )
           }
-          await chartsShownAre([toggleHeadings.detailEngagedViews], `${where} after a press`)
+          await chartsShownAre([toggleHeadings.engagedViews], `${where} after a press`)
           if (problems.length > 0) throw new Error(problems.join('; '))
         }),
     )

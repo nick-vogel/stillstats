@@ -31,6 +31,9 @@ async function render(address: string): Promise<HTMLElement> {
   return rendered.container
 }
 
+/** The engaged views chart's heading, with its views line (stillstats#481). */
+const heading = 'Engaged views and views'
+
 /** Chooses the card named `name`, which puts its chart on. */
 async function chooseCard(container: HTMLElement, name: string) {
   const toggle = [
@@ -56,13 +59,13 @@ describe("the charts' earlier line, with the chart grouping and the card compari
     const container = await render('?window=last7&chart=daily')
 
     expect([
-      await readingAt(container, 'Engaged views', 0),
-      await readingAt(container, 'Engaged views', 3),
-      await readingAt(container, 'Engaged views', -1),
+      await readingAt(container, heading, 0),
+      await readingAt(container, heading, 3),
+      await readingAt(container, heading, -1),
     ]).toEqual([
-      'Engaged views 10, Previous 7 days 100',
-      'Engaged views 13, Previous 7 days 103',
-      'Engaged views 16, Previous 7 days 106',
+      'Engaged views 10, Views 2, Previous 7 days 100',
+      'Engaged views 13, Views 2, Previous 7 days 103',
+      'Engaged views 16, Views 2, Previous 7 days 106',
     ])
   })
 
@@ -70,11 +73,14 @@ describe("the charts' earlier line, with the chart grouping and the card compari
     earlierApi(days, earlierDays)
     const container = await render('?window=last7&chart=aggregate')
 
-    // 10 + 11 + 12 against 100 + 101 + 102, then every day of each.
+    // 10 + 11 + 12 against 100 + 101 + 102, then every day of each, with 2 views a day.
     expect([
-      await readingAt(container, 'Engaged views', 2),
-      await readingAt(container, 'Engaged views', -1),
-    ]).toEqual(['Engaged views 33, Previous 7 days 303', 'Engaged views 91, Previous 7 days 721'])
+      await readingAt(container, heading, 2),
+      await readingAt(container, heading, -1),
+    ]).toEqual([
+      'Engaged views 33, Views 6, Previous 7 days 303',
+      'Engaged views 91, Views 14, Previous 7 days 721',
+    ])
   })
 
   // Wednesday 2 September to Tuesday 29 September, 28 days: a partial first week of 5 days, three
@@ -86,15 +92,15 @@ describe("the charts' earlier line, with the chart grouping and the card compari
     earlierApi(month, earlierMonth)
     const container = await render('?window=last28&group=week&chart=daily')
 
-    // Days 1 to 5, 6 to 12 and 27 to 28 of each range.
+    // Days 1 to 5, 6 to 12 and 27 to 28 of each range, with 2 views a day.
     expect([
-      await readingAt(container, 'Engaged views', 0),
-      await readingAt(container, 'Engaged views', 1),
-      await readingAt(container, 'Engaged views', -1),
+      await readingAt(container, heading, 0),
+      await readingAt(container, heading, 1),
+      await readingAt(container, heading, -1),
     ]).toEqual([
-      'Engaged views 5, Previous 28 days 15, 5 of 7 days',
-      'Engaged views 7, Previous 28 days 63',
-      'Engaged views 2, Previous 28 days 55, 2 of 7 days',
+      'Engaged views 5, Views 10, Previous 28 days 15, 5 of 7 days',
+      'Engaged views 7, Views 14, Previous 28 days 63',
+      'Engaged views 2, Views 4, Previous 28 days 55, 2 of 7 days',
     ])
   })
 
@@ -104,19 +110,24 @@ describe("the charts' earlier line, with the chart grouping and the card compari
 
     // Days 1 to 12 of each range, then all 28: 1 + 2 + ... + 28 is 406.
     expect([
-      await readingAt(container, 'Engaged views', 1),
-      await readingAt(container, 'Engaged views', -1),
+      await readingAt(container, heading, 1),
+      await readingAt(container, heading, -1),
     ]).toEqual([
-      'Engaged views 12, Previous 28 days 78',
-      'Engaged views 28, Previous 28 days 406, 2 of 7 days',
+      'Engaged views 12, Views 24, Previous 28 days 78',
+      'Engaged views 28, Views 56, Previous 28 days 406, 2 of 7 days',
     ])
   })
 
-  test("the chart's scale reaches the earlier line's highest point, so the line is never drawn past its top", async () => {
-    earlierApi(days, earlierDays)
+  // stillstats#481: the engaged views chart draws the earlier engaged views alone, so the earlier
+  // views, which no line draws, leave its scale as it is.
+  test("the chart's scale reaches the earlier line's highest point, so the line is never drawn past its top, and not the earlier views, which no line draws", async () => {
+    earlierApi(
+      days,
+      earlierDays.map((day) => ({ ...day, views: 300 })),
+    )
     const container = await render('?window=last7&chart=daily')
 
-    expect(topLabelOf(container, 'Engaged views')).toBe('106')
+    expect(topLabelOf(container, heading)).toBe('106')
   })
 
   test('the charts draw the earlier line only with the chart grouping and the chart toggles flags both on', async () => {
@@ -127,19 +138,18 @@ describe("the charts' earlier line, with the chart grouping and the card compari
       return /Previous/.test((await readingAt(container, heading, 0)) ?? '')
     }
 
-    // With the toggles flag off, #246's chart layout is off, and engaged views and views share one
-    // chart.
+    // With the toggles flag off, #246's chart layout is off, and the chart keeps the same heading.
     expect([
-      await drawn({}, 'Engaged views'),
-      await drawn({ release_chart_grouping: false }, 'Engaged views'),
-      await drawn({ release_chart_toggles: false }, 'Engaged views and views'),
+      await drawn({}, heading),
+      await drawn({ release_chart_grouping: false }, heading),
+      await drawn({ release_chart_toggles: false }, heading),
     ]).toEqual([true, false, false])
   })
 
   test("turned off, the switch takes the earlier line off every chart at once, as it takes the cards' change", async () => {
     earlierApi(days, earlierDays)
     const container = await render('?window=last7&chart=daily')
-    const before = await readingAt(container, 'Engaged views', 0)
+    const before = await readingAt(container, heading, 0)
 
     const switchInput = container.querySelector<HTMLInputElement>(
       '.controls-bar input[role="switch"]',
@@ -148,9 +158,9 @@ describe("the charts' earlier line, with the chart grouping and the card compari
     await act(async () => switchInput.click())
     await settle()
 
-    expect([before, await readingAt(container, 'Engaged views', 0)]).toEqual([
-      'Engaged views 10, Previous 7 days 100',
-      'Engaged views 10',
+    expect([before, await readingAt(container, heading, 0)]).toEqual([
+      'Engaged views 10, Views 2, Previous 7 days 100',
+      'Engaged views 10, Views 2',
     ])
   })
 })
@@ -182,9 +192,9 @@ describe("the revenue charts' earlier line (stillstats#281)", () => {
     await chooseCard(container, 'Estimated revenue')
 
     expect([
-      await readingAt(container, 'Engaged views', 0),
+      await readingAt(container, heading, 0),
       await readingAt(container, 'Estimated revenue', 0),
-    ]).toEqual(['Engaged views 1, Previous 7 days 100', 'Estimated revenue $2.00'])
+    ]).toEqual(['Engaged views 1, Views 2, Previous 7 days 100', 'Estimated revenue $2.00'])
   })
 })
 

@@ -144,11 +144,11 @@ describe('the average view duration chart with release_chart_toggles on (stillst
     timedApi()
     const container = await render()
     expect(pressedIn(container, 'Average view duration')).toBe('false')
-    expect(headingsIn(container)).toEqual(['Engaged views'])
+    expect(headingsIn(container)).toEqual(['Engaged views and views'])
 
     await press(container, 'Average view duration')
 
-    expect(headingsIn(container)).toEqual(['Engaged views', 'Average view duration'])
+    expect(headingsIn(container)).toEqual(['Engaged views and views', 'Average view duration'])
     expect(pressedIn(container, 'Average view duration')).toBe('true')
     expect(await pointOf(container, 'Average view duration', 'Home')).toEqual({
       title: 'Oct 2, 2026',
@@ -161,7 +161,7 @@ describe('the average view duration chart with release_chart_toggles on (stillst
 
     await press(container, 'Average view duration')
 
-    expect(headingsIn(container)).toEqual(['Engaged views'])
+    expect(headingsIn(container)).toEqual(['Engaged views and views'])
     expect(pressedIn(container, 'Average view duration')).toBe('false')
   })
 
@@ -240,7 +240,7 @@ describe('the average view duration chart with release_chart_toggles on (stillst
     const container = await render()
 
     expect(toggleNamed(container, 'Average view duration')).toBeNull()
-    expect(headingsIn(container)).toEqual(['Engaged views'])
+    expect(headingsIn(container)).toEqual(['Engaged views and views'])
   })
 
   test('with the average view duration card the only chart in the layout, the "Group by" control offers Week, and the chart draws by week', async () => {

@@ -40,7 +40,7 @@ import { ListSelect } from './ListSelect.tsx'
 import { launchChartText } from './launch-chart.ts'
 import { everythingSaved, layoutSavedOf, revenueOnlySaved } from './layout-seeds.ts'
 import { MetricCharts } from './MetricCharts.tsx'
-import { chartHeadingsOf, metricChartsText } from './metric-charts.ts'
+import { metricChartsText } from './metric-charts.ts'
 import { NumbersTable } from './NumbersTable.tsx'
 import { newestAverageTextOf, newestHistoryAverageTextOf } from './newest-average.ts'
 import { MetricChartsPlaceholder } from './Placeholder.tsx'
@@ -965,9 +965,10 @@ describe("the stacked charts' headings and scale labels", () => {
   // Pinned before creator-analytics#369 moved the stacked charts onto TanStack Charts, so the port
   // keeps each chart's heading, its approved name and its slider.
   // Without `summaryCharts`, as with release_chart_toggles off and on a video's detail screen, no
-  // views chart draws; with it, the views chart draws, and engaged views alone (stillstats#293), and
-  // the subscribers gained and net subscribers charts (stillstats#294), and the average view
-  // duration chart (stillstats#295).
+  // views chart draws; with it, the views chart draws (stillstats#293), and the subscribers gained
+  // and net subscribers charts (stillstats#294), and the average view duration chart
+  // (stillstats#295). Engaged views keeps its heading with its views line on both
+  // (stillstats#481).
   const { views, subscribersGained, subscribers, averageViewDuration } = metricChartsText.headings
   test.each([
     [
@@ -978,7 +979,7 @@ describe("the stacked charts' headings and scale labels", () => {
           ![views, subscribersGained, subscribers, averageViewDuration].includes(heading),
       ),
     ],
-    ['with summaryCharts', true, Object.values(chartHeadingsOf(true))],
+    ['with summaryCharts', true, Object.values(metricChartsText.headings)],
   ])(
     '%s, each stacked chart keeps its heading and a slider with its approved name and no point',
     (_name, summaryCharts, headings) => {

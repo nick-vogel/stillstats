@@ -23,7 +23,6 @@ import {
   chartChoiceToggledOf,
   chartFallbackOf,
   chartHeadingOf,
-  chartHeadingsOf,
   chartMetricChangedEvent,
   chartModesShownOf,
   chartOrderOf,
@@ -35,15 +34,14 @@ import {
   chartToggledEvent,
   ctrHoverOf,
   dayRpmOf,
-  engagedViewsHoverOf,
   impressionsHoverOf,
   metricChartsOf,
+  metricChartsText,
   netSubscribersHoverOf,
   revenueHoverOf,
   rpmHoverOf,
   scaleLabelsOf,
   subscribersGainedHoverOf,
-  viewsHoverOf,
   watchHoursHoverOf,
   withNetSubscribersOf,
 } from './metric-charts.ts'
@@ -136,8 +134,8 @@ describe('the stacked charts in each mode', () => {
   })
 })
 
-// stillstats#293: the views chart, and the summary's engaged views chart without its views line,
-// each on its own scale.
+// stillstats#293: the views chart on its own scale. Engaged views alone scales the engaged views
+// chart's earlier line (stillstats#481).
 describe('the views chart and the engaged views line alone', () => {
   const viewed = [day('2026-09-01', 600, 700, 0), day('2026-09-02', 600, 800, 0)]
 
@@ -362,7 +360,6 @@ describe("the charts' scale labels", () => {
   test('are compact at the top, with the revenue in its currency, and zero at the bottom', () => {
     expect(labelsOf(large, 'USD', 'en-US')).toEqual({
       engagedViews: { top: '12M', bottom: '0' },
-      engagedViewsOnly: { top: '12M', bottom: '0' },
       views: { top: '1K', bottom: '0' },
       subscribersGained: null,
       subscribers: null,
@@ -378,7 +375,6 @@ describe("the charts' scale labels", () => {
   test('are compact as another locale writes them', () => {
     expect(labelsOf(large, 'EUR', 'fr-FR')).toEqual({
       engagedViews: { top: '12\u00a0M', bottom: '0' },
-      engagedViewsOnly: { top: '12\u00a0M', bottom: '0' },
       views: { top: '1\u00a0k', bottom: '0' },
       subscribersGained: null,
       subscribers: null,
@@ -499,36 +495,6 @@ describe("the watch hours, revenue and RPM charts' hover cards", () => {
     expect(rpmHoverOf(second.day, 'USD', 'en-US').values).toEqual([
       { label: 'RPM', value: '$200.00' },
     ])
-  })
-})
-
-// stillstats#293: the views chart's hover card, and the summary's engaged views chart's without
-// the views line.
-describe("the views and engaged views alone charts' hover cards", () => {
-  const viewed = [day('2026-09-01', 600, 700, 0), day('2026-09-02', 600, 800, 0)]
-
-  test("on a calendar day, the views card shows the date and that day's views", () => {
-    expect(viewsHoverOf(day('2026-09-01', 600, 700, 0), 'en-US')).toEqual({
-      title: 'Sep 1, 2026',
-      values: [{ label: 'Views', value: '700' }],
-    })
-  })
-
-  test("on a calendar day, the engaged views alone card shows the day's engaged views and no views", () => {
-    expect(engagedViewsHoverOf(day('2026-09-01', 600, 700, 0), 'en-US')).toEqual({
-      title: 'Sep 1, 2026',
-      values: [{ label: 'Engaged views', value: '600' }],
-    })
-  })
-
-  test('as a running total, each reads the sum up to that day', () => {
-    const [, second] = metricChartsOf(viewed, 'aggregate')?.points ?? []
-    if (!second) throw new Error('no second point')
-
-    expect([
-      viewsHoverOf(second.day, 'en-US').values,
-      engagedViewsHoverOf(second.day, 'en-US').values,
-    ]).toEqual([[{ label: 'Views', value: '1,500' }], [{ label: 'Engaged views', value: '1,200' }]])
   })
 })
 
@@ -1248,7 +1214,7 @@ describe('the subscribers gained and net subscribers charts', () => {
   })
 
   test('are headed "Subscribers gained" and "Net subscribers"', () => {
-    const headings = chartHeadingsOf(true)
+    const { headings } = metricChartsText
 
     expect([headings.subscribersGained, headings.subscribers]).toEqual([
       'Subscribers gained',
@@ -1381,17 +1347,15 @@ describe('the average view duration chart', () => {
 
   test('is headed "Average view duration" daily and "Average view duration by day" as a running total, where every other chart keeps its heading, and its heading toggle keeps the first', () => {
     expect([
-      chartHeadingOf('averageViewDuration', 'daily', true),
-      chartHeadingOf('averageViewDuration', 'aggregate', true),
-      chartHeadingOf('watchTime', 'aggregate', true),
-      chartHeadingOf('engagedViews', 'aggregate', true),
-      chartHeadingOf('engagedViews', 'aggregate', false),
-      chartHeadingsOf(true).averageViewDuration,
+      chartHeadingOf('averageViewDuration', 'daily'),
+      chartHeadingOf('averageViewDuration', 'aggregate'),
+      chartHeadingOf('watchTime', 'aggregate'),
+      chartHeadingOf('engagedViews', 'aggregate'),
+      metricChartsText.headings.averageViewDuration,
     ]).toEqual([
       'Average view duration',
       'Average view duration by day',
       'Watch hours',
-      'Engaged views',
       'Engaged views and views',
       'Average view duration',
     ])
@@ -1444,10 +1408,10 @@ describe('the RPM and CTR charts as a running total with their own rates (stills
 
   test('the RPM and CTR charts are headed for the grouping in force only as a running total with their own rates', () => {
     expect([
-      chartHeadingOf('rpm', 'aggregate', true, { grouping: 'week', ownRates: true }),
-      chartHeadingOf('ctr', 'aggregate', true, { grouping: 'quarter', ownRates: true }),
-      chartHeadingOf('rpm', 'daily', true, { grouping: 'week', ownRates: true }),
-      chartHeadingOf('ctr', 'aggregate', true, { grouping: 'week', ownRates: false }),
+      chartHeadingOf('rpm', 'aggregate', { grouping: 'week', ownRates: true }),
+      chartHeadingOf('ctr', 'aggregate', { grouping: 'quarter', ownRates: true }),
+      chartHeadingOf('rpm', 'daily', { grouping: 'week', ownRates: true }),
+      chartHeadingOf('ctr', 'aggregate', { grouping: 'week', ownRates: false }),
     ]).toEqual([
       'RPM by week',
       'Impressions click-through rate by quarter',

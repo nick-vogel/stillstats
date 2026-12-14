@@ -27,11 +27,9 @@ import {
   averageViewDurationHoverOf,
   type ChartCardChoice,
   chartHeadingOf,
-  chartHeadingsOf,
   chartModesShownOf,
   chartsDrawnOf,
   ctrHoverOf,
-  engagedViewsHoverOf,
   type HeadingOptions,
   impressionsHoverOf,
   isRateOfSumsChart,
@@ -49,7 +47,7 @@ import {
   withEarlierScalesOf,
 } from './metric-charts.ts'
 import {
-  engagedViewsAloneSeries,
+  engagedViewsEarlierSeries,
   type MetricSeries,
   metricPlotDefinitionOf,
   rpmSeriesOf,
@@ -120,6 +118,8 @@ interface Plot {
   /** The number at the bottom edge: zero, or the lowest day when one is below zero. */
   bottomText: string
   series: MetricSeries[]
+  /** The series whose earlier lines draw (stillstats#481): every one of `series` when absent. */
+  earlierSeries?: MetricSeries[]
   /** The y domain, from the numbers at the bottom and top edges the scale labels read. */
   domain: [number, number]
   cardOf: (day: ChartDay) => HoverCard
@@ -133,9 +133,9 @@ interface Plot {
  * The plots of the charts' lines. The revenue chart is in the currency its amounts are in, and the
  * RPM chart, which shows exactly when it does, after it in the same currency, its line and hover
  * card following the RPM switch (`adsAndPremiumOnly`). The impressions and CTR charts come last,
- * exactly when the days carry the stored history. With `summaryCharts` (stillstats#293), the views
- * chart sits after RPM, and the engaged views chart draws engaged views alone: no views line, no
- * legend, its own scale and hover card, and its heading "Engaged views". With `summaryCharts` too,
+ * exactly when the days carry the stored history. The engaged views chart draws its views line and
+ * legend on every screen, its earlier line engaged views' alone (stillstats#481). With
+ * `summaryCharts` (stillstats#293), the views chart sits after RPM. With `summaryCharts` too,
  * exactly when the days carry them (stillstats#294), the subscribers gained chart after the views
  * chart, and the net subscribers chart last, with a line at zero and, with `netEveryFormat`, the
  * note that it counts every format. With `summaryCharts` too, exactly when every day carries it
@@ -154,32 +154,21 @@ function plotsOf(
   mode: ChartMode,
   headingOptions: HeadingOptions,
 ): Plot[] {
-  const { engagedViews, engagedViewsOnly, views, watchTime, revenue, rpm, impressions, ctr } =
-    charts
+  const { engagedViews, views, watchTime, revenue, rpm, impressions, ctr } = charts
   const labels = scaleLabelsOf(charts, currency)
-  const headings = chartHeadingsOf(summaryCharts)
+  const { headings } = metricChartsText
   const plots: Plot[] = [
-    summaryCharts
-      ? {
-          card: 'engagedViews',
-          heading: headings.engagedViews,
-          legend: false,
-          topText: labels.engagedViewsOnly.top,
-          bottomText: labels.engagedViewsOnly.bottom,
-          series: engagedViewsAloneSeries,
-          domain: yDomainOf(engagedViewsOnly.top),
-          cardOf: engagedViewsHoverOf,
-        }
-      : {
-          card: 'engagedViews',
-          heading: headings.engagedViews,
-          legend: true,
-          topText: labels.engagedViews.top,
-          bottomText: labels.engagedViews.bottom,
-          series: stackedSeries.engagedViews,
-          domain: yDomainOf(engagedViews.top),
-          cardOf: viewsCardOf,
-        },
+    {
+      card: 'engagedViews',
+      heading: headings.engagedViews,
+      legend: true,
+      topText: labels.engagedViews.top,
+      bottomText: labels.engagedViews.bottom,
+      series: stackedSeries.engagedViews,
+      earlierSeries: engagedViewsEarlierSeries,
+      domain: yDomainOf(engagedViews.top),
+      cardOf: viewsCardOf,
+    },
     {
       card: 'watchTime',
       heading: headings.watchTime,
@@ -205,7 +194,7 @@ function plotsOf(
     if (rpm && labels.rpm) {
       plots.push({
         card: 'rpm',
-        heading: chartHeadingOf('rpm', mode, summaryCharts, headingOptions),
+        heading: chartHeadingOf('rpm', mode, headingOptions),
         legend: false,
         topText: labels.rpm.top,
         bottomText: labels.rpm.bottom,
@@ -241,7 +230,7 @@ function plotsOf(
     if (charts.averageViewDuration && labels.averageViewDuration) {
       plots.push({
         card: 'averageViewDuration',
-        heading: chartHeadingOf('averageViewDuration', mode, summaryCharts, headingOptions),
+        heading: chartHeadingOf('averageViewDuration', mode, headingOptions),
         legend: false,
         topText: labels.averageViewDuration.top,
         bottomText: labels.averageViewDuration.bottom,
@@ -265,7 +254,7 @@ function plotsOf(
       },
       {
         card: 'ctr',
-        heading: chartHeadingOf('ctr', mode, summaryCharts, headingOptions),
+        heading: chartHeadingOf('ctr', mode, headingOptions),
         legend: false,
         topText: labels.ctr.top,
         bottomText: labels.ctr.bottom,
@@ -351,7 +340,7 @@ function MetricPlot({
   /** Drawn in the plot's box under its chart: the upload days' lines, or nothing. */
   overlay?: ReactNode
 }) {
-  const { heading, series } = plot
+  const { heading, series, earlierSeries } = plot
   const [bottom, top] = plot.domain
   const { cursor } = group
   const earlier = useMemo(
@@ -364,11 +353,12 @@ function MetricPlot({
       metricPlotDefinitionOf({
         points,
         series,
+        earlierSeries,
         earlier,
         domain: [bottom, top],
         cursor,
       }),
-    [points, series, earlier, bottom, top, cursor],
+    [points, series, earlierSeries, earlier, bottom, top, cursor],
   )
   const history = isHistoryColumn(plot.card)
   const cardAt = ({ day, period, earlier: earlierDay }: PeriodPoint) => {
@@ -444,7 +434,7 @@ function MetricPlot({
  * holds its empty state: the toggles, the modes, the line "Choose a card to show its chart" and the
  * processed note, with no plot, axis, upload markers or running total note. With
  * `summaryCharts`, the channel summary's with the flag on (stillstats#293), the views chart draws
- * after RPM and the engaged views chart draws engaged views alone, headed "Engaged views"; the
+ * after RPM, while the engaged views chart keeps its views line (stillstats#481); the
  * subscribers gained chart after the views chart, and with `subscribersCard`, the net subscribers
  * chart last, from a line at zero, noting with `netSubscribersEveryFormat` that it counts every
  * format (stillstats#294). With `summaryCharts` too, the average view duration chart after the
@@ -537,9 +527,9 @@ export function MetricCharts({
   toggled?: boolean
   /**
    * Whether these are the channel summary's charts with `release_chart_toggles` on (stillstats#293):
-   * the views chart draws after RPM, and the engaged views chart draws engaged views alone, headed
-   * "Engaged views", its heading toggle named the same. Off when absent, as on a video's detail
-   * screen, whose engaged views chart keeps its views line with `toggled` on too (stillstats#292).
+   * the views chart draws after RPM, and the subscribers gained, average view duration and net
+   * subscribers charts can draw. The engaged views chart keeps its views line and its heading
+   * either way (stillstats#481). Off when absent, as on a video's detail screen.
    */
   summaryCharts?: boolean
   /**
@@ -669,9 +659,7 @@ export function MetricCharts({
   const modes = modesShown && <ChartModes mode={mode} onChange={changeMode} />
   const toolbar = (
     <>
-      {toggled && choice && (
-        <ChartToggles choice={choice} headings={chartHeadingsOf(summaryCharts)} />
-      )}
+      {toggled && choice && <ChartToggles choice={choice} />}
       {offered.length > 1 ? (
         <div className="metric-charts-toolbar">
           {modes}

@@ -172,8 +172,9 @@ export interface SummaryStart {
  * row as its tallest card (stillstats#257). On a screen too small to stack the charts, the cards choose the
  * one that shows, where more than one is drawn. With `chartToggles` (`release_chart_toggles`,
  * stillstats#290), at every screen size, the cards toggle the charts that show while the layout
- * holds the charts card (`useChartToggles`), the views card among them, whose views chart takes the
- * views line off the engaged views chart (`summaryCharts`, stillstats#293), and the subscribers
+ * holds the charts card (`useChartToggles`), the views card among them, whose views chart draws
+ * beside the engaged views chart's views line (`summaryCharts`, stillstats#293, stillstats#481),
+ * and the subscribers
  * gained card and the Subscribers card, whose net subscribers chart draws while the layout holds it
  * (stillstats#294), and the average view duration card (stillstats#295). The charts stack, and
  * the charts card's heading lists their toggles, in the order of the layout's cards
@@ -249,8 +250,8 @@ function SummaryFiguresView({
       grouped,
       ownRates: grouped,
       toggled: chartToggles,
-      // The views chart, and engaged views alone, with the flag on alone (stillstats#293), and the
-      // subscriber charts (stillstats#294).
+      // The views chart with the flag on alone (stillstats#293), and the subscriber charts
+      // (stillstats#294).
       summaryCharts: chartToggles,
       subscribersCard,
       netSubscribersEveryFormat: view.netSubscribersEveryFormat,
