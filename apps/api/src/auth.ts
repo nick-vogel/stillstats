@@ -34,6 +34,10 @@ function buildBetterAuth(database: WebDatabase, { baseURL, secret, google }: Aut
     // The product stores only what a feature needs, and no feature needs a session's IP address.
     advanced: { ipAddress: { disableIpTracking: true } },
     account: { encryptOAuthTokens: true },
+    // Creators check in rarely, so a session lasts 14 days, not Better Auth's 7, and the session
+    // cookie's max-age follows it. The default updateAge (1 day) stays: any use a day or more after
+    // the last refresh moves the expiry to 14 days out. The Privacy Policy states this lifetime.
+    session: { expiresIn: 60 * 60 * 24 * 14 },
     // The web app shows the error. Better Auth's own error page is closed with its other routes.
     onAPIError: { errorURL: webAppPath },
     plugins: [

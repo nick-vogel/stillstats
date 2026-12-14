@@ -2,7 +2,7 @@
 // consent screen or the exact scope strings Google grants. Nick signing in on the deployed
 // product covers both.
 
-import { accounts, type WebDatabase } from '@creator-analytics/database'
+import { accounts, sessions, type WebDatabase } from '@creator-analytics/database'
 import { test } from '@creator-analytics/database/testing'
 import { startFakeGoogle } from '@creator-analytics/fake-google'
 import { describe, expect } from 'vitest'
@@ -332,6 +332,36 @@ describe('seam 1: sign in with Google', () => {
     expect(user.status).toBe(200)
     // The sign-in consent and the first visit's connect consent.
     expect(api.google.authorizationRequests).toHaveLength(2)
+  })
+
+  test('a sign-in lasts 14 days: the session expires 14 days after it began, and so does its cookie', async ({
+    web,
+  }) => {
+    const fourteenDays = 14 * 24 * 60 * 60
+    const api = await startApi(web)
+    api.google.signInAs(creator)
+    const browser = new Browser(api.origin)
+    const started = await browser.fetch(homepageSignIn, { method: 'POST' })
+    const { url } = (await started.json()) as { url: string }
+
+    // The homepage's sign-in by a user with no channel goes from Google's callback straight to the
+    // web app, so the redirect to /app is the callback's own answer, which sets the session.
+    const before = Date.now()
+    const { response: callback } = await browser.navigate(url, {
+      stopAt: (location) => location.pathname === '/app',
+    })
+    const after = Date.now()
+
+    const [session, ...more] = await web.asAnonymous((scope) =>
+      scope.sql.select({ expiresAt: sessions.expiresAt }).from(sessions),
+    )
+    expect(more).toEqual([])
+    expect(session?.expiresAt.getTime()).toBeGreaterThanOrEqual(before + fourteenDays * 1000)
+    expect(session?.expiresAt.getTime()).toBeLessThanOrEqual(after + fourteenDays * 1000)
+    const sessionCookie = callback.headers
+      .getSetCookie()
+      .find((cookie) => cookie.startsWith('better-auth.session_token='))
+    expect(sessionCookie).toMatch(/;\s*Max-Age=1209600(;|$)/i)
   })
 
   test('sign-out ends the session, so even a kept copy of its cookie is refused', async ({
