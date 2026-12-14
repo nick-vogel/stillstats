@@ -115,6 +115,7 @@ import {
   renderApp,
   settle,
   withChartGrouping,
+  withDateRangePicker,
 } from './fake-api.ts'
 import {
   dailyLimitText,
@@ -3407,7 +3408,7 @@ describe('the channel summary and its charts in Revenue only (stillstats#102)', 
   })
 
   test('the date range offers no window after publish', async () => {
-    revenueOnlyApi()
+    withDateRangePicker(revenueOnlyApi(), false)
     const { container } = await render()
 
     expect(windowsIn(container)).toEqual([
@@ -3416,6 +3417,21 @@ describe('the channel summary and its charts in Revenue only (stillstats#102)', 
       'last28',
       'last90',
       'last365',
+      'custom',
+    ])
+  })
+
+  test('with release_date_range_picker on, the date range offers the calendar month windows and still no window after publish (stillstats#496)', async () => {
+    withDateRangePicker(revenueOnlyApi(), true)
+    const { container } = await render()
+
+    expect(windowsIn(container)).toEqual([
+      'lifetime',
+      'last7',
+      'last28',
+      'last90',
+      'last12months',
+      'last24months',
       'custom',
     ])
   })
@@ -11349,7 +11365,7 @@ const audienceSectionHeadings = [
 
 describe('the Audience screen', () => {
   test('names itself in one visually hidden h1, and shows a controls bar with the calendar windows, a custom range and the format (creator-analytics#350)', async () => {
-    installFakeApi()
+    withDateRangePicker(installFakeApi(), false)
     const { container } = await render('audience')
 
     expect(
@@ -11368,6 +11384,20 @@ describe('the Audience screen', () => {
       formatFilterOptions.map(({ label }) => label),
     )
     expect(radioNamed(formatGroup(container), 'All').getAttribute('aria-checked')).toBe('true')
+  })
+
+  test('with release_date_range_picker on, its controls bar offers the calendar month windows in place of Last 365 days (stillstats#496)', async () => {
+    withDateRangePicker(installFakeApi(), true)
+    const { container } = await render('audience')
+
+    expect([...selectNamed(container, 'Date range').options].map(({ value }) => value)).toEqual([
+      'last7',
+      'last28',
+      'last90',
+      'last12months',
+      'last24months',
+      'custom',
+    ])
   })
 
   test('sends no event when the sidebar opens it, nor on a change in its bar', async () => {
