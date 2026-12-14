@@ -1,0 +1,59 @@
+diff --git a/watch-page.html b/watch-page.html
+new file mode 100644
+index 0000000..239300c
+--- /dev/null
++++ b/watch-page.html
+@@ -0,0 +1,53 @@
++<!-- https://www.youtube.com/watch?v=Xk3vQ9mTn2A saved 2026-12-09 09:12 -->
++<html><head><meta charset="utf-8"><title>Why My Homelab Runs on Three Mini PCs - YouTube</title></head>
++<body>
++<ytd-app>
++<ytd-page-manager id="page-manager">
++<ytd-watch-flexy class="style-scope ytd-page-manager" video-id="Xk3vQ9mTn2A" role="main">
++  <div id="primary" class="style-scope ytd-watch-flexy">
++    <ytd-watch-metadata class="watch-active-metadata style-scope ytd-watch-flexy" description-collapsed="" video-id="Xk3vQ9mTn2A">
++      <div id="title" class="style-scope ytd-watch-metadata">
++        <h1 class="style-scope ytd-watch-metadata"><yt-formatted-string force-default-style="" class="style-scope ytd-watch-metadata">Why My Homelab Runs on Three Mini PCs</yt-formatted-string></h1>
++      </div>
++      <div id="owner" class="item style-scope ytd-watch-metadata">
++        <ytd-video-owner-renderer class="style-scope ytd-watch-metadata">
++          <a class="yt-simple-endpoint style-scope ytd-video-owner-renderer" href="/channel/UCq7Lm2VxR8bN4kT0wYc3sDf"><yt-img-shadow class="style-scope ytd-video-owner-renderer"></yt-img-shadow></a>
++          <div id="upload-info" class="style-scope ytd-video-owner-renderer">
++            <ytd-channel-name id="channel-name" class="style-scope ytd-video-owner-renderer"><a class="yt-simple-endpoint style-scope yt-formatted-string" href="/channel/UCq7Lm2VxR8bN4kT0wYc3sDf" dir="auto">Homelab Notes</a></ytd-channel-name>
++            <yt-formatted-string id="owner-sub-count" class="style-scope ytd-video-owner-renderer">2.31K subscribers</yt-formatted-string>
++          </div>
++        </ytd-video-owner-renderer>
++      </div>
++      <div id="bottom-row" class="style-scope ytd-watch-metadata">
++        <div id="description" class="item style-scope ytd-watch-metadata">
++          <ytd-watch-info-text id="ytd-watch-info-text" class="style-scope ytd-watch-metadata" view-count-props="" date-text-props=""><div id="info-container" class="style-scope ytd-watch-info-text">
++  <div id="view-count" class="style-scope ytd-watch-info-text" aria-label="1,482 views"></div>
++  <div id="date-text" class="style-scope ytd-watch-info-text" aria-label="Nov 30, 2026"></div>
++  <yt-formatted-string id="info" class="style-scope ytd-watch-info-text"><span dir="auto" class="style-scope yt-formatted-string">1,482 views</span><span dir="auto" class="style-scope yt-formatted-string">  </span><span dir="auto" class="style-scope yt-formatted-string">Nov 30, 2026</span></yt-formatted-string>
++</div>
++<tp-yt-paper-tooltip class="style-scope ytd-watch-info-text" role="tooltip" tabindex="-1" aria-label="tooltip"><div id="tooltip" class="style-scope tp-yt-paper-tooltip hidden">
++  1,482 views • Nov 30, 2026 • 41 likes
++</div></tp-yt-paper-tooltip>
++</ytd-watch-info-text>
++        </div>
++      </div>
++    </ytd-watch-metadata>
++  </div>
++  <div id="secondary" class="style-scope ytd-watch-flexy">
++    <yt-lockup-view-model class="ytd-item-section-renderer lockup" content-id="pR7wZb4Lq0E">
++      <a href="/watch?v=pR7wZb4Lq0E" class="yt-lockup-view-model__content-image"></a>
++      <h3 class="yt-lockup-metadata-view-model__heading-reset" title="Self-Hosting Postgres for a Year: What Broke">Self-Hosting Postgres for a Year: What Broke</h3>
++      <span class="yt-content-metadata-view-model__metadata-text">Homelab Notes</span>
++      <span class="yt-content-metadata-view-model__metadata-text">3,906 views</span>
++    </yt-lockup-view-model>
++    <yt-lockup-view-model class="ytd-item-section-renderer lockup" content-id="hN2cY8tVm5K">
++      <a href="/watch?v=hN2cY8tVm5K" class="yt-lockup-view-model__content-image"></a>
++      <h3 class="yt-lockup-metadata-view-model__heading-reset" title="The Backup Script I Should Have Written First">The Backup Script I Should Have Written First</h3>
++      <span class="yt-content-metadata-view-model__metadata-text">Homelab Notes</span>
++      <span class="yt-content-metadata-view-model__metadata-text">958 views</span>
++    </yt-lockup-view-model>
++  </div>
++</ytd-watch-flexy>
++</ytd-page-manager>
++</ytd-app>
++</body></html>

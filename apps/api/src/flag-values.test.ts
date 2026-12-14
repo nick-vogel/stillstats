@@ -1,5 +1,5 @@
-// Limits: these tests read a test registry, since the real one is empty until a flagged epic's
-// first ticket adds its release flag. flags-command.test.ts runs the check on the committed files.
+// Limits: these tests read a test registry, so their cases do not depend on which flags the real
+// one holds. flags-command.test.ts runs the check on the committed files.
 
 import type { FlagDefinition } from '@creator-analytics/api-types'
 import { describe, expect, test } from 'vitest'

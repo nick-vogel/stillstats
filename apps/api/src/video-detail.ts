@@ -317,7 +317,11 @@ export async function videoDetail(
     }
     numbers = {
       totals: summary.value ?? noMetrics,
-      days: everyDayOf(request, processedThrough, daily.value),
+      days: everyDayOf(request, processedThrough, daily.value, {
+        engagedViews: 0,
+        views: 0,
+        estimatedMinutesWatched: 0,
+      }),
       audienceRetention: retention.value.toSorted(
         (a, b) => a.elapsedVideoTimeRatio - b.elapsedVideoTimeRatio,
       ),

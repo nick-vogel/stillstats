@@ -2,8 +2,9 @@
 // `node scripts/with-env.mjs <profile> [args]`: run one of this repo's fixed
 // commands with the local env, from the secrets repo when it is there and from
 // the root `.env` when it is not: `pnpm migrate` (the database package's migrate),
-// `pnpm build:extension:staging` (the extension's build:staging) and
-// `pnpm cold-cache-walk` (the API's staging walk).
+// `pnpm build:extension:staging` (the extension's build:staging),
+// `pnpm cold-cache-walk` (the API's staging walk) and `pnpm perf:pull` (the API's
+// production timing pull).
 // `scripts/lib/with-env.mjs` says where the values come from, in which order, and
 // why it runs fixed commands only (eng-pipeline#58).
 //

@@ -8,7 +8,7 @@
     "node": ">=24.22.1 <25"
   },
   "scripts": {
-    "lint": "biome check .",
+    "lint": "biome check . && node lint/test-limits.mjs",
     "format": "biome check --write .",
     "typecheck": "pnpm -r typecheck",
     "test": "vitest run",
@@ -17,8 +17,11 @@
     "build:extension:staging": "node scripts/with-env.mjs build:extension:staging",
     "cold-cache-walk": "node scripts/with-env.mjs cold-cache-walk",
     "migrate": "node scripts/with-env.mjs migrate",
+    "perf:pull": "node scripts/with-env.mjs perf-pull",
     "env:check": "node scripts/check-local-env.mjs",
     "check:private": "node scripts/check-private-terms.mjs",
+    "flow": "node scripts/flow.mjs",
+    "evals:check": "node evals/check-graders.mjs",
     "flags": "pnpm --silent --filter @creator-analytics/api flags",
     "fonts": "pnpm --filter @creator-analytics/visual-system fonts"
   },

@@ -51,6 +51,7 @@ async function startApiWith(database: WebDatabase, analyticsRoot?: string): Prom
         data: google.youtubeRootUrl,
         // Port 9 (discard) is closed: connection refused, a call Google never answered.
         analytics: analyticsRoot ?? google.youtubeRootUrl,
+        reporting: google.youtubeRootUrl,
       },
     },
     keys: parseTokenKeys(`1:${randomBytes(32).toString('base64')}`),
@@ -61,8 +62,38 @@ async function startApiWith(database: WebDatabase, analyticsRoot?: string): Prom
   const root = await mkdtemp(join(tmpdir(), 'repro-'))
   await writeFile(join(root, 'index.html'), '<!doctype html>')
   await writeFile(join(root, '404.html'), '<!doctype html>')
-  app = createApi({ database, auth, ...modules, webRoot: root, siteRoot: root })
-  return { origin, google, reporter, logs, app }
+  app = createApi({
+    database,
+    auth,
+    ...modules,
+    support: undefined,
+    billing: undefined,
+    cloudflareAccess: undefined,
+    clientSettings: {
+      environment: 'production',
+      version: null,
+      commit: null,
+      releasePath: null,
+      openPanelClientId: null,
+      flags: {},
+    },
+    appVersions: new Set(),
+    adminUserIds: new Set(),
+    timingWriter: { record() {} },
+    webRoot: root,
+    siteRoot: root,
+  })
+  return {
+    origin,
+    google,
+    reporter,
+    logs,
+    app,
+    gateway: modules.gateway,
+    vault: modules.vault,
+    fakeStripe: undefined,
+    timingsSettled: async () => {},
+  }
 }
 
 async function dataUnits(web: WebDatabase): Promise<number> {

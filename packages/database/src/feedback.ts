@@ -1,20 +1,11 @@
 import { sql } from 'drizzle-orm'
-import {
-  type AnyPgColumn,
-  check,
-  index,
-  pgPolicy,
-  pgTable,
-  text,
-  timestamp,
-  uuid,
-} from 'drizzle-orm/pg-core'
+import { check, index, pgPolicy, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core'
 import {
   adminPolicies,
   feedbackCountRole,
   inScope,
   isScopeUser,
-  scopeNow,
+  olderThan,
   webPolicy,
   workerScopePolicy,
 } from './access.ts'
@@ -35,16 +26,6 @@ const feedbackScreens = [
 
 function oneOf(values: readonly string[]) {
   return sql.raw(values.map((value) => `'${value}'`).join(', '))
-}
-
-/**
- * The retention window of a handled message: one year after its "Done" time by the scope's clock,
- * the limit the privacy policy publishes. Subtracted in UTC, as the deletion log's 24 months are,
- * so the cut-off does not move across a daylight saving change. A null time, an open message,
- * fails it.
- */
-function handledOverAYearAgo(doneAt: AnyPgColumn) {
-  return sql`${doneAt} < ((${scopeNow()} at time zone 'UTC') - interval '1 year') at time zone 'UTC'`
 }
 
 /**
@@ -84,7 +65,8 @@ export const feedbackMessages = pgTable(
     // Nick's admin screen reads every message and sets its "Done" time. Migration 0027's column
     // grant holds every app_web scope to that one column.
     ...adminPolicies('feedback_messages'),
-    workerScopePolicy('feedback_messages', 'system', 'delete', handledOverAYearAgo(t.doneAt)),
+    // One year after "Done", the limit the privacy policy publishes.
+    workerScopePolicy('feedback_messages', 'system', 'delete', olderThan(t.doneAt, '1 year')),
   ],
 )
 

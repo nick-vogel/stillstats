@@ -4,6 +4,7 @@ import type {
   ChannelSummaryAnswer,
   ErrorAnswer,
   MetricCardType,
+  RangeBounds,
   RefusalAnswer,
   RevenueAmounts,
   SummaryRequest,
@@ -13,6 +14,17 @@ import type {
   ViewPreference,
   Visibility,
 } from '@creator-analytics/api-types'
+import {
+  averageViewDurationChangeOf,
+  type ChangeFigure,
+  changeLineOf,
+  countChangeOf,
+  ctrChangeOf,
+  earlierLineNameOf,
+  impressionsChangeOf,
+  revenueChangeOf,
+  watchHoursChangeOf,
+} from './card-change.ts'
 import {
   averageViewDurationCardOf,
   type Card,
@@ -29,13 +41,23 @@ import {
   watchHoursCardOf,
   withoutRevenue,
 } from './cards.ts'
-import { daysCarryHistory, historyNoteOf, historyPartialOf, purgeNoteOf } from './history.ts'
+import { boundsOf } from './custom-range.ts'
+import {
+  daysCarryHistory,
+  historyNoteOf,
+  historyPartialOf,
+  impressionsOf,
+  purgeNoteOf,
+} from './history.ts'
+import { withNetSubscribersOf } from './metric-charts.ts'
 import { everyMetric, historyShownIn, type MetricSet } from './metric-set.ts'
 import type { ViewsTotal } from './numbers-table.ts'
+import { heldDaysLabelOf } from './processing.ts'
 import { isRangeRefusal, type RefusedRangeView, refusalMessageOf } from './refusals.ts'
 import { noFormatNoteOf, revenueText } from './revenue.ts'
 import { isWindowAfterPublish, type Route } from './route.ts'
 import { type StudioLink, uploadLinkOf } from './studio-links.ts'
+import type { SummaryDay } from './views-chart.ts'
 
 /**
  * A window after publish runs from each video's own publish day, and a channel has none, so the
@@ -115,14 +137,37 @@ export type SummaryView =
        * history is deleted on. Null for any other channel.
        */
       purgeNote: string | null
-      daily: ChannelDay[]
+      /**
+       * The days the charts draw, each with its net subscribers when it carries subscribers
+       * (`withNetSubscribersOf`, stillstats#294): with a format chosen, the whole channel's.
+       */
+      daily: SummaryDay[]
+      /**
+       * Whether the net subscribers count every format while a format is chosen, so the net
+       * subscribers chart notes it (stillstats#294).
+       */
+      netSubscribersEveryFormat: boolean
+      /**
+       * The earlier range's days the charts' earlier line draws, laid as `daily` is, and the
+       * line's name, "Previous 28 days" (stillstats#281): with the comparison on (`compare`) and
+       * the answer carrying the earlier days, else null.
+       */
+      earlier: EarlierLine | null
       total: ViewsTotal
-      lastProcessedDay: string
+      bounds: RangeBounds
       /** The uploads of the window, newest first, which the upload markers show. */
       uploads: SummaryUpload[]
     }
   | { kind: 'refused'; message: string }
   | RefusedRangeView
+
+/**
+ * The charts' earlier line (stillstats#281): the earlier range's days, oldest first, and its name.
+ */
+export interface EarlierLine {
+  days: SummaryDay[]
+  name: string
+}
 
 /**
  * The summary's query: a custom range's start and end after the window. Every format leaves the
@@ -155,10 +200,12 @@ function sourcesOf({
 
 /**
  * The summary's options: the card's options, the RPM switch and the metric set (stillstats#124),
- * and the view the "Get more views" event reports (stillstats#101), for that event alone: nothing
- * the summary shows reads it (stillstats#125).
+ * the view the "Get more views" event reports (stillstats#101), for that event alone: nothing the
+ * summary shows reads it (stillstats#125), and `compare`, whether the cards hold their **Change**
+ * line (`changeShownOf`, stillstats#277), which they show only then, whatever the answer holds.
+ * Off by default.
  */
-export type SummaryOptions = CardOptions & { view?: ViewPreference }
+export type SummaryOptions = CardOptions & { view?: ViewPreference; compare?: boolean }
 
 /**
  * What the summary shows for the API's answer: YouTube's own totals for the channel as cards,
@@ -199,36 +246,61 @@ export function summaryViewOf(
   const revenueShown =
     !revenue.refusal &&
     (body.format === 'all' ? revenueReportedIn(body.daily) : revenue.everyFormatRevenue !== 0)
-  const { adsAndPremiumOnly = false, metrics = everyMetric } = options
+  const { adsAndPremiumOnly = false, metrics = everyMetric, compare = false } = options
+  // The change line of a comparing card, with the comparison on and an earlier range answered.
+  const earlier = compare ? body.earlier : undefined
+  const changeOf = (figure: ChangeFigure) =>
+    earlier ? { change: changeLineOf(earlier, figure, locale) } : {}
   const cards: SummaryCard[] = []
   if (metrics.has('engagedViews')) {
-    cards.push({ type: 'engagedViews', ...engagedViewsCardOf(body, locale) })
-  }
-  if (metrics.has('watchTime')) {
-    cards.push({ type: 'watchTime', ...watchHoursCardOf(body.estimatedMinutesWatched, locale) })
-  }
-  if (metrics.has('revenue')) {
     cards.push({
-      type: 'revenue',
-      ...revenueCardOf(revenue, body.engagedViews, revenueShown, locale, {
-        adsAndPremiumOnly,
-        metrics,
-      }),
+      type: 'engagedViews',
+      ...engagedViewsCardOf(body, locale),
+      ...changeOf(countChangeOf('engagedViews', body.engagedViews)),
     })
   }
-  if (metrics.has('views')) cards.push({ type: 'views', ...viewsCardOf(body.views, locale) })
+  if (metrics.has('watchTime')) {
+    cards.push({
+      type: 'watchTime',
+      ...watchHoursCardOf(body.estimatedMinutesWatched, locale),
+      ...changeOf(watchHoursChangeOf(body.estimatedMinutesWatched)),
+    })
+  }
+  if (metrics.has('revenue')) {
+    const card = revenueCardOf(revenue, body.engagedViews, revenueShown, locale, {
+      adsAndPremiumOnly,
+      metrics,
+    })
+    // A card with no figure of its own, a sentence in its place, keeps its change line empty.
+    const change =
+      card.message || revenue.refusal
+        ? earlier && { change: null }
+        : changeOf(revenueChangeOf(revenue.estimatedRevenue, revenue.currency))
+    cards.push({ type: 'revenue', ...card, ...change })
+  }
+  if (metrics.has('views')) {
+    cards.push({
+      type: 'views',
+      ...viewsCardOf(body.views, locale),
+      ...changeOf(countChangeOf('views', body.views)),
+    })
+  }
   // The previous API image answers neither total, as after a rollback or for a moment during a
   // deploy, so a missing total leaves its card out rather than show a number YouTube never gave.
   if (metrics.has('subscribersGained') && typeof body.subscribersGained === 'number') {
     cards.push({
       type: 'subscribersGained',
       ...subscribersGainedCardOf(body.subscribersGained, locale),
+      ...changeOf(countChangeOf('subscribersGained', body.subscribersGained)),
     })
   }
   if (metrics.has('averageViewDuration') && typeof body.averageViewDuration === 'number') {
     cards.push({
       type: 'averageViewDuration',
       ...averageViewDurationCardOf(body.averageViewDuration, locale),
+      ...(body.views === 0
+        ? earlier && { change: null }
+        : changeOf(averageViewDurationChangeOf(body.averageViewDuration))),
     })
   }
   const { history } = body
@@ -236,15 +308,62 @@ export function summaryViewOf(
   if (historyShown) {
     // With no stored history, as on a free channel, the cards say none is stored (stillstats#133).
     const partial = history ? historyPartialOf(body.daily, history) : null
-    const [impressionsCard, ctrCard] =
-      history && daysCarryHistory(body.daily)
-        ? [impressionsCardOf(history, partial, locale), ctrCardOf(history, partial, locale)]
-        : unheldHistoryCardsOf()
+    const held = history && daysCarryHistory(body.daily)
+    // A history card with no figure of its own, a sentence in its place, keeps its change line
+    // empty, as does one whose range the history lacks a day of against an earlier range it holds:
+    // no change is worked out from part of a range (stillstats#245). Days at the range's end it
+    // lacks are the one exception, while they are its lag: the API then counts the earlier range
+    // over the same days, day 1 to day 1 (Nick, 2026-12-09, stillstats#278). They are no lag while
+    // the history holds a later day, a gap as of a Free period, or for an ended channel, whose
+    // history delivers no more days.
+    const earlierHeld = earlier?.totals?.history && !earlier.totals.history.refusal
+    const newestHeld = body.daily.findLast((day) => impressionsOf(day) !== null)?.day
+    const lastDay = body.daily.at(-1)?.day
+    const endNotLag =
+      history !== undefined &&
+      newestHeld !== undefined &&
+      lastDay !== undefined &&
+      newestHeld < lastDay &&
+      (history.newestDay > newestHeld || history.purgeDate !== undefined)
+    const heldDays = body.daily.filter((day) => impressionsOf(day) !== null).length
+    const lagCompared =
+      earlierHeld && partial === null && !endNotLag && heldDays < body.daily.length
+    const counted = lagCompared ? heldDaysLabelOf(heldDays, body.daily.length) : partial
+    const [impressionsCard, ctrCard] = held
+      ? [impressionsCardOf(history, counted, locale), ctrCardOf(history, counted, locale)]
+      : unheldHistoryCardsOf()
+    const historyChangeOf = (card: Card, figure: ChangeFigure | null) =>
+      card.message || !figure || ((partial !== null || endNotLag) && earlierHeld)
+        ? earlier && { change: null }
+        : changeOf(figure)
     if (impressionsCard && metrics.has('impressions')) {
-      cards.push({ type: 'impressions', ...impressionsCard })
+      cards.push({
+        type: 'impressions',
+        ...impressionsCard,
+        ...historyChangeOf(impressionsCard, held ? impressionsChangeOf(history.impressions) : null),
+      })
     }
-    if (ctrCard && metrics.has('ctr')) cards.push({ type: 'ctr', ...ctrCard })
+    if (ctrCard && metrics.has('ctr')) {
+      const ctr = held && history.ctr !== null ? ctrChangeOf(history.ctr) : null
+      cards.push({ type: 'ctr', ...ctrCard, ...historyChangeOf(ctrCard, ctr) })
+    }
   }
+  // The earlier days are laid as the range's own are: revenue only where the revenue card shows it,
+  // and net subscribers from their own days. With a format chosen, their whole channel's
+  // subscribers are no read of theirs, so they carry none, and the net subscribers chart draws no
+  // earlier line.
+  const chartDaysOf = (
+    days: ChannelDay[],
+    everyFormatSubscribers?: ChannelSummaryAnswer['everyFormatSubscribers'],
+  ) =>
+    withNetSubscribersOf(
+      revenueShown ? days : days.map(withoutRevenue),
+      everyFormatSubscribers,
+      body.format,
+    )
+  const earlierLine = earlier?.daily
+    ? { days: chartDaysOf(earlier.daily), name: earlierLineNameOf(earlier, locale) }
+    : null
   return {
     kind: 'figures',
     cards,
@@ -257,7 +376,9 @@ export function summaryViewOf(
     currencyNote: revenueShown && metrics.has('revenue') ? revenueText.currencyNote : null,
     historyNote: history && historyShown ? historyNoteOf(body.daily, history, locale) : null,
     purgeNote: history ? purgeNoteOf(history, locale) : null,
-    daily: revenueShown ? body.daily : body.daily.map(withoutRevenue),
+    daily: chartDaysOf(body.daily, body.everyFormatSubscribers),
+    netSubscribersEveryFormat: body.format !== 'all' && body.everyFormatSubscribers !== undefined,
+    earlier: earlierLine,
     total: {
       engagedViews: body.engagedViews,
       views: body.views,
@@ -265,7 +386,7 @@ export function summaryViewOf(
       ...(revenueShown ? sourcesOf(revenue) : {}),
       ...(history ? { impressions: history.impressions, ctr: history.ctr } : {}),
     },
-    lastProcessedDay: body.lastProcessedDay,
+    bounds: boundsOf(body),
     uploads: body.uploads,
   }
 }

@@ -7,17 +7,25 @@ import {
 } from './reads/channel-breakdowns.ts'
 import { type CityNumbers, channelCities } from './reads/channel-cities.ts'
 import { type CountryNumbers, channelCountries } from './reads/channel-countries.ts'
-import { type ChannelDayRevenue, channelDailyRevenue } from './reads/channel-daily-revenue.ts'
-import { type ChannelDayTotals, channelDailySeries } from './reads/channel-daily-series.ts'
+import {
+  type ChannelDayRevenue,
+  channelDailyRevenue,
+  earlierChannelDailyRevenue,
+} from './reads/channel-daily-revenue.ts'
+import {
+  type ChannelDayTotals,
+  channelDailySeries,
+  earlierChannelDailySeries,
+} from './reads/channel-daily-series.ts'
 import type {
   ChannelRangeRequest,
   ChannelRevenueRequest,
   InCurrency,
 } from './reads/channel-metrics.ts'
-import { channelRevenue, type Revenue } from './reads/channel-revenue.ts'
+import { channelRevenue, earlierChannelRevenue, type Revenue } from './reads/channel-revenue.ts'
 import { channelRevenueByFormat, type RevenueByFormat } from './reads/channel-revenue-by-format.ts'
 import { type ChannelSnippet, channelSnippet } from './reads/channel-snippet.ts'
-import { type ChannelTotals, channelTotals } from './reads/channel-totals.ts'
+import { type ChannelTotals, channelTotals, earlierChannelTotals } from './reads/channel-totals.ts'
 import { channelUsStates, type UsStateNumbers } from './reads/channel-us-states.ts'
 import {
   channelAgeGroups,
@@ -61,7 +69,15 @@ export interface Reads extends VideoDetailReads {
   videoContentTypes: { request: VideoRangeRequest; value: ContentTypeByVideo }
   lastProcessedDay: { request: DateRange; value: string | null }
   channelTotals: { request: ChannelRangeRequest; value: ChannelTotals }
+  /** `channelTotals` over a summary's earlier range, cached for 24 hours. */
+  earlierChannelTotals: { request: ChannelRangeRequest; value: ChannelTotals }
+  /** `channelRevenue` over a summary's earlier range, cached for 24 hours. */
+  earlierChannelRevenue: { request: ChannelRevenueRequest; value: Revenue }
   channelDailySeries: { request: ChannelRangeRequest; value: ChannelDayTotals[] }
+  /** `channelDailySeries` over a summary's earlier range, cached for 24 hours. */
+  earlierChannelDailySeries: { request: ChannelRangeRequest; value: ChannelDayTotals[] }
+  /** `channelDailyRevenue` over a summary's earlier range, cached for 24 hours. */
+  earlierChannelDailyRevenue: { request: ChannelRevenueRequest; value: ChannelDayRevenue[] }
   channelCountries: { request: ChannelRangeRequest; value: CountryNumbers }
   /** Every format: Google answers wrong numbers to a format filter on this read. */
   channelUsStates: { request: DateRange; value: UsStateNumbers }
@@ -99,7 +115,11 @@ export const catalogue: {
   lastProcessedDay,
   ...videoDetailCatalogue,
   channelTotals,
+  earlierChannelTotals,
+  earlierChannelRevenue,
   channelDailySeries,
+  earlierChannelDailySeries,
+  earlierChannelDailyRevenue,
   channelCountries,
   channelUsStates,
   channelCities,

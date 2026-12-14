@@ -1,6 +1,14 @@
 import { useId } from 'react'
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
+import {
+  RadioGroup,
+  RadioGroupItem,
+  radioGroupClasses,
+  radioGroupItemClasses,
+} from '@/components/ui/radio-group'
 import type { Option } from './ListSelect.tsx'
+
+const controlClasses = 'min-w-0 flex-[0_1_auto] text-[0.875rem] text-muted-foreground'
+const labelClasses = 'mb-[0.35rem] block'
 
 /**
  * One choice of a few, as Base UI's radio group drawn as one row of segments: the group is one tab
@@ -20,8 +28,8 @@ export function SegmentedControl<T extends string>({
 }) {
   const labelId = useId()
   return (
-    <div className="min-w-0 flex-[0_1_auto] text-[0.875rem] text-muted-foreground">
-      <span id={labelId} className="mb-[0.35rem] block">
+    <div className={controlClasses}>
+      <span id={labelId} className={labelClasses}>
         {label}
       </span>
       <RadioGroup
@@ -38,6 +46,34 @@ export function SegmentedControl<T extends string>({
           </RadioGroupItem>
         ))}
       </RadioGroup>
+    </div>
+  )
+}
+
+/**
+ * A segmented control's place in a placeholder (stillstats#357): the control's own wrapper, label and
+ * segments, each a box of its classes holding its text, with no radio and no handler, so the place
+ * takes the control's box and wraps where it does. The placeholder hides the text in its fill.
+ */
+export function SegmentedControlPlace({
+  label,
+  options,
+}: {
+  label: string
+  options: readonly Option<string>[]
+}) {
+  return (
+    <div className={controlClasses}>
+      <span data-slot="segmented-control-label" className={labelClasses}>
+        {label}
+      </span>
+      <div data-slot="radio-group" className={radioGroupClasses}>
+        {options.map((option) => (
+          <span key={option.value} data-slot="radio-group-item" className={radioGroupItemClasses}>
+            {option.label}
+          </span>
+        ))}
+      </div>
     </div>
   )
 }

@@ -1,4 +1,4 @@
-import { type VideoWindow, videoWindowDays } from '@creator-analytics/api-types'
+import { latestPublicUpload, type VideoWindow, videoWindowDays } from '@creator-analytics/api-types'
 import { analyticsHrefIn, latestVideoCardIn, viewsRowIn } from '../selectors/card.ts'
 import { comparedUploads, comparisonOf, daysProcessedOf, windowCovering } from './comparison.ts'
 import { readVideosAndSendHeldClicks, type Surface, type SurfaceOptions } from './page-watcher.ts'
@@ -48,7 +48,7 @@ export function latestVideoCard(options: SurfaceOptions): Surface {
         // Every format read counts toward the figure's cache result, since the figure waits on it:
         // one with no answer is not from the cache.
         async comparisonOf(video, answer) {
-          if (video.privacy !== 'public' || video.format === null || video.awaitingProcessing)
+          if (!latestPublicUpload(video) || video.format === null || video.awaitingProcessing)
             return { comparison: undefined, fromCache: true }
           const days = daysProcessedOf(video.publishedAt, answer.lastProcessedDay)
           if (days === 0) return { comparison: undefined, fromCache: true }

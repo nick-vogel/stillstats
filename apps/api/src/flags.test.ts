@@ -1,5 +1,5 @@
-// Limits: most of these tests read a test registry and values files in a temporary folder, since
-// the real registry is empty until a flagged epic's first ticket adds its release flag.
+// Limits: most of these tests read a test registry and values files in a temporary folder, so their
+// cases do not depend on which flags the real registry holds.
 
 import { mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'

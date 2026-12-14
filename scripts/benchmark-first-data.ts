@@ -330,6 +330,8 @@ async function main() {
     adminUserIds: new Set(),
     reporter,
     logger,
+    // Skip timing writes so the benchmark measures the same work it measured before stillstats#392.
+    timingWriter: { record() {} },
     webRoot: resolve(repoRoot, 'apps/web/dist'),
     siteRoot: resolve(repoRoot, 'apps/site/dist'),
   })

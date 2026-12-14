@@ -1,6 +1,7 @@
 import {
   appliedCopyOf,
   chartCards,
+  chartGroupings,
   chartModes,
   currencyOf,
   isLayout,
@@ -8,7 +9,9 @@ import {
   type Preferences,
   type PreferencesUpdate,
   pageSizes,
+  preferencesAnswerOf,
   type RevenueCurrency,
+  singleChartCards,
   themes,
   viewPreferences,
   visibilities,
@@ -19,6 +22,16 @@ import { isOneOf } from './one-of.ts'
 
 function isBoolean(value: unknown): boolean {
   return typeof value === 'boolean'
+}
+
+// A set of the charts the app knows, none twice. The order is not checked: the web app writes the
+// fixed chart order, and reads the set back in it.
+function isChartChoice(value: unknown): boolean {
+  return (
+    Array.isArray(value) &&
+    value.every((chart) => isOneOf(chartCards, chart)) &&
+    new Set(value).size === value.length
+  )
 }
 
 // The app versions of the build's release notes, which the "What's new" marker must be one of.
@@ -33,7 +46,10 @@ function isValueOf(
     revenueSources: isBoolean,
     rpmAdsAndPremiumOnly: isBoolean,
     chartMode: (value) => isOneOf(chartModes, value),
-    chartCard: (value) => isOneOf(chartCards, value),
+    chartCard: (value) => isOneOf(singleChartCards, value),
+    chartChoice: isChartChoice,
+    compareToEarlierRange: isBoolean,
+    chartGrouping: (value) => isOneOf(chartGroupings, value),
     currency: isRevenueCurrency,
     visibility: (value) => isOneOf(visibilities, value),
     sidebarOpen: isBoolean,
@@ -65,17 +81,17 @@ export function preferencesOf(
 }
 
 // The dismissals' times stay in the database: the answer says only that a prompt was dismissed.
-function savedValuesOf(row: typeof preferences.$inferSelect | undefined): Preferences {
-  if (!row) return {}
+function answerOf(row: typeof preferences.$inferSelect | undefined): Preferences {
+  if (!row) return preferencesAnswerOf({})
   const { userId: _userId, supportPromptDismissedAt, upgradePromptDismissedAt, ...values } = row
   const saved: Preferences = Object.fromEntries(
     Object.entries(values).filter(([, value]) => value !== null),
   )
-  return {
+  return preferencesAnswerOf({
     ...saved,
     ...(supportPromptDismissedAt === null ? {} : { supportPromptDismissed: true }),
     ...(upgradePromptDismissedAt === null ? {} : { upgradePromptDismissed: true }),
-  }
+  })
 }
 
 // The row's columns for the values given. The server stamps each dismissal's time; the web app
@@ -90,10 +106,13 @@ function columnsOf({ supportPromptDismissed, upgradePromptDismissed, ...values }
 
 const isScopeUsersRow = eq(preferences.userId, setting('app.user_id'))
 
-/** The scope's user's saved preferences, with every unsaved one left out. */
+/**
+ * The scope's user's saved preferences, with every unsaved one left out but the comparison switch
+ * and the chart grouping, which take their defaults.
+ */
 export async function readPreferences(tx: Scoped<'user'>): Promise<Preferences> {
   const [row] = await tx.sql.select().from(preferences).where(isScopeUsersRow)
-  return savedValuesOf(row)
+  return answerOf(row)
 }
 
 /** The scope's user's currency for revenue reads, from their saved preferences. */
@@ -113,7 +132,7 @@ export async function savePreferences(
     .values({ userId: setting('app.user_id'), ...columns })
     .onConflictDoUpdate({ target: preferences.userId, set: columns })
     .returning()
-  return savedValuesOf(row)
+  return answerOf(row)
 }
 
 /**

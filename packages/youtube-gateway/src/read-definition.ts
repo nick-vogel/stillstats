@@ -38,5 +38,10 @@ export interface ReadDefinition<R, V> {
    * enforces.
    */
   staleWindowMs?: number
+  /**
+   * How long a cached refusal answers, when it must leave the cache sooner than a value. Unset, a
+   * refusal stays as long as a value does.
+   */
+  refusalWindowMs?: number
   fetch(google: GoogleCalls, request: R): Promise<V>
 }

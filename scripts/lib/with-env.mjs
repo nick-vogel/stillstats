@@ -90,7 +90,7 @@ export function childEnv({ env, dotenv, sopsFile }) {
  * Each profile's fixed command, as an argument list, with pnpm's appended
  * arguments last. Each runs its package's own script through `pnpm --filter`,
  * the script CI and the images run bare with their own env, all but the walk,
- * which only runs here.
+ * and the timing pull, which only run here.
  */
 export const PROFILES = Object.freeze({
   migrate: ({ args }) => ['pnpm', '--filter', '@creator-analytics/database', 'migrate', ...args],
@@ -110,6 +110,9 @@ export const PROFILES = Object.freeze({
     'cold-cache-walk',
     ...args,
   ],
+  // The production timing pull takes the OpenPanel and GlitchTip hosts and read credentials from
+  // the env files, and the admin's session cookie from the shell, as the walk takes its cookie.
+  'perf-pull': ({ args }) => ['pnpm', '--filter', '@creator-analytics/api', 'perf-pull', ...args],
 })
 
 /**
@@ -121,6 +124,7 @@ export const PACKAGE_ENV_DIRS = Object.freeze({
   migrate: Object.freeze([]),
   'build:extension:staging': Object.freeze(['apps/extension']),
   'cold-cache-walk': Object.freeze([]),
+  'perf-pull': Object.freeze([]),
 })
 
 const STRAY_ENV_FILE = /^\.env(\..+)?$/

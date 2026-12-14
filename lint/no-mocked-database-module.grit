@@ -1,0 +1,15 @@
+language js
+
+// A vi.mock or vi.doMock of any relative module. biome.json runs it on every TypeScript file inside
+// packages/database, a test helper under src/ included, where every relative module, such as
+// ./retention-curves.ts, is a database module that lint/no-mocked-database.grit cannot name.
+or {
+  `vi.mock($specifier, $...)`,
+  `vi.doMock($specifier, $...)`
+} as $mock where {
+  $specifier <: or {
+    r"^['\"`]\.{1,2}/[^'\"`$]*['\"`]$",
+    `import($module)` where { $module <: r"^['\"`]\.{1,2}/[^'\"`$]*['\"`]$" }
+  },
+  register_diagnostic(span=$mock, message="A test that mocks the database cannot show which rows row-level security lets through (ADR 0002).")
+}

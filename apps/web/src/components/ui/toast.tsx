@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils'
 // creator scrolled. Its classes centre it in the window; beside the sidebar's column, app.css's
 // rule centres it in the screen to the sidebar's right instead (creator-analytics#508). It sits at
 // z-index 3: above the controls bar (z-index 1 in app.css) and the account menu's popup (z-index
-// 2, in dropdown-menu.tsx) (Nick, browser walk, 2026-10-11). The bottom space keeps it clear of a phone's home bar. The box is the notice box's look, its tint
+// 2, in popup-layer.ts) (Nick, browser walk, 2026-10-11). The bottom space keeps it clear of a phone's home bar. The box is the notice box's look, its tint
 // over the page's background so the page under it does not show through. The radii are important
 // because the visual system's `:focus-visible` rule sits outside Tailwind's layers and would
 // otherwise round the focused toast, or its ×, to 0.25rem. The backgrounds are the shorthand: the

@@ -1986,6 +1986,11 @@ describe('the web app in the visual system', () => {
       ],
     ],
     [
+      "net subscribers chart's every-format note",
+      '.placeholder-net-every-format-note',
+      [[null, '1']],
+    ],
+    [
       "launch chart's first-10 note",
       '.placeholder-first-rows-note',
       [
@@ -2190,6 +2195,9 @@ describe('the web app in the visual system', () => {
         'head-text': '.video-detail-head > div:not(.placeholder)',
         'audience-card': '.audience-column > [data-slot="card"]',
         'video-breakdown': '.video-detail-breakdowns > .video-detail-section',
+        // A summary card's place at its width with the summary rhythm on, which its placeholder
+        // holds (stillstats#317).
+        'summary-card': '.summary-grid[data-rhythm] > [data-card-type="ctr"]',
       }
 
       for (const [name, box] of Object.entries(containers)) {
@@ -2263,6 +2271,142 @@ describe('the web app in the visual system', () => {
     expect(valueIn(own, '.cursor-plot', 'height')).toBe('10rem')
     expect(valueIn(own, '.chart svg', 'height')).toBe('10rem')
   })
+
+  // With release_chart_toggles on (stillstats#290), the charts' section is marked toggled, and the
+  // stacked-charts breakpoint does not apply: each chart below the first plots at 6rem at every
+  // screen size, and its place in the placeholder holds the same.
+  const belowFirstToggled = {
+    plot: '.metric-charts-toggled .metric-chart ~ .metric-chart .cursor-plot',
+    svg: '.metric-charts-toggled .metric-chart ~ .metric-chart .chart svg',
+    placeholder: '.metric-charts-toggled .metric-chart ~ .metric-chart .placeholder-chart',
+  }
+
+  testWithoutDatabase(
+    'with the chart toggles, each chart below the first plots at 6rem at every screen size, and its place holds the same (stillstats#290)',
+    async () => {
+      const own = await webOwnSheet()
+
+      expect(valueIn(own, belowFirstToggled.plot, 'height')).toBe('6rem')
+      expect(valueIn(own, belowFirstToggled.svg, 'height')).toBe('6rem')
+      expect(valueIn(own, belowFirstToggled.placeholder, 'height')).toBe('6rem')
+      expect(valueIn(own, belowFirstToggled.placeholder, 'height')).toBe(
+        valueIn(own, belowFirstToggled.plot, 'height'),
+      )
+    },
+  )
+
+  testWithoutDatabase(
+    "the charts placeholder's upload marker row is as tall as the row it holds the place of (stillstats#290)",
+    async () => {
+      const own = await webOwnSheet()
+
+      expect(valueIn(own, '.placeholder-upload-markers', 'height')).toBe(
+        valueIn(own, '.upload-markers-track', 'height'),
+      )
+      expect(valueIn(own, '.placeholder-upload-markers', 'margin-inline-start')).toBe(
+        valueIn(own, '.upload-markers', 'padding-inline-start'),
+      )
+    },
+  )
+
+  // stillstats#291: the charts card's heading toggles wrap in a row, sized as the modes' buttons;
+  // each toggle's place is the landed toggle's box, its name hidden, so the row wraps where the
+  // landed one does; and the empty state's line has a place of its height.
+  testWithoutDatabase(
+    "the charts card's heading toggles wrap, sized as the modes' buttons, and their places hold the same boxes (stillstats#291)",
+    async () => {
+      const own = await webOwnSheet()
+
+      expect(valueIn(own, '.chart-toggles', 'display')).toBe('flex')
+      expect(valueIn(own, '.chart-toggles', 'flex-wrap')).toBe('wrap')
+      expect(valueIn(own, '.app .chart-toggles .button', 'padding')).toBe('0.5rem 1rem')
+      expect(valueIn(own, '.app .chart-toggles .button', 'font-size')).toBe('0.9375rem')
+      expect(valueIn(own, '.app .chart-toggles .button', 'padding')).toBe(
+        valueIn(own, '.app .metric-charts-modes .button', 'padding'),
+      )
+      // Its name is hidden in its fill, as the placeholders' one colour.
+      expect(valueIn(own, '.chart-toggles .placeholder-chart-toggle', 'color')).toBe('var(--line)')
+      expect(valueIn(own, '.chart-toggles .placeholder-chart-toggle', 'background')).toBe(
+        valueIn(own, '.placeholder', 'background'),
+      )
+      // The place carries the toggle's own classes, and no rule of its own changes its box.
+      const ownBox = rulesIn(own)
+        .filter(({ selector }) =>
+          selector.split(',').some((listed) => listed.trim().includes('placeholder-chart-toggle')),
+        )
+        .flatMap(({ body }) => body.split(';'))
+        .map((declaration) => declaration.split(':')[0]?.trim() ?? '')
+        .filter((name) => /^(padding|font|line-height|border|width|height|inline-size)/.test(name))
+      expect(ownBox).toEqual([])
+    },
+  )
+
+  // stillstats#357: the toolbar's place under the grouping is the landed toolbar's markup, its names
+  // hidden in the fill, so it takes the landed toolbar's box at every width.
+  testWithoutDatabase(
+    "the toolbar's place under the grouping hides its names in the fill, takes no pointer and keeps the landed toolbar's boxes (stillstats#357)",
+    async () => {
+      const own = await webOwnSheet()
+      const place = '.app .placeholder-metric-charts-toolbar'
+
+      expect(valueIn(own, '.placeholder-metric-charts-toolbar', 'pointer-events')).toBe('none')
+      // Every name in it, the label's and the segments' included, which Tailwind's muted colour
+      // classes would otherwise colour, takes the fill's colour.
+      expect(valueIn(own, `${place} *`, 'color')).toBe('var(--line)')
+      for (const box of [
+        `${place} .button`,
+        `${place} [data-slot="segmented-control-label"]`,
+        `${place} [data-slot="radio-group-item"]`,
+      ]) {
+        expect(valueIn(own, box, 'background')).toBe(valueIn(own, '.placeholder', 'background'))
+      }
+      const ownBox = rulesIn(own)
+        .filter(({ selector }) =>
+          selector
+            .split(',')
+            .some((listed) => listed.trim().includes('placeholder-metric-charts-toolbar')),
+        )
+        .flatMap(({ body }) => body.split(';'))
+        .map((declaration) => declaration.split(':')[0]?.trim() ?? '')
+        .filter((name) =>
+          /^(padding|margin|gap|font|line-height|border|width|height|inline-size|display)/.test(
+            name,
+          ),
+        )
+      expect(ownBox).toEqual([])
+    },
+  )
+
+  testWithoutDatabase(
+    "the empty state's line is one line of 0.9375rem text, and its place as tall (stillstats#291)",
+    async () => {
+      const own = await webOwnSheet()
+
+      expect(valueIn(own, '.charts-empty', 'font-size')).toBe('0.9375rem')
+      expect(valueIn(own, '.charts-empty', 'line-height')).toBe('1.6')
+      expect(valueIn(own, '.placeholder-charts-empty', 'height')).toBe('calc(0.9375rem * 1.6)')
+    },
+  )
+
+  // stillstats#291: the rule needs .metric-charts-toggled, which only the section and its
+  // placeholder carry with release_chart_toggles on. With the flag off, the section's tracks
+  // stretch to a taller row as they did before the toggles.
+  testWithoutDatabase(
+    "the charts card's controls keep their heights when the card grows to a taller row, with the toggles on only (stillstats#291)",
+    async () => {
+      const own = await webOwnSheet()
+
+      expect(
+        valueIn(own, '[data-card-type="charts"] > .metric-charts-toggled', 'align-content'),
+      ).toBe('start')
+      const flagOff = rulesIn(own)
+        .filter(({ body }) => /(^|;)\s*align-content\s*:/.test(body))
+        .flatMap(({ selector }) => selector.split(',').map((listed) => listed.trim()))
+        .filter((listed) => /\.metric-charts(?![\w-])/.test(listed))
+        .filter((listed) => !listed.includes('.metric-charts-toggled'))
+      expect(flagOff).toEqual([])
+    },
+  )
 
   // The label's button stretches an absolute ::after over the whole card. The RPM line's own button
   // sits above it, so a press on the line chooses RPM, not revenue. The browser walk presses it.

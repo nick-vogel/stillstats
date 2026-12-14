@@ -1,6 +1,9 @@
 import {
   type ChannelDay,
+  type ChartCard,
+  type ChartGrouping,
   otherSourcesOf,
+  type RangeBounds,
   type RevenueAmounts,
   type RevenueCurrency,
   revenueSourceSortKeys,
@@ -8,18 +11,14 @@ import {
   videoWindowDays,
   type WindowChoice,
 } from '@creator-analytics/api-types'
-import { rangeDaysOf } from './custom-range.ts'
+import { mostPeriodsOf, type Period, periodCountOf, periodNameOf } from './chart-grouping.ts'
+import { prefillOf, rangeDaysOf } from './custom-range.ts'
 import { ctrTextOf, daysCarryHistory } from './history.ts'
 import { everyMetric, type MetricSet, rpmShownIn } from './metric-set.ts'
 import { moneyTextOf, rpmOf } from './revenue.ts'
+import { isWindowAfterPublish } from './route.ts'
 import { isSourceColumn, sortAnnouncementOf, type TableSort } from './tables.ts'
-import {
-  axisLabelOf,
-  type ChartDay,
-  daysCarryRevenue,
-  type NumberColumn,
-  numberColumns,
-} from './views-chart.ts'
+import { daysCarryRevenue, type NumberColumn, numberColumns } from './views-chart.ts'
 import { watchHoursTextOf } from './watch-hours.ts'
 
 /**
@@ -34,8 +33,57 @@ export type RevenueColumn = (typeof revenueColumns)[number]
 export const historyColumns = ['impressions', 'ctr'] as const
 export type HistoryColumn = (typeof historyColumns)[number]
 
+export function isHistoryColumn(column: string): column is HistoryColumn {
+  return (historyColumns as readonly string[]).includes(column)
+}
+
 /** The columns that hold a number: every day's, then the history's, then the revenue's. */
 export type ValueColumn = NumberColumn | HistoryColumn | RevenueColumn
+
+/**
+ * The value columns each chart's place puts in the numbers table (stillstats#397): its own metric's
+ * column, the revenue chart's revenue with RPM's place right after it, RPM's own column with the
+ * revenue sources after it, and none for a chart the table has no column of.
+ */
+const chartColumns: Record<ChartCard, readonly ValueColumn[]> = {
+  engagedViews: ['engagedViews'],
+  views: ['views'],
+  watchTime: ['estimatedMinutesWatched'],
+  revenue: ['estimatedRevenue'],
+  rpm: ['rpm', ...revenueSourceSortKeys],
+  impressions: ['impressions'],
+  ctr: ['ctr'],
+  subscribersGained: [],
+  averageViewDuration: [],
+  subscribers: [],
+}
+
+/** Every value column, in the fixed column order `valueCellsOf` gives them in. */
+const fixedValueColumns: readonly ValueColumn[] = [
+  ...numberColumns,
+  ...historyColumns,
+  ...revenueColumns,
+]
+
+/**
+ * With `release_chart_toggles` on, the numbers table's value columns in the order of a screen's
+ * charts (stillstats#397), the order of its cards (`chartOrderOf`, or a video's detail screen's
+ * `detailCharts`): each chart's columns at its place, RPM and then the revenue sources right after
+ * the revenue. Where the charts hold no views chart, as on a video's detail screen, whose engaged
+ * views card carries the views, views sits right after engaged views. Every value column the charts
+ * place nowhere follows, in the fixed column order, so the list always holds every value column;
+ * which of them show is `viewsTableOf`'s.
+ */
+export function tableColumnOrderOf(charts: readonly ChartCard[]): ValueColumn[] {
+  const viewsCharted = charts.includes('views')
+  const placed = charts.flatMap((chart) =>
+    chart === 'engagedViews' && !viewsCharted
+      ? (['engagedViews', 'views'] as const)
+      : chartColumns[chart],
+  )
+  const unique = [...new Set(placed)]
+  return [...unique, ...fixedValueColumns.filter((column) => !unique.includes(column))]
+}
 
 type CellText = (value: number, locale?: string) => string
 
@@ -87,6 +135,22 @@ function columnShownIn(column: ValueColumn, metrics: MetricSet): boolean {
 }
 
 /**
+ * Whether the numbers table is expected to show a column beside the day before the answer lands
+ * (stillstats#333): a value column whose metric is in the set, the revenue columns only with the
+ * channel's revenue consent, as a channel without it gets no revenue. Impressions and CTR count
+ * whenever they are in the set, since only the answer tells whether the days carry the stored
+ * history, as `chartsExpectedOf` counts their charts.
+ */
+export function tableExpectedIn(metrics: MetricSet, revenueConsented: boolean): boolean {
+  const columns: ValueColumn[] = [
+    ...numberColumns,
+    ...historyColumns,
+    ...(revenueConsented ? revenueColumns : []),
+  ]
+  return columns.some((column) => columnShownIn(column, metrics))
+}
+
+/**
  * Every column the numbers table under the charts can show: the day, then its numbers, then the
  * history's columns, which show only when the days carry the stored history, then the revenue
  * columns, which show only when the days carry revenue.
@@ -116,11 +180,24 @@ export type ViewsTotal = Record<NumberColumn, number> &
   Partial<RevenueAmounts> &
   Pick<ChannelDay, 'impressions' | 'ctr'> & { currency?: RevenueCurrency }
 
-/** One row of the table, as the screen shows it: a text for each of the table's columns. */
-export type ViewsRow = { day: string } & Partial<Record<ValueColumn, string>>
+/**
+ * One row of the table, as the screen shows it: a text for each of the table's columns, and under a
+ * grouping, how much of its period the row holds ("4 of 7 days"), and how much of it the stored
+ * history holds for its impressions and CTR, when less.
+ */
+export type ViewsRow = {
+  /** The row's own key: its period's first day, as two weeks a year apart share a name. */
+  key: string
+  day: string
+  partial?: string
+  historyPartial?: string
+} & Partial<Record<ValueColumn, string>>
 
 export interface ViewsTable {
-  /** The columns the table shows, in order: the day, then its numbers. */
+  /**
+   * The columns the table shows, in order: the day, then its numbers, in the fixed column order or
+   * the screen's cards' (`order`, stillstats#397).
+   */
   columns: ['day', ...ValueColumn[]]
   /** The sort in force: the one asked for, or newest day first when its column is hidden. */
   sort: ViewsSort
@@ -132,9 +209,10 @@ export interface ViewsTable {
   total: Partial<Record<ValueColumn, string>>
 }
 
-interface DayInWindow {
-  day: ChartDay
-  /** The day's place in the window: its first day is 0. */
+interface PeriodInWindow {
+  /** The period the row stands for: the day itself under Day. */
+  period: Period
+  /** The period's place in the window: its first period is 0. */
   place: number
 }
 
@@ -158,7 +236,7 @@ function columnValueOf(
   column: ValueColumn,
   adsAndPremiumOnly: boolean,
 ): number | null {
-  if (column === 'impressions' || column === 'ctr') return numbers[column] ?? null
+  if (isHistoryColumn(column)) return numbers[column] ?? null
   if (column === 'rpm')
     return rpmOf(rpmRevenueOf(amountsOf(numbers), adsAndPremiumOnly), numbers.engagedViews)
   if (column !== 'otherSources') return numbers[column] ?? 0
@@ -170,13 +248,13 @@ function columnValueOf(
  * for a day with no RPM.
  */
 function sortValueOf(
-  { day, place }: DayInWindow,
+  { period, place }: PeriodInWindow,
   column: ViewsColumn,
   adsAndPremiumOnly: boolean,
 ): number | null {
-  // The dates, and the days after publish, run in the window's order, so its place sorts both.
+  // The periods, and the days after publish, run in the window's order, so its place sorts both.
   if (column === 'day') return place
-  return columnValueOf(day, column, adsAndPremiumOnly)
+  return columnValueOf(period.point, column, adsAndPremiumOnly)
 }
 
 function numberTextsOf(
@@ -201,14 +279,14 @@ function compareValues(a: number | null, b: number | null, sign: number): number
 }
 
 function sorted(
-  days: DayInWindow[],
+  periods: PeriodInWindow[],
   { column, direction }: ViewsSort,
   adsAndPremiumOnly: boolean,
-): DayInWindow[] {
+): PeriodInWindow[] {
   const sign = direction === 'ascending' ? 1 : -1
-  const sortKeyOf = (day: DayInWindow) => sortValueOf(day, column, adsAndPremiumOnly)
-  // A tie keeps the newest day first, so the order never depends on the sort before it.
-  return days.toSorted(
+  const sortKeyOf = (row: PeriodInWindow) => sortValueOf(row, column, adsAndPremiumOnly)
+  // A tie keeps the newest period first, so the order never depends on the sort before it.
+  return periods.toSorted(
     (a, b) => compareValues(sortKeyOf(a), sortKeyOf(b), sign) || b.place - a.place,
   )
 }
@@ -223,10 +301,15 @@ function sorted(
  * empty on a day it does not hold, the total row the history's over the range. Each value column
  * shows only when its metric is in the metric set (`metrics`, stillstats#124), every metric by
  * default: Revenue only's set gives the date and the revenue alone, with the source columns under
- * the same rule (stillstats#102).
+ * the same rule (stillstats#102). Its rows are the periods `periodsOf` groups the days into
+ * (stillstats#249), each day on its own under Day: each row is named for its period and, under a
+ * grouping, carries how much of it the range and the history hold. Its value columns run in the
+ * fixed column order, or, given `order`, a screen's charts in the order of its cards with
+ * `release_chart_toggles` on, in that order (`tableColumnOrderOf`, stillstats#397): the order moves
+ * the columns, the rows' texts and the total row's with them, and never changes which show.
  */
 export function viewsTableOf(
-  days: ChartDay[],
+  periods: Period[],
   total: ViewsTotal,
   asked: ViewsSort,
   locale?: string,
@@ -234,23 +317,40 @@ export function viewsTableOf(
     sources = false,
     adsAndPremiumOnly = false,
     metrics = everyMetric,
-  }: { sources?: boolean; adsAndPremiumOnly?: boolean; metrics?: MetricSet } = {},
+    order,
+  }: {
+    sources?: boolean
+    adsAndPremiumOnly?: boolean
+    metrics?: MetricSet
+    order?: readonly ChartCard[] | undefined
+  } = {},
 ): ViewsTable {
-  const cells = valueCellsOf(
+  const days = periods.map(({ point }) => point)
+  const fixed = valueCellsOf(
     daysCarryRevenue(days) ? total.currency : undefined,
     daysCarryHistory(days),
+  )
+  const columnOrder = order && tableColumnOrderOf(order)
+  const cells = (
+    columnOrder
+      ? fixed.toSorted((a, b) => columnOrder.indexOf(a.column) - columnOrder.indexOf(b.column))
+      : fixed
   )
     .filter(({ column }) => sources || !isSourceColumn(column))
     .filter(({ column }) => columnShownIn(column, metrics))
   const columns: ViewsTable['columns'] = ['day', ...cells.map(({ column }) => column)]
   const sort = (columns as string[]).includes(asked.column) ? asked : defaultViewsSort
+  const historyShown = cells.some(({ column }) => isHistoryColumn(column))
   const rows = sorted(
-    days.map((day, place) => ({ day, place })),
+    periods.map((period, place) => ({ period, place })),
     sort,
     adsAndPremiumOnly,
-  ).map(({ day }) => ({
-    day: axisLabelOf(day, locale),
-    ...numberTextsOf(day, cells, adsAndPremiumOnly, locale),
+  ).map(({ period }) => ({
+    key: period.start,
+    day: periodNameOf(period, locale),
+    ...(period.partial ? { partial: period.partial } : {}),
+    ...(historyShown && period.historyPartial ? { historyPartial: period.historyPartial } : {}),
+    ...numberTextsOf(period.point, cells, adsAndPremiumOnly, locale),
   }))
   return { columns, sort, rows, total: numberTextsOf(total, cells, adsAndPremiumOnly, locale) }
 }
@@ -267,17 +367,58 @@ export function numbersTableBoxRowsOf(sources: boolean): number {
 }
 
 /**
- * The rows the numbers table is expected to show over a window, so its placeholder takes its
- * height: its box's rows, with as many body rows as the answer is expected to hold up to ten. A
- * calendar window and a window after publish hold every day, as a video older than the window
- * answers; a video still inside its window answers fewer, and so does a channel younger than its
- * window. A custom range holds its own count of days, as a window of that length does. Lifetime,
- * whose days come only with the answer, holds the whole box.
+ * The days a window is expected to hold before the answer lands (stillstats#357). A calendar window
+ * and a window after publish hold every day, as a video older than the window answers; a video
+ * still inside its window answers fewer, and so does a channel younger than its window. A custom
+ * range holds its own count of days, as a window of that length does. Lifetime, whose days come
+ * only with the answer, has none. With `bounds`, the channel's days from its last answer, Lifetime
+ * and a calendar window hold the days they cut it to (`prefillOf`), as the answer will
+ * (stillstats#336).
  */
-export function numbersTableRowsOf(choice: WindowChoice, sources: boolean): number {
+export function windowDaysOf(
+  choice: WindowChoice,
+  bounds: RangeBounds | null = null,
+): number | null {
+  if (bounds !== null && !isWindowAfterPublish(choice.window)) {
+    const { from, to } = prefillOf(choice, bounds)
+    return from === '' ? null : Math.max(0, rangeDaysOf({ from, to }))
+  }
+  if (choice.window === 'lifetime') return null
+  return choice.window === 'custom' ? rangeDaysOf(choice.range) : videoWindowDays[choice.window]
+}
+
+/**
+ * The rows the numbers table is expected to show over a window under `grouping`, so its placeholder
+ * takes its height: its box's rows, with as many body rows as the window is expected to hold periods
+ * up to ten. A custom range holds the periods its own days fall in (`periodCountOf`). Under a
+ * grouping (stillstats#336), `bounds`, the channel's days from its last answer when there is one,
+ * start and end Lifetime and a calendar window as the API does (`prefillOf`). Otherwise a window holds
+ * the most periods its days (`windowDaysOf`) can fall in (`mostPeriodsOf`), and Lifetime the whole
+ * box.
+ */
+export function numbersTableRowsOf(
+  choice: WindowChoice,
+  sources: boolean,
+  grouping: ChartGrouping,
+  bounds: RangeBounds | null,
+): number {
   const box = numbersTableBoxRowsOf(sources)
-  if (choice.window === 'lifetime') return box
-  const days =
-    choice.window === 'custom' ? rangeDaysOf(choice.range) : videoWindowDays[choice.window]
-  return box - shownBodyRows + Math.min(days, shownBodyRows)
+  const periods = periodsExpectedOf(choice, grouping, bounds)
+  if (periods === null) return box
+  return box - shownBodyRows + Math.min(periods, shownBodyRows)
+}
+
+/** The periods a window is expected to hold under `grouping`, as `numbersTableRowsOf` counts them. */
+function periodsExpectedOf(
+  choice: WindowChoice,
+  grouping: ChartGrouping,
+  bounds: RangeBounds | null,
+): number | null {
+  const cut = grouping !== 'day' && bounds !== null && !isWindowAfterPublish(choice.window)
+  if (choice.window === 'custom' || cut) {
+    const { from, to } = prefillOf(choice, bounds)
+    return from === '' ? null : periodCountOf(from, to, grouping)
+  }
+  const days = windowDaysOf(choice)
+  return days === null ? null : mostPeriodsOf(days, grouping)
 }

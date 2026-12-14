@@ -453,6 +453,7 @@ describe('seam 1: sign in with Google', () => {
         'GET /api/admin/feedback',
         'PUT /api/admin/feedback/:id/done',
         'DELETE /api/admin/feedback/:id/done',
+        'GET /api/admin/request-timings',
       ]),
     )
 

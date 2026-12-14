@@ -59,6 +59,18 @@ export function scopeNow(): SQL {
   return sql`${setting('app.now')}::timestamptz`
 }
 
+/**
+ * Whether `column` is older than `interval` by the scope's clock. Subtracted in UTC because a
+ * calendar interval on a timestamptz follows the session TimeZone and would move the cut-off across
+ * a daylight saving change. A null value fails it.
+ */
+export function olderThan(
+  column: SQLWrapper,
+  interval: `${number} ${'day' | 'days' | 'month' | 'months' | 'year' | 'years'}`,
+): SQL {
+  return sql`${column} < ((${scopeNow()} at time zone 'UTC') - interval '${sql.raw(interval)}') at time zone 'UTC'`
+}
+
 export function isScopeUser(userId: SQLWrapper): SQL {
   return sql`${userId} = ${setting('app.user_id')}`
 }
@@ -139,6 +151,13 @@ export function gatewayReadPolicies(table: string): PgPolicy[] {
 }
 
 /**
+ * Admits every row to `app_web` in the admin scope, to read only, and no row to any other scope.
+ */
+export function adminSelectPolicy(table: string): PgPolicy {
+  return pgPolicy(`${table}_admin_select`, { for: 'select', to: webRole, using: inScope('admin') })
+}
+
+/**
  * Admits every row to `app_web` in the admin scope, to read and to update, and no row to any other
  * scope. A policy admits rows, not columns: the table's column grant is what holds the update to
  * the columns the admin scope may change.
@@ -146,7 +165,7 @@ export function gatewayReadPolicies(table: string): PgPolicy[] {
 export function adminPolicies(table: string): PgPolicy[] {
   const admitted = inScope('admin')
   return [
-    pgPolicy(`${table}_admin_select`, { for: 'select', to: webRole, using: admitted }),
+    adminSelectPolicy(table),
     pgPolicy(`${table}_admin_update`, {
       for: 'update',
       to: webRole,

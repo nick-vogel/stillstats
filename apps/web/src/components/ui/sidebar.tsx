@@ -161,7 +161,7 @@ function SidebarMenuButton({
   return (
     <Tooltip disabled={state !== 'collapsed'}>
       {comp}
-      <TooltipContent side="right" align="center" className="max-md:hidden">
+      <TooltipContent layer="top" side="right" align="center" className="max-md:hidden">
         {tooltip}
       </TooltipContent>
     </Tooltip>

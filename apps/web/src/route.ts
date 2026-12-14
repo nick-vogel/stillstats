@@ -1,7 +1,9 @@
 import {
   type ChartCard,
+  type ChartGrouping,
   type ChartMode,
   chartCards,
+  chartGroupings,
   chartModes,
   customRangeOfDays,
   defaultVideoWindow,
@@ -22,6 +24,7 @@ import {
   videoSortKeys,
   videoWindows,
   visibilities,
+  type WindowAfterPublish,
   type WindowChoice,
   windowsAfterPublish,
 } from '@creator-analytics/api-types'
@@ -51,11 +54,17 @@ interface RouteControls {
    */
   chart?: ChartMode
   /**
-   * The card whose chart shows on a screen too small to stack the charts, under the query key
-   * `card`. Absent: the saved preference, then the default (`chartCardOf`). Present, it wins over
-   * both.
+   * The chart choice, under the query key `card`: one chart or several, comma-separated, in the
+   * fixed chart order (`chartCards`). Absent: the saved preference, then no choice
+   * (`chartChoiceOf`). Present, it wins over both. A link made before the choice became a set
+   * names one chart, which reads as a set of one (stillstats#289).
    */
-  chartCard?: ChartCard
+  chartChoice?: ChartCard[]
+  /**
+   * The channel summary's chart grouping, under the query key `group`. Absent: the saved
+   * preference, then the default (`chartGroupingOf`). Present, it wins over both.
+   */
+  chartGrouping?: ChartGrouping
   /**
    * How many videos a page of the list shows. Absent: the saved preference, then the default
    * (`pageSizeOf`). Present, it wins over both.
@@ -153,7 +162,9 @@ export function isWindowAfterPublish(window: VideoWindow): boolean {
 }
 
 /** Whether a window is a calendar window: the last 7, 28, 90 or 365 days, or a custom range. */
-export function isCalendarWindow(window: VideoWindow): boolean {
+export function isCalendarWindow(
+  window: VideoWindow,
+): window is Exclude<VideoWindow, 'lifetime' | WindowAfterPublish> {
   return window !== 'lifetime' && !isWindowAfterPublish(window)
 }
 
@@ -225,7 +236,8 @@ export function listRouteOf(search: string): Route {
   const { window } = windowChoice
   const channel = query.get('channel')
   const chart = query.get('chart')
-  const chartCard = query.get('card')
+  const chartChoice = chartChoiceOfText(query.get('card'))
+  const chartGrouping = query.get('group')
   const pageSize = pageSizeOfText(query.get('pageSize'))
   const visibility = query.get('visibility')
   const trafficSource = query.get('trafficSource')
@@ -236,13 +248,23 @@ export function listRouteOf(search: string): Route {
     sort: sortAllowedIn(window, query.get('sort')),
     format: oneOf(videoFormatFilters, query.get('format'), defaultRoute.format),
     ...(isOneOf(chartModes, chart) ? { chart } : {}),
-    ...(isOneOf(chartCards, chartCard) ? { chartCard } : {}),
+    ...(chartChoice.length > 0 ? { chartChoice } : {}),
+    ...(isOneOf(chartGroupings, chartGrouping) ? { chartGrouping } : {}),
     ...(pageSize ? { pageSize } : {}),
     ...(isOneOf(visibilities, visibility) ? { visibility } : {}),
     ...(isOneOf(reachTrafficSourceTypes, trafficSource) ? { trafficSource } : {}),
     ...(minImpressions ? { minImpressions } : {}),
     ...(channel ? { channel } : {}),
   }
+}
+
+/**
+ * The charts the `card` query value names, each once, in the fixed chart order. A name the app does
+ * not know is skipped. The address carries no empty choice: no chart named reads as none.
+ */
+function chartChoiceOfText(text: string | null): ChartCard[] {
+  const names = new Set((text ?? '').split(','))
+  return chartCards.filter((card) => names.has(card))
 }
 
 export function pageSizeOfText(text: string | null): PageSize | undefined {
@@ -291,9 +313,9 @@ export function routeOf(path: string, search: string): Route {
 
 /**
  * The query string of a route, with each default of the list left out: empty for the default route
- * of the first channel, so /app/ stays the list's address. A chart mode, a chart card, a page
- * size and a visibility are written whenever the route has one, the default included, because a
- * value in the address wins over a saved one.
+ * of the first channel, so /app/ stays the list's address. A chart mode, a chart card, a chart
+ * grouping, a page size and a visibility are written whenever the route has one, the default
+ * included, because a value in the address wins over a saved one.
  */
 export function searchOf(route: Route): string {
   const query = new URLSearchParams(route.channel ? { channel: route.channel } : {})
@@ -307,7 +329,9 @@ export function searchOf(route: Route): string {
   if (route.trafficSource) query.set('trafficSource', route.trafficSource)
   if (route.minImpressions) query.set('minImpressions', String(route.minImpressions))
   if (route.chart) query.set('chart', route.chart)
-  if (route.chartCard) query.set('card', route.chartCard)
+  const chartChoice = chartCards.filter((card) => route.chartChoice?.includes(card))
+  if (chartChoice.length > 0) query.set('card', chartChoice.join(','))
+  if (route.chartGrouping) query.set('group', route.chartGrouping)
   if (route.pageSize) query.set('pageSize', String(route.pageSize))
   if (route.visibility) query.set('visibility', route.visibility)
   if (route.listWindow) {
@@ -320,7 +344,12 @@ export function searchOf(route: Route): string {
   if (route.feedback && route.feedback !== 'video_list') query.set('screen', route.feedback)
   // Written by hand, so the ids' commas stay commas: an id holds only letters, digits, - and _.
   const curves = route.retention && route.curves?.length ? `curves=${route.curves.join(',')}` : ''
-  const search = [query.toString(), curves].filter(Boolean).join('&')
+  // The chart names hold only letters, so the only character the query escapes in `card` is its
+  // comma, which goes back to a comma, so one chart's link stays as it was before the set.
+  const controls = query
+    .toString()
+    .replace(/(^|&)card=[^&]*/, (card) => card.replaceAll('%2C', ','))
+  const search = [controls, curves].filter(Boolean).join('&')
   return search ? `?${search}` : ''
 }
 
@@ -439,17 +468,26 @@ export function routeWithChartMode(route: Route, chart: ChartMode): Route {
 }
 
 /**
- * The route after a card chooses the chart a screen too small to stack the charts shows. The page, the
- * chart mode and the controls stay.
+ * The route after the creator changes the charts' grouping. The page and the controls stay: the
+ * grouping changes only how the charts and the numbers table group the same days.
  */
-export function routeWithChartCard(route: Route, chartCard: ChartCard): Route {
-  return { ...route, chartCard }
+export function routeWithChartGrouping(route: Route, chartGrouping: ChartGrouping): Route {
+  return { ...route, chartGrouping }
+}
+
+/**
+ * The route after the creator changes the chart choice. The page, the chart mode and the controls
+ * stay.
+ */
+export function routeWithChartChoice(route: Route, chartChoice: ChartCard[]): Route {
+  return { ...route, chartChoice }
 }
 
 /** The address's name for each preference it can carry. */
 const routeKeysOfPreferences = {
   chartMode: 'chart',
-  chartCard: 'chartCard',
+  chartChoice: 'chartChoice',
+  chartGrouping: 'chartGrouping',
   pageSize: 'pageSize',
   visibility: 'visibility',
 } as const satisfies Partial<Record<keyof Preferences, keyof Route>>
@@ -478,9 +516,19 @@ export function routeAfterFailedSave(route: Route, change: Preferences): Route {
   let after = route
   for (const [preference, routeKey] of Object.entries(routeKeysOfPreferences)) {
     const value = change[preference as keyof typeof routeKeysOfPreferences]
-    if (value !== undefined && after[routeKey] === value) after = routeWithout(after, routeKey)
+    if (value !== undefined && isSameValue(after[routeKey], value)) {
+      after = routeWithout(after, routeKey)
+    }
   }
   return after
+}
+
+// A chart choice is compared by its charts, as the route's set and the change's are two arrays.
+function isSameValue(routeValue: unknown, value: unknown): boolean {
+  if (Array.isArray(routeValue) && Array.isArray(value)) {
+    return routeValue.length === value.length && routeValue.every((item) => value.includes(item))
+  }
+  return routeValue === value
 }
 
 /**
@@ -541,7 +589,8 @@ export function routeToSponsorReport(route: Route, video: string): Route {
 /**
  * The list a detail screen, Settings, the Audience screen, "What's new", the feedback form, the
  * admin feedback screen or its Grants tab was opened from, on
- * the same channel, window, sort, format, page, chart mode, chart card, page size and visibility.
+ * the same channel, window, sort, format, page, chart mode, chart card, chart grouping, page size
+ * and visibility.
  * The list's own window, kept by the Audience screen or the retention comparison when the screen's
  * is another (`listWindow`), comes back, and a sort it cannot sort by is newest first.
  */

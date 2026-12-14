@@ -1,0 +1,90 @@
+name: Public repository
+
+# The public repository check (.claude/rules/public-repository.md, scripts/check-private-terms.mjs) on every
+# push to any branch and every pull request, the title and body included. CI holds no private list, so the list
+# check prints its note here and only the checks that need no list run: a home folder path, an IP address
+# outside the documentation ranges, a Cloudflare Access team domain other than example.cloudflareaccess.com, and
+# an author or committer address that is not a GitHub noreply address.
+#
+# This is its own workflow, not a job in ci.yml: ci.yml runs pushes on main only, and the `edited` type here
+# would rerun its whole suite on every title or body edit. A push to a pull request's branch also fires
+# `synchronize`, so the tree is read twice; the job reads no packages and ends in seconds, and the push run
+# is the only one a branch with no pull request gets.
+on:
+  push:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Nothing private lands
+    # A push that deletes a branch adds nothing to read.
+    if: ${{ !github.event.deleted }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # The whole history, so a push's previous tip and a pull request's base are commits in the clone.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+      # The script imports nothing outside Node, so there is no install.
+      - name: The tree
+        run: node scripts/check-private-terms.mjs
+      # A push to any branch but main reads all the branch holds beyond main, so merging main in reads none of
+      # main's own history, and a push whose run a later push superseded in the queue is still read. A push to
+      # main reads from its previous tip, and a push that creates main reads all its history. A push to main whose
+      # previous tip the clone lacks, as after a force push, reads the tip's own commit and then fails, since what
+      # the push replaced cannot be read.
+      - name: The lines, messages and addresses the push adds
+        if: github.event_name == 'push'
+        env:
+          BEFORE: ${{ github.event.before }}
+          CREATED: ${{ github.event.created }}
+        run: |
+          missing=
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            range="origin/main..$GITHUB_SHA"
+          elif [ "$CREATED" = true ]; then
+            range="$GITHUB_SHA"
+          elif git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            range="$BEFORE..$GITHUB_SHA"
+          else
+            missing=true
+            if git rev-parse -q --verify "$GITHUB_SHA^1" >/dev/null; then
+              range="$GITHUB_SHA^1..$GITHUB_SHA"
+            else
+              range="$GITHUB_SHA"
+            fi
+          fi
+          echo "Reading $range"
+          status=0
+          node scripts/check-private-terms.mjs --range "$range" || status=$?
+          if [ -n "$missing" ]; then
+            echo "::error::The clone lacks main's previous tip $BEFORE, so what this push replaced cannot be read"
+            exit 1
+          fi
+          exit "$status"
+      # A pull request from a fork fires no push here, so its commits are read at this step.
+      - name: The lines, messages and addresses the pull request adds
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/check-private-terms.mjs --range "$BASE_SHA..$HEAD_SHA"
+      - name: The pull request's title and body
+        if: github.event_name == 'pull_request'
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+          BODY: ${{ github.event.pull_request.body }}
+        run: printf '%s\n\n%s\n' "$TITLE" "$BODY" | node scripts/check-private-terms.mjs --stdin

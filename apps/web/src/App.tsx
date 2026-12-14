@@ -32,7 +32,11 @@ import type {
   SupportAnswer,
   Theme,
 } from '@creator-analytics/api-types'
-import { appliedCopyOf, defaultVideoWindow } from '@creator-analytics/api-types'
+import {
+  appliedCopyOf,
+  defaultVideoWindow,
+  preferencesAnswerOf,
+} from '@creator-analytics/api-types'
 import {
   type KeyboardEvent,
   lazy,
@@ -47,6 +51,7 @@ import {
 import { SidebarProvider, useSidebarColumn } from '@/components/ui/sidebar'
 import { Toaster } from '@/components/ui/toast'
 import { track } from './analytics.ts'
+import { ChangeSwitch } from './ChangeSwitch.tsx'
 import {
   ChannelSummaryFigures,
   type SummaryEdit,
@@ -58,6 +63,7 @@ import { ControlsBar, useChannelBounds } from './ControlsBar.tsx'
 import { CanUpgradeContext, canUpgradeOf, channelPaidOf } from './can-upgrade.ts'
 import { channelTitleOf, selectedChannelOf } from './channel-picker.ts'
 import { summaryShownFor } from './channel-summary.ts'
+import { flagOf } from './client-settings.ts'
 import {
   type ConsentLanding,
   type ConsentRequest,
@@ -547,6 +553,8 @@ export function App({
   const [preferencesRead, setPreferencesRead] = useState(() => signedInBootstrap !== null)
   // The values the server last confirmed, which a failed save goes back to.
   const confirmed = useRef<Preferences>(signedInBootstrap?.preferences ?? {})
+  const [confirmedSaved, setConfirmedSaved] = useState<Preferences>(() => confirmed.current)
+  const [confirmedNow] = useState(() => () => confirmed.current)
   // Whether a reset has succeeded since the screen opened, so a first read that lands after it,
   // with the values the server held before it, puts none of them back.
   const resetSinceOpened = useRef(false)
@@ -699,6 +707,11 @@ export function App({
   const screenSwitches = screenSwitchesOf(shownSaved)
   const metrics = metricSetOf(shownSaved)
   const studioLinkView = studioLinkViewOf(shownSaved)
+  const summaryRhythm = flagOf(clientSettings, 'release_summary_rhythm')
+  // Whether the summary's cards compare with the earlier range (stillstats#248). Until
+  // stillstats#259 removes the rhythm flag, the change rides on it, so it never lands on the old
+  // fixed-height cards.
+  const cardComparison = flagOf(clientSettings, 'release_card_comparison') && summaryRhythm
   const shownChannelId = channelOnView ? channelOnView.id : null
   // Whether the user may subscribe the channel on view: not until the entitlements answer lands.
   const canUpgrade = canUpgradeOf(entitlements, shownChannelId)
@@ -712,7 +725,8 @@ export function App({
       ? routeToUpgrade(route)
       : null
   // The days a custom range can cover on the channel screen and the Audience screen, from the last
-  // answer of the video list, which is read in every window, or of the Audience screen. They are
+  // answer of the summary, of the video list, which is read in every window, or of the Audience
+  // screen, or with `release_summary_rhythm` of a video's detail screen (stillstats#398). They are
   // the channel's own, so another channel's are dropped.
   const [channelBounds, takeListBounds] = useChannelBounds(shownChannelId)
   const address = addressOf(route)
@@ -776,6 +790,7 @@ export function App({
       (read) => {
         const reset = resetSinceOpened.current
         confirmed.current = preferencesAfterRead(read, confirmed.current, reset)
+        setConfirmedSaved(confirmed.current)
         setSaved((current) => preferencesAfterRead(read, current, reset))
         setServerPreferencesKnown(true)
         setPreferencesRead(true)
@@ -794,12 +809,15 @@ export function App({
   const preferences = useMemo(
     () => ({
       saved: saved ?? {},
+      confirmed: confirmedSaved,
+      confirmedNow,
       save(change: Preferences): Promise<boolean> {
         setSaved((current) => ({ ...current, ...change }))
         const id = saves.started(change)
         return writePreferences(() => savePreferences(change)).then(
           () => {
             confirmed.current = { ...confirmed.current, ...change }
+            setConfirmedSaved(confirmed.current)
             setFailedSave((failed) => failedSaveAfterSuccessOf(failed, change))
             if (change.currency !== undefined) showSuccess(currencySavedNotice)
             return true
@@ -828,7 +846,7 @@ export function App({
       },
       settled,
     }),
-    [saved, writePreferences, settled, navigate, saves, showSuccess],
+    [saved, confirmedSaved, confirmedNow, writePreferences, settled, navigate, saves, showSuccess],
   )
   // What every screen reads: the preferences, with edit mode's draft as the layout while it lasts.
   const shownPreferences = useMemo(
@@ -1029,9 +1047,11 @@ export function App({
     await writePreferences(clearPreferences)
     clearAlertFrom(resetAlert)
     resetSinceOpened.current = true
-    // The server answers a reset with a copy of the Everything layout alone (stillstats#126).
-    const afterReset = { layout: appliedCopyOf('everything') }
+    // The server answers a reset with a copy of the Everything layout (stillstats#126), and the
+    // comparison switch and the chart grouping at their defaults (stillstats#245).
+    const afterReset = preferencesAnswerOf({ layout: appliedCopyOf('everything') })
     confirmed.current = afterReset
+    setConfirmedSaved(afterReset)
     setServerPreferencesKnown(true)
     // A change made while the reset ran stays: its save queued behind the reset's, so the server
     // holds it once that lands, and its own failure puts the default back.
@@ -1643,6 +1663,11 @@ export function App({
                           route={route}
                           navigate={navigate}
                           onGiveRevenueConsent={giveShownChannelRevenueConsent}
+                          chartToggles={flagOf(clientSettings, 'release_chart_toggles')}
+                          ownRates={flagOf(clientSettings, 'release_chart_grouping')}
+                          summaryRhythm={summaryRhythm}
+                          channelBounds={channelBounds}
+                          onBounds={takeListBounds}
                         />
                       </Suspense>
                     ) : screenShown && route.retention ? (
@@ -1661,6 +1686,7 @@ export function App({
                           navigate={navigate}
                           bounds={channelBounds}
                           onBounds={takeListBounds}
+                          summaryRhythm={summaryRhythm}
                         />
                       </Suspense>
                     ) : (
@@ -1679,56 +1705,68 @@ export function App({
                             bounds={channelBounds}
                             ref={controlsBar}
                             metrics={metrics}
-                          />
-                          {editDraft && (
-                            <EditLayoutBar
-                              layout={editDraft.layout}
-                              announcement={editAnnouncement}
-                              instructionsId={editInstructionsId}
-                              focus={editFocus}
-                              focusTaken={editFocusTaken}
-                              onAdd={(type: CardType) => applyEdit(addedTo(editDraft, type))}
-                              onScreen={(screen, on) => {
-                                if (!layoutSavingNow.current) {
-                                  setEditDraft(withScreen(editDraft, screen, on))
+                            processedLine={summaryRhythm}
+                          >
+                            {cardComparison && <ChangeSwitch route={route} />}
+                          </ControlsBar>
+                          <div className="channel-content">
+                            {editDraft && (
+                              <EditLayoutBar
+                                layout={editDraft.layout}
+                                announcement={editAnnouncement}
+                                instructionsId={editInstructionsId}
+                                focus={editFocus}
+                                focusTaken={editFocusTaken}
+                                onAdd={(type: CardType) => applyEdit(addedTo(editDraft, type))}
+                                onScreen={(screen, on) => {
+                                  if (!layoutSavingNow.current) {
+                                    setEditDraft(withScreen(editDraft, screen, on))
+                                  }
+                                }}
+                                onSaveLayout={
+                                  layoutSource
+                                    ? () => void saveLayout(layoutSource, editDraft.layout)
+                                    : null
                                 }
-                              }}
-                              onSaveLayout={
-                                layoutSource
-                                  ? () => void saveLayout(layoutSource, editDraft.layout)
-                                  : null
-                              }
-                              saving={layoutSaving}
-                              onSaveAsNew={(button) => {
-                                saveAsNewButton.current = button
-                                setSavingAsNew(true)
-                              }}
-                              onDone={() => void finishEditing(true)}
+                                saving={layoutSaving}
+                                onSaveAsNew={(button) => {
+                                  saveAsNewButton.current = button
+                                  setSavingAsNew(true)
+                                }}
+                                onDone={() => void finishEditing(true)}
+                              />
+                            )}
+                            <ChannelSummaryFigures
+                              channel={channelOnView}
+                              edit={summaryEdit}
+                              start={summaryStart}
+                              route={route}
+                              navigate={navigate}
+                              onGiveRevenueConsent={giveShownChannelRevenueConsent}
+                              list={summaryPlaceList}
+                              markedVideoId={markedVideoId}
+                              markedBy={markedBy}
+                              onMark={markVideoBy('chart')}
+                              summaryRhythm={summaryRhythm}
+                              grouped={flagOf(clientSettings, 'release_chart_grouping')}
+                              chartToggles={flagOf(clientSettings, 'release_chart_toggles')}
+                              cardComparison={cardComparison}
+                              bounds={channelBounds}
+                              onBounds={takeListBounds}
                             />
-                          )}
-                          <ChannelSummaryFigures
-                            channel={channelOnView}
-                            edit={summaryEdit}
-                            start={summaryStart}
-                            route={route}
-                            navigate={navigate}
-                            onGiveRevenueConsent={giveShownChannelRevenueConsent}
-                            list={summaryPlaceList}
-                            markedVideoId={markedVideoId}
-                            markedBy={markedBy}
-                            onMark={markVideoBy('chart')}
-                          />
-                          <VideoList
-                            channel={channelOnView}
-                            route={route}
-                            navigate={navigate}
-                            onShown={setSummaryPlaceList}
-                            markedVideoId={markedVideoId}
-                            onRowHover={markVideoBy('row')}
-                            onBounds={takeListBounds}
-                            controlsBar={controlsBar}
-                            paid={channelPaidOf(entitlements, shownChannelId)}
-                          />
+                            <VideoList
+                              channel={channelOnView}
+                              route={route}
+                              navigate={navigate}
+                              onShown={setSummaryPlaceList}
+                              markedVideoId={markedVideoId}
+                              onRowHover={markVideoBy('row')}
+                              onBounds={takeListBounds}
+                              controlsBar={controlsBar}
+                              paid={channelPaidOf(entitlements, shownChannelId)}
+                              summaryRhythm={summaryRhythm}
+                            />
+                          </div>
                         </>
                       )
                     )}

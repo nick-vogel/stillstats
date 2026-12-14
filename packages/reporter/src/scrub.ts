@@ -27,9 +27,9 @@ export type InternalId = string & { readonly __brand: 'InternalId' }
 
 /**
  * Keys whose value leaves the process even though it is not an internal id. Each one holds a
- * status, a method, a port, a route's pattern (never its path), a day or the product's own YouTube
- * quota, never a token, a YouTube id or an analytics value, so its value keeps its numbers. A key added
- * here is a decision that its values are safe to send to GlitchTip.
+ * status, a method, a port, a route's pattern (never its path), a day, the product's own YouTube
+ * quota or an operational count, never a token, a YouTube id or an analytics value, so its value
+ * keeps its numbers. A key added here is a decision that its values are safe to send to GlitchTip.
  */
 const allowedKeys = new Set([
   'status',
@@ -45,6 +45,9 @@ const allowedKeys = new Set([
   // How many times a rate-limited history download may queue its job again, the worker's own cap:
   // no id and no value of a creator.
   'requeues',
+  // Batch and drop counts from the API's request timing writer: operational counts, no creator data.
+  'timingRows',
+  'droppedTimings',
 ])
 
 /** Contexts the SDK fills from the runtime, which hold no data of a creator. */

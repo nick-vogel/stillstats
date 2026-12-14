@@ -27,6 +27,7 @@ import {
   type OperatingSystem,
   type Preferences,
   type PublishDayVideo,
+  preferencesAnswerOf,
   type RangeBounds,
   type RetentionCurvesAnswer,
   type SavedLayout,
@@ -72,6 +73,7 @@ import './VideoDetail.tsx'
 import './WhatsNew.tsx'
 import { readClientSettings } from './client-settings.ts'
 import { boundsOf } from './custom-range.ts'
+import { compareToEarlierRangeOf } from './preferences.ts'
 
 export const fakeChannel: ListedChannel = {
   id: 'c-1',
@@ -172,26 +174,40 @@ const summaryWindows = videoWindows.filter(
 
 function summaryOf(
   {
+    creationDay,
     summaryRevenue,
     summaryDays,
     summaryUploads,
     summaryHistory,
     summarySubscriberTotal,
+    summaryEarlier,
+    summaryEveryFormatSubscribers,
+    preferences,
     fromCache,
   }: Pick<
     FakeApi,
+    | 'creationDay'
     | 'summaryRevenue'
     | 'summaryDays'
     | 'summaryUploads'
     | 'summaryHistory'
     | 'summarySubscriberTotal'
+    | 'summaryEarlier'
+    | 'summaryEveryFormatSubscribers'
+    | 'preferences'
     | 'fromCache'
   >,
   query: URLSearchParams,
 ): ChannelSummaryAnswer {
+  // The query's format only once a test sets the whole channel's subscribers, so every other test's
+  // answer stays every format's.
+  const format =
+    summaryEveryFormatSubscribers === undefined
+      ? 'all'
+      : (videoFormatFilters.find((each) => each === query.get('format')) ?? 'all')
   return {
     window: windowOf(query, summaryWindows),
-    format: 'all',
+    format,
     engagedViews: 1200,
     views: 1500,
     estimatedMinutesWatched: 738,
@@ -202,7 +218,12 @@ function summaryOf(
     uploads: summaryUploads,
     ...(summaryHistory ? { history: summaryHistory } : {}),
     ...(summarySubscriberTotal === undefined ? {} : { subscriberTotal: summarySubscriberTotal }),
+    ...(format !== 'all' && summaryEveryFormatSubscribers
+      ? { everyFormatSubscribers: summaryEveryFormatSubscribers }
+      : {}),
+    ...(summaryEarlier && compareToEarlierRangeOf(preferences) ? { earlier: summaryEarlier } : {}),
     ...freshness,
+    creationDay,
     fromCache,
   }
 }
@@ -213,6 +234,7 @@ const audienceWindows = summaryWindows.filter(
 
 function audienceOf(
   {
+    creationDay,
     countries,
     usStates,
     cities,
@@ -238,12 +260,14 @@ function audienceOf(
     operatingSystems,
     subscriberSplit,
     ...freshness,
+    creationDay,
     fromCache,
   }
 }
 
 function videoListOf(
   {
+    creationDay,
     videos,
     pageCount,
     listRevenue,
@@ -267,6 +291,7 @@ function videoListOf(
     ...(listHistory ? { history: listHistory } : {}),
     ...(listHistory && isAfterPublish && newestHistoryAverage ? { newestHistoryAverage } : {}),
     ...freshness,
+    creationDay,
     fromCache,
   }
 }
@@ -274,6 +299,7 @@ function videoListOf(
 function videoDetailOf(
   video: VideoRow,
   {
+    creationDay,
     days,
     retention,
     detailRevenue,
@@ -283,6 +309,7 @@ function videoDetailOf(
     fromCache,
   }: Pick<
     FakeApi,
+    | 'creationDay'
     | 'days'
     | 'retention'
     | 'detailRevenue'
@@ -342,6 +369,7 @@ function videoDetailOf(
     ...(detailRevenue ? { revenue: detailRevenue } : {}),
     ...(history ? { history } : {}),
     ...freshness,
+    creationDay,
     fromCache,
   }
 }
@@ -457,10 +485,19 @@ export interface FakeApi {
    * `summaryDays` with the revenue fields, along with a revenue, as the API answers.
    */
   summaryRevenue: ChannelSummaryAnswer['revenue']
+  /** The channel's creation day, which every answer carries: `fakeBounds`' unless set. */
+  creationDay: string | null
   /** The days the channel summary answers in every window: none unless set, so no chart draws. */
   summaryDays: ChannelSummaryAnswer['daily']
   /** The uploads the channel summary answers in every window: none unless set, so no marker draws. */
   summaryUploads: ChannelSummaryAnswer['uploads']
+  /**
+   * The whole channel's subscribers gained and lost by day, which a format's summary answers
+   * (stillstats#294). Unset, the summary answers every format whatever the query; set, it answers
+   * the query's format, and with a format these days, or with null none, as when their read was
+   * refused.
+   */
+  summaryEveryFormatSubscribers?: ChannelSummaryAnswer['everyFormatSubscribers'] | null
   /**
    * A paid channel's stored history, which the channel summary answers in every window: absent
    * unless set, as for a free channel; with `purgeDate`, an ended channel's. Set `summaryDays` with
@@ -472,6 +509,13 @@ export interface FakeApi {
    * unless set, as when Google answers no statistics.
    */
   summarySubscriberTotal?: number
+  /**
+   * The earlier range the channel summary answers in every window while the stored
+   * `compareToEarlierRange` is on, as the API reads it, which the cards' change reads
+   * (stillstats#248), and with its `daily`, the charts' earlier line (stillstats#281): absent
+   * unless set, as with the comparison off.
+   */
+  summaryEarlier?: ChannelSummaryAnswer['earlier']
   /**
    * A paid channel's history ends, which the list answers in every window: absent unless set, as
    * for a free channel. Set `videos` with the history fields on every row along with it, as the
@@ -931,7 +975,7 @@ function answerOf(api: FakeApi, { method, path, query, body }: FakeRequest): Ans
   if (route === 'GET /api/me') return ok(api.me)
   if (route === 'DELETE /api/me') return ok({ revokedAtGoogle: true })
   if (route === 'GET /api/channels') return ok({ channels: api.channels })
-  if (route === 'GET /api/me/preferences') return ok(api.preferences)
+  if (route === 'GET /api/me/preferences') return ok(preferencesAnswerOf(api.preferences))
   if (route === 'GET /api/me/support') {
     const dismissed = api.preferences.supportPromptDismissed === true
     return ok(dismissed ? { ...api.support, prompt: false } : api.support)
@@ -947,11 +991,11 @@ function answerOf(api: FakeApi, { method, path, query, body }: FakeRequest): Ans
   if (removalAnswer) return removalAnswer
   if (route === 'PUT /api/me/preferences') {
     api.preferences = { ...api.preferences, ...(body as Preferences) }
-    return ok(api.preferences)
+    return ok(preferencesAnswerOf(api.preferences))
   }
   if (route === 'DELETE /api/me/preferences') {
     api.preferences = { layout: appliedCopyOf('everything') }
-    return ok(api.preferences)
+    return ok(preferencesAnswerOf(api.preferences))
   }
   const savedLayoutsAnswer = savedLayoutsAnswerOf(api, { method, path, query, body })
   if (savedLayoutsAnswer) return savedLayoutsAnswer
@@ -1030,11 +1074,36 @@ function responseOf({ status, body }: Answer): Response {
 }
 
 /**
+ * Sets `release_summary_rhythm` in the fake API's client settings, whatever the suite's flags, for a
+ * test of how the page draws with it at one value: CI's flag-values job runs the suite with
+ * production's flags.
+ */
+export function withSummaryRhythm(api: FakeApi, on: boolean): FakeApi {
+  api.clientSettings = {
+    ...api.clientSettings,
+    flags: { ...api.clientSettings.flags, release_summary_rhythm: on },
+  }
+  return api
+}
+
+/**
+ * Sets `release_chart_grouping` in the fake API's client settings, whatever the suite's flags, as
+ * `withSummaryRhythm` does for `release_summary_rhythm`.
+ */
+export function withChartGrouping(api: FakeApi, on: boolean): FakeApi {
+  api.clientSettings = {
+    ...api.clientSettings,
+    flags: { ...api.clientSettings.flags, release_chart_grouping: on },
+  }
+  return api
+}
+
+/**
  * Puts the fake API in place of `fetch`, answering as the server does for a signed-in creator with
  * one channel and `preferences` saved. The test's `afterEach` undoes it with `vi.unstubAllGlobals`.
  * The creator is one who used Stillstats before layouts: the server holds a copy of Everything
  * under `preferences`, unless they give a layout of their own. A first-run test (stillstats#132)
- * sets `api.preferences = {}` before it renders, as the API answers a user created since.
+ * sets `api.preferences = {}` before it renders, as the API holds none for a user created since.
  */
 export function installFakeApi(preferences: Preferences = {}): FakeApi {
   const settles = new Map<string, Array<(request: FakeRequest) => Promise<Answer>>>()
@@ -1063,6 +1132,7 @@ export function installFakeApi(preferences: Preferences = {}): FakeApi {
     trafficSources: [],
     playability: {},
     summaryRevenue: { refusal: 'consent_missing' },
+    creationDay: freshness.creationDay,
     summaryDays: [],
     summaryUploads: [],
     listRevenue: { refusal: 'consent_missing' },

@@ -12,6 +12,7 @@ import {
   ratioLineOf,
   revenueCardOf,
   revenueReportedIn,
+  subscribersCardOf,
   subscribersGainedCardOf,
   viewsCardOf,
   viewsLineOf,
@@ -20,16 +21,39 @@ import {
 import { everythingSaved, revenueOnlySaved } from './layout-seeds.ts'
 import { metricSetOf } from './preferences.ts'
 
+// stillstats#294: the Subscribers card toggles the net subscribers chart while it shows a total.
+describe("the Subscribers card's chart", () => {
+  test('is the net subscribers chart when the card shows a total, and none when it says "No data", as a card with a message never chooses a chart', () => {
+    expect([subscribersCardOf(412, 'en-US'), subscribersCardOf(100_000_000, 'en-US')]).toEqual([
+      {
+        label: 'Subscribers',
+        text: '412',
+        ratio: { text: '588 to 1,000 subscribers', spoken: '588 to 1,000 subscribers' },
+        chart: 'subscribers',
+      },
+      { label: 'Subscribers', text: '100M', chart: 'subscribers' },
+    ])
+    expect(subscribersCardOf(undefined, 'en-US')).toEqual({
+      label: 'Subscribers',
+      text: 'No data',
+      message: true,
+    })
+  })
+})
+
 describe('the views, subscribers gained and average view duration cards (stillstats#133)', () => {
-  test("each shows YouTube's number in the locale's digits, with no chart to choose", () => {
+  // The views card toggles the views chart with release_chart_toggles on (stillstats#293), the
+  // subscribers gained card its own chart (stillstats#294), and the average view duration card its
+  // own (stillstats#295).
+  test("each shows YouTube's number in the locale's digits, and each has its own chart", () => {
     expect([
       viewsCardOf(34_000, 'en-US'),
       subscribersGainedCardOf(1250, 'de-DE'),
       averageViewDurationCardOf(131, 'en-US'),
     ]).toEqual([
-      { label: 'Views', text: '34,000' },
-      { label: 'Subscribers gained', text: '1.250' },
-      { label: 'Average view duration', text: '2:11' },
+      { label: 'Views', text: '34,000', chart: 'views' },
+      { label: 'Subscribers gained', text: '1.250', chart: 'subscribersGained' },
+      { label: 'Average view duration', text: '2:11', chart: 'averageViewDuration' },
     ])
   })
 

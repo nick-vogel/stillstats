@@ -218,7 +218,7 @@ describe('schedules', () => {
   // deleteChannel job only, and the daily runs of the connection roster, the reporting job roster,
   // the deleted video check roster, the history purge roster and the retention curve roster are not
   // observed.
-  test('the cache sweep runs hourly, and the active user count, the deletion log retention, the deletion request retention, the feedback retention, the history purge roster, the connection roster, the reporting job roster, the deleted video check roster and the retention curve roster daily, in UTC', async ({
+  test('the cache sweep runs hourly, and the active user count, the deletion log retention, the deletion request retention, the feedback retention, the request timing retention, the history purge roster, the connection roster, the reporting job roster, the deleted video check roster and the retention curve roster daily, in UTC', async ({
     boss,
   }) => {
     const schedules = await boss.getSchedules()
@@ -242,6 +242,7 @@ describe('schedules', () => {
       { name: 'historyPurgeRoster', cron: '0 3 * * *', timezone: 'UTC', missed: 'once' },
       { name: 'probeRoster', cron: '0 4 * * *', timezone: 'UTC', missed: 'once' },
       { name: 'reportingJobRoster', cron: '30 4 * * *', timezone: 'UTC', missed: 'once' },
+      { name: 'requestTimingRetention', cron: '0 3 * * *', timezone: 'UTC', missed: 'once' },
       { name: 'retentionCurveRoster', cron: '0 9 * * *', timezone: 'UTC', missed: 'once' },
     ])
   })

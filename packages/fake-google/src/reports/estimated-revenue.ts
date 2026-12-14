@@ -5,6 +5,7 @@ import {
   contentTypeFilterOf,
   metricHeader,
   type Report,
+  rangeKeyOf,
   revenueMetricNames,
 } from './report.ts'
 import { rowsOf } from './rows.ts'
@@ -41,17 +42,23 @@ export function revenueOf(asked: Asked): Partial<FakeRevenue> | undefined {
   // Not the format itself: its `days` are its views by day.
   const {
     revenueDays,
+    revenueByRange,
     totals: _totals,
+    totalsByRange: _totalsByRange,
     days: _days,
     ...revenue
   } = channelOf(asked)?.formats?.[contentType] ?? {}
-  return { ...revenue, ...(revenueDays ? { days: revenueDays } : {}) }
+  return {
+    ...revenue,
+    ...(revenueDays ? { days: revenueDays } : {}),
+    ...(revenueByRange ? { byRange: revenueByRange } : {}),
+  }
 }
 
 /**
  * The whole channel's estimated revenue over a date range, in the currency the report asks for,
  * alone or with its ad and YouTube Premium sources, or one format's with a `creatorContentType==`
- * filter.
+ * filter. The fixture's revenue over that exact range when it holds it.
  */
 export const estimatedRevenue: Report = {
   matches: (query) =>
@@ -59,7 +66,8 @@ export const estimatedRevenue: Report = {
   needsMonetaryScope: () => true,
   answer(asked) {
     const metrics = revenueMetricsOf(asked.query) ?? []
-    const revenue = revenueOf(asked)
+    const held = revenueOf(asked)
+    const revenue = held?.byRange?.[rangeKeyOf(asked.query)] ?? held
     return {
       kind: 'youtubeAnalytics#resultTable',
       columnHeaders: metrics.map(metricHeader),

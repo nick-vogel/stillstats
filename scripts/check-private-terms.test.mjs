@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -8,7 +8,15 @@ import { afterEach, describe, expect, it } from 'vitest'
 // check-private-terms.mjs against a scratch git repository and a scratch terms file. The terms here are made up:
 // the real list stays outside the repository, since it names what it guards (.claude/rules/public-repository.md).
 const SCRIPT = fileURLToPath(new URL('./check-private-terms.mjs', import.meta.url))
+const WORKFLOW = fileURLToPath(
+  new URL('../.github/workflows/public-repository.yml', import.meta.url),
+)
 const TERMS = ['# a comment', '', 'Example Fellowship', 'word:EXF', 'retired-host-01'].join('\n')
+// The values the list-free checks refuse are built here at runtime, so this file passes the tree check itself.
+const homeFolder = ['', 'Users', 'jordan'].join('/')
+const tailnetAddress = [100, 64, 0, 7].join('.')
+const teamLabel = 'harbor-crew'
+const teamDomain = `${teamLabel}.cloudflareaccess.com`
 
 let dir
 afterEach(async () => {
@@ -40,11 +48,27 @@ async function commit(file, text, message = 'A change') {
   return git('rev-parse', 'HEAD')
 }
 
-function check(args, { terms = join(dir, 'terms.txt'), input } = {}) {
+// Merges a side branch into main with `resolved` in place of both sides' `file`. A resolution that differs from both
+// parents makes `git show` print a combined diff: one prefix column per parent, and each parent's lost lines in it.
+async function merge(file, ours, theirs, resolved) {
+  git('checkout', '-q', '-b', 'side')
+  await commit(file, theirs)
+  git('checkout', '-q', 'main')
+  await commit(file, ours)
+  spawnSync('git', ['merge', '-q', '--no-commit', '--no-ff', 'side'], { cwd: dir })
+  await writeFile(join(dir, file), resolved)
+  git('add', file)
+  git('commit', '-q', '--no-edit')
+  git('branch', '-q', '-D', 'side')
+  return git('rev-parse', 'HEAD')
+}
+
+function check(args, { terms = join(dir, 'terms.txt'), input, timeout } = {}) {
   return spawnSync('node', [SCRIPT, ...args], {
     cwd: dir,
     encoding: 'utf8',
     input,
+    timeout,
     env: { ...process.env, PRIVATE_TERMS_FILE: terms },
   })
 }
@@ -225,5 +249,610 @@ describe('pnpm check:private', () => {
     const result = check([], { terms: join(dir, 'no-such-terms.txt') })
     expect(result.status).toBe(0)
     expect(result.stderr).toContain('no private terms file')
+  })
+
+  it('still runs the checks that need no list where no terms file exists', async () => {
+    await scratch()
+    await commit('notes.md', `Open ${homeFolder}/notes.md\n`)
+    const result = check([], { terms: join(dir, 'no-such-terms.txt') })
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain('no private terms file')
+    expect(result.stderr).toContain('notes.md:1 holds a home folder path')
+  })
+
+  it('says only the list terms went unchecked where no terms file exists, since the other checks ran', async () => {
+    await scratch()
+    await commit('notes.md', 'clean\n')
+    const result = check([], { terms: join(dir, 'no-such-terms.txt') })
+    expect(result.status).toBe(0)
+    expect(result.stderr).toContain('so its terms were not checked')
+    expect(result.stderr).not.toContain('nothing was checked')
+  })
+
+  // Each check's passing and failing cases share one test, so the test fails on a check that does not exist.
+  describe('the checks that need no list', () => {
+    it('passes ~/ and the made-up /Users/someone, and fails another home folder wherever it is, never printing it', async () => {
+      const first = await scratch()
+      await commit(
+        'notes.md',
+        'Save it to ~/Downloads/page.html.\nThe user /Users/someone, at /Users/someone/x.\nhttps://www.youtube.com/home/feed\n',
+      )
+      expect(check([]).status).toBe(0)
+      expect(check(['--range', `${first}..HEAD`]).status).toBe(0)
+      expect(check(['--stdin'], { input: 'Open /Users/someone/x and ~/x' }).status).toBe(0)
+
+      const before = git('rev-parse', 'HEAD')
+      await commit('notes.md', `clean\nOpen ${homeFolder}/x.txt\n`, `Read ${homeFolder}`)
+      const tree = check([])
+      expect(tree.status).toBe(1)
+      expect(tree.stderr).toContain('notes.md:2 holds a home folder path')
+      const range = check(['--range', `${before}..HEAD`])
+      expect(range.status).toBe(1)
+      expect(range.stderr).toContain(', notes.md holds a home folder path')
+      expect(range.stderr).toContain("'s message holds a home folder path")
+      const stdin = check(['--stdin'], {
+        input: `Fix the chart\n\nSee ${homeFolder.replace('Users', 'home')}`,
+      })
+      expect(stdin.status).toBe(1)
+      expect(stdin.stderr).toContain('stdin holds a home folder path')
+      for (const result of [tree, range, stdin]) expect(result.stderr).not.toContain('jordan')
+    })
+
+    it('passes the made-up /Users/someone before a full stop, and still fails a user whose name only starts with someone', async () => {
+      await scratch()
+      for (const input of [
+        'Write /Users/someone.',
+        'See /home/someone.',
+        'See /Users/someone. Next sentence.',
+      ])
+        expect(check(['--stdin'], { input }).status).toBe(0)
+      for (const name of ['Users/someone.else/x', 'home/someone-else'])
+        expect(check(['--stdin'], { input: `Open /${name}` }).stderr).toContain(
+          'stdin holds a home folder path',
+        )
+    })
+
+    it.each([
+      ['a Windows path', ['C:', 'Users', 'jordan', 'Downloads', 'watch.html'].join('\\')],
+      ['a JSON-escaped Windows path', ['C:', 'Users', 'jordan', 'x'].join('\\\\')],
+      ['a Windows path on another drive, in lowercase', ['d:', 'users', 'jordan'].join('\\')],
+      ['a lowercase macOS path', ['', 'users', 'jordan', 'Downloads'].join('/')],
+      ['a file URI with a host', ['file://localhost', 'Users', 'jordan', 'x'].join('/')],
+      ['a Linux file URI with a host', ['file://localhost', 'home', 'jordan'].join('/')],
+    ])('fails %s as a home folder path, never printing it', async (_, path) => {
+      await scratch()
+      const result = check(['--stdin'], { input: `Open ${path} to see it` })
+      expect(result.status).toBe(1)
+      expect(result.stderr).toContain('stdin holds a home folder path')
+      expect(result.stderr).not.toContain('jordan')
+    })
+
+    it('passes the made-up someone in Windows and lowercase paths and a URL path after a host, and fails another user in a file URI', async () => {
+      const first = await scratch()
+      const named = ['file://localhost', 'Users', 'jordan', 'page.html'].join('/')
+      const text = [
+        'Save it to C:\\Users\\someone\\Downloads, or C:\\\\Users\\\\someone\\\\x.',
+        'The user /users/someone, or file://localhost/Users/someone/x.',
+        'A folder, not a user: /Users/..., file://localhost/Users/... and /home/../x.',
+        'The API at https://api.github.com/users/jordan.',
+        `Open ${named} in the browser.`,
+        '',
+      ].join('\n')
+      await commit('notes.md', text)
+      const tree = check([])
+      expect(tree.status).toBe(1)
+      expect(tree.stderr.match(/holds a home folder path/g)).toHaveLength(1)
+      expect(tree.stderr).toContain('notes.md:5 holds a home folder path')
+      const range = check(['--range', `${first}..HEAD`])
+      expect(range.stderr.match(/holds a home folder path/g)).toHaveLength(1)
+      for (const result of [tree, range]) expect(result.stderr).not.toContain('jordan')
+    })
+
+    it('passes the documentation ranges, loopback, SVG path data and a user agent version, and fails another IPv4 address', async () => {
+      const first = await scratch()
+      await commit(
+        'notes.md',
+        [
+          'Hosts 192.0.2.10, 198.51.100.7 and 203.0.113.255, in 192.0.2.0/24.',
+          'The API on 127.0.0.1:3000 listens on 0.0.0.0.',
+          '<path d="M1.41.58.55 0 10.20.30.40z"></path>',
+          'Mozilla/5.0 Chrome/141.0.0.0 Safari/537.36',
+          'Version 1.2.3.4.5 and 1.2.3, and 300.1.1.1.',
+          'The preview on https://192.0.2.10.nip.io, and build v10.0.0.1.',
+          'Versions v10.0.0.1.2, v1.10.0.0.1, V1.2.3.4, v1.10.0.0.1-beta and 10.0.0.1.2.',
+          '',
+        ].join('\n'),
+      )
+      expect(check([]).status).toBe(0)
+      expect(check(['--range', `${first}..HEAD`]).status).toBe(0)
+      expect(check(['--stdin'], { input: 'Point it at 198.51.100.7.' }).status).toBe(0)
+
+      const before = git('rev-parse', 'HEAD')
+      await commit(
+        'hosts.md',
+        `clean\nThe box is on ${tailnetAddress}.\n`,
+        `Reach ${tailnetAddress}`,
+      )
+      const tree = check([])
+      expect(tree.status).toBe(1)
+      expect(tree.stderr).toContain(
+        'hosts.md:2 holds an IP address outside the documentation ranges',
+      )
+      const range = check(['--range', `${before}..HEAD`])
+      expect(range.status).toBe(1)
+      expect(range.stderr).toContain(
+        ', hosts.md holds an IP address outside the documentation ranges',
+      )
+      expect(range.stderr).toContain(
+        "'s message holds an IP address outside the documentation ranges",
+      )
+      const stdin = check(['--stdin'], {
+        input: `Fix the chart\n\nSee http://${tailnetAddress}:8080`,
+      })
+      expect(stdin.status).toBe(1)
+      expect(stdin.stderr).toContain('stdin holds an IP address outside the documentation ranges')
+      for (const result of [tree, range, stdin]) expect(result.stderr).not.toContain(tailnetAddress)
+    })
+
+    it('passes SVG path data that Biome wraps onto its own line, and still fails an address in the d of another element', async () => {
+      const first = await scratch()
+      // The shape of apps/web/src/StillstatsMark.tsx: `<path` on one line, its data lines below.
+      const icon =
+        '<svg>\n  <path\n    transform="scale(1 -1)"\n    d="M1.41.58.55.12 0"\n  />\n</svg>\n'
+      await commit('icon.svg', icon)
+      expect(check([]).stderr).not.toContain('icon.svg')
+      expect(check([]).status).toBe(0)
+      expect(check(['--range', `${first}..HEAD`]).status).toBe(0)
+      expect(check(['--stdin'], { input: icon }).status).toBe(0)
+
+      const before = git('rev-parse', 'HEAD')
+      const shape = await commit(
+        'shape.svg',
+        `<svg>\n  <rect\n    d="M ${tailnetAddress}"\n  />\n</svg>\n`,
+      )
+      const tree = check([])
+      expect(tree.status).toBe(1)
+      expect(tree.stderr).toContain(
+        'shape.svg:3 holds an IP address outside the documentation ranges',
+      )
+      expect(tree.stderr).not.toContain('icon.svg')
+      const range = check(['--range', `${before}..HEAD`])
+      expect(range.status).toBe(1)
+      expect(range.stderr).toContain(
+        `commit ${shape.slice(0, 7)}, shape.svg holds an IP address outside the documentation ranges`,
+      )
+      for (const result of [tree, range]) expect(result.stderr).not.toContain(tailnetAddress)
+    })
+
+    it('passes a commit that changes only the data of a wrapped SVG path, and reads only the lines a commit adds', async () => {
+      await scratch()
+      const icon = (data, transform = 'scale(1 -1)') =>
+        `<svg>\n  <path\n    transform="${transform}"\n    d="${data}"\n  />\n</svg>\n`
+      await commit('icon.svg', icon('M0 0z'))
+      await commit('hosts.md', `The box was on ${tailnetAddress}.\n`)
+      // Only the d line changes: `<path` and the transform line stay as they were.
+      const before = git('rev-parse', 'HEAD')
+      await commit('icon.svg', icon(['M1', '41', '58', '55.12 0'].join('.')))
+      // `<path` and d change, with the unchanged transform line between them.
+      await commit(
+        'icon.svg',
+        icon(['M1', '41', '58', '55.13 0'].join('.')).replace('<path', '<path class="mark"'),
+      )
+      await commit('hosts.md', `The box was on ${tailnetAddress}.\nIt moved.\n`)
+      const range = check(['--range', `${before}..HEAD`])
+      expect(range.stderr).toBe('')
+      expect(range.status).toBe(0)
+    })
+
+    it('passes a merge that resolves a conflict in the data of a wrapped SVG path', async () => {
+      await scratch()
+      const icon = (data, indent = '    ') =>
+        `<svg>\n  <path\n${indent}transform="scale(1 -1)"\n${indent}d="${data}"\n  />\n</svg>\n`
+      const dotted = ['M1', '41', '58', '55.12 0'].join('.')
+      await commit('icon.svg', icon('M0 0z'))
+      await commit('flat.svg', icon('M0 0z', ''))
+      const before = git('rev-parse', 'HEAD')
+      await merge('icon.svg', icon('M2 2z'), icon('M3 3z'), icon(dotted))
+      await merge('flat.svg', icon('M2 2z', ''), icon('M3 3z', ''), icon(dotted, ''))
+      const range = check(['--range', `${before}..HEAD`])
+      expect(range.stderr).toBe('')
+      expect(range.status).toBe(0)
+    })
+
+    it("fails a merge that drops one parent's <path line above an address in another element's d", async () => {
+      await scratch()
+      const shape = (data, path = '') => `<svg>\n  <rect\n${path}  d="${data}"\n  />\n</svg>\n`
+      await commit('shape.svg', shape('M0 0z'))
+      const before = git('rev-parse', 'HEAD')
+      const merged = await merge(
+        'shape.svg',
+        shape('M2 2z'),
+        shape('M2 2z', '  <path\n'),
+        shape(`M ${tailnetAddress}`),
+      )
+      const range = check(['--range', `${before}..HEAD`])
+      expect(range.status).toBe(1)
+      expect(range.stderr).toContain(
+        `commit ${merged.slice(0, 7)}, shape.svg holds an IP address outside the documentation ranges`,
+      )
+      expect(range.stderr).not.toContain(tailnetAddress)
+    })
+
+    it('fails a merge that keeps a line its parent outside the range removed, whichever parent that is', async () => {
+      const kept = `old ${tailnetAddress}\nline2-kept\nline2-scrubbed\n`
+      for (const [ours, theirs, outside] of [
+        [`old ${tailnetAddress}\nline2-kept\n`, 'scrubbed\nline2-scrubbed\n', '^2'],
+        ['scrubbed\nline2-scrubbed\n', `old ${tailnetAddress}\nline2-kept\n`, '^1'],
+      ]) {
+        await scratch()
+        await commit('notes.md', `old ${tailnetAddress}\nline2\n`)
+        const merged = await merge('notes.md', ours, theirs, kept)
+        const range = check(['--range', `${merged}${outside}..${merged}`])
+        expect(range.status).toBe(1)
+        expect(range.stderr).toContain(
+          `commit ${merged.slice(0, 7)}, notes.md holds an IP address outside the documentation ranges`,
+        )
+        expect(range.stderr).not.toContain(tailnetAddress)
+        await rm(dir, { recursive: true, force: true })
+      }
+    })
+
+    it('reads the list terms and home folders in wrapped SVG path data and beside it, which only the IPv4 check skips', async () => {
+      const first = await scratch()
+      // A term made only of path commands, which the mask would take in as data.
+      await writeFile(join(dir, 'svg-terms.txt'), 'Cave\n')
+      const terms = join(dir, 'svg-terms.txt')
+      const named = await commit(
+        'icon.svg',
+        `<svg>\n  <path\n    d="M1.41.58.55.12 0" data-src="${homeFolder}/icon.svg"\n  />\n  <path\n    d="M1.41.58.55.12 Cave 0"\n  />\n</svg>\n`,
+      )
+      const tree = check([], { terms })
+      expect(tree.status).toBe(1)
+      expect(tree.stderr).toContain('icon.svg:3 holds a home folder path')
+      expect(tree.stderr).toContain('icon.svg:6 holds the term on line 1')
+      const range = check(['--range', `${first}..HEAD`], { terms })
+      expect(range.status).toBe(1)
+      expect(range.stderr).toContain(
+        `commit ${named.slice(0, 7)}, icon.svg holds a home folder path`,
+      )
+      expect(range.stderr).toContain(
+        `commit ${named.slice(0, 7)}, icon.svg holds the term on line 1`,
+      )
+      for (const result of [tree, range]) {
+        expect(result.stderr).not.toContain('IP address')
+        expect(result.stderr).not.toContain('jordan')
+      }
+    })
+
+    it('masks SVG path data in linear time over a long file with many d attributes', async () => {
+      await scratch()
+      const long = `${'<g d="M1 2" '.repeat(100_000)}\n${'x d="M1 2" '.repeat(100_000)}\n`
+      await commit('long.svg', long)
+      for (const result of [
+        check([], { timeout: 10_000 }),
+        check(['--stdin'], { input: long, timeout: 10_000 }),
+      ]) {
+        expect(result.signal).toBeNull()
+        expect(result.status).toBe(0)
+      }
+    }, 60_000)
+
+    it.each([
+      `https://example.com/${tailnetAddress}`,
+      `hosts/${tailnetAddress}`,
+      `docs/${tailnetAddress}-notes.md`,
+      `const d = "${tailnetAddress}"`,
+      `let d = "ssh root@${tailnetAddress}"`,
+      `<path d="ssh ${tailnetAddress}"></path>`,
+      `<path d="M0 0 host ${tailnetAddress}"></path>`,
+      `<path\n  d="M0 0 to ${tailnetAddress}"\n/>`,
+      `https://${tailnetAddress}.nip.io/api`,
+      `https://app.${tailnetAddress}.nip.io/api`,
+      `host.${tailnetAddress}`,
+      `http://${tailnetAddress}.sslip.io:3000`,
+      `${tailnetAddress.split('.').reverse().join('.')}.in-addr.arpa`,
+      `docs/${tailnetAddress}.md`,
+      `${tailnetAddress}.log`,
+      `The box is ${tailnetAddress}.Restart it.`,
+      `host_${tailnetAddress}`,
+      `${tailnetAddress}_prod`,
+      `https://node1.${tailnetAddress}.nip.io/api`,
+      `s3.${tailnetAddress}`,
+      `web01.${tailnetAddress}`,
+      `https://api-v2.${tailnetAddress}.nip.io`,
+      `https://v2.${tailnetAddress}.nip.io`,
+      `root@v2.${tailnetAddress}.nip.io`,
+      `${tailnetAddress}.3s`,
+      `https://${tailnetAddress}.1a.nip.io`,
+      `https://worker-2.${tailnetAddress}.nip.io`,
+      `ip-10-0-0-1.${tailnetAddress}.nip.io`,
+      `db_1.${tailnetAddress}`,
+      `nodé1.${tailnetAddress}`,
+      `https://${tailnetAddress}.1-a.nip.io`,
+      `${tailnetAddress}.3_s`,
+      `${tailnetAddress}.3ñ`,
+      `\\\\v2.${tailnetAddress}\\share`,
+    ])(
+      'fails an IPv4 address that looks like a version, SVG path data or part of a name: %s',
+      async (input) => {
+        await scratch()
+        const result = check(['--stdin'], { input })
+        expect(result.status).toBe(1)
+        expect(result.stderr).toContain(
+          'stdin holds an IP address outside the documentation ranges',
+        )
+      },
+    )
+
+    it('passes example.cloudflareaccess.com in any case and a placeholder, and fails another team domain', async () => {
+      const first = await scratch()
+      await commit(
+        'notes.md',
+        'Issuer https://example.cloudflareaccess.com, or EXAMPLE.cloudflareaccess.com.\nYour <team>.cloudflareaccess.com, on cloudflareaccess.com.\n',
+      )
+      expect(check([]).status).toBe(0)
+      expect(check(['--range', `${first}..HEAD`]).status).toBe(0)
+      expect(check(['--stdin'], { input: 'Set it to example.cloudflareaccess.com' }).status).toBe(0)
+
+      const before = git('rev-parse', 'HEAD')
+      await commit(
+        'deploy.md',
+        `clean\nThe issuer is https://${teamDomain}.\n`,
+        `Trust ${teamDomain.toUpperCase()}`,
+      )
+      const tree = check([])
+      expect(tree.status).toBe(1)
+      const holds = 'holds a Cloudflare Access team domain other than example.cloudflareaccess.com'
+      expect(tree.stderr).toContain(`deploy.md:2 ${holds}`)
+      const range = check(['--range', `${before}..HEAD`])
+      expect(range.status).toBe(1)
+      expect(range.stderr).toContain(`, deploy.md ${holds}`)
+      expect(range.stderr).toContain(`'s message ${holds}`)
+      const stdin = check(['--stdin'], { input: `Fix the login\n\nOn sub.${teamDomain}` })
+      expect(stdin.status).toBe(1)
+      expect(stdin.stderr).toContain(`stdin ${holds}`)
+      for (const result of [tree, range, stdin]) expect(result.stderr).not.toMatch(/harbor/i)
+    })
+
+    it('reads a long run of letters, digits and dots in linear time, and still fails a team domain at its end', async () => {
+      await scratch()
+      const run = 'a'.repeat(300_000)
+      const dotted = 'a.'.repeat(150_000)
+      for (const input of [run, dotted, `${run} example.cloudflareaccess.com`]) {
+        const result = check(['--stdin'], { input, timeout: 10_000 })
+        expect(result.signal).toBeNull()
+        expect(result.status).toBe(0)
+      }
+      const result = check(['--stdin'], { input: `${dotted} ${teamDomain}`, timeout: 10_000 })
+      expect(result.signal).toBeNull()
+      expect(result.status).toBe(1)
+    }, 60_000)
+
+    it.each([
+      `.${teamDomain}`,
+      `*.${teamDomain}`,
+      ['sub', 'example.cloudflareaccess.com'].join('.'),
+      `${teamDomain}..example.cloudflareaccess.com`,
+      `example.cloudflareaccess.com ${teamDomain}`,
+    ])(
+      'fails a team domain other than example.cloudflareaccess.com however it is joined: %s',
+      async (input) => {
+        await scratch()
+        const result = check(['--stdin'], { input })
+        expect(result.status).toBe(1)
+        expect(result.stderr).toContain(
+          'stdin holds a Cloudflare Access team domain other than example.cloudflareaccess.com',
+        )
+      },
+    )
+
+    it('passes GitHub noreply author and committer addresses, and fails another address in a range', async () => {
+      const first = await scratch()
+      await commit('notes.md', 'one\n')
+      git('config', 'user.email', '1234567+maintainer@users.noreply.github.com')
+      await commit('notes.md', 'two\n')
+      git('config', 'user.email', '49699333+dependabot[bot]@users.noreply.github.com')
+      await commit('notes.md', 'three\n')
+      const merged = spawnSync('git', ['commit', '-q', '--allow-empty', '-m', 'Merged on GitHub'], {
+        cwd: dir,
+        encoding: 'utf8',
+        env: { ...process.env, GIT_COMMITTER_EMAIL: 'noreply@github.com' },
+      })
+      expect(merged.status).toBe(0)
+      expect(check(['--range', `${first}..HEAD`]).status).toBe(0)
+
+      const before = git('rev-parse', 'HEAD')
+      const authoredCommit = spawnSync('git', ['commit', '-q', '--allow-empty', '-m', 'Four'], {
+        cwd: dir,
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          GIT_AUTHOR_EMAIL: ['jordan', 'example.com'].join('@'),
+          GIT_COMMITTER_EMAIL: 'maintainer@users.noreply.github.com',
+        },
+      })
+      expect(authoredCommit.status).toBe(0)
+      const authored = git('rev-parse', 'HEAD')
+      const author = check(['--range', `${before}..HEAD`])
+      expect(author.status).toBe(1)
+      expect(author.stderr).toContain(
+        `commit ${authored.slice(0, 7)}'s author address is not a GitHub noreply address`,
+      )
+      expect(author.stderr).not.toContain('committer address')
+      expect(author.stderr).not.toContain('jordan')
+
+      git('config', 'user.email', 'maintainer@users.noreply.github.com')
+      const after = authored
+      const committed = spawnSync('git', ['commit', '-q', '--allow-empty', '-m', 'Clean'], {
+        cwd: dir,
+        encoding: 'utf8',
+        env: { ...process.env, GIT_COMMITTER_EMAIL: ['ops', 'example.com'].join('@') },
+      })
+      expect(committed.status).toBe(0)
+      const committer = check(['--range', `${after}..HEAD`])
+      expect(committer.status).toBe(1)
+      expect(committer.stderr).toContain("'s committer address is not a GitHub noreply address")
+      expect(committer.stderr).not.toContain("'s author address")
+    })
+  })
+
+  describe("the workflow's push step", () => {
+    async function pushStep(env) {
+      const workflow = await readFile(WORKFLOW, 'utf8')
+      const block = workflow.match(
+        /name: The lines, messages and addresses the push adds\n[\s\S]*?run: \|\n((?: {10}.*\n)+)/,
+      )
+      expect(block).not.toBeNull()
+      const run = block[1]
+        .replace(/^ {10}/gm, '')
+        .replace('scripts/check-private-terms.mjs', SCRIPT)
+      return spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', run], {
+        cwd: dir,
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          PRIVATE_TERMS_FILE: join(dir, 'no-such-terms.txt'),
+          CREATED: 'false',
+          ...env,
+        },
+      })
+    }
+
+    it("passes a branch that merges main, without reading main's own history", async () => {
+      await scratch()
+      git('checkout', '-q', '-b', 'feature')
+      const before = await commit('feature.md', 'clean\n')
+      git('checkout', '-q', 'main')
+      await commit('deploy.md', `${teamDomain}\n`, 'An old main commit')
+      git('update-ref', 'refs/remotes/origin/main', await commit('deploy.md', 'clean\n'))
+      git('checkout', '-q', 'feature')
+      git('merge', '-q', '--no-edit', 'origin/main')
+      const result = await pushStep({
+        BEFORE: before,
+        GITHUB_SHA: git('rev-parse', 'HEAD'),
+        GITHUB_REF: 'refs/heads/feature',
+      })
+      expect(result.status).toBe(0)
+    })
+
+    it("passes a branch that merges main where both changed one file, without reading main's lines in it", async () => {
+      await scratch()
+      const notes = (edits) =>
+        `${Array.from({ length: 20 }, (_, i) => edits[i] ?? `line ${i + 1}`).join('\n')}\n`
+      await commit('notes.md', notes({}))
+      git('checkout', '-q', '-b', 'feature')
+      const before = await commit('notes.md', notes({ 19: 'a feature edit' }))
+      git('checkout', '-q', 'main')
+      git(
+        'update-ref',
+        'refs/remotes/origin/main',
+        await commit('notes.md', notes({ 0: `host ${tailnetAddress}` }), 'An old main line'),
+      )
+      git('checkout', '-q', 'feature')
+      git('merge', '-q', '--no-edit', 'origin/main')
+      const result = await pushStep({
+        BEFORE: before,
+        GITHUB_SHA: git('rev-parse', 'HEAD'),
+        GITHUB_REF: 'refs/heads/feature',
+      })
+      expect(result.stderr).not.toContain('notes.md')
+      expect(result.status).toBe(0)
+    })
+
+    it('fails a branch push whose previous push, superseded in the queue, added an address', async () => {
+      const first = await scratch()
+      git('update-ref', 'refs/remotes/origin/main', first)
+      git('checkout', '-q', '-b', 'feature')
+      await commit('notes.md', 'clean\n')
+      const superseded = await commit('notes.md', `host ${tailnetAddress}\n`)
+      const result = await pushStep({
+        BEFORE: superseded,
+        GITHUB_SHA: await commit('notes.md', 'clean again\n'),
+        GITHUB_REF: 'refs/heads/feature',
+      })
+      expect(result.status).toBe(1)
+      expect(result.stderr).toContain('holds an IP address outside the documentation ranges')
+    })
+
+    it('fails a push to main that adds an address, reading from the previous tip', async () => {
+      const first = await scratch()
+      const pushed = await commit('notes.md', `host ${tailnetAddress}\n`)
+      git('update-ref', 'refs/remotes/origin/main', pushed)
+      const result = await pushStep({
+        BEFORE: first,
+        GITHUB_SHA: pushed,
+        GITHUB_REF: 'refs/heads/main',
+      })
+      expect(result.status).toBe(1)
+      expect(result.stderr).toContain('holds an IP address outside the documentation ranges')
+    })
+
+    // A force push to main leaves its previous tip out of the clone, since checkout fetches only what is
+    // reachable, and origin/main is then the pushed tip itself.
+    const missingTip = 'f'.repeat(40)
+
+    it('fails a push to main whose previous tip the clone lacks, even when the tip is clean', async () => {
+      await scratch()
+      const pushed = await commit('notes.md', 'clean\n')
+      git('update-ref', 'refs/remotes/origin/main', pushed)
+      const result = await pushStep({
+        BEFORE: missingTip,
+        GITHUB_SHA: pushed,
+        GITHUB_REF: 'refs/heads/main',
+      })
+      expect(result.status).toBe(1)
+      expect(result.stdout).toContain(`::error::The clone lacks main's previous tip ${missingTip}`)
+    })
+
+    it("still reads the tip's own commit when main's previous tip is missing, and prints what it finds", async () => {
+      await scratch()
+      const pushed = await commit('notes.md', `host ${tailnetAddress}\n`)
+      git('update-ref', 'refs/remotes/origin/main', pushed)
+      const result = await pushStep({
+        BEFORE: missingTip,
+        GITHUB_SHA: pushed,
+        GITHUB_REF: 'refs/heads/main',
+      })
+      expect(result.status).toBe(1)
+      expect(result.stderr).toContain('holds an IP address outside the documentation ranges')
+      expect(result.stdout).toContain(`::error::The clone lacks main's previous tip ${missingTip}`)
+    })
+
+    it("reads the root commit when main's previous tip is missing and the tip has no parent", async () => {
+      dir = await mkdtemp(join(tmpdir(), 'private-terms-'))
+      git('init', '-q', '-b', 'main')
+      git('config', 'user.name', 'Maintainer')
+      git('config', 'user.email', 'maintainer@users.noreply.github.com')
+      const root = await commit('notes.md', `host ${tailnetAddress}\n`, 'First commit')
+      git('update-ref', 'refs/remotes/origin/main', root)
+      const result = await pushStep({
+        BEFORE: missingTip,
+        GITHUB_SHA: root,
+        GITHUB_REF: 'refs/heads/main',
+      })
+      expect(result.status).toBe(1)
+      expect(result.stderr).toContain('holds an IP address outside the documentation ranges')
+      expect(result.stderr).not.toContain('cannot read --range')
+      expect(result.stdout).toContain(`::error::The clone lacks main's previous tip ${missingTip}`)
+    })
+
+    it('reads every commit a push that creates main carries, and passes a clean one', async () => {
+      const created = { BEFORE: '0'.repeat(40), CREATED: 'true', GITHUB_REF: 'refs/heads/main' }
+      await scratch()
+      await commit('notes.md', `host ${tailnetAddress}\n`)
+      const tip = await commit('notes.md', 'clean\n')
+      git('update-ref', 'refs/remotes/origin/main', tip)
+      const dirty = await pushStep({ ...created, GITHUB_SHA: tip })
+      expect(dirty.status).toBe(1)
+      expect(dirty.stderr).toContain('holds an IP address outside the documentation ranges')
+
+      await rm(dir, { recursive: true, force: true })
+      await scratch()
+      const cleanTip = await commit('notes.md', 'clean\n')
+      git('update-ref', 'refs/remotes/origin/main', cleanTip)
+      const clean = await pushStep({ ...created, GITHUB_SHA: cleanTip })
+      expect(clean.status).toBe(0)
+      expect(clean.stdout).toContain(`Reading ${cleanTip}`)
+    })
   })
 })

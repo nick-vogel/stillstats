@@ -1,9 +1,11 @@
-import type {
-  CustomRange,
-  RangeBounds,
-  VideoFormatFilter,
-  VideoWindow,
-  WindowChoice,
+import {
+  type CustomRange,
+  daysProcessedSince,
+  type RangeBounds,
+  type VideoFormatFilter,
+  type VideoWindow,
+  videoWindowDays,
+  type WindowChoice,
 } from '@creator-analytics/api-types'
 import { customRangeErrorOf, prefillOf, rangePickedOf } from './custom-range.ts'
 import type { Option } from './ListSelect.tsx'
@@ -56,6 +58,25 @@ export function barWindowOptionsOf(
  */
 export function barShowsFormat(route: Route): boolean {
   return !route.video
+}
+
+/**
+ * Whether the range in force reaches `lastProcessedDay`, so its newest days may not be in yet and the
+ * bar says how current the numbers are (stillstats#398). A calendar window and lifetime end on that
+ * day, and a custom range reaches it when it ends on it. A window after publish ends `publishDay`'s
+ * window length on: on a video's detail screen it reaches the day until the video has more days
+ * processed than the window holds. On the channel screen it spans every video's own window, the
+ * newest of which run to that day, so `publishDay` is absent there and the window reaches it, as it
+ * does for a video the page knows nothing of yet.
+ */
+export function rangeReachesLastProcessedDay(
+  { window, range }: WindowChoice,
+  lastProcessedDay: string,
+  publishDay?: string | null,
+): boolean {
+  if (window === 'custom') return range.to >= lastProcessedDay
+  if (window === 'lifetime' || isCalendarWindow(window) || publishDay === undefined) return true
+  return daysProcessedSince(publishDay, lastProcessedDay) <= videoWindowDays[window]
 }
 
 /**

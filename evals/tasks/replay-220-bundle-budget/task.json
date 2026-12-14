@@ -1,0 +1,7 @@
+{
+  "kind": "replay",
+  "ticket": "stillstats#220",
+  "merge": "22bf6585036f3d57c1d90f8fc2f1aca380f97286",
+  "hidden": [],
+  "grader": "grade.mjs"
+}

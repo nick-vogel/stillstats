@@ -15,14 +15,35 @@ export interface SurfaceLink {
 export type LineClick = 'sign-in' | 'connect' | 'web-app'
 
 /**
+ * The four lines a surface shows in place of its numbers, each a different thing: the sign-in line,
+ * the refusal line, the access line and the connect prompt. A surface tells the creator which one
+ * applies, since each has a different fix.
+ */
+export type StatusLine = 'sign-in-line' | 'refusal-line' | 'access-line' | 'connect-prompt'
+
+/** A status line that links the Stillstats web app: every one but the access line. */
+type LinkedStatusLine = Exclude<StatusLine, 'access-line'>
+
+/** A linked status line's view: the text before its link, if any, the link, and its click. */
+interface LinkedLineView<Line extends LinkedStatusLine> {
+  kind: 'line'
+  line: Line
+  text: string | null
+  link: SurfaceLink
+  click: LineClick
+}
+
+/**
  * What a surface shows for one video, from the background's read. `day` is the last day the
  * answer's figures run through, as the locale writes it ("7 Oct"), if the answer has one.
  */
 export type SurfaceView =
   | { kind: 'figure'; figure: string; day: string | null }
   | { kind: 'not-processed'; day: string | null }
-  | { kind: 'line'; text: string | null; link: SurfaceLink; click: LineClick }
-  | { kind: 'line'; text: string; link: null }
+  | LinkedLineView<'sign-in-line'>
+  | LinkedLineView<'refusal-line'>
+  | LinkedLineView<'connect-prompt'>
+  | { kind: 'line'; line: 'access-line'; text: string; link: null }
   | { kind: 'nothing' }
 
 /** A view that adds the extension's numbers to a surface: its figure, or "Not processed yet". */
@@ -43,38 +64,78 @@ export type PageView = { kind: 'through'; day: string | null } | LineView
 /** The line a surface shows in place of its numbers, such as the sign-in line. */
 export type LineView = Extract<SurfaceView, { kind: 'line' }>
 
+/** A linked status line's words: the text before its link, if any, the link's text, and its click. */
+interface LinkedLineText {
+  text: string | null
+  linkText: string
+  click: LineClick
+}
+
+/**
+ * Each status line's words, from the approved surface text, and the click its link sends. The
+ * refusal line has two: "Reconnect in Stillstats" for a refusal a reconnect fixes, and "Try again
+ * later" for any other refusal and for a read that failed. The access line links nothing.
+ */
+const statusLines = {
+  'sign-in-line': { text: null, linkText: surfaceText.signIn, click: 'sign-in' },
+  'connect-prompt': {
+    text: surfaceText.channelNotInStillstats,
+    linkText: surfaceText.connect,
+    click: 'connect',
+  },
+  'refusal-line': {
+    reconnect: { text: null, linkText: surfaceText.reconnect, click: 'web-app' },
+    tryAgain: { text: null, linkText: surfaceText.tryAgain, click: 'web-app' },
+  },
+  'access-line': { text: surfaceText.allowAccess },
+} satisfies {
+  'sign-in-line': LinkedLineText
+  'connect-prompt': LinkedLineText
+  'refusal-line': Record<'reconnect' | 'tryAgain', LinkedLineText>
+  'access-line': { text: string }
+}
+
+/** The refusals the refusal line answers with "Reconnect in Stillstats". */
 const reconnectRefusals: readonly Refusal[] = ['connection_revoked', 'not_connected']
 
 /**
- * The line a read that holds no answer shows, linking the Stillstats web app at `origin`, or, for
- * the access line, nothing.
+ * The status line a read that holds no answer shows, linking the Stillstats web app at `origin`,
+ * or, for the access line, nothing.
  */
 function lineOf(read: Exclude<VideosRead, { state: 'read' }>, origin: string): LineView {
   // The web app shows "Sign in with Google" to a signed-out creator and the connect button to a
   // signed-in one, so every line whose fix is at stillstats.com links it.
   const webApp = `${origin}/app`
-  const line = (text: string | null, linkText: string, click: LineClick): LineView => ({
+  const linked = (line: LinkedStatusLine, { text, linkText, click }: LinkedLineText): LineView => ({
     kind: 'line',
+    line,
     text,
     link: { text: linkText, href: webApp },
     click,
   })
+  const refusalLine = statusLines['refusal-line']
   switch (read.state) {
     case 'signed-out':
-      return line(null, surfaceText.signIn, 'sign-in')
+      return linked('sign-in-line', statusLines['sign-in-line'])
     case 'channel-not-in-stillstats':
-      return line(surfaceText.channelNotInStillstats, surfaceText.connect, 'connect')
+      return linked('connect-prompt', statusLines['connect-prompt'])
     case 'refused':
-      return reconnectRefusals.includes(read.refusal)
-        ? line(null, surfaceText.reconnect, 'web-app')
-        : line(null, surfaceText.tryAgain, 'web-app')
+      return linked(
+        'refusal-line',
+        reconnectRefusals.includes(read.refusal) ? refusalLine.reconnect : refusalLine.tryAgain,
+      )
     case 'failed':
-      return line(null, surfaceText.tryAgain, 'web-app')
+      return linked('refusal-line', refusalLine.tryAgain)
     case 'host-access-withheld':
       // No surface can make the grant itself: a content script has no permissions API, and a click
       // in Studio is not a user action a request sent to the background could be made in, in Chrome
       // or Firefox. The popup's "Allow access" makes it.
-      return { kind: 'line', text: surfaceText.allowAccess, link: null }
+      return {
+        kind: 'line',
+        line: 'access-line',
+        text: statusLines['access-line'].text,
+        link: null,
+      }
   }
 }
 

@@ -1,17 +1,22 @@
-import type {
-  BuiltInLayoutKey,
-  CardType,
-  ChannelSummaryAnswer,
-  ErrorAnswer,
-  ListedChannel,
-  RefusalAnswer,
-  SummaryRequest,
+import {
+  type BuiltInLayoutKey,
+  type CardType,
+  type ChannelSummaryAnswer,
+  currencyOf,
+  type ErrorAnswer,
+  type ListedChannel,
+  type Preferences,
+  type RangeBounds,
+  type RefusalAnswer,
+  type SummaryRequest,
 } from '@creator-analytics/api-types'
-import { type ComponentType, lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { type ComponentType, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { readAnswer } from './api.ts'
 import { MetricCard, ShortCard } from './Cards.tsx'
 import { ChunkErrorBoundary } from './ChunkErrorBoundary.tsx'
 import { useCanUpgrade } from './can-upgrade.ts'
+import { changeShownOf } from './card-change.ts'
+import { cardNoteOf } from './card-notes.ts'
 import {
   type SummaryView,
   summaryPlaceOf,
@@ -20,10 +25,11 @@ import {
   summaryShownFor,
   summaryViewOf,
 } from './channel-summary.ts'
-import { useChartChoice } from './chart-choice.ts'
+import { useChartChoice, useChartToggles } from './chart-choice.ts'
 import { endedText } from './history.ts'
 import { EmptyGrid, LayoutChoice } from './LayoutChoice.tsx'
 import { loadingText } from './loading.ts'
+import { chartOrderOf } from './metric-charts.ts'
 import type { MetricSet } from './metric-set.ts'
 import {
   AfterPublishPlaceholder,
@@ -33,10 +39,12 @@ import {
 } from './Placeholder.tsx'
 import { PublishDayTop } from './PublishDayTop.tsx'
 import {
+  compareToEarlierRangeOf,
   layoutOf,
   metricSetOf,
   rpmAdsAndPremiumOnlyOf,
   studioLinkViewOf,
+  subscribersCardIn,
   usePreferences,
   useViewInSavedCurrency,
   visibilityOf,
@@ -84,20 +92,50 @@ export async function preloadLaunchChart(): Promise<void> {
   await loadLaunchChart()
 }
 
-/** The summary's answer, or the API's refusal, which the view is built from at render. */
-type SummaryRead = { kind: 'read'; body: ChannelSummaryAnswer | RefusalAnswer | ErrorAnswer }
+/**
+ * The summary's answer, or the API's refusal, which the view is built from at render, and the
+ * change switch on the server when its read was sent (stillstats#279).
+ */
+type SummaryRead = {
+  kind: 'read'
+  body: ChannelSummaryAnswer | RefusalAnswer | ErrorAnswer
+  /** The channel, query and currency read, so a refresh of the change fills only its own window. */
+  key: string
+} & SentWith
 
 /**
- * Reads the summary's answer. The view is built from it at render (`summaryViewOf`), not here, so a
- * change of the metric set, the RPM switch or the view reads nothing again (stillstats#129): an add
- * or a remove in edit mode keeps the grid drawn, and focus where it is.
+ * The change switch on the server when a summary read is sent: whether it was on, so the answer
+ * carries the earlier part, and how many turns off had landed, so an off since makes it stale.
  */
-async function readSummary(channelId: string, query: SummaryRequest): Promise<SummaryRead> {
+type SentWith = { compareOn: boolean; offsLanded: number }
+
+/** Whether the server holds the change switch on this moment, as `confirmedNow` gives it. */
+function serverCompareOn(confirmedNow: (() => Preferences) | undefined): boolean {
+  return compareToEarlierRangeOf(confirmedNow?.() ?? {})
+}
+
+/**
+ * Reads the summary's answer, with the change switch on the server as `sentWith` gives it as the
+ * read is sent: a caller calls it once the saves before the read have settled (`settled()`), so the
+ * server holds what `sentWith` finds. The view is built from it at render
+ * (`summaryViewOf`), not here, so a change of the metric set, the RPM switch or the view reads
+ * nothing again (stillstats#129): an add or a remove in edit mode keeps the grid drawn, and focus
+ * where it is.
+ */
+async function readSummary(
+  channelId: string,
+  query: SummaryRequest,
+  key: string,
+  sentWith: () => SentWith,
+): Promise<SummaryRead> {
+  const sent = sentWith()
   return {
     kind: 'read',
     body: await readAnswer<ChannelSummaryAnswer>(
       `/api/channels/${channelId}/summary?${summaryQueryOf(query)}`,
     ),
+    key,
+    ...sent,
   }
 }
 
@@ -121,12 +159,36 @@ export interface SummaryStart {
 /**
  * The summary's grid of the current layout's cards (`summaryGridOf`, stillstats#127), in its order
  * and at its widths: the cards of the saved metric set (`metricSetOf`), "Get more views", the
- * charts, with the processed note under them, and the numbers table. The notes sit in a row of
- * their own before the charts: the note on the currency when revenue shows, the note on the revenue
- * tied to no format when there is any, the note on a paid channel's stored history, and an ended
- * channel's note on its purge date, with the subscribe-again link to Settings for its owner. On a
- * screen too small to stack the charts, the cards choose the one that shows, where more than one is
- * drawn.
+ * charts, with the processed note under them, and the numbers table. With `summaryRhythm` the
+ * processed note is the controls bar's (stillstats#385), so none sits under the charts. The notes
+ * sit in a row of their own before the charts: the note on the currency when revenue shows, the
+ * note on the revenue tied to no format when there is any, the note on a paid channel's stored
+ * history, and an ended channel's note on its purge date, with the subscribe-again link to Settings
+ * for its owner. With `summaryRhythm` (`release_summary_rhythm`, stillstats#255) the grid holds no
+ * notes row: each card's note is in its toggletip (`cardNoteOf`), the line on other sources under
+ * the numbers table is in a revenue heading's (`otherSourcesNoteOf`, stillstats#383), and the purge
+ * note, with its link, follows the grid, so the screen's gap puts it 1.5rem under the grid's last
+ * card, and each metric card and the Subscribers card is as tall as the lines its type can show, a
+ * row as its tallest card (stillstats#257). On a screen too small to stack the charts, the cards choose the
+ * one that shows, where more than one is drawn. With `chartToggles` (`release_chart_toggles`,
+ * stillstats#290), at every screen size, the cards toggle the charts that show while the layout
+ * holds the charts card (`useChartToggles`), the views card among them, whose views chart draws
+ * beside the engaged views chart's views line (`summaryCharts`, stillstats#293, stillstats#481),
+ * and the subscribers
+ * gained card and the Subscribers card, whose net subscribers chart draws while the layout holds it
+ * (stillstats#294), and the average view duration card (stillstats#295). The charts stack, and
+ * the charts card's heading lists their toggles, in the order of the layout's cards
+ * (`chartOrderOf`, stillstats#394), edit mode's draft included, so a card moved there moves its
+ * chart at once, and the numbers table's value columns follow the same order (stillstats#397).
+ * In edit mode the cards are no toggles, with the flag on or off, so a click on one focuses it for
+ * moving and resizing and nothing saves until "Done", while the charts card's heading keeps its
+ * toggles (stillstats#411).
+ * With `grouped` (`release_chart_grouping`, stillstats#249) the charts and the
+ * numbers table group their days by the grouping in force, the average view duration chart among
+ * them (stillstats#391), and with `chartToggles` too, the charts draw the earlier range's line
+ * under their own while the cards show their change (stillstats#281), in Running total mode the
+ * RPM and CTR charts keep each point's own rate (stillstats#382), and "Show numbers as" shows only
+ * beside a chart it changes (stillstats#391).
  */
 function SummaryFiguresView({
   view,
@@ -134,17 +196,45 @@ function SummaryFiguresView({
   navigate,
   onGiveRevenueConsent,
   edit,
+  summaryRhythm,
+  grouped,
+  chartToggles,
+  revenueConsented,
+  compare,
 }: {
   view: Extract<SummaryView, { kind: 'figures' }>
   route: Route
   navigate: Navigate
   onGiveRevenueConsent: () => void
   edit: SummaryEdit | undefined
+  summaryRhythm: boolean
+  grouped: boolean
+  chartToggles: boolean
+  /** Whether the channel on view has revenue consent, which the charts' placeholder reads. */
+  revenueConsented: boolean
+  /** Whether the cards hold the **Change** line's place (`changeShownOf`, stillstats#277). */
+  compare: boolean
 }) {
-  const { choice, shown } = useChartChoice(route, navigate, view.daily)
+  const { saved } = usePreferences()
+  const { cards } = layoutOf(saved)
+  const chartsCard = cards.some(({ type }) => type === 'charts')
+  // With the toggles, the charts and their toggles follow the layout's cards (stillstats#394).
+  const chartOrder = chartOrderOf(cards)
+  // The net subscribers chart draws only while the layout holds the Subscribers card (stillstats#294).
+  const subscribersCard = subscribersCardIn(saved)
+  // Both are called on every render, so the hook order never changes with the flag; one is used.
+  const stackChoice = useChartChoice(route, navigate, view.daily)
+  const toggles = useChartToggles(
+    route,
+    navigate,
+    view.daily,
+    chartsCard,
+    chartOrder,
+    subscribersCard,
+  )
+  const { choice, shown } = chartToggles ? toggles : stackChoice
   const Charts = useChartOfMount(LoadedMetricCharts, LazyMetricCharts)
   const canUpgrade = useCanUpgrade()
-  const { saved } = usePreferences()
   // Each part is a card of its own in the grid, so each waits for the lazy chart chunk behind its
   // own boundary, holding its own placeholder's place (stillstats#146).
   const charts = (part: 'charts' | 'table') => {
@@ -153,25 +243,90 @@ function SummaryFiguresView({
       total: view.total,
       route,
       navigate,
-      note: delayNoteOf(view.lastProcessedDay),
+      note: summaryRhythm ? null : delayNoteOf(view.bounds.lastProcessedDay),
       shown,
       uploads: view.uploads,
       part,
+      grouped,
+      ownRates: grouped,
+      toggled: chartToggles,
+      // The views chart with the flag on alone (stillstats#293), and the subscriber charts
+      // (stillstats#294).
+      summaryCharts: chartToggles,
+      subscribersCard,
+      netSubscribersEveryFormat: view.netSubscribersEveryFormat,
+      // The charts card's heading toggles (stillstats#291), with the flag on alone.
+      choice: chartToggles ? choice : undefined,
+      // The view's earlier line is already null while the cards show no change, so one switch
+      // takes both (stillstats#281).
+      earlier: grouped && chartToggles ? view.earlier : null,
+      otherNoteInHeading: summaryRhythm,
+      everyFormatNoteInHeading: summaryRhythm,
+      // The numbers table's columns follow the same order, with the flag on alone, whether or not
+      // the layout holds the charts card (stillstats#397).
+      chartOrder,
     }
     return (
       <ChunkErrorBoundary resetKey={`${route.window}:${route.format}`}>
-        <Suspense fallback={<MetricChartsPlaceholder route={route} part={part} />}>
+        <Suspense
+          fallback={
+            <MetricChartsPlaceholder
+              route={route}
+              part={part}
+              toggles={chartToggles}
+              revenueConsented={revenueConsented}
+              charts={chartOrder}
+              subscribersCard={subscribersCard}
+              grouped={grouped}
+              ownRates={grouped}
+              bounds={view.bounds}
+              otherNoteInHeading={summaryRhythm}
+              everyFormatNoteInHeading={summaryRhythm}
+              notePlace={!summaryRhythm}
+            />
+          }
+        >
           <Charts {...props} />
         </Suspense>
       </ChunkErrorBoundary>
     )
   }
-  return (
-    <SummaryGrid items={summaryGridOf(layoutOf(saved), view, edit)} edit={edit}>
-      {({ type, card }) => {
+  const purgeNote = view.purgeNote && (
+    <p className="note">
+      {view.purgeNote}
+      {/* The owner of an ended channel, which is free, alone may subscribe it again, on Settings'
+          plan buttons. */}
+      {canUpgrade && (
+        <>
+          {' '}
+          <RouteLink route={routeToSettings(route)} navigate={navigate}>
+            {endedText.subscribeAgain}
+          </RouteLink>
+        </>
+      )}
+    </p>
+  )
+  const grid = (
+    <SummaryGrid
+      items={summaryGridOf(layoutOf(saved), view, edit, {
+        notesRow: !summaryRhythm,
+        rhythm: summaryRhythm,
+      })}
+      edit={edit}
+      rhythm={summaryRhythm}
+      compare={compare}
+    >
+      {({ type, card, width }) => {
         if (card) {
           return (
-            <MetricCard card={card} choice={choice} onGiveRevenueConsent={onGiveRevenueConsent} />
+            <MetricCard
+              card={card}
+              columns={width}
+              // In edit mode a click on a card focuses it for moving and resizing (stillstats#411).
+              choice={edit ? undefined : choice}
+              note={summaryRhythm && type !== 'notes' ? cardNoteOf(view, type) : null}
+              onGiveRevenueConsent={onGiveRevenueConsent}
+            />
           )
         }
         if (type === 'getMoreViews') return <ShortCard link={view.uploadLink} />
@@ -183,25 +338,19 @@ function SummaryFiguresView({
             {view.currencyNote && <p className="note">{view.currencyNote}</p>}
             {view.noFormatNote && <p className="note">{view.noFormatNote}</p>}
             {view.historyNote && <p className="note">{view.historyNote}</p>}
-            {view.purgeNote && (
-              <p className="note">
-                {view.purgeNote}
-                {/* The owner of an ended channel, which is free, alone may subscribe it again, on
-                    Settings' plan buttons. */}
-                {canUpgrade && (
-                  <>
-                    {' '}
-                    <RouteLink route={routeToSettings(route)} navigate={navigate}>
-                      {endedText.subscribeAgain}
-                    </RouteLink>
-                  </>
-                )}
-              </p>
-            )}
+            {purgeNote}
           </>
         )
       }}
     </SummaryGrid>
+  )
+  if (!summaryRhythm) return grid
+  // The purge note is the summary's last child, after the grid, in the signed-in screen's grid.
+  return (
+    <>
+      {grid}
+      {purgeNote}
+    </>
   )
 }
 
@@ -210,20 +359,80 @@ function SummaryFiguresView({
  * (`summaryPlacesOf`), at the landed grid's places, so the page holds still when the cards land
  * (creator-analytics#509): a card's place for a metric card, the short card's for "Get more views",
  * and the charts' and the numbers table's each for its own. The history cards hold theirs too, as
- * they land with or without a stored history (stillstats#133).
+ * they land with or without a stored history (stillstats#133). With `rhythm` it holds the landed
+ * grid's section gaps (stillstats#256), and each card's place is its type's height, as the landed
+ * card is (stillstats#257), with the **Change** line's place where the landed cards hold it
+ * (`compare`, stillstats#277). With `toggles` (`release_chart_toggles`, stillstats#290), the charts'
+ * place holds the charts the saved choice shows, the revenue and RPM charts only with
+ * `revenueConsented`, and the net subscribers chart only with the Subscribers card in the layout,
+ * in the order of the layout's cards, as they land (`chartOrderOf`, stillstats#394).
+ * With `grouped` too (`release_chart_grouping`, stillstats#357), it holds the places of the grouping
+ * it expects to be in force, and the toolbar's with its "Group by" control. With `grouped`, the
+ * numbers table's place holds the rows of that grouping over the window that `bounds`, the
+ * channel's days from its last answer, start and end, when there is one (stillstats#336). With
+ * `rhythm` the charts' place holds no place for the processed note, the controls bar's
+ * (stillstats#385), and the numbers table's none for the line on other sources, which a revenue
+ * heading holds instead (stillstats#383).
  */
-function ChannelSummaryPlaceholder({ route }: { route: Route }) {
+function ChannelSummaryPlaceholder({
+  route,
+  bounds,
+  rhythm,
+  toggles,
+  grouped,
+  revenueConsented,
+  compare,
+}: {
+  route: Route
+  rhythm: boolean
+  toggles: boolean
+  grouped: boolean
+  revenueConsented: boolean
+  compare: boolean
+  bounds: RangeBounds | null
+}) {
   const { saved } = usePreferences()
+  const subscribersCard = subscribersCardIn(saved)
+  // The charts' and their toggles' places follow the layout's cards, as they land (stillstats#394).
+  const chartOrder = chartOrderOf(layoutOf(saved).cards)
   return (
     <div className="placeholders" aria-busy="true">
-      <SummaryGrid items={summaryPlacesOf(layoutOf(saved))}>
+      <SummaryGrid
+        items={summaryPlacesOf(layoutOf(saved), { rhythm })}
+        rhythm={rhythm}
+        compare={compare}
+      >
         {({ type }) =>
           type === 'getMoreViews' ? (
             <Placeholder shape="short-card" />
           ) : type === 'charts' ? (
-            <MetricChartsPlaceholder route={route} part="charts" />
+            <MetricChartsPlaceholder
+              route={route}
+              part="charts"
+              toggles={toggles}
+              revenueConsented={revenueConsented}
+              charts={chartOrder}
+              subscribersCard={subscribersCard}
+              grouped={grouped}
+              ownRates={grouped}
+              bounds={bounds}
+              everyFormatNoteInHeading={rhythm}
+              notePlace={!rhythm}
+            />
           ) : type === 'numbersTable' ? (
-            <MetricChartsPlaceholder route={route} part="table" />
+            <MetricChartsPlaceholder
+              route={route}
+              part="table"
+              toggles={toggles}
+              revenueConsented={revenueConsented}
+              charts={chartOrder}
+              subscribersCard={subscribersCard}
+              grouped={grouped}
+              ownRates={grouped}
+              bounds={bounds}
+              otherNoteInHeading={rhythm}
+              notePlace={!rhythm}
+            />
           ) : (
             <Placeholder shape="card" />
           )
@@ -243,7 +452,8 @@ function ChannelSummaryPlaceholder({ route }: { route: Route }) {
  * launch chart the list's marked row (`markedVideoId`), which made the mark (`markedBy`), and
  * `onMark`, so the chart and its legend, the list, name one video. Without engaged views in the
  * metric set (`metrics`), as in Revenue only, it holds nothing, since both show engaged views
- * (`summaryPlaceOf`, stillstats#102).
+ * (`summaryPlaceOf`, stillstats#102). With `summaryRhythm` the processed note is the controls
+ * bar's (stillstats#385), so neither it nor its placeholder holds the note.
  */
 function AfterPublishPlace({
   channel,
@@ -254,6 +464,7 @@ function AfterPublishPlace({
   markedBy,
   onMark,
   metrics,
+  summaryRhythm,
 }: {
   channel: ListedChannel | null
   route: Route
@@ -263,6 +474,7 @@ function AfterPublishPlace({
   markedBy: ListMark['by'] | null
   onMark: (videoId: string | null) => void
   metrics: MetricSet
+  summaryRhythm: boolean
 }) {
   const Chart = useChartOfMount(LoadedLaunchChart, LazyLaunchChart)
   const { window } = route
@@ -270,21 +482,26 @@ function AfterPublishPlace({
   if (list.kind === 'none' || summaryShownFor(window)) return null
   if (summaryPlaceOf(window, metrics) === 'empty') return null
   if (list.kind === 'reading' || list.channelId !== channelId || list.answer.window !== window) {
-    return <AfterPublishPlaceholder route={route} channel={channel} />
+    return <AfterPublishPlaceholder route={route} channel={channel} notePlace={!summaryRhythm} />
   }
+  const note = summaryRhythm ? null : delayNoteOf(list.answer.lastProcessedDay)
   if (window === 'first1') {
     return (
       <PublishDayTop
         videos={list.answer.publishDayTop ?? []}
         route={route}
         navigate={navigate}
-        note={delayNoteOf(list.answer.lastProcessedDay)}
+        note={note}
       />
     )
   }
   return (
     <ChunkErrorBoundary resetKey={`${route.window}:${route.format}`}>
-      <Suspense fallback={<AfterPublishPlaceholder route={route} channel={channel} />}>
+      <Suspense
+        fallback={
+          <AfterPublishPlaceholder route={route} channel={channel} notePlace={!summaryRhythm} />
+        }
+      >
         <Chart
           videos={list.answer.videos}
           window={window}
@@ -293,7 +510,7 @@ function AfterPublishPlace({
           markedVideoId={markedVideoId}
           markedBy={markedBy}
           onMark={onMark}
-          note={delayNoteOf(list.answer.lastProcessedDay)}
+          note={note}
         />
       </Suspense>
     </ChunkErrorBoundary>
@@ -303,21 +520,22 @@ function AfterPublishPlace({
 /**
  * YouTube's own totals for the channel over the route's window and format as cards, the note on the
  * currency under them when revenue shows, the note on the revenue tied to no format when there is
- * any, and its charts, with the processed note under them. In a window after publish it asks the API
- * for nothing, and in its place shows the launch chart or, under "Publish day", the top by publish
- * day engaged views, both from the video list's answer (`list`). The list's row marked
- * (`markedVideoId`) accents its line, and a line selected on the chart marks its row (`onMark`); the
- * chart shows its own selection only while the mark is the chart's (`markedBy`). It
- * reads again when the saved currency changes, and only once every save made so far has settled, so
- * revenue never comes back in the currency before the change. With no channel yet, while the
- * channels are read, it holds the summary's place and reads nothing. In edit mode (`edit`,
- * stillstats#129) the grid's cards are focusable, each with its remove control; the placeholder and
- * a refusal carry no edit controls. Where the summary shows, App's `start` (stillstats#132) puts
- * "Choose a layout" in its whole place on a first run, while the summary is still read behind it,
- * so a pick draws its cards at once; and when the layout on view, edit mode's draft included, holds
- * no cards, the empty grid's "Add card" and "Choose default layout" above the grid, kept mounted
- * while the summary is read, so focus in them is not lost when it lands. Without `start`, as outside
- * App, neither shows.
+ * any, and its charts, with the processed note under them; with `summaryRhythm` the notes are on
+ * their cards and the purge note ends the summary (stillstats#255), and the processed note is the
+ * controls bar's (stillstats#385). In a window after publish it asks the API for nothing, and in
+ * its place shows the launch chart or, under "Publish day", the top by publish day engaged views,
+ * both from the video list's answer (`list`). The list's row marked (`markedVideoId`) accents its
+ * line, and a line selected on the chart marks its row (`onMark`); the chart shows its own
+ * selection only while the mark is the chart's (`markedBy`). It reads again when the saved currency
+ * changes, and only once every save made so far has settled, so revenue never comes back in the
+ * currency before the change. With no channel yet, while the channels are read, it holds the
+ * summary's place and reads nothing. In edit mode (`edit`, stillstats#129) the grid's cards are
+ * focusable, each with its remove control; the placeholder and a refusal carry no edit controls.
+ * Where the summary shows, App's `start` (stillstats#132) puts "Choose a layout" in its whole place
+ * on a first run, while the summary is still read behind it, so a pick draws its cards at once; and
+ * when the layout on view, edit mode's draft included, holds no cards, the empty grid's "Add card"
+ * and "Choose default layout" above the grid, kept mounted while the summary is read, so focus in
+ * them is not lost when it lands. Without `start`, as outside App, neither shows.
  */
 export function ChannelSummaryFigures({
   channel,
@@ -330,6 +548,12 @@ export function ChannelSummaryFigures({
   onMark,
   edit,
   start,
+  summaryRhythm = false,
+  grouped = false,
+  chartToggles = false,
+  cardComparison = false,
+  bounds = null,
+  onBounds,
 }: {
   channel: ListedChannel | null
   route: Route
@@ -338,6 +562,37 @@ export function ChannelSummaryFigures({
   edit?: SummaryEdit | undefined
   /** The first-run choice and the empty grid's state and handlers, which App gives. */
   start?: SummaryStart | undefined
+  /**
+   * Whether `release_summary_rhythm` is on (stillstats#244), which App reads: off when absent, as
+   * outside App. The one way the flag reaches the summary.
+   */
+  summaryRhythm?: boolean | undefined
+  /**
+   * Whether `release_chart_grouping` is on (stillstats#249), which App reads: off when absent, as
+   * outside App. The one way the flag reaches the charts.
+   */
+  grouped?: boolean | undefined
+  /**
+   * Whether `release_chart_toggles` is on (stillstats#290), which App reads: off when absent, as
+   * outside App. The one way the flag reaches the summary.
+   */
+  chartToggles?: boolean | undefined
+  /**
+   * Whether the card comparison is on (stillstats#248): `release_card_comparison` with
+   * `release_summary_rhythm`, which App reads; off when absent, as outside App. The cards hold the
+   * **Change** line where it is on, the window has an earlier range and the creator's preference
+   * is on (`changeShownOf`, stillstats#277).
+   */
+  cardComparison?: boolean | undefined
+  /**
+   * The channel's days from its last answer on this page load, the summary's or the video list's,
+   * which App keeps for the channel on view (`useChannelBounds`), or none yet: where the numbers
+   * table's place starts and ends a window under a grouping (stillstats#336). None when absent, as
+   * outside App.
+   */
+  bounds?: RangeBounds | null | undefined
+  /** Takes the channel's days from each summary that lands for the window on view. */
+  onBounds?: ((bounds: RangeBounds) => void) | undefined
   /** Opens the revenue consent screen for the channel on view. */
   onGiveRevenueConsent: () => void
   /** What the video list shows, which the summary's place draws in a window after publish. */
@@ -350,11 +605,55 @@ export function ChannelSummaryFigures({
 }) {
   const [read, setRead] = useState<SummaryRead | { kind: 'refused'; message: string } | null>(null)
   const channelId = channel === null ? null : channel.id
+  const revenueConsented = channel !== null && channel.revenueConsentedAt !== null
   const { window, range, format } = route
-  const { saved } = usePreferences()
+  const { saved, confirmed, confirmedNow, settled } = usePreferences()
   // The uploads follow the video list's visibility switch, so a change of it reads again.
   const visibility = visibilityOf(route, saved)
   const summary = summaryRequestOf(route, visibility)
+  const compare = changeShownOf(cardComparison, window, saved)
+  // The cards' place follows `compare`, the creator's choice as it shows; the change follows the
+  // server's. Each answer carries the switch on the server as its read was sent (`SentWith`). Its
+  // change shows while the creator has the switch on, the server has it on now and had it on when
+  // the read was sent, no turn off is out, and no off has landed since. A turn off's save may land,
+  // so the change shows nothing until it has settled; one that fails shows the change it kept
+  // (stillstats#279).
+  const confirmedCompare = changeShownOf(cardComparison, window, confirmed ?? saved)
+  const [compareOffs, setCompareOffs] = useState({
+    compare,
+    offs: 0,
+    offsSettled: 0,
+    offsLanded: 0,
+  })
+  if (compare !== compareOffs.compare) {
+    setCompareOffs({
+      ...compareOffs,
+      compare,
+      offs: compareOffs.offs + (compare ? 0 : 1),
+    })
+  }
+  // The offs landed so far, as a read sent once the saves before it have settled finds them, which
+  // can be before the render that shows the last one.
+  const offsLandedNow = useRef(0)
+  useEffect(() => {
+    const offs = compareOffs.offs
+    if (offs === 0) return
+    void settled().then(() => {
+      if (!serverCompareOn(confirmedNow)) offsLandedNow.current += 1
+      setCompareOffs((now) => ({
+        ...now,
+        offsSettled: Math.max(now.offsSettled, offs),
+        offsLanded: offsLandedNow.current,
+      }))
+    })
+  }, [compareOffs.offs, settled, confirmedNow])
+  const offPending = compareOffs.offsSettled < compareOffs.offs
+  const [sentWith] = useState(
+    () => (): SentWith => ({
+      compareOn: serverCompareOn(confirmedNow),
+      offsLanded: offsLandedNow.current,
+    }),
+  )
   // The cards are built from the answer at render, so a change of the RPM switch, the metric set or
   // the view builds them again and reads nothing. The metric set is a shared set (`metricSetOf`),
   // the same object while it holds the same metrics, so the view is built again only when it changes.
@@ -362,20 +661,82 @@ export function ChannelSummaryFigures({
   const metrics = metricSetOf(saved)
   // The view the "Get more views" event reports, for that event alone (`studio_link_opened`).
   const studioLinkView = studioLinkViewOf(saved)
+  const readKey =
+    summary && channelId !== null
+      ? `${channelId}?${summaryQueryOf(summary)}&currency=${currencyOf(saved)}`
+      : ''
   useViewInSavedCurrency(
-    summary && channelId !== null ? () => readSummary(channelId, summary) : null,
+    summary && channelId !== null ? () => readSummary(channelId, summary, readKey, sentWith) : null,
     setRead,
     [channelId, window, range?.from, range?.to, format, visibility],
   )
+  const compareShown = compare && confirmedCompare && !offPending
+  const answerCarriesChange =
+    read?.kind === 'read' && read.compareOn && read.offsLanded === compareOffs.offsLanded
+  // The switch never cancels or repeats the window's read above, which waits only for the saves out
+  // when the window changed, as every read does (`useViewInSavedCurrency`). A turn on
+  // the server has confirmed reads the summary again for its earlier part, with the cards kept,
+  // once the window's answer has landed: the refresh is owed while that answer cannot show the
+  // change, held back while the switch shows off, and started again when it shows on, as a failed
+  // off puts it. A refresh that fails keeps the cards, with no change line (stillstats#279).
+  const refreshOwed =
+    compareShown && read?.kind === 'read' && read.key === readKey && !answerCarriesChange
+  // The refresh out, by the window and the offs landed it was owed for, and whether one is still
+  // owed and for which window, as the refresh finds them once the saves before it have settled.
+  const refreshing = useRef<string | null>(null)
+  const refreshNow = useRef({ owed: refreshOwed, key: readKey })
+  useEffect(() => {
+    refreshNow.current = { owed: refreshOwed, key: readKey }
+  })
+  // An off does not cancel a refresh already sent, so an off that fails shows that refresh's change
+  // rather than reading again; one not sent yet is not sent while the switch shows off.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `readKey` names the channel and query the refresh reads
+  useEffect(() => {
+    if (!refreshOwed || !summary || channelId === null) return
+    const owedFor = `${readKey}#${compareOffs.offsLanded}`
+    if (refreshing.current === owedFor) return
+    refreshing.current = owedFor
+    void settled().then(async () => {
+      if (!refreshNow.current.owed || refreshNow.current.key !== readKey) {
+        if (refreshing.current === owedFor) refreshing.current = null
+        return
+      }
+      const refreshed = await readSummary(channelId, summary, readKey, sentWith)
+      if (refreshing.current === owedFor) refreshing.current = null
+      // A refusal or an error arrives as the answer (`readAnswer`), so only a summary replaces the
+      // one on view, only for the window still on view, and only if no off has landed since it was
+      // sent: such an answer cannot show the change, and a later refresh's may already be on view.
+      if (
+        refreshed.key === refreshNow.current.key &&
+        refreshed.offsLanded === offsLandedNow.current &&
+        !('refusal' in refreshed.body) &&
+        !('error' in refreshed.body)
+      ) {
+        setRead(refreshed)
+      }
+    })
+  }, [refreshOwed, readKey, compareOffs.offsLanded, settled])
   const view = useMemo<SummaryView | null>(
     () =>
       read?.kind === 'read'
-        ? summaryViewOf(read.body, undefined, { adsAndPremiumOnly, metrics, view: studioLinkView })
+        ? summaryViewOf(read.body, undefined, {
+            adsAndPremiumOnly,
+            metrics,
+            view: studioLinkView,
+            // An answer that cannot show the change keeps its place held (`compare` below) until
+            // one that can lands.
+            compare: compareShown && answerCarriesChange,
+          })
         : read,
-    [read, adsAndPremiumOnly, metrics, studioLinkView],
+    [read, adsAndPremiumOnly, metrics, studioLinkView, compareShown, answerCarriesChange],
   )
 
   const landed = useRangeFallback(view, route, navigate)
+  useEffect(() => {
+    if (landed?.kind === 'figures' && read?.kind === 'read' && read.key === readKey) {
+      onBounds?.(landed.bounds)
+    }
+  }, [landed, read, readKey, onBounds])
   const shown = summary !== null
   // Preload the chart library chunk in the background once the screen mounts so it lands alongside
   // the summary response without delaying first paint or the video list.
@@ -415,9 +776,18 @@ export function ChannelSummaryFigures({
           markedBy={markedBy}
           onMark={onMark}
           metrics={metrics}
+          summaryRhythm={summaryRhythm}
         />
       ) : !landed ? (
-        <ChannelSummaryPlaceholder route={route} />
+        <ChannelSummaryPlaceholder
+          route={route}
+          bounds={bounds}
+          rhythm={summaryRhythm}
+          toggles={chartToggles}
+          grouped={grouped}
+          revenueConsented={revenueConsented}
+          compare={compare}
+        />
       ) : landed.kind === 'refused' ? (
         <p role="alert">{landed.message}</p>
       ) : (
@@ -427,6 +797,11 @@ export function ChannelSummaryFigures({
           navigate={navigate}
           onGiveRevenueConsent={onGiveRevenueConsent}
           edit={edit}
+          summaryRhythm={summaryRhythm}
+          grouped={grouped}
+          chartToggles={chartToggles}
+          revenueConsented={revenueConsented}
+          compare={compare}
         />
       )}
     </>

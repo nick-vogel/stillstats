@@ -9,16 +9,49 @@ export type PageSize = (typeof pageSizes)[number]
 export const chartModes = ['daily', 'aggregate'] as const
 export type ChartMode = (typeof chartModes)[number]
 
-/** The card whose chart shows on a screen too small to stack the charts. */
+/**
+ * How the channel summary's charts group their days into points: each day, or each Monday-to-Sunday
+ * week, calendar month or calendar quarter.
+ */
+export const chartGroupings = ['day', 'week', 'month', 'quarter'] as const
+export type ChartGrouping = (typeof chartGroupings)[number]
+
+/**
+ * The charts' cards, in the fixed chart order: the order the charts stack in, the address and the
+ * saved chart choice list them in, and the one-chart screen picks the first of a choice by.
+ */
 export const chartCards = [
+  'engagedViews',
+  'watchTime',
+  'revenue',
+  'rpm',
+  'views',
+  // The subscribers gained card's chart, and the Subscribers card's net subscribers chart, gained
+  // less lost by day (stillstats#294).
+  'subscribersGained',
+  // The average view duration card's chart, YouTube's own figure for each day (stillstats#295).
+  'averageViewDuration',
+  'impressions',
+  'ctr',
+  'subscribers',
+] as const
+export type ChartCard = (typeof chartCards)[number]
+
+/**
+ * The charts the old single `chartCard` takes: the six charts before the views chart
+ * (stillstats#293). The previous release's web app, its only reader, draws only these, and the
+ * database's check on the column holds only these. A chart added after them is a chart choice's
+ * alone.
+ */
+export const singleChartCards = [
   'engagedViews',
   'watchTime',
   'revenue',
   'rpm',
   'impressions',
   'ctr',
-] as const
-export type ChartCard = (typeof chartCards)[number]
+] as const satisfies readonly ChartCard[]
+export type SingleChartCard = (typeof singleChartCards)[number]
 
 /** Which videos the video list shows: the public ones only, or the unlisted and private ones too. */
 export const visibilities = ['public', 'all'] as const
@@ -33,12 +66,20 @@ export type Theme = (typeof themes)[number]
  * outside any channel, so it applies to each of the user's channels.
  */
 export const viewPreferences = ['everything', 'revenue'] as const
+/**
+ * @deprecated The view came before the layout, which replaced it. The web app derives it from the
+ * layout and saves it beside the layout only so the previous release's images, which read it, show
+ * the creator's latest choice. The saved view is still read by the server's `/app/*` preload
+ * (`apps/api/src/web-entry.ts`). The remove release one release after the layouts release
+ * (stillstats#122), stillstats#134, drops it and every read of it. What `studio_link_opened`
+ * reports in its place is stillstats#190's decision.
+ */
 export type ViewPreference = (typeof viewPreferences)[number]
 
 /**
  * A user's preferences, saved on the server outside any channel: the display choices, the
  * dismissals of the sidebar's support and upgrade prompts, and the "What's new" marker. An absent
- * key means the default.
+ * key means the default, but the answer always carries the two keys `preferencesAnswerOf` adds.
  */
 export interface Preferences {
   pageSize?: PageSize
@@ -56,7 +97,28 @@ export interface Preferences {
    */
   rpmAdsAndPremiumOnly?: boolean
   chartMode?: ChartMode
-  chartCard?: ChartCard
+  /**
+   * The chart choice: the set of charts the creator chose, in the fixed chart order of
+   * `chartCards`. An empty set means every chart turned off. Unsaved, the web app reads the old
+   * `chartCard` as a set of one (stillstats#289).
+   */
+  chartChoice?: ChartCard[]
+  /**
+   * The one chart a screen too small to stack the charts showed, before the chart choice became a
+   * set. The web app reads the chart choice instead, and keeps writing the choice's first chart in
+   * the fixed chart order here only so the previous release's web app, which reads this key, opens
+   * on a chart the creator chose. The contract ticket stillstats#298 stops writing it, as the view
+   * was kept beside the layout until stillstats#126's remove release. It takes only the charts that
+   * release draws (`singleChartCards`), so a choice of the views chart alone writes none.
+   */
+  chartCard?: SingleChartCard
+  /**
+   * Whether each metric card shows its change against the earlier range, the same number of days
+   * just before the chosen range. On by default.
+   */
+  compareToEarlierRange?: boolean
+  /** How the channel summary's charts group their days. By day by default. */
+  chartGrouping?: ChartGrouping
   /** The currency revenue shows in, one of the codes Google's Analytics API documents. */
   currency?: RevenueCurrency
   visibility?: Visibility
@@ -98,8 +160,23 @@ export interface Preferences {
 }
 
 /**
- * GET, PUT and DELETE /api/me/preferences: the values now saved. DELETE answers a copy of the
- * Everything layout alone, the one value a reset leaves.
+ * The two preferences every answer carries, at these values when unsaved, since the API reads them
+ * for the channel summary (stillstats#245).
+ */
+const answeredPreferenceDefaults = {
+  compareToEarlierRange: true,
+  chartGrouping: 'day',
+} as const satisfies Preferences
+
+/** The preferences as the API answers them: the saved ones, with the two it always carries. */
+export function preferencesAnswerOf(saved: Preferences): PreferencesAnswer {
+  return { ...answeredPreferenceDefaults, ...saved }
+}
+
+/**
+ * GET, PUT and DELETE /api/me/preferences: the values now saved, with the comparison switch and the
+ * chart grouping at their defaults when unsaved. DELETE answers a copy of the Everything layout,
+ * the one value a reset leaves, with those two at their defaults.
  */
 export type PreferencesAnswer = Preferences
 

@@ -29,11 +29,17 @@ export function dayCountOf(count: number): string {
 }
 
 /**
- * The days of a window after publish Google has processed for a partial video, or null. The unit
- * follows the window's length, so a one-day window reads "0 of 1 day".
+ * The "N of M days" label: the days held of a span's days, its unit following the span's length,
+ * so a one-day span reads "0 of 1 day". Every partial span says it this way: a window after
+ * publish, a range the stored history holds part of, and a grouped period the range holds part of.
  */
+export function heldDaysLabelOf(held: number, of: number): string {
+  return `${held} of ${dayCountOf(of)}`
+}
+
+/** The days of a window after publish Google has processed for a partial video, or null. */
 export function partialLabelOf({ partial }: Pick<VideoRow, 'partial'>): string | null {
-  return partial ? `${partial.days} of ${dayCountOf(partial.of)}` : null
+  return partial ? heldDaysLabelOf(partial.days, partial.of) : null
 }
 
 /** A YYYY-MM-DD day in the long date format of the reader's locale, "12 March 2019" in en-GB. */
@@ -47,4 +53,13 @@ export function longDateOf(day: string, locale?: string): string {
 /** The note on how current a screen's numbers are. */
 export function delayNoteOf(lastProcessedDay: string, locale?: string): string {
   return `YouTube has processed data up to ${longDateOf(lastProcessedDay, locale)}. New numbers usually take two to three days to appear.`
+}
+
+// The controls bar's line and its info button's name, with `release_summary_rhythm` on. Approved
+// word for word in stillstats#385. Change them only with Nick.
+export const processedNoteName = 'About the processed data'
+
+/** The controls bar's line on how current a screen's numbers are, "Data through <long date>". */
+export function dataThroughOf(lastProcessedDay: string, locale?: string): string {
+  return `Data through ${longDateOf(lastProcessedDay, locale)}`
 }

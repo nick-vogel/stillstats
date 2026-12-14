@@ -1,4 +1,12 @@
-import type { ChannelDay, ChannelHistory } from '@creator-analytics/api-types'
+import {
+  addDays,
+  type ChannelDay,
+  type ChannelHistory,
+  type CustomRange,
+  daysFrom,
+  type EarlierHistory,
+  type EarlierHistoryRefusal,
+} from '@creator-analytics/api-types'
 import { reachHistory, reachHistoryDays, type Scoped } from '@creator-analytics/database'
 import { entitlementOf, historyReadable } from '@creator-analytics/entitlements'
 import { and, between, eq, max, min, sql } from 'drizzle-orm'
@@ -12,6 +20,52 @@ interface Reach {
 /** The channel CTR of ADR 0013: clicks over impressions, null with no impressions. */
 function ctrOf({ impressions, clicks }: Reach): number | null {
   return impressions === 0 ? null : clicks / impressions
+}
+
+/**
+ * The days the channel's history holds from `firstDay` to `lastDay`, each with the reach of the
+ * videos `countsVideo` counts, zero on a held day with none, and their total.
+ */
+async function reachOver(
+  tx: Scoped<'user'>,
+  channelId: string,
+  firstDay: string,
+  lastDay: string,
+  countsVideo: (videoId: string) => boolean,
+): Promise<{ byDay: Map<string, Reach>; total: Reach }> {
+  const heldDays = await tx.sql
+    .select({ day: reachHistoryDays.day })
+    .from(reachHistoryDays)
+    .where(
+      and(
+        eq(reachHistoryDays.channelId, channelId),
+        between(reachHistoryDays.day, firstDay, lastDay),
+      ),
+    )
+  const rows = await tx.sql
+    .select({
+      videoId: reachHistory.videoId,
+      day: reachHistory.day,
+      impressions: sql<number>`sum(${reachHistory.impressions})::integer`,
+      clicks: sql<number>`sum(${reachHistory.impressions} * ${reachHistory.ctr})::float8`,
+    })
+    .from(reachHistory)
+    .where(and(eq(reachHistory.channelId, channelId), between(reachHistory.day, firstDay, lastDay)))
+    .groupBy(reachHistory.videoId, reachHistory.day)
+
+  const byDay = new Map<string, Reach>(
+    heldDays.map(({ day }) => [day, { impressions: 0, clicks: 0 }]),
+  )
+  const total: Reach = { impressions: 0, clicks: 0 }
+  for (const row of rows) {
+    const day = byDay.get(row.day)
+    if (!day || !countsVideo(row.videoId)) continue
+    day.impressions += row.impressions
+    day.clicks += row.clicks
+    total.impressions += row.impressions
+    total.clicks += row.clicks
+  }
+  return { byDay, total }
 }
 
 /**
@@ -49,43 +103,57 @@ export async function withHistoryOf<Day extends ChannelDay>(
     return { history: { impressions: 0, ctr: null, ...ends }, daily }
   }
 
-  const heldDays = await tx.sql
-    .select({ day: reachHistoryDays.day })
-    .from(reachHistoryDays)
-    .where(
-      and(
-        eq(reachHistoryDays.channelId, channelId),
-        between(reachHistoryDays.day, firstDay, lastDay),
-      ),
-    )
-  const rows = await tx.sql
-    .select({
-      videoId: reachHistory.videoId,
-      day: reachHistory.day,
-      impressions: sql<number>`sum(${reachHistory.impressions})::integer`,
-      clicks: sql<number>`sum(${reachHistory.impressions} * ${reachHistory.ctr})::float8`,
-    })
-    .from(reachHistory)
-    .where(and(eq(reachHistory.channelId, channelId), between(reachHistory.day, firstDay, lastDay)))
-    .groupBy(reachHistory.videoId, reachHistory.day)
-
-  const reachOf = new Map<string, Reach>(
-    heldDays.map(({ day }) => [day, { impressions: 0, clicks: 0 }]),
-  )
-  const total: Reach = { impressions: 0, clicks: 0 }
-  for (const row of rows) {
-    const day = reachOf.get(row.day)
-    if (!day || !countsVideo(row.videoId)) continue
-    day.impressions += row.impressions
-    day.clicks += row.clicks
-    total.impressions += row.impressions
-    total.clicks += row.clicks
-  }
+  const { byDay, total } = await reachOver(tx, channelId, firstDay, lastDay, countsVideo)
   return {
     history: { impressions: total.impressions, ctr: ctrOf(total), ...ends },
     daily: daily.map((day) => {
-      const reach = reachOf.get(day.day)
+      const reach = byDay.get(day.day)
       return reach ? { ...day, impressions: reach.impressions, ctr: ctrOf(reach) } : day
     }),
   }
+}
+
+/**
+ * The days of the earlier range its impressions and CTR count: all of them, or, while the history
+ * has not yet delivered the range's last days, the same days as the range's, day 1 to day 1, up to
+ * the one that matches the newest day the history holds in the range (`daily`, with the history
+ * laid on, oldest first). So both figures count the same days (Nick, 2026-12-09, stillstats#278).
+ * Days at the range's end the history lacks are no lag after a day of the range it lacks, a gap,
+ * while it holds a later day (`newestDay`), a gap as of a Free period, or for an ended channel
+ * (`purgeDate`), whose history delivers no more days: then the earlier range counts whole.
+ */
+export function earlierHistoryDaysOf(
+  earlier: CustomRange,
+  daily: ChannelDay[],
+  { newestDay, purgeDate }: Pick<ChannelHistory, 'newestDay' | 'purgeDate'>,
+): CustomRange {
+  const first = daily[0]?.day
+  const newestIndex = daily.findLastIndex(({ impressions }) => impressions !== undefined)
+  const newestHeld = daily[newestIndex]?.day
+  if (first === undefined || newestHeld === undefined) return earlier
+  if (daily.slice(0, newestIndex).some(({ impressions }) => impressions === undefined)) {
+    return earlier
+  }
+  if (newestDay > newestHeld || purgeDate !== undefined) return earlier
+  const to = addDays(earlier.from, daysFrom(first, newestHeld))
+  return { from: earlier.from, to: to < earlier.to ? to : earlier.to }
+}
+
+/**
+ * The impressions and channel CTR of the earlier range's days given (`earlierHistoryDaysOf`), of
+ * the videos `countsVideo` counts (stillstats#278), or `history_not_held` when the history lacks
+ * any of them, as a range is whole or nothing, or is no longer readable. Read only for a summary
+ * that carries its own history (`withHistoryOf`), but in a scope of its own after that read, so it
+ * checks again that the history is readable: an ended channel's purge date can pass between them.
+ */
+export async function earlierHistoryOf(
+  tx: Scoped<'user'>,
+  channelId: string,
+  { from, to }: CustomRange,
+  countsVideo: (videoId: string) => boolean,
+): Promise<EarlierHistory | EarlierHistoryRefusal> {
+  if (!historyReadable(await entitlementOf(tx, channelId))) return { refusal: 'history_not_held' }
+  const { byDay, total } = await reachOver(tx, channelId, from, to, countsVideo)
+  if (byDay.size < daysFrom(from, to) + 1) return { refusal: 'history_not_held' }
+  return { impressions: total.impressions, ctr: ctrOf(total) }
 }

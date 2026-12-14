@@ -6,6 +6,7 @@ import {
   contentTypeFilterOf,
   metricHeader,
   type Report,
+  rangeKeyOf,
 } from './report.ts'
 import { rowsOf } from './rows.ts'
 
@@ -37,7 +38,7 @@ function totalsMetricsOf(query: URLSearchParams): (keyof ChannelNumbers)[] | und
 /**
  * The whole channel's engaged views and views, and its watch time, subscribers gained and average
  * view duration when asked, over a date range, or one format's with a `creatorContentType==`
- * filter: no dimension.
+ * filter: no dimension. The fixture's totals over that exact range when it holds them.
  */
 export const channelTotals: Report = {
   matches: (query) =>
@@ -45,7 +46,8 @@ export const channelTotals: Report = {
   needsMonetaryScope: () => false,
   answer(asked) {
     const metrics = totalsMetricsOf(asked.query) ?? []
-    const totals = channelNumbersOf(asked, contentTypeFilterOf(asked.query))?.totals
+    const numbers = channelNumbersOf(asked, contentTypeFilterOf(asked.query))
+    const totals = numbers?.totalsByRange?.[rangeKeyOf(asked.query)] ?? numbers?.totals
     return {
       kind: 'youtubeAnalytics#resultTable',
       columnHeaders: metrics.map(metricHeader),

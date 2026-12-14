@@ -26,6 +26,7 @@ export {
 export { feedbackMessages } from './feedback.ts'
 export { preferences } from './preferences.ts'
 export { reachHistory, reachHistoryDays } from './reach-history.ts'
+export { requestTimings } from './request-timings.ts'
 export {
   accountCancellations,
   type DeletionReason,

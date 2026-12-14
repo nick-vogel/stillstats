@@ -33,6 +33,7 @@ import { ControlsBar } from './ControlsBar.tsx'
 import { Countries } from './Countries.tsx'
 import { CustomRangeCalendar } from './CustomRangeCalendar.tsx'
 import { summaryViewOf } from './channel-summary.ts'
+import { periodsOf } from './chart-grouping.ts'
 import { chartLabelOf } from './chart-slider.ts'
 import { Devices, OperatingSystems } from './Devices.tsx'
 import { ListSelect } from './ListSelect.tsx'
@@ -877,10 +878,13 @@ describe("the stacked charts' headings and scale labels", () => {
     estimatedRedPartnerRevenue: 0,
   })
 
-  function chartsOf(days: ChartDay[]): string {
+  function chartsOf(days: ChartDay[], summaryCharts = false): string {
     return markupOf(
       createElement(MetricCharts, {
         days,
+        summaryCharts,
+        // The layout holds the Subscribers card wherever the summary's charts draw (stillstats#294).
+        subscribersCard: summaryCharts,
         total: {
           engagedViews: days.reduce((sum, { engagedViews }) => sum + engagedViews, 0),
           views: days.length,
@@ -960,33 +964,62 @@ describe("the stacked charts' headings and scale labels", () => {
 
   // Pinned before creator-analytics#369 moved the stacked charts onto TanStack Charts, so the port
   // keeps each chart's heading, its approved name and its slider.
-  test('each stacked chart keeps its heading and a slider with its approved name and no point', () => {
-    // A paid channel's days, which carry the stored history, so every chart draws.
-    const held = { impressions: 10, ctr: 0.1 }
-    const markup = chartsOf([
-      { ...dayOf('2026-09-01', 1, 3), ...held },
-      { ...dayOf('2026-09-02', 2, 1), ...held },
-    ])
-    const charts = markup.split('<div class="metric-chart">').slice(1)
-    const sliderOf = (chart: string) => {
-      const slider = /<[a-z]+ [^>]*role="slider"[^>]*>/.exec(chart)?.[0] ?? ''
-      const attribute = (name: string) => new RegExp(`${name}="([^"]*)"`).exec(slider)?.[1]
-      return { label: attribute('aria-label'), valueText: attribute('aria-valuetext') }
-    }
+  // Without `summaryCharts`, as with release_chart_toggles off and on a video's detail screen, no
+  // views chart draws; with it, the views chart draws (stillstats#293), and the subscribers gained
+  // and net subscribers charts (stillstats#294), and the average view duration chart
+  // (stillstats#295). Engaged views keeps its heading with its views line on both
+  // (stillstats#481).
+  const { views, subscribersGained, subscribers, averageViewDuration } = metricChartsText.headings
+  test.each([
+    [
+      'without summaryCharts',
+      false,
+      Object.values(metricChartsText.headings).filter(
+        (heading) =>
+          ![views, subscribersGained, subscribers, averageViewDuration].includes(heading),
+      ),
+    ],
+    ['with summaryCharts', true, Object.values(metricChartsText.headings)],
+  ])(
+    '%s, each stacked chart keeps its heading and a slider with its approved name and no point',
+    (_name, summaryCharts, headings) => {
+      // A paid channel's days, which carry the stored history, the subscribers and the average
+      // view duration, so every chart draws.
+      const held = {
+        impressions: 10,
+        ctr: 0.1,
+        subscribersGained: 2,
+        netSubscribers: -1,
+        averageViewDuration: 95,
+      }
+      const markup = chartsOf(
+        [
+          { ...dayOf('2026-09-01', 1, 3), ...held },
+          { ...dayOf('2026-09-02', 2, 1), ...held },
+        ],
+        summaryCharts,
+      )
+      const charts = markup.split('<div class="metric-chart">').slice(1)
+      const sliderOf = (chart: string) => {
+        const slider = /<[a-z]+ [^>]*role="slider"[^>]*>/.exec(chart)?.[0] ?? ''
+        const attribute = (name: string) => new RegExp(`${name}="([^"]*)"`).exec(slider)?.[1]
+        return { label: attribute('aria-label'), valueText: attribute('aria-valuetext') }
+      }
 
-    expect(
-      charts.map((chart) => ({
-        heading: /<h2>([^<]*)<\/h2>/.exec(chart)?.[1],
-        ...sliderOf(chart),
-      })),
-    ).toEqual(
-      Object.values(metricChartsText.headings).map((heading) => ({
-        heading,
-        label: chartLabelOf(heading),
-        valueText: 'No point selected',
-      })),
-    )
-  })
+      expect(
+        charts.map((chart) => ({
+          heading: /<h2>([^<]*)<\/h2>/.exec(chart)?.[1],
+          ...sliderOf(chart),
+        })),
+      ).toEqual(
+        headings.map((heading) => ({
+          heading,
+          label: chartLabelOf(heading),
+          valueText: 'No point selected',
+        })),
+      )
+    },
+  )
 })
 
 describe("the channel summary's place in a window after publish", () => {
@@ -1444,7 +1477,10 @@ describe('the upload marker row under the metric charts', () => {
     { id: 'vid-1', title: 'First', publishDay: '2026-09-01', format: 'video' },
   ]
 
-  function chartsWith(shown: 'engagedViews' | null, rowUploads?: SummaryUpload[]): string {
+  function chartsWith(
+    shown: readonly ['engagedViews'] | null,
+    rowUploads?: SummaryUpload[],
+  ): string {
     return markupOf(
       createElement(MetricCharts, {
         days,
@@ -1465,7 +1501,7 @@ describe('the upload marker row under the metric charts', () => {
 
   test.each([
     ['every chart stacked', null],
-    ['one chart shown', 'engagedViews'],
+    ['one chart shown', ['engagedViews']],
   ] as const)(
     'with %s, the row sits right under the axis and above the numbers table',
     (_, shown) => {
@@ -1599,7 +1635,7 @@ describe('the upload marker row under the metric charts', () => {
   })
 
   test('with one chart shown, there is one marker row, the fieldset under the axis (creator-analytics#763)', () => {
-    const markup = chartsWith('engagedViews', uploads)
+    const markup = chartsWith(['engagedViews'], uploads)
 
     expect(markup.match(/class="upload-markers(?: [^"]*)?"/g)).toEqual(['class="upload-markers"'])
   })
@@ -1972,7 +2008,7 @@ describe('the numbers table', () => {
   const tableOf = (saved: Preferences) =>
     markupOf(
       createElement(NumbersTable, {
-        days,
+        periods: periodsOf(days, 'day'),
         total: {
           engagedViews: 1,
           views: 1,

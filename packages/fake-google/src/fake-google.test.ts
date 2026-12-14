@@ -1075,6 +1075,35 @@ describe('the fake YouTube APIs', () => {
     ])
   })
 
+  test("a channel totals report over a range the fixture holds totals for answers that range's, the channel's and a format's, and its other totals over any other range", async () => {
+    const { get } = await signedInChannel([], {
+      totals: { engagedViews: 120, views: 340 },
+      totalsByRange: { '2026-09-01..2026-09-07': { engagedViews: 50, views: 60 } },
+      formats: {
+        shorts: {
+          totals: { engagedViews: 7, views: 9 },
+          totalsByRange: { '2026-09-01..2026-09-07': { engagedViews: 3, views: 4 } },
+        },
+      },
+    })
+    const range = { startDate: '2026-09-01', endDate: '2026-09-07' }
+    const shorts = { filters: 'creatorContentType==shorts' }
+
+    const reports = await Promise.all(
+      [
+        { ...lifetime, ...range },
+        { ...lifetime, ...range, ...shorts },
+        { ...lifetime, ...range, endDate: '2026-09-08' },
+        { ...lifetime, ...range, endDate: '2026-09-08', ...shorts },
+      ].map(
+        async (query) =>
+          (await get('/v2/reports', { ...query, metrics: 'engagedViews,views' })).body.rows,
+      ),
+    )
+
+    expect(reports).toEqual([[[50, 60]], [[3, 4]], [[120, 340]], [[7, 9]]])
+  })
+
   test('a channel totals report filtered to a format the channel holds no numbers for answers no row', async () => {
     const { get } = await signedInChannel([], { totals: { engagedViews: 120, views: 340 } })
 
@@ -1103,6 +1132,59 @@ describe('the fake YouTube APIs', () => {
     })
 
     expect(report.body.rows).toEqual([['2026-10-03', 4, 6]])
+  })
+
+  test("a dimensions=day channel report asked for subscribers gained, subscribers lost and average view duration too answers the channel's and each format's held days, and 0 where a fixture holds none", async () => {
+    const { get } = await signedInChannel([], {
+      days: {
+        '2026-10-03': {
+          engagedViews: 4,
+          views: 6,
+          estimatedMinutesWatched: 30,
+          subscribersGained: 5,
+          subscribersLost: 2,
+          averageViewDuration: 41,
+        },
+        '2026-10-04': { engagedViews: 1, views: 2, subscribersGained: 1, subscribersLost: 3 },
+        '2026-10-05': { engagedViews: 7, views: 8 },
+      },
+      formats: {
+        shorts: {
+          days: {
+            '2026-10-04': {
+              engagedViews: 2,
+              views: 3,
+              subscribersGained: 2,
+              averageViewDuration: 17,
+            },
+          },
+        },
+      },
+    })
+    const sixMetrics =
+      'engagedViews,views,estimatedMinutesWatched,subscribersGained,subscribersLost,averageViewDuration'
+
+    const unfiltered = await get('/v2/reports', {
+      ...lifetime,
+      startDate: '2026-10-03',
+      dimensions: 'day',
+      metrics: sixMetrics,
+    })
+    const filtered = await get('/v2/reports', {
+      ...lifetime,
+      startDate: '2026-10-03',
+      dimensions: 'day',
+      metrics: sixMetrics,
+      filters: 'creatorContentType==shorts',
+    })
+
+    expect([unfiltered.status, filtered.status]).toEqual([200, 200])
+    expect((unfiltered.body.rows as unknown[][]).toSorted()).toEqual([
+      ['2026-10-03', 4, 6, 30, 5, 2, 41],
+      ['2026-10-04', 1, 2, 0, 1, 3, 0],
+      ['2026-10-05', 7, 8, 0, 0, 0, 0],
+    ])
+    expect(filtered.body.rows).toEqual([['2026-10-04', 2, 3, 0, 2, 0, 17]])
   })
 
   test("an estimated revenue report filtered to a content type answers that format's revenue", async () => {
@@ -1411,6 +1493,41 @@ describe('the fake revenue reports', () => {
         rows: [[42.8, 30.5, 4.25]],
       }),
     })
+  })
+
+  test("a channel revenue report over a range the fixture holds revenue for answers that range's, the channel's and a format's, and its other revenue over any other range", async () => {
+    const { google, get } = await signedInChannel(
+      [],
+      {
+        formats: {
+          shorts: {
+            estimatedRevenue: 7.4,
+            revenueByRange: { '2026-09-01..2026-09-07': { estimatedRevenue: 1.5 } },
+          },
+        },
+      },
+      `${youtube} ${analytics} ${monetary}`,
+    )
+    google.setRevenue('UC-uploader', {
+      estimatedRevenue: 42.8,
+      byRange: { '2026-09-01..2026-09-07': { estimatedRevenue: 9.25, estimatedAdRevenue: 8 } },
+    })
+    const range = { startDate: '2026-09-01', endDate: '2026-09-07' }
+    const shorts = { filters: 'creatorContentType==shorts' }
+
+    const reports = await Promise.all(
+      [
+        { ...lifetime, ...range },
+        { ...lifetime, ...range, ...shorts },
+        { ...lifetime, ...range, endDate: '2026-09-08' },
+        { ...lifetime, ...range, endDate: '2026-09-08', ...shorts },
+      ].map(
+        async (query) =>
+          (await get('/v2/reports', { ...query, metrics: revenueSources })).body.rows,
+      ),
+    )
+
+    expect(reports).toEqual([[[9.25, 8, 0]], [[1.5, 0, 0]], [[42.8, 0, 0]], [[7.4, 0, 0]]])
   })
 
   test('a channel whose revenue sets no source answers its revenue and zero from each source', async () => {

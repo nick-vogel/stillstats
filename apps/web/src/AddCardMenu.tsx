@@ -29,7 +29,7 @@ export function AddCardMenu({
       <DropdownMenuTrigger ref={triggerRef} className="button">
         {addCardText}
       </DropdownMenuTrigger>
-      <DropdownMenuContent>
+      <DropdownMenuContent layer="page">
         {addCardGroupsOf(layout).map(({ group, label, cards }) => (
           <DropdownMenuGroup key={group}>
             <DropdownMenuLabel>{label}</DropdownMenuLabel>

@@ -1,0 +1,137 @@
+diff --git a/packages/youtube-gateway/src/reads/channel-snippet.ts b/packages/youtube-gateway/src/reads/channel-snippet.ts
+index a08ef02..1300e36 100644
+--- a/packages/youtube-gateway/src/reads/channel-snippet.ts
++++ b/packages/youtube-gateway/src/reads/channel-snippet.ts
+@@ -13,6 +13,11 @@ export interface ChannelSnippet {
+    * missing count.
+    */
+   subscriberTotal: number | null
++  /**
++   * The channel's uploads playlist, `contentDetails.relatedPlaylists.uploads`. Null when Google
++   * answers no channel.
++   */
++  uploadsPlaylistId: string | null
+ }
+ 
+ /** Google's `subscriberCount`, a uint64 sent as a string; null unless it is all digits. */
+@@ -21,20 +26,24 @@ function subscriberTotalOf(subscriberCount: string | null | undefined): number |
+ }
+ 
+ /**
+- * The channel's creation date, title, handle and subscriber total, from the `snippet` and
+- * `statistics` parts of one channels.list call: 1 unit, from the Data API's quota cost page,
+- * whatever the parts since the revision history's entry of July 29, 2020, both checked 2026-12-04.
++ * The channel's creation date, title, handle, subscriber total and uploads playlist, from the
++ * `snippet`, `statistics` and `contentDetails` parts of one channels.list call: 1 unit, from the
++ * Data API's quota cost page, whatever the parts since the revision history's entry of July 29,
++ * 2020, both checked 2026-12-04.
+  * The channels resource page calls the handle's field, `customUrl`, "The channel's custom URL", and
+  * says `statistics.subscriberCount` "is rounded down to three significant figures". The key carries
+- * a version: a snippet cached before the total was read has none.
++ * a version: a snippet cached before the total or the playlist was read has none.
+  */
+ export const channelSnippet: ReadDefinition<Record<string, never>, ChannelSnippet> = {
+   needs: ['youtube.readonly'],
+-  cacheKey: () => 'channelSnippet:v2',
++  cacheKey: () => 'channelSnippet:v3',
+   cacheWindowMs: 6 * hourMs,
+   async fetch(google) {
+     return google.data(1, async (api) => {
+-      const response = await api.channels.list({ part: ['snippet', 'statistics'], mine: true })
++      const response = await api.channels.list({
++        part: ['snippet', 'statistics', 'contentDetails'],
++        mine: true,
++      })
+       const channel = response.data.items?.[0]
+       const snippet = channel?.snippet
+       return {
+@@ -42,6 +51,7 @@ export const channelSnippet: ReadDefinition<Record<string, never>, ChannelSnippe
+         title: snippet?.title ?? null,
+         handle: snippet?.customUrl ?? null,
+         subscriberTotal: subscriberTotalOf(channel?.statistics?.subscriberCount),
++        uploadsPlaylistId: channel?.contentDetails?.relatedPlaylists?.uploads ?? null,
+       }
+     })
+   },
+diff --git a/packages/youtube-gateway/test/channel-snippet.test.ts b/packages/youtube-gateway/test/channel-snippet.test.ts
+new file mode 100644
+index 0000000..aca72e3
+--- /dev/null
++++ b/packages/youtube-gateway/test/channel-snippet.test.ts
+@@ -0,0 +1,76 @@
++// Limits: these tests read the channel snippet from the fake Google server, which answers
++// `channels.list` from Google's documentation of the channels resource. They cannot show that
++// Google fills the uploads playlist for every real channel, or the call's real cost against the
++// live quota. Nick signing in on the deployed product and reading his own channel shows both.
++import { youtube } from '@googleapis/youtube'
++import { OAuth2Client } from 'google-auth-library'
++import { describe, expect, onTestFinished, test } from 'vitest'
++import { type FakeGoogle, startFakeGoogle } from '../../fake-google/src/index.ts'
++import type { GoogleCalls } from '../src/read-definition.ts'
++import { channelSnippet } from '../src/reads/channel-snippet.ts'
++
++const channel = 'UC-a-channel'
++
++async function signedInGoogle(withChannel: boolean) {
++  const google = await startFakeGoogle()
++  onTestFinished(() => google.close())
++  google.signInAs({ sub: '1', email: 'creator@example.com', name: 'A Creator' })
++  if (withChannel) google.pickChannel(channel)
++  google.setChannel(channel, { createdAt: '2020-01-01T00:00:00Z', title: 'A Channel', uploads: [] })
++  const authorization = new URL('/o/oauth2/v2/auth', google.origin)
++  authorization.search = new URLSearchParams({
++    client_id: google.clientId,
++    redirect_uri: 'http://localhost/callback',
++    response_type: 'code',
++    scope: 'https://www.googleapis.com/auth/youtube.readonly',
++  }).toString()
++  const consent = await fetch(authorization, { redirect: 'manual' })
++  const code = new URL(consent.headers.get('location') ?? '').searchParams.get('code') ?? ''
++  const token = await fetch(new URL('/token', google.origin), {
++    method: 'POST',
++    body: new URLSearchParams({
++      grant_type: 'authorization_code',
++      code,
++      redirect_uri: 'http://localhost/callback',
++      client_id: google.clientId,
++      client_secret: google.clientSecret,
++    }),
++  })
++  const { access_token } = (await token.json()) as { access_token: string }
++  return { google, calls: dataCalls(google, access_token) }
++}
++
++function dataCalls(google: FakeGoogle, accessToken: string) {
++  const auth = new OAuth2Client()
++  auth.setCredentials({ access_token: accessToken })
++  const api = youtube({ version: 'v3', rootUrl: google.youtubeRootUrl, auth, retry: false })
++  const costs: number[] = []
++  const calls: GoogleCalls = {
++    data: (cost, call) => {
++      costs.push(cost)
++      return call(api)
++    },
++    analytics: () => Promise.reject(new Error('No Analytics API call')),
++    reporting: () => Promise.reject(new Error('No Reporting API call')),
++  }
++  return { calls, costs }
++}
++
++describe('channelSnippet', () => {
++  test("answers the channel's uploads playlist from its one channels.list call, at 1 unit", async () => {
++    const { google, calls } = await signedInGoogle(true)
++
++    const snippet = await channelSnippet.fetch(calls.calls, {})
++
++    expect(snippet.uploadsPlaylistId).toBe('uploads-of-UC-a-channel')
++    expect(snippet.title).toBe('A Channel')
++    expect(calls.costs).toEqual([1])
++    expect(google.dataApiRequests).toHaveLength(1)
++  })
++
++  test('answers no uploads playlist when Google answers no channel', async () => {
++    const { calls } = await signedInGoogle(false)
++
++    expect((await channelSnippet.fetch(calls.calls, {})).uploadsPlaylistId).toBeNull()
++  })
++})

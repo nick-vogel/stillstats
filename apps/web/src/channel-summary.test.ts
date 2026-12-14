@@ -121,12 +121,24 @@ const labelsAfterRevenue = [
 /**
  * The cards after revenue for `answer` with every metric in the set: its views, subscribers gained
  * and average view duration, and, as it carries no stored history, the impressions and CTR cards
- * saying none is stored (stillstats#133).
+ * saying none is stored (stillstats#133). The views card toggles the views chart with
+ * release_chart_toggles on (stillstats#293), the subscribers gained card its own (stillstats#294),
+ * and the average view duration card its own (stillstats#295).
  */
 const cardsAfterRevenue = [
-  { type: 'views', label: 'Views', text: '34,000' },
-  { type: 'subscribersGained', label: 'Subscribers gained', text: '3,150' },
-  { type: 'averageViewDuration', label: 'Average view duration', text: '2:11' },
+  { type: 'views', label: 'Views', text: '34,000', chart: 'views' },
+  {
+    type: 'subscribersGained',
+    label: 'Subscribers gained',
+    text: '3,150',
+    chart: 'subscribersGained',
+  },
+  {
+    type: 'averageViewDuration',
+    label: 'Average view duration',
+    text: '2:11',
+    chart: 'averageViewDuration',
+  },
   {
     type: 'impressions',
     label: 'Impressions',
@@ -230,8 +242,10 @@ describe("what the channel summary shows for the API's answer", () => {
       historyNote: null,
       purgeNote: null,
       daily: [],
+      netSubscribersEveryFormat: false,
+      earlier: null,
       total: { engagedViews: 1200, views: 34000, estimatedMinutesWatched: 74_070 },
-      lastProcessedDay: '2026-10-04',
+      bounds: { creationDay: '2019-02-28', lastProcessedDay: '2026-10-04' },
       uploads: [],
     })
   })
@@ -290,6 +304,8 @@ describe("what the channel summary shows for the API's answer", () => {
       historyNote: null,
       purgeNote: null,
       daily: earningDaily,
+      netSubscribersEveryFormat: false,
+      earlier: null,
       total: {
         engagedViews: 1200,
         views: 34000,
@@ -299,7 +315,7 @@ describe("what the channel summary shows for the API's answer", () => {
         estimatedRedPartnerRevenue: 100,
         currency: 'USD',
       },
-      lastProcessedDay: '2026-10-04',
+      bounds: { creationDay: '2019-02-28', lastProcessedDay: '2026-10-04' },
       uploads: [],
     })
   })
@@ -481,6 +497,37 @@ describe("what the channel summary shows for the API's answer", () => {
     expect(summaryViewOf({ ...answer, daily })).toMatchObject({ kind: 'figures', daily })
   })
 
+  // stillstats#294: the net subscribers chart's days.
+  test("lays each day's net subscribers on the days, its own gained less lost with every format", () => {
+    const day = { day: '2026-10-04', engagedViews: 3, views: 5, estimatedMinutesWatched: 9 }
+    const daily = [{ ...day, subscribersGained: 3, subscribersLost: 8 }]
+
+    expect(summaryViewOf({ ...answer, daily })).toMatchObject({
+      kind: 'figures',
+      daily: [{ ...daily[0], netSubscribers: -5 }],
+      netSubscribersEveryFormat: false,
+    })
+  })
+
+  test("with a format chosen, lays the whole channel's net subscribers on the days and says they count every format", () => {
+    const day = { day: '2026-10-04', engagedViews: 3, views: 5, estimatedMinutesWatched: 9 }
+    const daily = [{ ...day, subscribersGained: 3, subscribersLost: 0 }]
+    const everyFormatSubscribers = [{ day: '2026-10-04', subscribersGained: 5, subscribersLost: 9 }]
+
+    expect(
+      summaryViewOf({ ...answer, format: 'short', daily, everyFormatSubscribers }),
+    ).toMatchObject({
+      kind: 'figures',
+      daily: [{ ...daily[0], netSubscribers: -4 }],
+      netSubscribersEveryFormat: true,
+    })
+    // Refused, the whole channel's days are absent, and the days carry no net.
+    const refused = summaryViewOf({ ...answer, format: 'short', daily })
+    if (refused.kind !== 'figures') throw new Error(refused.kind)
+    expect(refused.daily).toEqual(daily)
+    expect(refused.netSubscribersEveryFormat).toBe(false)
+  })
+
   test("carries the answer's own totals for the numbers table, not a sum of its days", () => {
     // The days add up to 3 engaged views, 5 views and 9 minutes; the answer's totals are YouTube's
     // own.
@@ -492,10 +539,12 @@ describe("what the channel summary shows for the API's answer", () => {
     })
   })
 
-  test('carries the last processed day, for the note under the chart', () => {
-    expect(summaryViewOf({ ...answer, lastProcessedDay: '2026-10-02' })).toMatchObject({
+  test("carries the answer's creation day and last processed day, for the note under the chart and the numbers table's place while the charts load", () => {
+    expect(
+      summaryViewOf({ ...answer, creationDay: '2026-05-10', lastProcessedDay: '2026-10-02' }),
+    ).toMatchObject({
       kind: 'figures',
-      lastProcessedDay: '2026-10-02',
+      bounds: { creationDay: '2026-05-10', lastProcessedDay: '2026-10-02' },
     })
   })
 
@@ -618,18 +667,45 @@ describe('the channel summary in Revenue only (stillstats#102)', () => {
     ])
   })
 
+  // The views card toggles the views chart with release_chart_toggles on (stillstats#293).
+  test("a metric set of views alone shows the views card alone, YouTube's own number for the channel, its chart the views chart (stillstats#133, stillstats#293)", () => {
+    const view = summaryViewOf({ ...answer, revenue, daily: earningDaily }, 'en-US', {
+      metrics: new Set(['views'] as const),
+    })
+    if (view.kind !== 'figures') throw new Error(view.kind)
+
+    expect(view.cards).toEqual([{ type: 'views', label: 'Views', text: '34,000', chart: 'views' }])
+  })
+
+  // The subscribers gained card toggles its chart with release_chart_toggles on (stillstats#294).
+  test("a metric set of subscribersGained alone shows that metric's card alone, YouTube's own number for the channel, its chart the subscribers gained chart (stillstats#133, stillstats#294)", () => {
+    const view = summaryViewOf({ ...answer, revenue, daily: earningDaily }, 'en-US', {
+      metrics: new Set(['subscribersGained'] as const),
+    })
+    if (view.kind !== 'figures') throw new Error(view.kind)
+
+    expect(view.cards).toEqual([
+      {
+        type: 'subscribersGained',
+        label: 'Subscribers gained',
+        text: '3,150',
+        chart: 'subscribersGained',
+      },
+    ])
+  })
+
   test.each([
-    ['views', { type: 'views', label: 'Views', text: '34,000' }],
-    [
-      'subscribersGained',
-      { type: 'subscribersGained', label: 'Subscribers gained', text: '3,150' },
-    ],
     [
       'averageViewDuration',
-      { type: 'averageViewDuration', label: 'Average view duration', text: '2:11' },
+      {
+        type: 'averageViewDuration',
+        label: 'Average view duration',
+        text: '2:11',
+        chart: 'averageViewDuration',
+      },
     ],
   ] as const)(
-    "a metric set of %s alone shows that metric's card alone, YouTube's own number for the channel, with no chart to choose (stillstats#133)",
+    "a metric set of %s alone shows that metric's card alone, YouTube's own number for the channel, with its own chart (stillstats#133, stillstats#295)",
     (metric, card) => {
       const view = summaryViewOf({ ...answer, revenue, daily: earningDaily }, 'en-US', {
         metrics: new Set([metric]),
@@ -891,5 +967,104 @@ describe("the summary view's uploads", () => {
     const view = summaryViewOf({ ...answer, uploads: [...uploads] }, 'en-US')
 
     expect(view).toMatchObject({ kind: 'figures', uploads })
+  })
+})
+
+describe("the average view duration card's change (stillstats#278)", () => {
+  test('a range with no views, which has no average view duration, keeps its change line empty against an earlier range with views', () => {
+    // Google omits the rows of a range with no data, which the API reads as a zero of each metric.
+    const noViews: ChannelSummaryAnswer = {
+      ...answer,
+      window: 'custom',
+      engagedViews: 0,
+      views: 0,
+      estimatedMinutesWatched: 0,
+      subscribersGained: 0,
+      averageViewDuration: 0,
+      earlier: {
+        from: '2026-10-01',
+        to: '2026-10-01',
+        totals: {
+          engagedViews: 30,
+          views: 40,
+          estimatedMinutesWatched: 133,
+          subscribersGained: 0,
+          averageViewDuration: 200,
+          revenue: { refusal: 'consent_missing' },
+        },
+      },
+    }
+
+    const view = summaryViewOf(noViews, 'en-US', { compare: true })
+    const card =
+      view.kind === 'figures'
+        ? view.cards.find((each) => each.type === 'averageViewDuration')
+        : undefined
+
+    expect(card?.change).toBeNull()
+  })
+})
+
+describe("the charts' earlier line in the summary view (stillstats#281)", () => {
+  const earlierDay = {
+    day: '2026-09-06',
+    engagedViews: 4,
+    views: 6,
+    estimatedMinutesWatched: 8,
+    subscribersGained: 5,
+    subscribersLost: 2,
+    estimatedRevenue: 1.5,
+    estimatedAdRevenue: 1,
+    estimatedRedPartnerRevenue: 0,
+  }
+  const comparing: ChannelSummaryAnswer = {
+    ...answer,
+    window: 'last28',
+    earlier: {
+      from: '2026-08-10',
+      to: '2026-09-06',
+      refusal: 'google_failed',
+      daily: [earlierDay],
+    },
+  }
+  const earlierOf = (body: ChannelSummaryAnswer) => {
+    const view = summaryViewOf(body, 'en-US', { compare: true })
+    return view.kind === 'figures' ? view.earlier : undefined
+  }
+
+  test("is named for the earlier range's own day count, and its days carry their own net subscribers with every format", () => {
+    expect(earlierOf(comparing)).toMatchObject({
+      name: 'Previous 28 days',
+      days: [{ day: '2026-09-06', netSubscribers: 3 }],
+    })
+  })
+
+  test('its days carry no net subscribers with a format chosen, as no read gives their whole channel’s', () => {
+    const days = earlierOf({ ...comparing, format: 'short', everyFormatSubscribers: [] })?.days
+
+    expect(days?.map((day) => 'netSubscribers' in day)).toEqual([false])
+  })
+
+  test('its days carry no revenue where the revenue card shows none, as the range’s own carry none', () => {
+    const days = earlierOf(comparing)?.days
+
+    expect(days?.map((day) => 'estimatedRevenue' in day)).toEqual([false])
+  })
+
+  test('its days carry their revenue where the revenue card shows it', () => {
+    const days = earlierOf({
+      ...comparing,
+      revenue: {
+        estimatedRevenue: 9,
+        estimatedAdRevenue: 7,
+        estimatedRedPartnerRevenue: 1,
+        currency: 'USD',
+        noFormatRevenue: 0,
+        everyFormatRevenue: 9,
+      },
+      daily: [{ ...earlierDay, day: '2026-10-04', estimatedRevenue: 9 }],
+    })?.days
+
+    expect(days?.map((day) => day.estimatedRevenue)).toEqual([1.5])
   })
 })

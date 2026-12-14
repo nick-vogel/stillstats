@@ -1,6 +1,7 @@
 import {
   addDays,
   type CustomRange,
+  daysFrom,
   lastDaysOf,
   type VideoWindow,
   videoWindowDays,
@@ -150,6 +151,15 @@ export async function channelRangeScoped(
     creationDay: creationDayOf(createdAt),
     subscriberTotal,
   }
+}
+
+/**
+ * The **Earlier range** of a range of N days (stillstats#248): the N days ending the day before its
+ * start, in the same Pacific reporting days.
+ */
+export function earlierRangeOf({ startDate, endDate }: DateRange): DateRange {
+  const days = daysFrom(startDate, endDate) + 1
+  return { startDate: addDays(startDate, -days), endDate: addDays(startDate, -1) }
 }
 
 /**
