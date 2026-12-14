@@ -597,6 +597,18 @@ function withChartToggles(api: FakeApi, on: boolean): FakeApi {
 }
 
 /**
+ * Sets `release_chart_grouping` in the fake API's client settings, whatever the suite's flags, as
+ * `withChartToggles` does for `release_chart_toggles`.
+ */
+function withChartGrouping(api: FakeApi, on: boolean): FakeApi {
+  api.clientSettings = {
+    ...api.clientSettings,
+    flags: { ...api.clientSettings.flags, release_chart_grouping: on },
+  }
+  return api
+}
+
+/**
  * The values of `release_chart_toggles` a test of a rule that outlives the flag runs at: off, the
  * flag-off screen, which #297 removes with the flag, then on, where the rule stays.
  */
@@ -3489,11 +3501,7 @@ describe('the channel summary and its charts in Revenue only (stillstats#102)', 
   // release_chart_grouping off too, where the RPM chart's heading in running total mode is "RPM"
   // (stillstats#382), as in the toggles-on test below.
   test('Everything applied from the layout dialog brings back every metric card, every chart in the saved mode and the windows after publish, with no reload', async () => {
-    const api = withChartToggles(revenueOnlyApi({ chartMode: 'aggregate' }), false)
-    api.clientSettings = {
-      ...api.clientSettings,
-      flags: { ...api.clientSettings.flags, release_chart_grouping: false },
-    }
+    withChartGrouping(withChartToggles(revenueOnlyApi({ chartMode: 'aggregate' }), false), false)
     const { container } = await render()
     expect(cardsIn(container)).toHaveLength(1)
 
@@ -3524,17 +3532,16 @@ describe('the channel summary and its charts in Revenue only (stillstats#102)', 
   // With the toggles on, the saved chart choice of the four charts shows them in the layout's card
   // order, and the engaged views chart keeps its views line and heading (stillstats#481).
   test('Everything applied from the layout dialog brings back every metric card, every chart of the saved chart choice in the saved mode and the windows after publish, with no reload, with release_chart_toggles on', async () => {
-    const api = withChartToggles(
-      revenueOnlyApi({
-        chartMode: 'aggregate',
-        chartChoice: ['engagedViews', 'watchTime', 'revenue', 'rpm'],
-      }),
-      true,
+    withChartGrouping(
+      withChartToggles(
+        revenueOnlyApi({
+          chartMode: 'aggregate',
+          chartChoice: ['engagedViews', 'watchTime', 'revenue', 'rpm'],
+        }),
+        true,
+      ),
+      false,
     )
-    api.clientSettings = {
-      ...api.clientSettings,
-      flags: { ...api.clientSettings.flags, release_chart_grouping: false },
-    }
     const { container } = await render()
     expect(cardsIn(container)).toHaveLength(1)
 
@@ -13991,11 +13998,7 @@ describe("a paid channel's impressions and CTR history in the channel summary (c
   test.for(chartToggleStates)(
     'the impressions and CTR charts read each day daily, and the sum and the channel CTR to date as a running total, with release_chart_toggles %s',
     async (toggles) => {
-      const api = paidApiWith(toggles, ['impressions', 'ctr'])
-      api.clientSettings = {
-        ...api.clientSettings,
-        flags: { ...api.clientSettings.flags, release_chart_grouping: false },
-      }
+      withChartGrouping(paidApiWith(toggles, ['impressions', 'ctr']), false)
       const { container } = await render()
       const daily = [
         await chartNamed(container, 'Impressions').readAfter('End'),

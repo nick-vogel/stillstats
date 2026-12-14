@@ -45,14 +45,14 @@ function daysOf(
 }
 
 /**
- * The fake API answering `days`, with `release_chart_grouping` set to `flag`, on by default, whatever
- * the suite's flags.
+ * The fake API answering `days`, with `release_chart_grouping` set to `grouping`, on by default,
+ * whatever the suite's flags.
  */
-function groupingApi(days: ChannelDay[], saved: Preferences = {}, flag = true): FakeApi {
+function groupingApi(days: ChannelDay[], saved: Preferences = {}, grouping = true): FakeApi {
   const api = installFakeApi(saved)
   api.clientSettings = {
     ...api.clientSettings,
-    flags: { ...api.clientSettings.flags, release_chart_grouping: flag },
+    flags: { ...api.clientSettings.flags, release_chart_grouping: grouping },
   }
   api.summaryDays = days
   return api

@@ -167,12 +167,12 @@ function startComparingApi(web: WebDatabase, flags: Record<string, boolean> = co
 }
 
 /**
- * The creator's comparison switch off, so the summary reads no earlier range. A test whose
- * queries, date ranges or quota are the summary's own starts the API with the earlier read's flags
- * on (`startComparingApi`) and saves this, so it holds with the registry defaults and with
- * production's values (stillstats#489). The rule outlives `release_card_comparison`: when
- * stillstats#284 removes the flag, keep these tests and the switch, and drop the flag from
- * `comparing`.
+ * The creator's comparison switch off, so the summary reads no earlier range. A test that counts
+ * the summary's own queries, date ranges or quota, over a window with an earlier range, starts the
+ * API with the earlier read's flags on (`startComparingApi`) and saves this, so it holds with the
+ * registry defaults and with production's values (stillstats#489). The rule outlives
+ * `release_card_comparison`: when stillstats#284 removes the flag, keep these tests and the switch,
+ * and drop the flag from `comparing`.
  */
 const noEarlierRange = { compareToEarlierRange: false }
 
@@ -2148,11 +2148,21 @@ describe('seam 1: the channel summary spends quota once per cache window', () =>
 // that Google's real totals for two ranges differ as the fixture's do: Nick reading his own
 // channel's change against Studio's figures for the two ranges on staging covers that.
 
+// The earlier range's days (stillstats#281), which the charts' earlier line draws, are read only
+// with the chart grouping and the chart layout it draws in (`release_chart_grouping`,
+// `release_chart_toggles`) on too, beside the cards' earlier read.
+const chartComparing = { ...comparing, release_chart_grouping: true, release_chart_toggles: true }
+
 /**
- * The cards' earlier read alone: the earlier read's flags on, and `release_chart_grouping` off, so
- * the summary reads no earlier days for the charts (stillstats#281), whatever the suite's flags.
+ * The values of `release_chart_grouping` a test of the cards' earlier read runs at, whatever the
+ * suite's flags: off, where the summary reads the earlier range's totals alone, and on, where it
+ * reads its days for the charts too. The rule outlives the flag: when #285 removes it, drop each
+ * test's off row.
  */
-const cardsAlone = { ...comparing, release_chart_grouping: false }
+const groupingStates = {
+  off: { ...chartComparing, release_chart_grouping: false },
+  on: chartComparing,
+}
 
 /** The Analytics queries over the range from `from` to `to`. */
 function queriesOver(api: StartedApi, { from, to }: { from: string; to: string }) {
@@ -2190,119 +2200,124 @@ describe('seam 1: the earlier range of the channel summary', () => {
     },
   )
 
-  // Pinned to release_chart_grouping off, where the earlier part carries no days. The rule outlives
-  // the flag: when #285 removes it, keep this test, drop the pin, and leave the earlier part's
-  // `daily` out of what it reads.
-  test("the earlier range's totals and revenue come in the same answer, read with the format filter and in the saved currency", async ({
-    web,
-    clock,
-  }) => {
-    clock.set(noonToday)
-    const api = await startComparingApi(web, cardsAlone)
-    // This channel's last row is on 2026-10-03, so Last 7 days ends there.
-    const earlierDays = '2026-09-20..2026-09-26'
-    const { browser, channelId } = await connectedCreator(api, {
-      ...channelWithFormats,
-      formats: {
-        ...channelWithFormats.formats,
-        shorts: {
-          ...channelWithFormats.formats?.shorts,
-          totalsByRange: {
-            [earlierDays]: {
-              engagedViews: 640,
-              views: 2000,
-              estimatedMinutesWatched: 12,
-              subscribersGained: 25,
-              averageViewDuration: 31,
-            },
-          },
-          revenueByRange: { [earlierDays]: { estimatedRevenue: 1.75 } },
-        },
-      },
-    })
-    api.google.setRevenue('UC-summariser', channelRevenue)
-    api.google.setLastProcessedDay('2026-10-04')
-    await giveRevenueConsent(browser, channelId)
-    await savePreferences(browser, { currency: 'EUR' })
-
-    const summary = await readSummary(browser, channelId, { window: 'last7', format: 'short' })
-
-    expect(summary.status).toBe(200)
-    expect(summary.body).toMatchObject({ engagedViews: 800, revenue: { estimatedRevenue: 1.25 } })
-    expect(summary.body.earlier).toEqual({
-      from: '2026-09-20',
-      to: '2026-09-26',
-      totals: {
-        engagedViews: 640,
-        views: 2000,
-        estimatedMinutesWatched: 12,
-        subscribersGained: 25,
-        averageViewDuration: 31,
-        revenue: { estimatedRevenue: 1.75, currency: 'EUR' },
-      },
-    })
-    expect(
-      queriesOver(api, { from: '2026-09-20', to: '2026-09-26' }).map((query) => [
-        query.get('filters'),
-        query.get('currency'),
-      ]),
-    ).toEqual(
-      expect.arrayContaining([
-        ['creatorContentType==shorts', null],
-        ['creatorContentType==shorts', 'EUR'],
-      ]),
-    )
-  })
-
-  // Pinned to release_chart_grouping off, where the earlier part carries no days. The rule outlives
-  // the flag: when #285 removes it, keep this test, drop the pin, leave the earlier part's `daily`
-  // out of what it reads, and count only the earlier queries with no dimension.
   test.for([
-    ['the day after', '2026-09-22T12:00:00Z', { refusal: 'too_new' }],
-    ['the day', '2026-09-21T12:00:00Z', { totals: expect.anything() }],
+    ['off', {}],
+    ['on', { daily: expect.any(Array) }],
   ] as const)(
-    'a channel created %s the earlier range starts gets too_new only when the range starts before its creation day, and too_new reads nothing',
-    async ([_when, createdAt, earlier], { web, clock }) => {
+    "the earlier range's totals and revenue come in the same answer, read with the format filter and in the saved currency, with release_chart_grouping %s",
+    async ([grouping, days], { web, clock }) => {
       clock.set(noonToday)
-      const api = await startComparingApi(web, cardsAlone)
+      const api = await startComparingApi(web, groupingStates[grouping])
+      // This channel's last row is on 2026-10-03, so Last 7 days ends there.
+      const earlierDays = '2026-09-20..2026-09-26'
+      const { browser, channelId } = await connectedCreator(api, {
+        ...channelWithFormats,
+        formats: {
+          ...channelWithFormats.formats,
+          shorts: {
+            ...channelWithFormats.formats?.shorts,
+            totalsByRange: {
+              [earlierDays]: {
+                engagedViews: 640,
+                views: 2000,
+                estimatedMinutesWatched: 12,
+                subscribersGained: 25,
+                averageViewDuration: 31,
+              },
+            },
+            revenueByRange: { [earlierDays]: { estimatedRevenue: 1.75 } },
+          },
+        },
+      })
+      api.google.setRevenue('UC-summariser', channelRevenue)
+      api.google.setLastProcessedDay('2026-10-04')
+      await giveRevenueConsent(browser, channelId)
+      await savePreferences(browser, { currency: 'EUR' })
+
+      const summary = await readSummary(browser, channelId, { window: 'last7', format: 'short' })
+
+      expect(summary.status).toBe(200)
+      expect(summary.body).toMatchObject({ engagedViews: 800, revenue: { estimatedRevenue: 1.25 } })
+      expect(summary.body.earlier).toEqual({
+        from: '2026-09-20',
+        to: '2026-09-26',
+        totals: {
+          engagedViews: 640,
+          views: 2000,
+          estimatedMinutesWatched: 12,
+          subscribersGained: 25,
+          averageViewDuration: 31,
+          revenue: { estimatedRevenue: 1.75, currency: 'EUR' },
+        },
+        ...days,
+      })
+      expect(
+        queriesOver(api, { from: '2026-09-20', to: '2026-09-26' }).map((query) => [
+          query.get('filters'),
+          query.get('currency'),
+        ]),
+      ).toEqual(
+        expect.arrayContaining([
+          ['creatorContentType==shorts', null],
+          ['creatorContentType==shorts', 'EUR'],
+        ]),
+      )
+    },
+  )
+
+  // With the grouping on, the earlier range's totals and its daily series are its two queries.
+  test.for([
+    ['the day after', 'off', '2026-09-22T12:00:00Z', { refusal: 'too_new' }, 0],
+    ['the day', 'off', '2026-09-21T12:00:00Z', { totals: expect.anything() }, 1],
+    ['the day after', 'on', '2026-09-22T12:00:00Z', { refusal: 'too_new' }, 0],
+    [
+      'the day',
+      'on',
+      '2026-09-21T12:00:00Z',
+      { totals: expect.anything(), daily: expect.any(Array) },
+      2,
+    ],
+  ] as const)(
+    'a channel created %s the earlier range starts gets too_new only when the range starts before its creation day, and too_new reads nothing, with release_chart_grouping %s',
+    async ([_when, grouping, createdAt, earlier, queries], { web, clock }) => {
+      clock.set(noonToday)
+      const api = await startComparingApi(web, groupingStates[grouping])
       const { browser, channelId } = await connectedCreator(api, { ...channel, createdAt })
       api.google.setLastProcessedDay('2026-10-04')
 
       const summary = await readSummary(browser, channelId, { window: 'last7' })
 
       expect(summary.body.earlier).toEqual({ from: '2026-09-21', to: '2026-09-27', ...earlier })
-      expect(queriesOver(api, { from: '2026-09-21', to: '2026-09-27' })).toHaveLength(
-        'refusal' in earlier ? 0 : 1,
-      )
+      expect(queriesOver(api, { from: '2026-09-21', to: '2026-09-27' })).toHaveLength(queries)
     },
   )
 
-  // Pinned to release_chart_grouping off, where the earlier part carries no days. The rule outlives
-  // the flag: when #285 removes it, keep this test, drop the pin, and expect the earlier part's
-  // `dailyRefusal: 'google_failed'` too.
-  test('a Google failure on the earlier read alone lands the summary, with the earlier part refused', async ({
-    web,
-    clock,
-  }) => {
-    clock.set(noonToday)
-    const api = await startComparingApi(web, cardsAlone)
-    const { browser, channelId } = await connectedCreator(api)
-    api.google.setLastProcessedDay('2026-10-04')
-    // The summary's own reads are cached with the switch off, so only the earlier read goes out.
-    await savePreferences(browser, { compareToEarlierRange: false })
-    const first = await readSummary(browser, channelId, { window: 'last7' })
-    await savePreferences(browser, { compareToEarlierRange: true })
-    api.google.failAnalytics(500)
+  test.for([
+    ['off', {}],
+    ['on', { dailyRefusal: 'google_failed' }],
+  ] as const)(
+    'a Google failure on the earlier read alone lands the summary, with the earlier part refused, with release_chart_grouping %s',
+    async ([grouping, days], { web, clock }) => {
+      clock.set(noonToday)
+      const api = await startComparingApi(web, groupingStates[grouping])
+      const { browser, channelId } = await connectedCreator(api)
+      api.google.setLastProcessedDay('2026-10-04')
+      // The summary's own reads are cached with the switch off, so only the earlier read goes out.
+      await savePreferences(browser, { compareToEarlierRange: false })
+      const first = await readSummary(browser, channelId, { window: 'last7' })
+      await savePreferences(browser, { compareToEarlierRange: true })
+      api.google.failAnalytics(500)
 
-    const summary = await readSummary(browser, channelId, { window: 'last7' })
+      const summary = await readSummary(browser, channelId, { window: 'last7' })
 
-    expect(summary.status).toBe(200)
-    expect(summary.body).toEqual({
-      ...first.body,
-      fromCache: true,
-      earlier: { from: '2026-09-21', to: '2026-09-27', refusal: 'google_failed' },
-    })
-  })
+      expect(summary.status).toBe(200)
+      expect(summary.body).toEqual({
+        ...first.body,
+        fromCache: true,
+        earlier: { from: '2026-09-21', to: '2026-09-27', refusal: 'google_failed', ...days },
+      })
+    },
+  )
 
   test.for([
     ['the card flag off', { ...comparing, release_card_comparison: false }, {}, 'last28'],
@@ -2327,33 +2342,34 @@ describe('seam 1: the earlier range of the channel summary', () => {
     },
   )
 
-  // Pinned to release_chart_grouping off, where the earlier range's days are not read. The rule
-  // outlives the flag: when #285 removes it, keep this test, drop the pin, and count the earlier
-  // days' two queries too, as the cold read test of the earlier range's days below does.
-  test('a cold summary makes two Analytics queries more, one within 24 hours makes none for the earlier range, and one 24 hours after its read reads it again', async ({
-    web,
-    clock,
-  }) => {
-    clock.set(noonToday)
-    const api = await startComparingApi(web, cardsAlone)
-    const { browser, channelId } = await earningCreator(api)
-    const earlier = { from: '2026-09-21', to: '2026-09-27' }
+  // With the grouping on, the earlier range's daily series and daily revenue are read too.
+  test.for([
+    ['off', 8, 2],
+    ['on', 10, 4],
+  ] as const)(
+    "a cold summary makes the earlier range's Analytics queries more, one within 24 hours makes none for the earlier range, and one 24 hours after its read reads it again, with release_chart_grouping %s",
+    async ([grouping, coldQueries, earlierQueries], { web, clock }) => {
+      clock.set(noonToday)
+      const api = await startComparingApi(web, groupingStates[grouping])
+      const { browser, channelId } = await earningCreator(api)
+      const earlier = { from: '2026-09-21', to: '2026-09-27' }
 
-    await readSummary(browser, channelId, { window: 'last7' })
-    const cold = api.google.analyticsRequests.length
-    const coldQuota = await readAnalyticsQuota(web)
-    clock.set(new Date(noonToday.getTime() + 24 * hourMs - 1000))
-    await readSummary(browser, channelId, { window: 'last7' })
-    const warm = queriesOver(api, earlier).length
-    clock.set(new Date(noonToday.getTime() + 24 * hourMs))
-    await readSummary(browser, channelId, { window: 'last7' })
+      await readSummary(browser, channelId, { window: 'last7' })
+      const cold = api.google.analyticsRequests.length
+      const coldQuota = await readAnalyticsQuota(web)
+      clock.set(new Date(noonToday.getTime() + 24 * hourMs - 1000))
+      await readSummary(browser, channelId, { window: 'last7' })
+      const warm = queriesOver(api, earlier).length
+      clock.set(new Date(noonToday.getTime() + 24 * hourMs))
+      await readSummary(browser, channelId, { window: 'last7' })
 
-    // Six with revenue consent today, and the earlier range's totals and revenue.
-    expect(cold).toBe(8)
-    expect(coldQuota).toEqual([{ units: 8 }])
-    expect(warm).toBe(2)
-    expect(queriesOver(api, earlier)).toHaveLength(4)
-  })
+      // Six with revenue consent today, and the earlier range's totals and revenue.
+      expect(cold).toBe(coldQueries)
+      expect(coldQuota).toEqual([{ units: coldQueries }])
+      expect(warm).toBe(earlierQueries)
+      expect(queriesOver(api, earlier)).toHaveLength(2 * earlierQueries)
+    },
+  )
 
   test("with quota left for the summary's own six queries alone, the summary lands with its revenue and its earlier part carries quota_reserved", async ({
     web,
@@ -2472,15 +2488,11 @@ describe('seam 1: the earlier range of the channel summary', () => {
   })
 })
 
-// The earlier range's days (stillstats#281), which the charts' earlier line draws, are read only
-// with the chart grouping and the chart layout it draws in (`release_chart_grouping`,
-// `release_chart_toggles`) on too, beside the cards' earlier read. The fake answers a daily report
-// over any range from the days its fixture holds, so these tests cannot show which days Google's
-// real daily series leaves out of an earlier range, or its real numbers there: Nick reading his own
-// channel's charts with the flags on in staging, against Studio's figures for the two ranges,
-// covers that.
-
-const chartComparing = { ...comparing, release_chart_grouping: true, release_chart_toggles: true }
+// The earlier range's days (stillstats#281), read with the chart flags on too (`chartComparing`).
+// The fake answers a daily report over any range from the days its fixture holds, so these tests
+// cannot show which days Google's real daily series leaves out of an earlier range, or its real
+// numbers there: Nick reading his own channel's charts with the flags on in staging, against
+// Studio's figures for the two ranges, covers that.
 
 /** The Analytics queries over the range from `from` to `to` that ask for its days. */
 function dailyQueriesOver(api: StartedApi, range: { from: string; to: string }) {

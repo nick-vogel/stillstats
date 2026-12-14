@@ -310,29 +310,32 @@ async function paidWithHistory(
 }
 
 describe("seam 1: the earlier range's impressions and CTR come from the stored history (stillstats#278)", () => {
-  // Pinned to release_chart_grouping off, where the earlier range's days are not read for the
-  // charts (stillstats#281). The rule outlives the flag: when #285 removes it, keep this test, drop
-  // the pin, and count the earlier range's daily series too.
-  test('with the history holding every day of the earlier range, the earlier part carries its impressions and CTR, and the cold read makes no Analytics query more than the sum cards do', async ({
-    web,
-    worker,
-    clock,
-  }) => {
-    clock.set(noonToday)
-    const { api, browser, channelId } = await paidWithHistory(web, worker, earlierDays, {
-      ...comparing,
-      release_chart_grouping: false,
-    })
+  // With release_chart_grouping on, the earlier range's days are read for the charts too
+  // (stillstats#281), their daily series one query more. The rule outlives the flag: when #285
+  // removes it, drop the off row.
+  test.for([
+    ['off', 5],
+    ['on', 6],
+  ] as const)(
+    'with the history holding every day of the earlier range, the earlier part carries its impressions and CTR, and the cold read makes no Analytics query more than the sum cards do, with release_chart_grouping %s',
+    async ([grouping, queries], { web, worker, clock }) => {
+      clock.set(noonToday)
+      const { api, browser, channelId } = await paidWithHistory(web, worker, earlierDays, {
+        ...comparing,
+        release_chart_grouping: grouping === 'on',
+        release_chart_toggles: true,
+      })
 
-    const summary = await readSummary(browser, channelId, {})
+      const summary = await readSummary(browser, channelId, {})
 
-    // (200 x 0.25 + 200 x 0.125) / 400
-    expect(summary.body.earlier?.totals?.history).toEqual({ impressions: 400, ctr: 0.1875 })
-    // The last processed day's search, the totals, the daily series and the uploads' content
-    // types, then the earlier range's totals: no revenue read without revenue consent, and none
-    // for the history.
-    expect(api.google.analyticsRequests).toHaveLength(5)
-  })
+      // (200 x 0.25 + 200 x 0.125) / 400
+      expect(summary.body.earlier?.totals?.history).toEqual({ impressions: 400, ctr: 0.1875 })
+      // The last processed day's search, the totals, the daily series and the uploads' content
+      // types, then the earlier range's totals: no revenue read without revenue consent, and none
+      // for the history.
+      expect(api.google.analyticsRequests).toHaveLength(queries)
+    },
+  )
 
   test("one format's earlier part counts only the history of that format's videos", async ({
     web,
