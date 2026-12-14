@@ -1,6 +1,5 @@
 // @vitest-environment happy-dom
 // Limits: these tests render App in happy-dom against a fake API (`fake-api.ts`), with
-// `release_summary_rhythm` on in the client settings unless a test turns it off, and
 // `release_chart_toggles` off in the info button tests, whose cards' labels it makes toggles. The
 // other tests take the suite's `release_chart_toggles`, as they hold under both. happy-dom lays
 // nothing out, so no test here sees where a toggletip sits, that it stays inside the window, or that
@@ -38,13 +37,8 @@ const cardNotes = [currencyNote, noFormatNote, historyNote]
  * it tied to no format, and its stored history covers both days, to be deleted on 2026-12-17. So
  * the note on the currency, the no-format note, the history note and the purge note all show.
  */
-function everyNoteApi(saved: Preferences = {}, flag = true): FakeApi {
+function everyNoteApi(saved: Preferences = {}): FakeApi {
   const api = installFakeApi(saved)
-  // Set either way, so the test holds in the flip run's suite too, which answers production's flags.
-  api.clientSettings = {
-    ...api.clientSettings,
-    flags: { ...api.clientSettings.flags, release_summary_rhythm: flag },
-  }
   api.channels = api.channels.map((channel) => ({
     ...channel,
     revenueConsentedAt: '2026-10-01T00:00:00.000Z',
@@ -309,7 +303,6 @@ describe("the summary's notes on their cards (stillstats#255)", () => {
     expect(inDocumentOrder([gridChild(container, 'numbersTable'), note])).toBe(true)
     expect(container.querySelector('.summary-grid')?.contains(note)).toBe(false)
     expect(link.getAttribute('href')).toBe('/settings')
-    expect(container.querySelector('.summary-grid-notes')).toBeNull()
     expect(
       [...(container.querySelector('.summary-grid')?.children ?? [])].every(
         (child) => (child as HTMLElement).dataset.cardType !== undefined,
@@ -344,28 +337,5 @@ describe("the summary's notes on their cards (stillstats#255)", () => {
     await press('Escape')
     await click(infoButton(container, 'ctr', 'About the stored history'))
     expect(openToggletips()[0]?.texts).toEqual([historyNote])
-  })
-
-  // Pinned to release_chart_toggles off, where a card's label is no chart toggle. The rule outlives
-  // the flag: when #297 removes it, keep this test, drop the pin, and leave the chart toggle buttons
-  // out of what it reads.
-  test("with the flag off, the summary shows today's notes row before the charts, and no info button", async () => {
-    const api = everyNoteApi({}, false)
-    api.clientSettings = {
-      ...api.clientSettings,
-      flags: { ...api.clientSettings.flags, release_chart_toggles: false },
-    }
-    const container = await render()
-    const row = container.querySelector('.summary-grid > .summary-grid-notes')
-    if (!row) throw new Error('No notes row')
-
-    expect([...row.querySelectorAll('p.note')].map(({ textContent }) => textContent)).toEqual([
-      currencyNote,
-      noFormatNote,
-      historyNote,
-      `${purgeNote} Subscribe again`,
-    ])
-    expect(inDocumentOrder([row, gridChild(container, 'charts')])).toBe(true)
-    expect(cardButtonsIn(container)).toEqual([])
   })
 })

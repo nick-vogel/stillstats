@@ -48,27 +48,27 @@ export interface CardTypeDefinition {
 
 /**
  * The card catalog: every card a layout can hold, under its key. Each metric card puts its own
- * metric alone in the set and shows it (stillstats#133). A metric card is 3 rows high, "Get more
- * views" 1, and the charts and the numbers table 1 each, a row the grid grows to their content
- * (stillstats#127). "Get more views" is at least 3 columns wide, so its one line never wraps. The
+ * metric alone in the set and shows it (stillstats#133). Every card is 1 row high, a row the grid
+ * grows to its content (stillstats#127): the stylesheet sets a metric card's and the Subscribers
+ * card's height by its type, and the row is as tall as its tallest card (stillstats#257). "Get more views" is at least 3 columns wide, so its one line never wraps. The
  * Subscribers card shows the channel's subscriber total and declares no metric, so it changes no
  * metric set; it is as small and as high as a metric card (stillstats#152). "Add card" lists each
  * group's cards in this order.
  */
 export const cardTypes = {
-  engagedViews: { metrics: ['engagedViews'], group: 'metric', minWidth: 3, rows: 3 },
-  watchTime: { metrics: ['watchTime'], group: 'metric', minWidth: 3, rows: 3 },
-  revenue: { metrics: ['revenue'], group: 'metric', minWidth: 3, rows: 3 },
-  views: { metrics: ['views'], group: 'metric', minWidth: 3, rows: 3 },
-  averageViewDuration: { metrics: ['averageViewDuration'], group: 'metric', minWidth: 3, rows: 3 },
-  impressions: { metrics: ['impressions'], group: 'metric', minWidth: 3, rows: 3 },
-  ctr: { metrics: ['ctr'], group: 'metric', minWidth: 3, rows: 3 },
-  subscribers: { metrics: [], group: 'subscribers', minWidth: 3, rows: 3 },
+  engagedViews: { metrics: ['engagedViews'], group: 'metric', minWidth: 3, rows: 1 },
+  watchTime: { metrics: ['watchTime'], group: 'metric', minWidth: 3, rows: 1 },
+  revenue: { metrics: ['revenue'], group: 'metric', minWidth: 3, rows: 1 },
+  views: { metrics: ['views'], group: 'metric', minWidth: 3, rows: 1 },
+  averageViewDuration: { metrics: ['averageViewDuration'], group: 'metric', minWidth: 3, rows: 1 },
+  impressions: { metrics: ['impressions'], group: 'metric', minWidth: 3, rows: 1 },
+  ctr: { metrics: ['ctr'], group: 'metric', minWidth: 3, rows: 1 },
+  subscribers: { metrics: [], group: 'subscribers', minWidth: 3, rows: 1 },
   subscribersGained: {
     metrics: ['subscribersGained'],
     group: 'subscribers',
     minWidth: 3,
-    rows: 3,
+    rows: 1,
   },
   getMoreViews: { metrics: [], group: 'getMoreViews', minWidth: 3, rows: 1 },
   charts: { metrics: [], group: 'charts', minWidth: 6, rows: 1 },

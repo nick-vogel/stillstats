@@ -435,7 +435,6 @@ export function VideoList({
   onBounds,
   controlsBar,
   paid,
-  summaryRhythm = false,
 }: {
   /**
    * Null while the channels or the preferences are read, so a sort in the address stays until the
@@ -462,13 +461,6 @@ export function VideoList({
    * place of the history's filters before the channel's first answer lands.
    */
   paid: boolean
-  /**
-   * Whether `release_summary_rhythm` is on (stillstats#244), which App reads: off when absent. With
-   * it on, the other sources heading reads "Other" and holds its note in a toggletip, or, with the
-   * revenue sources hidden, the Revenue heading holds it (stillstats#383), and the Impressions
-   * heading, or the CTR heading without it, holds the note on the stored history (stillstats#386).
-   */
-  summaryRhythm?: boolean | undefined
 }) {
   const channelId = channel === null ? null : channel.id
   const consented = channel !== null && channel.revenueConsentedAt !== null
@@ -686,7 +678,7 @@ export function VideoList({
       </div>
       {/* A screen reader reads a heading's aria-sort only on entering it, so a new sort is announced here. */}
       <p className="visually-hidden" aria-live="polite">
-        {sortLabelOf(route.window, route.sort, summaryRhythm)}
+        {sortLabelOf(route.window, route.sort)}
       </p>
       <LoadingStatus text={shown.busy ? loadingText.videos : null} />
       {shown.body.kind === 'refused' ? (
@@ -708,7 +700,6 @@ export function VideoList({
           markedVideoId={markedVideoId}
           onRowHover={onRowHover}
           controlsBar={controlsBar}
-          notesInHeadings={summaryRhythm}
           onTableRead={() => {
             tableRead.current = true
           }}
@@ -736,7 +727,6 @@ export function VideoListRows({
   onRowHover,
   controlsBar,
   onTableRead,
-  notesInHeadings = false,
 }: {
   shown: Omit<VideoListShown, 'body'>
   /** The shown body, which a refusal replaces before it gets here. */
@@ -756,15 +746,6 @@ export function VideoListRows({
    * takes focus, and a sort heading before it changes the sort.
    */
   onTableRead: () => void
-  /**
-   * Whether headings hold the list's notes in toggletips (`release_summary_rhythm`), in place of
-   * lines: the other sources heading reads "Other" and holds its note, or, with the revenue sources
-   * hidden, the Revenue heading holds it, wherever the list shows its revenue sources' button
-   * (`sourcesButtonShownOf`), as the sources could show there (stillstats#383); and the Impressions
-   * heading, or, without it, the CTR heading, holds the note on the stored history, which leaves the
-   * line above the table (stillstats#386). Off when absent.
-   */
-  notesInHeadings?: boolean | undefined
 }) {
   const table = useRef<HTMLTableElement>(null)
   const tableShown = body.kind !== 'empty' && body.kind !== 'placeholder-empty'
@@ -799,16 +780,20 @@ export function VideoListRows({
       : undefined
   const sourceColumns = shownColumns.filter(({ column }) => column.source)
   const grouped = sourceColumns.length > 0
+  // Headings hold the list's notes in toggletips: the other sources heading reads "Other" and holds
+  // its note, or, with the revenue sources hidden, the Revenue heading holds it, wherever the list
+  // shows its revenue sources' button, as the sources could show there (stillstats#383); and the
+  // Impressions heading, or, without it, the CTR heading, holds the note on the stored history
+  // (stillstats#386).
   const headingNotes: ListHeadingNotes = {
-    otherSources: notesInHeadings && sourcesButtonShownOf(answer, switches),
+    otherSources: sourcesButtonShownOf(answer, switches),
     sourcesShown: grouped,
-    history:
-      notesInHeadings && historyNote
-        ? {
-            text: historyNote,
-            impressionsShown: shownColumns.some(({ column }) => column.sortKey === 'impressions'),
-          }
-        : null,
+    history: historyNote
+      ? {
+          text: historyNote,
+          impressionsShown: shownColumns.some(({ column }) => column.sortKey === 'impressions'),
+        }
+      : null,
   }
 
   function headingOf({ column, narrowOnly }: (typeof shownColumns)[number], rowSpan?: number) {
@@ -837,7 +822,6 @@ export function VideoListRows({
         <>
           {newestAverageText && <p>{newestAverageText}</p>}
           {newestHistoryAverageText && <p>{newestHistoryAverageText}</p>}
-          {historyNote && !notesInHeadings && <p className="note">{historyNote}</p>}
           {averageViewedNote && <p className="note">{averageViewedNote}</p>}
           {revenueNote && <p className="note">{revenueNote}</p>}
           <div className="video-list-scroll">

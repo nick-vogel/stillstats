@@ -255,10 +255,9 @@ describe('seam 1: an ended channel still reads its history until its purge date'
   })
 })
 
-// The earlier range (stillstats#248) is read only with `release_card_comparison` and, until
-// stillstats#259 removes it, `release_summary_rhythm` on. The summary's custom range here, 2026-10-01
-// to 2026-10-04, has the earlier range 2026-09-27 to 2026-09-30.
-const comparing = { release_card_comparison: true, release_summary_rhythm: true }
+// The earlier range (stillstats#248) is read only with `release_card_comparison` on. The summary's
+// custom range here, 2026-10-01 to 2026-10-04, has the earlier range 2026-09-27 to 2026-09-30.
+const comparing = { release_card_comparison: true }
 const earlierDays = ['2026-09-27', '2026-09-28', '2026-09-29', '2026-09-30']
 
 /**

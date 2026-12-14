@@ -707,11 +707,8 @@ export function App({
   const screenSwitches = screenSwitchesOf(shownSaved)
   const metrics = metricSetOf(shownSaved)
   const studioLinkView = studioLinkViewOf(shownSaved)
-  const summaryRhythm = flagOf(clientSettings, 'release_summary_rhythm')
-  // Whether the summary's cards compare with the earlier range (stillstats#248). Until
-  // stillstats#259 removes the rhythm flag, the change rides on it, so it never lands on the old
-  // fixed-height cards.
-  const cardComparison = flagOf(clientSettings, 'release_card_comparison') && summaryRhythm
+  // Whether the summary's cards compare with the earlier range (stillstats#248).
+  const cardComparison = flagOf(clientSettings, 'release_card_comparison')
   const shownChannelId = channelOnView ? channelOnView.id : null
   // Whether the user may subscribe the channel on view: not until the entitlements answer lands.
   const canUpgrade = canUpgradeOf(entitlements, shownChannelId)
@@ -725,9 +722,9 @@ export function App({
       ? routeToUpgrade(route)
       : null
   // The days a custom range can cover on the channel screen and the Audience screen, from the last
-  // answer of the summary, of the video list, which is read in every window, or of the Audience
-  // screen, or with `release_summary_rhythm` of a video's detail screen (stillstats#398). They are
-  // the channel's own, so another channel's are dropped.
+  // answer of the summary, of the video list, which is read in every window, of the Audience
+  // screen, or of a video's detail screen (stillstats#398). They are the channel's own, so another
+  // channel's are dropped.
   const [channelBounds, takeListBounds] = useChannelBounds(shownChannelId)
   const address = addressOf(route)
   const failedSaveOnView = failedSaveOn(failedSave, address)
@@ -1665,7 +1662,6 @@ export function App({
                           onGiveRevenueConsent={giveShownChannelRevenueConsent}
                           chartToggles={flagOf(clientSettings, 'release_chart_toggles')}
                           ownRates={flagOf(clientSettings, 'release_chart_grouping')}
-                          summaryRhythm={summaryRhythm}
                           channelBounds={channelBounds}
                           onBounds={takeListBounds}
                         />
@@ -1686,7 +1682,6 @@ export function App({
                           navigate={navigate}
                           bounds={channelBounds}
                           onBounds={takeListBounds}
-                          summaryRhythm={summaryRhythm}
                         />
                       </Suspense>
                     ) : (
@@ -1705,7 +1700,7 @@ export function App({
                             bounds={channelBounds}
                             ref={controlsBar}
                             metrics={metrics}
-                            processedLine={summaryRhythm}
+                            processedLine
                           >
                             {cardComparison && <ChangeSwitch route={route} />}
                           </ControlsBar>
@@ -1747,7 +1742,6 @@ export function App({
                               markedVideoId={markedVideoId}
                               markedBy={markedBy}
                               onMark={markVideoBy('chart')}
-                              summaryRhythm={summaryRhythm}
                               grouped={flagOf(clientSettings, 'release_chart_grouping')}
                               chartToggles={flagOf(clientSettings, 'release_chart_toggles')}
                               cardComparison={cardComparison}
@@ -1764,7 +1758,6 @@ export function App({
                               onBounds={takeListBounds}
                               controlsBar={controlsBar}
                               paid={channelPaidOf(entitlements, shownChannelId)}
-                              summaryRhythm={summaryRhythm}
                             />
                           </div>
                         </>

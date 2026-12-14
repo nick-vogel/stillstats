@@ -91,7 +91,7 @@ import {
   sentTextOf,
 } from './admin-feedback.ts'
 import { track } from './analytics.ts'
-import { audienceHeading, everyFormatText, noNumbersText } from './audience.ts'
+import { audienceHeading, noNumbersText } from './audience.ts'
 import { pickerLabel } from './channel-picker.ts'
 import { chartLabelOf, sliderTextOf } from './chart-slider.ts'
 import { signedOutConsent } from './consent.ts'
@@ -115,7 +115,6 @@ import {
   renderApp,
   settle,
   withChartGrouping,
-  withSummaryRhythm,
 } from './fake-api.ts'
 import {
   dailyLimitText,
@@ -152,7 +151,7 @@ import {
 import { saveAsNewLayoutText, saveLayoutText } from './layout-edit.ts'
 import { everythingSaved, layoutSavedOf, revenueOnlySaved } from './layout-seeds.ts'
 import { failedSaveNotice, toastCloseLabel } from './preferences.ts'
-import { delayNoteOf, longDateOf, notProcessedText } from './processing.ts'
+import { longDateOf, notProcessedText } from './processing.ts'
 import { relativeName } from './retention.ts'
 import { comparisonText, pickerText } from './retention-comparison.ts'
 import { revenueText } from './revenue.ts'
@@ -1056,43 +1055,6 @@ describe('the launch chart and its legend, the list', () => {
   )
 })
 
-describe('the processed note', () => {
-  const note = delayNoteOf('2026-10-04')
-  /** The notes on the page that say how current the numbers are. */
-  const processedNotesOf = (container: HTMLElement) =>
-    [...container.querySelectorAll('p.note')].filter(({ textContent }) => textContent === note)
-
-  test.for([
-    ['first7', '.launch-chart'],
-    ['first1', '.publish-day-top'],
-  ] as const)(
-    "under %s, sits once under the chart that takes the summary's place, %s, and not in the video list",
-    async ([window, chart]) => {
-      // The note's place on the page, which `release_summary_rhythm` moves into the controls bar
-      // (stillstats#385).
-      withSummaryRhythm(installFakeApi(), false)
-      const { container } = await render(`?window=${window}`)
-
-      const notes = processedNotesOf(container)
-      expect(notes).toHaveLength(1)
-      expect(notes[0]?.closest(chart)).not.toBeNull()
-      expect(notes[0]?.closest('.video-list')).toBeNull()
-    },
-  )
-
-  test('in a calendar window, sits once with the summary, and not in the video list', async () => {
-    // The note's place on the page, which `release_summary_rhythm` moves into the controls bar
-    // (stillstats#385).
-    withSummaryRhythm(installFakeApi(), false)
-    const { container } = await render()
-
-    const notes = processedNotesOf(container)
-    expect(notes).toHaveLength(1)
-    expect(notes[0]?.closest('.video-list')).toBeNull()
-    expect(container.querySelector('.launch-chart, .publish-day-top')).toBeNull()
-  })
-})
-
 describe("the list's revenue, as its answer says it, with the Revenue column on", () => {
   const notesOf = (container: HTMLElement) =>
     [...container.querySelectorAll('p.note')].map(({ textContent }) => textContent)
@@ -1274,8 +1236,8 @@ describe('the video list in Revenue only (stillstats#103)', () => {
 
     await click(buttonNamed(container, 'Show revenue sources'))
 
-    // The last heading, on other sources, reads as `release_summary_rhythm` has it (stillstats#383),
-    // which heading-notes.test.ts holds with the flag off and on.
+    // The last heading, on other sources, reads "Other" and holds its note in a toggletip
+    // (stillstats#383), which heading-notes.test.ts holds.
     const headings = headingsOf(container)
     expect(headings.slice(0, -1)).toEqual([
       'Video',
@@ -3320,19 +3282,6 @@ describe('the channel summary and its charts in Revenue only (stillstats#102)', 
     expect(pressedModeIn(container)).toBe('Daily')
   })
 
-  test('with the summary rhythm off, the note on the currency follows "Get more views"', async () => {
-    // The note as a line under the cards, which `release_summary_rhythm` moves into the revenue
-    // card's toggletip (stillstats#255).
-    withSummaryRhythm(revenueOnlyApi(), false)
-    const { container } = await render()
-    const currencyNote = [...container.querySelectorAll('p.note')].find(
-      ({ textContent }) => textContent === revenueText.currencyNote,
-    )
-    if (!currencyNote) throw new Error('No currency note')
-
-    expect(inDocumentOrder([summaryUploadLinkIn(container), currencyNote])).toBe(true)
-  })
-
   test('without revenue consent, the card says so with "Give revenue consent" alone, "Get more views" follows it as its own card, and no chart shows', async () => {
     const api = installFakeApi(revenueOnlySaved)
     api.summaryDays = api.days
@@ -3418,8 +3367,8 @@ describe('the channel summary and its charts in Revenue only (stillstats#102)', 
       ({ textContent }) => (textContent ?? '').replace(/[↑↓]/g, ''),
     )
 
-    // The last heading, on other sources, reads as `release_summary_rhythm` has it (stillstats#383),
-    // which heading-notes.test.ts holds with the flag off and on.
+    // The last heading, on other sources, reads "Other" and holds its note in a toggletip
+    // (stillstats#383), which heading-notes.test.ts holds.
     expect(headings.slice(0, -1)).toEqual([
       'Date',
       'Estimated revenue',
@@ -3610,28 +3559,35 @@ describe('the revenue notes follow the revenue card, not the revenue answer (sti
       everyFormatRevenue: 5.48,
     }
     api.summaryDays = api.days
-    // The notes as lines, which `release_summary_rhythm` moves into toggletips (stillstats#255,
-    // stillstats#383).
-    withSummaryRhythm(api, false)
     return api
   }
   const notesIn = (container: HTMLElement) =>
     [...container.querySelectorAll('p.note')].map(({ textContent }) => textContent)
+  /** The names of the info buttons that hold the revenue notes in their toggletips (stillstats#255, #383). */
+  const revenueInfoButtonsIn = (container: HTMLElement) =>
+    [...container.querySelectorAll('button.card-info')]
+      .map((button) => button.getAttribute('aria-label'))
+      .filter((name) => name === 'About this revenue' || name === 'About other sources')
 
   test.for([
     ['with', withRevenueCard, true],
     ['without', withoutRevenueCard, false],
   ] as const)(
-    'the summary %s the revenue card shows the notes on the currency, on revenue tied to no format and on other revenue sources only with it',
+    'the summary %s the revenue card holds the notes on the currency, on revenue tied to no format and on other revenue sources only with it',
     async ([, cards, shown]) => {
       consentedApi(cards)
       const { container } = await render()
-      const notes = notesIn(container)
 
       expect(container.querySelector('.summary-grid table')).not.toBeNull()
-      expect(notes.includes(revenueText.currencyNote)).toBe(shown)
-      expect(notes.includes(noFormatNote)).toBe(shown)
-      expect(notes.includes(revenueText.otherSourcesNote)).toBe(shown)
+      // The revenue card's, and a revenue heading's of the numbers table.
+      expect(container.querySelector('[data-card-type="revenue"] button.card-info') !== null).toBe(
+        shown,
+      )
+      expect(
+        container.querySelector('[data-card-type="numbersTable"] button.card-info') !== null,
+      ).toBe(shown)
+      expect(revenueInfoButtonsIn(container).length > 0).toBe(shown)
+      expect(notesIn(container)).not.toContain(noFormatNote)
     },
   )
 
@@ -3639,7 +3595,7 @@ describe('the revenue notes follow the revenue card, not the revenue answer (sti
     ['with', withRevenueCard, true],
     ['without', withoutRevenueCard, false],
   ] as const)(
-    "a video's detail screen %s the revenue card shows the notes on the currency and on other revenue sources only with it",
+    "a video's detail screen %s the revenue card shows the note on the currency, and a revenue heading holds the note on other revenue sources, only with it",
     async ([, cards, shown]) => {
       consentedApi(cards)
       const { container } = await render('videos/video-1')
@@ -3647,7 +3603,8 @@ describe('the revenue notes follow the revenue card, not the revenue answer (sti
 
       expect(container.querySelector('.numbers-table')).not.toBeNull()
       expect(notes.includes(revenueText.currencyNote)).toBe(shown)
-      expect(notes.includes(revenueText.otherSourcesNote)).toBe(shown)
+      expect(revenueInfoButtonsIn(container).length > 0).toBe(shown)
+      expect(notes).not.toContain(revenueText.otherSourcesNote)
     },
   )
 })
@@ -4275,39 +4232,34 @@ describe('the placeholder of a video Google has not processed while its detail i
     '.video-detail-breakdowns',
   ]
 
-  // `release_summary_rhythm` moves the note on how current the numbers are into the controls bar
-  // (stillstats#385), so the placeholder holds that note's place with the flag off alone.
-  test.for([
-    ['off', false, 1],
-    ['on', true, 0],
-  ] as const)(
-    "opened from its list row with the summary rhythm %s, holds only the awaiting answer, with the note's place while the note sits on the page, and the answer then lands in its place",
-    async ([, flag, notePlaceholders]) => {
-      const api = withSummaryRhythm(installFakeApi(), flag)
-      api.videos = [
-        { ...fakeVideo, id: 'video-awaiting', title: 'A new video', awaitingProcessing: true },
-      ]
-      const { container } = await render()
+  // The note on how current the numbers are is the controls bar's (stillstats#385), so the
+  // placeholder holds no place for it.
+  test('opened from its list row, holds only the awaiting answer, with no place after it for the note on how current the numbers are, and the answer then lands in its place', async () => {
+    const api = installFakeApi()
+    api.videos = [
+      { ...fakeVideo, id: 'video-awaiting', title: 'A new video', awaitingProcessing: true },
+    ]
+    const { container } = await render()
 
-      // The screen's own read of the list page waits too, so the row the list read is all it knows.
-      const steps = holdBoth(api, 'GET /api/channels/c-1/videos')
-      const detail = holdBoth(api, 'GET /api/channels/c-1/videos/video-awaiting')
-      await click(linkNamed(container, 'A new video'))
+    // The screen's own read of the list page waits too, so the row the list read is all it knows.
+    const steps = holdBoth(api, 'GET /api/channels/c-1/videos')
+    const detail = holdBoth(api, 'GET /api/channels/c-1/videos/video-awaiting')
+    await click(linkNamed(container, 'A new video'))
 
-      const placeholders = container.querySelector('.placeholders')
-      expect(placeholders?.querySelectorAll('.placeholder-not-processed')).toHaveLength(1)
-      expect(placeholders?.querySelectorAll('.placeholder-note')).toHaveLength(notePlaceholders)
-      for (const place of sectionPlaces) expect(placeholders?.querySelector(place)).toBeNull()
+    const placeholders = container.querySelector('.placeholders')
+    const notProcessed = placeholders?.querySelectorAll('.placeholder-not-processed')
+    expect(notProcessed).toHaveLength(1)
+    expect(notProcessed?.[0]?.nextElementSibling).toBeNull()
+    for (const place of sectionPlaces) expect(placeholders?.querySelector(place)).toBeNull()
 
-      await act(async () => {
-        steps.release()
-        detail.release()
-      })
-      await settle()
-      expect(container.querySelector('.placeholders')).toBeNull()
-      expect(container.textContent).toContain(notProcessedText)
-    },
-  )
+    await act(async () => {
+      steps.release()
+      detail.release()
+    })
+    await settle()
+    expect(container.querySelector('.placeholders')).toBeNull()
+    expect(container.textContent).toContain(notProcessedText)
+  })
 
   test('opened cold at its address, which the page knows nothing of beforehand, holds every section', async () => {
     const api = installFakeApi()
@@ -7830,19 +7782,6 @@ describe('the channel summary on the grid', () => {
     ).toBe('getMoreViews')
   })
 
-  test('with the summary rhythm off, Everything draws each metric card and Subscribers 3 rows high', async () => {
-    // Each card 3 rows high, which `release_summary_rhythm` makes 1 (stillstats#257).
-    withSummaryRhythm(withHistory(installFakeApi(everythingSaved)), false)
-    const { container } = await render()
-
-    expect(
-      summaryGridIn(container)
-        .filter(({ type }) => type !== 'getMoreViews' && type !== 'charts')
-        .filter(({ type }) => type !== 'numbersTable')
-        .map(({ rows }) => rows),
-    ).toEqual([3, 3, 3, 3, 3, 3, 3, 3, 3])
-  })
-
   test('Revenue only draws the revenue card a third wide, "Get more views" a third wide in a row of its own under it, the charts and the numbers table', async () => {
     installFakeApi(revenueOnlySaved).summaryDays = fakeDays
     const { container } = await render()
@@ -10894,13 +10833,6 @@ function barNamesUnder(container: HTMLElement, heading: string): (string | null)
   )
 }
 
-/** The text of each note in the section under `heading`. */
-function notesUnder(container: HTMLElement, heading: string): (string | null)[] {
-  return [...sectionUnder(container, heading).querySelectorAll('.note')].map(
-    (each) => each.textContent,
-  )
-}
-
 /** The name of each bar under "Countries (engaged views)". */
 function countryNamesIn(container: HTMLElement): (string | null)[] {
   return barNamesUnder(container, 'Countries (engaged views)')
@@ -11470,8 +11402,8 @@ describe('the Audience screen', () => {
     ]
     const { container } = await render('audience')
 
-    // Any h2 in a section: with release_summary_rhythm on, the US states' and the cities' headings
-    // sit beside their info buttons (stillstats#482).
+    // Any h2 in a section: the US states' and the cities' headings sit beside their info buttons
+    // (stillstats#482).
     expect([...container.querySelectorAll('section h2')].map((each) => each.textContent)).toEqual(
       audienceSectionHeadings,
     )
@@ -11563,23 +11495,6 @@ describe('the Audience screen', () => {
 
     expect(audienceReadsOf(api).map((query) => query.get('format'))).toEqual([null, 'short'])
     expect(countryNamesIn(container)).toEqual(['France'])
-  })
-
-  test(`with a format chosen, says "${everyFormatText}" under the US states and the cities`, async () => {
-    // Pinned off: with release_summary_rhythm on, the headings' toggletips hold the note
-    // (stillstats#482, tested in heading-notes.test.ts).
-    withSummaryRhythm(installFakeApi(), false)
-    const { container } = await render('audience')
-    const headings = ['US states (engaged views)', 'Cities (engaged views)']
-
-    expect(
-      headings.map((heading) => notesUnder(container, heading).includes(everyFormatText)),
-    ).toEqual([false, false])
-    await chooseFormat(container, 'Shorts')
-
-    expect(
-      headings.map((heading) => notesUnder(container, heading).includes(everyFormatText)),
-    ).toEqual([true, true])
   })
 
   test('stays on view after a channel switch, for the new channel', async () => {
@@ -13950,40 +13865,20 @@ describe("a paid channel's impressions and CTR history in the channel summary (c
     ])
   })
 
-  // `release_summary_rhythm` moves the note on the history from under the cards into the
-  // impressions and CTR cards' toggletips (stillstats#255).
-  test.for([
-    [
-      'off, under the cards',
-      false,
-      async (container: HTMLElement) =>
-        [...container.querySelectorAll('.summary-grid-notes p.note')].map(
-          ({ textContent }) => textContent,
-        ),
-    ],
-    [
-      "on, in the impressions card's toggletip",
-      true,
-      async (container: HTMLElement) => {
-        const button = container.querySelector<HTMLButtonElement>(
-          '.summary-grid [data-card-type="impressions"] button[aria-label="About the stored history"]',
-        )
-        if (!button) throw new Error('No info button on the impressions card')
-        await click(button)
-        return openToggletips().flatMap(({ texts }) => texts)
-      },
-    ],
-  ] as const)(
-    'with the summary rhythm %s, the note on the history names its newest day, and the history start in a range that starts before it',
-    async ([, on, notesIn]) => {
-      withSummaryRhythm(paidApi(), on)
-      const { container } = await render()
-      const notes = await notesIn(container)
+  // The note on the history is in the impressions and CTR cards' toggletips (stillstats#255).
+  test("in the impressions card's toggletip, the note on the history names its newest day, and the history start in a range that starts before it", async () => {
+    paidApi()
+    const { container } = await render()
+    const button = container.querySelector<HTMLButtonElement>(
+      '.summary-grid [data-card-type="impressions"] button[aria-label="About the stored history"]',
+    )
+    if (!button) throw new Error('No info button on the impressions card')
+    await click(button)
+    const notes = openToggletips().flatMap(({ texts }) => texts)
 
-      expect(notes.some((note) => note?.includes(longDateOf('2026-10-04')))).toBe(true)
-      expect(notes.some((note) => note?.includes(longDateOf('2026-10-03')))).toBe(true)
-    },
-  )
+    expect(notes.some((note) => note?.includes(longDateOf('2026-10-04')))).toBe(true)
+    expect(notes.some((note) => note?.includes(longDateOf('2026-10-03')))).toBe(true)
+  })
 
   /**
    * The paid channel with release_chart_toggles off, where every chart stacks, or on, with the

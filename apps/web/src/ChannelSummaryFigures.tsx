@@ -49,7 +49,6 @@ import {
   useViewInSavedCurrency,
   visibilityOf,
 } from './preferences.ts'
-import { delayNoteOf } from './processing.ts'
 import { RouteLink } from './RouteLink.tsx'
 import { type Navigate, type Route, routeToSettings, useRangeFallback } from './route.ts'
 import { type GridEdit, SummaryGrid } from './SummaryGrid.tsx'
@@ -159,17 +158,14 @@ export interface SummaryStart {
 /**
  * The summary's grid of the current layout's cards (`summaryGridOf`, stillstats#127), in its order
  * and at its widths: the cards of the saved metric set (`metricSetOf`), "Get more views", the
- * charts, with the processed note under them, and the numbers table. With `summaryRhythm` the
- * processed note is the controls bar's (stillstats#385), so none sits under the charts. The notes
- * sit in a row of their own before the charts: the note on the currency when revenue shows, the
- * note on the revenue tied to no format when there is any, the note on a paid channel's stored
- * history, and an ended channel's note on its purge date, with the subscribe-again link to Settings
- * for its owner. With `summaryRhythm` (`release_summary_rhythm`, stillstats#255) the grid holds no
- * notes row: each card's note is in its toggletip (`cardNoteOf`), the line on other sources under
- * the numbers table is in a revenue heading's (`otherSourcesNoteOf`, stillstats#383), and the purge
- * note, with its link, follows the grid, so the screen's gap puts it 1.5rem under the grid's last
- * card, and each metric card and the Subscribers card is as tall as the lines its type can show, a
- * row as its tallest card (stillstats#257). On a screen too small to stack the charts, the cards choose the
+ * charts and the numbers table. The processed note is the controls bar's (stillstats#385), so none
+ * sits under the charts. Each card's note, the note on the currency when revenue shows, the note on
+ * the revenue tied to no format when there is any and the note on a paid channel's stored history,
+ * is in its toggletip (`cardNoteOf`, stillstats#255), the line on other sources is in a revenue
+ * heading's (`otherSourcesNoteOf`, stillstats#383), and an ended channel's note on its purge date,
+ * with the subscribe-again link to Settings for its owner, follows the grid, so the screen's gap
+ * puts it 1.5rem under the grid's last card. Each metric card and the Subscribers card is as tall
+ * as the lines its type can show, a row as its tallest card (stillstats#257). On a screen too small to stack the charts, the cards choose the
  * one that shows, where more than one is drawn. With `chartToggles` (`release_chart_toggles`,
  * stillstats#290), at every screen size, the cards toggle the charts that show while the layout
  * holds the charts card (`useChartToggles`), the views card among them, whose views chart draws
@@ -196,7 +192,6 @@ function SummaryFiguresView({
   navigate,
   onGiveRevenueConsent,
   edit,
-  summaryRhythm,
   grouped,
   chartToggles,
   revenueConsented,
@@ -207,7 +202,6 @@ function SummaryFiguresView({
   navigate: Navigate
   onGiveRevenueConsent: () => void
   edit: SummaryEdit | undefined
-  summaryRhythm: boolean
   grouped: boolean
   chartToggles: boolean
   /** Whether the channel on view has revenue consent, which the charts' placeholder reads. */
@@ -243,7 +237,6 @@ function SummaryFiguresView({
       total: view.total,
       route,
       navigate,
-      note: summaryRhythm ? null : delayNoteOf(view.bounds.lastProcessedDay),
       shown,
       uploads: view.uploads,
       part,
@@ -260,8 +253,6 @@ function SummaryFiguresView({
       // The view's earlier line is already null while the cards show no change, so one switch
       // takes both (stillstats#281).
       earlier: grouped && chartToggles ? view.earlier : null,
-      otherNoteInHeading: summaryRhythm,
-      everyFormatNoteInHeading: summaryRhythm,
       // The numbers table's columns follow the same order, with the flag on alone, whether or not
       // the layout holds the charts card (stillstats#397).
       chartOrder,
@@ -280,9 +271,6 @@ function SummaryFiguresView({
               grouped={grouped}
               ownRates={grouped}
               bounds={view.bounds}
-              otherNoteInHeading={summaryRhythm}
-              everyFormatNoteInHeading={summaryRhythm}
-              notePlace={!summaryRhythm}
             />
           }
         >
@@ -307,15 +295,7 @@ function SummaryFiguresView({
     </p>
   )
   const grid = (
-    <SummaryGrid
-      items={summaryGridOf(layoutOf(saved), view, edit, {
-        notesRow: !summaryRhythm,
-        rhythm: summaryRhythm,
-      })}
-      edit={edit}
-      rhythm={summaryRhythm}
-      compare={compare}
-    >
+    <SummaryGrid items={summaryGridOf(layoutOf(saved), view, edit)} edit={edit} compare={compare}>
       {({ type, card, width }) => {
         if (card) {
           return (
@@ -324,7 +304,7 @@ function SummaryFiguresView({
               columns={width}
               // In edit mode a click on a card focuses it for moving and resizing (stillstats#411).
               choice={edit ? undefined : choice}
-              note={summaryRhythm && type !== 'notes' ? cardNoteOf(view, type) : null}
+              note={cardNoteOf(view, type)}
               onGiveRevenueConsent={onGiveRevenueConsent}
             />
           )
@@ -332,19 +312,10 @@ function SummaryFiguresView({
         if (type === 'getMoreViews') return <ShortCard link={view.uploadLink} />
         if (type === 'charts') return charts('charts')
         if (type === 'numbersTable') return charts('table')
-        if (type !== 'notes') return null
-        return (
-          <>
-            {view.currencyNote && <p className="note">{view.currencyNote}</p>}
-            {view.noFormatNote && <p className="note">{view.noFormatNote}</p>}
-            {view.historyNote && <p className="note">{view.historyNote}</p>}
-            {purgeNote}
-          </>
-        )
+        return null
       }}
     </SummaryGrid>
   )
-  if (!summaryRhythm) return grid
   // The purge note is the summary's last child, after the grid, in the signed-in screen's grid.
   return (
     <>
@@ -359,8 +330,8 @@ function SummaryFiguresView({
  * (`summaryPlacesOf`), at the landed grid's places, so the page holds still when the cards land
  * (creator-analytics#509): a card's place for a metric card, the short card's for "Get more views",
  * and the charts' and the numbers table's each for its own. The history cards hold theirs too, as
- * they land with or without a stored history (stillstats#133). With `rhythm` it holds the landed
- * grid's section gaps (stillstats#256), and each card's place is its type's height, as the landed
+ * they land with or without a stored history (stillstats#133). It holds the landed grid's section
+ * gaps (stillstats#256), and each card's place is its type's height, as the landed
  * card is (stillstats#257), with the **Change** line's place where the landed cards hold it
  * (`compare`, stillstats#277). With `toggles` (`release_chart_toggles`, stillstats#290), the charts'
  * place holds the charts the saved choice shows, the revenue and RPM charts only with
@@ -369,22 +340,20 @@ function SummaryFiguresView({
  * With `grouped` too (`release_chart_grouping`, stillstats#357), it holds the places of the grouping
  * it expects to be in force, and the toolbar's with its "Group by" control. With `grouped`, the
  * numbers table's place holds the rows of that grouping over the window that `bounds`, the
- * channel's days from its last answer, start and end, when there is one (stillstats#336). With
- * `rhythm` the charts' place holds no place for the processed note, the controls bar's
- * (stillstats#385), and the numbers table's none for the line on other sources, which a revenue
- * heading holds instead (stillstats#383).
+ * channel's days from its last answer, start and end, when there is one (stillstats#336). The
+ * charts' place holds no place for the processed note, the controls bar's (stillstats#385), and the
+ * numbers table's none for the line on other sources, which a revenue heading holds instead
+ * (stillstats#383).
  */
 function ChannelSummaryPlaceholder({
   route,
   bounds,
-  rhythm,
   toggles,
   grouped,
   revenueConsented,
   compare,
 }: {
   route: Route
-  rhythm: boolean
   toggles: boolean
   grouped: boolean
   revenueConsented: boolean
@@ -397,11 +366,7 @@ function ChannelSummaryPlaceholder({
   const chartOrder = chartOrderOf(layoutOf(saved).cards)
   return (
     <div className="placeholders" aria-busy="true">
-      <SummaryGrid
-        items={summaryPlacesOf(layoutOf(saved), { rhythm })}
-        rhythm={rhythm}
-        compare={compare}
-      >
+      <SummaryGrid items={summaryPlacesOf(layoutOf(saved))} compare={compare}>
         {({ type }) =>
           type === 'getMoreViews' ? (
             <Placeholder shape="short-card" />
@@ -416,8 +381,6 @@ function ChannelSummaryPlaceholder({
               grouped={grouped}
               ownRates={grouped}
               bounds={bounds}
-              everyFormatNoteInHeading={rhythm}
-              notePlace={!rhythm}
             />
           ) : type === 'numbersTable' ? (
             <MetricChartsPlaceholder
@@ -430,8 +393,6 @@ function ChannelSummaryPlaceholder({
               grouped={grouped}
               ownRates={grouped}
               bounds={bounds}
-              otherNoteInHeading={rhythm}
-              notePlace={!rhythm}
             />
           ) : (
             <Placeholder shape="card" />
@@ -445,15 +406,14 @@ function ChannelSummaryPlaceholder({
 /**
  * The summary's place in a window after publish, drawn from the video list's answer, never a
  * summary: under "Publish day" the top by publish day engaged views, and under the other windows
- * the launch chart of the list's page, either with the processed note of the list's answer under
- * it. While the list is read, their placeholder; for a refused or
+ * the launch chart of the list's page. While the list is read, their placeholder; for a refused or
  * empty list, nothing, as the list says so itself. An answer of another channel or window than the
  * one on view is one the list is about to replace, so it holds the placeholder too. It hands the
  * launch chart the list's marked row (`markedVideoId`), which made the mark (`markedBy`), and
  * `onMark`, so the chart and its legend, the list, name one video. Without engaged views in the
  * metric set (`metrics`), as in Revenue only, it holds nothing, since both show engaged views
- * (`summaryPlaceOf`, stillstats#102). With `summaryRhythm` the processed note is the controls
- * bar's (stillstats#385), so neither it nor its placeholder holds the note.
+ * (`summaryPlaceOf`, stillstats#102). The processed note is the controls bar's (stillstats#385), so
+ * neither it nor its placeholder holds the note.
  */
 function AfterPublishPlace({
   channel,
@@ -464,7 +424,6 @@ function AfterPublishPlace({
   markedBy,
   onMark,
   metrics,
-  summaryRhythm,
 }: {
   channel: ListedChannel | null
   route: Route
@@ -474,7 +433,6 @@ function AfterPublishPlace({
   markedBy: ListMark['by'] | null
   onMark: (videoId: string | null) => void
   metrics: MetricSet
-  summaryRhythm: boolean
 }) {
   const Chart = useChartOfMount(LoadedLaunchChart, LazyLaunchChart)
   const { window } = route
@@ -482,26 +440,16 @@ function AfterPublishPlace({
   if (list.kind === 'none' || summaryShownFor(window)) return null
   if (summaryPlaceOf(window, metrics) === 'empty') return null
   if (list.kind === 'reading' || list.channelId !== channelId || list.answer.window !== window) {
-    return <AfterPublishPlaceholder route={route} channel={channel} notePlace={!summaryRhythm} />
+    return <AfterPublishPlaceholder route={route} channel={channel} />
   }
-  const note = summaryRhythm ? null : delayNoteOf(list.answer.lastProcessedDay)
   if (window === 'first1') {
     return (
-      <PublishDayTop
-        videos={list.answer.publishDayTop ?? []}
-        route={route}
-        navigate={navigate}
-        note={note}
-      />
+      <PublishDayTop videos={list.answer.publishDayTop ?? []} route={route} navigate={navigate} />
     )
   }
   return (
     <ChunkErrorBoundary resetKey={`${route.window}:${route.format}`}>
-      <Suspense
-        fallback={
-          <AfterPublishPlaceholder route={route} channel={channel} notePlace={!summaryRhythm} />
-        }
-      >
+      <Suspense fallback={<AfterPublishPlaceholder route={route} channel={channel} />}>
         <Chart
           videos={list.answer.videos}
           window={window}
@@ -510,7 +458,6 @@ function AfterPublishPlace({
           markedVideoId={markedVideoId}
           markedBy={markedBy}
           onMark={onMark}
-          note={note}
         />
       </Suspense>
     </ChunkErrorBoundary>
@@ -518,13 +465,11 @@ function AfterPublishPlace({
 }
 
 /**
- * YouTube's own totals for the channel over the route's window and format as cards, the note on the
- * currency under them when revenue shows, the note on the revenue tied to no format when there is
- * any, and its charts, with the processed note under them; with `summaryRhythm` the notes are on
- * their cards and the purge note ends the summary (stillstats#255), and the processed note is the
- * controls bar's (stillstats#385). In a window after publish it asks the API for nothing, and in
- * its place shows the launch chart or, under "Publish day", the top by publish day engaged views,
- * both from the video list's answer (`list`). The list's row marked (`markedVideoId`) accents its
+ * YouTube's own totals for the channel over the route's window and format as cards, each with its
+ * notes in its toggletip, and its charts; the purge note ends the summary (stillstats#255), and the
+ * processed note is the controls bar's (stillstats#385). In a window after publish it asks the API
+ * for nothing, and in its place shows the launch chart or, under "Publish day", the top by publish
+ * day engaged views, both from the video list's answer (`list`). The list's row marked (`markedVideoId`) accents its
  * line, and a line selected on the chart marks its row (`onMark`); the chart shows its own
  * selection only while the mark is the chart's (`markedBy`). It reads again when the saved currency
  * changes, and only once every save made so far has settled, so revenue never comes back in the
@@ -548,7 +493,6 @@ export function ChannelSummaryFigures({
   onMark,
   edit,
   start,
-  summaryRhythm = false,
   grouped = false,
   chartToggles = false,
   cardComparison = false,
@@ -563,11 +507,6 @@ export function ChannelSummaryFigures({
   /** The first-run choice and the empty grid's state and handlers, which App gives. */
   start?: SummaryStart | undefined
   /**
-   * Whether `release_summary_rhythm` is on (stillstats#244), which App reads: off when absent, as
-   * outside App. The one way the flag reaches the summary.
-   */
-  summaryRhythm?: boolean | undefined
-  /**
    * Whether `release_chart_grouping` is on (stillstats#249), which App reads: off when absent, as
    * outside App. The one way the flag reaches the charts.
    */
@@ -578,8 +517,7 @@ export function ChannelSummaryFigures({
    */
   chartToggles?: boolean | undefined
   /**
-   * Whether the card comparison is on (stillstats#248): `release_card_comparison` with
-   * `release_summary_rhythm`, which App reads; off when absent, as outside App. The cards hold the
+   * Whether the card comparison is on (stillstats#248): `release_card_comparison`, which App reads; off when absent, as outside App. The cards hold the
    * **Change** line where it is on, the window has an earlier range and the creator's preference
    * is on (`changeShownOf`, stillstats#277).
    */
@@ -776,13 +714,11 @@ export function ChannelSummaryFigures({
           markedBy={markedBy}
           onMark={onMark}
           metrics={metrics}
-          summaryRhythm={summaryRhythm}
         />
       ) : !landed ? (
         <ChannelSummaryPlaceholder
           route={route}
           bounds={bounds}
-          rhythm={summaryRhythm}
           toggles={chartToggles}
           grouped={grouped}
           revenueConsented={revenueConsented}
@@ -797,7 +733,6 @@ export function ChannelSummaryFigures({
           navigate={navigate}
           onGiveRevenueConsent={onGiveRevenueConsent}
           edit={edit}
-          summaryRhythm={summaryRhythm}
           grouped={grouped}
           chartToggles={chartToggles}
           revenueConsented={revenueConsented}

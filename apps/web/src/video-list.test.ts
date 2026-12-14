@@ -543,7 +543,7 @@ describe('the text that announces a new sort', () => {
     ['estimatedRevenue', 'Revenue, lowest first'],
     ['-estimatedAdRevenue', 'Ads, highest first'],
     ['estimatedRedPartnerRevenue', 'YouTube Premium, lowest first'],
-    ['-otherSources', 'Other sources, highest first'],
+    ['-otherSources', 'Other, highest first'],
     ['-rpm', 'RPM, highest first'],
     ['rpm', 'RPM, lowest first'],
   ] as const)('in a calendar window, the sort %s is announced as "%s"', (sort, label) => {

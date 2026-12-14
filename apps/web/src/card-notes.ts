@@ -21,9 +21,8 @@ export interface ToggletipNote {
 // only with Nick. Nick approved the note's place in the "Estimated revenue" heading while the
 // revenue sources are hidden, under the revenue card's button name, on 2026-12-11.
 /**
- * The other sources column's heading in the numbers table and the video list with
- * `release_summary_rhythm` on, and the note its toggletip holds: the line that sits under the
- * numbers table with the flag off, word for word.
+ * The other sources column's heading in the numbers table and the video list, and the note its
+ * toggletip holds: the approved line on other sources, word for word.
  */
 export const otherSourcesHeading: { label: string; note: ToggletipNote } = {
   label: 'Other',
@@ -31,8 +30,7 @@ export const otherSourcesHeading: { label: string; note: ToggletipNote } = {
 }
 
 /**
- * The note on other sources a revenue column's heading holds with `release_summary_rhythm` on
- * (stillstats#383), by the column's key, the same in the numbers table and the video list: the
+ * The note on other sources a revenue column's heading holds (stillstats#383), by the column's key, the same in the numbers table and the video list: the
  * other sources heading's while the revenue sources show, and, while they are hidden and there is
  * no other sources column, the revenue heading's, named as the revenue card's button is. So the
  * note is in one heading at a time. Null for any other heading.
@@ -46,9 +44,9 @@ export function otherSourcesNoteOf(column: string, sourcesShown: boolean): Toggl
 }
 
 /**
- * The note on the stored history a history column's heading in the video list holds with
- * `release_summary_rhythm` on (stillstats#386), `text` being the line that sits above the list with
- * the flag off, under the history cards' button name: the Impressions heading's, or, with
+ * The note on the stored history a history column's heading in the video list holds
+ * (stillstats#386), `text` being the note on the history (`historyNewestNoteOf`), under the history
+ * cards' button name: the Impressions heading's, or, with
  * impressions out of the metric set and CTR in it, the CTR heading's. So the note is in one heading
  * at a time. Null for any other heading.
  */
@@ -69,10 +67,9 @@ export function storedHistoryNoteOf(
 export const sectionNoteName = 'About these numbers'
 
 /**
- * The note a section's heading holds with `release_summary_rhythm` on (stillstats#482), the net
- * subscribers chart's or the Cities or US states section's: `texts`, the lines that sit under the
- * heading or the bars with the flag off, word for word and in their order, under
- * "About these numbers". Null with no text, as no line shows then.
+ * The note a section's heading holds (stillstats#482), the net subscribers chart's or the Cities or
+ * US states section's: `texts`, the section's notes, word for word and in their order, under
+ * "About these numbers". Null with no text.
  */
 export function sectionNoteOf(texts: readonly string[]): ToggletipNote | null {
   return texts.length > 0 ? { name: sectionNoteName, texts: [...texts] } : null
@@ -89,8 +86,7 @@ interface CardNotesView {
 }
 
 /**
- * The note a summary card of this type holds in its toggletip, with `release_summary_rhythm` on
- * (stillstats#255), or null for none. The revenue card holds the note on the currency, then the
+ * The note a summary card of this type holds in its toggletip (stillstats#255), or null for none. The revenue card holds the note on the currency, then the
  * note on the revenue tied to no format, each when it shows; the impressions card and the CTR card
  * each hold the note on the stored history when it shows. No other card holds a note, and the note
  * on a purge date is never a card's: it stays visible text at the end of the summary.

@@ -807,9 +807,9 @@
    as tall as its placeholders however the grid wraps (creator-analytics issue 119, W24). The short
    card's place:
    its 1rem line at the body's line height of 1.5, its padding and its border, which its placeholder
-   is as tall as. A video's row of cards and the channel summary's grid both read them. With
-   release_summary_rhythm on, the summary's cards take their type's place at their width instead
-   (below .summary-grid, stillstats issues 257 and 317, until stillstats issue 259 removes the flag). */
+   is as tall as. A video's row of cards and the channel summary's grid both read them; the
+   summary's cards take their type's place at their width instead, which overrides the card's place
+   as their least height (below .summary-grid, stillstats issues 257 and 317). */
 .cards,
 .summary-grid {
   --card-number-place: calc(2 * 1.125rem * 1.2);
@@ -1101,26 +1101,23 @@
    a phone it is one column, each card the row's width, in the order of the page. From 40rem of the
    signed-in screen it is 12 columns, the width at which a card 4 columns wide is about the 12rem
    the row of cards gives a card, and each card sits at the start column and row summary-grid.ts
-   gives it, spanning its width and its rows, which React sets on it as custom properties. A row is
-   a third of a card's place less its two gaps, so a metric card 3 rows high is exactly a card's
-   place; "Get more views" grows its one row to the short card's place, and the charts and the
-   numbers table theirs to their content. The 1rem gap is the row of cards'. Each card's box is a
-   grid, so its one child fills its place, and a card whose part draws nothing, such as the charts
-   in Revenue only with no revenue, takes no row.
+   gives it, spanning its width and its rows, which React sets on it as custom properties. Every
+   card is one row high, at least a third of a card's place less its two gaps, a row the grid grows
+   to its content: a card is as tall as the lines its type can show, and a row as its tallest card
+   (stillstats issue 257), so its height is its type's place, below; "Get more views" grows its row
+   to the short card's place, and the charts and the numbers table theirs to their content. Each
+   card's box is a grid, so its one child fills its place, and a card whose part draws nothing, such
+   as the charts in Revenue only with no revenue, takes no row.
 
-   With release_summary_rhythm on (data-rhythm, stillstats issue 256, until stillstats issue 259
-   removes the flag) the grid has two gaps: 1rem between the cards of a section, beside and under
-   each other, and 1.5rem, the screen's own gap, at a section's boundary, into the charts and into
-   the numbers table. The grid knows a section's start from the item's type, not its place, so a
+   The grid has two gaps (stillstats issue 256): 1rem between the cards of a section, beside and
+   under each other, the row of cards' gap, and 1.5rem, the screen's own gap, at a section's
+   boundary, into the charts and into the numbers table. The grid knows a section's start from the item's type, not its place, so a
    creator's own order keeps the rule. The row and column gaps stay 1rem, so edit mode's resize
    pitch does not change, and a section's start takes 0.5rem more as a top margin, which its row,
    an auto track at every width, grows by. From 40rem every child of that row takes the margin
    (data-section-row, from the placement), so a card beside the start, such as "Get more views"
-   beside charts 8 wide, keeps the row's one top. The placeholder draws through the same grid, so it holds
-   the same gaps. The purge note follows the grid, at the screen's gap. With the flag on, a card is as
-   tall as the lines its type can show and a row as its tallest card (stillstats issue 257): a metric
-   card or the Subscribers card is one row high (summary-grid.ts), a row the grid grows to its
-   content, so its height is its type's place, below. */
+   beside charts 8 wide, keeps the row's one top. The placeholder draws through the same grid, so it
+   holds the same gaps. The purge note follows the grid, at the screen's gap. */
 .summary-grid {
   --grid-row: calc((var(--card-place) - 2 * 1rem) / 3);
   display: grid;
@@ -1138,13 +1135,12 @@
   display: none;
 }
 
-.summary-grid[data-rhythm]
+.summary-grid
   > :where([data-card-type="charts"], [data-card-type="numbersTable"]):not(:first-child) {
   margin-top: 0.5rem;
 }
 
-/* A card's place by its type with release_summary_rhythm on (stillstats issue 257, until stillstats
-   issue 259): its head, its number's place, and the place of each smaller line its type can show,
+/* A card's place by its type (stillstats issue 257): its head, its number's place, and the place of each smaller line its type can show,
    whether it shows or not, with the 0.25rem gap above each; never a line no card of the type shows.
    Views, subscribers gained, average view duration and watch hours show a label and a number alone.
    Revenue keeps its RPM line's place, and impressions and CTR their "N of M days" line's, one line
@@ -1160,7 +1156,7 @@
    placeholder does, so the placeholder holds each card where it lands. A message in place of a
    number keeps the place and grows the row when it is longer. Set on the grid's child, so the
    landed card, edit mode's and the placeholder read the same place. */
-.summary-grid[data-rhythm] > * {
+.summary-grid > * {
   --card-number-place: calc(1.75rem * 1.2);
   --card-line-place: calc(0.25rem + 0.9375rem * 1.4);
   --card-lines-place: 0px;
@@ -1178,7 +1174,7 @@
    where the grid carries data-compare, which the placeholder's grid and the landed grid both read
    from the window and the creator's preference, never from the answer (changeShownOf). A card
    whose change is a sentence, or empty, holds the same one line. */
-.summary-grid[data-rhythm][data-compare]
+.summary-grid[data-compare]
   > :where(
     [data-card-type="engagedViews"],
     [data-card-type="watchTime"],
@@ -1192,16 +1188,16 @@
   --card-change-place: var(--card-line-place);
 }
 
-.summary-grid[data-rhythm]
+.summary-grid
   > :where([data-card-type="revenue"], [data-card-type="impressions"], [data-card-type="ctr"]) {
   --card-lines-place: var(--card-line-place);
 }
 
-.summary-grid[data-rhythm] > [data-card-type="engagedViews"] {
+.summary-grid > [data-card-type="engagedViews"] {
   --card-lines-place: calc(var(--card-line-place) + 0.25rem + var(--card-ratio-place));
 }
 
-.summary-grid[data-rhythm] > [data-card-type="subscribers"] {
+.summary-grid > [data-card-type="subscribers"] {
   --card-lines-place: calc(0.25rem + var(--card-ratio-place));
 }
 
@@ -1236,25 +1232,25 @@
    container still answers the number's 100cqi. Only the metric cards and the Subscribers card are
    containers: the charts, the numbers table and "Get more views" stay outside, as a container
    around the charts would answer any unnamed query inside them. */
-.summary-grid[data-rhythm] > [data-card-type="engagedViews"],
-.summary-grid[data-rhythm] > [data-card-type="watchTime"],
-.summary-grid[data-rhythm] > [data-card-type="revenue"],
-.summary-grid[data-rhythm] > [data-card-type="views"],
-.summary-grid[data-rhythm] > [data-card-type="subscribersGained"],
-.summary-grid[data-rhythm] > [data-card-type="averageViewDuration"],
-.summary-grid[data-rhythm] > [data-card-type="impressions"],
-.summary-grid[data-rhythm] > [data-card-type="ctr"],
-.summary-grid[data-rhythm] > [data-card-type="subscribers"] {
+.summary-grid > [data-card-type="engagedViews"],
+.summary-grid > [data-card-type="watchTime"],
+.summary-grid > [data-card-type="revenue"],
+.summary-grid > [data-card-type="views"],
+.summary-grid > [data-card-type="subscribersGained"],
+.summary-grid > [data-card-type="averageViewDuration"],
+.summary-grid > [data-card-type="impressions"],
+.summary-grid > [data-card-type="ctr"],
+.summary-grid > [data-card-type="subscribers"] {
   container: summary-card / inline-size;
 }
 
-.summary-grid[data-rhythm] :is(.card, .placeholder-card) {
+.summary-grid :is(.card, .placeholder-card) {
   --card-head-line: calc(0.875rem * 1.6);
   --card-detail-line: calc(0.9375rem * 1.4);
   min-height: calc(var(--card-type-place) + var(--card-wrap-place, 0px));
 }
 
-.summary-grid[data-rhythm] .placeholder-card {
+.summary-grid .placeholder-card {
   height: auto;
 }
 
@@ -1308,13 +1304,6 @@
   [data-card-type="engagedViews"] :is(.card, .placeholder-card) {
     --card-wrap-place: calc(3 * var(--card-detail-line));
   }
-}
-
-/* The notes under the cards, a row of their own before the charts, at the screen's 1.5rem gap
-   they had there before the grid. */
-.summary-grid-notes {
-  align-content: start;
-  gap: 1.5rem;
 }
 
 /* A card in edit mode (stillstats issue 129): the grid's child is a focusable box around the card,
@@ -1460,11 +1449,11 @@
     grid-row: var(--card-row) / span var(--card-rows);
   }
 
-  .summary-grid[data-rhythm] > :not([data-section-row]) {
+  .summary-grid > :not([data-section-row]) {
     margin-top: 0;
   }
 
-  .summary-grid[data-rhythm] > [data-section-row] {
+  .summary-grid > [data-section-row] {
     margin-top: 0.5rem;
   }
 
@@ -2941,11 +2930,10 @@
   background: var(--line);
 }
 
-/* One card's place (--card-place, .cards and .summary-grid), which every card keeps as its least
-   height, so a row of cards is as tall as its placeholders at any width. With
-   release_summary_rhythm on, the summary's card placeholder is its type's place at its width
-   instead, stretched to its row as the card is (.summary-grid[data-rhythm], stillstats issues 257
-   and 317). */
+/* One card's place (--card-place, .cards and .summary-grid), which every card in a video's row of
+   cards keeps as its least height, so a row of cards is as tall as its placeholders at any width.
+   The summary's card placeholder is its type's place at its width instead, stretched to its row as
+   the card is (.summary-grid, stillstats issues 257 and 317). */
 .placeholder-card {
   height: var(--card-place);
   border-radius: 1rem;
@@ -3127,50 +3115,16 @@
 /* A note's place: lines of its 0.9375rem text at line height 1.6, as many as the note wraps to in
    the signed-in screen, and the 0.5rem padding above and below them. Past the 44rem reading width
    a note stops widening, so each holds the lines it takes there from then on.
-   .placeholder-note holds the note on how current the numbers are, under the charts, as many
-   lines as the longest of them, the 106 character note of September 30: 4 lines in a screen below
-   293px (18.3125rem), 3 from it and 2 from 399px (24.9375rem); at the reading width it still wraps
-   to 2. A shorter month can drop a line just short of a step, so what follows can move up a line
-   there.
    .placeholder-total-note holds the 93 character running total note under the charts: 3 lines
-   below 321px (20.0625rem), 2 from it and 1 from 616px (38.5rem).
-   .placeholder-net-every-format-note holds the 33 character note under the net subscribers
-   chart's heading with a format chosen, "These numbers count every format.": 1 line at every
-   width, as the note is 264px wide and the chart's box never narrower than 299px from a 280px
-   screen to a 1440px one (stillstats issue 350). */
-.placeholder-note,
-.placeholder-total-note,
-.placeholder-net-every-format-note {
+   below 321px (20.0625rem), 2 from it and 1 from 616px (38.5rem). */
+.placeholder-total-note {
+  --lines: 3;
   width: min(24rem, 100%);
   height: calc(var(--lines) * 0.9375rem * 1.6 + 1rem);
 }
 
-.placeholder-note {
-  --lines: 4;
-}
-
-.placeholder-total-note {
-  --lines: 3;
-}
-
-.placeholder-net-every-format-note {
-  --lines: 1;
-}
-
-@container signed-in-screen (min-width: 18.3125rem) {
-  .placeholder-note {
-    --lines: 3;
-  }
-}
-
 @container signed-in-screen (min-width: 20.0625rem) {
   .placeholder-total-note {
-    --lines: 2;
-  }
-}
-
-@container signed-in-screen (min-width: 24.9375rem) {
-  .placeholder-note {
     --lines: 2;
   }
 }
@@ -3183,7 +3137,7 @@
 
 /* The launch chart's first-10 note's place, under its axis when the page size holds more than 10
    rows: lines of the 65 character note "The chart shows the first 10 videos on this page that have
-   data.", as .placeholder-note sizes a line, 2 lines in a screen below 445px (27.8125rem) and 1
+   data.", as a note's place above sizes a line, 2 lines in a screen below 445px (27.8125rem) and 1
    from it, measured with the notes above (creator-analytics issues 314, 311 and 477). */
 .placeholder-first-rows-note {
   --lines: 2;
@@ -3199,7 +3153,7 @@
 
 /* The launch chart's running total note's place, under its axis in running total mode: lines of
    the 99 character note "The running total adds the daily numbers, so its last point can differ
-   from the totals in the list.", as .placeholder-note sizes a line, 3 lines in a screen below 334px
+   from the totals in the list.", as a note's place above sizes a line, 3 lines in a screen below 334px
    (20.875rem), 2 from it and 1 from 633px (39.5625rem), measured with the notes above
    (creator-analytics issues 324 and 477). */
 .placeholder-launch-total-note {
@@ -3220,43 +3174,20 @@
   }
 }
 
-/* The revenue sources' other sources note's place, under the numbers table once a revenue sources
-   choice is saved: lines of the 53 character note "Other sources include channel memberships and
-   Supers.", as .placeholder-note sizes a line, 2 lines in a screen below 411px (25.6875rem) and 1
-   from it, measured with the notes above (creator-analytics issue 509). */
-.placeholder-other-sources-note {
-  --lines: 2;
-  width: min(25.5rem, 100%);
-  height: calc(var(--lines) * 0.9375rem * 1.6 + 1rem);
-}
-
-@container signed-in-screen (min-width: 25.6875rem) {
-  .placeholder-other-sources-note {
-    --lines: 1;
-  }
-}
-
 /* The Audience screen's notes' places, each as a note's place above, in the content box of its
    card, which the 18rem columns keep under 37rem whatever the window, so under the
    reading width. Measured with the notes above, a card's content box from 238px to 549.56px. The
    countries note takes 4 lines below 262.56px (16.41rem), 3 from it and 2 from 374.08px
-   (23.38rem). The US states note takes 4 below 259.04px (16.19rem), 3 from it and 2 from 376.64px
-   (23.54rem). The cities note takes 4 below 250.24px (15.64rem), 3 from it and 2 from 346.48px
-   (21.655rem). The every format note, under the US states and the cities, takes 2 below 263.8448px
-   (16.4903rem) and 1 from it. The gender note takes 3 below 246px (15.375rem), 2 from it and 1 from
-   448.48px (28.03rem) (creator-analytics issues 326, 350 and 477). */
+   (23.38rem). The gender note takes 3 below 246px (15.375rem), 2 from it and 1 from 448.48px
+   (28.03rem) (creator-analytics issues 326, 350 and 477). The US states' and the cities' notes are
+   in their headings' toggletips (stillstats issue 482), so they hold no place. */
 .placeholder-countries-note,
-.placeholder-us-states-note,
-.placeholder-cities-note,
-.placeholder-every-format-note,
 .placeholder-gender-note {
   width: min(24rem, 100%);
   height: calc(var(--lines) * 0.9375rem * 1.6 + 1rem);
 }
 
-.placeholder-countries-note,
-.placeholder-us-states-note,
-.placeholder-cities-note {
+.placeholder-countries-note {
   --lines: 4;
 }
 
@@ -3264,25 +3195,9 @@
   --lines: 3;
 }
 
-.placeholder-every-format-note {
-  --lines: 2;
-}
-
 @container audience-card (min-width: 15.375rem) {
   .placeholder-gender-note {
     --lines: 2;
-  }
-}
-
-@container audience-card (min-width: 15.64rem) {
-  .placeholder-cities-note {
-    --lines: 3;
-  }
-}
-
-@container audience-card (min-width: 16.19rem) {
-  .placeholder-us-states-note {
-    --lines: 3;
   }
 }
 
@@ -3292,26 +3207,8 @@
   }
 }
 
-@container audience-card (min-width: 16.4903rem) {
-  .placeholder-every-format-note {
-    --lines: 1;
-  }
-}
-
-@container audience-card (min-width: 21.655rem) {
-  .placeholder-cities-note {
-    --lines: 2;
-  }
-}
-
 @container audience-card (min-width: 23.38rem) {
   .placeholder-countries-note {
-    --lines: 2;
-  }
-}
-
-@container audience-card (min-width: 23.54rem) {
-  .placeholder-us-states-note {
     --lines: 2;
   }
 }

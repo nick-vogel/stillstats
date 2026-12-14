@@ -21,7 +21,6 @@ describe("the suite's flags", () => {
 
   test('with STILLSTATS_SUITE_FLAGS unset, hold the real registry at its defaults', () => {
     expect(suiteFlags(undefined)).toEqual({
-      release_summary_rhythm: false,
       release_card_comparison: false,
       release_chart_grouping: false,
       release_chart_toggles: false,

@@ -29,7 +29,6 @@ export type FlagDefinition = ReleaseFlag | OpsFlag
  */
 export const flags = [
   { name: 'release_chart_toggles', kind: 'release', default: false, epic: 'stillstats#246' },
-  { name: 'release_summary_rhythm', kind: 'release', default: false, epic: 'stillstats#244' },
   { name: 'release_card_comparison', kind: 'release', default: false, epic: 'stillstats#245' },
   { name: 'release_chart_grouping', kind: 'release', default: false, epic: 'stillstats#245' },
 ] as const satisfies readonly FlagDefinition[]

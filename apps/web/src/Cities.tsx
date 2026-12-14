@@ -10,25 +10,16 @@ const fewViewsNote =
 /**
  * The cities the channel's engaged views came from, most engaged views first, then the note, and
  * with a format chosen the note that the cities count every format, as the API reads them for
- * every format. With no city, the heading and the empty state alone. With `notesInHeading`
- * (`release_summary_rhythm`, stillstats#482), the heading's toggletip holds the notes in place of
- * the lines.
+ * every format, both in the heading's toggletip (stillstats#482). With no city, the heading and the
+ * empty state alone.
  */
-export function Cities({
-  cities,
-  format,
-  notesInHeading = false,
-}: {
-  cities: City[]
-  format: VideoFormatFilter
-  notesInHeading?: boolean
-}) {
+export function Cities({ cities, format }: { cities: City[]; format: VideoFormatFilter }) {
   return (
     <TopBarsSection
       heading="Cities (engaged views)"
       bars={cityBarsOf(cities)}
       notes={format === 'all' ? [fewViewsNote] : [fewViewsNote, everyFormatText]}
-      notesInHeading={notesInHeading}
+      notesInHeading
     />
   )
 }

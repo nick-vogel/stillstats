@@ -1,6 +1,5 @@
 // @vitest-environment happy-dom
-// Limits: these tests render App in happy-dom against a fake API (`fake-api.ts`), with
-// `release_summary_rhythm` on in the client settings unless a test turns it off. happy-dom lays
+// Limits: these tests render App in happy-dom against a fake API (`fake-api.ts`). happy-dom lays
 // nothing out, so no test here sees where the "Other" heading's toggletip, the revenue heading's
 // with the sources hidden, the Impressions heading's on the stored history, or the net subscribers,
 // Cities and US states headings' (stillstats#482) sits, that it stays inside the window, or that a
@@ -10,14 +9,7 @@
 // `toggletip-presses.ts`.
 
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import {
-  type FakeApi,
-  fakeVideo,
-  installFakeApi,
-  type RenderedApp,
-  renderApp,
-  withSummaryRhythm,
-} from './fake-api.ts'
+import { type FakeApi, fakeVideo, installFakeApi, type RenderedApp, renderApp } from './fake-api.ts'
 import { longDateOf } from './processing.ts'
 import { revenueText } from './revenue.ts'
 import { click, openToggletips, press, pressEnter, pressOutside } from './toggletip-presses.ts'
@@ -42,12 +34,8 @@ const otherNote = revenueText.otherSourcesNote
  * shown, and the revenue sources too unless `sources` is false, so every table shows the other
  * sources column, or, without the sources, the revenue column alone.
  */
-function earningApi(flag = true, sources = true): FakeApi {
-  // Set either way, so the test holds in the flip run's suite too, which answers production's flags.
-  const api = withSummaryRhythm(
-    installFakeApi({ revenueColumn: true, revenueSources: sources }),
-    flag,
-  )
+function earningApi(sources = true): FakeApi {
+  const api = installFakeApi({ revenueColumn: true, revenueSources: sources })
   api.channels = api.channels.map((channel) => ({
     ...channel,
     revenueConsentedAt: '2026-10-01T00:00:00.000Z',
@@ -107,12 +95,6 @@ const tables = [
   ['the numbers table', '.numbers-table table', summaryAddress],
   ['the video list', '.video-list table', summaryAddress],
   ["a video's detail screen's numbers table", '.numbers-table table', videoAddress],
-] as const
-
-/** Each screen whose numbers table has the line on other sources under it with the flag off. */
-const numbersTables = [
-  ['the channel summary', summaryAddress],
-  ["a video's detail screen", videoAddress],
 ] as const
 
 function tableIn(container: HTMLElement, selector: string): HTMLTableElement {
@@ -283,34 +265,10 @@ describe('the other sources heading holds its note in a toggletip (stillstats#38
       expect(liveTexts()).toContain('Other, highest first')
     },
   )
-
-  test.for(tables)(
-    'with the flag off, %s keeps the "Other sources" heading, with no info button',
-    async ([, selector, address]) => {
-      earningApi(false)
-      const container = await render(address)
-      const table = tableIn(container, selector)
-
-      expect(sourceHeadingsOf(table)).toEqual(['Ads', 'YouTube Premium', 'Other sources'])
-      expect(infoButtonNamesIn(table)).toEqual([])
-    },
-  )
-
-  test.for(numbersTables)(
-    'with the flag off, on %s the line on other sources follows the numbers table',
-    async ([, address]) => {
-      earningApi(false)
-      const container = await render(address)
-      const line = container.querySelector('.numbers-table')?.nextElementSibling
-
-      expect(line?.matches('p.note')).toBe(true)
-      expect(line?.textContent).toBe(otherNote)
-    },
-  )
 })
 
 /**
- * Each table's revenue column heading, as each table names it, which the flag leaves as it is, and
+ * Each table's revenue column heading, as each table names it, and
  * the address the table shows on.
  */
 const revenueTables = [
@@ -353,7 +311,7 @@ describe('with the revenue sources hidden, the revenue heading holds the note on
   test.for(revenueTables)(
     'in %s the heading keeps its label, its info button is "About this revenue", and its toggletip holds the note, shown nowhere else',
     async ([, selector, label, address]) => {
-      earningApi(true, false)
+      earningApi(false)
       const container = await render(address)
       const table = tableIn(container, selector)
 
@@ -372,7 +330,7 @@ describe('with the revenue sources hidden, the revenue heading holds the note on
   test.for(revenueTables)(
     'in %s the toggletip opens on Enter and closes on Escape, with focus back on its button',
     async ([, selector, label, address]) => {
-      earningApi(true, false)
+      earningApi(false)
       await render(address)
       const button = revenueInfoButtonOf(selector, label)
 
@@ -390,7 +348,7 @@ describe('with the revenue sources hidden, the revenue heading holds the note on
   test.for(revenueTables)(
     'in %s a press on the info button never sorts the column, and a press on its sort control never opens the toggletip',
     async ([, selector, label, address]) => {
-      earningApi(true, false)
+      earningApi(false)
       await render(address)
       const heading = () => headingLabelled(selector, label)
       const before = heading().getAttribute('aria-sort')
@@ -409,39 +367,16 @@ describe('with the revenue sources hidden, the revenue heading holds the note on
   )
 
   test('in the video list, a channel YouTube reports no revenue for gets no info button on its revenue heading', async () => {
-    const api = earningApi(true, false)
+    const api = earningApi(false)
     api.listRevenue = { currency: 'USD', reported: false }
     const container = await render()
 
     expect(infoButtonNamesIn(tableIn(container, '.video-list table'))).toEqual([])
   })
-
-  test.for(revenueTables)(
-    'with the flag off, %s keeps its revenue heading with no info button',
-    async ([, selector, label, address]) => {
-      earningApi(false, false)
-      const container = await render(address)
-
-      expect(headingLabelled(selector, label)).toBeTruthy()
-      expect(infoButtonNamesIn(tableIn(container, selector))).toEqual([])
-    },
-  )
-
-  test.for(numbersTables)(
-    'with the flag off, on %s the line on other sources still follows the numbers table',
-    async ([, address]) => {
-      earningApi(false, false)
-      const container = await render(address)
-      const line = container.querySelector('.numbers-table')?.nextElementSibling
-
-      expect(line?.matches('p.note')).toBe(true)
-      expect(line?.textContent).toBe(otherNote)
-    },
-  )
 })
 
-// The note on the stored history, word for word as the line above the list reads it with the flag
-// off: the history's newest day, and its start, as a video's days start before it.
+// The note on the stored history, word for word: the history's newest day, and its start, as a
+// video's days start before it.
 const historyNote = `Impressions and click-through rate are stored up to ${longDateOf('2026-10-04')}. The history starts on ${longDateOf('2026-09-10')}.`
 
 /**
@@ -449,8 +384,8 @@ const historyNote = `Impressions and click-through rate are stored up to ${longD
  * a video whose days start before it, so the list shows Impressions and CTR and the note on the
  * history; without `impressions`, the layout holds no impressions card, so the list shows CTR alone.
  */
-function historyApi(flag = true, impressions = true): FakeApi {
-  const api = withSummaryRhythm(installFakeApi(), flag)
+function historyApi(impressions = true): FakeApi {
+  const api = installFakeApi()
   api.videos = [
     { ...fakeVideo, impressions: 12_340, ctr: 0.0456 },
     {
@@ -504,7 +439,7 @@ describe('the Impressions heading holds the note on the stored history in a togg
   })
 
   test('with impressions out of the layout and CTR in it, the CTR heading holds the note', async () => {
-    historyApi(true, false)
+    historyApi(false)
     const container = await render()
 
     expect(infoButtonNamesIn(tableIn(container, listSelector))).toEqual([
@@ -573,18 +508,10 @@ describe('the Impressions heading holds the note on the stored history in a togg
     expect(heading().getAttribute('aria-sort')).not.toBe(before)
     expect(openToggletips()).toEqual([])
   })
-
-  test('with the flag off, the line shows above the list, and no heading holds an info button', async () => {
-    historyApi(false)
-    const container = await render()
-
-    expect(linesAboveList()).toContain(historyNote)
-    expect(infoButtonNamesIn(tableIn(container, listSelector))).toEqual([])
-  })
 })
 
-// The notes on the net subscribers chart and the Cities and US states sections, word for word as
-// the lines under them read with the flag off (stillstats#294, creator-analytics#268).
+// The notes on the net subscribers chart and the Cities and US states sections, word for word
+// (stillstats#294, creator-analytics#268).
 const everyFormatNote = 'These numbers count every format.'
 const citiesNote =
   "YouTube leaves out cities with few views, so the cities can add up to less than the channel's total."
@@ -599,7 +526,7 @@ const numbersName = 'About these numbers'
  * and the whole channel's days for a format chosen, so the chart counts every format under one.
  */
 function netSubscribersApi(): FakeApi {
-  const api = withSummaryRhythm(installFakeApi({ chartChoice: ['subscribers'] }), true)
+  const api = installFakeApi({ chartChoice: ['subscribers'] })
   api.clientSettings = {
     ...api.clientSettings,
     flags: { ...api.clientSettings.flags, release_chart_toggles: true },
@@ -630,9 +557,9 @@ function netSubscribersApi(): FakeApi {
   return api
 }
 
-/** The fake API with `release_summary_rhythm` on, for the Audience screen. */
+/** The fake API, for the Audience screen. */
 function audienceApi(): FakeApi {
-  return withSummaryRhythm(installFakeApi(), true)
+  return installFakeApi()
 }
 
 /** The landed net subscribers chart, found by its heading. */

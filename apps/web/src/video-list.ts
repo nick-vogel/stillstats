@@ -729,7 +729,7 @@ const sortableColumns = columns.filter(
   (column): column is Column & { sortKey: VideoSortKey } => column.sortKey !== undefined,
 )
 
-/** The notes the video list's headings hold in toggletips with `release_summary_rhythm` on. */
+/** The notes the video list's headings hold in toggletips. */
 export interface ListHeadingNotes {
   /**
    * Whether a revenue heading holds the note on other sources (`otherSourcesNoteOf`,
@@ -770,16 +770,12 @@ export function listHeadingOf(
  * A sort named by its column's heading (`listHeadingOf`) and direction, which a screen reader
  * announces when a heading sorts the list. Null for a sort the window cannot sort by.
  */
-export function sortLabelOf(
-  window: VideoWindow,
-  sort: VideoSort,
-  otherSources = false,
-): string | null {
+export function sortLabelOf(window: VideoWindow, sort: VideoSort): string | null {
   const { key, descending } = sortPartsOf(sort)
   const column = sortableColumns.find(({ sortKey }) => sortKey === key)
   if (!column || !canSortBy(window, column.sortKey)) return null
   return sortAnnouncementOf(
-    listHeadingOf(column, { otherSources }).label,
+    listHeadingOf(column, { otherSources: true }).label,
     descending,
     column.sortKey === 'publishedAt',
   )
