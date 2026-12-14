@@ -157,14 +157,34 @@ function zeroDay(day: string) {
   }
 }
 
+// The earlier read's two flags (stillstats#248): `release_card_comparison` and, until stillstats#259
+// removes it, `release_summary_rhythm`.
+const comparing = { release_card_comparison: true, release_summary_rhythm: true }
+
+/** The API with the earlier read's two flags on, or as `flags` sets them. */
+function startComparingApi(web: WebDatabase, flags: Record<string, boolean> = comparing) {
+  return startApi(web, { clientSettings: productionWithFlags(flags) })
+}
+
+/**
+ * The creator's comparison switch off, so the summary reads no earlier range. A test whose
+ * queries, date ranges or quota are the summary's own starts the API with the earlier read's flags
+ * on (`startComparingApi`) and saves this, so it holds with the registry defaults and with
+ * production's values (stillstats#489). The rule outlives `release_card_comparison`: when
+ * stillstats#284 removes the flag, keep these tests and the switch, and drop the flag from
+ * `comparing`.
+ */
+const noEarlierRange = { compareToEarlierRange: false }
+
 describe('seam 1: the channel summary over a calendar window or lifetime', () => {
   test("the summary answers YouTube's own channel totals over the window, watch time included", async ({
     web,
     clock,
   }) => {
     clock.set(noonToday)
-    const api = await startApi(web)
+    const api = await startComparingApi(web)
     const { browser, channelId } = await connectedCreator(api)
+    await savePreferences(browser, noEarlierRange)
     api.google.setLastProcessedDay('2026-10-04')
 
     const summary = await readSummary(browser, channelId, { window: 'last28' })
@@ -187,8 +207,9 @@ describe('seam 1: the channel summary over a calendar window or lifetime', () =>
     clock,
   }) => {
     clock.set(noonToday)
-    const api = await startApi(web)
+    const api = await startComparingApi(web)
     const { browser, channelId } = await connectedCreator(api)
+    await savePreferences(browser, noEarlierRange)
     api.google.setLastProcessedDay('2026-10-04')
 
     const summary = await readSummary(browser, channelId, { window: 'last28' })
@@ -204,8 +225,9 @@ describe('seam 1: the channel summary over a calendar window or lifetime', () =>
 
   test('without a window, the summary covers the last 28 days', async ({ web, clock }) => {
     clock.set(noonToday)
-    const api = await startApi(web)
+    const api = await startComparingApi(web)
     const { browser, channelId } = await connectedCreator(api)
+    await savePreferences(browser, noEarlierRange)
 
     const summary = await readSummary(browser, channelId)
 
@@ -267,7 +289,7 @@ describe('seam 1: the channel summary over a calendar window or lifetime', () =>
     clock,
   }) => {
     clock.set(noonToday)
-    const api = await startApi(web)
+    const api = await startComparingApi(web)
     const { browser, channelId } = await connectedCreator(api, {
       ...channel,
       days: {
@@ -290,6 +312,7 @@ describe('seam 1: the channel summary over a calendar window or lifetime', () =>
         '2026-10-05': { engagedViews: 8, views: 8, estimatedMinutesWatched: 20 },
       },
     })
+    await savePreferences(browser, noEarlierRange)
     api.google.setLastProcessedDay('2026-10-04')
 
     const summary = await readSummary(browser, channelId, { window: 'last7' })
@@ -347,7 +370,7 @@ describe('seam 1: the channel summary over a calendar window or lifetime', () =>
     clock,
   }) => {
     clock.set(noonToday)
-    const api = await startApi(web)
+    const api = await startComparingApi(web)
     const { browser, channelId } = await connectedCreator(api, {
       ...channel,
       days: {
@@ -361,6 +384,7 @@ describe('seam 1: the channel summary over a calendar window or lifetime', () =>
         },
       },
     })
+    await savePreferences(browser, noEarlierRange)
     // With no row after 2026-10-01, the last 7 days end four days before today, on 2026-10-03.
     await worker.forChannel(channelId, (tx) =>
       tx.sql.insert(readCache).values({
@@ -758,7 +782,7 @@ describe('seam 1: the channel summary of one format', () => {
     "a %s summary carries the whole channel's subscribers gained and lost on each of its days, a losing day among them and zeros for a day YouTube leaves out, read with no filter",
     async (format, { web, clock }) => {
       clock.set(noonToday)
-      const api = await startApi(web)
+      const api = await startComparingApi(web)
       const { browser, channelId } = await connectedCreator(api, {
         ...channelWithFormats,
         days: {
@@ -766,6 +790,7 @@ describe('seam 1: the channel summary of one format', () => {
           '2026-10-01': { engagedViews: 9, views: 9, subscribersGained: 4, subscribersLost: 1 },
         },
       })
+      await savePreferences(browser, noEarlierRange)
 
       const summary = await readSummary(browser, channelId, { window: 'last7', format })
 
@@ -795,8 +820,9 @@ describe('seam 1: the channel summary of one format', () => {
     clock,
   }) => {
     clock.set(noonToday)
-    const api = await startApi(web)
+    const api = await startComparingApi(web)
     const { browser, channelId } = await connectedCreator(api, channelWithFormats)
+    await savePreferences(browser, noEarlierRange)
     api.google.setLastProcessedDay('2026-10-04')
 
     const unset = await readSummary(browser, channelId, { window: 'last7' })
@@ -1329,7 +1355,7 @@ describe('seam 1: the channel summary over a custom range', () => {
     clock,
   }) => {
     clock.set(noonToday)
-    const api = await startApi(web)
+    const api = await startComparingApi(web)
     const { browser, channelId } = await connectedCreator(api, {
       ...channel,
       days: {
@@ -1338,6 +1364,7 @@ describe('seam 1: the channel summary over a custom range', () => {
         '2026-10-04': { engagedViews: 3, views: 4, estimatedMinutesWatched: 12 },
       },
     })
+    await savePreferences(browser, noEarlierRange)
 
     const summary = await readSummary(browser, channelId, {
       window: 'custom',
@@ -1513,8 +1540,9 @@ describe('seam 1: revenue in the channel summary', () => {
     clock,
   }) => {
     clock.set(noonToday)
-    const api = await startApi(web)
+    const api = await startComparingApi(web)
     const { browser, channelId } = await earningCreator(api)
+    await savePreferences(browser, noEarlierRange)
 
     const summary = await readSummary(browser, channelId, { window: 'last90' })
 
@@ -1786,8 +1814,9 @@ describe("seam 1: revenue in the creator's currency", () => {
     clock,
   }) => {
     clock.set(noonToday)
-    const api = await startApi(web)
+    const api = await startComparingApi(web)
     const { browser, channelId } = await earningCreator(api)
+    await savePreferences(browser, noEarlierRange)
 
     const summary = await readSummary(browser, channelId, { window: 'last28' })
 
@@ -1804,8 +1833,9 @@ describe("seam 1: revenue in the creator's currency", () => {
     clock,
   }) => {
     clock.set(noonToday)
-    const api = await startApi(web)
+    const api = await startComparingApi(web)
     const { browser, channelId } = await earningCreator(api)
+    await savePreferences(browser, noEarlierRange)
     await savePreferences(browser, { currency: 'EUR' })
 
     const summary = await readSummary(browser, channelId, { window: 'last28' })
@@ -1829,8 +1859,9 @@ describe("seam 1: revenue in the creator's currency", () => {
     clock,
   }) => {
     clock.set(noonToday)
-    const api = await startApi(web)
+    const api = await startComparingApi(web)
     const { browser, channelId } = await earningCreator(api)
+    await savePreferences(browser, noEarlierRange)
     await readSummary(browser, channelId, { window: 'last28' })
     const afterUsd = api.google.analyticsRequests.length
 
@@ -1868,8 +1899,9 @@ describe('seam 1: the channel summary spends quota once per cache window', () =>
   test('a summary without revenue consent costs one Analytics unit for each of its three queries', async ({
     web,
   }) => {
-    const api = await startApi(web)
+    const api = await startComparingApi(web)
     const { browser, channelId } = await connectedCreator(api)
+    await savePreferences(browser, noEarlierRange)
 
     await readSummary(browser, channelId)
 
@@ -1880,8 +1912,9 @@ describe('seam 1: the channel summary spends quota once per cache window', () =>
   test('a summary with revenue consent costs three more Analytics units, one for each revenue query', async ({
     web,
   }) => {
-    const api = await startApi(web)
+    const api = await startComparingApi(web)
     const { browser, channelId } = await earningCreator(api)
+    await savePreferences(browser, noEarlierRange)
 
     await readSummary(browser, channelId)
 
@@ -1892,8 +1925,9 @@ describe('seam 1: the channel summary spends quota once per cache window', () =>
   test('a summary of a channel outside the YouTube Partner Program costs one more Analytics unit, for the refused revenue query', async ({
     web,
   }) => {
-    const api = await startApi(web)
+    const api = await startComparingApi(web)
     const { browser, channelId } = await earningCreator(api)
+    await savePreferences(browser, noEarlierRange)
     api.google.setPartnerProgram('UC-summariser', false)
 
     await readSummary(browser, channelId)
@@ -2003,8 +2037,9 @@ describe('seam 1: the channel summary spends quota once per cache window', () =>
   test('quota units are recorded for each call, including a call Google answers with an error', async ({
     web,
   }) => {
-    const api = await startApi(web)
+    const api = await startComparingApi(web)
     const { browser, channelId } = await connectedCreator(api)
+    await savePreferences(browser, noEarlierRange)
     await readSummary(browser, channelId)
     api.google.failAnalytics(500)
 
@@ -2113,12 +2148,11 @@ describe('seam 1: the channel summary spends quota once per cache window', () =>
 // that Google's real totals for two ranges differ as the fixture's do: Nick reading his own
 // channel's change against Studio's figures for the two ranges on staging covers that.
 
-const comparing = { release_card_comparison: true, release_summary_rhythm: true }
-
-/** The API with the earlier read's two flags on, or as `flags` sets them. */
-function startComparingApi(web: WebDatabase, flags: Record<string, boolean> = comparing) {
-  return startApi(web, { clientSettings: productionWithFlags(flags) })
-}
+/**
+ * The cards' earlier read alone: the earlier read's flags on, and `release_chart_grouping` off, so
+ * the summary reads no earlier days for the charts (stillstats#281), whatever the suite's flags.
+ */
+const cardsAlone = { ...comparing, release_chart_grouping: false }
 
 /** The Analytics queries over the range from `from` to `to`. */
 function queriesOver(api: StartedApi, { from, to }: { from: string; to: string }) {
@@ -2156,12 +2190,15 @@ describe('seam 1: the earlier range of the channel summary', () => {
     },
   )
 
+  // Pinned to release_chart_grouping off, where the earlier part carries no days. The rule outlives
+  // the flag: when #285 removes it, keep this test, drop the pin, and leave the earlier part's
+  // `daily` out of what it reads.
   test("the earlier range's totals and revenue come in the same answer, read with the format filter and in the saved currency", async ({
     web,
     clock,
   }) => {
     clock.set(noonToday)
-    const api = await startComparingApi(web)
+    const api = await startComparingApi(web, cardsAlone)
     // This channel's last row is on 2026-10-03, so Last 7 days ends there.
     const earlierDays = '2026-09-20..2026-09-26'
     const { browser, channelId } = await connectedCreator(api, {
@@ -2217,6 +2254,9 @@ describe('seam 1: the earlier range of the channel summary', () => {
     )
   })
 
+  // Pinned to release_chart_grouping off, where the earlier part carries no days. The rule outlives
+  // the flag: when #285 removes it, keep this test, drop the pin, leave the earlier part's `daily`
+  // out of what it reads, and count only the earlier queries with no dimension.
   test.for([
     ['the day after', '2026-09-22T12:00:00Z', { refusal: 'too_new' }],
     ['the day', '2026-09-21T12:00:00Z', { totals: expect.anything() }],
@@ -2224,7 +2264,7 @@ describe('seam 1: the earlier range of the channel summary', () => {
     'a channel created %s the earlier range starts gets too_new only when the range starts before its creation day, and too_new reads nothing',
     async ([_when, createdAt, earlier], { web, clock }) => {
       clock.set(noonToday)
-      const api = await startComparingApi(web)
+      const api = await startComparingApi(web, cardsAlone)
       const { browser, channelId } = await connectedCreator(api, { ...channel, createdAt })
       api.google.setLastProcessedDay('2026-10-04')
 
@@ -2237,12 +2277,15 @@ describe('seam 1: the earlier range of the channel summary', () => {
     },
   )
 
+  // Pinned to release_chart_grouping off, where the earlier part carries no days. The rule outlives
+  // the flag: when #285 removes it, keep this test, drop the pin, and expect the earlier part's
+  // `dailyRefusal: 'google_failed'` too.
   test('a Google failure on the earlier read alone lands the summary, with the earlier part refused', async ({
     web,
     clock,
   }) => {
     clock.set(noonToday)
-    const api = await startComparingApi(web)
+    const api = await startComparingApi(web, cardsAlone)
     const { browser, channelId } = await connectedCreator(api)
     api.google.setLastProcessedDay('2026-10-04')
     // The summary's own reads are cached with the switch off, so only the earlier read goes out.
@@ -2284,12 +2327,15 @@ describe('seam 1: the earlier range of the channel summary', () => {
     },
   )
 
+  // Pinned to release_chart_grouping off, where the earlier range's days are not read. The rule
+  // outlives the flag: when #285 removes it, keep this test, drop the pin, and count the earlier
+  // days' two queries too, as the cold read test of the earlier range's days below does.
   test('a cold summary makes two Analytics queries more, one within 24 hours makes none for the earlier range, and one 24 hours after its read reads it again', async ({
     web,
     clock,
   }) => {
     clock.set(noonToday)
-    const api = await startComparingApi(web)
+    const api = await startComparingApi(web, cardsAlone)
     const { browser, channelId } = await earningCreator(api)
     const earlier = { from: '2026-09-21', to: '2026-09-27' }
 

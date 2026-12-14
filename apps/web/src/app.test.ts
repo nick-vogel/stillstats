@@ -3485,9 +3485,15 @@ describe('the channel summary and its charts in Revenue only (stillstats#102)', 
     },
   )
 
-  // With release_chart_toggles off, the flag-off screen, which #297 removes with the flag.
+  // With release_chart_toggles off, the flag-off screen, which #297 removes with the flag. Pinned to
+  // release_chart_grouping off too, where the RPM chart's heading in running total mode is "RPM"
+  // (stillstats#382), as in the toggles-on test below.
   test('Everything applied from the layout dialog brings back every metric card, every chart in the saved mode and the windows after publish, with no reload', async () => {
-    withChartToggles(revenueOnlyApi({ chartMode: 'aggregate' }), false)
+    const api = withChartToggles(revenueOnlyApi({ chartMode: 'aggregate' }), false)
+    api.clientSettings = {
+      ...api.clientSettings,
+      flags: { ...api.clientSettings.flags, release_chart_grouping: false },
+    }
     const { container } = await render()
     expect(cardsIn(container)).toHaveLength(1)
 

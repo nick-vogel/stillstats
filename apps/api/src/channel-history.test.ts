@@ -291,13 +291,17 @@ function causesOf(error: unknown): string[] {
   return error instanceof Error ? [error.message, ...causesOf(error.cause)] : []
 }
 
-/** A paid channel whose history holds the summary's days, and the earlier `days` given. */
+/**
+ * A paid channel whose history holds the summary's days, and the earlier `days` given, with the
+ * earlier read's flags on, or as `flags` sets them.
+ */
 async function paidWithHistory(
   web: Parameters<typeof startApi>[0],
   worker: WorkerDatabase,
   days: string[],
+  flags: Record<string, boolean> = comparing,
 ) {
-  const api = await startApi(web, { clientSettings: productionWithFlags(comparing) })
+  const api = await startApi(web, { clientSettings: productionWithFlags(flags) })
   const { browser, channelId } = await connectedCreator(api)
   await subscribeOwner(web, worker, channelId)
   await storeHistory(worker, channelId)
@@ -306,13 +310,19 @@ async function paidWithHistory(
 }
 
 describe("seam 1: the earlier range's impressions and CTR come from the stored history (stillstats#278)", () => {
+  // Pinned to release_chart_grouping off, where the earlier range's days are not read for the
+  // charts (stillstats#281). The rule outlives the flag: when #285 removes it, keep this test, drop
+  // the pin, and count the earlier range's daily series too.
   test('with the history holding every day of the earlier range, the earlier part carries its impressions and CTR, and the cold read makes no Analytics query more than the sum cards do', async ({
     web,
     worker,
     clock,
   }) => {
     clock.set(noonToday)
-    const { api, browser, channelId } = await paidWithHistory(web, worker, earlierDays)
+    const { api, browser, channelId } = await paidWithHistory(web, worker, earlierDays, {
+      ...comparing,
+      release_chart_grouping: false,
+    })
 
     const summary = await readSummary(browser, channelId, {})
 
