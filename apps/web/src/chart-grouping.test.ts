@@ -17,7 +17,7 @@ import { addDays, type ChannelDay, type Preferences } from '@creator-analytics/a
 import { act } from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { track } from './analytics.ts'
-import { periodsOf } from './chart-grouping.ts'
+import { axisNameOf, periodsOf } from './chart-grouping.ts'
 import {
   type FakeApi,
   installFakeApi,
@@ -474,6 +474,27 @@ describe('the numbers table under a grouping', () => {
   })
 })
 
+describe('labels under the charts', () => {
+  test('uses short dates, Monday for a week, and full month and quarter names', () => {
+    const days = daysOf('2026-10-07', 1)
+    const labels = (['day', 'week', 'month', 'quarter'] as const).flatMap((grouping) =>
+      periodsOf(days, grouping).map((period) => axisNameOf(period, undefined, 'en-GB')),
+    )
+    expect(labels).toEqual(['7 Oct', '5 Oct', 'Oct 2026', 'Q4 2026'])
+  })
+
+  test('switches from compact calendar dates to day numbers in a window after publish', () => {
+    const days = daysOf('2026-10-09', 2)
+    const labels = (range: ChannelDay[]) =>
+      periodsOf(range, 'day').map((period) => axisNameOf(period, undefined, 'en-US'))
+    expect(labels(days)).toEqual(['Oct 9', 'Oct 10'])
+    expect(labels(days.map((day, i) => ({ ...day, dayAfterPublish: i + 1 })))).toEqual([
+      'Day 1',
+      'Day 2',
+    ])
+  })
+})
+
 describe('the charts under a grouping', () => {
   /** The engaged views chart's slider at its last point: its value text and what it announces. */
   async function lastPointOf(container: HTMLElement) {
@@ -519,13 +540,6 @@ describe('the charts under a grouping', () => {
     expect((await lastPointOf(container)).title).toBe('Week of Jan 5, 2026')
   })
 
-  /** The x axis's labels, first to last. */
-  function axisIn(container: HTMLElement): string[] {
-    return [...container.querySelectorAll('.metric-charts-axis span')].map(
-      ({ textContent }) => textContent ?? '',
-    )
-  }
-
   // stillstats#336, Nick on 2026-12-10: the axis's labels are read together, so a label carries
   // its year only where the year changes from the label before it, and the first one none. Monday
   // 22 December 2025 to Sunday 11 January 2026.
@@ -533,7 +547,15 @@ describe('the charts under a grouping', () => {
     groupingApi(daysOf('2025-12-22', 21))
     const container = await render('?window=lifetime&group=week&chart=daily')
 
-    expect(axisIn(container)).toEqual(['Week of Dec 22', 'Week of Jan 5, 2026'])
+    const axes = container.querySelectorAll('.metric-chart + .metric-charts-axis')
+    expect(axes.length).toBeGreaterThan(0)
+    expect(axes).toHaveLength(container.querySelectorAll('.metric-chart').length)
+    for (const axis of axes) {
+      expect([...axis.querySelectorAll('span')].map((label) => label.textContent)).toEqual([
+        'Dec 22',
+        'Jan 5, 2026',
+      ])
+    }
   })
 
   // Pinned to release_chart_toggles off, where the engaged views chart reads its views line beside

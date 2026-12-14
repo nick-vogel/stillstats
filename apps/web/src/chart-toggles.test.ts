@@ -919,7 +919,7 @@ describe('the upload markers sit under the first chart shown, with release_chart
     const container = await render()
 
     expect(markersIn(container)).toEqual({
-      parts: ['Estimated revenue', 'mirror row', 'RPM', 'axis', 'marker row'],
+      parts: ['Estimated revenue', 'axis', 'mirror row', 'RPM', 'axis', 'marker row'],
       lined: ['Estimated revenue', 'RPM'],
     })
   })

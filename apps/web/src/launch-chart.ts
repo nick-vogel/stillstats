@@ -6,6 +6,7 @@ import {
   videoWindowDays,
   type WindowAfterPublish,
 } from '@creator-analytics/api-types'
+import { axisTicksOf } from './chart-axis.ts'
 import type { HoverCard } from './chart-slider.ts'
 import { keyStepOf } from './chart-slider.ts'
 import { partialLabelOf } from './processing.ts'
@@ -108,8 +109,6 @@ export interface LaunchChart {
   lines: LaunchLine[]
   /** The number at the top edge: the highest drawn day of any line, so every line shares a scale. */
   top: number
-  /** The x axis's labels, at its left and right edges. */
-  axis: [string, string]
   /** The window's length in days, the day at the right edge. */
   days: number
 }
@@ -120,6 +119,11 @@ export type LaunchSelection = { line: number; point: number } | null
 /** A day's place on the x axis, in the form the other charts' days after publish take. */
 function dayLabelOf(day: number): string {
   return `Day ${day}`
+}
+
+/** Match the full window even when a partial line ends early. */
+export function launchAxisOf(days: number, widthRem: number) {
+  return axisTicksOf(days, widthRem, (i) => dayLabelOf(i + 1))
 }
 
 /** Each day with every day before it added. */
@@ -161,7 +165,7 @@ export function launchChartOf(
       ...(video.partial ? { partial: video.partial } : {}),
     }),
   )
-  return { lines, top, axis: [dayLabelOf(1), dayLabelOf(length)], days: length }
+  return { lines, top, days: length }
 }
 
 /**

@@ -174,12 +174,15 @@ function rowOf(
 export function metricPlotDefinitionOf({
   points,
   series,
+  showDots = false,
   earlierSeries = series,
   earlier,
   domain,
   cursor,
 }: {
   points: ChartPoint[]
+  /** Mark each grouped value when the plot has room. */
+  showDots?: boolean
   series: MetricSeries[]
   /** The series whose earlier lines draw with `earlier`: every one of `series` when absent. */
   earlierSeries?: MetricSeries[] | undefined
@@ -227,17 +230,22 @@ export function metricPlotDefinitionOf({
         }),
       ),
     )
-    const alone = rows.filter(
-      (row, i) => row[key] !== null && rows[i - 1]?.[key] == null && rows[i + 1]?.[key] == null,
+    // Keep comparison lines quiet. An isolated value still needs a dot in every mode.
+    const markPeriods = showDots && !quiet
+    const marked = rows.filter(
+      (row, i) =>
+        row[key] !== null &&
+        (markPeriods || (rows[i - 1]?.[key] == null && rows[i + 1]?.[key] == null)),
     )
-    const dots = alone.length
+    const dots = marked.length
       ? [
           decorative(
-            dot(alone, {
-              id: `${key}-alone`,
+            dot(marked, {
+              id: markPeriods ? `${key}-periods` : `${key}-alone`,
               x: 'i',
               y: key,
-              r: 2,
+              r: markPeriods ? 3.5 : 2,
+              ...(markPeriods ? { stroke: 'var(--bg)', strokeWidth: 1.5 } : {}),
               fill: strokes[look].stroke,
               ...(quiet ? { fillOpacity: earlierLook.strokeOpacity } : {}),
             }),

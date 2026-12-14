@@ -10,10 +10,10 @@ import {
 } from 'react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { holdTrackWidthOn } from './chart-axis.ts'
 import { followInPlace, RouteLink } from './RouteLink.tsx'
 import { hrefOf, type Navigate, type Route, routeToVideo } from './route.ts'
 import {
-  holdTrackWidthOn,
   type MarkerPoint,
   type MarkerShape,
   markerKeyStepOf,

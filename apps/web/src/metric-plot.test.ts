@@ -136,6 +136,30 @@ describe("a stacked chart's plot", () => {
     ])
   })
 
+  test('marks grouped values, including partial ends, without filling gaps or taking focus', () => {
+    const days = [dayOf(10, 10, 2), dayOf(20, 20, 1), dayOf(0, 3), dayOf(10, 10, 2)]
+    const points = pointsOf(days)
+    points[0] = { day: days[0] as VideoDay, partial: true }
+    const scene = createChartScene(
+      metricPlotDefinitionOf({
+        points,
+        showDots: true,
+        earlier: days.map(() => dayOf(10, 10, 1)),
+        series: stackedSeries.rpm,
+        domain: yDomainOf(200),
+        cursor: createChartCursor<number, number>(),
+      }),
+      size,
+    )
+
+    expect(dotsOf(scene.nodes).map(({ x, y }) => [Math.round(x), y])).toEqual([
+      [0, 0],
+      [133, 120],
+      [400, 0],
+    ])
+    expect(new Set(scene.points.map(({ markId }) => markId))).toEqual(new Set(['every-day', 'rpm']))
+  })
+
   test('draws views dashed and engaged views solid', () => {
     const scene = sceneOf([dayOf(1, 2), dayOf(2, 3)], 'engagedViews', [0, 3])
 

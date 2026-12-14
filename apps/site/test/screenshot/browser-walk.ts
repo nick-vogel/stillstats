@@ -5773,9 +5773,9 @@ try {
 
   /**
    * Waits until the slider's plot is `rems` tall at the root's font size, the library's svg inside
-   * it spans the plot's top to its bottom, and each of the chart's two axis labels is centred
-   * within the plot, the top one wholly above the bottom one, and throws with every box when it
-   * does not. The labels sit centred on the plot's edges by design, so their boxes straddle them.
+   * it spans the plot's top to its bottom, and the x labels fit across the plot without overlap.
+   * The two y labels straddle the plot's edges, so check their centres and the gap between them.
+   * Reports the boxes if any of these checks fail.
    */
   async function plotHeightWithLabels(slider: string, rems: number, what: string): Promise<void> {
     let boxes: unknown = null
@@ -5793,7 +5793,17 @@ try {
             },
           )
           const [upper, lower] = labels
+          const axis = this.closest('.metric-chart').nextElementSibling
+          const dates = [...axis.querySelectorAll('.chart-tick span')].map((span) => {
+            const { left, right } = span.getBoundingClientRect()
+            return { left, right }
+          })
           const fits =
+            dates.length > 0 &&
+            dates.every(({ left, right }, i) =>
+              left >= plot.left - 0.5 && right <= plot.right + 0.5 &&
+              (i === 0 || left > dates[i - 1].right)
+            ) &&
             Math.abs(plot.height - ${rems} * rem) <= 0.5 &&
             svg !== undefined &&
             Math.abs(svg.top - plot.top) <= 0.5 &&
@@ -5806,6 +5816,7 @@ try {
           return {
             fits,
             expected: ${rems} * rem,
+            dates,
             plot: { top: plot.top, bottom: plot.bottom, height: plot.height },
             svg: svg ? { top: svg.top, bottom: svg.bottom, height: svg.height } : null,
             labels,
@@ -8291,15 +8302,33 @@ try {
         return {
           plots: [...section.querySelectorAll('.metric-chart .chart-plot')].map((plot) => {
             const { left, width } = plot.querySelector('.cursor-plot-chart svg').getBoundingClientRect()
-            return { left, width, lines: xsOf(plot.querySelectorAll('.upload-day-line')) }
+            const axis = plot.closest('.metric-chart').nextElementSibling
+            return {
+              left, width, lines: xsOf(plot.querySelectorAll('.upload-day-line')),
+              ticks: xsOf(axis.querySelectorAll('.chart-tick')),
+              dots: xsOf(plot.querySelectorAll('svg circle')),
+            }
           }),
           rows: [...section.querySelectorAll('.upload-markers')].map((row) =>
             xsOf(row.querySelectorAll('.upload-marker')),
           ),
         }
-      })()`)) as { plots: { left: number; width: number; lines: number[] }[]; rows: number[][] }
+      })()`)) as {
+        plots: { left: number; width: number; lines: number[]; ticks: number[]; dots: number[] }[]
+        rows: number[][]
+      }
       const misplaced: string[] = []
       drawn.plots.forEach((plot, at) => {
+        const allWeeks = weeks.map((_, i) => plot.left + (plot.width * i) / (weeks.length - 1))
+        if (
+          plot.ticks.length !== weeks.length ||
+          allWeeks.some((x, i) => Math.abs(x - (plot.ticks[i] ?? 0)) >= 1)
+        ) {
+          misplaced.push(`plot ${at + 1}'s ticks at ${plot.ticks}, its weeks at ${allWeeks}`)
+        }
+        if (at === 0 && allWeeks.some((x) => !plot.dots.some((dot) => Math.abs(x - dot) < 1))) {
+          misplaced.push(`engaged views dots at ${plot.dots}, its weeks at ${allWeeks}`)
+        }
         const points = held.map((week) => plot.left + (plot.width * week) / (weeks.length - 1))
         const off = (xs: number[]) =>
           xs.length !== points.length || xs.some((x, k) => Math.abs(x - (points[k] ?? 0)) >= 1)
@@ -9377,16 +9406,17 @@ try {
               }
               const markers = (await evaluate(`(() => {
                 const section = [...document.querySelectorAll('section.metric-charts')].find((each) => each.closest('.placeholders') === null)
-                const next = section?.querySelector(':scope > .metric-chart')?.nextElementSibling
+                const axis = section?.querySelector(':scope > .metric-chart')?.nextElementSibling
+                const mirror = axis?.nextElementSibling
                 return {
-                  underFirst: next?.matches('.upload-markers-mirror') ?? false,
-                  firstRow: next?.querySelectorAll('.upload-marker').length ?? 0,
-                  axisRow: section?.querySelectorAll(':scope > fieldset.upload-markers .upload-marker').length ?? 0,
+                  underFirst: axis?.matches('.metric-charts-axis') && mirror?.matches('.upload-markers-mirror'),
+                  firstRow: mirror?.querySelectorAll('.upload-marker').length ?? 0,
+                  axisRow: section?.querySelectorAll(':scope > .metric-charts-axis + fieldset.upload-markers .upload-marker').length ?? 0,
                 }
               })()`)) as { underFirst: boolean; firstRow: number; axisRow: number }
               if (!markers.underFirst || markers.firstRow === 0 || markers.axisRow === 0) {
                 throw new Error(
-                  `${where} the upload marker rows are ${JSON.stringify(markers)}: no marker row right under the first chart, or a row with no marker`,
+                  `${where} the upload marker rows are ${JSON.stringify(markers)}: expected markers under the first and last charts' axes`,
                 )
               }
             }, flags),
@@ -10109,7 +10139,7 @@ try {
             const chartsPartOf = (section: string, axis: string) =>
               evaluate(`(() => {
                 const section = document.querySelector('${section}')
-                const axis = section?.querySelector(':scope > ${axis}')
+                const axis = Array.from(section?.querySelectorAll(':scope > ${axis}') ?? []).at(-1)
                 return section && axis
                   ? { chartsHeight: axis.getBoundingClientRect().bottom - section.getBoundingClientRect().top }
                   : null
