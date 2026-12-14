@@ -666,9 +666,11 @@ export function App({
     setBlockChanging(true)
     start(() => action().finally(() => setBlockChanging(false)), from)
   }
+  // Whether the date range picker epic's choices are on (stillstats#496).
+  const dateRangePicker = flagOf(clientSettings, 'release_date_range_picker')
   // Before useRoute, whose read of the address drops the parameter, so a reload thanks no one twice.
   const [supportThanks] = useState(() => supportThanksOf(window.location.search))
-  const [route, navigate] = useRoute()
+  const [route, navigate] = useRoute(dateRangePicker)
   const selected = channels && selectedChannelOf(channels, route)
   // A channel screen waits for the preferences read too, so its chart never draws the default mode
   // and then jumps to the saved one, and the list never resets an address sort by the default
@@ -709,8 +711,6 @@ export function App({
   const studioLinkView = studioLinkViewOf(shownSaved)
   // Whether the summary's cards compare with the earlier range (stillstats#248).
   const cardComparison = flagOf(clientSettings, 'release_card_comparison')
-  // Whether the date range picker epic's choices are on (stillstats#496).
-  const dateRangePicker = flagOf(clientSettings, 'release_date_range_picker')
   const shownChannelId = channelOnView ? channelOnView.id : null
   // Whether the user may subscribe the channel on view: not until the entitlements answer lands.
   const canUpgrade = canUpgradeOf(entitlements, shownChannelId)

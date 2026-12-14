@@ -183,6 +183,8 @@ describe('the date range in the bar with release_date_range_picker (stillstats#4
       expect(onLast365).toContain('last12months')
       expect(onLast365).toContain('last24months')
       expect(valuesOf({ ...screen, window: 'last12months' }, true)).not.toContain('last365')
+      expect(valuesOf({ ...screen, window: 'last12months' }, false)).not.toContain('last12months')
+      expect(valuesOf({ ...screen, window: 'last24months' }, false)).not.toContain('last24months')
     },
   )
 })

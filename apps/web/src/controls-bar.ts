@@ -42,7 +42,7 @@ function isOfferedByPickerFlag(
   dateRangePicker: boolean,
 ): boolean {
   if (dateRangePicker) return value !== 'last365' || active === 'last365'
-  return !isCalendarMonthWindow(value) || value === active
+  return !isCalendarMonthWindow(value)
 }
 
 /**

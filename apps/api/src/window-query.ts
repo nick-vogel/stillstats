@@ -2,6 +2,7 @@ import {
   customRangeOfDays,
   defaultVideoWindow,
   type ErrorCode,
+  isCalendarMonthWindow,
   type VideoFormatFilter,
   type VideoWindow,
   videoFormatFilters,
@@ -9,6 +10,17 @@ import {
   windowsAfterPublish,
 } from '@creator-analytics/api-types'
 import { isOneOf } from './one-of.ts'
+
+/**
+ * The windows a route allows under `release_date_range_picker` (stillstats#496): with the flag
+ * off, `last12months` and `last24months` are left out so they are refused as `invalid_window`.
+ */
+export function allowedWindowsOf<W extends VideoWindow>(
+  windows: readonly W[],
+  dateRangePicker: boolean,
+): readonly W[] {
+  return dateRangePicker ? windows : windows.filter((window) => !isCalendarMonthWindow(window))
+}
 
 /**
  * The window of a query and its custom range, as `window`, `from` and `to` carry them. A window not

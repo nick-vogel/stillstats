@@ -237,6 +237,40 @@ describe('Last 12 months and Last 24 months in the date range control (stillstat
     expect(changeSwitchName()).toBe('Compare to the previous 366 days')
   })
 
+  test.for(['last12months', 'last24months'] as const)(
+    '?window=%s reads the month window with the flag on and falls back to last28 with the flag off',
+    async (windowName) => {
+      const onApi = dateRangeApi(true)
+      rendered = await renderApp(`?window=${windowName}`)
+      expect(window.location.search).toBe(`?window=${windowName}`)
+      expect(dateRangeSelect().value).toBe(windowName)
+      expect(
+        onApi.requests.some(
+          ({ path, query }) => path.endsWith('/summary') && query.get('window') === windowName,
+        ),
+      ).toBe(true)
+      rendered.unmount()
+      rendered = null
+
+      const offApi = dateRangeApi(false)
+      rendered = await renderApp(`?window=${windowName}`)
+      expect(window.location.search).toBe('')
+      expect(dateRangeSelect().value).toBe('last28')
+      expect(optionEntriesOf(dateRangeSelect()).map(([value]) => value)).not.toContain(windowName)
+      expect(
+        offApi.requests
+          .filter(({ path }) => path.endsWith('/summary') || path.endsWith('/videos'))
+          .map(({ path, query }) => [path, query.get('window')]),
+      ).toEqual(
+        expect.arrayContaining([
+          ['/api/channels/c-1/summary', 'last28'],
+          ['/api/channels/c-1/videos', 'last28'],
+        ]),
+      )
+      expect(offApi.requests.some(({ query }) => query.get('window') === windowName)).toBe(false)
+    },
+  )
+
   test.for([
     ['last12months', '2026-12-12', '2019-02-28', 'Compare to the previous 365 days'],
     ['last24months', '2026-12-12', '2019-02-28', 'Compare to the previous 730 days'],

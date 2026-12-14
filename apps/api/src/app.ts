@@ -397,13 +397,14 @@ export function createApi({
     if (!started.ok) return refuse(c, started.refusal)
     return c.json({ url: started.authorizationUrl } satisfies ConsentStartAnswer)
   })
-  videoListRoute(signedIn, { database, gateway })
-  videoDetailRoute(signedIn, { database, gateway })
+  // The flags' values are the client settings' own, so the API and the web app read one set.
+  const flags = flagsOf(clientSettings.flags)
+  videoListRoute(signedIn, { database, gateway }, flags)
+  videoDetailRoute(signedIn, { database, gateway }, flags)
   retentionCurvesRoute(signedIn, { database, gateway })
   sponsorReportRoute(signedIn, { database, gateway })
-  // The flags' values are the client settings' own, so the API and the web app read one set.
-  channelSummaryRoute(signedIn, { database, gateway, reporter }, flagsOf(clientSettings.flags))
-  audienceRoute(signedIn, { database, gateway })
+  channelSummaryRoute(signedIn, { database, gateway, reporter }, flags)
+  audienceRoute(signedIn, { database, gateway }, flags)
   eventRelayRoute(signedIn, { eventRelay, eventLimit })
   // One transaction: the revoked connection, the deletion request with its jobs and the ended
   // membership commit together. The revoke at Google is an HTTP call and stands either way.

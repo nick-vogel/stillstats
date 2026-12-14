@@ -2872,7 +2872,7 @@ describe('last12months and last24months on the channel summary (stillstats#496)'
     '%s through %s reads the resolved days and compares to the same number of days just before',
     async ([window, now, lastProcessedDay, expected, days, earlier], { web, clock }) => {
       clock.set(new Date(now))
-      const api = await startComparingApi(web)
+      const api = await startComparingApi(web, { ...comparing, release_date_range_picker: true })
       const { browser, channelId } = await connectedCreator(api)
       api.google.setLastProcessedDay(lastProcessedDay)
 
@@ -2903,16 +2903,39 @@ describe('last12months and last24months on the channel summary (stillstats#496)'
     { window: 'last24months', from: '2024-12-13' },
     { window: 'last24months', to: '2026-12-12' },
   ] as const)(
-    'refuses dates on %o with invalid_range before any read',
+    'with the flag on, refuses dates on %o with invalid_range before any read',
     async (query, { web, clock }) => {
       clock.set(noonToday)
-      const api = await startApi(web)
+      const api = await startApi(web, {
+        clientSettings: productionWithFlags({ release_date_range_picker: true }),
+      })
       const { browser, channelId } = await connectedCreator(api)
 
       const refused = await readSummary(browser, channelId, query)
 
       expect(refused).toEqual({ status: 400, body: { error: 'invalid_range' } })
       expect(api.google.analyticsRequests).toHaveLength(0)
+    },
+  )
+
+  test.for(['last12months', 'last24months'] as const)(
+    'with the flag on accepts %s, and with the flag off refuses it with invalid_window before any read',
+    async (window, { web, clock }) => {
+      clock.set(noonToday)
+      const onApi = await startApi(web, {
+        clientSettings: productionWithFlags({ release_date_range_picker: true }),
+      })
+      const on = await connectedCreator(onApi)
+      expect((await readSummary(on.browser, on.channelId, { window })).status).toBe(200)
+
+      const offApi = await startApi(web, {
+        clientSettings: productionWithFlags({ release_date_range_picker: false }),
+      })
+      const off = await connectedCreator(offApi)
+      const refused = await readSummary(off.browser, off.channelId, { window })
+
+      expect(refused).toEqual({ status: 400, body: { error: 'invalid_window' } })
+      expect(offApi.google.analyticsRequests).toHaveLength(0)
     },
   )
 })

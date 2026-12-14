@@ -13,7 +13,7 @@ import type { FakeUpload } from '@creator-analytics/fake-google'
 import { sql } from 'drizzle-orm'
 import { describe, expect, test } from 'vitest'
 import { channelsOf, connect, signIn } from '../test/flows.ts'
-import { type StartedApi, startApi } from '../test/start-api.ts'
+import { productionWithFlags, type StartedApi, startApi } from '../test/start-api.ts'
 import {
   cacheAgeSqlOf,
   cacheClearSqlOf,
@@ -225,7 +225,9 @@ describe('the walk against the API', () => {
     { timeout: 120_000 },
     async ({ web, worker, clock }) => {
       clock.set(noonToday)
-      const api = await startApi(web)
+      const api = await startApi(web, {
+        clientSettings: productionWithFlags({ release_date_range_picker: true }),
+      })
       const { browser, channelId } = await connectedCreator(api)
       await subscribeOwner(web, worker, channelId)
       // Fills the cache, so only the clear can make the cold pass cold.
@@ -332,7 +334,9 @@ describe('the walk against the API', () => {
     { timeout: 120_000 },
     async ({ web, worker, clock }) => {
       clock.set(noonToday)
-      const api = await startApi(web)
+      const api = await startApi(web, {
+        clientSettings: productionWithFlags({ release_date_range_picker: true }),
+      })
       const { browser, channelId } = await connectedCreator(api)
       await subscribeOwner(web, worker, channelId)
 
