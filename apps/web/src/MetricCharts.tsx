@@ -10,7 +10,7 @@ import { everyFormatText } from './audience.ts'
 import { ChartGroupings, ChartModes, useChartGrouping, useChartMode } from './ChartModes.tsx'
 import { ChartToggles } from './ChartToggles.tsx'
 import { type ChartCursorGroup, CursorPlot, useChartCursor } from './CursorPlot.tsx'
-import { otherSourcesHeading } from './card-notes.ts'
+import { otherSourcesHeading, sectionNoteOf } from './card-notes.ts'
 import type { EarlierLine } from './channel-summary.ts'
 import {
   axisNameOf,
@@ -67,6 +67,7 @@ import {
 import { metricSetOf, rpmAdsAndPremiumOnlyOf, usePreferences } from './preferences.ts'
 import { revenueText } from './revenue.ts'
 import type { Navigate, Route } from './route.ts'
+import { SectionHeading } from './SectionHeading.tsx'
 import {
   HistoryStartLine,
   UploadDayLines,
@@ -123,8 +124,13 @@ interface Plot {
   /** The y domain, from the numbers at the bottom and top edges the scale labels read. */
   domain: [number, number]
   cardOf: (day: ChartDay) => HoverCard
-  /** A note under the heading: the net subscribers chart's, that it counts every format. */
+  /**
+   * A note under the heading, the net subscribers chart's, that it counts every format; or, with
+   * `noteInHeading`, in the heading's toggletip (stillstats#482).
+   */
   note?: string
+  /** Whether the heading's info button holds `note` in place of the line under the heading. */
+  noteInHeading?: boolean
   /** Whether the plot draws a line at zero: the net subscribers chart's alone (stillstats#294). */
   zeroLine?: boolean
 }
@@ -138,7 +144,8 @@ interface Plot {
  * legend, its own scale and hover card, and its heading "Engaged views". With `summaryCharts` too,
  * exactly when the days carry them (stillstats#294), the subscribers gained chart after the views
  * chart, and the net subscribers chart last, with a line at zero and, with `netEveryFormat`, the
- * note that it counts every format. With `summaryCharts` too, exactly when every day carries it
+ * note that it counts every format, under its heading, or with `everyFormatNoteInHeading` in its
+ * heading's toggletip (stillstats#482). With `summaryCharts` too, exactly when every day carries it
  * (stillstats#295), the average view duration chart after the subscribers gained chart, in minutes
  * and seconds, headed in its `mode` for the grouping in force (`chartHeadingOf`), such as "by day"
  * in Running total mode, as its line stays each point's own. With the `headingOptions`' own rates
@@ -153,6 +160,7 @@ function plotsOf(
   netEveryFormat: boolean,
   mode: ChartMode,
   headingOptions: HeadingOptions,
+  everyFormatNoteInHeading: boolean,
 ): Plot[] {
   const { engagedViews, engagedViewsOnly, views, watchTime, revenue, rpm, impressions, ctr } =
     charts
@@ -286,7 +294,7 @@ function plotsOf(
       domain: yDomainOf(charts.subscribers.top, charts.subscribers.bottom),
       cardOf: netSubscribersHoverOf,
       zeroLine: true,
-      ...(netEveryFormat ? { note: everyFormatText } : {}),
+      ...(netEveryFormat ? { note: everyFormatText, noteInHeading: everyFormatNoteInHeading } : {}),
     })
   }
   return plots
@@ -381,8 +389,11 @@ function MetricPlot({
   }
   return (
     <div className="metric-chart">
-      <h2>{heading}</h2>
-      {plot.note && <p className="note">{plot.note}</p>}
+      <SectionHeading
+        heading={heading}
+        note={plot.note && plot.noteInHeading ? sectionNoteOf([plot.note]) : null}
+      />
+      {plot.note && !plot.noteInHeading && <p className="note">{plot.note}</p>}
       {plot.legend && (
         <ul className="views-chart-legend">
           <li>
@@ -447,7 +458,9 @@ function MetricPlot({
  * after RPM and the engaged views chart draws engaged views alone, headed "Engaged views"; the
  * subscribers gained chart after the views chart, and with `subscribersCard`, the net subscribers
  * chart last, from a line at zero, noting with `netSubscribersEveryFormat` that it counts every
- * format (stillstats#294). With `summaryCharts` too, the average view duration chart after the
+ * format (stillstats#294), or with `everyFormatNoteInHeading` (`release_summary_rhythm`,
+ * stillstats#482) holding that note in its heading's toggletip, "About these numbers", in place of
+ * the line. With `summaryCharts` too, the average view duration chart after the
  * subscribers gained chart, each point's own figure in both modes, a period's its minutes watched
  * over its views (stillstats#391), headed for the grouping in force in Running total mode, such as
  * "Average view duration by day" (stillstats#295). With `ownRates` (`release_chart_grouping`,
@@ -501,6 +514,7 @@ export function MetricCharts({
   choice,
   earlier = null,
   otherNoteInHeading = false,
+  everyFormatNoteInHeading = false,
   chartOrder,
 }: {
   days: ChartDay[]
@@ -571,6 +585,12 @@ export function MetricCharts({
    * video's detail screen's (stillstats#413) with `release_summary_rhythm` on. Off when absent.
    */
   otherNoteInHeading?: boolean | undefined
+  /**
+   * Whether the net subscribers chart's heading holds its note that it counts every format in its
+   * toggletip, in place of the line under the heading (stillstats#482): the channel summary's with
+   * `release_summary_rhythm` on. Off when absent.
+   */
+  everyFormatNoteInHeading?: boolean | undefined
   /**
    * The screen's charts in the order of its cards (`chartOrderOf`, or a video's detail screen's
    * `detailCharts`), which the numbers table's value columns follow with `toggled`
@@ -659,6 +679,7 @@ export function MetricCharts({
     netSubscribersEveryFormat,
     chartMode,
     { grouping, ownRates },
+    everyFormatNoteInHeading,
   ).filter(({ card }) => drawnAndShown.includes(card))
   // With the toggles, the charts stack in the order of `shown`, the screen's cards' order, so the
   // first card with a chart shown gets the first plot and the upload markers (stillstats#394).

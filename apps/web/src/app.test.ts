@@ -114,6 +114,7 @@ import {
   type RenderedApp,
   renderApp,
   settle,
+  withSummaryRhythm,
 } from './fake-api.ts'
 import {
   dailyLimitText,
@@ -580,19 +581,6 @@ function holdBoth(api: FakeApi, route: string) {
       for (const read of reads) read.release()
     },
   }
-}
-
-/**
- * Sets `release_summary_rhythm` in the fake API's client settings, whatever the suite's flags, for a
- * test of how the page draws with it at one value: CI's flag-values job runs the suite with
- * production's flags.
- */
-function withSummaryRhythm(api: FakeApi, on: boolean): FakeApi {
-  api.clientSettings = {
-    ...api.clientSettings,
-    flags: { ...api.clientSettings.flags, release_summary_rhythm: on },
-  }
-  return api
 }
 
 /**
@@ -11471,7 +11459,9 @@ describe('the Audience screen', () => {
     ]
     const { container } = await render('audience')
 
-    expect([...container.querySelectorAll('section > h2')].map((each) => each.textContent)).toEqual(
+    // Any h2 in a section: with release_summary_rhythm on, the US states' and the cities' headings
+    // sit beside their info buttons (stillstats#482).
+    expect([...container.querySelectorAll('section h2')].map((each) => each.textContent)).toEqual(
       audienceSectionHeadings,
     )
     expect(barNamesUnder(container, 'US states (engaged views)')).toEqual([
@@ -11565,7 +11555,9 @@ describe('the Audience screen', () => {
   })
 
   test(`with a format chosen, says "${everyFormatText}" under the US states and the cities`, async () => {
-    installFakeApi()
+    // Pinned off: with release_summary_rhythm on, the headings' toggletips hold the note
+    // (stillstats#482, tested in heading-notes.test.ts).
+    withSummaryRhythm(installFakeApi(), false)
     const { container } = await render('audience')
     const headings = ['US states (engaged views)', 'Cities (engaged views)']
 
