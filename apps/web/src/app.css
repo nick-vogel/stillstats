@@ -1064,6 +1064,22 @@
   margin-block: calc((1lh - 1.5rem) / 2);
 }
 
+/* A section heading's note behind its info button, the net subscribers chart's and the Cities and
+   US states sections' (stillstats issue 482): the button follows the h2 as its sibling, so the
+   heading's accessible name stays its text. The pair takes the section heading's 1.125rem at the
+   h2's line height 1.05, so the button's 1lh is the heading's line and its negative block margin
+   keeps it inside that line, and the row is as tall as the heading. It sits at the heading's first
+   line should the heading wrap. The pair is its own stacking context, so the button's z-index 1
+   counts inside it alone: the Audience screen has no `.channel-content` to hold it under the stuck
+   controls bar (stillstats issue 384). */
+.section-heading-with-info {
+  position: relative;
+  z-index: 0;
+  align-items: start;
+  font-size: 1.125rem;
+  line-height: 1.05;
+}
+
 /* A sentence in place of the number, such as why there is no revenue, and its link. */
 .card .card-message {
   font: 400 1rem / 1.5 var(--font-body);

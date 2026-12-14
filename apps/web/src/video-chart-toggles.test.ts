@@ -20,6 +20,7 @@ import {
   type RenderedApp,
   renderApp,
   settle,
+  withSummaryRhythm,
 } from './fake-api.ts'
 import { revenueOnlySaved } from './layout-seeds.ts'
 
@@ -501,7 +502,9 @@ function tableColumnsIn(container: HTMLElement): string[] {
 // card carries the views, so views sits right after engaged views.
 describe("a video's detail screen's numbers table follows its cards with release_chart_toggles on (stillstats#397)", () => {
   test('the columns run the date, engaged views, views, watch hours, revenue and RPM, the revenue sources right after RPM', async () => {
-    paidDetailApi({ revenueSources: true })
+    // The last heading reads "Other sources" only with release_summary_rhythm off; with it on it
+    // reads "Other" (stillstats#383, stillstats#413), which heading-notes.test.ts tests.
+    withSummaryRhythm(paidDetailApi({ revenueSources: true }), false)
 
     expect(tableColumnsIn(await render())).toEqual([
       'Date',
