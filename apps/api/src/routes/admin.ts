@@ -2,6 +2,7 @@ import type { ErrorAnswer } from '@creator-analytics/api-types'
 import type { Scoped } from '@creator-analytics/database'
 import { type Context, Hono } from 'hono'
 import type { ApiDependencies } from '../app.ts'
+import { readSession } from '../auth.ts'
 import { adminFeedbackRoutes } from './admin-feedback.ts'
 import { adminGrantsRoutes } from './admin-grants.ts'
 import { adminRequestTimingsRoutes } from './admin-request-timings.ts'
@@ -41,7 +42,7 @@ export function adminRoute(
 ): void {
   const admin = new Hono<Admin>()
   admin.use(async (c, next) => {
-    const session = await auth.api.getSession({ headers: c.req.raw.headers })
+    const session = await readSession(auth, c)
     if (!session || !adminUserIds.has(session.user.id)) return notFound(c)
     c.set('adminId', session.user.id)
     await next()

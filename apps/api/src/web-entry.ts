@@ -19,7 +19,7 @@ import {
 } from '@creator-analytics/api-types'
 import type { Context } from 'hono'
 import type { ApiDependencies } from './app.ts'
-import { webAppPath } from './auth.ts'
+import { readSession, webAppPath } from './auth.ts'
 import { isOneOf } from './one-of.ts'
 import { readPreferences } from './preferences.ts'
 import { entitlementsAnswerOf } from './routes/billing.ts'
@@ -206,7 +206,7 @@ export function createWebEntryHandler(deps: WebEntryDependencies) {
     const tags: string[] = [metaJson('stillstats-client-settings', deps.clientSettings)]
 
     try {
-      const session = await deps.auth.api.getSession({ headers: c.req.raw.headers })
+      const session = await readSession(deps.auth, c)
       if (!session) {
         const bootstrap: AppBootstrap = { signedIn: false }
         tags.push(metaJson('stillstats-bootstrap', bootstrap))

@@ -2,13 +2,15 @@
 // consent screen or the exact scope strings Google grants. Nick signing in on the deployed
 // product covers both.
 
-import { accounts, type WebDatabase } from '@creator-analytics/database'
+import { writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { accounts, sessions, type WebDatabase } from '@creator-analytics/database'
 import { test } from '@creator-analytics/database/testing'
 import { startFakeGoogle } from '@creator-analytics/fake-google'
 import { describe, expect } from 'vitest'
 import { Browser } from '../test/browser.ts'
-import { channelsOf, isConnectionConsent } from '../test/flows.ts'
-import { createTestAuth, type StartedApi, startApi } from '../test/start-api.ts'
+import { channelsOf, isConnectionConsent, userIdOf } from '../test/flows.ts'
+import { createTestAuth, type StartedApi, startApi, webRootWithIndex } from '../test/start-api.ts'
 import { testStripe } from '../test/stripe.ts'
 
 // A Google user no other test file signs in with. Test files run in parallel against one database,
@@ -47,10 +49,94 @@ async function signIn(
   return { browser, landedOn, stoppedBefore: stopAt ? response.headers.get('location') : null }
 }
 
+const dayMs = 24 * 60 * 60 * 1000
+// A session's life, and its cookie's Max-Age in seconds (stillstats#505).
+const sessionLifeMs = 14 * dayMs
+const refreshedCookie = /;\s*Max-Age=1209600(;|$)/i
+const clearingCookie = /;\s*Max-Age=0(;|$)/i
+
+/** The session cookies a response sets, a refreshed one or a clearing one. */
+function sessionCookiesOf(response: Response): string[] {
+  return response.headers
+    .getSetCookie()
+    .filter((cookie) => cookie.startsWith('better-auth.session_token='))
+}
+
+/** Every session's expiry, as the sessions table holds it. */
+async function sessionExpiries(web: WebDatabase): Promise<number[]> {
+  const rows = await web.asAnonymous((scope) =>
+    scope.sql.select({ expiresAt: sessions.expiresAt }).from(sessions),
+  )
+  return rows.map((row) => row.expiresAt.getTime())
+}
+
+/** Moves every session's expiry to `expiresAt`, as the time passing since sign-in would. */
+async function setSessionExpiry(web: WebDatabase, expiresAt: Date): Promise<void> {
+  await web.asAnonymous((scope) => scope.sql.update(sessions).set({ expiresAt }))
+}
+
 async function currentUser(browser: Browser, headers?: Record<string, string>) {
   const response = await browser.fetch('/api/me', headers ? { headers } : {})
   return { status: response.status, body: response.ok ? await response.json() : null }
 }
+
+// The three places the API reads a session: the signed-in routes, the web app's entry and the
+// admin routes. Each passes on the cookie Better Auth sets while it reads, so a session in use
+// lasts 14 days from its last refresh in the browser too, not 14 days from sign-in (stillstats#505).
+describe('a session in use stays signed in', () => {
+  const reads = [
+    { path: '/api/me', signedIn: 200, signedOut: 401 },
+    { path: '/app', signedIn: 200, signedOut: 200 },
+    { path: '/api/admin/feedback', signedIn: 200, signedOut: 404 },
+  ]
+
+  /**
+   * Signs the creator in from the homepage, on the admin allowlist so the admin routes open. The
+   * web app's page has a head, as the web entry reads the session only to fill one.
+   */
+  async function signInAsAdmin(web: WebDatabase): Promise<Browser> {
+    const webRoot = await webRootWithIndex()
+    await writeFile(
+      join(webRoot, 'index.html'),
+      '<!doctype html><head><title>web app</title></head>',
+    )
+    const adminUserIds = new Set<string>()
+    const api = await startApi(web, { adminUserIds, webRoot })
+    const { browser } = await signIn(api, { from: homepageSignIn })
+    adminUserIds.add(await userIdOf(web, creator.email))
+    return browser
+  }
+
+  for (const { path, signedIn, signedOut } of reads) {
+    test(`${path} moves a session last refreshed over a day ago to 14 days out, and sets its cookie for 14 days`, async ({
+      web,
+    }) => {
+      const browser = await signInAsAdmin(web)
+      // Last refreshed 2 days ago: Better Auth refreshes a session a day (updateAge) after.
+      await setSessionExpiry(web, new Date(Date.now() + sessionLifeMs - 2 * dayMs))
+
+      const before = Date.now()
+      const response = await browser.fetch(path)
+      const after = Date.now()
+
+      expect(response.status).toBe(signedIn)
+      const [expiresAt] = await sessionExpiries(web)
+      expect(expiresAt).toBeGreaterThanOrEqual(before + sessionLifeMs)
+      expect(expiresAt).toBeLessThanOrEqual(after + sessionLifeMs)
+      expect(sessionCookiesOf(response)).toEqual([expect.stringMatching(refreshedCookie)])
+    })
+
+    test(`${path} clears the cookie of an expired session`, async ({ web }) => {
+      const browser = await signInAsAdmin(web)
+      await setSessionExpiry(web, new Date(Date.now() - 60_000))
+
+      const response = await browser.fetch(path)
+
+      expect(response.status).toBe(signedOut)
+      expect(sessionCookiesOf(response)).toEqual([expect.stringMatching(clearingCookie)])
+    })
+  }
+})
 
 describe('seam 1: sign in with Google', () => {
   test('a user who signs in with Google lands on the web app signed in', async ({ web }) => {
@@ -332,6 +418,43 @@ describe('seam 1: sign in with Google', () => {
     expect(user.status).toBe(200)
     // The sign-in consent and the first visit's connect consent.
     expect(api.google.authorizationRequests).toHaveLength(2)
+  })
+
+  test('a sign-in lasts 14 days: the session expires 14 days after it began, and so does its cookie', async ({
+    web,
+  }) => {
+    const api = await startApi(web)
+    api.google.signInAs(creator)
+    const browser = new Browser(api.origin)
+    const started = await browser.fetch(homepageSignIn, { method: 'POST' })
+    const { url } = (await started.json()) as { url: string }
+
+    // The homepage's sign-in by a user with no channel goes from Google's callback straight to the
+    // web app, so the redirect to /app is the callback's own answer, which sets the session.
+    const before = Date.now()
+    const { response: callback } = await browser.navigate(url, {
+      stopAt: (location) => location.pathname === '/app',
+    })
+    const after = Date.now()
+
+    const [expiresAt, ...more] = await sessionExpiries(web)
+    expect(more).toEqual([])
+    expect(expiresAt).toBeGreaterThanOrEqual(before + sessionLifeMs)
+    expect(expiresAt).toBeLessThanOrEqual(after + sessionLifeMs)
+    expect(sessionCookiesOf(callback)).toEqual([expect.stringMatching(refreshedCookie)])
+  })
+
+  test('deleting the account clears the session cookie and sets no refreshed one, even when a refresh is due', async ({
+    web,
+  }) => {
+    const api = await startApi(web)
+    const { browser } = await signIn(api, { from: homepageSignIn })
+    await setSessionExpiry(web, new Date(Date.now() + sessionLifeMs - 2 * dayMs))
+
+    const response = await browser.fetch('/api/me', { method: 'DELETE' })
+
+    expect(response.status).toBe(200)
+    expect(sessionCookiesOf(response)).toEqual([expect.stringMatching(clearingCookie)])
   })
 
   test('sign-out ends the session, so even a kept copy of its cookie is refused', async ({
