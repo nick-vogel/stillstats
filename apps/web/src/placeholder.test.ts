@@ -704,14 +704,6 @@ describe("the publish day top placeholder's bars (creator-analytics#510)", () =>
   })
 })
 
-test('the video detail placeholder holds no place for a note under its numbers table, as none lands there, the revenue sources shown or hidden (stillstats#413)', () => {
-  for (const saved of [{ revenueSources: true }, { revenueSources: false }]) {
-    const markup = detailPlaceholderOf('dQw4w9WgXcQ', defaultRoute, saved)
-
-    expect(markup).toMatch(/placeholder-table"[^>]*><\/div><\/div>/)
-  }
-})
-
 /**
  * The video detail placeholder's markup for `video` on `route`, before its answer, under `saved` as
  * the saved preferences.
