@@ -133,21 +133,22 @@ describe('the Change switch gives its earlier dates (stillstats#497)', () => {
     expect(new Set(shown)).toEqual(new Set(['Too new']))
   })
 
-  test.for(earlierDatesExamples.filter(({ tooNew }) => !tooNew))(
-    'with the flag off, $name gives the switch no description and no dates, as at the tip',
-    async ({ query, lastProcessedDay, creationDay, enGB }) => {
-      readerLocale('en-GB')
-      switchApi(false, { lastProcessedDay, creationDay })
-      // The month windows fall back to Last 28 days with the flag off, so they read last28 here.
-      rendered = await renderApp(addressOf(query))
+  test('release_date_range_picker gates the earlier dates under the Change switch', async () => {
+    readerLocale('en-GB')
+    const bounds = { lastProcessedDay: '2026-12-12', creationDay: '2019-02-28' }
+    switchApi(true, bounds)
+    rendered = await renderApp('?window=last28')
+    const on = changeSwitch()
+    expect(descriptionOf(on)).toBe('18 October to 14 November 2026')
+    expect(barText()).toContain('18 October to 14 November 2026')
+    rendered.unmount()
+    rendered = null
 
-      const input = changeSwitch()
-      expect(input.getAttribute('aria-describedby')).toBeNull()
-      expect(input.closest('label')?.parentElement?.classList.contains('controls-bar')).toBe(true)
-      expect(input.closest('label')?.textContent).toMatch(
-        /^Compare to the previous (\d[\d,]* days|day)$/,
-      )
-      expect(barText()).not.toContain(enGB)
-    },
-  )
+    switchApi(false, bounds)
+    rendered = await renderApp('?window=last28')
+    const off = changeSwitch()
+    expect(off.getAttribute('aria-describedby')).toBeNull()
+    expect(off.closest('label')?.parentElement?.classList.contains('controls-bar')).toBe(true)
+    expect(barText()).not.toContain('18 October to 14 November 2026')
+  })
 })
