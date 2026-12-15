@@ -41,6 +41,7 @@ import {
   customRangeText,
   twoMonthsQuery,
 } from './custom-range.ts'
+import { DateRangePicker } from './DateRangePicker.tsx'
 import { ListSelect } from './ListSelect.tsx'
 import { everyMetric, type MetricSet } from './metric-set.ts'
 import { holdProcessedTextFitOn } from './processed-line-fit.ts'
@@ -236,79 +237,90 @@ export function ControlsBar({
 
   return (
     <div className="controls-bar" ref={ref}>
-      <Popover
-        open={open}
-        onOpenChange={(opening, details) => {
-          if (!opening) {
-            // creator-analytics#729: Chrome sends a click to the select after a choice from its
-            // native menu, and the Popover that choice opened reads it as a press outside. A press
-            // on the select belongs to the select, so it leaves the Popover open.
-            const { reason, event } = details
-            if (
-              reason === 'outside-press' &&
-              event.target instanceof Node &&
-              select.current?.contains(event.target)
-            ) {
-              return details.cancel()
-            }
-            return setDraft(dismissedOf(draft, route))
-          }
-          setOpenedFrom('compact')
-          step(windowPickedOf(route, 'custom', bounds))
-        }}
-      >
+      {dateRangePicker ? (
         <div className="controls-bar-range">
-          <ListSelect
-            className="min-w-0 flex-[1_1_12rem]"
-            label={dateRangeLabel}
-            value={window}
-            options={barWindowOptionsOf(route, metrics, dateRangePicker)}
-            ref={select}
-            onChange={(picked) => {
-              setOpenedFrom('select')
-              step(windowPickedOf(route, picked, bounds))
-            }}
-          />
+          <DateRangePicker route={route} bounds={bounds} metrics={metrics} onMove={move} />
           {processedLine &&
             bounds &&
             rangeReachesLastProcessedDay(route, bounds.lastProcessedDay, publishDay) && (
               <ProcessedLine lastProcessedDay={bounds.lastProcessedDay} />
             )}
         </div>
-        {applied && (
-          <PopoverTrigger
-            ref={compact}
-            aria-label={compactRangeNameOf(applied)}
-            render={<Button variant="quiet" className="py-[0.6rem]!" />}
-          >
-            {compactRangeTextOf(applied, new Date().getFullYear())}
-          </PopoverTrigger>
-        )}
-        <PopoverContent
-          layer="top"
-          ref={popup}
-          anchor={opener}
-          initialFocus={() => focusTargetDayIn(popup.current) ?? true}
-          finalFocus={opener}
-          aria-label={customRangeText.option}
+      ) : (
+        <Popover
+          open={open}
+          onOpenChange={(opening, details) => {
+            if (!opening) {
+              // creator-analytics#729: Chrome sends a click to the select after a choice from its
+              // native menu, and the Popover that choice opened reads it as a press outside. A press
+              // on the select belongs to the select, so it leaves the Popover open.
+              const { reason, event } = details
+              if (
+                reason === 'outside-press' &&
+                event.target instanceof Node &&
+                select.current?.contains(event.target)
+              ) {
+                return details.cancel()
+              }
+              return setDraft(dismissedOf(draft, route))
+            }
+            setOpenedFrom('compact')
+            step(windowPickedOf(route, 'custom', bounds))
+          }}
         >
-          {fields && (
-            <ChunkErrorBoundary>
-              <Suspense fallback={null}>
-                <CustomRangeCalendar
-                  fields={fields}
-                  bounds={bounds}
-                  error={error}
-                  months={months}
-                  onPick={(day) => setDraft(dayPickedOf(draft, route, bounds, day))}
-                  onApply={() => step(appliedOf(draft, route, bounds))}
-                />
-                <FocusDayOnShow popup={popup} />
-              </Suspense>
-            </ChunkErrorBoundary>
+          <div className="controls-bar-range">
+            <ListSelect
+              className="min-w-0 flex-[1_1_12rem]"
+              label={dateRangeLabel}
+              value={window}
+              options={barWindowOptionsOf(route, metrics, dateRangePicker)}
+              ref={select}
+              onChange={(picked) => {
+                setOpenedFrom('select')
+                step(windowPickedOf(route, picked, bounds))
+              }}
+            />
+            {processedLine &&
+              bounds &&
+              rangeReachesLastProcessedDay(route, bounds.lastProcessedDay, publishDay) && (
+                <ProcessedLine lastProcessedDay={bounds.lastProcessedDay} />
+              )}
+          </div>
+          {applied && (
+            <PopoverTrigger
+              ref={compact}
+              aria-label={compactRangeNameOf(applied)}
+              render={<Button variant="quiet" className="py-[0.6rem]!" />}
+            >
+              {compactRangeTextOf(applied, new Date().getFullYear())}
+            </PopoverTrigger>
           )}
-        </PopoverContent>
-      </Popover>
+          <PopoverContent
+            layer="top"
+            ref={popup}
+            anchor={opener}
+            initialFocus={() => focusTargetDayIn(popup.current) ?? true}
+            finalFocus={opener}
+            aria-label={customRangeText.option}
+          >
+            {fields && (
+              <ChunkErrorBoundary>
+                <Suspense fallback={null}>
+                  <CustomRangeCalendar
+                    fields={fields}
+                    bounds={bounds}
+                    error={error}
+                    months={months}
+                    onPick={(day) => setDraft(dayPickedOf(draft, route, bounds, day))}
+                    onApply={() => step(appliedOf(draft, route, bounds))}
+                  />
+                  <FocusDayOnShow popup={popup} />
+                </Suspense>
+              </ChunkErrorBoundary>
+            )}
+          </PopoverContent>
+        </Popover>
+      )}
       {children}
       {barShowsFormat(route) && (
         <SegmentedControl

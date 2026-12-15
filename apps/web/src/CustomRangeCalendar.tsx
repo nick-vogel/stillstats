@@ -50,6 +50,7 @@ export function CustomRangeCalendar({
   bounds,
   error,
   months,
+  status,
   onPick,
   onApply,
 }: {
@@ -57,6 +58,8 @@ export function CustomRangeCalendar({
   bounds: RangeBounds | null
   error: string | null
   months: 1 | 2
+  /** Optional count ("30 days", "1 day") or hint ("Pick an end day.") shown by the date picker. */
+  status?: string | null
   onPick: (day: string) => void
   onApply: () => void
 }) {
@@ -96,9 +99,22 @@ export function CustomRangeCalendar({
         }}
       />
       {error && <p role="alert">{error}</p>}
-      <Button variant="quiet" type="submit" className="py-[0.6rem]!">
-        {customRangeText.apply}
-      </Button>
+      {status === undefined ? (
+        <Button variant="quiet" type="submit" className="py-[0.6rem]!">
+          {customRangeText.apply}
+        </Button>
+      ) : (
+        <div className="date-picker-custom-footer">
+          {status && (
+            <p className="date-picker-custom-status" data-slot="picker-custom-status">
+              {status}
+            </p>
+          )}
+          <Button variant="quiet" type="submit" className="py-[0.6rem]!">
+            {customRangeText.apply}
+          </Button>
+        </div>
+      )}
     </form>
   )
 }

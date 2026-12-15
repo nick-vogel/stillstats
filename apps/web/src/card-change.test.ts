@@ -26,6 +26,7 @@ import {
 import { everythingSaved } from './layout-seeds.ts'
 import { failedSaveNotice } from './preferences.ts'
 import { videosLinkText } from './sidebar.ts'
+import { windowOptions } from './windows.ts'
 
 vi.mock('./analytics.ts', () => ({ track: vi.fn() }))
 
@@ -826,8 +827,37 @@ describe('the switch in the controls bar that turns the change on and off (still
     return api.requests.filter(({ method, path }) => `${method} ${path}` === summaryRead).length
   }
 
-  /** Picks a window in the controls bar's Date range select, as `video-player.test.ts` does. */
+  /** Picks a window in the controls bar's Date range control (select or picker). */
   async function chooseWindow(value: string): Promise<void> {
+    const trigger = rendered?.container.querySelector<HTMLButtonElement>(
+      '.controls-bar button[aria-label^="Date range,"]',
+    )
+    if (trigger) {
+      await act(async () => trigger.click())
+      await settle()
+      const dialog = document.querySelector<HTMLElement>('[role="dialog"]')
+      if (!dialog) throw new Error('No Date range picker dialog')
+      const label = windowOptions.find((option) => option.value === value)?.label
+      if (!label) throw new Error(`Unknown window ${value}`)
+      if (value.startsWith('first') && !dialog.textContent?.includes('Day one is the day')) {
+        const afterPublish = [...dialog.querySelectorAll<HTMLButtonElement>('button')].find(
+          (button) =>
+            button.querySelector('[data-slot="picker-row-label"]')?.textContent?.trim() ===
+            'After publish',
+        )
+        if (!afterPublish) throw new Error('No After publish action')
+        await act(async () => afterPublish.click())
+        await settle()
+      }
+      const row = [...dialog.querySelectorAll<HTMLButtonElement>('button')].find(
+        (button) =>
+          button.querySelector('[data-slot="picker-row-label"]')?.textContent?.trim() === label,
+      )
+      if (!row) throw new Error(`No picker row ${label}`)
+      await act(async () => row.click())
+      await settle()
+      return
+    }
     const select = [...(rendered?.container.querySelectorAll('label') ?? [])]
       .find((label) => label.firstChild?.textContent === dateRangeLabel)
       ?.querySelector('select')
@@ -1391,6 +1421,25 @@ describe('the summary read over every short run of window, switch, save and read
     }
 
     async function chooseWindow(value: string): Promise<void> {
+      const trigger = container.querySelector<HTMLButtonElement>(
+        '.controls-bar button[aria-label^="Date range,"]',
+      )
+      if (trigger) {
+        await act(async () => trigger.click())
+        await settle()
+        const dialog = document.querySelector<HTMLElement>('[role="dialog"]')
+        if (!dialog) throw new Error('No Date range picker dialog')
+        const label = windowOptions.find((option) => option.value === value)?.label
+        if (!label) throw new Error(`Unknown window ${value}`)
+        const row = [...dialog.querySelectorAll<HTMLButtonElement>('button')].find(
+          (button) =>
+            button.querySelector('[data-slot="picker-row-label"]')?.textContent?.trim() === label,
+        )
+        if (!row) throw new Error(`No picker row ${label}`)
+        await act(async () => row.click())
+        await settle()
+        return
+      }
       const select = [...container.querySelectorAll('label')]
         .find((label) => label.firstChild?.textContent === dateRangeLabel)
         ?.querySelector('select')

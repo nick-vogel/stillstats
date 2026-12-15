@@ -16,6 +16,7 @@ import {
   settle,
   withChartGrouping,
 } from './fake-api.ts'
+import { windowOptions } from './windows.ts'
 
 vi.mock('./analytics.ts', () => ({ track: vi.fn() }))
 
@@ -54,11 +55,105 @@ function dateRangeSelect(): HTMLSelectElement {
   return select
 }
 
+function dateRangeTrigger(): HTMLButtonElement {
+  const button = rendered?.container.querySelector<HTMLButtonElement>(
+    '.controls-bar button[aria-label^="Date range,"]',
+  )
+  if (!button) throw new Error(`No ${dateRangeLabel} trigger`)
+  return button
+}
+
 function optionValuesOf(select: HTMLSelectElement): string[] {
   return [...select.options].map((option) => option.value)
 }
 
+function labelForWindow(value: string): string {
+  const label = windowOptions.find((option) => option.value === value)?.label
+  if (!label) throw new Error(`Unknown window ${value}`)
+  return label
+}
+
+function valueForLabel(label: string): string {
+  const value = windowOptions.find((option) => option.label === label)?.value
+  if (!value) throw new Error(`Unknown window label ${label}`)
+  return value
+}
+
+async function pickerWindowValues(): Promise<string[]> {
+  const trigger = dateRangeTrigger()
+  await act(async () => {
+    trigger.click()
+  })
+  await settle()
+  const dialog = document.querySelector<HTMLElement>('[role="dialog"]')
+  if (!dialog) throw new Error('No picker dialog')
+  const recent = [
+    ...dialog.querySelectorAll<HTMLButtonElement>('[data-slot="picker-recent"] button'),
+  ].map((button) =>
+    valueForLabel(
+      button.querySelector('[data-slot="picker-row-label"]')?.textContent?.trim() ?? '',
+    ),
+  )
+  const actions = [
+    ...dialog.querySelectorAll<HTMLButtonElement>('[data-slot="picker-actions"] button'),
+  ]
+  const hasCustom = actions.some(
+    (button) =>
+      button.querySelector('[data-slot="picker-row-label"]')?.textContent?.trim() ===
+      'Custom range',
+  )
+  const afterPublishButton = actions.find(
+    (button) =>
+      button.querySelector('[data-slot="picker-row-label"]')?.textContent?.trim() ===
+      'After publish',
+  )
+  let afterPublish: string[] = []
+  if (afterPublishButton) {
+    await act(async () => {
+      afterPublishButton.click()
+    })
+    await settle()
+    afterPublish = [
+      ...dialog.querySelectorAll<HTMLButtonElement>('[data-slot="picker-list"] button'),
+    ].map((button) =>
+      valueForLabel(
+        button.querySelector('[data-slot="picker-row-label"]')?.textContent?.trim() ?? '',
+      ),
+    )
+  }
+  const close = dialog.querySelector<HTMLButtonElement>('button[aria-label="Close date range"]')
+  if (close) {
+    await act(async () => {
+      close.click()
+    })
+    await settle()
+  }
+  return [...recent, ...(hasCustom ? ['custom'] : []), ...afterPublish]
+}
+
 async function chooseWindow(value: string): Promise<void> {
+  const trigger = rendered?.container.querySelector<HTMLButtonElement>(
+    '.controls-bar button[aria-label^="Date range,"]',
+  )
+  if (trigger) {
+    await act(async () => {
+      trigger.click()
+    })
+    await settle()
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"]')
+    if (!dialog) throw new Error('No picker dialog')
+    const target = labelForWindow(value)
+    const row = [...dialog.querySelectorAll<HTMLButtonElement>('button')].find(
+      (button) =>
+        button.querySelector('[data-slot="picker-row-label"]')?.textContent?.trim() === target,
+    )
+    if (!row) throw new Error(`No picker row "${target}"`)
+    await act(async () => {
+      row.click()
+    })
+    await settle()
+    return
+  }
   const select = dateRangeSelect()
   await act(async () => {
     select.value = value
@@ -93,12 +188,12 @@ describe('Last 12 months and Last 24 months in the date range control (stillstat
       'the channel screen',
       '?window=last28',
       [
-        'lifetime',
         'last7',
         'last28',
         'last90',
         'last12months',
         'last24months',
+        'lifetime',
         'custom',
         'first1',
         'first7',
@@ -124,12 +219,12 @@ describe('Last 12 months and Last 24 months in the date range control (stillstat
       "a video's detail screen",
       'videos/video-1?window=last28',
       [
-        'lifetime',
         'last7',
         'last28',
         'last90',
         'last12months',
         'last24months',
+        'lifetime',
         'custom',
         'first1',
         'first7',
@@ -162,7 +257,7 @@ describe('Last 12 months and Last 24 months in the date range control (stillstat
     async ([_screen, address, flagOnOptions, flagOffOptions]) => {
       dateRangeApi(true)
       rendered = await renderApp(address)
-      expect(optionValuesOf(dateRangeSelect())).toEqual(flagOnOptions)
+      expect(await pickerWindowValues()).toEqual(flagOnOptions)
       rendered.unmount()
       rendered = null
 
@@ -207,9 +302,8 @@ describe('Last 12 months and Last 24 months in the date range control (stillstat
     api.lastProcessedDay = '2024-02-29'
     rendered = await renderApp('?window=last365')
 
-    const select = dateRangeSelect()
-    expect(select.value).toBe('last365')
-    expect(optionValuesOf(select)).toContain('last365')
+    expect(dateRangeTrigger().textContent?.trim()).toBe('Last 365 days')
+    expect(await pickerWindowValues()).toContain('last365')
     expect(changeSwitchName()).toBe('Compare to the previous 365 days')
     expect(
       api.requests.some(
@@ -219,8 +313,8 @@ describe('Last 12 months and Last 24 months in the date range control (stillstat
 
     await chooseWindow('last12months')
 
-    expect(dateRangeSelect().value).toBe('last12months')
-    expect(optionValuesOf(dateRangeSelect())).not.toContain('last365')
+    expect(dateRangeTrigger().textContent?.trim()).toBe('Last 12 months')
+    expect(await pickerWindowValues()).not.toContain('last365')
     expect(changeSwitchName()).toBe('Compare to the previous 366 days')
   })
 
@@ -230,7 +324,7 @@ describe('Last 12 months and Last 24 months in the date range control (stillstat
       const onApi = dateRangeApi(true)
       rendered = await renderApp(`?window=${windowName}`)
       expect(window.location.search).toBe(`?window=${windowName}`)
-      expect(dateRangeSelect().value).toBe(windowName)
+      expect(dateRangeTrigger().textContent?.trim()).toBe(labelForWindow(windowName))
       expect(
         onApi.requests.some(
           ({ path, query }) => path.endsWith('/summary') && query.get('window') === windowName,

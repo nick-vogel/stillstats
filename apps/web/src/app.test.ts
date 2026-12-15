@@ -241,6 +241,7 @@ import {
   screenLinkText,
   whatsNewHeading,
 } from './whats-new.ts'
+import { windowOptions } from './windows.ts'
 
 let rendered: RenderedApp | null = null
 
@@ -384,7 +385,95 @@ function comboboxesNamed(container: HTMLElement, name: string): HTMLSelectElemen
   )
 }
 
+function dateRangeTriggerIn(container: HTMLElement): HTMLButtonElement | null {
+  return container.querySelector<HTMLButtonElement>(
+    '.controls-bar button[aria-label^="Date range,"]',
+  )
+}
+
+async function pickerWindowsIn(container: HTMLElement): Promise<string[]> {
+  const trigger = dateRangeTriggerIn(container)
+  if (!trigger) throw new Error('No Date range picker trigger')
+  await act(async () => trigger.click())
+  await settle()
+  const dialog = document.querySelector<HTMLElement>('[role="dialog"]')
+  if (!dialog) throw new Error('No Date range picker dialog')
+  const valueForLabel = (label: string) => {
+    const found = windowOptions.find((option) => option.label === label)?.value
+    if (!found) throw new Error(`Unknown window label ${label}`)
+    return found
+  }
+  const recent = [
+    ...dialog.querySelectorAll<HTMLButtonElement>('[data-slot="picker-recent"] button'),
+  ].map((button) =>
+    valueForLabel(
+      button.querySelector('[data-slot="picker-row-label"]')?.textContent?.trim() ?? '',
+    ),
+  )
+  const actions = [
+    ...dialog.querySelectorAll<HTMLButtonElement>('[data-slot="picker-actions"] button'),
+  ]
+  const hasCustom = actions.some(
+    (button) =>
+      button.querySelector('[data-slot="picker-row-label"]')?.textContent?.trim() ===
+      'Custom range',
+  )
+  const afterPublishAction = actions.find(
+    (button) =>
+      button.querySelector('[data-slot="picker-row-label"]')?.textContent?.trim() ===
+      'After publish',
+  )
+  let afterPublish: string[] = []
+  if (afterPublishAction) {
+    await act(async () => afterPublishAction.click())
+    await settle()
+    afterPublish = [
+      ...dialog.querySelectorAll<HTMLButtonElement>('[data-slot="picker-list"] button'),
+    ].map((button) =>
+      valueForLabel(
+        button.querySelector('[data-slot="picker-row-label"]')?.textContent?.trim() ?? '',
+      ),
+    )
+  }
+  const close = dialog.querySelector<HTMLButtonElement>('button[aria-label="Close date range"]')
+  if (close) {
+    await act(async () => close.click())
+    await settle()
+  }
+  return [...recent, ...(hasCustom ? ['custom'] : []), ...afterPublish]
+}
+
 async function choose(container: HTMLElement, label: string, value: string): Promise<void> {
+  if (label === 'Date range') {
+    const trigger = dateRangeTriggerIn(container)
+    if (trigger) {
+      await act(async () => trigger.click())
+      await settle()
+      const dialog = document.querySelector<HTMLElement>('[role="dialog"]')
+      if (!dialog) throw new Error('No Date range picker dialog')
+      const targetLabel = windowOptions.find((option) => option.value === value)?.label
+      if (!targetLabel) throw new Error(`Unknown window ${value}`)
+      if (value.startsWith('first') && !dialog.textContent?.includes('Day one is the day')) {
+        const afterPublish = [...dialog.querySelectorAll<HTMLButtonElement>('button')].find(
+          (button) =>
+            button.querySelector('[data-slot="picker-row-label"]')?.textContent?.trim() ===
+            'After publish',
+        )
+        if (!afterPublish) throw new Error('No After publish action')
+        await act(async () => afterPublish.click())
+        await settle()
+      }
+      const row = [...dialog.querySelectorAll<HTMLButtonElement>('button')].find(
+        (button) =>
+          button.querySelector('[data-slot="picker-row-label"]')?.textContent?.trim() ===
+          targetLabel,
+      )
+      if (!row) throw new Error(`No picker row "${targetLabel}"`)
+      await act(async () => row.click())
+      await settle()
+      return
+    }
+  }
   const select = selectNamed(container, label)
   await act(async () => {
     select.value = value
@@ -1232,7 +1321,7 @@ describe('the video list in Revenue only (stillstats#103)', () => {
     expect(container.textContent).not.toContain(minImpressionsLabel)
     expect(selectNamed(container, 'Videos per page')).not.toBeNull()
     expect(switchNamed(container, 'Show unlisted and private')).not.toBeNull()
-    expect(selectNamed(container, 'Date range')).not.toBeNull()
+    expect(dateRangeTriggerIn(container) ?? selectNamed(container, 'Date range')).not.toBeNull()
     expect(groupNamed(container, 'radiogroup', formatLabel)).not.toBeNull()
 
     await click(buttonNamed(container, 'Show revenue sources'))
@@ -3262,8 +3351,10 @@ describe('the channel summary and its charts in Revenue only (stillstats#102)', 
     [...container.querySelectorAll('.metric-chart h2')].map(({ textContent }) => textContent)
   const notesIn = (container: HTMLElement) =>
     [...container.querySelectorAll('p.note')].map(({ textContent }) => textContent)
-  const windowsIn = (container: HTMLElement) =>
-    [...selectNamed(container, 'Date range').options].map(({ value }) => value)
+  const windowsIn = async (container: HTMLElement) =>
+    dateRangeTriggerIn(container)
+      ? pickerWindowsIn(container)
+      : [...selectNamed(container, 'Date range').options].map(({ value }) => value)
   const pressedModeIn = (container: HTMLElement) =>
     container.querySelector('.metric-charts-modes [aria-pressed="true"]')?.textContent
 
@@ -3411,7 +3502,7 @@ describe('the channel summary and its charts in Revenue only (stillstats#102)', 
     withDateRangePicker(revenueOnlyApi(), false)
     const { container } = await render()
 
-    expect(windowsIn(container)).toEqual([
+    expect(await windowsIn(container)).toEqual([
       'lifetime',
       'last7',
       'last28',
@@ -3425,13 +3516,13 @@ describe('the channel summary and its charts in Revenue only (stillstats#102)', 
     withDateRangePicker(revenueOnlyApi(), true)
     const { container } = await render()
 
-    expect(windowsIn(container)).toEqual([
-      'lifetime',
+    expect(await pickerWindowsIn(container)).toEqual([
       'last7',
       'last28',
       'last90',
       'last12months',
       'last24months',
+      'lifetime',
       'custom',
     ])
   })
@@ -3442,7 +3533,13 @@ describe('the channel summary and its charts in Revenue only (stillstats#102)', 
       revenueOnlyApi()
       const { container } = await render(`?window=${window}`)
 
-      expect(selectNamed(container, 'Date range').value).toBe(window)
+      const trigger = dateRangeTriggerIn(container)
+      if (trigger) {
+        const expected = windowOptions.find((option) => option.value === window)?.label
+        expect(trigger.textContent?.trim()).toBe(expected)
+      } else {
+        expect(selectNamed(container, 'Date range').value).toBe(window)
+      }
       expect(container.querySelector('.video-list')).not.toBeNull()
       expect(container.querySelector('.launch-chart, .publish-day-top')).toBeNull()
       expect(
@@ -3481,7 +3578,7 @@ describe('the channel summary and its charts in Revenue only (stillstats#102)', 
     ])
     expect(pressedModeIn(container)).toBe('Running total')
     expect(container.querySelector('.upload-markers')).not.toBeNull()
-    expect(windowsIn(container)).toContain('first7')
+    expect(await windowsIn(container)).toContain('first7')
   })
 
   // With the toggles on, the saved chart choice of the four charts shows them in the layout's card
@@ -3528,7 +3625,7 @@ describe('the channel summary and its charts in Revenue only (stillstats#102)', 
       ])
       expect(pressedModeIn(container)).toBe('Running total')
       expect(container.querySelector('.upload-markers')).not.toBeNull()
-      expect(windowsIn(container)).toContain('first7')
+      expect(await windowsIn(container)).toContain('first7')
     },
   )
 
@@ -6135,8 +6232,10 @@ describe('the Theme items in the account menu (creator-analytics#692)', () => {
  * document's body, as the account menu is, so it is found in the document. Null with it closed.
  */
 function rangePopover(): HTMLElement | null {
-  return document.querySelector<HTMLElement>(
-    `[role="dialog"][aria-label="${customRangeText.option}"]`,
+  return (
+    [...document.querySelectorAll<HTMLElement>('[role="dialog"]')].find(
+      (dialog) => accessibleNameOf(dialog, false) === customRangeText.option,
+    ) ?? null
   )
 }
 
@@ -6329,6 +6428,8 @@ function compactRangeButtonIn(container: HTMLElement): HTMLButtonElement | null 
 }
 
 describe('the custom range Popover', () => {
+  const nativeSelectApi = () => withDateRangePicker(installFakeApi(), false)
+
   /** Picks "Custom range" with focus on the select, as a person who picks in it does. */
   async function pickedFromTheSelect(container: HTMLElement): Promise<HTMLSelectElement> {
     const select = selectNamed(container, 'Date range')
@@ -6338,7 +6439,7 @@ describe('the custom range Popover', () => {
   }
 
   test('picking "Custom range" opens it, with focus on a day of the Calendar, and no Calendar in the bar', async () => {
-    installFakeApi()
+    nativeSelectApi()
     const { container } = await render()
 
     await pickedFromTheSelect(container)
@@ -6355,7 +6456,7 @@ describe('the custom range Popover', () => {
   ] as const)(
     'ArrowRight moves focus to the next day, and $name on it picks it',
     async ({ key }) => {
-      installFakeApi()
+      nativeSelectApi()
       const { container } = await render()
       await pickedFromTheSelect(container)
       const focused = document.activeElement as HTMLButtonElement
@@ -6371,7 +6472,7 @@ describe('the custom range Popover', () => {
   )
 
   test('shows two months at the desktop width', async () => {
-    installFakeApi()
+    nativeSelectApi()
     const { container } = await render()
     await pickedFromTheSelect(container)
 
@@ -6383,7 +6484,7 @@ describe('the custom range Popover', () => {
     afterEach(() => setViewport({ width: 1024, height: 768 }))
 
     test('shows one month, the one the range ends in', async () => {
-      installFakeApi()
+      nativeSelectApi()
       const { container } = await render()
       await pickedFromTheSelect(container)
 
@@ -6394,7 +6495,7 @@ describe('the custom range Popover', () => {
   })
 
   test('Escape closes it without applying, the select shows the window before, and focus is back on the select', async () => {
-    installFakeApi()
+    nativeSelectApi()
     const shown = await render()
     const { container } = shown
     const select = await pickedFromTheSelect(container)
@@ -6412,7 +6513,7 @@ describe('the custom range Popover', () => {
   })
 
   test('Apply closes it, and the bar shows "Custom range" and the compact button naming the range', async () => {
-    installFakeApi()
+    nativeSelectApi()
     const { container } = await render()
     await pickedFromTheSelect(container)
     await pickDay('2026-09-01')
@@ -6428,7 +6529,7 @@ describe('the custom range Popover', () => {
   })
 
   test('the compact button reopens it on the applied range, and closing it puts focus back on the button', async () => {
-    installFakeApi()
+    nativeSelectApi()
     const { container } = await render()
     await pickedFromTheSelect(container)
     await pickDay('2026-09-01')
@@ -6457,7 +6558,7 @@ describe('the custom range Popover', () => {
     ['the Audience screen', 'audience'],
     ["a video's page", 'videos/video-1'],
   ])('on %s, the same Calendar opens and Apply moves to the range', async (_screen, address) => {
-    installFakeApi()
+    nativeSelectApi()
     const shown = await render(address)
     await pickedFromTheSelect(shown.container)
 
@@ -11390,7 +11491,7 @@ describe('the Audience screen', () => {
     withDateRangePicker(installFakeApi(), true)
     const { container } = await render('audience')
 
-    expect([...selectNamed(container, 'Date range').options].map(({ value }) => value)).toEqual([
+    expect(await pickerWindowsIn(container)).toEqual([
       'last7',
       'last28',
       'last90',
@@ -11561,7 +11662,9 @@ describe('the four selects, found by role and name', () => {
     installFakeApi()
     const { container } = await render()
 
-    expect(comboboxesNamed(container, 'Date range')).toHaveLength(1)
+    expect(
+      dateRangeTriggerIn(container) ?? comboboxesNamed(container, 'Date range')[0],
+    ).toBeDefined()
     expect(comboboxesNamed(container, 'Channel')).toEqual([])
     expect(sidebarPickersIn(container)).toEqual([])
   })
