@@ -19,7 +19,6 @@ import {
   settle,
   withChartGrouping,
 } from './fake-api.ts'
-import { windowOptions } from './windows.ts'
 
 vi.mock('./analytics.ts', () => ({ track: vi.fn() }))
 
@@ -66,12 +65,6 @@ function dateRangeTrigger(): HTMLButtonElement {
 
 function optionValuesOf(select: HTMLSelectElement): string[] {
   return [...select.options].map((option) => option.value)
-}
-
-function labelForWindow(value: string): string {
-  const label = windowOptions.find((option) => option.value === value)?.label
-  if (!label) throw new Error(`Unknown window ${value}`)
-  return label
 }
 
 async function pickerWindowValues(): Promise<string[]> {
@@ -245,13 +238,16 @@ describe('Last 12 months and Last 24 months in the date range control (stillstat
     expect(changeSwitchName()).toBe('Compare to the previous 366 days')
   })
 
-  test.for(['last12months', 'last24months'] as const)(
+  test.for([
+    ['last12months', 'Last 12 months'],
+    ['last24months', 'Last 24 months'],
+  ] as const)(
     '?window=%s reads the month window with the flag on and falls back to last28 with the flag off',
-    async (windowName) => {
+    async ([windowName, expectedLabel]) => {
       const onApi = dateRangeApi(true)
       rendered = await renderApp(`?window=${windowName}`)
       expect(window.location.search).toBe(`?window=${windowName}`)
-      expect(dateRangeTrigger().textContent?.trim()).toBe(labelForWindow(windowName))
+      expect(dateRangeTrigger().textContent?.trim()).toBe(expectedLabel)
       expect(
         onApi.requests.some(
           ({ path, query }) => path.endsWith('/summary') && query.get('window') === windowName,

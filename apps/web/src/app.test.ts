@@ -244,7 +244,6 @@ import {
   screenLinkText,
   whatsNewHeading,
 } from './whats-new.ts'
-import { windowOptions } from './windows.ts'
 
 let rendered: RenderedApp | null = null
 
@@ -1228,7 +1227,7 @@ describe('the video list in Revenue only (stillstats#103)', () => {
     [...container.querySelectorAll('.video-list p.note')].map(({ textContent }) => textContent)
 
   test('the list shows Video, Published and Revenue, and the sources once shown, with no Columns group, traffic source or minimum impressions, and the other controls stay', async () => {
-    revenueOnlyListApi()
+    withDateRangePicker(revenueOnlyListApi(), false)
     const { container } = await render()
 
     expect(headingsOf(container)).toEqual(['Video', 'Published', 'Revenue'])
@@ -1237,7 +1236,7 @@ describe('the video list in Revenue only (stillstats#103)', () => {
     expect(container.textContent).not.toContain(minImpressionsLabel)
     expect(selectNamed(container, 'Videos per page')).not.toBeNull()
     expect(switchNamed(container, 'Show unlisted and private')).not.toBeNull()
-    expect(dateRangeTriggerIn(container) ?? selectNamed(container, 'Date range')).not.toBeNull()
+    expect(selectNamed(container, 'Date range')).not.toBeNull()
     expect(groupNamed(container, 'radiogroup', formatLabel)).not.toBeNull()
 
     await click(buttonNamed(container, 'Show revenue sources'))
@@ -3446,16 +3445,10 @@ describe('the channel summary and its charts in Revenue only (stillstats#102)', 
   test.for(['first7', 'first1'])(
     'an address with %s still opens, naming it in the date range, with no launch chart, no "Publish day" list and no summary in its place',
     async (window) => {
-      revenueOnlyApi()
+      withDateRangePicker(revenueOnlyApi(), false)
       const { container } = await render(`?window=${window}`)
 
-      const trigger = dateRangeTriggerIn(container)
-      if (trigger) {
-        const expected = windowOptions.find((option) => option.value === window)?.label
-        expect(trigger.textContent?.trim()).toBe(expected)
-      } else {
-        expect(selectNamed(container, 'Date range').value).toBe(window)
-      }
+      expect(selectNamed(container, 'Date range').value).toBe(window)
       expect(container.querySelector('.video-list')).not.toBeNull()
       expect(container.querySelector('.launch-chart, .publish-day-top')).toBeNull()
       expect(
@@ -11575,12 +11568,10 @@ describe('the four selects, found by role and name', () => {
   })
 
   test('Channel is not on view with one channel', async () => {
-    installFakeApi()
+    withDateRangePicker(installFakeApi(), false)
     const { container } = await render()
 
-    expect(
-      dateRangeTriggerIn(container) ?? comboboxesNamed(container, 'Date range')[0],
-    ).toBeDefined()
+    expect(comboboxesNamed(container, 'Date range')).toHaveLength(1)
     expect(comboboxesNamed(container, 'Channel')).toEqual([])
     expect(sidebarPickersIn(container)).toEqual([])
   })
