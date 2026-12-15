@@ -14,15 +14,10 @@ export default defineConfig({
   // The web app's `@/` alias (apps/web/vite.config.ts), for its tests that render the app here.
   resolve: { alias: { '@': fileURLToPath(new URL('./apps/web/src', import.meta.url)) } },
   test: {
-    // The env wrapper's tests (scripts/lib), with the packages', so CI runs them bare. The eval
-    // task set's own tests (evals/), never the hidden tests its tasks hold. The lint rules' fixture
-    // tests (lint/).
-    include: [
-      '{apps,packages}/*/{src,test}/**/*.test.ts',
-      'scripts/**/*.test.mjs',
-      'evals/**/*.test.mjs',
-      'lint/**/*.test.mjs',
-    ],
+    // App and package suites only; non-app tooling suites (scripts, lint fixtures, eval graders)
+    // run through vitest.tooling.config.ts (`pnpm test:tooling`, `pnpm test:evals`) and CI's
+    // parallel `tooling` job without booting Postgres.
+    include: ['{apps,packages}/*/{src,test}/**/*.test.ts'],
     globalSetup: ['packages/database/test/global-setup.ts'],
     hookTimeout: 120_000,
     maxWorkers: 2,

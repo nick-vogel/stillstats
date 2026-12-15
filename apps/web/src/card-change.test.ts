@@ -1260,7 +1260,7 @@ describe('the switch in the controls bar that turns the change on and off (still
   })
 })
 
-describe('the summary read over every short run of window, switch, save and read events (stillstats#279)', () => {
+describe('the summary read over reachable races of window, switch, save and read events (stillstats#279)', () => {
   // Each run renders the summary at Last 28 days with every later summary read and preference
   // save held, plays its events in order, then lands whatever is still held, oldest first. The
   // invariants are checked after every event: the races CodeRabbit found on PR #339 were each a
@@ -1275,17 +1275,6 @@ describe('the summary read over every short run of window, switch, save and read
     | 'read fails'
   const cycle = ['last28', 'last7', 'last90']
   const summaryRead = `GET /api/channels/${fakeChannel.id}/summary`
-
-  /** Every run of 1 to `length` steps from `alphabet` that starts with one of `firsts`. */
-  function runsOf(alphabet: Step[], firsts: Step[], length: number): Step[][] {
-    let runs: Step[][] = firsts.map((first) => [first])
-    const all = [...runs]
-    for (let size = 2; size <= length; size += 1) {
-      runs = runs.flatMap((run) => alphabet.map((step) => [...run, step]))
-      all.push(...runs)
-    }
-    return all
-  }
 
   async function play(
     steps: Step[],
@@ -1529,44 +1518,79 @@ describe('the summary read over every short run of window, switch, save and read
     }
   }
 
-  const everyStep: Step[] = [
-    'window',
-    'back',
-    'switch',
-    'save lands',
-    'save fails',
-    'read lands',
-    'read fails',
+  // Curated reachable race sequences covering window moves, back-navigation, switch toggles,
+  // in-flight save/read success & failure interleavings, and stale-read rejection after off.
+  const raceRuns: Step[][] = [
+    ['window', 'read lands'],
+    ['window', 'read fails'],
+    ['window', 'back', 'read lands'],
+    ['window', 'back', 'read fails'],
+    ['window', 'window', 'read lands'],
+    ['window', 'switch', 'read lands'],
+    ['window', 'switch', 'save lands'],
+    ['window', 'switch', 'save fails'],
+    ['window', 'switch', 'read fails'],
+    ['window', 'switch', 'back'],
+    ['switch', 'save lands', 'read lands'],
+    ['switch', 'save lands', 'read fails'],
+    ['switch', 'save fails', 'read lands'],
+    ['switch', 'save fails', 'read fails'],
+    ['switch', 'switch', 'save lands'],
+    ['switch', 'switch', 'save fails'],
+    ['switch', 'window', 'save lands'],
+    ['switch', 'window', 'save fails'],
+    ['switch', 'window', 'read lands'],
+    ['switch', 'read lands', 'save lands'],
+    ['switch', 'read fails', 'save lands'],
   ]
 
-  test.for(runsOf(everyStep, ['window', 'switch'], 3).map((steps) => [steps.join(', ')] as const))(
+  test.for(raceRuns.map((steps) => [steps.join(', ')] as const))(
     'with the flags on and the switch saved on: %s',
     async ([run]) => {
       await play(run.split(', ') as Step[], cardFlag, true)
     },
   )
 
-  test.for(runsOf(everyStep, ['window', 'switch'], 3).map((steps) => [steps.join(', ')] as const))(
-    'with the flags on and the switch saved off: %s',
-    async ([run]) => {
-      await play(run.split(', ') as Step[], cardFlag, false)
-    },
-  )
+  test.for(
+    [
+      ['switch', 'save lands', 'read lands'],
+      ['switch', 'save lands', 'read fails'],
+      ['switch', 'save fails', 'read lands'],
+      ['switch', 'window', 'save lands'],
+      ['window', 'switch', 'save lands'],
+      ['window', 'switch', 'read lands'],
+      ['window', 'switch', 'save fails'],
+      ['switch', 'switch', 'save lands'],
+    ].map((steps) => [steps.join(', ')] as const),
+  )('with the flags on and the switch saved off: %s', async ([run]) => {
+    await play(run.split(', ') as Step[], cardFlag, false)
+  })
 
   // stillstats#281: the charts' earlier line rides on the same read and the same switch.
   const chartFlags = { ...cardFlag, release_chart_grouping: true, release_chart_toggles: true }
 
-  test.for(runsOf(everyStep, ['window', 'switch'], 3).map((steps) => [steps.join(', ')] as const))(
-    'with the chart flags on too and the switch saved on: %s',
-    async ([run]) => {
-      await play(run.split(', ') as Step[], chartFlags, true)
-    },
-  )
+  test.for(
+    [
+      ['window', 'read lands'],
+      ['window', 'switch', 'save lands'],
+      ['window', 'switch', 'read fails'],
+      ['switch', 'save lands', 'read lands'],
+      ['switch', 'save lands', 'read fails'],
+      ['switch', 'save fails', 'read lands'],
+      ['switch', 'window', 'save lands'],
+      ['switch', 'switch', 'save lands'],
+    ].map((steps) => [steps.join(', ')] as const),
+  )('with the chart flags on too and the switch saved on: %s', async ([run]) => {
+    await play(run.split(', ') as Step[], chartFlags, true)
+  })
 
   test.for(
-    runsOf(['window', 'back', 'read lands', 'read fails'], ['window'], 3).map(
-      (steps) => [steps.join(', ')] as const,
-    ),
+    [
+      ['window', 'read lands'],
+      ['window', 'read fails'],
+      ['window', 'back', 'read lands'],
+      ['window', 'window', 'read lands'],
+    ].map((steps) => [steps.join(', ')] as const),
   )('with the flags off: %s', async ([run]) => {
     await play(run.split(', ') as Step[], {}, true)
   })

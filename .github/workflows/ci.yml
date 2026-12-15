@@ -143,27 +143,48 @@ jobs:
         if: steps.production.outputs.differs == 'true'
         run: pnpm test
 
+  # Non-app tooling suites split out of default `pnpm test` (scripts, Biome lint plugin fixtures,
+  # and eval graders). None need Postgres or `pnpm build`, and all feed the required `check` job.
+  tooling:
+    name: Scripts, lint rules and eval graders
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test:tooling
+      - run: pnpm test:evals
+
   # The check the branch protection on main requires by this exact name. A matrix job reports one
   # check per shard, under the shard's name. A required job that is skipped reports success
   # (GitHub Docs, "Using conditions to control job execution"), so this one runs on any result of
-  # the shards and the production-values check, a cancelled run included, and fails unless each
-  # passed.
+  # the shards, the tooling suites and the production-values check, a cancelled run included, and
+  # fails unless each passed.
   check:
     name: Lint, type check and test
-    needs: [test, flag-values]
+    needs: [test, flag-values, tooling]
     if: ${{ always() && github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Every shard and the production-values check passed
+      - name: Every shard, tooling suite and production-values check passed
         env:
           SHARDS: ${{ needs.test.result }}
           FLAG_VALUES: ${{ needs.flag-values.result }}
+          TOOLING: ${{ needs.tooling.result }}
         run: |
           echo "The shards ended in: $SHARDS"
           echo "The production-values check ended in: $FLAG_VALUES"
+          echo "The tooling suites ended in: $TOOLING"
           test "$SHARDS" = success
           test "$FLAG_VALUES" = success
+          test "$TOOLING" = success
 
   # The smoke run covers what the test suite cannot: the migrations run from the API image as the
   # migration role, the API serves the site and the web app, and pg-boss in the running worker

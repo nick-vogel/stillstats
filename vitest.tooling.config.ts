@@ -1,0 +1,11 @@
+import { defineConfig } from 'vitest/config'
+
+// Non-app tooling suites (scripts, Biome lint plugin fixtures, and eval graders). Kept out of the
+// default `pnpm test` loop so local runs skip them and never boot Postgres for them; CI gates all
+// three in the parallel `tooling` job feeding `Lint, type check and test`.
+export default defineConfig({
+  test: {
+    include: ['scripts/**/*.test.mjs', 'lint/**/*.test.mjs', 'evals/**/*.test.mjs'],
+    maxWorkers: 2,
+  },
+})
