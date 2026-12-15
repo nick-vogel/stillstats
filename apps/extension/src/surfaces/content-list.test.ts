@@ -64,10 +64,12 @@ const fixture = readFileSync(
 const fixtureUrl = /^<!-- (\S+) /.exec(fixture)?.[1] ?? ''
 const channelId = 'UC8mOjhMBTyPPScCF9vYtwFg'
 
+let parsedFixtureRoot: HTMLElement | undefined
+
 /** Puts the saved Content list in the jsdom document, as Chrome drew it. */
 function loadContentList(): void {
-  const page = new DOMParser().parseFromString(fixture, 'text/html')
-  document.replaceChild(document.importNode(page.documentElement, true), document.documentElement)
+  parsedFixtureRoot ??= new DOMParser().parseFromString(fixture, 'text/html').documentElement
+  document.replaceChild(document.importNode(parsedFixtureRoot, true), document.documentElement)
 }
 
 const studioList = () => document.querySelector('#video-list')

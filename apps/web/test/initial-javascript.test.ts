@@ -3,12 +3,12 @@
 // it is. It builds with the released notes, as the API image does, but without the GlitchTip DSN
 // the image's build carries. The PR for stillstats#220 shows it red on a build with a 70 KB import
 // added to the entry.
-import { mkdtemp, readFile, stat } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build } from 'vite'
-import { beforeAll, describe, expect, test, vi } from 'vitest'
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest'
 import {
   type InitialScript,
   initialJavaScriptBudget,
@@ -33,6 +33,10 @@ beforeAll(async () => {
     build: { outDir: webRoot, emptyOutDir: true },
   })
   vi.unstubAllEnvs()
+})
+
+afterAll(async () => {
+  if (webRoot) await rm(webRoot, { recursive: true, force: true })
 })
 
 describe("the web app's initial JavaScript, as the build writes it", () => {

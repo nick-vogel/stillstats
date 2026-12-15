@@ -21,10 +21,16 @@ const urlOf = (fixture: string) => /^<!-- (\S+) /.exec(fixture)?.[1] ?? ''
 const dashboard = fixtureOf('dashboard.html')
 const contentListPage = fixtureOf('content-list.html')
 
+const parsedStudioFixtures = new Map<string, HTMLElement>()
+
 /** Puts a saved Studio page in the jsdom document, as Chrome drew it. */
 function load(fixture: string): void {
-  const page = new DOMParser().parseFromString(fixture, 'text/html')
-  document.replaceChild(document.importNode(page.documentElement, true), document.documentElement)
+  let root = parsedStudioFixtures.get(fixture)
+  if (!root) {
+    root = new DOMParser().parseFromString(fixture, 'text/html').documentElement
+    parsedStudioFixtures.set(fixture, root)
+  }
+  document.replaceChild(document.importNode(root, true), document.documentElement)
 }
 
 /** A signed-in read of a channel whose videos the API has no figures for yet. */

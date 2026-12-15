@@ -15,7 +15,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { productOrigin } from '@creator-analytics/api-types'
-import type { WebDatabase } from '@creator-analytics/database'
 import { test } from '@creator-analytics/database/testing'
 import { readReleaseContent } from '@creator-analytics/releases'
 import { fixtureContentRoot, markdownParserMarkers } from '@creator-analytics/releases/testing'
@@ -48,6 +47,7 @@ const notFoundPath = '/no-such-page'
 const siteDirectory = fileURLToPath(new URL('..', import.meta.url))
 
 let siteRoot = ''
+let cachedBuiltPages: { path: string; html: string }[] = []
 const tempDirs: string[] = []
 
 /**
@@ -64,27 +64,15 @@ async function pagesAtCleanPaths(root = siteRoot): Promise<{ path: string; file:
   })
 }
 
-/** Every page a site build holds, the not-found page included, as the API serves it. */
-async function servedPages(
-  origin: string,
-  root = siteRoot,
-): Promise<{ path: string; html: string }[]> {
-  const paths = [...(await pagesAtCleanPaths(root)).map(({ path }) => path), notFoundPath]
+/** Every page a site build holds, the not-found page included, read directly from `root`. */
+async function builtPagesIn(root = siteRoot): Promise<{ path: string; html: string }[]> {
+  const entries = [...(await pagesAtCleanPaths(root)), { path: notFoundPath, file: '404.html' }]
   return Promise.all(
-    paths.map(async (path) => ({ path, html: await (await fetch(`${origin}${path}`)).text() })),
+    entries.map(async ({ path, file }) => ({
+      path,
+      html: await readFile(join(root, file), 'utf8'),
+    })),
   )
-}
-
-/** The API started over a site build, and every page as it serves them. */
-async function servedSite(
-  web: WebDatabase,
-  root = siteRoot,
-): Promise<{
-  origin: string
-  pages: { path: string; html: string }[]
-}> {
-  const { origin } = await startApi(web, { siteRoot: root })
-  return { origin, pages: await servedPages(origin, root) }
 }
 
 /** The site built into a new temporary folder, from the release notes under `contentRoot`. */
@@ -106,14 +94,14 @@ function hrefsOf(html: string, rel: string): string[] {
     .map(([link]) => /\bhref="([^"]+)"/.exec(link)?.[1] ?? '')
 }
 
-/** Every file the served pages link with `rel`, as the API serves it, joined into one text. */
-async function servedLinks(
-  origin: string,
+/** Every local file the built pages link with `rel`, joined into one text. */
+async function builtLinks(
   pages: { html: string }[],
   rel: string,
+  root = siteRoot,
 ): Promise<string> {
   const hrefs = new Set(pages.flatMap(({ html }) => hrefsOf(html, rel)))
-  const files = [...hrefs].map(async (href) => (await fetch(new URL(href, origin))).text())
+  const files = [...hrefs].map((href) => readFile(join(root, href.replace(/^\//, '')), 'utf8'))
   return (await Promise.all(files)).join('\n')
 }
 
@@ -130,7 +118,7 @@ function elementOf(html: string, tag: string, id?: string): string {
   return new RegExp(`${opening}[\\s\\S]*?</${tag}>`).exec(html)?.[0] ?? ''
 }
 
-function homepageOf(pages: { path: string; html: string }[]): string {
+function homepageOf(pages = cachedBuiltPages): string {
   return pages.find(({ path }) => path === '/')?.html ?? ''
 }
 
@@ -224,6 +212,7 @@ beforeAll(async () => {
   vi.stubEnv('VITE_OPENPANEL_CLIENT_ID', clientIdInTheEnv)
   vi.stubEnv('VITE_GLITCHTIP_DSN', 'https://public-key@glitchtip.invalid/1')
   siteRoot = await builtSite(fixtureContentRoot)
+  cachedBuiltPages = await builtPagesIn(siteRoot)
 })
 
 afterAll(async () => {
@@ -264,9 +253,8 @@ describe('seam 1: the API serves the site', () => {
     }
   })
 
-  // Google approved OAuth verification (creator-analytics#254), so search engines may index the site.
-  test('no site page carries a robots meta tag', async ({ web }) => {
-    for (const { path, html } of (await servedSite(web)).pages) {
+  testWithoutDatabase('no site page carries a robots meta tag', () => {
+    for (const { path, html } of cachedBuiltPages) {
       expect({ path, robots: html.includes('<meta name="robots"') }).toEqual({
         path,
         robots: false,
@@ -276,21 +264,24 @@ describe('seam 1: the API serves the site', () => {
 
   // Cloudflare's Email Address Obfuscation rewrites a bare address and injects its own decode script
   // (which violates our strict CSP script-src 'self').
-  test("every email address on a site page sits inside Cloudflare's email_off markers", async ({
-    web,
-  }) => {
-    for (const { path, html } of (await servedSite(web)).pages) {
-      const outside = html.replace(/<!--email_off-->[\s\S]*?<!--\/email_off-->/g, '')
+  testWithoutDatabase(
+    "every email address on a site page sits inside Cloudflare's email_off markers",
+    () => {
+      for (const { path, html } of cachedBuiltPages) {
+        const outside = html.replace(/<!--email_off-->[\s\S]*?<!--\/email_off-->/g, '')
 
-      expect({
-        path,
-        addresses: outside.match(/[\w.+-]+@(?!\d+(?:\.\d+)?x\.)(?:[a-z\d][\w-]*\.)+[a-z]{2,}\b/gi),
-      }).toEqual({
-        path,
-        addresses: null,
-      })
-    }
-  })
+        expect({
+          path,
+          addresses: outside.match(
+            /[\w.+-]+@(?!\d+(?:\.\d+)?x\.)(?:[a-z\d][\w-]*\.)+[a-z]{2,}\b/gi,
+          ),
+        }).toEqual({
+          path,
+          addresses: null,
+        })
+      }
+    },
+  )
 
   test('no response the site serves carries X-Robots-Tag', async ({ web }) => {
     const { origin } = await startApi(web, { siteRoot })
@@ -342,47 +333,54 @@ describe('seam 1: the API serves the site', () => {
 })
 
 describe('seam 1: the page shell', () => {
-  test('the footer on every site page links /principles, /privacy, /terms and both user data policies', async ({
-    web,
-  }) => {
-    const required = [
-      '/principles',
-      '/privacy',
-      '/terms',
-      'https://developers.google.com/terms/api-services-user-data-policy',
-      'https://developer.chrome.com/docs/webstore/program-policies/limited-use',
-    ]
+  testWithoutDatabase(
+    'the footer on every site page links /principles, /privacy, /terms and both user data policies',
+    () => {
+      const required = [
+        '/principles',
+        '/privacy',
+        '/terms',
+        'https://developers.google.com/terms/api-services-user-data-policy',
+        'https://developer.chrome.com/docs/webstore/program-policies/limited-use',
+      ]
 
-    for (const { path, html } of (await servedSite(web)).pages) {
-      const footer = elementOf(html, 'footer')
-      const links = required.filter((href) => footer.includes(`href="${href}"`))
+      for (const { path, html } of cachedBuiltPages) {
+        const footer = elementOf(html, 'footer')
+        const links = required.filter((href) => footer.includes(`href="${href}"`))
 
-      expect({ path, links }).toEqual({ path, links: required })
-    }
-  })
+        expect({ path, links }).toEqual({ path, links: required })
+      }
+    },
+  )
 
-  test('the footer on every site page links every tool page the site serves', async ({ web }) => {
-    const toolPaths = (await pagesAtCleanPaths())
-      .map(({ path }) => path)
-      .filter((path) => path.startsWith('/tools/'))
+  testWithoutDatabase(
+    'the footer on every site page links every tool page the site serves',
+    async () => {
+      const toolPaths = (await pagesAtCleanPaths())
+        .map(({ path }) => path)
+        .filter((path) => path.startsWith('/tools/'))
 
-    expect(toolPaths.length).toBeGreaterThan(0)
-    for (const { path, html } of (await servedSite(web)).pages) {
-      const footer = elementOf(html, 'footer')
-      const links = toolPaths.filter((href) => footer.includes(`href="${href}"`))
+      expect(toolPaths.length).toBeGreaterThan(0)
+      for (const { path, html } of cachedBuiltPages) {
+        const footer = elementOf(html, 'footer')
+        const links = toolPaths.filter((href) => footer.includes(`href="${href}"`))
 
-      expect({ path, links }).toEqual({ path, links: toolPaths })
-    }
-  })
+        expect({ path, links }).toEqual({ path, links: toolPaths })
+      }
+    },
+  )
 
   test('every site page links a favicon the API serves as SVG', async ({ web }) => {
-    const { origin, pages } = await servedSite(web)
+    const { origin } = await startApi(web, { siteRoot })
+    const checked = new Set<string>()
 
-    for (const { path, html } of pages) {
+    for (const { path, html } of cachedBuiltPages) {
       const icons = hrefsOf(html, 'icon')
 
       expect({ path, linksAnIcon: icons.length > 0 }).toEqual({ path, linksAnIcon: true })
       for (const href of icons) {
+        if (checked.has(href)) continue
+        checked.add(href)
         const icon = await fetch(new URL(href, origin))
 
         expect({ path, href, status: icon.status, type: icon.headers.get('content-type') }).toEqual(
@@ -392,25 +390,26 @@ describe('seam 1: the page shell', () => {
     }
   })
 
-  test("every site page's header holds the wordmark, one navigation named Site, and one empty avatar place last", async ({
-    web,
-  }) => {
-    for (const { path, html } of (await servedSite(web)).pages) {
-      const header = elementOf(html, 'header')
-      const places = [...html.matchAll(/<[^>]*\bdata-avatar-place\b[^>]*>/g)]
-      const navs = [...header.matchAll(/<nav\b([^>]*)>/g)].map(([, attrs = '']) =>
-        attributeOf(attrs, 'aria-label'),
-      )
+  testWithoutDatabase(
+    "every site page's header holds the wordmark, one navigation named Site, and one empty avatar place last",
+    () => {
+      for (const { path, html } of cachedBuiltPages) {
+        const header = elementOf(html, 'header')
+        const places = [...html.matchAll(/<[^>]*\bdata-avatar-place\b[^>]*>/g)]
+        const navs = [...header.matchAll(/<nav\b([^>]*)>/g)].map(([, attrs = '']) =>
+          attributeOf(attrs, 'aria-label'),
+        )
 
-      expect({ path, places: places.length, navs }).toEqual({ path, places: 1, navs: ['Site'] })
-      expect({ path, header }).toEqual({
-        path,
-        header: expect.stringMatching(
-          /^<header class="site-header">\s*<a class="wordmark"[^>]*>[^<]*<\/a>\s*<nav\b[\s\S]*<\/nav>\s*<([a-z]+)\b[^>]*\bdata-avatar-place\b[^>]*><\/\1>\s*<\/header>$/,
-        ),
-      })
-    }
-  })
+        expect({ path, places: places.length, navs }).toEqual({ path, places: 1, navs: ['Site'] })
+        expect({ path, header }).toEqual({
+          path,
+          header: expect.stringMatching(
+            /^<header class="site-header">\s*<a class="wordmark"[^>]*>[^<]*<\/a>\s*<nav\b[\s\S]*<\/nav>\s*<([a-z]+)\b[^>]*\bdata-avatar-place\b[^>]*><\/\1>\s*<\/header>$/,
+          ),
+        })
+      }
+    },
+  )
 
   const navLinks = [
     { text: 'Thumbnail preview', href: '/tools/thumbnail-preview', newTab: false },
@@ -434,70 +433,74 @@ describe('seam 1: the page shell', () => {
     externalLinkIcon: newTab,
   }))
 
-  test("the header's navigation links each place by its href, and each new-tab link carries the web app's new-tab name and the external link icon, in the wide list and in the Menu panel alike", async ({
-    web,
-  }) => {
-    for (const { path, html } of (await servedSite(web)).pages) {
-      const { wide, panel } = siteNavOf(html)
+  testWithoutDatabase(
+    "the header's navigation links each place by its href, and each new-tab link carries the web app's new-tab name and the external link icon, in the wide list and in the Menu panel alike",
+    () => {
+      for (const { path, html } of cachedBuiltPages) {
+        const { wide, panel } = siteNavOf(html)
 
-      expect({ path, wide: navLinksOf(wide) }).toEqual({ path, wide: navLinks })
-      expect({ path, panel: navLinksOf(panel) }).toEqual({ path, panel: navLinks })
-    }
-  })
+        expect({ path, wide: navLinksOf(wide) }).toEqual({ path, wide: navLinks })
+        expect({ path, panel: navLinksOf(panel) }).toEqual({ path, panel: navLinks })
+      }
+    },
+  )
 
-  test("the header's Extensions and Menu buttons start closed, each naming the hidden element it opens", async ({
-    web,
-  }) => {
-    for (const { path, html } of (await servedSite(web)).pages) {
-      const nav = elementOf(elementOf(html, 'header'), 'nav')
-      const buttons = [...nav.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/g)].map(
-        ([, attrs = '', inner = '']) => {
-          const controls = attributeOf(attrs, 'aria-controls') ?? ''
-          const controlled = new RegExp(`<[a-z]+\\b[^>]*\\bid="${controls}"[^>]*>`).exec(nav)?.[0]
-          return {
-            text: textOf(inner),
-            type: attributeOf(attrs, 'type'),
-            expanded: attributeOf(attrs, 'aria-expanded'),
-            controlsHidden: controlled !== undefined && /\shidden[\s>=]/.test(controlled),
-          }
-        },
-      )
-
-      expect({ path, buttons }).toEqual({
-        path,
-        buttons: ['Extensions', 'Menu'].map((text) => ({
-          text,
-          type: 'button',
-          expanded: 'false',
-          controlsHidden: true,
-        })),
-      })
-    }
-  })
-
-  test('the tool page marks its two header links to itself as the current page, and no other page and no footer link carries aria-current', async ({
-    web,
-  }) => {
-    for (const { path, html } of (await servedSite(web)).pages) {
-      const current = [...elementOf(html, 'header').matchAll(/<a\b([^>]*)>/g)]
-        .filter(([, attrs = '']) => attributeOf(attrs, 'aria-current') !== null)
-        .map(
-          ([, attrs = '']) => `${attributeOf(attrs, 'href')} ${attributeOf(attrs, 'aria-current')}`,
+  testWithoutDatabase(
+    "the header's Extensions and Menu buttons start closed, each naming the hidden element it opens",
+    () => {
+      for (const { path, html } of cachedBuiltPages) {
+        const nav = elementOf(elementOf(html, 'header'), 'nav')
+        const buttons = [...nav.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/g)].map(
+          ([, attrs = '', inner = '']) => {
+            const controls = attributeOf(attrs, 'aria-controls') ?? ''
+            const controlled = new RegExp(`<[a-z]+\\b[^>]*\\bid="${controls}"[^>]*>`).exec(nav)?.[0]
+            return {
+              text: textOf(inner),
+              type: attributeOf(attrs, 'type'),
+              expanded: attributeOf(attrs, 'aria-expanded'),
+              controlsHidden: controlled !== undefined && /\shidden[\s>=]/.test(controlled),
+            }
+          },
         )
 
-      expect({ path, current }).toEqual({
-        path,
-        current:
-          path === '/tools/thumbnail-preview'
-            ? ['/tools/thumbnail-preview page', '/tools/thumbnail-preview page']
-            : [],
-      })
-      expect({ path, footer: elementOf(html, 'footer').includes('aria-current') }).toEqual({
-        path,
-        footer: false,
-      })
-    }
-  })
+        expect({ path, buttons }).toEqual({
+          path,
+          buttons: ['Extensions', 'Menu'].map((text) => ({
+            text,
+            type: 'button',
+            expanded: 'false',
+            controlsHidden: true,
+          })),
+        })
+      }
+    },
+  )
+
+  testWithoutDatabase(
+    'the tool page marks its two header links to itself as the current page, and no other page and no footer link carries aria-current',
+    () => {
+      for (const { path, html } of cachedBuiltPages) {
+        const current = [...elementOf(html, 'header').matchAll(/<a\b([^>]*)>/g)]
+          .filter(([, attrs = '']) => attributeOf(attrs, 'aria-current') !== null)
+          .map(
+            ([, attrs = '']) =>
+              `${attributeOf(attrs, 'href')} ${attributeOf(attrs, 'aria-current')}`,
+          )
+
+        expect({ path, current }).toEqual({
+          path,
+          current:
+            path === '/tools/thumbnail-preview'
+              ? ['/tools/thumbnail-preview page', '/tools/thumbnail-preview page']
+              : [],
+        })
+        expect({ path, footer: elementOf(html, 'footer').includes('aria-current') }).toEqual({
+          path,
+          footer: false,
+        })
+      }
+    },
+  )
 
   testWithoutDatabase(
     "siteShell's header and footer are the ones a built page carries, word for word (stillstats#240)",
@@ -513,21 +516,24 @@ describe('seam 1: the page shell', () => {
     },
   )
 
-  test('no site page loads a script, stylesheet or font from another origin', async ({ web }) => {
-    const { origin, pages } = await servedSite(web)
-    const css = await servedLinks(origin, pages, 'stylesheet')
+  testWithoutDatabase(
+    'no site page loads a script, stylesheet or font from another origin',
+    async () => {
+      const css = await builtLinks(cachedBuiltPages, 'stylesheet')
+      const base = 'https://stillstats.invalid'
 
-    for (const { path, html } of pages) {
-      const loads = [...html.matchAll(/<(?:script|link|img|iframe)\b[^>]*>/g)]
-        .filter(([tag]) => !tag.includes('rel="canonical"'))
-        .flatMap(([tag]) => /\b(?:src|href)="([^"]+)"/.exec(tag)?.[1] ?? [])
-      const offOrigin = loads.filter((url) => new URL(url, origin).origin !== origin)
+      for (const { path, html } of cachedBuiltPages) {
+        const loads = [...html.matchAll(/<(?:script|link|img|iframe)\b[^>]*>/g)]
+          .filter(([tag]) => !tag.includes('rel="canonical"'))
+          .flatMap(([tag]) => /\b(?:src|href)="([^"]+)"/.exec(tag)?.[1] ?? [])
+        const offOrigin = loads.filter((url) => new URL(url, base).origin !== base)
 
-      expect({ path, offOrigin }).toEqual({ path, offOrigin: [] })
-    }
-    expect(css).not.toMatch(/url\(\s*["']?(?:https?:)?\/\//)
-    expect(css).not.toMatch(/@import/)
-  })
+        expect({ path, offOrigin }).toEqual({ path, offOrigin: [] })
+      }
+      expect(css).not.toMatch(/url\(\s*["']?(?:https?:)?\/\//)
+      expect(css).not.toMatch(/@import/)
+    },
+  )
 })
 
 describe('seam 1: the content security policy', () => {
@@ -557,113 +563,119 @@ describe('seam 1: the content security policy', () => {
       })
   }
 
-  test('every site page carries one policy, before any script and any stylesheet', async ({
-    web,
-  }) => {
-    for (const { path, html } of (await servedSite(web)).pages) {
-      const policyAt = html.indexOf('http-equiv="Content-Security-Policy"')
-      const loadsAt = [...html.matchAll(/<script\b|<link\b[^>]*\brel="stylesheet"/g)].map(
-        ({ index }) => index,
-      )
+  testWithoutDatabase(
+    'every site page carries one policy, before any script and any stylesheet',
+    () => {
+      for (const { path, html } of cachedBuiltPages) {
+        const policyAt = html.indexOf('http-equiv="Content-Security-Policy"')
+        const loadsAt = [...html.matchAll(/<script\b|<link\b[^>]*\brel="stylesheet"/g)].map(
+          ({ index }) => index,
+        )
 
-      expect({ path, policies: policiesOf(html).length }).toEqual({ path, policies: 1 })
-      expect({ path, loadsBefore: loadsAt.filter((at) => at < policyAt) }).toEqual({
-        path,
-        loadsBefore: [],
-      })
-    }
-  })
+        expect({ path, policies: policiesOf(html).length }).toEqual({ path, policies: 1 })
+        expect({ path, loadsBefore: loadsAt.filter((at) => at < policyAt) }).toEqual({
+          path,
+          loadsBefore: [],
+        })
+      }
+    },
+  )
 
-  test("every site page's policy allows only the site's own origin by default and for styles and fonts, scripts from the site's origin and YouTube's player API host, and no plugin", async ({
-    web,
-  }) => {
-    for (const { path, html } of (await servedSite(web)).pages) {
-      const [policy = {}] = policiesOf(html)
-      const { 'default-src': defaultSrc, 'script-src': scriptSrc } = policy
-      const { 'style-src': styleSrc, 'font-src': fontSrc } = policy
-      const { 'object-src': objectSrc, 'base-uri': baseUri } = policy
+  testWithoutDatabase(
+    "every site page's policy allows only the site's own origin by default and for styles and fonts, scripts from the site's origin and YouTube's player API host, and no plugin",
+    () => {
+      for (const { path, html } of cachedBuiltPages) {
+        const [policy = {}] = policiesOf(html)
+        const { 'default-src': defaultSrc, 'script-src': scriptSrc } = policy
+        const { 'style-src': styleSrc, 'font-src': fontSrc } = policy
+        const { 'object-src': objectSrc, 'base-uri': baseUri } = policy
 
-      expect({ path, defaultSrc, scriptSrc, styleSrc, fontSrc, objectSrc, baseUri }).toEqual({
-        path,
-        defaultSrc: "'self'",
-        scriptSrc: "'self' https://www.youtube.com",
-        styleSrc: "'self'",
-        fontSrc: "'self'",
-        objectSrc: "'none'",
-        baseUri: "'self'",
-      })
-    }
-  })
+        expect({ path, defaultSrc, scriptSrc, styleSrc, fontSrc, objectSrc, baseUri }).toEqual({
+          path,
+          defaultSrc: "'self'",
+          scriptSrc: "'self' https://www.youtube.com",
+          styleSrc: "'self'",
+          fontSrc: "'self'",
+          objectSrc: "'none'",
+          baseUri: "'self'",
+        })
+      }
+    },
+  )
 
-  test("every site page's policy connects only to the site and the OpenPanel and GlitchTip hosts the build names", async ({
-    web,
-  }) => {
-    for (const { path, html } of (await servedSite(web)).pages) {
-      const connectSrc = policiesOf(html)[0]?.['connect-src']
+  testWithoutDatabase(
+    "every site page's policy connects only to the site and the OpenPanel and GlitchTip hosts the build names",
+    () => {
+      for (const { path, html } of cachedBuiltPages) {
+        const connectSrc = policiesOf(html)[0]?.['connect-src']
 
-      expect({ path, connectSrc }).toEqual({
-        path,
-        connectSrc: "'self' https://openpanel.invalid https://glitchtip.invalid",
-      })
-    }
-  })
+        expect({ path, connectSrc }).toEqual({
+          path,
+          connectSrc: "'self' https://openpanel.invalid https://glitchtip.invalid",
+        })
+      }
+    },
+  )
 
   const toolPagePath = '/tools/thumbnail-preview'
 
-  test("the tool page's policy allows blob: images, and no other site page's policy, the 404's included, names blob:", async ({
-    web,
-  }) => {
-    const { pages } = await servedSite(web)
-    const toolPage = pages.find(({ path }) => path === toolPagePath)?.html ?? ''
-    const otherPages = pages.filter(({ path }) => path !== toolPagePath)
+  testWithoutDatabase(
+    "the tool page's policy allows blob: images, and no other site page's policy, the 404's included, names blob:",
+    () => {
+      const toolPage = cachedBuiltPages.find(({ path }) => path === toolPagePath)?.html ?? ''
+      const otherPages = cachedBuiltPages.filter(({ path }) => path !== toolPagePath)
 
-    expect(policiesOf(toolPage)[0]?.['img-src']?.split(' ')).toContain('blob:')
-    expect(otherPages.map(({ path }) => path)).toContain(notFoundPath)
-    for (const { path, html } of otherPages) {
-      const policy = JSON.stringify(policiesOf(html))
+      expect(policiesOf(toolPage)[0]?.['img-src']?.split(' ')).toContain('blob:')
+      expect(otherPages.map(({ path }) => path)).toContain(notFoundPath)
+      for (const { path, html } of otherPages) {
+        const policy = JSON.stringify(policiesOf(html))
 
-      expect({ path, policy: policy.length > 2, blob: policy.includes('blob:') }).toEqual({
-        path,
-        policy: true,
-        blob: false,
-      })
-    }
-  })
+        expect({ path, policy: policy.length > 2, blob: policy.includes('blob:') }).toEqual({
+          path,
+          policy: true,
+          blob: false,
+        })
+      }
+    },
+  )
 
-  test('every site page but the tool page carries one policy, the tool page that policy with blob: added to img-src and no other directive different, and neither names the OpenPanel client ID', async ({
-    web,
-  }) => {
-    const { pages } = await servedSite(web)
-    const [toolPagePolicy = {}] = policiesOf(
-      pages.find(({ path }) => path === toolPagePath)?.html ?? '',
-    )
-    const policies = pages
-      .filter(({ path }) => path !== toolPagePath)
-      .map(({ html }) => policiesOf(html)[0])
-    const [first = {}] = policies
+  testWithoutDatabase(
+    'every site page but the tool page carries one policy, the tool page that policy with blob: added to img-src and no other directive different, and neither names the OpenPanel client ID',
+    () => {
+      const [toolPagePolicy = {}] = policiesOf(
+        cachedBuiltPages.find(({ path }) => path === toolPagePath)?.html ?? '',
+      )
+      const policies = cachedBuiltPages
+        .filter(({ path }) => path !== toolPagePath)
+        .map(({ html }) => policiesOf(html)[0])
+      const [first = {}] = policies
 
-    expect(policies.length).toBeGreaterThan(1)
-    expect(policies.every((policy) => JSON.stringify(policy) === JSON.stringify(first))).toBe(true)
-    expect(toolPagePolicy).toEqual({ ...first, 'img-src': `${first['img-src']} blob:` })
-    expect(JSON.stringify([first, toolPagePolicy])).not.toContain(clientIdInTheEnv)
-  })
+      expect(policies.length).toBeGreaterThan(1)
+      expect(policies.every((policy) => JSON.stringify(policy) === JSON.stringify(first))).toBe(
+        true,
+      )
+      expect(toolPagePolicy).toEqual({ ...first, 'img-src': `${first['img-src']} blob:` })
+      expect(JSON.stringify([first, toolPagePolicy])).not.toContain(clientIdInTheEnv)
+    },
+  )
 
-  test("no site page has an inline script or an inline style, which the policy's script-src and style-src 'self' would block", async ({
-    web,
-  }) => {
-    for (const { path, html } of (await servedSite(web)).pages) {
-      const inlineStyles = [
-        ...[...html.matchAll(/<[^>]*\sstyle\s*=[^>]*>/g)].map(([tag]) => tag),
-        ...[...html.matchAll(/<style\b[^>]*>/g)].map(([tag]) => tag),
-      ]
+  testWithoutDatabase(
+    "no site page has an inline script or an inline style, which the policy's script-src and style-src 'self' would block",
+    () => {
+      for (const { path, html } of cachedBuiltPages) {
+        const inlineStyles = [
+          ...[...html.matchAll(/<[^>]*\sstyle\s*=[^>]*>/g)].map(([tag]) => tag),
+          ...[...html.matchAll(/<style\b[^>]*>/g)].map(([tag]) => tag),
+        ]
 
-      expect({ path, inlineScripts: inlineScriptsOf(html), inlineStyles }).toEqual({
-        path,
-        inlineScripts: [],
-        inlineStyles: [],
-      })
-    }
-  })
+        expect({ path, inlineScripts: inlineScriptsOf(html), inlineStyles }).toEqual({
+          path,
+          inlineScripts: [],
+          inlineStyles: [],
+        })
+      }
+    },
+  )
 })
 
 describe("the build's OpenPanel client (creator-analytics#575)", () => {
@@ -686,16 +698,10 @@ describe("the build's OpenPanel client (creator-analytics#575)", () => {
 })
 
 describe('seam 1: what a page tells a search engine and a link preview', () => {
-  async function pagesWithPreviews(web: WebDatabase): Promise<{
-    origin: string
-    pages: { path: string; html: string }[]
-  }> {
-    const { origin, pages } = await servedSite(web)
-    return { origin, pages: pages.filter(({ path }) => path !== notFoundPath) }
-  }
+  const previewPages = () => cachedBuiltPages.filter(({ path }) => path !== notFoundPath)
 
-  test('every page but the 404 has exactly one non-empty meta description', async ({ web }) => {
-    const { pages } = await pagesWithPreviews(web)
+  testWithoutDatabase('every page but the 404 has exactly one non-empty meta description', () => {
+    const pages = previewPages()
 
     expect(pages.length).toBeGreaterThan(0)
     for (const { path, html } of pages) {
@@ -705,87 +711,108 @@ describe('seam 1: what a page tells a search engine and a link preview', () => {
     }
   })
 
-  test('every page but the 404 has one canonical URL, the product origin plus the clean path it is served at', async ({
-    web,
-  }) => {
-    for (const { path, html } of (await pagesWithPreviews(web)).pages) {
-      expect({ path, canonical: hrefsOf(html, 'canonical').map(decodedOf) }).toEqual({
-        path,
-        canonical: [`${productOrigin}${path}`],
-      })
-    }
-  })
+  testWithoutDatabase(
+    'every page but the 404 has one canonical URL, the product origin plus the clean path it is served at',
+    () => {
+      for (const { path, html } of previewPages()) {
+        expect({ path, canonical: hrefsOf(html, 'canonical').map(decodedOf) }).toEqual({
+          path,
+          canonical: [`${productOrigin}${path}`],
+        })
+      }
+    },
+  )
 
-  test("og:url, og:title and og:description are the page's canonical URL, title and description", async ({
-    web,
-  }) => {
-    for (const { path, html } of (await pagesWithPreviews(web)).pages) {
-      expect({
-        path,
-        url: metaContentsOf(html, 'og:url'),
-        title: metaContentsOf(html, 'og:title'),
-        description: metaContentsOf(html, 'og:description'),
-      }).toEqual({
-        path,
-        url: hrefsOf(html, 'canonical').map(decodedOf),
-        title: [titleOf(html)],
-        description: metaContentsOf(html, 'description'),
-      })
-    }
-  })
+  testWithoutDatabase(
+    "og:url, og:title and og:description are the page's canonical URL, title and description",
+    () => {
+      for (const { path, html } of previewPages()) {
+        expect({
+          path,
+          url: metaContentsOf(html, 'og:url'),
+          title: metaContentsOf(html, 'og:title'),
+          description: metaContentsOf(html, 'og:description'),
+        }).toEqual({
+          path,
+          url: hrefsOf(html, 'canonical').map(decodedOf),
+          title: [titleOf(html)],
+          description: metaContentsOf(html, 'description'),
+        })
+      }
+    },
+  )
 
-  test('the preview image is absolute on the product origin with alt text, shown as a large card, and no twitter:site is named', async ({
-    web,
-  }) => {
-    for (const { path, html } of (await pagesWithPreviews(web)).pages) {
-      const images = metaContentsOf(html, 'og:image')
-      const alts = metaContentsOf(html, 'og:image:alt')
+  testWithoutDatabase(
+    'the preview image is absolute on the product origin with alt text, shown as a large card, and no twitter:site is named',
+    () => {
+      for (const { path, html } of previewPages()) {
+        const images = metaContentsOf(html, 'og:image')
+        const alts = metaContentsOf(html, 'og:image:alt')
 
-      expect({ path, origins: images.map((image) => new URL(image).origin) }).toEqual({
-        path,
-        origins: [productOrigin],
-      })
-      expect({ path, alts }).toEqual({ path, alts: [expect.stringMatching(/\S/)] })
-      expect({
-        path,
-        twitterAlts: metaContentsOf(html, 'twitter:image:alt'),
-        card: metaContentsOf(html, 'twitter:card'),
-        site: metaContentsOf(html, 'twitter:site'),
-      }).toEqual({ path, twitterAlts: alts, card: ['summary_large_image'], site: [] })
-    }
-  })
+        expect({ path, origins: images.map((image) => new URL(image).origin) }).toEqual({
+          path,
+          origins: [productOrigin],
+        })
+        expect({ path, alts }).toEqual({ path, alts: [expect.stringMatching(/\S/)] })
+        expect({
+          path,
+          twitterAlts: metaContentsOf(html, 'twitter:image:alt'),
+          card: metaContentsOf(html, 'twitter:card'),
+          site: metaContentsOf(html, 'twitter:site'),
+        }).toEqual({ path, twitterAlts: alts, card: ['summary_large_image'], site: [] })
+      }
+    },
+  )
 
   test('the preview image the API serves is a PNG of the type, width and height every page declares, 1200 by 630', async ({
     web,
   }) => {
-    const { origin, pages } = await pagesWithPreviews(web)
+    const { origin } = await startApi(web, { siteRoot })
+    const fetched = new Map<
+      string,
+      { status: number; type: string | null; width: number; height: number }
+    >()
 
-    for (const { path, html } of pages) {
+    for (const { path, html } of previewPages()) {
       const [image = ''] = metaContentsOf(html, 'og:image')
-      const response = await fetch(new URL(new URL(image).pathname, origin))
+      const pathname = new URL(image).pathname
+      let info = fetched.get(pathname)
+      if (!info) {
+        const response = await fetch(new URL(pathname, origin))
+        const { width, height } = pngSizeOf(new DataView(await response.arrayBuffer()))
+        info = {
+          status: response.status,
+          type: response.headers.get('content-type'),
+          width,
+          height,
+        }
+        fetched.set(pathname, info)
+      }
       const declared = {
         type: metaContentsOf(html, 'og:image:type'),
         width: metaContentsOf(html, 'og:image:width').map(Number),
         height: metaContentsOf(html, 'og:image:height').map(Number),
       }
-      const { width, height } = pngSizeOf(new DataView(await response.arrayBuffer()))
 
-      expect({ path, status: response.status, declared }).toEqual({
+      expect({ path, status: info.status, declared }).toEqual({
         path,
         status: 200,
         declared: {
-          type: [response.headers.get('content-type')],
-          width: [width],
-          height: [height],
+          type: [info.type],
+          width: [info.width],
+          height: [info.height],
         },
       })
-      expect({ path, width, height }).toEqual({ path, width: 1200, height: 630 })
+      expect({ path, width: info.width, height: info.height }).toEqual({
+        path,
+        width: 1200,
+        height: 630,
+      })
     }
   })
 
-  test('the 404 page has no canonical URL and no og: or twitter: tags', async ({ web }) => {
-    const { pages } = await servedSite(web)
-    const notFound = pages.find(({ path }) => path === notFoundPath)?.html ?? ''
+  testWithoutDatabase('the 404 page has no canonical URL and no og: or twitter: tags', () => {
+    const notFound = cachedBuiltPages.find(({ path }) => path === notFoundPath)?.html ?? ''
     const previewKeys = metasOf(notFound)
       .flatMap((meta) => [meta.name ?? '', meta.property ?? ''])
       .filter((key) => /^(?:og|twitter):/.test(key))
@@ -799,84 +826,88 @@ describe('seam 1: what a page tells a search engine and a link preview', () => {
 })
 
 describe('seam 1: the homepage structured data', () => {
-  test('the homepage holds exactly one JSON-LD block, and it parses', async ({ web }) => {
-    const blocks = jsonLdBlocksOf(homepageOf((await servedSite(web)).pages))
+  function homepageStructuredData(): {
+    html: string
+    data: { '@graph'?: Record<string, unknown>[] }
+  } {
+    const html = homepageOf()
+    const [block = '{}'] = jsonLdBlocksOf(html)
+    return { html, data: JSON.parse(block) }
+  }
+
+  testWithoutDatabase('the homepage holds exactly one JSON-LD block, and it parses', () => {
+    const blocks = jsonLdBlocksOf(homepageOf())
 
     expect(blocks).toHaveLength(1)
     expect(JSON.parse(blocks[0] ?? '')).toEqual(expect.any(Object))
   })
 
-  async function homepageStructuredData(web: WebDatabase): Promise<{
-    html: string
-    data: { '@graph'?: Record<string, unknown>[] }
-  }> {
-    const html = homepageOf((await servedSite(web)).pages)
-    const [block = '{}'] = jsonLdBlocksOf(html)
-    return { html, data: JSON.parse(block) }
-  }
+  testWithoutDatabase(
+    'the homepage graph names Stillstats as a web application, the Studio extension in its two stores, its operator and its site, linked by @id',
+    () => {
+      const { data } = homepageStructuredData()
+      const organization = { '@id': `${productOrigin}/#organization` }
 
-  test('the homepage graph names Stillstats as a web application, the Studio extension in its two stores, its operator and its site, linked by @id', async ({
-    web,
-  }) => {
-    const { data } = await homepageStructuredData(web)
-    const organization = { '@id': `${productOrigin}/#organization` }
+      expect(data['@graph']).toHaveLength(4)
+      expect(data).toMatchObject({
+        '@context': 'https://schema.org',
+        '@graph': [
+          {
+            '@type': 'Organization',
+            '@id': `${productOrigin}/#organization`,
+            name: 'Stillstats',
+            legalName: 'MIDLO WEB DESIGN, LLC',
+            url: `${productOrigin}/`,
+          },
+          {
+            '@type': 'WebSite',
+            '@id': `${productOrigin}/#website`,
+            name: 'Stillstats',
+            url: `${productOrigin}/`,
+            publisher: organization,
+          },
+          {
+            '@type': 'WebApplication',
+            '@id': `${productOrigin}/#application`,
+            name: 'Stillstats',
+            url: `${productOrigin}/`,
+            applicationCategory: 'BusinessApplication',
+            operatingSystem: 'Web',
+            image: `${productOrigin}/og-image.png`,
+            screenshot: `${productOrigin}/app-screenshot.webp`,
+            publisher: organization,
+            offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+          },
+          {
+            '@type': 'SoftwareApplication',
+            '@id': `${productOrigin}/#extension`,
+            name: manifestOf({ browser: 'chrome', mode: 'production' }).name,
+            url: `${productOrigin}/`,
+            applicationCategory: 'BrowserApplication',
+            operatingSystem: 'Chrome, Firefox',
+            installUrl: [
+              'https://chromewebstore.google.com/detail/dmfiepibjgpmholeacigjgejjgohdnhm',
+              'https://addons.mozilla.org/en-US/firefox/addon/stillstats/',
+            ],
+            publisher: organization,
+            offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+          },
+        ],
+      })
+    },
+  )
 
-    expect(data['@graph']).toHaveLength(4)
-    expect(data).toMatchObject({
-      '@context': 'https://schema.org',
-      '@graph': [
-        {
-          '@type': 'Organization',
-          '@id': `${productOrigin}/#organization`,
-          name: 'Stillstats',
-          legalName: 'MIDLO WEB DESIGN, LLC',
-          url: `${productOrigin}/`,
-        },
-        {
-          '@type': 'WebSite',
-          '@id': `${productOrigin}/#website`,
-          name: 'Stillstats',
-          url: `${productOrigin}/`,
-          publisher: organization,
-        },
-        {
-          '@type': 'WebApplication',
-          '@id': `${productOrigin}/#application`,
-          name: 'Stillstats',
-          url: `${productOrigin}/`,
-          applicationCategory: 'BusinessApplication',
-          operatingSystem: 'Web',
-          image: `${productOrigin}/og-image.png`,
-          screenshot: `${productOrigin}/app-screenshot.webp`,
-          publisher: organization,
-          offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
-        },
-        {
-          '@type': 'SoftwareApplication',
-          '@id': `${productOrigin}/#extension`,
-          name: manifestOf({ browser: 'chrome', mode: 'production' }).name,
-          url: `${productOrigin}/`,
-          applicationCategory: 'BrowserApplication',
-          operatingSystem: 'Chrome, Firefox',
-          installUrl: [
-            'https://chromewebstore.google.com/detail/dmfiepibjgpmholeacigjgejjgohdnhm',
-            'https://addons.mozilla.org/en-US/firefox/addon/stillstats/',
-          ],
-          publisher: organization,
-          offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
-        },
-      ],
-    })
-  })
+  testWithoutDatabase(
+    "the web application's description is the homepage's meta description",
+    () => {
+      const { html, data } = homepageStructuredData()
+      const application = data['@graph']?.find((node) => node['@type'] === 'WebApplication')
+      const descriptions = metaContentsOf(html, 'description')
 
-  test("the web application's description is the homepage's meta description", async ({ web }) => {
-    const { html, data } = await homepageStructuredData(web)
-    const application = data['@graph']?.find((node) => node['@type'] === 'WebApplication')
-    const descriptions = metaContentsOf(html, 'description')
-
-    expect(descriptions).toHaveLength(1)
-    expect(application?.description).toBe(descriptions[0])
-  })
+      expect(descriptions).toHaveLength(1)
+      expect(application?.description).toBe(descriptions[0])
+    },
+  )
 
   function entriesOf(value: unknown): [string, unknown][] {
     if (Array.isArray(value)) return value.flatMap(entriesOf)
@@ -884,50 +915,52 @@ describe('seam 1: the homepage structured data', () => {
     return Object.entries(value).flatMap((entry) => [entry, ...entriesOf(entry[1])])
   }
 
-  test('the structured data states no rating and no review', async ({ web }) => {
-    const keys = entriesOf((await homepageStructuredData(web)).data).map(([key]) => key)
+  testWithoutDatabase('the structured data states no rating and no review', () => {
+    const keys = entriesOf(homepageStructuredData().data).map(([key]) => key)
 
     expect(keys.length).toBeGreaterThan(0)
     expect(keys.filter((key) => key === 'aggregateRating' || key === 'review')).toEqual([])
   })
 
-  test('every URL in the homepage graph is absolute, on the product origin or its store, and unchanged by encoding it again', async ({
-    web,
-  }) => {
-    const graph = (await homepageStructuredData(web)).data['@graph']
-    const urlsUnder = (keys: string[]): string[] =>
-      entriesOf(graph)
-        .filter(([key]) => keys.includes(key))
-        .flatMap(([, value]) => (Array.isArray(value) ? value : [value]))
-        .map(String)
-    const productUrls = urlsUnder(['@id', 'url', 'image', 'screenshot'])
-    const storeUrls = urlsUnder(['installUrl'])
-    const storeOrigins = ['https://chromewebstore.google.com', 'https://addons.mozilla.org']
+  testWithoutDatabase(
+    'every URL in the homepage graph is absolute, on the product origin or its store, and unchanged by encoding it again',
+    () => {
+      const graph = homepageStructuredData().data['@graph']
+      const urlsUnder = (keys: string[]): string[] =>
+        entriesOf(graph)
+          .filter(([key]) => keys.includes(key))
+          .flatMap(([, value]) => (Array.isArray(value) ? value : [value]))
+          .map(String)
+      const productUrls = urlsUnder(['@id', 'url', 'image', 'screenshot'])
+      const storeUrls = urlsUnder(['installUrl'])
+      const storeOrigins = ['https://chromewebstore.google.com', 'https://addons.mozilla.org']
 
-    expect(productUrls.length).toBeGreaterThan(0)
-    for (const url of productUrls) {
-      expect({ url, origin: new URL(url).origin, encoded: new URL(url).href }).toEqual({
-        url,
-        origin: productOrigin,
-        encoded: url,
-      })
-    }
-    expect(storeUrls.map((url) => new URL(url).origin)).toEqual(storeOrigins)
-    for (const url of storeUrls) {
-      expect({ url, protocol: new URL(url).protocol, encoded: new URL(url).href }).toEqual({
-        url,
-        protocol: 'https:',
-        encoded: url,
-      })
-    }
-  })
+      expect(productUrls.length).toBeGreaterThan(0)
+      for (const url of productUrls) {
+        expect({ url, origin: new URL(url).origin, encoded: new URL(url).href }).toEqual({
+          url,
+          origin: productOrigin,
+          encoded: url,
+        })
+      }
+      expect(storeUrls.map((url) => new URL(url).origin)).toEqual(storeOrigins)
+      for (const url of storeUrls) {
+        expect({ url, protocol: new URL(url).protocol, encoded: new URL(url).href }).toEqual({
+          url,
+          protocol: 'https:',
+          encoded: url,
+        })
+      }
+    },
+  )
 
-  test('no page but the homepage and the tool page carries a JSON-LD block', async ({ web }) => {
-    const { pages } = await servedSite(web)
+  testWithoutDatabase('no page but the homepage and the tool page carries a JSON-LD block', () => {
     const withStructuredData = ['/', '/tools/thumbnail-preview']
 
-    expect(pages.length).toBeGreaterThan(withStructuredData.length)
-    for (const { path, html } of pages.filter(({ path }) => !withStructuredData.includes(path))) {
+    expect(cachedBuiltPages.length).toBeGreaterThan(withStructuredData.length)
+    for (const { path, html } of cachedBuiltPages.filter(
+      ({ path }) => !withStructuredData.includes(path),
+    )) {
       expect({ path, blocks: jsonLdBlocksOf(html) }).toEqual({ path, blocks: [] })
     }
   })
@@ -990,8 +1023,8 @@ describe('seam 1: what a crawler reads', () => {
 
 describe('seam 1: the visual system', () => {
   test('every font the stylesheet names answers as a font', async ({ web }) => {
-    const { origin, pages } = await servedSite(web)
-    const fonts = fontUrlsIn(await servedLinks(origin, pages, 'stylesheet'))
+    const { origin } = await startApi(web, { siteRoot })
+    const fonts = fontUrlsIn(await builtLinks(cachedBuiltPages, 'stylesheet'))
 
     expect(fonts.length).toBeGreaterThan(0)
     expect(await responsesTo(origin, fonts)).toEqual(
@@ -1018,17 +1051,17 @@ describe('seam 1: the visual system', () => {
     }
   })
 
-  test('every colour the favicon writes sits a clear distance from anthropic.com and Plausible colours', async ({
-    web,
-  }) => {
-    const { origin, pages } = await servedSite(web)
-    const colours = coloursIn(await servedLinks(origin, pages, 'icon'))
+  testWithoutDatabase(
+    'every colour the favicon writes sits a clear distance from anthropic.com and Plausible colours',
+    async () => {
+      const colours = coloursIn(await builtLinks(cachedBuiltPages, 'icon'))
 
-    expect(colours.length).toBeGreaterThan(0)
-    for (const { written, oklab } of colours) {
-      expect({ written, tooClose: avoidedColoursNear(oklab) }).toEqual({ written, tooClose: [] })
-    }
-  })
+      expect(colours.length).toBeGreaterThan(0)
+      for (const { written, oklab } of colours) {
+        expect({ written, tooClose: avoidedColoursNear(oklab) }).toEqual({ written, tooClose: [] })
+      }
+    },
+  )
 
   testWithoutDatabase(
     "the site's own sheet writes no colour: every colour comes from a visual system token",
@@ -1062,108 +1095,111 @@ describe('the dev server', () => {
 
 describe('seam 1: the tool page', () => {
   const toolPagePath = '/tools/thumbnail-preview'
+  const builtToolHtml = () => cachedBuiltPages.find(({ path }) => path === toolPagePath)?.html ?? ''
 
-  async function servedToolPage(
-    web: WebDatabase,
-  ): Promise<{ origin: string; status: number; html: string }> {
-    const { origin } = await startApi(web, { siteRoot })
-    const response = await fetch(`${origin}${toolPagePath}`)
-    return { origin, status: response.status, html: await response.text() }
-  }
+  testWithoutDatabase(
+    'the tool page carries its canonical URL, its sitemap entry and its link preview tags',
+    async () => {
+      const html = builtToolHtml()
+      const canonical = `${productOrigin}${toolPagePath}`
+      const sitemap = await readFile(join(siteRoot, 'sitemap.xml'), 'utf8')
 
-  test('the API serves the tool page at its clean path, with its canonical URL, its sitemap entry and its link preview tags', async ({
-    web,
-  }) => {
-    const { origin, status, html } = await servedToolPage(web)
-    const canonical = `${productOrigin}${toolPagePath}`
-    const sitemap = await (await fetch(`${origin}/sitemap.xml`)).text()
-
-    expect(status).toBe(200)
-    expect(hrefsOf(html, 'canonical').map(decodedOf)).toEqual([canonical])
-    expect(locsOf(sitemap)).toContain(canonical)
-    expect(titleOf(html)).toMatch(/\S/)
-    expect(metaContentsOf(html, 'description')).toEqual([expect.stringMatching(/\S/)])
-    expect({
-      url: metaContentsOf(html, 'og:url'),
-      title: metaContentsOf(html, 'og:title'),
-      description: metaContentsOf(html, 'og:description'),
-      card: metaContentsOf(html, 'twitter:card'),
-    }).toEqual({
-      url: [canonical],
-      title: [titleOf(html)],
-      description: metaContentsOf(html, 'description'),
-      card: ['summary_large_image'],
-    })
-  })
-
-  test("the tool page's graph names the tool as a free web application at the page's URL, with the page's description, published by the homepage's Stillstats Organization", async ({
-    web,
-  }) => {
-    const { origin, html } = await servedToolPage(web)
-    const homepage = await (await fetch(`${origin}/`)).text()
-    const blocks = jsonLdBlocksOf(html)
-    const graphOf = (page: string): Record<string, unknown>[] =>
-      JSON.parse(jsonLdBlocksOf(page)[0] ?? '{}')['@graph'] ?? []
-    const organizationOf = (page: string) =>
-      graphOf(page).find((node) => node['@type'] === 'Organization')
-    const graph = graphOf(html)
-    const organization = `${productOrigin}/#organization`
-
-    expect(blocks).toHaveLength(1)
-    expect(organizationOf(homepage)?.['@id']).toBe(organization)
-    expect(graph).toHaveLength(2)
-    expect(organizationOf(html)).toEqual(organizationOf(homepage))
-    expect(graph.find((node) => node['@type'] === 'SoftwareApplication')).toEqual({
-      '@type': 'SoftwareApplication',
-      '@id': expect.any(String),
-      name: 'Thumbnail preview',
-      url: hrefsOf(html, 'canonical').map(decodedOf)[0],
-      description: metaContentsOf(html, 'description')[0],
-      applicationCategory: 'MultimediaApplication',
-      operatingSystem: 'Web',
-      offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
-      publisher: { '@id': organization },
-    })
-  })
-
-  test('the built tool page carries data-back-link to /, and no other page holds a back link', async ({
-    web,
-  }) => {
-    const { pages } = await servedSite(web)
-    const html = pages.find(({ path }) => path === toolPagePath)?.html ?? ''
-    const [, back = ''] = /<main\b[^>]*>\s*(<p class="tool-back">[\s\S]*?<\/p>)/.exec(html) ?? []
-    const links = [...back.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)]
-    const [, attrs = ''] = links[0] ?? []
-
-    expect(links).toHaveLength(1)
-    expect({
-      href: attributeOf(attrs, 'href'),
-      backLink: attrs.includes('data-back-link'),
-    }).toEqual({ href: '/', backLink: true })
-    expect(
-      pages
-        .filter(({ path, html: page }) => path !== toolPagePath && page.includes('data-back-link'))
-        .map(({ path }) => path),
-    ).toEqual([])
-  })
-
-  test("every URL in the tool page's graph is absolute on the product origin", async ({ web }) => {
-    const graph: Record<string, unknown>[] =
-      JSON.parse(jsonLdBlocksOf((await servedToolPage(web)).html)[0] ?? '{}')['@graph'] ?? []
-    const urls = graph
-      .flatMap((node) => [node['@id'], node.url, (node.publisher as { '@id'?: unknown })?.['@id']])
-      .filter((url) => url !== undefined)
-      .map(String)
-
-    expect(urls.length).toBeGreaterThan(0)
-    for (const url of urls) {
-      expect({ url, origin: new URL(url).origin, encoded: new URL(url).href }).toEqual({
-        url,
-        origin: productOrigin,
-        encoded: url,
+      expect(hrefsOf(html, 'canonical').map(decodedOf)).toEqual([canonical])
+      expect(locsOf(sitemap)).toContain(canonical)
+      expect(titleOf(html)).toMatch(/\S/)
+      expect(metaContentsOf(html, 'description')).toEqual([expect.stringMatching(/\S/)])
+      expect({
+        url: metaContentsOf(html, 'og:url'),
+        title: metaContentsOf(html, 'og:title'),
+        description: metaContentsOf(html, 'og:description'),
+        card: metaContentsOf(html, 'twitter:card'),
+      }).toEqual({
+        url: [canonical],
+        title: [titleOf(html)],
+        description: metaContentsOf(html, 'description'),
+        card: ['summary_large_image'],
       })
-    }
-  })
+    },
+  )
+
+  testWithoutDatabase(
+    "the tool page's graph names the tool as a free web application at the page's URL, with the page's description, published by the homepage's Stillstats Organization",
+    () => {
+      const html = builtToolHtml()
+      const homepage = homepageOf()
+      const blocks = jsonLdBlocksOf(html)
+      const graphOf = (page: string): Record<string, unknown>[] =>
+        JSON.parse(jsonLdBlocksOf(page)[0] ?? '{}')['@graph'] ?? []
+      const organizationOf = (page: string) =>
+        graphOf(page).find((node) => node['@type'] === 'Organization')
+      const graph = graphOf(html)
+      const organization = `${productOrigin}/#organization`
+
+      expect(blocks).toHaveLength(1)
+      expect(organizationOf(homepage)?.['@id']).toBe(organization)
+      expect(graph).toHaveLength(2)
+      expect(organizationOf(html)).toEqual(organizationOf(homepage))
+      expect(graph.find((node) => node['@type'] === 'SoftwareApplication')).toEqual({
+        '@type': 'SoftwareApplication',
+        '@id': expect.any(String),
+        name: 'Thumbnail preview',
+        url: hrefsOf(html, 'canonical').map(decodedOf)[0],
+        description: metaContentsOf(html, 'description')[0],
+        applicationCategory: 'MultimediaApplication',
+        operatingSystem: 'Web',
+        offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+        publisher: { '@id': organization },
+      })
+    },
+  )
+
+  testWithoutDatabase(
+    'the built tool page carries data-back-link to /, and no other page holds a back link',
+    () => {
+      const html = builtToolHtml()
+      const [, back = ''] = /<main\b[^>]*>\s*(<p class="tool-back">[\s\S]*?<\/p>)/.exec(html) ?? []
+      const links = [...back.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)]
+      const [, attrs = ''] = links[0] ?? []
+
+      expect(links).toHaveLength(1)
+      expect({
+        href: attributeOf(attrs, 'href'),
+        backLink: attrs.includes('data-back-link'),
+      }).toEqual({ href: '/', backLink: true })
+      expect(
+        cachedBuiltPages
+          .filter(
+            ({ path, html: page }) => path !== toolPagePath && page.includes('data-back-link'),
+          )
+          .map(({ path }) => path),
+      ).toEqual([])
+    },
+  )
+
+  testWithoutDatabase(
+    "every URL in the tool page's graph is absolute on the product origin",
+    () => {
+      const graph: Record<string, unknown>[] =
+        JSON.parse(jsonLdBlocksOf(builtToolHtml())[0] ?? '{}')['@graph'] ?? []
+      const urls = graph
+        .flatMap((node) => [
+          node['@id'],
+          node.url,
+          (node.publisher as { '@id'?: unknown })?.['@id'],
+        ])
+        .filter((url) => url !== undefined)
+        .map(String)
+
+      expect(urls.length).toBeGreaterThan(0)
+      for (const url of urls) {
+        expect({ url, origin: new URL(url).origin, encoded: new URL(url).href }).toEqual({
+          url,
+          origin: productOrigin,
+          encoded: url,
+        })
+      }
+    },
+  )
 })
 
 describe('seam 1: the release pages', () => {
@@ -1200,40 +1236,39 @@ describe('seam 1: the release pages', () => {
     }
   })
 
-  test('the index links every release page, newest first, app and extension together', async ({
-    web,
-  }) => {
-    const { pages } = await servedSite(web)
-    const index = pages.find(({ path }) => path === '/releases/')?.html ?? ''
-    const links = [...elementOf(index, 'main').matchAll(/\bhref="(\/releases\/[^"]+)"/g)].map(
-      ([, href]) => href,
-    )
+  testWithoutDatabase(
+    'the index links every release page, newest first, app and extension together',
+    () => {
+      const index = cachedBuiltPages.find(({ path }) => path === '/releases/')?.html ?? ''
+      const links = [...elementOf(index, 'main').matchAll(/\bhref="(\/releases\/[^"]+)"/g)].map(
+        ([, href]) => href,
+      )
 
-    expect(new Set(releases.map(({ product }) => product))).toEqual(new Set(['app', 'extension']))
-    expect(links).toEqual(releases.map(({ path }) => path))
-  })
+      expect(new Set(releases.map(({ product }) => product))).toEqual(new Set(['app', 'extension']))
+      expect(links).toEqual(releases.map(({ path }) => path))
+    },
+  )
 
-  test("a release page's description is its note's summary, and its main holds the note", async ({
-    web,
-  }) => {
-    const { pages } = await servedSite(web)
+  testWithoutDatabase(
+    "a release page's description is its note's summary, and its main holds the note",
+    () => {
+      for (const { path, summary, html } of releases) {
+        const page = cachedBuiltPages.find((each) => each.path === path)?.html ?? ''
 
-    for (const { path, summary, html } of releases) {
-      const page = pages.find((each) => each.path === path)?.html ?? ''
+        expect({ path, descriptions: metaContentsOf(page, 'description') }).toEqual({
+          path,
+          descriptions: [summary],
+        })
+        expect({ path, holdsNote: elementOf(page, 'main').includes(html) }).toEqual({
+          path,
+          holdsNote: true,
+        })
+      }
+    },
+  )
 
-      expect({ path, descriptions: metaContentsOf(page, 'description') }).toEqual({
-        path,
-        descriptions: [summary],
-      })
-      expect({ path, holdsNote: elementOf(page, 'main').includes(html) }).toEqual({
-        path,
-        holdsNote: true,
-      })
-    }
-  })
-
-  test('with a release note, the footer on every site page links /releases/', async ({ web }) => {
-    for (const { path, html } of (await servedSite(web)).pages) {
+  testWithoutDatabase('with a release note, the footer on every site page links /releases/', () => {
+    for (const { path, html } of cachedBuiltPages) {
       expect({ path, linksReleases: footerLinksReleases(html) }).toEqual({
         path,
         linksReleases: true,
@@ -1245,7 +1280,8 @@ describe('seam 1: the release pages', () => {
     web,
   }) => {
     const root = await builtSite(await contentRootWith({}))
-    const { origin, pages } = await servedSite(web, root)
+    const pages = await builtPagesIn(root)
+    const { origin } = await startApi(web, { siteRoot: root })
     const sitemap = await (await fetch(`${origin}/sitemap.xml`)).text()
 
     expect(

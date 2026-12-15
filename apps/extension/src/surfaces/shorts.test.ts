@@ -20,8 +20,6 @@
 // uploads, which the fake background answers, and never sent: every test checks `videoIdsSentIn`,
 // and test/page-boundary.test.ts holds the selectors and surfaces to reading hrefs and the URL only.
 
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import type { ListedChannel } from '@creator-analytics/api-types'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { signedInReadKeptMs } from '../kept.ts'
@@ -29,7 +27,7 @@ import type { AskBackground, BackgroundRequest } from '../messages.ts'
 import type { UploadsRead } from '../product-api.ts'
 import { lineClicks } from './line-clicks.ts'
 import { giveUpAfterMs, passEveryMs, reportThrough, watchPage } from './page-watcher.ts'
-import { loadYouTubePage, savedVideoIds } from './saved-pages.ts'
+import { loadYouTubePage, savedVideoIds, savedYouTubeElement } from './saved-pages.ts'
 import { shorts } from './shorts.ts'
 import {
   capsuleOf,
@@ -174,12 +172,7 @@ function overlayNames(channel: string): void {
 
 /** Puts the saved Shorts player beside the saved Shorts tab, hidden, as YouTube keeps it. */
 function addHiddenPlayer(): void {
-  const fixture = readFileSync(
-    join(import.meta.dirname, '../../test/fixtures/youtube/shorts-player.html'),
-    'utf8',
-  )
-  const saved = new DOMParser().parseFromString(fixture, 'text/html').querySelector('ytd-shorts')
-  const copy = document.importNode(saved as Element, true)
+  const copy = savedYouTubeElement('shorts-player', 'ytd-shorts')
   copy.setAttribute('hidden', '')
   channelPage().after(copy)
 }

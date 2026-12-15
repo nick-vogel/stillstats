@@ -75,10 +75,12 @@ function answerWith(
   return { state: 'read', channelId: 'channel-1', answer } satisfies VideosRead
 }
 
+let parsedFixtureRoot: HTMLElement | undefined
+
 /** Puts the saved dashboard in the jsdom document, as Chrome drew it. */
 function loadDashboard(): void {
-  const page = new DOMParser().parseFromString(fixture, 'text/html')
-  document.replaceChild(document.importNode(page.documentElement, true), document.documentElement)
+  parsedFixtureRoot ??= new DOMParser().parseFromString(fixture, 'text/html').documentElement
+  document.replaceChild(document.importNode(parsedFixtureRoot, true), document.documentElement)
 }
 
 const studioCard = () => document.querySelector('ytcd-entity-snapshot-item')

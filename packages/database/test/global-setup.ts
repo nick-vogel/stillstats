@@ -1,3 +1,6 @@
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql'
 import { generateDrizzleJson, generateMigration } from 'drizzle-kit/api'
 import pg from 'pg'
@@ -101,7 +104,21 @@ export default async function setup(project: TestProject) {
   // fewer than two, since worker-databases.test.ts opens the databases of workers 1 and 2.
   const workers = Math.max(2, project.config.maxWorkers)
   project.provide('workerDatabaseUrls', await prepare(adminUrl, workers))
+
+  // Shared read-only stand-ins for apps/web/dist and apps/site/dist, replacing ~1,700 per-test
+  // mkdtemp directories created inside startApi(). Cleaned up here in globalSetup teardown.
+  const staticBase = await mkdtemp(join(tmpdir(), 'stillstats-static-roots-'))
+  const webRoot = join(staticBase, 'web')
+  const siteRoot = join(staticBase, 'site')
+  await mkdir(webRoot, { recursive: true })
+  await mkdir(siteRoot, { recursive: true })
+  await writeFile(join(webRoot, 'index.html'), '<!doctype html><title>web app</title>')
+  await writeFile(join(siteRoot, 'index.html'), '<!doctype html><title>site</title>')
+  await writeFile(join(siteRoot, '404.html'), '<!doctype html><title>not found</title>')
+  project.provide('staticRoots', { webRoot, siteRoot })
+
   return async () => {
+    await rm(staticBase, { recursive: true, force: true })
     await container?.stop()
   }
 }

@@ -66,18 +66,19 @@ const webContentRoot = fileURLToPath(new URL('./fixtures/', import.meta.url))
 
 let webRoot = ''
 
-async function servedPage(origin: string): Promise<string> {
-  return (await fetch(`${origin}/app/`)).text()
+/** The web app's built index HTML, read directly from `webRoot`. */
+function builtPage(): Promise<string> {
+  return readFile(join(webRoot, 'index.html'), 'utf8')
 }
 
-/** The web app's stylesheets as the API serves them, joined into one text. */
-async function servedCss(origin: string): Promise<string> {
-  const html = await servedPage(origin)
+/** The web app's built stylesheets referenced by index.html, joined into one text. */
+async function builtCss(): Promise<string> {
+  const html = await builtPage()
   const hrefs = [...html.matchAll(/<link\b[^>]*\brel="stylesheet"[^>]*>/g)].map(
     ([link]) => /\bhref="([^"]+)"/.exec(link)?.[1] ?? '',
   )
   expect(hrefs.length).toBeGreaterThan(0)
-  const sheets = hrefs.map(async (href) => (await fetch(new URL(href, origin))).text())
+  const sheets = hrefs.map((href) => readFile(join(webRoot, href.replace(/^\/app\//, '')), 'utf8'))
   return (await Promise.all(sheets)).join('\n')
 }
 
@@ -126,7 +127,7 @@ afterAll(async () => {
 describe('the web app in the visual system', () => {
   test('every font the stylesheet names answers under /app as a font', async ({ web }) => {
     const { origin } = await startApi(web, { webRoot })
-    const fonts = fontUrlsIn(await servedCss(origin))
+    const fonts = fontUrlsIn(await builtCss())
 
     expect(fonts.length).toBeGreaterThan(0)
     // A missing file under /app answers 200 with the entry page, so the type is the proof.
@@ -156,115 +157,116 @@ describe('the web app in the visual system', () => {
     }
   })
 
-  test('the stylesheet the web app serves declares every token of the visual system, in both modes', async ({
-    web,
-  }) => {
-    const { origin } = await startApi(web, { webRoot })
-    const css = await servedCss(origin)
-    const shared = await visualSystemSheet()
+  testWithoutDatabase(
+    'the stylesheet the web app builds declares every token of the visual system, in both modes',
+    async () => {
+      const css = await builtCss()
+      const shared = await visualSystemSheet()
 
-    expect(lightTokensIn(shared).length).toBeGreaterThan(0)
-    expect(darkTokensIn(shared).length).toBeGreaterThan(0)
-    expect(lightTokensIn(css)).toEqual(expect.arrayContaining(lightTokensIn(shared)))
-    expect(darkTokensIn(css)).toEqual(expect.arrayContaining(darkTokensIn(shared)))
-  })
+      expect(lightTokensIn(shared).length).toBeGreaterThan(0)
+      expect(darkTokensIn(shared).length).toBeGreaterThan(0)
+      expect(lightTokensIn(css)).toEqual(expect.arrayContaining(lightTokensIn(shared)))
+      expect(darkTokensIn(css)).toEqual(expect.arrayContaining(darkTokensIn(shared)))
+    },
+  )
 
-  test('the stylesheet the web app serves applies the dark tokens under data-theme="dark", and under the system\'s dark mode only without data-theme="light", from two blocks that hold the same declarations, and sets color-scheme for each case (creator-analytics#688)', async ({
-    web,
-  }) => {
-    const { origin } = await startApi(web, { webRoot })
-    const css = await servedCss(origin)
-    const { light, dark, systemDark } = themeBlocksIn(css)
+  testWithoutDatabase(
+    'the stylesheet the web app builds applies the dark tokens under data-theme="dark", and under the system\'s dark mode only without data-theme="light", from two blocks that hold the same declarations, and sets color-scheme for each case (creator-analytics#688)',
+    async () => {
+      const css = await builtCss()
+      const { light, dark, systemDark } = themeBlocksIn(css)
 
-    expect(darkTokensIn(css).length).toBeGreaterThan(0)
-    expect(rulesDeclaringIn(css, darkTokensIn(css))).toEqual([
-      { selector: ':root', media: null },
-      { selector: ':root[data-theme=dark]', media: null },
-      { selector: ':root:not([data-theme=light])', media: '(prefers-color-scheme:dark)' },
-      // The sponsor report's print block, which puts the light values back (creator-analytics#956).
-      { selector: printThemeSelector, media: 'print' },
-    ])
-    expect(light).toEqual({})
-    expect(Object.keys(dark).length).toBeGreaterThan(0)
-    expect(systemDark).toEqual(dark)
-    expect(colourSchemesIn(css)).toEqual({ none: 'light dark', light: 'light', dark: 'dark' })
-  })
+      expect(darkTokensIn(css).length).toBeGreaterThan(0)
+      expect(rulesDeclaringIn(css, darkTokensIn(css))).toEqual([
+        { selector: ':root', media: null },
+        { selector: ':root[data-theme=dark]', media: null },
+        { selector: ':root:not([data-theme=light])', media: '(prefers-color-scheme:dark)' },
+        // The sponsor report's print block, which puts the light values back (creator-analytics#956).
+        { selector: printThemeSelector, media: 'print' },
+      ])
+      expect(light).toEqual({})
+      expect(Object.keys(dark).length).toBeGreaterThan(0)
+      expect(systemDark).toEqual(dark)
+      expect(colourSchemesIn(css)).toEqual({ none: 'light dark', light: 'light', dark: 'dark' })
+    },
+  )
 
-  test("the stylesheet the web app serves prints light whatever the theme: its print block holds the light value of every dark token and color-scheme light, and hides the shell, the grain, the sponsor report's link back and button (creator-analytics#956), and its figure checklist and a refused save of it (creator-analytics#957)", async ({
-    web,
-  }) => {
-    const { origin } = await startApi(web, { webRoot })
-    const css = await servedCss(origin)
-    const tokens = darkTokensIn(css)
-    const light = lightValuesIn(css, tokens)
+  testWithoutDatabase(
+    "the stylesheet the web app builds prints light whatever the theme: its print block holds the light value of every dark token and color-scheme light, and hides the shell, the grain, the sponsor report's link back and button (creator-analytics#956), and its figure checklist and a refused save of it (creator-analytics#957)",
+    async () => {
+      const css = await builtCss()
+      const tokens = darkTokensIn(css)
+      const light = lightValuesIn(css, tokens)
 
-    expect(tokens.length).toBeGreaterThan(0)
-    expect(Object.values(light)).not.toContain(undefined)
-    expect(printThemeBlockIn(css)).toEqual({ 'color-scheme': 'light', ...light })
-    for (const selector of [
-      '.app-header:not([hidden])',
-      '.sidebar',
-      '.whats-new-banner',
-      '[data-slot=toast-viewport]',
-      '.sponsor-report-actions',
-      '.sponsor-report-choice',
-      '.sponsor-report-choice-failure',
-      'body:before',
-    ]) {
-      expect({ selector, display: valueIn(css, selector, 'display', 'print') }).toEqual({
-        selector,
-        display: 'none',
+      expect(tokens.length).toBeGreaterThan(0)
+      expect(Object.values(light)).not.toContain(undefined)
+      expect(printThemeBlockIn(css)).toEqual({ 'color-scheme': 'light', ...light })
+      for (const selector of [
+        '.app-header:not([hidden])',
+        '.sidebar',
+        '.whats-new-banner',
+        '[data-slot=toast-viewport]',
+        '.sponsor-report-actions',
+        '.sponsor-report-choice',
+        '.sponsor-report-choice-failure',
+        'body:before',
+      ]) {
+        expect({ selector, display: valueIn(css, selector, 'display', 'print') }).toEqual({
+          selector,
+          display: 'none',
+        })
+      }
+      expect(css).toMatch(/@page\s*\{[^{}]*margin/)
+    },
+  )
+
+  testWithoutDatabase(
+    "a printed page at a phone's width hides the header, the shell's only part there, as the cascade resolves it, so no rule that shows it on screen outranks the print block (creator-analytics#956)",
+    async () => {
+      const css = await builtCss()
+      // The header as Header.tsx renders it outside a consent screen: shown, not `hidden`.
+      const headerDisplayIn = (mediaType: 'screen' | 'print') => {
+        const window = new Window({ width: 375, height: 667, settings: { device: { mediaType } } })
+        onTestFinished(() => window.happyDOM.close())
+        const style = window.document.createElement('style')
+        style.textContent = css
+        window.document.head.append(style)
+        window.document.body.innerHTML =
+          '<div class="app"><header class="app-header"></header></div>'
+        const header = window.document.querySelector('header')
+        if (!header) throw new Error('no header')
+        return window.getComputedStyle(header).display
+      }
+
+      expect({ screen: headerDisplayIn('screen'), print: headerDisplayIn('print') }).toEqual({
+        screen: 'flex',
+        print: 'none',
       })
-    }
-    expect(css).toMatch(/@page\s*\{[^{}]*margin/)
-  })
+    },
+  )
 
-  test("a printed page at a phone's width hides the header, the shell's only part there, as the cascade resolves it, so no rule that shows it on screen outranks the print block (creator-analytics#956)", async ({
-    web,
-  }) => {
-    const { origin } = await startApi(web, { webRoot })
-    const css = await servedCss(origin)
-    // The header as Header.tsx renders it outside a consent screen: shown, not `hidden`.
-    const headerDisplayIn = (mediaType: 'screen' | 'print') => {
-      const window = new Window({ width: 375, height: 667, settings: { device: { mediaType } } })
-      onTestFinished(() => window.happyDOM.close())
-      const style = window.document.createElement('style')
-      style.textContent = css
-      window.document.head.append(style)
-      window.document.body.innerHTML = '<div class="app"><header class="app-header"></header></div>'
-      const header = window.document.querySelector('header')
-      if (!header) throw new Error('no header')
-      return window.getComputedStyle(header).display
-    }
+  testWithoutDatabase(
+    "the stylesheet the web app builds holds Tailwind's theme and utilities, and no Preflight rule (creator-analytics#362)",
+    async () => {
+      const css = await builtCss()
 
-    expect({ screen: headerDisplayIn('screen'), print: headerDisplayIn('print') }).toEqual({
-      screen: 'flex',
-      print: 'none',
-    })
-  })
+      expect(css).toMatch(/@layer theme\s*\{[^{}]*\{[^{}]*--/)
+      expect(css).toMatch(/@layer utilities\s*\{[^{}]*\{/)
+      expect(preflightRulesIn(css)).toEqual([])
+    },
+  )
 
-  test("the stylesheet the web app serves holds Tailwind's theme and utilities, and no Preflight rule (creator-analytics#362)", async ({
-    web,
-  }) => {
-    const { origin } = await startApi(web, { webRoot })
-    const css = await servedCss(origin)
+  testWithoutDatabase(
+    "the stylesheet the web app builds writes no colour outside the visual system's tokens, and none of shadcn's default theme values (ADR 0014 rule 3)",
+    async () => {
+      const css = await builtCss()
+      const shared = await visualSystemSheet()
+      const tokens = [...lightTokensIn(shared), ...darkTokensIn(shared)]
 
-    expect(css).toMatch(/@layer theme\s*\{[^{}]*\{[^{}]*--/)
-    expect(css).toMatch(/@layer utilities\s*\{[^{}]*\{/)
-    expect(preflightRulesIn(css)).toEqual([])
-  })
-
-  test("the stylesheet the web app serves writes no colour outside the visual system's tokens, and none of shadcn's default theme values (ADR 0014 rule 3)", async ({
-    web,
-  }) => {
-    const { origin } = await startApi(web, { webRoot })
-    const css = await servedCss(origin)
-    const shared = await visualSystemSheet()
-    const tokens = [...lightTokensIn(shared), ...darkTokensIn(shared)]
-
-    expect(coloursOutsideTokens(css, tokens)).toEqual([])
-    expect(shadcnDefaultsIn(css, tokens, shadcnDefaultTheme)).toEqual([])
-  })
+      expect(coloursOutsideTokens(css, tokens)).toEqual([])
+      expect(shadcnDefaultsIn(css, tokens, shadcnDefaultTheme)).toEqual([])
+    },
+  )
 
   testWithoutDatabase(
     "the web app's own sheet writes no colour: every colour comes from a visual system token",
@@ -289,37 +291,35 @@ describe('the web app in the visual system', () => {
     },
   )
 
-  test("no token the served utilities paint a background with is cream, ivory, beige or sepia, in light or dark mode, the chosen Format's fill among them", async ({
-    web,
-  }) => {
-    const { origin } = await startApi(web, { webRoot })
-    const utilities = utilityLayersIn(await servedCss(origin))
-    const shared = await visualSystemSheet()
-    const tokens = new Set(
-      [...utilities.matchAll(/\bbackground(?:-color|-image)?\s*:([^;}]*)/g)].flatMap(
-        ([, value = '']) =>
-          [...value.matchAll(/var\(\s*(--[\w-]+)/g)].map(([, token = '']) => token),
-      ),
-    )
+  testWithoutDatabase(
+    "no token the built utilities paint a background with is cream, ivory, beige or sepia, in light or dark mode, the chosen Format's fill among them",
+    async () => {
+      const utilities = utilityLayersIn(await builtCss())
+      const shared = await visualSystemSheet()
+      const tokens = new Set(
+        [...utilities.matchAll(/\bbackground(?:-color|-image)?\s*:([^;}]*)/g)].flatMap(
+          ([, value = '']) =>
+            [...value.matchAll(/var\(\s*(--[\w-]+)/g)].map(([, token = '']) => token),
+        ),
+      )
 
-    // The chosen Format's fill, which the copied Radio Group paints with a utility.
-    expect(tokens).toContain('--accent')
-    for (const token of tokens) {
-      const colours = declarationsIn(shared)
-        .filter(({ property }) => property === token)
-        .flatMap(({ colours }) => colours)
-      // One value in the light scheme, the dark value in each of the two dark blocks, and the
-      // light value again in the print block (creator-analytics#956).
-      expect({ token, values: colours.length }).toEqual({ token, values: 4 })
-      for (const { written, oklab } of colours) {
-        expect({ token, written, warm: isWarmTinted(oklab) }).toEqual({
-          token,
-          written,
-          warm: false,
-        })
+      // The chosen Format's fill, which the copied Radio Group paints with a utility.
+      expect(tokens).toContain('--accent')
+      for (const token of tokens) {
+        const colours = declarationsIn(shared)
+          .filter(({ property }) => property === token)
+          .flatMap(({ colours }) => colours)
+        expect({ token, values: colours.length }).toEqual({ token, values: 4 })
+        for (const { written, oklab } of colours) {
+          expect({ token, written, warm: isWarmTinted(oklab) }).toEqual({
+            token,
+            written,
+            warm: false,
+          })
+        }
       }
-    }
-  })
+    },
+  )
 
   // ListSelect gives every native select its label and the copied Native Select's look and
   // chevron, so a native select rendered anywhere else would miss them.
@@ -338,60 +338,63 @@ describe('the web app in the visual system', () => {
     },
   )
 
-  test('the web app loads no script, stylesheet or font from another origin', async ({ web }) => {
-    const { origin } = await startApi(web, { webRoot })
-    const html = await servedPage(origin)
-    const loads = [...html.matchAll(/<(?:script|link|img|iframe)\b[^>]*\b(?:src|href)="([^"]+)"/g)]
-    const offOrigin = loads
-      .map(([, url = '']) => url)
-      .filter((url) => new URL(url, origin).origin !== origin)
-    const css = await servedCss(origin)
+  testWithoutDatabase(
+    'the web app loads no script, stylesheet or font from another origin',
+    async () => {
+      const html = await builtPage()
+      const base = 'https://stillstats.invalid'
+      const loads = [
+        ...html.matchAll(/<(?:script|link|img|iframe)\b[^>]*\b(?:src|href)="([^"]+)"/g),
+      ]
+      const offOrigin = loads
+        .map(([, url = '']) => url)
+        .filter((url) => new URL(url, base).origin !== base)
+      const css = await builtCss()
 
-    expect(offOrigin).toEqual([])
-    expect(css).not.toMatch(/url\(\s*["']?(?:https?:)?\/\//)
-    expect(css).not.toMatch(/@import/)
-  })
+      expect(offOrigin).toEqual([])
+      expect(css).not.toMatch(/url\(\s*["']?(?:https?:)?\/\//)
+      expect(css).not.toMatch(/@import/)
+    },
+  )
 
-  test("the page's policy connects to the OpenPanel host the build names", async ({ web }) => {
-    const { origin } = await startApi(web, { webRoot })
-    // Vite escapes the attribute's quotes, which the browser reads back as quotes.
-    const policy = /<meta http-equiv="Content-Security-Policy" content="([^"]+)"/
-      .exec(await servedPage(origin))?.[1]
-      ?.replaceAll('&#39;', "'")
-    const connectSrc = policy
-      ?.split(';')
-      .map((directive) => directive.trim())
-      .find((directive) => directive.startsWith('connect-src '))
+  testWithoutDatabase(
+    "the page's policy connects to the OpenPanel host the build names",
+    async () => {
+      // Vite escapes the attribute's quotes, which the browser reads back as quotes.
+      const policy = /<meta http-equiv="Content-Security-Policy" content="([^"]+)"/
+        .exec(await builtPage())?.[1]
+        ?.replaceAll('&#39;', "'")
+      const connectSrc = policy
+        ?.split(';')
+        .map((directive) => directive.trim())
+        .find((directive) => directive.startsWith('connect-src '))
 
-    expect(connectSrc).toBe("connect-src 'self' https://openpanel.invalid")
-  })
+      expect(connectSrc).toBe("connect-src 'self' https://openpanel.invalid")
+    },
+  )
 
-  test('the page carries its policy before any script', async ({ web }) => {
-    const { origin } = await startApi(web, { webRoot })
-    const html = await servedPage(origin)
+  testWithoutDatabase('the page carries its policy before any script', async () => {
+    const html = await builtPage()
 
     expect(html).toContain('http-equiv="Content-Security-Policy"')
     expect(html.indexOf('Content-Security-Policy')).toBeLessThan(html.indexOf('<script'))
   })
 
-  test('the page sends only its origin as a referrer, so no product event carries an id from an address', async ({
-    web,
-  }) => {
-    const { origin } = await startApi(web, { webRoot })
+  testWithoutDatabase(
+    'the page sends only its origin as a referrer, so no product event carries an id from an address',
+    async () => {
+      expect(await builtPage()).toContain('<meta name="referrer" content="strict-origin"')
+    },
+  )
 
-    expect(await servedPage(origin)).toContain('<meta name="referrer" content="strict-origin"')
-  })
+  testWithoutDatabase(
+    "the page has no inline script, which the policy's script-src 'self' would block",
+    async () => {
+      const inlineScripts = [...(await builtPage()).matchAll(/<script\b(?![^>]*\bsrc=)[^>]*>/g)]
 
-  test("the page has no inline script, which the policy's script-src 'self' would block", async ({
-    web,
-  }) => {
-    const { origin } = await startApi(web, { webRoot })
-    const inlineScripts = [
-      ...(await servedPage(origin)).matchAll(/<script\b(?![^>]*\bsrc=)[^>]*>/g),
-    ]
-
-    expect(inlineScripts).toEqual([])
-  })
+      expect(inlineScripts).toEqual([])
+    },
+  )
 
   // The theme (creator-analytics#691): the script that sets `data-theme` from the browser's copy
   // must run before the first paint, so it is a classic script in the head, ahead of the
@@ -400,7 +403,7 @@ describe('the web app in the visual system', () => {
     web,
   }) => {
     const { origin } = await startApi(web, { webRoot })
-    const html = await servedPage(origin)
+    const html = await (await fetch(`${origin}/app/`)).text()
     const head = html.slice(0, html.indexOf('</head>'))
     const [first] = [...head.matchAll(/<script\b[^>]*>/g)]
     const tag = first?.[0] ?? ''
@@ -416,15 +419,15 @@ describe('the web app in the visual system', () => {
     expect(await script.text()).toMatch(new RegExp(`['"\`]${themeCopyKey}['"\`]`))
   })
 
-  test("the page has no inline style, which the policy's style-src 'self' would block", async ({
-    web,
-  }) => {
-    const { origin } = await startApi(web, { webRoot })
-    const html = await servedPage(origin)
+  testWithoutDatabase(
+    "the page has no inline style, which the policy's style-src 'self' would block",
+    async () => {
+      const html = await builtPage()
 
-    expect([...html.matchAll(/<[^>]*\sstyle\s*=[^>]*>/g)].map(([tag]) => tag)).toEqual([])
-    expect([...html.matchAll(/<style\b[^>]*>/g)].map(([tag]) => tag)).toEqual([])
-  })
+      expect([...html.matchAll(/<[^>]*\sstyle\s*=[^>]*>/g)].map(([tag]) => tag)).toEqual([])
+      expect([...html.matchAll(/<style\b[^>]*>/g)].map(([tag]) => tag)).toEqual([])
+    },
+  )
 })
 
 /** Every script the build writes, joined into one text. */

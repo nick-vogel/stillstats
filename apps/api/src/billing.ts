@@ -274,7 +274,13 @@ export function createBilling({
 }): Billing {
   const stripe = new Stripe(
     settings.secretKey,
-    stripeApi && { host: stripeApi.host, port: stripeApi.port, protocol: stripeApi.protocol },
+    stripeApi && {
+      host: stripeApi.host,
+      port: stripeApi.port,
+      protocol: stripeApi.protocol,
+      // Local fake Stripe needs no exponential-backoff retries; production keeps stripe-node defaults.
+      maxNetworkRetries: 0,
+    },
   )
   const settingsPage = new URL(`${webAppPath}/settings`, baseURL).href
 

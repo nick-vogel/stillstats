@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { once } from 'node:events'
-import { mkdtemp, writeFile } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -21,7 +21,7 @@ import { parseTokenKeys, type TokenVault } from '@creator-analytics/token-vault'
 import type { YouTubeGateway } from '@creator-analytics/youtube-gateway'
 import { serve } from '@hono/node-server'
 import type { Hono } from 'hono'
-import { onTestFinished } from 'vitest'
+import { inject, onTestFinished } from 'vitest'
 import { createApi } from '../src/app.ts'
 import { type Auth, createAuth } from '../src/auth.ts'
 import { type BillingSettings, createBilling } from '../src/billing.ts'
@@ -36,19 +36,30 @@ import type { SupportSettings } from '../src/support.ts'
 
 export const indexHtml = '<!doctype html><title>web app</title>'
 
-// Stands in for apps/web/dist, the built web app server.ts serves, so no test depends on a
-// build. A smoke run of server.ts after `pnpm build` covers the real build output.
+// Stands in for apps/web/dist when a test needs a writable temp root (e.g. writing extra assets or
+// a custom index.html). Cleaned up when the test finishes.
 export async function webRootWithIndex(): Promise<string> {
   const root = await mkdtemp(join(tmpdir(), 'web-'))
   await writeFile(join(root, 'index.html'), indexHtml)
+  onTestFinished(() => rm(root, { recursive: true, force: true }))
   return root
 }
 
-// Stands in for apps/site/dist. The site's own test builds the real site and passes its root.
-async function siteRootWithPages(): Promise<string> {
+// Read-only default stand-in for apps/web/dist, created once in globalSetup and removed on teardown.
+async function defaultWebRoot(): Promise<string> {
+  const provided = inject('staticRoots')
+  if (provided?.webRoot) return provided.webRoot
+  return webRootWithIndex()
+}
+
+// Read-only default stand-in for apps/site/dist, created once in globalSetup and removed on teardown.
+async function defaultSiteRoot(): Promise<string> {
+  const provided = inject('staticRoots')
+  if (provided?.siteRoot) return provided.siteRoot
   const root = await mkdtemp(join(tmpdir(), 'site-'))
   await writeFile(join(root, 'index.html'), '<!doctype html><title>site</title>')
   await writeFile(join(root, '404.html'), '<!doctype html><title>not found</title>')
+  onTestFinished(() => rm(root, { recursive: true, force: true }))
   return root
 }
 
@@ -257,8 +268,8 @@ export async function startApi(
     clientSettings,
     appVersions,
     adminUserIds,
-    webRoot: webRoot ?? (await webRootWithIndex()),
-    siteRoot: siteRoot ?? (await siteRootWithPages()),
+    webRoot: webRoot ?? (await defaultWebRoot()),
+    siteRoot: siteRoot ?? (await defaultSiteRoot()),
   })
   return {
     origin,
