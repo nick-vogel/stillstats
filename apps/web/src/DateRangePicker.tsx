@@ -1,16 +1,6 @@
 import type { RangeBounds, VideoWindow } from '@creator-analytics/api-types'
 import { ArrowLeftIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, XIcon } from 'lucide-react'
-import {
-  lazy,
-  type ReactNode,
-  type RefObject,
-  Suspense,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from 'react'
+import { type ReactNode, Suspense, useEffect, useId, useRef, useState } from 'react'
 import { Dialog, DialogSheet, DialogTrigger } from '@/components/ui/dialog'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
@@ -24,9 +14,10 @@ import {
   draftOnViewOf,
   rangeFieldsOf,
   untouchedRangeDraft,
+  viewOf,
   windowPickedOf,
 } from './controls-bar.ts'
-import { customRangeText, twoMonthsQuery } from './custom-range.ts'
+import { customRangeText } from './custom-range.ts'
 import {
   customRangeStatusOf,
   initialPickerViewOf,
@@ -37,33 +28,10 @@ import {
   pickerText,
   rowAccessibleNameOf,
 } from './date-range-picker.ts'
+import { FocusDayOnShow, LazyCustomRangeCalendar } from './LazyCustomRangeCalendar.tsx'
 import { everyMetric, type MetricSet } from './metric-set.ts'
 import { dataThroughOf } from './processing.ts'
 import { isWindowAfterPublish, type Route } from './route.ts'
-
-const CustomRangeCalendar = lazy(() =>
-  import('./CustomRangeCalendar.tsx').then((module) => ({ default: module.CustomRangeCalendar })),
-)
-
-function subscribeToWidePicker(onChange: () => void): () => void {
-  const query = window.matchMedia(twoMonthsQuery)
-  query.addEventListener('change', onChange)
-  return () => query.removeEventListener('change', onChange)
-}
-
-/** Desktop panel at `>= 40rem` (`twoMonthsQuery`), modal bottom sheet below it. */
-function useWidePicker(): boolean {
-  return useSyncExternalStore(
-    subscribeToWidePicker,
-    () => window.matchMedia(twoMonthsQuery).matches,
-    () => true,
-  )
-}
-
-function viewKeyOf({ channel, window, range }: Route): string {
-  const active = range ? `${window}:${range.from}:${range.to}` : window
-  return `${channel ?? ''}|${active}`
-}
 
 function selectedButtonIn(popup: HTMLElement | null): HTMLButtonElement | null {
   return popup?.querySelector<HTMLButtonElement>('button[data-selected="true"]') ?? null
@@ -71,25 +39,6 @@ function selectedButtonIn(popup: HTMLElement | null): HTMLButtonElement | null {
 
 function firstListButtonIn(popup: HTMLElement | null): HTMLButtonElement | null {
   return popup?.querySelector<HTMLButtonElement>('[data-slot="picker-list"] button') ?? null
-}
-
-function focusTargetDayIn(popup: HTMLElement | null): HTMLButtonElement | null {
-  return popup?.querySelector<HTMLButtonElement>('[role="grid"] button[tabindex="0"]') ?? null
-}
-
-/**
- * Moves focus onto the Calendar's focused day once the lazy CustomRangeCalendar mounts inside the
- * Custom range subview, unless focus is already inside the Calendar grid.
- */
-function FocusCalendarDayOnShow({ popup }: { popup: RefObject<HTMLDivElement | null> }) {
-  useEffect(() => {
-    const shown = popup.current
-    if (!shown) return
-    const grid = shown.querySelector('[role="grid"]')
-    if (grid?.contains(document.activeElement)) return
-    focusTargetDayIn(shown)?.focus()
-  }, [popup])
-  return null
 }
 
 function ChoiceRow({
@@ -142,16 +91,17 @@ export function DateRangePicker({
   route,
   bounds,
   metrics = everyMetric,
+  wide,
   onMove,
 }: {
   route: Route
   bounds: RangeBounds | null
   metrics?: MetricSet
+  wide: boolean
   onMove: (move: BarMove | null) => void
 }) {
-  const wide = useWidePicker()
   const months: 1 | 2 = wide ? 2 : 1
-  const viewKey = viewKeyOf(route)
+  const viewKey = viewOf(route)
 
   const [openForView, setOpenForView] = useState<string | null>(null)
   const open = openForView === viewKey
@@ -166,40 +116,27 @@ export function DateRangePicker({
   const headingId = useId()
   const recentHeadingId = useId()
 
-  const triggerRef = useRef<HTMLButtonElement>(null)
   const popupRef = useRef<HTMLDivElement>(null)
   const customActionRef = useRef<HTMLButtonElement>(null)
   const afterPublishActionRef = useRef<HTMLButtonElement>(null)
   const pendingFocus = useRef<'selected' | 'custom-action' | 'after-publish-action' | null>(null)
-  const returnFocusOnClose = useRef(false)
-  const wasOpen = useRef(false)
 
   const model = pickerModelOf(route, bounds, metrics)
   const field = pickerFieldOf(route, new Date().getFullYear())
 
   useEffect(() => {
-    if (open) {
-      wasOpen.current = true
-      if (view === 'main') {
-        if (pendingFocus.current === 'custom-action') {
-          pendingFocus.current = null
-          customActionRef.current?.focus()
-        } else if (pendingFocus.current === 'after-publish-action') {
-          pendingFocus.current = null
-          afterPublishActionRef.current?.focus()
-        }
-      } else if (view === 'after-publish' && pendingFocus.current === 'selected') {
+    if (!open) return
+    if (view === 'main') {
+      if (pendingFocus.current === 'custom-action') {
         pendingFocus.current = null
-        ;(selectedButtonIn(popupRef.current) ?? firstListButtonIn(popupRef.current))?.focus()
+        customActionRef.current?.focus()
+      } else if (pendingFocus.current === 'after-publish-action') {
+        pendingFocus.current = null
+        afterPublishActionRef.current?.focus()
       }
-      return
-    }
-    if (wasOpen.current) {
-      wasOpen.current = false
-      if (returnFocusOnClose.current) {
-        returnFocusOnClose.current = false
-        triggerRef.current?.focus()
-      }
+    } else if (view === 'after-publish' && pendingFocus.current === 'selected') {
+      pendingFocus.current = null
+      ;(selectedButtonIn(popupRef.current) ?? firstListButtonIn(popupRef.current))?.focus()
     }
   }, [open, view])
 
@@ -210,9 +147,8 @@ export function DateRangePicker({
     setOpenForView(viewKey)
   }
 
-  function closePicker(returnFocus: boolean) {
+  function closePicker() {
     pendingFocus.current = null
-    returnFocusOnClose.current = returnFocus
     setOpenForView(null)
     setDraft(dismissedOf(draft, route))
   }
@@ -222,12 +158,11 @@ export function DateRangePicker({
       openPicker()
       return
     }
-    closePicker(false)
+    closePicker()
   }
 
   function chooseWindow(window: VideoWindow) {
     const step = windowPickedOf(route, window, bounds)
-    returnFocusOnClose.current = true
     setOpenForView(null)
     setDraft(step.draft)
     onMove(step.move)
@@ -256,7 +191,6 @@ export function DateRangePicker({
       setDraft(step.draft)
       return
     }
-    returnFocusOnClose.current = true
     setOpenForView(null)
     setDraft(step.draft)
     onMove(step.move)
@@ -296,7 +230,7 @@ export function DateRangePicker({
             type="button"
             className="date-picker-icon-button date-picker-close"
             aria-label={pickerText.closeName}
-            onClick={() => closePicker(true)}
+            onClick={closePicker}
           >
             <XIcon className="size-4" aria-hidden="true" />
           </button>
@@ -351,7 +285,7 @@ export function DateRangePicker({
           <div className="date-picker-custom">
             <ChunkErrorBoundary>
               <Suspense fallback={null}>
-                <CustomRangeCalendar
+                <LazyCustomRangeCalendar
                   fields={fields}
                   bounds={bounds}
                   error={error}
@@ -360,7 +294,7 @@ export function DateRangePicker({
                   onPick={(day) => setDraft(dayPickedOf(draft, route, bounds, day))}
                   onApply={applyCustomRange}
                 />
-                <FocusCalendarDayOnShow popup={popupRef} />
+                <FocusDayOnShow popup={popupRef} />
               </Suspense>
             </ChunkErrorBoundary>
           </div>
@@ -419,7 +353,6 @@ export function DateRangePicker({
 
   const triggerProps = {
     id: triggerId,
-    ref: triggerRef,
     'data-slot': 'date-range-trigger',
     'aria-label': field.name,
     className: cn(

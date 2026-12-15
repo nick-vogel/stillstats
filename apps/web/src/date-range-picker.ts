@@ -8,7 +8,7 @@ import {
 import { barWindowOptionsOf, dateRangeLabel } from './controls-bar.ts'
 import { compactRangeTextOf, rangeDaysOf } from './custom-range.ts'
 import { everyMetric, type MetricSet } from './metric-set.ts'
-import { dayCountOf, longDateOf, longRangeOf } from './processing.ts'
+import { dayCountOf, formattedRangeOf, longDateOf, longRangeOf } from './processing.ts'
 import { isWindowAfterPublish, type Route } from './route.ts'
 import { windowLabels } from './windows.ts'
 
@@ -44,28 +44,16 @@ export interface PickerModel {
   showAfterPublish: boolean
 }
 
-const rangeSeparator = /\s*[-\u2013\u2014~\uFF5E]\s*$/u
-
 /**
  * A range of YYYY-MM-DD days in short month form for a rolling row's preview: "6 to 12 Dec",
  * "15 Nov to 12 Dec", "14 Sept to 12 Dec" in en-GB, adding the year when the range crosses one.
  */
-export function shortRangeOf({ from, to }: CustomRange, locale?: string): string {
+export function shortRangeOf(range: CustomRange, locale?: string): string {
   const options: Intl.DateTimeFormatOptions =
-    from.slice(0, 4) === to.slice(0, 4)
-      ? { day: 'numeric', month: 'short', timeZone: 'UTC' }
-      : { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }
-  const format = new Intl.DateTimeFormat(locale, options)
-  const parts = format.formatRangeToParts(
-    new Date(`${from}T00:00:00Z`),
-    new Date(`${to}T00:00:00Z`),
-  )
-  const separator = parts.findIndex(({ source }) => source === 'endRange') - 1
-  return parts
-    .map(({ value }, index) =>
-      index === separator ? value.replace(rangeSeparator, ' to ') : value,
-    )
-    .join('')
+    range.from.slice(0, 4) === range.to.slice(0, 4)
+      ? { day: 'numeric', month: 'short' }
+      : { day: 'numeric', month: 'short', year: 'numeric' }
+  return formattedRangeOf(range, options, locale)
 }
 
 function shortDateWithYearOf(day: string, locale?: string): string {

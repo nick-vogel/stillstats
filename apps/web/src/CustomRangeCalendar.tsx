@@ -68,6 +68,11 @@ export function CustomRangeCalendar({
   const month = paged ?? shownMonth
   const disabled = disabledDaysOf(bounds)
   const span = monthSpanOf(bounds)
+  const apply = (
+    <Button variant="quiet" type="submit" className="py-[0.6rem]!">
+      {customRangeText.apply}
+    </Button>
+  )
   return (
     <form
       className="grid justify-items-start gap-[0.75rem]"
@@ -100,9 +105,7 @@ export function CustomRangeCalendar({
       />
       {error && <p role="alert">{error}</p>}
       {status === undefined ? (
-        <Button variant="quiet" type="submit" className="py-[0.6rem]!">
-          {customRangeText.apply}
-        </Button>
+        apply
       ) : (
         <div className="date-picker-custom-footer">
           {status && (
@@ -110,9 +113,7 @@ export function CustomRangeCalendar({
               {status}
             </p>
           )}
-          <Button variant="quiet" type="submit" className="py-[0.6rem]!">
-            {customRangeText.apply}
-          </Button>
+          {apply}
         </div>
       )}
     </form>

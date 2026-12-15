@@ -1,12 +1,9 @@
 import type { RangeBounds } from '@creator-analytics/api-types'
 import {
-  lazy,
   type ReactNode,
   type Ref,
-  type RefObject,
   Suspense,
   useCallback,
-  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -42,6 +39,11 @@ import {
   twoMonthsQuery,
 } from './custom-range.ts'
 import { DateRangePicker } from './DateRangePicker.tsx'
+import {
+  FocusDayOnShow,
+  focusTargetDayIn,
+  LazyCustomRangeCalendar,
+} from './LazyCustomRangeCalendar.tsx'
 import { ListSelect } from './ListSelect.tsx'
 import { everyMetric, type MetricSet } from './metric-set.ts'
 import { holdProcessedTextFitOn } from './processed-line-fit.ts'
@@ -49,10 +51,6 @@ import { dataThroughOf, delayNoteOf, processedNoteName } from './processing.ts'
 import type { Navigate, Route } from './route.ts'
 import { SegmentedControl } from './SegmentedControl.tsx'
 import { Toggletip } from './Toggletip.tsx'
-
-const CustomRangeCalendar = lazy(() =>
-  import('./CustomRangeCalendar.tsx').then((module) => ({ default: module.CustomRangeCalendar })),
-)
 
 /**
  * The bounds the bar takes on a channel's screen: those of the channel's last answer, kept while
@@ -65,36 +63,6 @@ export function useChannelBounds(
   const [kept, setKept] = useState<{ channelId: string | null; bounds: RangeBounds } | null>(null)
   const take = useCallback((bounds: RangeBounds) => setKept({ channelId, bounds }), [channelId])
   return [kept?.channelId === channelId ? kept.bounds : null, take]
-}
-
-/** The Calendar's day that takes focus in it, the one its arrow keys start from, or null. */
-function focusTargetDayIn(popup: HTMLElement | null): HTMLButtonElement | null {
-  return popup?.querySelector<HTMLButtonElement>('[role="grid"] button[tabindex="0"]') ?? null
-}
-
-/**
- * Moves focus onto the Calendar's focused day once the lazy Calendar is on the page, when the
- * Popover, which found no day, moved focus onto itself before the Calendar mounted or moves it
- * there on its next frame (stillstats#209). It sits after the Calendar in the same Suspense
- * boundary, so it mounts with it. Focus outside the Popover, or on any control in it, stays where
- * it is.
- */
-function FocusDayOnShow({ popup }: { popup: RefObject<HTMLDivElement | null> }) {
-  useEffect(() => {
-    const shown = popup.current
-    if (!shown) return
-    const active = document.activeElement
-    if (shown.contains(active)) {
-      if (active === shown) focusTargetDayIn(shown)?.focus()
-      return
-    }
-    const onFocusIn = (event: FocusEvent) => {
-      if (event.target === shown) focusTargetDayIn(shown)?.focus()
-    }
-    shown.addEventListener('focusin', onFocusIn, { once: true })
-    return () => shown.removeEventListener('focusin', onFocusIn)
-  }, [popup])
-  return null
 }
 
 /**
@@ -149,13 +117,13 @@ function subscribeToViewport(onChange: () => void): () => void {
   return () => query.removeEventListener('change', onChange)
 }
 
-/** How many months the Calendar shows: two on a screen at least `twoMonthsQuery` wide, else one. */
-function useCalendarMonths(): 1 | 2 {
+/** Whether the screen is at least `twoMonthsQuery` wide: two Calendar months and the desktop picker. */
+function useWideViewport(): boolean {
   return useSyncExternalStore(
     subscribeToViewport,
-    () => (window.matchMedia(twoMonthsQuery).matches ? 2 : 1),
-    // Only the tests' server renderer reads this, as no server renders the app: two months.
-    () => 2,
+    () => window.matchMedia(twoMonthsQuery).matches,
+    // Only the tests' server renderer reads this, as no server renders the app: desktop width.
+    () => true,
   )
 }
 
@@ -222,7 +190,8 @@ export function ControlsBar({
   const [openedFrom, setOpenedFrom] = useState<'select' | 'compact'>('select')
   const opener = openedFrom === 'compact' ? compact : select
   const popup = useRef<HTMLDivElement>(null)
-  const months = useCalendarMonths()
+  const wide = useWideViewport()
+  const months: 1 | 2 = wide ? 2 : 1
 
   function move(next: BarMove | null) {
     if (!next) return
@@ -239,7 +208,13 @@ export function ControlsBar({
     <div className="controls-bar" ref={ref}>
       {dateRangePicker ? (
         <div className="controls-bar-range">
-          <DateRangePicker route={route} bounds={bounds} metrics={metrics} onMove={move} />
+          <DateRangePicker
+            route={route}
+            bounds={bounds}
+            metrics={metrics}
+            wide={wide}
+            onMove={move}
+          />
           {processedLine &&
             bounds &&
             rangeReachesLastProcessedDay(route, bounds.lastProcessedDay, publishDay) && (
@@ -306,7 +281,7 @@ export function ControlsBar({
             {fields && (
               <ChunkErrorBoundary>
                 <Suspense fallback={null}>
-                  <CustomRangeCalendar
+                  <LazyCustomRangeCalendar
                     fields={fields}
                     bounds={bounds}
                     error={error}
