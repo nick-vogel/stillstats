@@ -466,6 +466,7 @@ export function DateRangePicker({
         {fieldWrap(<PopoverTrigger {...triggerProps} />)}
         <PopoverContent
           layer="top"
+          collisionAvoidance={{ fallbackAxisSide: 'none' }}
           ref={popupRef}
           data-slot="date-range-panel"
           aria-labelledby={headingId}

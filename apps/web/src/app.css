@@ -4463,7 +4463,8 @@
   display: flex;
   flex-direction: column;
   min-width: 22rem;
-  max-height: calc(100dvh - 4rem);
+  max-height: min(calc(100dvh - 4rem), var(--available-height, 100dvh));
+  overflow: hidden;
 }
 
 .date-picker-sheet {
