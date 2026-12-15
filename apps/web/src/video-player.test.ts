@@ -17,6 +17,7 @@ import { track } from './analytics.ts'
 import { chartLabelOf, sliderTextOf } from './chart-slider.ts'
 import { dateRangeLabel } from './controls-bar.ts'
 import {
+  choosePickerWindow,
   fakeChannel,
   fakeVideo,
   installFakeApi,
@@ -29,7 +30,6 @@ import { everythingSaved, revenueOnlySaved } from './layout-seeds.ts'
 import { relativeName } from './retention.ts'
 import { youtubeWatchUrlOf } from './video-detail.ts'
 import { cannotPlayText, playerMoveText, playerSecondsAt } from './video-player.ts'
-import { windowOptions } from './windows.ts'
 
 vi.mock('./analytics.ts', () => ({ track: vi.fn() }))
 vi.mock('./youtube-player.ts', () => import('./fake-youtube-player.ts'))
@@ -106,25 +106,7 @@ function watchLink(container: HTMLElement): { href: string | null; text: string 
 
 /** Picks a window in the controls bar's Date range control (select or picker). */
 async function chooseWindow(container: HTMLElement, value: string): Promise<void> {
-  const trigger = container.querySelector<HTMLButtonElement>(
-    '.controls-bar button[aria-label^="Date range,"]',
-  )
-  if (trigger) {
-    await act(async () => trigger.click())
-    await settle()
-    const dialog = document.querySelector<HTMLElement>('[role="dialog"]')
-    if (!dialog) throw new Error('No Date range picker dialog')
-    const label = windowOptions.find((option) => option.value === value)?.label
-    if (!label) throw new Error(`Unknown window ${value}`)
-    const row = [...dialog.querySelectorAll<HTMLButtonElement>('button')].find(
-      (button) =>
-        button.querySelector('[data-slot="picker-row-label"]')?.textContent?.trim() === label,
-    )
-    if (!row) throw new Error(`No picker row ${label}`)
-    await act(async () => row.click())
-    await settle()
-    return
-  }
+  if (await choosePickerWindow(container, value)) return
   const select = [...container.querySelectorAll('label')]
     .find((label) => label.firstChild?.textContent === dateRangeLabel)
     ?.querySelector('select')

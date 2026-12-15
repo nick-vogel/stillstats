@@ -8,6 +8,7 @@ import { act } from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { track } from './analytics.ts'
 import {
+  dateRangeTriggerIn,
   type FakeApi,
   installFakeApi,
   type RenderedApp,
@@ -64,11 +65,7 @@ function pickerApi(
 }
 
 function pickerField(): HTMLButtonElement | null {
-  return (
-    rendered?.container.querySelector<HTMLButtonElement>(
-      '.controls-bar button[aria-label^="Date range,"]',
-    ) ?? null
-  )
+  return rendered ? dateRangeTriggerIn(rendered.container) : null
 }
 
 function pickerDialog(): HTMLElement | null {

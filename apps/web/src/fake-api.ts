@@ -74,6 +74,7 @@ import './WhatsNew.tsx'
 import { readClientSettings } from './client-settings.ts'
 import { boundsOf } from './custom-range.ts'
 import { compareToEarlierRangeOf } from './preferences.ts'
+import { windowOptions } from './windows.ts'
 
 export const fakeChannel: ListedChannel = {
   id: 'c-1',
@@ -1108,6 +1109,99 @@ export function withDateRangePicker(api: FakeApi, on: boolean): FakeApi {
     flags: { ...api.clientSettings.flags, release_date_range_picker: on },
   }
   return api
+}
+
+/** The Date range picker's trigger button in the controls bar, or null when the select is shown. */
+export function dateRangeTriggerIn(container: HTMLElement): HTMLButtonElement | null {
+  return container.querySelector<HTMLButtonElement>(
+    '.controls-bar button[aria-label^="Date range,"]',
+  )
+}
+
+function pickerRowByLabel(dialog: HTMLElement, label: string): HTMLButtonElement | undefined {
+  return [...dialog.querySelectorAll<HTMLButtonElement>('button')].find(
+    (button) =>
+      button.querySelector('[data-slot="picker-row-label"]')?.textContent?.trim() === label,
+  )
+}
+
+/** Lists the window values offered by the Date range picker in `container`, closing it afterwards. */
+export async function pickerWindowsIn(container: HTMLElement): Promise<string[]> {
+  const trigger = dateRangeTriggerIn(container)
+  if (!trigger) throw new Error('No Date range picker trigger')
+  await act(async () => trigger.click())
+  await settle()
+  const dialog = document.querySelector<HTMLElement>('[role="dialog"]')
+  if (!dialog) throw new Error('No Date range picker dialog')
+  const valueForLabel = (label: string) => {
+    const found = windowOptions.find((option) => option.label === label)?.value
+    if (!found) throw new Error(`Unknown window label ${label}`)
+    return found
+  }
+  const recent = [
+    ...dialog.querySelectorAll<HTMLButtonElement>('[data-slot="picker-recent"] button'),
+  ].map((button) =>
+    valueForLabel(
+      button.querySelector('[data-slot="picker-row-label"]')?.textContent?.trim() ?? '',
+    ),
+  )
+  const actions = [
+    ...dialog.querySelectorAll<HTMLButtonElement>('[data-slot="picker-actions"] button'),
+  ]
+  const hasCustom = actions.some(
+    (button) =>
+      button.querySelector('[data-slot="picker-row-label"]')?.textContent?.trim() ===
+      'Custom range',
+  )
+  const afterPublishAction = actions.find(
+    (button) =>
+      button.querySelector('[data-slot="picker-row-label"]')?.textContent?.trim() ===
+      'After publish',
+  )
+  let afterPublish: string[] = []
+  if (afterPublishAction) {
+    await act(async () => afterPublishAction.click())
+    await settle()
+    afterPublish = [
+      ...dialog.querySelectorAll<HTMLButtonElement>('[data-slot="picker-list"] button'),
+    ].map((button) =>
+      valueForLabel(
+        button.querySelector('[data-slot="picker-row-label"]')?.textContent?.trim() ?? '',
+      ),
+    )
+  }
+  const close = dialog.querySelector<HTMLButtonElement>('button[aria-label="Close date range"]')
+  if (close) {
+    await act(async () => close.click())
+    await settle()
+  }
+  return [...recent, ...(hasCustom ? ['custom'] : []), ...afterPublish]
+}
+
+/**
+ * Picks `value` in the Date range picker inside `container` when the picker is on the page,
+ * returning true if handled and false when the native select is rendered instead.
+ */
+export async function choosePickerWindow(container: HTMLElement, value: string): Promise<boolean> {
+  const trigger = dateRangeTriggerIn(container)
+  if (!trigger) return false
+  await act(async () => trigger.click())
+  await settle()
+  const dialog = document.querySelector<HTMLElement>('[role="dialog"]')
+  if (!dialog) throw new Error('No Date range picker dialog')
+  const targetLabel = windowOptions.find((option) => option.value === value)?.label
+  if (!targetLabel) throw new Error(`Unknown window ${value}`)
+  if (value.startsWith('first') && !dialog.textContent?.includes('Day one is the day')) {
+    const afterPublish = pickerRowByLabel(dialog, 'After publish')
+    if (!afterPublish) throw new Error('No After publish action')
+    await act(async () => afterPublish.click())
+    await settle()
+  }
+  const row = pickerRowByLabel(dialog, targetLabel)
+  if (!row) throw new Error(`No picker row "${targetLabel}"`)
+  await act(async () => row.click())
+  await settle()
+  return true
 }
 
 /**

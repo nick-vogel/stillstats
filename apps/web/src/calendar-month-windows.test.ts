@@ -9,8 +9,11 @@ import { act } from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { dateRangeLabel } from './controls-bar.ts'
 import {
+  choosePickerWindow,
+  dateRangeTriggerIn,
   type FakeApi,
   installFakeApi,
+  pickerWindowsIn,
   type RenderedApp,
   renderApp,
   settle,
@@ -56,9 +59,7 @@ function dateRangeSelect(): HTMLSelectElement {
 }
 
 function dateRangeTrigger(): HTMLButtonElement {
-  const button = rendered?.container.querySelector<HTMLButtonElement>(
-    '.controls-bar button[aria-label^="Date range,"]',
-  )
+  const button = rendered ? dateRangeTriggerIn(rendered.container) : null
   if (!button) throw new Error(`No ${dateRangeLabel} trigger`)
   return button
 }
@@ -73,87 +74,13 @@ function labelForWindow(value: string): string {
   return label
 }
 
-function valueForLabel(label: string): string {
-  const value = windowOptions.find((option) => option.label === label)?.value
-  if (!value) throw new Error(`Unknown window label ${label}`)
-  return value
-}
-
 async function pickerWindowValues(): Promise<string[]> {
-  const trigger = dateRangeTrigger()
-  await act(async () => {
-    trigger.click()
-  })
-  await settle()
-  const dialog = document.querySelector<HTMLElement>('[role="dialog"]')
-  if (!dialog) throw new Error('No picker dialog')
-  const recent = [
-    ...dialog.querySelectorAll<HTMLButtonElement>('[data-slot="picker-recent"] button'),
-  ].map((button) =>
-    valueForLabel(
-      button.querySelector('[data-slot="picker-row-label"]')?.textContent?.trim() ?? '',
-    ),
-  )
-  const actions = [
-    ...dialog.querySelectorAll<HTMLButtonElement>('[data-slot="picker-actions"] button'),
-  ]
-  const hasCustom = actions.some(
-    (button) =>
-      button.querySelector('[data-slot="picker-row-label"]')?.textContent?.trim() ===
-      'Custom range',
-  )
-  const afterPublishButton = actions.find(
-    (button) =>
-      button.querySelector('[data-slot="picker-row-label"]')?.textContent?.trim() ===
-      'After publish',
-  )
-  let afterPublish: string[] = []
-  if (afterPublishButton) {
-    await act(async () => {
-      afterPublishButton.click()
-    })
-    await settle()
-    afterPublish = [
-      ...dialog.querySelectorAll<HTMLButtonElement>('[data-slot="picker-list"] button'),
-    ].map((button) =>
-      valueForLabel(
-        button.querySelector('[data-slot="picker-row-label"]')?.textContent?.trim() ?? '',
-      ),
-    )
-  }
-  const close = dialog.querySelector<HTMLButtonElement>('button[aria-label="Close date range"]')
-  if (close) {
-    await act(async () => {
-      close.click()
-    })
-    await settle()
-  }
-  return [...recent, ...(hasCustom ? ['custom'] : []), ...afterPublish]
+  if (!rendered) throw new Error('No rendered app')
+  return pickerWindowsIn(rendered.container)
 }
 
 async function chooseWindow(value: string): Promise<void> {
-  const trigger = rendered?.container.querySelector<HTMLButtonElement>(
-    '.controls-bar button[aria-label^="Date range,"]',
-  )
-  if (trigger) {
-    await act(async () => {
-      trigger.click()
-    })
-    await settle()
-    const dialog = document.querySelector<HTMLElement>('[role="dialog"]')
-    if (!dialog) throw new Error('No picker dialog')
-    const target = labelForWindow(value)
-    const row = [...dialog.querySelectorAll<HTMLButtonElement>('button')].find(
-      (button) =>
-        button.querySelector('[data-slot="picker-row-label"]')?.textContent?.trim() === target,
-    )
-    if (!row) throw new Error(`No picker row "${target}"`)
-    await act(async () => {
-      row.click()
-    })
-    await settle()
-    return
-  }
+  if (rendered && (await choosePickerWindow(rendered.container, value))) return
   const select = dateRangeSelect()
   await act(async () => {
     select.value = value
