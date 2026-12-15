@@ -21,6 +21,11 @@ export const pickerText = {
   backName: 'Back to date ranges',
   closeName: 'Close date range',
   fromPrefix: 'From ',
+  previousYear: 'Previous year',
+  nextYear: 'Next year',
+  yearToDate: (year: number) => `${year} to date`,
+  allOf: (year: number) => `All of ${year}`,
+  partOf: (year: number) => `Part of ${year}`,
 } as const
 
 export type PickerView = 'main' | 'custom' | 'after-publish'
@@ -138,6 +143,8 @@ export function pickerFieldOf(
   locale?: string,
 ): { text: string; name: string } {
   if (route.window === 'custom' && route.range) {
+    const whole = wholePeriodNameOf(route.range, locale)
+    if (whole) return { text: whole, name: `${dateRangeLabel}, ${whole}` }
     return {
       text: compactRangeTextOf(route.range, currentYear, locale),
       name: `${dateRangeLabel}, ${longRangeOf(route.range, locale)}`,
@@ -168,4 +175,212 @@ export function customRangeStatusOf({ from, to }: CustomRange): string | null {
 /** The full spoken name of a Recent row when it carries abbreviated dates, else undefined. */
 export function rowAccessibleNameOf(row: PickerRow): string | undefined {
   return row.dates ? `${row.label}, ${row.dates.spoken}` : undefined
+}
+
+const lastDays = (year: number, month: number) => new Date(Date.UTC(year, month, 0)).getUTCDate()
+
+function dayOf(year: number, month: number, date: number): string {
+  return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(date).padStart(2, '0')}`
+}
+
+function monthRangeOf(year: number, month: number): CustomRange {
+  return { from: dayOf(year, month, 1), to: dayOf(year, month, lastDays(year, month)) }
+}
+
+function yearRangeOf(year: number): CustomRange {
+  return { from: dayOf(year, 1, 1), to: dayOf(year, 12, 31) }
+}
+
+function sameRange(a: CustomRange | null, b: CustomRange | null): boolean {
+  return a !== null && b !== null && a.from === b.from && a.to === b.to
+}
+
+/** `range` cut to the channel's bounds, or null when none of it is inside them. */
+function clippedOf(range: CustomRange, { creationDay, lastProcessedDay }: RangeBounds) {
+  const from = creationDay && creationDay > range.from ? creationDay : range.from
+  const to = lastProcessedDay < range.to ? lastProcessedDay : range.to
+  return from <= to ? { from, to } : null
+}
+
+function monthNameOf(year: number, month: number, locale?: string): string {
+  return new Date(Date.UTC(year, month - 1, 1)).toLocaleDateString(locale, {
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  })
+}
+
+/**
+ * The name the closed field gives a custom range that is one whole calendar month, "November
+ * 2026", or one whole calendar year, "2025" (stillstats#493, Decisions, item 3.14); null for any
+ * other range, which keeps the compact dates.
+ */
+export function wholePeriodNameOf(range: CustomRange, locale?: string): string | null {
+  const year = Number(range.from.slice(0, 4))
+  if (sameRange(range, yearRangeOf(year))) return String(year)
+  const month = Number(range.from.slice(5, 7))
+  if (sameRange(range, monthRangeOf(year, month))) return monthNameOf(year, month, locale)
+  return null
+}
+
+/** A dated choice of the year of months: a month cell or a year button. */
+export interface PickerPeriod {
+  /** The visible name: "Nov", "2026 to date", "All of 2025", "Part of 2022" or "2024". */
+  label: string
+  /** The dates under the name: "1 to 12" on a partial month, "1 Jan to 12 Dec" on a year. */
+  dates: string | null
+  /** The full spoken name: "November 2026", "1 to 12 December 2026", "All of 2025". */
+  name: string
+  /** The days it applies, cut to the channel's bounds; null on a month wholly outside them. */
+  range: CustomRange | null
+}
+
+/** One year of months: its twelve cells and the year buttons below them. */
+export interface YearOfMonths {
+  year: number
+  months: PickerPeriod[]
+  /** The full-width button for the year on view, null when a month covers the same days. */
+  shownYear: PickerPeriod | null
+  /** The buttons for the two years before, each omitted when wholly before the creation day. */
+  earlierYears: PickerPeriod[]
+  /** Whether the arrows can browse to the year before and the year after. */
+  previous: boolean
+  next: boolean
+}
+
+function hasDatedChoices(bounds: RangeBounds | null): bounds is RangeBounds {
+  return (
+    bounds !== null &&
+    (bounds.creationDay === null || bounds.creationDay <= bounds.lastProcessedDay)
+  )
+}
+
+function monthCellOf(
+  year: number,
+  month: number,
+  bounds: RangeBounds,
+  locale?: string,
+): PickerPeriod {
+  const whole = monthRangeOf(year, month)
+  const range = clippedOf(whole, bounds)
+  const label = new Date(Date.UTC(year, month - 1, 1)).toLocaleDateString(locale, {
+    month: 'short',
+    timeZone: 'UTC',
+  })
+  const partial = range !== null && !sameRange(range, whole)
+  return {
+    label,
+    dates: partial ? formattedRangeOf(range, { day: 'numeric' }, locale) : null,
+    name: partial ? longRangeOf(range, locale) : monthNameOf(year, month, locale),
+    range,
+  }
+}
+
+/** The button for the year on view: "2026 to date", "All of 2025" or "Part of 2022". */
+function shownYearButtonOf(
+  year: number,
+  bounds: RangeBounds,
+  locale?: string,
+): PickerPeriod | null {
+  const whole = yearRangeOf(year)
+  const range = clippedOf(whole, bounds)
+  if (!range) return null
+  const isWhole = sameRange(range, whole)
+  const label = isWhole
+    ? pickerText.allOf(year)
+    : range.from > whole.from
+      ? pickerText.partOf(year)
+      : pickerText.yearToDate(year)
+  return {
+    label,
+    dates: shortRangeOf(range, locale),
+    name: isWhole ? pickerText.allOf(year) : longRangeOf(range, locale),
+    range,
+  }
+}
+
+/** A button for one of the two years before the one on view: "2025", or with its dates if cut. */
+function earlierYearButtonOf(
+  year: number,
+  bounds: RangeBounds,
+  locale?: string,
+): PickerPeriod | null {
+  const whole = yearRangeOf(year)
+  const range = clippedOf(whole, bounds)
+  if (!range) return null
+  const isWhole = sameRange(range, whole)
+  return {
+    label: String(year),
+    dates: isWhole ? null : shortRangeOf(range, locale),
+    name: isWhole ? pickerText.allOf(year) : longRangeOf(range, locale),
+    range,
+  }
+}
+
+function firstYearOf({ creationDay }: RangeBounds): number | null {
+  return creationDay ? Number(creationDay.slice(0, 4)) : null
+}
+
+function lastYearOf({ lastProcessedDay }: RangeBounds): number {
+  return Number(lastProcessedDay.slice(0, 4))
+}
+
+/**
+ * The year of months for `year` (stillstats#499), kept between the channel's creation year and the
+ * year of its last processed day, or null until the bounds give a processed day on or after the
+ * creation day, since every choice in it is dated. Each month and year is cut to the bounds: a
+ * month wholly outside them has no range, a partial month gives its days, and a year wholly before
+ * the creation day has no button. The year on view loses its button when a month covers the same
+ * days, so January stays and the year to date goes.
+ */
+export function yearOfMonthsOf(
+  year: number,
+  bounds: RangeBounds | null,
+  locale?: string,
+): YearOfMonths | null {
+  if (!hasDatedChoices(bounds)) return null
+  const first = firstYearOf(bounds)
+  const last = lastYearOf(bounds)
+  const shown = Math.min(Math.max(year, first ?? year), last)
+  const months = Array.from({ length: 12 }, (_, index) =>
+    monthCellOf(shown, index + 1, bounds, locale),
+  )
+  const shownYear = shownYearButtonOf(shown, bounds, locale)
+  const coveredByMonth = months.some(({ range }) => sameRange(range, shownYear?.range ?? null))
+  return {
+    year: shown,
+    months,
+    shownYear: coveredByMonth ? null : shownYear,
+    earlierYears: [shown - 1, shown - 2]
+      .map((each) => earlierYearButtonOf(each, bounds, locale))
+      .filter((each): each is PickerPeriod => each !== null),
+    previous: first === null || shown > first,
+    next: shown < last,
+  }
+}
+
+/**
+ * The year the year of months opens on: the year of the month or year the custom range on view
+ * pins, otherwise the year of the last processed day. Null until the bounds give dated choices.
+ */
+export function pickerYearOf(route: Route, bounds: RangeBounds | null): number | null {
+  if (!hasDatedChoices(bounds)) return null
+  const range = route.window === 'custom' ? route.range : undefined
+  if (range) {
+    const year = Number(range.from.slice(0, 4))
+    const shown = yearOfMonthsOf(year, bounds)
+    if (shown?.year === year && isPinnedIn(shown, range)) return year
+  }
+  return lastYearOf(bounds)
+}
+
+/** Whether a month or a year button of `shown` applies exactly `range`. */
+export function isPinnedIn(shown: YearOfMonths, range: CustomRange): boolean {
+  const periods = [...shown.months, shown.shownYear, ...shown.earlierYears]
+  return periods.some((period) => sameRange(period?.range ?? null, range))
+}
+
+/** Whether `period` applies the custom range on view, so it carries the check. */
+export function isPeriodSelected(period: PickerPeriod, route: Route): boolean {
+  return route.window === 'custom' && sameRange(period.range, route.range ?? null)
 }

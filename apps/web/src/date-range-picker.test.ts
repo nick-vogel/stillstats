@@ -360,12 +360,12 @@ describe('the date range picker (stillstats#498)', () => {
   test('Custom range shows the day count, "Pick an end day." after one tap, applies the range and updates the field', async () => {
     readerLocale('en-GB')
     const api = pickerApi(true)
-    rendered = await renderApp('?window=custom&from=2026-11-01&to=2026-11-30')
+    rendered = await renderApp('?window=custom&from=2026-11-02&to=2026-11-30')
     vi.mocked(track).mockClear()
 
     const field = requirePickerField()
-    expect(field.textContent?.trim()).toBe('1 Nov to 30 Nov')
-    expect(field.getAttribute('aria-label')).toBe('Date range, 1 to 30 November 2026')
+    expect(field.textContent?.trim()).toBe('2 Nov to 30 Nov')
+    expect(field.getAttribute('aria-label')).toBe('Date range, 2 to 30 November 2026')
     expect(
       rendered.container.querySelector('.controls-bar button[aria-label^="Custom range,"]'),
     ).toBeNull()
@@ -380,7 +380,7 @@ describe('the date range picker (stillstats#498)', () => {
 
     await click(customAction)
     expect(api.requests.length).toBe(readsBeforeOpen)
-    expect(dialog.querySelector('[data-slot="picker-custom-status"]')?.textContent).toBe('30 days')
+    expect(dialog.querySelector('[data-slot="picker-custom-status"]')?.textContent).toBe('29 days')
 
     const day10 = dialog.querySelector<HTMLButtonElement>('button[data-day="2026-11-10"]')
     if (!day10) throw new Error('No 2026-11-10 day button')
