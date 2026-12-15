@@ -260,3 +260,24 @@ Two proven breaks: one MEDIUM and one LOW.
 
 - **Merge blocker (MEDIUM):** Issue 1, the closed field cuts off an applied custom range at tablet widths and on a 360 px phone.
 - **Follow-up (LOW):** Issue 2, the second press of a double press reaches the page under the picker.
+
+## Remediation, 2026-12-15
+
+Scope: finding 1 (MEDIUM) only. Finding 2 (LOW) stays unfixed.
+
+| Finding    | Commit                                                                                               | Proof                                                                                                                                                                                                                                                    | Comments added | Verify verdict      |
+| ---------- | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- | ------------------- |
+| 1 (MEDIUM) | `37f0bc5d` stillstats#498 pre-PR review 1 finding 1: let the closed picker field wrap a custom range | red→green: `pnpm --filter @creator-analytics/web build && node docs/reviews/stillstats-498/repro/field-clips-custom-range.mjs` (exit 1, 8 of 14 cut -> exit 0, 0 of 14 cut); headless Chrome walk at 1440x900, 375x812, 375x667 held at 1 line and 40 px | 0              | proved by execution |
+| 2 (LOW)    | deferred                                                                                             | none                                                                                                                                                                                                                                                     | none           | not worked, LOW     |
+
+### Known regressions, deferred
+
+None.
+
+### Rework briefs
+
+None.
+
+## Approach decisions
+
+- Finding 1, closed date range picker field wrapping: dropped `truncate` from the closed field's text span in `apps/web/src/DateRangePicker.tsx` so custom ranges and long row names wrap onto a second line at narrow widths instead of clipping behind an ellipsis, matching how the picker's panel wraps longer dates while keeping `processed-line-fit.ts` and `.controls-bar-range`'s 12rem basis untouched.
