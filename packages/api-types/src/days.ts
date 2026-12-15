@@ -95,6 +95,30 @@ export function calendarWindowRangeOf(
 }
 
 /**
+ * The days the API reads for a calendar window: those `calendarWindowRangeOf` gives, or the
+ * creation day alone when the channel was created after `lastDay`, which Google has no numbers for
+ * yet. A custom range is read over its own days, once the API's `customRangeOf` checks its bounds.
+ */
+export function calendarReadRangeOf(
+  window: CalendarWindow,
+  lastDay: string,
+  creationDay: string | null,
+): CustomRange {
+  if (creationDay && creationDay > lastDay) return { from: creationDay, to: creationDay }
+  return calendarWindowRangeOf(window, lastDay, creationDay)
+}
+
+/**
+ * The **Earlier range** of a range of N days (stillstats#248): the N days ending the day before it
+ * starts, in the same Pacific reporting days. One rule for the API's earlier read and the dates
+ * under the Change switch (stillstats#497), so the text and the figures cannot disagree.
+ */
+export function earlierRangeOf({ from, to }: CustomRange): CustomRange {
+  const days = daysFrom(from, to) + 1
+  return { from: addDays(from, -days), to: addDays(from, -1) }
+}
+
+/**
  * The UTC day of a time, as YYYY-MM-DD, as a date column takes it. It is the day of an activity day
  * and of the active user count, not Google's reporting day (`pacificDayOf`).
  */

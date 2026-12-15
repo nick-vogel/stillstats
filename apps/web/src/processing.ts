@@ -1,4 +1,4 @@
-import type { VideoRow } from '@creator-analytics/api-types'
+import type { CustomRange, VideoRow } from '@creator-analytics/api-types'
 
 export const notProcessedText =
   'YouTube has not processed this video yet. Its numbers usually appear two to three days after it goes live.'
@@ -48,6 +48,34 @@ export function longDateOf(day: string, locale?: string): string {
     dateStyle: 'long',
     timeZone: 'UTC',
   })
+}
+
+/**
+ * A dash or tilde between a range's two ends, as a locale writes it, and the spaces around it: at
+ * the end of the part before the end date, since that part can carry the start's own suffix first,
+ * as Kyrgyz's '-ж. - ' does.
+ */
+const rangeSeparator = /\s*[-\u2013\u2014~\uFF5E]\s*$/u
+
+/**
+ * A range of YYYY-MM-DD days in the long date format of the reader's locale (`longDateOf`), its two
+ * ends joined by "to" and sharing what they share, as the locale writes a range: "2 to 31 October
+ * 2026", "18 October to 14 November 2026" and "31 December 2022 to 31 December 2023" in en-GB, and
+ * the day alone for a one-day range, "11 December 2026" (stillstats#493, Decisions, item 3).
+ */
+export function longRangeOf({ from, to }: CustomRange, locale?: string): string {
+  const format = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' })
+  const parts = format.formatRangeToParts(
+    new Date(`${from}T00:00:00Z`),
+    new Date(`${to}T00:00:00Z`),
+  )
+  // The locale's separator is the part just before the end's first part.
+  const separator = parts.findIndex(({ source }) => source === 'endRange') - 1
+  return parts
+    .map(({ value }, index) =>
+      index === separator ? value.replace(rangeSeparator, ' to ') : value,
+    )
+    .join('')
 }
 
 /** The note on how current a screen's numbers are. */

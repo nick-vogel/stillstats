@@ -1708,7 +1708,11 @@ export function App({
                             dateRangePicker={dateRangePicker}
                           >
                             {cardComparison && (
-                              <ChangeSwitch route={route} bounds={channelBounds} />
+                              <ChangeSwitch
+                                route={route}
+                                bounds={channelBounds}
+                                dateRangePicker={dateRangePicker}
+                              />
                             )}
                           </ControlsBar>
                           <div className="channel-content">

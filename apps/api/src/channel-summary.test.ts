@@ -10,6 +10,7 @@
 // 2026-12-07 recorded in `channel-daily-series.ts` showed it does, and Nick reading his own
 // channel's summary on the deployed product covers any change since.
 import type { ChannelSummaryAnswer } from '@creator-analytics/api-types'
+import { earlierRangeExamples, monthWindowExamples } from '@creator-analytics/api-types/testing'
 import {
   connections,
   deletionRequests,
@@ -2171,22 +2172,18 @@ function queriesOver(api: StartedApi, { from, to }: { from: string; to: string }
 const hourMs = 60 * 60 * 1000
 
 describe('seam 1: the earlier range of the channel summary', () => {
-  test.for([
-    [{ window: 'last7' }, { from: '2026-09-21', to: '2026-09-27' }],
-    [{ window: 'last28' }, { from: '2026-08-10', to: '2026-09-06' }],
-    [{ window: 'last90' }, { from: '2026-04-08', to: '2026-07-06' }],
-    [{ window: 'last365' }, { from: '2024-10-05', to: '2025-10-04' }],
-    [
-      { window: 'custom', from: '2026-09-10', to: '2026-09-19' },
-      { from: '2026-08-31', to: '2026-09-09' },
-    ],
-  ] as const)(
+  // The rows are the table the Change switch's dates are held to too (stillstats#497).
+  test.for(
+    earlierRangeExamples.map(
+      ({ query, earlier, lastProcessedDay }) => [query, earlier, lastProcessedDay] as const,
+    ),
+  )(
     'the earlier range of %o is the same number of days, ending the day before its start',
-    async ([query, earlier], { web, clock }) => {
+    async ([query, earlier, lastProcessedDay], { web, clock }) => {
       clock.set(noonToday)
       const api = await startComparingApi(web)
       const { browser, channelId } = await connectedCreator(api)
-      api.google.setLastProcessedDay('2026-10-04')
+      api.google.setLastProcessedDay(lastProcessedDay)
 
       const summary = await readSummary(browser, channelId, query)
 
@@ -2835,40 +2832,13 @@ describe("seam 1: the earlier range's days, for the charts' earlier line (stills
 })
 
 describe('last12months and last24months on the channel summary (stillstats#496)', () => {
-  test.for([
-    [
-      'last12months',
-      '2024-03-04T19:00:00Z',
-      '2024-02-29',
-      { from: '2023-03-01', to: '2024-02-29' },
-      366,
-      { from: '2022-02-28', to: '2023-02-28' },
-    ],
-    [
-      'last24months',
-      '2024-03-04T19:00:00Z',
-      '2024-02-29',
-      { from: '2022-03-01', to: '2024-02-29' },
-      731,
-      { from: '2020-02-29', to: '2022-02-28' },
-    ],
-    [
-      'last12months',
-      '2026-12-16T19:00:00Z',
-      '2026-12-12',
-      { from: '2025-12-13', to: '2026-12-12' },
-      365,
-      { from: '2024-12-13', to: '2025-12-12' },
-    ],
-    [
-      'last24months',
-      '2026-12-16T19:00:00Z',
-      '2026-12-12',
-      { from: '2024-12-13', to: '2026-12-12' },
-      730,
-      { from: '2022-12-14', to: '2024-12-12' },
-    ],
-  ] as const)(
+  // The rows are the table the Change switch's dates are held to too (stillstats#497).
+  test.for(
+    monthWindowExamples.map(
+      ({ query, now, lastProcessedDay, range, days, earlier }) =>
+        [query.window, now, lastProcessedDay, range, days, earlier] as const,
+    ),
+  )(
     '%s through %s reads the resolved days and compares to the same number of days just before',
     async ([window, now, lastProcessedDay, expected, days, earlier], { web, clock }) => {
       clock.set(new Date(now))
