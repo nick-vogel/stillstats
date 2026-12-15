@@ -91,7 +91,7 @@ export {
 } from './currencies.ts'
 export {
   addDays,
-  calendarChoiceRangeOf,
+  calendarReadRangeOf,
   calendarWindowRangeOf,
   customRangeOfDays,
   daysFrom,

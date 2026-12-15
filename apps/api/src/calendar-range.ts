@@ -1,7 +1,7 @@
 import {
   addDays,
   type CustomRange,
-  calendarChoiceRangeOf,
+  calendarReadRangeOf,
   earlierRangeOf as earlierDaysOf,
   lastDaysOf,
   type VideoWindow,
@@ -79,7 +79,7 @@ export function rangeOf(
 ): DateRange {
   const creationDay = creationDayOf(createdAt)
   if (window === 'lifetime') return { startDate: creationDay ?? today, endDate: today }
-  return dateRangeOf(calendarChoiceRangeOf({ window }, processedThrough, creationDay))
+  return dateRangeOf(calendarReadRangeOf(window, processedThrough, creationDay))
 }
 
 /**

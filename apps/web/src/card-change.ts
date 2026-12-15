@@ -1,6 +1,6 @@
 import {
   type ChannelSummaryEarlier,
-  calendarChoiceRangeOf,
+  calendarReadRangeOf,
   calendarWindowRangeOf,
   daysFrom,
   type EarlierHistory,
@@ -121,7 +121,7 @@ export function changeSwitchNameOf(
 /**
  * The dates under the Change switch's name, its description (stillstats#497): the **Earlier range**
  * the cards, the charts and the stored history compare with, by the rule the API's earlier read
- * takes (`earlierRangeOf` over `calendarChoiceRangeOf`), in the long form of the reader's locale
+ * takes (`earlierRangeOf` over `calendarReadRangeOf`), in the long form of the reader's locale
  * (`longRangeOf`), such as "2 to 31 October 2026" for November 2026. An earlier range that starts
  * before the channel's creation still gives its dates, where the cards say "Too new". Null where
  * the switch does not show, and on a calendar window before bounds give its days. Approved by Nick
@@ -136,7 +136,7 @@ export function changeSwitchDatesOf(
   const days =
     window === 'custom'
       ? range
-      : bounds && calendarChoiceRangeOf({ window }, bounds.lastProcessedDay, bounds.creationDay)
+      : bounds && calendarReadRangeOf(window, bounds.lastProcessedDay, bounds.creationDay)
   return days ? longRangeOf(earlierRangeOf(days), locale) : null
 }
 

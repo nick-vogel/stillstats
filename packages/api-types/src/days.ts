@@ -5,7 +5,6 @@ import {
   calendarWindowMonths,
   isCalendarMonthWindow,
   videoWindowDays,
-  type WindowChoice,
 } from './videos.ts'
 
 /**
@@ -96,18 +95,17 @@ export function calendarWindowRangeOf(
 }
 
 /**
- * The days a calendar window or a custom range covers, as the API reads them: a custom range's own
- * days, and a calendar window's from `calendarWindowRangeOf`, or the creation day alone when the
- * channel was created after `lastDay`, which Google has no numbers for yet.
+ * The days the API reads for a calendar window: those `calendarWindowRangeOf` gives, or the
+ * creation day alone when the channel was created after `lastDay`, which Google has no numbers for
+ * yet. A custom range is read over its own days, once the API's `customRangeOf` checks its bounds.
  */
-export function calendarChoiceRangeOf(
-  choice: WindowChoice<CalendarWindow>,
+export function calendarReadRangeOf(
+  window: CalendarWindow,
   lastDay: string,
   creationDay: string | null,
 ): CustomRange {
-  if (choice.window === 'custom') return choice.range
   if (creationDay && creationDay > lastDay) return { from: creationDay, to: creationDay }
-  return calendarWindowRangeOf(choice.window, lastDay, creationDay)
+  return calendarWindowRangeOf(window, lastDay, creationDay)
 }
 
 /**
