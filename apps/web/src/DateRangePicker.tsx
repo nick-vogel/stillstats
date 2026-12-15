@@ -359,7 +359,7 @@ export function DateRangePicker({
       'w-full min-w-0 cursor-pointer rounded-field! border border-input [background:transparent] py-[0.6rem] ps-[0.8rem] pe-[2.25rem] text-start font-sans text-base/[1.2] font-normal text-foreground [&:hover]:border-primary',
       open && 'border-primary',
     ),
-    children: <span className="block truncate">{field.text}</span>,
+    children: <span className="block">{field.text}</span>,
   }
 
   const fieldWrap = (button: ReactNode) => (
