@@ -50,8 +50,12 @@ export function longDateOf(day: string, locale?: string): string {
   })
 }
 
-/** A dash or tilde between a range's two ends, as a locale writes it, and the spaces around it. */
-const rangeSeparator = /\s*[-\u2013\u2014~\uFF5E]\s*/u
+/**
+ * A dash or tilde between a range's two ends, as a locale writes it, and the spaces around it: at
+ * the end of the part before the end date, since that part can carry the start's own suffix first,
+ * as Kyrgyz's '-ж. - ' does.
+ */
+const rangeSeparator = /\s*[-\u2013\u2014~\uFF5E]\s*$/u
 
 /**
  * A range of YYYY-MM-DD days in the long date format of the reader's locale (`longDateOf`), its two

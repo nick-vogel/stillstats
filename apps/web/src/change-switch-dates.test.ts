@@ -183,6 +183,15 @@ describe('the Change switch gives its earlier dates (stillstats#497)', () => {
     expect(descriptionOf(changeSwitch())).toBe('October 18 to November 14, 2026')
   })
 
+  test("with the flag on, only the separator between the dates becomes 'to', where the locale's year suffix holds a hyphen too", async () => {
+    // Kyrgyz writes the start's year suffix and the separator as one part, '-ж. - '.
+    readerLocale('ky')
+    switchApi(true, { lastProcessedDay: '2026-12-12', creationDay: '2019-02-28' })
+    rendered = await renderApp('?window=custom&from=2024-01-01&to=2024-12-31')
+
+    expect(descriptionOf(changeSwitch())).toBe('31-декабрь 2022-ж. to 31-декабрь 2023-ж.')
+  })
+
   test('with the flag on, an earlier range before the channel existed still gives its dates, and the cards keep "Too new"', async () => {
     readerLocale('en-GB')
     const api = switchApi(true, { lastProcessedDay: '2026-12-12', creationDay: '2026-11-25' })
