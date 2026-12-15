@@ -4,29 +4,63 @@ import type { Freshness } from './freshness.ts'
 import type { Visibility } from './preferences.ts'
 
 /**
+ * The calendar month windows: calendar months ending on the channel's last processed day, whose
+ * day count varies across leap years (`calendarWindowRangeOf`, stillstats#496).
+ */
+export const calendarMonthWindows = ['last12months', 'last24months'] as const
+export type CalendarMonthWindow = (typeof calendarMonthWindows)[number]
+
+/** Whether a window is one of the calendar month windows (`last12months`, `last24months`). */
+export function isCalendarMonthWindow(window: VideoWindow): window is CalendarMonthWindow {
+  return (calendarMonthWindows as readonly string[]).includes(window)
+}
+
+/** How many calendar months each calendar month window goes back from the last processed day. */
+export const calendarWindowMonths: Record<CalendarMonthWindow, number> = {
+  last12months: 12,
+  last24months: 24,
+}
+
+/**
+ * The preset calendar windows, each ending at the last processed day (`RangeBounds`): fixed day
+ * counts (`last7`, `last28`, `last90`, `last365`) and calendar months (`last12months`,
+ * `last24months`).
+ */
+export const calendarWindows = [
+  'last7',
+  'last28',
+  'last90',
+  ...calendarMonthWindows,
+  'last365',
+] as const
+export type CalendarWindow = (typeof calendarWindows)[number]
+
+/**
  * The days a video list counts each video's numbers over. A calendar window ends at the last
- * processed day (`RangeBounds`) and starts the window's length before it: `last7` is that day and
- * the 6 days before it, so it holds 7 days of numbers. Lifetime runs from the channel's creation day
+ * processed day (`RangeBounds`) and starts its length before it: `last7` is that day and the 6
+ * days before it, so it holds 7 days of numbers, and `last12months` and `last24months` go back 12
+ * or 24 calendar months (`calendarWindowRangeOf`). Lifetime runs from the channel's creation day
  * to today, and no calendar window starts before that day. `custom` is a calendar window over the
  * days the query's `from` and `to` name (`CustomRange`). A window after publish runs from each
  * video's publish day.
  */
 export const videoWindows = [
   'lifetime',
-  'last7',
-  'last28',
-  'last90',
-  'last365',
+  ...calendarWindows,
   'custom',
   ...windowsAfterPublish,
 ] as const
 export type VideoWindow = (typeof videoWindows)[number]
 
 /**
- * How many days each window but lifetime and a custom range covers, a calendar window's or a window
- * after publish's.
+ * How many days each fixed-day window covers: a fixed-day calendar window or a window after
+ * publish. Calendar month windows (`last12months`, `last24months`) depend on the end date and
+ * resolve through `calendarWindowRangeOf`.
  */
-export const videoWindowDays: Record<Exclude<VideoWindow, 'lifetime' | 'custom'>, number> = {
+export const videoWindowDays: Record<
+  Exclude<VideoWindow, 'lifetime' | 'custom' | CalendarMonthWindow>,
+  number
+> = {
   last7: 7,
   last28: 28,
   last90: 90,

@@ -91,6 +91,7 @@ export {
 } from './currencies.ts'
 export {
   addDays,
+  calendarWindowRangeOf,
   customRangeOfDays,
   daysFrom,
   daysProcessedSince,
@@ -233,9 +234,11 @@ export {
 export type * from './video-detail.ts'
 export {
   type CustomRange,
+  calendarWindows,
   consentSortKeys,
   defaultVideoWindow,
   historySortKeys,
+  isCalendarMonthWindow,
   latestPublicUpload,
   maxVideoIds,
   type NewestAverage,

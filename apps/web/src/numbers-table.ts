@@ -2,6 +2,7 @@ import {
   type ChannelDay,
   type ChartCard,
   type ChartGrouping,
+  isCalendarMonthWindow,
   otherSourcesOf,
   type RangeBounds,
   type RevenueAmounts,
@@ -367,13 +368,14 @@ export function numbersTableBoxRowsOf(sources: boolean): number {
 }
 
 /**
- * The days a window is expected to hold before the answer lands (stillstats#357). A calendar window
- * and a window after publish hold every day, as a video older than the window answers; a video
- * still inside its window answers fewer, and so does a channel younger than its window. A custom
- * range holds its own count of days, as a window of that length does. Lifetime, whose days come
- * only with the answer, has none. With `bounds`, the channel's days from its last answer, Lifetime
- * and a calendar window hold the days they cut it to (`prefillOf`), as the answer will
- * (stillstats#336).
+ * The days a window is expected to hold before the answer lands (stillstats#357). A fixed-day
+ * calendar window and a window after publish hold every day, as a video older than the window
+ * answers; a video still inside its window answers fewer, and so does a channel younger than its
+ * window. A custom range holds its own count of days, as a window of that length does. Lifetime
+ * and the calendar month windows (`last12months`, `last24months`), whose day count depends on the
+ * bounds the answer carries, have none before bounds arrive. With `bounds`, the channel's days
+ * from its last answer, Lifetime and a calendar window hold the days they cut it to (`prefillOf`),
+ * as the answer will (stillstats#336).
  */
 export function windowDaysOf(
   choice: WindowChoice,
@@ -383,7 +385,9 @@ export function windowDaysOf(
     const { from, to } = prefillOf(choice, bounds)
     return from === '' ? null : Math.max(0, rangeDaysOf({ from, to }))
   }
-  if (choice.window === 'lifetime') return null
+  if (choice.window === 'lifetime' || isCalendarMonthWindow(choice.window)) {
+    return null
+  }
   return choice.window === 'custom' ? rangeDaysOf(choice.range) : videoWindowDays[choice.window]
 }
 

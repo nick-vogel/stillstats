@@ -1,6 +1,7 @@
 import {
   type CustomRange,
   daysProcessedSince,
+  isCalendarMonthWindow,
   type RangeBounds,
   type VideoFormatFilter,
   type VideoWindow,
@@ -35,21 +36,36 @@ export const formatFilterOptions: Option<VideoFormatFilter>[] = [
 
 export type BarControl = WindowChoice | Pick<Route, 'format'>
 
+function isOfferedByPickerFlag(
+  value: VideoWindow,
+  active: VideoWindow,
+  dateRangePicker: boolean,
+): boolean {
+  if (dateRangePicker) return value !== 'last365' || active === 'last365'
+  return !isCalendarMonthWindow(value)
+}
+
 /**
  * The windows the date range offers: every one, but on the Audience screen the calendar windows
  * only, a custom range included, so neither lifetime nor a window after publish. On the channel
  * screen without engaged views in the metric set (`metrics`, stillstats#125; Revenue only,
  * stillstats#102), no window after publish, since the summary's place for one is the launch chart,
  * which shows engaged views, except the window on view, so an address that carries one still names
- * it. A video's detail screen offers every window whatever the set.
+ * it. A video's detail screen offers every window whatever the set. With `dateRangePicker`
+ * (`release_date_range_picker`, stillstats#496), Last 12 months and Last 24 months replace Last
+ * 365 days, which stays only while it is the active window.
  */
 export function barWindowOptionsOf(
   route: Route,
   metrics: MetricSet = everyMetric,
+  dateRangePicker = false,
 ): Option<VideoWindow>[] {
-  if (route.audience) return windowOptions.filter(({ value }) => isCalendarWindow(value))
-  if (route.video || metrics.has('engagedViews')) return windowOptions
-  return windowOptions.filter(({ value }) => !isWindowAfterPublish(value) || value === route.window)
+  const options = windowOptions.filter(({ value }) =>
+    isOfferedByPickerFlag(value, route.window, dateRangePicker),
+  )
+  if (route.audience) return options.filter(({ value }) => isCalendarWindow(value))
+  if (route.video || metrics.has('engagedViews')) return options
+  return options.filter(({ value }) => !isWindowAfterPublish(value) || value === route.window)
 }
 
 /**

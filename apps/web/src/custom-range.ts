@@ -1,11 +1,10 @@
 import {
   type CustomRange,
+  calendarWindowRangeOf,
   customRangeOfDays,
   daysFrom,
   defaultVideoWindow,
-  lastDaysOf,
   type RangeBounds,
-  videoWindowDays,
   type WindowChoice,
 } from '@creator-analytics/api-types'
 import { longDateOf } from './processing.ts'
@@ -190,7 +189,7 @@ export function prefillOf(choice: WindowChoice, bounds: RangeBounds | null): Cus
   const { window } = choice
   if (window === 'lifetime') return { from: creationDay ?? '', to }
   const calendar = isWindowAfterPublish(window) ? defaultVideoWindow : window
-  return lastDaysOf(videoWindowDays[calendar], to, creationDay)
+  return calendarWindowRangeOf(calendar, to, creationDay)
 }
 
 /** How many days a custom range covers, both ends counted: 1 for a range of one day. */

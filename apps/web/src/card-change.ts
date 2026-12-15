@@ -1,10 +1,13 @@
 import {
   type ChannelSummaryEarlier,
+  calendarWindowRangeOf,
   daysFrom,
   type EarlierHistory,
   type EarlierTotals,
   gridColumns,
+  isCalendarMonthWindow,
   type Preferences,
+  type RangeBounds,
   type RevenueCurrency,
   type VideoWindow,
   videoWindowDays,
@@ -88,15 +91,28 @@ export function changeShownOf(
 /**
  * The name of the switch in the controls bar that turns the **Change** on and off (stillstats#279):
  * the **Earlier range** it compares to, with the window's own day count, "Compare to the previous
- * 28 days", or "Compare to the previous day" for a one-day range. Null where the switch does not
- * show: on lifetime and in a window after publish, which have no earlier range. Approved by Nick
- * word for word on 2026-12-07, in stillstats#279.
+ * 28 days", or "Compare to the previous day" for a one-day range. For calendar month windows
+ * (`last12months`, `last24months`), the day count comes from the shared rule once `bounds` are known
+ * (stillstats#496). Null where the switch does not show: on lifetime, in a window after publish, or
+ * before bounds settle a calendar month window's day count. Approved by Nick word for word on
+ * 2026-12-07, in stillstats#279.
  */
-export function changeSwitchNameOf({ window, range }: Route, locale?: string): string | null {
+export function changeSwitchNameOf(
+  { window, range }: Route,
+  bounds: RangeBounds | null = null,
+  locale?: string,
+): string | null {
   if (!isCalendarWindow(window)) return null
-  const days =
-    window === 'custom' ? range && daysFrom(range.from, range.to) + 1 : videoWindowDays[window]
-  return days === undefined ? null : `Compare to ${previousOf(days, locale)}`
+  if (window === 'custom') {
+    return range ? `Compare to ${previousOf(daysFrom(range.from, range.to) + 1, locale)}` : null
+  }
+  if (isCalendarMonthWindow(window)) {
+    if (!bounds) return null
+    const resolved = calendarWindowRangeOf(window, bounds.lastProcessedDay, bounds.creationDay)
+    const days = daysFrom(resolved.from, resolved.to) + 1
+    return days >= 1 ? `Compare to ${previousOf(days, locale)}` : null
+  }
+  return `Compare to ${previousOf(videoWindowDays[window], locale)}`
 }
 
 /** The event a press of the change switch sends: its new state, and nothing else. */

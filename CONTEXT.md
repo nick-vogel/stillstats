@@ -180,7 +180,7 @@ The YouTube Reporting API job each connected channel has, free or paid, for whic
 _Avoid_: Report job, export
 
 **Calendar window**:
-A window of days that ends at the last day Google has processed and starts its length before it: the last 7, 28, 90 or 365 days, so each holds its full count of days with numbers. The last day Google has processed is the latest day Google answers a row for, or four days before today when that is later: today is the reporting day in Pacific Time, and four days back is the last day surely past Google's 72-hour delay. A custom range is a calendar window too. It lives in the address only (`window=custom&from=…&to=…`) and is never a preference.
+A window of days that ends at the last day Google has processed: the last 7, 28, 90 or 365 days, starting its length before it so each holds its full count of days with numbers, or the last 12 or 24 months, going back 12 or 24 calendar months from that day (using 28 February when that year has no 29 February) and starting on the following day. No calendar window starts before the channel's creation day. The last day Google has processed is the latest day Google answers a row for, or four days before today when that is later: today is the reporting day in Pacific Time, and four days back is the last day surely past Google's 72-hour delay. A custom range is a calendar window too. It lives in the address only (`window=custom&from=…&to=…`) and is never a preference.
 _Avoid_: Rolling window
 
 **Earlier range**:

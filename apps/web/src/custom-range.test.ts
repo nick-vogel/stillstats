@@ -115,6 +115,22 @@ describe('the days the fields start with', () => {
     expect(prefillOf({ window: 'last90' }, young)).toEqual({ from: '2026-09-20', to: '2026-10-07' })
   })
 
+  test.for([
+    ['last12months', { creationDay: '2019-03-12', lastProcessedDay: '2026-12-12' }, '2025-12-13'],
+    ['last24months', { creationDay: '2019-03-12', lastProcessedDay: '2026-12-12' }, '2024-12-13'],
+    ['last12months', { creationDay: '2019-03-12', lastProcessedDay: '2024-02-29' }, '2023-03-01'],
+    ['last24months', { creationDay: '2019-03-12', lastProcessedDay: '2024-02-29' }, '2022-03-01'],
+    ['last12months', { creationDay: '2026-05-03', lastProcessedDay: '2026-12-12' }, '2026-05-03'],
+  ] as const)(
+    '%s prefills from the shared calendar month rule (%o -> %s)',
+    ([window, windowBounds, from]) => {
+      expect(prefillOf({ window }, windowBounds)).toEqual({
+        from,
+        to: windowBounds.lastProcessedDay,
+      })
+    },
+  )
+
   test.each(['first1', 'first7', 'first28', 'first90', 'first365'] as const)(
     '%s: the days of the last 28',
     (window) => {

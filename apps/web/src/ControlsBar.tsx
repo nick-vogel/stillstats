@@ -189,6 +189,7 @@ export function ControlsBar({
   ref,
   metrics = everyMetric,
   processedLine = false,
+  dateRangePicker = false,
   publishDay,
   children,
 }: {
@@ -199,6 +200,11 @@ export function ControlsBar({
   metrics?: MetricSet
   /** Whether the bar holds the line on how current the numbers are: off when absent. */
   processedLine?: boolean
+  /**
+   * Whether `release_date_range_picker` is on (stillstats#496), which App reads: off when absent.
+   * With it on, Last 12 months and Last 24 months replace Last 365 days unless it is active.
+   */
+  dateRangePicker?: boolean
   /**
    * The publish day of the video on view, as YYYY-MM-DD in Pacific Time, null for a video with none:
    * absent on the channel screen, and for a video the page has had no answer for.
@@ -256,7 +262,7 @@ export function ControlsBar({
             className="min-w-0 flex-[1_1_12rem]"
             label={dateRangeLabel}
             value={window}
-            options={barWindowOptionsOf(route, metrics)}
+            options={barWindowOptionsOf(route, metrics, dateRangePicker)}
             ref={select}
             onChange={(picked) => {
               setOpenedFrom('select')

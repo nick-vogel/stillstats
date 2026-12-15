@@ -9,6 +9,7 @@ import {
   defaultVideoWindow,
   type FeedbackScreen,
   feedbackScreens,
+  isCalendarMonthWindow,
   maxComparedCurves,
   type PageSize,
   type Preferences,
@@ -157,11 +158,14 @@ function oneOf<T extends string>(list: readonly T[], text: string | null, fallba
   return isOneOf(list, text) ? text : fallback
 }
 
-export function isWindowAfterPublish(window: VideoWindow): boolean {
+export function isWindowAfterPublish(window: VideoWindow): window is WindowAfterPublish {
   return isOneOf(windowsAfterPublish, window)
 }
 
-/** Whether a window is a calendar window: the last 7, 28, 90 or 365 days, or a custom range. */
+/**
+ * Whether a window is a calendar window: the last 7, 28, 90 or 365 days, the last 12 or 24 months,
+ * or a custom range.
+ */
 export function isCalendarWindow(
   window: VideoWindow,
 ): window is Exclude<VideoWindow, 'lifetime' | WindowAfterPublish> {
@@ -186,13 +190,23 @@ function sortAllowedIn(window: VideoWindow, sort: string | null): VideoSort {
     : defaultRoute.sort
 }
 
+/** The windows allowed while `release_date_range_picker` is off (stillstats#496). */
+const windowsWithoutCalendarMonths = videoWindows.filter((window) => !isCalendarMonthWindow(window))
+
 /**
  * The window of a query string and its custom range. A custom range with a day missing or one
  * that does not parse, or that ends before it starts, falls back to the default window, as an
- * unknown window does. A start and an end with no custom window are dropped.
+ * unknown window does. A start and an end with no custom window are dropped. With
+ * `dateRangePicker` off (`release_date_range_picker`, stillstats#496), `last12months` and
+ * `last24months` are unknown windows and fall back to the default window.
  */
-function windowChoiceOf(query: URLSearchParams, keys = windowKeys): WindowChoice {
-  const window = oneOf(videoWindows, query.get(keys.window), defaultRoute.window)
+function windowChoiceOf(
+  query: URLSearchParams,
+  keys = windowKeys,
+  dateRangePicker = false,
+): WindowChoice {
+  const allowed = dateRangePicker ? videoWindows : windowsWithoutCalendarMonths
+  const window = oneOf(allowed, query.get(keys.window), defaultRoute.window)
   if (window !== 'custom') return { window }
   const custom = customRangeOfDays(
     query.get(keys.from) ?? undefined,
@@ -229,10 +243,10 @@ function minImpressionsOfText(text: string | null): number | undefined {
  * a bad custom range is the default window, a sort the window cannot sort by is newest first, and
  * an unknown traffic source or a minimum that is not a whole number from 1 is none.
  */
-export function listRouteOf(search: string): Route {
+export function listRouteOf(search: string, dateRangePicker = false): Route {
   const query = new URLSearchParams(search)
   const page = query.get('page') ?? ''
-  const windowChoice = windowChoiceOf(query)
+  const windowChoice = windowChoiceOf(query, windowKeys, dateRangePicker)
   const { window } = windowChoice
   const channel = query.get('channel')
   const chart = query.get('chart')
@@ -292,15 +306,17 @@ function videoOf(path: string): Pick<Route, 'video' | 'sponsorReport'> | null {
  * settings path with the route's query, replacing the entry, as it does for any address that
  * differs from the route's.
  */
-export function routeOf(path: string, search: string): Route {
-  const route = listRouteOf(search)
+export function routeOf(path: string, search: string, dateRangePicker = false): Route {
+  const route = listRouteOf(search, dateRangePicker)
   if (path === 'settings' || path === 'profile') return { ...route, settings: true }
   if (path === 'whats-new') return { ...route, whatsNew: true }
   if (path === 'upgrade') return { ...route, upgrade: true }
   if (path === 'admin/feedback') return { ...route, adminFeedback: true }
   if (path === 'admin/grants') return { ...route, adminGrants: true }
   const query = new URLSearchParams(search)
-  const list = query.has(listWindowKeys.window) ? windowChoiceOf(query, listWindowKeys) : null
+  const list = query.has(listWindowKeys.window)
+    ? windowChoiceOf(query, listWindowKeys, dateRangePicker)
+    : null
   if (path === 'audience') return audienceRouteOf(route, list)
   if (path === 'retention') return retentionRouteOf(route, curvesOfText(query.get('curves')), list)
   if (path === 'feedback') {
@@ -719,10 +735,14 @@ export function routeWithin(route: Route, pageCount: number): Route {
  * is dropped, and a path that names no screen is written back as the list, replacing the
  * entry, so the address names the screen on view.
  */
-function readAddress(): Route {
+function readAddress(dateRangePicker: boolean): Route {
   const { pathname, search } = window.location
   const base = import.meta.env.BASE_URL
-  const route = routeOf(pathname.startsWith(base) ? pathname.slice(base.length) : '', search)
+  const route = routeOf(
+    pathname.startsWith(base) ? pathname.slice(base.length) : '',
+    search,
+    dateRangePicker,
+  )
   if (hrefOf(route) !== `${pathname}${search}`) {
     window.history.replaceState(null, '', hrefOf(route))
   }
@@ -749,20 +769,20 @@ export function historyMoveOf(
  * Back or Forward, starts the screen timing's wait for its answer (`changeStarted`); a move with
  * `replace` is the app correcting the address, not an input, and starts none.
  */
-export function useRoute(): [Route, Navigate] {
-  const [route, setRoute] = useState(readAddress)
+export function useRoute(dateRangePicker = false): [Route, Navigate] {
+  const [route, setRoute] = useState(() => readAddress(dateRangePicker))
   const shown = useRef(route)
 
   useEffect(() => {
     const followHistory = () => {
-      const next = readAddress()
+      const next = readAddress(dateRangePicker)
       changeStarted(shown.current, next)
       shown.current = next
       setRoute(next)
     }
     window.addEventListener('popstate', followHistory)
     return () => window.removeEventListener('popstate', followHistory)
-  }, [])
+  }, [dateRangePicker])
 
   const navigate = useCallback<Navigate>((next, options) => {
     if (!options?.replace) changeStarted(shown.current, next)

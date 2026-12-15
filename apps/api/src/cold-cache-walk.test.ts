@@ -13,7 +13,7 @@ import type { FakeUpload } from '@creator-analytics/fake-google'
 import { sql } from 'drizzle-orm'
 import { describe, expect, test } from 'vitest'
 import { channelsOf, connect, signIn } from '../test/flows.ts'
-import { type StartedApi, startApi } from '../test/start-api.ts'
+import { productionWithFlags, type StartedApi, startApi } from '../test/start-api.ts'
 import {
   cacheAgeSqlOf,
   cacheClearSqlOf,
@@ -62,7 +62,7 @@ describe("the walk's parser reads the API's own Server-Timing", () => {
   })
 })
 
-const calendarWindows = ['last7', 'last28', 'last90', 'last365']
+const calendarWindows = ['last7', 'last28', 'last90', 'last12months', 'last24months', 'last365']
 const afterPublish = ['first1', 'first7', 'first28', 'first90', 'first365']
 
 describe("the walk's plan covers every budget screen's reads in every window", () => {
@@ -134,7 +134,7 @@ describe("the walk's plan covers every budget screen's reads in every window", (
       window: 'last7',
       query: 'window=last7',
     })
-    expect(steps).toHaveLength(31)
+    expect(steps).toHaveLength(39)
   })
 })
 
@@ -225,7 +225,9 @@ describe('the walk against the API', () => {
     { timeout: 120_000 },
     async ({ web, worker, clock }) => {
       clock.set(noonToday)
-      const api = await startApi(web)
+      const api = await startApi(web, {
+        clientSettings: productionWithFlags({ release_date_range_picker: true }),
+      })
       const { browser, channelId } = await connectedCreator(api)
       await subscribeOwner(web, worker, channelId)
       // Fills the cache, so only the clear can make the cold pass cold.
@@ -332,7 +334,9 @@ describe('the walk against the API', () => {
     { timeout: 120_000 },
     async ({ web, worker, clock }) => {
       clock.set(noonToday)
-      const api = await startApi(web)
+      const api = await startApi(web, {
+        clientSettings: productionWithFlags({ release_date_range_picker: true }),
+      })
       const { browser, channelId } = await connectedCreator(api)
       await subscribeOwner(web, worker, channelId)
 

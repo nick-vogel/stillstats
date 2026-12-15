@@ -385,6 +385,19 @@ describe('the days a window is expected to hold', () => {
   test('lifetime holds no count before the answer, whose days come with it', () => {
     expect(windowDaysOf({ window: 'lifetime' })).toBeNull()
   })
+
+  test('last12months and last24months wait for bounds, then resolve from the shared rule', () => {
+    expect(windowDaysOf({ window: 'last12months' })).toBeNull()
+    expect(windowDaysOf({ window: 'last24months' })).toBeNull()
+    const leapBounds = { creationDay: '2019-02-28', lastProcessedDay: '2024-02-29' }
+    expect(windowDaysOf({ window: 'last12months' }, leapBounds)).toBe(366)
+    expect(windowDaysOf({ window: 'last24months' }, leapBounds)).toBe(731)
+    const normalBounds = { creationDay: '2019-02-28', lastProcessedDay: '2026-12-12' }
+    expect(windowDaysOf({ window: 'last12months' }, normalBounds)).toBe(365)
+    expect(windowDaysOf({ window: 'last24months' }, normalBounds)).toBe(730)
+    const youngBounds = { creationDay: '2026-05-03', lastProcessedDay: '2026-12-12' }
+    expect(windowDaysOf({ window: 'last12months' }, youngBounds)).toBe(224)
+  })
 })
 
 describe('the box the numbers table scrolls in', () => {

@@ -28,13 +28,14 @@ import {
   type ChannelsAnswer,
   type ClientSettingsAnswer,
   type CustomRange,
+  calendarWindowRangeOf,
+  calendarWindows,
   consentSortKeys,
   daysFrom,
   type EarlierHistory,
   type EarlierHistoryRefusal,
   type EntitlementsAnswer,
   type Freshness,
-  lastDaysOf,
   otherSourcesOf,
   type PartialWindow,
   type Preferences,
@@ -122,8 +123,6 @@ function daysOf({ from, to }: CustomRange): string[] {
 
 type CalendarWindow = Exclude<SummaryWindow, 'custom' | 'lifetime'>
 
-const calendarWindows = ['last7', 'last28', 'last90', 'last365'] as const
-
 /** The window a query asks for and its days, or none for a window the sample does not answer. */
 function windowOf(query: URLSearchParams): { window: SummaryWindow; range: CustomRange } | null {
   const window = query.get('window') ?? 'last28'
@@ -138,7 +137,7 @@ function windowOf(query: URLSearchParams): { window: SummaryWindow; range: Custo
   if (!calendar) return null
   return {
     window: calendar,
-    range: lastDaysOf(videoWindowDays[calendar], lastProcessedDay, creationDay),
+    range: calendarWindowRangeOf(calendar, lastProcessedDay, creationDay),
   }
 }
 

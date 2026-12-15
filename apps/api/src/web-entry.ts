@@ -20,10 +20,12 @@ import {
 import type { Context } from 'hono'
 import type { ApiDependencies } from './app.ts'
 import { readSession, webAppPath } from './auth.ts'
+import { flagsOf } from './flags.ts'
 import { isOneOf } from './one-of.ts'
 import { readPreferences } from './preferences.ts'
 import { entitlementsAnswerOf } from './routes/billing.ts'
 import { supportAnswerOf } from './routes/support.ts'
+import { allowedWindowsOf } from './window-query.ts'
 
 function escapeAttr(value: string): string {
   return value
@@ -63,6 +65,7 @@ export function preloadUrlsFor(
   channel: ListedChannel,
   saved: Preferences,
   historyEnabled = true,
+  dateRangePicker = false,
 ): string[] {
   const url = new URL(requestUrl)
   const rawPath = url.pathname.startsWith(webAppPath)
@@ -71,6 +74,7 @@ export function preloadUrlsFor(
   const path = rawPath.replace(/\/+$/, '')
   const search = url.searchParams
 
+  const allowedWindows = allowedWindowsOf(videoWindows, dateRangePicker)
   const rawWindow = search.get('window')
   let window: VideoWindow = defaultVideoWindow
   let range: { from: string; to: string } | undefined
@@ -82,7 +86,7 @@ export function preloadUrlsFor(
     if (!parsedRange.ok) return []
     window = 'custom'
     range = parsedRange.range
-  } else if (rawWindow !== null && isOneOf(videoWindows, rawWindow)) {
+  } else if (rawWindow !== null && isOneOf(allowedWindows, rawWindow)) {
     window = rawWindow
   }
 
@@ -256,11 +260,15 @@ export function createWebEntryHandler(deps: WebEntryDependencies) {
           )
           const historyEnabled =
             selectedEntitlement !== undefined && selectedEntitlement.tier !== 'free'
+          const dateRangePicker = flagsOf(deps.clientSettings.flags).read(
+            'release_date_range_picker',
+          )
           for (const preloadUrl of preloadUrlsFor(
             c.req.url,
             selected,
             data.preferences,
             historyEnabled,
+            dateRangePicker,
           )) {
             tags.push(
               `<link rel="preload" href="${escapeAttr(preloadUrl)}" as="fetch" crossorigin="use-credentials">`,

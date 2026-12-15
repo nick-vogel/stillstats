@@ -12,7 +12,7 @@ import type { FakeChannel } from '@creator-analytics/fake-google'
 import { describe, expect } from 'vitest'
 import type { Browser } from '../test/browser.ts'
 import { channelsOf, connect, signIn } from '../test/flows.ts'
-import { type StartedApi, startApi } from '../test/start-api.ts'
+import { productionWithFlags, type StartedApi, startApi } from '../test/start-api.ts'
 
 // Emails no other test file signs in with. Test files run in parallel against one database, and
 // two files that sign in the same emails in a different order deadlock on the unique email index.
@@ -650,4 +650,71 @@ describe('the Audience answer refuses as the channel summary does', () => {
     // The one query Google failed was the countries'.
     expect(api.google.analyticsRequests.at(-1)?.get('dimensions')).toBe('country')
   })
+})
+
+describe('last12months and last24months on Audience (stillstats#496)', () => {
+  test.for([
+    ['last12months', '2023-03-01', '2024-02-29'],
+    ['last24months', '2022-03-01', '2024-02-29'],
+  ] as const)(
+    '%s reads the resolved days through a leap day',
+    async ([window, startDate, endDate], { web, clock }) => {
+      clock.set(new Date('2024-03-04T19:00:00Z'))
+      const api = await startApi(web, {
+        clientSettings: productionWithFlags({ release_date_range_picker: true }),
+      })
+      const { browser, channelId } = await connectedCreator(api)
+      api.google.setLastProcessedDay('2024-02-29')
+
+      const audience = await readAudience(browser, channelId, { window })
+
+      expect(audience.status).toBe(200)
+      expect(audience.body.window).toBe(window)
+      expect(
+        countryQueriesOf(api).map((query) => [query.get('startDate'), query.get('endDate')]),
+      ).toEqual([[startDate, endDate]])
+    },
+  )
+
+  test.for([
+    { window: 'last12months', from: '2023-03-01' },
+    { window: 'last12months', to: '2024-02-29' },
+    { window: 'last24months', from: '2022-03-01' },
+    { window: 'last24months', to: '2024-02-29' },
+  ] as const)(
+    'with the flag on, refuses dates on %o with invalid_range before any read',
+    async (query, { web, clock }) => {
+      clock.set(noonToday)
+      const api = await startApi(web, {
+        clientSettings: productionWithFlags({ release_date_range_picker: true }),
+      })
+      const { browser, channelId } = await connectedCreator(api)
+
+      const refused = await readAudience(browser, channelId, query)
+
+      expect(refused).toEqual({ status: 400, body: { error: 'invalid_range' } })
+      expect(api.google.analyticsRequests).toHaveLength(0)
+    },
+  )
+
+  test.for(['last12months', 'last24months'] as const)(
+    'with the flag on accepts %s, and with the flag off refuses it with invalid_window before any read',
+    async (window, { web, clock }) => {
+      clock.set(noonToday)
+      const onApi = await startApi(web, {
+        clientSettings: productionWithFlags({ release_date_range_picker: true }),
+      })
+      const on = await connectedCreator(onApi)
+      expect((await readAudience(on.browser, on.channelId, { window })).status).toBe(200)
+
+      const offApi = await startApi(web, {
+        clientSettings: productionWithFlags({ release_date_range_picker: false }),
+      })
+      const off = await connectedCreator(offApi)
+      const refused = await readAudience(off.browser, off.channelId, { window })
+
+      expect(refused).toEqual({ status: 400, body: { error: 'invalid_window' } })
+      expect(offApi.google.analyticsRequests).toHaveLength(0)
+    },
+  )
 })

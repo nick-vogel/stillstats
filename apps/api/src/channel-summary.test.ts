@@ -2833,3 +2833,109 @@ describe("seam 1: the earlier range's days, for the charts' earlier line (stills
     expect(revenueQueriesOf(api)).toHaveLength(1)
   })
 })
+
+describe('last12months and last24months on the channel summary (stillstats#496)', () => {
+  test.for([
+    [
+      'last12months',
+      '2024-03-04T19:00:00Z',
+      '2024-02-29',
+      { from: '2023-03-01', to: '2024-02-29' },
+      366,
+      { from: '2022-02-28', to: '2023-02-28' },
+    ],
+    [
+      'last24months',
+      '2024-03-04T19:00:00Z',
+      '2024-02-29',
+      { from: '2022-03-01', to: '2024-02-29' },
+      731,
+      { from: '2020-02-29', to: '2022-02-28' },
+    ],
+    [
+      'last12months',
+      '2026-12-16T19:00:00Z',
+      '2026-12-12',
+      { from: '2025-12-13', to: '2026-12-12' },
+      365,
+      { from: '2024-12-13', to: '2025-12-12' },
+    ],
+    [
+      'last24months',
+      '2026-12-16T19:00:00Z',
+      '2026-12-12',
+      { from: '2024-12-13', to: '2026-12-12' },
+      730,
+      { from: '2022-12-14', to: '2024-12-12' },
+    ],
+  ] as const)(
+    '%s through %s reads the resolved days and compares to the same number of days just before',
+    async ([window, now, lastProcessedDay, expected, days, earlier], { web, clock }) => {
+      clock.set(new Date(now))
+      const api = await startComparingApi(web, { ...comparing, release_date_range_picker: true })
+      const { browser, channelId } = await connectedCreator(api)
+      api.google.setLastProcessedDay(lastProcessedDay)
+
+      const summary = await readSummary(browser, channelId, { window })
+
+      expect(summary.status).toBe(200)
+      expect(summary.body.window).toBe(window)
+      expect(summary.body.daily).toHaveLength(days)
+      expect([summary.body.daily[0]?.day, summary.body.daily.at(-1)?.day]).toEqual([
+        expected.from,
+        expected.to,
+      ])
+      expect(summary.body.earlier).toMatchObject(earlier)
+      expect(
+        totalsQueriesOf(api).map((each) => [each.get('startDate'), each.get('endDate')]),
+      ).toEqual(
+        expect.arrayContaining([
+          [expected.from, expected.to],
+          [earlier.from, earlier.to],
+        ]),
+      )
+    },
+  )
+
+  test.for([
+    { window: 'last12months', from: '2025-12-13' },
+    { window: 'last12months', to: '2026-12-12' },
+    { window: 'last24months', from: '2024-12-13' },
+    { window: 'last24months', to: '2026-12-12' },
+  ] as const)(
+    'with the flag on, refuses dates on %o with invalid_range before any read',
+    async (query, { web, clock }) => {
+      clock.set(noonToday)
+      const api = await startApi(web, {
+        clientSettings: productionWithFlags({ release_date_range_picker: true }),
+      })
+      const { browser, channelId } = await connectedCreator(api)
+
+      const refused = await readSummary(browser, channelId, query)
+
+      expect(refused).toEqual({ status: 400, body: { error: 'invalid_range' } })
+      expect(api.google.analyticsRequests).toHaveLength(0)
+    },
+  )
+
+  test.for(['last12months', 'last24months'] as const)(
+    'with the flag on accepts %s, and with the flag off refuses it with invalid_window before any read',
+    async (window, { web, clock }) => {
+      clock.set(noonToday)
+      const onApi = await startApi(web, {
+        clientSettings: productionWithFlags({ release_date_range_picker: true }),
+      })
+      const on = await connectedCreator(onApi)
+      expect((await readSummary(on.browser, on.channelId, { window })).status).toBe(200)
+
+      const offApi = await startApi(web, {
+        clientSettings: productionWithFlags({ release_date_range_picker: false }),
+      })
+      const off = await connectedCreator(offApi)
+      const refused = await readSummary(off.browser, off.channelId, { window })
+
+      expect(refused).toEqual({ status: 400, body: { error: 'invalid_window' } })
+      expect(offApi.google.analyticsRequests).toHaveLength(0)
+    },
+  )
+})

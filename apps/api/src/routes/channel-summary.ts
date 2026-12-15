@@ -22,7 +22,7 @@ import {
   type SignedIn,
 } from '../signed-in.ts'
 import { singleQueryOf } from '../single-query.ts'
-import { channelQueryOf, repeatedChannelQueryRefusals } from '../window-query.ts'
+import { allowedWindowsOf, channelQueryOf, repeatedChannelQueryRefusals } from '../window-query.ts'
 
 const summaryWindows = videoWindows.filter(
   (window): window is SummaryWindow => !isOneOf(windowsAfterPublish, window),
@@ -42,8 +42,9 @@ const repeatedSummaryRefusals = {
  */
 function summaryRequestOf(
   query: Partial<Record<keyof typeof repeatedSummaryRefusals, string>>,
+  windows: readonly SummaryWindow[],
 ): { ok: true; request: SummaryRequest } | { ok: false; error: ErrorCode } {
-  const parsed = channelQueryOf(summaryWindows, query)
+  const parsed = channelQueryOf(windows, query)
   if (!parsed.ok) return parsed
   const { visibility = 'public' } = query
   if (!isOneOf(visibilities, visibility)) return { ok: false, error: 'invalid_visibility' }
@@ -64,12 +65,13 @@ export function channelSummaryRoute(
   const compare = flags.read('release_card_comparison')
   const compareCharts =
     compare && flags.read('release_chart_grouping') && flags.read('release_chart_toggles')
+  const allowedWindows = allowedWindowsOf(summaryWindows, flags.read('release_date_range_picker'))
   signedIn.get('/channels/:channelId/summary', recordActivityDay(database), async (c) => {
     const single = singleQueryOf(c.req.queries(), repeatedSummaryRefusals)
     if (!single.ok) {
       return c.json({ error: single.error } satisfies ErrorAnswer, 400)
     }
-    const parsed = summaryRequestOf(single.query)
+    const parsed = summaryRequestOf(single.query, allowedWindows)
     if (!parsed.ok) return c.json({ error: parsed.error } satisfies ErrorAnswer, 400)
     const channelId = channelIdOf(c)
     if (!channelId) return refuse(c, 'not_connected')

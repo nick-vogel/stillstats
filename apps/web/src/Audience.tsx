@@ -229,12 +229,15 @@ export function Audience({
   navigate,
   bounds,
   onBounds,
+  dateRangePicker = false,
 }: {
   channelId: string | null
   route: Route
   navigate: Navigate
   bounds: RangeBounds | null
   onBounds: (bounds: RangeBounds) => void
+  /** Whether `release_date_range_picker` is on (stillstats#496), which App reads: off when absent. */
+  dateRangePicker?: boolean
 }) {
   const [view, setView] = useState<TimedAudienceView | null>(null)
   const query = audienceQueryOf(audienceRequestOf(route)).toString()
@@ -268,7 +271,12 @@ export function Audience({
   return (
     <>
       <h1 className="visually-hidden">{audienceHeading}</h1>
-      <ControlsBar route={route} navigate={navigate} bounds={bounds} />
+      <ControlsBar
+        route={route}
+        navigate={navigate}
+        bounds={bounds}
+        dateRangePicker={dateRangePicker}
+      />
       <LoadingStatus text={landed ? null : loadingText.channel} />
       {!landed ? (
         <AudiencePlaceholder rows={audienceRowsExpectedFor(channelId, query)} />

@@ -7,6 +7,8 @@ test('the window control offers each window, in order', () => {
     'last7',
     'last28',
     'last90',
+    'last12months',
+    'last24months',
     'last365',
     'custom',
     'first1',

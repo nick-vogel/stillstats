@@ -1,11 +1,14 @@
 import { describe, expect, test } from 'vitest'
 import {
+  calendarWindowRangeOf,
   customRangeOfDays,
+  daysFrom,
   daysProcessedSince,
   isDayText,
   isWindowFinished,
   pacificDayOf,
 } from './days.ts'
+import { isCalendarMonthWindow, videoWindows } from './videos.ts'
 
 describe('a day in a query or the address', () => {
   test.each(['2026-10-07', '2024-02-29'])('%s is a day', (text) => {
@@ -110,5 +113,37 @@ describe('whether a video has finished a window after publish', () => {
 
   test('a video with no publish day has finished none', () => {
     expect(isWindowFinished('first1', null, '2026-10-04')).toBe(false)
+  })
+})
+
+describe('calendar window ranges (stillstats#496)', () => {
+  test.for([
+    ['last12months', '2026-12-12', null, { from: '2025-12-13', to: '2026-12-12' }, 365],
+    ['last24months', '2026-12-12', null, { from: '2024-12-13', to: '2026-12-12' }, 730],
+    ['last12months', '2024-02-29', null, { from: '2023-03-01', to: '2024-02-29' }, 366],
+    ['last24months', '2024-02-29', null, { from: '2022-03-01', to: '2024-02-29' }, 731],
+    ['last12months', '2025-02-28', null, { from: '2024-02-29', to: '2025-02-28' }, 366],
+    ['last12months', '2025-03-01', null, { from: '2024-03-02', to: '2025-03-01' }, 365],
+    ['last12months', '2024-12-12', null, { from: '2023-12-13', to: '2024-12-12' }, 366],
+    ['last24months', '2024-12-12', null, { from: '2022-12-13', to: '2024-12-12' }, 731],
+    ['last12months', '2026-12-12', '2026-05-03', { from: '2026-05-03', to: '2026-12-12' }, 224],
+    ['last24months', '2026-12-12', '2026-05-03', { from: '2026-05-03', to: '2026-12-12' }, 224],
+    ['last365', '2024-02-29', null, { from: '2023-03-02', to: '2024-02-29' }, 365],
+    ['last28', '2026-12-12', null, { from: '2026-11-15', to: '2026-12-12' }, 28],
+  ] as const)(
+    '%s through %s (created %s) resolves to %o (%i days)',
+    ([window, lastDay, creationDay, expected, days]) => {
+      const range = calendarWindowRangeOf(window, lastDay, creationDay)
+
+      expect(range).toEqual(expected)
+      expect(daysFrom(range.from, range.to) + 1).toBe(days)
+    },
+  )
+
+  test('isCalendarMonthWindow identifies only the calendar month windows', () => {
+    expect(videoWindows.filter((window) => isCalendarMonthWindow(window))).toEqual([
+      'last12months',
+      'last24months',
+    ])
   })
 })

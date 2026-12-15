@@ -1,3 +1,4 @@
+import type { RangeBounds } from '@creator-analytics/api-types'
 import { track } from './analytics.ts'
 import { changeSwitchNameOf, changeToggledEvent } from './card-change.ts'
 import { compareToEarlierRangeOf, usePreferences } from './preferences.ts'
@@ -9,9 +10,15 @@ import { Switch } from './Switch.tsx'
  * (stillstats#279). Its state lives in the saved preferences alone, never in the address, as the
  * API reads the same saved value for the earlier read.
  */
-export function ChangeSwitch({ route }: { route: Route }) {
+export function ChangeSwitch({
+  route,
+  bounds = null,
+}: {
+  route: Route
+  bounds?: RangeBounds | null
+}) {
   const { saved, save } = usePreferences()
-  const name = changeSwitchNameOf(route)
+  const name = changeSwitchNameOf(route, bounds)
   if (name === null) return null
   return (
     <Switch
