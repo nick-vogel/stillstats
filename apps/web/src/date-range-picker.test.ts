@@ -22,9 +22,17 @@ vi.mock('./analytics.ts', () => ({ track: vi.fn() }))
 
 let rendered: RenderedApp | null = null
 
+function setViewport(size: { width: number; height: number }): void {
+  const happyWindow = window as unknown as {
+    happyDOM?: { setViewport: (next: { width: number; height: number }) => void }
+  }
+  happyWindow.happyDOM?.setViewport(size)
+}
+
 afterEach(() => {
   rendered?.unmount()
   rendered = null
+  setViewport({ width: 1024, height: 768 })
   vi.restoreAllMocks()
   localStorage.clear()
   document.documentElement.removeAttribute('data-theme')
@@ -90,6 +98,12 @@ function buttonByLabel(root: ParentNode, textOrLabel: string): HTMLButtonElement
   return found
 }
 
+function actionLabelsOf(dialog: ParentNode): string[] {
+  return [...dialog.querySelectorAll<HTMLButtonElement>('[data-slot="picker-actions"] button')].map(
+    (button) => button.querySelector('[data-slot="picker-row-label"]')?.textContent?.trim() ?? '',
+  )
+}
+
 async function click(element: HTMLElement): Promise<void> {
   await act(async () => {
     element.click()
@@ -98,7 +112,7 @@ async function click(element: HTMLElement): Promise<void> {
 }
 
 describe('the date range picker (stillstats#498)', () => {
-  test('release_date_range_picker gates the picker against the native select, and with it on shows Recent rows and their dates through 12 December 2026', async () => {
+  test('release_date_range_picker gates the picker against the native select', async () => {
     readerLocale('en-GB')
     pickerApi(true)
     rendered = await renderApp('?window=last28')
@@ -111,16 +125,31 @@ describe('the date range picker (stillstats#498)', () => {
     expect(field?.getAttribute('aria-label')).toBe('Date range, Last 28 days')
     expect(field?.getAttribute('aria-expanded')).toBe('false')
 
-    await click(field!)
+    rendered.unmount()
+    rendered = null
 
-    const dialog = pickerDialog()
-    expect(dialog).not.toBeNull()
-    expect(field?.getAttribute('aria-expanded')).toBe('true')
-    expect(dialog?.textContent).toContain('Date range')
-    expect(dialog?.textContent).toContain('Data through 12 December 2026')
-    expect(dialog?.textContent).toContain('Recent')
+    // Flag off: the native select as at the tip.
+    pickerApi(false)
+    rendered = await renderApp('?window=last28')
+    expect(pickerField()).toBeNull()
+    const select = rendered.container.querySelector<HTMLSelectElement>('.controls-bar select')
+    expect(select).not.toBeNull()
+    expect(select?.value).toBe('last28')
+  })
 
-    const recentGroup = dialog?.querySelector('[data-slot="picker-recent"]')
+  test('Recent lists the rolling ranges and Lifetime in order with their dates, full spoken names, check and pressed state through 12 December 2026', async () => {
+    readerLocale('en-GB')
+    pickerApi(true)
+    rendered = await renderApp('?window=last28')
+    const field = pickerField()!
+
+    await click(field)
+
+    const dialog = pickerDialog()!
+    expect(field.getAttribute('aria-expanded')).toBe('true')
+    expect(dialog.textContent).toContain('Data through 12 December 2026')
+
+    const recentGroup = dialog.querySelector('[data-slot="picker-recent"]')
     const recentRows = [...(recentGroup?.querySelectorAll<HTMLButtonElement>('button') ?? [])]
     expect(
       recentRows.map((row) => ({
@@ -174,25 +203,17 @@ describe('the date range picker (stillstats#498)', () => {
         checked: false,
       },
     ])
+  })
 
-    // Focus moves to the selected row on open.
-    expect(document.activeElement).toBe(recentRows[1])
-
-    // Both action rows and Close button are present with approved names.
-    expect(buttonByLabel(dialog!, 'Custom range')).not.toBeNull()
-    expect(buttonByLabel(dialog!, 'After publish')).not.toBeNull()
-    expect(buttonByLabel(dialog!, 'Close date range')).not.toBeNull()
-
-    rendered.unmount()
-    rendered = null
-
-    // Flag off: the native select as at the tip.
-    pickerApi(false)
+  test('opening the picker moves focus to the selected row', async () => {
+    readerLocale('en-GB')
+    pickerApi(true)
     rendered = await renderApp('?window=last28')
-    expect(pickerField()).toBeNull()
-    const select = rendered.container.querySelector<HTMLSelectElement>('.controls-bar select')
-    expect(select).not.toBeNull()
-    expect(select?.value).toBe('last28')
+
+    await click(pickerField()!)
+
+    const dialog = pickerDialog()!
+    expect(document.activeElement).toBe(buttonByLabel(dialog, 'Last 28 days'))
   })
 
   test('a Recent row applies at once, writes the address once, sends video_window_changed and returns focus to the field; opening and Back make no read', async () => {
@@ -252,8 +273,7 @@ describe('the date range picker (stillstats#498)', () => {
       'Last 24 months',
     ])
     expect(dialog.textContent).not.toContain('Lifetime')
-    expect(dialog.textContent).not.toContain('After publish')
-    expect(buttonByLabel(dialog, 'Custom range')).not.toBeNull()
+    expect(actionLabelsOf(dialog)).toEqual(['Custom range'])
     rendered.unmount()
     rendered = null
 
@@ -263,7 +283,7 @@ describe('the date range picker (stillstats#498)', () => {
     await click(pickerField()!)
     dialog = pickerDialog()!
     expect(dialog.textContent).toContain('Lifetime')
-    expect(dialog.textContent).not.toContain('After publish')
+    expect(actionLabelsOf(dialog)).toEqual(['Custom range'])
     rendered.unmount()
     rendered = null
 
@@ -272,7 +292,6 @@ describe('the date range picker (stillstats#498)', () => {
     rendered = await renderApp('?window=first7')
     await click(pickerField()!)
     dialog = pickerDialog()!
-    expect(dialog.textContent).toContain('After publish')
     expect(buttonByLabel(dialog, 'First 7 days after publish').getAttribute('aria-pressed')).toBe(
       'true',
     )
@@ -286,8 +305,7 @@ describe('the date range picker (stillstats#498)', () => {
     dialog = pickerDialog()!
     expect(dialog.textContent).toContain('Data through 12 December 2026')
     expect(dialog.textContent).toContain('Lifetime')
-    expect(buttonByLabel(dialog, 'Custom range')).not.toBeNull()
-    expect(buttonByLabel(dialog, 'After publish')).not.toBeNull()
+    expect(actionLabelsOf(dialog)).toEqual(['Custom range', 'After publish'])
   })
 
   test('reopening with First 28 days after publish selected opens After publish with it checked and focused, and picking another applies at once', async () => {
@@ -400,7 +418,8 @@ describe('the date range picker (stillstats#498)', () => {
     let dialog = pickerDialog()!
     await click(buttonByLabel(dialog, 'Custom range'))
     const day10 = dialog.querySelector<HTMLButtonElement>('button[data-day="2026-12-10"]')
-    if (day10) await click(day10)
+    if (!day10) throw new Error('No 2026-12-10 day button')
+    await click(day10)
     await click(buttonByLabel(dialog, 'Close date range'))
 
     expect(pickerDialog()).toBeNull()
@@ -486,15 +505,10 @@ describe('the date range picker (stillstats#498)', () => {
     expect(dialog.textContent).not.toContain('Last 365 days')
   })
 
-  test('phone viewport opens a modal sheet, desktop opens an anchored panel, and young or awaiting channels respect bounds', async () => {
+  test('below 40rem the picker opens a modal sheet that hides the page behind it', async () => {
     readerLocale('en-GB')
-    const happyWindow = window as unknown as {
-      happyDOM?: { setViewport: (size: { width: number; height: number }) => void }
-    }
-
-    // Phone viewport (375x667): modal sheet.
-    happyWindow.happyDOM?.setViewport({ width: 375, height: 667 })
-    pickerApi(true, { lastProcessedDay: '2026-12-12', creationDay: '2026-05-03' })
+    setViewport({ width: 375, height: 667 })
+    pickerApi(true)
     rendered = await renderApp('?window=last28')
     await click(pickerField()!)
     const sheet = document.querySelector<HTMLElement>('[data-slot="date-range-sheet"]')
@@ -504,18 +518,12 @@ describe('the date range picker (stillstats#498)', () => {
     expect(
       rendered.container.querySelector('.controls-bar')?.closest('[aria-hidden="true"]'),
     ).not.toBeNull()
-    // Young channel clips Last 12 months preview to creation day.
-    expect(
-      buttonByLabel(sheet!, 'Last 12 months')
-        .querySelector('[data-slot="picker-row-dates"]')
-        ?.textContent?.trim(),
-    ).toBe('From 3 May 2026')
-    rendered.unmount()
-    rendered = null
+  })
 
-    // Desktop viewport (1440x900): anchored panel, and channel awaiting first processed day omits previews.
-    happyWindow.happyDOM?.setViewport({ width: 1440, height: 900 })
-    pickerApi(true, { lastProcessedDay: '2026-12-12', creationDay: '2026-12-15' })
+  test('at desktop width the picker opens a non-modal anchored panel', async () => {
+    readerLocale('en-GB')
+    setViewport({ width: 1440, height: 900 })
+    pickerApi(true)
     rendered = await renderApp('?window=last28')
     await click(pickerField()!)
     const panel = document.querySelector<HTMLElement>('[data-slot="date-range-panel"]')
@@ -523,10 +531,28 @@ describe('the date range picker (stillstats#498)', () => {
     expect(
       rendered.container.querySelector('.controls-bar')?.closest('[aria-hidden="true"]'),
     ).toBeNull()
-    expect(panel?.querySelector('[data-slot="picker-row-dates"]')).toBeNull()
+  })
 
-    // Restore default viewport for following tests.
-    happyWindow.happyDOM?.setViewport({ width: 1024, height: 768 })
+  test('a young channel clips Recent previews to its creation day', async () => {
+    readerLocale('en-GB')
+    pickerApi(true, { lastProcessedDay: '2026-12-12', creationDay: '2026-05-03' })
+    rendered = await renderApp('?window=last28')
+    await click(pickerField()!)
+    const dialog = pickerDialog()!
+    expect(
+      buttonByLabel(dialog, 'Last 12 months')
+        .querySelector('[data-slot="picker-row-dates"]')
+        ?.textContent?.trim(),
+    ).toBe('From 3 May 2026')
+  })
+
+  test('a channel awaiting its first processed day shows no date previews', async () => {
+    readerLocale('en-GB')
+    pickerApi(true, { lastProcessedDay: '2026-12-12', creationDay: '2026-12-15' })
+    rendered = await renderApp('?window=last28')
+    await click(pickerField()!)
+    const dialog = pickerDialog()!
+    expect(dialog.querySelector('[data-slot="picker-row-dates"]')).toBeNull()
   })
 
   test('rolling previews that cross a calendar year include the year on both ends', async () => {
