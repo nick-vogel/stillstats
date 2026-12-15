@@ -29,7 +29,7 @@ import { type Context, Hono } from 'hono'
 import { compress } from 'hono/compress'
 import { HTTPException } from 'hono/http-exception'
 import { routePath } from 'hono/route'
-import { type Auth, googleProviderId, webAppPath } from './auth.ts'
+import { type Auth, googleProviderId, readSession, webAppPath } from './auth.ts'
 import type { Billing } from './billing.ts'
 import { namedChannelsOf } from './channel-list.ts'
 import { type CloudflareAccess, cloudflareAccessCheck } from './cloudflare-access.ts'
@@ -321,7 +321,7 @@ export function createApi({
 
   const signedIn = new Hono<SignedIn>()
   signedIn.use(async (c, next) => {
-    const session = await auth.api.getSession({ headers: c.req.raw.headers })
+    const session = await readSession(auth, c)
     if (!session) return c.json({ error: 'unauthenticated' } satisfies ErrorAnswer, 401)
     c.set('user', session.user)
     await next()
@@ -339,6 +339,9 @@ export function createApi({
       return accounts.deleteUser(tx)
     })
     const { headers } = await auth.api.signOut({ headers: c.req.raw.headers, returnHeaders: true })
+    // The sign-out's cookies replace any the session check set, so a refreshed session cookie
+    // never sits beside the one that clears it.
+    c.header('set-cookie', undefined)
     for (const cookie of headers.getSetCookie()) c.header('set-cookie', cookie, { append: true })
     return c.json({ revokedAtGoogle } satisfies DeleteMeAnswer)
   })
