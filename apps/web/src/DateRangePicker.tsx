@@ -1,7 +1,6 @@
 import type { RangeBounds, VideoWindow } from '@creator-analytics/api-types'
 import { ArrowLeftIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, XIcon } from 'lucide-react'
 import {
-  type KeyboardEvent,
   lazy,
   type ReactNode,
   type RefObject,
@@ -93,20 +92,6 @@ function FocusCalendarDayOnShow({ popup }: { popup: RefObject<HTMLDivElement | n
   return null
 }
 
-/** Moves focus up or down within a list of choice buttons while preserving normal Tab order. */
-function onRowKeyDown(event: KeyboardEvent<HTMLButtonElement>): void {
-  if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
-  const list = event.currentTarget.closest('[data-slot="picker-list"]')
-  if (!list) return
-  const buttons = [...list.querySelectorAll<HTMLButtonElement>('button')]
-  const current = buttons.indexOf(event.currentTarget)
-  if (current === -1) return
-  event.preventDefault()
-  const next =
-    event.key === 'ArrowDown' ? Math.min(current + 1, buttons.length - 1) : Math.max(current - 1, 0)
-  buttons[next]?.focus()
-}
-
 function ChoiceRow({
   row,
   selected,
@@ -123,7 +108,6 @@ function ChoiceRow({
       aria-pressed={selected}
       aria-label={rowAccessibleNameOf(row)}
       data-selected={selected ? 'true' : undefined}
-      onKeyDown={onRowKeyDown}
       onClick={() => onSelect(row.value)}
     >
       <span className="date-picker-row-main">
