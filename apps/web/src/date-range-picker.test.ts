@@ -418,6 +418,34 @@ describe('the date range picker (stillstats#498)', () => {
     expect(document.activeElement).toBe(pickerField())
   })
 
+  test('pressing the field a second time closes the desktop panel without reopening it', async () => {
+    readerLocale('en-GB')
+    const api = pickerApi(true)
+    rendered = await renderApp('?window=last28')
+    vi.mocked(track).mockClear()
+    const readsBefore = api.requests.length
+
+    const field = pickerField()
+    if (!field) throw new Error('No picker field')
+    await click(field)
+
+    const dialog = pickerDialog()
+    if (!dialog) throw new Error('No picker dialog')
+    expect(dialog.id).not.toBe('')
+    expect(field.getAttribute('aria-controls')).toBe(dialog.id)
+
+    await act(async () => {
+      field.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+    })
+    await settle()
+    await click(field)
+
+    expect(pickerDialog()).toBeNull()
+    expect(field.getAttribute('aria-expanded')).toBe('false')
+    expect(api.requests.length).toBe(readsBefore)
+    expect(vi.mocked(track).mock.calls).toEqual([])
+  })
+
   test('Last 365 days joins Recent only while active and leaves once another window is chosen', async () => {
     readerLocale('en-GB')
     pickerApi(true)

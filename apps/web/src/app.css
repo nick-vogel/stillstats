@@ -4459,32 +4459,14 @@
    modal bottom sheet on phones. Direction C keeps Recent beside the future month grid (stillstats
    issue 499) on desktop and stacked above it on phones, with the header and action rows pinned
    around the scrollable choices on short screens. Uses visual system tokens only (ADR 0014). */
-.date-picker-panel,
-.date-picker-sheet {
+.date-picker-panel {
   display: flex;
   flex-direction: column;
-  background: var(--bg);
-  color: var(--ink);
-  outline: none;
-}
-
-.date-picker-panel {
   min-width: 22rem;
-  max-width: calc(100vw - 2 * var(--gutter));
   max-height: calc(100dvh - 4rem);
-  border: 1px solid var(--line);
-  border-radius: 1rem;
 }
 
 .date-picker-sheet {
-  position: fixed;
-  inset-inline: 0;
-  bottom: 0;
-  z-index: 2;
-  width: 100%;
-  max-height: 85dvh;
-  border-top: 1px solid var(--line);
-  border-radius: 1.25rem 1.25rem 0 0;
   padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
 }
 

@@ -1,10 +1,9 @@
-import { Dialog as DialogPrimitive } from '@base-ui/react/dialog'
-import { Popover as PopoverPrimitive } from '@base-ui/react/popover'
 import type { RangeBounds, VideoWindow } from '@creator-analytics/api-types'
 import { ArrowLeftIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, XIcon } from 'lucide-react'
 import {
   type KeyboardEvent,
   lazy,
+  type ReactNode,
   type RefObject,
   Suspense,
   useEffect,
@@ -13,7 +12,8 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react'
-import { usePopupLayer } from '@/components/ui/popup-layer.ts'
+import { Dialog, DialogSheet, DialogTrigger } from '@/components/ui/dialog'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
 import { ChunkErrorBoundary } from './ChunkErrorBoundary.tsx'
 import {
@@ -105,28 +105,6 @@ function onRowKeyDown(event: KeyboardEvent<HTMLButtonElement>): void {
   const next =
     event.key === 'ArrowDown' ? Math.min(current + 1, buttons.length - 1) : Math.max(current - 1, 0)
   buttons[next]?.focus()
-}
-
-function PickerPositioner({
-  anchor,
-  children,
-}: {
-  anchor: RefObject<HTMLButtonElement | null>
-  children: React.ReactNode
-}) {
-  const { className, collisionPadding } = usePopupLayer('top')
-  return (
-    <PopoverPrimitive.Positioner
-      className={cn(className, 'outline-none')}
-      collisionPadding={collisionPadding}
-      anchor={anchor}
-      side="bottom"
-      align="start"
-      sideOffset={4}
-    >
-      {children}
-    </PopoverPrimitive.Positioner>
-  )
 }
 
 function ChoiceRow({
@@ -455,31 +433,25 @@ export function DateRangePicker({
     </>
   )
 
-  const trigger = (
+  const triggerProps = {
+    id: triggerId,
+    ref: triggerRef,
+    'data-slot': 'date-range-trigger',
+    'aria-label': field.name,
+    className: cn(
+      'w-full min-w-0 cursor-pointer rounded-field! border border-input [background:transparent] py-[0.6rem] ps-[0.8rem] pe-[2.25rem] text-start font-sans text-base/[1.2] font-normal text-foreground [&:hover]:border-primary',
+      open && 'border-primary',
+    ),
+    children: <span className="block truncate">{field.text}</span>,
+  }
+
+  const fieldWrap = (button: ReactNode) => (
     <div className="date-picker-field min-w-0 flex-[1_1_12rem] grid gap-[0.35rem] text-[0.875rem] text-muted-foreground">
       <label htmlFor={triggerId} className="cursor-pointer">
         {dateRangeLabel}
       </label>
       <span className="relative grid min-w-0">
-        <button
-          id={triggerId}
-          ref={triggerRef}
-          type="button"
-          data-slot="date-range-trigger"
-          aria-label={field.name}
-          aria-expanded={open}
-          aria-haspopup="dialog"
-          className={cn(
-            'w-full min-w-0 cursor-pointer rounded-field! border border-input [background:transparent] py-[0.6rem] ps-[0.8rem] pe-[2.25rem] text-start font-sans text-base/[1.2] font-normal text-foreground [&:hover]:border-primary',
-            open && 'border-primary',
-          )}
-          onClick={() => {
-            if (open) closePicker(true)
-            else openPicker()
-          }}
-        >
-          <span className="block truncate">{field.text}</span>
-        </button>
+        {button}
         <ChevronDownIcon
           className="pointer-events-none absolute inset-e-[0.8rem] top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
           aria-hidden="true"
@@ -490,46 +462,34 @@ export function DateRangePicker({
 
   if (wide) {
     return (
-      <PopoverPrimitive.Root open={open} onOpenChange={handleOpenChange}>
-        {trigger}
-        <PopoverPrimitive.Portal>
-          <PickerPositioner anchor={triggerRef}>
-            <PopoverPrimitive.Popup
-              ref={popupRef}
-              data-slot="date-range-panel"
-              aria-labelledby={headingId}
-              initialFocus={initialFocus}
-              finalFocus={triggerRef}
-              className="date-picker-panel"
-            >
-              {content}
-            </PopoverPrimitive.Popup>
-          </PickerPositioner>
-        </PopoverPrimitive.Portal>
-      </PopoverPrimitive.Root>
+      <Popover open={open} onOpenChange={handleOpenChange}>
+        {fieldWrap(<PopoverTrigger {...triggerProps} />)}
+        <PopoverContent
+          layer="top"
+          ref={popupRef}
+          data-slot="date-range-panel"
+          aria-labelledby={headingId}
+          initialFocus={initialFocus}
+          className="date-picker-panel p-0"
+        >
+          {content}
+        </PopoverContent>
+      </Popover>
     )
   }
 
   return (
-    <DialogPrimitive.Root open={open} onOpenChange={handleOpenChange}>
-      {trigger}
-      <DialogPrimitive.Portal>
-        <DialogPrimitive.Backdrop
-          data-slot="date-range-backdrop"
-          className="fixed inset-0 isolate z-2 bg-background opacity-80"
-        />
-        <DialogPrimitive.Popup
-          ref={popupRef}
-          data-slot="date-range-sheet"
-          aria-modal="true"
-          aria-labelledby={headingId}
-          initialFocus={initialFocus}
-          finalFocus={triggerRef}
-          className="date-picker-sheet"
-        >
-          {content}
-        </DialogPrimitive.Popup>
-      </DialogPrimitive.Portal>
-    </DialogPrimitive.Root>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
+      {fieldWrap(<DialogTrigger {...triggerProps} />)}
+      <DialogSheet
+        ref={popupRef}
+        data-slot="date-range-sheet"
+        aria-labelledby={headingId}
+        initialFocus={initialFocus}
+        className="date-picker-sheet"
+      >
+        {content}
+      </DialogSheet>
+    </Dialog>
   )
 }
