@@ -77,13 +77,9 @@ function shortDateWithYearOf(day: string, locale?: string): string {
   })
 }
 
-function usesFromStartPreview(window: VideoWindow): boolean {
-  return isCalendarMonthWindow(window) || window === 'last365'
-}
-
 /**
- * The resolved dates beside a Recent row, or null for Lifetime, non-rolling windows, missing
- * bounds, or a channel awaiting its first processed day.
+ * The resolved dates beside a Recent row, or null for Lifetime, Last 365 days, non-rolling
+ * windows, missing bounds, or a channel awaiting its first processed day.
  */
 export function recentDatesOf(
   window: VideoWindow,
@@ -93,6 +89,7 @@ export function recentDatesOf(
   if (
     !bounds ||
     window === 'lifetime' ||
+    window === 'last365' ||
     window === 'custom' ||
     isWindowAfterPublish(window) ||
     (bounds.creationDay !== null && bounds.creationDay > bounds.lastProcessedDay)
@@ -100,7 +97,7 @@ export function recentDatesOf(
     return null
   }
   const range = calendarWindowRangeOf(window, bounds.lastProcessedDay, bounds.creationDay)
-  if (usesFromStartPreview(window)) {
+  if (isCalendarMonthWindow(window)) {
     return {
       visible: `${pickerText.fromPrefix}${shortDateWithYearOf(range.from, locale)}`,
       spoken: `${pickerText.fromPrefix}${longDateOf(range.from, locale)}`,

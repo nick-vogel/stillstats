@@ -455,9 +455,8 @@ describe('the date range picker (stillstats#498)', () => {
     let dialog = pickerDialog()!
     const last365 = buttonByLabel(dialog, 'Last 365 days')
     expect(last365.getAttribute('aria-pressed')).toBe('true')
-    expect(last365.querySelector('[data-slot="picker-row-dates"]')?.textContent?.trim()).toBe(
-      'From 13 Dec 2025',
-    )
+    expect(last365.querySelector('[data-slot="picker-row-dates"]')).toBeNull()
+    expect(last365.getAttribute('aria-label')).toBeNull()
 
     await click(buttonByLabel(dialog, 'Last 12 months'))
     await click(pickerField()!)
