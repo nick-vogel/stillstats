@@ -10,7 +10,7 @@ import { Switch } from './Switch.tsx'
  * (stillstats#279). Its state lives in the saved preferences alone, never in the address, as the
  * API reads the same saved value for the earlier read. With `release_date_range_picker` on
  * (`dateRangePicker`, stillstats#497), the earlier range's dates sit under its name as its
- * description, whether it is on or off.
+ * description, whether it is on or off, and its name counts their days.
  */
 export function ChangeSwitch({
   route,
@@ -23,7 +23,7 @@ export function ChangeSwitch({
   dateRangePicker?: boolean
 }) {
   const { saved, save } = usePreferences()
-  const name = changeSwitchNameOf(route, bounds)
+  const name = changeSwitchNameOf(route, bounds, dateRangePicker)
   if (name === null) return null
   const dates = dateRangePicker ? changeSwitchDatesOf(route, bounds) : null
   return (

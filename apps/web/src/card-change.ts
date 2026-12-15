@@ -96,13 +96,16 @@ export function changeShownOf(
  * the **Earlier range** it compares to, with the window's own day count, "Compare to the previous
  * 28 days", or "Compare to the previous day" for a one-day range. For calendar month windows
  * (`last12months`, `last24months`), the day count comes from the shared rule once `bounds` are known
- * (stillstats#496). Null where the switch does not show: on lifetime, in a window after publish, or
- * before bounds settle a calendar month window's day count. Approved by Nick word for word on
- * 2026-12-07, in stillstats#279.
+ * (stillstats#496). With `release_date_range_picker` on (`dateRangePicker`), the day-count windows
+ * take theirs from the same rule once `bounds` are known, so the count matches the dates under the
+ * switch (stillstats#497). Null where the switch does not show: on lifetime, in a window after
+ * publish, or before bounds settle a calendar month window's day count. Approved by Nick word for
+ * word on 2026-12-07, in stillstats#279.
  */
 export function changeSwitchNameOf(
   { window, range }: Route,
   bounds: RangeBounds | null = null,
+  dateRangePicker = false,
   locale?: string,
 ): string | null {
   if (!isCalendarWindow(window)) return null
@@ -115,7 +118,12 @@ export function changeSwitchNameOf(
     const days = daysFrom(resolved.from, resolved.to) + 1
     return days >= 1 ? `Compare to ${previousOf(days, locale)}` : null
   }
-  return `Compare to ${previousOf(videoWindowDays[window], locale)}`
+  const resolved =
+    dateRangePicker &&
+    bounds &&
+    calendarReadRangeOf(window, bounds.lastProcessedDay, bounds.creationDay)
+  const days = resolved ? daysFrom(resolved.from, resolved.to) + 1 : videoWindowDays[window]
+  return `Compare to ${previousOf(days, locale)}`
 }
 
 /**

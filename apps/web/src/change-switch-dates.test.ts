@@ -235,3 +235,48 @@ describe('the Change switch gives its earlier dates (stillstats#497)', () => {
     expect(barText()).not.toContain('18 October to 14 November 2026')
   })
 })
+
+describe("the Change switch's name counts the days of the dates under it (stillstats#497)", () => {
+  test.for([
+    {
+      name: 'a 10-day-old channel on Last 28 days',
+      window: 'last28',
+      creationDay: '2026-12-03',
+      label: 'Compare to the previous 10 days',
+      enGB: '23 November to 2 December 2026',
+    },
+    {
+      name: 'a channel awaiting its first processed day on Last 28 days',
+      window: 'last28',
+      creationDay: '2026-12-15',
+      label: 'Compare to the previous day',
+      enGB: '14 December 2026',
+    },
+    {
+      name: 'a 30-day-old channel on Last 90 days',
+      window: 'last90',
+      creationDay: '2026-11-13',
+      label: 'Compare to the previous 30 days',
+      enGB: '14 October to 12 November 2026',
+    },
+  ])(
+    'with the flag on, $name: the name counts the days the earlier dates under it cover',
+    async ({ window, creationDay, label, enGB }) => {
+      readerLocale('en-GB')
+      switchApi(true, { lastProcessedDay: '2026-12-12', creationDay })
+      rendered = await renderApp(addressOf({ window }))
+
+      const input = changeSwitch()
+      expect(descriptionOf(input)).toBe(enGB)
+      expect(input.closest('label')?.textContent).toBe(label)
+    },
+  )
+
+  test("with the flag off, a young channel's switch keeps the window's own day count", async () => {
+    readerLocale('en-GB')
+    switchApi(false, { lastProcessedDay: '2026-12-12', creationDay: '2026-12-03' })
+    rendered = await renderApp('?window=last28')
+
+    expect(changeSwitch().closest('label')?.textContent).toBe('Compare to the previous 28 days')
+  })
+})
