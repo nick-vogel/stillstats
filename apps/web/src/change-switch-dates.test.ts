@@ -1,12 +1,17 @@
 // @vitest-environment happy-dom
 // Limits: these tests render App in happy-dom against a fake API (`fake-api.ts`), whose answers
 // carry the bounds each test sets. The fake API never reads an earlier range, so the dates under
-// the switch are held to the table the API's own tests hold its earlier read to
-// (`earlierDatesExamples`, `apps/api/src/channel-summary.test.ts`). happy-dom lays nothing out, so
-// no test here sees where the dates sit under the switch's name or that they fit the controls bar:
-// Nick's check of the summary at 1440 and 375 pixels with the flag on in staging covers those.
+// the switch are held to the rows the API's own tests hold its earlier read to
+// (`earlierRangeExamples` and `monthWindowExamples`, `apps/api/src/channel-summary.test.ts`).
+// happy-dom lays nothing out, so no test here sees where the dates sit under the switch's name or
+// that they fit the controls bar: Nick's check of the summary at 1440 and 375 pixels with the flag
+// on in staging covers those.
 
-import { earlierDatesExamples } from '@creator-analytics/api-types/testing'
+import {
+  earlierDatesCreationDay,
+  earlierRangeExamples,
+  monthWindowExamples,
+} from '@creator-analytics/api-types/testing'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import {
   type FakeApi,
@@ -83,8 +88,68 @@ function barText(): string {
   return rendered?.container.querySelector('.controls-bar')?.textContent ?? ''
 }
 
+/** A row of the switch's dates: the summary's address and bounds, and its description in en-GB. */
+interface SwitchDatesExample {
+  /** What the row shows, for the test's title. */
+  name: string
+  query: { window: string; from?: string; to?: string }
+  lastProcessedDay: string
+  /** The channel's creation day, in Pacific Time. */
+  creationDay: string
+  enGB: string
+}
+
+/**
+ * The dates under the switch for each window: the rows the API's tests hold its earlier read to
+ * (`earlierRangeExamples`, `monthWindowExamples`), so the description and the earlier read are one
+ * table's, and beside them the epic's own examples (stillstats#493, Decisions, items 1 and 3, with
+ * the data through 12 December 2026), which only the switch gives.
+ */
+const switchDatesExamples: readonly SwitchDatesExample[] = [
+  ...[...earlierRangeExamples, ...monthWindowExamples].map((row) => ({
+    ...row,
+    creationDay: earlierDatesCreationDay,
+  })),
+  {
+    name: 'November 2026',
+    query: { window: 'custom', from: '2026-11-01', to: '2026-11-30' },
+    lastProcessedDay: '2026-12-12',
+    creationDay: '2019-02-28',
+    enGB: '2 to 31 October 2026',
+  },
+  {
+    name: 'Last 28 days through 12 December 2026',
+    query: { window: 'last28' },
+    lastProcessedDay: '2026-12-12',
+    creationDay: '2019-02-28',
+    enGB: '18 October to 14 November 2026',
+  },
+  {
+    name: '2024',
+    query: { window: 'custom', from: '2024-01-01', to: '2024-12-31' },
+    lastProcessedDay: '2026-12-12',
+    creationDay: '2019-02-28',
+    enGB: '31 December 2022 to 31 December 2023',
+  },
+  {
+    name: 'one day',
+    query: { window: 'custom', from: '2026-12-12', to: '2026-12-12' },
+    lastProcessedDay: '2026-12-12',
+    creationDay: '2019-02-28',
+    enGB: '11 December 2026',
+  },
+  {
+    // The earlier range starts before the channel's creation day, so the cards say "Too new".
+    name: 'Last 12 months on a channel created on 3 May 2026',
+    query: { window: 'last12months' },
+    lastProcessedDay: '2026-12-12',
+    creationDay: '2026-05-03',
+    enGB: '21 September 2025 to 2 May 2026',
+  },
+]
+
 describe('the Change switch gives its earlier dates (stillstats#497)', () => {
-  test.for(earlierDatesExamples)(
+  test.for(switchDatesExamples)(
     'with the flag on, $name gives the earlier dates under the switch as its description',
     async ({ query, lastProcessedDay, creationDay, enGB }) => {
       readerLocale('en-GB')
