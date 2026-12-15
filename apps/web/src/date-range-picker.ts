@@ -98,8 +98,9 @@ export function recentDatesOf(
 }
 
 /**
- * The picker's rows for `route` and `metrics`: Recent (rolling ranges in ascending order, with
- * Last 365 days only when active, then Lifetime when offered) and After publish (when offered).
+ * The picker's rows for `route` and `metrics`: Recent (Last 7 days through Last 24 months,
+ * followed by Last 365 days only when active, then Lifetime when offered) and After publish (when
+ * offered).
  */
 export function pickerModelOf(
   route: Route,

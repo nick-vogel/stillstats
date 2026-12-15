@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 // Limits: these tests render App in happy-dom against a fake API (`fake-api.ts`), whose answers
 // carry the bounds each test sets. happy-dom lays nothing out and has no real VoiceOver, so
-// panel/sheet geometry at 1440x900, 375x812 and 375x667 and real keyboard focus traversal are
-// checked in the headless Chrome walk, and VoiceOver on macOS and iOS is Nick's check.
+// panel/sheet geometry across desktop, short/zoomed and phone sizes, second-press toggling, Tab
+// out on desktop and the phone sheet's focus trap are checked in the headless Chrome walk, and
+// VoiceOver on macOS and iOS is Nick's check.
 
 import { act } from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
@@ -129,7 +130,6 @@ describe('the date range picker (stillstats#498)', () => {
     pickerApi(true)
     rendered = await renderApp('?window=last28')
 
-    // Flag on: field button, no native select for Date range.
     expect(rendered.container.querySelector('.controls-bar select')).toBeNull()
     const field = pickerField()
     expect(field).not.toBeNull()
@@ -140,7 +140,6 @@ describe('the date range picker (stillstats#498)', () => {
     rendered.unmount()
     rendered = null
 
-    // Flag off: the native select as at the tip.
     pickerApi(false)
     rendered = await renderApp('?window=last28')
     expect(pickerField()).toBeNull()
@@ -242,7 +241,6 @@ describe('the date range picker (stillstats#498)', () => {
     expect(api.requests.length).toBe(readsBeforeOpen)
     expect(vi.mocked(track).mock.calls).toEqual([])
 
-    // Open Custom range and press Back: no reads, no tracking, focus returns to Custom range.
     const dialog = requirePickerDialog()
     await click(buttonByLabel(dialog, 'Custom range'))
     expect(api.requests.length).toBe(readsBeforeOpen)
@@ -253,7 +251,6 @@ describe('the date range picker (stillstats#498)', () => {
     expect(vi.mocked(track).mock.calls).toEqual([])
     expect(document.activeElement).toBe(buttonByLabel(dialog, 'Custom range'))
 
-    // Choose Last 12 months: closes, writes address once, sends event, returns focus to field.
     await click(buttonByLabel(dialog, 'Last 12 months'))
     expect(pickerDialog()).toBeNull()
     expect(window.location.search).toBe('?window=last12months')
@@ -268,7 +265,6 @@ describe('the date range picker (stillstats#498)', () => {
 
   test('each screen keeps its choices: Audience hides Lifetime and After publish, Revenue only hides After publish unless active, and video detail shows all', async () => {
     readerLocale('en-GB')
-    // Audience: neither Lifetime nor After publish, and still shows Data through once bounds land.
     pickerApi(true)
     rendered = await renderApp('audience?window=last28')
     await click(requirePickerField())
@@ -289,7 +285,6 @@ describe('the date range picker (stillstats#498)', () => {
     rendered.unmount()
     rendered = null
 
-    // Channel screen without engaged views (Revenue only): Lifetime present, After publish absent.
     pickerApi(true, { lastProcessedDay: '2026-12-12', creationDay: '2019-02-28' }, revenueOnlySaved)
     rendered = await renderApp('?window=last28')
     await click(requirePickerField())
@@ -299,7 +294,6 @@ describe('the date range picker (stillstats#498)', () => {
     rendered.unmount()
     rendered = null
 
-    // Channel screen without engaged views, with a window after publish already in the address: After publish is kept.
     pickerApi(true, { lastProcessedDay: '2026-12-12', creationDay: '2019-02-28' }, revenueOnlySaved)
     rendered = await renderApp('?window=first7')
     await click(requirePickerField())
@@ -310,7 +304,6 @@ describe('the date range picker (stillstats#498)', () => {
     rendered.unmount()
     rendered = null
 
-    // Video detail: offers everything (even with Revenue only layout).
     pickerApi(true, { lastProcessedDay: '2026-12-12', creationDay: '2019-02-28' }, revenueOnlySaved)
     rendered = await renderApp('videos/video-1?window=last28')
     await click(requirePickerField())
@@ -344,7 +337,6 @@ describe('the date range picker (stillstats#498)', () => {
     expect(first28.querySelector('.date-picker-check svg')).not.toBeNull()
     expect(document.activeElement).toBe(first28)
 
-    // Back returns to main view with focus on After publish.
     await click(buttonByLabel(dialog, 'Back to date ranges'))
     const afterPublishAction = buttonByLabel(dialog, 'After publish')
     expect(document.activeElement).toBe(afterPublishAction)
@@ -353,7 +345,6 @@ describe('the date range picker (stillstats#498)', () => {
     expect(api.requests.length).toBe(readsBeforeOpen)
     expect(vi.mocked(track).mock.calls).toEqual([])
 
-    // Re-enter After publish and pick Publish day.
     await click(afterPublishAction)
     expect(vi.mocked(track).mock.calls).toEqual([])
     await click(buttonByLabel(dialog, 'Publish day'))
@@ -372,7 +363,6 @@ describe('the date range picker (stillstats#498)', () => {
     rendered = await renderApp('?window=custom&from=2026-11-01&to=2026-11-30')
     vi.mocked(track).mockClear()
 
-    // Field displays compact dates visually and full dates in its spoken name, with no separate compact button.
     const field = requirePickerField()
     expect(field.textContent?.trim()).toBe('1 Nov to 30 Nov')
     expect(field.getAttribute('aria-label')).toBe('Date range, 1 to 30 November 2026')
@@ -392,7 +382,6 @@ describe('the date range picker (stillstats#498)', () => {
     expect(api.requests.length).toBe(readsBeforeOpen)
     expect(dialog.querySelector('[data-slot="picker-custom-status"]')?.textContent).toBe('30 days')
 
-    // Pick a single start day: shows hint "Pick an end day.".
     const day10 = dialog.querySelector<HTMLButtonElement>('button[data-day="2026-11-10"]')
     if (!day10) throw new Error('No 2026-11-10 day button')
     await click(day10)
@@ -400,12 +389,10 @@ describe('the date range picker (stillstats#498)', () => {
       'Pick an end day.',
     )
 
-    // Pick the same day again: singular "1 day".
     await click(day10)
     expect(dialog.querySelector('[data-slot="picker-custom-status"]')?.textContent).toBe('1 day')
     expect(vi.mocked(track).mock.calls).toEqual([])
 
-    // Apply commits the custom range, closes the picker, sends event and returns focus to the field.
     const pushState = vi.spyOn(window.history, 'pushState')
     await click(buttonByLabel(dialog, 'Apply'))
     expect(pickerDialog()).toBeNull()
@@ -425,7 +412,6 @@ describe('the date range picker (stillstats#498)', () => {
     vi.mocked(track).mockClear()
     const readsBefore = api.requests.length
 
-    // Close via Close button from Custom range view after picking a day.
     await click(requirePickerField())
     let dialog = requirePickerDialog()
     await click(buttonByLabel(dialog, 'Custom range'))
@@ -440,7 +426,6 @@ describe('the date range picker (stillstats#498)', () => {
     expect(vi.mocked(track).mock.calls).toEqual([])
     expect(document.activeElement).toBe(pickerField())
 
-    // Close via Escape from main view.
     await click(requirePickerField())
     dialog = requirePickerDialog()
     expect(dialog).not.toBeNull()

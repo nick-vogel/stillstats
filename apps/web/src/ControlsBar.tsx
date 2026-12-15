@@ -130,26 +130,29 @@ function useWideViewport(): boolean {
 /**
  * The controls that shape the numbers below them, in a bar that stays at the top of the screen
  * while the page scrolls: the date range with the windows `barWindowOptionsOf` offers, and the
- * format where `barShowsFormat` says so. Choosing "Custom range" opens a Popover against the select
- * that holds `CustomRangeCalendar`, and reads nothing until Apply (`rangeFieldsOf`), so the bar
- * keeps its height. The Calendar shows the window's days once the screen's answer gives the
- * bounds, under the days the creator picked (`dayPickedOf`), in two months on a screen at least
- * `twoMonthsQuery` wide and one below it. Escape or a press outside closes the Popover without
- * applying (`dismissedOf`). On a custom range a compact button beside the select names the applied
- * range and reopens the Popover on it, against itself. Focus moves onto the Calendar's focused day
- * as the Popover opens, or as the Calendar's chunk lands after it (`FocusDayOnShow`), and back to
- * the control that opened it as it closes. Opening and closing send no event; Apply sends the
- * window change. The channel screen passes a `ref`, which the video list's heading rows read to sit
- * under the bar, and the metric set (`metrics`), which leaves the windows after publish out of its
- * date range without engaged views (stillstats#102, stillstats#125); every metric by default. A
- * screen's own controls (`children`), such as the channel summary's change switch (stillstats#279),
- * sit beside the date range, before the format. With `processedLine`, as the channel screen and a
- * video's detail screen take it (stillstats#385), the line on how current the numbers are sits right after the date range, in the
- * one item of the bar's row the date range takes, once the bounds give the last processed day
- * (`ProcessedLine`), so the bar's rows are the same with the line and without it. It shows only
- * while the range on view reaches that day (`rangeReachesLastProcessedDay`, stillstats#398), read
- * from the route and the bounds the bar holds, so the bar decides the same while the next answer
- * is read as once it lands.
+ * format where `barShowsFormat` says so. With `dateRangePicker` on (stillstats#498), the date
+ * range renders `DateRangePicker`, which replaces the native select and compact custom range
+ * button with a field button opening an anchored panel on desktop and a modal bottom sheet on
+ * phones. With it off, choosing "Custom range" in the native select opens a Popover against the
+ * select that holds `CustomRangeCalendar`, and reads nothing until Apply (`rangeFieldsOf`), so the
+ * bar keeps its height; on a custom range a compact button beside the select names the applied
+ * range and reopens the Popover against itself. In either mode the Calendar shows the window's
+ * days once the screen's answer gives the bounds, under the days the creator picked
+ * (`dayPickedOf`), in two months on a screen at least `twoMonthsQuery` wide and one below it,
+ * Escape or a press outside closes without applying (`dismissedOf`), focus moves onto the
+ * Calendar's focused day (`FocusDayOnShow`) and back to the control that opened it on close, and
+ * opening or closing sends no event while a choice or Apply sends the window change. The channel
+ * screen passes a `ref`, which the video list's heading rows read to sit under the bar, and the
+ * metric set (`metrics`), which leaves the windows after publish out of its date range without
+ * engaged views (stillstats#102, stillstats#125); every metric by default. A screen's own controls
+ * (`children`), such as the channel summary's change switch (stillstats#279), sit beside the date
+ * range, before the format. With `processedLine`, as the channel screen and a video's detail
+ * screen take it (stillstats#385), the line on how current the numbers are sits right after the
+ * date range, in the one item of the bar's row the date range takes, once the bounds give the last
+ * processed day (`ProcessedLine`), so the bar's rows are the same with the line and without it. It
+ * shows only while the range on view reaches that day (`rangeReachesLastProcessedDay`,
+ * stillstats#398), read from the route and the bounds the bar holds, so the bar decides the same
+ * while the next answer is read as once it lands.
  */
 export function ControlsBar({
   route,
@@ -170,8 +173,9 @@ export function ControlsBar({
   /** Whether the bar holds the line on how current the numbers are: off when absent. */
   processedLine?: boolean
   /**
-   * Whether `release_date_range_picker` is on (stillstats#496), which App reads: off when absent.
-   * With it on, Last 12 months and Last 24 months replace Last 365 days unless it is active.
+   * Whether `release_date_range_picker` is on (stillstats#496, stillstats#498), which App reads:
+   * off when absent. With it on, `DateRangePicker` replaces the native select and compact button,
+   * and Last 12 months and Last 24 months replace Last 365 days unless it is active.
    */
   dateRangePicker?: boolean
   /**

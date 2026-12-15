@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 // Limits: these tests render App in happy-dom against a fake API (`fake-api.ts`), whose answers
-// carry the bounds each test sets. happy-dom renders the native select and checks its options,
-// address writes and Change switch label, not browser-native dropdown styling or layout; the API
-// tests cover the live query bounds against Postgres and the fake Google server.
+// carry the bounds each test sets. happy-dom renders the Date range picker when the flag is on and
+// the native select when it is off, checking their offered windows, address writes and Change
+// switch label, not browser layout or native dropdown styling; the API tests cover the live query
+// bounds against Postgres and the fake Google server.
 
 import { addDays, type ChannelDay, type Preferences } from '@creator-analytics/api-types'
 import { act } from 'react'
