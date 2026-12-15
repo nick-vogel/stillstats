@@ -200,17 +200,17 @@ describe('the date range picker (stillstats#498)', () => {
     const field = pickerField()!
     await click(field)
     expect(api.requests.length).toBe(readsBeforeOpen)
-    expect(vi.mocked(track)).not.toHaveBeenCalled()
+    expect(vi.mocked(track).mock.calls).toEqual([])
 
     // Open Custom range and press Back: no reads, no tracking, focus returns to Custom range.
     const dialog = pickerDialog()!
     await click(buttonByLabel(dialog, 'Custom range'))
     expect(api.requests.length).toBe(readsBeforeOpen)
-    expect(vi.mocked(track)).not.toHaveBeenCalled()
+    expect(vi.mocked(track).mock.calls).toEqual([])
 
     await click(buttonByLabel(dialog, 'Back to date ranges'))
     expect(api.requests.length).toBe(readsBeforeOpen)
-    expect(vi.mocked(track)).not.toHaveBeenCalled()
+    expect(vi.mocked(track).mock.calls).toEqual([])
     expect(document.activeElement).toBe(buttonByLabel(dialog, 'Custom range'))
 
     // Choose Last 12 months: closes, writes address once, sends event, returns focus to field.
@@ -219,10 +219,9 @@ describe('the date range picker (stillstats#498)', () => {
     expect(window.location.search).toBe('?window=last12months')
     expect(pushState).toHaveBeenCalledTimes(1)
     expect(replaceState).not.toHaveBeenCalled()
-    expect(vi.mocked(track)).toHaveBeenCalledWith({
-      name: 'video_window_changed',
-      window: 'last12months',
-    })
+    expect(vi.mocked(track).mock.calls).toEqual([
+      [{ name: 'video_window_changed', window: 'last12months' }],
+    ])
     expect(document.activeElement).toBe(pickerField())
     expect(pickerField()?.textContent?.trim()).toBe('Last 12 months')
   })
@@ -299,6 +298,7 @@ describe('the date range picker (stillstats#498)', () => {
     await click(pickerField()!)
     const dialog = pickerDialog()!
     expect(api.requests.length).toBe(readsBeforeOpen)
+    expect(vi.mocked(track).mock.calls).toEqual([])
     expect(dialog.textContent).toContain('After publish')
     expect(dialog.textContent).toContain('Day one is the day each video was published.')
 
@@ -310,17 +310,18 @@ describe('the date range picker (stillstats#498)', () => {
     await click(buttonByLabel(dialog, 'Back to date ranges'))
     expect(document.activeElement).toBe(buttonByLabel(dialog, 'After publish'))
     expect(api.requests.length).toBe(readsBeforeOpen)
+    expect(vi.mocked(track).mock.calls).toEqual([])
 
     // Re-enter After publish and pick Publish day.
     await click(buttonByLabel(dialog, 'After publish'))
+    expect(vi.mocked(track).mock.calls).toEqual([])
     await click(buttonByLabel(dialog, 'Publish day'))
 
     expect(pickerDialog()).toBeNull()
     expect(window.location.search).toBe('?window=first1')
-    expect(vi.mocked(track)).toHaveBeenCalledWith({
-      name: 'video_window_changed',
-      window: 'first1',
-    })
+    expect(vi.mocked(track).mock.calls).toEqual([
+      [{ name: 'video_window_changed', window: 'first1' }],
+    ])
     expect(document.activeElement).toBe(pickerField())
   })
 
@@ -360,6 +361,7 @@ describe('the date range picker (stillstats#498)', () => {
     // Pick the same day again: singular "1 day".
     await click(day10)
     expect(dialog.querySelector('[data-slot="picker-custom-status"]')?.textContent).toBe('1 day')
+    expect(vi.mocked(track).mock.calls).toEqual([])
 
     // Apply commits the custom range, closes the picker, sends event and returns focus to the field.
     const pushState = vi.spyOn(window.history, 'pushState')
@@ -367,11 +369,9 @@ describe('the date range picker (stillstats#498)', () => {
     expect(pickerDialog()).toBeNull()
     expect(window.location.search).toBe('?window=custom&from=2026-11-10&to=2026-11-10')
     expect(pushState).toHaveBeenCalledTimes(1)
-    expect(vi.mocked(track)).toHaveBeenCalledWith({
-      name: 'video_window_changed',
-      window: 'custom',
-      days: 1,
-    })
+    expect(vi.mocked(track).mock.calls).toEqual([
+      [{ name: 'video_window_changed', window: 'custom', days: 1 }],
+    ])
     expect(document.activeElement).toBe(pickerField())
     expect(pickerField()?.getAttribute('aria-label')).toBe('Date range, 10 November 2026')
   })
@@ -394,7 +394,7 @@ describe('the date range picker (stillstats#498)', () => {
     expect(pickerDialog()).toBeNull()
     expect(window.location.search).toBe('?window=last90')
     expect(api.requests.length).toBe(readsBefore)
-    expect(vi.mocked(track)).not.toHaveBeenCalled()
+    expect(vi.mocked(track).mock.calls).toEqual([])
     expect(document.activeElement).toBe(pickerField())
 
     // Close via Escape from main view.
@@ -411,7 +411,7 @@ describe('the date range picker (stillstats#498)', () => {
     expect(pickerDialog()).toBeNull()
     expect(window.location.search).toBe('?window=last90')
     expect(api.requests.length).toBe(readsBefore)
-    expect(vi.mocked(track)).not.toHaveBeenCalled()
+    expect(vi.mocked(track).mock.calls).toEqual([])
     expect(document.activeElement).toBe(pickerField())
   })
 
