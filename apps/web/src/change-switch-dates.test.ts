@@ -272,11 +272,17 @@ describe("the Change switch's name counts the days of the dates under it (stills
     },
   )
 
-  test("with the flag off, a young channel's switch keeps the window's own day count", async () => {
+  test("release_date_range_picker gates the young channel's day count in the switch's name", async () => {
     readerLocale('en-GB')
-    switchApi(false, { lastProcessedDay: '2026-12-12', creationDay: '2026-12-03' })
-    rendered = await renderApp('?window=last28')
+    const bounds = { lastProcessedDay: '2026-12-12', creationDay: '2026-12-10' }
+    switchApi(true, bounds)
+    rendered = await renderApp('?window=last7')
+    expect(changeSwitch().closest('label')?.textContent).toBe('Compare to the previous 3 days')
+    rendered.unmount()
+    rendered = null
 
-    expect(changeSwitch().closest('label')?.textContent).toBe('Compare to the previous 28 days')
+    switchApi(false, bounds)
+    rendered = await renderApp('?window=last7')
+    expect(changeSwitch().closest('label')?.textContent).toBe('Compare to the previous 7 days')
   })
 })
