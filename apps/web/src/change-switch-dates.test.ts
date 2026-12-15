@@ -103,7 +103,8 @@ interface SwitchDatesExample {
  * The dates under the switch for each window: the rows the API's tests hold its earlier read to
  * (`earlierRangeExamples`, `monthWindowExamples`), so the description and the earlier read are one
  * table's, and beside them the epic's own examples (stillstats#493, Decisions, items 1 and 3, with
- * the data through 12 December 2026), which only the switch gives.
+ * the data through 12 December 2026) and Last 365 days across a leap day, which only the switch
+ * gives.
  */
 const switchDatesExamples: readonly SwitchDatesExample[] = [
   ...[...earlierRangeExamples, ...monthWindowExamples].map((row) => ({
@@ -137,6 +138,14 @@ const switchDatesExamples: readonly SwitchDatesExample[] = [
     lastProcessedDay: '2026-12-12',
     creationDay: '2019-02-28',
     enGB: '11 December 2026',
+  },
+  {
+    // 365 days, where Last 12 months through the same day holds 366 (`monthWindowExamples`).
+    name: 'Last 365 days through 29 February 2024',
+    query: { window: 'last365' },
+    lastProcessedDay: '2024-02-29',
+    creationDay: '2019-02-28',
+    enGB: '2 March 2022 to 1 March 2023',
   },
   {
     // The earlier range starts before the channel's creation day, so the cards say "Too new".
