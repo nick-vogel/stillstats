@@ -10,7 +10,7 @@ import { compactRangeTextOf, rangeDaysOf } from './custom-range.ts'
 import { everyMetric, type MetricSet } from './metric-set.ts'
 import { dayCountOf, longDateOf, longRangeOf } from './processing.ts'
 import { isWindowAfterPublish, type Route } from './route.ts'
-import { windowOptions } from './windows.ts'
+import { windowLabels } from './windows.ts'
 
 // Approved word for word in stillstats#493 (Decisions, item 3, 2026-12-14). Change only with Nick.
 export const pickerText = {
@@ -154,10 +154,7 @@ export function pickerFieldOf(
       name: `${dateRangeLabel}, ${longRangeOf(route.range, locale)}`,
     }
   }
-  const label =
-    windowOptions.find(({ value }) => value === route.window)?.label ??
-    windowOptions.find(({ value }) => value === 'last28')?.label ??
-    ''
+  const label = windowLabels[route.window]
   return {
     text: label,
     name: `${dateRangeLabel}, ${label}`,
