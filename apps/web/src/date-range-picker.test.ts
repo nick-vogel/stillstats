@@ -128,6 +128,7 @@ describe('the date range picker (stillstats#498)', () => {
         dates: row.querySelector('[data-slot="picker-row-dates"]')?.textContent?.trim() ?? null,
         ariaLabel: row.getAttribute('aria-label'),
         pressed: row.getAttribute('aria-pressed'),
+        checked: Boolean(row.querySelector('.date-picker-check svg')),
       })),
     ).toEqual([
       {
@@ -135,36 +136,42 @@ describe('the date range picker (stillstats#498)', () => {
         dates: '6 to 12 Dec',
         ariaLabel: 'Last 7 days, 6 to 12 December 2026',
         pressed: 'false',
+        checked: false,
       },
       {
         label: 'Last 28 days',
         dates: '15 Nov to 12 Dec',
         ariaLabel: 'Last 28 days, 15 November to 12 December 2026',
         pressed: 'true',
+        checked: true,
       },
       {
         label: 'Last 90 days',
         dates: '14 Sept to 12 Dec',
         ariaLabel: 'Last 90 days, 14 September to 12 December 2026',
         pressed: 'false',
+        checked: false,
       },
       {
         label: 'Last 12 months',
         dates: 'From 13 Dec 2025',
         ariaLabel: 'Last 12 months, From 13 December 2025',
         pressed: 'false',
+        checked: false,
       },
       {
         label: 'Last 24 months',
         dates: 'From 13 Dec 2024',
         ariaLabel: 'Last 24 months, From 13 December 2024',
         pressed: 'false',
+        checked: false,
       },
       {
         label: 'Lifetime',
         dates: null,
         ariaLabel: null,
         pressed: 'false',
+        checked: false,
       },
     ])
 
@@ -304,16 +311,20 @@ describe('the date range picker (stillstats#498)', () => {
 
     const first28 = buttonByLabel(dialog, 'First 28 days after publish')
     expect(first28.getAttribute('aria-pressed')).toBe('true')
+    expect(first28.querySelector('.date-picker-check svg')).not.toBeNull()
     expect(document.activeElement).toBe(first28)
 
     // Back returns to main view with focus on After publish.
     await click(buttonByLabel(dialog, 'Back to date ranges'))
-    expect(document.activeElement).toBe(buttonByLabel(dialog, 'After publish'))
+    const afterPublishAction = buttonByLabel(dialog, 'After publish')
+    expect(document.activeElement).toBe(afterPublishAction)
+    expect(afterPublishAction.getAttribute('aria-pressed')).toBe('true')
+    expect(afterPublishAction.querySelector('.date-picker-check svg')).not.toBeNull()
     expect(api.requests.length).toBe(readsBeforeOpen)
     expect(vi.mocked(track).mock.calls).toEqual([])
 
     // Re-enter After publish and pick Publish day.
-    await click(buttonByLabel(dialog, 'After publish'))
+    await click(afterPublishAction)
     expect(vi.mocked(track).mock.calls).toEqual([])
     await click(buttonByLabel(dialog, 'Publish day'))
 
@@ -344,6 +355,7 @@ describe('the date range picker (stillstats#498)', () => {
     const dialog = pickerDialog()!
     const customAction = buttonByLabel(dialog, 'Custom range')
     expect(customAction.getAttribute('aria-pressed')).toBe('true')
+    expect(customAction.querySelector('.date-picker-check svg')).not.toBeNull()
     expect(document.activeElement).toBe(customAction)
 
     await click(customAction)
@@ -450,8 +462,21 @@ describe('the date range picker (stillstats#498)', () => {
 
     await click(pickerField()!)
     let dialog = pickerDialog()!
+    const recentLabels = [
+      ...dialog.querySelectorAll<HTMLButtonElement>('[data-slot="picker-recent"] button'),
+    ].map((row) => row.querySelector('[data-slot="picker-row-label"]')?.textContent?.trim())
+    expect(recentLabels).toEqual([
+      'Last 7 days',
+      'Last 28 days',
+      'Last 90 days',
+      'Last 12 months',
+      'Last 24 months',
+      'Last 365 days',
+      'Lifetime',
+    ])
     const last365 = buttonByLabel(dialog, 'Last 365 days')
     expect(last365.getAttribute('aria-pressed')).toBe('true')
+    expect(last365.querySelector('.date-picker-check svg')).not.toBeNull()
     expect(last365.querySelector('[data-slot="picker-row-dates"]')).toBeNull()
     expect(last365.getAttribute('aria-label')).toBeNull()
 
@@ -476,6 +501,9 @@ describe('the date range picker (stillstats#498)', () => {
     expect(sheet).not.toBeNull()
     expect(sheet?.getAttribute('role')).toBe('dialog')
     expect(sheet?.getAttribute('aria-modal')).toBe('true')
+    expect(
+      rendered.container.querySelector('.controls-bar')?.closest('[aria-hidden="true"]'),
+    ).not.toBeNull()
     // Young channel clips Last 12 months preview to creation day.
     expect(
       buttonByLabel(sheet!, 'Last 12 months')
@@ -492,9 +520,37 @@ describe('the date range picker (stillstats#498)', () => {
     await click(pickerField()!)
     const panel = document.querySelector<HTMLElement>('[data-slot="date-range-panel"]')
     expect(panel).not.toBeNull()
+    expect(
+      rendered.container.querySelector('.controls-bar')?.closest('[aria-hidden="true"]'),
+    ).toBeNull()
     expect(panel?.querySelector('[data-slot="picker-row-dates"]')).toBeNull()
 
     // Restore default viewport for following tests.
     happyWindow.happyDOM?.setViewport({ width: 1024, height: 768 })
+  })
+
+  test('rolling previews that cross a calendar year include the year on both ends', async () => {
+    readerLocale('en-GB')
+    pickerApi(true, { lastProcessedDay: '2026-01-10', creationDay: '2019-02-28' })
+    rendered = await renderApp('?window=last28')
+    const field = pickerField()
+    if (!field) throw new Error('No picker field')
+    await click(field)
+    const dialog = pickerDialog()
+    if (!dialog) throw new Error('No picker dialog')
+
+    const rows = [
+      ...dialog.querySelectorAll<HTMLButtonElement>('[data-slot="picker-recent"] button'),
+    ].slice(0, 3)
+    expect(
+      rows.map((row) => ({
+        label: row.querySelector('[data-slot="picker-row-label"]')?.textContent?.trim(),
+        dates: row.querySelector('[data-slot="picker-row-dates"]')?.textContent?.trim(),
+      })),
+    ).toEqual([
+      { label: 'Last 7 days', dates: '4 to 10 Jan' },
+      { label: 'Last 28 days', dates: '14 Dec 2025 to 10 Jan 2026' },
+      { label: 'Last 90 days', dates: '13 Oct 2025 to 10 Jan 2026' },
+    ])
   })
 })
