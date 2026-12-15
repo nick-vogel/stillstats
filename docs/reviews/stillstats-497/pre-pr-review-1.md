@@ -299,3 +299,25 @@ Returning `null` only when `earlier` leaves valid 4-digit AD `YYYY-MM-DD` days (
 ## Verdict
 
 Not ready to merge: 1 MEDIUM merge blocker and 2 LOW follow-ups (0 CRITICAL, 0 HIGH, 1 MEDIUM, 2 LOW). Fix Issue 1 (young and newly created channels showing an unclipped day count in the switch label directly above the clipped earlier dates) before merging; Issues 2 (keyboard focus loss when bounds land) and 3 (corrupted dates on hand-edited pre-AD custom range URLs) are LOW follow-ups.
+
+## Remediation, 2026-12-15
+
+Scope: finding 1 only, by Nick's instruction. Findings 2 and 3 are LOW and stay unfixed.
+
+| Finding    | Commit                                                                                                       | Proof                                                                                                                                                                                                                                                                                                                                                                | Comments added                                               | Verify verdict      |
+| ---------- | ------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ | ------------------- |
+| 1 (MEDIUM) | `124a1af8` stillstats#497 pre-PR review 1 finding 1: the switch's name counts the days of the dates under it | red→green: `pnpm exec vitest run apps/web/src/change-switch-dates.test.ts -t "counts the days\|keeps the window"` (flag on: 3 red before the fix; flag off: red on the ungated fix), and `pnpm exec vitest run --config docs/reviews/stillstats-497/repro/vitest.config.ts --root . docs/reviews/stillstats-497/repro/young-channel-switch-label.test.ts` (3 passed) | 0 (two existing JSDoc blocks updated to state the flag gate) | proved by execution |
+| 2 (LOW)    | deferred                                                                                                     | none                                                                                                                                                                                                                                                                                                                                                                 | none                                                         | not worked, LOW     |
+| 3 (LOW)    | deferred                                                                                                     | none                                                                                                                                                                                                                                                                                                                                                                 | none                                                         | not worked, LOW     |
+
+### Known regressions, deferred
+
+None.
+
+### Rework briefs
+
+None.
+
+## Approach decisions
+
+- Finding 1, the switch's day count on day-count calendar windows: the recommended fix applies only with `release_date_range_picker` on (Nick, 2026-12-15, "Behind the flag"). `changeSwitchNameOf` takes `dateRangePicker` as its third parameter, default false, and `ChangeSwitch` passes the same value it already gates the dates with. With the flag off, the name is the one on `origin/main` for every channel.
