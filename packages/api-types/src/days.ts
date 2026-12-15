@@ -5,6 +5,7 @@ import {
   calendarWindowMonths,
   isCalendarMonthWindow,
   videoWindowDays,
+  type WindowChoice,
 } from './videos.ts'
 
 /**
@@ -92,6 +93,31 @@ export function calendarWindowRangeOf(
     return lastMonthsOf(calendarWindowMonths[window], lastDay, creationDay)
   }
   return lastDaysOf(videoWindowDays[window], lastDay, creationDay)
+}
+
+/**
+ * The days a calendar window or a custom range covers, as the API reads them: a custom range's own
+ * days, and a calendar window's from `calendarWindowRangeOf`, or the creation day alone when the
+ * channel was created after `lastDay`, which Google has no numbers for yet.
+ */
+export function calendarChoiceRangeOf(
+  choice: WindowChoice<CalendarWindow>,
+  lastDay: string,
+  creationDay: string | null,
+): CustomRange {
+  if (choice.window === 'custom') return choice.range
+  if (creationDay && creationDay > lastDay) return { from: creationDay, to: creationDay }
+  return calendarWindowRangeOf(choice.window, lastDay, creationDay)
+}
+
+/**
+ * The **Earlier range** of a range of N days (stillstats#248): the N days ending the day before it
+ * starts, in the same Pacific reporting days. One rule for the API's earlier read and the dates
+ * under the Change switch (stillstats#497), so the text and the figures cannot disagree.
+ */
+export function earlierRangeOf({ from, to }: CustomRange): CustomRange {
+  const days = daysFrom(from, to) + 1
+  return { from: addDays(from, -days), to: addDays(from, -1) }
 }
 
 /**

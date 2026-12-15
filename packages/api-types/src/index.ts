@@ -91,10 +91,12 @@ export {
 } from './currencies.ts'
 export {
   addDays,
+  calendarChoiceRangeOf,
   calendarWindowRangeOf,
   customRangeOfDays,
   daysFrom,
   daysProcessedSince,
+  earlierRangeOf,
   isDayText,
   isWindowFinished,
   lastDaysOf,

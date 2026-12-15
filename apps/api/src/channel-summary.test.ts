@@ -10,6 +10,7 @@
 // 2026-12-07 recorded in `channel-daily-series.ts` showed it does, and Nick reading his own
 // channel's summary on the deployed product covers any change since.
 import type { ChannelSummaryAnswer } from '@creator-analytics/api-types'
+import { earlierDatesExamples } from '@creator-analytics/api-types/testing'
 import {
   connections,
   deletionRequests,
@@ -2936,6 +2937,31 @@ describe('last12months and last24months on the channel summary (stillstats#496)'
 
       expect(refused).toEqual({ status: 400, body: { error: 'invalid_window' } })
       expect(offApi.google.analyticsRequests).toHaveLength(0)
+    },
+  )
+})
+
+// The earlier range's dates (stillstats#497): the table the web app's tests hold the Change
+// switch's description to (`apps/web/src/change-switch-dates.test.ts`), so the dates under the
+// switch and the earlier read the cards set their figures against are one table's.
+describe('the earlier read matches the dates under the Change switch (stillstats#497)', () => {
+  test.for(earlierDatesExamples)(
+    "$name reads the earlier range the switch's dates name",
+    async ({ query, lastProcessedDay, creationDay, earlier, tooNew }, { web, clock }) => {
+      clock.set(new Date('2026-12-16T19:00:00Z'))
+      const api = await startComparingApi(web, { ...comparing, release_date_range_picker: true })
+      // Noon in Pacific Time on the creation day, so its reporting day is the creation day.
+      const { browser, channelId } = await connectedCreator(api, {
+        ...channel,
+        createdAt: `${creationDay}T20:00:00Z`,
+      })
+      api.google.setLastProcessedDay(lastProcessedDay)
+
+      const summary = await readSummary(browser, channelId, query)
+
+      expect(summary.status).toBe(200)
+      expect(summary.body.earlier).toMatchObject(earlier)
+      expect(summary.body.earlier?.refusal).toBe(tooNew ? 'too_new' : undefined)
     },
   )
 })

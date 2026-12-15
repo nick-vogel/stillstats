@@ -1,9 +1,11 @@
 import {
   type ChannelSummaryEarlier,
+  calendarChoiceRangeOf,
   calendarWindowRangeOf,
   daysFrom,
   type EarlierHistory,
   type EarlierTotals,
+  earlierRangeOf,
   gridColumns,
   isCalendarMonthWindow,
   type Preferences,
@@ -15,6 +17,7 @@ import {
 import type { RatioLine } from './cards.ts'
 import type { ProductEvent } from './landing.ts'
 import { compareToEarlierRangeOf } from './preferences.ts'
+import { longRangeOf } from './processing.ts'
 import { timeLabelOf } from './retention.ts'
 import { wrappableMoneyTextOf } from './revenue.ts'
 import { isCalendarWindow, type Route } from './route.ts'
@@ -113,6 +116,28 @@ export function changeSwitchNameOf(
     return days >= 1 ? `Compare to ${previousOf(days, locale)}` : null
   }
   return `Compare to ${previousOf(videoWindowDays[window], locale)}`
+}
+
+/**
+ * The dates under the Change switch's name, its description (stillstats#497): the **Earlier range**
+ * the cards, the charts and the stored history compare with, by the rule the API's earlier read
+ * takes (`earlierRangeOf` over `calendarChoiceRangeOf`), in the long form of the reader's locale
+ * (`longRangeOf`), such as "2 to 31 October 2026" for November 2026. An earlier range that starts
+ * before the channel's creation still gives its dates, where the cards say "Too new". Null where
+ * the switch does not show, and on a calendar window before bounds give its days. Approved by Nick
+ * on 2026-12-14 (stillstats#493, Decisions, item 3.15).
+ */
+export function changeSwitchDatesOf(
+  { window, range }: Route,
+  bounds: RangeBounds | null = null,
+  locale?: string,
+): string | null {
+  if (!isCalendarWindow(window)) return null
+  const days =
+    window === 'custom'
+      ? range
+      : bounds && calendarChoiceRangeOf({ window }, bounds.lastProcessedDay, bounds.creationDay)
+  return days ? longRangeOf(earlierRangeOf(days), locale) : null
 }
 
 /** The event a press of the change switch sends: its new state, and nothing else. */

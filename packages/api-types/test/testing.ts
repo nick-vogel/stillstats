@@ -53,3 +53,5 @@ export function suiteFlags(
     registry.map(({ name, default: off }) => [name, (given[name] as boolean | undefined) ?? off]),
   )
 }
+
+export { type EarlierDatesExample, earlierDatesExamples } from './earlier-dates.ts'

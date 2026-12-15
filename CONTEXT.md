@@ -184,7 +184,7 @@ A window of days that ends at the last day Google has processed: the last 7, 28,
 _Avoid_: Rolling window
 
 **Earlier range**:
-The days a calendar window or a custom range is set against: the same number of days, ending the day before the range starts, in Pacific reporting days. `apps/api/src/channel-summary.test.ts`, `apps/api/src/channel-history.test.ts`, `apps/web/src/earlier-line.test.ts` and `apps/web/src/metric-plot.test.ts` hold when it has numbers and how the charts draw it.
+The days a calendar window or a custom range is set against: the same number of days, ending the day before the range starts, in Pacific reporting days. `apps/api/src/channel-summary.test.ts`, `apps/api/src/channel-history.test.ts`, `apps/web/src/earlier-line.test.ts` and `apps/web/src/metric-plot.test.ts` hold when it has numbers and how the charts draw it, and `apps/web/src/change-switch-dates.test.ts` the dates the Change switch gives for it.
 _Avoid_: Previous period, comparison range, baseline
 
 **Change**:

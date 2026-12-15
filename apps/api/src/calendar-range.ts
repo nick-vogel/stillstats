@@ -1,8 +1,8 @@
 import {
   addDays,
   type CustomRange,
-  calendarWindowRangeOf,
-  daysFrom,
+  calendarChoiceRangeOf,
+  earlierRangeOf as earlierDaysOf,
   lastDaysOf,
   type VideoWindow,
   type WindowAfterPublish,
@@ -79,10 +79,7 @@ export function rangeOf(
 ): DateRange {
   const creationDay = creationDayOf(createdAt)
   if (window === 'lifetime') return { startDate: creationDay ?? today, endDate: today }
-  if (creationDay && creationDay > processedThrough) {
-    return { startDate: creationDay, endDate: creationDay }
-  }
-  return dateRangeOf(calendarWindowRangeOf(window, processedThrough, creationDay))
+  return dateRangeOf(calendarChoiceRangeOf({ window }, processedThrough, creationDay))
 }
 
 /**
@@ -155,11 +152,11 @@ export async function channelRangeScoped(
 
 /**
  * The **Earlier range** of a range of N days (stillstats#248): the N days ending the day before its
- * start, in the same Pacific reporting days.
+ * start, in the same Pacific reporting days, by the rule the Change switch's dates read too
+ * (`earlierRangeOf` in api-types, stillstats#497).
  */
 export function earlierRangeOf({ startDate, endDate }: DateRange): DateRange {
-  const days = daysFrom(startDate, endDate) + 1
-  return { startDate: addDays(startDate, -days), endDate: addDays(startDate, -1) }
+  return dateRangeOf(earlierDaysOf({ from: startDate, to: endDate }))
 }
 
 /**
