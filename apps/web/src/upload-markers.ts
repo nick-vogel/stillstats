@@ -1,4 +1,5 @@
 import type { SummaryUpload, VideoFormat } from '@creator-analytics/api-types'
+import { placeOf } from './chart-axis.ts'
 import { uploadMarkerRem } from './upload-marker-width.ts'
 import { formatLabels } from './video-list.ts'
 
@@ -79,14 +80,6 @@ function dateOf(day: string, locale?: string): string {
 
 function shapeOf(format: VideoFormat | null): MarkerShape {
   return format ?? 'none'
-}
-
-/**
- * The plots' x for the day at `index` of `count` days, from 0 to 1: the index over the last index,
- * and a single day at the middle, where the plots' domain of -1 to 1 draws it.
- */
-export function placeOf(index: number, count: number): number {
-  return count === 1 ? 0.5 : index / (count - 1)
 }
 
 /**
@@ -235,38 +228,6 @@ export function uploadDayPlacesOf(
   return uploadPointIndexesOf(uploads, pointIndexesOf(points)).map((index) =>
     placeOf(index, points.length),
   )
-}
-
-/** The marker track, read as its border box, subpixel. */
-interface Track {
-  getBoundingClientRect(): { readonly width: number }
-}
-
-type Resizes<T> = new (onResize: () => void) => { observe(target: T): void; disconnect(): void }
-
-/**
- * Writes the marker track's width in px, at once and again each time the track resizes, but only
- * when it changed, so the row joins or splits its markers at the width it is drawn at. Returns the
- * release.
- */
-export function holdTrackWidthOn<T extends Track>(
-  track: T,
-  ResizeObserver: Resizes<NoInfer<T>>,
-  write: (width: number) => void,
-): () => void {
-  let written: number | null = null
-
-  function read() {
-    const { width } = track.getBoundingClientRect()
-    if (width === written) return
-    written = width
-    write(width)
-  }
-
-  const resizes = new ResizeObserver(read)
-  resizes.observe(track)
-  read()
-  return () => resizes.disconnect()
 }
 
 /**

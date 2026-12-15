@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { track } from './analytics.ts'
 import { latestOnly, readAnswer } from './api.ts'
+import { ChartAxis, useAxisWidth } from './ChartAxis.tsx'
 import { CursorPlot, useChartCursor } from './CursorPlot.tsx'
 import { formatFilterOptions, formatLabel } from './controls-bar.ts'
 import { LaunchSwatch } from './LaunchChart.tsx'
@@ -16,7 +17,7 @@ import { loadingText } from './loading.ts'
 import { LoadingStatus, Placeholder } from './Placeholder.tsx'
 import { pageSizeOf, usePreferences, visibilityOf } from './preferences.ts'
 import { notProcessedText } from './processing.ts'
-import { retentionScaleLabelsOf } from './retention.ts'
+import { retentionAxisOf, retentionScaleLabelsOf } from './retention.ts'
 import {
   type ComparisonSort,
   type ComparisonView,
@@ -115,24 +116,29 @@ function ComparisonChart({ view }: { view: Extract<ComparisonView, { kind: 'comp
     () => comparisonPlotDefinitionOf({ curves: lines, top, cursor }),
     [lines, top, cursor],
   )
+  const { widthRem, measure } = useAxisWidth()
+  const ticks = useMemo(() => retentionAxisOf(null, widthRem), [widthRem])
   const scale = retentionScaleLabelsOf()
   if (!charts) return <EmptyChart text={null} />
   return (
-    <div className="chart comparison-chart">
-      <span className="chart-label" style={{ top: `${charts.fullLineY}%` }}>
-        {scale.full}
-      </span>
-      <span className="chart-label" style={{ top: `${charts.halfLineY}%` }}>
-        {scale.half}
-      </span>
-      <CursorPlot
-        heading={comparisonText.chart}
-        points={xs}
-        cardOf={(x) => comparisonCardOf(x, titled)}
-        definition={definition}
-        group={group}
-      />
-    </div>
+    <>
+      <div className="chart comparison-chart">
+        <span className="chart-label" style={{ top: `${charts.fullLineY}%` }}>
+          {scale.full}
+        </span>
+        <span className="chart-label" style={{ top: `${charts.halfLineY}%` }}>
+          {scale.half}
+        </span>
+        <CursorPlot
+          heading={comparisonText.chart}
+          points={xs}
+          cardOf={(x) => comparisonCardOf(x, titled)}
+          definition={definition}
+          group={group}
+        />
+      </div>
+      <ChartAxis retention ticks={ticks} measure={measure} />
+    </>
   )
 }
 
@@ -266,7 +272,10 @@ export function RetentionComparison({
         </h2>
         <LoadingStatus text={view ? null : loadingText.channel} />
         {!view ? (
-          <Placeholder shape="chart" />
+          <>
+            <Placeholder shape="chart" />
+            <Placeholder shape="axis" />
+          </>
         ) : view.kind === 'refused' ? (
           <p role="alert">{view.message}</p>
         ) : (

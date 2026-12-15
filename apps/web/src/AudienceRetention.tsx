@@ -1,10 +1,10 @@
 import type { AudienceRetentionPoint } from '@creator-analytics/api-types'
 import { type ReactNode, useMemo, useSyncExternalStore } from 'react'
+import { ChartAxis, useAxisWidth } from './ChartAxis.tsx'
 import { CursorPlot, useChartCursor } from './CursorPlot.tsx'
 import { Placeholder } from './Placeholder.tsx'
 import { type PlayheadStore, playheadRatioOf } from './playhead.ts'
 import {
-  type RetentionAxis,
   relativeCardOf,
   relativeName,
   retentionAxisOf,
@@ -35,17 +35,6 @@ const text = {
     'Above the dashed line, this video keeps viewers better than half of YouTube videos of a similar length. Below it, worse.',
   empty:
     'YouTube shows retention once a video has enough views. This video does not have enough views yet.',
-}
-
-/** The time axis under a retention chart: the start of the video and its length. */
-function TimeAxis({ axis }: { axis: RetentionAxis | null }) {
-  if (!axis) return null
-  return (
-    <div className="retention-chart-axis" aria-hidden="true">
-      <span>{axis.first}</span>
-      <span>{axis.last}</span>
-    </div>
-  )
 }
 
 /**
@@ -109,9 +98,11 @@ export function AudienceRetention({
           ) : (
             <>
               <Placeholder shape="chart" />
+              <Placeholder shape="axis" />
               <Placeholder shape="line" />
               <Placeholder shape="line" />
               <Placeholder shape="chart" />
+              <Placeholder shape="axis" />
               <Placeholder shape="line" />
             </>
           )}
@@ -123,8 +114,8 @@ export function AudienceRetention({
 
 /**
  * The share of viewers still watching, and Google's relative retention drawn beside it, as
- * Google's own comparison and never a grade (ADR 0011). With the video's duration, both charts run
- * over a time axis. The two charts share one cursor of their own on the video position axis, so a
+ * Google's own comparison and never a grade (ADR 0011). Both axes show elapsed time when the
+ * duration is known and percentage of the video otherwise. They share one cursor, so a
  * pointer, a tap or a key on either shows a card on both at the same point; the stacked charts on
  * the same screen keep theirs. Once the video player has played, the playhead shows on both at its
  * time, beside the cursor and never moving it. With the video player on the screen, a click, a tap,
@@ -152,7 +143,11 @@ function RetentionCharts({
     [points, top, cursor],
   )
   const relative = useMemo(() => relativePlotDefinitionOf({ points, cursor }), [points, cursor])
-  const axis = retentionAxisOf(durationSeconds)
+  const { widthRem, measure } = useAxisWidth()
+  const ticks = useMemo(
+    () => retentionAxisOf(durationSeconds, widthRem),
+    [durationSeconds, widthRem],
+  )
   const scale = retentionScaleLabelsOf()
   const overlay = playhead && <Playhead playhead={playhead} durationSeconds={durationSeconds} />
   const moves = (plot: PlayerSeekPlot) =>
@@ -183,7 +178,7 @@ function RetentionCharts({
           {...moves('absolute')}
         />
       </div>
-      <TimeAxis axis={axis} />
+      <ChartAxis retention ticks={ticks} measure={measure} />
       <p className="retention-caption">{text.explanation}</p>
       <h3>{relativeName}</h3>
       <div className="chart">
@@ -197,7 +192,7 @@ function RetentionCharts({
           {...moves('relative')}
         />
       </div>
-      <TimeAxis axis={axis} />
+      <ChartAxis retention ticks={ticks} />
       <p className="retention-caption">{text.relative}</p>
     </>
   )

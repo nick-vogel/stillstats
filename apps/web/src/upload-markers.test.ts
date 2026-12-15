@@ -5,9 +5,9 @@
 // in Chrome, and Nick's VoiceOver pass covers the reading.
 import { addDays, type SummaryUpload } from '@creator-analytics/api-types'
 import { describe, expect, test } from 'vitest'
+import { holdTrackWidthOn } from './chart-axis.ts'
 import { periodsOf } from './chart-grouping.ts'
 import {
-  holdTrackWidthOn,
   markerKeyStepOf,
   markerSpanOf,
   uploadDayPlacesOf,

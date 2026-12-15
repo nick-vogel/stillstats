@@ -136,6 +136,7 @@ describe('the charts placeholder with the chart toggles (stillstats#290)', () =>
       markerRows: 2,
       stackedOnly: false,
     })
+    expect(markup.match(/placeholder-axis/g)).toHaveLength(3)
     const mirror = markup.indexOf('placeholder-upload-markers')
     const charts = [...markup.matchAll(/class="metric-chart"/g)].map(({ index }) => index)
     expect(mirror).toBeGreaterThan(charts[0] ?? Number.POSITIVE_INFINITY)

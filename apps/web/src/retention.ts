@@ -1,4 +1,5 @@
 import type { AudienceRetentionPoint } from '@creator-analytics/api-types'
+import { axisTicksOf } from './chart-axis.ts'
 import type { HoverCard } from './chart-slider.ts'
 
 /** The plot's height in the labels' place, as a percentage of it from its top edge. */
@@ -76,19 +77,14 @@ export function timeLabelOf(seconds: number, locale?: string): string {
     : `${leading.format(minutes)}:${secs}`
 }
 
-export interface RetentionAxis {
-  first: string
-  last: string
-}
-
-/** The time axis under each retention chart, from the start to the video's length. */
-export function retentionAxisOf(
-  durationSeconds: number | null,
-  locale?: string,
-): RetentionAxis | null {
-  return durationSeconds
-    ? { first: timeLabelOf(0, locale), last: timeLabelOf(durationSeconds, locale) }
-    : null
+/** Whole seconds for a known duration. Comparisons and videos with no duration use
+ * the share of the video, as their hover cards do. */
+export function retentionAxisOf(durationSeconds: number | null, widthRem: number, locale?: string) {
+  if (durationSeconds) {
+    return axisTicksOf(durationSeconds + 1, widthRem, (second) => timeLabelOf(second, locale))
+  }
+  const percent = new Intl.NumberFormat(locale, { style: 'percent' })
+  return axisTicksOf(5, widthRem, (i) => percent.format(i / 4), { labelCounts: [5, 3, 2] })
 }
 
 /** A share still watching as the hover cards show it: a percentage to one decimal. */

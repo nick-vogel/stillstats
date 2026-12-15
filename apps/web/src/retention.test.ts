@@ -96,15 +96,41 @@ describe('a time label', () => {
 
 describe('the time axis under the retention charts', () => {
   test('runs from the start of the video to its length', () => {
-    expect(retentionAxisOf(3723, 'en-US')).toEqual({ first: '0:00', last: '1:02:03' })
+    expect(retentionAxisOf(3723, 0, 'en-US')).toEqual([
+      { place: 0, label: '0:00' },
+      { place: 1, label: '1:02:03' },
+    ])
   })
 
   test("writes the locale's own digits", () => {
-    expect(retentionAxisOf(754, 'ar-EG')).toEqual({ first: '٠:٠٠', last: '١٢:٣٤' })
+    expect(retentionAxisOf(754, 0, 'ar-EG').map(({ label }) => label)).toEqual(['٠:٠٠', '١٢:٣٤'])
   })
 
-  test('is absent when the video has no duration', () => {
-    expect(retentionAxisOf(null)).toBeNull()
+  test('marks whole seconds and never repeats a time on a short clip', () => {
+    expect(retentionAxisOf(2, 40, 'en-US').map(({ label }) => label)).toEqual([
+      '0:00',
+      '0:01',
+      '0:02',
+    ])
+    expect(retentionAxisOf(600, 40, 'en-US')).toContainEqual({ place: 0.5, label: '5:00' })
+  })
+
+  test('keeps the midpoint when a narrow percentage axis drops the quarter marks', () => {
+    const labels = (width: number) =>
+      retentionAxisOf(null, width, 'en-US').map(({ label }) => label)
+    expect(labels(17)).toEqual(['0%', '25%', '50%', '75%', '100%'])
+    expect(labels(11)).toEqual(['0%', '50%', '100%'])
+    expect(labels(5)).toEqual(['0%', '100%'])
+  })
+
+  test('labels the share of the video without a common duration', () => {
+    expect(retentionAxisOf(null, 40, 'en-US').map(({ label }) => label)).toEqual([
+      '0%',
+      '25%',
+      '50%',
+      '75%',
+      '100%',
+    ])
   })
 })
 

@@ -12,6 +12,7 @@ import {
   useRef,
   useState,
 } from 'react'
+import { ChartAxis, useAxisWidth } from './ChartAxis.tsx'
 import { ChartModes, useChartMode } from './ChartModes.tsx'
 import { useChartSlider, useSliderGroup } from './ChartSlider.tsx'
 import { LaunchSwatch } from './LaunchSwatch.tsx'
@@ -19,6 +20,7 @@ import {
   type LaunchDayCard,
   type LaunchSelection,
   launchAccentOf,
+  launchAxisOf,
   launchChartEmpty,
   launchChartOf,
   launchChartText,
@@ -133,6 +135,7 @@ export function LaunchChart({
   onMark: (videoId: string | null) => void
 }) {
   const { mode, changeMode } = useChartMode(route, navigate)
+  const { widthRem, measure } = useAxisWidth()
   const chart = useMemo(() => launchChartOf(videos, window, mode), [videos, window, mode])
   const linesKey = JSON.stringify([mode, chart.lines.map(({ videoId }) => videoId)])
   const [held, setSelection] = useLaunchSelection(linesKey)
@@ -280,10 +283,7 @@ export function LaunchChart({
           </div>
         </div>
       </div>
-      <div className="metric-charts-axis" aria-hidden="true">
-        <span>{chart.axis[0]}</span>
-        <span>{chart.axis[1]}</span>
-      </div>
+      <ChartAxis ticks={launchAxisOf(chart.days, widthRem)} measure={measure} />
       {rowsPastLaunchChart(videos) && <p className="note">{launchChartText.firstRowsNote}</p>}
       {mode === 'aggregate' && <p className="note">{launchChartText.runningTotalNote}</p>}
       {slider.liveRegion}
