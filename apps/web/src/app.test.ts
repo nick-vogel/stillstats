@@ -98,6 +98,8 @@ import { signedOutConsent } from './consent.ts'
 import { formatFilterOptions, formatLabel } from './controls-bar.ts'
 import { customRangeText, prefillOf } from './custom-range.ts'
 import {
+  choosePickerWindow,
+  dateRangeTriggerIn,
   type FakeApi,
   fakeBlockPreviewOf,
   fakeBounds,
@@ -111,6 +113,7 @@ import {
   fakePurgeDate,
   fakeVideo,
   installFakeApi,
+  pickerWindowsIn,
   type RenderedApp,
   renderApp,
   settle,
@@ -385,6 +388,7 @@ function comboboxesNamed(container: HTMLElement, name: string): HTMLSelectElemen
 }
 
 async function choose(container: HTMLElement, label: string, value: string): Promise<void> {
+  if (label === 'Date range' && (await choosePickerWindow(container, value))) return
   const select = selectNamed(container, label)
   await act(async () => {
     select.value = value
@@ -1223,7 +1227,7 @@ describe('the video list in Revenue only (stillstats#103)', () => {
     [...container.querySelectorAll('.video-list p.note')].map(({ textContent }) => textContent)
 
   test('the list shows Video, Published and Revenue, and the sources once shown, with no Columns group, traffic source or minimum impressions, and the other controls stay', async () => {
-    revenueOnlyListApi()
+    withDateRangePicker(revenueOnlyListApi(), false)
     const { container } = await render()
 
     expect(headingsOf(container)).toEqual(['Video', 'Published', 'Revenue'])
@@ -3262,8 +3266,10 @@ describe('the channel summary and its charts in Revenue only (stillstats#102)', 
     [...container.querySelectorAll('.metric-chart h2')].map(({ textContent }) => textContent)
   const notesIn = (container: HTMLElement) =>
     [...container.querySelectorAll('p.note')].map(({ textContent }) => textContent)
-  const windowsIn = (container: HTMLElement) =>
-    [...selectNamed(container, 'Date range').options].map(({ value }) => value)
+  const windowsIn = async (container: HTMLElement) =>
+    dateRangeTriggerIn(container)
+      ? pickerWindowsIn(container)
+      : [...selectNamed(container, 'Date range').options].map(({ value }) => value)
   const pressedModeIn = (container: HTMLElement) =>
     container.querySelector('.metric-charts-modes [aria-pressed="true"]')?.textContent
 
@@ -3411,7 +3417,7 @@ describe('the channel summary and its charts in Revenue only (stillstats#102)', 
     withDateRangePicker(revenueOnlyApi(), false)
     const { container } = await render()
 
-    expect(windowsIn(container)).toEqual([
+    expect(await windowsIn(container)).toEqual([
       'lifetime',
       'last7',
       'last28',
@@ -3425,13 +3431,13 @@ describe('the channel summary and its charts in Revenue only (stillstats#102)', 
     withDateRangePicker(revenueOnlyApi(), true)
     const { container } = await render()
 
-    expect(windowsIn(container)).toEqual([
-      'lifetime',
+    expect(await pickerWindowsIn(container)).toEqual([
       'last7',
       'last28',
       'last90',
       'last12months',
       'last24months',
+      'lifetime',
       'custom',
     ])
   })
@@ -3439,7 +3445,7 @@ describe('the channel summary and its charts in Revenue only (stillstats#102)', 
   test.for(['first7', 'first1'])(
     'an address with %s still opens, naming it in the date range, with no launch chart, no "Publish day" list and no summary in its place',
     async (window) => {
-      revenueOnlyApi()
+      withDateRangePicker(revenueOnlyApi(), false)
       const { container } = await render(`?window=${window}`)
 
       expect(selectNamed(container, 'Date range').value).toBe(window)
@@ -3481,7 +3487,7 @@ describe('the channel summary and its charts in Revenue only (stillstats#102)', 
     ])
     expect(pressedModeIn(container)).toBe('Running total')
     expect(container.querySelector('.upload-markers')).not.toBeNull()
-    expect(windowsIn(container)).toContain('first7')
+    expect(await windowsIn(container)).toContain('first7')
   })
 
   // With the toggles on, the saved chart choice of the four charts shows them in the layout's card
@@ -3528,7 +3534,7 @@ describe('the channel summary and its charts in Revenue only (stillstats#102)', 
       ])
       expect(pressedModeIn(container)).toBe('Running total')
       expect(container.querySelector('.upload-markers')).not.toBeNull()
-      expect(windowsIn(container)).toContain('first7')
+      expect(await windowsIn(container)).toContain('first7')
     },
   )
 
@@ -6135,8 +6141,10 @@ describe('the Theme items in the account menu (creator-analytics#692)', () => {
  * document's body, as the account menu is, so it is found in the document. Null with it closed.
  */
 function rangePopover(): HTMLElement | null {
-  return document.querySelector<HTMLElement>(
-    `[role="dialog"][aria-label="${customRangeText.option}"]`,
+  return (
+    [...document.querySelectorAll<HTMLElement>('[role="dialog"]')].find(
+      (dialog) => accessibleNameOf(dialog, false) === customRangeText.option,
+    ) ?? null
   )
 }
 
@@ -6329,6 +6337,8 @@ function compactRangeButtonIn(container: HTMLElement): HTMLButtonElement | null 
 }
 
 describe('the custom range Popover', () => {
+  const nativeSelectApi = () => withDateRangePicker(installFakeApi(), false)
+
   /** Picks "Custom range" with focus on the select, as a person who picks in it does. */
   async function pickedFromTheSelect(container: HTMLElement): Promise<HTMLSelectElement> {
     const select = selectNamed(container, 'Date range')
@@ -6338,7 +6348,7 @@ describe('the custom range Popover', () => {
   }
 
   test('picking "Custom range" opens it, with focus on a day of the Calendar, and no Calendar in the bar', async () => {
-    installFakeApi()
+    nativeSelectApi()
     const { container } = await render()
 
     await pickedFromTheSelect(container)
@@ -6355,7 +6365,7 @@ describe('the custom range Popover', () => {
   ] as const)(
     'ArrowRight moves focus to the next day, and $name on it picks it',
     async ({ key }) => {
-      installFakeApi()
+      nativeSelectApi()
       const { container } = await render()
       await pickedFromTheSelect(container)
       const focused = document.activeElement as HTMLButtonElement
@@ -6371,7 +6381,7 @@ describe('the custom range Popover', () => {
   )
 
   test('shows two months at the desktop width', async () => {
-    installFakeApi()
+    nativeSelectApi()
     const { container } = await render()
     await pickedFromTheSelect(container)
 
@@ -6383,7 +6393,7 @@ describe('the custom range Popover', () => {
     afterEach(() => setViewport({ width: 1024, height: 768 }))
 
     test('shows one month, the one the range ends in', async () => {
-      installFakeApi()
+      nativeSelectApi()
       const { container } = await render()
       await pickedFromTheSelect(container)
 
@@ -6394,7 +6404,7 @@ describe('the custom range Popover', () => {
   })
 
   test('Escape closes it without applying, the select shows the window before, and focus is back on the select', async () => {
-    installFakeApi()
+    nativeSelectApi()
     const shown = await render()
     const { container } = shown
     const select = await pickedFromTheSelect(container)
@@ -6412,7 +6422,7 @@ describe('the custom range Popover', () => {
   })
 
   test('Apply closes it, and the bar shows "Custom range" and the compact button naming the range', async () => {
-    installFakeApi()
+    nativeSelectApi()
     const { container } = await render()
     await pickedFromTheSelect(container)
     await pickDay('2026-09-01')
@@ -6428,7 +6438,7 @@ describe('the custom range Popover', () => {
   })
 
   test('the compact button reopens it on the applied range, and closing it puts focus back on the button', async () => {
-    installFakeApi()
+    nativeSelectApi()
     const { container } = await render()
     await pickedFromTheSelect(container)
     await pickDay('2026-09-01')
@@ -6457,7 +6467,7 @@ describe('the custom range Popover', () => {
     ['the Audience screen', 'audience'],
     ["a video's page", 'videos/video-1'],
   ])('on %s, the same Calendar opens and Apply moves to the range', async (_screen, address) => {
-    installFakeApi()
+    nativeSelectApi()
     const shown = await render(address)
     await pickedFromTheSelect(shown.container)
 
@@ -11390,7 +11400,7 @@ describe('the Audience screen', () => {
     withDateRangePicker(installFakeApi(), true)
     const { container } = await render('audience')
 
-    expect([...selectNamed(container, 'Date range').options].map(({ value }) => value)).toEqual([
+    expect(await pickerWindowsIn(container)).toEqual([
       'last7',
       'last28',
       'last90',
@@ -11558,7 +11568,7 @@ describe('the four selects, found by role and name', () => {
   })
 
   test('Channel is not on view with one channel', async () => {
-    installFakeApi()
+    withDateRangePicker(installFakeApi(), false)
     const { container } = await render()
 
     expect(comboboxesNamed(container, 'Date range')).toHaveLength(1)

@@ -58,13 +58,15 @@ export function longDateOf(day: string, locale?: string): string {
 const rangeSeparator = /\s*[-\u2013\u2014~\uFF5E]\s*$/u
 
 /**
- * A range of YYYY-MM-DD days in the long date format of the reader's locale (`longDateOf`), its two
- * ends joined by "to" and sharing what they share, as the locale writes a range: "2 to 31 October
- * 2026", "18 October to 14 November 2026" and "31 December 2022 to 31 December 2023" in en-GB, and
- * the day alone for a one-day range, "11 December 2026" (stillstats#493, Decisions, item 3).
+ * A range of YYYY-MM-DD days formatted with `options` in UTC, its two ends joined by "to" and
+ * sharing what they share as the reader's locale writes a range.
  */
-export function longRangeOf({ from, to }: CustomRange, locale?: string): string {
-  const format = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' })
+export function formattedRangeOf(
+  { from, to }: CustomRange,
+  options: Intl.DateTimeFormatOptions,
+  locale?: string,
+): string {
+  const format = new Intl.DateTimeFormat(locale, { ...options, timeZone: 'UTC' })
   const parts = format.formatRangeToParts(
     new Date(`${from}T00:00:00Z`),
     new Date(`${to}T00:00:00Z`),
@@ -76,6 +78,16 @@ export function longRangeOf({ from, to }: CustomRange, locale?: string): string 
       index === separator ? value.replace(rangeSeparator, ' to ') : value,
     )
     .join('')
+}
+
+/**
+ * A range of YYYY-MM-DD days in the long date format of the reader's locale (`longDateOf`), its two
+ * ends joined by "to" and sharing what they share, as the locale writes a range: "2 to 31 October
+ * 2026", "18 October to 14 November 2026" and "31 December 2022 to 31 December 2023" in en-GB, and
+ * the day alone for a one-day range, "11 December 2026" (stillstats#493, Decisions, item 3).
+ */
+export function longRangeOf(range: CustomRange, locale?: string): string {
+  return formattedRangeOf(range, { dateStyle: 'long' }, locale)
 }
 
 /** The note on how current a screen's numbers are. */

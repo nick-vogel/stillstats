@@ -157,7 +157,7 @@ export interface BarStep {
 }
 
 /** What is on view for the draft: the channel, the window and the range. */
-function viewOf({ channel, window, range }: Route): string {
+export function viewOf({ channel, window, range }: Route): string {
   const windowOnView = range ? `${window}:${range.from}:${range.to}` : window
   return `${channel ?? ''}|${windowOnView}`
 }
