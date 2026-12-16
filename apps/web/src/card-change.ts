@@ -29,8 +29,8 @@ import { watchHoursTextOf } from './watch-hours.ts'
 // on 2026-12-09, in stillstats#277, "No figure for the previous 28 days" on 2026-12-09, in
 // stillstats#278, the short form "No history" on 2026-12-10, in stillstats#278, and no change, a
 // zero in the card's own unit, for a difference too small to show on 2026-12-10, in stillstats#336.
-// The names of a matching earlier period (`earlierWordsOf`, stillstats#533) are the research doc's
-// draft, for Nick's word-for-word approval on its pull request. Change it only with Nick.
+// The names of a matching earlier period (`earlierWordsOf`) were approved by Nick word for word on
+// 2026-12-16, in stillstats#533. Change it only with Nick.
 
 /** A true minus sign, never the hyphen-minus. */
 const minus = '−'
@@ -121,7 +121,7 @@ function switchEarlierOf(
  * day-count windows take their count from the same rule once `bounds` are known, so the count
  * matches the dates under the switch (stillstats#497), and before then their own count. Null where
  * the switch does not show (`switchEarlierOf`). Approved by Nick word for word on 2026-12-07, in
- * stillstats#279; the matching names are draft for his approval on the PR (stillstats#533).
+ * stillstats#279, and the matching names on 2026-12-16, in stillstats#533.
  */
 export function changeSwitchNameOf(
   choice: WindowChoice,
@@ -173,7 +173,8 @@ function dateTextOf(day: string, options: Intl.DateTimeFormatOptions, locale?: s
  * 12 months" for rolling months, and the period itself for one that matches by the calendar,
  * "2024", "October 2026", "2025 through 12 Dec" or "November’s first 12 days", from its actual
  * dates, so a shorter month's last day is the one named. The switch's name, the cards' spoken
- * Change and the charts' legend all take them. Draft for Nick's approval on the PR.
+ * Change and the charts' legend all take them. Approved by Nick word for word on 2026-12-16, in
+ * stillstats#533.
  */
 export function earlierWordsOf(
   earlier: EarlierRange,

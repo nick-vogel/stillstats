@@ -314,7 +314,8 @@ export function summaryViewOf(
     // empty, as does one whose range the history lacks a day of against an earlier range it holds:
     // no change is worked out from part of a range (stillstats#245). Days at the range's end it
     // lacks are the one exception, while they are its lag: the API then counts the earlier range
-    // over the same days, day 1 to day 1 (Nick, 2026-12-09, stillstats#278). They are no lag while
+    // through the date matching the newest day held, day 1 to day 1 for equal days and by date for
+    // a calendar match (Nick, 2026-12-09, stillstats#278; stillstats#533). They are no lag while
     // the history holds a later day, a gap as of a Free period, or for an ended channel, whose
     // history delivers no more days.
     const earlierHeld = earlier?.totals?.history && !earlier.totals.history.refusal
