@@ -375,4 +375,78 @@ describe('fake YouTube Data, Analytics, and Reporting wire conformance', () => {
     expect(limited.status).toBe(429)
     expect(limited.headers.get('retry-after')).toBe('60')
   })
+
+  const revenueSources = 'estimatedRevenue,estimatedAdRevenue,estimatedRedPartnerRevenue'
+  const reportRange = { ids: 'channel==MINE', startDate: '2019-02-28', endDate: '2026-10-07' }
+
+  async function reportStatus(
+    google: FakeGoogle,
+    token: string,
+    query: Record<string, string>,
+  ): Promise<number> {
+    const url = new URL('/v2/reports', google.origin)
+    url.search = new URLSearchParams({ ...reportRange, ...query }).toString()
+    return (await fetch(url, { headers: { authorization: `Bearer ${token}` } })).status
+  }
+
+  test('the channel revenue reports require the monetary scope (403 without it)', async () => {
+    const google = await signedInGoogle()
+    google.pickChannel('UC-rev')
+    google.setChannel('UC-rev', { createdAt: '2019-03-01T06:00:00Z', uploads: [] })
+    google.setRevenue('UC-rev', { estimatedRevenue: 1 })
+    const { access_token } = await grant(google, { scope: `${youtube} ${analytics}` })
+
+    const statuses = await Promise.all(
+      [
+        { metrics: revenueSources },
+        { dimensions: 'day', metrics: revenueSources },
+        { dimensions: 'creatorContentType', metrics: 'estimatedRevenue' },
+      ].map((query) => reportStatus(google, access_token, query)),
+    )
+
+    expect(statuses).toEqual([403, 403, 403])
+  })
+
+  test('the video revenue reports require the monetary scope and return 403 outside the YouTube Partner Program', async () => {
+    const queries = [
+      { dimensions: 'video', filters: 'video==v1,v2', metrics: revenueSources },
+      { dimensions: 'video,day', filters: 'video==v1,v2', metrics: revenueSources },
+      { dimensions: 'day', filters: 'video==v1', metrics: revenueSources },
+      { filters: 'video==v1', metrics: revenueSources },
+      {
+        dimensions: 'day',
+        filters: 'video==v1',
+        metrics: 'engagedViews,views,estimatedMinutesWatched,estimatedRevenue',
+      },
+    ]
+
+    const withoutScope = await signedInGoogle()
+    withoutScope.pickChannel('UC-rev-vid')
+    withoutScope.setChannel('UC-rev-vid', {
+      createdAt: '2019-03-01T06:00:00Z',
+      uploads: [{ videoId: 'v1', title: 'V1', publishedAt: '2026-10-01T00:00:00Z' }],
+    })
+    const noScopeToken = (await grant(withoutScope, { scope: `${youtube} ${analytics}` }))
+      .access_token
+
+    const outside = await signedInGoogle()
+    outside.pickChannel('UC-rev-ypp')
+    outside.setChannel('UC-rev-ypp', {
+      createdAt: '2019-03-01T06:00:00Z',
+      uploads: [{ videoId: 'v1', title: 'V1', publishedAt: '2026-10-01T00:00:00Z' }],
+    })
+    outside.setPartnerProgram('UC-rev-ypp', false)
+    const yppToken = (await grant(outside, { scope: `${youtube} ${analytics} ${monetary}` }))
+      .access_token
+
+    const statuses = await Promise.all([
+      Promise.all(queries.map((query) => reportStatus(withoutScope, noScopeToken, query))),
+      Promise.all(queries.map((query) => reportStatus(outside, yppToken, query))),
+    ])
+
+    expect(statuses).toEqual([
+      [403, 403, 403, 403, 403],
+      [403, 403, 403, 403, 403],
+    ])
+  })
 })
