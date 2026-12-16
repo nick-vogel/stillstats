@@ -1,16 +1,20 @@
 // @vitest-environment happy-dom
 // Limits: these tests render App in happy-dom against a fake API (`fake-api.ts`), whose answers
-// carry the bounds each test sets. happy-dom renders the native select and checks its options,
-// address writes and Change switch label, not browser-native dropdown styling or layout; the API
-// tests cover the live query bounds against Postgres and the fake Google server.
+// carry the bounds each test sets. happy-dom renders the Date range picker when the flag is on and
+// the native select when it is off, checking their offered windows, address writes and Change
+// switch label, not browser layout or native dropdown styling; the API tests cover the live query
+// bounds against Postgres and the fake Google server.
 
 import { addDays, type ChannelDay, type Preferences } from '@creator-analytics/api-types'
 import { act } from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { dateRangeLabel } from './controls-bar.ts'
 import {
+  choosePickerWindow,
+  dateRangeTriggerIn,
   type FakeApi,
   installFakeApi,
+  pickerWindowsIn,
   type RenderedApp,
   renderApp,
   settle,
@@ -54,11 +58,23 @@ function dateRangeSelect(): HTMLSelectElement {
   return select
 }
 
+function dateRangeTrigger(): HTMLButtonElement {
+  const button = rendered ? dateRangeTriggerIn(rendered.container) : null
+  if (!button) throw new Error(`No ${dateRangeLabel} trigger`)
+  return button
+}
+
 function optionValuesOf(select: HTMLSelectElement): string[] {
   return [...select.options].map((option) => option.value)
 }
 
+async function pickerWindowValues(): Promise<string[]> {
+  if (!rendered) throw new Error('No rendered app')
+  return pickerWindowsIn(rendered.container)
+}
+
 async function chooseWindow(value: string): Promise<void> {
+  if (rendered && (await choosePickerWindow(rendered.container, value))) return
   const select = dateRangeSelect()
   await act(async () => {
     select.value = value
@@ -93,12 +109,12 @@ describe('Last 12 months and Last 24 months in the date range control (stillstat
       'the channel screen',
       '?window=last28',
       [
-        'lifetime',
         'last7',
         'last28',
         'last90',
         'last12months',
         'last24months',
+        'lifetime',
         'custom',
         'first1',
         'first7',
@@ -124,12 +140,12 @@ describe('Last 12 months and Last 24 months in the date range control (stillstat
       "a video's detail screen",
       'videos/video-1?window=last28',
       [
-        'lifetime',
         'last7',
         'last28',
         'last90',
         'last12months',
         'last24months',
+        'lifetime',
         'custom',
         'first1',
         'first7',
@@ -162,7 +178,7 @@ describe('Last 12 months and Last 24 months in the date range control (stillstat
     async ([_screen, address, flagOnOptions, flagOffOptions]) => {
       dateRangeApi(true)
       rendered = await renderApp(address)
-      expect(optionValuesOf(dateRangeSelect())).toEqual(flagOnOptions)
+      expect(await pickerWindowValues()).toEqual(flagOnOptions)
       rendered.unmount()
       rendered = null
 
@@ -207,9 +223,8 @@ describe('Last 12 months and Last 24 months in the date range control (stillstat
     api.lastProcessedDay = '2024-02-29'
     rendered = await renderApp('?window=last365')
 
-    const select = dateRangeSelect()
-    expect(select.value).toBe('last365')
-    expect(optionValuesOf(select)).toContain('last365')
+    expect(dateRangeTrigger().textContent?.trim()).toBe('Last 365 days')
+    expect(await pickerWindowValues()).toContain('last365')
     expect(changeSwitchName()).toBe('Compare to the previous 365 days')
     expect(
       api.requests.some(
@@ -219,18 +234,21 @@ describe('Last 12 months and Last 24 months in the date range control (stillstat
 
     await chooseWindow('last12months')
 
-    expect(dateRangeSelect().value).toBe('last12months')
-    expect(optionValuesOf(dateRangeSelect())).not.toContain('last365')
+    expect(dateRangeTrigger().textContent?.trim()).toBe('Last 12 months')
+    expect(await pickerWindowValues()).not.toContain('last365')
     expect(changeSwitchName()).toBe('Compare to the previous 366 days')
   })
 
-  test.for(['last12months', 'last24months'] as const)(
+  test.for([
+    ['last12months', 'Last 12 months'],
+    ['last24months', 'Last 24 months'],
+  ] as const)(
     '?window=%s reads the month window with the flag on and falls back to last28 with the flag off',
-    async (windowName) => {
+    async ([windowName, expectedLabel]) => {
       const onApi = dateRangeApi(true)
       rendered = await renderApp(`?window=${windowName}`)
       expect(window.location.search).toBe(`?window=${windowName}`)
-      expect(dateRangeSelect().value).toBe(windowName)
+      expect(dateRangeTrigger().textContent?.trim()).toBe(expectedLabel)
       expect(
         onApi.requests.some(
           ({ path, query }) => path.endsWith('/summary') && query.get('window') === windowName,

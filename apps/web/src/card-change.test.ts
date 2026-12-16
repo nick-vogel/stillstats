@@ -16,6 +16,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import { track } from './analytics.ts'
 import { dateRangeLabel } from './controls-bar.ts'
 import {
+  choosePickerWindow,
   type FakeApi,
   fakeChannel,
   installFakeApi,
@@ -826,8 +827,9 @@ describe('the switch in the controls bar that turns the change on and off (still
     return api.requests.filter(({ method, path }) => `${method} ${path}` === summaryRead).length
   }
 
-  /** Picks a window in the controls bar's Date range select, as `video-player.test.ts` does. */
+  /** Picks a window in the controls bar's Date range control (select or picker). */
   async function chooseWindow(value: string): Promise<void> {
+    if (rendered && (await choosePickerWindow(rendered.container, value))) return
     const select = [...(rendered?.container.querySelectorAll('label') ?? [])]
       .find((label) => label.firstChild?.textContent === dateRangeLabel)
       ?.querySelector('select')
@@ -1380,6 +1382,7 @@ describe('the summary read over reachable races of window, switch, save and read
     }
 
     async function chooseWindow(value: string): Promise<void> {
+      if (await choosePickerWindow(container, value)) return
       const select = [...container.querySelectorAll('label')]
         .find((label) => label.firstChild?.textContent === dateRangeLabel)
         ?.querySelector('select')

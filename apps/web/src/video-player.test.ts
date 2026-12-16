@@ -17,6 +17,7 @@ import { track } from './analytics.ts'
 import { chartLabelOf, sliderTextOf } from './chart-slider.ts'
 import { dateRangeLabel } from './controls-bar.ts'
 import {
+  choosePickerWindow,
   fakeChannel,
   fakeVideo,
   installFakeApi,
@@ -103,8 +104,9 @@ function watchLink(container: HTMLElement): { href: string | null; text: string 
   return { href: link?.getAttribute('href') ?? null, text: link?.textContent ?? null }
 }
 
-/** Picks a window in the controls bar's Date range select, the select its label wraps. */
+/** Picks a window in the controls bar's Date range control (select or picker). */
 async function chooseWindow(container: HTMLElement, value: string): Promise<void> {
+  if (await choosePickerWindow(container, value)) return
   const select = [...container.querySelectorAll('label')]
     .find((label) => label.firstChild?.textContent === dateRangeLabel)
     ?.querySelector('select')
