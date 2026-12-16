@@ -58,6 +58,7 @@ jobs:
       # A superuser for the test setup. Tests on the database harness connect as a non-owner role;
       # the login role refusal tests connect as unsafe roles on purpose.
       TEST_DATABASE_ADMIN_URL: postgres://postgres:postgres@localhost:5432/postgres
+      VITEST_MAX_WORKERS: "4"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -112,6 +113,7 @@ jobs:
           --health-retries 10
     env:
       TEST_DATABASE_ADMIN_URL: postgres://postgres:postgres@localhost:5432/postgres
+      VITEST_MAX_WORKERS: "4"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -139,9 +141,12 @@ jobs:
       # The API's tests serve the built site and web app (apps/api/src/server.ts, siteRoot and webRoot).
       - run: pnpm build
         if: steps.production.outputs.differs == 'true'
-      - name: Run the suite with production's flag values
+      # Only apps/api and apps/web read STILLSTATS_SUITE_FLAGS (packages/api-types tests the
+      # flag parser itself in the shards), so scoping this re-run avoids re-running extension,
+      # worker, site, and package suites whose behavior is independent of flag values.
+      - name: Run the flag-dependent suites with production's flag values
         if: steps.production.outputs.differs == 'true'
-        run: pnpm test
+        run: pnpm test apps/api apps/web
 
   # Non-app tooling suites split out of default `pnpm test` (scripts, Biome lint plugin fixtures,
   # and eval graders). None need Postgres or `pnpm build`, and all feed the required `check` job.
@@ -150,6 +155,8 @@ jobs:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      VITEST_MAX_WORKERS: "4"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1

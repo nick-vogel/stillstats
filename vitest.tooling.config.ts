@@ -6,6 +6,6 @@ import { defineConfig } from 'vitest/config'
 export default defineConfig({
   test: {
     include: ['scripts/**/*.test.mjs', 'lint/**/*.test.mjs', 'evals/**/*.test.mjs'],
-    maxWorkers: 2,
+    maxWorkers: process.env.VITEST_MAX_WORKERS ? Number(process.env.VITEST_MAX_WORKERS) : 2,
   },
 })

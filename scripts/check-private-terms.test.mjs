@@ -4,6 +4,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
+import {
+  compileTerms,
+  parseCliArgs,
+  runCheck,
+  scanLinesText,
+  scanText,
+} from './check-private-terms.mjs'
 
 // check-private-terms.mjs against a scratch git repository and a scratch terms file. The terms here are made up:
 // the real list stays outside the repository, since it names what it guards (.claude/rules/public-repository.md).
@@ -23,8 +30,18 @@ afterEach(async () => {
   if (dir) await rm(dir, { recursive: true, force: true })
 })
 
+const cleanGitEnv = {
+  ...process.env,
+  GIT_CONFIG_GLOBAL: '/dev/null',
+  GIT_CONFIG_NOSYSTEM: '1',
+}
+
 function git(...args) {
-  const result = spawnSync('git', args, { cwd: dir, encoding: 'utf8' })
+  const result = spawnSync('git', ['-c', 'commit.gpgSign=false', ...args], {
+    cwd: dir,
+    encoding: 'utf8',
+    env: cleanGitEnv,
+  })
   if (result.status !== 0) throw new Error(`git ${args.join(' ')}: ${result.stderr}`)
   return result.stdout.trim()
 }
@@ -63,13 +80,23 @@ async function merge(file, ours, theirs, resolved) {
   return git('rev-parse', 'HEAD')
 }
 
-function check(args, { terms = join(dir, 'terms.txt'), input, timeout } = {}) {
+function check(args, { terms = join(dir, 'terms.txt'), input } = {}) {
+  const result = runCheck({
+    argv: args,
+    cwd: dir,
+    stdin: input,
+    env: { ...cleanGitEnv, PRIVATE_TERMS_FILE: terms },
+  })
+  return { status: result.status, stderr: result.stderr.join('\n') }
+}
+
+function checkCli(args, { terms = join(dir, 'terms.txt'), input, timeout } = {}) {
   return spawnSync('node', [SCRIPT, ...args], {
     cwd: dir,
     encoding: 'utf8',
     input,
     timeout,
-    env: { ...process.env, PRIVATE_TERMS_FILE: terms },
+    env: { ...cleanGitEnv, PRIVATE_TERMS_FILE: terms },
   })
 }
 
@@ -224,14 +251,25 @@ describe('pnpm check:private', () => {
     { args: ['--range', 'HEAD~1..HEAD', '--range', 'HEAD..HEAD'] },
     { args: ['--stdin', '--stdin'] },
     { args: ['--'] },
-    { args: ['--range', 'no-such-ref..HEAD'] },
-  ])('refuses $args with exit 2 and checks nothing, even with no terms file', async ({ args }) => {
+  ])('refuses malformed CLI flags $args before checking anything', ({ args }) => {
+    const result = parseCliArgs(args)
+    expect(result.ok).toBe(false)
+    expect(result.error).toBeTruthy()
+  })
+
+  it('refuses an unknown git range or bad flag on the CLI with exit 2 and checks nothing, even with no terms file', async () => {
     await scratch()
     await commit('notes.md', 'clean\n')
-    const result = check(args, { terms: join(dir, 'no-such-terms.txt') })
-    expect(result.status).toBe(2)
-    expect(result.stderr).toMatch(/^check:private: /)
-    expect(result.stderr).not.toContain('no private terms file')
+    for (const args of [['--range', 'no-such-ref..HEAD'], ['--']]) {
+      const result = checkCli(args, { terms: join(dir, 'no-such-terms.txt') })
+      expect(result.status).toBe(2)
+      expect(result.stderr).toMatch(/^check:private: /)
+      expect(result.stderr).not.toContain('no private terms file')
+    }
+    expect(checkCli(['--stdin'], { input: 'Fix the chart' }).status).toBe(0)
+    const dirtyCli = checkCli(['--stdin'], { input: 'For Example Fellowship.' })
+    expect(dirtyCli.status).toBe(1)
+    expect(dirtyCli.stderr).toContain('stdin holds the term on line 3')
   })
 
   it('reads --range=<range> as --range <range>', async () => {
@@ -298,16 +336,16 @@ describe('pnpm check:private', () => {
       for (const result of [tree, range, stdin]) expect(result.stderr).not.toContain('jordan')
     })
 
-    it('passes the made-up /Users/someone before a full stop, and still fails a user whose name only starts with someone', async () => {
-      await scratch()
+    it('passes the made-up /Users/someone before a full stop, and still fails a user whose name only starts with someone', () => {
+      const terms = compileTerms(TERMS)
       for (const input of [
         'Write /Users/someone.',
         'See /home/someone.',
         'See /Users/someone. Next sentence.',
       ])
-        expect(check(['--stdin'], { input }).status).toBe(0)
+        expect(scanText('stdin', input, { terms })).toEqual([])
       for (const name of ['Users/someone.else/x', 'home/someone-else'])
-        expect(check(['--stdin'], { input: `Open /${name}` }).stderr).toContain(
+        expect(scanText('stdin', `Open /${name}`, { terms }).join('\n')).toContain(
           'stdin holds a home folder path',
         )
     })
@@ -319,12 +357,10 @@ describe('pnpm check:private', () => {
       ['a lowercase macOS path', ['', 'users', 'jordan', 'Downloads'].join('/')],
       ['a file URI with a host', ['file://localhost', 'Users', 'jordan', 'x'].join('/')],
       ['a Linux file URI with a host', ['file://localhost', 'home', 'jordan'].join('/')],
-    ])('fails %s as a home folder path, never printing it', async (_, path) => {
-      await scratch()
-      const result = check(['--stdin'], { input: `Open ${path} to see it` })
-      expect(result.status).toBe(1)
-      expect(result.stderr).toContain('stdin holds a home folder path')
-      expect(result.stderr).not.toContain('jordan')
+    ])('fails %s as a home folder path, never printing it', (_, path) => {
+      const found = scanText('stdin', `Open ${path} to see it`, { terms: compileTerms(TERMS) })
+      expect(found).toContain('stdin holds a home folder path')
+      expect(found.join('\n')).not.toContain('jordan')
     })
 
     it('passes the made-up someone in Windows and lowercase paths and a URL path after a host, and fails another user in a file URI', async () => {
@@ -524,18 +560,12 @@ describe('pnpm check:private', () => {
       }
     })
 
-    it('masks SVG path data in linear time over a long file with many d attributes', async () => {
-      await scratch()
+    it('masks SVG path data in linear time over a long file with many d attributes', () => {
       const long = `${'<g d="M1 2" '.repeat(100_000)}\n${'x d="M1 2" '.repeat(100_000)}\n`
-      await commit('long.svg', long)
-      for (const result of [
-        check([], { timeout: 10_000 }),
-        check(['--stdin'], { input: long, timeout: 10_000 }),
-      ]) {
-        expect(result.signal).toBeNull()
-        expect(result.status).toBe(0)
-      }
-    }, 60_000)
+      const terms = compileTerms(TERMS)
+      expect(scanLinesText((i) => `long.svg:${i + 1}`, long.split('\n'), { terms })).toEqual([])
+      expect(scanText('stdin', long, { terms })).toEqual([])
+    }, 10_000)
 
     it.each([
       `https://example.com/${tailnetAddress}`,
@@ -574,13 +604,9 @@ describe('pnpm check:private', () => {
       `\\\\v2.${tailnetAddress}\\share`,
     ])(
       'fails an IPv4 address that looks like a version, SVG path data or part of a name: %s',
-      async (input) => {
-        await scratch()
-        const result = check(['--stdin'], { input })
-        expect(result.status).toBe(1)
-        expect(result.stderr).toContain(
-          'stdin holds an IP address outside the documentation ranges',
-        )
+      (input) => {
+        const found = scanText('stdin', input, { terms: compileTerms(TERMS) })
+        expect(found).toContain('stdin holds an IP address outside the documentation ranges')
       },
     )
 
@@ -614,19 +640,17 @@ describe('pnpm check:private', () => {
       for (const result of [tree, range, stdin]) expect(result.stderr).not.toMatch(/harbor/i)
     })
 
-    it('reads a long run of letters, digits and dots in linear time, and still fails a team domain at its end', async () => {
-      await scratch()
+    it('reads a long run of letters, digits and dots in linear time, and still fails a team domain at its end', () => {
+      const terms = compileTerms(TERMS)
       const run = 'a'.repeat(300_000)
       const dotted = 'a.'.repeat(150_000)
       for (const input of [run, dotted, `${run} example.cloudflareaccess.com`]) {
-        const result = check(['--stdin'], { input, timeout: 10_000 })
-        expect(result.signal).toBeNull()
-        expect(result.status).toBe(0)
+        expect(scanText('stdin', input, { terms })).toEqual([])
       }
-      const result = check(['--stdin'], { input: `${dotted} ${teamDomain}`, timeout: 10_000 })
-      expect(result.signal).toBeNull()
-      expect(result.status).toBe(1)
-    }, 60_000)
+      expect(scanText('stdin', `${dotted} ${teamDomain}`, { terms })).toContain(
+        'stdin holds a Cloudflare Access team domain other than example.cloudflareaccess.com',
+      )
+    }, 10_000)
 
     it.each([
       `.${teamDomain}`,
@@ -636,11 +660,9 @@ describe('pnpm check:private', () => {
       `example.cloudflareaccess.com ${teamDomain}`,
     ])(
       'fails a team domain other than example.cloudflareaccess.com however it is joined: %s',
-      async (input) => {
-        await scratch()
-        const result = check(['--stdin'], { input })
-        expect(result.status).toBe(1)
-        expect(result.stderr).toContain(
+      (input) => {
+        const found = scanText('stdin', input, { terms: compileTerms(TERMS) })
+        expect(found).toContain(
           'stdin holds a Cloudflare Access team domain other than example.cloudflareaccess.com',
         )
       },

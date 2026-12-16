@@ -20,7 +20,9 @@ export default defineConfig({
     include: ['{apps,packages}/*/{src,test}/**/*.test.ts'],
     globalSetup: ['packages/database/test/global-setup.ts'],
     hookTimeout: 120_000,
-    maxWorkers: 2,
+    // Capped at 2 locally so concurrent worktree runs do not starve a laptop (stillstats#222);
+    // CI overrides via VITEST_MAX_WORKERS=4 on its 4-vCPU runners.
+    maxWorkers: process.env.VITEST_MAX_WORKERS ? Number(process.env.VITEST_MAX_WORKERS) : 2,
     server: {
       deps: {
         inline: [
