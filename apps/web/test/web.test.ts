@@ -390,7 +390,7 @@ describe('the web app in the visual system', () => {
   testWithoutDatabase(
     "the page has no inline script, which the policy's script-src 'self' would block",
     async () => {
-      const inlineScripts = [...(await builtPage()).matchAll(/<script\b(?![^>]*\bsrc=)[^>]*>/g)]
+      const inlineScripts = [...(await builtPage()).matchAll(/<script\b(?![^>]*\bsrc=)[^>]*>/gi)]
 
       expect(inlineScripts).toEqual([])
     },
@@ -405,7 +405,7 @@ describe('the web app in the visual system', () => {
     const { origin } = await startApi(web, { webRoot })
     const html = await (await fetch(`${origin}/app/`)).text()
     const head = html.slice(0, html.indexOf('</head>'))
-    const [first] = [...head.matchAll(/<script\b[^>]*>/g)]
+    const [first] = [...head.matchAll(/<script\b[^>]*>/gi)]
     const tag = first?.[0] ?? ''
     const src = /\bsrc="([^"]+)"/.exec(tag)?.[1] ?? ''
     const script = await fetch(new URL(src, `${origin}/app/`))

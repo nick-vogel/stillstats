@@ -194,10 +194,19 @@ function navLinksOf(html: string) {
 }
 
 function textOf(html: string): string {
-  return html
-    .replace(/<[^>]*>/g, '')
-    .replace(/\s+/g, ' ')
-    .trim()
+  let out = ''
+  let inTag = false
+  for (let i = 0; i < html.length; i += 1) {
+    const ch = html[i]
+    if (ch === '<') {
+      inTag = true
+    } else if (ch === '>') {
+      inTag = false
+    } else if (!inTag) {
+      out += ch
+    }
+  }
+  return out.replace(/\s+/g, ' ').trim()
 }
 
 function jsonLdBlocksOf(html: string): string[] {
@@ -560,9 +569,9 @@ describe('seam 1: the page shell', () => {
       const base = 'https://stillstats.invalid'
 
       for (const { path, html } of cachedBuiltPages) {
-        const loads = [...html.matchAll(/<(?:script|link|img|iframe)\b[^>]*>/g)]
+        const loads = [...html.matchAll(/<(?:script|link|img|iframe)\b[^>]*>/gi)]
           .filter(([tag]) => !tag.includes('rel="canonical"'))
-          .flatMap(([tag]) => /\b(?:src|href)="([^"]+)"/.exec(tag)?.[1] ?? [])
+          .flatMap(([tag]) => /\b(?:src|href)="([^"]+)"/i.exec(tag)?.[1] ?? [])
         const offOrigin = loads.filter((url) => new URL(url, base).origin !== base)
 
         expect({ path, offOrigin }).toEqual({ path, offOrigin: [] })
@@ -591,11 +600,11 @@ describe('seam 1: the content security policy', () => {
     /^(?:(?:application|text)\/(?:x-)?(?:java|ecma)script|text\/(?:javascript1\.[0-5]|jscript|livescript))$/i
 
   function inlineScriptsOf(html: string): string[] {
-    return [...html.matchAll(/<script\b[^>]*>/g)]
+    return [...html.matchAll(/<script\b[^>]*>/gi)]
       .map(([tag]) => tag)
-      .filter((tag) => !/\ssrc=/.test(tag))
+      .filter((tag) => !/\ssrc=/i.test(tag))
       .filter((tag) => {
-        const type = /\stype="([^"]*)"/.exec(tag)?.[1]?.trim()
+        const type = /\stype="([^"]*)"/i.exec(tag)?.[1]?.trim()
         return !type || type === 'module' || javaScriptType.test(type)
       })
   }
@@ -605,7 +614,7 @@ describe('seam 1: the content security policy', () => {
     () => {
       for (const { path, html } of cachedBuiltPages) {
         const policyAt = html.indexOf('http-equiv="Content-Security-Policy"')
-        const loadsAt = [...html.matchAll(/<script\b|<link\b[^>]*\brel="stylesheet"/g)].map(
+        const loadsAt = [...html.matchAll(/<script\b|<link\b[^>]*\brel="stylesheet"/gi)].map(
           ({ index }) => index,
         )
 
