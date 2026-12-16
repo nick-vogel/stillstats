@@ -105,3 +105,25 @@ Directly breaks `#529` item 3 ("Everything else stays as decided… the #526 loo
 
 - **Merge blocker (MEDIUM):** Finding 1 — `.date-picker-scroll` lacks `scroll-padding-block`, so browsing back to an older year and tabbing through the scrolled picker clips all `5px` off `:focus-visible` rings at `375x812`, `1280x720`, `375x667`, and `720x450`.
 - **Follow-ups (LOW):** none.
+
+## Remediation, 2026-12-16
+
+Scope: finding 1 (MEDIUM), the only finding. The fix was checked against the approved layouts: every picker box (147 each) in six default states (1440x900 and 375x812, Last 28 days in light and dark, September 2026 pinned in light) measures the same to 0.01px before and after, none of them scrolls, and the 375x812 sheet still fits with no scroll (617px in 617px).
+
+| Finding    | Commit                                                                                                            | Proof                                                                                                                                                                                                                                                                                                                                                                  | Comments added                                                                                   | Verify verdict      |
+| ---------- | ----------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ------------------- |
+| 1 (MEDIUM) | `25b5fa29` stillstats#529 pre-PR review 1 finding 1: Keep focus rings whole when Tab scrolls the picker's choices | red→green: `pnpm test:browser`, step "browsed back to 2021, Tab and Shift+Tab show whole focus rings" at 375x812, 375x667 and 720x450 (rings 5px past the scroll box at all three -> passes, 280 steps); `pnpm --filter @creator-analytics/web build && node docs/reviews/stillstats-529/repro/01-scroll-focus-ring-clip.ts` exit 1 (4, 5, 4 and 12 clipped) -> exit 0 | 0 in CSS; 1 walk step header and 1 helper doc, the file's convention; 1 line on `pressKey`'s doc | proved by execution |
+
+### Known regressions, deferred
+
+None.
+
+### Rework briefs
+
+None.
+
+## Approach decisions
+
+- Finding 1, focus rings cut when Tab scrolls the choices' box: `scroll-padding-block: 0.5rem` on `.date-picker-scroll`, the brief's fix, shared by the desktop panel and the phone sheet. It changes no layout, so the phone block's 2px top padding and the stillstats#526 first-child padding stay as they are.
+- The walk reaches the scrolling state with the stillstats#529 step's creation-day rewrite, and drops 1280x720: in the walk's page the panel has room for its 414px at that size and does not scroll, so 720x450 covers the desktop panel. The review's repro still covers 1280x720 and passes.
+- The focus ring reading is one walk helper, `focusedRing`, shared with the stillstats#526 step.
