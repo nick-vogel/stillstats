@@ -4747,17 +4747,18 @@
 }
 
 .date-picker-years > .date-picker-year-button {
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  column-gap: 0.75rem;
+  align-items: flex-start;
   padding-inline: 0.75rem;
   text-align: start;
 }
 
 .date-picker-years > .date-picker-year-button .date-picker-period-main {
   gap: 0.5rem;
+}
+
+/* The year on view's dates sit under its name, past the check's column. */
+.date-picker-years > .date-picker-year-button .date-picker-period-dates {
+  margin-inline-start: 1.5rem;
 }
 
 .date-picker-years-pair {

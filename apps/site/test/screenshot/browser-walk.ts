@@ -306,9 +306,9 @@
 // under the bar (stillstats#384).
 // With the date range picker on (`release_date_range_picker`), at 1440x900, 375x812 and 375x667 in
 // light and dark mode and at 720x450 in light mode, it fails when the year of months is not beside
-// Recent on desktop and below it on a phone, its four columns do not fit, the heading, Close or the
-// actions are off the screen, or a real Tab does not go through its arrows, months and year
-// buttons in order (stillstats#499); and when a second press on the field, or a Tab past the
+// Recent on desktop and below it on a phone, its four columns do not fit, the year on view's dates
+// are not under its name, the heading, Close or the actions are off the screen, or a real Tab does
+// not go through its arrows, months and year buttons in order (stillstats#499); and when a second press on the field, or a Tab past the
 // panel's last control, leaves it open, or the phone sheet lets focus out (stillstats#498).
 // Then it visits every route again in dark mode, at a 375px phone width, and in both, through the DevTools Emulation domain, each visit's step naming its mode
 // (creator-analytics#382). Neither support item step hides the item, which would take it off every
@@ -8269,7 +8269,8 @@ try {
   // choices' box or cut a month's text, when the heading, Close or the two action rows are off the
   // screen with the page at its top, or when a real Tab from the last Recent row does not go through
   // the year's arrows, each month the channel has days in, and the three year buttons, in that
-  // order, to Custom range. Then at 1440x900 a real press on "Previous year" and on November puts
+  // order, to Custom range, or when the year on view's dates do not sit under its name, starting
+  // where the name starts. Then at 1440x900 a real press on "Previous year" and on November puts
   // November 2025 in the address and the field. Then stillstats#498's three steps happy-dom cannot
   // hold: a second real press on the field closes the panel, a real Tab past its last control
   // closes it and moves focus on to the bar, and the phone sheet keeps focus inside it through
@@ -8386,6 +8387,13 @@ try {
                 actionsOnScreen: actions.every(onScreen),
                 panel: box(panel),
                 yearOnScreen: onScreen(year.querySelector('[data-slot="picker-year-heading"]')),
+                shownYear: (() => {
+                  const button = panel.querySelector('[data-slot="picker-year-buttons"] > button')
+                  const label = button?.querySelector('[data-slot="picker-year-label"]')
+                  const dates = button?.querySelector('[data-slot="picker-year-dates"]')
+                  if (!label || !dates) return null
+                  return { label: box(label), dates: box(dates) }
+                })(),
               }
             })()`)) as {
               recent: { left: number; top: number; right: number; bottom: number }
@@ -8408,6 +8416,10 @@ try {
               actionsOnScreen: boolean
               panel: { left: number; top: number; right: number; bottom: number }
               yearOnScreen: boolean
+              shownYear: {
+                label: { left: number; top: number; right: number; bottom: number }
+                dates: { left: number; top: number; right: number; bottom: number }
+              } | null
             }
             const beside =
               read.year.left >= read.recent.right && Math.abs(read.year.top - read.recent.top) < 2
@@ -8438,6 +8450,15 @@ try {
             ) {
               throw new Error(
                 `In ${where} the heading, Close or the two actions are off the screen: ${JSON.stringify(read)}`,
+              )
+            }
+            const datesUnder =
+              read.shownYear !== null &&
+              read.shownYear.dates.top >= read.shownYear.label.bottom - 0.5 &&
+              Math.abs(read.shownYear.dates.left - read.shownYear.label.left) < 1
+            if (!datesUnder) {
+              throw new Error(
+                `In ${where} the year on view's dates are not under its name: ${JSON.stringify(read.shownYear)}`,
               )
             }
             console.log(
