@@ -4458,54 +4458,34 @@
 /* The shared date range picker (stillstats issue 498): anchored panel on desktop (>= 40rem) and
    modal bottom sheet on phones. Direction C keeps Recent beside the year of months (stillstats
    issue 499) on desktop and stacked above it on phones, with the header and action rows pinned
-   around the scrollable choices on short screens. Uses visual system tokens only (ADR 0014). Its
-   panel and sheet take the white surface, not the page's background, with bordered months and
-   years and a filled selection, as the direction C prototype drew it (stillstats issue 526). This
-   rule outranks the popover's and the sheet's background utility, which sits in a cascade layer. */
+   around the scrollable choices on short screens. Uses visual system tokens only (ADR 0014).
+   Its look and proportions follow the direction C prototype (stillstats issue 526): a white
+   surface, a divider between Recent and the year, bordered months and years, a filled selected
+   month and an outlined selected year, and a phone sheet that fits a 375 by 812 screen. The
+   surface rule outranks the popover's and the sheet's background utility, which sits in a
+   cascade layer, as do the sheet's height and radius. */
 .date-picker-panel,
 .date-picker-sheet {
+  --picker-inset: 1.125rem;
   background: var(--bg-end);
 }
 
 .date-picker-panel {
   display: flex;
   flex-direction: column;
+  width: 42.75rem;
   min-width: 22rem;
   max-height: min(calc(100dvh - 4rem), var(--available-height, 100dvh));
+  padding-bottom: 0.75rem;
+  border-radius: 1.0625rem;
   overflow: hidden;
 }
 
 .date-picker-sheet {
-  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
-}
-
-.date-picker-header {
-  flex: none;
-  display: grid;
-  gap: 0.25rem;
-  padding: 1rem 1.25rem 0.75rem;
-  border-bottom: 1px solid var(--line);
-}
-
-.date-picker-header-bar {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-width: 0;
-}
-
-.date-picker-title {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: 1.125rem;
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  line-height: 1.2;
-  color: var(--ink);
-}
-
-.date-picker-close {
-  margin-inline-start: auto;
+  --picker-inset: 1rem;
+  max-height: calc(100dvh - 3rem);
+  border-radius: 1.375rem 1.375rem 0 0;
+  padding-bottom: max(1.4375rem, env(safe-area-inset-bottom));
 }
 
 .date-picker-icon-button {
@@ -4513,8 +4493,8 @@
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 2rem;
-  height: 2rem;
+  width: 2.75rem;
+  height: 2.75rem;
   padding: 0;
   border: 0;
   border-radius: 999px;
@@ -4528,10 +4508,52 @@
   color: var(--ink);
 }
 
-.date-picker-subtitle {
+/* The heading and its line sit in one column, with Back before them and Close after, each
+   centred on both lines. The bar's own box gives way, so its children join this grid. */
+.date-picker-header {
+  flex: none;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  margin-inline: var(--picker-inset);
+  padding: 1rem 0 0.875rem 0.4375rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.date-picker-header-bar {
+  display: contents;
+}
+
+.date-picker-header-bar > .date-picker-icon-button:first-child:not(.date-picker-close) {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  margin-inline: -0.5625rem 0.3125rem;
+}
+
+.date-picker-title {
+  grid-column: 2;
+  grid-row: 1;
   margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.5625rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.08;
+  color: var(--ink);
+}
+
+.date-picker-close {
+  grid-column: 3;
+  grid-row: 1 / span 2;
+  margin-inline: 0.3125rem -0.25rem;
+}
+
+.date-picker-subtitle {
+  grid-column: 2;
+  grid-row: 2;
+  margin: 0.1875rem 0 0;
   color: var(--ink-soft);
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   line-height: 1.4;
 }
 
@@ -4539,38 +4561,43 @@
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
-  padding: 0.75rem 1rem;
+  padding: 0.875rem var(--picker-inset);
 }
 
+/* Recent and the year of months share the width as the prototype's 1 to 1.08, with a line between
+   them, and each Recent row takes an equal share of the year's height. */
 .date-picker-columns {
-  display: flex;
-  gap: 1.5rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
   min-width: 0;
 }
 
 .date-picker-recent {
-  flex: 1 1 18rem;
-  display: grid;
-  align-content: start;
-  gap: 0.375rem;
-  /* The panel takes its width from its columns' least widths, not their bases, so Recent holds
-     room for a row's name and dates on one line beside the year of months, down to 40rem. */
-  min-width: min(18rem, calc(50vw - 2.5rem));
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding-inline-end: 1rem;
 }
 
 .date-picker-section-heading {
   margin: 0;
-  padding-inline: 0.5rem;
+  padding-inline: 0.5625rem;
   color: var(--ink-soft);
   font-family: var(--font-body);
-  font-size: 0.75rem;
+  font-size: 0.9375rem;
   font-weight: 600;
-  line-height: 1.3;
+  line-height: 2.75rem;
 }
 
 .date-picker-list {
   display: grid;
   gap: 0.125rem;
+}
+
+.date-picker-recent .date-picker-list {
+  flex: 1;
+  grid-auto-rows: minmax(2.75rem, 1fr);
+  gap: 0;
 }
 
 .date-picker-row,
@@ -4587,7 +4614,7 @@
   background: transparent;
   color: var(--ink);
   font-family: var(--font-body);
-  font-size: 0.9375rem;
+  font-size: 1rem;
   line-height: 1.35;
   text-align: start;
   cursor: pointer;
@@ -4633,12 +4660,17 @@
 /* A Recent row's name starts at the heading's edge; the selected row's check comes before it. An
    empty check keeps its height, so every row stays as tall as the selected one. */
 .date-picker-recent .date-picker-row {
-  padding-inline: 0.5rem;
+  align-items: center;
+  padding-inline: 0.5625rem;
+}
+
+.date-picker-recent .date-picker-row-main {
+  gap: 0.4375rem;
 }
 
 .date-picker-recent .date-picker-check:empty {
   width: 0;
-  margin-inline-end: -0.5rem;
+  margin-inline-end: -0.4375rem;
 }
 
 .date-picker-row-dates {
@@ -4652,11 +4684,11 @@
 }
 
 .date-picker-year {
-  flex: 0 1 17rem;
-  display: grid;
-  align-content: start;
-  gap: 0.5rem;
-  min-width: min(17rem, calc(50vw - 2.5rem));
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding-inline-start: 1.125rem;
+  border-inline-start: 1px solid var(--line);
 }
 
 .date-picker-year-bar {
@@ -4664,17 +4696,18 @@
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
+  margin-bottom: 0.3125rem;
 }
 
 .date-picker-year-heading {
   margin: 0;
   color: var(--ink);
   font-family: var(--font-display);
-  font-size: 1rem;
+  font-size: 1.4375rem;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.01em;
-  line-height: 1.2;
+  letter-spacing: -0.02em;
+  line-height: 1;
 }
 
 .date-picker-icon-button[aria-disabled="true"] {
@@ -4698,22 +4731,22 @@
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 0.125rem;
+  gap: 0.0625rem;
   min-width: 0;
   min-height: 2.75rem;
-  padding: 0.375rem 0.25rem;
+  padding: 0.25rem;
   border: 1px solid var(--line);
-  border-radius: 0.5rem;
+  border-radius: 0.75rem;
   background: transparent;
   color: var(--ink);
   font-family: var(--font-body);
-  font-size: 0.9375rem;
-  line-height: 1.25;
+  font-size: 1rem;
+  line-height: 1.2;
   cursor: pointer;
 }
 
 .date-picker-month {
-  min-height: 3.25rem;
+  min-height: 3.375rem;
   align-items: center;
   text-align: center;
 }
@@ -4733,7 +4766,7 @@
 .date-picker-period-main {
   display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
+  gap: 0.1875rem;
   min-width: 0;
 }
 
@@ -4750,24 +4783,31 @@
   color: var(--ink-soft);
   font-size: 0.75rem;
   font-weight: 400;
+  line-height: 1.1;
   font-variant-numeric: tabular-nums;
   overflow-wrap: break-word;
 }
 
-/* The selected month or year is filled, its check and dates in the fill's ink, hovered or not. */
+/* The selected month is filled, its check and dates in the fill's ink, hovered or not. The
+   selected year keeps the selected row's tint, with the accent's border and ink. */
 .date-picker-month[aria-pressed="true"],
-.date-picker-year-button[aria-pressed="true"],
-.date-picker-month[aria-pressed="true"]:hover,
-.date-picker-year-button[aria-pressed="true"]:hover {
+.date-picker-month[aria-pressed="true"]:hover {
   border-color: var(--accent);
   background: var(--accent);
   color: var(--on-accent);
   font-weight: 600;
 }
 
+.date-picker-year-button[aria-pressed="true"],
+.date-picker-year-button[aria-pressed="true"]:hover {
+  border-color: var(--accent);
+  background: var(--bg-glow);
+  color: var(--accent);
+  font-weight: 600;
+}
+
 .date-picker-month[aria-pressed="true"] .date-picker-check,
 .date-picker-month[aria-pressed="true"] .date-picker-period-dates,
-.date-picker-year-button[aria-pressed="true"] .date-picker-check,
 .date-picker-year-button[aria-pressed="true"] .date-picker-period-dates {
   color: inherit;
 }
@@ -4777,6 +4817,7 @@
 .date-picker-years {
   display: grid;
   gap: 0.5rem;
+  margin-top: 0.5rem;
 }
 
 .date-picker-years > .date-picker-year-button {
@@ -4785,12 +4826,14 @@
   align-items: center;
   justify-content: space-between;
   column-gap: 0.75rem;
+  min-height: 2.875rem;
   padding-inline: 0.75rem;
+  font-size: 0.9375rem;
   text-align: start;
 }
 
 .date-picker-years > .date-picker-year-button .date-picker-period-main {
-  gap: 0.375rem;
+  gap: 0.4375rem;
 }
 
 .date-picker-years > .date-picker-year-button .date-picker-period-dates {
@@ -4806,42 +4849,39 @@
 }
 
 .date-picker-years-pair .date-picker-year-button {
+  min-height: 2.8125rem;
   align-items: center;
   text-align: center;
-  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
 }
 
 .date-picker-actions {
   flex: none;
   display: grid;
   gap: 0.125rem;
-  padding: 0.5rem 1rem 0.75rem;
+  margin-inline: var(--picker-inset);
+  padding-top: 0.5625rem;
   border-top: 1px solid var(--line);
 }
 
 .date-picker-action {
   align-items: center;
+  min-height: 2.75rem;
   font-weight: 500;
 }
 
 /* Custom range and After publish sit side by side, under Recent and under the year of months. */
 .date-picker-actions-pair {
-  display: flex;
-  gap: 1.5rem;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
+  gap: 1.875rem;
 }
 
 .date-picker-actions-pair .date-picker-action {
-  padding-inline: 0.5rem;
+  padding: 0.25rem 0.625rem;
 }
 
-.date-picker-actions-pair .date-picker-action:first-child {
-  flex: 1 1 18rem;
-  min-width: min(18rem, calc(50vw - 2.5rem));
-}
-
-.date-picker-actions-pair .date-picker-action:last-child {
-  flex: 0 1 17rem;
-  min-width: min(17rem, calc(50vw - 2.5rem));
+.date-picker-actions-pair .date-picker-row-main {
+  gap: 0.5625rem;
 }
 
 .date-picker-actions-pair .date-picker-row-label {
@@ -4854,8 +4894,8 @@
 
 .date-picker-action-icon {
   flex: none;
-  width: 1rem;
-  height: 1rem;
+  width: 1.125rem;
+  height: 1.125rem;
   color: var(--accent);
 }
 
@@ -4888,39 +4928,79 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* The phone sheet stacks Recent over the year with a line between them, and drops the actions'
+   icons, as the prototype's 375 render does; a selected action keeps its check. */
 @media (max-width: 40rem) {
+  .date-picker-header {
+    padding-block: 0.6875rem 0.625rem;
+  }
+
+  .date-picker-scroll {
+    padding-block: 0.125rem 0.625rem;
+  }
+
   .date-picker-columns {
+    display: flex;
     flex-direction: column;
   }
 
-  .date-picker-recent,
+  .date-picker-recent {
+    padding: 0 0 0.25rem;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .date-picker-section-heading {
+    font-size: 0.875rem;
+    line-height: 1.8125rem;
+  }
+
+  .date-picker-recent .date-picker-list {
+    grid-auto-rows: 2.75rem;
+  }
+
+  .date-picker-row-dates {
+    font-size: 0.875rem;
+  }
+
   .date-picker-year {
-    flex-basis: auto;
-    min-width: 0;
+    padding: 0.125rem 0 0;
+    border-inline-start: 0;
   }
 
   .date-picker-row,
   .date-picker-action {
     min-height: 2.75rem;
-    padding: 0.5rem 0.75rem;
   }
 
   .date-picker-month {
     min-height: 2.875rem;
   }
 
-  .date-picker-actions-pair {
-    gap: 0.5rem;
+  .date-picker-years > .date-picker-year-button,
+  .date-picker-years-pair .date-picker-year-button {
+    min-height: 2.75rem;
   }
 
-  .date-picker-actions-pair .date-picker-action {
+  .date-picker-actions {
+    padding-top: 0.3125rem;
+  }
+
+  .date-picker-actions-pair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.375rem;
   }
 
-  .date-picker-actions-pair .date-picker-action:first-child,
-  .date-picker-actions-pair .date-picker-action:last-child {
-    flex: 1 1 0;
-    min-width: 0;
+  .date-picker-actions-pair .date-picker-action {
+    padding-inline: 0.4375rem;
+    font-size: 0.9375rem;
+  }
+
+  .date-picker-actions-pair .date-picker-row-main {
+    gap: 0.25rem;
+  }
+
+  .date-picker-action-icon {
+    display: none;
   }
 }
 

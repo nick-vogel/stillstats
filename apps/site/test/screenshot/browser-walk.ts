@@ -8272,7 +8272,9 @@ try {
   // order, to Custom range. Each also fails, as the direction C prototype lays them out
   // (stillstats#526), when the year on view's dates do not sit on its name's row, right of the
   // name and inside its button, or when Custom range and After publish do not sit side by side,
-  // each with its icon, name and chevron inside its own button and its name not cut. Then at
+  // each with its name and chevron, and on the desktop panel its icon, inside its own button and
+  // its name not cut, or when the Recent rows on the desktop panel do not fill the column beside
+  // the year, or when the 375x812 sheet needs a scroll to show every choice. Then at
   // 1440x900 a real press on "Previous year" and on November puts
   // November 2025 in the address and the field. Then stillstats#498's three steps happy-dom cannot
   // hold: a second real press on the field closes the panel, a real Tab past its last control
@@ -8380,7 +8382,11 @@ try {
               return {
                 recent: box(recent),
                 year: box(year),
-                scroll: { ...box(scroll), clientWidth: scroll.clientWidth, scrollWidth: scroll.scrollWidth, clientHeight: scroll.clientHeight },
+                scroll: { ...box(scroll), clientWidth: scroll.clientWidth, scrollWidth: scroll.scrollWidth, clientHeight: scroll.clientHeight, scrollHeight: scroll.scrollHeight },
+                lastRecentRow: (() => {
+                  const rows = recent.querySelectorAll('button')
+                  return box(rows[rows.length - 1])
+                })(),
                 rowTops: [0, 4, 8].map((first) => months.slice(first, first + 4).map((cell) => Math.round(cell.getBoundingClientRect().top))),
                 lastCellRight: Math.max(...months.map((cell) => cell.getBoundingClientRect().right)),
                 cut,
@@ -8399,7 +8405,9 @@ try {
                 })(),
                 actionParts: actions.map((action) => ({
                   button: box(action),
-                  parts: [...action.querySelectorAll('svg, [data-slot="picker-row-label"]')].map(box),
+                  parts: [...action.querySelectorAll('svg, [data-slot="picker-row-label"]')]
+                    .map(box)
+                    .filter((part) => part.right > part.left),
                   labelCut: (() => {
                     const label = action.querySelector('[data-slot="picker-row-label"]')
                     return !label || label.scrollWidth > label.clientWidth + 0.5
@@ -8417,7 +8425,9 @@ try {
                 clientWidth: number
                 scrollWidth: number
                 clientHeight: number
+                scrollHeight: number
               }
+              lastRecentRow: { left: number; top: number; right: number; bottom: number }
               rowTops: number[][]
               lastCellRight: number
               cut: string[]
@@ -8477,15 +8487,30 @@ try {
               part.right <= outer.right + 0.5 &&
               part.top >= outer.top - 0.5 &&
               part.bottom <= outer.bottom + 0.5
+            // On the desktop panel the Recent rows share the year's height, so the last one ends where
+            // the column does. At 375x812 the sheet holds every choice with nothing to scroll.
+            if (!mobile && Math.abs(read.lastRecentRow.bottom - read.recent.bottom) > 1) {
+              throw new Error(
+                `In ${where} the Recent rows do not fill the column beside the year: ${JSON.stringify({ recent: read.recent, lastRow: read.lastRecentRow })}`,
+              )
+            }
+            if (name === '375x812' && read.scroll.scrollHeight > read.scroll.clientHeight) {
+              throw new Error(
+                `In ${where} the sheet does not fit the screen: its choices need ${read.scroll.scrollHeight}px in ${read.scroll.clientHeight}px`,
+              )
+            }
             const [custom, afterPublish] = read.actionParts
             const sideBySide =
               custom !== undefined &&
               afterPublish !== undefined &&
               Math.abs(custom.button.top - afterPublish.button.top) < 1 &&
               afterPublish.button.left >= custom.button.right
+            // The icon before each name shows on the desktop panel and not in the phone sheet.
             const actionsWhole = read.actionParts.every(
               ({ button, parts, labelCut }) =>
-                parts.length === 3 && !labelCut && parts.every((part) => inside(part, button)),
+                parts.length === (mobile ? 2 : 3) &&
+                !labelCut &&
+                parts.every((part) => inside(part, button)),
             )
             if (!sideBySide || !actionsWhole) {
               throw new Error(
