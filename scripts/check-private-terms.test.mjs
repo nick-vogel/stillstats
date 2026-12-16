@@ -4,13 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
-import {
-  compileTerms,
-  parseCliArgs,
-  runCheck,
-  scanLinesText,
-  scanText,
-} from './check-private-terms.mjs'
+import { compileTerms, parseCliArgs, runCheck, scanText } from './check-private-terms.mjs'
 
 // check-private-terms.mjs against a scratch git repository and a scratch terms file. The terms here are made up:
 // the real list stays outside the repository, since it names what it guards (.claude/rules/public-repository.md).
@@ -560,12 +554,18 @@ describe('pnpm check:private', () => {
       }
     })
 
-    it('masks SVG path data in linear time over a long file with many d attributes', () => {
+    it('masks SVG path data in linear time over a long file with many d attributes', async () => {
+      await scratch()
       const long = `${'<g d="M1 2" '.repeat(100_000)}\n${'x d="M1 2" '.repeat(100_000)}\n`
-      const terms = compileTerms(TERMS)
-      expect(scanLinesText((i) => `long.svg:${i + 1}`, long.split('\n'), { terms })).toEqual([])
-      expect(scanText('stdin', long, { terms })).toEqual([])
-    }, 10_000)
+      await commit('long.svg', long)
+      for (const result of [
+        checkCli([], { timeout: 10_000 }),
+        checkCli(['--stdin'], { input: long, timeout: 10_000 }),
+      ]) {
+        expect(result.signal).toBeNull()
+        expect(result.status).toBe(0)
+      }
+    })
 
     it.each([
       `https://example.com/${tailnetAddress}`,
@@ -640,17 +640,22 @@ describe('pnpm check:private', () => {
       for (const result of [tree, range, stdin]) expect(result.stderr).not.toMatch(/harbor/i)
     })
 
-    it('reads a long run of letters, digits and dots in linear time, and still fails a team domain at its end', () => {
-      const terms = compileTerms(TERMS)
+    it('reads a long run of letters, digits and dots in linear time, and still fails a team domain at its end', async () => {
+      await scratch()
       const run = 'a'.repeat(300_000)
       const dotted = 'a.'.repeat(150_000)
       for (const input of [run, dotted, `${run} example.cloudflareaccess.com`]) {
-        expect(scanText('stdin', input, { terms })).toEqual([])
+        const result = checkCli(['--stdin'], { input, timeout: 10_000 })
+        expect(result.signal).toBeNull()
+        expect(result.status).toBe(0)
       }
-      expect(scanText('stdin', `${dotted} ${teamDomain}`, { terms })).toContain(
+      const trailing = checkCli(['--stdin'], { input: `${dotted} ${teamDomain}`, timeout: 10_000 })
+      expect(trailing.signal).toBeNull()
+      expect(trailing.status).toBe(1)
+      expect(trailing.stderr).toContain(
         'stdin holds a Cloudflare Access team domain other than example.cloudflareaccess.com',
       )
-    }, 10_000)
+    })
 
     it.each([
       `.${teamDomain}`,
