@@ -1486,6 +1486,18 @@ describe('seam 1: public copy matches code constants', () => {
       },
     ],
     [
+      'privacy policy retention item names the purge window from purgeDateOf',
+      () => {
+        const match = /<li\b[^>]*\bdata-policy="pro-purge"[^>]*>([\s\S]*?)<\/li>/.exec(
+          privacyMain(),
+        )
+        const text = textOf(match?.[1] ?? '')
+        expect([...text.matchAll(/\b(\d+) days\b/g)].map(([, count]) => Number(count))).toEqual([
+          purgeDays,
+        ])
+      },
+    ],
+    [
       'privacy policy device storage section names the theme storage key',
       () => {
         const section = sectionOf(privacyMain(), 'Cookies and device storage')
