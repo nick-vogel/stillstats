@@ -58,6 +58,8 @@ export {
   type EarlierDatesExample,
   earlierDatesCreationDay,
   earlierRangeExamples,
+  type MatchingEarlierExample,
   type MonthWindowExample,
+  matchingEarlierExamples,
   monthWindowExamples,
 } from './earlier-dates.ts'

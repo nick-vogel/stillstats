@@ -10,14 +10,18 @@
 import {
   earlierDatesCreationDay,
   earlierRangeExamples,
+  matchingEarlierExamples,
   monthWindowExamples,
 } from '@creator-analytics/api-types/testing'
+import { act } from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import {
   type FakeApi,
+  fakeChannel,
   installFakeApi,
   type RenderedApp,
   renderApp,
+  settle,
   withDateRangePicker,
 } from './fake-api.ts'
 
@@ -112,27 +116,6 @@ const switchDatesExamples: readonly SwitchDatesExample[] = [
     creationDay: earlierDatesCreationDay,
   })),
   {
-    name: 'November 2026',
-    query: { window: 'custom', from: '2026-11-01', to: '2026-11-30' },
-    lastProcessedDay: '2026-12-12',
-    creationDay: '2019-02-28',
-    enGB: '2 to 31 October 2026',
-  },
-  {
-    name: 'Last 28 days through 12 December 2026',
-    query: { window: 'last28' },
-    lastProcessedDay: '2026-12-12',
-    creationDay: '2019-02-28',
-    enGB: '18 October to 14 November 2026',
-  },
-  {
-    name: '2024',
-    query: { window: 'custom', from: '2024-01-01', to: '2024-12-31' },
-    lastProcessedDay: '2026-12-12',
-    creationDay: '2019-02-28',
-    enGB: '31 December 2022 to 31 December 2023',
-  },
-  {
     name: 'one day',
     query: { window: 'custom', from: '2026-12-12', to: '2026-12-12' },
     lastProcessedDay: '2026-12-12',
@@ -148,12 +131,13 @@ const switchDatesExamples: readonly SwitchDatesExample[] = [
     enGB: '2 March 2022 to 1 March 2023',
   },
   {
-    // The earlier range starts before the channel's creation day, so the cards say "Too new".
+    // The earlier range starts before the channel's creation day, so the cards say "Too new". The
+    // months go back from the actual start (stillstats#533).
     name: 'Last 12 months on a channel created on 3 May 2026',
     query: { window: 'last12months' },
     lastProcessedDay: '2026-12-12',
     creationDay: '2026-05-03',
-    enGB: '21 September 2025 to 2 May 2026',
+    enGB: '3 May 2025 to 2 May 2026',
   },
 ]
 
@@ -180,8 +164,8 @@ describe('the Change switch gives its earlier dates (stillstats#497)', () => {
 
     const input = changeSwitch()
     expect(input.checked).toBe(false)
-    expect(descriptionOf(input)).toBe('2 to 31 October 2026')
-    expect(barText()).toContain('2 to 31 October 2026')
+    expect(descriptionOf(input)).toBe('1 to 31 October 2026')
+    expect(barText()).toContain('1 to 31 October 2026')
   })
 
   test('with the flag on, the dates follow the reader locale', async () => {
@@ -196,18 +180,24 @@ describe('the Change switch gives its earlier dates (stillstats#497)', () => {
     // Kyrgyz writes the start's year suffix and the separator as one part, '-ж. - '.
     readerLocale('ky')
     switchApi(true, { lastProcessedDay: '2026-12-12', creationDay: '2019-02-28' })
-    rendered = await renderApp('?window=custom&from=2024-01-01&to=2024-12-31')
+    // Fixed dates of no shape, so the earlier range keeps the same days just before, across a year.
+    rendered = await renderApp('?window=custom&from=2024-01-02&to=2024-12-31')
 
-    expect(descriptionOf(changeSwitch())).toBe('31-декабрь 2022-ж. to 31-декабрь 2023-ж.')
+    expect(descriptionOf(changeSwitch())).toBe('2-январь 2023-ж. to 1-январь 2024-ж.')
   })
 
   test('with the flag on, an earlier range before the channel existed still gives its dates, and the cards keep "Too new"', async () => {
     readerLocale('en-GB')
     const api = switchApi(true, { lastProcessedDay: '2026-12-12', creationDay: '2026-11-25' })
-    api.summaryEarlier = { from: '2026-11-19', to: '2026-11-30', refusal: 'too_new' }
+    api.summaryEarlier = {
+      from: '2026-11-01',
+      to: '2026-11-12',
+      match: { by: 'monthStart' },
+      refusal: 'too_new',
+    }
     rendered = await renderApp('?window=custom&from=2026-12-01&to=2026-12-12')
 
-    expect(descriptionOf(changeSwitch())).toBe('19 to 30 November 2026')
+    expect(descriptionOf(changeSwitch())).toBe('1 to 12 November 2026')
     // Each card whose line shows a change shows "Too new" in its place.
     const shown = [...rendered.container.querySelectorAll('.summary-grid .card-change')]
       .map((line) => line.querySelector('[aria-hidden="true"]')?.textContent)
@@ -246,27 +236,6 @@ describe("the Change switch's name counts the days of the dates under it (stills
       enGB: '23 November to 2 December 2026',
     },
     {
-      name: 'a channel awaiting its first processed day on Last 28 days',
-      window: 'last28',
-      creationDay: '2026-12-15',
-      label: 'Compare to the previous day',
-      enGB: '14 December 2026',
-    },
-    {
-      name: 'Last 12 months awaiting first day',
-      window: 'last12months',
-      creationDay: '2026-12-15',
-      label: 'Compare to the previous day',
-      enGB: '14 December 2026',
-    },
-    {
-      name: 'Last 24 months awaiting first day',
-      window: 'last24months',
-      creationDay: '2026-12-15',
-      label: 'Compare to the previous day',
-      enGB: '14 December 2026',
-    },
-    {
       name: 'a 30-day-old channel on Last 90 days',
       window: 'last90',
       creationDay: '2026-11-13',
@@ -286,26 +255,22 @@ describe("the Change switch's name counts the days of the dates under it (stills
     },
   )
 
-  test.for(['last12months', 'last24months'] as const)(
-    'release_date_range_picker gates the awaiting-channel switch on %s',
+  test.for(['last28', 'last12months'] as const)(
+    'with the flag on, a channel awaiting its first processed day has no switch on %s, and with it off keeps the day before (stillstats#533)',
     async (window) => {
       readerLocale('en-GB')
       const bounds = { lastProcessedDay: '2026-12-12', creationDay: '2026-12-15' }
-      const onApi = switchApi(true, bounds)
-      onApi.summaryEarlier = { from: '2026-12-14', to: '2026-12-14', refusal: 'too_new' }
+      switchApi(true, bounds)
       rendered = await renderApp(addressOf({ window }))
-      const on = changeSwitch()
-      expect(on.closest('label')?.textContent).toBe('Compare to the previous day')
-      expect(descriptionOf(on)).toBe('14 December 2026')
-      expect(rendered.container.textContent).toContain('Too new')
+      expect(rendered.container.querySelector('.controls-bar input[role="switch"]')).toBeNull()
       rendered.unmount()
       rendered = null
 
-      switchApi(false, bounds)
-      rendered = await renderApp(addressOf({ window }))
-      const off = changeSwitch()
-      expect(off.closest('label')?.textContent).toBe('Compare to the previous 28 days')
-      expect(off.getAttribute('aria-describedby')).toBeNull()
+      const offApi = switchApi(false, bounds)
+      offApi.summaryEarlier = { from: '2026-12-14', to: '2026-12-14', refusal: 'too_new' }
+      rendered = await renderApp(addressOf({ window: 'last28' }))
+      expect(changeSwitch().closest('label')?.textContent).toBe('Compare to the previous 28 days')
+      expect(rendered.container.textContent).toContain('Too new')
     },
   )
 
@@ -321,5 +286,67 @@ describe("the Change switch's name counts the days of the dates under it (stills
     switchApi(false, bounds)
     rendered = await renderApp('?window=last7')
     expect(changeSwitch().closest('label')?.textContent).toBe('Compare to the previous 7 days')
+  })
+})
+
+describe('the switch names the earlier period that matches the selection (stillstats#533)', () => {
+  const screenshotRows = new Set([
+    '2025',
+    'November 2026',
+    '2026 to date, through 12 December',
+    '1 to 12 December 2026',
+    'Last 12 months',
+  ])
+
+  test.for(matchingEarlierExamples.filter(({ name }) => screenshotRows.has(name)))(
+    'with the flag on, $name is "$enGBName" over "$enGB"',
+    async ({ query, lastProcessedDay, enGBName, enGB }) => {
+      readerLocale('en-GB')
+      switchApi(true, { lastProcessedDay, creationDay: earlierDatesCreationDay })
+      rendered = await renderApp(addressOf(query))
+
+      const input = changeSwitch()
+      expect([input.closest('label')?.textContent, descriptionOf(input)]).toEqual([enGBName, enGB])
+    },
+  )
+
+  test('turned off while its earlier read is in flight, the dates stay and the late answer brings no Change back', async () => {
+    readerLocale('en-GB')
+    const api = switchApi(
+      true,
+      { lastProcessedDay: '2026-12-12', creationDay: '2019-02-28' },
+      false,
+    )
+    api.summaryEarlier = {
+      from: '2026-10-01',
+      to: '2026-10-31',
+      match: { by: 'month' },
+      totals: {
+        engagedViews: 1000,
+        views: 1000,
+        estimatedMinutesWatched: 600,
+        subscribersGained: 40,
+        averageViewDuration: 200,
+        revenue: { refusal: 'consent_missing' },
+      },
+    }
+    rendered = await renderApp('?window=custom&from=2026-11-01&to=2026-11-30')
+    const input = changeSwitch()
+    const read = api.hold(`GET /api/channels/${fakeChannel.id}/summary`)
+
+    await act(async () => input.click())
+    await settle()
+    await act(async () => changeSwitch().click())
+    await settle()
+    await act(async () => read.release())
+    await settle()
+
+    expect(changeSwitch().checked).toBe(false)
+    expect(descriptionOf(changeSwitch())).toBe('1 to 31 October 2026')
+    expect(
+      [...(rendered?.container.querySelectorAll('.summary-grid .card-change') ?? [])].map(
+        (line) => line.textContent,
+      ),
+    ).toEqual([])
   })
 })

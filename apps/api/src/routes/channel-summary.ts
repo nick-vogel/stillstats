@@ -55,7 +55,8 @@ function summaryRequestOf(
  * GET /api/channels/:channelId/summary. It reads the earlier range only with
  * `release_card_comparison` on (stillstats#248). It reads the earlier range's days for the charts'
  * earlier line only with that on and `release_chart_grouping` and `release_chart_toggles` too, since the line draws only in the chart layout of the toggles
- * (stillstats#281), so no flag-off deploy spends a query on a line no one sees.
+ * (stillstats#281), so no flag-off deploy spends a query on a line no one sees. With
+ * `release_date_range_picker` on, the earlier range matches the selection (stillstats#533).
  */
 export function channelSummaryRoute(
   signedIn: Hono<SignedIn>,
@@ -65,7 +66,9 @@ export function channelSummaryRoute(
   const compare = flags.read('release_card_comparison')
   const compareCharts =
     compare && flags.read('release_chart_grouping') && flags.read('release_chart_toggles')
-  const allowedWindows = allowedWindowsOf(summaryWindows, flags.read('release_date_range_picker'))
+  // With the picker on, the earlier range matches the selection (stillstats#533).
+  const matching = flags.read('release_date_range_picker')
+  const allowedWindows = allowedWindowsOf(summaryWindows, matching)
   signedIn.get('/channels/:channelId/summary', recordActivityDay(database), async (c) => {
     const single = singleQueryOf(c.req.queries(), repeatedSummaryRefusals)
     if (!single.ok) {
@@ -81,7 +84,7 @@ export function channelSummaryRoute(
       (work) => database.asUser(userId, work),
       channelId,
       parsed.request,
-      { compare, compareCharts, reporter },
+      { compare, compareCharts, matching, reporter },
     )
     if (!summary.ok) return answerFailedRead(c, summary)
     return c.json(summary.answer satisfies ChannelSummaryAnswer)

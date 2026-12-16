@@ -2,7 +2,6 @@ import {
   addDays,
   type CustomRange,
   calendarReadRangeOf,
-  earlierRangeOf as earlierDaysOf,
   lastDaysOf,
   type VideoWindow,
   type WindowAfterPublish,
@@ -148,15 +147,6 @@ export async function channelRangeScoped(
     creationDay: creationDayOf(createdAt),
     subscriberTotal,
   }
-}
-
-/**
- * The **Earlier range** of a range of N days (stillstats#248): the N days ending the day before its
- * start, in the same Pacific reporting days, by the rule the Change switch's dates read too
- * (`earlierRangeOf` in api-types, stillstats#497).
- */
-export function earlierRangeOf({ startDate, endDate }: DateRange): DateRange {
-  return dateRangeOf(earlierDaysOf({ from: startDate, to: endDate }))
 }
 
 /**

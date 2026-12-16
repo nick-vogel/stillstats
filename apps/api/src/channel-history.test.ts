@@ -1,15 +1,15 @@
 // Limits: the history here is written straight into its tables, as the worker's download stores
 // it, and the rest of the summary is read from the fake Google server. These tests cannot prove a
 // real report's numbers; Nick's walk of a paid channel on production (#791) covers them.
-import type { ChannelSummaryAnswer } from '@creator-analytics/api-types'
+import { addDays, type ChannelDay, type ChannelSummaryAnswer } from '@creator-analytics/api-types'
 import { reachHistory, reachHistoryDays, type WorkerDatabase } from '@creator-analytics/database'
 import { subscribeOwner, test } from '@creator-analytics/database/testing'
 import type { FakeChannel } from '@creator-analytics/fake-google'
-import { describe, expect } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import type { Browser } from '../test/browser.ts'
 import { channelsOf, connect, seedChannel, signIn, userIdOf } from '../test/flows.ts'
 import { productionWithFlags, type StartedApi, startApi } from '../test/start-api.ts'
-import { earlierHistoryOf, withHistoryOf } from './channel-history.ts'
+import { earlierHistoryDaysOf, earlierHistoryOf, withHistoryOf } from './channel-history.ts'
 
 // An email no other test file signs in with, as channel-summary.test.ts explains.
 const creator = { sub: '305983', email: 'history-reader@example.com', name: 'A History Reader' }
@@ -253,8 +253,11 @@ describe('seam 1: an ended channel still reads its history until its purge date'
 })
 
 // The earlier range (stillstats#248) is read only with `release_card_comparison` on. The summary's
-// custom range here, 2026-10-01 to 2026-10-04, has the earlier range 2026-09-27 to 2026-09-30.
-const comparing = { release_card_comparison: true }
+// custom range here, 2026-10-01 to 2026-10-04, has the earlier range 2026-09-27 to 2026-09-30, the
+// same days just before, with `release_date_range_picker` off: with it on, a part of a month from
+// its first day compares with the same part of the month before (stillstats#533), which the tests
+// of the lag by matching date below cover.
+const comparing = { release_card_comparison: true, release_date_range_picker: false }
 const earlierDays = ['2026-09-27', '2026-09-28', '2026-09-29', '2026-09-30']
 
 /**
@@ -727,5 +730,46 @@ describe("seam 1: the earlier range's days carry the stored history's impression
       ({ message }) => message === "The earlier range's stored history by day could not be read",
     )
     expect(causesOf(report?.error).join(' ')).toMatch(/out of range/)
+  })
+})
+
+describe("the earlier range's impressions and CTR while the history lags, by matching date (stillstats#533)", () => {
+  /** The selected days from `from` to `to`, the history holding them through `heldThrough`. */
+  function daysHeldThrough(from: string, to: string, heldThrough: string): ChannelDay[] {
+    const days: ChannelDay[] = []
+    for (let day = from; day <= to; day = addDays(day, 1)) {
+      const zero = {
+        day,
+        engagedViews: 0,
+        views: 0,
+        estimatedMinutesWatched: 0,
+        subscribersGained: 0,
+        subscribersLost: 0,
+        averageViewDuration: 0,
+      }
+      days.push(day <= heldThrough ? { ...zero, impressions: 1, ctr: 0.1 } : zero)
+    }
+    return days
+  }
+
+  it.for([
+    {
+      name: '2025 held through 1 March counts 2024 through 1 March, past its leap day',
+      selected: ['2025-01-01', '2025-12-31', '2025-03-01'],
+      earlier: { from: '2024-01-01', to: '2024-12-31', match: { by: 'year' } },
+      counted: { from: '2024-01-01', to: '2024-03-01' },
+    },
+    {
+      name: 'Last 12 months from 29 February 2024 held through 31 March counts the months before through 31 March 2023',
+      selected: ['2024-02-29', '2025-02-28', '2024-03-31'],
+      earlier: { from: '2023-03-01', to: '2024-02-28', match: { by: 'months', months: 12 } },
+      counted: { from: '2023-03-01', to: '2023-03-31' },
+    },
+  ] as const)('$name', ({ selected: [from, to, heldThrough], earlier, counted }) => {
+    expect(
+      earlierHistoryDaysOf(earlier, daysHeldThrough(from, to, heldThrough), {
+        newestDay: heldThrough,
+      }),
+    ).toEqual(counted)
   })
 })

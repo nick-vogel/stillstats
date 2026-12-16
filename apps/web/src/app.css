@@ -1579,6 +1579,90 @@
   font-size: 0.8125rem;
 }
 
+/* The Change switch with the date range picker on (stillstats issue 533): a sliding toggle on the
+   left, centred on the name in bold and the earlier dates under it. The native checkbox stays the
+   control, its role, name, description, tab stop and Space key the browser's, laid transparent over
+   the track it draws through the span after it, which carries the state and the focus ring. The
+   wrapper holds the toggle's place at its start, so the dates line up under the name; the label's
+   height keeps a 44px touch target. The thumb's border keeps it in sight in forced colours. */
+.toggled-hint {
+  position: relative;
+  padding-inline-start: 3.25rem;
+}
+
+.toggle-switch {
+  min-height: 2.75rem;
+  padding-block: 0.35rem 0;
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 0.9375rem;
+}
+
+.toggle-switch input,
+.toggle-track {
+  position: absolute;
+  inset-inline-start: 0;
+  top: 50%;
+  width: 2.5rem;
+  height: 1.5rem;
+  margin: 0;
+  translate: 0 -50%;
+}
+
+.toggle-switch input {
+  z-index: 1;
+  opacity: 0;
+}
+
+.toggle-track {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--line);
+  pointer-events: none;
+}
+
+.toggle-track::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  inset-inline-start: 0.125rem;
+  width: 1.0625rem;
+  height: 1.0625rem;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--bg-end);
+  translate: 0 -50%;
+  transition: translate 120ms ease;
+}
+
+.toggle-switch input:checked + .toggle-track {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.toggle-switch input:checked + .toggle-track::before {
+  border-color: var(--on-accent);
+  background: var(--on-accent);
+  translate: 1rem -50%;
+}
+
+.toggle-switch input:focus-visible + .toggle-track {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.toggled-hint .switch-hint {
+  margin: 0;
+  padding: 0 0 0.35rem;
+  font-size: 0.8125rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toggle-track::before {
+    transition: none;
+  }
+}
+
 /* A select with a hint, such as the View select on Settings: the hint under the select. */
 .hinted-select {
   display: grid;

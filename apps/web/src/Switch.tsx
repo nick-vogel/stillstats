@@ -6,13 +6,17 @@ import { useId } from 'react'
  * name stays the label's. The video list's column switches and the RPM switch on Settings share it.
  * A switch whose hint comes and goes, as the Change switch's dates do while the channel's bounds
  * load, passes `null` while it has none: it keeps the hint's wrapper, so React keeps the same input
- * and a keyboard user's focus stays on it (stillstats#520).
+ * and a keyboard user's focus stays on it (stillstats#520). With `look` `toggle`, as the Change
+ * switch takes it with `release_date_range_picker` on (stillstats#533), the same checkbox draws as a
+ * sliding toggle on the left, its name in bold beside it and the hint under the name; its role, its
+ * name, its description and its keyboard stay the checkbox's.
  */
 export function Switch({
   label,
   hint,
   checked,
   onChange,
+  look = 'checkbox',
 }: {
   label: string
   /**
@@ -22,11 +26,13 @@ export function Switch({
   hint?: string | null
   checked: boolean
   onChange: (on: boolean) => void
+  /** How the switch draws: a checkbox by default, or a sliding toggle. */
+  look?: 'checkbox' | 'toggle'
 }) {
   const hintId = useId()
   const hinted = hint !== undefined && hint !== null
   const control = (
-    <label className="list-switch">
+    <label className={look === 'toggle' ? 'list-switch toggle-switch' : 'list-switch'}>
       <input
         type="checkbox"
         // biome-ignore lint/a11y/useAriaPropsForRole: ARIA in HTML forbids aria-checked on a checkbox, whose checked state the browser exposes.
@@ -35,12 +41,13 @@ export function Switch({
         aria-describedby={hinted ? hintId : undefined}
         onChange={({ target }) => onChange(target.checked)}
       />
-      {label}
+      {look === 'toggle' && <span className="toggle-track" aria-hidden="true" />}
+      {look === 'toggle' ? <span className="toggle-switch-name">{label}</span> : label}
     </label>
   )
   if (hint === undefined) return control
   return (
-    <div className="hinted-switch">
+    <div className={look === 'toggle' ? 'hinted-switch toggled-hint' : 'hinted-switch'}>
       {control}
       {hinted && (
         <p className="switch-hint" id={hintId}>

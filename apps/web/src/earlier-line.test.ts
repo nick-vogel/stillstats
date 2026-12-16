@@ -165,6 +165,42 @@ describe("the charts' earlier line, with the chart grouping and the card compari
   })
 })
 
+describe('the earlier line draws only an earlier range of the same days just before (stillstats#533)', () => {
+  test.for([
+    {
+      name: 'November against all of October, 31 days before 30, draws no earlier line',
+      days: daysOf('2026-11-01', 30),
+      earlier: daysOf('2026-10-01', 31, () => ({ engagedViews: 5 })),
+      address: '?window=custom&from=2026-11-01&to=2026-11-30&chart=daily',
+      reading: 'Engaged views 1, Views 2',
+    },
+    {
+      name: '1 to 12 December against 1 to 12 November, not just before, draws no earlier line',
+      days: daysOf('2026-12-01', 12),
+      earlier: daysOf('2026-11-01', 12, () => ({ engagedViews: 5 })),
+      address: '?window=custom&from=2026-12-01&to=2026-12-12&chart=daily',
+      reading: 'Engaged views 1, Views 2',
+    },
+    {
+      name: 'August against all of July, 31 days just before, draws it under the month’s name',
+      days: daysOf('2026-08-01', 31),
+      earlier: daysOf('2026-07-01', 31, () => ({ engagedViews: 5 })),
+      address: '?window=custom&from=2026-08-01&to=2026-08-31&chart=daily',
+      reading: 'Engaged views 1, Views 2, July 2026 5',
+    },
+  ])('$name, while the cards still compare', async ({ days, earlier, address, reading }) => {
+    const api = earlierApi(days, earlier)
+    api.summaryEarlier = {
+      ...api.summaryEarlier,
+      match: { by: 'month' },
+    } as typeof api.summaryEarlier
+    const container = await render(address)
+
+    expect(await readingAt(container, heading, 0)).toBe(reading)
+    expect(container.querySelector('.summary-grid .card-change')?.textContent).not.toBe('')
+  })
+})
+
 describe("the revenue charts' earlier line (stillstats#281)", () => {
   test('a chart draws no earlier line when the earlier days lack its numbers, as when the earlier daily revenue was refused', async () => {
     const earning = (index: number): Partial<ChannelDay> => ({

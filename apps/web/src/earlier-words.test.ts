@@ -1,0 +1,164 @@
+// The words that name an earlier range (stillstats#533): the Change switch's name, the dates under
+// it, the cards' spoken Change and the charts' legend, from the one table the API's earlier read is
+// held to (`matchingEarlierExamples`). Pure functions, in the reader's locale passed as en-GB.
+
+import type { ChannelSummaryEarlier, WindowChoice } from '@creator-analytics/api-types'
+import { matchingEarlierExamples } from '@creator-analytics/api-types/testing'
+import { describe, expect, test } from 'vitest'
+import {
+  changeLineOf,
+  changeSwitchDatesOf,
+  changeSwitchNameOf,
+  countChangeOf,
+  earlierLineNameOf,
+  impressionsChangeOf,
+} from './card-change.ts'
+
+const channelBounds = (lastProcessedDay: string) => ({
+  lastProcessedDay,
+  creationDay: '2019-02-28',
+})
+
+function choiceOf(query: { window: string; from?: string; to?: string }): WindowChoice {
+  const { window, from, to } = query
+  if (window === 'custom' && from && to) return { window, range: { from, to } }
+  return { window } as WindowChoice
+}
+
+describe('with release_date_range_picker on, the switch names the earlier period that matches the selection (stillstats#533)', () => {
+  test.for(matchingEarlierExamples)(
+    '$name: "$enGBName" over "$enGB"',
+    ({ query, lastProcessedDay, enGBName, enGB }) => {
+      const choice = choiceOf(query)
+      const bounds = channelBounds(lastProcessedDay)
+      expect([
+        changeSwitchNameOf(choice, bounds, true, 'en-GB'),
+        changeSwitchDatesOf(choice, bounds, true, 'en-GB'),
+      ]).toEqual([enGBName, enGB])
+    },
+  )
+
+  test.for([
+    [
+      '2025',
+      { window: 'custom', from: '2025-01-01', to: '2025-12-31' },
+      'Compare to the previous 365 days',
+    ],
+    [
+      'November 2026',
+      { window: 'custom', from: '2026-11-01', to: '2026-11-30' },
+      'Compare to the previous 30 days',
+    ],
+  ] as const)('with it off, %s keeps the day count: "%s"', ([_name, query, name]) => {
+    expect(changeSwitchNameOf(choiceOf(query), channelBounds('2026-12-12'), false, 'en-GB')).toBe(
+      name,
+    )
+  })
+
+  test('a channel awaiting its first processed day has no switch, with the flag on', () => {
+    const awaiting = { lastProcessedDay: '2026-12-12', creationDay: '2026-12-15' }
+    expect([
+      changeSwitchNameOf({ window: 'last28' }, awaiting, true, 'en-GB'),
+      changeSwitchDatesOf({ window: 'last28' }, awaiting, true, 'en-GB'),
+      changeSwitchNameOf({ window: 'last12months' }, awaiting, true, 'en-GB'),
+    ]).toEqual([null, null, null])
+  })
+
+  test('a young channel’s Last 12 months gives the months before its actual start', () => {
+    const young = { lastProcessedDay: '2026-12-12', creationDay: '2026-05-03' }
+    expect([
+      changeSwitchNameOf({ window: 'last12months' }, young, true, 'en-GB'),
+      changeSwitchDatesOf({ window: 'last12months' }, young, true, 'en-GB'),
+    ]).toEqual(['Compare to the previous 12 months', '3 May 2025 to 2 May 2026'])
+  })
+})
+
+/** An earlier answer with views of 1,000 and the impressions history the case gives. */
+function earlierOf(
+  from: string,
+  to: string,
+  match: ChannelSummaryEarlier['match'],
+): ChannelSummaryEarlier {
+  return {
+    from,
+    to,
+    ...(match ? { match } : {}),
+    totals: {
+      engagedViews: 1000,
+      views: 1000,
+      estimatedMinutesWatched: 600,
+      subscribersGained: 40,
+      averageViewDuration: 200,
+      revenue: { refusal: 'consent_missing' },
+      history: { refusal: 'history_not_held' },
+    },
+  }
+}
+
+describe('the cards and the legend name the earlier period the same way (stillstats#533)', () => {
+  test.for([
+    ['a year', earlierOf('2024-01-01', '2024-12-31', { by: 'year' }), '2024', '2024'],
+    [
+      'a month',
+      earlierOf('2026-10-01', '2026-10-31', { by: 'month' }),
+      'October 2026',
+      'October 2026',
+    ],
+    [
+      'a year to date',
+      earlierOf('2025-01-01', '2025-12-12', { by: 'yearToDate' }),
+      '2025 through 12 Dec',
+      '2025 through 12 Dec',
+    ],
+    [
+      'a part of a month',
+      earlierOf('2026-11-01', '2026-11-12', { by: 'monthStart' }),
+      'November’s first 12 days',
+      'November’s first 12 days',
+    ],
+    [
+      'rolling months',
+      earlierOf('2024-12-13', '2025-12-12', { by: 'months', months: 12 }),
+      'the previous 12 months',
+      'Previous 12 months',
+    ],
+    [
+      'equal days',
+      earlierOf('2026-10-18', '2026-11-14', undefined),
+      'the previous 28 days',
+      'Previous 28 days',
+    ],
+  ] as const)('%s: "%s"', ([_case, earlier, words, legend]) => {
+    expect([
+      changeLineOf(earlier, countChangeOf('views', 1200), 'en-GB').spoken,
+      changeLineOf(earlier, impressionsChangeOf(10), 'en-GB').spoken,
+      changeLineOf(
+        {
+          from: earlier.from,
+          to: earlier.to,
+          ...(earlier.match ? { match: earlier.match } : {}),
+          refusal: 'too_new',
+        },
+        countChangeOf('views', 1200),
+        'en-GB',
+      ).spoken,
+      changeLineOf(
+        {
+          from: earlier.from,
+          to: earlier.to,
+          ...(earlier.match ? { match: earlier.match } : {}),
+          refusal: 'google_failed',
+        },
+        countChangeOf('views', 1200),
+        'en-GB',
+      ).spoken,
+      earlierLineNameOf(earlier, 'en-GB'),
+    ]).toEqual([
+      `Up 20.0%, 200 more than ${words}`,
+      `No stored history for ${words}`,
+      `Channel is newer than ${words}`,
+      `${legend} unavailable`,
+      legend,
+    ])
+  })
+})

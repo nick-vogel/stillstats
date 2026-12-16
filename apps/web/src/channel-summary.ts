@@ -1,18 +1,19 @@
-import type {
-  ChannelDay,
-  ChannelRevenue,
-  ChannelSummaryAnswer,
-  ErrorAnswer,
-  MetricCardType,
-  RangeBounds,
-  RefusalAnswer,
-  RevenueAmounts,
-  SummaryRequest,
-  SummaryUpload,
-  SummaryWindow,
-  VideoWindow,
-  ViewPreference,
-  Visibility,
+import {
+  type ChannelDay,
+  type ChannelRevenue,
+  type ChannelSummaryAnswer,
+  type ErrorAnswer,
+  isEqualDaysBefore,
+  type MetricCardType,
+  type RangeBounds,
+  type RefusalAnswer,
+  type RevenueAmounts,
+  type SummaryRequest,
+  type SummaryUpload,
+  type SummaryWindow,
+  type VideoWindow,
+  type ViewPreference,
+  type Visibility,
 } from '@creator-analytics/api-types'
 import {
   averageViewDurationChangeOf,
@@ -361,9 +362,21 @@ export function summaryViewOf(
       everyFormatSubscribers,
       body.format,
     )
-  const earlierLine = earlier?.daily
-    ? { days: chartDaysOf(earlier.daily), name: earlierLineNameOf(earlier, locale) }
-    : null
+  // Until the charts pair days by date (stillstats#534), the earlier line draws only an earlier
+  // range of the same days just before the range, whose day k is the range's day k, so the card
+  // and the line never disagree (stillstats#533). The cards still compare a matched period.
+  const first = body.daily[0]?.day
+  const last = body.daily.at(-1)?.day
+  const earlierLineDrawn =
+    earlier?.daily !== undefined &&
+    (earlier.match === undefined ||
+      (first !== undefined &&
+        last !== undefined &&
+        isEqualDaysBefore({ from: first, to: last }, earlier)))
+  const earlierLine =
+    earlier?.daily && earlierLineDrawn
+      ? { days: chartDaysOf(earlier.daily), name: earlierLineNameOf(earlier, locale) }
+      : null
   return {
     kind: 'figures',
     cards,

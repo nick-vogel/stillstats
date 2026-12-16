@@ -109,16 +109,6 @@ export function calendarReadRangeOf(
 }
 
 /**
- * The **Earlier range** of a range of N days (stillstats#248): the N days ending the day before it
- * starts, in the same Pacific reporting days. One rule for the API's earlier read and the dates
- * under the Change switch (stillstats#497), so the text and the figures cannot disagree.
- */
-export function earlierRangeOf({ from, to }: CustomRange): CustomRange {
-  const days = daysFrom(from, to) + 1
-  return { from: addDays(from, -days), to: addDays(from, -1) }
-}
-
-/**
  * The UTC day of a time, as YYYY-MM-DD, as a date column takes it. It is the day of an activity day
  * and of the active user count, not Google's reporting day (`pacificDayOf`).
  */

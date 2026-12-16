@@ -30,6 +30,7 @@ import {
   type CustomRange,
   calendarWindowRangeOf,
   calendarWindows,
+  comparisonOf,
   consentSortKeys,
   daysFrom,
   type EarlierHistory,
@@ -321,26 +322,28 @@ function earlierHistoryOf(
 }
 
 /**
- * The earlier range of `range` (stillstats#248), as the API answers it: the same number of days
- * ending the day before its start, `too_new` when it starts before the channel's creation day, else
- * its totals in the same format and currency, with its stored history's when `history`, and with
- * `charts`, the API's chart flags on (stillstats#281), its every day, the history's reach on the
- * days it holds when `history`.
+ * The earlier range of `range` (stillstats#248), as the API answers it, by the one rule
+ * (`comparisonOf`): the same number of days ending the day before its start, or with `matching`,
+ * the API's `release_date_range_picker` on, the earlier period that matches it (stillstats#533).
+ * None for a channel awaiting its first processed day with `matching`, `too_new` when it starts
+ * before the channel's creation day, else its totals in the same format and currency, with its
+ * stored history's when `history`, and with `charts`, the API's chart flags on (stillstats#281),
+ * its every day, the history's reach on the days it holds when `history`.
  */
 function earlierOf(
+  window: Exclude<SummaryWindow, 'lifetime'>,
   range: CustomRange,
   format: VideoFormatFilter,
-  history: boolean,
-  charts: boolean,
-): ChannelSummaryEarlier {
-  const days = daysFrom(range.from, range.to) + 1
-  const from = addDays(range.from, -days)
-  const to = addDays(range.from, -1)
-  if (from < creationDay) return { from, to, refusal: 'too_new' }
+  { history, charts, matching }: { history: boolean; charts: boolean; matching: boolean },
+): ChannelSummaryEarlier | undefined {
+  const comparison = comparisonOf(window, range, { lastProcessedDay, creationDay }, matching)
+  if (!comparison) return undefined
+  const { earlier } = comparison
+  const { from, to } = earlier
+  if (comparison.tooNew) return { ...earlier, refusal: 'too_new' }
   const figures = figuresOver({ from, to }, format)
   return {
-    from,
-    to,
+    ...earlier,
     totals: {
       engagedViews: figures.engagedViews,
       views: figures.views,
@@ -419,6 +422,7 @@ function summaryOf(
   history: boolean,
   compare: boolean,
   compareCharts: boolean,
+  matching: boolean,
 ): ChannelSummaryAnswer | null {
   const chosen = windowOf(query)
   const format = formatOf(query)
@@ -473,10 +477,16 @@ function summaryOf(
     subscriberTotal: 48_300,
     ...rangeBounds,
     ...freshness,
-    ...(compare && chosen.window !== 'lifetime'
-      ? { earlier: earlierOf(chosen.range, format, history, compareCharts) }
-      : {}),
   }
+  const earlier =
+    compare && chosen.window !== 'lifetime'
+      ? earlierOf(chosen.window, chosen.range, format, {
+          history,
+          charts: compareCharts,
+          matching,
+        })
+      : undefined
+  if (earlier) answer.earlier = earlier
   return history ? withHistory(answer, videos) : answer
 }
 
@@ -1368,7 +1378,13 @@ export async function startStubApi(
         flags.release_card_comparison === true && preferences.compareToEarlierRange !== false
       const compareCharts =
         compare && flags.release_chart_grouping === true && flags.release_chart_toggles === true
-      const answer = summaryOf(url.searchParams, history, compare, compareCharts)
+      const answer = summaryOf(
+        url.searchParams,
+        history,
+        compare,
+        compareCharts,
+        flags.release_date_range_picker === true,
+      )
       if (!answer) return missing()
       return sendJson(response, 200, revenueConsented ? answer : withoutRevenueConsent(answer))
     }
