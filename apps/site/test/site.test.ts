@@ -21,6 +21,7 @@ import { purgeDateOf, slotsPerBlock } from '@creator-analytics/entitlements'
 import { readReleaseContent } from '@creator-analytics/releases'
 import { fixtureContentRoot, markdownParserMarkers } from '@creator-analytics/releases/testing'
 import { fontsDirectory as thumbnailPreviewFonts } from '@creator-analytics/thumbnail-preview/fonts'
+import { ALLOWED_COPY_NUMBERS } from '@creator-analytics/thumbnail-preview/sizes'
 import {
   avoidedColoursNear,
   coloursIn,
@@ -1541,6 +1542,25 @@ describe('seam 1: public copy matches code constants', () => {
               !new RegExp(`click[^.]*\\blinks?\\b[^.]*${host.replaceAll('.', '\\.')}`).test(text),
           ),
         ).toEqual([])
+      },
+    ],
+    [
+      'thumbnail tool page figures match ALLOWED_COPY_NUMBERS',
+      () => {
+        const html =
+          cachedBuiltPages.find(({ path }) => path === '/tools/thumbnail-preview')?.html ?? ''
+        const match = /<div\b[^>]*\bdata-copy="thumbnail-sizes"[^>]*>([\s\S]*?)<\/div>/.exec(html)
+        const prose = textOf(match?.[1] ?? '')
+        const figures = [...prose.matchAll(/\b(\d+)\b/g)]
+          .filter(({ index, 0: number }) => {
+            const before = prose[index - 1] ?? ''
+            const after = prose[index + number.length] ?? ''
+            return after !== '%' && after !== ':' && before !== ':'
+          })
+          .map(([number]) => Number(number))
+
+        expect(figures.length).toBeGreaterThanOrEqual(5)
+        expect(figures.filter((figure) => !ALLOWED_COPY_NUMBERS.has(figure))).toEqual([])
       },
     ],
   ] as const)('public copy matches code constants: %s', ([, verify]) => {
