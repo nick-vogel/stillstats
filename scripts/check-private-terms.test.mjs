@@ -923,4 +923,19 @@ describe('pnpm check:private', () => {
       await rm(tempDir, { recursive: true, force: true })
     }
   })
+
+  it('reports every finding without throwing RangeError when a tracked file holds 150,000 matches', async () => {
+    await scratch()
+    const count = 150_000
+    await commit('many.txt', `${homeFolder}/x\n`.repeat(count))
+    const result = runCheck({
+      argv: [],
+      cwd: dir,
+      env: { ...cleanGitEnv, PRIVATE_TERMS_FILE: join(dir, 'terms.txt') },
+    })
+    expect(result.status).toBe(1)
+    expect(result.stderr).toHaveLength(count)
+    expect(result.stderr[0]).toContain('many.txt:1 holds a home folder path')
+    expect(result.stderr.at(-1)).toContain(`many.txt:${count} holds a home folder path`)
+  })
 })

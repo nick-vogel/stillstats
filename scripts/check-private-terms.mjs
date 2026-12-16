@@ -209,12 +209,16 @@ export function scanText(
   return found
 }
 
+function appendAll(target, items) {
+  for (const item of items) target.push(item)
+}
+
 /** Scans each line of a text under `where(index)`, the SVG path data masked over the text as a whole. */
 export function scanLinesText(where, lines, { terms = [], termsFile = '' } = {}) {
   const found = []
   const masked = maskSvgPathData(lines.join('\n')).split('\n')
   for (const [index, line] of lines.entries()) {
-    found.push(...scanText(where(index), line, { terms, termsFile, masked: masked[index] }))
+    appendAll(found, scanText(where(index), line, { terms, termsFile, masked: masked[index] }))
   }
   return found
 }
@@ -274,10 +278,10 @@ export function runCheck({
   const terms = listExists ? compileTerms(readFileSync(termsFile, 'utf8')) : []
   const found = []
   const scan = (where, text, masked) => {
-    found.push(...scanText(where, text, { terms, termsFile, masked }))
+    appendAll(found, scanText(where, text, { terms, termsFile, masked }))
   }
   const scanLines = (where, lines) => {
-    found.push(...scanLinesText(where, lines, { terms, termsFile }))
+    appendAll(found, scanLinesText(where, lines, { terms, termsFile }))
   }
 
   if (cli.mode === 'stdin') {
