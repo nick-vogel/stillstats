@@ -229,7 +229,10 @@ export interface PickerPeriod {
   label: string
   /** The dates under the name: "1 to 12" on a partial month, "1 Jan to 12 Dec" on a year. */
   dates: string | null
-  /** The full spoken name: "November 2026", "1 to 12 December 2026", "All of 2025". */
+  /**
+   * The full spoken name: "November 2026", "1 to 12 December 2026", "All of 2025", "2026 to date,
+   * 1 January to 12 December 2026".
+   */
   name: string
   /** The days it applies, cut to the channel's bounds; null on a month wholly outside them. */
   range: CustomRange | null
@@ -276,7 +279,11 @@ function monthCellOf(
   }
 }
 
-/** The button for the year on view: "2026 to date", "All of 2025" or "Part of 2022". */
+/**
+ * The button for the year on view: "2026 to date", "All of 2025" or "Part of 2022". A part of a
+ * year is spoken by its name, then its dates in full, "2026 to date, 1 January to 12 December
+ * 2026" (stillstats#493, Decisions, item 3.17).
+ */
 function shownYearButtonOf(
   year: number,
   bounds: RangeBounds,
@@ -294,7 +301,7 @@ function shownYearButtonOf(
   return {
     label,
     dates: shortRangeOf(range, locale),
-    name: isWhole ? pickerText.allOf(year) : longRangeOf(range, locale),
+    name: isWhole ? label : `${label}, ${longRangeOf(range, locale)}`,
     range,
   }
 }

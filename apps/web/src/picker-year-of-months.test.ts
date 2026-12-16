@@ -212,7 +212,7 @@ describe("the picker's year of months (stillstats#499)", () => {
     expect(document.querySelector('button[aria-label="Previous year"]')).toBeNull()
   })
 
-  test('with data through 12 December 2026 for a channel created in 2022 the grid opens on 2026, December shows 1 to 12, and the buttons are 2026 to date, 2025 and 2024', async () => {
+  test('with data through 12 December 2026 for a channel created in 2022 the grid opens on 2026, December shows 1 to 12, and the buttons are 2026 to date, spoken by its name then its dates, 2025 and 2024', async () => {
     readerLocale('en-GB')
     pickerApi(true, { lastProcessedDay: '2026-12-12', creationDay: '2022-05-03' })
     rendered = await renderApp('?window=last28')
@@ -224,7 +224,11 @@ describe("the picker's year of months (stillstats#499)", () => {
       { label: 'Dec', dates: '1 to 12', name: '1 to 12 December 2026' },
     ])
     expect(yearButtonTexts()).toEqual([
-      { label: '2026 to date', dates: '1 Jan to 12 Dec', name: '1 January to 12 December 2026' },
+      {
+        label: '2026 to date',
+        dates: '1 Jan to 12 Dec',
+        name: '2026 to date, 1 January to 12 December 2026',
+      },
       { label: '2025', dates: null, name: 'All of 2025' },
       { label: '2024', dates: null, name: 'All of 2024' },
     ])
@@ -347,7 +351,7 @@ describe("the picker's year of months (stillstats#499)", () => {
     expect(isUnavailable(arrow('Previous year'))).toBe(true)
   })
 
-  test('a channel created on 3 May 2022 shows Part of 2022 with its dates, and 2022 among the earlier years with its dates', async () => {
+  test('a channel created on 3 May 2022 shows Part of 2022 with its dates, spoken by its name then its dates, and 2022 among the earlier years with its dates', async () => {
     readerLocale('en-GB')
     pickerApi(true, { lastProcessedDay: '2026-12-12', creationDay: '2022-05-03' })
     rendered = await renderApp('?window=last28')
@@ -381,7 +385,11 @@ describe("the picker's year of months (stillstats#499)", () => {
     ])
     expect(enabledMonths()[0]).toEqual({ label: 'May', dates: '3 to 31', name: '3 to 31 May 2022' })
     expect(yearButtonTexts()).toEqual([
-      { label: 'Part of 2022', dates: '3 May to 31 Dec', name: '3 May to 31 December 2022' },
+      {
+        label: 'Part of 2022',
+        dates: '3 May to 31 Dec',
+        name: 'Part of 2022, 3 May to 31 December 2022',
+      },
     ])
     expect(isUnavailable(arrow('Previous year'))).toBe(true)
   })
@@ -403,7 +411,7 @@ describe("the picker's year of months (stillstats#499)", () => {
     expect(yearButtonTexts()[0]).toEqual({
       label: '2026 to date',
       dates: '1 Jan to 30 Dec',
-      name: '1 January to 30 December 2026',
+      name: '2026 to date, 1 January to 30 December 2026',
     })
     expect(isUnavailable(arrow('Next year'))).toBe(true)
   })

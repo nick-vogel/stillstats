@@ -8338,7 +8338,7 @@ try {
       (month) => `button ${month} 2026`,
     ),
     'button 1 to 13 October 2026',
-    'button 1 January to 13 October 2026',
+    'button 2026 to date, 1 January to 13 October 2026',
     'button All of 2025',
     'button 19 August to 31 December 2024',
     'button Custom range',
