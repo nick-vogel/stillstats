@@ -536,6 +536,41 @@ describe('naming what is pinned (stillstats#499)', () => {
     expect(months().some(({ pressed }) => pressed)).toBe(false)
   })
 
+  test('a month or a year that pins the range carries the only check, Custom range carries it for any other range, and a year browsed away from the pinned one shows none', async () => {
+    readerLocale('en-GB')
+    const bounds = { lastProcessedDay: '2026-12-12', creationDay: '2022-05-03' }
+    const pressed = () =>
+      [...dialog().querySelectorAll<HTMLButtonElement>('button[aria-pressed="true"]')].map(
+        (button) => button.getAttribute('aria-label') ?? textOf(button),
+      )
+    const checks = () => dialog().querySelectorAll('.date-picker-check svg').length
+
+    pickerApi(true, bounds)
+    rendered = await renderApp('?window=custom&from=2026-11-01&to=2026-11-30')
+    await openPicker()
+    expect(pressed()).toEqual(['November 2026'])
+    expect(checks()).toBe(1)
+    await click(arrow('Previous year'))
+    expect(pressed()).toEqual([])
+    expect(checks()).toBe(0)
+    rendered.unmount()
+    rendered = null
+
+    pickerApi(true, bounds)
+    rendered = await renderApp('?window=custom&from=2023-01-01&to=2023-12-31')
+    await openPicker()
+    expect(pressed()).toEqual(['All of 2023'])
+    expect(checks()).toBe(1)
+    rendered.unmount()
+    rendered = null
+
+    pickerApi(true, bounds)
+    rendered = await renderApp('?window=custom&from=2024-11-02&to=2024-11-30')
+    await openPicker()
+    expect(pressed()).toEqual(['Custom range'])
+    expect(checks()).toBe(1)
+  })
+
   test("a change of channel drops the old channel's bounds: the year of months waits for the new channel's", async () => {
     readerLocale('en-GB')
     const api = pickerApi(true, { lastProcessedDay: '2026-12-12', creationDay: '2019-02-28' })

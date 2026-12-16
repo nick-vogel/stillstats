@@ -367,18 +367,33 @@ export function yearOfMonthsOf(
 }
 
 /**
+ * The year whose year of months has a month or a year button that applies exactly the custom range
+ * on view, or null when none does or the bounds give no dated choices.
+ */
+function pinnedYearOf(route: Route, bounds: RangeBounds | null): number | null {
+  const range = route.window === 'custom' ? route.range : undefined
+  if (!range || !hasDatedChoices(bounds)) return null
+  const year = Number(range.from.slice(0, 4))
+  const shown = yearOfMonthsOf(year, bounds)
+  return shown?.year === year && isPinnedIn(shown, range) ? year : null
+}
+
+/**
  * The year the year of months opens on: the year of the month or year the custom range on view
  * pins, otherwise the year of the last processed day. Null until the bounds give dated choices.
  */
 export function pickerYearOf(route: Route, bounds: RangeBounds | null): number | null {
   if (!hasDatedChoices(bounds)) return null
-  const range = route.window === 'custom' ? route.range : undefined
-  if (range) {
-    const year = Number(range.from.slice(0, 4))
-    const shown = yearOfMonthsOf(year, bounds)
-    if (shown?.year === year && isPinnedIn(shown, range)) return year
-  }
-  return lastYearOf(bounds)
+  return pinnedYearOf(route, bounds) ?? lastYearOf(bounds)
+}
+
+/**
+ * Whether Custom range carries the check: a custom range on view that no month or year button
+ * pins. A pinned range has its month or year carry the one check instead (stillstats#493, "Mark
+ * the selection with a check"), so browsing to another year shows no check at all.
+ */
+export function isCustomRangeSelected(route: Route, bounds: RangeBounds | null): boolean {
+  return route.window === 'custom' && pinnedYearOf(route, bounds) === null
 }
 
 /** Whether a month or a year button of `shown` applies exactly `range`. */

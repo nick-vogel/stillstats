@@ -29,6 +29,7 @@ import { customRangeText } from './custom-range.ts'
 import {
   customRangeStatusOf,
   initialPickerViewOf,
+  isCustomRangeSelected,
   isPeriodSelected,
   type PickerPeriod,
   type PickerRow,
@@ -366,7 +367,7 @@ export function DateRangePicker({
         ? customRangeText.option
         : pickerText.afterPublish
 
-  const isCustomSelected = route.window === 'custom'
+  const isCustomSelected = isCustomRangeSelected(route, bounds)
   const isAfterPublishSelected = isWindowAfterPublish(route.window)
 
   const initialFocus = () =>
