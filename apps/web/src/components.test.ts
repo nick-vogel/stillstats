@@ -259,8 +259,22 @@ describe('a switch with a hint', () => {
       createElement(Switch, { label: 'A label', checked: true, onChange: noop }),
     )
 
+    expect(plain).toMatch(/^<label class="list-switch"><input type="checkbox" role="switch"/)
     expect(plain).not.toContain('aria-describedby')
     expect(plain).not.toContain('switch-hint')
+  })
+
+  // stillstats#520: a hint that has not come yet keeps the hint's wrapper, so the input stays the
+  // same element when it comes, and the switch is described by nothing until then.
+  test('with a hint still to come, is described by nothing and keeps the hint wrapper', () => {
+    const waiting = markupOf(
+      createElement(Switch, { label: 'A label', hint: null, checked: true, onChange: noop }),
+    )
+
+    expect(waiting).toMatch(
+      /^<div class="hinted-switch"><label class="list-switch"><input type="checkbox" role="switch"[^>]*\/>A label<\/label><\/div>$/,
+    )
+    expect(waiting).not.toContain('aria-describedby')
   })
 })
 

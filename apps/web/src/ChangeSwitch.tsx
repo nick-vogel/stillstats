@@ -25,11 +25,12 @@ export function ChangeSwitch({
   const { saved, save } = usePreferences()
   const name = changeSwitchNameOf(route, bounds, dateRangePicker)
   if (name === null) return null
-  const dates = dateRangePicker ? changeSwitchDatesOf(route, bounds) : null
   return (
     <Switch
       label={name}
-      {...(dates === null ? {} : { hint: dates })}
+      // With the picker on, the dates come and go with the bounds, and a null keeps the switch's
+      // element across that, so its focus stays (stillstats#520). With it off there are none.
+      {...(dateRangePicker ? { hint: changeSwitchDatesOf(route, bounds) } : {})}
       checked={compareToEarlierRangeOf(saved)}
       onChange={(on) => {
         save({ compareToEarlierRange: on })
