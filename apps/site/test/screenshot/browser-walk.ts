@@ -8284,8 +8284,14 @@ try {
   const pickerPanel = `document.querySelector('[data-slot="date-range-panel"], [data-slot="date-range-sheet"]')`
   const pickerField = `document.querySelector('[data-slot="date-range-trigger"]')`
 
-  /** Opens the picker with a real press on its field, and waits for its year of months. */
-  async function openPickerByPress(where: string): Promise<void> {
+  /**
+   * Opens the picker with a real press on its field, and waits for `shown`, by default its year of
+   * months.
+   */
+  async function openPickerByPress(
+    where: string,
+    shown = { slot: 'picker-year', name: 'year of months' },
+  ): Promise<void> {
     await waitFor(`${pickerField} !== null`, `In ${where} no date range field`)
     const field = (await evaluate(`(() => {
       const box = ${pickerField}.getBoundingClientRect()
@@ -8293,8 +8299,8 @@ try {
     })()`)) as { x: number; y: number }
     await pressAt(field.x, field.y)
     await waitFor(
-      `${pickerPanel}?.querySelector('[data-slot="picker-year"]') != null`,
-      `In ${where} a press on the date range field opened no year of months`,
+      `${pickerPanel}?.querySelector('[data-slot="${shown.slot}"]') != null`,
+      `In ${where} a press on the date range field opened no ${shown.name}`,
     )
     await waitFor(
       `${pickerPanel}?.contains(document.activeElement) === true`,
@@ -8554,6 +8560,76 @@ try {
         }),
       )
     }
+  }
+
+  // stillstats#526: in the phone sheet at 375x812 and 375x667, in light mode, After publish's list,
+  // which the picker opens on for First 7 days, and Custom range's calendar, opened by a real press
+  // on Custom range, start at the top of the choices' scroll box. Each fails when a control there
+  // that real Tabs reach shows its focus ring past that box on any side, or when none shows a ring.
+  for (const height of [812, 667]) {
+    await walk(
+      `state: After publish and Custom range show whole focus rings at 375x${height}`,
+      () =>
+        withPicker(async () => {
+          await send('Emulation.setDeviceMetricsOverride', {
+            width: 375,
+            height,
+            deviceScaleFactor: 2,
+            mobile: true,
+          })
+          for (const view of ['After publish', 'Custom range']) {
+            const where = `${view} in light mode at 375x${height}`
+            if (view === 'After publish') {
+              await goTo({ path: '/app/?window=first7', page: false })
+              await openPickerByPress(where, { slot: 'picker-list', name: 'After publish list' })
+            } else {
+              await goTo({ path: '/app/?window=last28', page: false })
+              await openPickerByPress(where)
+              const custom = await centreOf(await control('button', 'Custom range'))
+              await pressAt(custom.x, custom.y)
+              await waitFor(
+                `${pickerPanel}?.querySelector('.date-picker-custom button') != null`,
+                `In ${where} a press on Custom range showed no calendar`,
+              )
+            }
+            const rings: { name: string; ring: number; past: number }[] = []
+            for (let tab = 0; tab < 16; tab++) {
+              await pressKey('Tab', 9)
+              const ring = (await evaluate(`(() => {
+              const scroll = ${pickerPanel}.querySelector('[data-slot="picker-scroll"]')
+              const focused = document.activeElement
+              if (!scroll.contains(focused)) return null
+              const style = getComputedStyle(focused)
+              const ring =
+                style.outlineStyle === 'none'
+                  ? 0
+                  : parseFloat(style.outlineWidth) + Math.max(0, parseFloat(style.outlineOffset))
+              const box = focused.getBoundingClientRect()
+              const port = scroll.getBoundingClientRect()
+              const top = port.top + scroll.clientTop
+              const left = port.left + scroll.clientLeft
+              return {
+                name: focused.getAttribute('aria-label') ?? focused.textContent.trim(),
+                ring,
+                past: Math.max(
+                  top - (box.top - ring),
+                  box.bottom + ring - (top + scroll.clientHeight),
+                  left - (box.left - ring),
+                  box.right + ring - (left + scroll.clientWidth),
+                ),
+              }
+            })()`)) as { name: string; ring: number; past: number } | null
+              if (ring) rings.push(ring)
+            }
+            const cut = rings.filter(({ past }) => past > 0.5)
+            if (!rings.some(({ ring }) => ring > 0) || cut.length > 0) {
+              throw new Error(
+                `In ${where} a focus ring runs past the choices' box, or none shows: ${JSON.stringify(cut.length > 0 ? cut : rings)}`,
+              )
+            }
+          }
+        }),
+    )
   }
 
   await walk('state: Previous year and November put November 2025 in the address', () =>
