@@ -4820,8 +4820,8 @@
   color: inherit;
 }
 
-/* The year on view is one full-width row, its name on the left and its dates on the right, over
-   the two years before it as a pair. */
+/* The latest year is one full-width row, its name on the left and its dates on the right, over
+   the two years before it as a pair. An older year on view adds a row like it above them. */
 .date-picker-years {
   display: grid;
   gap: 0.5rem;

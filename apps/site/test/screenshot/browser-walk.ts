@@ -8562,6 +8562,264 @@ try {
     }
   }
 
+  // stillstats#529: in light mode at 1440x900 and 375x812, with every API answer that carries the
+  // channel's bounds rewritten to a creation day of 8 March 2021, so the channel has six years, the
+  // picker opened by a real press and browsed back by real presses on "Previous year" to 2021, its
+  // first year. Each fails when the year buttons are not Part of 2021 as a full-width row over 2026
+  // to date as a full-width row over the pair of 2025 and 2024, when a full-width row's dates do
+  // not sit on its name's row, right of the name and inside its button, when the pair is not side
+  // by side under them, when a button's or a month's text is cut or the four columns run past the
+  // choices' box, when the heading, Close or the two actions are off the screen, when on the
+  // desktop panel the year of months is not beside Recent or Recent's rows do not fill its column,
+  // when the last year button cannot scroll whole into the choices' box, or when a real Tab from
+  // the last Recent row does not go through the arrows, 2021's months from March, the four year
+  // buttons and on to Custom range, in that order. The sheet at 375x812 may scroll in this state.
+  type Edges = { left: number; top: number; right: number; bottom: number }
+  const olderCreationDay = '2021-03-08'
+  let rewriteBounds = false
+  listen(({ method, params }) => {
+    if (!rewriteBounds || method !== 'Fetch.requestPaused') return
+    const { requestId, responseStatusCode, responseHeaders } = params as {
+      requestId: string
+      responseStatusCode?: number
+      responseHeaders?: { name: string; value: string }[]
+    }
+    if (responseStatusCode === undefined) return
+    void (async () => {
+      const { body, base64Encoded } = (await send('Fetch.getResponseBody', { requestId })) as {
+        body: string
+        base64Encoded: boolean
+      }
+      const text = base64Encoded ? Buffer.from(body, 'base64').toString('utf8') : body
+      let answer: unknown
+      try {
+        answer = JSON.parse(text)
+      } catch {
+        answer = null
+      }
+      if (answer === null || typeof answer !== 'object' || !('creationDay' in answer)) {
+        await send('Fetch.continueResponse', { requestId })
+        return
+      }
+      await send('Fetch.fulfillRequest', {
+        requestId,
+        responseCode: responseStatusCode,
+        responseHeaders: (responseHeaders ?? []).filter(
+          ({ name }) => !['content-length', 'content-encoding'].includes(name.toLowerCase()),
+        ),
+        body: Buffer.from(JSON.stringify({ ...answer, creationDay: olderCreationDay })).toString(
+          'base64',
+        ),
+      })
+    })()
+  })
+  const expectedFirstYearTabOrder = [
+    'button Previous year',
+    'button Next year',
+    'button 8 to 31 March 2021',
+    ...[
+      'April',
+      'May',
+      'June',
+      'July',
+      'August',
+      'September',
+      'October',
+      'November',
+      'December',
+    ].map((month) => `button ${month} 2021`),
+    'button Part of 2021, 8 March to 31 December 2021',
+    'button 2026 to date, 1 January to 13 October 2026',
+    'button All of 2025',
+    'button All of 2024',
+    'button Custom range',
+  ]
+  for (const { name, size, mobile } of pickerSizes.filter(({ name }) =>
+    ['1440x900', '375x812'].includes(name),
+  )) {
+    await walk(`state: browsed back to a six-year channel's first year at ${name}`, () =>
+      withPicker(async () => {
+        const where = `light mode at ${name} browsed back to 2021`
+        await send('Emulation.setDeviceMetricsOverride', { ...size, mobile })
+        rewriteBounds = true
+        await send('Fetch.enable', {
+          patterns: [{ urlPattern: '*/api/channels/*', requestStage: 'Response' }],
+        })
+        try {
+          await goTo({ path: '/app/?window=last28', page: false })
+          await openPickerByPress(where)
+          for (const year of [2025, 2024, 2023, 2022, 2021]) {
+            const previous = await centreOf(await control('button', 'Previous year'))
+            await pressAt(previous.x, previous.y)
+            await waitFor(
+              `${pickerPanel}?.querySelector('[data-slot="picker-year-heading"]')?.textContent === '${year}'`,
+              `In ${where} Previous year did not show ${year}`,
+            )
+          }
+          const read = (await evaluate(`(() => {
+            const panel = ${pickerPanel}
+            const box = (element) => {
+              const rect = element.getBoundingClientRect()
+              return { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom }
+            }
+            const onScreen = (element) => {
+              const rect = element.getBoundingClientRect()
+              return rect.top >= 0 && rect.left >= 0 && rect.bottom <= innerHeight && rect.right <= innerWidth
+            }
+            const recent = panel.querySelector('[data-slot="picker-recent"]')
+            const rows = recent.querySelectorAll('button')
+            const scroll = panel.querySelector('[data-slot="picker-scroll"]')
+            const buttons = panel.querySelector('[data-slot="picker-year-buttons"]')
+            const months = [...panel.querySelectorAll('[data-slot="picker-months"] button')]
+            const wide = [...buttons.querySelectorAll(':scope > button')].map((button) => {
+              const label = button.querySelector('[data-slot="picker-year-label"]')
+              const dates = button.querySelector('[data-slot="picker-year-dates"]')
+              return { label: label?.textContent ?? null, button: box(button), name: label && box(label), dates: dates && box(dates) }
+            })
+            const pair = [...buttons.querySelectorAll('.date-picker-years-pair > button')].map((button) => ({
+              label: button.querySelector('[data-slot="picker-year-label"]')?.textContent ?? null,
+              button: box(button),
+            }))
+            const cut = [...panel.querySelectorAll('[data-slot="picker-months"] button span, [data-slot="picker-year-buttons"] button span')]
+              .filter((span) => !span.querySelector('span') && span.scrollWidth > span.clientWidth + 0.5)
+              .map((span) => span.textContent)
+            const actions = [...panel.querySelectorAll('[data-slot="picker-actions"] button')]
+            const last = buttons.querySelectorAll('button')
+            last[last.length - 1].scrollIntoView({ block: 'nearest' })
+            const port = scroll.getBoundingClientRect()
+            const lastBox = last[last.length - 1].getBoundingClientRect()
+            const read = {
+              recent: box(recent),
+              lastRecentRow: box(rows[rows.length - 1]),
+              year: box(panel.querySelector('[data-slot="picker-year"]')),
+              buttons: box(buttons),
+              wide,
+              pair,
+              cut,
+              rowTops: [0, 4, 8].map((first) => months.slice(first, first + 4).map((cell) => Math.round(cell.getBoundingClientRect().top))),
+              lastCellRight: Math.max(...months.map((cell) => cell.getBoundingClientRect().right)),
+              scroll: { right: port.right, clientWidth: scroll.clientWidth, scrollWidth: scroll.scrollWidth, scrollHeight: scroll.scrollHeight, clientHeight: scroll.clientHeight },
+              lastWhole: lastBox.top >= port.top - 0.5 && lastBox.bottom <= port.top + scroll.clientTop + scroll.clientHeight + 0.5,
+              headingOnScreen: onScreen(panel.querySelector('h2')),
+              closeOnScreen: onScreen(panel.querySelector('button[aria-label="Close date range"]')),
+              actions: actions.length,
+              actionsOnScreen: actions.every(onScreen),
+            }
+            scroll.scrollTop = 0
+            return read
+          })()`)) as {
+            recent: Edges
+            lastRecentRow: Edges
+            year: Edges
+            buttons: Edges
+            wide: { label: string | null; button: Edges; name: Edges | null; dates: Edges | null }[]
+            pair: { label: string | null; button: Edges }[]
+            cut: string[]
+            rowTops: number[][]
+            lastCellRight: number
+            scroll: {
+              right: number
+              clientWidth: number
+              scrollWidth: number
+              scrollHeight: number
+              clientHeight: number
+            }
+            lastWhole: boolean
+            headingOnScreen: boolean
+            closeOnScreen: boolean
+            actions: number
+            actionsOnScreen: boolean
+          }
+          const [extra, latest] = read.wide
+          const [first, second] = read.pair
+          const fullWidth = (part: Edges) =>
+            Math.abs(part.left - read.buttons.left) < 1 &&
+            Math.abs(part.right - read.buttons.right) < 1
+          const datesRight = ({ button, name, dates }: (typeof read.wide)[number]) =>
+            name !== null &&
+            dates !== null &&
+            dates.left >= name.right &&
+            dates.top < name.bottom &&
+            dates.bottom > name.top &&
+            dates.left >= button.left - 0.5 &&
+            dates.right <= button.right + 0.5
+          const stacked =
+            read.wide.length === 2 &&
+            read.pair.length === 2 &&
+            extra?.label === 'Part of 2021' &&
+            latest?.label === '2026 to date' &&
+            first?.label === '2025' &&
+            second?.label === '2024' &&
+            read.wide.every(({ button }) => fullWidth(button)) &&
+            read.wide.every(datesRight) &&
+            latest.button.top >= extra.button.bottom &&
+            first.button.top >= latest.button.bottom &&
+            Math.abs(first.button.top - second.button.top) < 1 &&
+            second.button.left >= first.button.right
+          if (!stacked) {
+            throw new Error(
+              `In ${where} the year buttons are not Part of 2021 over 2026 to date over 2025 and 2024: ${JSON.stringify({ wide: read.wide, pair: read.pair, buttons: read.buttons })}`,
+            )
+          }
+          const fourColumns = read.rowTops.every(
+            (row) => row.length === 4 && row.every((top) => top === row[0]),
+          )
+          if (
+            !fourColumns ||
+            read.lastCellRight > read.scroll.right ||
+            read.scroll.scrollWidth > read.scroll.clientWidth ||
+            read.cut.length > 0
+          ) {
+            throw new Error(
+              `In ${where} the four columns or the year buttons do not fit: ${JSON.stringify({ rowTops: read.rowTops, lastCellRight: read.lastCellRight, scroll: read.scroll, cut: read.cut })}`,
+            )
+          }
+          if (
+            !read.headingOnScreen ||
+            !read.closeOnScreen ||
+            read.actions !== 2 ||
+            !read.actionsOnScreen ||
+            !read.lastWhole
+          ) {
+            throw new Error(
+              `In ${where} the heading, Close, the two actions or the last year button are out of reach: ${JSON.stringify(read)}`,
+            )
+          }
+          if (
+            !mobile &&
+            (read.year.left < read.recent.right ||
+              Math.abs(read.year.top - read.recent.top) >= 2 ||
+              Math.abs(read.lastRecentRow.bottom - read.recent.bottom) > 1)
+          ) {
+            throw new Error(
+              `In ${where} the year of months is not beside Recent, or Recent's rows do not fill its column: ${JSON.stringify({ recent: read.recent, lastRow: read.lastRecentRow, year: read.year })}`,
+            )
+          }
+          console.log(
+            `stillstats#529 ${where}: choices' scroll box ${read.scroll.clientHeight}px tall holding ${read.scroll.scrollHeight}px`,
+          )
+
+          await evaluate(`(() => {
+            const rows = ${pickerPanel}.querySelectorAll('[data-slot="picker-recent"] button')
+            rows[rows.length - 1].focus()
+          })()`)
+          const order: string[] = []
+          for (let tab = 0; tab < expectedFirstYearTabOrder.length; tab++) {
+            await pressKey('Tab', 9)
+            order.push(await focusedRoleAndName())
+          }
+          if (JSON.stringify(order) !== JSON.stringify(expectedFirstYearTabOrder)) {
+            throw new Error(
+              `In ${where} Tab from the last Recent row goes ${JSON.stringify(order)}`,
+            )
+          }
+        } finally {
+          rewriteBounds = false
+        }
+      }),
+    )
+  }
+
   // stillstats#526: in the phone sheet at 375x812 and 375x667, in light mode, After publish's list,
   // which the picker opens on for First 7 days, and Custom range's calendar, opened by a real press
   // on Custom range, start at the top of the choices' scroll box. Each fails when a control there

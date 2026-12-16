@@ -238,13 +238,27 @@ export interface PickerPeriod {
   range: CustomRange | null
 }
 
-/** One year of months: its twelve cells and the year buttons below them. */
+/**
+ * One year of months: its twelve cells and the year buttons below them, which always offer the
+ * channel's three latest years whatever year is on view (stillstats#529).
+ */
 export interface YearOfMonths {
   year: number
   months: PickerPeriod[]
-  /** The full-width button for the year on view, null when a month covers the same days. */
+  /**
+   * The full-width button for the year on view, above the latest three, only when it is older
+   * than them; null otherwise, or when a month on view covers the same days.
+   */
   shownYear: PickerPeriod | null
-  /** The buttons for the two years before, each omitted when wholly before the creation day. */
+  /**
+   * The full-width button for the year of the last processed day, null when a month on view
+   * covers the same days.
+   */
+  latestYear: PickerPeriod | null
+  /**
+   * The pair: the buttons for the two years before the latest, each omitted when wholly before
+   * the creation day or when a month on view covers the same days.
+   */
   earlierYears: PickerPeriod[]
   /** Whether the arrows can browse to the year before and the year after. */
   previous: boolean
@@ -280,15 +294,11 @@ function monthCellOf(
 }
 
 /**
- * The button for the year on view: "2026 to date", "All of 2025" or "Part of 2022". A part of a
- * year is spoken by its name, then its dates in full, "2026 to date, 1 January to 12 December
- * 2026" (stillstats#493, Decisions, item 3.17).
+ * A full-width year button, for the latest year or an older year on view: "2026 to date", "All of
+ * 2025" or "Part of 2022". A part of a year is spoken by its name, then its dates in full, "2026
+ * to date, 1 January to 12 December 2026" (stillstats#493, Decisions, item 3.17).
  */
-function shownYearButtonOf(
-  year: number,
-  bounds: RangeBounds,
-  locale?: string,
-): PickerPeriod | null {
+function wideYearButtonOf(year: number, bounds: RangeBounds, locale?: string): PickerPeriod | null {
   const whole = yearRangeOf(year)
   const range = clippedOf(whole, bounds)
   if (!range) return null
@@ -306,7 +316,7 @@ function shownYearButtonOf(
   }
 }
 
-/** A button for one of the two years before the one on view: "2025", or with its dates if cut. */
+/** A button of the pair, one of the two years before the latest: "2025", or with its dates if cut. */
 function earlierYearButtonOf(
   year: number,
   bounds: RangeBounds,
@@ -337,8 +347,10 @@ function lastYearOf({ lastProcessedDay }: RangeBounds): number {
  * year of its last processed day, or null until the bounds give a processed day on or after the
  * creation day, since every choice in it is dated. Each month and year is cut to the bounds: a
  * month wholly outside them has no range, a partial month gives its days, and a year wholly before
- * the creation day has no button. The year on view loses its button when a month covers the same
- * days, so January stays and the year to date goes.
+ * the creation day has no button. The year buttons always offer the latest year and the two before
+ * it, with a button for the year on view above them only when it is older than those three
+ * (stillstats#529). A year button goes when a month on view covers the same days, so January stays
+ * and the year to date goes.
  */
 export function yearOfMonthsOf(
   year: number,
@@ -352,14 +364,15 @@ export function yearOfMonthsOf(
   const months = Array.from({ length: 12 }, (_, index) =>
     monthCellOf(shown, index + 1, bounds, locale),
   )
-  const shownYear = shownYearButtonOf(shown, bounds, locale)
-  const coveredByMonth = months.some(({ range }) => sameRange(range, shownYear?.range ?? null))
+  const uncovered = (button: PickerPeriod | null) =>
+    button && !months.some(({ range }) => sameRange(range, button.range)) ? button : null
   return {
     year: shown,
     months,
-    shownYear: coveredByMonth ? null : shownYear,
-    earlierYears: [shown - 1, shown - 2]
-      .map((each) => earlierYearButtonOf(each, bounds, locale))
+    shownYear: shown < last - 2 ? uncovered(wideYearButtonOf(shown, bounds, locale)) : null,
+    latestYear: uncovered(wideYearButtonOf(last, bounds, locale)),
+    earlierYears: [last - 1, last - 2]
+      .map((each) => uncovered(earlierYearButtonOf(each, bounds, locale)))
       .filter((each): each is PickerPeriod => each !== null),
     previous: first === null || shown > first,
     next: shown < last,
@@ -398,7 +411,7 @@ export function isCustomRangeSelected(route: Route, bounds: RangeBounds | null):
 
 /** Whether a month or a year button of `shown` applies exactly `range`. */
 function isPinnedIn(shown: YearOfMonths, range: CustomRange): boolean {
-  const periods = [...shown.months, shown.shownYear, ...shown.earlierYears]
+  const periods = [...shown.months, shown.shownYear, shown.latestYear, ...shown.earlierYears]
   return periods.some((period) => sameRange(period?.range ?? null, range))
 }
 
