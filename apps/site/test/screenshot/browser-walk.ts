@@ -8687,6 +8687,78 @@ try {
     }),
   )
 
+  // stillstats#526: in the phone sheet at 320x568, in light mode, with Custom range selected for 1
+  // to 10 October 2026, and with After publish selected for First 7 days and Back pressed. Fails
+  // when Custom range and After publish are not side by side, or when either's name is cut or its
+  // text runs past its button or onto its chevron.
+  await walk('state: a selected action keeps its name clear of its chevron at 320x568', () =>
+    withPicker(async () => {
+      await send('Emulation.setDeviceMetricsOverride', {
+        width: 320,
+        height: 568,
+        deviceScaleFactor: 2,
+        mobile: true,
+      })
+      for (const selected of ['Custom range', 'After publish']) {
+        const where = `light mode at 320x568 with ${selected} selected`
+        if (selected === 'Custom range') {
+          await goTo({ path: '/app/?window=custom&from=2026-10-01&to=2026-10-10', page: false })
+          await openPickerByPress(where)
+        } else {
+          await goTo({ path: '/app/?window=first7', page: false })
+          await openPickerByPress(where, { slot: 'picker-list', name: 'After publish list' })
+          const back = await centreOf(await control('button', 'Back to date ranges'))
+          await pressAt(back.x, back.y)
+          await waitFor(
+            `${pickerPanel}?.querySelector('[data-slot="picker-actions"]') != null`,
+            `In ${where} Back showed no actions`,
+          )
+        }
+        const actions = (await evaluate(`(() =>
+          [...${pickerPanel}.querySelectorAll('[data-slot="picker-actions"] button')].map((action) => {
+            const label = action.querySelector('[data-slot="picker-row-label"]')
+            const text = document.createRange()
+            text.selectNodeContents(label)
+            const words = text.getBoundingClientRect()
+            const button = action.getBoundingClientRect()
+            return {
+              pressed: action.getAttribute('aria-pressed'),
+              top: button.top,
+              left: button.left,
+              right: button.right,
+              cut: label.scrollWidth > label.clientWidth + 0.5,
+              clear:
+                words.right <= action.querySelector('.date-picker-action-chevron').getBoundingClientRect().left + 0.5 &&
+                words.left >= button.left - 0.5,
+            }
+          })
+        )()`)) as {
+          pressed: string | null
+          top: number
+          left: number
+          right: number
+          cut: boolean
+          clear: boolean
+        }[]
+        const [custom, afterPublish] = actions
+        const sideBySide =
+          custom !== undefined &&
+          afterPublish !== undefined &&
+          Math.abs(custom.top - afterPublish.top) < 1 &&
+          afterPublish.left >= custom.right
+        if (
+          !sideBySide ||
+          !actions.some(({ pressed }) => pressed === 'true') ||
+          actions.some(({ cut, clear }) => cut || !clear)
+        ) {
+          throw new Error(
+            `In ${where} an action's name is cut or runs onto its chevron: ${JSON.stringify(actions)}`,
+          )
+        }
+      }
+    }),
+  )
+
   await walk('state: Previous year and November put November 2025 in the address', () =>
     withPicker(async () => {
       const where = 'light mode at 1440x900'

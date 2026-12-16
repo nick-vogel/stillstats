@@ -5003,8 +5003,13 @@
   }
 
   .date-picker-actions-pair .date-picker-action {
+    gap: 0.375rem;
     padding-inline: 0.4375rem;
     font-size: 0.9375rem;
+  }
+
+  .date-picker-actions-pair .date-picker-row-label {
+    white-space: normal;
   }
 
   .date-picker-actions-pair .date-picker-row-main {
