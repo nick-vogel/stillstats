@@ -1,5 +1,12 @@
-import type { RangeBounds, VideoWindow } from '@creator-analytics/api-types'
-import { ArrowLeftIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, XIcon } from 'lucide-react'
+import type { CustomRange, RangeBounds, VideoWindow } from '@creator-analytics/api-types'
+import {
+  ArrowLeftIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  XIcon,
+} from 'lucide-react'
 import { type ReactNode, Suspense, useEffect, useId, useRef, useState } from 'react'
 import { Dialog, DialogSheet, DialogTrigger } from '@/components/ui/dialog'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -8,6 +15,7 @@ import { ChunkErrorBoundary } from './ChunkErrorBoundary.tsx'
 import {
   appliedOf,
   type BarMove,
+  customApplyOf,
   dateRangeLabel,
   dayPickedOf,
   dismissedOf,
@@ -21,12 +29,18 @@ import { customRangeText } from './custom-range.ts'
 import {
   customRangeStatusOf,
   initialPickerViewOf,
+  isCustomRangeSelected,
+  isPeriodSelected,
+  type PickerPeriod,
   type PickerRow,
   type PickerView,
   pickerFieldOf,
   pickerModelOf,
   pickerText,
+  pickerYearOf,
   rowAccessibleNameOf,
+  type YearOfMonths,
+  yearOfMonthsOf,
 } from './date-range-picker.ts'
 import { FocusDayOnShow, LazyCustomRangeCalendar } from './LazyCustomRangeCalendar.tsx'
 import { everyMetric, type MetricSet } from './metric-set.ts'
@@ -76,16 +90,153 @@ function ChoiceRow({
   )
 }
 
+function PeriodButton({
+  period,
+  selected,
+  kind,
+  onSelect,
+}: {
+  period: PickerPeriod
+  selected: boolean
+  kind: 'month' | 'year'
+  onSelect: (range: CustomRange) => void
+}) {
+  const { range } = period
+  return (
+    <button
+      type="button"
+      className={kind === 'month' ? 'date-picker-month' : 'date-picker-year-button'}
+      aria-label={period.name}
+      aria-pressed={selected}
+      data-selected={selected ? 'true' : undefined}
+      disabled={!range}
+      onClick={range ? () => onSelect(range) : undefined}
+    >
+      <span className="date-picker-period-main">
+        <span className="date-picker-check" data-slot="picker-check" aria-hidden="true">
+          {selected && <CheckIcon className="size-4" />}
+        </span>
+        <span className="date-picker-period-label" data-slot={`picker-${kind}-label`}>
+          {period.label}
+        </span>
+      </span>
+      {period.dates && (
+        <span
+          className="date-picker-period-dates"
+          data-slot={`picker-${kind}-dates`}
+          aria-hidden="true"
+        >
+          {period.dates}
+        </span>
+      )}
+    </button>
+  )
+}
+
+/**
+ * The year of months beside Recent (stillstats#499): the year between arrows that browse it and
+ * never change the report, its twelve months in four columns, and the button for the year on view
+ * over the buttons for the two years before it. A month or a year applies its days at once.
+ */
+function YearOfMonthsSection({
+  shown,
+  route,
+  onBrowse,
+  onSelect,
+}: {
+  shown: YearOfMonths
+  route: Route
+  onBrowse: (year: number) => void
+  onSelect: (range: CustomRange) => void
+}) {
+  const headingId = useId()
+  const { shownYear, earlierYears } = shown
+  const arrow = (name: string, enabled: boolean, year: number, icon: ReactNode) => (
+    <button
+      type="button"
+      className="date-picker-icon-button"
+      aria-label={name}
+      aria-disabled={!enabled}
+      onClick={enabled ? () => onBrowse(year) : undefined}
+    >
+      {icon}
+    </button>
+  )
+  return (
+    <section className="date-picker-year" aria-labelledby={headingId} data-slot="picker-year">
+      <div className="date-picker-year-bar">
+        {arrow(
+          pickerText.previousYear,
+          shown.previous,
+          shown.year - 1,
+          <ChevronLeftIcon className="size-4" aria-hidden="true" />,
+        )}
+        <h3
+          id={headingId}
+          className="date-picker-year-heading"
+          aria-live="polite"
+          data-slot="picker-year-heading"
+        >
+          {shown.year}
+        </h3>
+        {arrow(
+          pickerText.nextYear,
+          shown.next,
+          shown.year + 1,
+          <ChevronRightIcon className="size-4" aria-hidden="true" />,
+        )}
+      </div>
+      <div className="date-picker-months" data-slot="picker-months">
+        {shown.months.map((month) => (
+          <PeriodButton
+            key={month.name}
+            period={month}
+            kind="month"
+            selected={isPeriodSelected(month, route)}
+            onSelect={onSelect}
+          />
+        ))}
+      </div>
+      {(shownYear || earlierYears.length > 0) && (
+        <div className="date-picker-years" data-slot="picker-year-buttons">
+          {shownYear && (
+            <PeriodButton
+              period={shownYear}
+              kind="year"
+              selected={isPeriodSelected(shownYear, route)}
+              onSelect={onSelect}
+            />
+          )}
+          {earlierYears.length > 0 && (
+            <div className="date-picker-years-pair">
+              {earlierYears.map((year) => (
+                <PeriodButton
+                  key={year.label}
+                  period={year}
+                  kind="year"
+                  selected={isPeriodSelected(year, route)}
+                  onSelect={onSelect}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  )
+}
+
 /**
  * The shared date range picker behind `release_date_range_picker` (stillstats#498): a field button
  * that opens a panel anchored under it on desktop (`>= 40rem`) and a modal bottom sheet on phones.
  *
  * The main view shows the heading "Date range", the full processed date once `bounds` are known,
- * the Recent rows with their resolved dates beside the rolling ones (leaving room in
- * `.date-picker-columns` for stillstats#499's month grid beside Recent on desktop and below it on
- * phones), and the action rows "Custom range" and "After publish". Opening and moving between views
- * read no metrics and send no event; choosing a row or pressing Apply navigates once and sends the
- * existing window change event.
+ * the Recent rows with their resolved dates beside the rolling ones, the year of months beside
+ * Recent on desktop and below it on phones once `bounds` give dated choices (stillstats#499), and
+ * the action rows "Custom range" and "After publish". Opening, moving between views and browsing
+ * the years read no metrics and send no event; choosing a row, a month or a year, or pressing
+ * Apply, navigates once and sends the existing window change event. A month or a year applies its
+ * days as a custom range, through the same validation and navigation as Apply.
  */
 export function DateRangePicker({
   route,
@@ -107,6 +258,7 @@ export function DateRangePicker({
   const open = openForView === viewKey
   const [view, setView] = useState<PickerView>(() => initialPickerViewOf(route))
   const [draft, setDraft] = useState(untouchedRangeDraft)
+  const [browsedYear, setBrowsedYear] = useState<number | null>(null)
 
   const kept = draftOnViewOf(draft, route)
   if (kept !== draft) setDraft(kept)
@@ -122,6 +274,9 @@ export function DateRangePicker({
   const pendingFocus = useRef<'selected' | 'custom-action' | 'after-publish-action' | null>(null)
 
   const model = pickerModelOf(route, bounds, metrics)
+  const openingYear = pickerYearOf(route, bounds)
+  const yearOfMonths =
+    openingYear === null ? null : yearOfMonthsOf(browsedYear ?? openingYear, bounds)
   const field = pickerFieldOf(route, new Date().getFullYear())
 
   useEffect(() => {
@@ -144,6 +299,7 @@ export function DateRangePicker({
     pendingFocus.current = null
     setView(initialPickerViewOf(route))
     setDraft(untouchedRangeDraft)
+    setBrowsedYear(null)
     setOpenForView(viewKey)
   }
 
@@ -166,6 +322,14 @@ export function DateRangePicker({
     setOpenForView(null)
     setDraft(step.draft)
     onMove(step.move)
+  }
+
+  function choosePeriod(range: CustomRange) {
+    const applied = customApplyOf(route, range.from, range.to, bounds)
+    if (applied && 'error' in applied) return
+    setOpenForView(null)
+    setDraft(untouchedRangeDraft)
+    onMove(applied)
   }
 
   function openCustomView() {
@@ -203,7 +367,7 @@ export function DateRangePicker({
         ? customRangeText.option
         : pickerText.afterPublish
 
-  const isCustomSelected = route.window === 'custom'
+  const isCustomSelected = isCustomRangeSelected(route, bounds)
   const isAfterPublishSelected = isWindowAfterPublish(route.window)
 
   const initialFocus = () =>
@@ -265,6 +429,14 @@ export function DateRangePicker({
                 ))}
               </div>
             </section>
+            {yearOfMonths && (
+              <YearOfMonthsSection
+                shown={yearOfMonths}
+                route={route}
+                onBrowse={setBrowsedYear}
+                onSelect={choosePeriod}
+              />
+            )}
           </div>
         )}
 
