@@ -13,6 +13,7 @@ import {
   dateRangeTriggerIn,
   fakeChannel,
   pickerApi,
+  pickerDialog,
   type RenderedApp,
   readerLocale,
   renderApp,
@@ -572,5 +573,56 @@ describe('naming what is pinned (stillstats#499)', () => {
     expect(enabledMonths()).toEqual([
       { label: 'Dec', dates: '8 to 12', name: '8 to 12 December 2026' },
     ])
+  })
+})
+
+describe('view changes under an open picker (stillstats#521)', () => {
+  test('browser Back then Forward under an open picker leaves it closed and resets the browsed year on next open', async () => {
+    readerLocale('en-GB')
+    pickerApi(true, { lastProcessedDay: '2026-12-12', creationDay: '2022-05-03' })
+    rendered = await renderApp('?window=last7')
+
+    const firstOpen = await openPicker()
+    const last28 = [...firstOpen.querySelectorAll<HTMLButtonElement>('button')].find(
+      (button) => textOf(button.querySelector('[data-slot="picker-row-label"]')) === 'Last 28 days',
+    )
+    if (!last28) throw new Error('No Last 28 days button')
+    await click(last28)
+    expect(window.location.search).toBe('')
+    expect(pickerDialog()).toBeNull()
+
+    const dialog = await openPicker()
+    await click(arrow('Previous year'))
+    await click(arrow('Previous year'))
+    expect(shownYear()).toBe('2024')
+
+    // Moving to Custom range and back inside the same open session keeps the browsed year.
+    const customAction = [...dialog.querySelectorAll<HTMLButtonElement>('button')].find(
+      (button) => textOf(button) === 'Custom range',
+    )
+    if (!customAction) throw new Error('No Custom range action')
+    await click(customAction)
+    const back = dialog.querySelector<HTMLButtonElement>('button[aria-label="Back to date ranges"]')
+    if (!back) throw new Error('No Back to date ranges button')
+    await click(back)
+    expect(shownYear()).toBe('2024')
+
+    await act(async () => {
+      window.history.replaceState(null, '', '/?window=last7')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    await settle()
+    expect(pickerDialog()).toBeNull()
+
+    await act(async () => {
+      window.history.replaceState(null, '', '/')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    await settle()
+    expect(pickerDialog()).toBeNull()
+    expect(requirePickerField().getAttribute('aria-expanded')).toBe('false')
+
+    await openPicker()
+    expect(shownYear()).toBe('2026')
   })
 })

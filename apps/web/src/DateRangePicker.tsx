@@ -260,6 +260,11 @@ export function DateRangePicker({
   const [draft, setDraft] = useState(untouchedRangeDraft)
   const [browsedYear, setBrowsedYear] = useState<number | null>(null)
 
+  if (openForView !== null && openForView !== viewKey) {
+    setOpenForView(null)
+    setBrowsedYear(null)
+  }
+
   const kept = draftOnViewOf(draft, route)
   if (kept !== draft) setDraft(kept)
   const { fields, error } = rangeFieldsOf(kept, route, bounds)
