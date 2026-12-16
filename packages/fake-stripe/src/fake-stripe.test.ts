@@ -189,4 +189,43 @@ describe('fake Stripe SDK wire conformance', () => {
     expect(released.status).toBe('released')
     expect((await client.subscriptions.retrieve('sub_fake')).schedule).toBeNull()
   })
+
+  test('a second cancellation of a canceled subscription is refused', async () => {
+    const { stripe, client } = await started()
+    stripe.addSubscription({
+      id: 'sub_fake',
+      customer: 'cus_fake',
+      periodStart,
+      periodEnd,
+      amountPaid: 700,
+    })
+    await client.subscriptions.cancel('sub_fake')
+
+    await expect(client.subscriptions.cancel('sub_fake')).rejects.toMatchObject({ statusCode: 400 })
+    expect(stripe.cancellations).toHaveLength(1)
+  })
+
+  test('an update that names another item is refused and changes nothing', async () => {
+    const { stripe, client } = await started()
+    stripe.addPrice({ id: 'price_test_block', unitAmount: 700 })
+    stripe.addSubscription({
+      id: 'sub_fake',
+      customer: 'cus_fake',
+      periodStart,
+      periodEnd,
+      amountPaid: 700,
+      itemId: 'si_fake',
+      price: 'price_test_block',
+      quantity: 1,
+    })
+
+    const updating = client.subscriptions.update('sub_fake', {
+      items: [{ id: 'si_other', quantity: 2 }],
+    })
+
+    await expect(updating).rejects.toMatchObject({ statusCode: 400 })
+    expect(
+      (await client.subscriptions.retrieve('sub_fake')).items.data.map(({ quantity }) => quantity),
+    ).toEqual([1])
+  })
 })
