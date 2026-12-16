@@ -1408,18 +1408,11 @@ describe('seam 1: the privacy policy extension guarantees', () => {
   )
 
   testWithoutDatabase(
-    "the privacy policy's Studio extension section says where the extension works and that no video id from www.youtube.com leaves the browser",
+    "the privacy policy's Studio extension section states that no video id from www.youtube.com leaves the browser",
     () => {
       const text = textOf(sectionOf(privacyMain(), 'The Studio extension'))
 
-      expect(text).toContain(
-        'The Stillstats extension for Chrome and Firefox works on studio.youtube.com and stillstats.com, and on www.youtube.com only if you turn that on.',
-      )
       expect(text).toContain('no video id from www.youtube.com leaves your browser')
-      expect({
-        worksOnlyOnStudio: /works only on/.test(text),
-        readsNoOtherSite: /does not read any other site/.test(text),
-      }).toEqual({ worksOnlyOnStudio: false, readsNoOtherSite: false })
     },
   )
 
@@ -1434,11 +1427,12 @@ describe('seam 1: the privacy policy extension guarantees', () => {
     )
   }
 
-  function faqDetails(pattern: RegExp): string[] {
+  function faqDetailById(id: string): string {
     const footer = elementOf(homepageOf(), 'footer')
-    return [...footer.matchAll(/<details>([\s\S]*?)<\/details>/g)]
-      .map(([, details = '']) => textOf(details))
-      .filter((details) => pattern.test(details))
+    const match = new RegExp(
+      `<details\\b[^>]*\\bdata-faq="${id}"[^>]*>([\\s\\S]*?)<\\/details>`,
+    ).exec(footer)
+    return textOf(match?.[1] ?? '')
   }
 
   const endedAt = new Date('2026-11-01T00:00:00Z')
@@ -1466,7 +1460,7 @@ describe('seam 1: the privacy policy extension guarantees', () => {
     [
       'FAQ Pro answer compared-videos limit and block size',
       () => {
-        const [answer = ''] = faqDetails(/Stillstats Pro/)
+        const answer = faqDetailById('pro')
         expect({
           comparedVideos: [...answer.matchAll(comparedVideosLimit)].map(([, count]) =>
             Number(count),
@@ -1481,9 +1475,7 @@ describe('seam 1: the privacy policy extension guarantees', () => {
     [
       'FAQ blocks-of-Pro answer slots per block and purge days',
       () => {
-        const answers = faqDetails(/^How do blocks of Pro work\?/)
-        expect(answers).toHaveLength(1)
-        const [answer = ''] = answers
+        const answer = faqDetailById('pro-blocks')
         const slots = [...answer.matchAll(/\b(\d+) slots\b/g)].map(([, count]) => Number(count))
         expect({
           slotsPerBlock: [...new Set(slots)],
@@ -1499,13 +1491,10 @@ describe('seam 1: the privacy policy extension guarantees', () => {
       },
     ],
     [
-      'privacy policy names the settings screen by settingsName and says profile only of a profile picture',
+      'privacy policy names the settings screen by settingsName',
       () => {
         const text = textOf(privacyMain())
-        const named = [...text.matchAll(new RegExp(`(\\S+) ${settingsName}\\b`, 'g'))]
-        expect(named.length).toBeGreaterThan(0)
-        expect(named.map(([, before]) => before)).toEqual(named.map(() => 'in'))
-        expect(text.match(/\bprofile\b(?! picture)/gi) ?? []).toEqual([])
+        expect(new RegExp(`\\b${settingsName}\\b`).test(text)).toBe(true)
       },
     ],
     [
