@@ -474,4 +474,13 @@ describe('fake YouTube Data, Analytics, and Reporting wire conformance', () => {
       [403, 403, 403, 403, 403],
     ])
   })
+
+  test('Analytics API reports require an analytics scope (403 without it)', async () => {
+    const google = await signedInGoogle()
+    google.pickChannel('UC-no-ana')
+    google.setChannel('UC-no-ana', { createdAt: '2019-03-01T06:00:00Z', uploads: [] })
+    const { access_token } = await grant(google, { scope: youtube })
+
+    expect(await reportStatus(google, access_token, { metrics: 'engagedViews,views' })).toBe(403)
+  })
 })

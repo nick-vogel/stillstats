@@ -228,4 +228,54 @@ describe('fake Stripe SDK wire conformance', () => {
       (await client.subscriptions.retrieve('sub_fake')).items.data.map(({ quantity }) => quantity),
     ).toEqual([1])
   })
+
+  test('voiding an invoice that is not open is refused', async () => {
+    const { stripe, client } = await started()
+    stripe.addSubscription({
+      id: 'sub_fake',
+      customer: 'cus_fake',
+      periodStart,
+      periodEnd,
+      amountPaid: 700,
+    })
+    const sub = await client.subscriptions.retrieve('sub_fake')
+    const paidInvoiceId = String(sub.latest_invoice)
+
+    await expect(client.invoices.voidInvoice(paidInvoiceId)).rejects.toMatchObject({
+      statusCode: 400,
+    })
+  })
+
+  test('updating or releasing a released or canceled schedule is refused', async () => {
+    const { stripe, client } = await started()
+    stripe.addPrice({ id: 'price_test_block', unitAmount: 900 })
+    stripe.addSubscription({
+      id: 'sub_fake',
+      customer: 'cus_fake',
+      periodStart,
+      periodEnd,
+      amountPaid: 900,
+      price: 'price_test_block',
+      quantity: 1,
+    })
+
+    const releasedSchedule = await client.subscriptionSchedules.create({
+      from_subscription: 'sub_fake',
+    })
+    await client.subscriptionSchedules.release(releasedSchedule.id)
+    await expect(client.subscriptionSchedules.release(releasedSchedule.id)).rejects.toMatchObject({
+      statusCode: 400,
+    })
+    await expect(
+      client.subscriptionSchedules.update(releasedSchedule.id, { end_behavior: 'release' }),
+    ).rejects.toMatchObject({ statusCode: 400 })
+
+    const canceledSchedule = await client.subscriptionSchedules.create({
+      from_subscription: 'sub_fake',
+    })
+    await client.subscriptions.cancel('sub_fake')
+    await expect(
+      client.subscriptionSchedules.update(canceledSchedule.id, { end_behavior: 'release' }),
+    ).rejects.toMatchObject({ statusCode: 400 })
+  })
 })
