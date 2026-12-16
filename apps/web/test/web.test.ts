@@ -35,6 +35,7 @@ import {
   printThemeSelector,
   responsesTo,
   rulesDeclaringIn,
+  rulesIn,
   themeBlocksIn,
   valueIn,
   visualSystemSheet,
@@ -279,15 +280,25 @@ describe('the web app in the visual system', () => {
   )
 
   testWithoutDatabase(
-    "nothing in the web app's stylesheets animates, and no placeholder rule has a transition (creator-analytics#70)",
+    "nothing in the web app's stylesheets animates, and no placeholder rule has a transition (creator-analytics#71)",
     async () => {
       const own = await webOwnSheet()
-      const shared = await visualSystemSheet()
+      const sheets = [own, await visualSystemSheet()]
 
-      expect(`${own}\n${shared}`).not.toMatch(/@keyframes\b/)
-      expect(
-        declarationsIn(`${own}\n${shared}`).filter(({ property }) => /^animation\b/.test(property)),
-      ).toEqual([])
+      for (const css of sheets) {
+        const properties = declarationsIn(css).map(({ property }) => property)
+        expect(properties.length).toBeGreaterThan(0)
+        expect(properties.filter((property) => property.startsWith('animation'))).toEqual([])
+        expect(css).not.toMatch(/@(?:-\w+-)?keyframes\b/)
+      }
+      // The hover transitions elsewhere stay: only a placeholder must hold still.
+      const placeholderProperties = rulesIn(own)
+        .filter(({ selector }) => /\.placeholder\b/.test(selector))
+        .flatMap(({ body }) => declarationsIn(`{${body}}`).map(({ property }) => property))
+      expect(placeholderProperties.length).toBeGreaterThan(0)
+      expect(placeholderProperties.filter((property) => property.startsWith('transition'))).toEqual(
+        [],
+      )
     },
   )
 
