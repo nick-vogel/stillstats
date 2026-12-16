@@ -8269,8 +8269,11 @@ try {
   // choices' box or cut a month's text, when the heading, Close or the two action rows are off the
   // screen with the page at its top, or when a real Tab from the last Recent row does not go through
   // the year's arrows, each month the channel has days in, and the three year buttons, in that
-  // order, to Custom range, or when the year on view's dates do not sit under its name, starting
-  // where the name starts. Then at 1440x900 a real press on "Previous year" and on November puts
+  // order, to Custom range. Each also fails, as the direction C prototype lays them out
+  // (stillstats#526), when the year on view's dates do not sit on its name's row, right of the
+  // name and inside its button, or when Custom range and After publish do not sit side by side,
+  // each with its icon, name and chevron inside its own button and its name not cut. Then at
+  // 1440x900 a real press on "Previous year" and on November puts
   // November 2025 in the address and the field. Then stillstats#498's three steps happy-dom cannot
   // hold: a second real press on the field closes the panel, a real Tab past its last control
   // closes it and moves focus on to the bar, and the phone sheet keeps focus inside it through
@@ -8392,8 +8395,16 @@ try {
                   const label = button?.querySelector('[data-slot="picker-year-label"]')
                   const dates = button?.querySelector('[data-slot="picker-year-dates"]')
                   if (!label || !dates) return null
-                  return { label: box(label), dates: box(dates) }
+                  return { button: box(button), label: box(label), dates: box(dates) }
                 })(),
+                actionParts: actions.map((action) => ({
+                  button: box(action),
+                  parts: [...action.querySelectorAll('svg, [data-slot="picker-row-label"]')].map(box),
+                  labelCut: (() => {
+                    const label = action.querySelector('[data-slot="picker-row-label"]')
+                    return !label || label.scrollWidth > label.clientWidth + 0.5
+                  })(),
+                })),
               }
             })()`)) as {
               recent: { left: number; top: number; right: number; bottom: number }
@@ -8417,9 +8428,15 @@ try {
               panel: { left: number; top: number; right: number; bottom: number }
               yearOnScreen: boolean
               shownYear: {
+                button: { left: number; top: number; right: number; bottom: number }
                 label: { left: number; top: number; right: number; bottom: number }
                 dates: { left: number; top: number; right: number; bottom: number }
               } | null
+              actionParts: {
+                button: { left: number; top: number; right: number; bottom: number }
+                parts: { left: number; top: number; right: number; bottom: number }[]
+                labelCut: boolean
+              }[]
             }
             const beside =
               read.year.left >= read.recent.right && Math.abs(read.year.top - read.recent.top) < 2
@@ -8452,13 +8469,38 @@ try {
                 `In ${where} the heading, Close or the two actions are off the screen: ${JSON.stringify(read)}`,
               )
             }
-            const datesUnder =
-              read.shownYear !== null &&
-              read.shownYear.dates.top >= read.shownYear.label.bottom - 0.5 &&
-              Math.abs(read.shownYear.dates.left - read.shownYear.label.left) < 1
-            if (!datesUnder) {
+            const inside = (
+              part: { left: number; top: number; right: number; bottom: number },
+              outer: { left: number; top: number; right: number; bottom: number },
+            ) =>
+              part.left >= outer.left - 0.5 &&
+              part.right <= outer.right + 0.5 &&
+              part.top >= outer.top - 0.5 &&
+              part.bottom <= outer.bottom + 0.5
+            const [custom, afterPublish] = read.actionParts
+            const sideBySide =
+              custom !== undefined &&
+              afterPublish !== undefined &&
+              Math.abs(custom.button.top - afterPublish.button.top) < 1 &&
+              afterPublish.button.left >= custom.button.right
+            const actionsWhole = read.actionParts.every(
+              ({ button, parts, labelCut }) =>
+                parts.length === 3 && !labelCut && parts.every((part) => inside(part, button)),
+            )
+            if (!sideBySide || !actionsWhole) {
               throw new Error(
-                `In ${where} the year on view's dates are not under its name: ${JSON.stringify(read.shownYear)}`,
+                `In ${where} Custom range and After publish are not side by side, each whole with its icon: ${JSON.stringify(read.actionParts)}`,
+              )
+            }
+            const datesRight =
+              read.shownYear !== null &&
+              read.shownYear.dates.left >= read.shownYear.label.right &&
+              read.shownYear.dates.top < read.shownYear.label.bottom &&
+              read.shownYear.dates.bottom > read.shownYear.label.top &&
+              inside(read.shownYear.dates, read.shownYear.button)
+            if (!datesRight) {
+              throw new Error(
+                `In ${where} the year on view's dates are not on its name's row, right of it: ${JSON.stringify(read.shownYear)}`,
               )
             }
             console.log(

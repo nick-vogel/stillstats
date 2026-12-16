@@ -1,10 +1,12 @@
 import type { CustomRange, RangeBounds, VideoWindow } from '@creator-analytics/api-types'
 import {
   ArrowLeftIcon,
+  CalendarRangeIcon,
   CheckIcon,
   ChevronDownIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
+  ListVideoIcon,
   XIcon,
 } from 'lucide-react'
 import { type ReactNode, Suspense, useEffect, useId, useRef, useState } from 'react'
@@ -233,7 +235,8 @@ function YearOfMonthsSection({
  * The main view shows the heading "Date range", the full processed date once `bounds` are known,
  * the Recent rows with their resolved dates beside the rolling ones, the year of months beside
  * Recent on desktop and below it on phones once `bounds` give dated choices (stillstats#499), and
- * the action rows "Custom range" and "After publish". Opening, moving between views and browsing
+ * the action rows "Custom range" and "After publish" side by side, each with its icon until it
+ * holds the check (stillstats#526). Opening, moving between views and browsing
  * the years read no metrics and send no event; choosing a row, a month or a year, or pressing
  * Apply, navigates once and sends the existing window change event. A month or a year applies its
  * days as a custom range, through the same validation and navigation as Apply.
@@ -498,6 +501,9 @@ export function DateRangePicker({
               <span className="date-picker-check" aria-hidden="true">
                 {isCustomSelected && <CheckIcon className="size-4" />}
               </span>
+              {!isCustomSelected && (
+                <CalendarRangeIcon className="date-picker-action-icon" aria-hidden="true" />
+              )}
               <span className="date-picker-row-label" data-slot="picker-row-label">
                 {customRangeText.option}
               </span>
@@ -516,6 +522,9 @@ export function DateRangePicker({
                 <span className="date-picker-check" aria-hidden="true">
                   {isAfterPublishSelected && <CheckIcon className="size-4" />}
                 </span>
+                {!isAfterPublishSelected && (
+                  <ListVideoIcon className="date-picker-action-icon" aria-hidden="true" />
+                )}
                 <span className="date-picker-row-label" data-slot="picker-row-label">
                   {pickerText.afterPublish}
                 </span>
