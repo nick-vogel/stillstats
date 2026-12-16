@@ -1118,6 +1118,81 @@ export function dateRangeTriggerIn(container: HTMLElement): HTMLButtonElement | 
   )
 }
 
+/**
+ * Puts the fake API in place with the channel's `bounds`, `preferences` saved and
+ * `release_date_range_picker` at `on`, for the date range picker's tests.
+ */
+export function pickerApi(
+  on: boolean,
+  bounds: { lastProcessedDay: string; creationDay: string | null } = {
+    lastProcessedDay: '2026-12-12',
+    creationDay: '2019-02-28',
+  },
+  preferences: Preferences = {},
+): FakeApi {
+  const api = installFakeApi(preferences)
+  api.lastProcessedDay = bounds.lastProcessedDay
+  api.creationDay = bounds.creationDay
+  return withDateRangePicker(api, on)
+}
+
+/**
+ * Makes `locale` the reader's, as the browser's would be: every date the page formats without
+ * naming a locale follows it. The test's `vi.restoreAllMocks` puts the runtime's back.
+ */
+export function readerLocale(locale: string): void {
+  const NativeDateTimeFormat = Intl.DateTimeFormat
+  // A class, as the app builds a format with `new`.
+  class ReaderDateTimeFormat extends NativeDateTimeFormat {
+    constructor(locales?: Intl.LocalesArgument, options?: Intl.DateTimeFormatOptions) {
+      super(locales ?? locale, options)
+    }
+  }
+  vi.spyOn(Intl, 'DateTimeFormat').mockImplementation(
+    ReaderDateTimeFormat as unknown as typeof Intl.DateTimeFormat,
+  )
+  const nativeToLocaleDateString = Date.prototype.toLocaleDateString
+  vi.spyOn(Date.prototype, 'toLocaleDateString').mockImplementation(function (
+    this: Date,
+    locales?: Intl.LocalesArgument,
+    options?: Intl.DateTimeFormatOptions,
+  ) {
+    return nativeToLocaleDateString.call(this, locales ?? locale, options)
+  })
+}
+
+/** Presses `element` and lets what it starts land. */
+export async function click(element: HTMLElement): Promise<void> {
+  await act(async () => {
+    element.click()
+  })
+  await settle()
+}
+
+/** The date range picker's field on the page, or null when the select is shown. */
+export function pickerField(): HTMLButtonElement | null {
+  return dateRangeTriggerIn(document.body)
+}
+
+/** The date range picker's field, failing the test when the page has none. */
+export function requirePickerField(): HTMLButtonElement {
+  const field = pickerField()
+  if (!field) throw new Error('No Date range picker trigger')
+  return field
+}
+
+/** The open date range picker, its desktop panel or its phone sheet, or null when it is closed. */
+export function pickerDialog(): HTMLElement | null {
+  return document.querySelector<HTMLElement>('[role="dialog"]')
+}
+
+/** The open date range picker, failing the test when it is closed. */
+export function requirePickerDialog(): HTMLElement {
+  const dialog = pickerDialog()
+  if (!dialog) throw new Error('No Date range picker dialog')
+  return dialog
+}
+
 function pickerRowByLabel(dialog: HTMLElement, label: string): HTMLButtonElement | undefined {
   return [...dialog.querySelectorAll<HTMLButtonElement>('button')].find(
     (button) =>

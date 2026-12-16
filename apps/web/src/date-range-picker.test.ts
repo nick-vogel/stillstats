@@ -9,13 +9,16 @@ import { act } from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { track } from './analytics.ts'
 import {
-  dateRangeTriggerIn,
-  type FakeApi,
-  installFakeApi,
+  click,
+  pickerApi,
+  pickerDialog,
+  pickerField,
   type RenderedApp,
+  readerLocale,
   renderApp,
+  requirePickerDialog,
+  requirePickerField,
   settle,
-  withDateRangePicker,
 } from './fake-api.ts'
 import { revenueOnlySaved } from './layout-seeds.ts'
 
@@ -34,64 +37,11 @@ afterEach(() => {
   rendered?.unmount()
   rendered = null
   setViewport({ width: 1024, height: 768 })
+  vi.useRealTimers()
   vi.restoreAllMocks()
   localStorage.clear()
   document.documentElement.removeAttribute('data-theme')
 })
-
-function readerLocale(locale: string): void {
-  const NativeDateTimeFormat = Intl.DateTimeFormat
-  class ReaderDateTimeFormat extends NativeDateTimeFormat {
-    constructor(locales?: Intl.LocalesArgument, options?: Intl.DateTimeFormatOptions) {
-      super(locales ?? locale, options)
-    }
-  }
-  vi.spyOn(Intl, 'DateTimeFormat').mockImplementation(
-    ReaderDateTimeFormat as unknown as typeof Intl.DateTimeFormat,
-  )
-  const nativeToLocaleDateString = Date.prototype.toLocaleDateString
-  vi.spyOn(Date.prototype, 'toLocaleDateString').mockImplementation(function (
-    this: Date,
-    locales?: Intl.LocalesArgument,
-    options?: Intl.DateTimeFormatOptions,
-  ) {
-    return nativeToLocaleDateString.call(this, locales ?? locale, options)
-  })
-}
-
-function pickerApi(
-  on: boolean,
-  bounds: { lastProcessedDay: string; creationDay: string } = {
-    lastProcessedDay: '2026-12-12',
-    creationDay: '2019-02-28',
-  },
-  preferences = {},
-): FakeApi {
-  const api = installFakeApi(preferences)
-  api.lastProcessedDay = bounds.lastProcessedDay
-  api.creationDay = bounds.creationDay
-  return withDateRangePicker(api, on)
-}
-
-function pickerField(): HTMLButtonElement | null {
-  return rendered ? dateRangeTriggerIn(rendered.container) : null
-}
-
-function requirePickerField(): HTMLButtonElement {
-  const field = pickerField()
-  if (!field) throw new Error('No Date range picker trigger')
-  return field
-}
-
-function pickerDialog(): HTMLElement | null {
-  return document.querySelector<HTMLElement>('[role="dialog"]')
-}
-
-function requirePickerDialog(): HTMLElement {
-  const dialog = pickerDialog()
-  if (!dialog) throw new Error('No Date range picker dialog')
-  return dialog
-}
 
 function buttonByLabel(root: ParentNode, textOrLabel: string): HTMLButtonElement {
   const buttons = [...root.querySelectorAll<HTMLButtonElement>('button')]
@@ -115,13 +65,6 @@ function actionLabelsOf(dialog: ParentNode): string[] {
   return [...dialog.querySelectorAll<HTMLButtonElement>('[data-slot="picker-actions"] button')].map(
     (button) => button.querySelector('[data-slot="picker-row-label"]')?.textContent?.trim() ?? '',
   )
-}
-
-async function click(element: HTMLElement): Promise<void> {
-  await act(async () => {
-    element.click()
-  })
-  await settle()
 }
 
 describe('the date range picker (stillstats#498)', () => {
@@ -358,14 +301,17 @@ describe('the date range picker (stillstats#498)', () => {
   })
 
   test('Custom range shows the day count, "Pick an end day." after one tap, applies the range and updates the field', async () => {
+    // The field leaves out the year of a range that ends in the current year, so today is pinned.
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-13T12:00:00Z'))
     readerLocale('en-GB')
     const api = pickerApi(true)
-    rendered = await renderApp('?window=custom&from=2026-11-01&to=2026-11-30')
+    rendered = await renderApp('?window=custom&from=2026-11-02&to=2026-11-30')
     vi.mocked(track).mockClear()
 
     const field = requirePickerField()
-    expect(field.textContent?.trim()).toBe('1 Nov to 30 Nov')
-    expect(field.getAttribute('aria-label')).toBe('Date range, 1 to 30 November 2026')
+    expect(field.textContent?.trim()).toBe('2 Nov to 30 Nov')
+    expect(field.getAttribute('aria-label')).toBe('Date range, 2 to 30 November 2026')
     expect(
       rendered.container.querySelector('.controls-bar button[aria-label^="Custom range,"]'),
     ).toBeNull()
@@ -380,7 +326,7 @@ describe('the date range picker (stillstats#498)', () => {
 
     await click(customAction)
     expect(api.requests.length).toBe(readsBeforeOpen)
-    expect(dialog.querySelector('[data-slot="picker-custom-status"]')?.textContent).toBe('30 days')
+    expect(dialog.querySelector('[data-slot="picker-custom-status"]')?.textContent).toBe('29 days')
 
     const day10 = dialog.querySelector<HTMLButtonElement>('button[data-day="2026-11-10"]')
     if (!day10) throw new Error('No 2026-11-10 day button')
