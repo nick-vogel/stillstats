@@ -9,14 +9,16 @@ import { act } from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { track } from './analytics.ts'
 import {
+  click,
   dateRangeTriggerIn,
-  type FakeApi,
   fakeChannel,
-  installFakeApi,
+  pickerApi,
   type RenderedApp,
+  readerLocale,
   renderApp,
+  requirePickerDialog,
+  requirePickerField,
   settle,
-  withDateRangePicker,
 } from './fake-api.ts'
 
 vi.mock('./analytics.ts', () => ({ track: vi.fn() }))
@@ -32,58 +34,9 @@ afterEach(() => {
   localStorage.clear()
 })
 
-function readerLocale(locale: string): void {
-  const NativeDateTimeFormat = Intl.DateTimeFormat
-  class ReaderDateTimeFormat extends NativeDateTimeFormat {
-    constructor(locales?: Intl.LocalesArgument, options?: Intl.DateTimeFormatOptions) {
-      super(locales ?? locale, options)
-    }
-  }
-  vi.spyOn(Intl, 'DateTimeFormat').mockImplementation(
-    ReaderDateTimeFormat as unknown as typeof Intl.DateTimeFormat,
-  )
-  const nativeToLocaleDateString = Date.prototype.toLocaleDateString
-  vi.spyOn(Date.prototype, 'toLocaleDateString').mockImplementation(function (
-    this: Date,
-    locales?: Intl.LocalesArgument,
-    options?: Intl.DateTimeFormatOptions,
-  ) {
-    return nativeToLocaleDateString.call(this, locales ?? locale, options)
-  })
-}
-
-function pickerApi(
-  on: boolean,
-  bounds: { lastProcessedDay: string; creationDay: string | null },
-): FakeApi {
-  const api = installFakeApi()
-  api.lastProcessedDay = bounds.lastProcessedDay
-  api.creationDay = bounds.creationDay as string
-  return withDateRangePicker(api, on)
-}
-
-function field(): HTMLButtonElement {
-  const found = rendered ? dateRangeTriggerIn(rendered.container) : null
-  if (!found) throw new Error('No Date range picker trigger')
-  return found
-}
-
-function dialog(): HTMLElement {
-  const found = document.querySelector<HTMLElement>('[role="dialog"]')
-  if (!found) throw new Error('No Date range picker dialog')
-  return found
-}
-
-async function click(element: HTMLElement): Promise<void> {
-  await act(async () => {
-    element.click()
-  })
-  await settle()
-}
-
 async function openPicker(): Promise<HTMLElement> {
-  await click(field())
-  return dialog()
+  await click(requirePickerField())
+  return requirePickerDialog()
 }
 
 function textOf(element: Element | null | undefined): string | null {
@@ -283,9 +236,9 @@ describe("the picker's year of months (stillstats#499)", () => {
     expect(vi.mocked(track).mock.calls).toEqual([
       [{ name: 'video_window_changed', window: 'custom', days: 30 }],
     ])
-    expect(document.activeElement).toBe(field())
-    expect(field().textContent?.trim()).toBe('November 2026')
-    expect(field().getAttribute('aria-label')).toBe('Date range, November 2026')
+    expect(document.activeElement).toBe(requirePickerField())
+    expect(requirePickerField().textContent?.trim()).toBe('November 2026')
+    expect(requirePickerField().getAttribute('aria-label')).toBe('Date range, November 2026')
   })
 
   test('December to date writes the last processed day as its end, and a year button writes the whole year and names it by number', async () => {
@@ -299,13 +252,13 @@ describe("the picker's year of months (stillstats#499)", () => {
     await openPicker()
     await click(monthButton('Dec'))
     expect(window.location.search).toBe('?window=custom&from=2026-12-01&to=2026-12-12')
-    expect(field().textContent?.trim()).toBe('1 Dec to 12 Dec')
+    expect(requirePickerField().textContent?.trim()).toBe('1 Dec to 12 Dec')
 
     await openPicker()
     await click(yearButton('2025'))
     expect(window.location.search).toBe('?window=custom&from=2025-01-01&to=2025-12-31')
-    expect(field().textContent?.trim()).toBe('2025')
-    expect(field().getAttribute('aria-label')).toBe('Date range, 2025')
+    expect(requirePickerField().textContent?.trim()).toBe('2025')
+    expect(requirePickerField().getAttribute('aria-label')).toBe('Date range, 2025')
   })
 
   test("a month takes the custom range's navigation: the list goes to its first page, a video's detail keeps its page, and Audience keeps the list's window to return to", async () => {
@@ -496,7 +449,7 @@ describe('naming what is pinned (stillstats#499)', () => {
     if (!apply) throw new Error('No Apply button')
     await click(apply)
     expect(window.location.search).toBe('?window=custom&from=2026-11-01&to=2026-11-30')
-    expect(field().textContent?.trim()).toBe('November 2026')
+    expect(requirePickerField().textContent?.trim()).toBe('November 2026')
 
     await openPicker()
     const checked = months().filter(({ pressed, checked }) => pressed && checked)
@@ -521,7 +474,7 @@ describe('naming what is pinned (stillstats#499)', () => {
 
     pickerApi(true, bounds)
     rendered = await renderApp('?window=custom&from=2023-01-01&to=2023-12-31')
-    expect(field().textContent?.trim()).toBe('2023')
+    expect(requirePickerField().textContent?.trim()).toBe('2023')
     await openPicker()
     expect(shownYear()).toBe('2023')
     expect(
@@ -543,10 +496,10 @@ describe('naming what is pinned (stillstats#499)', () => {
     readerLocale('en-GB')
     const bounds = { lastProcessedDay: '2026-12-12', creationDay: '2022-05-03' }
     const pressed = () =>
-      [...dialog().querySelectorAll<HTMLButtonElement>('button[aria-pressed="true"]')].map(
-        (button) => button.getAttribute('aria-label') ?? textOf(button),
-      )
-    const checks = () => dialog().querySelectorAll('.date-picker-check svg').length
+      [
+        ...requirePickerDialog().querySelectorAll<HTMLButtonElement>('button[aria-pressed="true"]'),
+      ].map((button) => button.getAttribute('aria-label') ?? textOf(button))
+    const checks = () => requirePickerDialog().querySelectorAll('.date-picker-check svg').length
 
     pickerApi(true, bounds)
     rendered = await renderApp('?window=custom&from=2026-11-01&to=2026-11-30')
@@ -598,7 +551,9 @@ describe('naming what is pinned (stillstats#499)', () => {
     rendered = await renderApp(`?channel=${fakeChannel.id}&window=last28`)
     await openPicker()
     expect(months().find(({ label }) => label === 'Nov')?.disabled).toBe(false)
-    const close = dialog().querySelector<HTMLButtonElement>('button[aria-label="Close date range"]')
+    const close = requirePickerDialog().querySelector<HTMLButtonElement>(
+      'button[aria-label="Close date range"]',
+    )
     if (!close) throw new Error('No Close button')
     await click(close)
 

@@ -9,13 +9,16 @@ import { act } from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { track } from './analytics.ts'
 import {
-  dateRangeTriggerIn,
-  type FakeApi,
-  installFakeApi,
+  click,
+  pickerApi,
+  pickerDialog,
+  pickerField,
   type RenderedApp,
+  readerLocale,
   renderApp,
+  requirePickerDialog,
+  requirePickerField,
   settle,
-  withDateRangePicker,
 } from './fake-api.ts'
 import { revenueOnlySaved } from './layout-seeds.ts'
 
@@ -40,60 +43,6 @@ afterEach(() => {
   document.documentElement.removeAttribute('data-theme')
 })
 
-function readerLocale(locale: string): void {
-  const NativeDateTimeFormat = Intl.DateTimeFormat
-  class ReaderDateTimeFormat extends NativeDateTimeFormat {
-    constructor(locales?: Intl.LocalesArgument, options?: Intl.DateTimeFormatOptions) {
-      super(locales ?? locale, options)
-    }
-  }
-  vi.spyOn(Intl, 'DateTimeFormat').mockImplementation(
-    ReaderDateTimeFormat as unknown as typeof Intl.DateTimeFormat,
-  )
-  const nativeToLocaleDateString = Date.prototype.toLocaleDateString
-  vi.spyOn(Date.prototype, 'toLocaleDateString').mockImplementation(function (
-    this: Date,
-    locales?: Intl.LocalesArgument,
-    options?: Intl.DateTimeFormatOptions,
-  ) {
-    return nativeToLocaleDateString.call(this, locales ?? locale, options)
-  })
-}
-
-function pickerApi(
-  on: boolean,
-  bounds: { lastProcessedDay: string; creationDay: string } = {
-    lastProcessedDay: '2026-12-12',
-    creationDay: '2019-02-28',
-  },
-  preferences = {},
-): FakeApi {
-  const api = installFakeApi(preferences)
-  api.lastProcessedDay = bounds.lastProcessedDay
-  api.creationDay = bounds.creationDay
-  return withDateRangePicker(api, on)
-}
-
-function pickerField(): HTMLButtonElement | null {
-  return rendered ? dateRangeTriggerIn(rendered.container) : null
-}
-
-function requirePickerField(): HTMLButtonElement {
-  const field = pickerField()
-  if (!field) throw new Error('No Date range picker trigger')
-  return field
-}
-
-function pickerDialog(): HTMLElement | null {
-  return document.querySelector<HTMLElement>('[role="dialog"]')
-}
-
-function requirePickerDialog(): HTMLElement {
-  const dialog = pickerDialog()
-  if (!dialog) throw new Error('No Date range picker dialog')
-  return dialog
-}
-
 function buttonByLabel(root: ParentNode, textOrLabel: string): HTMLButtonElement {
   const buttons = [...root.querySelectorAll<HTMLButtonElement>('button')]
   const found = buttons.find(
@@ -116,13 +65,6 @@ function actionLabelsOf(dialog: ParentNode): string[] {
   return [...dialog.querySelectorAll<HTMLButtonElement>('[data-slot="picker-actions"] button')].map(
     (button) => button.querySelector('[data-slot="picker-row-label"]')?.textContent?.trim() ?? '',
   )
-}
-
-async function click(element: HTMLElement): Promise<void> {
-  await act(async () => {
-    element.click()
-  })
-  await settle()
 }
 
 describe('the date range picker (stillstats#498)', () => {
