@@ -264,7 +264,8 @@ describe('seam 1: the API relays the Studio extension events to OpenPanel', () =
 
   test('with no proxy, the socket address reaches OpenPanel as the client IP', async ({ web }) => {
     const openPanel = await startFakeOpenPanel()
-    const { browser } = await signedInRelaying(web, { openPanel })
+    const api = await startApi(web, { openPanel })
+    const browser = await signIn(api, creator, { overHttp: true })
 
     await postEvent(browser, { name: 'extension_installed' })
 

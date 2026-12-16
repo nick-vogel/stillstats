@@ -8,7 +8,7 @@ import { test } from '@creator-analytics/database/testing'
 import { entitlementOf } from '@creator-analytics/entitlements'
 import { eq } from 'drizzle-orm'
 import { describe, expect } from 'vitest'
-import { channelsOf, connect, signIn, userIdOf } from '../test/flows.ts'
+import { seedChannel, signIn, userIdOf } from '../test/flows.ts'
 import { type StartedApi, startApi } from '../test/start-api.ts'
 import {
   deliverStripeEvent,
@@ -32,11 +32,8 @@ const day = 24 * 60 * 60 * 1000
 
 async function ownedChannel(web: WebDatabase, api: StartedApi) {
   const browser = await signIn(api, owner)
-  api.google.pickChannel('UC-subscription-changes')
-  await connect(browser)
-  const [channel] = (await channelsOf(browser)).channels
-  if (!channel) throw new Error('The connect flow connected no channel')
-  return { channelId: channel.id, ownerId: await userIdOf(web, owner.email) }
+  const channelId = await seedChannel(api, browser, 'UC-subscription-changes')
+  return { channelId, ownerId: await userIdOf(web, owner.email) }
 }
 
 async function deliver(api: StartedApi, body: string): Promise<void> {

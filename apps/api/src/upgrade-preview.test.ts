@@ -20,7 +20,7 @@ import { test as apiTest } from '@creator-analytics/database/testing'
 import type { FakeUpload } from '@creator-analytics/fake-google'
 import { describe, expect, test } from 'vitest'
 import type { Browser } from '../test/browser.ts'
-import { channelsOf, connect, signIn, userIdOf } from '../test/flows.ts'
+import { seedChannel, signIn, userIdOf } from '../test/flows.ts'
 import { type StartedApi, startApi } from '../test/start-api.ts'
 import { testBilling } from '../test/stripe.ts'
 import {
@@ -190,7 +190,6 @@ function videoOn(videoId: string, day: string): FakeUpload {
  */
 async function justConnectedChannel(api: StartedApi) {
   const browser = await signIn(api, owner)
-  api.google.pickChannel('UC-upgrade')
   api.google.setChannel('UC-upgrade', {
     createdAt: '2019-03-01T06:00:00Z',
     uploads: [
@@ -199,10 +198,8 @@ async function justConnectedChannel(api: StartedApi) {
       videoOn('september', '2026-09-15'),
     ],
   })
-  await connect(browser)
-  const [channel] = (await channelsOf(browser)).channels
-  if (!channel) throw new Error('The connect flow connected no channel')
-  return { browser, channelId: channel.id }
+  const channelId = await seedChannel(api, browser, 'UC-upgrade')
+  return { browser, channelId }
 }
 
 async function ownedChannel(api: StartedApi, worker: WorkerDatabase) {
@@ -383,13 +380,15 @@ describe('seam 1: the upgrade route answers the comparisons a subscription today
       expect(api.reporter.reports).toEqual([
         expect.objectContaining({ message: 'Stripe could not read the prices Checkout sells' }),
       ])
-      const readsAfterFailure = priceReadsOf(api).length
-
       clock.advance(59_000)
       const again = (await (await upgradeOf(browser, channelId)).json()) as UpgradeAnswer
 
       expect(again).toEqual({ ...monthlyAnswer, prices: null })
-      expect(priceReadsOf(api)).toHaveLength(readsAfterFailure)
+      // The first failed Promise.all fires at most one read per price (monthly, annual); the second
+      // request inside the 60s backoff window must not read either price a second time.
+      const readsDuringBackoff = priceReadsOf(api)
+      expect(readsDuringBackoff.length).toBeLessThanOrEqual(2)
+      expect(new Set(readsDuringBackoff).size).toBe(readsDuringBackoff.length)
       expect(api.reporter.reports).toHaveLength(1)
 
       api.fakeStripe?.failAll(null)

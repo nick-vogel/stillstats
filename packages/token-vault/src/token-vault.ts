@@ -169,6 +169,39 @@ export function isTokenIdentifierAlg(value: unknown): value is TokenIdentifierAl
   return typeof value === 'string' && Object.hasOwn(tokenIdentifiers, value)
 }
 
+export function identifierHmacOf(
+  identifierKey: string,
+  kind: GoogleIdentifierKind,
+  identifier: string,
+): string {
+  return createHmac('sha256', identifierKey).update(`${kind}:${identifier}`).digest('hex')
+}
+
+export function connectionIdentifierRowsOf({
+  channelId,
+  identifierKey,
+  subject,
+  refreshToken,
+}: {
+  channelId: string
+  identifierKey: string
+  subject: string
+  refreshToken: string
+}): { channelId: string; kind: GoogleIdentifierKind; hmac: string }[] {
+  const identifiers: [GoogleIdentifierKind, string][] = [
+    ['subject', subject],
+    ...Object.values(tokenIdentifiers).map(({ kind, of }): [GoogleIdentifierKind, string] => [
+      kind,
+      of(refreshToken),
+    ]),
+  ]
+  return identifiers.map(([kind, identifier]) => ({
+    channelId,
+    kind,
+    hmac: identifierHmacOf(identifierKey, kind, identifier),
+  }))
+}
+
 /** A grant Google revoked, by the identifier its security event names it with. */
 export type RevokedGrant =
   | { by: 'subject'; sub: string }
@@ -801,27 +834,16 @@ export function createTokenVault({
 
   // The kind is part of the input, so no identifier of one kind matches an HMAC of another.
   function identifierHmac(kind: GoogleIdentifierKind, identifier: string): string {
-    return createHmac('sha256', identifierKey).update(`${kind}:${identifier}`).digest('hex')
+    return identifierHmacOf(identifierKey, kind, identifier)
   }
 
   /** Replaces the channel's identifiers with the grant's: its subject and its refresh token's. */
   async function storeIdentifiers(tx: Scoped<'user'>, channelId: string, grant: GrantSecrets) {
     const { subject, refreshToken } = grant
-    const identifiers: [GoogleIdentifierKind, string][] = [
-      ['subject', subject],
-      ...Object.values(tokenIdentifiers).map(({ kind, of }): [GoogleIdentifierKind, string] => [
-        kind,
-        of(refreshToken),
-      ]),
-    ]
     await tx.sql.delete(connectionIdentifiers).where(eq(connectionIdentifiers.channelId, channelId))
-    await tx.sql.insert(connectionIdentifiers).values(
-      identifiers.map(([kind, identifier]) => ({
-        channelId,
-        kind,
-        hmac: identifierHmac(kind, identifier),
-      })),
-    )
+    await tx.sql
+      .insert(connectionIdentifiers)
+      .values(connectionIdentifierRowsOf({ channelId, identifierKey, subject, refreshToken }))
   }
 
   function tokensOf(grant: UnclaimedGrant): GrantSecrets {

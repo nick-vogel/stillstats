@@ -2,8 +2,9 @@ import { spawnSync } from 'node:child_process'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
+import { compileTerms, parseCliArgs, runCheck, scanText } from './check-private-terms.mjs'
 
 // check-private-terms.mjs against a scratch git repository and a scratch terms file. The terms here are made up:
 // the real list stays outside the repository, since it names what it guards (.claude/rules/public-repository.md).
@@ -23,8 +24,18 @@ afterEach(async () => {
   if (dir) await rm(dir, { recursive: true, force: true })
 })
 
+const cleanGitEnv = {
+  ...process.env,
+  GIT_CONFIG_GLOBAL: '/dev/null',
+  GIT_CONFIG_NOSYSTEM: '1',
+}
+
 function git(...args) {
-  const result = spawnSync('git', args, { cwd: dir, encoding: 'utf8' })
+  const result = spawnSync('git', ['-c', 'commit.gpgSign=false', ...args], {
+    cwd: dir,
+    encoding: 'utf8',
+    env: cleanGitEnv,
+  })
   if (result.status !== 0) throw new Error(`git ${args.join(' ')}: ${result.stderr}`)
   return result.stdout.trim()
 }
@@ -63,13 +74,23 @@ async function merge(file, ours, theirs, resolved) {
   return git('rev-parse', 'HEAD')
 }
 
-function check(args, { terms = join(dir, 'terms.txt'), input, timeout } = {}) {
+function check(args, { terms = join(dir, 'terms.txt'), input } = {}) {
+  const result = runCheck({
+    argv: args,
+    cwd: dir,
+    stdin: input,
+    env: { ...cleanGitEnv, PRIVATE_TERMS_FILE: terms },
+  })
+  return { status: result.status, stderr: result.stderr.join('\n') }
+}
+
+function checkCli(args, { terms = join(dir, 'terms.txt'), input, timeout } = {}) {
   return spawnSync('node', [SCRIPT, ...args], {
     cwd: dir,
     encoding: 'utf8',
     input,
     timeout,
-    env: { ...process.env, PRIVATE_TERMS_FILE: terms },
+    env: { ...cleanGitEnv, PRIVATE_TERMS_FILE: terms },
   })
 }
 
@@ -224,14 +245,25 @@ describe('pnpm check:private', () => {
     { args: ['--range', 'HEAD~1..HEAD', '--range', 'HEAD..HEAD'] },
     { args: ['--stdin', '--stdin'] },
     { args: ['--'] },
-    { args: ['--range', 'no-such-ref..HEAD'] },
-  ])('refuses $args with exit 2 and checks nothing, even with no terms file', async ({ args }) => {
+  ])('refuses malformed CLI flags $args before checking anything', ({ args }) => {
+    const result = parseCliArgs(args)
+    expect(result.ok).toBe(false)
+    expect(result.error).toBeTruthy()
+  })
+
+  it('refuses an unknown git range or bad flag on the CLI with exit 2 and checks nothing, even with no terms file', async () => {
     await scratch()
     await commit('notes.md', 'clean\n')
-    const result = check(args, { terms: join(dir, 'no-such-terms.txt') })
-    expect(result.status).toBe(2)
-    expect(result.stderr).toMatch(/^check:private: /)
-    expect(result.stderr).not.toContain('no private terms file')
+    for (const args of [['--range', 'no-such-ref..HEAD'], ['--']]) {
+      const result = checkCli(args, { terms: join(dir, 'no-such-terms.txt') })
+      expect(result.status).toBe(2)
+      expect(result.stderr).toMatch(/^check:private: /)
+      expect(result.stderr).not.toContain('no private terms file')
+    }
+    expect(checkCli(['--stdin'], { input: 'Fix the chart' }).status).toBe(0)
+    const dirtyCli = checkCli(['--stdin'], { input: 'For Example Fellowship.' })
+    expect(dirtyCli.status).toBe(1)
+    expect(dirtyCli.stderr).toContain('stdin holds the term on line 3')
   })
 
   it('reads --range=<range> as --range <range>', async () => {
@@ -298,16 +330,16 @@ describe('pnpm check:private', () => {
       for (const result of [tree, range, stdin]) expect(result.stderr).not.toContain('jordan')
     })
 
-    it('passes the made-up /Users/someone before a full stop, and still fails a user whose name only starts with someone', async () => {
-      await scratch()
+    it('passes the made-up /Users/someone before a full stop, and still fails a user whose name only starts with someone', () => {
+      const terms = compileTerms(TERMS)
       for (const input of [
         'Write /Users/someone.',
         'See /home/someone.',
         'See /Users/someone. Next sentence.',
       ])
-        expect(check(['--stdin'], { input }).status).toBe(0)
+        expect(scanText('stdin', input, { terms })).toEqual([])
       for (const name of ['Users/someone.else/x', 'home/someone-else'])
-        expect(check(['--stdin'], { input: `Open /${name}` }).stderr).toContain(
+        expect(scanText('stdin', `Open /${name}`, { terms }).join('\n')).toContain(
           'stdin holds a home folder path',
         )
     })
@@ -319,12 +351,10 @@ describe('pnpm check:private', () => {
       ['a lowercase macOS path', ['', 'users', 'jordan', 'Downloads'].join('/')],
       ['a file URI with a host', ['file://localhost', 'Users', 'jordan', 'x'].join('/')],
       ['a Linux file URI with a host', ['file://localhost', 'home', 'jordan'].join('/')],
-    ])('fails %s as a home folder path, never printing it', async (_, path) => {
-      await scratch()
-      const result = check(['--stdin'], { input: `Open ${path} to see it` })
-      expect(result.status).toBe(1)
-      expect(result.stderr).toContain('stdin holds a home folder path')
-      expect(result.stderr).not.toContain('jordan')
+    ])('fails %s as a home folder path, never printing it', (_, path) => {
+      const found = scanText('stdin', `Open ${path} to see it`, { terms: compileTerms(TERMS) })
+      expect(found).toContain('stdin holds a home folder path')
+      expect(found.join('\n')).not.toContain('jordan')
     })
 
     it('passes the made-up someone in Windows and lowercase paths and a URL path after a host, and fails another user in a file URI', async () => {
@@ -529,13 +559,13 @@ describe('pnpm check:private', () => {
       const long = `${'<g d="M1 2" '.repeat(100_000)}\n${'x d="M1 2" '.repeat(100_000)}\n`
       await commit('long.svg', long)
       for (const result of [
-        check([], { timeout: 10_000 }),
-        check(['--stdin'], { input: long, timeout: 10_000 }),
+        checkCli([], { timeout: 10_000 }),
+        checkCli(['--stdin'], { input: long, timeout: 10_000 }),
       ]) {
         expect(result.signal).toBeNull()
         expect(result.status).toBe(0)
       }
-    }, 60_000)
+    })
 
     it.each([
       `https://example.com/${tailnetAddress}`,
@@ -574,13 +604,9 @@ describe('pnpm check:private', () => {
       `\\\\v2.${tailnetAddress}\\share`,
     ])(
       'fails an IPv4 address that looks like a version, SVG path data or part of a name: %s',
-      async (input) => {
-        await scratch()
-        const result = check(['--stdin'], { input })
-        expect(result.status).toBe(1)
-        expect(result.stderr).toContain(
-          'stdin holds an IP address outside the documentation ranges',
-        )
+      (input) => {
+        const found = scanText('stdin', input, { terms: compileTerms(TERMS) })
+        expect(found).toContain('stdin holds an IP address outside the documentation ranges')
       },
     )
 
@@ -619,14 +645,17 @@ describe('pnpm check:private', () => {
       const run = 'a'.repeat(300_000)
       const dotted = 'a.'.repeat(150_000)
       for (const input of [run, dotted, `${run} example.cloudflareaccess.com`]) {
-        const result = check(['--stdin'], { input, timeout: 10_000 })
+        const result = checkCli(['--stdin'], { input, timeout: 10_000 })
         expect(result.signal).toBeNull()
         expect(result.status).toBe(0)
       }
-      const result = check(['--stdin'], { input: `${dotted} ${teamDomain}`, timeout: 10_000 })
-      expect(result.signal).toBeNull()
-      expect(result.status).toBe(1)
-    }, 60_000)
+      const trailing = checkCli(['--stdin'], { input: `${dotted} ${teamDomain}`, timeout: 10_000 })
+      expect(trailing.signal).toBeNull()
+      expect(trailing.status).toBe(1)
+      expect(trailing.stderr).toContain(
+        'stdin holds a Cloudflare Access team domain other than example.cloudflareaccess.com',
+      )
+    })
 
     it.each([
       `.${teamDomain}`,
@@ -636,11 +665,9 @@ describe('pnpm check:private', () => {
       `example.cloudflareaccess.com ${teamDomain}`,
     ])(
       'fails a team domain other than example.cloudflareaccess.com however it is joined: %s',
-      async (input) => {
-        await scratch()
-        const result = check(['--stdin'], { input })
-        expect(result.status).toBe(1)
-        expect(result.stderr).toContain(
+      (input) => {
+        const found = scanText('stdin', input, { terms: compileTerms(TERMS) })
+        expect(found).toContain(
           'stdin holds a Cloudflare Access team domain other than example.cloudflareaccess.com',
         )
       },
@@ -854,5 +881,61 @@ describe('pnpm check:private', () => {
       expect(clean.status).toBe(0)
       expect(clean.stdout).toContain(`Reading ${cleanTip}`)
     })
+  })
+
+  it('fails closed when piped to node on stdin or preloaded via --import, --require, -r, or NODE_OPTIONS', async () => {
+    const source = await readFile(SCRIPT, 'utf8')
+    const piped = spawnSync(process.execPath, ['--input-type=module'], {
+      input: source,
+      encoding: 'utf8',
+    })
+    expect(piped.status).not.toBe(0)
+
+    const tempDir = await mkdtemp(join(tmpdir(), 'private-terms-noop-'))
+    const noop = join(tempDir, 'noop.mjs')
+    try {
+      await writeFile(noop, '')
+      const evalImported = spawnSync(
+        process.execPath,
+        ['-e', `import(${JSON.stringify(pathToFileURL(SCRIPT).href)})`],
+        { encoding: 'utf8' },
+      )
+      expect(evalImported.status).toBe(2)
+
+      for (const [args, extraEnv] of [
+        [['--import', SCRIPT, noop], {}],
+        [['--require', SCRIPT, noop], {}],
+        [['-r', SCRIPT, noop], {}],
+        [[noop], { NODE_OPTIONS: `--import ${SCRIPT}` }],
+        [[noop], { NODE_OPTIONS: `--require ${SCRIPT}` }],
+      ]) {
+        const preloaded = spawnSync(process.execPath, args, {
+          encoding: 'utf8',
+          env: { ...process.env, ...extraEnv },
+        })
+        expect({ args, extraEnv, status: preloaded.status }).not.toEqual({
+          args,
+          extraEnv,
+          status: 0,
+        })
+      }
+    } finally {
+      await rm(tempDir, { recursive: true, force: true })
+    }
+  })
+
+  it('reports every finding without throwing RangeError when a tracked file holds 150,000 matches', async () => {
+    await scratch()
+    const count = 150_000
+    await commit('many.txt', `${homeFolder}/x\n`.repeat(count))
+    const result = runCheck({
+      argv: [],
+      cwd: dir,
+      env: { ...cleanGitEnv, PRIVATE_TERMS_FILE: join(dir, 'terms.txt') },
+    })
+    expect(result.status).toBe(1)
+    expect(result.stderr).toHaveLength(count)
+    expect(result.stderr[0]).toContain('many.txt:1 holds a home folder path')
+    expect(result.stderr.at(-1)).toContain(`many.txt:${count} holds a home folder path`)
   })
 })

@@ -14,7 +14,7 @@ import { test } from '@creator-analytics/database/testing'
 import type { FakeUpload, VideoNumbers } from '@creator-analytics/fake-google'
 import { describe, expect } from 'vitest'
 import type { Browser } from '../test/browser.ts'
-import { channelsOf, connect, giveRevenueConsent, savePreferences, signIn } from '../test/flows.ts'
+import { savePreferences, seedChannel, signIn } from '../test/flows.ts'
 import { type StartedApi, startApi } from '../test/start-api.ts'
 
 // An email no other test file signs in with. Test files run in parallel against one database, and
@@ -58,18 +58,17 @@ async function connectedCreator(api: StartedApi, uploads: FakeUpload[]) {
   const browser = await signIn(api, creator)
   api.google.pickChannel('UC-video-earner')
   api.google.setChannel('UC-video-earner', { createdAt, uploads })
-  await connect(browser)
-  const { channels } = await channelsOf(browser)
-  const channelId = channels[0]?.id
-  if (!channelId) throw new Error('The creator has no connected channel')
+  const channelId = await seedChannel(api, browser, 'UC-video-earner')
   return { browser, channelId }
 }
 
 /** A creator with revenue consent, whose channel holds these uploads. */
 async function earningCreator(api: StartedApi, uploads: FakeUpload[]) {
-  const connected = await connectedCreator(api, uploads)
-  await giveRevenueConsent(connected.browser, connected.channelId)
-  return connected
+  const browser = await signIn(api, creator)
+  api.google.pickChannel('UC-video-earner')
+  api.google.setChannel('UC-video-earner', { createdAt, uploads })
+  const channelId = await seedChannel(api, browser, 'UC-video-earner', { revenue: true })
+  return { browser, channelId }
 }
 
 async function listVideos(browser: Browser, channelId: string, query: Record<string, string>) {

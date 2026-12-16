@@ -12,7 +12,7 @@ import { subscribeOwner, test } from '@creator-analytics/database/testing'
 import type { FakeUpload } from '@creator-analytics/fake-google'
 import { describe, expect } from 'vitest'
 import type { Browser } from '../test/browser.ts'
-import { channelsOf, connect, signIn } from '../test/flows.ts'
+import { channelsOf, connect, seedChannel, signIn } from '../test/flows.ts'
 import { type StartedApi, startApi } from '../test/start-api.ts'
 
 // Emails no other test file signs in with, as video-detail.test.ts explains.
@@ -49,15 +49,11 @@ const channelUploads: FakeUpload[] = [
 
 async function connectedCreator(api: StartedApi) {
   const browser = await signIn(api, creator)
-  api.google.pickChannel('UC-retention-curves')
   api.google.setChannel('UC-retention-curves', {
     createdAt: '2019-03-01T06:00:00Z',
     uploads: channelUploads,
   })
-  await connect(browser)
-  const { channels } = await channelsOf(browser)
-  const channelId = channels[0]?.id
-  if (!channelId) throw new Error('The creator has no connected channel')
+  const channelId = await seedChannel(api, browser, 'UC-retention-curves')
   return { browser, channelId }
 }
 

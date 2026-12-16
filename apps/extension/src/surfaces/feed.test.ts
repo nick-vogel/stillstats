@@ -17,8 +17,6 @@
 // tiles' ids are matched in the browser against those uploads and never sent: every test checks
 // `videoIdsSentIn`, and test/page-boundary.test.ts holds the selectors and surfaces to reading hrefs
 // and the URL only.
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import type { ListedChannel } from '@creator-analytics/api-types'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { signedInReadKeptMs } from '../kept.ts'
@@ -27,7 +25,12 @@ import type { UploadsRead } from '../product-api.ts'
 import { feed } from './feed.ts'
 import { lineClicks } from './line-clicks.ts'
 import { giveUpAfterMs, passEveryMs, reportThrough, watchPage } from './page-watcher.ts'
-import { loadYouTubePage, savedVideoIds, type YouTubePage } from './saved-pages.ts'
+import {
+  loadYouTubePage,
+  savedVideoIds,
+  savedYouTubeElement,
+  type YouTubePage,
+} from './saved-pages.ts'
 import {
   capsuleOf,
   declaredFor,
@@ -277,12 +280,7 @@ function load(name: YouTubePage, url?: string): void {
 
 /** Draws the element `selector` finds in another page's save into this page, as YouTube keeps it. */
 function drawFrom(name: YouTubePage, selector: string): void {
-  const fixture = readFileSync(
-    join(import.meta.dirname, `../../test/fixtures/youtube/${name}.html`),
-    'utf8',
-  )
-  const element = new DOMParser().parseFromString(fixture, 'text/html').querySelector(selector)
-  document.body.append(document.importNode(element as Element, true))
+  document.body.append(savedYouTubeElement(name, selector))
 }
 
 /** Holds every uploads read out until the test releases it. */

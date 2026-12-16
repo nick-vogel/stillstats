@@ -1,12 +1,13 @@
-// Limits: these tests start the worker's entry script as its own process with no database, so its
-// start fails at DATABASE_URL, after the settings it reads first. They show what the process does
-// before it opens the database, not a running worker: the image's smoke run in CI starts one.
+// Limits: startup config validation runs in-process through `readWorkerBootConfig` and
+// `readWorkerRuntimeConfig`, plus thin child-process smoke tests of `worker.ts` verifying entry
+// wiring and GlitchTip reporting before `DATABASE_URL`. The image's smoke run in CI covers a running worker against Postgres.
 import { execFile } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { fixtureContentRoot } from '@creator-analytics/releases/testing'
 import { startFakeGlitchTip } from '@creator-analytics/reporter/testing'
 import { describe, expect, onTestFinished, test } from 'vitest'
+import { readWorkerBootConfig, readWorkerRuntimeConfig, requiredEnv } from '../src/worker-config.ts'
 
 const entry = fileURLToPath(new URL('../src/worker.ts', import.meta.url))
 
@@ -24,19 +25,42 @@ async function startWith(env: Record<string, string>): Promise<{ code: number; s
   }
 }
 
+function startConfigWith(env: Record<string, string>) {
+  const boot = readWorkerBootConfig(env)
+  const runtime = readWorkerRuntimeConfig(env)
+  requiredEnv(env, 'DATABASE_URL')
+  return { ...boot, ...runtime }
+}
+
 describe('the worker at start', () => {
   test.for([
     ['unset', {}],
     ['unknown', { STILLSTATS_ENVIRONMENT: 'preview' }],
-  ] as const)('refuses to start with the environment %s, before the database', async ([, env]) => {
-    const { code, stderr } = await startWith({ RELEASE_CONTENT_ROOT: fixtureContentRoot, ...env })
-
-    expect(code).not.toBe(0)
-    expect(stderr).toContain('STILLSTATS_ENVIRONMENT')
-    expect(stderr).not.toContain('DATABASE_URL')
+  ] as const)('refuses to start with the environment %s, before the database', ([, env]) => {
+    expect(() => startConfigWith({ RELEASE_CONTENT_ROOT: fixtureContentRoot, ...env })).toThrow(
+      /STILLSTATS_ENVIRONMENT/,
+    )
   })
 
-  test('reports an error with its environment and its version as the release', async () => {
+  test('refuses a malformed trace sample rate before the database, and accepts 1.0', () => {
+    expect(() =>
+      startConfigWith({
+        STILLSTATS_ENVIRONMENT: 'production',
+        RELEASE_CONTENT_ROOT: fixtureContentRoot,
+        GLITCHTIP_TRACES_SAMPLE_RATE: '1.5',
+      }),
+    ).toThrow('GLITCHTIP_TRACES_SAMPLE_RATE must be a number from 0 to 1')
+
+    expect(() =>
+      startConfigWith({
+        STILLSTATS_ENVIRONMENT: 'production',
+        RELEASE_CONTENT_ROOT: fixtureContentRoot,
+        GLITCHTIP_TRACES_SAMPLE_RATE: '1.0',
+      }),
+    ).toThrow('DATABASE_URL is not set')
+  })
+
+  test('entry process reports an error with its environment and version as the release', async () => {
     const glitchTip = await startFakeGlitchTip()
     onTestFinished(() => glitchTip.close())
 
@@ -55,27 +79,25 @@ describe('the worker at start', () => {
     })
   })
 
-  test('refuses to start with a malformed trace sample rate, naming the setting, before the database', async () => {
-    const { code, stderr } = await startWith({
+  test('entry process reports a post-init runtime config error to GlitchTip', async () => {
+    const glitchTip = await startFakeGlitchTip()
+    onTestFinished(() => glitchTip.close())
+
+    const { code } = await startWith({
       STILLSTATS_ENVIRONMENT: 'production',
       RELEASE_CONTENT_ROOT: fixtureContentRoot,
-      GLITCHTIP_TRACES_SAMPLE_RATE: '1.5',
+      STRIPE_SECRET_KEY: 'not-a-stripe-key',
+      GLITCHTIP_DSN: glitchTip.dsn,
     })
 
     expect(code).not.toBe(0)
-    expect(stderr).toContain('GLITCHTIP_TRACES_SAMPLE_RATE must be a number from 0 to 1')
-    expect(stderr).not.toContain('DATABASE_URL')
-  })
-
-  test('with a trace sample rate of 1.0, the start goes on to the database', async () => {
-    const { code, stderr } = await startWith({
-      STILLSTATS_ENVIRONMENT: 'production',
-      RELEASE_CONTENT_ROOT: fixtureContentRoot,
-      GLITCHTIP_TRACES_SAMPLE_RATE: '1.0',
+    const [event] = glitchTip.events()
+    expect(event?.exception?.values?.map(({ value }) => value)).toContain(
+      'STRIPE_SECRET_KEY is not a secret key, sk_, or a restricted key, rk_',
+    )
+    expect({ environment: event?.environment, release: event?.release }).toEqual({
+      environment: 'production',
+      release: '2026.11.9.1',
     })
-
-    expect(code).not.toBe(0)
-    expect(stderr).not.toContain('GLITCHTIP_TRACES_SAMPLE_RATE')
-    expect(stderr).toContain('DATABASE_URL is not set')
   })
 })

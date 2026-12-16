@@ -12,6 +12,8 @@
     "format": "biome check --write .",
     "typecheck": "pnpm -r typecheck",
     "test": "vitest run",
+    "test:tooling": "vitest run --config vitest.tooling.config.ts scripts lint",
+    "test:evals": "vitest run --config vitest.tooling.config.ts evals",
     "test:browser": "node apps/site/test/screenshot/browser-walk.ts",
     "build": "pnpm -r build",
     "build:extension:staging": "node scripts/with-env.mjs build:extension:staging",

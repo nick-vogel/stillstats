@@ -25,11 +25,10 @@ import { test } from '@creator-analytics/database/testing'
 import type { FakeUpload, VideoNumbers } from '@creator-analytics/fake-google'
 import { googleCallTimeoutMs } from '@creator-analytics/token-vault'
 import { quotaDayOf } from '@creator-analytics/youtube-gateway'
-import { and, eq } from 'drizzle-orm'
 import { describe, expect } from 'vitest'
 import type { Browser } from '../test/browser.ts'
 import { badRangeQueries, metricQueriesOf } from '../test/custom-range.ts'
-import { channelsOf, connect, signIn, userIdOf } from '../test/flows.ts'
+import { channelsOf, connect, seedChannel, signIn, userIdOf } from '../test/flows.ts'
 import { productionWithFlags, type StartedApi, startApi } from '../test/start-api.ts'
 
 // Emails no other test file signs in with. Test files run in parallel against one database, and
@@ -71,12 +70,8 @@ async function connectedCreator(
   channelCreatedAt = createdAt,
 ) {
   const browser = await signIn(api, creator)
-  api.google.pickChannel('UC-lister')
   api.google.setChannel('UC-lister', { createdAt: channelCreatedAt, uploads: channelUploads })
-  await connect(browser)
-  const { channels } = await channelsOf(browser)
-  const channelId = channels[0]?.id
-  if (!channelId) throw new Error('The creator has no connected channel')
+  const channelId = await seedChannel(api, browser, 'UC-lister')
   return { browser, channelId }
 }
 
@@ -480,11 +475,9 @@ describe('seam 1: list every upload with its lifetime numbers', () => {
 
     expect(cold.body).toMatchObject({ pageCount: 24, fromCache: false })
     expect(warm.body).toMatchObject({ page: 2, fromCache: true })
-    // The connect flow's channels.list call and the channel list's name read are the 50th and
-    // 51st Data API units.
     expect(afterCold).toEqual(
       expect.arrayContaining([
-        { api: 'data', units: 51 },
+        { api: 'data', units: 49 },
         { api: 'analytics', units: 7 },
       ]),
     )
@@ -2522,9 +2515,12 @@ describe('seam 1: the video list keeps the existing refusals', () => {
     // 90% of the Data API's 10,000 units a day, all spent.
     await web.asUser('quota-writer', (tx) =>
       tx.sql
-        .update(quotaUsage)
-        .set({ units: 9_000 })
-        .where(and(eq(quotaUsage.api, 'data'), eq(quotaUsage.quotaDay, quotaDayOf(tx.now)))),
+        .insert(quotaUsage)
+        .values({ api: 'data', quotaDay: quotaDayOf(tx.now), units: 9_000 })
+        .onConflictDoUpdate({
+          target: [quotaUsage.api, quotaUsage.quotaDay],
+          set: { units: 9_000 },
+        }),
     )
 
     const read = await listVideos(browser, channelId)
@@ -2554,8 +2550,8 @@ describe('seam 1: the video list keeps the existing refusals', () => {
     const read = await listVideos(browser, channelId)
 
     expect(read).toEqual({ status: 502, body: { refusal: 'google_failed' } })
-    // The connect flow's channels.list call, the channel list's name read and the uploads read's own.
-    expect(await readQuota(web)).toEqual([{ api: 'data', units: 3 }])
+    // The uploads read's channels.list call answered before playlistItems dropped.
+    expect(await readQuota(web)).toEqual([{ api: 'data', units: 1 }])
     expect(api.logs.map((line) => JSON.parse(line))).toContainEqual({
       level: 'error',
       message: 'The YouTube data API did not answer a call',
@@ -2577,9 +2573,8 @@ describe('seam 1: the video list keeps the existing refusals', () => {
     const read = await listVideos(browser, channelId)
 
     expect(read).toEqual({ status: 502, body: { refusal: 'google_failed' } })
-    // The connect flow's channels.list call, the channel list's name read, and the uploads read's
-    // channels.list, playlistItems.list and videos.list calls, all answered.
-    expect(await readQuota(web)).toEqual([{ api: 'data', units: 5 }])
+    // The uploads read's channels.list, playlistItems.list and videos.list calls, all answered.
+    expect(await readQuota(web)).toEqual([{ api: 'data', units: 3 }])
     expect(api.logs.map((line) => JSON.parse(line))).toContainEqual({
       level: 'error',
       message: 'The YouTube analytics API did not answer a call',
@@ -2604,9 +2599,8 @@ describe('seam 1: the video list keeps the existing refusals', () => {
       const read = await listVideos(browser, channelId)
 
       expect(read).toEqual({ status: 502, body: { refusal: 'google_failed' } })
-      // The connect flow's channels.list call, the channel list's name read, and the uploads read's
-      // channels.list, playlistItems.list and videos.list calls, all answered.
-      expect(await readQuota(web)).toEqual([{ api: 'data', units: 5 }])
+      // The uploads read's channels.list, playlistItems.list and videos.list calls, all answered.
+      expect(await readQuota(web)).toEqual([{ api: 'data', units: 3 }])
       expect(api.logs.map((line) => JSON.parse(line))).toContainEqual({
         level: 'error',
         message: 'The YouTube analytics API did not answer a call',
@@ -2625,8 +2619,8 @@ describe('seam 1: the video list keeps the existing refusals', () => {
       const read = await listVideos(browser, channelId)
 
       expect(read).toEqual({ status: 502, body: { refusal: 'google_failed' } })
-      // The connect flow's channels.list call, the channel list's name read and the uploads read's own.
-      expect(await readQuota(web)).toEqual([{ api: 'data', units: 3 }])
+      // The uploads read's channels.list call answered before playlistItems timed out.
+      expect(await readQuota(web)).toEqual([{ api: 'data', units: 1 }])
       expect(api.logs.map((line) => JSON.parse(line))).toContainEqual({
         level: 'error',
         message: 'The YouTube data API did not answer a call',
@@ -2647,8 +2641,8 @@ describe('seam 1: the video list keeps the existing refusals', () => {
       const read = await listVideos(browser, channelId)
 
       expect(read).toEqual({ status: 502, body: { refusal: 'google_failed' } })
-      // The connect flow's channels.list call and the channel list's name read; the list made none.
-      expect(await readQuota(web)).toEqual([{ api: 'data', units: 2 }])
+      // The list made no Data API call before token refresh failed.
+      expect(await readQuota(web)).toEqual([])
       expect(api.logs.map((line) => JSON.parse(line))).toContainEqual({
         level: 'error',
         message: "Google's token endpoint did not answer a call",
@@ -2669,8 +2663,8 @@ describe('seam 1: the video list keeps the existing refusals', () => {
       const read = await listVideos(browser, channelId)
 
       expect(read).toEqual({ status: 502, body: { refusal: 'google_failed' } })
-      // The connect flow's channels.list call and the channel list's name read; the list made none.
-      expect(await readQuota(web)).toEqual([{ api: 'data', units: 2 }])
+      // The list made no Data API call before token refresh failed.
+      expect(await readQuota(web)).toEqual([])
       expect(api.logs.map((line) => JSON.parse(line))).toContainEqual({
         level: 'error',
         message: "Google's token endpoint did not answer a call",
@@ -2691,12 +2685,41 @@ describe('seam 1: the video list keeps the existing refusals', () => {
     const read = await listVideos(browser, channelId)
 
     expect(read).toEqual({ status: 502, body: { refusal: 'google_failed' } })
-    // The connect flow's channels.list call and the channel list's name read; the list made none.
-    expect(await readQuota(web)).toEqual([{ api: 'data', units: 2 }])
+    // The list made no Data API call before token refresh failed.
+    expect(await readQuota(web)).toEqual([])
     expect(api.logs.map((line) => JSON.parse(line))).toContainEqual({
       level: 'error',
       message: "Google's token endpoint did not answer a call",
     })
+  })
+
+  test('a channel seeded under a past fake clock expires its access token after one hour on that clock', async ({
+    web,
+    clock,
+  }) => {
+    clock.set(new Date('2026-10-07T19:00:00Z'))
+    const api = await startApi(web)
+    const { browser, channelId } = await connectedCreator(api, uploads(1))
+
+    clock.advance(60 * 60 * 1000)
+    api.google.failTokenEndpoint(503)
+
+    const read = await listVideos(browser, channelId)
+    expect(read).toEqual({ status: 502, body: { refusal: 'google_failed' } })
+  })
+
+  test('a channel seeded under a future fake clock keeps a fresh access token without refreshing immediately', async ({
+    web,
+    clock,
+  }) => {
+    clock.set(new Date('2027-06-01T12:00:00Z'))
+    const api = await startApi(web)
+    const { browser, channelId } = await connectedCreator(api, uploads(1))
+
+    api.google.failTokenEndpoint(503)
+
+    const read = await listVideos(browser, channelId)
+    expect(read.status).toBe(200)
   })
 })
 

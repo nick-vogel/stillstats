@@ -1,13 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import { jobQueue, openWebDatabase, startJobRunner } from '@creator-analytics/database'
 import { openPanelOptionsFrom } from '@creator-analytics/event-relay'
-import { deploymentOf, packageContentRoot, readReleaseContent } from '@creator-analytics/releases'
-import {
-  createLogger,
-  errorTrackingReporter,
-  initErrorTracking,
-  tracesSampleRateOf,
-} from '@creator-analytics/reporter'
+import { createLogger, errorTrackingReporter, initErrorTracking } from '@creator-analytics/reporter'
 import { googleOAuthEndpoints, parseTokenKeys } from '@creator-analytics/token-vault'
 import { youtubeRootUrls } from '@creator-analytics/youtube-gateway'
 import { serve } from '@hono/node-server'
@@ -15,48 +9,34 @@ import pg from 'pg'
 import { adminUserIdsOf } from './admin-feedback.ts'
 import { createApi } from './app.ts'
 import { createAuth, googleDiscoveryUrl } from './auth.ts'
-import { billingSettingsOf, createBilling } from './billing.ts'
-import { cloudflareAccessKeys, cloudflareAccessSettingsOf } from './cloudflare-access.ts'
-import { flagsOfEnvironment } from './flags.ts'
+import { createBilling } from './billing.ts'
+import { cloudflareAccessKeys } from './cloudflare-access.ts'
 import { createModules } from './modules.ts'
-import { emailSettingsOf } from './notification-email.ts'
 import { createRequestTimingWriter } from './request-timing.ts'
 import { googleRiscConfigurationUrl } from './risc.ts'
 import { clientSettingsOf } from './routes/client-settings.ts'
-import { supportSettingsOf } from './support.ts'
+import { readApiBootConfig, readApiRuntimeConfig, requiredEnv } from './server-config.ts'
 
-function required(name: string): string {
-  const value = process.env[name]
-  if (!value) throw new Error(`${name} is not set`)
-  return value
-}
+const required = (name: string) => requiredEnv(process.env, name)
 
 // First, so an unknown environment, a broken release note or a malformed trace sample rate throws
 // before anything starts, and every error after it reports where it ran and on which version. One
 // read of the build's release content gives both the version and the app versions the "What's
 // new" marker may take.
-const { releases } = readReleaseContent(process.env.RELEASE_CONTENT_ROOT || packageContentRoot)
-const deployment = deploymentOf(process.env, releases)
-const appVersions = new Set(
-  releases.filter(({ product }) => product === 'app').map(({ version }) => version),
-)
+const { deployment, appVersions, tracesSampleRate } = readApiBootConfig(process.env)
 initErrorTracking({
   dsn: process.env.GLITCHTIP_DSN,
   environment: deployment.environment,
   release: deployment.version ?? undefined,
   // Unset, 0: no trace leaves, as before (ADR 0023).
-  tracesSampleRate: tracesSampleRateOf(process.env),
+  tracesSampleRate,
 })
-// Read first, so a half-set Stripe throws before the API opens the database or listens.
-const support = supportSettingsOf(process.env)
-const billingSettings = billingSettingsOf(process.env)
-// The same: all four email settings or none, read before the database.
-const email = emailSettingsOf(process.env)
-// The flags, read before the database too: a missing or malformed values file for the
-// environment throws.
-const flags = flagsOfEnvironment(deployment.environment)
-// Staging's, read here for the same reason. Production reads neither setting.
-const accessSettings = cloudflareAccessSettingsOf(process.env, deployment.environment)
+// Read after error tracking init and before the database, so a half-set Stripe, email, flags, or
+// staging Cloudflare Access configuration fails fast and still reports to GlitchTip.
+const { support, billingSettings, email, flags, accessSettings } = readApiRuntimeConfig(
+  process.env,
+  deployment.environment,
+)
 const logger = createLogger()
 const reporter = errorTrackingReporter(logger)
 

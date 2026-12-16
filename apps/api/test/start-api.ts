@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { once } from 'node:events'
-import { mkdtemp, writeFile } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -17,11 +17,11 @@ import {
   type RecordingReporter,
   recordingReporter,
 } from '@creator-analytics/reporter'
-import { parseTokenKeys, type TokenVault } from '@creator-analytics/token-vault'
+import { parseTokenKeys, type TokenKeys, type TokenVault } from '@creator-analytics/token-vault'
 import type { YouTubeGateway } from '@creator-analytics/youtube-gateway'
 import { serve } from '@hono/node-server'
 import type { Hono } from 'hono'
-import { onTestFinished } from 'vitest'
+import { inject, onTestFinished } from 'vitest'
 import { createApi } from '../src/app.ts'
 import { type Auth, createAuth } from '../src/auth.ts'
 import { type BillingSettings, createBilling } from '../src/billing.ts'
@@ -36,21 +36,34 @@ import type { SupportSettings } from '../src/support.ts'
 
 export const indexHtml = '<!doctype html><title>web app</title>'
 
-// Stands in for apps/web/dist, the built web app server.ts serves, so no test depends on a
-// build. A smoke run of server.ts after `pnpm build` covers the real build output.
+// Stands in for apps/web/dist when a test needs a writable temp root (e.g. writing extra assets or
+// a custom index.html). Cleaned up when the test finishes.
 export async function webRootWithIndex(): Promise<string> {
   const root = await mkdtemp(join(tmpdir(), 'web-'))
   await writeFile(join(root, 'index.html'), indexHtml)
+  onTestFinished(() => rm(root, { recursive: true, force: true }))
   return root
 }
 
-// Stands in for apps/site/dist. The site's own test builds the real site and passes its root.
-async function siteRootWithPages(): Promise<string> {
+// Read-only default stand-in for apps/web/dist, created once in globalSetup and removed on teardown.
+async function defaultWebRoot(): Promise<string> {
+  const provided = inject('staticRoots')
+  if (provided?.webRoot) return provided.webRoot
+  return webRootWithIndex()
+}
+
+// Read-only default stand-in for apps/site/dist, created once in globalSetup and removed on teardown.
+async function defaultSiteRoot(): Promise<string> {
+  const provided = inject('staticRoots')
+  if (provided?.siteRoot) return provided.siteRoot
   const root = await mkdtemp(join(tmpdir(), 'site-'))
   await writeFile(join(root, 'index.html'), '<!doctype html><title>site</title>')
   await writeFile(join(root, '404.html'), '<!doctype html><title>not found</title>')
+  onTestFinished(() => rm(root, { recursive: true, force: true }))
   return root
 }
+
+export const testAuthSecret = 'a test secret that is at least thirty-two characters long'
 
 /** Better Auth as the API builds it, with sign-in pointed at a fake Google server. */
 export function createTestAuth(
@@ -61,7 +74,7 @@ export function createTestAuth(
   const { discoveryUrl, clientId, clientSecret } = google
   return createAuth(database, {
     baseURL,
-    secret: 'a test secret that is at least thirty-two characters long',
+    secret: testAuthSecret,
     google: { discoveryUrl, clientId, clientSecret },
   })
 }
@@ -73,6 +86,12 @@ export interface StartedApi {
   /** Every line the API's logger wrote, in order. */
   logs: string[]
   app: Hono
+  /** The test transaction's web database handle, for fast session/channel test seeders. */
+  database: WebDatabase
+  /** The token encryption keys used by the API's vault, for fast connection test seeders. */
+  keys: TokenKeys
+  /** The HMAC key used for connection_identifiers, for fast connection test seeders. */
+  identifierKey: string
   /** The API's own gateway, for a test that runs a job the API enqueued as the worker would. */
   gateway: YouTubeGateway
   /** The API's own token vault, for a test that builds a second gateway replica against the same DB. */
@@ -210,6 +229,8 @@ export async function startApi(
     ...timingWriterOptions,
   })
   onTestFinished(() => timingWriter.close())
+  const keys = parseTokenKeys(`1:${randomBytes(32).toString('base64')}`)
+  const identifierKey = randomBytes(32).toString('base64')
   const modules = createModules({
     baseURL: origin,
     google: {
@@ -222,8 +243,8 @@ export async function startApi(
       youtubeRootUrls,
       callTimeoutMs: googleCallTimeoutMs,
     },
-    keys: parseTokenKeys(`1:${randomBytes(32).toString('base64')}`),
-    identifierKey: randomBytes(32).toString('base64'),
+    keys,
+    identifierKey,
     ...(openPanel && {
       openPanel: {
         apiUrl: openPanel.apiUrl,
@@ -257,8 +278,8 @@ export async function startApi(
     clientSettings,
     appVersions,
     adminUserIds,
-    webRoot: webRoot ?? (await webRootWithIndex()),
-    siteRoot: siteRoot ?? (await siteRootWithPages()),
+    webRoot: webRoot ?? (await defaultWebRoot()),
+    siteRoot: siteRoot ?? (await defaultSiteRoot()),
   })
   return {
     origin,
@@ -266,6 +287,9 @@ export async function startApi(
     reporter,
     logs,
     app,
+    database,
+    keys,
+    identifierKey,
     gateway: modules.gateway,
     vault: modules.vault,
     fakeStripe,

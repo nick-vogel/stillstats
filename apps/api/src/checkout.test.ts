@@ -12,7 +12,7 @@ import { test } from '@creator-analytics/database/testing'
 import type { FakeStripe } from '@creator-analytics/fake-stripe'
 import { describe, expect } from 'vitest'
 import { Browser } from '../test/browser.ts'
-import { channelsOf, connect, signIn, userIdOf } from '../test/flows.ts'
+import { seedChannel, signIn, userIdOf } from '../test/flows.ts'
 import { type StartedApi, startApi } from '../test/start-api.ts'
 import {
   deliverStripeEvent,
@@ -32,11 +32,8 @@ function fakeStripeOf(api: StartedApi): FakeStripe {
 
 async function ownedChannel(api: StartedApi): Promise<{ browser: Browser; channelId: string }> {
   const browser = await signIn(api, owner)
-  api.google.pickChannel('UC-checkout')
-  await connect(browser)
-  const [channel] = (await channelsOf(browser)).channels
-  if (!channel) throw new Error('The connect flow connected no channel')
-  return { browser, channelId: channel.id }
+  const channelId = await seedChannel(api, browser, 'UC-checkout')
+  return { browser, channelId }
 }
 
 /**

@@ -14,18 +14,15 @@ export default defineConfig({
   // The web app's `@/` alias (apps/web/vite.config.ts), for its tests that render the app here.
   resolve: { alias: { '@': fileURLToPath(new URL('./apps/web/src', import.meta.url)) } },
   test: {
-    // The env wrapper's tests (scripts/lib), with the packages', so CI runs them bare. The eval
-    // task set's own tests (evals/), never the hidden tests its tasks hold. The lint rules' fixture
-    // tests (lint/).
-    include: [
-      '{apps,packages}/*/{src,test}/**/*.test.ts',
-      'scripts/**/*.test.mjs',
-      'evals/**/*.test.mjs',
-      'lint/**/*.test.mjs',
-    ],
+    // App and package suites only; non-app tooling suites (scripts, lint fixtures, eval graders)
+    // run through vitest.tooling.config.ts (`pnpm test:tooling`, `pnpm test:evals`) and CI's
+    // parallel `tooling` job without booting Postgres.
+    include: ['{apps,packages}/*/{src,test}/**/*.test.ts'],
     globalSetup: ['packages/database/test/global-setup.ts'],
     hookTimeout: 120_000,
-    maxWorkers: 2,
+    // Capped at 2 locally so concurrent worktree runs do not starve a laptop (stillstats#222);
+    // CI overrides via VITEST_MAX_WORKERS=4 on its 4-vCPU runners.
+    maxWorkers: process.env.VITEST_MAX_WORKERS ? Number(process.env.VITEST_MAX_WORKERS) : 2,
     server: {
       deps: {
         inline: [

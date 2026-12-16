@@ -30,6 +30,7 @@ import {
   connect,
   giveRevenueConsent,
   savePreferences,
+  seedChannel,
   signIn,
   userIdOf,
 } from '../test/flows.ts'
@@ -65,10 +66,7 @@ async function connectedCreator(api: StartedApi, fakeChannel: FakeChannel = chan
   const browser = await signIn(api, creator)
   api.google.pickChannel('UC-summariser')
   api.google.setChannel('UC-summariser', fakeChannel)
-  await connect(browser)
-  const { channels } = await channelsOf(browser)
-  const channelId = channels[0]?.id
-  if (!channelId) throw new Error('The creator has no connected channel')
+  const channelId = await seedChannel(api, browser, 'UC-summariser')
   return { browser, channelId }
 }
 
@@ -1968,6 +1966,7 @@ describe('seam 1: the channel summary spends quota once per cache window', () =>
       ...channel,
       uploads: [publishedUpload('an-upload', '2026-09-01T19:00:00Z')],
     })
+    await channelsOf(browser)
     const listed = await browser.fetch(`/api/channels/${channelId}/videos`)
     expect(listed.status).toBe(200)
     const dataBefore = api.google.dataApiRequests.length

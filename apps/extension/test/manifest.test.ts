@@ -9,7 +9,7 @@
 import { existsSync, globSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, onTestFinished, test, vi } from 'vitest'
+import { afterAll, afterEach, describe, expect, test, vi } from 'vitest'
 import { build } from 'wxt'
 import { youtubeContentScriptFile } from '../src/youtube-access.ts'
 
@@ -43,30 +43,54 @@ afterEach(() => {
   vi.unstubAllEnvs()
 })
 
+const buildCache = new Map<string, Promise<string>>()
+const buildDirs: string[] = []
+
+afterAll(() => {
+  for (const outDir of buildDirs.splice(0)) rmSync(outDir, { recursive: true, force: true })
+})
+
 /**
- * Builds the extension into a temporary directory and answers the directory of the build. The
- * build's environment holds `token` and nothing else of the Access token, so the environment the
- * tests run in never reaches a build: a staging build gets the fake token, any other none.
+ * Builds the extension into a temporary directory and answers the directory of the build.
+ * Successful builds are cached by `(browser, mode, token)` for the file and cleaned up in
+ * `afterAll`.
  */
-async function built(
+function built(
   browser: 'chrome' | 'firefox',
   mode: Mode,
   token: AccessToken = mode === 'staging' ? fakeToken : {},
 ): Promise<string> {
-  vi.stubEnv('CF_ACCESS_CLIENT_ID', token.CF_ACCESS_CLIENT_ID)
-  vi.stubEnv('CF_ACCESS_CLIENT_SECRET', token.CF_ACCESS_CLIENT_SECRET)
-  const outDir = mkdtempSync(join(tmpdir(), 'extension-build-'))
-  onTestFinished(() => rmSync(outDir, { recursive: true, force: true }))
-  await build({
-    root,
-    browser,
-    manifestVersion: 3,
-    mode,
-    outDir,
-    outDirTemplate: 'build',
-    logger: quiet,
-  })
-  return join(outDir, 'build')
+  const key = `${browser}:${mode}:${token.CF_ACCESS_CLIENT_ID ?? ''}:${token.CF_ACCESS_CLIENT_SECRET ?? ''}`
+  const cached = buildCache.get(key)
+  if (cached) return cached
+
+  const pending = (async () => {
+    vi.stubEnv('CF_ACCESS_CLIENT_ID', token.CF_ACCESS_CLIENT_ID)
+    vi.stubEnv('CF_ACCESS_CLIENT_SECRET', token.CF_ACCESS_CLIENT_SECRET)
+    const outDir = mkdtempSync(join(tmpdir(), 'extension-build-'))
+    try {
+      await build({
+        root,
+        browser,
+        manifestVersion: 3,
+        mode,
+        outDir,
+        outDirTemplate: 'build',
+        logger: quiet,
+      })
+      buildDirs.push(outDir)
+      return join(outDir, 'build')
+    } catch (error) {
+      buildCache.delete(key)
+      rmSync(outDir, { recursive: true, force: true })
+      throw error
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })()
+
+  buildCache.set(key, pending)
+  return pending
 }
 
 /** The keys the icon, popup and content script tests read, beside every other key a build writes. */

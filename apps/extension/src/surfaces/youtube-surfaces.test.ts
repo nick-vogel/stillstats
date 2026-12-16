@@ -7,13 +7,11 @@
 // What each surface draws is held by its own test file, and src/youtube-access-removed.test.ts runs
 // the content script itself; creator-analytics#143 walks real youtube.com.
 
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import type { ExtensionSurface, ListedChannel } from '@creator-analytics/api-types'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { UploadsRead } from '../product-api.ts'
 import { giveUpAfterMs, passEveryMs, reportThrough, shownFrom, watchPage } from './page-watcher.ts'
-import { loadYouTubePage, savedVideoIds } from './saved-pages.ts'
+import { loadYouTubePage, savedVideoIds, savedYouTubeElement } from './saved-pages.ts'
 import {
   eventsIn,
   fakeYouTubeBackground,
@@ -122,14 +120,7 @@ test("the watch page shows its own pill and the sidebar's, reading each held cha
 test("the surfaces share one read of the held channels' uploads per navigation", async () => {
   // A watch page with the channel's Videos tab drawn beside it, so two surfaces have ids to match.
   history.replaceState(null, '', loadYouTubePage('watch'))
-  const fixture = readFileSync(
-    join(import.meta.dirname, '../../test/fixtures/youtube/channel-videos.html'),
-    'utf8',
-  )
-  const tab = new DOMParser()
-    .parseFromString(fixture, 'text/html')
-    .querySelector('ytd-browse[page-subtype="channels"]')
-  document.body.append(document.importNode(tab as Element, true))
+  document.body.append(savedYouTubeElement('channel-videos', 'ytd-browse[page-subtype="channels"]'))
   const { ask, asked } = fakeYouTubeBackground({
     channels: [nick],
     uploads: {

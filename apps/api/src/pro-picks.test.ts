@@ -18,7 +18,7 @@ import { endGrant, grantBlocks, test } from '@creator-analytics/database/testing
 import { eq } from 'drizzle-orm'
 import { describe, expect } from 'vitest'
 import type { Browser } from '../test/browser.ts'
-import { channelsOf, connect, signIn, userIdOf } from '../test/flows.ts'
+import { channelsOf, connect, seedChannel, signIn, userIdOf } from '../test/flows.ts'
 import { type StartedApi, startApi } from '../test/start-api.ts'
 import { deliverStripeEvent, subscriptionCheckoutEvent, testBilling } from '../test/stripe.ts'
 
@@ -30,9 +30,10 @@ const now = new Date('2026-11-26T12:00:00.000Z')
 // 30 days after `now`, when a channel taken out of its block then is purged.
 const purgeDate = '2026-12-26T12:00:00.000Z'
 
-/** The browser's user connects a new channel, and answers its ID. */
+/** The browser's user connects a new channel through the real connect flow, and answers its ID. */
 async function connectChannel(api: StartedApi, browser: Browser, youtubeChannelId: string) {
   const before = new Set((await channelsOf(browser)).channels.map(({ id }) => id))
+  api.google.signInAs(picker)
   api.google.pickChannel(youtubeChannelId)
   await connect(browser)
   const added = (await channelsOf(browser)).channels.find(({ id }) => !before.has(id))
@@ -52,7 +53,7 @@ async function pickerWithChannels(
 ) {
   const browser = await signIn(api, picker)
   const owned: string[] = []
-  for (let n = 1; n <= count; n++) owned.push(await connectChannel(api, browser, `UC-pick-${n}`))
+  for (let n = 1; n <= count; n++) owned.push(await seedChannel(api, browser, `UC-pick-${n}`))
   const userId = await userIdOf(web, picker.email)
   // The test's one transaction gives every membership the connect writes the same now(), where
   // production gives each connect its own, so each channel gets its connection time here.
@@ -65,7 +66,7 @@ async function pickerWithChannels(
     )
   }
   const other = await signIn(api, otherOwner)
-  const held = await connectChannel(api, other, 'UC-pick-held')
+  const held = await seedChannel(api, other, 'UC-pick-held')
   // A membership with a role other than owner, inserted as checkout.test.ts explains.
   await worker.forChannel(held, (tx) =>
     tx.sql.insert(memberships).values({ channelId: held, userId, role: 'member' as 'owner' }),

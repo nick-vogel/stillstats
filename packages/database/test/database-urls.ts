@@ -9,9 +9,18 @@ export interface DatabaseUrls {
   bypass: string
 }
 
+export interface StaticRoots {
+  /** Read-only stand-in for apps/web/dist, created once in globalSetup and removed on teardown. */
+  webRoot: string
+  /** Read-only stand-in for apps/site/dist, created once in globalSetup and removed on teardown. */
+  siteRoot: string
+}
+
 declare module 'vitest' {
   interface ProvidedContext {
     /** One worker's database per entry, the worker with VITEST_POOL_ID n at index n - 1. */
     workerDatabaseUrls: DatabaseUrls[]
+    /** Shared read-only static stand-in roots for startApi tests. */
+    staticRoots: StaticRoots
   }
 }

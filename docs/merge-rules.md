@@ -12,7 +12,8 @@ The merge owner (`/km:merge-owner`) reads this file before its first gate. Read 
 - **Merge method.** A merge commit (`gh pr merge <n> --merge`), the only method the ruleset
   allows. GitHub deletes the head branch after the merge.
 - **Together check.** CI on every pull request: `pnpm install --frozen-lockfile`, `pnpm lint`,
-  `pnpm typecheck`, `pnpm build`, `pnpm test` in four shards (`Lint, type check and test`), and,
+  `pnpm typecheck`, `pnpm build`, `pnpm test` in four shards, `pnpm test:tooling` and
+  `pnpm test:evals` in the `tooling` job (`Lint, type check and test`), and,
   beside them, the image smoke run (`Build, smoke-run and push the images`). Both checks are
   required, and the ruleset requires a PR to be up to date with `main` (turned on 2026-11-27). The
   push to `main` does not run the suite again, so this rule is what makes the merge commit's code
