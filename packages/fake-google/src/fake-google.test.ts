@@ -74,6 +74,13 @@ describe('fake Google OAuth, OIDC, and RISC wire conformance', () => {
     )
 
     expect(token.refresh_token).toEqual(expect.any(String))
+    const discovery = (await (await fetch(google.discoveryUrl)).json()) as { jwks_uri: string }
+    const { payload } = await jwtVerify(
+      token.id_token ?? '',
+      createRemoteJWKSet(new URL(discovery.jwks_uri)),
+      { issuer: google.origin, audience: google.clientId },
+    )
+    expect(payload.sub).toBe(creator.sub)
     const info = await fetch(new URL('/v1/userinfo', google.origin), {
       headers: { authorization: `Bearer ${token.access_token}` },
     })
