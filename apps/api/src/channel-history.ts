@@ -120,6 +120,8 @@ export async function withHistoryOf<Day extends ChannelDay>(
  * newest day the history holds in the range (`earlierDayMatching`, `daily`, with the history laid
  * on, oldest first): day 1 to day 1 for equal days, the same date a year back for a year
  * (stillstats#533). So both figures count the same days (Nick, 2026-12-09, stillstats#278).
+ * Once the history holds the selection's last day the earlier range counts whole, so a complete
+ * November counts all 31 days of October, not the 30 its matching dates reach.
  * Days at the range's end the history lacks are no lag after a day of the range it lacks, a gap,
  * while it holds a later day (`newestDay`), a gap as of a Free period, or for an ended channel
  * (`purgeDate`), whose history delivers no more days: then the earlier range counts whole.
@@ -138,7 +140,7 @@ export function earlierHistoryDaysOf(
   if (daily.slice(0, newestIndex).some(({ impressions }) => impressions === undefined)) {
     return whole
   }
-  if (newestDay > newestHeld || purgeDate !== undefined) return whole
+  if (newestHeld === last || newestDay > newestHeld || purgeDate !== undefined) return whole
   return {
     from: earlier.from,
     to: earlierDayMatching(newestHeld, { from: first, to: last }, earlier),

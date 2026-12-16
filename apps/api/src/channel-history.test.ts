@@ -765,6 +765,30 @@ describe("the earlier range's impressions and CTR while the history lags, by mat
       earlier: { from: '2023-03-01', to: '2024-02-28', match: { by: 'months', months: 12 } },
       counted: { from: '2023-03-01', to: '2023-03-31' },
     },
+    {
+      name: 'a complete November counts all 31 days of October',
+      selected: ['2026-11-01', '2026-11-30', '2026-11-30'],
+      earlier: { from: '2026-10-01', to: '2026-10-31', match: { by: 'month' } },
+      counted: { from: '2026-10-01', to: '2026-10-31' },
+    },
+    {
+      name: 'a complete February 2025 counts all of January',
+      selected: ['2025-02-01', '2025-02-28', '2025-02-28'],
+      earlier: { from: '2025-01-01', to: '2025-01-31', match: { by: 'month' } },
+      counted: { from: '2025-01-01', to: '2025-01-31' },
+    },
+    {
+      name: 'a complete February 2024 counts all of January',
+      selected: ['2024-02-01', '2024-02-29', '2024-02-29'],
+      earlier: { from: '2024-01-01', to: '2024-01-31', match: { by: 'month' } },
+      counted: { from: '2024-01-01', to: '2024-01-31' },
+    },
+    {
+      name: 'a complete April counts all 31 days of March',
+      selected: ['2026-04-01', '2026-04-30', '2026-04-30'],
+      earlier: { from: '2026-03-01', to: '2026-03-31', match: { by: 'month' } },
+      counted: { from: '2026-03-01', to: '2026-03-31' },
+    },
   ] as const)('$name', ({ selected: [from, to, heldThrough], earlier, counted }) => {
     expect(
       earlierHistoryDaysOf(earlier, daysHeldThrough(from, to, heldThrough), {
