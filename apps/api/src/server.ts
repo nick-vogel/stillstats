@@ -19,6 +19,10 @@ import { readApiBootConfig, readApiRuntimeConfig, requiredEnv } from './server-c
 
 const required = (name: string) => requiredEnv(process.env, name)
 
+// First, so an unknown environment, a broken release note or a malformed trace sample rate throws
+// before anything starts, and every error after it reports where it ran and on which version. One
+// read of the build's release content gives both the version and the app versions the "What's
+// new" marker may take.
 const { deployment, appVersions, tracesSampleRate } = readApiBootConfig(process.env)
 initErrorTracking({
   dsn: process.env.GLITCHTIP_DSN,
@@ -27,6 +31,8 @@ initErrorTracking({
   // Unset, 0: no trace leaves, as before (ADR 0023).
   tracesSampleRate,
 })
+// Read after error tracking init and before the database, so a half-set Stripe, email, flags, or
+// staging Cloudflare Access configuration fails fast and still reports to GlitchTip.
 const { support, billingSettings, email, flags, accessSettings } = readApiRuntimeConfig(
   process.env,
   deployment.environment,

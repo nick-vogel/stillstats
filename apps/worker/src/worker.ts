@@ -15,6 +15,11 @@ import { readWorkerBootConfig, readWorkerRuntimeConfig, requiredEnv } from './wo
 
 const required = (name: string) => requiredEnv(process.env, name)
 
+// First, so an unknown environment or a malformed trace sample rate throws before anything starts,
+// and every error after it reports where it ran and on which version. The worker opens no span of
+// its own, and under the static lifecycle the SDK opens no root span of its own (its pg, http and
+// fetch spans need a parent), so the worker sends no trace; one the SDK did open would be scrubbed
+// as the API's (ADR 0023).
 const { environment, version, tracesSampleRate } = readWorkerBootConfig(process.env)
 initErrorTracking({
   dsn: process.env.GLITCHTIP_DSN,
@@ -22,6 +27,9 @@ initErrorTracking({
   release: version ?? undefined,
   tracesSampleRate,
 })
+// Read after error tracking init and before the database, so a malformed Stripe key throws here
+// and reports to GlitchTip. With none, a paid channel's deletion still deletes its rows, and its
+// cancellation fails until the alarm reports it.
 const { stripeSecretKey } = readWorkerRuntimeConfig(process.env)
 const logger = createLogger()
 const reporter = errorTrackingReporter(logger)
