@@ -1370,19 +1370,19 @@ describe('the markdown parser', () => {
   })
 })
 
+function sectionOf(main: string, heading: string): string {
+  const start = main.indexOf(`<h2>${heading}</h2>`)
+  if (start === -1) return ''
+  const next = main.indexOf('<h2', start + 1)
+  return main.slice(start, next === -1 ? undefined : next)
+}
+
+function privacyMain(): string {
+  const html = cachedBuiltPages.find(({ path }) => path === '/privacy')?.html ?? ''
+  return elementOf(html, 'main')
+}
+
 describe('seam 1: the privacy policy extension guarantees', () => {
-  function sectionOf(main: string, heading: string): string {
-    const start = main.indexOf(`<h2>${heading}</h2>`)
-    if (start === -1) return ''
-    const next = main.indexOf('<h2', start + 1)
-    return main.slice(start, next === -1 ? undefined : next)
-  }
-
-  function privacyMain(): string {
-    const html = cachedBuiltPages.find(({ path }) => path === '/privacy')?.html ?? ''
-    return elementOf(html, 'main')
-  }
-
   testWithoutDatabase(
     "the privacy policy's Studio extension section names every host the shipped extension asks for",
     () => {
@@ -1415,7 +1415,9 @@ describe('seam 1: the privacy policy extension guarantees', () => {
       expect(text).toContain('no video id from www.youtube.com leaves your browser')
     },
   )
+})
 
+describe('seam 1: public copy matches code constants', () => {
   const comparedVideosLimit = /\bup to (\d+)\b[^.,]*?\bvideos\b/g
   const blockSize = /\bblock of (\d+) channels\b/g
 

@@ -1262,7 +1262,7 @@ describe('the switch in the controls bar that turns the change on and off (still
   })
 })
 
-describe('the summary read over reachable races of window, switch, save and read events (stillstats#279)', () => {
+describe('the summary read over every short run of window, switch, save and read events (stillstats#279)', () => {
   // Each run renders the summary at Last 28 days with every later summary read and preference
   // save held, plays its events in order, then lands whatever is still held, oldest first. The
   // invariants are checked after every event: the races CodeRabbit found on PR #339 were each a
