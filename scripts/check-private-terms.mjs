@@ -420,23 +420,57 @@ const entryPath = (() => {
     return null
   }
 })()
-const loadedViaImportFlag = process.execArgv.some((arg, i) => {
-  const value = arg.startsWith('--import=')
-    ? arg.slice('--import='.length)
-    : arg === '--import'
-      ? process.execArgv[i + 1]
-      : undefined
-  if (!value || !selfPath) return false
-  try {
-    return realpathSync(value.startsWith('file://') ? fileURLToPath(value) : value) === selfPath
-  } catch {
-    return false
+function splitNodeOptions(raw) {
+  const tokens = []
+  let current = ''
+  let quote = null
+  for (let i = 0; i < raw.length; i += 1) {
+    const ch = raw[i]
+    if (quote) {
+      if (ch === quote) quote = null
+      else if (ch === '\\' && quote === '"' && i + 1 < raw.length) current += raw[++i]
+      else current += ch
+    } else if (ch === '"' || ch === "'") {
+      quote = ch
+    } else if (/\s/.test(ch)) {
+      if (current) {
+        tokens.push(current)
+        current = ''
+      }
+    } else {
+      current += ch
+    }
   }
-})
+  if (current) tokens.push(current)
+  return tokens
+}
 
-if (!selfPath || !entryPath || loadedViaImportFlag) {
+function preloadsSelf(args, selfPath) {
+  if (!selfPath) return false
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i]
+    let value
+    for (const flag of ['--import', '--require', '-r']) {
+      if (arg === flag) value = args[i + 1]
+      else if (arg.startsWith(`${flag}=`)) value = arg.slice(flag.length + 1)
+    }
+    if (!value) continue
+    try {
+      if (realpathSync(value.startsWith('file://') ? fileURLToPath(value) : value) === selfPath) {
+        return true
+      }
+    } catch {
+      // Ignore unresolvable preload targets.
+    }
+  }
+  return false
+}
+
+const preloadArgs = [...process.execArgv, ...splitNodeOptions(process.env.NODE_OPTIONS ?? '')]
+
+if (!selfPath || !entryPath || preloadsSelf(preloadArgs, selfPath)) {
   console.error(
-    'check:private: invoke check-private-terms.mjs directly as a file, not via stdin or --import',
+    'check:private: invoke check-private-terms.mjs directly as a file, not via stdin or a preload flag',
   )
   process.exit(2)
 }

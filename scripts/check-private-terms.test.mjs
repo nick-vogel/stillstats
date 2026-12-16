@@ -883,7 +883,7 @@ describe('pnpm check:private', () => {
     })
   })
 
-  it('fails closed when piped to node on stdin or loaded via --import', async () => {
+  it('fails closed when piped to node on stdin or preloaded via --import, --require, -r, or NODE_OPTIONS', async () => {
     const source = await readFile(SCRIPT, 'utf8')
     const piped = spawnSync(process.execPath, ['--input-type=module'], {
       input: source,
@@ -895,10 +895,23 @@ describe('pnpm check:private', () => {
     const noop = join(tempDir, 'noop.mjs')
     try {
       await writeFile(noop, '')
-      const preloaded = spawnSync(process.execPath, ['--import', SCRIPT, noop], {
-        encoding: 'utf8',
-      })
-      expect(preloaded.status).not.toBe(0)
+      for (const [args, extraEnv] of [
+        [['--import', SCRIPT, noop], {}],
+        [['--require', SCRIPT, noop], {}],
+        [['-r', SCRIPT, noop], {}],
+        [[noop], { NODE_OPTIONS: `--import ${SCRIPT}` }],
+        [[noop], { NODE_OPTIONS: `--require ${SCRIPT}` }],
+      ]) {
+        const preloaded = spawnSync(process.execPath, args, {
+          encoding: 'utf8',
+          env: { ...process.env, ...extraEnv },
+        })
+        expect({ args, extraEnv, status: preloaded.status }).not.toEqual({
+          args,
+          extraEnv,
+          status: 0,
+        })
+      }
     } finally {
       await rm(tempDir, { recursive: true, force: true })
     }
