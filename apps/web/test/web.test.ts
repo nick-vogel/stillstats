@@ -437,6 +437,17 @@ async function builtScripts(): Promise<string> {
   return (await Promise.all(files.map((file) => readFile(join(webRoot, file), 'utf8')))).join('\n')
 }
 
+describe('the words the web app serves', () => {
+  testWithoutDatabase(
+    'no string the web app serves contains "donat" (Stripe rule #338)',
+    async () => {
+      const served = `${await builtPage()}\n${await builtScripts()}`
+
+      expect(served.match(/.{0,40}donat.{0,40}/gi) ?? []).toEqual([])
+    },
+  )
+})
+
 describe("the build's YouTube player (creator-analytics#645)", () => {
   testWithoutDatabase(
     "holds none of the browser walk's fake player, and loads YouTube's own IFrame API script",

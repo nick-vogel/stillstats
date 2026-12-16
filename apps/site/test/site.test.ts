@@ -516,6 +516,16 @@ describe('seam 1: the page shell', () => {
     },
   )
 
+  testWithoutDatabase('no site page contains an em-dash or "donat" (Stripe rule #338)', () => {
+    for (const { path, html } of cachedBuiltPages) {
+      expect({ path, emDash: html.includes('—'), donat: /donat/i.test(html) }).toEqual({
+        path,
+        emDash: false,
+        donat: false,
+      })
+    }
+  })
+
   testWithoutDatabase(
     'every sign-in button on a site page has the agreement notice beside it',
     () => {
