@@ -8269,8 +8269,13 @@ try {
   // choices' box or cut a month's text, when the heading, Close or the two action rows are off the
   // screen with the page at its top, or when a real Tab from the last Recent row does not go through
   // the year's arrows, each month the channel has days in, and the three year buttons, in that
-  // order, to Custom range, or when the year on view's dates do not sit under its name, starting
-  // where the name starts. Then at 1440x900 a real press on "Previous year" and on November puts
+  // order, to Custom range. Each also fails, as the direction C prototype lays them out
+  // (stillstats#526), when the year on view's dates do not sit on its name's row, right of the
+  // name and inside its button, or when Custom range and After publish do not sit side by side,
+  // each with its name and chevron, and on the desktop panel its icon, inside its own button and
+  // its name not cut, or when the Recent rows on the desktop panel do not fill the column beside
+  // the year, or when the 375x812 sheet needs a scroll to show every choice. Then at
+  // 1440x900 a real press on "Previous year" and on November puts
   // November 2025 in the address and the field. Then stillstats#498's three steps happy-dom cannot
   // hold: a second real press on the field closes the panel, a real Tab past its last control
   // closes it and moves focus on to the bar, and the phone sheet keeps focus inside it through
@@ -8279,8 +8284,14 @@ try {
   const pickerPanel = `document.querySelector('[data-slot="date-range-panel"], [data-slot="date-range-sheet"]')`
   const pickerField = `document.querySelector('[data-slot="date-range-trigger"]')`
 
-  /** Opens the picker with a real press on its field, and waits for its year of months. */
-  async function openPickerByPress(where: string): Promise<void> {
+  /**
+   * Opens the picker with a real press on its field, and waits for `shown`, by default its year of
+   * months.
+   */
+  async function openPickerByPress(
+    where: string,
+    shown = { slot: 'picker-year', name: 'year of months' },
+  ): Promise<void> {
     await waitFor(`${pickerField} !== null`, `In ${where} no date range field`)
     const field = (await evaluate(`(() => {
       const box = ${pickerField}.getBoundingClientRect()
@@ -8288,8 +8299,8 @@ try {
     })()`)) as { x: number; y: number }
     await pressAt(field.x, field.y)
     await waitFor(
-      `${pickerPanel}?.querySelector('[data-slot="picker-year"]') != null`,
-      `In ${where} a press on the date range field opened no year of months`,
+      `${pickerPanel}?.querySelector('[data-slot="${shown.slot}"]') != null`,
+      `In ${where} a press on the date range field opened no ${shown.name}`,
     )
     await waitFor(
       `${pickerPanel}?.contains(document.activeElement) === true`,
@@ -8377,7 +8388,11 @@ try {
               return {
                 recent: box(recent),
                 year: box(year),
-                scroll: { ...box(scroll), clientWidth: scroll.clientWidth, scrollWidth: scroll.scrollWidth, clientHeight: scroll.clientHeight },
+                scroll: { ...box(scroll), clientWidth: scroll.clientWidth, scrollWidth: scroll.scrollWidth, clientHeight: scroll.clientHeight, scrollHeight: scroll.scrollHeight },
+                lastRecentRow: (() => {
+                  const rows = recent.querySelectorAll('button')
+                  return box(rows[rows.length - 1])
+                })(),
                 rowTops: [0, 4, 8].map((first) => months.slice(first, first + 4).map((cell) => Math.round(cell.getBoundingClientRect().top))),
                 lastCellRight: Math.max(...months.map((cell) => cell.getBoundingClientRect().right)),
                 cut,
@@ -8392,8 +8407,18 @@ try {
                   const label = button?.querySelector('[data-slot="picker-year-label"]')
                   const dates = button?.querySelector('[data-slot="picker-year-dates"]')
                   if (!label || !dates) return null
-                  return { label: box(label), dates: box(dates) }
+                  return { button: box(button), label: box(label), dates: box(dates) }
                 })(),
+                actionParts: actions.map((action) => ({
+                  button: box(action),
+                  parts: [...action.querySelectorAll('svg, [data-slot="picker-row-label"]')]
+                    .map(box)
+                    .filter((part) => part.right > part.left),
+                  labelCut: (() => {
+                    const label = action.querySelector('[data-slot="picker-row-label"]')
+                    return !label || label.scrollWidth > label.clientWidth + 0.5
+                  })(),
+                })),
               }
             })()`)) as {
               recent: { left: number; top: number; right: number; bottom: number }
@@ -8406,7 +8431,9 @@ try {
                 clientWidth: number
                 scrollWidth: number
                 clientHeight: number
+                scrollHeight: number
               }
+              lastRecentRow: { left: number; top: number; right: number; bottom: number }
               rowTops: number[][]
               lastCellRight: number
               cut: string[]
@@ -8417,9 +8444,15 @@ try {
               panel: { left: number; top: number; right: number; bottom: number }
               yearOnScreen: boolean
               shownYear: {
+                button: { left: number; top: number; right: number; bottom: number }
                 label: { left: number; top: number; right: number; bottom: number }
                 dates: { left: number; top: number; right: number; bottom: number }
               } | null
+              actionParts: {
+                button: { left: number; top: number; right: number; bottom: number }
+                parts: { left: number; top: number; right: number; bottom: number }[]
+                labelCut: boolean
+              }[]
             }
             const beside =
               read.year.left >= read.recent.right && Math.abs(read.year.top - read.recent.top) < 2
@@ -8452,13 +8485,53 @@ try {
                 `In ${where} the heading, Close or the two actions are off the screen: ${JSON.stringify(read)}`,
               )
             }
-            const datesUnder =
-              read.shownYear !== null &&
-              read.shownYear.dates.top >= read.shownYear.label.bottom - 0.5 &&
-              Math.abs(read.shownYear.dates.left - read.shownYear.label.left) < 1
-            if (!datesUnder) {
+            const inside = (
+              part: { left: number; top: number; right: number; bottom: number },
+              outer: { left: number; top: number; right: number; bottom: number },
+            ) =>
+              part.left >= outer.left - 0.5 &&
+              part.right <= outer.right + 0.5 &&
+              part.top >= outer.top - 0.5 &&
+              part.bottom <= outer.bottom + 0.5
+            // On the desktop panel the Recent rows share the year's height, so the last one ends where
+            // the column does. At 375x812 the sheet holds every choice with nothing to scroll.
+            if (!mobile && Math.abs(read.lastRecentRow.bottom - read.recent.bottom) > 1) {
               throw new Error(
-                `In ${where} the year on view's dates are not under its name: ${JSON.stringify(read.shownYear)}`,
+                `In ${where} the Recent rows do not fill the column beside the year: ${JSON.stringify({ recent: read.recent, lastRow: read.lastRecentRow })}`,
+              )
+            }
+            if (name === '375x812' && read.scroll.scrollHeight > read.scroll.clientHeight) {
+              throw new Error(
+                `In ${where} the sheet does not fit the screen: its choices need ${read.scroll.scrollHeight}px in ${read.scroll.clientHeight}px`,
+              )
+            }
+            const [custom, afterPublish] = read.actionParts
+            const sideBySide =
+              custom !== undefined &&
+              afterPublish !== undefined &&
+              Math.abs(custom.button.top - afterPublish.button.top) < 1 &&
+              afterPublish.button.left >= custom.button.right
+            // The icon before each name shows on the desktop panel and not in the phone sheet.
+            const actionsWhole = read.actionParts.every(
+              ({ button, parts, labelCut }) =>
+                parts.length === (mobile ? 2 : 3) &&
+                !labelCut &&
+                parts.every((part) => inside(part, button)),
+            )
+            if (!sideBySide || !actionsWhole) {
+              throw new Error(
+                `In ${where} Custom range and After publish are not side by side, each whole with its icon: ${JSON.stringify(read.actionParts)}`,
+              )
+            }
+            const datesRight =
+              read.shownYear !== null &&
+              read.shownYear.dates.left >= read.shownYear.label.right &&
+              read.shownYear.dates.top < read.shownYear.label.bottom &&
+              read.shownYear.dates.bottom > read.shownYear.label.top &&
+              inside(read.shownYear.dates, read.shownYear.button)
+            if (!datesRight) {
+              throw new Error(
+                `In ${where} the year on view's dates are not on its name's row, right of it: ${JSON.stringify(read.shownYear)}`,
               )
             }
             console.log(
@@ -8488,6 +8561,203 @@ try {
       )
     }
   }
+
+  // stillstats#526: in the phone sheet at 375x812 and 375x667, in light mode, After publish's list,
+  // which the picker opens on for First 7 days, and Custom range's calendar, opened by a real press
+  // on Custom range, start at the top of the choices' scroll box. Each fails when a control there
+  // that real Tabs reach shows its focus ring past that box on any side, or when none shows a ring.
+  for (const height of [812, 667]) {
+    await walk(
+      `state: After publish and Custom range show whole focus rings at 375x${height}`,
+      () =>
+        withPicker(async () => {
+          await send('Emulation.setDeviceMetricsOverride', {
+            width: 375,
+            height,
+            deviceScaleFactor: 2,
+            mobile: true,
+          })
+          for (const view of ['After publish', 'Custom range']) {
+            const where = `${view} in light mode at 375x${height}`
+            if (view === 'After publish') {
+              await goTo({ path: '/app/?window=first7', page: false })
+              await openPickerByPress(where, { slot: 'picker-list', name: 'After publish list' })
+            } else {
+              await goTo({ path: '/app/?window=last28', page: false })
+              await openPickerByPress(where)
+              const custom = await centreOf(await control('button', 'Custom range'))
+              await pressAt(custom.x, custom.y)
+              await waitFor(
+                `${pickerPanel}?.querySelector('.date-picker-custom button') != null`,
+                `In ${where} a press on Custom range showed no calendar`,
+              )
+            }
+            const rings: { name: string; ring: number; past: number }[] = []
+            for (let tab = 0; tab < 16; tab++) {
+              await pressKey('Tab', 9)
+              const ring = (await evaluate(`(() => {
+              const scroll = ${pickerPanel}.querySelector('[data-slot="picker-scroll"]')
+              const focused = document.activeElement
+              if (!scroll.contains(focused)) return null
+              const style = getComputedStyle(focused)
+              const ring =
+                style.outlineStyle === 'none'
+                  ? 0
+                  : parseFloat(style.outlineWidth) + Math.max(0, parseFloat(style.outlineOffset))
+              const box = focused.getBoundingClientRect()
+              const port = scroll.getBoundingClientRect()
+              const top = port.top + scroll.clientTop
+              const left = port.left + scroll.clientLeft
+              return {
+                name: focused.getAttribute('aria-label') ?? focused.textContent.trim(),
+                ring,
+                past: Math.max(
+                  top - (box.top - ring),
+                  box.bottom + ring - (top + scroll.clientHeight),
+                  left - (box.left - ring),
+                  box.right + ring - (left + scroll.clientWidth),
+                ),
+              }
+            })()`)) as { name: string; ring: number; past: number } | null
+              if (ring) rings.push(ring)
+            }
+            const cut = rings.filter(({ past }) => past > 0.5)
+            if (!rings.some(({ ring }) => ring > 0) || cut.length > 0) {
+              throw new Error(
+                `In ${where} a focus ring runs past the choices' box, or none shows: ${JSON.stringify(cut.length > 0 ? cut : rings)}`,
+              )
+            }
+          }
+        }),
+    )
+  }
+
+  // stillstats#526: on the desktop panel at 1440x900, in light mode, with the channel's summary
+  // and video list held, so the picker has no bounds and shows Recent with no year of months
+  // beside it, as a channel with no processed day does. Fails when Recent's last row does not
+  // reach the right edge of the choices' columns.
+  const heldBoundsReads: { requestId: string; url: string }[] = []
+  listen(({ method, params }) => {
+    if (method === 'Fetch.requestPaused') {
+      const { url } = params.request as { url: string }
+      heldBoundsReads.push({ requestId: String(params.requestId), url })
+    }
+  })
+  await walk('state: Recent alone fills the desktop panel', () =>
+    withPicker(async () => {
+      const where = 'light mode at 1440x900 with the summary and video list held'
+      await send('Emulation.setDeviceMetricsOverride', { ...wideAt(1440), mobile: false })
+      heldBoundsReads.length = 0
+      await send('Fetch.enable', {
+        patterns: [
+          { urlPattern: '*/api/channels/*/summary*' },
+          { urlPattern: '*/api/channels/*/videos*' },
+        ],
+      })
+      const held = (read: string) => heldBoundsReads.some(({ url }) => url.includes(read))
+      try {
+        await send('Page.navigate', { url: `${stub.origin}/app/?window=last28` })
+        for (let attempt = 0; attempt < 100 && !(held('/summary') && held('/videos')); attempt++) {
+          await delay(50)
+        }
+        if (!(held('/summary') && held('/videos'))) {
+          throw new Error(`In ${where} the reads held were ${JSON.stringify(heldBoundsReads)}`)
+        }
+        await openPickerByPress(where, { slot: 'picker-recent', name: 'Recent' })
+        const read = (await evaluate(`(() => {
+          const panel = ${pickerPanel}
+          const rows = panel.querySelectorAll('[data-slot="picker-recent"] button')
+          return {
+            year: panel.querySelector('[data-slot="picker-year"]') !== null,
+            columnsRight: panel.querySelector('[data-slot="picker-columns"]').getBoundingClientRect().right,
+            rowRight: rows[rows.length - 1].getBoundingClientRect().right,
+          }
+        })()`)) as { year: boolean; columnsRight: number; rowRight: number }
+        if (read.year || Math.abs(read.columnsRight - read.rowRight) > 1) {
+          throw new Error(
+            `In ${where} Recent does not fill the choices' columns: ${JSON.stringify(read)}`,
+          )
+        }
+      } finally {
+        for (const { requestId } of heldBoundsReads.splice(0)) {
+          await send('Fetch.continueRequest', { requestId })
+        }
+        await send('Fetch.disable')
+      }
+    }),
+  )
+
+  // stillstats#526: in the phone sheet at 320x568, in light mode, with Custom range selected for 1
+  // to 10 October 2026, and with After publish selected for First 7 days and Back pressed. Fails
+  // when Custom range and After publish are not side by side, or when either's name is cut or its
+  // text runs past its button or onto its chevron.
+  await walk('state: a selected action keeps its name clear of its chevron at 320x568', () =>
+    withPicker(async () => {
+      await send('Emulation.setDeviceMetricsOverride', {
+        width: 320,
+        height: 568,
+        deviceScaleFactor: 2,
+        mobile: true,
+      })
+      for (const selected of ['Custom range', 'After publish']) {
+        const where = `light mode at 320x568 with ${selected} selected`
+        if (selected === 'Custom range') {
+          await goTo({ path: '/app/?window=custom&from=2026-10-01&to=2026-10-10', page: false })
+          await openPickerByPress(where)
+        } else {
+          await goTo({ path: '/app/?window=first7', page: false })
+          await openPickerByPress(where, { slot: 'picker-list', name: 'After publish list' })
+          const back = await centreOf(await control('button', 'Back to date ranges'))
+          await pressAt(back.x, back.y)
+          await waitFor(
+            `${pickerPanel}?.querySelector('[data-slot="picker-actions"]') != null`,
+            `In ${where} Back showed no actions`,
+          )
+        }
+        const actions = (await evaluate(`(() =>
+          [...${pickerPanel}.querySelectorAll('[data-slot="picker-actions"] button')].map((action) => {
+            const label = action.querySelector('[data-slot="picker-row-label"]')
+            const text = document.createRange()
+            text.selectNodeContents(label)
+            const words = text.getBoundingClientRect()
+            const button = action.getBoundingClientRect()
+            return {
+              pressed: action.getAttribute('aria-pressed'),
+              top: button.top,
+              left: button.left,
+              right: button.right,
+              cut: label.scrollWidth > label.clientWidth + 0.5,
+              clear:
+                words.right <= action.querySelector('.date-picker-action-chevron').getBoundingClientRect().left + 0.5 &&
+                words.left >= button.left - 0.5,
+            }
+          })
+        )()`)) as {
+          pressed: string | null
+          top: number
+          left: number
+          right: number
+          cut: boolean
+          clear: boolean
+        }[]
+        const [custom, afterPublish] = actions
+        const sideBySide =
+          custom !== undefined &&
+          afterPublish !== undefined &&
+          Math.abs(custom.top - afterPublish.top) < 1 &&
+          afterPublish.left >= custom.right
+        if (
+          !sideBySide ||
+          !actions.some(({ pressed }) => pressed === 'true') ||
+          actions.some(({ cut, clear }) => cut || !clear)
+        ) {
+          throw new Error(
+            `In ${where} an action's name is cut or runs onto its chevron: ${JSON.stringify(actions)}`,
+          )
+        }
+      }
+    }),
+  )
 
   await walk('state: Previous year and November put November 2025 in the address', () =>
     withPicker(async () => {
