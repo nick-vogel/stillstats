@@ -2691,18 +2691,20 @@ try {
 
   /**
    * A real press of the key `key`, whose Windows key code is `keyCode`, as a keyboard sends it: its
-   * physical `code`, and the `text` it types, which Chrome needs to activate a button on Enter.
+   * physical `code`, the `text` it types, which Chrome needs to activate a button on Enter, and the
+   * `modifiers` held with it (8 for Shift).
    */
   async function pressKey(
     key: string,
     keyCode: number,
-    { code = key, text }: { code?: string; text?: string } = {},
+    { code = key, text, modifiers = 0 }: { code?: string; text?: string; modifiers?: number } = {},
   ): Promise<void> {
     for (const type of ['keyDown', 'keyUp']) {
       await send('Input.dispatchKeyEvent', {
         type,
         key,
         code,
+        modifiers,
         windowsVirtualKeyCode: keyCode,
         ...(type === 'keyDown' && text ? { text } : {}),
       })
@@ -8820,6 +8822,106 @@ try {
     )
   }
 
+  type Ring = { name: string; ring: number; past: number }
+
+  /**
+   * The focused control's name, its focus ring's reach past its border box, and how far that ring
+   * runs past the choices' scroll box on its furthest side; null when focus is outside that box.
+   */
+  const focusedRing = async () =>
+    (await evaluate(`(() => {
+      const scroll = ${pickerPanel}.querySelector('[data-slot="picker-scroll"]')
+      const focused = document.activeElement
+      if (!scroll.contains(focused)) return null
+      const style = getComputedStyle(focused)
+      const ring =
+        style.outlineStyle === 'none'
+          ? 0
+          : parseFloat(style.outlineWidth) + Math.max(0, parseFloat(style.outlineOffset))
+      const box = focused.getBoundingClientRect()
+      const port = scroll.getBoundingClientRect()
+      const top = port.top + scroll.clientTop
+      const left = port.left + scroll.clientLeft
+      return {
+        name: focused.getAttribute('aria-label') ?? focused.textContent.trim(),
+        ring,
+        past: Math.max(
+          top - (box.top - ring),
+          box.bottom + ring - (top + scroll.clientHeight),
+          left - (box.left - ring),
+          box.right + ring - (left + scroll.clientWidth),
+        ),
+      }
+    })()`)) as Ring | null
+
+  // stillstats#529: in light mode in the phone sheet at 375x812 and 375x667 and on the desktop panel
+  // at 720x450, with the channel's creation day rewritten to 8 March 2021 as above, the picker
+  // opened by a real press and browsed back by real presses on "Previous year" to 2021, so its extra
+  // year button makes the choices' box scroll. Each fails when that box does not scroll, when real
+  // Tabs from the first Recent row down to the actions and real Shift+Tabs back up out of the box
+  // scroll a control there so its focus ring runs past that box on any side, or when none shows a
+  // ring.
+  for (const { name, size, mobile } of [
+    { name: '375x812', size: { width: 375, height: 812, deviceScaleFactor: 2 }, mobile: true },
+    { name: '375x667', size: { width: 375, height: 667, deviceScaleFactor: 2 }, mobile: true },
+    { name: '720x450', size: { width: 720, height: 450, deviceScaleFactor: 1 }, mobile: false },
+  ]) {
+    await walk(
+      `state: browsed back to 2021, Tab and Shift+Tab show whole focus rings at ${name}`,
+      () =>
+        withPicker(async () => {
+          const where = `light mode at ${name} browsed back to 2021`
+          await send('Emulation.setDeviceMetricsOverride', { ...size, mobile })
+          rewriteBounds = true
+          await send('Fetch.enable', {
+            patterns: [{ urlPattern: '*/api/channels/*', requestStage: 'Response' }],
+          })
+          try {
+            await goTo({ path: '/app/?window=last28', page: false })
+            await openPickerByPress(where)
+            for (const year of [2025, 2024, 2023, 2022, 2021]) {
+              const button = await control('button', 'Previous year')
+              await on(button, "function () { this.scrollIntoView({ block: 'center' }) }")
+              const previous = await centreOf(button)
+              await pressAt(previous.x, previous.y)
+              await waitFor(
+                `${pickerPanel}?.querySelector('[data-slot="picker-year-heading"]')?.textContent === '${year}'`,
+                `In ${where} Previous year did not show ${year}`,
+              )
+            }
+            const scroll = (await evaluate(`(() => {
+            const scroll = ${pickerPanel}.querySelector('[data-slot="picker-scroll"]')
+            scroll.scrollTop = 0
+            ${pickerPanel}.querySelector('[data-slot="picker-recent"] button').focus()
+            return { scrollHeight: scroll.scrollHeight, clientHeight: scroll.clientHeight }
+          })()`)) as { scrollHeight: number; clientHeight: number }
+            if (scroll.scrollHeight <= scroll.clientHeight) {
+              throw new Error(
+                `In ${where} the choices' box does not scroll: ${JSON.stringify(scroll)}`,
+              )
+            }
+            const rings: (Ring & { key: string })[] = []
+            for (const key of ['Tab', 'Shift+Tab']) {
+              for (let press = 0; press < 40; press++) {
+                await pressKey('Tab', 9, { modifiers: key === 'Tab' ? 0 : 8 })
+                const ring = await focusedRing()
+                if (!ring) break
+                rings.push({ key, ...ring })
+              }
+            }
+            const cut = rings.filter(({ past }) => past > 0.5)
+            if (!rings.some(({ ring }) => ring > 0) || cut.length > 0) {
+              throw new Error(
+                `In ${where} a focus ring runs past the choices' box, or none shows: ${JSON.stringify(cut.length > 0 ? cut : rings)}`,
+              )
+            }
+          } finally {
+            rewriteBounds = false
+          }
+        }),
+    )
+  }
+
   // stillstats#526: in the phone sheet at 375x812 and 375x667, in light mode, After publish's list,
   // which the picker opens on for First 7 days, and Custom range's calendar, opened by a real press
   // on Custom range, start at the top of the choices' scroll box. Each fails when a control there
@@ -8850,33 +8952,10 @@ try {
                 `In ${where} a press on Custom range showed no calendar`,
               )
             }
-            const rings: { name: string; ring: number; past: number }[] = []
+            const rings: Ring[] = []
             for (let tab = 0; tab < 16; tab++) {
               await pressKey('Tab', 9)
-              const ring = (await evaluate(`(() => {
-              const scroll = ${pickerPanel}.querySelector('[data-slot="picker-scroll"]')
-              const focused = document.activeElement
-              if (!scroll.contains(focused)) return null
-              const style = getComputedStyle(focused)
-              const ring =
-                style.outlineStyle === 'none'
-                  ? 0
-                  : parseFloat(style.outlineWidth) + Math.max(0, parseFloat(style.outlineOffset))
-              const box = focused.getBoundingClientRect()
-              const port = scroll.getBoundingClientRect()
-              const top = port.top + scroll.clientTop
-              const left = port.left + scroll.clientLeft
-              return {
-                name: focused.getAttribute('aria-label') ?? focused.textContent.trim(),
-                ring,
-                past: Math.max(
-                  top - (box.top - ring),
-                  box.bottom + ring - (top + scroll.clientHeight),
-                  left - (box.left - ring),
-                  box.right + ring - (left + scroll.clientWidth),
-                ),
-              }
-            })()`)) as { name: string; ring: number; past: number } | null
+              const ring = await focusedRing()
               if (ring) rings.push(ring)
             }
             const cut = rings.filter(({ past }) => past > 0.5)
