@@ -313,3 +313,30 @@ export const twoMonthsQuery = '(min-width: 40rem)'
 ## Verdict
 
 **Not ready to merge as-is:** 0 CRITICAL, 0 HIGH, **3 MEDIUM** (merge blockers: Findings 1, 2, 3), **2 LOW** (follow-ups: Findings 4, 5). Remediate Findings 1–3 (and optionally Findings 4–5, which are each 1–3 lines in the same stylesheet) before merging PR #526.
+
+## Remediation, 2026-12-16
+
+Scope: findings 1 to 3 (MEDIUM). Findings 4 and 5 (LOW) stay unfixed. Each fix was checked against the approved layouts: every picker box in the eight approved states (1440x900 and 375x812, light and dark, a pinned month and Last 28 days selected) measures the same to 0.01px before and after, and the 375x812 main sheet still fits with no scroll.
+
+| Finding    | Commit                                                                                                                                     | Proof                                                                                                                                                                                                                                                           | Comments added                                      | Verify verdict      |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- | ------------------- |
+| 1 (MEDIUM) | `d8b46bd7` stillstats#526 pre-PR review 1 finding 1: Keep focus rings whole in the phone sheet's After publish and Custom range views      | red→green: `pnpm test:browser`, step "After publish and Custom range show whole focus rings" at 375x812 and 375x667 ("Publish day" ring 3px past the scroll box -> passes); `node docs/reviews/stillstats-526/repro/01-phone-focus-ring-clip.ts` exits 0        | 0 in CSS; 1 walk step header, the file's convention | proved by execution |
+| 2 (MEDIUM) | `220361e4` stillstats#526 pre-PR review 1 finding 2: Let Recent fill the desktop panel when there is no year of months                     | red→green: `pnpm test:browser`, step "Recent alone fills the desktop panel" with the summary and video list held (last row right 594.6px against 946px -> passes); `node docs/reviews/stillstats-526/repro/02-null-bounds-half-empty-panel.ts` exits 0          | 0 in CSS; 1 walk step header                        | proved by execution |
+| 3 (MEDIUM) | `50c67e3b` stillstats#526 pre-PR review 1 finding 3: Wrap a selected action's name on narrow phones instead of running it onto its chevron | red→green: `pnpm test:browser`, step "a selected action keeps its name clear of its chevron at 320x568" (selected Custom range cut and onto its chevron -> passes); `node docs/reviews/stillstats-526/repro/03-narrow-phone-selected-action-overlap.ts` exits 0 | 0 in CSS; 1 walk step header                        | proved by execution |
+| 4 (LOW)    | deferred                                                                                                                                   | none                                                                                                                                                                                                                                                            | none                                                | not worked, LOW     |
+| 5 (LOW)    | deferred                                                                                                                                   | none                                                                                                                                                                                                                                                            | none                                                | not worked, LOW     |
+
+### Known regressions, deferred
+
+None.
+
+### Rework briefs
+
+None.
+
+## Approach decisions
+
+- Finding 1, phone focus rings at the scroll box's top: top padding on the scroll box's first child in the phone block, `.date-picker-scroll > :not(.date-picker-columns)`, so the main sheet's exact 375x812 height is untouched; the scroll box's own padding stays 2px.
+- Finding 2, Recent with no year of months: `.date-picker-columns:not(:has(> .date-picker-year))` takes one track and drops Recent's divider padding, the stylesheet's existing `:has()` shape; the panel's fixed 42.75rem width stays.
+- Finding 3, selected action names at 320px: the pair's names may wrap inside the phone block only, and the action's gap returns to 0.375rem there; desktop keeps `white-space: nowrap`.
+- The browser walk proves each one in real layout: the no-bounds state is reached by holding the summary and video list reads with `Fetch.enable`, the walk's existing held-read pattern, since both reads hand the bar its bounds.
