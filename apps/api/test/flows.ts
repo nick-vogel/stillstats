@@ -1,10 +1,9 @@
-import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto'
+import { createHmac, randomBytes, randomUUID } from 'node:crypto'
 import type { ChannelsAnswer, PreferencesUpdate } from '@creator-analytics/api-types'
 import {
   accounts,
   connectionIdentifiers,
   connections,
-  type GoogleIdentifierKind,
   sessions,
   users,
   type WebDatabase,
@@ -12,7 +11,7 @@ import {
 import { fillFreeSlot } from '@creator-analytics/entitlements'
 import type { GoogleUser } from '@creator-analytics/fake-google'
 import { type ScopeName, scopeUrls } from '@creator-analytics/token-vault'
-import { encryptToken } from '@creator-analytics/token-vault/testing'
+import { connectionIdentifierRowsOf, encryptToken } from '@creator-analytics/token-vault/testing'
 import { eq, sql } from 'drizzle-orm'
 import { connectCallbackPath } from '../src/app.ts'
 import { googleProviderId } from '../src/auth.ts'
@@ -157,23 +156,15 @@ export async function seedChannel(
         },
       })
 
-    const sha512 = (value: string | Buffer) => createHash('sha512').update(value).digest()
-    const hmac = (kind: GoogleIdentifierKind, identifier: string) =>
-      createHmac('sha256', api.identifierKey).update(`${kind}:${identifier}`).digest('hex')
     await tx.sql.delete(connectionIdentifiers).where(eq(connectionIdentifiers.channelId, channelId))
-    await tx.sql.insert(connectionIdentifiers).values([
-      { channelId, kind: 'subject', hmac: hmac('subject', issued.subject) },
-      {
+    await tx.sql.insert(connectionIdentifiers).values(
+      connectionIdentifierRowsOf({
         channelId,
-        kind: 'refresh_token_prefix',
-        hmac: hmac('refresh_token_prefix', issued.refreshToken.slice(0, 16)),
-      },
-      {
-        channelId,
-        kind: 'refresh_token_hash',
-        hmac: hmac('refresh_token_hash', sha512(sha512(issued.refreshToken)).toString('base64')),
-      },
-    ])
+        identifierKey: api.identifierKey,
+        subject: issued.subject,
+        refreshToken: issued.refreshToken,
+      }),
+    )
     await tx.enqueue('ensureReportingJob', { channelId })
     if (claimed.outcome === 'created') await fillFreeSlot(tx, channelId)
     return channelId
