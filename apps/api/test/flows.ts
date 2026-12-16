@@ -120,6 +120,7 @@ export async function seedChannel(
   return api.database.asUser(userId, async (tx) => {
     const now = tx.now
     const grantedAt = now.toISOString()
+    const accessTokenExpiresAt = new Date(now.getTime() + issued.expiresIn * 1000)
     const { rows } = await tx.sql.execute<{ outcome: string; channelId: string | null }>(
       sql`select outcome, channel_id as "channelId" from claim_channel(${youtubeChannelId})`,
     )
@@ -137,7 +138,7 @@ export async function seedChannel(
         channelId,
         refreshToken: sealedRefresh.ciphertext,
         accessToken: sealedAccess.ciphertext,
-        accessTokenExpiresAt: issued.expiresAt,
+        accessTokenExpiresAt,
         keyVersion: sealedRefresh.keyVersion,
         scopes,
         status: 'active',
@@ -148,7 +149,7 @@ export async function seedChannel(
         set: {
           refreshToken: sealedRefresh.ciphertext,
           accessToken: sealedAccess.ciphertext,
-          accessTokenExpiresAt: issued.expiresAt,
+          accessTokenExpiresAt,
           keyVersion: sealedRefresh.keyVersion,
           scopes,
           status: 'active',

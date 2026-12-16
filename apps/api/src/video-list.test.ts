@@ -2692,6 +2692,35 @@ describe('seam 1: the video list keeps the existing refusals', () => {
       message: "Google's token endpoint did not answer a call",
     })
   })
+
+  test('a channel seeded under a past fake clock expires its access token after one hour on that clock', async ({
+    web,
+    clock,
+  }) => {
+    clock.set(new Date('2026-10-07T19:00:00Z'))
+    const api = await startApi(web)
+    const { browser, channelId } = await connectedCreator(api, uploads(1))
+
+    clock.advance(60 * 60 * 1000)
+    api.google.failTokenEndpoint(503)
+
+    const read = await listVideos(browser, channelId)
+    expect(read).toEqual({ status: 502, body: { refusal: 'google_failed' } })
+  })
+
+  test('a channel seeded under a future fake clock keeps a fresh access token without refreshing immediately', async ({
+    web,
+    clock,
+  }) => {
+    clock.set(new Date('2027-06-01T12:00:00Z'))
+    const api = await startApi(web)
+    const { browser, channelId } = await connectedCreator(api, uploads(1))
+
+    api.google.failTokenEndpoint(503)
+
+    const read = await listVideos(browser, channelId)
+    expect(read.status).toBe(200)
+  })
 })
 
 // Limits: the test harness runs a test's scopes one at a time on one connection, so this test

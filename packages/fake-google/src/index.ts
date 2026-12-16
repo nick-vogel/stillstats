@@ -275,7 +275,7 @@ export interface FakeGoogle {
   issueGrant(options: { user?: GoogleUser; scopes: string[]; channelId: string | null }): {
     accessToken: string
     refreshToken: string
-    expiresAt: Date
+    expiresIn: number
     subject: string
   }
   close(): Promise<void>
@@ -1072,7 +1072,7 @@ export async function startFakeGoogle(): Promise<FakeGoogle> {
       return {
         accessToken,
         refreshToken,
-        expiresAt: new Date(Date.now() + 3599 * 1000),
+        expiresIn: 3599,
         subject: targetUser.sub,
       }
     },
