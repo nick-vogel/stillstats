@@ -17,7 +17,7 @@ import {
   type RecordingReporter,
   recordingReporter,
 } from '@creator-analytics/reporter'
-import { parseTokenKeys, type TokenVault } from '@creator-analytics/token-vault'
+import { parseTokenKeys, type TokenKeys, type TokenVault } from '@creator-analytics/token-vault'
 import type { YouTubeGateway } from '@creator-analytics/youtube-gateway'
 import { serve } from '@hono/node-server'
 import type { Hono } from 'hono'
@@ -63,6 +63,8 @@ async function defaultSiteRoot(): Promise<string> {
   return root
 }
 
+export const testAuthSecret = 'a test secret that is at least thirty-two characters long'
+
 /** Better Auth as the API builds it, with sign-in pointed at a fake Google server. */
 export function createTestAuth(
   database: WebDatabase,
@@ -72,7 +74,7 @@ export function createTestAuth(
   const { discoveryUrl, clientId, clientSecret } = google
   return createAuth(database, {
     baseURL,
-    secret: 'a test secret that is at least thirty-two characters long',
+    secret: testAuthSecret,
     google: { discoveryUrl, clientId, clientSecret },
   })
 }
@@ -84,6 +86,12 @@ export interface StartedApi {
   /** Every line the API's logger wrote, in order. */
   logs: string[]
   app: Hono
+  /** The test transaction's web database handle, for fast session/channel test seeders. */
+  database: WebDatabase
+  /** The token encryption keys used by the API's vault, for fast connection test seeders. */
+  keys: TokenKeys
+  /** The HMAC key used for connection_identifiers, for fast connection test seeders. */
+  identifierKey: string
   /** The API's own gateway, for a test that runs a job the API enqueued as the worker would. */
   gateway: YouTubeGateway
   /** The API's own token vault, for a test that builds a second gateway replica against the same DB. */
@@ -221,6 +229,8 @@ export async function startApi(
     ...timingWriterOptions,
   })
   onTestFinished(() => timingWriter.close())
+  const keys = parseTokenKeys(`1:${randomBytes(32).toString('base64')}`)
+  const identifierKey = randomBytes(32).toString('base64')
   const modules = createModules({
     baseURL: origin,
     google: {
@@ -233,8 +243,8 @@ export async function startApi(
       youtubeRootUrls,
       callTimeoutMs: googleCallTimeoutMs,
     },
-    keys: parseTokenKeys(`1:${randomBytes(32).toString('base64')}`),
-    identifierKey: randomBytes(32).toString('base64'),
+    keys,
+    identifierKey,
     ...(openPanel && {
       openPanel: {
         apiUrl: openPanel.apiUrl,
@@ -277,6 +287,9 @@ export async function startApi(
     reporter,
     logs,
     app,
+    database,
+    keys,
+    identifierKey,
     gateway: modules.gateway,
     vault: modules.vault,
     fakeStripe,

@@ -7,7 +7,7 @@ import { subscribeOwner, test } from '@creator-analytics/database/testing'
 import type { FakeChannel } from '@creator-analytics/fake-google'
 import { describe, expect } from 'vitest'
 import type { Browser } from '../test/browser.ts'
-import { channelsOf, connect, signIn, userIdOf } from '../test/flows.ts'
+import { channelsOf, connect, seedChannel, signIn, userIdOf } from '../test/flows.ts'
 import { productionWithFlags, type StartedApi, startApi } from '../test/start-api.ts'
 import { earlierHistoryOf, withHistoryOf } from './channel-history.ts'
 
@@ -46,10 +46,7 @@ async function connectedCreator(api: StartedApi) {
   api.google.pickChannel('UC-history-reader')
   api.google.setChannel('UC-history-reader', channel)
   api.google.setLastProcessedDay('2026-10-04')
-  await connect(browser)
-  const { channels } = await channelsOf(browser)
-  const channelId = channels[0]?.id
-  if (!channelId) throw new Error('The creator has no connected channel')
+  const channelId = await seedChannel(api, browser, 'UC-history-reader')
   return { browser, channelId }
 }
 

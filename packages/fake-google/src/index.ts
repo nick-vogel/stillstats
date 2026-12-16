@@ -268,6 +268,16 @@ export interface FakeGoogle {
    * or a forgery of one. Delivery is the test's: it posts the token itself.
    */
   securityEventToken(event: SecurityEvent, forgery?: SecurityEventForgery): Promise<string>
+  /**
+   * Registers a live access and refresh token directly in the fake's token store without running
+   * an HTTP OAuth dance. Used by test helpers that seed connected channels straight into Postgres.
+   */
+  issueGrant(options: { user?: GoogleUser; scopes: string[]; channelId: string | null }): {
+    accessToken: string
+    refreshToken: string
+    expiresAt: Date
+    subject: string
+  }
   close(): Promise<void>
 }
 
@@ -1049,6 +1059,23 @@ export async function startFakeGoogle(): Promise<FakeGoogle> {
       revocationHeld = true
     },
     securityEventToken,
+    issueGrant({ user, scopes, channelId }) {
+      const targetUser = user ?? signedIn
+      if (!targetUser) throw new Error('fake-google: signInAs(user) or pass user to issueGrant')
+      const earlier = grantedScopes.get(targetUser.sub) ?? new Set<string>()
+      grantedScopes.set(targetUser.sub, new Set([...earlier, ...scopes]))
+      const issued: IssuedGrant = { user: targetUser, scopes, channelId }
+      const refreshToken = randomToken()
+      issuedRefreshTokens.push(refreshToken)
+      liveRefreshTokens.set(refreshToken, issued)
+      const accessToken = issueAccessToken(issued)
+      return {
+        accessToken,
+        refreshToken,
+        expiresAt: new Date(Date.now() + 3599 * 1000),
+        subject: targetUser.sub,
+      }
+    },
     close: () =>
       new Promise((resolve, reject) => {
         server.closeAllConnections()

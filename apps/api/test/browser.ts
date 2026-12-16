@@ -1,20 +1,29 @@
+import type { Hono } from 'hono'
+
 /**
  * Just enough of a browser for seam 1: it keeps the API's cookies, sends the Origin header a
  * browser sends on a POST (or the one the caller set, as an extension's background script sends
- * its own), and follows redirects across origins. It holds no cookie for any other origin, which
- * is all the fake Google server needs.
+ * its own), and follows redirects across origins. When given the API's `Hono` app, same-origin
+ * requests dispatch directly in-process via `app.fetch` without loopback TCP overhead.
  */
 export class Browser {
   readonly origin: string
+  readonly #app: Hono | undefined
   readonly #cookies = new Map<string, string>()
 
-  constructor(origin: string) {
+  constructor(origin: string, app?: Hono) {
     this.origin = origin
+    this.#app = app
   }
 
   /** The API's cookies as a Cookie header, to replay them after the browser has dropped them. */
   get cookieHeader(): string {
     return [...this.#cookies].map(([name, value]) => `${name}=${value}`).join('; ')
+  }
+
+  /** Sets a cookie directly, as a seeded Better Auth session helper does. */
+  setCookie(name: string, value: string): void {
+    this.#cookies.set(name, value)
   }
 
   async fetch(path: string, init: RequestInit = {}): Promise<Response> {
@@ -27,7 +36,10 @@ export class Browser {
     if (init.method && init.method !== 'GET' && !headers.has('origin')) {
       headers.set('origin', this.origin)
     }
-    const response = await fetch(url, { ...init, headers, redirect: 'manual' })
+    const response =
+      sameOrigin && this.#app
+        ? await this.#app.fetch(new Request(url, { ...init, headers }))
+        : await fetch(url, { ...init, headers, redirect: 'manual' })
     if (sameOrigin) this.#store(response.headers.getSetCookie())
     return response
   }

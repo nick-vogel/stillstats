@@ -15,7 +15,7 @@ import { test as apiTest, subscribeOwner } from '@creator-analytics/database/tes
 import type { FakeUpload } from '@creator-analytics/fake-google'
 import { describe, expect, test } from 'vitest'
 import type { Browser } from '../test/browser.ts'
-import { channelsOf, connect, signIn } from '../test/flows.ts'
+import { seedChannel, signIn } from '../test/flows.ts'
 import { type StartedApi, startApi } from '../test/start-api.ts'
 import {
   historyPartialOf,
@@ -318,16 +318,12 @@ const channelUploads: FakeUpload[] = [
 
 async function connectedCreator(api: StartedApi) {
   const browser = await signIn(api, creator)
-  api.google.pickChannel('UC-video-history')
   api.google.setChannel('UC-video-history', {
     createdAt: '2019-03-01T06:00:00Z',
     uploads: channelUploads,
   })
   api.google.setLastProcessedDay('2026-10-04')
-  await connect(browser)
-  const { channels } = await channelsOf(browser)
-  const channelId = channels[0]?.id
-  if (!channelId) throw new Error('The creator has no connected channel')
+  const channelId = await seedChannel(api, browser, 'UC-video-history')
   return { browser, channelId }
 }
 

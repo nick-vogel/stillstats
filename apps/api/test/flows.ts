@@ -1,10 +1,23 @@
+import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto'
 import type { ChannelsAnswer, PreferencesUpdate } from '@creator-analytics/api-types'
-import { users, type WebDatabase } from '@creator-analytics/database'
+import {
+  accounts,
+  connectionIdentifiers,
+  connections,
+  type GoogleIdentifierKind,
+  sessions,
+  users,
+  type WebDatabase,
+} from '@creator-analytics/database'
+import { fillFreeSlot } from '@creator-analytics/entitlements'
 import type { GoogleUser } from '@creator-analytics/fake-google'
-import { eq } from 'drizzle-orm'
+import { type ScopeName, scopeUrls } from '@creator-analytics/token-vault'
+import { encryptToken } from '@creator-analytics/token-vault/testing'
+import { eq, sql } from 'drizzle-orm'
 import { connectCallbackPath } from '../src/app.ts'
+import { googleProviderId } from '../src/auth.ts'
 import { Browser } from './browser.ts'
-import type { StartedApi } from './start-api.ts'
+import { type StartedApi, testAuthSecret } from './start-api.ts'
 
 /**
  * A redirect to Google's consent for a connection, or for revenue, both of which return to the
@@ -15,18 +28,155 @@ export function isConnectionConsent(location: URL): boolean {
   return redirectUri !== null && new URL(redirectUri).pathname === connectCallbackPath
 }
 
+function signedSessionCookie(token: string, secret: string): string {
+  const signature = createHmac('sha256', secret).update(token).digest('base64')
+  return encodeURIComponent(`${token}.${signature}`)
+}
+
+const browserUsers = new WeakMap<Browser, { userId: string; user: GoogleUser }>()
+
 /**
- * Signs the user in from the web app. A user with no channel goes on to Google's connect consent,
- * and this stops there, as a creator who closes Google's tab, so a test connects with `connect`
- * when it chooses.
+ * Signs the user in directly in Postgres with a real Better Auth session cookie, avoiding a
+ * per-test OAuth/JWKS HTTP roundtrip while keeping every API route on real Better Auth session
+ * reads and real Postgres RLS scopes. `sign-in.test.ts` covers the full OAuth sign-in flow.
  */
-export async function signIn(api: StartedApi, user: GoogleUser): Promise<Browser> {
+export async function signIn(
+  api: StartedApi,
+  user: GoogleUser,
+  { overHttp = false }: { overHttp?: boolean } = {},
+): Promise<Browser> {
   api.google.signInAs(user)
-  const browser = new Browser(api.origin)
-  const started = await browser.fetch('/api/auth/sign-in/google?then=connect', { method: 'POST' })
-  const { url } = (await started.json()) as { url: string }
-  await browser.navigate(url, { stopAt: isConnectionConsent })
+  const sessionToken = randomBytes(24).toString('base64url')
+  const now = new Date()
+  const expiresAt = new Date(now.getTime() + 14 * 24 * 60 * 60 * 1000)
+
+  const userId = await api.database.asAnonymous(async (tx) => {
+    const [existing] = await tx.sql
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.email, user.email))
+    const id = existing?.id ?? randomUUID()
+    if (!existing) {
+      await tx.sql.insert(users).values({
+        id,
+        name: user.name,
+        email: user.email,
+        emailVerified: true,
+        createdAt: now,
+        updatedAt: now,
+      })
+      await tx.sql.insert(accounts).values({
+        id: randomUUID(),
+        accountId: user.sub,
+        providerId: googleProviderId,
+        userId: id,
+        scope: 'openid email profile',
+        createdAt: now,
+        updatedAt: now,
+      })
+    }
+    await tx.sql.insert(sessions).values({
+      id: randomUUID(),
+      token: sessionToken,
+      userId: id,
+      expiresAt,
+      createdAt: now,
+      updatedAt: now,
+    })
+    return id
+  })
+
+  const browser = new Browser(api.origin, overHttp ? undefined : api.app)
+  browser.setCookie('better-auth.session_token', signedSessionCookie(sessionToken, testAuthSecret))
+  browserUsers.set(browser, { userId, user })
   return browser
+}
+
+/**
+ * Seeds a connected YouTube channel for `userOrBrowser` directly through Postgres's
+ * `claim_channel`, real AES-256-GCM encrypted `connections`, `connection_identifiers`, and
+ * `fake-google`'s live token store. Skips the HTTP OAuth connect dance while keeping 100% real
+ * Postgres RLS, token vault decryption, and Google Bearer auth. `connect.test.ts` covers the
+ * OAuth connect flow.
+ */
+export async function seedChannel(
+  api: StartedApi,
+  userOrBrowser: Browser | string,
+  youtubeChannelId: string,
+  { revenue = false }: { revenue?: boolean } = {},
+): Promise<string> {
+  const entry = typeof userOrBrowser === 'string' ? undefined : browserUsers.get(userOrBrowser)
+  const userId = typeof userOrBrowser === 'string' ? userOrBrowser : entry?.userId
+  if (!userId) throw new Error('seedChannel: browser was not created by signIn()')
+  const scopeNames: ScopeName[] = revenue
+    ? ['youtube.readonly', 'yt-analytics.readonly', 'yt-analytics-monetary.readonly']
+    : ['youtube.readonly', 'yt-analytics.readonly']
+  const issued = api.google.issueGrant({
+    ...(entry ? { user: entry.user } : {}),
+    scopes: scopeNames.map((name) => scopeUrls[name]),
+    channelId: youtubeChannelId,
+  })
+
+  return api.database.asUser(userId, async (tx) => {
+    const now = tx.now
+    const grantedAt = now.toISOString()
+    const { rows } = await tx.sql.execute<{ outcome: string; channelId: string | null }>(
+      sql`select outcome, channel_id as "channelId" from claim_channel(${youtubeChannelId})`,
+    )
+    const claimed = rows[0]
+    if (!claimed?.channelId) {
+      throw new Error(`seedChannel(${youtubeChannelId}) refused: ${claimed?.outcome ?? 'no row'}`)
+    }
+    const channelId = claimed.channelId
+    const sealedRefresh = encryptToken(api.keys, issued.refreshToken, channelId)
+    const sealedAccess = encryptToken(api.keys, issued.accessToken, channelId)
+    const scopes = scopeNames.map((name) => ({ name, grantedAt }))
+    await tx.sql
+      .insert(connections)
+      .values({
+        channelId,
+        refreshToken: sealedRefresh.ciphertext,
+        accessToken: sealedAccess.ciphertext,
+        accessTokenExpiresAt: issued.expiresAt,
+        keyVersion: sealedRefresh.keyVersion,
+        scopes,
+        status: 'active',
+        connectedAt: now,
+      })
+      .onConflictDoUpdate({
+        target: connections.channelId,
+        set: {
+          refreshToken: sealedRefresh.ciphertext,
+          accessToken: sealedAccess.ciphertext,
+          accessTokenExpiresAt: issued.expiresAt,
+          keyVersion: sealedRefresh.keyVersion,
+          scopes,
+          status: 'active',
+          connectedAt: now,
+        },
+      })
+
+    const sha512 = (value: string | Buffer) => createHash('sha512').update(value).digest()
+    const hmac = (kind: GoogleIdentifierKind, identifier: string) =>
+      createHmac('sha256', api.identifierKey).update(`${kind}:${identifier}`).digest('hex')
+    await tx.sql.delete(connectionIdentifiers).where(eq(connectionIdentifiers.channelId, channelId))
+    await tx.sql.insert(connectionIdentifiers).values([
+      { channelId, kind: 'subject', hmac: hmac('subject', issued.subject) },
+      {
+        channelId,
+        kind: 'refresh_token_prefix',
+        hmac: hmac('refresh_token_prefix', issued.refreshToken.slice(0, 16)),
+      },
+      {
+        channelId,
+        kind: 'refresh_token_hash',
+        hmac: hmac('refresh_token_hash', sha512(sha512(issued.refreshToken)).toString('base64')),
+      },
+    ])
+    await tx.enqueue('ensureReportingJob', { channelId })
+    if (claimed.outcome === 'created') await fillFreeSlot(tx, channelId)
+    return channelId
+  })
 }
 
 /**

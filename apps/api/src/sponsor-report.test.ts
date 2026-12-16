@@ -25,7 +25,7 @@ import { subscribeOwner, test } from '@creator-analytics/database/testing'
 import type { FakeUpload, VideoNumbers } from '@creator-analytics/fake-google'
 import { describe, expect } from 'vitest'
 import type { Browser } from '../test/browser.ts'
-import { channelsOf, connect, giveRevenueConsent, signIn, userIdOf } from '../test/flows.ts'
+import { giveRevenueConsent, seedChannel, signIn, userIdOf } from '../test/flows.ts'
 import { type StartedApi, startApi } from '../test/start-api.ts'
 
 // Emails no other test file signs in with. Test files run in parallel against one database, and
@@ -84,10 +84,7 @@ async function connectedCreator(api: StartedApi, channelUploads: FakeUpload[]) {
   const browser = await signIn(api, creator)
   api.google.pickChannel('UC-sponsored')
   api.google.setChannel('UC-sponsored', { createdAt, uploads: channelUploads })
-  await connect(browser)
-  const { channels } = await channelsOf(browser)
-  const channelId = channels[0]?.id
-  if (!channelId) throw new Error('The creator has no connected channel')
+  const channelId = await seedChannel(api, browser, 'UC-sponsored')
   return { browser, channelId }
 }
 

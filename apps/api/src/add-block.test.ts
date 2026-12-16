@@ -22,7 +22,7 @@ import type { FakeStripe } from '@creator-analytics/fake-stripe'
 import { eq } from 'drizzle-orm'
 import { describe, expect } from 'vitest'
 import type { Browser } from '../test/browser.ts'
-import { channelsOf, connect, signIn, userIdOf } from '../test/flows.ts'
+import { seedChannel, signIn, userIdOf } from '../test/flows.ts'
 import { type StartedApi, startApi } from '../test/start-api.ts'
 import {
   deliverStripeEvent,
@@ -50,12 +50,7 @@ function fakeStripeOf(api: StartedApi): FakeStripe {
 
 /** The browser's user connects a new channel, and answers its ID. */
 async function connectChannel(api: StartedApi, browser: Browser, youtubeChannelId: string) {
-  const before = new Set((await channelsOf(browser)).channels.map(({ id }) => id))
-  api.google.pickChannel(youtubeChannelId)
-  await connect(browser)
-  const added = (await channelsOf(browser)).channels.find(({ id }) => !before.has(id))
-  if (!added) throw new Error('The connect flow connected no channel')
-  return added.id
+  return seedChannel(api, browser, youtubeChannelId)
 }
 
 /**

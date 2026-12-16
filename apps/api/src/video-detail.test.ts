@@ -21,10 +21,9 @@ import { describe, expect } from 'vitest'
 import type { Browser } from '../test/browser.ts'
 import { badRangeQueries, metricQueriesOf } from '../test/custom-range.ts'
 import {
-  channelsOf,
-  connect,
   giveRevenueConsent,
   savePreferences,
+  seedChannel,
   signIn,
   userIdOf,
 } from '../test/flows.ts'
@@ -75,10 +74,7 @@ async function connectedCreator(
   const browser = await signIn(api, creator)
   api.google.pickChannel('UC-detailer')
   api.google.setChannel('UC-detailer', { createdAt, uploads: channelUploads, ...channel })
-  await connect(browser)
-  const { channels } = await channelsOf(browser)
-  const channelId = channels[0]?.id
-  if (!channelId) throw new Error('The creator has no connected channel')
+  const channelId = await seedChannel(api, browser, 'UC-detailer')
   return { browser, channelId }
 }
 
