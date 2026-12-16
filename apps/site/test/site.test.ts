@@ -39,7 +39,7 @@ import {
   vi,
 } from 'vitest'
 import { startApi } from '../../api/test/start-api.ts'
-import { manifestOf } from '../../extension/src/manifest.ts'
+import { hostOriginsOf, manifestOf } from '../../extension/src/manifest.ts'
 import { siteShell } from '../shell.ts'
 
 const notFoundPath = '/no-such-page'
@@ -513,6 +513,28 @@ describe('seam 1: the page shell', () => {
         footer: page.includes(shell.footer),
         releasesLink: shell.footer.includes('<a href="/releases/">Releases</a>'),
       }).toEqual({ header: true, footer: true, releasesLink: true })
+    },
+  )
+
+  testWithoutDatabase(
+    'every sign-in button on a site page has the agreement notice beside it',
+    () => {
+      const buttonsOn = (html: string) =>
+        [...html.matchAll(/<button\b[^>]*>\s*Sign in with Google\s*<\/button>/g)].length
+      expect(buttonsOn(homepageOf())).toBeGreaterThan(0)
+      for (const { path, html } of cachedBuiltPages) {
+        const notices = [
+          ...html.matchAll(
+            /Sign in with Google\s*<\/button>\s*<p\b[^>]*class="notice"[^>]*>([\s\S]*?)<\/p>/g,
+          ),
+        ].map(([, notice = '']) => notice)
+
+        expect({ path, notices: notices.length }).toEqual({ path, notices: buttonsOn(html) })
+        for (const notice of notices) {
+          expect(notice).toContain('<a href="/terms">Terms</a>')
+          expect(notice).toContain('<a href="/privacy">Privacy Policy</a>')
+        }
+      }
     },
   )
 
@@ -1322,4 +1344,58 @@ describe('the markdown parser', () => {
       files.filter((_, i) => markdownParserMarkers.some((marker) => texts[i]?.includes(marker))),
     ).toEqual([])
   })
+})
+
+describe('seam 1: the privacy policy extension guarantees', () => {
+  function sectionOf(main: string, heading: string): string {
+    const start = main.indexOf(`<h2>${heading}</h2>`)
+    if (start === -1) return ''
+    const next = main.indexOf('<h2', start + 1)
+    return main.slice(start, next === -1 ? undefined : next)
+  }
+
+  function privacyMain(): string {
+    const html = cachedBuiltPages.find(({ path }) => path === '/privacy')?.html ?? ''
+    return elementOf(html, 'main')
+  }
+
+  testWithoutDatabase(
+    "the privacy policy's Studio extension section names every host the shipped extension asks for",
+    () => {
+      const text = textOf(sectionOf(privacyMain(), 'The Studio extension'))
+      const hosts = hostOriginsOf('production').map((origin) => new URL(origin).hostname)
+
+      expect(hosts).toEqual(['studio.youtube.com', 'stillstats.com'])
+      expect(hosts.filter((host) => !text.includes(host))).toEqual([])
+    },
+  )
+
+  testWithoutDatabase.for(['chrome', 'firefox'] as const)(
+    "the privacy policy's Studio extension section names every host the %s extension asks for on request",
+    (browser) => {
+      const text = textOf(sectionOf(privacyMain(), 'The Studio extension'))
+      const optional: string[] =
+        manifestOf({ browser, mode: 'production' }).optional_host_permissions ?? []
+      const hosts = optional.map((origin) => new URL(origin).hostname)
+
+      expect(hosts).toEqual(['www.youtube.com'])
+      expect(hosts.filter((host) => !text.includes(host))).toEqual([])
+    },
+  )
+
+  testWithoutDatabase(
+    "the privacy policy's Studio extension section says where the extension works and that no video id from www.youtube.com leaves the browser",
+    () => {
+      const text = textOf(sectionOf(privacyMain(), 'The Studio extension'))
+
+      expect(text).toContain(
+        'The Stillstats extension for Chrome and Firefox works on studio.youtube.com and stillstats.com, and on www.youtube.com only if you turn that on.',
+      )
+      expect(text).toContain('no video id from www.youtube.com leaves your browser')
+      expect({
+        worksOnlyOnStudio: /works only on/.test(text),
+        readsNoOtherSite: /does not read any other site/.test(text),
+      }).toEqual({ worksOnlyOnStudio: false, readsNoOtherSite: false })
+    },
+  )
 })
