@@ -112,13 +112,18 @@ describe('fake Stripe SDK wire conformance', () => {
     })
     stripe.setProration('sub_fake', 350)
 
+    const prorationDate = seconds(periodStart) + 86_400
+    // Pin the fake clock away from the preview's proration_date so the paid invoice cannot pass
+    // by silently billing from the clock instead of the update's proration_date.
+    stripe.setNow(new Date('2026-11-15T00:00:00Z'))
+
     const sub = await client.subscriptions.retrieve('sub_fake')
     const itemId = sub.items.data[0]?.id ?? ''
     const preview = await client.invoices.createPreview({
       subscription: 'sub_fake',
       subscription_details: {
         items: [{ id: itemId, quantity: 2 }],
-        proration_date: seconds(periodStart) + 86_400,
+        proration_date: prorationDate,
       },
     })
     expect(preview.lines.data.some((line) => line.amount === 350)).toBe(true)
@@ -141,8 +146,26 @@ describe('fake Stripe SDK wire conformance', () => {
       items: [{ id: itemId, quantity: 2 }],
       payment_behavior: 'pending_if_incomplete',
       proration_behavior: 'always_invoice',
+      proration_date: prorationDate,
+      expand: ['latest_invoice.payments'],
     })
+    expect(paid.pending_update).toBeNull()
     expect(paid.items.data[0]?.quantity).toBe(2)
+    const paidInvoice = paid.latest_invoice as Stripe.Invoice
+    expect(paidInvoice).toMatchObject({ status: 'paid', amount_paid: 350 })
+    expect(
+      paidInvoice.lines.data.map(({ amount, period, parent }) => ({
+        amount,
+        period,
+        proration: parent?.subscription_item_details?.proration,
+      })),
+    ).toEqual([
+      {
+        amount: 350,
+        period: { start: prorationDate, end: seconds(periodEnd) },
+        proration: true,
+      },
+    ])
   })
 
   test('Customer Portal configurations and Subscription Schedule lifecycle (create, update, advance, release)', async () => {
