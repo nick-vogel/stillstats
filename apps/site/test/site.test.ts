@@ -14,8 +14,10 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { productOrigin } from '@creator-analytics/api-types'
+import { maxComparedCurves, productOrigin } from '@creator-analytics/api-types'
+import { listedChannel } from '@creator-analytics/api-types/testing'
 import { test } from '@creator-analytics/database/testing'
+import { purgeDateOf, slotsPerBlock } from '@creator-analytics/entitlements'
 import { readReleaseContent } from '@creator-analytics/releases'
 import { fixtureContentRoot, markdownParserMarkers } from '@creator-analytics/releases/testing'
 import { fontsDirectory as thumbnailPreviewFonts } from '@creator-analytics/thumbnail-preview/fonts'
@@ -39,7 +41,10 @@ import {
   vi,
 } from 'vitest'
 import { startApi } from '../../api/test/start-api.ts'
-import { hostOriginsOf, manifestOf } from '../../extension/src/manifest.ts'
+import { apiOriginOf, hostOriginsOf, manifestOf } from '../../extension/src/manifest.ts'
+import { type PopupLink, type PopupRead, popupViewOf } from '../../extension/src/popup.ts'
+import { settingsName } from '../../web/src/settings-name.ts'
+import { themeCopyKey } from '../../web/src/theme.ts'
 import { siteShell } from '../shell.ts'
 
 const notFoundPath = '/no-such-page'
@@ -1408,4 +1413,125 @@ describe('seam 1: the privacy policy extension guarantees', () => {
       }).toEqual({ worksOnlyOnStudio: false, readsNoOtherSite: false })
     },
   )
+
+  const comparedVideosLimit = /\bup to (\d+)\b[^.,]*?\bvideos\b/g
+  const blockSize = /\bblock of (\d+) channels\b/g
+
+  function homepageSection(id: string): string {
+    return (
+      new RegExp(`<section\\b[^>]*\\bid="${id}"[^>]*>[\\s\\S]*?<\\/section>`).exec(
+        homepageOf(),
+      )?.[0] ?? ''
+    )
+  }
+
+  function faqDetails(pattern: RegExp): string[] {
+    const footer = elementOf(homepageOf(), 'footer')
+    return [...footer.matchAll(/<details>([\s\S]*?)<\/details>/g)]
+      .map(([, details = '']) => textOf(details))
+      .filter((details) => pattern.test(details))
+  }
+
+  const endedAt = new Date('2026-11-01T00:00:00Z')
+  const purgeDays = (purgeDateOf(endedAt).getTime() - endedAt.getTime()) / (24 * 60 * 60 * 1000)
+
+  testWithoutDatabase.for([
+    [
+      'Pro pricing card compared-videos limit and block size',
+      () => {
+        const pricing = homepageSection('pricing')
+        const paid =
+          /<article\b[^>]*\baria-labelledby="plan-paid"[^>]*>[\s\S]*?<\/article>/.exec(
+            pricing,
+          )?.[0] ?? ''
+        const text = textOf(paid)
+        expect({
+          comparedVideos: [...text.matchAll(comparedVideosLimit)].map(([, count]) => Number(count)),
+          blockSizes: [...text.matchAll(blockSize)].map(([, size]) => Number(size)),
+        }).toEqual({
+          comparedVideos: [maxComparedCurves],
+          blockSizes: [slotsPerBlock],
+        })
+      },
+    ],
+    [
+      'FAQ Pro answer compared-videos limit and block size',
+      () => {
+        const [answer = ''] = faqDetails(/Stillstats Pro/)
+        expect({
+          comparedVideos: [...answer.matchAll(comparedVideosLimit)].map(([, count]) =>
+            Number(count),
+          ),
+          blockSizes: [...answer.matchAll(blockSize)].map(([, size]) => Number(size)),
+        }).toEqual({
+          comparedVideos: [maxComparedCurves],
+          blockSizes: [slotsPerBlock],
+        })
+      },
+    ],
+    [
+      'FAQ blocks-of-Pro answer slots per block and purge days',
+      () => {
+        const answers = faqDetails(/^How do blocks of Pro work\?/)
+        expect(answers).toHaveLength(1)
+        const [answer = ''] = answers
+        const slots = [...answer.matchAll(/\b(\d+) slots\b/g)].map(([, count]) => Number(count))
+        expect({
+          slotsPerBlock: [...new Set(slots)],
+          days: [...answer.matchAll(/\b(\d+) days\b/g)].map(([, count]) => Number(count)),
+        }).toEqual({ slotsPerBlock: [slotsPerBlock], days: [purgeDays] })
+      },
+    ],
+    [
+      'privacy policy device storage section names the theme storage key',
+      () => {
+        const section = sectionOf(privacyMain(), 'Cookies and device storage')
+        expect(section).toContain(`<code>${themeCopyKey}</code>`)
+      },
+    ],
+    [
+      'privacy policy names the settings screen by settingsName and says profile only of a profile picture',
+      () => {
+        const text = textOf(privacyMain())
+        const named = [...text.matchAll(new RegExp(`(\\S+) ${settingsName}\\b`, 'g'))]
+        expect(named.length).toBeGreaterThan(0)
+        expect(named.map(([, before]) => before)).toEqual(named.map(() => 'in'))
+        expect(text.match(/\bprofile\b(?! picture)/gi) ?? []).toEqual([])
+      },
+    ],
+    [
+      'privacy policy Studio extension section covers every popup click-event link host',
+      () => {
+        const text = textOf(sectionOf(privacyMain(), 'The Studio extension'))
+        const reads: PopupRead[] = [
+          { state: 'signed-in', channels: [listedChannel({})] },
+          { state: 'signed-in', channels: [] },
+          { state: 'signed-out' },
+          { state: 'failed' },
+          { state: 'host-access-missing' },
+        ]
+        const clicked = reads
+          .map((read) =>
+            popupViewOf({ read, origin: apiOriginOf('production'), youtubeAccess: false }),
+          )
+          .flatMap((view) => Object.values(view))
+          .filter((part): part is PopupLink => typeof part === 'object' && 'href' in part)
+          .flatMap(({ href, clickEvent }) => (clickEvent ? [{ href, event: clickEvent.name }] : []))
+        const hosts = [...new Set(clicked.map(({ href }) => new URL(href).hostname))]
+
+        expect(new Set(clicked.map(({ event }) => event))).toContain(
+          'extension_popup_feedback_opened',
+        )
+        expect(hosts).toEqual(['stillstats.com'])
+        expect(
+          hosts.filter(
+            (host) =>
+              !new RegExp(`click[^.]*\\blinks?\\b[^.]*${host.replaceAll('.', '\\.')}`).test(text),
+          ),
+        ).toEqual([])
+      },
+    ],
+  ] as const)('public copy matches code constants: %s', ([, verify]) => {
+    verify()
+  })
 })
