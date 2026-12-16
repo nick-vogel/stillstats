@@ -34,6 +34,7 @@ afterEach(() => {
   rendered?.unmount()
   rendered = null
   setViewport({ width: 1024, height: 768 })
+  vi.useRealTimers()
   vi.restoreAllMocks()
   localStorage.clear()
   document.documentElement.removeAttribute('data-theme')
@@ -358,6 +359,9 @@ describe('the date range picker (stillstats#498)', () => {
   })
 
   test('Custom range shows the day count, "Pick an end day." after one tap, applies the range and updates the field', async () => {
+    // The field leaves out the year of a range that ends in the current year, so today is pinned.
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-13T12:00:00Z'))
     readerLocale('en-GB')
     const api = pickerApi(true)
     rendered = await renderApp('?window=custom&from=2026-11-02&to=2026-11-30')

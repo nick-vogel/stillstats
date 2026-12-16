@@ -289,6 +289,9 @@ describe("the picker's year of months (stillstats#499)", () => {
   })
 
   test('December to date writes the last processed day as its end, and a year button writes the whole year and names it by number', async () => {
+    // The field leaves out the year of a range that ends in the current year, so today is pinned.
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-13T12:00:00Z'))
     readerLocale('en-GB')
     pickerApi(true, { lastProcessedDay: '2026-12-12', creationDay: '2022-05-03' })
     rendered = await renderApp('?window=last28')
