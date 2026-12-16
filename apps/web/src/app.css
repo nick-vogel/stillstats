@@ -4579,6 +4579,14 @@
   padding-inline-end: 1rem;
 }
 
+.date-picker-columns:not(:has(> .date-picker-year)) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.date-picker-columns:not(:has(> .date-picker-year)) .date-picker-recent {
+  padding-inline-end: 0;
+}
+
 .date-picker-section-heading {
   margin: 0;
   padding-inline: 0.5625rem;

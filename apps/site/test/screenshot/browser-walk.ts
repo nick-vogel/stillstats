@@ -8632,6 +8632,61 @@ try {
     )
   }
 
+  // stillstats#526: on the desktop panel at 1440x900, in light mode, with the channel's summary
+  // and video list held, so the picker has no bounds and shows Recent with no year of months
+  // beside it, as a channel with no processed day does. Fails when Recent's last row does not
+  // reach the right edge of the choices' columns.
+  const heldBoundsReads: { requestId: string; url: string }[] = []
+  listen(({ method, params }) => {
+    if (method === 'Fetch.requestPaused') {
+      const { url } = params.request as { url: string }
+      heldBoundsReads.push({ requestId: String(params.requestId), url })
+    }
+  })
+  await walk('state: Recent alone fills the desktop panel', () =>
+    withPicker(async () => {
+      const where = 'light mode at 1440x900 with the summary and video list held'
+      await send('Emulation.setDeviceMetricsOverride', { ...wideAt(1440), mobile: false })
+      heldBoundsReads.length = 0
+      await send('Fetch.enable', {
+        patterns: [
+          { urlPattern: '*/api/channels/*/summary*' },
+          { urlPattern: '*/api/channels/*/videos*' },
+        ],
+      })
+      const held = (read: string) => heldBoundsReads.some(({ url }) => url.includes(read))
+      try {
+        await send('Page.navigate', { url: `${stub.origin}/app/?window=last28` })
+        for (let attempt = 0; attempt < 100 && !(held('/summary') && held('/videos')); attempt++) {
+          await delay(50)
+        }
+        if (!(held('/summary') && held('/videos'))) {
+          throw new Error(`In ${where} the reads held were ${JSON.stringify(heldBoundsReads)}`)
+        }
+        await openPickerByPress(where, { slot: 'picker-recent', name: 'Recent' })
+        const read = (await evaluate(`(() => {
+          const panel = ${pickerPanel}
+          const rows = panel.querySelectorAll('[data-slot="picker-recent"] button')
+          return {
+            year: panel.querySelector('[data-slot="picker-year"]') !== null,
+            columnsRight: panel.querySelector('[data-slot="picker-columns"]').getBoundingClientRect().right,
+            rowRight: rows[rows.length - 1].getBoundingClientRect().right,
+          }
+        })()`)) as { year: boolean; columnsRight: number; rowRight: number }
+        if (read.year || Math.abs(read.columnsRight - read.rowRight) > 1) {
+          throw new Error(
+            `In ${where} Recent does not fill the choices' columns: ${JSON.stringify(read)}`,
+          )
+        }
+      } finally {
+        for (const { requestId } of heldBoundsReads.splice(0)) {
+          await send('Fetch.continueRequest', { requestId })
+        }
+        await send('Fetch.disable')
+      }
+    }),
+  )
+
   await walk('state: Previous year and November put November 2025 in the address', () =>
     withPicker(async () => {
       const where = 'light mode at 1440x900'
