@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
 import { compileTerms, parseCliArgs, runCheck, scanText } from './check-private-terms.mjs'
 
@@ -895,6 +895,13 @@ describe('pnpm check:private', () => {
     const noop = join(tempDir, 'noop.mjs')
     try {
       await writeFile(noop, '')
+      const evalImported = spawnSync(
+        process.execPath,
+        ['-e', `import(${JSON.stringify(pathToFileURL(SCRIPT).href)})`],
+        { encoding: 'utf8' },
+      )
+      expect(evalImported.status).toBe(2)
+
       for (const [args, extraEnv] of [
         [['--import', SCRIPT, noop], {}],
         [['--require', SCRIPT, noop], {}],
