@@ -314,6 +314,31 @@ describe('fake YouTube Data, Analytics, and Reporting wire conformance', () => {
       { headers },
     )
     expect(badCurrency.status).toBe(400)
+
+    const unsupportedQueries = [
+      {
+        dimensions: 'video',
+        metrics: 'engagedViews,views,averageViewPercentage,subscribersGained',
+      },
+      { dimensions: 'video', filters: 'video==vid00000001', metrics: 'views,estimatedRevenue' },
+      { dimensions: 'day', filters: 'video==vid00000001', metrics: 'averageViewPercentage' },
+      {
+        dimensions: 'elapsedVideoTimeRatio',
+        filters: 'video==v1,v2',
+        metrics: 'audienceWatchRatio,relativeRetentionPerformance',
+      },
+      { dimensions: 'insightTrafficSourceType', filters: 'video==vid00000001', metrics: 'views' },
+      { dimensions: 'country', filters: 'video==vid00000001', metrics: 'views' },
+      {
+        dimensions: 'video',
+        filters: `video==${Array.from({ length: 501 }, (_, i) => `v${i}`).join(',')}`,
+        metrics: 'views',
+      },
+    ]
+    const unsupported = await Promise.all(
+      unsupportedQueries.map((query) => reportStatus(google, access_token, query)),
+    )
+    expect(unsupported).toEqual([400, 400, 400, 400, 400, 400, 400])
   })
 
   test('Reporting API lists jobs, filters reports by createdAfter/60-day TTL, serves CSV, and enforces download rate limits', async () => {
