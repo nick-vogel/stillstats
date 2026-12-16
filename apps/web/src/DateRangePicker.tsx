@@ -137,8 +137,9 @@ function PeriodButton({
 
 /**
  * The year of months beside Recent (stillstats#499): the year between arrows that browse it and
- * never change the report, its twelve months in four columns, and the button for the year on view
- * over the buttons for the two years before it. A month or a year applies its days at once.
+ * never change the report, its twelve months in four columns, and the year buttons: the channel's
+ * latest year over the pair of the two years before it, with the year on view above them when it
+ * is older than those three (stillstats#529). A month or a year applies its days at once.
  */
 function YearOfMonthsSection({
   shown,
@@ -152,7 +153,8 @@ function YearOfMonthsSection({
   onSelect: (range: CustomRange) => void
 }) {
   const headingId = useId()
-  const { shownYear, earlierYears } = shown
+  const { shownYear, latestYear, earlierYears } = shown
+  const wideYears = [shownYear, latestYear].filter((year): year is PickerPeriod => year !== null)
   const arrow = (name: string, enabled: boolean, year: number, icon: ReactNode) => (
     <button
       type="button"
@@ -199,16 +201,17 @@ function YearOfMonthsSection({
           />
         ))}
       </div>
-      {(shownYear || earlierYears.length > 0) && (
+      {(wideYears.length > 0 || earlierYears.length > 0) && (
         <div className="date-picker-years" data-slot="picker-year-buttons">
-          {shownYear && (
+          {wideYears.map((year) => (
             <PeriodButton
-              period={shownYear}
+              key={year.name}
+              period={year}
               kind="year"
-              selected={isPeriodSelected(shownYear, route)}
+              selected={isPeriodSelected(year, route)}
               onSelect={onSelect}
             />
-          )}
+          ))}
           {earlierYears.length > 0 && (
             <div className="date-picker-years-pair">
               {earlierYears.map((year) => (
