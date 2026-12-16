@@ -8495,11 +8495,14 @@ try {
       await send('Emulation.setDeviceMetricsOverride', { ...wideAt(1440), mobile: false })
       await goTo({ path: '/app/?window=last28', page: false })
       await openPickerByPress(where)
-      for (const button of ['Previous year', 'November 2025']) {
-        const { x, y } = await centreOf(await control('button', button))
-        await pressAt(x, y)
-        await delay(200)
-      }
+      const previous = await centreOf(await control('button', 'Previous year'))
+      await pressAt(previous.x, previous.y)
+      await waitFor(
+        `${pickerPanel}?.querySelector('[data-slot="picker-year-heading"]')?.textContent === '2025'`,
+        `In ${where} Previous year did not show 2025`,
+      )
+      const november = await centreOf(await controlOnceShown('button', 'November 2025'))
+      await pressAt(november.x, november.y)
       try {
         await waitFor(
           `location.search === '?window=custom&from=2025-11-01&to=2025-11-30' && ${pickerPanel} === null`,
