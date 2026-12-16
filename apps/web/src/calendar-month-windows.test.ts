@@ -312,14 +312,16 @@ describe('Last 12 months and Last 24 months in the date range control (stillstat
     expect(changeSwitchName()).toBe('Compare to the previous 365 days')
   })
 
-  test('on last12months, the Change switch hides when creationDay is after lastProcessedDay and shows the singular label on one day', async () => {
-    const afterApi = dateRangeApi(true, {}, { release_card_comparison: true })
-    afterApi.lastProcessedDay = '2026-12-12'
-    afterApi.creationDay = '2026-12-13'
-    rendered = await renderApp('?window=last12months')
-    expect(changeSwitch()).toBeNull()
-    rendered.unmount()
-    rendered = null
+  test('on last12months and last24months, the Change switch shows the singular label when creationDay is on or after lastProcessedDay', async () => {
+    for (const window of ['last12months', 'last24months'] as const) {
+      const afterApi = dateRangeApi(true, {}, { release_card_comparison: true })
+      afterApi.lastProcessedDay = '2026-12-12'
+      afterApi.creationDay = '2026-12-13'
+      rendered = await renderApp(`?window=${window}`)
+      expect(changeSwitchName()).toBe('Compare to the previous day')
+      rendered.unmount()
+      rendered = null
+    }
 
     const oneDayApi = dateRangeApi(true, {}, { release_card_comparison: true })
     oneDayApi.lastProcessedDay = '2026-12-12'

@@ -253,6 +253,20 @@ describe("the Change switch's name counts the days of the dates under it (stills
       enGB: '14 December 2026',
     },
     {
+      name: 'Last 12 months awaiting first day',
+      window: 'last12months',
+      creationDay: '2026-12-15',
+      label: 'Compare to the previous day',
+      enGB: '14 December 2026',
+    },
+    {
+      name: 'Last 24 months awaiting first day',
+      window: 'last24months',
+      creationDay: '2026-12-15',
+      label: 'Compare to the previous day',
+      enGB: '14 December 2026',
+    },
+    {
       name: 'a 30-day-old channel on Last 90 days',
       window: 'last90',
       creationDay: '2026-11-13',
@@ -269,6 +283,29 @@ describe("the Change switch's name counts the days of the dates under it (stills
       const input = changeSwitch()
       expect(descriptionOf(input)).toBe(enGB)
       expect(input.closest('label')?.textContent).toBe(label)
+    },
+  )
+
+  test.for(['last12months', 'last24months'] as const)(
+    'release_date_range_picker gates the awaiting-channel switch on %s',
+    async (window) => {
+      readerLocale('en-GB')
+      const bounds = { lastProcessedDay: '2026-12-12', creationDay: '2026-12-15' }
+      const onApi = switchApi(true, bounds)
+      onApi.summaryEarlier = { from: '2026-12-14', to: '2026-12-14', refusal: 'too_new' }
+      rendered = await renderApp(addressOf({ window }))
+      const on = changeSwitch()
+      expect(on.closest('label')?.textContent).toBe('Compare to the previous day')
+      expect(descriptionOf(on)).toBe('14 December 2026')
+      expect(rendered.container.textContent).toContain('Too new')
+      rendered.unmount()
+      rendered = null
+
+      switchApi(false, bounds)
+      rendered = await renderApp(addressOf({ window }))
+      const off = changeSwitch()
+      expect(off.closest('label')?.textContent).toBe('Compare to the previous 28 days')
+      expect(off.getAttribute('aria-describedby')).toBeNull()
     },
   )
 
