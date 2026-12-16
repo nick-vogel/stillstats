@@ -11,22 +11,18 @@ import {
 import { createYouTubeGateway, youtubeRootUrls } from '@creator-analytics/youtube-gateway'
 import pg from 'pg'
 import { jobHandlers, work } from './jobs.ts'
-import { readWorkerStartupConfig, requiredEnv } from './worker-config.ts'
+import { readWorkerBootConfig, readWorkerRuntimeConfig, requiredEnv } from './worker-config.ts'
 
 const required = (name: string) => requiredEnv(process.env, name)
 
-// First, so an unknown environment, malformed trace sample rate, or malformed Stripe key throws
-// before anything starts, and every error after error tracking init reports where it ran and on
-// which version.
-const { environment, version, tracesSampleRate, stripeSecretKey } = readWorkerStartupConfig(
-  process.env,
-)
+const { environment, version, tracesSampleRate } = readWorkerBootConfig(process.env)
 initErrorTracking({
   dsn: process.env.GLITCHTIP_DSN,
   environment,
   release: version ?? undefined,
   tracesSampleRate,
 })
+const { stripeSecretKey } = readWorkerRuntimeConfig(process.env)
 const logger = createLogger()
 const reporter = errorTrackingReporter(logger)
 

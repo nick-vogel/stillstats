@@ -11,13 +11,13 @@ export function requiredEnv(
   return value
 }
 
-/**
- * Reads and validates every startup setting that must hold before the worker opens the database.
- * Kept pure so unit tests can verify every combination in-process without spawning Node.
- */
-export function readWorkerStartupConfig(env: Readonly<Record<string, string | undefined>>) {
+export function readWorkerBootConfig(env: Readonly<Record<string, string | undefined>>) {
   const { environment, version } = deploymentOf(env)
   const tracesSampleRate = tracesSampleRateOf(env)
+  return { environment, version, tracesSampleRate }
+}
+
+export function readWorkerRuntimeConfig(env: Readonly<Record<string, string | undefined>>) {
   const stripeSecretKey = stripeSecretKeyOf(env)
-  return { environment, version, tracesSampleRate, stripeSecretKey }
+  return { stripeSecretKey }
 }

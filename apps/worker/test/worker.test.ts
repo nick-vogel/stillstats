@@ -1,13 +1,13 @@
-// Limits: startup config validation runs in-process through `readWorkerStartupConfig`, plus one
-// thin child-process smoke test of `worker.ts` that verifies entry wiring and GlitchTip reporting
-// before `DATABASE_URL`. The image's smoke run in CI covers a running worker against Postgres.
+// Limits: startup config validation runs in-process through `readWorkerBootConfig` and
+// `readWorkerRuntimeConfig`, plus thin child-process smoke tests of `worker.ts` verifying entry
+// wiring and GlitchTip reporting before `DATABASE_URL`. The image's smoke run in CI covers a running worker against Postgres.
 import { execFile } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { fixtureContentRoot } from '@creator-analytics/releases/testing'
 import { startFakeGlitchTip } from '@creator-analytics/reporter/testing'
 import { describe, expect, onTestFinished, test } from 'vitest'
-import { readWorkerStartupConfig, requiredEnv } from '../src/worker-config.ts'
+import { readWorkerBootConfig, readWorkerRuntimeConfig, requiredEnv } from '../src/worker-config.ts'
 
 const entry = fileURLToPath(new URL('../src/worker.ts', import.meta.url))
 
@@ -26,9 +26,10 @@ async function startWith(env: Record<string, string>): Promise<{ code: number; s
 }
 
 function startConfigWith(env: Record<string, string>) {
-  const config = readWorkerStartupConfig(env)
+  const boot = readWorkerBootConfig(env)
+  const runtime = readWorkerRuntimeConfig(env)
   requiredEnv(env, 'DATABASE_URL')
-  return config
+  return { ...boot, ...runtime }
 }
 
 describe('the worker at start', () => {
@@ -74,6 +75,28 @@ describe('the worker at start', () => {
     expect(event?.exception?.values?.map(({ value }) => value)).toContain('DATABASE_URL is not set')
     expect({ environment: event?.environment, release: event?.release }).toEqual({
       environment: 'staging',
+      release: '2026.11.9.1',
+    })
+  })
+
+  test('entry process reports a post-init runtime config error to GlitchTip', async () => {
+    const glitchTip = await startFakeGlitchTip()
+    onTestFinished(() => glitchTip.close())
+
+    const { code } = await startWith({
+      STILLSTATS_ENVIRONMENT: 'production',
+      RELEASE_CONTENT_ROOT: fixtureContentRoot,
+      STRIPE_SECRET_KEY: 'not-a-stripe-key',
+      GLITCHTIP_DSN: glitchTip.dsn,
+    })
+
+    expect(code).not.toBe(0)
+    const [event] = glitchTip.events()
+    expect(event?.exception?.values?.map(({ value }) => value)).toContain(
+      'STRIPE_SECRET_KEY is not a secret key, sk_, or a restricted key, rk_',
+    )
+    expect({ environment: event?.environment, release: event?.release }).toEqual({
+      environment: 'production',
       release: '2026.11.9.1',
     })
   })

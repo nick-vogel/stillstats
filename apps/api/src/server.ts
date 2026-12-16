@@ -15,23 +15,11 @@ import { createModules } from './modules.ts'
 import { createRequestTimingWriter } from './request-timing.ts'
 import { googleRiscConfigurationUrl } from './risc.ts'
 import { clientSettingsOf } from './routes/client-settings.ts'
-import { readApiStartupConfig, requiredEnv } from './server-config.ts'
+import { readApiBootConfig, readApiRuntimeConfig, requiredEnv } from './server-config.ts'
 
 const required = (name: string) => requiredEnv(process.env, name)
 
-// First, so an unknown environment, a broken release note, a malformed trace sample rate, or a
-// half-set integration throws before anything starts, and every error after error tracking init
-// reports where it ran and on which version.
-const {
-  deployment,
-  appVersions,
-  tracesSampleRate,
-  support,
-  billingSettings,
-  email,
-  flags,
-  accessSettings,
-} = readApiStartupConfig(process.env)
+const { deployment, appVersions, tracesSampleRate } = readApiBootConfig(process.env)
 initErrorTracking({
   dsn: process.env.GLITCHTIP_DSN,
   environment: deployment.environment,
@@ -39,6 +27,10 @@ initErrorTracking({
   // Unset, 0: no trace leaves, as before (ADR 0023).
   tracesSampleRate,
 })
+const { support, billingSettings, email, flags, accessSettings } = readApiRuntimeConfig(
+  process.env,
+  deployment.environment,
+)
 const logger = createLogger()
 const reporter = errorTrackingReporter(logger)
 

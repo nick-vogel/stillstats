@@ -1,13 +1,13 @@
-// Limits: startup config validation runs in-process through `readApiStartupConfig`, plus one thin
-// child-process smoke test of `server.ts` that verifies entry wiring and GlitchTip error reporting
-// before `DATABASE_URL`. The image's smoke run in CI covers a running API against Postgres.
+// Limits: startup config validation runs in-process through `readApiBootConfig` and
+// `readApiRuntimeConfig`, plus thin child-process smoke tests of `server.ts` verifying entry
+// wiring and GlitchTip reporting before `DATABASE_URL`. The image's smoke run in CI covers a running API against Postgres.
 import { execFile } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { fixtureContentRoot } from '@creator-analytics/releases/testing'
 import { startFakeGlitchTip } from '@creator-analytics/reporter/testing'
 import { describe, expect, onTestFinished, test } from 'vitest'
-import { readApiStartupConfig, requiredEnv } from './server-config.ts'
+import { readApiBootConfig, readApiRuntimeConfig, requiredEnv } from './server-config.ts'
 
 const entry = fileURLToPath(new URL('./server.ts', import.meta.url))
 
@@ -25,11 +25,11 @@ async function startWith(env: Record<string, string>): Promise<{ code: number; s
   }
 }
 
-/** Runs the startup config phase followed by DATABASE_URL, mirroring `server.ts`. */
 function startConfigWith(env: Record<string, string>) {
-  const config = readApiStartupConfig(env)
+  const boot = readApiBootConfig(env)
+  const runtime = readApiRuntimeConfig(env, boot.deployment.environment)
   requiredEnv(env, 'DATABASE_URL')
-  return config
+  return { ...boot, ...runtime }
 }
 
 const emailSettings = {
@@ -142,6 +142,28 @@ describe('the API at start', () => {
     expect(event?.exception?.values?.map(({ value }) => value)).toContain('DATABASE_URL is not set')
     expect({ environment: event?.environment, release: event?.release }).toEqual({
       environment: 'staging',
+      release: '2026.11.9.1',
+    })
+  })
+
+  test('entry process reports a post-init runtime config error to GlitchTip', async () => {
+    const glitchTip = await startFakeGlitchTip()
+    onTestFinished(() => glitchTip.close())
+
+    const { code } = await startWith({
+      STILLSTATS_ENVIRONMENT: 'production',
+      RELEASE_CONTENT_ROOT: fixtureContentRoot,
+      STRIPE_SECRET_KEY: 'sk_test_only_key_missing_prices',
+      GLITCHTIP_DSN: glitchTip.dsn,
+    })
+
+    expect(code).not.toBe(0)
+    const [event] = glitchTip.events()
+    expect(event?.exception?.values?.map(({ value }) => value)).toContain(
+      'Set all three of STRIPE_SECRET_KEY, STRIPE_PRICE_MONTHLY and STRIPE_PRICE_ANNUAL, or none',
+    )
+    expect({ environment: event?.environment, release: event?.release }).toEqual({
+      environment: 'production',
       release: '2026.11.9.1',
     })
   })

@@ -15,26 +15,26 @@ export function requiredEnv(
   return value
 }
 
-/**
- * Reads and validates every startup setting that must hold before the API opens the database.
- * Kept pure so unit tests can verify every combination in-process without spawning Node.
- */
-export function readApiStartupConfig(env: Readonly<Record<string, string | undefined>>) {
+export function readApiBootConfig(env: Readonly<Record<string, string | undefined>>) {
   const { releases } = readReleaseContent(env.RELEASE_CONTENT_ROOT || packageContentRoot)
   const deployment = deploymentOf(env, releases)
   const appVersions = new Set(
     releases.filter(({ product }) => product === 'app').map(({ version }) => version),
   )
   const tracesSampleRate = tracesSampleRateOf(env)
+  return { deployment, appVersions, tracesSampleRate }
+}
+
+export function readApiRuntimeConfig(
+  env: Readonly<Record<string, string | undefined>>,
+  environment: ReturnType<typeof deploymentOf>['environment'],
+) {
   const support = supportSettingsOf(env)
   const billingSettings = billingSettingsOf(env)
   const email = emailSettingsOf(env)
-  const flags = flagsOfEnvironment(deployment.environment)
-  const accessSettings = cloudflareAccessSettingsOf(env, deployment.environment)
+  const flags = flagsOfEnvironment(environment)
+  const accessSettings = cloudflareAccessSettingsOf(env, environment)
   return {
-    deployment,
-    appVersions,
-    tracesSampleRate,
     support,
     billingSettings,
     email,
