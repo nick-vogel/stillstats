@@ -141,12 +141,12 @@ jobs:
       # The API's tests serve the built site and web app (apps/api/src/server.ts, siteRoot and webRoot).
       - run: pnpm build
         if: steps.production.outputs.differs == 'true'
-      # Only apps/api and apps/web read STILLSTATS_SUITE_FLAGS (packages/api-types tests the
-      # flag parser itself in the shards), so scoping this re-run avoids re-running extension,
-      # worker, site, and package suites whose behavior is independent of flag values.
+      # Only apps/api, apps/web, and apps/site (through startApi) read STILLSTATS_SUITE_FLAGS
+      # (packages/api-types tests the flag parser itself in the shards), so scoping this re-run
+      # avoids re-running extension, worker, and package suites independent of flag values.
       - name: Run the flag-dependent suites with production's flag values
         if: steps.production.outputs.differs == 'true'
-        run: pnpm test apps/api apps/web
+        run: pnpm test apps/api apps/web apps/site
 
   # Non-app tooling suites split out of default `pnpm test` (scripts, Biome lint plugin fixtures,
   # and eval graders). None need Postgres or `pnpm build`, and all feed the required `check` job.
