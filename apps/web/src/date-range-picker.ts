@@ -215,7 +215,7 @@ function monthNameOf(year: number, month: number, locale?: string): string {
  * 2026", or one whole calendar year, "2025" (stillstats#493, Decisions, item 3.14); null for any
  * other range, which keeps the compact dates.
  */
-export function wholePeriodNameOf(range: CustomRange, locale?: string): string | null {
+function wholePeriodNameOf(range: CustomRange, locale?: string): string | null {
   const year = Number(range.from.slice(0, 4))
   if (sameRange(range, yearRangeOf(year))) return String(year)
   const month = Number(range.from.slice(5, 7))
@@ -397,7 +397,7 @@ export function isCustomRangeSelected(route: Route, bounds: RangeBounds | null):
 }
 
 /** Whether a month or a year button of `shown` applies exactly `range`. */
-export function isPinnedIn(shown: YearOfMonths, range: CustomRange): boolean {
+function isPinnedIn(shown: YearOfMonths, range: CustomRange): boolean {
   const periods = [...shown.months, shown.shownYear, ...shown.earlierYears]
   return periods.some((period) => sameRange(period?.range ?? null, range))
 }
