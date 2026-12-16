@@ -877,4 +877,25 @@ describe('pnpm check:private', () => {
       expect(clean.stdout).toContain(`Reading ${cleanTip}`)
     })
   })
+
+  it('fails closed when piped to node on stdin or loaded via --import', async () => {
+    const source = await readFile(SCRIPT, 'utf8')
+    const piped = spawnSync(process.execPath, ['--input-type=module'], {
+      input: source,
+      encoding: 'utf8',
+    })
+    expect(piped.status).not.toBe(0)
+
+    const tempDir = await mkdtemp(join(tmpdir(), 'private-terms-noop-'))
+    const noop = join(tempDir, 'noop.mjs')
+    try {
+      await writeFile(noop, '')
+      const preloaded = spawnSync(process.execPath, ['--import', SCRIPT, noop], {
+        encoding: 'utf8',
+      })
+      expect(preloaded.status).not.toBe(0)
+    } finally {
+      await rm(tempDir, { recursive: true, force: true })
+    }
+  })
 })

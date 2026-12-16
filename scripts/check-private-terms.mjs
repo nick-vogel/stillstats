@@ -405,7 +405,39 @@ function main() {
   if (result.status !== 0) process.exit(result.status)
 }
 
-const isMain =
-  process.argv[1] !== undefined &&
-  realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))
-if (isMain) main()
+const selfPath = (() => {
+  try {
+    return realpathSync(fileURLToPath(import.meta.url))
+  } catch {
+    return null
+  }
+})()
+const entryPath = (() => {
+  if (!process.argv[1] || process.argv[1] === '-') return null
+  try {
+    return realpathSync(process.argv[1])
+  } catch {
+    return null
+  }
+})()
+const loadedViaImportFlag = process.execArgv.some((arg, i) => {
+  const value = arg.startsWith('--import=')
+    ? arg.slice('--import='.length)
+    : arg === '--import'
+      ? process.execArgv[i + 1]
+      : undefined
+  if (!value || !selfPath) return false
+  try {
+    return realpathSync(value.startsWith('file://') ? fileURLToPath(value) : value) === selfPath
+  } catch {
+    return false
+  }
+})
+
+if (!selfPath || !entryPath || loadedViaImportFlag) {
+  console.error(
+    'check:private: invoke check-private-terms.mjs directly as a file, not via stdin or --import',
+  )
+  process.exit(2)
+}
+if (entryPath === selfPath) main()
