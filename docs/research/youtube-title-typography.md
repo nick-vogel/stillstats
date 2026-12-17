@@ -81,7 +81,7 @@ Eight of nine box groups reproduce exactly: 347x195, 500x281, 160x90, 375x210, 2
 measures 248x139, not 208x117. This is not a fluke of the run:
 
 - Stable across window heights 720, 900 and 1080, so it is not the player sizing the sidebar.
-- Stable across three different videos (`jNQXAC9IVRw`, `9bZkp7q19f0` and a third, whose id this public page leaves out).
+- Stable across three different public videos, whose ids this public page leaves out.
 
 Both sweeps are re-runnable from the committed harness, which is the point of committing it.
 `DESKTOP_HEIGHT` and `VIDEO_ID` are the two inputs they vary, and both default to the values this
@@ -89,7 +89,7 @@ table was measured at:
 
 ```
 DESKTOP_HEIGHT=720 ONLY_PROFILE=1440 node scripts/measure/youtube-title-typography.mjs
-VIDEO_ID=jNQXAC9IVRw ONLY_PROFILE=1440 node scripts/measure/youtube-title-typography.mjs
+VIDEO_ID=<a public video id> ONLY_PROFILE=1440 node scripts/measure/youtube-title-typography.mjs
 ```
 
 They were literals in the script until 2026-08-12, so neither sweep could be reproduced from it.
