@@ -437,7 +437,7 @@ describe("seam 1: the earlier range's impressions and CTR come from the stored h
    * `days` given, with 1,000 more of the video's impressions at 50% on 2026-09-29, and the range's
    * `held` days, by default its first two, 2026-10-01 and 2026-10-02, with the video's 100
    * impressions at 10% on each, and none of its other days, so the days after the last held are a
-   * lag while the channel is paid.
+   * lag while the channel is paid. Read with the earlier read's flags on, or as `flags` sets them.
    */
   async function historyShortAtTheEnd(
     web: Parameters<typeof startApi>[0],
@@ -445,8 +445,9 @@ describe("seam 1: the earlier range's impressions and CTR come from the stored h
     days: string[],
     subscription: Parameters<typeof subscribeOwner>[3] = {},
     held = ['2026-10-01', '2026-10-02'],
+    flags: Record<string, boolean> = comparing,
   ) {
-    const api = await startApi(web, { clientSettings: productionWithFlags(comparing) })
+    const api = await startApi(web, { clientSettings: productionWithFlags(flags) })
     const { browser, channelId } = await connectedCreator(api)
     await subscribeOwner(web, worker, channelId, subscription)
     await storeEarlierHistory(worker, channelId, days)
@@ -478,6 +479,35 @@ describe("seam 1: the earlier range's impressions and CTR come from the stored h
     // The range's days 1 and 2 against 2026-09-27 and 2026-09-28: 2026-09-29's 1,000 count not.
     expect(summary.body.history).toMatchObject({ impressions: 200 })
     expect(summary.body.earlier?.totals?.history).toEqual({ impressions: 400, ctr: 0.1875 })
+  })
+
+  // stillstats#534: the earlier line's impressions and CTR are the card's, so its running total
+  // ends on the card's earlier figure.
+  test("while the history has not delivered the range's last days, the earlier days carry impressions and CTR only through the day the earlier part counts", async ({
+    web,
+    worker,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const { browser, channelId } = await historyShortAtTheEnd(
+      web,
+      worker,
+      earlierDays,
+      {},
+      undefined,
+      chartComparing,
+    )
+
+    const summary = await readSummary(browser, channelId, {})
+
+    // 2026-09-27 and 2026-09-28 against the range's days 1 and 2: 2026-09-29's 1,000 count not.
+    expect(summary.body.earlier?.totals?.history).toEqual({ impressions: 400, ctr: 0.1875 })
+    expect(earlierHistoryDaysIn(summary.body)).toEqual([
+      { day: '2026-09-27', impressions: 400, ctr: 0.1875 },
+      { day: '2026-09-28', impressions: 0, ctr: null },
+      { day: '2026-09-29', impressions: undefined, ctr: undefined },
+      { day: '2026-09-30', impressions: undefined, ctr: undefined },
+    ])
   })
 
   test("while the history has not delivered the range's last days, an earlier range it holds only the matching days of still compares", async ({
