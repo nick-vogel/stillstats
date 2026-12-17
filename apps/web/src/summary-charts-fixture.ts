@@ -10,9 +10,8 @@ import {
 import { act } from 'react'
 import { type FakeApi, installFakeApi } from './fake-api.ts'
 
-/** Every flag the earlier line needs: the chart grouping and layout. */
+/** Every flag the earlier line needs: the chart layout. */
 export const chartFlags = {
-  release_chart_grouping: true,
   release_chart_toggles: true,
 }
 

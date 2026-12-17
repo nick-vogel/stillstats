@@ -18,7 +18,6 @@ import {
   type RenderedApp,
   renderApp,
   settle,
-  withChartGrouping,
 } from './fake-api.ts'
 
 vi.mock('./analytics.ts', () => ({ track: vi.fn() }))
@@ -367,10 +366,7 @@ describe('Last 12 months and Last 24 months in the date range control (stillstat
       ])
     }
 
-    const api = withChartGrouping(
-      dateRangeApi(true, { chartGrouping: 'quarter' }, { release_chart_toggles: true }),
-      true,
-    )
+    const api = dateRangeApi(true, { chartGrouping: 'quarter' }, { release_chart_toggles: true })
     api.creationDay = '2019-02-28'
     api.lastProcessedDay = '2026-12-12'
     api.summaryDays = dailySeries('2026-12-06', 7)
@@ -396,9 +392,10 @@ describe('Last 12 months and Last 24 months in the date range control (stillstat
     rendered = null
 
     // A young channel clips Last 12 months to its creation day (103 days: Month, not Quarter).
-    const youngApi = withChartGrouping(
-      dateRangeApi(true, { chartGrouping: 'quarter' }, { release_chart_toggles: true }),
+    const youngApi = dateRangeApi(
       true,
+      { chartGrouping: 'quarter' },
+      { release_chart_toggles: true },
     )
     youngApi.creationDay = '2026-09-01'
     youngApi.lastProcessedDay = '2026-12-12'

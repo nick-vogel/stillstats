@@ -179,10 +179,9 @@ export interface SummaryStart {
  * In edit mode the cards are no toggles, with the flag on or off, so a click on one focuses it for
  * moving and resizing and nothing saves until "Done", while the charts card's heading keeps its
  * toggles (stillstats#411).
- * With `grouped` (`release_chart_grouping`, stillstats#249) the charts and the
- * numbers table group their days by the grouping in force, the average view duration chart among
- * them (stillstats#391), and with `chartToggles` too, the charts draw the earlier range's line
- * under their own while the cards show their change (stillstats#281), in Running total mode the
+ * The charts and the numbers table group their days by the grouping in force (stillstats#249), the
+ * average view duration chart among them (stillstats#391), and with `chartToggles`, the charts
+ * draw the earlier range's line under their own while the cards show their change (stillstats#281), in Running total mode the
  * RPM and CTR charts keep each point's own rate (stillstats#382), and "Show numbers as" shows only
  * beside a chart it changes (stillstats#391).
  */
@@ -192,7 +191,6 @@ function SummaryFiguresView({
   navigate,
   onGiveRevenueConsent,
   edit,
-  grouped,
   chartToggles,
   revenueConsented,
   compare,
@@ -202,7 +200,6 @@ function SummaryFiguresView({
   navigate: Navigate
   onGiveRevenueConsent: () => void
   edit: SummaryEdit | undefined
-  grouped: boolean
   chartToggles: boolean
   /** Whether the channel on view has revenue consent, which the charts' placeholder reads. */
   revenueConsented: boolean
@@ -240,8 +237,7 @@ function SummaryFiguresView({
       shown,
       uploads: view.uploads,
       part,
-      grouped,
-      ownRates: grouped,
+      grouped: true,
       toggled: chartToggles,
       // The views chart with the flag on alone (stillstats#293), and the subscriber charts
       // (stillstats#294).
@@ -252,7 +248,7 @@ function SummaryFiguresView({
       choice: chartToggles ? choice : undefined,
       // The view's earlier line is already null while the cards show no change, so one switch
       // takes both (stillstats#281).
-      earlier: grouped && chartToggles ? view.earlier : null,
+      earlier: chartToggles ? view.earlier : null,
       // The numbers table's columns follow the same order, with the flag on alone, whether or not
       // the layout holds the charts card (stillstats#397).
       chartOrder,
@@ -268,8 +264,7 @@ function SummaryFiguresView({
               revenueConsented={revenueConsented}
               charts={chartOrder}
               subscribersCard={subscribersCard}
-              grouped={grouped}
-              ownRates={grouped}
+              grouped
               bounds={view.bounds}
             />
           }
@@ -337,10 +332,9 @@ function SummaryFiguresView({
  * place holds the charts the saved choice shows, the revenue and RPM charts only with
  * `revenueConsented`, and the net subscribers chart only with the Subscribers card in the layout,
  * in the order of the layout's cards, as they land (`chartOrderOf`, stillstats#394).
- * With `grouped` too (`release_chart_grouping`, stillstats#357), it holds the places of the grouping
- * it expects to be in force, and the toolbar's with its "Group by" control. With `grouped`, the
- * numbers table's place holds the rows of that grouping over the window that `bounds`, the
- * channel's days from its last answer, start and end, when there is one (stillstats#336). The
+ * It holds the places of the grouping it expects to be in force (stillstats#357), and the
+ * toolbar's with its "Group by" control. The numbers table's place holds the rows of that
+ * grouping over the window that `bounds`, the channel's days from its last answer, start and end, when there is one (stillstats#336). The
  * charts' place holds no place for the processed note, the controls bar's (stillstats#385), and the
  * numbers table's none for the line on other sources, which a revenue heading holds instead
  * (stillstats#383).
@@ -349,13 +343,11 @@ function ChannelSummaryPlaceholder({
   route,
   bounds,
   toggles,
-  grouped,
   revenueConsented,
   compare,
 }: {
   route: Route
   toggles: boolean
-  grouped: boolean
   revenueConsented: boolean
   compare: boolean
   bounds: RangeBounds | null
@@ -378,8 +370,7 @@ function ChannelSummaryPlaceholder({
               revenueConsented={revenueConsented}
               charts={chartOrder}
               subscribersCard={subscribersCard}
-              grouped={grouped}
-              ownRates={grouped}
+              grouped
               bounds={bounds}
             />
           ) : type === 'numbersTable' ? (
@@ -390,8 +381,7 @@ function ChannelSummaryPlaceholder({
               revenueConsented={revenueConsented}
               charts={chartOrder}
               subscribersCard={subscribersCard}
-              grouped={grouped}
-              ownRates={grouped}
+              grouped
               bounds={bounds}
             />
           ) : (
@@ -493,7 +483,6 @@ export function ChannelSummaryFigures({
   onMark,
   edit,
   start,
-  grouped = false,
   chartToggles = false,
   bounds = null,
   onBounds,
@@ -505,11 +494,6 @@ export function ChannelSummaryFigures({
   edit?: SummaryEdit | undefined
   /** The first-run choice and the empty grid's state and handlers, which App gives. */
   start?: SummaryStart | undefined
-  /**
-   * Whether `release_chart_grouping` is on (stillstats#249), which App reads: off when absent, as
-   * outside App. The one way the flag reaches the charts.
-   */
-  grouped?: boolean | undefined
   /**
    * Whether `release_chart_toggles` is on (stillstats#290), which App reads: off when absent, as
    * outside App. The one way the flag reaches the summary.
@@ -713,7 +697,6 @@ export function ChannelSummaryFigures({
           route={route}
           bounds={bounds}
           toggles={chartToggles}
-          grouped={grouped}
           revenueConsented={revenueConsented}
           compare={compare}
         />
@@ -726,7 +709,6 @@ export function ChannelSummaryFigures({
           navigate={navigate}
           onGiveRevenueConsent={onGiveRevenueConsent}
           edit={edit}
-          grouped={grouped}
           chartToggles={chartToggles}
           revenueConsented={revenueConsented}
           compare={compare}

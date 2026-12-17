@@ -66,7 +66,7 @@ async function render(address: string): Promise<HTMLElement> {
   return rendered.container
 }
 
-describe("the summary's RPM and CTR charts in Running total with release_chart_grouping on (stillstats#382)", () => {
+describe("the summary's RPM and CTR charts in Running total (stillstats#382)", () => {
   // Seven days from Monday 28 September, day k earning k dollars over 10 engaged views, an RPM of
   // 100k, at a CTR of k%; the seven before them earning 2k dollars, an RPM of 200k, at 2k%.
   const week = daysOf('2026-09-28', 7, (index) => rated(index + 1, (index + 1) / 100))
@@ -121,16 +121,12 @@ describe("the summary's RPM and CTR charts in Running total with release_chart_g
   })
 })
 
-describe("a video's RPM chart in Running total with release_chart_grouping on (stillstats#382)", () => {
+describe("a video's RPM chart in Running total (stillstats#382)", () => {
   test("each point is the day's own RPM, as daily", async () => {
     const api = installFakeApi({})
     api.clientSettings = {
       ...api.clientSettings,
-      flags: {
-        ...api.clientSettings.flags,
-        release_chart_toggles: true,
-        release_chart_grouping: true,
-      },
+      flags: { ...api.clientSettings.flags, release_chart_toggles: true },
     }
     api.channels = api.channels.map((channel) => ({
       ...channel,

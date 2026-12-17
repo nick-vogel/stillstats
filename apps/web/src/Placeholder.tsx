@@ -178,15 +178,15 @@ export function TablePlaceholder({ rows }: { rows: number }) {
  * is (`tableExpectedIn`). Where neither part holds a place it renders nothing, so its cell in the
  * summary grid is empty and drops out as the landed one does, as in Revenue only on a channel
  * without revenue consent.
- * With `grouped` (`release_chart_grouping`, stillstats#357), it works out the groupings the
+ * With `grouped`, the channel summary's (stillstats#357), it works out the groupings the
  * charts are expected to offer over the window's day count (`windowDaysOf`,
  * `groupingsExpectedOf`), cut by `bounds` when an answer has told them, and the grouping in
  * force among them from the address and the saved
  * preference, as the landed charts card does. With `toggles` too, where more than Day is expected,
  * it holds the landed toolbar's place, the modes and the "Group by" control in their own classes
- * with each name hidden, in place of the mode buttons'. Either flag off holds Day's places and the
- * mode buttons' place.
- * With `ownRates` (`release_chart_grouping`), it holds the modes' place, and the running total
+ * with each name hidden, in place of the mode buttons'. Without `grouped`, as on the video detail,
+ * it holds Day's places and the mode buttons' place.
+ * It holds the modes' place, and the running total
  * note's in that mode, only where "Show numbers as" lands (stillstats#391): with `toggles`, where a
  * chart held draws differently in Running total mode (`chartModesShownOf`); without them, where the
  * stack's charts do, and on a screen too small to stack them, where the chart the card chose does,
@@ -209,7 +209,6 @@ export function MetricChartsPlaceholder({
   uploadMarkers = true,
   subscribersCard = false,
   grouped = false,
-  ownRates = false,
   bounds = null,
 }: {
   route: Route
@@ -224,14 +223,11 @@ export function MetricChartsPlaceholder({
   uploadMarkers?: boolean
   /** Whether the layout holds the Subscribers card, whose net subscribers chart then lands. */
   subscribersCard?: boolean
-  /** Whether the charts group their days (`release_chart_grouping`, stillstats#357). */
-  grouped?: boolean
   /**
-   * Whether the rates keep their own line in Running total mode (`release_chart_grouping`,
-   * stillstats#382), so "Show numbers as" lands only beside a chart that adds its days up
-   * (stillstats#391): off when absent.
+   * Whether the charts group their days, as the channel summary's do (stillstats#357): off when
+   * absent, as on the video detail.
    */
-  ownRates?: boolean
+  grouped?: boolean
   /**
    * The channel's days from its last answer, which cut the window the groupings are expected over
    * and the numbers table's place under one, or none yet (stillstats#336). Read only with
@@ -256,14 +252,8 @@ export function MetricChartsPlaceholder({
   // Where "Show numbers as" lands (stillstats#391): over the charts held with the toggles, and
   // with them off over the stack, or on a smaller screen the one chart a card chose.
   const modesHeld = toggles
-    ? chartModesShownOf(held, ownRates)
-    : stackModesHeldOf(
-        chartCardOf(route, saved),
-        metrics,
-        revenueConsented,
-        charts ?? chartCards,
-        ownRates,
-      )
+    ? chartModesShownOf(held)
+    : stackModesHeldOf(chartCardOf(route, saved), metrics, revenueConsented, charts ?? chartCards)
   const modesStackedOnly = modesHeld === 'stacked'
   // The toolbar's place: under more than one grouping, the landed toolbar's markup with each name
   // hidden, so it wraps where the landed one does at every width (stillstats#357), with the toggles

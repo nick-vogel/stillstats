@@ -1374,8 +1374,7 @@ export async function startStubApi(
     if (route === `GET ${channelPath}/summary`) {
       // As the API reads the earlier range (stillstats#248): with the stored preference on.
       const compare = preferences.compareToEarlierRange !== false
-      const compareCharts =
-        compare && flags.release_chart_grouping === true && flags.release_chart_toggles === true
+      const compareCharts = compare && flags.release_chart_toggles === true
       const answer = summaryOf(
         url.searchParams,
         history,

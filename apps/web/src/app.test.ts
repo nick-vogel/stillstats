@@ -117,7 +117,6 @@ import {
   type RenderedApp,
   renderApp,
   settle,
-  withChartGrouping,
   withDateRangePicker,
 } from './fake-api.ts'
 import {
@@ -3459,12 +3458,10 @@ describe('the channel summary and its charts in Revenue only (stillstats#102)', 
     },
   )
 
-  // With release_chart_toggles off, the flag-off screen, which #297 removes with the flag. Pinned
-  // to release_chart_grouping off too, where the RPM chart's heading in running total mode is "RPM"
-  // (stillstats#382), as in the toggles-on test's off row below. If #285 lands first, drop the
-  // grouping pin and expect "RPM by day".
+  // With release_chart_toggles off, the flag-off screen, which #297 removes with the flag. The RPM
+  // chart's heading in running total mode says it reads by day (stillstats#382).
   test('Everything applied from the layout dialog brings back every metric card, every chart in the saved mode and the windows after publish, with no reload', async () => {
-    withChartGrouping(withChartToggles(revenueOnlyApi({ chartMode: 'aggregate' }), false), false)
+    withChartToggles(revenueOnlyApi({ chartMode: 'aggregate' }), false)
     const { container } = await render()
     expect(cardsIn(container)).toHaveLength(1)
 
@@ -3485,7 +3482,7 @@ describe('the channel summary and its charts in Revenue only (stillstats#102)', 
       'Engaged views and views',
       'Watch hours',
       'Estimated revenue',
-      'RPM',
+      'RPM by day',
     ])
     expect(pressedModeIn(container)).toBe('Running total')
     expect(container.querySelector('.upload-markers')).not.toBeNull()
@@ -3493,52 +3490,42 @@ describe('the channel summary and its charts in Revenue only (stillstats#102)', 
   })
 
   // With the toggles on, the saved chart choice of the four charts shows them in the layout's card
-  // order, and the engaged views chart keeps its views line and heading (stillstats#481). With
-  // release_chart_grouping on, the RPM chart's heading in running total mode says it reads by day
-  // (stillstats#382). When #285 removes the flag, drop the off row.
-  test.for([
-    ['off', 'RPM'],
-    ['on', 'RPM by day'],
-  ] as const)(
-    'Everything applied from the layout dialog brings back every metric card, every chart of the saved chart choice in the saved mode and the windows after publish, with no reload, with release_chart_toggles on and release_chart_grouping %s',
-    async ([grouping, rpmHeading]) => {
-      withChartGrouping(
-        withChartToggles(
-          revenueOnlyApi({
-            chartMode: 'aggregate',
-            chartChoice: ['engagedViews', 'watchTime', 'revenue', 'rpm'],
-          }),
-          true,
-        ),
-        grouping === 'on',
-      )
-      const { container } = await render()
-      expect(cardsIn(container)).toHaveLength(1)
+  // order, and the engaged views chart keeps its views line and heading (stillstats#481). The RPM
+  // chart's heading in running total mode says it reads by day (stillstats#382).
+  test('Everything applied from the layout dialog brings back every metric card, every chart of the saved chart choice in the saved mode and the windows after publish, with no reload, with release_chart_toggles on', async () => {
+    withChartToggles(
+      revenueOnlyApi({
+        chartMode: 'aggregate',
+        chartChoice: ['engagedViews', 'watchTime', 'revenue', 'rpm'],
+      }),
+      true,
+    )
+    const { container } = await render()
+    expect(cardsIn(container)).toHaveLength(1)
 
-      await applyLayout(container, 'Everything')
+    await applyLayout(container, 'Everything')
 
-      expect(cardsIn(container).map(({ label, detail }) => ({ label, detail }))).toEqual([
-        { label: 'Engaged views', detail: '1,500 views' },
-        { label: 'Watch hours', detail: undefined },
-        { label: 'Estimated revenue', detail: 'RPM: $4.57' },
-        { label: 'Views', detail: undefined },
-        { label: 'Subscribers gained', detail: undefined },
-        { label: 'Average view duration', detail: undefined },
-        { label: 'Impressions', detail: undefined },
-        { label: 'Impressions click-through rate', detail: undefined },
-        { label: 'Subscribers', detail: undefined },
-      ])
-      expect(headingsIn(container)).toEqual([
-        'Engaged views and views',
-        'Watch hours',
-        'Estimated revenue',
-        rpmHeading,
-      ])
-      expect(pressedModeIn(container)).toBe('Running total')
-      expect(container.querySelector('.upload-markers')).not.toBeNull()
-      expect(await windowsIn(container)).toContain('first7')
-    },
-  )
+    expect(cardsIn(container).map(({ label, detail }) => ({ label, detail }))).toEqual([
+      { label: 'Engaged views', detail: '1,500 views' },
+      { label: 'Watch hours', detail: undefined },
+      { label: 'Estimated revenue', detail: 'RPM: $4.57' },
+      { label: 'Views', detail: undefined },
+      { label: 'Subscribers gained', detail: undefined },
+      { label: 'Average view duration', detail: undefined },
+      { label: 'Impressions', detail: undefined },
+      { label: 'Impressions click-through rate', detail: undefined },
+      { label: 'Subscribers', detail: undefined },
+    ])
+    expect(headingsIn(container)).toEqual([
+      'Engaged views and views',
+      'Watch hours',
+      'Estimated revenue',
+      'RPM by day',
+    ])
+    expect(pressedModeIn(container)).toBe('Running total')
+    expect(container.querySelector('.upload-markers')).not.toBeNull()
+    expect(await windowsIn(container)).toContain('first7')
+  })
 
   test('at a narrow width, Everything applied from the layout dialog in the Menu shows the saved chart card again, which its card chooses', async () => {
     setViewport({ width: 375, height: 812 })
@@ -13932,15 +13919,12 @@ describe("a paid channel's impressions and CTR history in the channel summary (c
     return withChartToggles(paidApi(toggles === 'on' ? { chartChoice } : {}), toggles === 'on')
   }
 
-  // Pinned to release_chart_grouping off, where the CTR chart's running total is the channel CTR to
-  // date. With the grouping on, it reads each day's own CTR under "Impressions click-through rate
-  // by day" (stillstats#382), which running-total-rates.test.ts holds. The impressions sum outlives
-  // the flag: when #285 removes it, keep this test for the impressions chart, and drop the pin and
-  // the CTR chart's running reading.
+  // In running total mode the CTR chart reads each day's own CTR under "Impressions click-through
+  // rate by day" (stillstats#382).
   test.for(chartToggleStates)(
-    'the impressions and CTR charts read each day daily, and the sum and the channel CTR to date as a running total, with release_chart_toggles %s',
+    "the impressions and CTR charts read each day daily, and the sum and the day's own CTR as a running total, with release_chart_toggles %s",
     async (toggles) => {
-      withChartGrouping(paidApiWith(toggles, ['impressions', 'ctr']), false)
+      paidApiWith(toggles, ['impressions', 'ctr'])
       const { container } = await render()
       const daily = [
         await chartNamed(container, 'Impressions').readAfter('End'),
@@ -13950,12 +13934,12 @@ describe("a paid channel's impressions and CTR history in the channel summary (c
       await click(buttonNamed(container, 'Running total'))
       const running = [
         await chartNamed(container, 'Impressions').readAfter('End'),
-        await chartNamed(container, 'Impressions click-through rate').readAfter('End'),
+        await chartNamed(container, 'Impressions click-through rate by day').readAfter('End'),
       ]
 
       expect({ daily, running }).toEqual({
         daily: ['Impressions 300', 'CTR 2.0%'],
-        running: ['Impressions 400', 'CTR 4.0%'],
+        running: ['Impressions 400', 'CTR 2.0%'],
       })
     },
   )

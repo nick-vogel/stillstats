@@ -805,14 +805,8 @@ describe("the charts card's empty state with release_chart_toggles on (stillstat
     return api
   }
 
-  test('a press on the only chart shown saves the empty set and shows the toggles, the modes and the line, with no plot, axis or upload markers', async () => {
+  test('a press on the only chart shown saves the empty set and shows the toggles and the line, with no modes, plot, axis or upload markers', async () => {
     const api = withUpload(paidApi())
-    // With release_chart_grouping on, the modes hide over no chart (stillstats#391,
-    // chart-modes-shown.test.ts), so the flip run sets it off here.
-    api.clientSettings = {
-      ...api.clientSettings,
-      flags: { ...api.clientSettings.flags, release_chart_grouping: false },
-    }
     const container = await render()
     expect(chartsPartsIn(container)).toEqual({
       charts: 1,
@@ -834,7 +828,8 @@ describe("the charts card's empty state with release_chart_toggles on (stillstat
       charts: 0,
       axis: 0,
       markerRows: 0,
-      modes: 1,
+      // The modes hide over no chart (stillstats#391, chart-modes-shown.test.ts).
+      modes: 0,
       line: 'Choose a card to show its chart',
     })
     expect(headingTogglesIn(container)).toEqual([
@@ -1007,12 +1002,8 @@ describe('the summary placeholder holds the places the landed charts take, with 
     }
   }
 
-  test('under a saved Week grouping, with release_chart_grouping on, it holds both upload marker rows, as both land at the week points (stillstats#280)', async () => {
+  test('under a saved Week grouping, it holds both upload marker rows, as both land at the week points (stillstats#280)', async () => {
     const api = togglesApi({ chartChoice: ['engagedViews', 'watchTime'], chartGrouping: 'week' })
-    api.clientSettings = {
-      ...api.clientSettings,
-      flags: { ...api.clientSettings.flags, release_chart_grouping: true },
-    }
     api.summaryDays = Array.from({ length: 28 }, (_, i) => ({
       day: addDays('2026-09-13', i),
       engagedViews: 1,
@@ -1029,18 +1020,14 @@ describe('the summary placeholder holds the places the landed charts take, with 
     expect(held).toEqual(landed)
   })
 
-  // stillstats#357: with release_chart_grouping on too, the placeholder knows the grouping in force
+  // stillstats#357: the placeholder knows the grouping in force
   // and holds the toolbar with its "Group by" control. The average view duration chart draws under
   // every grouping (stillstats#391), and "Show numbers as" lands only beside a chart it changes, so
   // the placeholder holds its place from the saved choice.
-  describe('under the grouping in force, with release_chart_grouping on (stillstats#357)', () => {
-    /** 28 days, each carrying an average view duration, and an upload, with both flags on. */
+  describe('under the grouping in force (stillstats#357)', () => {
+    /** 28 days, each carrying an average view duration, and an upload, with the toggles on. */
     function timedApi(saved: Preferences = {}): FakeApi {
       const api = togglesApi(saved)
-      api.clientSettings = {
-        ...api.clientSettings,
-        flags: { ...api.clientSettings.flags, release_chart_grouping: true },
-      }
       api.summaryDays = Array.from({ length: 28 }, (_, i) => ({
         day: addDays('2026-09-13', i),
         engagedViews: 10 + i,
@@ -1278,21 +1265,6 @@ describe("the charts follow the layout's card order, with release_chart_toggles 
     expect(headingTogglesIn(container)).toEqual(reorderedHeadings.map((name) => [name, 'true']))
   })
 
-  test('with the chart grouping on too, as in staging, the charts and the toggles keep the order of the cards', async () => {
-    const api = orderedApi({ layout: reorderedLayout, chartChoice: allFive })
-    api.clientSettings = {
-      ...api.clientSettings,
-      flags: {
-        ...api.clientSettings.flags,
-        release_chart_grouping: true,
-      },
-    }
-    const container = await render()
-
-    expect(headingsIn(container)).toEqual(reorderedHeadings)
-    expect(headingTogglesIn(container).map(([name]) => name)).toEqual(reorderedHeadings)
-  })
-
   test('moving a card in edit mode moves its chart and its toggle to match, while edit mode lasts', async () => {
     orderedApi({ layout: reorderedLayout, chartChoice: allFive })
     const container = await render()
@@ -1470,19 +1442,6 @@ describe("the numbers table's columns follow the layout's card order, with relea
     ])
     const firstRow = landedTableIn(container).querySelectorAll('thead tr:first-child th')
     expect(firstRow[3]?.textContent).toBe('Revenue sources')
-  })
-
-  test('with the chart grouping on too, as in staging, the columns keep the order of the cards', async () => {
-    const api = orderedApi({ layout: reorderedLayout })
-    api.clientSettings = {
-      ...api.clientSettings,
-      flags: {
-        ...api.clientSettings.flags,
-        release_chart_grouping: true,
-      },
-    }
-
-    expect(tableColumnsIn(await render())).toEqual(reorderedColumns)
   })
 
   test('moving a card in edit mode moves its column to match', async () => {

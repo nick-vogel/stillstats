@@ -51,7 +51,6 @@ function chartsPlaceholderOn(
   part?: 'charts' | 'table',
   subscribersCard = false,
   grouped = false,
-  ownRates = false,
 ): string {
   return renderToStaticMarkup(
     createElement(
@@ -64,7 +63,6 @@ function chartsPlaceholderOn(
         revenueConsented,
         subscribersCard,
         grouped,
-        ownRates,
       }),
     ),
   )
@@ -174,15 +172,15 @@ describe('the charts placeholder with the chart toggles (stillstats#290)', () =>
 
   // stillstats#333: without revenue consent no chart and no numbers table column can draw in
   // Revenue only, so the landed charts render nothing, and the placeholder holds nothing either.
-  test('Revenue only without revenue consent holds nothing, in either part, as nothing lands, where the flag off holds the toolbar, one chart, the axis and the table', () => {
+  test('Revenue only without revenue consent holds nothing, in either part, as nothing lands, where the flag off holds one chart, the axis and the table', () => {
     for (const part of [undefined, 'charts', 'table'] as const) {
       expect(chartsPlaceholderOn(defaultRoute, revenueOnlySaved, true, false, part)).toBe('')
     }
 
     const shapesOf = (markup: string) =>
       [...markup.matchAll(/class="placeholder placeholder-([\w-]+)"/g)].map(([, shape]) => shape)
+    // No chart it holds adds its days up, so it holds no modes place (stillstats#391).
     expect(shapesOf(chartsPlaceholderOn(defaultRoute, revenueOnlySaved, false, false))).toEqual([
-      'toolbar',
       'heading',
       'chart',
       'axis',
@@ -238,14 +236,14 @@ describe("the charts placeholder's heading toggles and empty state (stillstats#2
     )
   })
 
-  test('the saved empty set holds the toggle places, the toolbar and the empty line, and no chart, axis or marker row', () => {
+  test('the saved empty set holds the toggle places and the empty line, and no toolbar, chart, axis or marker row, as the modes hide over no chart (stillstats#391)', () => {
     const markup = chartsPlaceholderOn(defaultRoute, { chartChoice: [] }, true)
     const shapes = [...markup.matchAll(/class="placeholder placeholder-([\w-]+)"/g)].map(
       ([, shape]) => shape,
     )
 
     expect(togglePlacesIn(markup)).toHaveLength(9)
-    expect(shapes).toEqual(['toolbar', 'charts-empty', 'table'])
+    expect(shapes).toEqual(['charts-empty', 'table'])
     expect(markup).not.toContain('class="metric-chart"')
   })
 
@@ -329,14 +327,14 @@ describe("the charts placeholder's toolbar under the grouping (stillstats#357)",
     expect(shapesOf(markup)).not.toContain('toolbar')
   })
 
-  test('with the grouping off, holds no grouping place with the toggles on or off, and with the toggles off and the grouping on, holds the "Group by" place the stack lands (stillstats#391)', () => {
+  test('without the grouping, holds no grouping place with the toggles on or off, and with the toggles off and the grouping, holds the "Group by" place the stack lands (stillstats#391)', () => {
     const route = { ...defaultRoute, window: 'last28' } as const
     for (const toggles of [true, false]) {
       expect(toolbarPlaceIn(chartsPlaceholderOn(route, {}, toggles, true, 'charts'))).toBeNull()
     }
 
     expect(
-      toolbarPlaceIn(chartsPlaceholderOn(route, {}, false, true, 'charts', false, true, true)),
+      toolbarPlaceIn(chartsPlaceholderOn(route, {}, false, true, 'charts', false, true)),
     ).toEqual({
       modes: ['Daily', 'Running total'],
       label: 'Group by',
@@ -726,7 +724,7 @@ function detailPlaceholderOf(
   )
 }
 
-// stillstats#391: with release_chart_grouping on, "Show numbers as" lands only where a chart shown
+// stillstats#391: "Show numbers as" lands only where a chart shown
 // would change between the modes, so the placeholder holds its place, and the running total note's,
 // exactly where it lands, from the saved choice before the numbers do.
 describe('the charts placeholder\'s "Show numbers as" place (stillstats#391)', () => {
@@ -754,21 +752,11 @@ describe('the charts placeholder\'s "Show numbers as" place (stillstats#391)', (
   const last7 = { ...defaultRoute, window: 'last7' } as const
   /** The charts part's placeholder with the toggles and the grouping on. */
   const toggledOn = (route: Route, saved: Preferences) =>
-    chartsPlaceholderOn(route, saved, true, true, 'charts', false, true, true)
+    chartsPlaceholderOn(route, saved, true, true, 'charts', false, true)
 
-  test('with only charts that keep their own line chosen, holds no modes place beside "Group by", and no running total note in that mode, where with the flag off it holds both over them, as they land', () => {
+  test('with only charts that keep their own line chosen, holds no modes place beside "Group by", and no running total note in that mode, as they land', () => {
     const rates = toggledOn(last28, { chartChoice: ['rpm', 'ctr'], chartMode: 'aggregate' })
     const sums = toggledOn(last28, { chartChoice: ['watchTime', 'rpm'], chartMode: 'aggregate' })
-    const flagOff = chartsPlaceholderOn(
-      last28,
-      { chartChoice: ['rpm', 'ctr'], chartMode: 'aggregate' },
-      true,
-      true,
-      'charts',
-      false,
-      false,
-      false,
-    )
 
     expect(toolbarOf(rates)).toEqual({ modes: [], segments: ['Day', 'Week'] })
     expect(placesOf(rates)).not.toContain('total-note')
@@ -777,8 +765,6 @@ describe('the charts placeholder\'s "Show numbers as" place (stillstats#391)', (
       segments: ['Day', 'Week'],
     })
     expect(placesOf(sums)).toContain('total-note')
-    expect(placesOf(flagOff)[0]).toBe('toolbar')
-    expect(placesOf(flagOff)).toContain('total-note')
   })
 
   test('with no grouping beside it, holds no toolbar place at all, for a rate alone or the saved empty set', () => {
@@ -798,7 +784,6 @@ describe('the charts placeholder\'s "Show numbers as" place (stillstats#391)', (
       'charts',
       false,
       true,
-      true,
     )
     const sum = chartsPlaceholderOn(
       last7,
@@ -807,7 +792,6 @@ describe('the charts placeholder\'s "Show numbers as" place (stillstats#391)', (
       true,
       'charts',
       false,
-      true,
       true,
     )
 
@@ -826,7 +810,6 @@ describe('the charts placeholder\'s "Show numbers as" place (stillstats#391)', (
       'charts',
       false,
       true,
-      true,
     )
     const sum = chartsPlaceholderOn(
       last28,
@@ -835,7 +818,6 @@ describe('the charts placeholder\'s "Show numbers as" place (stillstats#391)', (
       true,
       'charts',
       false,
-      true,
       true,
     )
 
@@ -862,8 +844,8 @@ describe("the video detail's charts placeholder with the chart toggles (stillsta
     revenueConsentedAt: consented ? '2026-10-01T00:00:00.000Z' : null,
   })
 
-  /** The detail placeholder's markup, with the chart toggles on, and `ownRates` with `release_chart_grouping`. */
-  function detailOf(saved: Preferences, channel: ListedChannel, ownRates = false): string {
+  /** The detail placeholder's markup, with the chart toggles on. */
+  function detailOf(saved: Preferences, channel: ListedChannel): string {
     return renderToStaticMarkup(
       createElement(
         PreferencesContext,
@@ -875,15 +857,14 @@ describe("the video detail's charts placeholder with the chart toggles (stillsta
           navigate: () => {},
           onGiveRevenueConsent: () => {},
           chartToggles: true,
-          ownRates,
         }),
       ),
     )
   }
 
   /** The detail placeholder's charts section, from its tag to the numbers table's place. */
-  function chartsSectionOf(saved: Preferences, channel: ListedChannel, ownRates = false): string {
-    const markup = detailOf(saved, channel, ownRates)
+  function chartsSectionOf(saved: Preferences, channel: ListedChannel): string {
+    const markup = detailOf(saved, channel)
     const start = markup.indexOf('<div class="video-detail-section metric-charts')
     return markup.slice(start, markup.indexOf('placeholder-table', start))
   }
@@ -934,14 +915,12 @@ describe("the video detail's charts placeholder with the chart toggles (stillsta
   })
 
   // stillstats#391: "Show numbers as" lands on the detail screen only beside a chart it changes.
-  test('with release_chart_grouping on, the RPM chart alone holds no modes place, and beside the revenue chart it does', () => {
-    const rate = chartsSectionOf({ chartChoice: ['rpm'] }, channelOf(true), true)
-    const sum = chartsSectionOf({ chartChoice: ['revenue', 'rpm'] }, channelOf(true), true)
-    const flagOff = chartsSectionOf({ chartChoice: ['rpm'] }, channelOf(true))
+  test('the RPM chart alone holds no modes place, and beside the revenue chart it does', () => {
+    const rate = chartsSectionOf({ chartChoice: ['rpm'] }, channelOf(true))
+    const sum = chartsSectionOf({ chartChoice: ['revenue', 'rpm'] }, channelOf(true))
 
     expect(rate).not.toContain('placeholder-toolbar')
     expect(sum).toContain('placeholder-toolbar')
-    expect(flagOff).toContain('placeholder-toolbar')
   })
 
   test('the saved empty set holds the empty line in place of the charts (stillstats#291)', () => {

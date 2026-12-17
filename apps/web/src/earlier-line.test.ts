@@ -130,7 +130,7 @@ describe("the charts' earlier line, with the chart grouping on (stillstats#281)"
     expect(topLabelOf(container, heading)).toBe('106')
   })
 
-  test('the charts draw the earlier line only with the chart grouping and the chart toggles flags both on', async () => {
+  test('the charts draw the earlier line only with the chart toggles flag on', async () => {
     const drawn = async (flags: Record<string, boolean>, heading: string) => {
       rendered?.unmount()
       earlierApi(days, earlierDays, { ...chartFlags, ...flags })
@@ -141,9 +141,8 @@ describe("the charts' earlier line, with the chart grouping on (stillstats#281)"
     // With the toggles flag off, #246's chart layout is off, and the chart keeps the same heading.
     expect([
       await drawn({}, heading),
-      await drawn({ release_chart_grouping: false }, heading),
       await drawn({ release_chart_toggles: false }, heading),
-    ]).toEqual([true, false, false])
+    ]).toEqual([true, false])
   })
 
   test("turned off, the switch takes the earlier line off every chart at once, as it takes the cards' change", async () => {

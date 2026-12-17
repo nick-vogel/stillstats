@@ -1279,7 +1279,7 @@ describe('the summary read over every short run of window, switch, save and read
     api.preferences = { ...api.preferences, compareToEarlierRange: compareSaved }
     // With the charts' earlier line on (stillstats#281), two days, so a key step on the engaged
     // views chart reads its card again, and the earlier range's two days under them.
-    const charting = flags.release_chart_grouping === true
+    const charting = flags.release_chart_toggles === true
     if (charting) {
       api.summaryDays = [
         { day: '2026-10-03', engagedViews: 600, views: 700, estimatedMinutesWatched: 300 },
@@ -1534,7 +1534,7 @@ describe('the summary read over every short run of window, switch, save and read
   )
 
   // stillstats#281: the charts' earlier line rides on the same read and the same switch.
-  const chartFlags = { release_chart_grouping: true, release_chart_toggles: true }
+  const chartFlags = { release_chart_toggles: true }
 
   test.for(runsOf(everyStep, ['window', 'switch'], 3).map((steps) => [steps.join(', ')] as const))(
     'with the chart flags on and the switch saved on: %s',

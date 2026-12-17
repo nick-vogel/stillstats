@@ -164,9 +164,8 @@
 // (stillstats#123). The summary is the layout's cards on its 12-column grid (stillstats#127), the
 // widths read against the grid, and in both layouts it fails on a card out of the layout's order,
 // and at 375px on a grid child not as wide as the grid, not at its left, or not below the one
-// before it. Between the two layouts, with the chart grouping on (`release_chart_grouping`,
-// stillstats#249) for two steps, it fails when Last 28 days under Week draws the engaged views line's
-// segment into the partial last week solid, or, on any plot, an upload marker or upload line off the
+// before it. Between the two layouts, it fails when Last 28 days under Week draws the engaged
+// views line's segment into the partial last week solid, or, on any plot, an upload marker or upload line off the
 // point of a week that holds an upload (stillstats#280). Then, in
 // Everything in light mode on the paid sample channel: at
 // 1440px and 375px, the summary's read held, it fails when a card's left edge, top or height, or the
@@ -259,7 +258,7 @@
 // video's detail screen with only impressions and CTR saved, when the engaged views label or
 // heading toggle reads on Chrome's accessibility tree as other than a button of its name, pressed
 // and disabled, or a real press on the label changes the saved choice (stillstats#351); and with
-// the chart grouping on beside the toggles, the summary's read held, at 1440x900 and 375px on the
+// the toggles on, the summary's read held, at 1440x900 and 375px on the
 // last 28 days with engaged views and average view duration chosen in the address, when the charts'
 // top or height or the numbers table's top in the placeholder is not where it lands, under Week
 // and under Day, where the average view duration chart draws under both (stillstats#391), and on
@@ -287,7 +286,7 @@
 // lands; and at 1440x900 and 375px on a video's detail screen in Running total, when "Show numbers
 // as" shows over the RPM chart alone or does not show beside the revenue chart (stillstats#391). In
 // a copy of Everything reordered to start with the revenue, engaged views, Subscribers and watch
-// hours cards, with the chart grouping off and on, at 1440x900 and
+// hours cards, at 1440x900 and
 // 375px, it fails when nothing saved shows other than the revenue chart alone at 10rem; when, the
 // summary's read held, on the last 28 days with engaged views, watch hours, revenue and RPM chosen
 // in the address, the charts' top or height or the numbers table's top in the placeholder is not
@@ -315,7 +314,7 @@
 // or none of its thumb at 3:1 against the track; and at 1440x900 and 375x812, when the toggle's
 // switch is under 44px by 44px, a point of its place beside or around the track is not its
 // label, or a real press just above the track or just past its end does not turn it
-// (stillstats#533). With the chart grouping and the chart toggles on too, at 1440x900, on November
+// (stillstats#533). With the chart toggles on too, at 1440x900, on November
 // 2025 against October, it fails when a real Tab does not reach the first chart's plot, a real End
 // does not put its cursor on its 31st point, 31 October, which only the earlier line has, or its
 // value text does not name that day and its live region say it has no matching day in November,
@@ -8213,17 +8212,14 @@ try {
     }
   }
 
-  // stillstats#249: with `release_chart_grouping` on, which the stub serves for this step alone, in
-  // Everything in light mode at 1440px, Last 28 days under Week on the sample channel runs from
-  // Wednesday 16 September to Tuesday 13 October, so its first week holds 5 of its 7 days and its
+  // stillstats#249: in Everything in light mode at 1440px, Last 28 days under Week on the sample
+  // channel runs from Wednesday 16 September to Tuesday 13 October, so its first week holds 5 of its 7 days and its
   // last 2. On the engaged views chart, Chrome draws the engaged views line's segment into the last
-  // week dashed, ending at the plot's right edge, and the segment before it solid. The web app
-  // reads the flag at load, so the step loads the page after it is set, and loads it again with the
-  // flag off after.
+  // week dashed, ending at the plot's right edge, and the segment before it solid.
   await walk(
     'state: under Week on Last 28 days, the segment into a partial last week is dashed',
     () =>
-      withFlags({ release_chart_grouping: true }, async () => {
+      withFlags({}, async () => {
         await send('Emulation.setDeviceMetricsOverride', { ...wideAt(1440), mobile: false })
         await goTo({ path: '/app/?window=last28&group=week', page: false })
         const plot = `document.querySelector('.metric-chart .cursor-plot-chart svg')`
@@ -9436,29 +9432,27 @@ try {
   // grouping and the chart toggles on, which the stub serves for this step alone. 31 October, which November has no day for, is a point of its own at the end of the
   // earlier line. A real Tab reaches the first chart's plot, and a real End and Left Arrow walk it.
   await walk('state: the keyboard reaches 31 October, a point only the earlier line has', () =>
-    withFlags(
-      { ...changeToggleFlags, release_chart_grouping: true, release_chart_toggles: true },
-      async () => {
-        await send('Emulation.setDeviceMetricsOverride', { ...wideAt(1440), mobile: false })
-        const saved = (await preferencesCall('GET')) as object
-        try {
-          await preferencesCall('PUT', { compareToEarlierRange: true })
-          await goTo({ path: '/app/?window=custom&from=2025-11-01&to=2025-11-30', page: false })
-          const plot = `document.querySelector('.metric-chart .chart-plot')`
-          await waitFor(
-            `${plot}?.getAttribute('aria-valuemax') === '31'`,
-            'The first chart did not land with 31 points, 30 November days and 31 October',
-          )
-          // A real Tab from the control just before the plot, so the plot is a Tab stop of its own.
-          await evaluate(`(() => {
+    withFlags({ ...changeToggleFlags, release_chart_toggles: true }, async () => {
+      await send('Emulation.setDeviceMetricsOverride', { ...wideAt(1440), mobile: false })
+      const saved = (await preferencesCall('GET')) as object
+      try {
+        await preferencesCall('PUT', { compareToEarlierRange: true })
+        await goTo({ path: '/app/?window=custom&from=2025-11-01&to=2025-11-30', page: false })
+        const plot = `document.querySelector('.metric-chart .chart-plot')`
+        await waitFor(
+          `${plot}?.getAttribute('aria-valuemax') === '31'`,
+          'The first chart did not land with 31 points, 30 November days and 31 October',
+        )
+        // A real Tab from the control just before the plot, so the plot is a Tab stop of its own.
+        await evaluate(`(() => {
           const stops = [...document.querySelectorAll('button, input, select, a[href], [tabindex="0"]')]
           const before = stops[stops.indexOf(${plot}) - 1]
           before.focus()
         })()`)
-          await pressKey('Tab', 9)
-          await waitFor(`document.activeElement === ${plot}`, 'A real Tab did not reach the plot')
-          const read = async () =>
-            (await evaluate(`(() => {
+        await pressKey('Tab', 9)
+        await waitFor(`document.activeElement === ${plot}`, 'A real Tab did not reach the plot')
+        const read = async () =>
+          (await evaluate(`(() => {
             const chart = ${plot}.closest('.metric-chart')
             return {
               now: ${plot}.getAttribute('aria-valuenow'),
@@ -9466,37 +9460,35 @@ try {
               said: chart.querySelector('p.visually-hidden[aria-live="polite"] > span')?.textContent ?? '',
             }
           })()`)) as { now: string | null; text: string | null; said: string }
-          await pressKey('End', 35)
-          await delay(100)
-          const end = await read()
-          await pressKey('ArrowLeft', 37)
-          await delay(100)
-          const back = await read()
-          console.log(
-            `stillstats#534 at 1440x900: End reads ${JSON.stringify(end)}, Left Arrow ${JSON.stringify(back)}`,
-          )
-          const problems: string[] = []
-          if (end.now !== '31' || !/31/.test(end.text ?? '') || !/Oct/.test(end.text ?? '')) {
-            problems.push(`End put the cursor on ${JSON.stringify(end)}, not 31 October`)
-          }
-          if (!end.said.includes('No matching day in November')) {
-            problems.push(`at 31 October the live region said ${JSON.stringify(end.said)}`)
-          }
-          if (back.now !== '30' || !/30/.test(back.text ?? '') || !/Nov/.test(back.text ?? '')) {
-            problems.push(`Left Arrow put the cursor on ${JSON.stringify(back)}, not 30 November`)
-          }
-          if (problems.length > 0) throw new Error(problems.join('; '))
-        } finally {
-          await preferencesCall('DELETE')
-          if (Object.keys(saved).length > 0) await preferencesCall('PUT', saved)
+        await pressKey('End', 35)
+        await delay(100)
+        const end = await read()
+        await pressKey('ArrowLeft', 37)
+        await delay(100)
+        const back = await read()
+        console.log(
+          `stillstats#534 at 1440x900: End reads ${JSON.stringify(end)}, Left Arrow ${JSON.stringify(back)}`,
+        )
+        const problems: string[] = []
+        if (end.now !== '31' || !/31/.test(end.text ?? '') || !/Oct/.test(end.text ?? '')) {
+          problems.push(`End put the cursor on ${JSON.stringify(end)}, not 31 October`)
         }
-      },
-    ),
+        if (!end.said.includes('No matching day in November')) {
+          problems.push(`at 31 October the live region said ${JSON.stringify(end.said)}`)
+        }
+        if (back.now !== '30' || !/30/.test(back.text ?? '') || !/Nov/.test(back.text ?? '')) {
+          problems.push(`Left Arrow put the cursor on ${JSON.stringify(back)}, not 30 November`)
+        }
+        if (problems.length > 0) throw new Error(problems.join('; '))
+      } finally {
+        await preferencesCall('DELETE')
+        if (Object.keys(saved).length > 0) await preferencesCall('PUT', saved)
+      }
+    }),
   )
 
-  // stillstats#280: with `release_chart_grouping` on, which the stub serves for this step alone, in
-  // Everything in light mode at 1440px, Last 28 days under Week on the sample channel. The walk
-  // reads the summary from the stub over HTTP, as the app does, to know which week holds each
+  // stillstats#280: in Everything in light mode at 1440px, Last 28 days under Week on the sample
+  // channel. The walk reads the summary from the stub over HTTP, as the app does, to know which week holds each
   // upload. Each plot draws its points across its chart's full width (the plots draw no margin), so
   // a week's point sits at its index over the last index of that width. On every plot, each marker
   // in both rows sits at the point of a week that holds an upload, one marker for each such week in
@@ -9524,7 +9516,6 @@ try {
         `Last 28 days holds ${weeks.length} weeks and uploads in ${held.length}, too few to place`,
       )
     }
-    stub.setFlags({ release_chart_grouping: true })
     try {
       await send('Emulation.setDeviceMetricsOverride', { ...wideAt(1440), mobile: false })
       await goTo({ path: '/app/?window=last28&group=week', page: false })
@@ -9587,7 +9578,6 @@ try {
         )
       }
     } finally {
-      stub.setFlags({})
       await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
       await goTo({ path: '/app/', page: false })
     }
@@ -10548,8 +10538,7 @@ try {
 
     // stillstats#394: with the toggles on, the charts follow the layout's cards. In a copy of
     // Everything whose cards start revenue, engaged views, Subscribers and watch hours, at 1440x900
-    // and 375px, with the chart grouping off and on, as staging
-    // runs every flag: first, in Everything with nothing saved, the charts card's top and height
+    // and 375px: first, in Everything with nothing saved, the charts card's top and height
     // and the numbers table's top are the placeholder's when engaged views lands alone, with its
     // views line and legend (stillstats#481); then nothing saved shows the revenue chart alone at
     // 10rem; with the summary's
@@ -10570,92 +10559,85 @@ try {
       ]
       return { ...layout, cards }
     })()
-    for (const [flagsName, flags] of [
-      ['the grouping off', {}],
-      ['the grouping on', { release_chart_grouping: true }],
-    ] as const) {
-      for (const [width, metrics] of widths) {
-        await walk(
-          `state: the charts follow the layout's card order with ${flagsName} at ${width}`,
-          () =>
-            withChartToggles(async () => {
-              const where = `With the chart toggles on in a reordered layout, with ${flagsName}, at ${width},`
-              await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
-              const landingProblems: string[] = []
-              await chartsLanding(
-                `With the chart toggles on in Everything, with ${flagsName}, at ${width}, with nothing saved,`,
-                [toggleHeadings.engagedViews],
-                landingProblems,
-              )
-              if (landingProblems.length > 0) throw new Error(landingProblems.join('; '))
-              const saved = (await preferencesCall('GET')) as Record<string, unknown>
-              await preferencesCall('PUT', { ...saved, layout: everythingReordered })
-              await goTo({ path: '/app/', page: false })
-              await chartsShownAre([toggleHeadings.revenue], `${where} with nothing saved`)
-              const [alone] = await slidersNamed(labelsOf([toggleHeadings.revenue]))
-              await plotHeightWithLabels(alone ?? '', 10, `${where} the default revenue chart`)
+    for (const [width, metrics] of widths) {
+      await walk(`state: the charts follow the layout's card order at ${width}`, () =>
+        withChartToggles(async () => {
+          const where = `With the chart toggles on in a reordered layout, at ${width},`
+          await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+          const landingProblems: string[] = []
+          await chartsLanding(
+            `With the chart toggles on in Everything, at ${width}, with nothing saved,`,
+            [toggleHeadings.engagedViews],
+            landingProblems,
+          )
+          if (landingProblems.length > 0) throw new Error(landingProblems.join('; '))
+          const saved = (await preferencesCall('GET')) as Record<string, unknown>
+          await preferencesCall('PUT', { ...saved, layout: everythingReordered })
+          await goTo({ path: '/app/', page: false })
+          await chartsShownAre([toggleHeadings.revenue], `${where} with nothing saved`)
+          const [alone] = await slidersNamed(labelsOf([toggleHeadings.revenue]))
+          await plotHeightWithLabels(alone ?? '', 10, `${where} the default revenue chart`)
 
-              const four = [
-                toggleHeadings.revenue,
-                'RPM',
-                toggleHeadings.engagedViews,
-                toggleHeadings.watchTime,
-              ]
-              const problems: string[] = []
-              await chartsLanding(`${where} with four charts in the address,`, four, problems, {
-                path: '/app/?window=last28&card=engagedViews,watchTime,revenue,rpm',
-              })
-              if (problems.length > 0) throw new Error(problems.join('; '))
-              // The landed table's column headings, left to right, the revenue sources' heading
-              // read as the headings under it, each sort button's direction mark left out.
-              const columns = (await evaluate(`(() => {
-                const table = [...document.querySelectorAll('.numbers-table')].find((each) => each.closest('.placeholders') === null)
-                const [first, second] = table?.querySelectorAll('thead tr') ?? []
-                const nameOf = (heading) => ((heading.querySelector('button.sortable-heading') ?? heading).textContent ?? '').replace(/[↑↓]/g, '')
-                const sources = [...(second?.querySelectorAll('th') ?? [])].map(nameOf)
-                return [...(first?.querySelectorAll('th') ?? [])].flatMap((heading) => heading.getAttribute('scope') === 'colgroup' ? sources : [nameOf(heading)])
-              })()`)) as string[]
-              const cardOrder = [
-                'Date',
-                'Estimated revenue',
-                'RPM',
-                'Engaged views',
-                'Watch hours',
-                'Views',
-                'Impressions',
-                'CTR',
-              ]
-              if (columns.join('|') !== cardOrder.join('|')) {
-                throw new Error(
-                  `${where} the numbers table's columns are ${JSON.stringify(columns)}, not ${JSON.stringify(cardOrder)}`,
-                )
+          const four = [
+            toggleHeadings.revenue,
+            'RPM',
+            toggleHeadings.engagedViews,
+            toggleHeadings.watchTime,
+          ]
+          const problems: string[] = []
+          await chartsLanding(`${where} with four charts in the address,`, four, problems, {
+            path: '/app/?window=last28&card=engagedViews,watchTime,revenue,rpm',
+          })
+          if (problems.length > 0) throw new Error(problems.join('; '))
+          // The landed table's column headings, left to right, the revenue sources' heading
+          // read as the headings under it, each sort button's direction mark left out.
+          const columns = (await evaluate(`(() => {
+              const table = [...document.querySelectorAll('.numbers-table')].find((each) => each.closest('.placeholders') === null)
+              const [first, second] = table?.querySelectorAll('thead tr') ?? []
+              const nameOf = (heading) => ((heading.querySelector('button.sortable-heading') ?? heading).textContent ?? '').replace(/[↑↓]/g, '')
+              const sources = [...(second?.querySelectorAll('th') ?? [])].map(nameOf)
+              return [...(first?.querySelectorAll('th') ?? [])].flatMap((heading) => heading.getAttribute('scope') === 'colgroup' ? sources : [nameOf(heading)])
+            })()`)) as string[]
+          const cardOrder = [
+            'Date',
+            'Estimated revenue',
+            'RPM',
+            'Engaged views',
+            'Watch hours',
+            'Views',
+            'Impressions',
+            'CTR',
+          ]
+          if (columns.join('|') !== cardOrder.join('|')) {
+            throw new Error(
+              `${where} the numbers table's columns are ${JSON.stringify(columns)}, not ${JSON.stringify(cardOrder)}`,
+            )
+          }
+          const sliders = await slidersNamed(labelsOf(four))
+          for (const [index, slider] of sliders.entries()) {
+            await plotHeightWithLabels(
+              slider,
+              index === 0 ? 10 : 6,
+              `${where} the ${four[index]} chart`,
+            )
+          }
+          const markers = (await evaluate(`(() => {
+              const section = [...document.querySelectorAll('section.metric-charts')].find((each) => each.closest('.placeholders') === null)
+              const axis = section?.querySelector(':scope > .metric-chart')?.nextElementSibling
+              const mirror = axis?.nextElementSibling
+              return {
+                underFirst: axis?.matches('.metric-charts-axis') && mirror?.matches('.upload-markers-mirror'),
+                firstRow: mirror?.querySelectorAll('.upload-marker').length ?? 0,
+                axisRow: section?.querySelectorAll(':scope > .metric-charts-axis + fieldset.upload-markers .upload-marker').length ?? 0,
               }
-              const sliders = await slidersNamed(labelsOf(four))
-              for (const [index, slider] of sliders.entries()) {
-                await plotHeightWithLabels(
-                  slider,
-                  index === 0 ? 10 : 6,
-                  `${where} the ${four[index]} chart`,
-                )
-              }
-              const markers = (await evaluate(`(() => {
-                const section = [...document.querySelectorAll('section.metric-charts')].find((each) => each.closest('.placeholders') === null)
-                const axis = section?.querySelector(':scope > .metric-chart')?.nextElementSibling
-                const mirror = axis?.nextElementSibling
-                return {
-                  underFirst: axis?.matches('.metric-charts-axis') && mirror?.matches('.upload-markers-mirror'),
-                  firstRow: mirror?.querySelectorAll('.upload-marker').length ?? 0,
-                  axisRow: section?.querySelectorAll(':scope > .metric-charts-axis + fieldset.upload-markers .upload-marker').length ?? 0,
-                }
-              })()`)) as { underFirst: boolean; firstRow: number; axisRow: number }
-              if (!markers.underFirst || markers.firstRow === 0 || markers.axisRow === 0) {
-                throw new Error(
-                  `${where} the upload marker rows are ${JSON.stringify(markers)}: expected markers under the first and last charts' axes`,
-                )
-              }
-            }, flags),
-        )
-      }
+            })()`)) as { underFirst: boolean; firstRow: number; axisRow: number }
+          if (!markers.underFirst || markers.firstRow === 0 || markers.axisRow === 0) {
+            throw new Error(
+              `${where} the upload marker rows are ${JSON.stringify(markers)}: expected markers under the first and last charts' axes`,
+            )
+          }
+        }),
+      )
     }
 
     // stillstats#350: with the summary's read held through the Fetch domain, at 1440x900 and 375px,
@@ -10714,7 +10696,7 @@ try {
       )
     }
 
-    // stillstats#357: with the chart grouping on beside the toggles, the summary's read held through
+    // stillstats#357: with the toggles on, the summary's read held through
     // the Fetch domain, at 1440x900 and 375px, the charts card's top and height and the numbers
     // table's top are the placeholder's when the numbers land, on the last 28 days with engaged views
     // and average view duration chosen in the address, under Week and under Day, where both draw
@@ -10725,52 +10707,49 @@ try {
       await walk(
         `state: the charts hold the places of the grouping in force as the numbers land at ${width}`,
         () =>
-          withChartToggles(
-            async () => {
-              await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
-              const problems: string[] = []
-              for (const grouping of ['week', 'day'] as const) {
-                const headings = [toggleHeadings.engagedViews, 'Average view duration']
-                await chartsLanding(
-                  `With the chart toggles and the grouping on at ${width}, under ${grouping}, with engaged views and average view duration chosen,`,
-                  [...headings],
-                  problems,
-                  {
-                    path: `/app/?window=last28&group=${grouping}&card=engagedViews,averageViewDuration`,
-                  },
-                )
-              }
-              const toolbarHeight = (placeholder: boolean) =>
-                evaluate(`(() => {
+          withChartToggles(async () => {
+            await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+            const problems: string[] = []
+            for (const grouping of ['week', 'day'] as const) {
+              const headings = [toggleHeadings.engagedViews, 'Average view duration']
+              await chartsLanding(
+                `With the chart toggles on at ${width}, under ${grouping}, with engaged views and average view duration chosen,`,
+                [...headings],
+                problems,
+                {
+                  path: `/app/?window=last28&group=${grouping}&card=engagedViews,averageViewDuration`,
+                },
+              )
+            }
+            const toolbarHeight = (placeholder: boolean) =>
+              evaluate(`(() => {
                   const toolbar = [...document.querySelectorAll('.metric-charts-toolbar')].find(
                     (each) => (each.closest('.placeholders') !== null) === ${placeholder},
                   )
                   return toolbar ? toolbar.getBoundingClientRect().height : null
                 })()`) as Promise<number | null>
-              for (const grouping of ['day', 'week', 'month', 'quarter'] as const) {
-                const where = `With the chart toggles and the grouping on at ${width}, on the last 365 days under ${grouping},`
-                let held: number | null = null
-                await chartsLanding(where, [toggleHeadings.engagedViews], problems, {
-                  path: `/app/?window=last365&group=${grouping}`,
-                  whileHeld: async () => {
-                    held = await toolbarHeight(true)
-                  },
-                })
-                const landed = await toolbarHeight(false)
-                if (held === null || landed === null || Math.abs(held - landed) > 0.5) {
-                  problems.push(
-                    `${where} the toolbar's place is ${held === null ? 'missing' : at(held)} held and the toolbar ${landed === null ? 'missing' : at(landed)} landed`,
-                  )
-                }
+            for (const grouping of ['day', 'week', 'month', 'quarter'] as const) {
+              const where = `With the chart toggles on at ${width}, on the last 365 days under ${grouping},`
+              let held: number | null = null
+              await chartsLanding(where, [toggleHeadings.engagedViews], problems, {
+                path: `/app/?window=last365&group=${grouping}`,
+                whileHeld: async () => {
+                  held = await toolbarHeight(true)
+                },
+              })
+              const landed = await toolbarHeight(false)
+              if (held === null || landed === null || Math.abs(held - landed) > 0.5) {
+                problems.push(
+                  `${where} the toolbar's place is ${held === null ? 'missing' : at(held)} held and the toolbar ${landed === null ? 'missing' : at(landed)} landed`,
+                )
               }
-              if (problems.length > 0) throw new Error(problems.join('; '))
-            },
-            { release_chart_grouping: true },
-          ),
+            }
+            if (problems.length > 0) throw new Error(problems.join('; '))
+          }),
       )
     }
 
-    // stillstats#382: with the chart grouping on beside the toggles, the summary's read held through
+    // stillstats#382: with the toggles on, the summary's read held through
     // the Fetch domain, at 1440x900 and 375px, the charts card's top and height and the numbers
     // table's top are the placeholder's when the numbers land in Running total mode on the last 365
     // days with watch hours, RPM and CTR chosen, under each grouping, where each rate chart keeps its
@@ -10782,55 +10761,52 @@ try {
       await walk(
         `state: the rate charts hold their places in Running total as the numbers land at ${width}`,
         () =>
-          withChartToggles(
-            async () => {
-              await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
-              const problems: string[] = []
-              for (const grouping of ['day', 'week', 'month', 'quarter'] as const) {
-                const where = `With the chart grouping on at ${width}, in Running total under ${grouping}, with watch hours, RPM and CTR chosen,`
-                let held: number | null = null
-                await chartsLanding(
-                  where,
-                  [
-                    toggleHeadings.watchTime,
-                    `RPM by ${grouping}`,
-                    `Impressions click-through rate by ${grouping}`,
-                  ],
-                  problems,
-                  {
-                    path: `/app/?window=last365&group=${grouping}&chart=aggregate&card=watchTime,rpm,ctr`,
-                    whileHeld: async () => {
-                      held = (await evaluate(
-                        `document.querySelector('.placeholders .metric-charts .metric-chart .placeholder-heading')?.getBoundingClientRect().height ?? null`,
-                      )) as number | null
-                    },
+          withChartToggles(async () => {
+            await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+            const problems: string[] = []
+            for (const grouping of ['day', 'week', 'month', 'quarter'] as const) {
+              const where = `With the chart toggles on at ${width}, in Running total under ${grouping}, with watch hours, RPM and CTR chosen,`
+              let held: number | null = null
+              await chartsLanding(
+                where,
+                [
+                  toggleHeadings.watchTime,
+                  `RPM by ${grouping}`,
+                  `Impressions click-through rate by ${grouping}`,
+                ],
+                problems,
+                {
+                  path: `/app/?window=last365&group=${grouping}&chart=aggregate&card=watchTime,rpm,ctr`,
+                  whileHeld: async () => {
+                    held = (await evaluate(
+                      `document.querySelector('.placeholders .metric-charts .metric-chart .placeholder-heading')?.getBoundingClientRect().height ?? null`,
+                    )) as number | null
                   },
-                )
-                const landed =
-                  (await evaluate(`[...document.querySelectorAll('section.metric-charts .metric-chart h2')]
+                },
+              )
+              const landed =
+                (await evaluate(`[...document.querySelectorAll('section.metric-charts .metric-chart h2')]
                   .filter((heading) => heading.closest('.placeholders') === null)
                   .map((heading) => [heading.textContent, heading.getBoundingClientRect().height])`)) as [
-                    string,
-                    number,
-                  ][]
-                const place = held as number | null
-                if (place === null) problems.push(`${where} the placeholder holds no heading place`)
-                for (const [heading, height] of landed) {
-                  if (place !== null && height > place + 0.5) {
-                    problems.push(
-                      `${where} the heading "${heading}" is ${at(height)} tall, past its place's ${at(place)}`,
-                    )
-                  }
+                  string,
+                  number,
+                ][]
+              const place = held as number | null
+              if (place === null) problems.push(`${where} the placeholder holds no heading place`)
+              for (const [heading, height] of landed) {
+                if (place !== null && height > place + 0.5) {
+                  problems.push(
+                    `${where} the heading "${heading}" is ${at(height)} tall, past its place's ${at(place)}`,
+                  )
                 }
               }
-              if (problems.length > 0) throw new Error(problems.join('; '))
-            },
-            { release_chart_grouping: true },
-          ),
+            }
+            if (problems.length > 0) throw new Error(problems.join('; '))
+          }),
       )
     }
 
-    // stillstats#391: with the chart grouping on beside the toggles, the summary's read held through
+    // stillstats#391: with the toggles on, the summary's read held through
     // the Fetch domain, at 1440x900 and 375px, "Show numbers as" is held exactly where it lands: not
     // over RPM and CTR alone, which draw the same in both modes, and beside watch hours, which adds
     // its days up, on the last 365 days, beside "Group by", and on the last 7, which offer Day alone.
@@ -10842,13 +10818,12 @@ try {
       await walk(
         `state: "Show numbers as" holds its place only beside a chart it changes at ${width}`,
         () =>
-          withChartToggles(
-            async () => {
-              await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
-              const problems: string[] = []
-              /** Whether the modes show in the charts card, and its first chart's offset in it. */
-              const toolbarOf = (placeholder: boolean) =>
-                evaluate(`(() => {
+          withChartToggles(async () => {
+            await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+            const problems: string[] = []
+            /** Whether the modes show in the charts card, and its first chart's offset in it. */
+            const toolbarOf = (placeholder: boolean) =>
+              evaluate(`(() => {
                   const grid = ${placeholder} ? document.querySelector('.placeholders .summary-grid') : ${landedGrid}
                   const charts = grid?.querySelector(':scope > [data-card-type="charts"] .metric-charts')
                   const chart = charts?.querySelector('.metric-chart')
@@ -10861,45 +10836,43 @@ try {
                     offset: chart.getBoundingClientRect().top - charts.getBoundingClientRect().top,
                   }
                 })()`) as Promise<{ modes: boolean; offset: number } | null>
-              for (const window of ['last365', 'last7'] as const) {
-                for (const [cards, headings, modes] of [
-                  ['rpm,ctr', ['RPM', 'Impressions click-through rate'], false],
-                  ['watchTime,rpm', [toggleHeadings.watchTime, 'RPM by day'], true],
-                ] as const) {
-                  const where = `With the chart grouping on at ${width}, on ${window} in Running total with ${cards} chosen,`
-                  let held: Awaited<ReturnType<typeof toolbarOf>> = null
-                  await chartsLanding(where, [...headings], problems, {
-                    path: `/app/?window=${window}&chart=aggregate&card=${cards}`,
-                    whileHeld: async () => {
-                      held = await toolbarOf(true)
-                    },
-                  })
-                  const landed = await toolbarOf(false)
-                  const place = held as Awaited<ReturnType<typeof toolbarOf>>
-                  if (!place || !landed) {
-                    problems.push(`${where} no charts card ${place ? 'landed' : 'was held'}`)
-                    continue
-                  }
-                  if (place.modes !== modes || landed.modes !== modes) {
-                    problems.push(
-                      `${where} the modes are ${place.modes ? '' : 'not '}held and ${landed.modes ? '' : 'not '}landed, where they should ${modes ? '' : 'not '}show`,
-                    )
-                  }
-                  if (Math.abs(place.offset - landed.offset) > 0.5) {
-                    problems.push(
-                      `${where} the first chart sits ${at(place.offset)} into the held card and ${at(landed.offset)} into the landed one`,
-                    )
-                  }
+            for (const window of ['last365', 'last7'] as const) {
+              for (const [cards, headings, modes] of [
+                ['rpm,ctr', ['RPM', 'Impressions click-through rate'], false],
+                ['watchTime,rpm', [toggleHeadings.watchTime, 'RPM by day'], true],
+              ] as const) {
+                const where = `With the chart toggles on at ${width}, on ${window} in Running total with ${cards} chosen,`
+                let held: Awaited<ReturnType<typeof toolbarOf>> = null
+                await chartsLanding(where, [...headings], problems, {
+                  path: `/app/?window=${window}&chart=aggregate&card=${cards}`,
+                  whileHeld: async () => {
+                    held = await toolbarOf(true)
+                  },
+                })
+                const landed = await toolbarOf(false)
+                const place = held as Awaited<ReturnType<typeof toolbarOf>>
+                if (!place || !landed) {
+                  problems.push(`${where} no charts card ${place ? 'landed' : 'was held'}`)
+                  continue
+                }
+                if (place.modes !== modes || landed.modes !== modes) {
+                  problems.push(
+                    `${where} the modes are ${place.modes ? '' : 'not '}held and ${landed.modes ? '' : 'not '}landed, where they should ${modes ? '' : 'not '}show`,
+                  )
+                }
+                if (Math.abs(place.offset - landed.offset) > 0.5) {
+                  problems.push(
+                    `${where} the first chart sits ${at(place.offset)} into the held card and ${at(landed.offset)} into the landed one`,
+                  )
                 }
               }
-              if (problems.length > 0) throw new Error(problems.join('; '))
-            },
-            { release_chart_grouping: true },
-          ),
+            }
+            if (problems.length > 0) throw new Error(problems.join('; '))
+          }),
       )
     }
 
-    // stillstats#391: with the chart grouping on and the toggles off, the summary's read held
+    // stillstats#391: with the toggles off, the summary's read held
     // through the Fetch domain, at 1440x900 and 375px in Running total on the last 365 days, beside
     // "Group by", and on the last 7, which offer Day alone, the toolbar is held as it lands: at 375px,
     // where the one chart the card chose shows, the modes are neither held nor landed over RPM and
@@ -10953,7 +10926,7 @@ try {
                   ['revenue', true],
                 ] as const) {
                   const modes = width === '1440px' || alone
-                  const where = `With the chart toggles off and the grouping on at ${width}, on ${window} in Running total with ${card} chosen,`
+                  const where = `With the chart toggles off at ${width}, on ${window} in Running total with ${card} chosen,`
                   heldSummaryReads.length = 0
                   await send('Fetch.enable', {
                     patterns: [{ urlPattern: '*/api/channels/*/summary*' }],
@@ -11011,47 +10984,44 @@ try {
               }
               if (problems.length > 0) throw new Error(problems.join('; '))
             },
-            { release_chart_toggles: false, release_chart_grouping: true },
+            { release_chart_toggles: false },
           ),
       )
     }
 
-    // stillstats#391: on a video's detail screen with the chart grouping on beside the toggles, at
+    // stillstats#391: on a video's detail screen with the toggles on, at
     // 1440x900 and 375px, "Show numbers as" does not show over the RPM chart alone, which draws the
     // same in both modes, and shows beside the revenue chart, which adds its days up.
     for (const [width, metrics] of widths) {
       await walk(
         `state: "Show numbers as" shows on a video's detail screen only beside a chart it changes at ${width}`,
         () =>
-          withChartToggles(
-            async () => {
-              await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
-              const problems: string[] = []
-              for (const [cards, headings, modes] of [
-                ['rpm', ['RPM'], false],
-                ['revenue,rpm', [toggleHeadings.revenue, 'RPM by day'], true],
-              ] as const) {
-                const where = `On a video's detail screen at ${width} in Running total with ${cards} chosen,`
-                await goTo({
-                  path: `/app/videos/${encodeURIComponent(newestVideo.id)}?chart=aggregate&card=${cards}`,
-                  page: false,
-                })
-                await chartsShownAre([...headings], where)
-                const shown = await evaluate(
-                  `document.querySelector('section.metric-charts fieldset[aria-label="Show numbers as"]') !== null`,
-                )
-                if (shown !== modes) {
-                  problems.push(`${where} "Show numbers as" ${shown ? 'shows' : 'does not show'}`)
-                }
+          withChartToggles(async () => {
+            await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+            const problems: string[] = []
+            for (const [cards, headings, modes] of [
+              ['rpm', ['RPM'], false],
+              ['revenue,rpm', [toggleHeadings.revenue, 'RPM by day'], true],
+            ] as const) {
+              const where = `On a video's detail screen at ${width} in Running total with ${cards} chosen,`
+              await goTo({
+                path: `/app/videos/${encodeURIComponent(newestVideo.id)}?chart=aggregate&card=${cards}`,
+                page: false,
+              })
+              await chartsShownAre([...headings], where)
+              const shown = await evaluate(
+                `document.querySelector('section.metric-charts fieldset[aria-label="Show numbers as"]') !== null`,
+              )
+              if (shown !== modes) {
+                problems.push(`${where} "Show numbers as" ${shown ? 'shows' : 'does not show'}`)
               }
-              if (problems.length > 0) throw new Error(problems.join('; '))
-            },
-            { release_chart_grouping: true },
-          ),
+            }
+            if (problems.length > 0) throw new Error(problems.join('; '))
+          }),
       )
     }
 
-    // stillstats#336: with the chart grouping on beside the toggles, the summary's read held through
+    // stillstats#336: with the toggles on, the summary's read held through
     // the Fetch domain, at 1440x900 and 375px, the numbers table's top and height are the
     // placeholder's when its rows land under Week: on the last 90 days, whose 14 weeks fill the
     // box's ten body rows, and on the last 28 days, whose 5 weeks hold fewer rows than its days.
@@ -11065,44 +11035,43 @@ try {
       await walk(
         `state: the numbers table holds the grouped rows' place as the numbers land at ${width}`,
         () =>
-          withChartToggles(
-            async () => {
-              await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
-              const problems: string[] = []
-              for (const [window, allowed] of [
-                ['last90', 0.5],
-                ['last28', 1.5],
-              ] as const) {
-                const where = `With the chart grouping on at ${width}, on ${window} under Week,`
-                heldSummaryReads.length = 0
-                await send('Fetch.enable', {
-                  patterns: [{ urlPattern: '*/api/channels/*/summary*' }],
+          withChartToggles(async () => {
+            await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+            const problems: string[] = []
+            for (const [window, allowed] of [
+              ['last90', 0.5],
+              ['last28', 1.5],
+            ] as const) {
+              const where = `With the chart toggles on at ${width}, on ${window} under Week,`
+              heldSummaryReads.length = 0
+              await send('Fetch.enable', {
+                patterns: [{ urlPattern: '*/api/channels/*/summary*' }],
+              })
+              try {
+                await send('Page.navigate', {
+                  url: `${stub.origin}/app/?window=${window}&group=week`,
                 })
-                try {
-                  await send('Page.navigate', {
-                    url: `${stub.origin}/app/?window=${window}&group=week`,
-                  })
-                  await waitFor(
-                    `document.querySelector('.placeholders .summary-grid > [data-card-type="numbersTable"]') !== null`,
-                    `${where} the summary placeholder held no place for the numbers table`,
-                  )
-                  await awaitHeldSummaryRead(`${where} the summary read was never held`)
-                  const tableOf = (boxes: SummaryBox[] | null) =>
-                    boxes?.find(({ type }) => type === 'numbersTable') ?? null
-                  const held = tableOf(await summaryBoxesOf(true))
-                  if (!held) throw new Error(`${where} the placeholder holds no numbers table`)
-                  await send('Fetch.disable')
-                  await waitFor(
-                    `(() => { const grid = ${landedGrid}; return grid !== undefined && grid.querySelector(':scope > [data-card-type="numbersTable"] table caption')?.textContent === 'Numbers by week' })()`,
-                    `${where} the numbers table never landed by week`,
-                  )
-                  /**
-                   * The landed table's box, its height less its heading row's lines past one, and
-                   * how many of its body rows are taller than its one-line total row.
-                   */
-                  const landedTable = async () => {
-                    const table = tableOf(await summaryBoxesOf(false))
-                    const { headingPastOne, tallRows } = (await evaluate(`(() => {
+                await waitFor(
+                  `document.querySelector('.placeholders .summary-grid > [data-card-type="numbersTable"]') !== null`,
+                  `${where} the summary placeholder held no place for the numbers table`,
+                )
+                await awaitHeldSummaryRead(`${where} the summary read was never held`)
+                const tableOf = (boxes: SummaryBox[] | null) =>
+                  boxes?.find(({ type }) => type === 'numbersTable') ?? null
+                const held = tableOf(await summaryBoxesOf(true))
+                if (!held) throw new Error(`${where} the placeholder holds no numbers table`)
+                await send('Fetch.disable')
+                await waitFor(
+                  `(() => { const grid = ${landedGrid}; return grid !== undefined && grid.querySelector(':scope > [data-card-type="numbersTable"] table caption')?.textContent === 'Numbers by week' })()`,
+                  `${where} the numbers table never landed by week`,
+                )
+                /**
+                 * The landed table's box, its height less its heading row's lines past one, and
+                 * how many of its body rows are taller than its one-line total row.
+                 */
+                const landedTable = async () => {
+                  const table = tableOf(await summaryBoxesOf(false))
+                  const { headingPastOne, tallRows } = (await evaluate(`(() => {
                       const box = ${landedGrid}?.querySelector(':scope > [data-card-type="numbersTable"] .numbers-table')
                       const line = box?.querySelector('tfoot tr')?.getBoundingClientRect().height ?? 0
                       const heading = box?.querySelector('thead')?.getBoundingClientRect().height ?? 0
@@ -11113,45 +11082,42 @@ try {
                         tallRows: rows.filter((row) => row.getBoundingClientRect().height > line + 0.5).length,
                       }
                     })()`)) as { headingPastOne: number; tallRows: number }
-                    return {
-                      table: table && { ...table, height: table.height - headingPastOne },
-                      tallRows,
-                    }
+                  return {
+                    table: table && { ...table, height: table.height - headingPastOne },
+                    tallRows,
                   }
-                  const offOf = (landed: SummaryBox | null) =>
-                    landed
-                      ? (['top', 'height'] as const)
-                          .filter((key) => Math.abs(held[key] - landed[key]) > allowed)
-                          .map(
-                            (key) =>
-                              `${key} is ${at(held[key])} held and ${at(landed[key])} landed`,
-                          )
-                      : ['no landed numbers table']
-                  let landed = await landedTable()
-                  let off = offOf(landed.table)
-                  for (let attempt = 0; attempt < 100 && off.length > 0; attempt++) {
-                    await delay(100)
-                    landed = await landedTable()
-                    off = offOf(landed.table)
-                  }
-                  problems.push(
-                    ...off.map((each) => `${where} the numbers table moved as it landed: ${each}`),
-                  )
-                  if (landed.tallRows > 0) {
-                    problems.push(`${where} ${landed.tallRows} body rows take more than one line`)
-                  }
-                } finally {
-                  await send('Fetch.disable')
                 }
+                const offOf = (landed: SummaryBox | null) =>
+                  landed
+                    ? (['top', 'height'] as const)
+                        .filter((key) => Math.abs(held[key] - landed[key]) > allowed)
+                        .map(
+                          (key) => `${key} is ${at(held[key])} held and ${at(landed[key])} landed`,
+                        )
+                    : ['no landed numbers table']
+                let landed = await landedTable()
+                let off = offOf(landed.table)
+                for (let attempt = 0; attempt < 100 && off.length > 0; attempt++) {
+                  await delay(100)
+                  landed = await landedTable()
+                  off = offOf(landed.table)
+                }
+                problems.push(
+                  ...off.map((each) => `${where} the numbers table moved as it landed: ${each}`),
+                )
+                if (landed.tallRows > 0) {
+                  problems.push(`${where} ${landed.tallRows} body rows take more than one line`)
+                }
+              } finally {
+                await send('Fetch.disable')
               }
-              if (problems.length > 0) throw new Error(problems.join('; '))
-            },
-            { release_chart_grouping: true },
-          ),
+            }
+            if (problems.length > 0) throw new Error(problems.join('; '))
+          }),
       )
     }
 
-    // stillstats#281: with the chart grouping on beside the toggles, the
+    // stillstats#281: with the toggles on, the
     // summary's read held through the Fetch domain, at 1440x900 and 375px on the last 28 days by
     // day and under Week, the charts card's top and height and the numbers table's top are the
     // placeholder's when the numbers land, so the earlier line moves nothing; and on the engaged
@@ -11160,22 +11126,21 @@ try {
     // in soft ink, has no earlier line of its own (stillstats#481).
     for (const [width, metrics] of widths) {
       await walk(`state: the earlier line is drawn under the chosen one at ${width}`, () =>
-        withChartToggles(
-          async () => {
-            await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
-            const problems: string[] = []
-            for (const grouping of ['day', 'week'] as const) {
-              const where = `With the grouping on at ${width}, on the last 28 days under ${grouping},`
-              await chartsLanding(where, [toggleHeadings.engagedViews], problems, {
-                path: `/app/?window=last28&group=${grouping}`,
-              })
-              const plot = `document.querySelector('section.metric-charts .metric-chart .cursor-plot-chart svg')`
-              await waitFor(
-                `(${plot}?.querySelectorAll('path, polyline').length ?? 0) > 1`,
-                `${where} the engaged views chart drew no lines`,
-              )
-              const opacitiesOf = (token: string) =>
-                evaluate(`(() => {
+        withChartToggles(async () => {
+          await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+          const problems: string[] = []
+          for (const grouping of ['day', 'week'] as const) {
+            const where = `With the chart toggles on at ${width}, on the last 28 days under ${grouping},`
+            await chartsLanding(where, [toggleHeadings.engagedViews], problems, {
+              path: `/app/?window=last28&group=${grouping}`,
+            })
+            const plot = `document.querySelector('section.metric-charts .metric-chart .cursor-plot-chart svg')`
+            await waitFor(
+              `(${plot}?.querySelectorAll('path, polyline').length ?? 0) > 1`,
+              `${where} the engaged views chart drew no lines`,
+            )
+            const opacitiesOf = (token: string) =>
+              evaluate(`(() => {
                   const probe = document.createElement('span')
                   probe.style.color = getComputedStyle(document.documentElement).getPropertyValue('${token}').trim()
                   document.body.append(probe)
@@ -11185,29 +11150,27 @@ try {
                     .filter((line) => getComputedStyle(line).stroke === colour)
                     .map((line) => Number(getComputedStyle(line).strokeOpacity))
                 })()`) as Promise<number[]>
-              const lines = await opacitiesOf('--accent')
-              const viewsLines = await opacitiesOf('--ink-soft')
-              if (viewsLines.filter((opacity) => opacity === 1).length === 0) {
-                problems.push(`${where} the engaged views chart painted no views line`)
-              }
-              const quietViews = viewsLines.filter((opacity) => opacity > 0 && opacity < 1)
-              if (quietViews.length > 0) {
-                problems.push(
-                  `${where} the engaged views chart painted ${quietViews.length} quieter views lines, an earlier views line no hover card reads`,
-                )
-              }
-              const firstQuiet = lines.findIndex((opacity) => opacity > 0 && opacity < 1)
-              const firstChosen = lines.indexOf(1)
-              if (firstQuiet === -1 || firstChosen === -1 || firstQuiet > firstChosen) {
-                problems.push(
-                  `${where} the accent lines' stroke opacities in paint order are ${JSON.stringify(lines)}: no quieter earlier line painted before the chosen one`,
-                )
-              }
+            const lines = await opacitiesOf('--accent')
+            const viewsLines = await opacitiesOf('--ink-soft')
+            if (viewsLines.filter((opacity) => opacity === 1).length === 0) {
+              problems.push(`${where} the engaged views chart painted no views line`)
             }
-            if (problems.length > 0) throw new Error(problems.join('; '))
-          },
-          { release_chart_grouping: true },
-        ),
+            const quietViews = viewsLines.filter((opacity) => opacity > 0 && opacity < 1)
+            if (quietViews.length > 0) {
+              problems.push(
+                `${where} the engaged views chart painted ${quietViews.length} quieter views lines, an earlier views line no hover card reads`,
+              )
+            }
+            const firstQuiet = lines.findIndex((opacity) => opacity > 0 && opacity < 1)
+            const firstChosen = lines.indexOf(1)
+            if (firstQuiet === -1 || firstChosen === -1 || firstQuiet > firstChosen) {
+              problems.push(
+                `${where} the accent lines' stroke opacities in paint order are ${JSON.stringify(lines)}: no quieter earlier line painted before the chosen one`,
+              )
+            }
+          }
+          if (problems.length > 0) throw new Error(problems.join('; '))
+        }),
       )
     }
 
