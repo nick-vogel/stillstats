@@ -2,17 +2,20 @@
 # Mutates the bind of each of the branch's three loopback helpers (the test API, the fake Cloudflare
 # Email server, the fake OpenPanel) and runs that helper's guard tests against each mutant, on
 # Linux (Docker, node:24 as in .node-version, IPv6 on as on ubuntu-latest, a Postgres 18 sidecar
-# through TEST_DATABASE_ADMIN_URL) or on macOS (an APFS clone of this worktree, testcontainers).
+# through TEST_DATABASE_ADMIN_URL). Every database it touches is that sidecar, inside a Docker
+# network of its own, so nothing in the caller's environment can point it at another Postgres.
+# The macOS run that pre-pr-review-4.md records ran the same rows against testcontainers; it is not
+# kept here, because its global setup could be pointed at the caller's own database.
 # Every mutant that leaves its guard tests green prints GREEN and makes the script exit 1. Rows
 # marked "not counted" run the test API's collision test alone, to check what the header comment
 # of start-api.test.ts says it guards on each platform. The last row is a control: the pre-fix
 # literal origin with a dual-stack bind, which shows what the fix closed.
 # Run from the repo root:
 #   sh docs/reviews/stillstats-542/repro/mutation-matrix.sh linux
-#   sh docs/reviews/stillstats-542/repro/mutation-matrix.sh macos
-# Linux copies HEAD (git archive), macOS clones the working tree; neither edits the worktree.
+# It copies HEAD (git archive) and does not edit the worktree.
 set -eu
-mode=${1:?linux or macos}
+mode=${1:?linux}
+[ "$mode" = linux ] || { echo "only the linux mode is kept; see the header" >&2; exit 2; }
 T=$(mktemp -d)
 cleanup() {
   if [ "$mode" = linux ]; then
@@ -151,9 +154,4 @@ if [ "$mode" = linux ]; then
     pnpm install --frozen-lockfile --ignore-scripts --filter creator-analytics --filter "@creator-analytics/api..." --filter "@creator-analytics/event-relay..." >install.log 2>&1 || { tail -20 install.log; exit 2; }
     sh mutants.sh /w
   '
-else
-  uname -sr; node --version
-  cp -c -R . "$T/w"
-  # Each run's global setup starts its own disposable Postgres through testcontainers.
-  env -u TEST_DATABASE_ADMIN_URL -u REPRO_OWNS_DATABASE sh "$T/mutants.sh" "$T/w"
 fi
