@@ -7,7 +7,8 @@
 // the line on screen, its quieter stroke, that it sits under the chosen line, or that the charts
 // card keeps its height: metric-plot.test.ts reads the stroke and the order off the chart's scene,
 // and the browser walk (`pnpm test:browser`) checks the line under the chosen one and the card's
-// height in Chrome at 1440px and 375px. Nick checks the look at /app with the flags on in staging.
+// height in Chrome at 1440px and 375px. Nick checks the look at /app in staging, the calendar
+// match with `release_date_range_picker` on.
 
 import type { ChannelDay, EarlierMatch } from '@creator-analytics/api-types'
 import { act } from 'react'

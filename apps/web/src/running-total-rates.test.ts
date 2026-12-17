@@ -5,8 +5,8 @@
 // the hover card at a point, and its heading, neither of which needs layout. happy-dom lays nothing
 // out and TanStack Charts draws nothing here, so no test shows the line's shape or that the charts
 // card keeps its height in Running total mode: the browser walk (`pnpm test:browser`) measures the
-// card against its placeholder in Chrome at 1440px and 375px. Nick checks the look at /app with the
-// flag on in staging.
+// card against its placeholder in Chrome at 1440px and 375px. Nick checks the look at /app in
+// staging.
 
 import type { ChannelDay } from '@creator-analytics/api-types'
 import { afterEach, describe, expect, test, vi } from 'vitest'
@@ -37,7 +37,7 @@ function rated(revenue: number, ctr: number): Partial<ChannelDay> {
 
 /**
  * The fake API for a paid channel with revenue consent and its stored history, answering `days`
- * and the earlier range's `earlierDays`, with every chart flag on.
+ * and the earlier range's `earlierDays`.
  */
 function ratesApi(days: ChannelDay[], earlierDays: ChannelDay[]): void {
   const api = earlierApi(days, earlierDays)
