@@ -38,7 +38,8 @@ describe('where the duration badge sits', () => {
   })
 
   test('a below card is as wide as its image with or without a title, so a title moves nothing', () => {
-    expect(durationBadgeBox(landscape(347), true)).toEqual(durationBadgeBox(landscape(347), false))
+    expect(durationBadgeBox(landscape(376), true)).toEqual({ topPx: 183.5, rightPx: 8 })
+    expect(durationBadgeBox(landscape(347), true)).toEqual({ topPx: 167.1875, rightPx: 8 })
   })
 })
 

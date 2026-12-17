@@ -192,7 +192,9 @@ export type TileSize = {
    * everywhere and lives in `DURATION_BADGE` below, which is the measurement's
    * headline finding rather than a convenience.
    *
-   * Source: `docs/research/youtube-duration-badge.md`, measured 2026-08-13.
+   * Source: `docs/research/youtube-duration-badge.md`, measured 2026-08-13,
+   * with the home feed and channel videos offsets from its 2026-12-17
+   * amendment.
    */
   durationBadge?: { rightPx: number; bottomPx: number }
   /**
@@ -446,6 +448,10 @@ export const LANDSCAPE_TILES: readonly TileSize[] = [
       colorVar: '--yt-new-badge-fg',
     },
   },
+  // STILL A LOGGED-OUT PROXY: measured off the channel Videos tab on a phone,
+  // since the logged-out home feed renders no videos, and not re-measured
+  // signed in on 2026-12-17, unlike the two desktop grid tiles above.
+  //
   // Row: "Grid card @375, mobile UA". BESIDE, not below, and that is the row
   // that disproves transferring a placement across widths: the same surface is
   // below at 1280.
