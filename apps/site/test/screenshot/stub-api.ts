@@ -1372,10 +1372,8 @@ export async function startStubApi(
       return sendJson(response, 200, changed)
     }
     if (route === `GET ${channelPath}/summary`) {
-      // As the API reads the earlier range (stillstats#248): the card flag on, and the stored
-      // preference on.
-      const compare =
-        flags.release_card_comparison === true && preferences.compareToEarlierRange !== false
+      // As the API reads the earlier range (stillstats#248): with the stored preference on.
+      const compare = preferences.compareToEarlierRange !== false
       const compareCharts =
         compare && flags.release_chart_grouping === true && flags.release_chart_toggles === true
       const answer = summaryOf(

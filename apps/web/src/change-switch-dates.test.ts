@@ -53,17 +53,13 @@ function readerLocale(locale: string): void {
   )
 }
 
-/** The summary's API, with the cards' Change on and the date range picker flag as `picker`. */
+/** The summary's API, with the date range picker flag as `picker`. */
 function switchApi(
   picker: boolean,
   bounds: { lastProcessedDay: string; creationDay: string },
   compareToEarlierRange = true,
 ): FakeApi {
   const api = installFakeApi({ compareToEarlierRange })
-  api.clientSettings = {
-    ...api.clientSettings,
-    flags: { ...api.clientSettings.flags, release_card_comparison: true },
-  }
   api.lastProcessedDay = bounds.lastProcessedDay
   api.creationDay = bounds.creationDay
   return withDateRangePicker(api, picker)
