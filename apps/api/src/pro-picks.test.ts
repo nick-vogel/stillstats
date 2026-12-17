@@ -17,7 +17,14 @@ import {
 import { endGrant, grantBlocks, type TestClock, test } from '@creator-analytics/database/testing'
 import { describe, expect } from 'vitest'
 import type { Browser } from '../test/browser.ts'
-import { channelsOf, connect, seedChannel, signIn, userIdOf } from '../test/flows.ts'
+import {
+  channelsOf,
+  connect,
+  connectEachItsOwnMinute,
+  seedChannel,
+  signIn,
+  userIdOf,
+} from '../test/flows.ts'
 import { type StartedApi, startApi } from '../test/start-api.ts'
 import { deliverStripeEvent, subscriptionCheckoutEvent, testBilling } from '../test/stripe.ts'
 
@@ -52,14 +59,9 @@ async function pickerWithChannels(
   count: number,
 ) {
   const browser = await signIn(api, picker)
-  const owned: string[] = []
-  // Each connect its own minute, the last at the clock's reading, as production gives each connect
-  // its own time. The clock reads where it was once they are done.
-  const last = clock.now().getTime()
-  for (let n = 1; n <= count; n++) {
-    clock.set(new Date(last - (count - n) * 60_000))
-    owned.push(await seedChannel(api, browser, `UC-pick-${n}`))
-  }
+  const owned = await connectEachItsOwnMinute(clock, count, (n) =>
+    seedChannel(api, browser, `UC-pick-${n}`),
+  )
   const userId = await userIdOf(web, picker.email)
   const other = await signIn(api, otherOwner)
   const held = await seedChannel(api, other, 'UC-pick-held')

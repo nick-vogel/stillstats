@@ -17,7 +17,14 @@ import {
 } from '@creator-analytics/database/testing'
 import { entitlementOf } from '@creator-analytics/entitlements'
 import { describe, expect } from 'vitest'
-import { channelsOf, connect, seedChannel, signIn, userIdOf } from '../test/flows.ts'
+import {
+  channelsOf,
+  connect,
+  connectEachItsOwnMinute,
+  seedChannel,
+  signIn,
+  userIdOf,
+} from '../test/flows.ts'
 import { type StartedApi, startApi } from '../test/start-api.ts'
 import {
   checkoutSessionEvent,
@@ -558,19 +565,14 @@ async function blockOwnerWithChannels(
   count: number,
 ) {
   const browser = await signIn(api, blockOwner)
-  const owned: string[] = []
-  // Each connect its own minute, the last at the clock's reading, as production gives each connect
-  // its own time. The clock reads where it was once they are done.
-  const last = clock.now().getTime()
-  for (let n = 1; n <= count; n++) {
-    clock.set(new Date(last - (count - n) * 60_000))
+  const owned = await connectEachItsOwnMinute(clock, count, async (n) => {
     const before = new Set((await channelsOf(browser)).channels.map(({ id }) => id))
     api.google.pickChannel(`UC-block-${n}`)
     await connect(browser)
     const added = (await channelsOf(browser)).channels.find(({ id }) => !before.has(id))
     if (!added) throw new Error('The connect flow connected no channel')
-    owned.push(added.id)
-  }
+    return added.id
+  })
   const userId = await userIdOf(web, blockOwner.email)
   const other = await signIn(api, owner)
   api.google.pickChannel('UC-block-held')

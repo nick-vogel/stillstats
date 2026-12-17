@@ -12,7 +12,7 @@ import { endProGrant } from '@creator-analytics/entitlements'
 import { startFakeOpenPanel } from '@creator-analytics/event-relay/testing'
 import { describe, expect } from 'vitest'
 import { Browser } from '../test/browser.ts'
-import { seedChannel, signIn, userIdOf } from '../test/flows.ts'
+import { connectEachItsOwnMinute, seedChannel, signIn, userIdOf } from '../test/flows.ts'
 import { type StartedApi, startApi } from '../test/start-api.ts'
 import { deliverStripeEvent, subscriptionCheckoutEvent, testBilling } from '../test/stripe.ts'
 
@@ -59,15 +59,9 @@ async function channelsFor(
   prefix: string,
   count: number,
 ) {
-  const ids: string[] = []
-  // Each connect its own minute, the last at the clock's reading, as production gives each connect
-  // its own time. The clock reads where it was once they are done.
-  const last = clock.now().getTime()
-  for (let n = 1; n <= count; n++) {
-    clock.set(new Date(last - (count - n) * 60_000))
-    ids.push(await connectChannel(api, browser, `${prefix}-${n}`))
-  }
-  return ids
+  return connectEachItsOwnMinute(clock, count, (n) =>
+    connectChannel(api, browser, `${prefix}-${n}`),
+  )
 }
 
 /** Each channel's tier, pick and purge date, in the order of the IDs given. */

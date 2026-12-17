@@ -9,7 +9,7 @@ import { recordingReporter } from '@creator-analytics/reporter'
 import { createRetention, deletionJobData } from '@creator-analytics/retention-engine'
 import { describe, expect } from 'vitest'
 import type { Browser } from '../test/browser.ts'
-import { channelsOf, connect, signIn, userIdOf } from '../test/flows.ts'
+import { channelsOf, connect, connectEachItsOwnMinute, signIn, userIdOf } from '../test/flows.ts'
 import { startApi } from '../test/start-api.ts'
 
 const creator = { sub: '304729', email: 'disconnect@example.com', name: 'A Creator' }
@@ -110,18 +110,14 @@ describe('seam 1: disconnect a channel', () => {
   }) => {
     const api = await startApi(web)
     const browser = await signIn(api, creator)
-    const channelIds: string[] = []
-    // In connection order, the order a purchase fills the slots in, each connect its own minute as
-    // production gives each its own time.
-    const last = clock.now().getTime()
-    for (let n = 1; n <= 5; n++) {
-      clock.set(new Date(last - (5 - n) * 60_000))
+    // In connection order, the order a purchase fills the slots in.
+    const connected = await connectEachItsOwnMinute(clock, 5, async (n) => {
       const before = new Set((await channelsOf(browser)).channels.map(({ id }) => id))
       api.google.pickChannel(`UC-disconnect-${n}`)
       await connect(browser)
-      const added = (await channelsOf(browser)).channels.find(({ id }) => !before.has(id))
-      if (added) channelIds.push(added.id)
-    }
+      return (await channelsOf(browser)).channels.find(({ id }) => !before.has(id))?.id
+    })
+    const channelIds = connected.filter((id): id is string => id !== undefined)
     const [first = ''] = channelIds
     await subscribeOwner(web, worker, first)
     const userId = await userIdOf(web, creator.email)

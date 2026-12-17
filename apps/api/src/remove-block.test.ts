@@ -15,7 +15,7 @@ import { type TestClock, test } from '@creator-analytics/database/testing'
 import type { FakeScheduleRequest, FakeStripe } from '@creator-analytics/fake-stripe'
 import { describe, expect } from 'vitest'
 import type { Browser } from '../test/browser.ts'
-import { seedChannel, signIn, userIdOf } from '../test/flows.ts'
+import { connectEachItsOwnMinute, seedChannel, signIn, userIdOf } from '../test/flows.ts'
 import { type StartedApi, startApi } from '../test/start-api.ts'
 import {
   deliverStripeEvent,
@@ -57,14 +57,9 @@ async function subscribedOwner(
   { count = 6, blocks = 2, cancelling = false } = {},
 ) {
   const browser = await signIn(api, owner)
-  const owned: string[] = []
-  // Each connect its own minute, the last at the clock's reading, as production gives each connect
-  // its own time. The clock reads where it was once they are done.
-  const last = clock.now().getTime()
-  for (let n = 1; n <= count; n++) {
-    clock.set(new Date(last - (count - n) * 60_000))
-    owned.push(await connectChannel(api, browser, `UC-rm-${n}`))
-  }
+  const owned = await connectEachItsOwnMinute(clock, count, (n) =>
+    connectChannel(api, browser, `UC-rm-${n}`),
+  )
   const userId = await userIdOf(web, owner.email)
   const stripe = fakeStripeOf(api)
   stripe.addPrice({ id: keptPrice, unitAmount: 600, interval: 'month' })
