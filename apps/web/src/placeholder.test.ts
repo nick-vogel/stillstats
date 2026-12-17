@@ -692,9 +692,18 @@ describe('the charts placeholder\'s "Show numbers as" place (stillstats#391)', (
   const toggledOn = (route: Route, saved: Preferences) =>
     chartsPlaceholderOn(route, saved, true, 'charts', false, true, true)
 
-  test('with only charts that keep their own line chosen, holds no modes place beside "Group by", and no running total note in that mode', () => {
+  test('with only charts that keep their own line chosen, holds no modes place beside "Group by", and no running total note in that mode, where with the grouping off it holds both over them, as they land', () => {
     const rates = toggledOn(last28, { chartChoice: ['rpm', 'ctr'], chartMode: 'aggregate' })
     const sums = toggledOn(last28, { chartChoice: ['watchTime', 'rpm'], chartMode: 'aggregate' })
+    const groupingOff = chartsPlaceholderOn(
+      last28,
+      { chartChoice: ['rpm', 'ctr'], chartMode: 'aggregate' },
+      true,
+      'charts',
+      false,
+      false,
+      false,
+    )
 
     expect(toolbarOf(rates)).toEqual({ modes: [], segments: ['Day', 'Week'] })
     expect(placesOf(rates)).not.toContain('total-note')
@@ -703,6 +712,8 @@ describe('the charts placeholder\'s "Show numbers as" place (stillstats#391)', (
       segments: ['Day', 'Week'],
     })
     expect(placesOf(sums)).toContain('total-note')
+    expect(placesOf(groupingOff)[0]).toBe('toolbar')
+    expect(placesOf(groupingOff)).toContain('total-note')
   })
 
   test('with no grouping beside it, holds no toolbar place at all, for a rate alone or the saved empty set', () => {
