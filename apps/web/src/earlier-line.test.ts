@@ -608,12 +608,12 @@ describe('a chart that draws no earlier line under a calendar comparison (stills
     expect(compared).toEqual(off)
   })
 
-  test('alone, the impressions chart with no stored history for 2024 keeps its own 365 days of 2025, with no 29 February 2024 place to break its line', async () => {
+  test('alone, the impressions chart with no stored history for 2024 keeps its own 69 days of 2025 to 10 March, with no 29 February 2024 place to break its line', async () => {
     const { compared, off } = await aloneWithAndWithout(
-      daysOf('2025-01-01', 365, (index) => ({ impressions: 100 + index, ctr: 0.05 })),
-      countingFrom('2024-01-01', 366, 100),
-      { by: 'year' },
-      '?window=custom&from=2025-01-01&to=2025-12-31&chart=daily',
+      daysOf('2025-01-01', 69, (index) => ({ impressions: 100 + index, ctr: 0.05 })),
+      countingFrom('2024-01-01', 70, 100),
+      { by: 'yearToDate' },
+      '?window=custom&from=2025-01-01&to=2025-03-10&chart=daily',
       'Impressions',
       'Impressions',
       (api) => {
@@ -621,7 +621,7 @@ describe('a chart that draws no earlier line under a calendar comparison (stills
           impressions: 50000,
           ctr: 0.05,
           firstDay: '2025-01-01',
-          newestDay: '2025-12-31',
+          newestDay: '2025-03-10',
         }
       },
     )
