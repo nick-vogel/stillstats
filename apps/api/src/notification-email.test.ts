@@ -1,4 +1,7 @@
-import { describe, expect, test } from 'vitest'
+import { once } from 'node:events'
+import { createServer, request as httpRequest } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { describe, expect, onTestFinished, test } from 'vitest'
 import { startFakeCloudflareEmail } from '../test/fake-cloudflare-email.ts'
 import { cloudflareEmailPort, type EmailSettings, emailSettingsOf } from './notification-email.ts'
 
@@ -173,5 +176,45 @@ describe('the Cloudflare Email Service adapter', () => {
         sendTimeout: () => AbortSignal.timeout(50),
       }).send(email),
     ).rejects.toThrow()
+  })
+
+  test('the fake Cloudflare Email server binds 127.0.0.1 and cannot share a port with another 127.0.0.1 listener', async () => {
+    const cloudflare = await startFakeCloudflareEmail()
+    expect(new URL(cloudflare.apiRoot).hostname).toBe('127.0.0.1')
+
+    const bystander = createServer((_, res) => {
+      res.writeHead(403, { 'content-type': 'text/plain' }).end('invalid localapi request\n')
+    })
+    bystander.listen(0, '127.0.0.1')
+    await once(bystander, 'listening')
+    onTestFinished(
+      () =>
+        new Promise<void>((resolve, reject) => {
+          bystander.closeAllConnections()
+          bystander.close((error) => (error ? reject(error) : resolve()))
+        }),
+    )
+    const { port } = bystander.address() as AddressInfo
+
+    const started = await startFakeCloudflareEmail({ port }).then(
+      (fake) => ({ ok: true as const, fake }),
+      (error: unknown) => ({ ok: false as const, error }),
+    )
+    if (!started.ok) {
+      expect((started.error as NodeJS.ErrnoException).code).toBe('EADDRINUSE')
+      return
+    }
+
+    const url = new URL('/client/v4/accounts/a/email/sending/send', started.fake.apiRoot)
+    const req = httpRequest({
+      hostname: url.hostname,
+      port: Number(url.port),
+      path: url.pathname,
+      method: 'POST',
+      family: 4,
+    })
+    req.end('{}')
+    const [res] = await once(req, 'response')
+    expect(res.statusCode).toBe(200)
   })
 })

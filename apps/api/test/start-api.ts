@@ -150,6 +150,7 @@ export async function startApi(
     timingWriter: timingWriterOptions,
     googleCallTimeoutMs,
     stripePriceTimeoutMs,
+    port = 0,
   }: {
     webRoot?: string
     siteRoot?: string
@@ -181,6 +182,8 @@ export async function startApi(
     googleCallTimeoutMs?: number
     /** The bound on one read of a Stripe price. Unset, production's. */
     stripePriceTimeoutMs?: number
+    /** Port to bind on loopback; 0 (the default) lets the OS pick a free port. */
+    port?: number
   } = {},
 ): Promise<StartedApi> {
   const google = await startFakeGoogle()
@@ -190,13 +193,14 @@ export async function startApi(
   let app: Hono | undefined
   const server = serve({
     fetch: (request, env) => (app ? app.fetch(request, env) : new Response(null, { status: 503 })),
-    port: 0,
+    port,
+    hostname: '127.0.0.1',
   })
+  await once(server, 'listening')
   onTestFinished(() => {
     server.close()
   })
-  await once(server, 'listening')
-  const origin = `http://localhost:${(server.address() as AddressInfo).port}`
+  const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
 
   const auth = await createTestAuth(database, google, origin)
   const {

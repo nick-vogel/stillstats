@@ -28,7 +28,11 @@ export interface FakeCloudflareEmail {
   close(): Promise<void>
 }
 
-export async function startFakeCloudflareEmail(): Promise<FakeCloudflareEmail> {
+export async function startFakeCloudflareEmail({
+  port = 0,
+}: {
+  port?: number
+} = {}): Promise<FakeCloudflareEmail> {
   const received: CloudflareEmailRequest[] = []
   let answer: { status: number; body: unknown } | 'nothing' = {
     status: 200,
@@ -54,10 +58,10 @@ export async function startFakeCloudflareEmail(): Promise<FakeCloudflareEmail> {
       .writeHead(status, { 'content-type': 'application/json' })
       .end(typeof answerBody === 'string' ? answerBody : JSON.stringify(answerBody))
   })
-  server.listen(0)
+  server.listen(port, '127.0.0.1')
   await once(server, 'listening')
   const fake: FakeCloudflareEmail = {
-    apiRoot: `http://localhost:${(server.address() as AddressInfo).port}/client/v4`,
+    apiRoot: `http://127.0.0.1:${(server.address() as AddressInfo).port}/client/v4`,
     received,
     answerWith(status, body) {
       answer = { status, body }

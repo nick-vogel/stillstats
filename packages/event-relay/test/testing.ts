@@ -34,7 +34,11 @@ export interface FakeOpenPanel {
   close(): Promise<void>
 }
 
-export async function startFakeOpenPanel(): Promise<FakeOpenPanel> {
+export async function startFakeOpenPanel({
+  port = 0,
+}: {
+  port?: number
+} = {}): Promise<FakeOpenPanel> {
   const received: OpenPanelRequest[] = []
   let answer: number | 'drop' | 'nothing' = 200
   const waiting: { count: number; resolve: () => void }[] = []
@@ -58,10 +62,10 @@ export async function startFakeOpenPanel(): Promise<FakeOpenPanel> {
     if (answer === 'nothing') return
     res.writeHead(answer, { 'content-type': 'application/json' }).end('{}')
   })
-  server.listen(0)
+  server.listen(port, '127.0.0.1')
   await once(server, 'listening')
   const fake: FakeOpenPanel = {
-    apiUrl: `http://localhost:${(server.address() as AddressInfo).port}`,
+    apiUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
     clientId: 'fake-openpanel-client-id',
     clientSecret: 'fake-openpanel-client-secret',
     received,
