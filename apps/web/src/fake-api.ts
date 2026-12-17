@@ -662,9 +662,10 @@ export interface FakeApi {
   requests: FakeRequest[]
   /**
    * Holds the next request to `route`, such as `PUT /api/me/preferences`, until the test settles
-   * it.
+   * it. The answer reads the fake's state at release, unless `answerAt` is `'request'`, which reads
+   * it when the request arrives, as a server that answers slowly would.
    */
-  hold(route: string): Held
+  hold(route: string, options?: { answerAt?: 'request' | 'release' }): Held
   /** Fails the next request to `route`. */
   failNext(route: string, how?: Failure): void
 }
@@ -1396,14 +1397,15 @@ export function installFakeApi(preferences: Preferences = {}): FakeApi {
       ),
     },
     requests: [],
-    hold(route) {
+    hold(route, { answerAt = 'release' } = {}) {
       let settle: (how: Failure | null) => void = () => {}
       const settled = new Promise<Failure | null>((resolve) => {
         settle = resolve
       })
       nextFor(route, async (request) => {
+        const early = answerAt === 'request' ? answerOf(api, request) : null
         const how = await settled
-        return how === null ? answerOf(api, request) : failed(how)
+        return how === null ? (early ?? answerOf(api, request)) : failed(how)
       })
       return { release: () => settle(null), fail: (how = 'status') => settle(how) }
     },

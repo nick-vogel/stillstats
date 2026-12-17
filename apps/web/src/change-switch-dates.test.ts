@@ -332,10 +332,15 @@ describe('the switch names the earlier period that matches the selection (stills
     }
     rendered = await renderApp('?window=custom&from=2026-11-01&to=2026-11-30')
     const input = changeSwitch()
-    const read = api.hold(`GET /api/channels/${fakeChannel.id}/summary`)
+    const summaryRoute = `GET /api/channels/${fakeChannel.id}/summary`
+    const read = api.hold(summaryRoute, { answerAt: 'request' })
+    const summaryReads = () =>
+      api.requests.filter(({ method, path }) => `${method} ${path}` === summaryRoute).length
+    const readsBefore = summaryReads()
 
     await act(async () => input.click())
     await settle()
+    expect(summaryReads()).toBeGreaterThan(readsBefore)
     await act(async () => changeSwitch().click())
     await settle()
     await act(async () => read.release())
