@@ -23,17 +23,21 @@ import type { PlayerSeekInput } from './video-player.ts'
  */
 const fillPlot = { height: '100%' }
 
-/** A hover card's lines under its title: a line with an empty value shows its label alone. */
+/**
+ * A hover card's lines under its title: a line with an empty value shows its label alone. Keys
+ * carry the line's place, since two lines can share a label, as both sides' "18 of 31 days" do.
+ */
 function HoverCardValues({ card }: { card: HoverCard }) {
-  return card.values.map(({ label, value }) =>
-    value ? (
-      <p key={label}>
+  return card.values.map(({ label, value }, index) => {
+    const key = `${index}-${label}`
+    return value ? (
+      <p key={key}>
         {label} <span className="chart-hover-value">{value}</span>
       </p>
     ) : (
-      <p key={label}>{label}</p>
-    ),
-  )
+      <p key={key}>{label}</p>
+    )
+  })
 }
 
 /**

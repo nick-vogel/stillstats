@@ -1,19 +1,19 @@
-import {
-  type ChannelDay,
-  type ChannelRevenue,
-  type ChannelSummaryAnswer,
-  type ErrorAnswer,
-  isEqualDaysBefore,
-  type MetricCardType,
-  type RangeBounds,
-  type RefusalAnswer,
-  type RevenueAmounts,
-  type SummaryRequest,
-  type SummaryUpload,
-  type SummaryWindow,
-  type VideoWindow,
-  type ViewPreference,
-  type Visibility,
+import type {
+  ChannelDay,
+  ChannelRevenue,
+  ChannelSummaryAnswer,
+  EarlierMatch,
+  ErrorAnswer,
+  MetricCardType,
+  RangeBounds,
+  RefusalAnswer,
+  RevenueAmounts,
+  SummaryRequest,
+  SummaryUpload,
+  SummaryWindow,
+  VideoWindow,
+  ViewPreference,
+  Visibility,
 } from '@creator-analytics/api-types'
 import {
   averageViewDurationChangeOf,
@@ -163,11 +163,14 @@ export type SummaryView =
   | RefusedRangeView
 
 /**
- * The charts' earlier line (stillstats#281): the earlier range's days, oldest first, and its name.
+ * The charts' earlier line (stillstats#281): the earlier range's days, oldest first, its name, and
+ * how its days match the range's, by which the charts pair them (stillstats#534): none for the same
+ * number of days just before, day k on day k.
  */
 export interface EarlierLine {
   days: SummaryDay[]
   name: string
+  match?: EarlierMatch
 }
 
 /**
@@ -363,21 +366,16 @@ export function summaryViewOf(
       everyFormatSubscribers,
       body.format,
     )
-  // Until the charts pair days by date (stillstats#534), the earlier line draws only an earlier
-  // range of the same days just before the range, whose day k is the range's day k, so the card
-  // and the line never disagree (stillstats#533). The cards still compare a matched period.
-  const first = body.daily[0]?.day
-  const last = body.daily.at(-1)?.day
-  const earlierLineDrawn =
-    earlier?.daily !== undefined &&
-    (earlier.match === undefined ||
-      (first !== undefined &&
-        last !== undefined &&
-        isEqualDaysBefore({ from: first, to: last }, earlier)))
-  const earlierLine =
-    earlier?.daily && earlierLineDrawn
-      ? { days: chartDaysOf(earlier.daily), name: earlierLineNameOf(earlier, locale) }
-      : null
+  // The earlier line draws every earlier range the cards compare, its days paired with the range's
+  // by matching date where it matches by the calendar (stillstats#534), so the line's days are the
+  // card's days.
+  const earlierLine: EarlierLine | null = earlier?.daily
+    ? {
+        days: chartDaysOf(earlier.daily),
+        name: earlierLineNameOf(earlier, locale),
+        ...(earlier.match ? { match: earlier.match } : {}),
+      }
+    : null
   return {
     kind: 'figures',
     cards,

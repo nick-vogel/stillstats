@@ -4,7 +4,7 @@ import {
   comparisonOf,
   earlierDayMatching,
   earlierRangeOf,
-  isEqualDaysBefore,
+  sameDayMonthsAfter,
 } from './earlier-range.ts'
 
 describe('the earlier range of a selection matches it (stillstats#533)', () => {
@@ -187,38 +187,17 @@ describe('the earlier day that matches a selected day (stillstats#533)', () => {
   })
 })
 
-describe('whether an earlier range is the same number of days just before (stillstats#533)', () => {
-  test.for([
-    ['Last 28 days', { from: '2026-11-15', to: '2026-12-12' }, '2026-10-18', '2026-11-14', true],
-    [
-      'August against July',
-      { from: '2026-08-01', to: '2026-08-31' },
-      '2026-07-01',
-      '2026-07-31',
-      true,
-    ],
-    [
-      'November against October',
-      { from: '2026-11-01', to: '2026-11-30' },
-      '2026-10-01',
-      '2026-10-31',
-      false,
-    ],
-    [
-      '1 to 12 December against November',
-      { from: '2026-12-01', to: '2026-12-12' },
-      '2026-11-01',
-      '2026-11-12',
-      false,
-    ],
-    [
-      '2025 against 2024',
-      { from: '2025-01-01', to: '2025-12-31' },
-      '2024-01-01',
-      '2024-12-31',
-      false,
-    ],
-  ] as const)('%s: %s', ([_name, selected, from, to, equal]) => {
-    expect(isEqualDaysBefore(selected, { from, to })).toBe(equal)
+describe('the same day some months on, or none (stillstats#534)', () => {
+  test.each([
+    ['1 March a year on', '2024-03-01', 12, '2025-03-01'],
+    ['29 February a year on, which 2025 lacks', '2024-02-29', 12, null],
+    ['29 February a year back, which 2023 lacks', '2024-02-29', -12, null],
+    ['29 February two years back, to 2022, which lacks it', '2024-02-29', -24, null],
+    ['31 October a month on, which November lacks', '2025-10-31', 1, null],
+    ['30 October a month on', '2025-10-30', 1, '2025-11-30'],
+    ['31 March a month back, which February lacks', '2025-03-31', -1, null],
+    ['1 January a month back, across the year', '2026-01-01', -1, '2025-12-01'],
+  ] as const)('%s', (_name, day, months, expected) => {
+    expect(sameDayMonthsAfter(day, months)).toBe(expected)
   })
 })

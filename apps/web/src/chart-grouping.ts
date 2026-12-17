@@ -313,18 +313,20 @@ export function periodsOf(days: ChartDay[], grouping: ChartGrouping): Period[] {
 }
 
 /**
- * The earlier range's points (stillstats#281), one under each of the chosen range's periods, in
- * order: the earlier range's day k laid on the chosen range's day k, so under a grouping its days
- * fall in the chosen range's periods shifted back by the range's length, and each earlier point
- * sums the same days of its range as the chosen point does, by the same rule per metric
- * (`periodsOf`). An earlier day past the chosen range's days has no place and is left out. A
- * point's day is the chosen point's, so it names nothing of its own.
+ * The earlier range's periods (stillstats#281), one under each of the chosen range's periods, in
+ * order, for an earlier range of the same number of days just before: the earlier range's day k
+ * laid on the chosen range's day k, so under a grouping its days fall in the chosen range's periods
+ * shifted back by the range's length, and each earlier point sums the same days of its range as the
+ * chosen point does, by the same rule per metric (`periodsOf`). An earlier day past the chosen
+ * range's days has no place and is left out. A point's day is the chosen point's, so it names
+ * nothing of its own. An earlier range that matches by the calendar pairs by date instead
+ * (`pairedSlotsOf`, stillstats#534).
  */
-export function earlierPointsOf(
+export function earlierLaidPeriodsOf(
   earlier: ChartDay[],
   days: ChartDay[],
   grouping: ChartGrouping,
-): ChartDay[] {
+): Period[] {
   const first = days[0]?.day
   const earlierFirst = earlier[0]?.day
   if (first === undefined || earlierFirst === undefined) return []
@@ -332,7 +334,7 @@ export function earlierPointsOf(
   const laid = earlier
     .slice(0, days.length)
     .map((day) => ({ ...day, day: addDays(day.day, shift) }))
-  return periodsOf(laid, grouping).map(({ point }) => point)
+  return periodsOf(laid, grouping)
 }
 
 /** The full period name for a table row or hover card, with the year on weeks

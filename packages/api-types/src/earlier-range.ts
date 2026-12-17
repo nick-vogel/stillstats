@@ -179,14 +179,22 @@ export function earlierDayMatching(
   return matching
 }
 
+/** How many calendar months before the selected days an earlier range that matches by the calendar lies. */
+export function matchMonthsOf(match: EarlierMatch): number {
+  if (match.by === 'months') return match.months
+  return match.by === 'year' || match.by === 'yearToDate' ? 12 : 1
+}
+
 /**
- * Whether the earlier range is the same number of days just before the selected days, so its day k
- * lines up with the selected day k: the only earlier range the charts' earlier line draws until
- * it pairs days by date (stillstats#534).
+ * The same day of the month `months` calendar months after `day`, or before it for a negative
+ * count, or null when that month has no such day: 29 February a year on, 31 October a month on. The
+ * charts pair a selected day with an earlier day by it (stillstats#534), so a day with no partner
+ * keeps a place of its own, never a shorter month's last day.
  */
-export function isEqualDaysBefore(selected: CustomRange, earlier: CustomRange): boolean {
-  return (
-    earlier.to === addDays(selected.from, -1) &&
-    daysFrom(earlier.from, earlier.to) === daysFrom(selected.from, selected.to)
-  )
+export function sameDayMonthsAfter(day: string, months: number): string | null {
+  const [year, month, date] = partsOf(day)
+  const total = year * 12 + (month - 1) + months
+  const targetYear = Math.floor(total / 12)
+  const targetMonth = (((total % 12) + 12) % 12) + 1
+  return date > daysInMonth(targetYear, targetMonth) ? null : dayOf(targetYear, targetMonth, date)
 }

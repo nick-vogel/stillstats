@@ -233,19 +233,26 @@ function earlierDailyOf(
 
 /**
  * The earlier range's days with the stored history's impressions and CTR laid on each day it holds
- * (`withHistoryOf`), in a scope of its own, as `earlierHistoryOrRefusal` reads the earlier totals'.
- * A failure of this read alone leaves the days without them, as days the history does not hold,
- * and goes to the reporter: it never refuses the summary or the earlier part.
+ * (`withHistoryOf`) of the days its totals count (`counted`, `earlierHistoryDaysOf`), in a scope of
+ * its own, as `earlierHistoryOrRefusal` reads the earlier totals'. A day past them, such as 29 to
+ * 31 October while November's history lags at the 28th, carries neither, so the earlier line counts
+ * the days the card does (stillstats#534). A failure of this read alone leaves the days without
+ * them, as days the history does not hold, and goes to the reporter: it never refuses the summary
+ * or the earlier part.
  */
 async function earlierDailyWithHistory(
   runScope: UserScope,
   channelId: string,
   days: ChannelDay[],
+  counted: CustomRange,
   countsVideo: (videoId: string) => boolean,
   reporter: Reporter,
 ): Promise<ChannelDay[]> {
   try {
-    return (await runScope((tx) => withHistoryOf(tx, channelId, days, countsVideo))).daily
+    const countedDays = days.filter(({ day }) => day >= counted.from && day <= counted.to)
+    const read = await runScope((tx) => withHistoryOf(tx, channelId, countedDays, countsVideo))
+    const held = new Map(read.daily.map((day) => [day.day, day]))
+    return days.map((day) => held.get(day.day) ?? day)
   } catch (error) {
     reporter.report({
       message: "The earlier range's stored history by day could not be read",
@@ -472,8 +479,13 @@ export async function summariseChannel(
     return format === 'all' || (videoFormat !== undefined && isOfFormat(videoFormat, format))
   }
   const history = await runScope((tx) => withHistoryOf(tx, channelId, withRevenue, countsVideo))
+  // The earlier days whose impressions and CTR count, for the earlier totals and the earlier line.
+  const earlierCounted =
+    history.history && earlierDays
+      ? earlierHistoryDaysOf(earlierDays, history.daily, history.history)
+      : null
   const earlierTotalsPart =
-    history.history && earlierPart?.totals
+    earlierCounted && earlierPart?.totals
       ? {
           ...earlierPart,
           totals: {
@@ -481,7 +493,7 @@ export async function summariseChannel(
             history: await earlierHistoryOrRefusal(
               runScope,
               channelId,
-              earlierHistoryDaysOf(earlierPart, history.daily, history.history),
+              earlierCounted,
               countsVideo,
               reporter,
             ),
@@ -499,11 +511,12 @@ export async function summariseChannel(
     : !earlierEveryDay.ok
       ? { dailyRefusal: earlierEveryDay.dailyRefusal }
       : {
-          daily: history.history
+          daily: earlierCounted
             ? await earlierDailyWithHistory(
                 runScope,
                 channelId,
                 earlierEveryDay.daily,
+                earlierCounted,
                 countsVideo,
                 reporter,
               )

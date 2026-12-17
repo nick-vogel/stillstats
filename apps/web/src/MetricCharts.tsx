@@ -2,6 +2,7 @@ import type {
   ChartCard,
   ChartGrouping,
   ChartMode,
+  EarlierMatch,
   RevenueCurrency,
   SummaryUpload,
 } from '@creator-analytics/api-types'
@@ -14,15 +15,15 @@ import { type ChartCursorGroup, CursorPlot, useChartCursor } from './CursorPlot.
 import { otherSourcesHeading, sectionNoteOf } from './card-notes.ts'
 import type { EarlierLine } from './channel-summary.ts'
 import { axisTicksOf, periodDotsFit, placeOf } from './chart-axis.ts'
+import { chartGroupingText, groupingsOfferedOf, type Period, periodsOf } from './chart-grouping.ts'
 import {
-  axisNameOf,
-  chartGroupingText,
-  earlierPointsOf,
-  groupingsOfferedOf,
-  type Period,
-  periodHoverOf,
-  periodsOf,
-} from './chart-grouping.ts'
+  earlierPeriodsOf,
+  type PairedPoint,
+  pairedAxisNameOf,
+  pairedHoverOf,
+  pairedPointsOf,
+  pairedSlotsOf,
+} from './chart-pairing.ts'
 import type { HoverCard } from './chart-slider.ts'
 import { historyStartIndexOf, historyText } from './history.ts'
 import {
@@ -45,7 +46,6 @@ import {
   subscribersGainedHoverOf,
   viewsHoverOf,
   watchHoursHoverOf,
-  withEarlierHoverOf,
   withEarlierScalesOf,
 } from './metric-charts.ts'
 import {
@@ -75,7 +75,6 @@ import {
 } from './UploadMarkers.tsx'
 import {
   type ChartDay,
-  type ChartPoint,
   dayAfterPublishOf,
   daysCarryRevenue,
   seriesNames,
@@ -301,47 +300,22 @@ function ZeroLine({ place }: { place: number }) {
   )
 }
 
-/**
- * A drawn point with the period it stands for, which names it and says how much of it it holds,
- * and with the earlier line on (stillstats#281), the earlier range's point under it.
- */
-interface PeriodPoint extends ChartPoint {
-  period: Period
-  earlier?: ChartDay | undefined
-}
-
-/** The drawn points with the periods they stand for, and the earlier points under them. */
-function periodPointsOf(
-  periods: Period[],
-  drawn: ChartPoint[] | undefined,
-  earlierDrawn: ChartPoint[] | undefined,
-): PeriodPoint[] {
-  return (
-    drawn?.map((point, index) => {
-      const period = periods[index] as Period
-      return {
-        ...point,
-        period,
-        partial: period.partial !== null,
-        earlier: earlierDrawn?.[index]?.day,
-      }
-    }) ?? []
-  )
-}
-
 function MetricPlot({
   plot,
   showDots,
   points,
   earlierName,
+  match,
   group,
   overlay,
 }: {
   plot: Plot
   showDots: boolean
-  points: PeriodPoint[]
+  points: PairedPoint[]
   /** The earlier line's name, "Previous 28 days", while it draws (stillstats#281), else null. */
   earlierName: string | null
+  /** How the earlier line's days match the chosen ones, none for equal days (stillstats#534). */
+  match: EarlierMatch | undefined
   group: ChartCursorGroup
   /** Drawn in the plot's box under its chart: the upload days' lines, or nothing. */
   overlay?: ReactNode
@@ -368,14 +342,8 @@ function MetricPlot({
     [points, series, earlierSeries, earlier, bottom, top, cursor, showDots],
   )
   const history = isHistoryColumn(plot.card)
-  const cardAt = ({ day, period, earlier: earlierDay }: PeriodPoint) => {
-    const card = plot.cardOf(day)
-    const withEarlier =
-      earlierName !== null && earlierDay
-        ? withEarlierHoverOf(card, plot.cardOf(earlierDay), earlierName)
-        : card
-    return periodHoverOf(withEarlier, period, history)
-  }
+  const cardAt = (point: PairedPoint) =>
+    pairedHoverOf(point, plot.cardOf, earlierName, match, history)
   return (
     <div className="metric-chart">
       <SectionHeading heading={heading} note={plot.note ? sectionNoteOf([plot.note]) : null} />
@@ -574,6 +542,11 @@ export function MetricCharts({
     chartsDrawnOf(drawnDays, metrics, summaryCharts, subscribersCard)
   const drawn = drawnOf(days)
   const drawnAndShown = drawn.filter((card) => shown === null || shown.includes(card))
+  // A chart draws the earlier line only where the earlier days would draw that chart themselves,
+  // so a refused earlier revenue read draws no revenue line at zero (stillstats#281).
+  const earlierDrawn = earlier ? drawnOf(earlier.days) : []
+  const activeEarlier =
+    earlier && drawnAndShown.some((card) => earlierDrawn.includes(card)) ? earlier : null
   // While "Show numbers as" hides, the charts draw daily whatever mode is saved, so a saved Running
   // total heads no chart "by week" with no control left to leave it (stillstats#391).
   const modesShown = chartModesShownOf(drawnAndShown, ownRates)
@@ -581,59 +554,104 @@ export function MetricCharts({
   // Kept across renders, so each plot's definition changes only with the days, the grouping, the
   // mode or the RPM switch.
   const periods = useMemo(() => periodsOf(days, grouping), [days, grouping])
-  const { widthRem, measure } = useAxisWidth()
-  const showDots = grouping !== 'day' && periodDotsFit(periods.length, widthRem)
-  const ticks = useMemo(
-    () =>
-      axisTicksOf(
-        periods.length,
-        widthRem,
-        (i, previous) =>
-          axisNameOf(periods[i] as Period, previous === undefined ? undefined : periods[previous]),
-        { minorTicks: showDots },
-      ),
-    [periods, widthRem, showDots],
-  )
   const pointDays = useMemo(() => periods.map(({ point }) => point), [periods])
+  // The earlier line's periods, and the places of the shared x axis: one per chosen period, or with
+  // an earlier range that matches by the calendar, both sides paired by date (stillstats#534).
+  const earlierPeriods = useMemo(
+    () =>
+      activeEarlier
+        ? earlierPeriodsOf(activeEarlier.days, days, grouping, activeEarlier.match)
+        : [],
+    [activeEarlier, days, grouping],
+  )
+  const slots = useMemo(
+    () => pairedSlotsOf(periods, earlierPeriods, activeEarlier?.match),
+    [periods, earlierPeriods, activeEarlier],
+  )
+  // Each side in the chart's mode over its own points, so a running total is each side's own.
   const earlierCharts = useMemo(
     () =>
-      earlier
-        ? metricChartsOf(earlierPointsOf(earlier.days, days, grouping), chartMode, {
-            adsAndPremiumOnly,
-            ownRates,
-          })
+      activeEarlier
+        ? metricChartsOf(
+            earlierPeriods.map(({ point }) => point),
+            chartMode,
+            { adsAndPremiumOnly, ownRates },
+          )
         : null,
-    [earlier, days, grouping, chartMode, adsAndPremiumOnly, ownRates],
+    [activeEarlier, earlierPeriods, chartMode, adsAndPremiumOnly, ownRates],
   )
   const charts = useMemo(() => {
     const own = metricChartsOf(pointDays, chartMode, { adsAndPremiumOnly, ownRates })
     return own && withEarlierScalesOf(own, earlierCharts)
   }, [pointDays, chartMode, adsAndPremiumOnly, ownRates, earlierCharts])
   const points = useMemo(
-    () => periodPointsOf(periods, charts?.points, earlierCharts?.points),
-    [charts, periods, earlierCharts],
+    () =>
+      charts
+        ? pairedPointsOf(slots, periods, charts.points, earlierPeriods, earlierCharts?.points)
+        : [],
+    [charts, slots, periods, earlierPeriods, earlierCharts],
   )
   const ratePoints = useMemo(
     () =>
       charts?.ratePoints
-        ? periodPointsOf(periods, charts.ratePoints, earlierCharts?.ratePoints)
+        ? pairedPointsOf(
+            slots,
+            periods,
+            charts.ratePoints,
+            earlierPeriods,
+            earlierCharts?.ratePoints,
+          )
         : points,
-    [charts, periods, earlierCharts, points],
+    [charts, slots, periods, earlierPeriods, earlierCharts, points],
+  )
+  // The places' periods for the axis, the chosen one's or, at a place only the earlier line has,
+  // the earlier one's; and their days for the upload markers, the chosen range's alone.
+  const slotPeriods = useMemo(
+    () =>
+      slots.map(
+        ({ selected, earlier: before }) =>
+          (selected === null ? earlierPeriods[before ?? -1] : periods[selected]) as Period,
+      ),
+    [slots, periods, earlierPeriods],
+  )
+  const markerPoints = useMemo(
+    () =>
+      slots.map(({ selected }) => ({
+        days: selected === null ? [] : (periods[selected]?.days ?? []),
+      })),
+    [slots, periods],
+  )
+  const { widthRem, measure } = useAxisWidth()
+  const showDots = grouping !== 'day' && periodDotsFit(slotPeriods.length, widthRem)
+  const ticks = useMemo(
+    () =>
+      axisTicksOf(
+        slotPeriods.length,
+        widthRem,
+        (i, previous) =>
+          pairedAxisNameOf(
+            slotPeriods[i] as Period,
+            previous === undefined ? undefined : slotPeriods[previous],
+            activeEarlier?.match,
+          ),
+        { minorTicks: showDots },
+      ),
+    [slotPeriods, widthRem, showDots, activeEarlier],
   )
   // Each point's x is its index, kept with the charts.
   const xs = useMemo(() => points.map((_, index) => index), [points])
   // One cursor for every chart, created here so a pointer, tap or key on any plot moves them all.
   const group = useChartCursor(xs)
-  // A chart draws the earlier line only where the earlier days would draw that chart themselves,
-  // so a refused earlier revenue read draws no revenue line at zero (stillstats#281).
-  const earlierDrawn = earlier ? drawnOf(earlier.days) : []
   // With the toggles on, the upload markers sit under the first chart shown, whatever chart that
   // is, and their day lines on every chart shown (stillstats#334); without them, under the engaged
   // views chart, so they show with it.
   const uploadsShown = toggled ? drawnAndShown.length > 0 : drawn.includes('engagedViews')
   const shownUploads = uploadsShown ? uploads : undefined
-  const dayPlaces = useUploadDayPlaces(shownUploads, periods)
-  const historyStart = historyStartIndexOf(pointDays)
+  const dayPlaces = useUploadDayPlaces(shownUploads, markerPoints)
+  // The history start's place: the place of the chosen period it falls in.
+  const historyPeriod = historyStartIndexOf(pointDays)
+  const historyStart =
+    historyPeriod === null ? null : slots.findIndex(({ selected }) => selected === historyPeriod)
   const first = days[0]
   const chartsShown = drawn.length > 0 || metrics.has('engagedViews') || metrics.has('watchTime')
   const tableShown =
@@ -686,7 +704,10 @@ export function MetricCharts({
             plot={plot}
             showDots={showDots}
             points={isRateOfSumsChart(plot.card) ? ratePoints : points}
-            earlierName={earlier && earlierDrawn.includes(plot.card) ? earlier.name : null}
+            earlierName={
+              activeEarlier && earlierDrawn.includes(plot.card) ? activeEarlier.name : null
+            }
+            match={activeEarlier?.match}
             group={group}
             overlay={
               <>
@@ -704,7 +725,7 @@ export function MetricCharts({
           {shownUploads && index === 0 && plots.length > 1 && (
             <UploadMarkers
               uploads={shownUploads}
-              points={periods}
+              points={markerPoints}
               route={route}
               navigate={navigate}
               mirror
@@ -713,7 +734,12 @@ export function MetricCharts({
         </Fragment>
       ))}
       {shownUploads && (
-        <UploadMarkers uploads={shownUploads} points={periods} route={route} navigate={navigate} />
+        <UploadMarkers
+          uploads={shownUploads}
+          points={markerPoints}
+          route={route}
+          navigate={navigate}
+        />
       )}
       {chartMode === 'aggregate' && <p className="note">{text.runningTotalNote}</p>}
     </>
