@@ -61,7 +61,9 @@ resetdb() {
     ;(async () => {
       const dbs = await pool.query("select datname from pg_database where starts_with(datname, $1)", ["creator_analytics_test"])
       for (const { datname } of dbs.rows) await pool.query(`drop database ${datname} with (force)`)
-      const roles = await pool.query("select rolname from pg_roles where rolname !~ $1 and rolname <> $2", ["^pg_", "postgres"])
+      // Only the six roles packages/database/test/global-setup.ts creates, never any other role.
+      const harness = ["app_test", "bypass_test", "app_web", "app_worker", "app_claim", "app_migrator"]
+      const roles = await pool.query("select rolname from pg_roles where rolname = any($1)", [harness])
       for (const { rolname } of roles.rows) await pool.query(`drop owned by ${rolname}`)
       for (const { rolname } of roles.rows) await pool.query(`drop role ${rolname}`)
       await pool.end()
