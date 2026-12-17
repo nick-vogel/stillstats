@@ -209,6 +209,13 @@ function pointCountOf(container: HTMLElement, heading: string): number {
   )
 }
 
+/** The dates the charts' x axis names, first to last. */
+function tickNamesOf(container: HTMLElement): string[] {
+  return [...container.querySelectorAll('.metric-charts-axis .chart-tick span')].map(
+    (tick) => tick.textContent ?? '',
+  )
+}
+
 /** `count` days from `from`, the day at `index` with `first + index` engaged views. */
 const countingFrom = (from: string, count: number, first: number) =>
   daysOf(from, count, (index) => ({ engagedViews: first + index }))
@@ -405,6 +412,40 @@ describe('the earlier line pairs its days by matching date (stillstats#534)', ()
         reading: 'Engaged views 2, Views 4, 2 of 7 days, No matching week',
       },
     ])
+  })
+
+  test.for([
+    {
+      name: 'December 2026 against November 2026',
+      days: daysOf('2026-12-01', 31),
+      earlierDays: daysOf('2026-11-01', 30),
+    },
+    {
+      name: 'September 2026 against August 2026',
+      days: daysOf('2026-09-01', 30),
+      earlierDays: daysOf('2026-08-01', 31),
+    },
+  ])(
+    'by week, no two ticks of the x axis name the same date, though the earlier month ends on the Monday the chosen one starts in: $name',
+    async ({ days, earlierDays }) => {
+      matchedApi(days, earlierDays, { by: 'month' })
+      const container = await render(
+        `?window=custom&from=${days[0]?.day}&to=${days.at(-1)?.day}&group=week&chart=daily`,
+      )
+      const ticks = tickNamesOf(container)
+
+      expect([ticks.length > 1, new Set(ticks).size]).toEqual([true, ticks.length])
+    },
+  )
+
+  test('by week with the comparison off, the first tick stays on the Monday its week starts', async () => {
+    const api = matchedApi(daysOf('2026-12-01', 31), daysOf('2026-11-01', 30), { by: 'month' })
+    api.summaryEarlier = undefined
+    const container = await render(
+      '?window=custom&from=2026-12-01&to=2026-12-31&group=week&chart=daily',
+    )
+
+    expect(tickNamesOf(container)[0]).toBe('Nov 30')
   })
 
   test("an extra earlier week names how much of its week it holds: 30 November 2026, after December 2026's last week", async () => {

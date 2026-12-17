@@ -5,6 +5,7 @@ import {
   sameDayMonthsAfter,
 } from '@creator-analytics/api-types'
 import {
+  axisNameOf,
   earlierLaidPeriodsOf,
   type Period,
   periodHoverOf,
@@ -231,6 +232,24 @@ function earlierLabelOf(
     return spanOf(earlierPeriod, locale)
   }
   return periodNameOf(earlierPeriod, locale)
+}
+
+/**
+ * A tick's name on the charts' x axis: under a calendar `match`, a week at the first day the range
+ * holds of it, as its hover card's title, so the chosen range's first week and an extra earlier
+ * week never both sit at the Monday they share; else `axisNameOf`'s.
+ */
+export function pairedAxisNameOf(
+  period: Period,
+  before: Period | undefined,
+  match: EarlierMatch | undefined,
+  locale?: string,
+): string {
+  if (match === undefined || period.grouping !== 'week') {
+    return axisNameOf(period, before, locale)
+  }
+  const heldStartOf = (item: Period): Period => ({ ...item, start: item.days[0] ?? item.start })
+  return axisNameOf(heldStartOf(period), before && heldStartOf(before), locale)
 }
 
 /**

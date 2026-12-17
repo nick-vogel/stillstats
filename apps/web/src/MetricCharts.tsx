@@ -15,16 +15,11 @@ import { type ChartCursorGroup, CursorPlot, useChartCursor } from './CursorPlot.
 import { otherSourcesHeading, sectionNoteOf } from './card-notes.ts'
 import type { EarlierLine } from './channel-summary.ts'
 import { axisTicksOf, periodDotsFit, placeOf } from './chart-axis.ts'
-import {
-  axisNameOf,
-  chartGroupingText,
-  groupingsOfferedOf,
-  type Period,
-  periodsOf,
-} from './chart-grouping.ts'
+import { chartGroupingText, groupingsOfferedOf, type Period, periodsOf } from './chart-grouping.ts'
 import {
   earlierPeriodsOf,
   type PairedPoint,
+  pairedAxisNameOf,
   pairedHoverOf,
   pairedPointsOf,
   pairedSlotsOf,
@@ -634,13 +629,14 @@ export function MetricCharts({
         slotPeriods.length,
         widthRem,
         (i, previous) =>
-          axisNameOf(
+          pairedAxisNameOf(
             slotPeriods[i] as Period,
             previous === undefined ? undefined : slotPeriods[previous],
+            activeEarlier?.match,
           ),
         { minorTicks: showDots },
       ),
-    [slotPeriods, widthRem, showDots],
+    [slotPeriods, widthRem, showDots, activeEarlier],
   )
   // Each point's x is its index, kept with the charts.
   const xs = useMemo(() => points.map((_, index) => index), [points])
