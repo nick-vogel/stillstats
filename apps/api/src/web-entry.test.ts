@@ -306,20 +306,7 @@ describe('web app assets and entry HTML bootstrap', () => {
   ] as const)(
     'with the comparison switch saved %s, the preloaded summary carries %s',
     async ([compareToEarlierRange, _part], { web }) => {
-      const api = await startApi(web, {
-        webRoot: await webRootWithFullIndex(),
-        clientSettings: {
-          environment: 'production',
-          version: null,
-          commit: null,
-          releasePath: null,
-          openPanelClientId: null,
-          flags: {
-            ...suiteFlags(process.env.STILLSTATS_SUITE_FLAGS),
-            release_card_comparison: true,
-          },
-        },
-      })
+      const api = await startApi(web, { webRoot: await webRootWithFullIndex() })
       const browser = await signIn(api, creator)
       api.google.pickChannel(youtubeChannelId)
       api.google.setChannel(youtubeChannelId, {

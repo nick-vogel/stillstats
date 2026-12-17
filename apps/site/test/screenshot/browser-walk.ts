@@ -180,8 +180,8 @@
 // past the lines its type keeps lands taller than its placeholder (stillstats#317): in Everything at
 // 1100px and 740px on the paid and the free sample channel, and with the metric cards and the
 // Subscribers card 3 columns wide at 1280px, 1100px, 1000px and 960px, or when the paid channel's
-// CTR card there is too wide to wrap its label. With the card comparison on
-// (`release_card_comparison`, stillstats#277), the summary's read held, it fails when a card's left
+// CTR card there is too wide to wrap its label. With the summary's read held (stillstats#277), it
+// fails when a card's left
 // edge, top or height in the placeholder is not the landed card's, on Last 28 days and on Lifetime
 // at 1440px and 375px; at 1440px when a comparing card of the first two rows on Last 28 days is not
 // one line taller than on Lifetime, or, with the comparison preference off, not Lifetime's height;
@@ -204,8 +204,8 @@
 // "About these numbers" makes the heading row taller or the heading wrap to more lines, or when a
 // real press or a real Enter on it opens no toggletip inside the window holding the notes that sat
 // under that heading, in their order, or a real Escape leaves focus off the button, and the Cities
-// button or its open toggletip paints over the stuck controls bar (stillstats#482); on the channel screen, alone and with the card comparison
-// on, and a video's detail screen at 1440px and 375px, it fails when the controls bar's
+// button or its open toggletip paints over the stuck controls bar (stillstats#482); on the channel screen, alone and on a custom range, and
+// a video's detail screen at 1440px and 375px, it fails when the controls bar's
 // line on how current the numbers are ends a control on another row than with the line taken out of
 // the layout, sits off the date range's row or out of the bar, cuts its info button or its text,
 // drops its text at 1440px, or when a real press on its button opens no toggletip inside the window
@@ -267,7 +267,7 @@
 // Week, Month or Quarter (stillstats#357); and with the same held read, at 1440x900 and 375px on
 // the last 90 and the last 28 days under Week, when the numbers table's top or height in the
 // placeholder is not where it lands, or a landed body row takes more than one line (stillstats#336);
-// and with the card comparison on too, the same held read, at 1440x900 and 375px on the last 28
+// and with the same held read, at 1440x900 and 375px on the last 28
 // days by day and under Week, when the charts' top or height or the numbers table's top in the
 // placeholder is not where it lands, or the engaged views chart paints no earlier line in the
 // accent at a stroke opacity under 1 before its chosen line (stillstats#281); and with the same
@@ -287,7 +287,7 @@
 // lands; and at 1440x900 and 375px on a video's detail screen in Running total, when "Show numbers
 // as" shows over the RPM chart alone or does not show beside the revenue chart (stillstats#391). In
 // a copy of Everything reordered to start with the revenue, engaged views, Subscribers and watch
-// hours cards, with the chart grouping and the card comparison both off and both on, at 1440x900 and
+// hours cards, with the chart grouping off and on, at 1440x900 and
 // 375px, it fails when nothing saved shows other than the revenue chart alone at 10rem; when, the
 // summary's read held, on the last 28 days with engaged views, watch hours, revenue and RPM chosen
 // in the address, the charts' top or height or the numbers table's top in the placeholder is not
@@ -310,7 +310,7 @@
 // are not under its name, the heading, Close or the actions are off the screen, or a real Tab does
 // not go through its arrows, months and year buttons in order (stillstats#499); and when a second press on the field, or a Tab past the
 // panel's last control, leaves it open, or the phone sheet lets focus out (stillstats#498).
-// With the card comparison on too, at 1440x900 in light and dark mode, it fails when the Change
+// At 1440x900 in light and dark mode, it fails when the Change
 // toggle, off or on, as Chrome paints it, has no edge pixel of its track at 3:1 against the bar
 // or none of its thumb at 3:1 against the track; and at 1440x900 and 375x812, when the toggle's
 // switch is under 44px by 44px, a point of its place beside or around the track is not its
@@ -9212,10 +9212,10 @@ try {
   )
 
   // stillstats#533: the Change switch drawn as a sliding toggle, with `release_date_range_picker`
-  // and `release_card_comparison` on, which the stub serves for these steps alone, on the sample
+  // on, which the stub serves for these steps alone, on the sample
   // channel's 2025. The Change preference is saved off or on, and the page loads again with it.
   const changeToggle = `document.querySelector('.controls-bar input[role="switch"]')`
-  const changeToggleFlags = { release_date_range_picker: true, release_card_comparison: true }
+  const changeToggleFlags = { release_date_range_picker: true }
   const changeTogglePath = '/app/?window=custom&from=2025-01-01&to=2025-12-31'
 
   /**
@@ -9432,9 +9432,8 @@ try {
     )
   }
 
-  // stillstats#534: November 2025 against all of October, with the date range picker, the card
-  // comparison, the chart grouping and the chart toggles on, which the stub serves for this step
-  // alone. 31 October, which November has no day for, is a point of its own at the end of the
+  // stillstats#534: November 2025 against all of October, with the date range picker, the chart
+  // grouping and the chart toggles on, which the stub serves for this step alone. 31 October, which November has no day for, is a point of its own at the end of the
   // earlier line. A real Tab reaches the first chart's plot, and a real End and Left Arrow walk it.
   await walk('state: the keyboard reaches 31 October, a point only the earlier line has', () =>
     withFlags(
@@ -9809,7 +9808,7 @@ try {
       }),
     )
 
-    // stillstats#277: with the card comparison on (`release_card_comparison`), in Everything on the
+    // stillstats#277: in Everything on the
     // paid sample channel, with the summary's read held by the DevTools Fetch domain, every card's
     // left edge, top and height are where the
     // placeholder held them, on Last 28 days, where the comparing cards hold the change line, and on
@@ -9822,9 +9821,6 @@ try {
     // one line and shows all its text: at each width in columns where the line's room changes (3, 4,
     // 5 and 6), each card at that width on a grid at its narrowest, 40rem, and in the Everything
     // layout at 1440px and 375px, the approval sizes, and at 320px, the narrowest window.
-    /** Runs `act` with the card comparison on, as `withFlags` does. */
-    const withCardComparison = (act: () => Promise<void>) =>
-      withFlags({ release_card_comparison: true }, act)
     /** One line of a card's smaller lines, the change line's: 0.9375rem at a line height of 1.4. */
     const smallerLine = 0.9375 * 16 * 1.4
     /** The change line's place, --card-line-place: its one line and the gap above it. */
@@ -9843,9 +9839,9 @@ try {
     ]
     for (const [width, metrics] of widths) {
       await walk(
-        `state: the summary lands in its placeholder's places with the card comparison on at ${width}`,
+        `state: the summary lands in its placeholder's places with the change line at ${width}`,
         () =>
-          withCardComparison(async () => {
+          withFlags({}, async () => {
             await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
             const problems: string[] = []
             for (const [name, path] of [
@@ -9856,7 +9852,7 @@ try {
               problems.push(...landing.problems.map((problem) => `on ${name} ${problem}`))
             }
             if (problems.length > 0) {
-              throw new Error(`With the card comparison on at ${width}: ${problems.join('; ')}`)
+              throw new Error(`At ${width}: ${problems.join('; ')}`)
             }
           }),
       )
@@ -9865,9 +9861,9 @@ try {
     await walk(
       "state: a comparing card holds the change line's place on a calendar window with the preference on",
       () =>
-        withCardComparison(async () => {
+        withFlags({}, async () => {
           await send('Emulation.setDeviceMetricsOverride', { ...wideAt(1440), mobile: false })
-          const where = 'With the card comparison on at 1440px'
+          const where = 'At 1440px'
           const heightsOn = async (path: string) => {
             const { landed } = await summaryLanding(where, { path })
             return firstRowsComparing.map((type) => boxOf(landed, type, where).height)
@@ -9902,7 +9898,7 @@ try {
         }),
     )
 
-    // stillstats#279: with the card comparison on, in Everything on the paid sample channel on Last
+    // stillstats#279: in Everything on the paid sample channel on Last
     // 28 days, at 1440px and 375px, pressing the switch in the controls bar off makes each comparing
     // card one change line's place shorter at once, while its preference save is still held by the
     // DevTools Fetch domain, and reads nothing again; pressing it on gives each card its height back
@@ -9912,9 +9908,9 @@ try {
       await walk(
         `state: the change switch makes each comparing card shorter and gives its height back before the read lands at ${width}`,
         () =>
-          withCardComparison(async () => {
+          withFlags({}, async () => {
             await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
-            const where = `With the card comparison on at ${width}`
+            const where = `At ${width}`
             const changeSwitch = `document.querySelector('.controls-bar input[role="switch"]')`
             const filledLines = `(${landedGrid}?.querySelectorAll('.card-change:not(:empty)').length ?? 0)`
             const heightsNow = async () => {
@@ -10009,7 +10005,7 @@ try {
     }
 
     await walk("state: the change line is one line at each comparing card's narrowest width", () =>
-      withCardComparison(async () => {
+      withFlags({}, async () => {
         const comparing = rowSharers.filter((type) => type !== 'subscribers')
         /**
          * How each landed change line breaks its one line, one problem each: taller than one line,
@@ -10099,7 +10095,7 @@ try {
           if (Object.keys(saved).length > 0) await preferencesCall('PUT', saved)
         }
         if (problems.length > 0) {
-          throw new Error(`With the card comparison on: ${problems.join('; ')}`)
+          throw new Error(`The change line: ${problems.join('; ')}`)
         }
       }),
     )
@@ -10552,8 +10548,8 @@ try {
 
     // stillstats#394: with the toggles on, the charts follow the layout's cards. In a copy of
     // Everything whose cards start revenue, engaged views, Subscribers and watch hours, at 1440x900
-    // and 375px, with the chart grouping and the card comparison both off and both on, as staging
-    // runs all four flags: first, in Everything with nothing saved, the charts card's top and height
+    // and 375px, with the chart grouping off and on, as staging
+    // runs every flag: first, in Everything with nothing saved, the charts card's top and height
     // and the numbers table's top are the placeholder's when engaged views lands alone, with its
     // views line and legend (stillstats#481); then nothing saved shows the revenue chart alone at
     // 10rem; with the summary's
@@ -10575,11 +10571,8 @@ try {
       return { ...layout, cards }
     })()
     for (const [flagsName, flags] of [
-      ['the grouping and the comparison off', {}],
-      [
-        'the grouping and the comparison on',
-        { release_chart_grouping: true, release_card_comparison: true },
-      ],
+      ['the grouping off', {}],
+      ['the grouping on', { release_chart_grouping: true }],
     ] as const) {
       for (const [width, metrics] of widths) {
         await walk(
@@ -11158,7 +11151,7 @@ try {
       )
     }
 
-    // stillstats#281: with the card comparison and the chart grouping on beside the toggles, the
+    // stillstats#281: with the chart grouping on beside the toggles, the
     // summary's read held through the Fetch domain, at 1440x900 and 375px on the last 28 days by
     // day and under Week, the charts card's top and height and the numbers table's top are the
     // placeholder's when the numbers land, so the earlier line moves nothing; and on the engaged
@@ -11172,7 +11165,7 @@ try {
             await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
             const problems: string[] = []
             for (const grouping of ['day', 'week'] as const) {
-              const where = `With the comparison and the grouping on at ${width}, on the last 28 days under ${grouping},`
+              const where = `With the grouping on at ${width}, on the last 28 days under ${grouping},`
               await chartsLanding(where, [toggleHeadings.engagedViews], problems, {
                 path: `/app/?window=last28&group=${grouping}`,
               })
@@ -11213,7 +11206,7 @@ try {
             }
             if (problems.length > 0) throw new Error(problems.join('; '))
           },
-          { release_chart_grouping: true, release_card_comparison: true },
+          { release_chart_grouping: true },
         ),
       )
     }
@@ -12358,8 +12351,8 @@ try {
   }
 
   // stillstats#385: at 1440px, 1280px, 768px and 375px in light mode,
-  // on the channel screen, alone and with the card comparison on beside it, as in staging, whose
-  // switch shares the date range's row, on a custom range with the card comparison on, whose
+  // on the channel screen, whose Change
+  // switch shares the date range's row, on a custom range, whose
   // compact range button follows the date range, that range ending on the last processed day so the
   // bar holds the line (stillstats#398), and on a video's detail screen, the controls bar
   // holds the line on how current the numbers are. Each control in the bar ends on the row it ends
@@ -12375,24 +12368,18 @@ try {
     ['768px', wideAt(768)],
     ['375px', narrow],
   ] as const) {
-    for (const [screen, path, flags] of [
-      ['the channel screen', '/app/', {}],
+    for (const [screen, path] of [
+      ['the channel screen', '/app/'],
       [
-        'the channel screen with the card comparison on',
-        '/app/',
-        { release_card_comparison: true },
-      ],
-      [
-        'a custom range on the channel screen with the card comparison on',
+        'a custom range on the channel screen',
         `/app/?window=custom&from=2026-10-07&to=${lastProcessedDay}`,
-        { release_card_comparison: true },
       ],
-      ["a video's detail screen", `/app/videos/${encodeURIComponent(newestVideo.id)}`, {}],
+      ["a video's detail screen", `/app/videos/${encodeURIComponent(newestVideo.id)}`],
     ] as const) {
       await walk(
         `state: the processed line sits in the controls bar on ${screen} at ${width}`,
         () =>
-          withFlags(flags, async () => {
+          withFlags({}, async () => {
             const where = `On ${screen} at ${width},`
             type Box = { top: number; bottom: number; left: number; right: number }
             type Bar = {
@@ -13224,9 +13211,11 @@ try {
           .filter(({ box }) => box.width > 0 && (box.left < -0.5 || box.right > width + 0.5))
           .map(({ name, box }) => name + ' from ' + Math.round(box.left) + 'px to ' + Math.round(box.right) + 'px'),
         nav: texts('nav[aria-label="Channel screens"] a'),
+        // A card's smaller line other than its Change line (stillstats#277), which the summary's
+        // own steps check.
         cards: [...document.querySelectorAll('.summary-grid .card, .cards > div')].map((card) => ({
           label: card.querySelector('dt')?.textContent ?? null,
-          detail: card.querySelector('.card-detail')?.textContent ?? null,
+          detail: card.querySelector('.card-detail:not(.card-change)')?.textContent ?? null,
         })),
         charts: texts('.metric-chart h2'),
         table: texts('.numbers-table thead th'),

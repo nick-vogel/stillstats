@@ -4,7 +4,7 @@
 // gained and, as set here, $5.48 of revenue, and the earlier range each test sets. happy-dom lays
 // nothing out and evaluates no stylesheet, so no test here sees that the change line is plain text
 // with no colour or emphasis, where it sits, or that it holds one line: the browser walk and Nick's
-// check of the summary at 1440x900 and 375px with the flags on in staging cover those.
+// check of the summary at 1440x900 and 375px cover those.
 
 import {
   appliedCopyOf,
@@ -38,18 +38,16 @@ afterEach(() => {
   localStorage.clear()
 })
 
-const cardFlag = { release_card_comparison: true }
-
 /** The Last 28 days' earlier range. */
 const previous28 = { from: '2026-08-10', to: '2026-09-06' }
 
 /**
- * A creator with revenue consent whose channel earned $5.48 over the range, with these flags in the
- * client settings and this earlier range in the summary's answer.
+ * A creator with revenue consent whose channel earned $5.48 over the range, with these flags alone
+ * in the client settings and this earlier range in the summary's answer.
  */
 function comparingApi(
   earlier: ChannelSummaryEarlier | undefined,
-  flags: Record<string, boolean> = cardFlag,
+  flags: Record<string, boolean> = {},
 ): FakeApi {
   const api = installFakeApi(everythingSaved)
   api.clientSettings = { ...api.clientSettings, flags }
@@ -347,18 +345,6 @@ describe("the five comparing cards' change against the earlier range (stillstats
       { shown: 'Unavailable', spoken: 'Previous 28 days unavailable' },
       '+300 (+25.0%)',
     ])
-  })
-
-  test('with release_card_comparison off, no card shows a change, whatever the answer holds', async () => {
-    comparingApi(
-      { ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) },
-      { release_card_comparison: false },
-    )
-
-    const lines = await changeLinesIn()
-
-    expect(Object.keys(lines).length).toBeGreaterThan(0)
-    expect(Object.values(lines).every((line) => line === null)).toBe(true)
   })
 })
 
@@ -719,7 +705,7 @@ describe("the impressions, CTR and average view duration cards' change (stillsta
 // stillstats#277: the change line's place. happy-dom lays nothing out, so no test here sees the
 // place itself, that the placeholder holds it, or that the line takes one line at a card's width:
 // the browser walk measures those in Chrome, and Nick's check of the summary at 1440x900 and 375px
-// with the flags on in staging covers what the sample channel's figures do not.
+// covers what the sample channel's figures do not.
 describe("the change line's place and its text at a card's width (stillstats#277)", () => {
   /** A creator on Everything with each card of `types` at `width` columns. */
   function everythingWith(types: string[], width: number) {
@@ -871,11 +857,10 @@ describe('the switch in the controls bar that turns the change on and off (still
   })
 
   test.for([
-    ['on Lifetime', '?window=lifetime', cardFlag],
-    ['in a window after publish', '?window=first28', cardFlag],
-    ['with the card comparison flag off', '?window=last28', {}],
-  ] as const)('there is no switch %s', async ([_case, address, flags]) => {
-    comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) }, flags)
+    ['on Lifetime', '?window=lifetime'],
+    ['in a window after publish', '?window=first28'],
+  ] as const)('there is no switch %s', async ([_case, address]) => {
+    comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
     rendered = await renderApp(address)
 
     expect(rendered.container.querySelector('.controls-bar')).not.toBeNull()
@@ -1127,23 +1112,19 @@ describe('the switch in the controls bar that turns the change on and off (still
     expect(rendered.container.querySelector('.summary-grid .placeholder-card')).toBeNull()
   })
 
-  test("back to a window before the other window's read lands, the summary fills, with the flags off as with them on", async () => {
-    for (const flags of [{}, cardFlag]) {
-      const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) }, flags)
-      rendered = await renderApp('?window=last28')
-      const reads = summaryReadsOf(api)
-      const otherRead = api.hold(summaryRead)
+  test("back to a window before the other window's read lands, the summary fills", async () => {
+    const api = comparingApi({ ...previous28, totals: totalsOf(1000, 1200, 600, 40, 5) })
+    rendered = await renderApp('?window=last28')
+    const reads = summaryReadsOf(api)
+    const otherRead = api.hold(summaryRead)
 
-      await chooseWindow('last7')
-      await chooseWindow('last28')
-      await act(async () => otherRead.release())
-      await settle()
+    await chooseWindow('last7')
+    await chooseWindow('last28')
+    await act(async () => otherRead.release())
+    await settle()
 
-      expect(summaryReadsOf(api)).toBe(reads + 2)
-      expect(rendered.container.querySelector('.summary-grid .placeholder-card')).toBeNull()
-      rendered.unmount()
-      rendered = null
-    }
+    expect(summaryReadsOf(api)).toBe(reads + 2)
+    expect(rendered.container.querySelector('.summary-grid .placeholder-card')).toBeNull()
   })
 
   test('turned on and off again while the new window is read, the summary still fills for that window', async () => {
@@ -1506,10 +1487,6 @@ describe('the summary read over every short run of window, switch, save and read
       figures() || summaryAlert,
       `${where('the end')}: neither figures nor the summary's alert`,
     ).toBe(true)
-    if (!flags.release_card_comparison) {
-      // With the flags off, the summary is read once for each window, as before stillstats#279.
-      expect(reads().length, `${where('the end')}: reads with the flags off`).toBe(windowMoves)
-    }
     if (charting) {
       // Every run ends with the change on and its read landed, so the earlier line's check can
       // fail on each: a window whose read failed is read again, and a switch left off goes on.
@@ -1543,34 +1520,26 @@ describe('the summary read over every short run of window, switch, save and read
   ]
 
   test.for(runsOf(everyStep, ['window', 'switch'], 3).map((steps) => [steps.join(', ')] as const))(
-    'with the flags on and the switch saved on: %s',
+    'with the switch saved on: %s',
     async ([run]) => {
-      await play(run.split(', ') as Step[], cardFlag, true)
+      await play(run.split(', ') as Step[], {}, true)
     },
   )
 
   test.for(runsOf(everyStep, ['window', 'switch'], 3).map((steps) => [steps.join(', ')] as const))(
-    'with the flags on and the switch saved off: %s',
+    'with the switch saved off: %s',
     async ([run]) => {
-      await play(run.split(', ') as Step[], cardFlag, false)
+      await play(run.split(', ') as Step[], {}, false)
     },
   )
 
   // stillstats#281: the charts' earlier line rides on the same read and the same switch.
-  const chartFlags = { ...cardFlag, release_chart_grouping: true, release_chart_toggles: true }
+  const chartFlags = { release_chart_grouping: true, release_chart_toggles: true }
 
   test.for(runsOf(everyStep, ['window', 'switch'], 3).map((steps) => [steps.join(', ')] as const))(
-    'with the chart flags on too and the switch saved on: %s',
+    'with the chart flags on and the switch saved on: %s',
     async ([run]) => {
       await play(run.split(', ') as Step[], chartFlags, true)
     },
   )
-
-  test.for(
-    runsOf(['window', 'back', 'read lands', 'read fails'], ['window'], 3).map(
-      (steps) => [steps.join(', ')] as const,
-    ),
-  )('with the flags off: %s', async ([run]) => {
-    await play(run.split(', ') as Step[], {}, true)
-  })
 })

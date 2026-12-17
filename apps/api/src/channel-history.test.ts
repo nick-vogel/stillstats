@@ -252,12 +252,12 @@ describe('seam 1: an ended channel still reads its history until its purge date'
   })
 })
 
-// The earlier range (stillstats#248) is read only with `release_card_comparison` on. The summary's
-// custom range here, 2026-10-01 to 2026-10-04, has the earlier range 2026-09-27 to 2026-09-30, the
-// same days just before, with `release_date_range_picker` off: with it on, a part of a month from
-// its first day compares with the same part of the month before (stillstats#533), which the tests
-// of the lag by matching date below cover.
-const comparing = { release_card_comparison: true, release_date_range_picker: false }
+// The earlier range (stillstats#248). The summary's custom range here, 2026-10-01 to 2026-10-04,
+// has the earlier range 2026-09-27 to 2026-09-30, the same days just before, with
+// `release_date_range_picker` off: with it on, a part of a month from its first day compares with
+// the same part of the month before (stillstats#533), which the tests of the lag by matching date
+// below cover.
+const pickerOff = { release_date_range_picker: false }
 const earlierDays = ['2026-09-27', '2026-09-28', '2026-09-29', '2026-09-30']
 
 /**
@@ -291,14 +291,14 @@ function causesOf(error: unknown): string[] {
 }
 
 /**
- * A paid channel whose history holds the summary's days, and the earlier `days` given, with the
- * earlier read's flags on, or as `flags` sets them.
+ * A paid channel whose history holds the summary's days, and the earlier `days` given, with
+ * `release_date_range_picker` off, or the flags as `flags` sets them.
  */
 async function paidWithHistory(
   web: Parameters<typeof startApi>[0],
   worker: WorkerDatabase,
   days: string[],
-  flags: Record<string, boolean> = comparing,
+  flags: Record<string, boolean> = pickerOff,
 ) {
   const api = await startApi(web, { clientSettings: productionWithFlags(flags) })
   const { browser, channelId } = await connectedCreator(api)
@@ -412,7 +412,7 @@ describe("seam 1: the earlier range's impressions and CTR come from the stored h
     clock,
   }) => {
     clock.set(noonToday)
-    const api = await startApi(web, { clientSettings: productionWithFlags(comparing) })
+    const api = await startApi(web, { clientSettings: productionWithFlags(pickerOff) })
     const { browser, channelId } = await connectedCreator(api)
     await storeHistory(worker, channelId)
     await storeEarlierHistory(worker, channelId, earlierDays)
@@ -437,7 +437,7 @@ describe("seam 1: the earlier range's impressions and CTR come from the stored h
    * `days` given, with 1,000 more of the video's impressions at 50% on 2026-09-29, and the range's
    * `held` days, by default its first two, 2026-10-01 and 2026-10-02, with the video's 100
    * impressions at 10% on each, and none of its other days, so the days after the last held are a
-   * lag while the channel is paid. Read with the earlier read's flags on, or as `flags` sets them.
+   * lag while the channel is paid. Read with `release_date_range_picker` off, or as `flags` sets them.
    */
   async function historyShortAtTheEnd(
     web: Parameters<typeof startApi>[0],
@@ -445,7 +445,7 @@ describe("seam 1: the earlier range's impressions and CTR come from the stored h
     days: string[],
     subscription: Parameters<typeof subscribeOwner>[3] = {},
     held = ['2026-10-01', '2026-10-02'],
-    flags: Record<string, boolean> = comparing,
+    flags: Record<string, boolean> = pickerOff,
   ) {
     const api = await startApi(web, { clientSettings: productionWithFlags(flags) })
     const { browser, channelId } = await connectedCreator(api)
@@ -603,7 +603,7 @@ describe("seam 1: the earlier range's impressions and CTR come from the stored h
 // The earlier range's days (stillstats#281), which the charts' earlier line draws, are read with
 // the chart grouping and the chart layout it draws in on too. Their impressions and CTR come from
 // the stored history, day by day, as the summary's own days carry theirs.
-const chartComparing = { ...comparing, release_chart_grouping: true, release_chart_toggles: true }
+const chartComparing = { ...pickerOff, release_chart_grouping: true, release_chart_toggles: true }
 
 // Another user, whose channel's stored history the creator's reads must never count.
 const otherUser = { sub: '305984', email: 'history-other@example.com', name: 'Another Reader' }
