@@ -7,6 +7,8 @@
 **Date:** 2026-12-17
 **Reviewer:** Claude Opus 5.5 (high), adversarial pass 2
 
+> **Note, added after the review:** `repro/mutation-matrix.sh`, which this pass ran, is not kept in the repository. Its database reset dropped every non-system role and every `creator_analytics_test*` database, and the review of a fix for that showed it could still reach a Postgres other than its own sidecar. The rows below are the record of the runs at `1cff8303`; to repeat them, mutate each helper's `listen` call by hand and run its guard tests.
+
 ## What was verified and how
 
 | Check                                                                                       | Method                                                                                                                                                                   | Result                                                                                                                                                                                                                                     |
