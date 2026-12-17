@@ -157,7 +157,7 @@ describe('the Settings screen', () => {
 const day: VideoDay = { day: '2026-09-01', engagedViews: 1, views: 2, estimatedMinutesWatched: 3 }
 const detailAnswer: VideoDetailAnswer = {
   video: {
-    id: 'dQw4w9WgXcQ',
+    id: 'Kp4xW9rT2mE',
     title: 'A video',
     thumbnailUrl: null,
     thumbnails: [],
@@ -2861,7 +2861,7 @@ describe("a video's screen with the previous and next video", () => {
       expect(markup).not.toContain('Get more views')
 
       expect(links).toMatch(
-        /^<a href="https:\/\/www\.youtube\.com\/watch\?v=dQw4w9WgXcQ">Watch on YouTube<\/a><a href="https:\/\/studio\.youtube\.com\/video\/dQw4w9WgXcQ\/edit" target="_blank" rel="noopener" aria-label="Edit in YouTube Studio\. Opens in a new tab\.">Edit in YouTube Studio<\/a><a /,
+        /^<a href="https:\/\/www\.youtube\.com\/watch\?v=Kp4xW9rT2mE">Watch on YouTube<\/a><a href="https:\/\/studio\.youtube\.com\/video\/Kp4xW9rT2mE\/edit" target="_blank" rel="noopener" aria-label="Edit in YouTube Studio\. Opens in a new tab\.">Edit in YouTube Studio<\/a><a /,
       )
     },
   )

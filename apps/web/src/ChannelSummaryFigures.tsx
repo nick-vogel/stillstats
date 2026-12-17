@@ -481,7 +481,6 @@ export function ChannelSummaryFigures({
   edit,
   start,
   grouped = false,
-  cardComparison = false,
   bounds = null,
   onBounds,
 }: {
@@ -497,12 +496,6 @@ export function ChannelSummaryFigures({
    * outside App. The one way the flag reaches the charts.
    */
   grouped?: boolean | undefined
-  /**
-   * Whether the card comparison is on (stillstats#248): `release_card_comparison`, which App reads; off when absent, as outside App. The cards hold the
-   * **Change** line where it is on, the window has an earlier range and the creator's preference
-   * is on (`changeShownOf`, stillstats#277).
-   */
-  cardComparison?: boolean | undefined
   /**
    * The channel's days from its last answer on this page load, the summary's or the video list's,
    * which App keeps for the channel on view (`useChannelBounds`), or none yet: where the numbers
@@ -530,14 +523,14 @@ export function ChannelSummaryFigures({
   // The uploads follow the video list's visibility switch, so a change of it reads again.
   const visibility = visibilityOf(route, saved)
   const summary = summaryRequestOf(route, visibility)
-  const compare = changeShownOf(cardComparison, window, saved)
+  const compare = changeShownOf(window, saved)
   // The cards' place follows `compare`, the creator's choice as it shows; the change follows the
   // server's. Each answer carries the switch on the server as its read was sent (`SentWith`). Its
   // change shows while the creator has the switch on, the server has it on now and had it on when
   // the read was sent, no turn off is out, and no off has landed since. A turn off's save may land,
   // so the change shows nothing until it has settled; one that fails shows the change it kept
   // (stillstats#279).
-  const confirmedCompare = changeShownOf(cardComparison, window, confirmed ?? saved)
+  const confirmedCompare = changeShownOf(window, confirmed ?? saved)
   const [compareOffs, setCompareOffs] = useState({
     compare,
     offs: 0,

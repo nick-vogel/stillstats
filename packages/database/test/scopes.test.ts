@@ -262,6 +262,44 @@ describe('seam 3: the database roles', () => {
     ])
   })
 
+  // The channel and its membership are created at the scope's clock reading, so channels claimed at
+  // different times keep their order in a test, whose clock Postgres's never follows
+  // (stillstats#540). The years lie far from the machine's clock, so a time read off Postgres's own
+  // clock can never fall on them.
+  test("a claim of a new channel creates the channel and its membership at the scope's clock reading", async ({
+    web,
+    clock,
+  }) => {
+    await seedUser(web, 'user-a')
+
+    clock.set(new Date('2001-02-03T04:05:06.000Z'))
+    await web.asUser('user-a', (scope) => claim(scope, 'UC-first'))
+    clock.set(new Date('2099-08-07T06:05:04.000Z'))
+    await web.asUser('user-a', (scope) => claim(scope, 'UC-second'))
+
+    const created = await web.asUser('user-a', (scope) =>
+      scope.sql
+        .select({
+          youtubeChannelId: channels.youtubeChannelId,
+          channel: channels.createdAt,
+          membership: memberships.createdAt,
+        })
+        .from(channels)
+        .innerJoin(memberships, eq(memberships.channelId, channels.id))
+        .orderBy(channels.youtubeChannelId),
+    )
+    expect(
+      created.map(({ youtubeChannelId, channel, membership }) => [
+        youtubeChannelId,
+        channel.toISOString(),
+        membership.toISOString(),
+      ]),
+    ).toEqual([
+      ['UC-first', '2001-02-03T04:05:06.000Z', '2001-02-03T04:05:06.000Z'],
+      ['UC-second', '2099-08-07T06:05:04.000Z', '2099-08-07T06:05:04.000Z'],
+    ])
+  })
+
   test('a claim of a channel the user owns returns that channel', async ({ web, seedChannel }) => {
     const channelId = await seedChannel('user-a')
 

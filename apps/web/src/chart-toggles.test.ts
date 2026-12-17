@@ -1201,14 +1201,13 @@ describe("the charts follow the layout's card order (stillstats#394)", () => {
     expect(headingTogglesIn(container)).toEqual(reorderedHeadings.map((name) => [name, 'true']))
   })
 
-  test('with the chart grouping and the card comparison on too, as in staging, the charts and the toggles keep the order of the cards', async () => {
+  test('with the chart grouping on too, as in staging, the charts and the toggles keep the order of the cards', async () => {
     const api = orderedApi({ layout: reorderedLayout, chartChoice: allFive })
     api.clientSettings = {
       ...api.clientSettings,
       flags: {
         ...api.clientSettings.flags,
         release_chart_grouping: true,
-        release_card_comparison: true,
       },
     }
     const container = await render()
@@ -1368,14 +1367,13 @@ describe("the numbers table's columns follow the layout's card order (stillstats
     expect(firstRow[3]?.textContent).toBe('Revenue sources')
   })
 
-  test('with the chart grouping and the card comparison on too, as in staging, the columns keep the order of the cards', async () => {
+  test('with the chart grouping on too, as in staging, the columns keep the order of the cards', async () => {
     const api = orderedApi({ layout: reorderedLayout })
     api.clientSettings = {
       ...api.clientSettings,
       flags: {
         ...api.clientSettings.flags,
         release_chart_grouping: true,
-        release_card_comparison: true,
       },
     }
 

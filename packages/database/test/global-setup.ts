@@ -5,6 +5,7 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { generateDrizzleJson, generateMigration } from 'drizzle-kit/api'
 import pg from 'pg'
 import type { TestProject } from 'vitest/node'
+import { jobSchema } from '../src/jobs.ts'
 import { forceRowLevelSecurity, migrate } from '../src/migrate.ts'
 import * as schema from '../src/schema.ts'
 import type { DatabaseUrls } from './database-urls.ts'
@@ -33,6 +34,27 @@ async function withPool(url: string, work: (pool: pg.Pool) => Promise<void>): Pr
   }
 }
 
+/**
+ * pg-boss reads its clock through `job_now()`, Postgres's `now()` as installed: a job's throttle
+ * slot and its creation time come from it, whatever start time the job carries. A test moves the
+ * scope's clock, which Postgres's never follows, so here `job_now()` reads the scope's `app.now`
+ * when one is set and Postgres's `now()` otherwise (stillstats#540). Production keeps pg-boss's own
+ * body, since its scope clock is the system clock. Same signature, LANGUAGE and volatility as
+ * pg-boss's, so CREATE OR REPLACE keeps the function's owner and every caller.
+ */
+async function readScopeClockInJobs(migrator: pg.Pool): Promise<void> {
+  await migrator.query(`
+    create or replace function ${jobSchema}.job_now()
+    returns timestamp with time zone as
+    $$
+      select coalesce(
+        nullif(pg_catalog.current_setting('app.now', true), '')::timestamptz,
+        pg_catalog.now()
+      );
+    $$
+    language sql stable`)
+}
+
 async function prepare(adminUrl: string, workers: number): Promise<DatabaseUrls[]> {
   await withPool(adminUrl, async (admin) => {
     const { rows } = await admin.query<{ datname: string }>(
@@ -56,6 +78,7 @@ async function prepare(adminUrl: string, workers: number): Promise<DatabaseUrls[
     )
     for (const statement of statements) await migrator.query(statement)
     await forceRowLevelSecurity(migrator)
+    await readScopeClockInJobs(migrator)
   })
 
   await withPool(urlFor(adminUrl), async (admin) => {

@@ -73,10 +73,10 @@ describe('a feature behind a flag', () => {
 
   test('reads a flag the registry holds by its name alone', async () => {
     const api = installFakeApi()
-    api.clientSettings = { ...api.clientSettings, flags: { release_card_comparison: true } }
+    api.clientSettings = { ...api.clientSettings, flags: { release_chart_grouping: true } }
     const settings = await readClientSettings()
 
-    expect(flagOf(settings, 'release_card_comparison')).toBe(true)
+    expect(flagOf(settings, 'release_chart_grouping')).toBe(true)
   })
 
   test.for(['release_date_range_picker'] as const)(

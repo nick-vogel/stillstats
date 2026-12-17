@@ -49,7 +49,7 @@ function topLabelOf(container: HTMLElement, heading: string): string | null | un
   return chartIn(container, heading).querySelector('.chart-label')?.textContent
 }
 
-describe("the charts' earlier line, with the chart grouping and the card comparison on (stillstats#281)", () => {
+describe("the charts' earlier line, with the chart grouping on (stillstats#281)", () => {
   // Seven days from Monday 28 September, and the seven before them, each its own number.
   const days = daysOf('2026-09-28', 7, (index) => ({ engagedViews: 10 + index }))
   const earlierDays = daysOf('2026-09-21', 7, (index) => ({ engagedViews: 100 + index }))

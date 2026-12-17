@@ -23,7 +23,7 @@ import {
 
 const answer: VideoDetailAnswer = {
   video: {
-    id: 'dQw4w9WgXcQ',
+    id: 'Kp4xW9rT2mE',
     title: 'A video',
     thumbnailUrl: null,
     thumbnails: [],
@@ -98,7 +98,7 @@ test('a custom range the API refuses for its bounds is a view of its own, so the
 })
 
 test('the watch link opens the video on YouTube', () => {
-  expect(youtubeWatchUrlOf('dQw4w9WgXcQ')).toBe('https://www.youtube.com/watch?v=dQw4w9WgXcQ')
+  expect(youtubeWatchUrlOf('Kp4xW9rT2mE')).toBe('https://www.youtube.com/watch?v=Kp4xW9rT2mE')
 })
 
 describe("the sections of a video's detail screen (stillstats#104)", () => {
