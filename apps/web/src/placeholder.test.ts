@@ -870,7 +870,7 @@ describe("the video detail's charts placeholder with the chart toggles (stillsta
         { value: { saved, save: () => {}, settled: async () => {} } },
         createElement(VideoDetail, {
           channel,
-          video: 'dQw4w9WgXcQ',
+          video: 'Kp4xW9rT2mE',
           route: defaultRoute,
           navigate: () => {},
           onGiveRevenueConsent: () => {},
@@ -971,7 +971,7 @@ describe("the video detail's charts placeholder with the chart toggles (stillsta
 })
 
 test("the video detail placeholder holds the since publish table's place in its own shape, not the numbers table's, every row for a video the page knows nothing of", () => {
-  const markup = detailPlaceholderOf('dQw4w9WgXcQ')
+  const markup = detailPlaceholderOf('Kp4xW9rT2mE')
   expect(markup.match(/placeholder-table\b/g)).toHaveLength(1)
   expect(markup).toMatch(/class="placeholder placeholder-since-publish-table" style="--rows:7"/)
 })
@@ -1030,7 +1030,7 @@ describe("the video detail placeholder's cards (creator-analytics#439)", () => {
 })
 
 test("the video detail placeholder holds traffic sources and the subscriber split in the breakdowns grid, in that order, with retention's place outside it and no countries (creator-analytics#192)", () => {
-  const markup = detailPlaceholderOf('dQw4w9WgXcQ')
+  const markup = detailPlaceholderOf('Kp4xW9rT2mE')
   const gridStart = markup.indexOf('<div class="video-detail-breakdowns">')
   const grid = markup.slice(gridStart)
   // The grid ends where the placeholders do, so each part after a section's tag is that section.
@@ -1048,7 +1048,7 @@ test("the video detail placeholder holds traffic sources and the subscriber spli
 // and every other section heading on the page take one line from 320px to 2560px, so they keep the
 // one-line heading's place (creator-analytics#512).
 test("the video detail placeholder holds the subscriber split's heading place in a shape of its own, first in its breakdowns column, and every other section heading's place as one line (creator-analytics#512)", () => {
-  const markup = detailPlaceholderOf('dQw4w9WgXcQ')
+  const markup = detailPlaceholderOf('Kp4xW9rT2mE')
   const gridStart = markup.indexOf('<div class="video-detail-breakdowns">')
   const columns = markup.slice(gridStart).split('<div class="video-detail-section">').slice(1)
   const firstPlace = (inner: string) => /class="placeholder ([^"\s]+)"/.exec(inner)?.[1]
