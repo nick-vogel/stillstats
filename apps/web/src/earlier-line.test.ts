@@ -390,7 +390,7 @@ describe('the earlier line pairs its days by matching date (stillstats#534)', ()
       6,
       {
         title: 'Mar 1, 2026',
-        reading: 'Engaged views 1, Views 2, Feb 1, 2026 1, 1 of 7 days',
+        reading: 'Engaged views 1, Views 2, 1 of 7 days, Feb 1, 2026 1, 1 of 7 days',
       },
       {
         title: 'Mar 2 to 8, 2026',
@@ -398,13 +398,38 @@ describe('the earlier line pairs its days by matching date (stillstats#534)', ()
       },
       {
         title: 'Mar 23 to 29, 2026',
-        reading: 'Engaged views 7, Views 14, Feb 23 to 28, 2026 6',
+        reading: 'Engaged views 7, Views 14, Feb 23 to 28, 2026 6, 6 of 7 days',
       },
       {
         title: 'Mar 30 to 31, 2026',
-        reading: 'Engaged views 2, Views 4, No matching week, 2 of 7 days',
+        reading: 'Engaged views 2, Views 4, 2 of 7 days, No matching week',
       },
     ])
+  })
+
+  test("an extra earlier week names how much of its week it holds: 30 November 2026, after December 2026's last week", async () => {
+    // December 2026 runs Tuesday 1 to Thursday 31, five weeks; November 2026 Sunday 1 to Monday 30,
+    // six, the last of them 30 November alone. Each day has one engaged view.
+    matchedApi(daysOf('2026-12-01', 31), daysOf('2026-11-01', 30), { by: 'month' })
+    const container = await render(
+      '?window=custom&from=2026-12-01&to=2026-12-31&group=week&chart=daily',
+    )
+
+    expect([pointCountOf(container, heading), await pointAt(container, heading, -1)]).toEqual([
+      6,
+      { title: 'Nov 30, 2026', reading: 'November 2026 1, 1 of 7 days, No matching week' },
+    ])
+  })
+
+  test('an earlier month on the earlier line alone names how much of it the earlier range holds: February 2020, the last 24 months through 29 February 2024 by month', async () => {
+    // 1 March 2022 to 29 February 2024 against 29 February 2020 to 28 February 2022, 731 days each.
+    matchedApi(daysOf('2022-03-01', 731), daysOf('2020-02-29', 731), { by: 'months', months: 24 })
+    const container = await render('?window=last24months&group=month&chart=daily&card=engagedViews')
+
+    expect(await pointAt(container, heading, 0)).toEqual({
+      title: 'Feb 2020',
+      reading: 'Previous 24 months 1, 1 of 29 days, No matching month',
+    })
   })
 
   test.for([
@@ -443,12 +468,12 @@ describe('the earlier line pairs its days by matching date (stillstats#534)', ()
       13,
       {
         title: 'Oct 2025',
-        reading: 'Engaged views 18, Views 36, Oct 14 to 31, 2024 18, 18 of 31 days',
+        reading: 'Engaged views 18, Views 36, 18 of 31 days, Oct 14 to 31, 2024 18, 18 of 31 days',
       },
       { title: 'Nov 2025', reading: 'Engaged views 30, Views 60, Nov 2024 30' },
       {
         title: 'Oct 2026',
-        reading: 'Engaged views 13, Views 26, Oct 1 to 13, 2025 13, 13 of 31 days',
+        reading: 'Engaged views 13, Views 26, 13 of 31 days, Oct 1 to 13, 2025 13, 13 of 31 days',
       },
     ])
   })

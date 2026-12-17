@@ -356,10 +356,15 @@ describe("the earlier range's line", () => {
     card: keyof typeof stackedSeries,
     domain: [number, number],
     partial: boolean[] = [],
+    earlierPartial: boolean[] = partial,
   ) =>
     createChartScene(
       metricPlotDefinitionOf({
-        points: days.map((day, i) => ({ day, partial: partial[i] === true })),
+        points: days.map((day, i) => ({
+          day,
+          partial: partial[i] === true,
+          earlierPartial: earlierPartial[i] === true,
+        })),
         series: stackedSeries[card],
         earlier,
         domain,
@@ -461,6 +466,32 @@ describe("the earlier range's line", () => {
     expect(dashed.map(({ points }) => points.map(([, y]) => y))).toEqual([
       [size.height / 2, 0],
       [0, size.height / 2],
+    ])
+  })
+
+  // stillstats#534: an earlier range matched by the calendar holds its own partial periods, such
+  // as a partial earlier week paired with a whole chosen one.
+  test("dashes each line into its own side's partial periods: the earlier line into its partial first period, the chosen line into its partial last", () => {
+    const scene = sceneWithEarlier(
+      [dayOf(1, 1), dayOf(2, 2), dayOf(1, 1)],
+      [dayOf(2, 2), dayOf(1, 1), dayOf(2, 2)],
+      'views',
+      [0, 2],
+      [false, false, true],
+      [true, false, false],
+    )
+
+    // The days sit half the width apart: 0, 200 and 400.
+    const pieces = accentLines(scene.nodes).map(({ points, style }) => ({
+      places: points.map(([x]) => Math.round((x / size.width) * 2)),
+      dash: (style as { strokeDasharray?: string } | undefined)?.strokeDasharray,
+      quiet: (style as { strokeOpacity?: number } | undefined)?.strokeOpacity !== undefined,
+    }))
+    expect(pieces).toEqual([
+      { places: [1, 2], dash: undefined, quiet: true },
+      { places: [0, 1], dash: '2 4', quiet: true },
+      { places: [0, 1], dash: undefined, quiet: false },
+      { places: [1, 2], dash: '2 4', quiet: false },
     ])
   })
   // stillstats#481: the engaged views chart draws its views line again, and the earlier range's

@@ -128,8 +128,15 @@ export function zeroPlaceOf([bottom, top]: [number, number]): number {
   return top / (top - bottom)
 }
 
-/** A place on the plot: a chart point, or with no `day` a place the chosen range has no day at. */
-export type PlotPoint = Omit<ChartPoint, 'day'> & { day: ChartDay | undefined }
+/**
+ * A place on the plot: a chart point, or with no `day` a place the chosen range has no day at, and
+ * whether the earlier range holds only part of its period there (`earlierPartial`), which dashes
+ * the earlier line into it as `partial` dashes the chosen line (stillstats#534).
+ */
+export type PlotPoint = Omit<ChartPoint, 'day'> & {
+  day: ChartDay | undefined
+  earlierPartial?: boolean
+}
 
 type Row = { i: number } & Record<string, number | null>
 
@@ -171,8 +178,8 @@ function rowOf(
  * With `earlier` (stillstats#281), the earlier range's points, each at the index of the chosen
  * point it lines up with, each of the `earlierSeries` (every series when absent) draws an earlier
  * line first, under the chosen lines, in its quieter look (`earlierLook`), broken where the earlier
- * range has no number, dashed into a partial period as the chosen line is, and decorative
- * throughout, so the chosen line keeps the focus.
+ * range has no number, dashed into its own partial periods (`earlierPartial`, stillstats#534) as
+ * the chosen line is into its own, and decorative throughout, so the chosen line keeps the focus.
  */
 export function metricPlotDefinitionOf({
   points,
@@ -205,10 +212,18 @@ export function metricPlotDefinitionOf({
   const edges = single
     ? [rowAt(single.day, -1, earlier?.[0]), rowAt(single.day, 1, earlier?.[0])]
     : []
-  const partialSegmentEnds = single
-    ? []
-    : points.flatMap((point, i) => (i > 0 && (points[i - 1]?.partial || point.partial) ? [i] : []))
+  // Each line dashes into its own side's partial periods: the chosen lines into `partial` ones,
+  // the earlier lines into `earlierPartial` ones.
+  const chosenPartials = points.map(({ partial }) => partial === true)
+  const earlierPartials = points.map(({ earlierPartial }) => earlierPartial === true)
+  const segmentEndsOf = (partials: readonly boolean[]) =>
+    single
+      ? []
+      : partials.flatMap((partial, i) => (i > 0 && (partials[i - 1] || partial) ? [i] : []))
+  const partialSegmentEnds = segmentEndsOf(chosenPartials)
   const linesOf = (key: string, look: SeriesLook, quiet: boolean) => {
+    const partials = quiet ? earlierPartials : chosenPartials
+    const segmentEnds = quiet ? segmentEndsOf(partials) : partialSegmentEnds
     const options = {
       x: 'i',
       y: key,
@@ -223,12 +238,12 @@ export function metricPlotDefinitionOf({
         quiet ? decorative(point) : point,
       ]
     }
-    const solidRows = partialSegmentEnds.length
-      ? rows.map((row, i) => (points[i]?.partial ? { ...row, [key]: null } : row))
+    const solidRows = segmentEnds.length
+      ? rows.map((row, i) => (partials[i] ? { ...row, [key]: null } : row))
       : rows
     const solid = lineY(solidRows, { ...options, id: key })
     const line = quiet ? decorative(solid) : solid
-    const dashed = partialSegmentEnds.map((i) =>
+    const dashed = segmentEnds.map((i) =>
       decorative(
         lineY(rows.slice(i - 1, i + 1), {
           ...options,

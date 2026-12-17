@@ -65,3 +65,41 @@ describe('2025 against 2024 pairs by matching date (stillstats#534)', () => {
     ])
   })
 })
+
+describe("each side's partial periods are its own (stillstats#534)", () => {
+  test('March 2026 against February 2026 by week: each place says which of its two weeks the ranges hold only part of, so each line dashes into its own', () => {
+    // March 2026 runs Sunday 1 to Tuesday 31, six weeks, the first 1 of 7 days and the last 2;
+    // February 2026 Sunday 1 to Saturday 28, five, the first 1 of 7 days and the last 6.
+    const days = daysOf('2026-03-01', 31)
+    const earlier = daysOf('2026-02-01', 28)
+    const match: EarlierMatch = { by: 'month' }
+    const periods = periodsOf(days, 'week')
+    const earlierPeriods = earlierPeriodsOf(earlier, days, 'week', match)
+    const own = metricChartsOf(
+      periods.map(({ point }) => point),
+      'daily',
+    )
+    const before = metricChartsOf(
+      earlierPeriods.map(({ point }) => point),
+      'daily',
+    )
+    if (!own || !before) throw new Error('No charts')
+
+    const points = pairedPointsOf(
+      pairedSlotsOf(periods, earlierPeriods, match),
+      periods,
+      own.points,
+      earlierPeriods,
+      before.points,
+    )
+
+    expect(points.map(({ partial, earlierPartial }) => [partial, earlierPartial])).toEqual([
+      [true, true],
+      [false, false],
+      [false, false],
+      [false, false],
+      [false, true],
+      [true, false],
+    ])
+  })
+})

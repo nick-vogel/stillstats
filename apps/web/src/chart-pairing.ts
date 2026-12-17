@@ -133,8 +133,13 @@ export interface PairedPoint {
   earlier: ChartDay | undefined
   period: Period | null
   earlierPeriod: Period | null
-  /** Whether the selected range holds only part of the period, so the segment into it is dashed. */
+  /** Whether the selected range holds only part of its period, so its line dashes into it. */
   partial: boolean
+  /**
+   * Whether the earlier range holds only part of its period, so the earlier line dashes into it:
+   * its own side's, as a whole selected week can pair with a partial earlier one.
+   */
+  earlierPartial: boolean
 }
 
 /**
@@ -152,12 +157,14 @@ export function pairedPointsOf(
 ): PairedPoint[] {
   return slots.map(({ selected, earlier }) => {
     const period = selected === null ? null : (periods[selected] ?? null)
+    const earlierPeriod = earlier === null ? null : (earlierPeriods[earlier] ?? null)
     return {
       day: selected === null ? undefined : drawn[selected]?.day,
       earlier: earlier === null ? undefined : earlierDrawn?.[earlier]?.day,
       period,
-      earlierPeriod: earlier === null ? null : (earlierPeriods[earlier] ?? null),
+      earlierPeriod,
       partial: period?.partial != null,
+      earlierPartial: earlierPeriod?.partial != null,
     }
   })
 }
@@ -199,6 +206,16 @@ function noMatchingOf(period: Period, months: number, match: EarlierMatch, local
 }
 
 /**
+ * The card's line saying how much of its period a side holds, as `periodHoverOf` says it: "5 of 7
+ * days", or on the impressions and CTR charts (`history`) how much the stored history holds; none
+ * for a whole period.
+ */
+function heldOf(period: Period, history: boolean): HoverCard['values'] {
+  const held = (history && period.historyPartial) || period.partial
+  return held ? [{ label: held, value: '' }] : []
+}
+
+/**
  * The label of the earlier figure in a hover card under a grouping that pairs by the calendar: a
  * week's actual dates, and a month's or a quarter's name, or its actual dates when the earlier
  * range holds only part of it. Under Day, and with equal days, the earlier line's name.
@@ -220,10 +237,11 @@ function earlierLabelOf(
  * The hover card at a place on the charts' x axis (stillstats#534): the selected point's card with
  * the earlier figure after its own, then how much of its period it holds (`periodHoverOf`). With a
  * calendar `match`, a week is titled with its actual dates and the earlier figure labelled with the
- * earlier week's, a partial month's or quarter's with its own dates; and a place one side has no
- * partner at says so, "No matching day in November". An earlier point alone is titled with its own
- * period. `cardOf` is the chart's own card of a point, `name` the earlier line's, or null where
- * this chart draws no earlier line.
+ * earlier week's, a partial month's or quarter's with its own dates; each side's count of the days
+ * it holds follows its own figures, the selected one's before the earlier figure and the earlier
+ * one's after it; and a place one side has no partner at says so, "No matching day in November".
+ * An earlier point alone is titled with its own period. `cardOf` is the chart's own card of a
+ * point, `name` the earlier line's, or null where this chart draws no earlier line.
  */
 export function pairedHoverOf(
   point: PairedPoint,
@@ -237,37 +255,40 @@ export function pairedHoverOf(
   const months = match === undefined ? 0 : matchMonthsOf(match)
   if (period === null || day === undefined) {
     if (earlierPeriod === null) return { title: '', values: [] }
-    const titled = periodHoverOf({ title: '', values: [] }, earlierPeriod, history)
     const title =
       match !== undefined && earlierPeriod.grouping === 'week'
         ? spanOf(earlierPeriod, locale)
-        : titled.title
+        : periodNameOf(earlierPeriod)
     const figure =
       name !== null && earlier
         ? [{ label: name, value: cardOf(earlier).values[0]?.value ?? '' }]
         : []
     const unmatched = match ? [noMatchingOf(earlierPeriod, months, match, locale)] : []
-    return { title, values: [...figure, ...unmatched] }
+    return { title, values: [...figure, ...heldOf(earlierPeriod, history), ...unmatched] }
   }
   const card = cardOf(day)
-  const withEarlier =
+  if (match === undefined) {
+    const withEarlier =
+      name !== null && earlier && earlierPeriod
+        ? withEarlierHoverOf(card, cardOf(earlier), name)
+        : card
+    return periodHoverOf(withEarlier, period, history)
+  }
+  const earlierFigure =
     name !== null && earlier && earlierPeriod
-      ? withEarlierHoverOf(
-          card,
-          cardOf(earlier),
-          earlierLabelOf(earlierPeriod, name, match, locale),
-        )
-      : card
+      ? [
+          {
+            label: earlierLabelOf(earlierPeriod, name, match, locale),
+            value: cardOf(earlier).values[0]?.value ?? '',
+          },
+          ...heldOf(earlierPeriod, history),
+        ]
+      : []
   // Said only on a chart that draws the earlier line, which the missing day is a gap in.
   const unmatched =
-    match !== undefined && earlierPeriod === null && name !== null
-      ? {
-          ...withEarlier,
-          values: [...withEarlier.values, noMatchingOf(period, -months, match, locale)],
-        }
-      : withEarlier
-  const hover = periodHoverOf(unmatched, period, history)
-  return match !== undefined && period.grouping === 'week'
-    ? { ...hover, title: spanOf(period, locale) }
-    : hover
+    earlierPeriod === null && name !== null ? [noMatchingOf(period, -months, match, locale)] : []
+  return {
+    title: period.grouping === 'week' ? spanOf(period, locale) : periodNameOf(period),
+    values: [...card.values, ...heldOf(period, history), ...earlierFigure, ...unmatched],
+  }
 }
