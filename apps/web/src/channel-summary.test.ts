@@ -121,9 +121,9 @@ const labelsAfterRevenue = [
 /**
  * The cards after revenue for `answer` with every metric in the set: its views, subscribers gained
  * and average view duration, and, as it carries no stored history, the impressions and CTR cards
- * saying none is stored (stillstats#133). The views card toggles the views chart with
- * release_chart_toggles on (stillstats#293), the subscribers gained card its own (stillstats#294),
- * and the average view duration card its own (stillstats#295).
+ * saying none is stored (stillstats#133). The views card toggles the views chart (stillstats#293),
+ * the subscribers gained card its own (stillstats#294), and the average view duration card its own
+ * (stillstats#295).
  */
 const cardsAfterRevenue = [
   { type: 'views', label: 'Views', text: '34,000', chart: 'views' },
@@ -667,7 +667,7 @@ describe('the channel summary in Revenue only (stillstats#102)', () => {
     ])
   })
 
-  // The views card toggles the views chart with release_chart_toggles on (stillstats#293).
+  // The views card toggles the views chart (stillstats#293).
   test("a metric set of views alone shows the views card alone, YouTube's own number for the channel, its chart the views chart (stillstats#133, stillstats#293)", () => {
     const view = summaryViewOf({ ...answer, revenue, daily: earningDaily }, 'en-US', {
       metrics: new Set(['views'] as const),
@@ -677,7 +677,7 @@ describe('the channel summary in Revenue only (stillstats#102)', () => {
     expect(view.cards).toEqual([{ type: 'views', label: 'Views', text: '34,000', chart: 'views' }])
   })
 
-  // The subscribers gained card toggles its chart with release_chart_toggles on (stillstats#294).
+  // The subscribers gained card toggles its chart (stillstats#294).
   test("a metric set of subscribersGained alone shows that metric's card alone, YouTube's own number for the channel, its chart the subscribers gained chart (stillstats#133, stillstats#294)", () => {
     const view = summaryViewOf({ ...answer, revenue, daily: earningDaily }, 'en-US', {
       metrics: new Set(['subscribersGained'] as const),

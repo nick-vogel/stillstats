@@ -54,9 +54,9 @@ function summaryRequestOf(
 /**
  * GET /api/channels/:channelId/summary. It reads the earlier range (stillstats#248) where the
  * user's `compareToEarlierRange` preference is on. It reads the earlier range's days for the
- * charts' earlier line only with `release_chart_grouping` and `release_chart_toggles` on too, since
- * the line draws only in the chart layout of the toggles (stillstats#281), so no flag-off deploy
- * spends a query on a line no one sees. With
+ * charts' earlier line only with `release_chart_grouping` on too, since the line draws only with
+ * the grouping's charts (stillstats#281), so no flag-off deploy spends a query on a line no one
+ * sees. With
  * `release_date_range_picker` on, the earlier range matches the selection (stillstats#533).
  */
 export function channelSummaryRoute(
@@ -64,7 +64,7 @@ export function channelSummaryRoute(
   { database, gateway, reporter }: ChannelReading & Pick<ApiDependencies, 'reporter'>,
   flags: Pick<Flags, 'read'>,
 ): void {
-  const compareCharts = flags.read('release_chart_grouping') && flags.read('release_chart_toggles')
+  const compareCharts = flags.read('release_chart_grouping')
   // With the picker on, the earlier range matches the selection (stillstats#533).
   const matching = flags.read('release_date_range_picker')
   const allowedWindows = allowedWindowsOf(summaryWindows, matching)

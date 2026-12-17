@@ -67,7 +67,7 @@ const fixedValueColumns: readonly ValueColumn[] = [
 ]
 
 /**
- * With `release_chart_toggles` on, the numbers table's value columns in the order of a screen's
+ * The numbers table's value columns in the order of a screen's
  * charts (stillstats#397), the order of its cards (`chartOrderOf`, or a video's detail screen's
  * `detailCharts`): each chart's columns at its place, RPM and then the revenue sources right after
  * the revenue. Where the charts hold no views chart, as on a video's detail screen, whose engaged
@@ -305,8 +305,8 @@ function sorted(
  * the same rule (stillstats#102). Its rows are the periods `periodsOf` groups the days into
  * (stillstats#249), each day on its own under Day: each row is named for its period and, under a
  * grouping, carries how much of it the range and the history hold. Its value columns run in the
- * fixed column order, or, given `order`, a screen's charts in the order of its cards with
- * `release_chart_toggles` on, in that order (`tableColumnOrderOf`, stillstats#397): the order moves
+ * fixed column order, or, given `order`, a screen's charts in the order of its cards, in that
+ * order (`tableColumnOrderOf`, stillstats#397): the order moves
  * the columns, the rows' texts and the total row's with them, and never changes which show.
  */
 export function viewsTableOf(

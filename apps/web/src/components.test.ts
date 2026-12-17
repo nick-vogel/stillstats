@@ -2,14 +2,13 @@
 // renderer, and run no effect and no browser. They show what a screen holds, by its elements, text
 // and attributes, not how it looks or what a screen reader then says. Nick checks the Settings
 // screen's placeholder, the notices' style, the sources button and the sorted tables at /app in a real
-// browser, with VoiceOver for the live regions. The server renderer reads
-// `useStackedCharts`'s server snapshot, every chart stacked, so every render of the metric charts
-// here is the wide layout; none shows the one chart a small screen draws (`stackedChartsQuery`),
-// its heading or its labels.
+// browser, with VoiceOver for the live regions.
 
 import { readFileSync } from 'node:fs'
 import {
   type ChannelSummaryAnswer,
+  type ChartCard,
+  chartCards,
   type ListedChannel,
   type Preferences,
   type SummaryUpload,
@@ -910,7 +909,7 @@ describe("the stacked charts' headings and scale labels", () => {
         },
         route: { ...defaultRoute, chart: 'daily' },
         navigate: noop,
-        shown: null,
+        shown: chartCards,
       }),
     )
   }
@@ -956,7 +955,7 @@ describe("the stacked charts' headings and scale labels", () => {
         total: { engagedViews: 3, views: 3, estimatedMinutesWatched: 0 },
         route: { ...defaultRoute, chart: 'daily' },
         navigate: noop,
-        shown: null,
+        shown: chartCards,
       }),
     )
 
@@ -975,7 +974,7 @@ describe("the stacked charts' headings and scale labels", () => {
 
   // Pinned before creator-analytics#369 moved the stacked charts onto TanStack Charts, so the port
   // keeps each chart's heading, its approved name and its slider.
-  // Without `summaryCharts`, as with release_chart_toggles off and on a video's detail screen, no
+  // Without `summaryCharts`, as on a video's detail screen, no
   // views chart draws; with it, the views chart draws (stillstats#293), and the subscribers gained
   // and net subscribers charts (stillstats#294), and the average view duration chart
   // (stillstats#295). Engaged views keeps its heading with its views line on both
@@ -1457,10 +1456,7 @@ describe('the upload marker row under the metric charts', () => {
     { id: 'vid-1', title: 'First', publishDay: '2026-09-01', format: 'video' },
   ]
 
-  function chartsWith(
-    shown: readonly ['engagedViews'] | null,
-    rowUploads?: SummaryUpload[],
-  ): string {
+  function chartsWith(shown: readonly ChartCard[], rowUploads?: SummaryUpload[]): string {
     return markupOf(
       createElement(MetricCharts, {
         days,
@@ -1480,7 +1476,7 @@ describe('the upload marker row under the metric charts', () => {
   }
 
   test.each([
-    ['every chart stacked', null],
+    ['every chart stacked', chartCards],
     ['one chart shown', ['engagedViews']],
   ] as const)(
     'with %s, the row sits right under the axis and above the numbers table',
@@ -1496,7 +1492,7 @@ describe('the upload marker row under the metric charts', () => {
   )
 
   test("a single upload is a link to its video's page named by its text alternative, and a day of more is a tile button with their count, named by it", () => {
-    const row = rowIn(chartsWith(null, uploads))
+    const row = rowIn(chartsWith(chartCards, uploads))
     const href = hrefOf(routeToVideo({ ...defaultRoute, chart: 'daily' }, 'vid-3'))
 
     expect(row).toMatch(/<a [^>]*aria-label="Short: Third"/)
@@ -1505,14 +1501,16 @@ describe('the upload marker row under the metric charts', () => {
   })
 
   test('the row is a fieldset, a group, named by its label, which VoiceOver reads before its first marker', () => {
-    const opening = chartsWith(null, uploads).match(/<(\w+) [^>]*class="upload-markers"[^>]*>/)
+    const opening = chartsWith(chartCards, uploads).match(
+      /<(\w+) [^>]*class="upload-markers"[^>]*>/,
+    )
 
     expect(opening?.[1]).toBe('fieldset')
     expect(opening?.[0]).toContain(`aria-label="${uploadMarkersLabel}"`)
   })
 
   test('the row is one Tab stop: the first marker takes Tab, the others are skipped', () => {
-    const row = rowIn(chartsWith(null, uploads))
+    const row = rowIn(chartsWith(chartCards, uploads))
     const tabIndexes = [...row.matchAll(/<(?:a|button) [^>]*tabindex="(-?\d)"/g)].map(
       ([, tabIndex]) => tabIndex,
     )
@@ -1521,7 +1519,7 @@ describe('the upload marker row under the metric charts', () => {
   })
 
   test('each marker sits at its day across the plot, through its style, and draws in the one token class', () => {
-    const row = rowIn(chartsWith(null, uploads))
+    const row = rowIn(chartsWith(chartCards, uploads))
 
     expect(row).toContain('style="left:0%"')
     expect(row).toContain('style="left:100%"')
@@ -1530,7 +1528,7 @@ describe('the upload marker row under the metric charts', () => {
   })
 
   test("a single upload's marker carries the token class itself, so its frame draws in the axis's ink as a tile's does (creator-analytics#763)", () => {
-    const row = rowIn(chartsWith(null, uploads))
+    const row = rowIn(chartsWith(chartCards, uploads))
 
     expect(row).toMatch(
       /<a [^>]*class="upload-marker text-muted-foreground"[^>]*aria-label="Short: Third"/,
@@ -1560,7 +1558,7 @@ describe('the upload marker row under the metric charts', () => {
           total: { engagedViews: 3, views: 3, estimatedMinutesWatched: 0 },
           route: { ...defaultRoute, chart },
           navigate: noop,
-          shown: null,
+          shown: chartCards,
           uploads,
         }),
       )
@@ -1580,18 +1578,18 @@ describe('the upload marker row under the metric charts', () => {
   )
 
   test('the day lines draw in the one token class, with no colour of their own (creator-analytics#763)', () => {
-    const [plot = ''] = plotsIn(chartsWith(null, uploads))
+    const [plot = ''] = plotsIn(chartsWith(chartCards, uploads))
 
     expect(plot).toMatch(/class="upload-day-line text-muted-foreground"/)
     expect(plot).not.toMatch(/upload-day-line[^>]*style="[^"]*color/)
   })
 
   test('a screen that passes no uploads, such as the video detail, draws no day line (creator-analytics#763)', () => {
-    expect(chartsWith(null)).not.toContain('upload-day-line')
+    expect(chartsWith(chartCards)).not.toContain('upload-day-line')
   })
 
   test('with every chart stacked, a second row sits under the first plot, aria-hidden and out of the Tab order, so only the row under the axis is the fieldset with a Tab stop (creator-analytics#763)', () => {
-    const markup = chartsWith(null, uploads)
+    const markup = chartsWith(chartCards, uploads)
     const rows = [...markup.matchAll(/<(\w+) [^>]*class="upload-markers(?: [^"]*)?"[^>]*>/g)]
     const mirror = rows.find(([opening]) => opening.includes('upload-markers-mirror'))
     const mirrorAt = mirror?.index ?? -1
@@ -1621,8 +1619,8 @@ describe('the upload marker row under the metric charts', () => {
   })
 
   test('no uploads in the window, or a screen that passes none, such as the video detail, draws no row', () => {
-    expect(chartsWith(null, [])).not.toContain('upload-markers')
-    expect(chartsWith(null)).not.toContain('upload-markers')
+    expect(chartsWith(chartCards, [])).not.toContain('upload-markers')
+    expect(chartsWith(chartCards)).not.toContain('upload-markers')
   })
 })
 
@@ -1660,7 +1658,7 @@ describe('the metric charts in each view (stillstats#102)', () => {
         total: earningTotal,
         route: { ...defaultRoute, chart: 'daily' },
         navigate: noop,
-        shown: null,
+        shown: chartCards,
         uploads,
       }),
       { ...saved, ...layoutSavedOf(viewPreference) },
@@ -1677,7 +1675,7 @@ describe('the metric charts in each view (stillstats#102)', () => {
         .matchAll(/<th(?: [^>]*)?>(?:<span class="heading-with-info">)?(?:<button[^>]*>)?([^<]*)/g),
     ].map(([, heading]) => heading)
 
-  test('in Revenue only, show the revenue chart alone with the Daily and Running total switch, and no upload marker or upload day line, where Everything shows every chart and the uploads', () => {
+  test('in Revenue only, show the revenue chart alone with the Daily and Running total switch, where Everything shows every chart and the uploads', () => {
     const revenueOnly = chartsIn('revenue', earningDays)
     const everything = chartsIn('everything', earningDays)
 
@@ -1685,8 +1683,6 @@ describe('the metric charts in each view (stillstats#102)', () => {
     expect(revenueOnly).toContain('class="metric-charts-modes"')
     expect(revenueOnly).toContain('>Daily</button>')
     expect(revenueOnly).toContain('>Running total</button>')
-    expect(revenueOnly).not.toContain('upload-markers')
-    expect(revenueOnly).not.toContain('upload-day-line')
     expect(headingsIn(everything)).toEqual([
       'Engaged views and views',
       'Watch hours',
@@ -1710,7 +1706,7 @@ describe('the metric charts in each view (stillstats#102)', () => {
     expect(chartsIn('revenue', earningDays)).toContain('Show revenue sources')
   })
 
-  test("in Revenue only, the charts' placeholder holds one chart's place with no legend, where Everything holds a second stacked chart and the legend", () => {
+  test("in Revenue only, the charts' placeholder holds one chart's place with no legend, where Everything holds the engaged views chart's with the legend", () => {
     const placeholderOf = (viewPreference: 'everything' | 'revenue') =>
       markupOf(
         createElement(MetricChartsPlaceholder, {
@@ -1722,7 +1718,7 @@ describe('the metric charts in each view (stillstats#102)', () => {
 
     expect(chartsIn(placeholderOf('revenue'))).toHaveLength(1)
     expect(placeholderOf('revenue')).not.toContain('placeholder-legend')
-    expect(chartsIn(placeholderOf('everything'))).toHaveLength(2)
+    expect(chartsIn(placeholderOf('everything'))).toHaveLength(1)
     expect(placeholderOf('everything')).toContain('placeholder-legend')
   })
 
@@ -1756,7 +1752,7 @@ test('the numbers table under the metric charts has a caption', () => {
       total: { engagedViews: 1, views: 1, estimatedMinutesWatched: 0 },
       route: { ...defaultRoute, chart: 'daily' },
       navigate: noop,
-      shown: null,
+      shown: chartCards,
     }),
   )
 
@@ -1837,7 +1833,7 @@ test.for(['daily', 'aggregate'] as const)(
         },
         route: { ...defaultRoute, chart: mode },
         navigate: noop,
-        shown: null,
+        shown: chartCards,
       }),
     )
     const { body, foot } = numbersTableCellsOf(markup)
@@ -1898,7 +1894,7 @@ describe('the RPM column of the numbers table', () => {
         total: view.total,
         route: { ...defaultRoute, chart: 'daily' },
         navigate: noop,
-        shown: null,
+        shown: chartCards,
       }),
     )
   }
@@ -2923,6 +2919,8 @@ describe("a video's detail screen in each view (stillstats#104)", () => {
         route: defaultRoute,
         navigate: noop,
         onGiveRevenueConsent: noop,
+        // The channel has revenue consent, so the placeholder holds the revenue chart's place.
+        revenueConsented: true,
       }),
       saved,
     )
@@ -2932,8 +2930,9 @@ describe("a video's detail screen in each view (stillstats#104)", () => {
         /<a [^>]*>([^<]*)<\/a>/g,
       ),
     ].map(([, text]) => text)
+  // A card whose chart the screen draws holds its label in its toggle's button (stillstats#292).
   const cardLabelsIn = (markup: string) =>
-    [...markup.matchAll(/<dt[^>]*>([^<]*)<\/dt>/g)].map(([, label]) => label)
+    [...markup.matchAll(/<dt[^>]*>(.*?)<\/dt>/g)].map(([, label]) => textOf(label ?? ''))
   const chartHeadingsIn = (markup: string) =>
     [...markup.matchAll(/<div class="metric-chart"><h2>([^<]*)<\/h2>/g)].map(
       ([, heading]) => heading,

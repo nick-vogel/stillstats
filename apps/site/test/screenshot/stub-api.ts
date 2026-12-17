@@ -327,7 +327,7 @@ function earlierHistoryOf(
  * the API's `release_date_range_picker` on, the earlier period that matches it (stillstats#533).
  * None for a channel awaiting its first processed day with `matching`, `too_new` when it starts
  * before the channel's creation day, else its totals in the same format and currency, with its
- * stored history's when `history`, and with `charts`, the API's chart flags on (stillstats#281),
+ * stored history's when `history`, and with `charts`, the API's chart grouping on (stillstats#281),
  * its every day, the history's reach on the days it holds when `history`.
  */
 function earlierOf(
@@ -415,7 +415,7 @@ function withoutRevenueConsent(answer: ChannelSummaryAnswer): ChannelSummaryAnsw
 /**
  * The summary's answer, with its earlier range (`earlierOf`) when `compare`, the stored
  * `compareToEarlierRange` on, on any window but lifetime, and its every day with `compareCharts`,
- * the API's chart flags on too (stillstats#281).
+ * the API's chart grouping on too (stillstats#281).
  */
 function summaryOf(
   query: URLSearchParams,
@@ -1374,8 +1374,7 @@ export async function startStubApi(
     if (route === `GET ${channelPath}/summary`) {
       // As the API reads the earlier range (stillstats#248): with the stored preference on.
       const compare = preferences.compareToEarlierRange !== false
-      const compareCharts =
-        compare && flags.release_chart_grouping === true && flags.release_chart_toggles === true
+      const compareCharts = compare && flags.release_chart_grouping === true
       const answer = summaryOf(
         url.searchParams,
         history,
