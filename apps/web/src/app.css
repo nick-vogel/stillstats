@@ -1615,7 +1615,7 @@
 }
 
 .toggle-track {
-  border: 1px solid var(--line);
+  border: 1px solid var(--ink-soft);
   border-radius: 999px;
   background: var(--line);
   pointer-events: none;
@@ -1628,7 +1628,7 @@
   inset-inline-start: 0.125rem;
   width: 1.0625rem;
   height: 1.0625rem;
-  border: 1px solid var(--line);
+  border: 1px solid var(--ink-soft);
   border-radius: 50%;
   background: var(--bg-end);
   translate: 0 -50%;
