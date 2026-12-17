@@ -1582,9 +1582,10 @@
 /* The Change switch with the date range picker on (stillstats issue 533): a sliding toggle on the
    left, centred on the name in bold and the earlier dates under it. The native checkbox stays the
    control, its role, name, description, tab stop and Space key the browser's, laid transparent over
-   the track it draws through the span after it, which carries the state and the focus ring. The
-   wrapper holds the toggle's place at its start, so the dates line up under the name; the label's
-   height keeps a 44px touch target. The thumb's border keeps it in sight in forced colours. */
+   the whole of the toggle's place, 44px tall, while the span after it draws the smaller track and
+   carries the state and the focus ring. The wrapper holds the toggle's place at its start, so the
+   dates line up under the name and the checkbox meets the label with no gap. The thumb's border
+   keeps it in sight in forced colours. */
 .toggled-hint {
   position: relative;
   padding-inline-start: 3.25rem;
@@ -1603,18 +1604,20 @@
   position: absolute;
   inset-inline-start: 0;
   top: 50%;
-  width: 2.5rem;
-  height: 1.5rem;
   margin: 0;
   translate: 0 -50%;
 }
 
 .toggle-switch input {
   z-index: 1;
+  width: 3.25rem;
+  height: 2.75rem;
   opacity: 0;
 }
 
 .toggle-track {
+  width: 2.5rem;
+  height: 1.5rem;
   border: 1px solid var(--ink-soft);
   border-radius: 999px;
   background: var(--line);

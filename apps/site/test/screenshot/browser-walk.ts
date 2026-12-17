@@ -312,7 +312,10 @@
 // panel's last control, leaves it open, or the phone sheet lets focus out (stillstats#498).
 // With the card comparison on too, at 1440x900 in light and dark mode, it fails when the Change
 // toggle, off or on, as Chrome paints it, has no edge pixel of its track at 3:1 against the bar
-// or none of its thumb at 3:1 against the track (stillstats#533).
+// or none of its thumb at 3:1 against the track; and at 1440x900 and 375x812, when the toggle's
+// switch is under 44px by 44px, a point of its place beside or around the track is not its
+// label, or a real press just above the track or just past its end does not turn it
+// (stillstats#533).
 // Then it visits every route again in dark mode, at a 375px phone width, and in both, through the DevTools Emulation domain, each visit's step naming its mode
 // (creator-analytics#382). Neither support item step hides the item, which would take it off every
 // screen after it. It fails on any content security policy violation, and says which route or state
@@ -9337,6 +9340,93 @@ try {
       if (problems.length > 0) throw new Error(`Under 3:1: ${problems.join('; ')}`)
     }),
   )
+
+  // stillstats#533: in light mode at 1440x900 and 375x812, with the toggle on. Fails when the
+  // switch's box is under 44px by 44px, when any point every 2px across the toggle's place, from
+  // the wrapper's start to the label's, 22px above and below the track's centre, is not the
+  // switch's label, or when a real press 4px above the track, or 6px past its end toward the
+  // name, does not turn the switch over.
+  for (const [width, metrics, mobile] of [
+    ['1440x900', wideAt(1440), false],
+    ['375x812', narrow, true],
+  ] as const) {
+    await walk(
+      `state: the Change toggle takes a press anywhere in its 44px place at ${width}`,
+      () =>
+        withFlags(changeToggleFlags, async () => {
+          await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile })
+          const where = `light mode at ${width}`
+          const saved = (await preferencesCall('GET')) as object
+          const problems: string[] = []
+          try {
+            const toggle = await changeToggleShown(where, true)
+            const reach = (await on(
+              toggle,
+              `function () {
+                const label = this.closest('label')
+                const track = label.querySelector('[aria-hidden="true"]').getBoundingClientRect()
+                const input = this.getBoundingClientRect()
+                const start = label.parentElement.getBoundingClientRect().left
+                const end = label.getBoundingClientRect().left
+                const centre = track.top + track.height / 2
+                const missed = []
+                for (let x = start + 0.5; x < end; x += 2) {
+                  for (let y = centre - 21.5; y <= centre + 21.5; y += 2) {
+                    if (document.elementFromPoint(x, y)?.closest('label') !== label) {
+                      missed.push([Math.round(x - start), Math.round(y - centre)])
+                    }
+                  }
+                }
+                return {
+                  width: input.width,
+                  height: input.height,
+                  missed,
+                  above: { x: track.left + track.width / 2, y: track.top - 4 },
+                  beyond: { x: track.right + 6, y: centre },
+                }
+              }`,
+            )) as {
+              width: number
+              height: number
+              missed: [number, number][]
+              above: { x: number; y: number }
+              beyond: { x: number; y: number }
+            }
+            console.log(
+              `stillstats#533 ${where}: the switch's box is ${reach.width}x${reach.height}px, ${reach.missed.length} points of its place miss its label`,
+            )
+            if (reach.width < 44 || reach.height < 44) {
+              problems.push(`the switch's box is ${reach.width}x${reach.height}px`)
+            }
+            if (reach.missed.length > 0) {
+              problems.push(
+                `${reach.missed.length} points miss the label, first at ${JSON.stringify(reach.missed[0])} from the wrapper's start and the track's centre`,
+              )
+            }
+            for (const [name, point] of [
+              ['4px above the track', reach.above],
+              ['6px past the track', reach.beyond],
+            ] as const) {
+              const before = (await evaluate(`${changeToggle}.checked`)) as boolean
+              await pressAt(point.x, point.y)
+              try {
+                await waitFor(
+                  `${changeToggle}.checked === ${!before}`,
+                  'the switch did not turn',
+                  20,
+                )
+              } catch {
+                problems.push(`a press ${name} left the switch ${before ? 'on' : 'off'}`)
+              }
+            }
+          } finally {
+            await preferencesCall('DELETE')
+            if (Object.keys(saved).length > 0) await preferencesCall('PUT', saved)
+          }
+          if (problems.length > 0) throw new Error(`In ${where} ${problems.join('; ')}`)
+        }),
+    )
+  }
 
   // stillstats#280: with `release_chart_grouping` on, which the stub serves for this step alone, in
   // Everything in light mode at 1440px, Last 28 days under Week on the sample channel. The walk
