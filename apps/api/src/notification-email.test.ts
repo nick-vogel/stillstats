@@ -1,5 +1,5 @@
 import { once } from 'node:events'
-import { createServer, request as httpRequest } from 'node:http'
+import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { describe, expect, onTestFinished, test } from 'vitest'
 import { startFakeCloudflareEmail } from '../test/fake-cloudflare-email.ts'
@@ -182,9 +182,7 @@ describe('the Cloudflare Email Service adapter', () => {
     const cloudflare = await startFakeCloudflareEmail()
     expect(new URL(cloudflare.apiRoot).hostname).toBe('127.0.0.1')
 
-    const bystander = createServer((_, res) => {
-      res.writeHead(403, { 'content-type': 'text/plain' }).end('invalid localapi request\n')
-    })
+    const bystander = createServer()
     bystander.listen(0, '127.0.0.1')
     await once(bystander, 'listening')
     onTestFinished(
@@ -196,25 +194,6 @@ describe('the Cloudflare Email Service adapter', () => {
     )
     const { port } = bystander.address() as AddressInfo
 
-    const started = await startFakeCloudflareEmail({ port }).then(
-      (fake) => ({ ok: true as const, fake }),
-      (error: unknown) => ({ ok: false as const, error }),
-    )
-    if (!started.ok) {
-      expect((started.error as NodeJS.ErrnoException).code).toBe('EADDRINUSE')
-      return
-    }
-
-    const url = new URL('/client/v4/accounts/a/email/sending/send', started.fake.apiRoot)
-    const req = httpRequest({
-      hostname: url.hostname,
-      port: Number(url.port),
-      path: url.pathname,
-      method: 'POST',
-      family: 4,
-    })
-    req.end('{}')
-    const [res] = await once(req, 'response')
-    expect(res.statusCode).toBe(200)
+    await expect(startFakeCloudflareEmail({ port })).rejects.toMatchObject({ code: 'EADDRINUSE' })
   })
 })

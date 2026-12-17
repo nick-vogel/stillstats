@@ -4,7 +4,7 @@
 // self-hosted OpenPanel. A real 50 ms timer was rejected: it starts when the relay calls fetch, so
 // under a loaded full run it can fire before the fake reads the request (creator-analytics#261).
 import { once } from 'node:events'
-import { createServer, request as httpRequest } from 'node:http'
+import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { recordingReporter } from '@creator-analytics/reporter'
 import { expect, onTestFinished, test } from 'vitest'
@@ -146,9 +146,7 @@ test('the fake OpenPanel binds 127.0.0.1 and cannot share a port with another 12
   const openPanel = await startFakeOpenPanel()
   expect(new URL(openPanel.apiUrl).hostname).toBe('127.0.0.1')
 
-  const bystander = createServer((_, res) => {
-    res.writeHead(403, { 'content-type': 'text/plain' }).end('invalid localapi request\n')
-  })
+  const bystander = createServer()
   bystander.listen(0, '127.0.0.1')
   await once(bystander, 'listening')
   onTestFinished(
@@ -160,24 +158,5 @@ test('the fake OpenPanel binds 127.0.0.1 and cannot share a port with another 12
   )
   const { port } = bystander.address() as AddressInfo
 
-  const started = await startFakeOpenPanel({ port }).then(
-    (fake) => ({ ok: true as const, fake }),
-    (error: unknown) => ({ ok: false as const, error }),
-  )
-  if (!started.ok) {
-    expect((started.error as NodeJS.ErrnoException).code).toBe('EADDRINUSE')
-    return
-  }
-
-  const url = new URL('/track', started.fake.apiUrl)
-  const req = httpRequest({
-    hostname: url.hostname,
-    port: Number(url.port),
-    path: url.pathname,
-    method: 'POST',
-    family: 4,
-  })
-  req.end('{}')
-  const [res] = await once(req, 'response')
-  expect(res.statusCode).toBe(200)
+  await expect(startFakeOpenPanel({ port })).rejects.toMatchObject({ code: 'EADDRINUSE' })
 })
