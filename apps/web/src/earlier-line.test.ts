@@ -479,6 +479,23 @@ describe('the earlier line pairs its days by matching date (stillstats#534)', ()
   })
 })
 
+test('the hover card keeps no partial count from a point where both sides held the same count', async () => {
+  // Both partial edges hold 18 of 31 days, so the card lists that count twice. Stepping on to a
+  // whole month must leave neither copy behind in the card.
+  matchedApi(daysOf('2025-10-14', 365), daysOf('2024-10-14', 365), { by: 'months', months: 12 })
+  const container = await render('?window=last12months&group=month&chart=daily')
+  const chart = chartIn(container, heading)
+  const plot = chart.querySelector<HTMLElement>('.chart-plot')
+  await readingAt(container, heading, 0)
+  await act(async () => {
+    plot?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+  })
+
+  expect(
+    [...container.querySelectorAll('.chart-hover-card p')].map((line) => line.textContent),
+  ).toEqual(['Nov 2025', 'Engaged views 30', 'Views 60', 'Nov 2024 30'])
+})
+
 describe("the revenue charts' earlier line (stillstats#281)", () => {
   test('a chart draws no earlier line when the earlier days lack its numbers, as when the earlier daily revenue was refused', async () => {
     const earning = (index: number): Partial<ChannelDay> => ({
