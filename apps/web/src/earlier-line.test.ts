@@ -348,10 +348,11 @@ describe('the earlier line pairs its days by matching date (stillstats#534)', ()
       matchedApi(days, earlier, { by: 'yearToDate' })
       const container = await render(address)
 
+      // Points 59 and 60 of 70, reached from the end: ten key steps rather than sixty.
       expect([
         pointCountOf(container, heading),
-        await pointAt(container, heading, 59),
-        await pointAt(container, heading, 60),
+        await pointAt(container, heading, -11),
+        await pointAt(container, heading, -10),
       ]).toEqual([points, ...expected])
     },
   )
@@ -377,7 +378,9 @@ describe('the earlier line pairs its days by matching date (stillstats#534)', ()
       { title: 'Feb 28, 2024', reading: 'Engaged views 730, Views 2, Previous 24 months 830' },
       { title: 'Feb 29, 2024', reading: 'Engaged views 731, Views 2, No matching day in 2022' },
     ])
-  })
+    // Its own limit: each key step redraws 732 points, which takes about 1.3s here and has run
+    // past the default 5s on a loaded CI runner.
+  }, 15_000)
 
   test('weeks pair in order, each labelled with the dates of both its spans, and an extra week has a point of its own', async () => {
     // March 2026 runs Sunday 1 to Tuesday 31, six weeks; February 2026 Sunday 1 to Saturday 28,
