@@ -21,6 +21,33 @@ rendered `<img>`, which is what the tool's tiles have to match.
 > This row is the first demonstration that the "one sample, one day" limit below is real rather than
 > merely prudent.
 
+> **AMENDED 2026-12-17 (stillstats#559): the home feed is measured directly, and the Shorts tab has
+> shrunk.** Measured in a real Chrome, signed in, `en-US`, at window widths 1280 and 1440, by reading
+> each `ytimg.com` image's rendered box in the page, the same grouping as the method below.
+>
+> | Surface               | @1280                  | @1440                  | Tiles read (1280, 1440) |
+> | --------------------- | ---------------------- | ---------------------- | ----------------------- |
+> | Home feed, signed in  | **376 x 211**          | 373 x 210              | 33, 33                  |
+> | Channel Videos tab    | 347 x 195 (unchanged)  | 347 x 195 (unchanged)  | 33 and 43, 3            |
+> | Search results        | 500 x 281 (unchanged)  | 500 x 281 (unchanged)  | 13, 11                  |
+> | Watch page, suggested | 220 x 124 (unchanged)  | **269 x 151**, not 248 | 51, 29                  |
+> | Channel Shorts tab    | **208 x 311**, not 214 | **208 x 311**, not 214 | 60 and 1, 30            |
+>
+> - **The home feed is not the channel Videos tab.** Signed in, it renders videos, and its card is
+>   376 x 211 at 1280, not the 347 x 195 the proxy gave. The proxy row below is right about the
+>   channel Videos tab and wrong about the home feed. The tool now draws both.
+> - **The home feed card shrinks at 1440**, to 373 x 210. At 1440 the side guide was open (240px)
+>   and at 1280 it was collapsed to the 72px mini guide. A likely reason, not measured: the open
+>   guide takes width from the grid.
+> - **The Shorts tab card is 208 x 311 (207.59 x 311.39), still 2:3**, on two channels at 1280 and
+>   one at 1440.
+> - **The 160 x 90, 186 x 278 and 148 x 263 phone rows were not re-measured.** They stand as
+>   recorded on 2026-08-10.
+> - Limits: one day, one signed-in account, so the home feed's content is that account's. The
+>   1280 Videos tab figure is from two channels, the 1440 one from one channel's first three tiles.
+>   The window was resized by hand rather than forced, so 1280 and 1440 are the page's
+>   `innerWidth`, read back before each measurement.
+
 This exists because the approved design's tile sizes were estimated, and **most of them are wrong**.
 The tool's entire premise is that its sizes are real, so an estimated number in this tool is not a
 rounding error, it is the defect the tool is built to prevent.

@@ -19,9 +19,14 @@
  * (2026-08-10), EXCEPT the suggested row, which that file's own header marks as
  * superseded. That row's 220 x 124 comes from
  * `docs/research/youtube-title-typography.md` (2026-08-11), which is also the
- * source for every title value. Those values HAVE landed: all nine tiles carry
+ * source for every title value. Those values HAVE landed: all ten tiles carry
  * a populated `TitleSpec`, and `title-typography-tracing.test.ts` parses that
  * file and fails if any `measured` field stops matching its row.
+ *
+ * BOTH FILES CARRY A 2026-12-17 AMENDMENT (stillstats#559), measured signed in
+ * in a real Chrome, and it is the source for the home feed, channel videos and
+ * Shorts grid tiles. Where an amendment and an older row disagree, the
+ * amendment wins.
  *
  * The 2026-08-11 re-measurement is the reason a per-source note exists at all:
  * it proved these numbers DRIFT. The 2026-08-10 harness was never committed and
@@ -98,11 +103,12 @@ export type TitleSpec = {
   gapPx: number
   /**
    * The title column's width, which is what decides WHICH WORD the clamp cuts.
-   * Never the tile width: YouTube indents the grid card's title by an avatar and
-   * truncates the Shorts card's before a menu button, so the real column runs
-   * 0.55x to 0.96x of the thumbnail. This tool draws neither piece of chrome but
-   * reserves the width they consume, because the cut point is the thing being
-   * previewed.
+   * Rarely the tile width: YouTube indents the home feed's title by an avatar
+   * and truncates the Shorts card's before a menu button, so the real column
+   * runs 0.55x to 0.96x of the thumbnail on every measured surface but one. The
+   * one is a channel's Videos tab, which draws no avatar, so its title runs the
+   * full 1.0x. This tool draws neither piece of chrome but reserves the width it
+   * consumes, because the cut point is the thing being previewed.
    */
   columnPx: number
   /** Overlay only: px from the cover's LEFT edge. */
@@ -321,13 +327,18 @@ const tile = (
 })
 
 /**
- * Five landscape surfaces. One tile per distinct measured surface at the two
+ * Six landscape surfaces. One tile per distinct measured surface at the two
  * gate widths; where a surface returned two values, the larger wins.
  *
- * "Home feed" at both sizes was measured BY PROXY off the channel Videos tab:
- * the logged-out home feed renders no videos at all, and the two use the same
- * `ytd-rich-grid-media` card. The caveat is carried here because these are the
- * two labels a viewer is most likely to challenge.
+ * THE HOME FEED AND A CHANNEL'S VIDEOS TAB ARE TWO TILES, NOT ONE. Until
+ * 2026-12-17 the home feed was measured BY PROXY off the channel Videos tab,
+ * because the logged-out home feed renders no videos at all. Measured signed in
+ * (stillstats#559), the home feed is 376 x 211 at 1280 and the Videos tab is
+ * 347 x 195, and their titles differ too: the home feed indents its title by an
+ * avatar and the Videos tab does not. Nick kept both tiles (2026-12-17).
+ *
+ * The home feed's card is 373 x 210 at 1440, where the side guide was open. The
+ * tool draws the 1280 box, the larger of the two.
  */
 export const LANDSCAPE_TILES: readonly TileSize[] = [
   // Row: "Search results @1280 and @1440". Weight 400, not 500: desktop search
@@ -362,17 +373,35 @@ export const LANDSCAPE_TILES: readonly TileSize[] = [
     descriptionLines: 4,
     durationBadge: { rightPx: 8, bottomPx: 8 },
   },
-  // Row: "Grid card (channel videos, proxy for home feed) @1280 and @1440".
-  // The 306px column is 0.88x the tile: YouTube indents it by an avatar.
+  // Row: "Home feed, signed in @1280", the 2026-12-17 amendment. The measured
+  // column is 331.99px, indented 44px by the avatar and its margin; it ships as
+  // the tile less that indent, 376 - 44, so the column never outgrows the tile.
   {
-    ...tile(347, 195, '16/9', 'Home feed', {
+    ...tile(376, 211, '16/9', 'Home feed', {
       fontSizePx: 16,
       fontWeight: 500,
       lineHeightPx: 22,
       lineClamp: 2,
       placement: 'below',
-      gapPx: 13,
-      columnPx: 306,
+      gapPx: 12,
+      columnPx: 332,
+      colorVar: '--text-primary',
+      provenance: 'measured',
+    }),
+    durationBadge: { rightPx: 8, bottomPx: 8 },
+  },
+  // Row: "Channel Videos tab @1280, @1440", the 2026-12-17 amendment. No avatar
+  // on a channel's own tab, so the title runs the cover's full width: 347.33px
+  // on a 347.33px cover, shipped as the 347 tile's own width.
+  {
+    ...tile(347, 195, '16/9', 'Channel videos', {
+      fontSizePx: 16,
+      fontWeight: 500,
+      lineHeightPx: 22,
+      lineClamp: 2,
+      placement: 'below',
+      gapPx: 12,
+      columnPx: 347,
       colorVar: '--text-primary',
       provenance: 'measured',
     }),
@@ -405,9 +434,10 @@ export const LANDSCAPE_TILES: readonly TileSize[] = [
      * "Watch suggested, landscape @1280x1080 | 220x124 | 4px | 4px", in the
      * white skin, and the same 4px inset as the duration badge on the same
      * tile: the file's stated rule is that the New badge takes the duration
-     * badge's inset from the opposite corner. The other three landscape tiles
-     * were measured and found without it: the grid rendered the word nowhere,
-     * and the landscape search tile carried none on any of 50 cards.
+     * badge's inset from the opposite corner. The other measured landscape
+     * tiles were found without it: the channel Videos grid rendered the word
+     * nowhere, the landscape search tile carried none on any of 50 cards, and
+     * the signed-in home feed carried none on 66 cards (2026-12-17).
      */
     newBadge: {
       leftPx: 4,
@@ -435,7 +465,7 @@ export const LANDSCAPE_TILES: readonly TileSize[] = [
   },
   // NO measurement row exists: 72px is not a YouTube context, so this whole
   // record is EXTRAPOLATED from the smallest measured type in the set. The
-  // column is the full tile width, the one place this module uses the 1.0x ratio
+  // column is the full tile width, the one unmeasured use of the 1.0x ratio
   // it elsewhere calls a design defect, because the plate reserves no chrome and
   // a narrower column would clip a 72px title to nothing.
   tile(
@@ -464,15 +494,17 @@ export const LANDSCAPE_TILES: readonly TileSize[] = [
  * ones: they are where a Shorts design actually loses content.
  */
 export const SHORTS_TILES: readonly TileSize[] = [
-  // Row: "Channel Shorts tab @1280 and @1440".
-  tile(214, 321, '2/3', 'Shorts grid, cropped to 2:3', {
+  // Row: "Channel Shorts tab @1280, @1440", the 2026-12-17 amendment, which
+  // replaces 214 x 321. The cover is 207.59 x 311.39 and the column 171.59px,
+  // 36px short of it for the menu button; it ships as 208 - 36.
+  tile(208, 311, '2/3', 'Shorts grid, cropped to 2:3', {
     fontSizePx: 16,
     fontWeight: 500,
     lineHeightPx: 22,
     lineClamp: 2,
     placement: 'below',
-    gapPx: 9,
-    columnPx: 153,
+    gapPx: 8,
+    columnPx: 172,
     colorVar: '--text-primary',
     provenance: 'measured',
   }),

@@ -90,6 +90,22 @@ Measured from the thumbnail's bottom-right corner to the CHIP's, not to its text
 | Suggested, beside a video, 220 x 124 | 220x124 and 248x139 | 4px   | 4px    |
 | Home feed on a phone, 160 x 90       | 160x90              | 5px   | 5px    |
 
+> **AMENDED 2026-12-17 (stillstats#559), signed in, in a real Chrome.** The row above named "Home
+> feed, 347 x 195" is the channel Videos tab, which stood in for the home feed. Both are now
+> measured directly, and both sit at 8px and 8px:
+>
+> | Tool surface                 | Measured box | Right | Bottom | Badges read (1280, 1440) |
+> | ---------------------------- | ------------ | ----- | ------ | ------------------------ |
+> | Home feed, 376 x 211         | 376x211      | 8px   | 8px    | 31, 31                   |
+> | Channel videos, 347 x 195    | 347x195      | 8px   | 8px    | 43, 3                    |
+> | Search results, 500 x 281    | 500x281      | 8px   | 8px    | 12, 11                   |
+> | Suggested, 220 x 124 (@1280) | 220x124      | 4px   | 4px    | 51                       |
+> | Suggested @1440              | 269x151      | 8px   | 8px    | 29                       |
+>
+> One search badge at 1280 read 4px and 4px on one run of two; the other 12 on that page read 8px.
+> **The suggested rail's 4px is a property of its 220px size, not of the rail**: at 1440 the same
+> rail draws 269px tiles with the 8px inset. The tool draws the 1280 tile, so it keeps 4px.
+
 **Search and the home feed are the same, and the two smaller surfaces each differ.** Three values,
 not two. The correction subtracted the same 4px and 1px from every row, so it did not change how
 many distinct offsets there are; what it changed is that right now equals bottom within each pair,
