@@ -17,9 +17,8 @@ import type {
   RefusalAnswer,
 } from '@creator-analytics/api-types'
 import { memberships, type WebDatabase, type WorkerDatabase } from '@creator-analytics/database'
-import { type FindJobs, test } from '@creator-analytics/database/testing'
+import { type FindJobs, type TestClock, test } from '@creator-analytics/database/testing'
 import type { FakeStripe } from '@creator-analytics/fake-stripe'
-import { eq } from 'drizzle-orm'
 import { describe, expect } from 'vitest'
 import type { Browser } from '../test/browser.ts'
 import { seedChannel, signIn, userIdOf } from '../test/flows.ts'
@@ -57,23 +56,15 @@ async function connectChannel(api: StartedApi, browser: Browser, youtubeChannelI
  * The owner's `count` channels, connected in order, subscribed to one block at the kept price, as
  * the Checkout event records it and Stripe holds it.
  */
-async function subscribedOwner(
-  web: WebDatabase,
-  worker: WorkerDatabase,
-  api: StartedApi,
-  count = 5,
-) {
+async function subscribedOwner(web: WebDatabase, clock: TestClock, api: StartedApi, count = 5) {
   const browser = await signIn(api, owner)
   const owned: string[] = []
-  for (let n = 1; n <= count; n++) owned.push(await connectChannel(api, browser, `UC-block-${n}`))
-  // The test's one transaction gives every membership the same now(), so each gets its own here.
-  for (const [n, channelId] of owned.entries()) {
-    await worker.forChannel(channelId, (tx) =>
-      tx.sql
-        .update(memberships)
-        .set({ createdAt: new Date(Date.UTC(2026, 10, 1, 12, n)) })
-        .where(eq(memberships.channelId, channelId)),
-    )
+  // Each connect its own minute, the last at the clock's reading, as production gives each connect
+  // its own time. The clock reads where it was once they are done.
+  const last = clock.now().getTime()
+  for (let n = 1; n <= count; n++) {
+    clock.set(new Date(last - (count - n) * 60_000))
+    owned.push(await connectChannel(api, browser, `UC-block-${n}`))
   }
   const userId = await userIdOf(web, owner.email)
   const stripe = fakeStripeOf(api)
@@ -143,10 +134,10 @@ async function downloadsOf(findJobs: FindJobs, channelId: string) {
 describe('seam 1: the owner previews one more block, read from Stripe (stillstats#22)', () => {
   test("the preview answers the subscription's own price, Stripe's prorated charge and the proration date it asked Stripe for at one block more", async ({
     web,
-    worker,
+    clock,
   }) => {
     const api = await startApi(web, { billing: testBilling })
-    const { browser, stripe } = await subscribedOwner(web, worker, api)
+    const { browser, stripe } = await subscribedOwner(web, clock, api)
 
     const before = nowSeconds()
     const response = await preview(browser)
@@ -179,10 +170,10 @@ describe('seam 1: the owner previews one more block, read from Stripe (stillstat
 
   test('a preview with a proration Stripe already holds pending, which an immediate charge leaves out, answers only its own prorated charge', async ({
     web,
-    worker,
+    clock,
   }) => {
     const api = await startApi(web, { billing: testBilling })
-    const { browser, stripe } = await subscribedOwner(web, worker, api)
+    const { browser, stripe } = await subscribedOwner(web, clock, api)
     // A pending proration invoice item from ten days ago, as a change made in Stripe's dashboard
     // leaves one, at the seeded amount.
     const tenDaysAgo = nowSeconds() - 10 * 86_400
@@ -209,10 +200,10 @@ describe('seam 1: the owner previews one more block, read from Stripe (stillstat
 describe('seam 1: the owner adds a block, usable at once (stillstats#22)', () => {
   test("the confirm charges the block at once from the preview's proration date, pending if the payment fails, under a key that names that date, and the charge is the preview's", async ({
     web,
-    worker,
+    clock,
   }) => {
     const api = await startApi(web, { billing: testBilling })
-    const { browser, stripe } = await subscribedOwner(web, worker, api)
+    const { browser, stripe } = await subscribedOwner(web, clock, api)
     const previewed = (await (await preview(browser)).json()) as BlockPreviewAnswer
 
     const response = await addBlock(browser, {
@@ -250,11 +241,11 @@ describe('seam 1: the owner adds a block, usable at once (stillstats#22)', () =>
 
   test('a declined card adds no block: the confirm voids the invoice at once and is refused 402 payment_declined, and nothing is recorded or downloaded', async ({
     web,
-    worker,
     findJobs,
+    clock,
   }) => {
     const api = await startApi(web, { billing: testBilling })
-    const { browser, stripe, owned } = await subscribedOwner(web, worker, api)
+    const { browser, stripe, owned } = await subscribedOwner(web, clock, api)
     const fifth = owned[4] ?? ''
     const downloadsBefore = (await downloadsOf(findJobs, fifth)).length
     stripe.setCard('sub_test_stillstats', 'declines')
@@ -274,10 +265,10 @@ describe('seam 1: the owner adds a block, usable at once (stillstats#22)', () =>
 
   test("a card that needs 3D Secure adds no block yet: the confirm keeps the invoice and is refused 402 payment_action_required with its hosted page, and the webhook's event records the raise once it is paid", async ({
     web,
-    worker,
+    clock,
   }) => {
     const api = await startApi(web, { billing: testBilling })
-    const { browser, stripe, userId, owned } = await subscribedOwner(web, worker, api)
+    const { browser, stripe, userId, owned } = await subscribedOwner(web, clock, api)
     stripe.setCard('sub_test_stillstats', 'needs_authentication')
 
     const response = await addPreviewed(browser)
@@ -301,10 +292,10 @@ describe('seam 1: the owner adds a block, usable at once (stillstats#22)', () =>
 
   test("an event that carries the add's pending update records the quantity Stripe holds, not the pending one", async ({
     web,
-    worker,
+    clock,
   }) => {
     const api = await startApi(web, { billing: testBilling })
-    const { browser, userId, owned } = await subscribedOwner(web, worker, api)
+    const { browser, userId, owned } = await subscribedOwner(web, clock, api)
 
     const waiting = await deliverStripeEvent(
       api,
@@ -325,10 +316,10 @@ describe('seam 1: the owner adds a block, usable at once (stillstats#22)', () =>
 
   test("a void of a declined add's invoice that fails answers 500 with the void's failure reported, records nothing, and leaves Stripe's quantity", async ({
     web,
-    worker,
+    clock,
   }) => {
     const api = await startApi(web, { billing: testBilling })
-    const { browser, stripe } = await subscribedOwner(web, worker, api)
+    const { browser, stripe } = await subscribedOwner(web, clock, api)
     stripe.setCard('sub_test_stillstats', 'declines')
     stripe.failVoids(500)
 
@@ -347,10 +338,10 @@ describe('seam 1: the owner adds a block, usable at once (stillstats#22)', () =>
 
   test('a proration date after now, or before the paid period, is refused 409 preview_expired, and nothing is updated', async ({
     web,
-    worker,
+    clock,
   }) => {
     const api = await startApi(web, { billing: testBilling })
-    const { browser, stripe } = await subscribedOwner(web, worker, api)
+    const { browser, stripe } = await subscribedOwner(web, clock, api)
     const periodStartSeconds = periodEndSeconds - 30 * 86_400
 
     const answers = []
@@ -368,11 +359,11 @@ describe('seam 1: the owner adds a block, usable at once (stillstats#22)', () =>
 
   test("the new slots count in the next answer with no webhook delivered, and the fifth channel's history downloads now", async ({
     web,
-    worker,
     findJobs,
+    clock,
   }) => {
     const api = await startApi(web, { billing: testBilling })
-    const { browser, owned } = await subscribedOwner(web, worker, api)
+    const { browser, owned } = await subscribedOwner(web, clock, api)
     const fifth = owned[4] ?? ''
     // The connect queued the channel's first download; the add queues its own.
     const before = new Set((await downloadsOf(findJobs, fifth)).map(({ id }) => id))
@@ -391,10 +382,10 @@ describe('seam 1: the owner adds a block, usable at once (stillstats#22)', () =>
 
   test("the webhook's event of the raise changes nothing, and an older one at one block delivered late takes nothing back", async ({
     web,
-    worker,
+    clock,
   }) => {
     const api = await startApi(web, { billing: testBilling })
-    const { browser, userId, owned } = await subscribedOwner(web, worker, api)
+    const { browser, userId, owned } = await subscribedOwner(web, clock, api)
     await addBlock(browser, { blocks: 2, prorationDate: nowSeconds() })
 
     const raised = await deliverStripeEvent(
@@ -420,10 +411,10 @@ describe('seam 1: the owner adds a block, usable at once (stillstats#22)', () =>
 
   test('a second confirm of the same preview, as a second click sends, is refused with blocks_changed and buys nothing', async ({
     web,
-    worker,
+    clock,
   }) => {
     const api = await startApi(web, { billing: testBilling })
-    const { browser, stripe } = await subscribedOwner(web, worker, api)
+    const { browser, stripe } = await subscribedOwner(web, clock, api)
     const confirm = { blocks: 2, prorationDate: nowSeconds() }
     await addBlock(browser, confirm)
 
@@ -435,12 +426,9 @@ describe('seam 1: the owner adds a block, usable at once (stillstats#22)', () =>
     expect((await entitlementsOf(browser)).blocks).toBe(2)
   })
 
-  test('a Stripe failure on the update answers 500 and records nothing', async ({
-    web,
-    worker,
-  }) => {
+  test('a Stripe failure on the update answers 500 and records nothing', async ({ web, clock }) => {
     const api = await startApi(web, { billing: testBilling })
-    const { browser, stripe, owned } = await subscribedOwner(web, worker, api)
+    const { browser, stripe, owned } = await subscribedOwner(web, clock, api)
     stripe.failUpdates(500)
 
     const response = await addBlock(browser, { blocks: 2, prorationDate: nowSeconds() })
@@ -456,9 +444,10 @@ describe('seam 1: who may add a block (stillstats#22)', () => {
   test('the owner of a live paid subscription may add a block, and a member of their channel, who holds none, may not', async ({
     web,
     worker,
+    clock,
   }) => {
     const api = await startApi(web, { billing: testBilling })
-    const { browser, owned } = await subscribedOwner(web, worker, api)
+    const { browser, owned } = await subscribedOwner(web, clock, api)
     const memberBrowser = await signIn(api, member)
     await addMember(web, worker, owned[0] ?? '')
 
@@ -472,9 +461,10 @@ describe('seam 1: who may add a block (stillstats#22)', () => {
   test('a member who holds no subscription is refused with not_subscribed, and Stripe is asked nothing', async ({
     web,
     worker,
+    clock,
   }) => {
     const api = await startApi(web, { billing: testBilling })
-    const { owned, stripe } = await subscribedOwner(web, worker, api)
+    const { owned, stripe } = await subscribedOwner(web, clock, api)
     const memberBrowser = await signIn(api, member)
     await addMember(web, worker, owned[0] ?? '')
     const asked = stripe.requests.length
@@ -490,10 +480,10 @@ describe('seam 1: who may add a block (stillstats#22)', () => {
 
   test('an owner whose subscription ended is refused with not_subscribed, may subscribe through Checkout instead, and Stripe is asked nothing', async ({
     web,
-    worker,
+    clock,
   }) => {
     const api = await startApi(web, { billing: testBilling })
-    const { browser, userId, stripe } = await subscribedOwner(web, worker, api)
+    const { browser, userId, stripe } = await subscribedOwner(web, clock, api)
     await deliverStripeEvent(api, subscriptionDeletedEvent({ userId, endedAt: new Date() }))
     const asked = stripe.requests.length
 
@@ -508,10 +498,10 @@ describe('seam 1: who may add a block (stillstats#22)', () => {
 
   test('a count other than one block more than Stripe holds is refused with blocks_changed, and nothing is updated', async ({
     web,
-    worker,
+    clock,
   }) => {
     const api = await startApi(web, { billing: testBilling })
-    const { browser, stripe } = await subscribedOwner(web, worker, api)
+    const { browser, stripe } = await subscribedOwner(web, clock, api)
 
     const response = await addBlock(browser, { blocks: 3, prorationDate: nowSeconds() })
 
@@ -529,9 +519,9 @@ describe('seam 1: who may add a block (stillstats#22)', () => {
     [{ blocks: 2 }],
     [{ blocks: 2, prorationDate: '1795000000' }],
     [{ blocks: 2, prorationDate: 1795000000.5 }],
-  ])('a body of %j is refused with invalid_blocks', async ([body], { web, worker }) => {
+  ])('a body of %j is refused with invalid_blocks', async ([body], { web, clock }) => {
     const api = await startApi(web, { billing: testBilling })
-    const { browser, stripe } = await subscribedOwner(web, worker, api)
+    const { browser, stripe } = await subscribedOwner(web, clock, api)
 
     const response = await addBlock(browser, body)
 
@@ -557,8 +547,8 @@ describe('seam 1: who may add a block (stillstats#22)', () => {
 
 describe('seam 1: an add and a pending block removal (stillstats#23)', () => {
   /** The owner's five channels on 2 blocks, as Stripe holds them and its event records them. */
-  async function twoBlockOwner(web: WebDatabase, worker: WorkerDatabase, api: StartedApi) {
-    const subscribed = await subscribedOwner(web, worker, api)
+  async function twoBlockOwner(web: WebDatabase, clock: TestClock, api: StartedApi) {
+    const subscribed = await subscribedOwner(web, clock, api)
     const { userId, stripe } = subscribed
     stripe.addSubscription({
       id: 'sub_test_stillstats',
@@ -579,8 +569,8 @@ describe('seam 1: an add and a pending block removal (stillstats#23)', () => {
   }
 
   /** The owner on 2 blocks, with a removal of one confirmed, as remove-block.test.ts makes it. */
-  async function removingOwner(web: WebDatabase, worker: WorkerDatabase, api: StartedApi) {
-    const subscribed = await twoBlockOwner(web, worker, api)
+  async function removingOwner(web: WebDatabase, clock: TestClock, api: StartedApi) {
+    const subscribed = await twoBlockOwner(web, clock, api)
     const { browser, stripe, owned } = subscribed
     // Five Pro channels on 2 blocks: the newest leaves.
     const removed = await browser.postJson('/api/me/block-removal', {
@@ -595,10 +585,10 @@ describe('seam 1: an add and a pending block removal (stillstats#23)', () => {
 
   test('an add while a removal is pending is refused with removal_pending, and Stripe updates no subscription, since its next phase would overwrite the raise', async ({
     web,
-    worker,
+    clock,
   }) => {
     const api = await startApi(web, { billing: testBilling })
-    const { browser, stripe } = await removingOwner(web, worker, api)
+    const { browser, stripe } = await removingOwner(web, clock, api)
 
     const previewed = await preview(browser)
     const added = await addBlock(browser, { blocks: 3, prorationDate: nowSeconds() })
@@ -611,10 +601,10 @@ describe('seam 1: an add and a pending block removal (stillstats#23)', () => {
 
   test('an add while Stripe holds a schedule Stillstats has no record of, as a removal whose phases and release both failed leaves, is refused with removal_pending, and Stripe updates no subscription', async ({
     web,
-    worker,
+    clock,
   }) => {
     const api = await startApi(web, { billing: testBilling })
-    const { browser, stripe, owned } = await twoBlockOwner(web, worker, api)
+    const { browser, stripe, owned } = await twoBlockOwner(web, clock, api)
     stripe.failSchedules(500, 'update', 'release')
     const removed = await browser.postJson('/api/me/block-removal', {
       blocks: 1,
@@ -633,10 +623,10 @@ describe('seam 1: an add and a pending block removal (stillstats#23)', () => {
 
   test("an add after Stripe made the cut but before the cut's event is recorded is refused with removal_pending, and Stripe is asked nothing, so the event still clears the removal", async ({
     web,
-    worker,
+    clock,
   }) => {
     const api = await startApi(web, { billing: testBilling })
-    const { browser, userId, stripe, schedule } = await removingOwner(web, worker, api)
+    const { browser, userId, stripe, schedule } = await removingOwner(web, clock, api)
     stripe.enterNextPhase(schedule)
     const requestsBefore = stripe.requests.length
 
@@ -663,12 +653,12 @@ describe('seam 1: an add and a pending block removal (stillstats#23)', () => {
 
   test('an add after the cut, whose schedule the webhook failed to release, releases the finished schedule first, then raises', async ({
     web,
-    worker,
+    clock,
   }) => {
     // A day into the period the cut starts, so the add's proration date falls inside it.
     const afterCut = new Date(periodEnd.getTime() + 86_400_000)
     const api = await startApi(web, { billing: testBilling, clock: () => afterCut })
-    const { browser, userId, stripe, schedule } = await removingOwner(web, worker, api)
+    const { browser, userId, stripe, schedule } = await removingOwner(web, clock, api)
     stripe.enterNextPhase(schedule)
     stripe.failSchedules(500, 'release')
     const cut = await deliverStripeEvent(

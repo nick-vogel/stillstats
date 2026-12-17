@@ -83,6 +83,34 @@ describe('enqueue', () => {
     expect(ids[1]).toBeNull()
   })
 
+  // The slot and the creation time follow the scope's clock, not Postgres's, so a test that moves
+  // its clock past a window can send the same throttled job again (stillstats#540). The years lie
+  // far from the machine's clock, so a slot read off Postgres's own clock can never fall on them.
+  test("a throttled job sent again once the scope's clock has passed its time slot is a second job", async ({
+    worker,
+    clock,
+    findJobs,
+  }) => {
+    const channelId = randomUUID()
+    const throttle = { key: channelId, seconds: 60 }
+    const send = () =>
+      worker.forChannel(channelId, (scope) =>
+        scope.enqueue('probeConnection', { channelId }, { throttle }),
+      )
+
+    clock.set(new Date('2001-02-03T04:05:06.000Z'))
+    const first = await send()
+    clock.set(new Date('2001-02-03T04:06:06.000Z'))
+    const second = await send()
+
+    const jobs = await findJobs('probeConnection')
+    expect(second).not.toBeNull()
+    expect(jobs.map((job) => ({ id: job.id, createdOn: job.createdOn.toISOString() }))).toEqual([
+      { id: first, createdOn: '2001-02-03T04:05:06.000Z' },
+      { id: second, createdOn: '2001-02-03T04:06:06.000Z' },
+    ])
+  })
+
   // pg-boss holds one job per queue, key and slot start, whatever the window, so a day's slot and
   // the first shorter slot of that day share a start. The same window here makes the starts equal
   // at any time of day.
@@ -102,7 +130,7 @@ describe('enqueue', () => {
       ),
     ])
 
-    // Both are created at the transaction's one time, so they come back in no set order.
+    // Both are created at the scope's one clock reading, so they come back in no set order.
     const jobs = await findJobs('probeConnection')
     expect(ids).not.toContain(null)
     expect(jobs.map((job) => job.id).sort()).toEqual([...ids].sort())

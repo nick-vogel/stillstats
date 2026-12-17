@@ -12,10 +12,10 @@ import {
   type FindJobs,
   ownerOf,
   recordUserSubscription,
+  type TestClock,
   test,
 } from '@creator-analytics/database/testing'
 import { entitlementOf } from '@creator-analytics/entitlements'
-import { eq } from 'drizzle-orm'
 import { describe, expect } from 'vitest'
 import { channelsOf, connect, seedChannel, signIn, userIdOf } from '../test/flows.ts'
 import { type StartedApi, startApi } from '../test/start-api.ts'
@@ -554,11 +554,16 @@ async function blockOwnerWithChannels(
   web: WebDatabase,
   worker: WorkerDatabase,
   api: StartedApi,
+  clock: TestClock,
   count: number,
 ) {
   const browser = await signIn(api, blockOwner)
   const owned: string[] = []
+  // Each connect its own minute, the last at the clock's reading, as production gives each connect
+  // its own time. The clock reads where it was once they are done.
+  const last = clock.now().getTime()
   for (let n = 1; n <= count; n++) {
+    clock.set(new Date(last - (count - n) * 60_000))
     const before = new Set((await channelsOf(browser)).channels.map(({ id }) => id))
     api.google.pickChannel(`UC-block-${n}`)
     await connect(browser)
@@ -567,16 +572,6 @@ async function blockOwnerWithChannels(
     owned.push(added.id)
   }
   const userId = await userIdOf(web, blockOwner.email)
-  // The test's one transaction gives every membership the connect writes the same now(), where
-  // production gives each connect its own, so each channel gets its connection time here.
-  for (const [n, channelId] of owned.entries()) {
-    await worker.forChannel(channelId, (tx) =>
-      tx.sql
-        .update(memberships)
-        .set({ createdAt: new Date(Date.UTC(2026, 10, 1, 12, n)) })
-        .where(eq(memberships.channelId, channelId)),
-    )
-  }
   const other = await signIn(api, owner)
   api.google.pickChannel('UC-block-held')
   await connect(other)
@@ -594,9 +589,10 @@ describe("seam 1: a block of Pro covers up to 4 of the user's channels (stillsta
     web,
     worker,
     findJobs,
+    clock,
   }) => {
     const api = await startApi(web, { billing: testBilling })
-    const { userId, owned, held } = await blockOwnerWithChannels(web, worker, api, 5)
+    const { userId, owned, held } = await blockOwnerWithChannels(web, worker, api, clock, 5)
     const before = (await findJobs('ensureReportingJob')).map((job) => job.id)
 
     await deliver(api, subscriptionCheckoutEvent({ userId }))
@@ -618,9 +614,10 @@ describe("seam 1: a block of Pro covers up to 4 of the user's channels (stillsta
   test("a subscription's quantity is its blocks: two cover the fifth channel too", async ({
     web,
     worker,
+    clock,
   }) => {
     const api = await startApi(web, { billing: testBilling })
-    const { userId, owned } = await blockOwnerWithChannels(web, worker, api, 5)
+    const { userId, owned } = await blockOwnerWithChannels(web, worker, api, clock, 5)
 
     await deliver(api, subscriptionCreatedEvent({ userId, quantity: 2 }))
 
@@ -636,7 +633,7 @@ describe("seam 1: a block of Pro covers up to 4 of the user's channels (stillsta
   }) => {
     clock.set(new Date('2026-11-26T12:00:00.000Z'))
     const api = await startApi(web, { billing: testBilling })
-    const { userId, owned } = await blockOwnerWithChannels(web, worker, api, 5)
+    const { userId, owned } = await blockOwnerWithChannels(web, worker, api, clock, 5)
     const subscribedAt = new Date('2026-11-17T12:00:00.000Z')
     const endedAt = new Date('2026-11-20T12:00:00.000Z')
     await deliver(api, subscriptionCreatedEvent({ userId, created: subscribedAt }))
@@ -675,9 +672,9 @@ describe("seam 1: a block of Pro covers up to 4 of the user's channels (stillsta
     expect(returned).toEqual([paid, paid, paid, paid, { tier: 'free', purgeDate: null }])
   })
 
-  test('an update records the quantity it carries', async ({ web, worker }) => {
+  test('an update records the quantity it carries', async ({ web, worker, clock }) => {
     const api = await startApi(web, { billing: testBilling })
-    const { userId } = await blockOwnerWithChannels(web, worker, api, 1)
+    const { userId } = await blockOwnerWithChannels(web, worker, api, clock, 1)
     await deliver(api, subscriptionCheckoutEvent({ userId }))
 
     await deliver(api, subscriptionUpdatedEvent({ userId, quantity: 3 }))
