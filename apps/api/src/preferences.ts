@@ -17,7 +17,7 @@ import {
   visibilities,
 } from '@creator-analytics/api-types'
 import { preferences, type Scoped, setting } from '@creator-analytics/database'
-import { eq, sql } from 'drizzle-orm'
+import { eq } from 'drizzle-orm'
 import { isOneOf } from './one-of.ts'
 
 function isBoolean(value: unknown): boolean {
@@ -94,13 +94,16 @@ function answerOf(row: typeof preferences.$inferSelect | undefined): Preferences
   })
 }
 
-// The row's columns for the values given. The server stamps each dismissal's time; the web app
-// never sends one.
-function columnsOf({ supportPromptDismissed, upgradePromptDismissed, ...values }: Preferences) {
+// The row's columns for the values given. The server stamps each dismissal's time, the scope's
+// clock reading `now`; the web app never sends one.
+function columnsOf(
+  { supportPromptDismissed, upgradePromptDismissed, ...values }: Preferences,
+  now: Date,
+) {
   return {
     ...values,
-    ...(supportPromptDismissed ? { supportPromptDismissedAt: sql`now()` } : {}),
-    ...(upgradePromptDismissed ? { upgradePromptDismissedAt: sql`now()` } : {}),
+    ...(supportPromptDismissed ? { supportPromptDismissedAt: now } : {}),
+    ...(upgradePromptDismissed ? { upgradePromptDismissedAt: now } : {}),
   }
 }
 
@@ -126,7 +129,7 @@ export async function savePreferences(
   values: Preferences,
 ): Promise<Preferences> {
   if (Object.keys(values).length === 0) return readPreferences(tx)
-  const columns = columnsOf(values)
+  const columns = columnsOf(values, tx.now)
   const [row] = await tx.sql
     .insert(preferences)
     .values({ userId: setting('app.user_id'), ...columns })

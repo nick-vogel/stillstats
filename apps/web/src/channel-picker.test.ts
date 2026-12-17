@@ -61,7 +61,7 @@ describe('the route after a switch of channel', () => {
   })
 
   test.each([
-    ["a video's detail screen", { video: 'dQw4w9WgXcQ' }],
+    ["a video's detail screen", { video: 'Kp4xW9rT2mE' }],
     ['Settings', { settings: true }],
   ] as const)("from %s, opens the new channel's channel screen", (_screen, screen) => {
     const route = {

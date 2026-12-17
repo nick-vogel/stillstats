@@ -473,7 +473,7 @@ describe("the creator's Shorts tab", () => {
   test.each([
     ['the home feed', '/'],
     ['a channel Home tab', '/@someone_else'],
-    ['a watch page', '/watch?v=dQw4w9WgXcQ'],
+    ['a watch page', '/watch?v=Kp4xW9rT2mE'],
   ])(
     '#138 F4.3 on the Shorts tab: arriving from %s, YouTube drawing the grid before the URL moves, shows the pills and sends one extension_surface_shown',
     async (_, from) => {

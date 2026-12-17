@@ -60,6 +60,10 @@ export interface TestClock {
   now(): Date
   set(time: Date): void
   advance(ms: number): void
+  /** Whether the test set the clock, which then stays where it was set or advanced to. */
+  isSet(): boolean
+  /** Lets the clock follow system time again, as it did before the test set it. */
+  reset(): void
 }
 
 function testClock(): TestClock {
@@ -72,6 +76,10 @@ function testClock(): TestClock {
     },
     advance(ms) {
       pinned = new Date(now().getTime() + ms)
+    },
+    isSet: () => pinned !== undefined,
+    reset() {
+      pinned = undefined
     },
   }
 }

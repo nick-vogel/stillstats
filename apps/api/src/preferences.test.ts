@@ -18,11 +18,14 @@ import {
   viewPreferences,
   visibilities,
 } from '@creator-analytics/api-types'
-import { test } from '@creator-analytics/database/testing'
+import { preferences } from '@creator-analytics/database'
+import { seedUser, test } from '@creator-analytics/database/testing'
+import { eq } from 'drizzle-orm'
 import { describe, expect } from 'vitest'
 import type { Browser } from '../test/browser.ts'
 import { savePreferences, signIn } from '../test/flows.ts'
 import { startApi } from '../test/start-api.ts'
+import { savePreferences as savePreferenceValues } from './preferences.ts'
 
 // The app versions of the test build's release notes, fixtureContentRoot's.
 const appVersionsInTheBuild = ['2026.11.9', '2026.11.9.1']
@@ -552,5 +555,33 @@ describe('seam 1: the signed-in user’s preferences', () => {
     const other = await signIn(api, otherCreator)
 
     expect(await read(other)).toEqual({ status: 200, body: answerDefaults })
+  })
+})
+
+// The dismissals' times are read off the scope's clock, as every other time the product writes, so
+// a test that moves its clock sees them move (stillstats#540). The years lie far from the machine's
+// clock, so a time read off Postgres's own clock can never fall on them.
+describe("a prompt dismissal's time", () => {
+  test("is the scope's clock reading when it was dismissed", async ({ web, clock }) => {
+    const userId = 'preferences-dismissal-times'
+    await seedUser(web, userId)
+
+    clock.set(new Date('2001-02-03T04:05:06.000Z'))
+    await web.asUser(userId, (tx) => savePreferenceValues(tx, { supportPromptDismissed: true }))
+    clock.set(new Date('2099-08-07T06:05:04.000Z'))
+    await web.asUser(userId, (tx) => savePreferenceValues(tx, { upgradePromptDismissed: true }))
+
+    const rows = await web.asUser(userId, (tx) =>
+      tx.sql
+        .select({
+          support: preferences.supportPromptDismissedAt,
+          upgrade: preferences.upgradePromptDismissedAt,
+        })
+        .from(preferences)
+        .where(eq(preferences.userId, userId)),
+    )
+    expect(
+      rows.map(({ support, upgrade }) => [support?.toISOString(), upgrade?.toISOString()]),
+    ).toEqual([['2001-02-03T04:05:06.000Z', '2099-08-07T06:05:04.000Z']])
   })
 })
