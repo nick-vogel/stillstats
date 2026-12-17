@@ -359,7 +359,7 @@ export function preferencesAfterRead(
 }
 
 /** The preference to save when an optional column is switched on or off. */
-export function columnPreferenceOf(column: OptionalColumn, on: boolean): Preferences {
+export function columnPreferenceOf(column: OptionalColumn, on: boolean): PreferencesUpdate {
   return { [columnPreferences[column]]: on }
 }
 

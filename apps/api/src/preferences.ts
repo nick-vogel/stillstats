@@ -68,7 +68,7 @@ function isValueOf(
  * of the build's release notes: the "What's new" marker is accepted only as one of them. The old
  * `chartCard`, which the web app no longer writes (stillstats#298), is still accepted, as a tab
  * open on an earlier release sends it beside the chart choice, and refusing it would lose the
- * whole save, until #246's removal ticket drops it.
+ * whole save.
  */
 export function preferencesOf(
   body: unknown,

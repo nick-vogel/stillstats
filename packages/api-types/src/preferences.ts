@@ -108,7 +108,7 @@ export interface Preferences {
    * set. Read only: the web app no longer writes it (stillstats#298), so `PreferencesUpdate` leaves
    * it out, and reads a saved one with no chart choice as a set of one, since a creator who has not
    * pressed a chart since the set holds only this. The API still accepts it from a web app of an
-   * earlier release still open in a tab, until #246's removal ticket drops it.
+   * earlier release still open in a tab.
    */
   chartCard?: SingleChartCard
   /**
