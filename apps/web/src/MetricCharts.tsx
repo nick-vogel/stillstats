@@ -142,9 +142,9 @@ interface Plot {
  * note that it counts every format in its heading's toggletip (stillstats#482). With `summaryCharts` too, exactly when every day carries it
  * (stillstats#295), the average view duration chart after the subscribers gained chart, in minutes
  * and seconds, headed in its `mode` for the grouping in force (`chartHeadingOf`), such as "by day"
- * in Running total mode, as its line stays each point's own. With the `headingOptions`' own rates
- * (stillstats#382), the RPM and CTR charts are headed in Running total mode for their grouping too,
- * as their lines stay each point's own.
+ * in Running total mode, as its line stays each point's own. The RPM and CTR charts are headed the
+ * same way in Running total mode, for the `headingOptions`' grouping, as their lines stay each
+ * point's own too.
  */
 function plotsOf(
   charts: MetricLines,

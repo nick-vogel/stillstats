@@ -262,8 +262,8 @@ export function revenueOf(day: ChartDay): number {
  * A drawn day's RPM under #244's rule: the revenue `rpmRevenueOf` counts over its engaged views,
  * times 1,000, or null with no engaged views or no revenue on the day. That revenue is the
  * estimated revenue, or ads plus YouTube Premium with the RPM switch on (`adsAndPremiumOnly`), a
- * missing source amount as 0. A running total day carries the sums up to it, so there it is the RPM
- * to date, never a running sum of daily RPM.
+ * missing source amount as 0. The RPM chart draws it for each point's own days in every mode, never
+ * an RPM to date (ADR 0013).
  */
 export function dayRpmOf(day: ChartDay, adsAndPremiumOnly = false): number | null {
   if (!('estimatedRevenue' in day)) return null

@@ -250,14 +250,14 @@ describe('the RPM chart with the RPM switch on', () => {
   ]
   const on = { adsAndPremiumOnly: true }
   const off = { adsAndPremiumOnly: false }
-  const rpmsOf = (mode: 'daily' | 'aggregate', options: { adsAndPremiumOnly: boolean }) =>
-    metricChartsOf(sourcedDays, mode, options)?.points.map(({ day }) =>
+  const rpmsOf = (options: { adsAndPremiumOnly: boolean }) =>
+    metricChartsOf(sourcedDays, 'daily', options)?.points.map(({ day }) =>
       dayRpmOf(day, options.adsAndPremiumOnly),
     )
 
   test("daily, each point is that day's ads and YouTube Premium RPM, and zero engaged views have no point", () => {
-    expect(rpmsOf('daily', on)).toEqual([8, null, 12])
-    expect(rpmsOf('daily', off)).toEqual([20, null, 18])
+    expect(rpmsOf(on)).toEqual([8, null, 12])
+    expect(rpmsOf(off)).toEqual([20, null, 18])
   })
 
   test('its scale runs from zero up to the highest ads and YouTube Premium RPM', () => {
