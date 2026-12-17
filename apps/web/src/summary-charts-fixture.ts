@@ -10,11 +10,9 @@ import {
 import { act } from 'react'
 import { type FakeApi, installFakeApi } from './fake-api.ts'
 
-/** Every flag the earlier line needs: the card comparison and the chart grouping and layout. */
+/** The one flag the earlier line needs: the chart grouping. */
 export const chartFlags = {
-  release_card_comparison: true,
   release_chart_grouping: true,
-  release_chart_toggles: true,
 }
 
 /** `count` days from `from`, each with one engaged view unless `numbers` gives a day its own. */

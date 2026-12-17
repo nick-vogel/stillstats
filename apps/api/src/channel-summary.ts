@@ -153,7 +153,7 @@ function dateRangeOf({ from, to }: CustomRange): DateRange {
 
 /**
  * What the summary reads of its earlier range (stillstats#248): nothing with `compare` off, which
- * the release flags and the user's stored preference set, or on lifetime; otherwise the one rule's
+ * the user's stored preference sets, or on lifetime; otherwise the one rule's
  * comparison (`comparisonOf`, stillstats#533), with `matching` from `release_date_range_picker`:
  * none for a channel awaiting its first processed day with it on; for an earlier range that starts
  * before the channel's creation day, its days and `too_new`, with no read, as a range is whole or
@@ -329,9 +329,8 @@ async function uploadsPartOf(
  * published in it (`uploadsPartOf`) and, for a paid channel, its impressions and CTR history
  * (`withHistoryOf`). One format's history counts the videos of that
  * lifetime format; a video outside the uploads counts only in every format. A custom range outside
- * its bounds (`customRangeOf`) is refused with `invalid_range` before any metric read. With
- * `compare` (the route's release flags, stillstats#248) and the user's stored
- * `compareToEarlierRange` on, its earlier part too (`earlierPlanOf`), read after the summary's own
+ * its bounds (`customRangeOf`) is refused with `invalid_range` before any metric read. With the
+ * user's stored `compareToEarlierRange` on (stillstats#248), its earlier part too (`earlierPlanOf`), read after the summary's own
  * reads (`summaryEarlierReads`), in the same format and currency, with its impressions and CTR
  * from the stored history when the summary carries its own (`earlierHistoryOf`), over the same
  * days as the summary's own (`earlierHistoryDaysOf`). With `compareCharts` too (the route's chart
@@ -345,11 +344,10 @@ export async function summariseChannel(
   channelId: string,
   summary: SummaryRequest,
   {
-    compare = false,
     compareCharts = false,
     matching = false,
     reporter,
-  }: { compare?: boolean; compareCharts?: boolean; matching?: boolean; reporter: Reporter },
+  }: { compareCharts?: boolean; matching?: boolean; reporter: Reporter },
 ): Promise<
   | { ok: true; answer: ChannelSummaryAnswer }
   | { ok: false; refusal: ReadRefusal }
@@ -377,7 +375,7 @@ export async function summariseChannel(
     window,
     range,
     { lastProcessedDay: processedThrough, creationDay },
-    { compare: compare && preferences.compareToEarlierRange !== false, matching },
+    { compare: preferences.compareToEarlierRange !== false, matching },
   )
   const earlierDays = earlierPlan && 'read' in earlierPlan ? earlierPlan.read : null
   const earlierRequest = earlierDays

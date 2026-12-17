@@ -81,8 +81,6 @@ import {
   viewsCardOf,
 } from './views-chart.ts'
 
-export { useChartChoice } from './chart-choice.ts'
-
 const text = {
   ...metricChartsText,
   dateColumn: 'Date',
@@ -395,17 +393,15 @@ function MetricPlot({
  * and the numbers table then read the range's periods (`periodsOf`): a point per period, named
  * for it, the segment into a partial one dashed, its hover card and its table row saying how many
  * of its days it holds, and the upload markers and their day lines sit at the point of the period
- * that holds their publish day, uploads in one period sharing one tile (stillstats#280). With
- * `shown` null, every chart the days have shows, stacked with aligned x axes, and one cursor shows a card
- * on each; with a set, only its charts show, stacked the same way. With `toggled`
- * (`release_chart_toggles`, stillstats#290), they stack in the order of `shown`, the screen's
- * cards' (stillstats#394), and the section is marked so each chart below the first plots at 6rem at
- * every screen size, where without it only a screen large enough to stack them does; with a
- * `choice` too, the charts part opens with the charts card's heading toggles, one per chart drawn
- * (`ChartToggles`, stillstats#291), and with every chart turned off while the days draw one, it
- * holds its empty state: the toggles, the modes and the line "Choose a card to show its chart", with
- * no plot, axis, upload markers or running total note. With
- * `summaryCharts`, the channel summary's with the flag on (stillstats#293), the views chart draws
+ * that holds their publish day, uploads in one period sharing one tile (stillstats#280). The
+ * charts in `shown` show, at every screen size (stillstats#290), stacked with aligned x axes in the
+ * order of `shown`, the screen's cards' (stillstats#394), and one cursor shows a card on each; each
+ * chart below the first plots at 6rem (app.css). With a `choice`, the charts part opens with the
+ * charts card's heading toggles, one per chart drawn (`ChartToggles`, stillstats#291), and with
+ * every chart turned off while the days draw one, it holds its empty state: the toggles, the modes
+ * and the line "Choose a card to show its chart", with no plot, axis, upload markers or running
+ * total note. With
+ * `summaryCharts`, the channel summary's (stillstats#293), the views chart draws
  * after RPM, while the engaged views chart keeps its views line (stillstats#481); the
  * subscribers gained chart after the views chart, and with `subscribersCard`, the net subscribers
  * chart last, from a line at zero, noting with `netSubscribersEveryFormat` that it counts every
@@ -425,14 +421,13 @@ function MetricPlot({
  * A change saves the preference and writes the address together. The total is YouTube's own over the window, for the table's total row.
  * With `uploads`, the channel summary's, the upload marker row sits right under the axis, whatever
  * the mode and the chart shown, every plot draws a faint line at each upload day's point, and with
- * the charts stacked a second, pointer-only row sits under the first plot, so a wide screen shows the
- * uploads at the top too; a screen that passes none, such as the video detail, draws no row and no
+ * more than one chart shown a second, pointer-only row sits under the first plot, so the uploads
+ * show at the top too; a screen that passes none, such as the video detail, draws no row and no
  * line.
  * With no day, it shows nothing. It shows only the charts
  * `chartsDrawnOf` draws in the saved metric set (`metricSetOf`, stillstats#124), and the upload
- * markers and upload day lines only with the engaged views chart, which they sit under; with
- * `toggled`, with any chart shown, the markers under the first chart shown and the lines on every
- * chart shown (stillstats#334). With no chart drawn and neither engaged views nor watch time in the
+ * markers and upload day lines with any chart shown, the markers under the first chart shown and the
+ * lines on every chart shown (stillstats#334). With no chart drawn and neither engaged views nor watch time in the
  * set, the two charts every day draws, it shows nothing at all. So Revenue only (stillstats#102)
  * shows the revenue chart, with its mode switch, its note and a numbers table of the date and the
  * revenue, and nothing with no revenue on the days.
@@ -441,8 +436,9 @@ function MetricPlot({
  * modes, the plots, the axis, the upload markers and the running total note; `table`, the numbers
  * table. Without one, as on the video detail, both in one section. The line on other sources is no
  * line under the table: the other sources heading reads "Other" and holds it in its toggletip, or,
- * with the revenue sources hidden, the "Estimated revenue" heading does (stillstats#383). With `toggled` and a `chartOrder`,
- * the numbers table's value columns follow the screen's cards, as the charts do (stillstats#397).
+ * with the revenue sources hidden, the "Estimated revenue" heading does (stillstats#383). With a
+ * `chartOrder`, the numbers table's value columns follow the screen's cards, as the charts do
+ * (stillstats#397).
  */
 export function MetricCharts({
   days,
@@ -454,7 +450,6 @@ export function MetricCharts({
   part,
   grouped = false,
   ownRates = false,
-  toggled = false,
   summaryCharts = false,
   subscribersCard = false,
   netSubscribersEveryFormat = false,
@@ -467,11 +462,10 @@ export function MetricCharts({
   route: Route
   navigate: Navigate
   /**
-   * The charts that show, or null for every chart drawn: with `release_chart_toggles` off, the one
-   * chart a screen too small to stack them shows, else null; with it on (stillstats#290), the
-   * charts the cards toggled on, in the order they stack in, the screen's cards' (stillstats#394).
+   * The charts that show (stillstats#290): the charts the cards toggled on, in the order they stack
+   * in, the screen's cards' (stillstats#394).
    */
-  shown: readonly ChartCard[] | null
+  shown: readonly ChartCard[]
   /** The window's uploads, which the upload markers show under the axis and the plots' lines mark. */
   uploads?: SummaryUpload[]
   /** The one part to show, the charts or the numbers table, or both without one. */
@@ -488,13 +482,7 @@ export function MetricCharts({
    */
   ownRates?: boolean
   /**
-   * Whether `release_chart_toggles` is on (stillstats#290), on the channel summary and a video's
-   * detail screen (stillstats#292): off when absent. With it on, each chart below the first plots
-   * at 6rem at every screen size (app.css).
-   */
-  toggled?: boolean
-  /**
-   * Whether these are the channel summary's charts with `release_chart_toggles` on (stillstats#293):
+   * Whether these are the channel summary's charts (stillstats#293):
    * the views chart draws after RPM, and the subscribers gained, average view duration and net
    * subscribers charts can draw. The engaged views chart keeps its views line and its heading
    * either way (stillstats#481). Off when absent, as on a video's detail screen.
@@ -511,8 +499,8 @@ export function MetricCharts({
    */
   netSubscribersEveryFormat?: boolean
   /**
-   * With `toggled`, the screen's chart choice (`useChartToggles`), whose toggles the charts part's
-   * heading repeats (stillstats#291); absent where the cards toggle nothing.
+   * The screen's chart choice (`useChartToggles`), whose toggles the charts part's heading repeats
+   * (stillstats#291); absent where the cards toggle nothing.
    */
   choice?: ChartCardChoice | undefined
   /**
@@ -524,8 +512,8 @@ export function MetricCharts({
   earlier?: EarlierLine | null | undefined
   /**
    * The screen's charts in the order of its cards (`chartOrderOf`, or a video's detail screen's
-   * `detailCharts`), which the numbers table's value columns follow with `toggled`
-   * (stillstats#397). Absent, or without `toggled`, the fixed column order.
+   * `detailCharts`), which the numbers table's value columns follow (stillstats#397). Absent, the
+   * fixed column order.
    */
   chartOrder?: readonly ChartCard[] | undefined
 }) {
@@ -541,7 +529,7 @@ export function MetricCharts({
   const drawnOf = (drawnDays: ChartDay[]) =>
     chartsDrawnOf(drawnDays, metrics, summaryCharts, subscribersCard)
   const drawn = drawnOf(days)
-  const drawnAndShown = drawn.filter((card) => shown === null || shown.includes(card))
+  const drawnAndShown = drawn.filter((card) => shown.includes(card))
   // A chart draws the earlier line only where the earlier days would draw that chart themselves,
   // so a refused earlier revenue read draws no revenue line at zero (stillstats#281).
   const earlierDrawn = earlier ? drawnOf(earlier.days) : []
@@ -642,11 +630,9 @@ export function MetricCharts({
   const xs = useMemo(() => points.map((_, index) => index), [points])
   // One cursor for every chart, created here so a pointer, tap or key on any plot moves them all.
   const group = useChartCursor(xs)
-  // With the toggles on, the upload markers sit under the first chart shown, whatever chart that
-  // is, and their day lines on every chart shown (stillstats#334); without them, under the engaged
-  // views chart, so they show with it.
-  const uploadsShown = toggled ? drawnAndShown.length > 0 : drawn.includes('engagedViews')
-  const shownUploads = uploadsShown ? uploads : undefined
+  // The upload markers sit under the first chart shown, whatever chart that is, and their day lines
+  // on every chart shown (stillstats#334).
+  const shownUploads = drawnAndShown.length > 0 ? uploads : undefined
   const dayPlaces = useUploadDayPlaces(shownUploads, markerPoints)
   // The history start's place: the place of the chosen period it falls in.
   const historyPeriod = historyStartIndexOf(pointDays)
@@ -668,16 +654,14 @@ export function MetricCharts({
     chartMode,
     { grouping, ownRates },
   ).filter(({ card }) => drawnAndShown.includes(card))
-  // With the toggles, the charts stack in the order of `shown`, the screen's cards' order, so the
-  // first card with a chart shown gets the first plot and the upload markers (stillstats#394).
-  if (toggled && shown !== null) {
-    plots.sort((a, b) => shown.indexOf(a.card) - shown.indexOf(b.card))
-  }
+  // The charts stack in the order of `shown`, the screen's cards' order, so the first card with a
+  // chart shown gets the first plot and the upload markers (stillstats#394).
+  plots.sort((a, b) => shown.indexOf(a.card) - shown.indexOf(b.card))
 
   const modes = modesShown && <ChartModes mode={mode} onChange={changeMode} />
   const toolbar = (
     <>
-      {toggled && choice && <ChartToggles choice={choice} />}
+      {choice && <ChartToggles choice={choice} />}
       {offered.length > 1 ? (
         <div className="metric-charts-toolbar">
           {modes}
@@ -689,7 +673,7 @@ export function MetricCharts({
     </>
   )
   // Every chart turned off, while the days draw one (stillstats#291): the empty state.
-  const empty = toggled && drawn.length > 0 && shown !== null && shown.length === 0
+  const empty = drawn.length > 0 && shown.length === 0
   const chartsPart = empty ? (
     <>
       {toolbar}
@@ -766,14 +750,12 @@ export function MetricCharts({
         otherSourcesNoteInHeading: otherSourcesNoted,
         total: text.totalRow,
       }}
-      order={toggled ? chartOrder : undefined}
+      order={chartOrder}
     />
   )
 
   return (
-    <section
-      className={`video-detail-section metric-charts${toggled ? ' metric-charts-toggled' : ''}`}
-    >
+    <section className="video-detail-section metric-charts">
       {part !== 'table' && chartsShown && chartsPart}
       {part !== 'charts' && tableShown && tablePart}
     </section>

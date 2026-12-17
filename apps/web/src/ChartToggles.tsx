@@ -1,7 +1,7 @@
 import { type ChartCardChoice, metricChartsText } from './metric-charts.ts'
 
 /**
- * With `release_chart_toggles` on, the charts card's heading toggles (stillstats#291): one per chart
+ * The charts card's heading toggles (stillstats#291): one per chart
  * the days draw (`choice.charts`), in the order of the screen's cards (stillstats#394), named for
  * its chart by its heading (`metricChartsText.headings`, which the channel summary and a video's
  * detail screen share, stillstats#481), a name that never changes with its state, and pressed

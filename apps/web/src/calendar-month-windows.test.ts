@@ -219,7 +219,7 @@ describe('Last 12 months and Last 24 months in the date range control (stillstat
   })
 
   test('with the flag on, a window=last365 address shows "Last 365 days" and reads 365 days, and picking another window drops it from the list', async () => {
-    const api = dateRangeApi(true, {}, { release_card_comparison: true })
+    const api = dateRangeApi(true)
     api.lastProcessedDay = '2024-02-29'
     rendered = await renderApp('?window=last365')
 
@@ -288,7 +288,7 @@ describe('Last 12 months and Last 24 months in the date range control (stillstat
   ] as const)(
     'on %s through %s (created %s), the Change switch reads "%s"',
     async ([window, lastProcessedDay, creationDay, expected]) => {
-      const api = dateRangeApi(true, {}, { release_card_comparison: true })
+      const api = dateRangeApi(true)
       api.lastProcessedDay = lastProcessedDay
       api.creationDay = creationDay
       rendered = await renderApp(`?window=${window}`)
@@ -298,7 +298,7 @@ describe('Last 12 months and Last 24 months in the date range control (stillstat
   )
 
   test('on last12months, the Change switch hides before bounds land and shows once they do', async () => {
-    const api = dateRangeApi(true, {}, { release_card_comparison: true })
+    const api = dateRangeApi(true)
     api.lastProcessedDay = '2026-12-12'
     api.creationDay = '2019-02-28'
     const heldSummary = api.hold('GET /api/channels/c-1/summary')
@@ -315,7 +315,7 @@ describe('Last 12 months and Last 24 months in the date range control (stillstat
 
   test('on last12months and last24months, a channel awaiting its first processed day has no Change switch (stillstats#533)', async () => {
     for (const window of ['last12months', 'last24months'] as const) {
-      const afterApi = dateRangeApi(true, {}, { release_card_comparison: true })
+      const afterApi = dateRangeApi(true)
       afterApi.lastProcessedDay = '2026-12-12'
       afterApi.creationDay = '2026-12-13'
       rendered = await renderApp(`?window=${window}`)
@@ -367,10 +367,7 @@ describe('Last 12 months and Last 24 months in the date range control (stillstat
       ])
     }
 
-    const api = withChartGrouping(
-      dateRangeApi(true, { chartGrouping: 'quarter' }, { release_chart_toggles: true }),
-      true,
-    )
+    const api = withChartGrouping(dateRangeApi(true, { chartGrouping: 'quarter' }), true)
     api.creationDay = '2019-02-28'
     api.lastProcessedDay = '2026-12-12'
     api.summaryDays = dailySeries('2026-12-06', 7)
@@ -396,10 +393,7 @@ describe('Last 12 months and Last 24 months in the date range control (stillstat
     rendered = null
 
     // A young channel clips Last 12 months to its creation day (103 days: Month, not Quarter).
-    const youngApi = withChartGrouping(
-      dateRangeApi(true, { chartGrouping: 'quarter' }, { release_chart_toggles: true }),
-      true,
-    )
+    const youngApi = withChartGrouping(dateRangeApi(true, { chartGrouping: 'quarter' }), true)
     youngApi.creationDay = '2026-09-01'
     youngApi.lastProcessedDay = '2026-12-12'
     youngApi.summaryDays = dailySeries('2026-12-06', 7)

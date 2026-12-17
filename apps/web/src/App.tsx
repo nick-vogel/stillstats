@@ -712,8 +712,6 @@ export function App({
   const screenSwitches = screenSwitchesOf(shownSaved)
   const metrics = metricSetOf(shownSaved)
   const studioLinkView = studioLinkViewOf(shownSaved)
-  // Whether the summary's cards compare with the earlier range (stillstats#248).
-  const cardComparison = flagOf(clientSettings, 'release_card_comparison')
   const shownChannelId = channelOnView ? channelOnView.id : null
   // Whether the user may subscribe the channel on view: not until the entitlements answer lands.
   const canUpgrade = canUpgradeOf(entitlements, shownChannelId)
@@ -1665,7 +1663,6 @@ export function App({
                           route={route}
                           navigate={navigate}
                           onGiveRevenueConsent={giveShownChannelRevenueConsent}
-                          chartToggles={flagOf(clientSettings, 'release_chart_toggles')}
                           ownRates={flagOf(clientSettings, 'release_chart_grouping')}
                           dateRangePicker={dateRangePicker}
                           channelBounds={channelBounds}
@@ -1710,13 +1707,11 @@ export function App({
                             processedLine
                             dateRangePicker={dateRangePicker}
                           >
-                            {cardComparison && (
-                              <ChangeSwitch
-                                route={route}
-                                bounds={channelBounds}
-                                dateRangePicker={dateRangePicker}
-                              />
-                            )}
+                            <ChangeSwitch
+                              route={route}
+                              bounds={channelBounds}
+                              dateRangePicker={dateRangePicker}
+                            />
                           </ControlsBar>
                           <div className="channel-content">
                             {editDraft && (
@@ -1757,8 +1752,6 @@ export function App({
                               markedBy={markedBy}
                               onMark={markVideoBy('chart')}
                               grouped={flagOf(clientSettings, 'release_chart_grouping')}
-                              chartToggles={flagOf(clientSettings, 'release_chart_toggles')}
-                              cardComparison={cardComparison}
                               bounds={channelBounds}
                               onBounds={takeListBounds}
                             />

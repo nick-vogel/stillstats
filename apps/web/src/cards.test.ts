@@ -42,7 +42,7 @@ describe("the Subscribers card's chart", () => {
 })
 
 describe('the views, subscribers gained and average view duration cards (stillstats#133)', () => {
-  // The views card toggles the views chart with release_chart_toggles on (stillstats#293), the
+  // The views card toggles the views chart (stillstats#293), the
   // subscribers gained card its own chart (stillstats#294), and the average view duration card its
   // own (stillstats#295).
   test("each shows YouTube's number in the locale's digits, and each has its own chart", () => {
@@ -191,8 +191,8 @@ describe('the estimated revenue card', () => {
     })
   })
 
-  // creator-analytics#356: on a screen too small to stack the charts, the RPM line chooses the RPM
-  // chart, which ends on the same number in running total mode.
+  // creator-analytics#356: the RPM line chooses the RPM chart, which ends on the same number in
+  // running total mode.
   test('its RPM line chooses the RPM chart', () => {
     expect(revenueCardOf(revenue, 9365, true, 'en-US').detailChart).toBe('rpm')
   })

@@ -1,6 +1,5 @@
 import {
   type ChartCard,
-  chartCards,
   chartModes,
   type ListedChannel,
   type RangeBounds,
@@ -18,11 +17,9 @@ import {
   chartsExpectedOf,
   chartsHeldOf,
   metricChartsText,
-  stackModesHeldOf,
 } from './metric-charts.ts'
 import { numbersTableRowsOf, tableExpectedIn, windowDaysOf } from './numbers-table.ts'
 import {
-  chartCardOf,
   chartChoiceOf,
   chartGroupingOf,
   chartModeOf,
@@ -77,19 +74,16 @@ export type PlaceholderShape =
 /**
  * A still block where an answer will show, so the page does not jump when it arrives. It never
  * animates (creator-analytics#71), and a screen reader skips it: `LoadingStatus` says what is
- * loading. With `stackedOnly`, it shows only on a screen large enough to stack the charts.
+ * loading.
  */
 export function Placeholder({
   shape,
   style,
-  stackedOnly,
 }: {
   shape: PlaceholderShape
   style?: CSSProperties | undefined
-  stackedOnly?: boolean
 }) {
-  const className = `placeholder placeholder-${shape}${stackedOnly ? ' placeholder-stacked-only' : ''}`
-  return <div className={className} style={style} aria-hidden="true" />
+  return <div className={`placeholder placeholder-${shape}`} style={style} aria-hidden="true" />
 }
 
 function placeholdersOf(count: number, shape: PlaceholderShape) {
@@ -130,34 +124,28 @@ export function TablePlaceholder({ rows }: { rows: number }) {
 }
 
 /**
- * The charts' place, as `MetricCharts` lays out its section: the mode buttons, the engaged views
- * chart, and on a screen large enough to stack them, the watch hours chart, 6rem tall as its chart
- * is below engaged views' 10rem (app.css), each with its axis, then the running total note and
- * the numbers table, whose place is the same in both modes since the table stays daily. It holds no
- * place for the note on how current the numbers are, the controls bar's (stillstats#385). On a smaller screen the one chart is the chosen card's, so the
- * engaged views legend's place holds only for that card. It holds no place for the revenue chart,
- * which shows only once the answer carries revenue, but holds the revenue sources button's once
- * the user has saved a choice of the sources; the note on other sources is in a revenue heading's
- * toggletip (stillstats#383), so no line under the table holds a place. They made the choice on a
- * channel with revenue, and it is theirs on every channel, a channel without revenue included:
- * there the page moves up the button's height when the numbers land, a cost accepted for a still page on a channel with revenue (creator-analytics#509).
- * The mode and the card are the ones `MetricCharts` takes from the route and the saved preference.
- * The legend and the second stacked chart hold their places only when the saved metric set
- * (`metricSetOf`, stillstats#124) holds engaged views; without it, as in Revenue only
- * (stillstats#102), it holds one chart's place, with no legend and no second chart. With a `part`,
+ * The charts' place, as `MetricCharts` lays out its section, at every screen size (stillstats#290):
+ * a place for each chart the saved choice shows (`chartsHeldOf`), the first at 10rem and each after
+ * it at 6rem (app.css), each with its heading and axis, then the running total note and the numbers
+ * table, whose place is the same in both modes since the table stays daily. The engaged views chart
+ * lands with its views line and legend on the channel summary and a video's detail screen alike
+ * (stillstats#481), so its place holds the legend's on both. It holds no place for the note on how
+ * current the numbers are, the controls bar's (stillstats#385). It holds the revenue sources
+ * button's place once the user has saved a choice of the sources; the note on other sources is in
+ * a revenue heading's toggletip (stillstats#383), so no line under the table holds a place. They
+ * made the choice on a channel with revenue, and it is theirs on every channel, a channel without
+ * revenue included: there the page moves up the button's height when the numbers land, a cost
+ * accepted for a still page on a channel with revenue (creator-analytics#509). The mode and the
+ * choice are the ones `MetricCharts` takes from the route and the saved preference. With a `part`,
  * as `MetricCharts` takes it on the channel summary's grid (stillstats#127), it holds that part's
  * places alone: `charts`, up to the running total note; `table`, the revenue sources button and the
  * table.
- * With `toggles` (`release_chart_toggles`, stillstats#290), at every screen size, it holds a place
- * for each chart the saved choice shows (`chartsHeldOf`), the first at 10rem and each after it at
- * 6rem (app.css). The engaged views chart lands with its views line and legend on the channel
- * summary and a video's detail screen alike (stillstats#481), so its place holds the legend's on
- * both. With a chart place, whatever chart it holds and
- * whatever the metric set, Revenue only included (stillstats#334), it holds the upload marker rows'
- * places too, under every grouping (stillstats#280). The row sits under the last chart's axis and
- * a stack repeats it under the first chart's axis. Before the answer the placeholder cannot know
- * whether the window holds an upload. A window with none moves up by the rows when the numbers land, the
- * cost creator-analytics#509 accepted for the revenue sources button.
+ * With a chart place, whatever chart it holds and whatever the metric set, Revenue only included
+ * (stillstats#334), it holds the upload marker rows' places too, under every grouping
+ * (stillstats#280). The row sits under the last chart's axis and a stack repeats it under the first
+ * chart's axis. Before the answer the placeholder cannot know whether the window holds an upload.
+ * A window with none moves up by the rows when the numbers land, the cost creator-analytics#509
+ * accepted for the revenue sources button.
  * Without `revenueConsented`, the channel on view's revenue consent, it holds no revenue or RPM
  * chart's place, as none lands; a channel with consent but no revenue, or without the stored
  * history, moves up by the places of those charts when the numbers land, since only the answer
@@ -169,30 +157,28 @@ export function TablePlaceholder({ rows }: { rows: number }) {
  * counts every format is in its heading's toggletip (stillstats#482), so it holds no line's place.
  * Without `uploadMarkers`, as on the detail, which draws no upload marker, it holds neither marker
  * row.
- * With `toggles` and a chart the page expects to draw (`chartsExpectedOf`), it first holds the
- * place of the charts card's heading toggles, one per expected chart (stillstats#291); for the
- * saved empty set, the toggles', the toolbar's and the empty state's line's alone.
- * With `toggles`, a part holds no place where nothing can draw for the layout and the channel's
- * revenue consent, as the landed charts then render nothing (stillstats#333): the charts part none
- * where no chart is expected, and the table part none where no numbers table column beside the day
- * is (`tableExpectedIn`). Where neither part holds a place it renders nothing, so its cell in the
+ * With a chart the page expects to draw (`chartsExpectedOf`), it first holds the place of the
+ * charts card's heading toggles, one per expected chart (stillstats#291); for the saved empty set,
+ * the toggles', the toolbar's and the empty state's line's alone.
+ * A part holds no place where nothing can draw for the layout and the channel's revenue consent, as
+ * the landed charts then render nothing (stillstats#333): the charts part none where no chart is
+ * expected, and the table part none where no numbers table column beside the day is
+ * (`tableExpectedIn`). Where neither part holds a place it renders nothing, so its cell in the
  * summary grid is empty and drops out as the landed one does, as in Revenue only on a channel
  * without revenue consent.
  * With `grouped` (`release_chart_grouping`, stillstats#357), it works out the groupings the
  * charts are expected to offer over the window's day count (`windowDaysOf`,
  * `groupingsExpectedOf`), cut by `bounds` when an answer has told them, and the grouping in
  * force among them from the address and the saved
- * preference, as the landed charts card does. With `toggles` too, where more than Day is expected,
- * it holds the landed toolbar's place, the modes and the "Group by" control in their own classes
- * with each name hidden, in place of the mode buttons'. Either flag off holds Day's places and the
- * mode buttons' place.
+ * preference, as the landed charts card does. Where more than Day is expected, it holds the landed
+ * toolbar's place, the modes and the "Group by" control in their own classes with each name hidden,
+ * in place of the mode buttons'. With the flag off it holds Day's places and the mode buttons'
+ * place.
  * With `ownRates` (`release_chart_grouping`), it holds the modes' place, and the running total
- * note's in that mode, only where "Show numbers as" lands (stillstats#391): with `toggles`, where a
- * chart held draws differently in Running total mode (`chartModesShownOf`); without them, where the
- * stack's charts do, and on a screen too small to stack them, where the chart the card chose does,
- * so a place one screen size holds alone is stacked-only (`stackModesHeldOf`). Without the modes
- * and with Day alone expected, it holds no toolbar place at all.
- * With `grouped`, whatever the toggles, the numbers table's place is as many
+ * note's in that mode, only where "Show numbers as" lands (stillstats#391): where a chart held
+ * draws differently in Running total mode (`chartModesShownOf`). Without the modes and with Day
+ * alone expected, it holds no toolbar place at all.
+ * With `grouped`, the numbers table's place is as many
  * rows tall as the grouping in force is expected to give the window (`numbersTableRowsOf`,
  * stillstats#336), over the window `bounds` start and end when an answer has told them, as the
  * landed table holds a row per period. Before an answer, the window's day count is the expected
@@ -203,7 +189,6 @@ export function TablePlaceholder({ rows }: { rows: number }) {
 export function MetricChartsPlaceholder({
   route,
   part,
-  toggles = false,
   revenueConsented = true,
   charts,
   uploadMarkers = true,
@@ -214,7 +199,6 @@ export function MetricChartsPlaceholder({
 }: {
   route: Route
   part?: 'charts' | 'table'
-  toggles?: boolean
   revenueConsented?: boolean
   /**
    * The screen's charts, in the order of its cards, which the places follow (stillstats#394);
@@ -242,40 +226,28 @@ export function MetricChartsPlaceholder({
   const { saved } = usePreferences()
   const mode = chartModeOf(route, saved)
   const metrics = metricSetOf(saved)
-  const engagedViewsShown = metrics.has('engagedViews')
   // With the grouping on, the groupings the page expects the charts to offer and the one in force,
   // worked out as the landed charts card works them out (stillstats#357); otherwise Day alone.
   const offered = grouped ? groupingsExpectedOf(windowDaysOf(route, bounds)) : ['day' as const]
   const grouping = groupingInForceOf(chartGroupingOf(route, saved), offered)
-  const expected = toggles
-    ? chartsExpectedOf(metrics, revenueConsented, charts, subscribersCard)
-    : []
-  const held = toggles
-    ? chartsHeldOf(chartChoiceOf(route, saved), metrics, revenueConsented, charts, subscribersCard)
-    : []
-  // Where "Show numbers as" lands (stillstats#391): over the charts held with the toggles, and
-  // with them off over the stack, or on a smaller screen the one chart a card chose.
-  const modesHeld = toggles
-    ? chartModesShownOf(held, ownRates)
-    : stackModesHeldOf(
-        chartCardOf(route, saved),
-        metrics,
-        revenueConsented,
-        charts ?? chartCards,
-        ownRates,
-      )
-  const modesStackedOnly = modesHeld === 'stacked'
+  const expected = chartsExpectedOf(metrics, revenueConsented, charts, subscribersCard)
+  const held = chartsHeldOf(
+    chartChoiceOf(route, saved),
+    metrics,
+    revenueConsented,
+    charts,
+    subscribersCard,
+  )
+  // Where "Show numbers as" lands (stillstats#391): over the charts held.
+  const modesHeld = chartModesShownOf(held, ownRates)
   // The toolbar's place: under more than one grouping, the landed toolbar's markup with each name
-  // hidden, so it wraps where the landed one does at every width (stillstats#357), with the toggles
-  // on or off (stillstats#391); otherwise the mode buttons' place, or none where the modes do not
-  // land.
+  // hidden, so it wraps where the landed one does at every width (stillstats#357, stillstats#391);
+  // otherwise the mode buttons' place, or none where the modes do not land.
   const toolbar =
     offered.length > 1 ? (
       <div className="metric-charts-toolbar placeholder-metric-charts-toolbar" aria-hidden="true">
         {modesHeld && (
-          <span
-            className={`metric-charts-modes${modesStackedOnly ? ' placeholder-stacked-only' : ''}`}
-          >
+          <span className="metric-charts-modes">
             {chartModes.map((each) => (
               <span key={each} className="button button-quiet">
                 {metricChartsText.modes[each]}
@@ -289,20 +261,20 @@ export function MetricChartsPlaceholder({
         />
       </div>
     ) : (
-      modesHeld && <Placeholder shape="toolbar" stackedOnly={modesStackedOnly} />
+      modesHeld && <Placeholder shape="toolbar" />
     )
   // The running total note lands only beside the modes, as the charts draw daily without them.
   const totalNoteHeld = mode === 'aggregate' && modesHeld
-  // With the toggles on, a part holds a place only where the page expects it to draw, as the landed
-  // charts draw it (stillstats#333); with the flag off, every part holds its places.
-  const chartsHeld = part !== 'table' && (!toggles || expected.length > 0)
-  const tableHeld = part !== 'charts' && (!toggles || tableExpectedIn(metrics, revenueConsented))
+  // A part holds a place only where the page expects it to draw, as the landed charts draw it
+  // (stillstats#333).
+  const chartsHeld = part !== 'table' && expected.length > 0
+  const tableHeld = part !== 'charts' && tableExpectedIn(metrics, revenueConsented)
   // Any first chart can carry the upload row under its axis, including Revenue (stillstats#334).
-  const markersShown = uploadMarkers && chartsHeld && toggles && held.length > 0
+  const markersShown = uploadMarkers && chartsHeld && held.length > 0
   if (!chartsHeld && !tableHeld) return null
   return (
-    <div className={`video-detail-section metric-charts${toggles ? ' metric-charts-toggled' : ''}`}>
-      {chartsHeld && toggles && (
+    <div className="video-detail-section metric-charts">
+      {chartsHeld && (
         // Each toggle's place holds its chart's name, hidden, in the landed toggle's classes, so the
         // row wraps where the landed one does at every width (stillstats#291).
         <div className="chart-toggles placeholder-chart-toggles" aria-hidden="true">
@@ -313,13 +285,13 @@ export function MetricChartsPlaceholder({
           ))}
         </div>
       )}
-      {chartsHeld && toggles && held.length === 0 && (
+      {chartsHeld && held.length === 0 && (
         <>
           {toolbar}
           <Placeholder shape="charts-empty" />
         </>
       )}
-      {chartsHeld && toggles && held.length > 0 && (
+      {chartsHeld && held.length > 0 && (
         <>
           {toolbar}
           {held.map((card, index) => (
@@ -337,32 +309,6 @@ export function MetricChartsPlaceholder({
           ))}
           {markersShown && <Placeholder shape="upload-markers" />}
           {totalNoteHeld && <Placeholder shape="total-note" />}
-        </>
-      )}
-      {chartsHeld && !toggles && (
-        <>
-          {toolbar}
-          <div className="metric-chart">
-            <Placeholder shape="heading" />
-            {engagedViewsShown && (
-              <Placeholder
-                shape="legend"
-                stackedOnly={chartCardOf(route, saved) !== 'engagedViews'}
-              />
-            )}
-            <Placeholder shape="chart" />
-          </div>
-          <Placeholder shape="axis" />
-          {engagedViewsShown && (
-            <>
-              <div className="metric-chart placeholder-stacked-only">
-                <Placeholder shape="heading" />
-                <Placeholder shape="chart" />
-              </div>
-              <Placeholder shape="axis" stackedOnly />
-            </>
-          )}
-          {totalNoteHeld && <Placeholder shape="total-note" stackedOnly={modesStackedOnly} />}
         </>
       )}
       {tableHeld && (

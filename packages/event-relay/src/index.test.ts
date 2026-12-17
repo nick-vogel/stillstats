@@ -3,8 +3,11 @@
 // when its send timeout fires, not how long the real 3 s timer waits or that 3 s suits the
 // self-hosted OpenPanel. A real 50 ms timer was rejected: it starts when the relay calls fetch, so
 // under a loaded full run it can fire before the fake reads the request (creator-analytics#261).
+import { once } from 'node:events'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { recordingReporter } from '@creator-analytics/reporter'
-import { expect, test } from 'vitest'
+import { expect, onTestFinished, test } from 'vitest'
 import { startFakeOpenPanel } from '../test/testing.ts'
 import { createEventRelay, openPanelOptionsFrom } from './index.ts'
 
@@ -137,4 +140,23 @@ test.for(
   ]),
 )('the OpenPanel settings are none when $name is $value', ({ name, value }) => {
   expect(openPanelOptionsFrom({ ...openPanelEnv, [name]: value })).toBeUndefined()
+})
+
+test('the fake OpenPanel binds 127.0.0.1 and cannot share a port with another 127.0.0.1 listener', async () => {
+  const openPanel = await startFakeOpenPanel()
+  expect(new URL(openPanel.apiUrl).hostname).toBe('127.0.0.1')
+
+  const bystander = createServer()
+  bystander.listen(0, '127.0.0.1')
+  await once(bystander, 'listening')
+  onTestFinished(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        bystander.closeAllConnections()
+        bystander.close((error) => (error ? reject(error) : resolve()))
+      }),
+  )
+  const { port } = bystander.address() as AddressInfo
+
+  await expect(startFakeOpenPanel({ port })).rejects.toMatchObject({ code: 'EADDRINUSE' })
 })
