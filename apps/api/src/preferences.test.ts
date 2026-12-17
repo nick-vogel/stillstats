@@ -10,7 +10,6 @@ import {
   chartModes,
   type Layout,
   type Preferences,
-  type PreferencesUpdate,
   pageSizes,
   revenueCurrencies,
   singleChartCards,
@@ -52,7 +51,7 @@ async function put(browser: Browser, body: string) {
   )
 }
 
-async function save(browser: Browser, preferences: PreferencesUpdate) {
+async function save(browser: Browser, preferences: Preferences) {
   return answerOf(await savePreferences(browser, preferences))
 }
 
@@ -510,8 +509,8 @@ describe('seam 1: the signed-in user’s preferences', () => {
     expect(await read(browser)).toEqual(saved)
   })
 
-  // The chart choice (stillstats#289) is saved beside the old chart card, which the previous
-  // release reads, and the two read back together.
+  // A web app of an earlier release, still open in a tab, saves the chart choice (stillstats#289)
+  // beside the old chart card; the API keeps taking both (stillstats#298), and they read back together.
   test('a chart choice and the chart card saved together are read back together', async ({
     web,
   }) => {

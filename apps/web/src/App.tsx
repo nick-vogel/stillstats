@@ -811,7 +811,7 @@ export function App({
       saved: saved ?? {},
       confirmed: confirmedSaved,
       confirmedNow,
-      save(change: Preferences): Promise<boolean> {
+      save(change: PreferencesUpdate): Promise<boolean> {
         setSaved((current) => ({ ...current, ...change }))
         const id = saves.started(change)
         return writePreferences(() => savePreferences(change)).then(

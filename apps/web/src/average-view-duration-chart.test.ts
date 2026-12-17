@@ -152,7 +152,7 @@ describe('the average view duration chart (stillstats#295)', () => {
     expect(pressedIn(container, 'Average view duration')).toBe('false')
   })
 
-  test('a press saves the set, with engaged views as the old chart card, and sends chart_toggled on', async () => {
+  test('a press saves the set alone, and sends chart_toggled on', async () => {
     const api = timedApi()
     const container = await render()
 
@@ -160,7 +160,6 @@ describe('the average view duration chart (stillstats#295)', () => {
 
     expect(lastSaveOf(api)).toEqual({
       chartChoice: ['engagedViews', 'averageViewDuration'],
-      chartCard: 'engagedViews',
     })
     expect(rendered?.address()).toBe('?card=engagedViews,averageViewDuration')
     expect(vi.mocked(track)).toHaveBeenLastCalledWith({
