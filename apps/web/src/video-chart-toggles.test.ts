@@ -239,7 +239,6 @@ describe("a video's detail screen toggles its charts (stillstats#292)", () => {
 
     expect(lastSaveOf(api)).toEqual({
       chartChoice: ['engagedViews', 'watchTime'],
-      chartCard: 'engagedViews',
     })
     expect(rendered?.address()).toBe('videos/video-1?card=engagedViews,watchTime')
     expect(vi.mocked(track)).toHaveBeenLastCalledWith({
@@ -381,7 +380,6 @@ describe("a video's detail screen's heading toggles and empty state (stillstats#
 
     expect(lastSaveOf(api)).toEqual({
       chartChoice: ['impressions', 'ctr'],
-      chartCard: 'impressions',
     })
     expect(rendered?.address()).toBe('videos/video-1?card=impressions,ctr')
     expect(headingsIn(container)).toEqual(['Engaged views and views'])
@@ -450,7 +448,6 @@ describe("a video's detail screen's heading toggles and empty state (stillstats#
     expect(headingsIn(container)).toEqual(['Watch hours'])
     expect(lastSaveOf(api)).toEqual({
       chartChoice: ['watchTime', 'impressions', 'ctr'],
-      chartCard: 'watchTime',
     })
     expect(rendered?.address()).toBe('videos/video-1?card=watchTime,impressions,ctr')
     expect(pressedIn(container, 'Engaged views')).toBe('false')
