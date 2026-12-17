@@ -84,8 +84,8 @@ describe('enqueue', () => {
   })
 
   // The slot and the creation time follow the scope's clock, not Postgres's, so a test that moves
-  // its clock past a window can send the same throttled job again (stillstats#540). The years lie
-  // far from the machine's clock, so a slot read off Postgres's own clock can never fall on them.
+  // its clock past a window can send the same throttled job again (stillstats#540). The year lies
+  // far from the machine's clock, so a creation time read off Postgres's own clock can never match.
   test("a throttled job sent again once the scope's clock has passed its time slot is a second job", async ({
     worker,
     clock,
