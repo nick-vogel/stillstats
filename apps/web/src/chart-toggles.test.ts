@@ -957,7 +957,7 @@ describe('the summary placeholder holds the places the landed charts take', () =
   // every grouping (stillstats#391), and "Show numbers as" lands only beside a chart it changes, so
   // the placeholder holds its place from the saved choice.
   describe('under the grouping in force, with release_chart_grouping on (stillstats#357)', () => {
-    /** 28 days, each carrying an average view duration, and an upload, with both flags on. */
+    /** 28 days, each carrying an average view duration, and an upload, with the grouping on. */
     function timedApi(saved: Preferences = {}): FakeApi {
       const api = togglesApi(saved)
       api.clientSettings = {

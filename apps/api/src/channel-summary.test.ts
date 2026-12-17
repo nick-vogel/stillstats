@@ -2480,10 +2480,10 @@ describe('seam 1: the earlier range of the channel summary', () => {
   })
 })
 
-// The earlier range's days (stillstats#281), read with the chart flags on too (`chartComparing`).
+// The earlier range's days (stillstats#281), read with the chart grouping on too (`chartComparing`).
 // The fake answers a daily report over any range from the days its fixture holds, so these tests
 // cannot show which days Google's real daily series leaves out of an earlier range, or its real
-// numbers there: Nick reading his own channel's charts with the flags on in staging, against
+// numbers there: Nick reading his own channel's charts in staging, against
 // Studio's figures for the two ranges, covers that.
 
 /** The Analytics queries over the range from `from` to `to` that ask for its days. */

@@ -651,7 +651,7 @@ async function otherChannelsWithEarlierHistory(
 }
 
 /**
- * A paid channel, read with the chart flags on, whose history holds the earlier `days` given,
+ * A paid channel, read with the chart grouping on, whose history holds the earlier `days` given,
  * beside other channels whose history holds every earlier day (`otherChannelsWithEarlierHistory`).
  */
 async function chartingWithHistory(
