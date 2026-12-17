@@ -567,7 +567,7 @@ describe('the uploads read', () => {
   test.each([
     ['the home feed', '/'],
     ['search', '/results?search_query=payload'],
-    ['a watch page', '/watch?v=dQw4w9WgXcQ'],
+    ['a watch page', '/watch?v=Kp4xW9rT2mE'],
   ])(
     "#138 F4.3: arriving at the creator's tab from %s, YouTube drawing the grid before the URL moves, shows the pills and sends one extension_surface_shown",
     async (_, from) => {

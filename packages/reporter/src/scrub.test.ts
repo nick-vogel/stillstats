@@ -127,7 +127,7 @@ describe('the scrubbing hook', () => {
   })
 
   test('an event leaves with no YouTube video id in a video path', () => {
-    const videoId = 'dQw4w9WgXcQ'
+    const videoId = 'Kp4xW9rT2mE'
     const event: ErrorEvent = {
       type: undefined,
       message: `GET /api/channels/${channelId}/videos/${videoId} failed`,
@@ -141,7 +141,7 @@ describe('the scrubbing hook', () => {
   })
 
   test("an event's transaction name, the request's path the SDK names it by, leaves with no YouTube video id and keeps the internal id", () => {
-    const videoId = 'dQw4w9WgXcQ'
+    const videoId = 'Kp4xW9rT2mE'
     const event: ErrorEvent = {
       type: undefined,
       transaction: `GET /api/channels/${channelId}/videos/${videoId}`,

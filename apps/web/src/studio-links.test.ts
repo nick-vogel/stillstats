@@ -36,11 +36,11 @@ describe('"Get more views" (stillstats#100)', () => {
 
 describe('"Edit in YouTube Studio" (stillstats#100)', () => {
   test("opens the video's edit page in Studio, named for what it does and that it opens a new tab", () => {
-    const { text, href, label } = editLinkOf('dQw4w9WgXcQ', 'everything')
+    const { text, href, label } = editLinkOf('Kp4xW9rT2mE', 'everything')
 
     expect({ text, href, label }).toStrictEqual({
       text: 'Edit in YouTube Studio',
-      href: 'https://studio.youtube.com/video/dQw4w9WgXcQ/edit',
+      href: 'https://studio.youtube.com/video/Kp4xW9rT2mE/edit',
       label: 'Edit in YouTube Studio. Opens in a new tab.',
     })
   })
@@ -54,7 +54,7 @@ describe('"Edit in YouTube Studio" (stillstats#100)', () => {
   test.for(['everything', 'revenue'] as const)(
     "sends the edit target from the detail screen in the view %s, and not the video's id",
     (view) => {
-      expect(editLinkOf('dQw4w9WgXcQ', view).event).toStrictEqual({
+      expect(editLinkOf('Kp4xW9rT2mE', view).event).toStrictEqual({
         name: 'studio_link_opened',
         target: 'edit',
         place: 'detail',
