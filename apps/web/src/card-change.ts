@@ -74,18 +74,13 @@ export interface ChangeLine extends RatioLine {
 }
 
 /**
- * Whether the summary's cards hold the **Change** line's place (stillstats#277): with the card
- * comparison on (`release_card_comparison`), on a window with an **Earlier range**, a calendar
- * window or a custom range, never lifetime or a window after publish, and with the creator's `compareToEarlierRange` preference on, as the API
- * reads it. Each is known before the summary lands, so the placeholder and the landed cards hold
+ * Whether the summary's cards hold the **Change** line's place (stillstats#277): on a window with
+ * an **Earlier range**, a calendar window or a custom range, never lifetime or a window after
+ * publish, and with the creator's `compareToEarlierRange` preference on, as the API reads it. Each is known before the summary lands, so the placeholder and the landed cards hold
  * the same place, and the answer's earlier part never decides it.
  */
-export function changeShownOf(
-  cardComparison: boolean,
-  window: VideoWindow,
-  saved: Preferences,
-): boolean {
-  return cardComparison && isCalendarWindow(window) && compareToEarlierRangeOf(saved)
+export function changeShownOf(window: VideoWindow, saved: Preferences): boolean {
+  return isCalendarWindow(window) && compareToEarlierRangeOf(saved)
 }
 
 /**
