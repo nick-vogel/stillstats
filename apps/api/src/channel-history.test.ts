@@ -601,9 +601,9 @@ describe("seam 1: the earlier range's impressions and CTR come from the stored h
 })
 
 // The earlier range's days (stillstats#281), which the charts' earlier line draws, are read with
-// the chart grouping and the chart layout it draws in on too. Their impressions and CTR come from
+// the chart grouping on too. Their impressions and CTR come from
 // the stored history, day by day, as the summary's own days carry theirs.
-const chartComparing = { ...comparing, release_chart_grouping: true, release_chart_toggles: true }
+const chartComparing = { ...comparing, release_chart_grouping: true }
 
 // Another user, whose channel's stored history the creator's reads must never count.
 const otherUser = { sub: '305984', email: 'history-other@example.com', name: 'Another Reader' }

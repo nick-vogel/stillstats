@@ -1557,7 +1557,7 @@ describe('the summary read over every short run of window, switch, save and read
   )
 
   // stillstats#281: the charts' earlier line rides on the same read and the same switch.
-  const chartFlags = { ...cardFlag, release_chart_grouping: true, release_chart_toggles: true }
+  const chartFlags = { ...cardFlag, release_chart_grouping: true }
 
   test.for(runsOf(everyStep, ['window', 'switch'], 3).map((steps) => [steps.join(', ')] as const))(
     'with the chart flags on too and the switch saved on: %s',

@@ -1376,8 +1376,7 @@ export async function startStubApi(
       // preference on.
       const compare =
         flags.release_card_comparison === true && preferences.compareToEarlierRange !== false
-      const compareCharts =
-        compare && flags.release_chart_grouping === true && flags.release_chart_toggles === true
+      const compareCharts = compare && flags.release_chart_grouping === true
       const answer = summaryOf(
         url.searchParams,
         history,

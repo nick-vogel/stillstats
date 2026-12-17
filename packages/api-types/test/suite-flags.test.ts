@@ -23,7 +23,6 @@ describe("the suite's flags", () => {
     expect(suiteFlags(undefined)).toEqual({
       release_card_comparison: false,
       release_chart_grouping: false,
-      release_chart_toggles: false,
       release_date_range_picker: false,
     })
   })

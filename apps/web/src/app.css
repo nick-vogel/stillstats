@@ -2071,7 +2071,7 @@
   min-width: 0;
 }
 
-/* From the width the stacked charts show at (stacked-charts.ts), the player takes a column beside
+/* From 60rem wide, the player takes a column beside
    the pair, so the video and both plots are in view together; below it, the player sits above
    the pair (creator-analytics issue 648). The player's column is half the body less half the gap,
    never wider than the player's own 40rem cap, and the charts take the rest: equal columns alone
@@ -2083,7 +2083,7 @@
   }
 }
 
-/* Where the stacked charts show, the player sticks in its column as the page scrolls, so it stays
+/* From 60rem wide, the player sticks in its column as the page scrolls, so it stays
    in view beside the relative retention plot whose click moves it (creator-analytics issue 685).
    It sticks 1rem under the controls bar, which sticks at the top over everything below it, so the
    bar is never drawn over the player: the video screen writes the bar's height, which wraps on a
@@ -3091,9 +3091,9 @@
 }
 
 /* The charts' mode buttons: their 0.9375rem text at line height 1, their padding and border. The
-   charts placeholder holds it where the charts are expected to offer Day alone, and with either of
-   release_chart_toggles and release_chart_grouping off; otherwise it holds the toolbar's place
-   below (stillstats issue 357). Neither holds the buttons where they do not land (stillstats issue
+   charts placeholder holds it where the charts are expected to offer Day alone, and with
+   release_chart_grouping off; otherwise it holds the toolbar's place below (stillstats issue
+   357). Neither holds the buttons where they do not land (stillstats issue
    391). */
 .placeholder-toolbar {
   width: min(14rem, 100%);
@@ -3508,59 +3508,20 @@
   gap: 1.5rem;
 }
 
-/* The charts stack only on a screen large enough for all of them, as stackedChartsQuery in
-   stacked-charts.ts says, which a test holds this query equal to; a smaller one shows one chart, which has the engaged views legend only
-   when it is that card's, and with release_chart_grouping on, the "Show numbers as" buttons and
-   the running total note only when a chart it changes shows (stillstats issue 391). */
-.metric-charts-modes.placeholder-stacked-only,
-.metric-chart.placeholder-stacked-only,
-.placeholder-axis.placeholder-stacked-only,
-.placeholder-legend.placeholder-stacked-only,
-.placeholder-toolbar.placeholder-stacked-only,
-.placeholder-total-note.placeholder-stacked-only {
-  display: none;
-}
-
-@media (min-width: 60rem) and (min-height: 45rem) {
-  .metric-chart.placeholder-stacked-only {
-    display: grid;
-  }
-
-  .metric-charts-modes.placeholder-stacked-only {
-    display: flex;
-  }
-
-  .placeholder-axis.placeholder-stacked-only,
-  .placeholder-legend.placeholder-stacked-only,
-  .placeholder-toolbar.placeholder-stacked-only,
-  .placeholder-total-note.placeholder-stacked-only {
-    display: block;
-  }
-
-  /* Engaged views, the first chart of every stack, stays the primary chart at 10rem (Nick,
-     2026-11-04); each chart below it, and its place in the placeholder, takes 6rem, so four
-     stacked charts fit the 45rem the query asks. A chart shown alone has no sibling, so it keeps
-     10rem. Any later chart, since the upload marker row under the first plot can sit between
-     engaged views and watch hours. The svg is the library's, whose height="100%" the base `.chart svg` rule outranks; the
-     library's overlay svgs set an inline height of 100%, which outranks this rule. */
-  .metric-chart ~ .metric-chart .cursor-plot,
-  .metric-chart ~ .metric-chart .chart svg,
-  .metric-chart ~ .metric-chart .placeholder-chart {
-    height: 6rem;
-  }
-}
-
-/* With release_chart_toggles on (stillstats issue 290), the cards choose the charts that show,
-   so the stacked-charts query above does not apply: the first chart shown plots at 10rem and each
-   after it at 6rem at every screen size, and the placeholder's places the same. A chart appears
-   and disappears with no transition (ADR 0011). */
-.metric-charts-toggled .metric-chart ~ .metric-chart .cursor-plot,
-.metric-charts-toggled .metric-chart ~ .metric-chart .chart svg,
-.metric-charts-toggled .metric-chart ~ .metric-chart .placeholder-chart {
+/* The cards choose the charts that show, at every screen size (stillstats issue 290): the first
+   chart shown plots at 10rem, as engaged views, the primary chart, did (Nick, 2026-11-04), and each
+   after it at 6rem, and the placeholder's places the same. Any later chart, since the upload marker
+   row under the first plot can sit between the first and the second. The svg is the library's,
+   whose height="100%" the base `.chart svg` rule outranks; the library's overlay svgs set an inline
+   height of 100%, which outranks this rule. A chart appears and disappears with no transition (ADR
+   0011). */
+.metric-charts .metric-chart ~ .metric-chart .cursor-plot,
+.metric-charts .metric-chart ~ .metric-chart .chart svg,
+.metric-charts .metric-chart ~ .metric-chart .placeholder-chart {
   height: 6rem;
 }
 
-/* The charts card's heading toggles with release_chart_toggles on (stillstats issue 291): one
+/* The charts card's heading toggles (stillstats issue 291): one
    button per chart that draws, on a row that wraps on a narrow screen, sized and pressed as the
    "Show numbers as" buttons. A chart appears and disappears with no transition (ADR 0011). */
 .chart-toggles {
@@ -3618,16 +3579,14 @@
   height: calc(0.9375rem * 1.6);
 }
 
-/* With release_chart_toggles on, a charts card that shares its row with a taller card, the numbers
-   table, grows to the row: its tracks keep their own heights at the card's top, so the heading
-   toggles, the "Show numbers as" buttons and the empty line do not stretch, landed or held
-   (stillstats issue 291). With the flag off, the tracks stretch as they did before the toggles. */
-[data-card-type="charts"] > .metric-charts-toggled {
+/* A charts card that shares its row with a taller card, the numbers table, grows to the row: its
+   tracks keep their own heights at the card's top, so the heading toggles, the "Show numbers as"
+   buttons and the empty line do not stretch, landed or held (stillstats issue 291). */
+[data-card-type="charts"] > .metric-charts {
   align-content: start;
 }
 
-/* An upload marker row's place in the charts placeholder with the toggles on (stillstats issue
-   290): the row's track height, after the scale labels' 3rem, as .upload-markers lays it out. */
+/* An upload marker row's place in the charts placeholder (stillstats issue 290): the row's track height, after the scale labels' 3rem, as .upload-markers lays it out. */
 .placeholder-upload-markers {
   height: 1.5rem;
   margin-inline-start: 3rem;

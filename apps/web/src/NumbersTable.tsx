@@ -73,8 +73,8 @@ export function NumbersTable({
   total: ViewsTotal
   text: NumbersTableText
   /**
-   * With `release_chart_toggles` on, the screen's charts in the order of its cards, which the
-   * value columns follow (stillstats#397); absent, the fixed column order.
+   * The screen's charts in the order of its cards, which the value columns follow
+   * (stillstats#397); absent, the fixed column order.
    */
   order?: readonly ChartCard[] | undefined
 }) {

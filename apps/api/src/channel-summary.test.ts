@@ -2150,9 +2150,8 @@ describe('seam 1: the channel summary spends quota once per cache window', () =>
 // own channel's change against Studio's figures for the two ranges on staging covers that.
 
 // The earlier range's days (stillstats#281), which the charts' earlier line draws, are read only
-// with the chart grouping and the chart layout it draws in (`release_chart_grouping`,
-// `release_chart_toggles`) on too, beside the cards' earlier read.
-const chartComparing = { ...comparing, release_chart_grouping: true, release_chart_toggles: true }
+// with the chart grouping (`release_chart_grouping`) on too, beside the cards' earlier read.
+const chartComparing = { ...comparing, release_chart_grouping: true }
 
 /**
  * The values of `release_chart_grouping` a test of the cards' earlier read runs at, whatever the
@@ -2600,7 +2599,7 @@ describe("seam 1: the earlier range's days, for the charts' earlier line (stills
     expect(queriesOver(api, earlier)).toHaveLength(8)
   })
 
-  test('only with both chart flags on and the switch on does the summary carry the earlier days and ask Google for them', async ({
+  test('only with the chart grouping flag on and the switch on does the summary carry the earlier days and ask Google for them', async ({
     web,
     clock,
   }) => {
@@ -2618,11 +2617,9 @@ describe("seam 1: the earlier range's days, for the charts' earlier line (stills
     expect([
       await read(chartComparing),
       await read({ ...chartComparing, release_chart_grouping: false }),
-      await read({ ...chartComparing, release_chart_toggles: false }),
       await read(chartComparing, false),
     ]).toEqual([
       [7, 2],
-      [undefined, 0],
       [undefined, 0],
       [undefined, 0],
     ])

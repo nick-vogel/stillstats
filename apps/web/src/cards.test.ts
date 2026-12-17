@@ -42,7 +42,7 @@ describe("the Subscribers card's chart", () => {
 })
 
 describe('the views, subscribers gained and average view duration cards (stillstats#133)', () => {
-  // The views card toggles the views chart with release_chart_toggles on (stillstats#293), the
+  // The views card toggles the views chart (stillstats#293), the
   // subscribers gained card its own chart (stillstats#294), and the average view duration card its
   // own (stillstats#295).
   test("each shows YouTube's number in the locale's digits, and each has its own chart", () => {

@@ -10,7 +10,6 @@ import {
   type Layout,
   type PageSize,
   type Preferences,
-  type SingleChartCard,
   singleChartCards,
   type Theme,
   type ViewPreference,
@@ -97,17 +96,6 @@ export function compareToEarlierRangeOf(saved: Preferences): boolean {
  */
 export function chartChoiceOf(route: Route, saved: Preferences): ChartCard[] | undefined {
   return route.chartChoice ?? saved.chartChoice ?? (saved.chartCard && [saved.chartCard])
-}
-
-/**
- * The card whose chart shows on a screen too small to stack the charts, with
- * `release_chart_toggles` off: the chart choice's first chart in the fixed chart order among the
- * charts that screen draws (`singleChartCards`), else engaged views. So a choice of the views chart,
- * made with the flag on, never leaves it on a chart it cannot draw (stillstats#293).
- */
-export function chartCardOf(route: Route, saved: Preferences): SingleChartCard {
-  const choice = chartChoiceOf(route, saved) ?? []
-  return singleChartCards.find((card) => choice.includes(card)) ?? preferenceDefaults.chartCard
 }
 
 /**

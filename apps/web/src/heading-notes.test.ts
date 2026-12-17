@@ -521,16 +521,12 @@ const usStatesNote =
 const numbersName = 'About these numbers'
 
 /**
- * A channel whose summary draws the net subscribers chart alone, with the chart toggles on and the
+ * A channel whose summary draws the net subscribers chart alone, with the
  * Subscribers card in the layout, over two days that gain 12 and lose 2, then gain 3 and lose 8,
  * and the whole channel's days for a format chosen, so the chart counts every format under one.
  */
 function netSubscribersApi(): FakeApi {
   const api = installFakeApi({ chartChoice: ['subscribers'] })
-  api.clientSettings = {
-    ...api.clientSettings,
-    flags: { ...api.clientSettings.flags, release_chart_toggles: true },
-  }
   api.summarySubscriberTotal = 412
   api.summaryDays = [
     {

@@ -79,7 +79,7 @@ describe('a feature behind a flag', () => {
     expect(flagOf(settings, 'release_card_comparison')).toBe(true)
   })
 
-  test.for(['release_chart_toggles', 'release_date_range_picker'] as const)(
+  test.for(['release_date_range_picker'] as const)(
     'reads %s by its name alone, as the fake API carries it',
     async (name) => {
       const api = installFakeApi()

@@ -75,7 +75,7 @@ function placesIn(container: HTMLElement) {
   }
 }
 
-describe('the charts fallback while the chunk loads, with release_chart_toggles and release_chart_grouping on (stillstats#357)', () => {
+describe('the charts fallback while the chunk loads, with release_chart_grouping on (stillstats#357)', () => {
   test.each([
     [['engagedViews', 'averageViewDuration'], { charts: 2, modes: 2 }],
     [['averageViewDuration'], { charts: 1, modes: 0 }],
@@ -86,11 +86,7 @@ describe('the charts fallback while the chunk loads, with release_chart_toggles 
       const api = installFakeApi(saved)
       api.clientSettings = {
         ...api.clientSettings,
-        flags: {
-          ...api.clientSettings.flags,
-          release_chart_toggles: true,
-          release_chart_grouping: true,
-        },
+        flags: { ...api.clientSettings.flags, release_chart_grouping: true },
       }
       api.summaryDays = Array.from({ length: 28 }, (_, i) => ({
         day: addDays('2026-09-13', i),
@@ -163,10 +159,6 @@ describe("the numbers table's fallback while the chunk loads, with release_chart
   // 180 Quarter takes, so Last 365 days under a saved Quarter lands by month: six months.
   test('on a channel younger than Quarter allows, it holds the rows and the toolbar of the grouping the channel lands under', async () => {
     const api = installGroupedApi()
-    api.clientSettings = {
-      ...api.clientSettings,
-      flags: { ...api.clientSettings.flags, release_chart_toggles: true },
-    }
     api.creationDay = '2026-05-10'
     api.summaryDays = Array.from({ length: 148 }, (_, i) => ({
       day: addDays('2026-05-10', i),

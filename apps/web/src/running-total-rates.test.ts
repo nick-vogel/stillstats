@@ -126,11 +126,7 @@ describe("a video's RPM chart in Running total with release_chart_grouping on (s
     const api = installFakeApi({})
     api.clientSettings = {
       ...api.clientSettings,
-      flags: {
-        ...api.clientSettings.flags,
-        release_chart_toggles: true,
-        release_chart_grouping: true,
-      },
+      flags: { ...api.clientSettings.flags, release_chart_grouping: true },
     }
     api.channels = api.channels.map((channel) => ({
       ...channel,
