@@ -3,7 +3,7 @@ import type { ErrorAnswer, ErrorCode, Refusal, RefusalAnswer } from '@creator-an
 export type RefusalTexts = Partial<Record<Refusal | ErrorCode, string>>
 
 const refusalTexts: RefusalTexts = {
-  quota_reserved: 'The product has used its YouTube quota for today. Try again tomorrow.',
+  quota_reserved: 'Stillstats has used its YouTube quota for today. Try again tomorrow.',
   not_connected: 'This channel is not connected. Connect it to see its numbers.',
   connection_revoked:
     'Google no longer lets Stillstats read this channel. Connect it again to see its numbers.',

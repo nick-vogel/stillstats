@@ -1769,7 +1769,9 @@ describe("an action's alert", () => {
     const read = api.hold('GET /api/channels')
     await click(buttonNamed(container, 'Disconnect'))
 
-    expect(toastText()).toBe('The channel is disconnected. Its data is deleted within 24 hours.')
+    expect(toastText()).toBe(
+      "The channel is disconnected. Stillstats's copy of its data is deleted within 24 hours. The channel on YouTube is unchanged.",
+    )
     expect(alertOf(container)).toBeNull()
 
     await act(async () => read.release())
@@ -1929,6 +1931,26 @@ describe('a change before the first preferences read lands', () => {
     const saves = api.requests.filter(({ method, path }) => `${method} ${path}` === savePreferences)
     expect(saves.map(({ body }) => body)).toContainEqual({ pageSize: 25 })
     expect(api.preferences.pageSize).toBe(25)
+  })
+})
+
+describe('the warnings "Disconnect" and "Delete me" ask first', () => {
+  test('say Stillstats deletes its own copy of the data, and nothing on YouTube changes (stillstats#94)', async () => {
+    const asked: string[] = []
+    vi.stubGlobal('confirm', (message: string) => {
+      asked.push(message)
+      return false
+    })
+    installFakeApi()
+    const { container } = await render('settings')
+
+    await click(buttonNamed(container, 'Disconnect'))
+    await click(buttonNamed(container, 'Delete me'))
+
+    expect(asked).toEqual([
+      "Disconnect this channel? Stillstats revokes its access and deletes its copy of the channel's data within 24 hours. Nothing on YouTube changes.",
+      'Delete yourself from Stillstats? It signs you out, revokes its access to each of your channels and deletes its copy of their data within 24 hours. Nothing on YouTube changes.',
+    ])
   })
 })
 
@@ -12545,7 +12567,9 @@ describe('a Disconnect in the Pro section (stillstats#17)', () => {
     )
     expect(buttonsNamed(container, 'Disconnect')).toHaveLength(4)
     expect(alertOf(container)).toBeNull()
-    expect(toastText()).toBe('The channel is disconnected. Its data is deleted within 24 hours.')
+    expect(toastText()).toBe(
+      "The channel is disconnected. Stillstats's copy of its data is deleted within 24 hours. The channel on YouTube is unchanged.",
+    )
     expect(proSectionLinesIn(container)).toContain(proSlotsTextOf(5, 2))
   })
 })

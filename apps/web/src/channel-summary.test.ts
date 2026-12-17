@@ -551,7 +551,7 @@ describe("what the channel summary shows for the API's answer", () => {
   test('a refusal shows its text and no figure', () => {
     expect(summaryViewOf({ refusal: 'quota_reserved' })).toEqual({
       kind: 'refused',
-      message: 'The product has used its YouTube quota for today. Try again tomorrow.',
+      message: 'Stillstats has used its YouTube quota for today. Try again tomorrow.',
     })
   })
 
