@@ -27,7 +27,8 @@ function stubOpenPanel(): Array<{ type: string; payload: { name: string; propert
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string, init: RequestInit) => {
-      if (url.startsWith(apiUrl)) bodies.push(JSON.parse(String(init.body)))
+      if (new URL(url, location.href).origin === new URL(apiUrl).origin)
+        bodies.push(JSON.parse(String(init.body)))
       return Response.json({ deviceId: 'a-device', sessionId: 'a-session' })
     }),
   )
