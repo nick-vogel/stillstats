@@ -197,7 +197,9 @@ describe('the earlier line draws only an earlier range of the same days just bef
     const container = await render(address)
 
     expect(await readingAt(container, heading, 0)).toBe(reading)
-    expect(container.querySelector('.summary-grid .card-change')?.textContent).not.toBe('')
+    const change = container.querySelector('.summary-grid .card-change')
+    expect(change).not.toBeNull()
+    expect(change?.textContent).not.toBe('')
   })
 })
 
