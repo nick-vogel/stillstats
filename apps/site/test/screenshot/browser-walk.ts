@@ -9432,9 +9432,8 @@ try {
     )
   }
 
-  // stillstats#534: November 2025 against all of October, with the date range picker, the card
-  // comparison, the chart grouping and the chart toggles on, which the stub serves for this step
-  // alone. 31 October, which November has no day for, is a point of its own at the end of the
+  // stillstats#534: November 2025 against all of October, with the date range picker, the chart
+  // grouping and the chart toggles on, which the stub serves for this step alone. 31 October, which November has no day for, is a point of its own at the end of the
   // earlier line. A real Tab reaches the first chart's plot, and a real End and Left Arrow walk it.
   await walk('state: the keyboard reaches 31 October, a point only the earlier line has', () =>
     withFlags(
@@ -11166,7 +11165,7 @@ try {
             await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
             const problems: string[] = []
             for (const grouping of ['day', 'week'] as const) {
-              const where = `With the comparison and the grouping on at ${width}, on the last 28 days under ${grouping},`
+              const where = `With the grouping on at ${width}, on the last 28 days under ${grouping},`
               await chartsLanding(where, [toggleHeadings.engagedViews], problems, {
                 path: `/app/?window=last28&group=${grouping}`,
               })
@@ -12369,19 +12368,18 @@ try {
     ['768px', wideAt(768)],
     ['375px', narrow],
   ] as const) {
-    for (const [screen, path, flags] of [
-      ['the channel screen', '/app/', {}],
+    for (const [screen, path] of [
+      ['the channel screen', '/app/'],
       [
         'a custom range on the channel screen',
         `/app/?window=custom&from=2026-10-07&to=${lastProcessedDay}`,
-        {},
       ],
-      ["a video's detail screen", `/app/videos/${encodeURIComponent(newestVideo.id)}`, {}],
+      ["a video's detail screen", `/app/videos/${encodeURIComponent(newestVideo.id)}`],
     ] as const) {
       await walk(
         `state: the processed line sits in the controls bar on ${screen} at ${width}`,
         () =>
-          withFlags(flags, async () => {
+          withFlags({}, async () => {
             const where = `On ${screen} at ${width},`
             type Box = { top: number; bottom: number; left: number; right: number }
             type Bar = {

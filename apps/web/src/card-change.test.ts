@@ -4,7 +4,7 @@
 // gained and, as set here, $5.48 of revenue, and the earlier range each test sets. happy-dom lays
 // nothing out and evaluates no stylesheet, so no test here sees that the change line is plain text
 // with no colour or emphasis, where it sits, or that it holds one line: the browser walk and Nick's
-// check of the summary at 1440x900 and 375px with the flags on in staging cover those.
+// check of the summary at 1440x900 and 375px cover those.
 
 import {
   appliedCopyOf,
@@ -705,7 +705,7 @@ describe("the impressions, CTR and average view duration cards' change (stillsta
 // stillstats#277: the change line's place. happy-dom lays nothing out, so no test here sees the
 // place itself, that the placeholder holds it, or that the line takes one line at a card's width:
 // the browser walk measures those in Chrome, and Nick's check of the summary at 1440x900 and 375px
-// with the flags on in staging covers what the sample channel's figures do not.
+// covers what the sample channel's figures do not.
 describe("the change line's place and its text at a card's width (stillstats#277)", () => {
   /** A creator on Everything with each card of `types` at `width` columns. */
   function everythingWith(types: string[], width: number) {

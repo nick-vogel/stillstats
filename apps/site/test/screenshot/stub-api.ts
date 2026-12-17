@@ -413,9 +413,9 @@ function withoutRevenueConsent(answer: ChannelSummaryAnswer): ChannelSummaryAnsw
 }
 
 /**
- * The summary's answer, with its earlier range (`earlierOf`) when `compare`, the API's card flags
- * on with the stored `compareToEarlierRange` on, on any window but lifetime, and its every day
- * with `compareCharts`, the API's chart flags on too (stillstats#281).
+ * The summary's answer, with its earlier range (`earlierOf`) when `compare`, the stored
+ * `compareToEarlierRange` on, on any window but lifetime, and its every day with `compareCharts`,
+ * the API's chart flags on too (stillstats#281).
  */
 function summaryOf(
   query: URLSearchParams,
