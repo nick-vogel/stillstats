@@ -88,8 +88,10 @@ interface RouteControls {
   minImpressions?: number
   /**
    * The id of the channel the list is for. Absent: the creator's first channel. No product event
-   * carries it: the page sends only its origin as a referrer, and the web app's OpenPanel client
-   * tracks no screen view, so it sends no path.
+   * carries it: the web app's OpenPanel client (`addressFreeOpenPanel`) replaces the path the SDK
+   * sends with the screen's route template (`routeTemplateOf`), which reads no query, drops any
+   * parsed query, and cuts the referrer to its origin. `analytics-request.test.ts` reads the real
+   * request from an address with a channel ID and a video ID (stillstats#223).
    */
   channel?: string
   /** The YouTube id of the video whose detail screen is open, in the path. Absent: the list. */
@@ -565,7 +567,11 @@ export function revertAddressAfterFailedSave(
   return addressOf(reverted)
 }
 
-function pathOf(route: Route): string {
+/** A route's path under the web app's base, with each video named by `videoSegment`. */
+function pathOf(
+  route: Route,
+  videoSegment: (video: string) => string = encodeURIComponent,
+): string {
   if (route.settings) return 'settings'
   if (route.audience) return 'audience'
   if (route.retention) return 'retention'
@@ -575,7 +581,7 @@ function pathOf(route: Route): string {
   if (route.adminFeedback) return 'admin/feedback'
   if (route.adminGrants) return 'admin/grants'
   if (!route.video) return ''
-  const videoPath = `videos/${encodeURIComponent(route.video)}`
+  const videoPath = `videos/${videoSegment(route.video)}`
   return route.sponsorReport ? `${videoPath}/sponsor-report` : videoPath
 }
 
@@ -727,6 +733,18 @@ export function routeToFeedback(route: Route): Route {
 /** The route on the list's pages: past the last page, the last page. A list with no pages stays. */
 export function routeWithin(route: Route, pageCount: number): Route {
   return pageCount > 0 && route.page > pageCount ? { ...route, page: pageCount } : route
+}
+
+/**
+ * The route template of the screen a path opens, under the web app's base, such as
+ * `/app/videos/:id`: a video's ID reads as `:id`, and a path that names no screen as the list's
+ * `/app/`. It reads no query, so it carries no channel ID and no other query value. OpenPanel's
+ * events carry it as their path (stillstats#223).
+ */
+export function routeTemplateOf(pathname: string): string {
+  const base = import.meta.env.BASE_URL
+  const route = routeOf(pathname.startsWith(base) ? pathname.slice(base.length) : '', '')
+  return `${base}${pathOf(route, () => ':id')}`
 }
 
 /**
