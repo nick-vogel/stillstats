@@ -98,7 +98,31 @@ describe("the requests the site's OpenPanel client sends", () => {
     sendToolEvent({ name: 'thumbnail_title_entered', properties: { slot: 'a' } })
     await settle()
 
-    expect(JSON.stringify(bodies)).not.toContain(channelId)
+    const sent = JSON.stringify(bodies)
+    expect(sent).not.toContain(channelId)
+    expect(sent).not.toContain(videoId)
+    expect(bodies.map(({ payload }) => [payload.name, '__path' in payload.properties])).toEqual([
+      ['thumbnail_title_entered', false],
+      ['screen_view', false],
+    ])
+  })
+
+  test.each([
+    ['an empty canonical link', ''],
+    ['a relative canonical link', `/videos/${videoId}?channel=${channelId}`],
+    ['a canonical link that is no address', 'https://'],
+  ])('from a page with %s, carry no path, never the page address', async (_kind, href) => {
+    document.head.innerHTML = `<link rel="canonical" href="${href}">`
+    window.history.replaceState(null, '', `/videos/${videoId}?channel=${channelId}`)
+    const bodies = stubFetch()
+    const { sendToolEvent } = await loadAnalytics()
+
+    sendToolEvent({ name: 'thumbnail_title_entered', properties: { slot: 'a' } })
+    await settle()
+
+    const sent = JSON.stringify(bodies)
+    expect(sent).not.toContain(channelId)
+    expect(sent).not.toContain(videoId)
     expect(bodies.map(({ payload }) => [payload.name, '__path' in payload.properties])).toEqual([
       ['thumbnail_title_entered', false],
       ['screen_view', false],

@@ -4,7 +4,7 @@
 // stores from it. The server parses the path into its own path, origin and query, which these
 // tests leave to OpenPanel; Nick checks the stored events after a deploy (stillstats#223).
 import type { ClientSettingsAnswer } from '@creator-analytics/api-types'
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest'
 
 const apiUrl = 'https://openpanel.invalid'
 
@@ -37,6 +37,14 @@ function stubOpenPanel(): Array<{ type: string; payload: { name: string; propert
 /** Lets the SDK's request settle. */
 async function settle(): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, 0))
+}
+
+/** Gives the page this referrer until the test ends, however it ends. */
+function stubReferrer(referrer: string): void {
+  Object.defineProperty(document, 'referrer', { configurable: true, value: referrer })
+  onTestFinished(() => {
+    Reflect.deleteProperty(document, 'referrer')
+  })
 }
 
 /** The web app's analytics, loaded afresh as a page load does, with the real SDK. */
@@ -113,21 +121,39 @@ describe("the request the web app's OpenPanel client sends", () => {
 
   test('carries only the origin of a referrer whose address holds a channel ID and a query', async () => {
     window.history.replaceState(null, '', `${base}?channel=${channelId}`)
-    Object.defineProperty(document, 'referrer', {
-      configurable: true,
-      value: `https://stillstats.example/tools/thumbnail-preview?channel=${channelId}&utm_source=a-newsletter`,
-    })
+    stubReferrer(
+      `https://stillstats.example/tools/thumbnail-preview?channel=${channelId}&utm_source=a-newsletter`,
+    )
     const bodies = stubOpenPanel()
     const { startAnalytics, track } = await loadAnalytics()
     startAnalytics(settings)
 
     track({ name: 'settings_opened' })
     await settle()
-    Reflect.deleteProperty(document, 'referrer')
 
     expect(JSON.stringify(bodies)).not.toContain(channelId)
     expect(bodies.map(({ payload }) => payload.properties)).toEqual([
       expect.objectContaining({ __path: base, __referrer: 'https://stillstats.example' }),
+    ])
+  })
+
+  test.each([
+    ['a blank page', 'about:blank'],
+    ['a data address', `data:text/html,${channelId}`],
+    ['a file', `file:///videos/${videoId}.html`],
+    ['no address at all', `not an address ${channelId}`],
+  ])('carries an empty referrer from %s, which has no origin to keep', async (_kind, referrer) => {
+    window.history.replaceState(null, '', base)
+    stubReferrer(referrer)
+    const bodies = stubOpenPanel()
+    const { startAnalytics, track } = await loadAnalytics()
+    startAnalytics(settings)
+
+    track({ name: 'settings_opened' })
+    await settle()
+
+    expect(bodies.map(({ payload }) => payload.properties)).toEqual([
+      expect.objectContaining({ __referrer: '' }),
     ])
   })
 })

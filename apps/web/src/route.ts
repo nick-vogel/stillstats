@@ -742,9 +742,13 @@ export function routeWithin(route: Route, pageCount: number): Route {
  * events carry it as their path (stillstats#223).
  */
 export function routeTemplateOf(pathname: string): string {
+  return `${import.meta.env.BASE_URL}${pathOf(routeOf(pathUnderBase(pathname), ''), () => ':id')}`
+}
+
+/** A path under the web app's base, without the base: empty for a path outside it. */
+function pathUnderBase(pathname: string): string {
   const base = import.meta.env.BASE_URL
-  const route = routeOf(pathname.startsWith(base) ? pathname.slice(base.length) : '', '')
-  return `${base}${pathOf(route, () => ':id')}`
+  return pathname.startsWith(base) ? pathname.slice(base.length) : ''
 }
 
 /**
@@ -755,12 +759,7 @@ export function routeTemplateOf(pathname: string): string {
  */
 function readAddress(dateRangePicker: boolean): Route {
   const { pathname, search } = window.location
-  const base = import.meta.env.BASE_URL
-  const route = routeOf(
-    pathname.startsWith(base) ? pathname.slice(base.length) : '',
-    search,
-    dateRangePicker,
-  )
+  const route = routeOf(pathUnderBase(pathname), search, dateRangePicker)
   if (hrefOf(route) !== `${pathname}${search}`) {
     window.history.replaceState(null, '', hrefOf(route))
   }
