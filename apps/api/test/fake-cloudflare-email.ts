@@ -60,8 +60,9 @@ export async function startFakeCloudflareEmail({
   })
   server.listen(port, '127.0.0.1')
   await once(server, 'listening')
+  const bound = server.address() as AddressInfo
   const fake: FakeCloudflareEmail = {
-    apiRoot: `http://127.0.0.1:${(server.address() as AddressInfo).port}/client/v4`,
+    apiRoot: `http://${bound.family === 'IPv6' ? `[${bound.address}]` : bound.address}:${bound.port}/client/v4`,
     received,
     answerWith(status, body) {
       answer = { status, body }

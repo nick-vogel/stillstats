@@ -1,9 +1,10 @@
 // Limits: startApi starts the fake Google server beside the API, so these tests cannot show
 // Google's real sign-in, consent screen or quota; the human step is Nick signing in on the
-// deployed product and loading /app/. On Linux with default IPV6_V6ONLY=0 a dual-stack bind on a
-// held 127.0.0.1 port already fails with EADDRINUSE, whereas on macOS it coexists instead of
-// failing; both the collision test and the 127.0.0.1 origin test guard against regressing to
-// dual-stack localhost binds.
+// deployed product and loading /app/. On macOS, a dual-stack or wildcard bind coexists with a held
+// 127.0.0.1 port, so the collision test catches both an ignored port and an off-127.0.0.1 bind; on
+// Linux those binds also fail with EADDRINUSE, so there the collision test catches only an ignored
+// port (or a ::1 bind). The origin test reads the address the server bound, so it catches any bind
+// off 127.0.0.1 on both platforms.
 import { once } from 'node:events'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'

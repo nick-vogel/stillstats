@@ -200,7 +200,8 @@ export async function startApi(
   onTestFinished(() => {
     server.close()
   })
-  const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+  const bound = server.address() as AddressInfo
+  const origin = `http://${bound.family === 'IPv6' ? `[${bound.address}]` : bound.address}:${bound.port}`
 
   const auth = await createTestAuth(database, google, origin)
   const {
