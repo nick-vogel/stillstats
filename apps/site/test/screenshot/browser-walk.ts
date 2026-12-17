@@ -315,7 +315,11 @@
 // or none of its thumb at 3:1 against the track; and at 1440x900 and 375x812, when the toggle's
 // switch is under 44px by 44px, a point of its place beside or around the track is not its
 // label, or a real press just above the track or just past its end does not turn it
-// (stillstats#533).
+// (stillstats#533). With the chart grouping and the chart toggles on too, at 1440x900, on November
+// 2025 against October, it fails when a real Tab does not reach the first chart's plot, a real End
+// does not put its cursor on its 31st point, 31 October, which only the earlier line has, or its
+// value text does not name that day and its live region say it has no matching day in November,
+// or a real Left Arrow from there does not step back to 30 November (stillstats#534).
 // Then it visits every route again in dark mode, at a 375px phone width, and in both, through the DevTools Emulation domain, each visit's step naming its mode
 // (creator-analytics#382). Neither support item step hides the item, which would take it off every
 // screen after it. It fails on any content security policy violation, and says which route or state
@@ -9427,6 +9431,69 @@ try {
         }),
     )
   }
+
+  // stillstats#534: November 2025 against all of October, with the date range picker, the card
+  // comparison, the chart grouping and the chart toggles on, which the stub serves for this step
+  // alone. 31 October, which November has no day for, is a point of its own at the end of the
+  // earlier line. A real Tab reaches the first chart's plot, and a real End and Left Arrow walk it.
+  await walk('state: the keyboard reaches 31 October, a point only the earlier line has', () =>
+    withFlags(
+      { ...changeToggleFlags, release_chart_grouping: true, release_chart_toggles: true },
+      async () => {
+        await send('Emulation.setDeviceMetricsOverride', { ...wideAt(1440), mobile: false })
+        const saved = (await preferencesCall('GET')) as object
+        try {
+          await preferencesCall('PUT', { compareToEarlierRange: true })
+          await goTo({ path: '/app/?window=custom&from=2025-11-01&to=2025-11-30', page: false })
+          const plot = `document.querySelector('.metric-chart .chart-plot')`
+          await waitFor(
+            `${plot}?.getAttribute('aria-valuemax') === '31'`,
+            'The first chart did not land with 31 points, 30 November days and 31 October',
+          )
+          // A real Tab from the control just before the plot, so the plot is a Tab stop of its own.
+          await evaluate(`(() => {
+          const stops = [...document.querySelectorAll('button, input, select, a[href], [tabindex="0"]')]
+          const before = stops[stops.indexOf(${plot}) - 1]
+          before.focus()
+        })()`)
+          await pressKey('Tab', 9)
+          await waitFor(`document.activeElement === ${plot}`, 'A real Tab did not reach the plot')
+          const read = async () =>
+            (await evaluate(`(() => {
+            const chart = ${plot}.closest('.metric-chart')
+            return {
+              now: ${plot}.getAttribute('aria-valuenow'),
+              text: ${plot}.getAttribute('aria-valuetext'),
+              said: chart.querySelector('p.visually-hidden[aria-live="polite"] > span')?.textContent ?? '',
+            }
+          })()`)) as { now: string | null; text: string | null; said: string }
+          await pressKey('End', 35)
+          await delay(100)
+          const end = await read()
+          await pressKey('ArrowLeft', 37)
+          await delay(100)
+          const back = await read()
+          console.log(
+            `stillstats#534 at 1440x900: End reads ${JSON.stringify(end)}, Left Arrow ${JSON.stringify(back)}`,
+          )
+          const problems: string[] = []
+          if (end.now !== '31' || !/31/.test(end.text ?? '') || !/Oct/.test(end.text ?? '')) {
+            problems.push(`End put the cursor on ${JSON.stringify(end)}, not 31 October`)
+          }
+          if (!end.said.includes('No matching day in November')) {
+            problems.push(`at 31 October the live region said ${JSON.stringify(end.said)}`)
+          }
+          if (back.now !== '30' || !/30/.test(back.text ?? '') || !/Nov/.test(back.text ?? '')) {
+            problems.push(`Left Arrow put the cursor on ${JSON.stringify(back)}, not 30 November`)
+          }
+          if (problems.length > 0) throw new Error(problems.join('; '))
+        } finally {
+          await preferencesCall('DELETE')
+          if (Object.keys(saved).length > 0) await preferencesCall('PUT', saved)
+        }
+      },
+    ),
+  )
 
   // stillstats#280: with `release_chart_grouping` on, which the stub serves for this step alone, in
   // Everything in light mode at 1440px, Last 28 days under Week on the sample channel. The walk

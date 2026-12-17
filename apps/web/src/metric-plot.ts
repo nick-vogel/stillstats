@@ -128,23 +128,26 @@ export function zeroPlaceOf([bottom, top]: [number, number]): number {
   return top / (top - bottom)
 }
 
+/** A place on the plot: a chart point, or with no `day` a place the chosen range has no day at. */
+export type PlotPoint = Omit<ChartPoint, 'day'> & { day: ChartDay | undefined }
+
 type Row = { i: number } & Record<string, number | null>
 
 /**
- * A plot's row at index `i`: each series' number on the chosen range's day, and each of the
- * `earlierSeries`' on the earlier range's day at the same index, when the earlier line draws, none
- * past its days.
+ * A plot's row at index `i`: each series' number on the chosen range's day, none where the chosen
+ * range has no day at the place (stillstats#534), and each of the `earlierSeries`' on the earlier
+ * range's day at the same index, when the earlier line draws, none where it has none.
  */
 function rowOf(
   series: MetricSeries[],
   earlierSeries: MetricSeries[],
-  day: ChartDay,
+  day: ChartDay | undefined,
   i: number,
   earlierDay: ChartDay | undefined,
 ): Row {
   return Object.assign(
     { i },
-    ...series.map(({ key, numberOf }) => ({ [key]: numberOf(day) })),
+    ...series.map(({ key, numberOf }) => ({ [key]: day ? numberOf(day) : null })),
     ...earlierSeries.map(({ key, numberOf }) => ({
       [earlierKeyOf(key)]: earlierDay ? numberOf(earlierDay) : null,
     })),
@@ -180,7 +183,11 @@ export function metricPlotDefinitionOf({
   domain,
   cursor,
 }: {
-  points: ChartPoint[]
+  /**
+   * The drawn places: a point with no `day` is a place only the earlier line has a point at, such
+   * as 31 October against November (stillstats#534), where the chosen lines have a gap.
+   */
+  points: readonly PlotPoint[]
   /** Mark each grouped value when the plot has room. */
   showDots?: boolean
   series: MetricSeries[]
@@ -190,7 +197,7 @@ export function metricPlotDefinitionOf({
   domain: [number, number]
   cursor: ChartCursorController<number, number>
 }) {
-  const rowAt = (day: ChartDay, i: number, earlierDay: ChartDay | undefined) =>
+  const rowAt = (day: ChartDay | undefined, i: number, earlierDay: ChartDay | undefined) =>
     rowOf(series, earlierSeries, day, i, earlierDay)
   const rows = points.map(({ day }, i) => rowAt(day, i, earlier?.[i]))
   const [bottom, top] = domain

@@ -111,7 +111,8 @@ export {
   type EarlierRange,
   earlierDayMatching,
   earlierRangeOf,
-  isEqualDaysBefore,
+  matchMonthsOf,
+  sameDayMonthsAfter,
 } from './earlier-range.ts'
 export {
   type ExtensionEvent,
