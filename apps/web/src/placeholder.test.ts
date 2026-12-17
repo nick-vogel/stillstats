@@ -689,12 +689,12 @@ describe('the charts placeholder\'s "Show numbers as" place (stillstats#391)', (
   const last28 = { ...defaultRoute, window: 'last28' } as const
   const last7 = { ...defaultRoute, window: 'last7' } as const
   /** The charts part's placeholder with the grouping on. */
-  const toggledOn = (route: Route, saved: Preferences) =>
+  const groupingOn = (route: Route, saved: Preferences) =>
     chartsPlaceholderOn(route, saved, true, 'charts', false, true, true)
 
   test('with only charts that keep their own line chosen, holds no modes place beside "Group by", and no running total note in that mode, where with the grouping off it holds both over them, as they land', () => {
-    const rates = toggledOn(last28, { chartChoice: ['rpm', 'ctr'], chartMode: 'aggregate' })
-    const sums = toggledOn(last28, { chartChoice: ['watchTime', 'rpm'], chartMode: 'aggregate' })
+    const rates = groupingOn(last28, { chartChoice: ['rpm', 'ctr'], chartMode: 'aggregate' })
+    const sums = groupingOn(last28, { chartChoice: ['watchTime', 'rpm'], chartMode: 'aggregate' })
     const groupingOff = chartsPlaceholderOn(
       last28,
       { chartChoice: ['rpm', 'ctr'], chartMode: 'aggregate' },
@@ -717,8 +717,8 @@ describe('the charts placeholder\'s "Show numbers as" place (stillstats#391)', (
   })
 
   test('with no grouping beside it, holds no toolbar place at all, for a rate alone or the saved empty set', () => {
-    const rate = toggledOn(last7, { chartChoice: ['averageViewDuration'] })
-    const empty = toggledOn(last7, { chartChoice: [] })
+    const rate = groupingOn(last7, { chartChoice: ['averageViewDuration'] })
+    const empty = groupingOn(last7, { chartChoice: [] })
 
     expect(placesOf(rate)).toEqual(['heading', 'chart', 'axis', 'upload-markers'])
     expect(placesOf(empty)).toEqual(['charts-empty'])
