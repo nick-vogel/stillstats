@@ -465,8 +465,12 @@ async function signInWithGoogle(landing: ConsentLanding | undefined): Promise<vo
   await goToGoogle(signInPathOf(landing))
 }
 
+/** What the creator still has to do when Google did not confirm that it removed the access. */
+const unconfirmedRevoke =
+  "Google did not confirm that it removed Stillstats's access, so remove it in your Google Account settings."
+
 const disconnectWarning =
-  'Disconnect this channel? The product revokes its access and deletes all of its data within 24 hours.'
+  "Disconnect this channel? Stillstats revokes its access and deletes its copy of the channel's data within 24 hours. Nothing on YouTube changes."
 
 /**
  * Disconnects the channel, and answers its message: what the creator still has to do, if anything,
@@ -476,11 +480,12 @@ async function disconnectChannel(channelId: string): Promise<{ text: string; ask
   const response = await fetch(`/api/channels/${channelId}/disconnect`, jsonPost)
   assertAnswered(response)
   const { revokedAtGoogle } = (await response.json()) as DisconnectAnswer
-  const disconnected = 'The channel is disconnected. Its data is deleted within 24 hours.'
+  const disconnected =
+    "The channel is disconnected. Stillstats's copy of its data is deleted within 24 hours. The channel on YouTube is unchanged."
   return revokedAtGoogle
     ? { text: disconnected, asksToAct: false }
     : {
-        text: `${disconnected} Google did not confirm that it removed the product's access, so remove it in your Google Account settings.`,
+        text: `${disconnected} ${unconfirmedRevoke}`,
         asksToAct: true,
       }
 }
@@ -492,7 +497,7 @@ const disconnectAlertOf = (channelId: string) => `disconnect:${channelId}`
 const resetAlert = 'reset'
 
 const deleteUserWarning =
-  'Delete yourself from the product? It signs you out, revokes its access to each of your channels and deletes all of their data within 24 hours.'
+  'Delete yourself from Stillstats? It signs you out, revokes its access to each of your channels and deletes its copy of their data within 24 hours. Nothing on YouTube changes.'
 
 /** Deletes the user, and answers what the creator still has to do, if anything. */
 async function deleteUser(): Promise<string> {
@@ -500,10 +505,8 @@ async function deleteUser(): Promise<string> {
   assertAnswered(response)
   const { revokedAtGoogle } = (await response.json()) as DeleteMeAnswer
   const deleted =
-    'You are deleted from the product. The data of your channels is deleted within 24 hours.'
-  return revokedAtGoogle
-    ? deleted
-    : `${deleted} Google did not confirm that it removed the product's access, so remove it in your Google Account settings.`
+    "You are deleted from Stillstats. Its copy of your channels' data is deleted within 24 hours. Your channels on YouTube are unchanged."
+  return revokedAtGoogle ? deleted : `${deleted} ${unconfirmedRevoke}`
 }
 
 export function App({

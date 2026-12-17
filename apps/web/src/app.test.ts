@@ -1769,7 +1769,9 @@ describe("an action's alert", () => {
     const read = api.hold('GET /api/channels')
     await click(buttonNamed(container, 'Disconnect'))
 
-    expect(toastText()).toBe('The channel is disconnected. Its data is deleted within 24 hours.')
+    expect(toastText()).toBe(
+      "The channel is disconnected. Stillstats's copy of its data is deleted within 24 hours. The channel on YouTube is unchanged.",
+    )
     expect(alertOf(container)).toBeNull()
 
     await act(async () => read.release())
@@ -12545,7 +12547,9 @@ describe('a Disconnect in the Pro section (stillstats#17)', () => {
     )
     expect(buttonsNamed(container, 'Disconnect')).toHaveLength(4)
     expect(alertOf(container)).toBeNull()
-    expect(toastText()).toBe('The channel is disconnected. Its data is deleted within 24 hours.')
+    expect(toastText()).toBe(
+      "The channel is disconnected. Stillstats's copy of its data is deleted within 24 hours. The channel on YouTube is unchanged.",
+    )
     expect(proSectionLinesIn(container)).toContain(proSlotsTextOf(5, 2))
   })
 })
