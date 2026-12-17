@@ -10,7 +10,11 @@
 // 2026-12-07 recorded in `channel-daily-series.ts` showed it does, and Nick reading his own
 // channel's summary on the deployed product covers any change since.
 import type { ChannelSummaryAnswer } from '@creator-analytics/api-types'
-import { earlierRangeExamples, monthWindowExamples } from '@creator-analytics/api-types/testing'
+import {
+  earlierRangeExamples,
+  matchingEarlierExamples,
+  monthWindowExamples,
+} from '@creator-analytics/api-types/testing'
 import {
   connections,
   deletionRequests,
@@ -2830,6 +2834,122 @@ describe("seam 1: the earlier range's days, for the charts' earlier line (stills
   })
 })
 
+/** Noon in Pacific Time four days after `lastProcessedDay`, when Google has processed it. */
+function noonAfter(lastProcessedDay: string): Date {
+  const [year = 0, month = 1, day = 1] = lastProcessedDay.split('-').map(Number)
+  return new Date(Date.UTC(year, month - 1, day + 4, 20))
+}
+
+// The rows the API reads here: the doc's five screenshot cases, the leap-day cases and a custom
+// span of no shape. `earlierRangeOf`'s own tests hold every row of the table.
+const readMatchingRows = new Set([
+  '2025',
+  'November 2026',
+  '2026 to date, through 12 December',
+  '1 to 12 December 2026',
+  'Last 12 months',
+  'Last 12 months through 28 February 2025',
+  '2025 through 1 March, a year to date across a leap day',
+  'March 2024 through the 30th, after a leap February',
+  'custom across a month boundary, 15 October to 14 November 2026',
+])
+
+describe('the earlier range matches a calendar pick (stillstats#533)', () => {
+  const matchingFlags = { ...comparing, release_date_range_picker: true }
+
+  test.for(matchingEarlierExamples.filter(({ name }) => readMatchingRows.has(name)))(
+    'with release_date_range_picker on, $name reads $earlier.from to $earlier.to',
+    async ({ query, lastProcessedDay, earlier, match }, { web, clock }) => {
+      clock.set(noonAfter(lastProcessedDay))
+      const api = await startComparingApi(web, matchingFlags)
+      const { browser, channelId } = await connectedCreator(api)
+      api.google.setLastProcessedDay(lastProcessedDay)
+
+      const summary = await readSummary(browser, channelId, query)
+
+      expect(summary.status).toBe(200)
+      const { from, to, match: answered } = summary.body.earlier ?? {}
+      expect({ from, to, match: answered }).toEqual({ ...earlier, match })
+      expect(
+        totalsQueriesOf(api).map((each) => [each.get('startDate'), each.get('endDate')]),
+      ).toContainEqual([earlier.from, earlier.to])
+    },
+  )
+
+  test('with release_date_range_picker off, 2025 keeps the 365 days just before it, as before', async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonAfter('2026-12-12'))
+    const api = await startComparingApi(web, { ...comparing, release_date_range_picker: false })
+    const { browser, channelId } = await connectedCreator(api)
+    api.google.setLastProcessedDay('2026-12-12')
+
+    const summary = await readSummary(browser, channelId, {
+      window: 'custom',
+      from: '2025-01-01',
+      to: '2025-12-31',
+    })
+
+    expect(summary.body.earlier).toMatchObject({ from: '2024-01-02', to: '2024-12-31' })
+    expect(summary.body.earlier).not.toHaveProperty('match')
+  })
+
+  test('2025 on a channel opened on 19 August 2024 asks for all of 2024, is too new and reads nothing earlier', async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonAfter('2026-12-12'))
+    const api = await startComparingApi(web, matchingFlags)
+    const { browser, channelId } = await connectedCreator(api, {
+      ...channel,
+      createdAt: '2024-08-19T19:00:00Z',
+    })
+    api.google.setLastProcessedDay('2026-12-12')
+
+    const summary = await readSummary(browser, channelId, {
+      window: 'custom',
+      from: '2025-01-01',
+      to: '2025-12-31',
+    })
+
+    expect(summary.body.earlier).toEqual({
+      from: '2024-01-01',
+      to: '2024-12-31',
+      match: { by: 'year' },
+      refusal: 'too_new',
+    })
+    expect(queriesOver(api, { from: '2024-01-01', to: '2024-12-31' })).toHaveLength(0)
+  })
+
+  test.for([
+    ['on', undefined, 3],
+    ['off', { from: '2026-10-05', to: '2026-10-05', refusal: 'too_new' }, 3],
+  ] as const)(
+    'a channel awaiting its first processed day, with release_date_range_picker %s, carries %o for its earlier part and makes no earlier read',
+    async ([picker, earlier, queries], { web, clock }) => {
+      clock.set(noonToday)
+      const api = await startComparingApi(web, {
+        ...comparing,
+        release_date_range_picker: picker === 'on',
+      })
+      // Created on 6 October 2026 in Pacific Time, after the last processed day, 4 October.
+      const { browser, channelId } = await connectedCreator(api, {
+        ...channel,
+        createdAt: '2026-10-06T19:00:00Z',
+      })
+      api.google.setLastProcessedDay('2026-10-04')
+
+      const summary = await readSummary(browser, channelId, { window: 'last28' })
+
+      expect(summary.status).toBe(200)
+      expect(summary.body.earlier).toEqual(earlier)
+      // The last processed day's search, the totals and the daily series, with no earlier read.
+      expect(api.google.analyticsRequests).toHaveLength(queries)
+    },
+  )
+})
+
 describe('last12months and last24months on the channel summary (stillstats#496)', () => {
   // The rows are the table the Change switch's dates are held to too (stillstats#497).
   test.for(
@@ -2838,7 +2958,7 @@ describe('last12months and last24months on the channel summary (stillstats#496)'
         [query.window, now, lastProcessedDay, range, days, earlier] as const,
     ),
   )(
-    '%s through %s reads the resolved days and compares to the same number of days just before',
+    '%s through %s reads the resolved days and compares to the months before them',
     async ([window, now, lastProcessedDay, expected, days, earlier], { web, clock }) => {
       clock.set(new Date(now))
       const api = await startComparingApi(web, { ...comparing, release_date_range_picker: true })

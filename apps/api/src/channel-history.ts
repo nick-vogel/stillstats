@@ -1,11 +1,12 @@
 import {
-  addDays,
   type ChannelDay,
   type ChannelHistory,
   type CustomRange,
   daysFrom,
   type EarlierHistory,
   type EarlierHistoryRefusal,
+  type EarlierRange,
+  earlierDayMatching,
 } from '@creator-analytics/api-types'
 import { reachHistory, reachHistoryDays, type Scoped } from '@creator-analytics/database'
 import { entitlementOf, historyReadable } from '@creator-analytics/entitlements'
@@ -115,28 +116,35 @@ export async function withHistoryOf<Day extends ChannelDay>(
 
 /**
  * The days of the earlier range its impressions and CTR count: all of them, or, while the history
- * has not yet delivered the range's last days, the same days as the range's, day 1 to day 1, up to
- * the one that matches the newest day the history holds in the range (`daily`, with the history
- * laid on, oldest first). So both figures count the same days (Nick, 2026-12-09, stillstats#278).
+ * has not yet delivered the range's last days, the earlier range up to the day that matches the
+ * newest day the history holds in the range (`earlierDayMatching`, `daily`, with the history laid
+ * on, oldest first): day 1 to day 1 for equal days, the same date a year back for a year
+ * (stillstats#533). So both figures count the same days (Nick, 2026-12-09, stillstats#278).
+ * Once the history holds the selection's last day the earlier range counts whole, so a complete
+ * November counts all 31 days of October, not the 30 its matching dates reach.
  * Days at the range's end the history lacks are no lag after a day of the range it lacks, a gap,
  * while it holds a later day (`newestDay`), a gap as of a Free period, or for an ended channel
  * (`purgeDate`), whose history delivers no more days: then the earlier range counts whole.
  */
 export function earlierHistoryDaysOf(
-  earlier: CustomRange,
+  earlier: EarlierRange,
   daily: ChannelDay[],
   { newestDay, purgeDate }: Pick<ChannelHistory, 'newestDay' | 'purgeDate'>,
 ): CustomRange {
+  const whole = { from: earlier.from, to: earlier.to }
   const first = daily[0]?.day
+  const last = daily.at(-1)?.day
   const newestIndex = daily.findLastIndex(({ impressions }) => impressions !== undefined)
   const newestHeld = daily[newestIndex]?.day
-  if (first === undefined || newestHeld === undefined) return earlier
+  if (first === undefined || last === undefined || newestHeld === undefined) return whole
   if (daily.slice(0, newestIndex).some(({ impressions }) => impressions === undefined)) {
-    return earlier
+    return whole
   }
-  if (newestDay > newestHeld || purgeDate !== undefined) return earlier
-  const to = addDays(earlier.from, daysFrom(first, newestHeld))
-  return { from: earlier.from, to: to < earlier.to ? to : earlier.to }
+  if (newestHeld === last || newestDay > newestHeld || purgeDate !== undefined) return whole
+  return {
+    from: earlier.from,
+    to: earlierDayMatching(newestHeld, { from: first, to: last }, earlier),
+  }
 }
 
 /**

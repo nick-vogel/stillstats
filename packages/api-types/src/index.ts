@@ -96,7 +96,6 @@ export {
   customRangeOfDays,
   daysFrom,
   daysProcessedSince,
-  earlierRangeOf,
   isDayText,
   isWindowFinished,
   lastDaysOf,
@@ -104,6 +103,16 @@ export {
   utcDayOf,
 } from './days.ts'
 export { retentionAndSharingLines } from './disclosure.ts'
+export {
+  awaitsFirstDay,
+  type ComparisonBounds,
+  comparisonOf,
+  type EarlierMatch,
+  type EarlierRange,
+  earlierDayMatching,
+  earlierRangeOf,
+  isEqualDaysBefore,
+} from './earlier-range.ts'
 export {
   type ExtensionEvent,
   type ExtensionSurface,

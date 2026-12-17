@@ -310,6 +310,12 @@
 // are not under its name, the heading, Close or the actions are off the screen, or a real Tab does
 // not go through its arrows, months and year buttons in order (stillstats#499); and when a second press on the field, or a Tab past the
 // panel's last control, leaves it open, or the phone sheet lets focus out (stillstats#498).
+// With the card comparison on too, at 1440x900 in light and dark mode, it fails when the Change
+// toggle, off or on, as Chrome paints it, has no edge pixel of its track at 3:1 against the bar
+// or none of its thumb at 3:1 against the track; and at 1440x900 and 375x812, when the toggle's
+// switch is under 44px by 44px, a point of its place beside or around the track is not its
+// label, or a real press just above the track or just past its end does not turn it
+// (stillstats#533).
 // Then it visits every route again in dark mode, at a 375px phone width, and in both, through the DevTools Emulation domain, each visit's step naming its mode
 // (creator-analytics#382). Neither support item step hides the item, which would take it off every
 // screen after it. It fails on any content security policy violation, and says which route or state
@@ -9200,6 +9206,227 @@ try {
       }
     }),
   )
+
+  // stillstats#533: the Change switch drawn as a sliding toggle, with `release_date_range_picker`
+  // and `release_card_comparison` on, which the stub serves for these steps alone, on the sample
+  // channel's 2025. The Change preference is saved off or on, and the page loads again with it.
+  const changeToggle = `document.querySelector('.controls-bar input[role="switch"]')`
+  const changeToggleFlags = { release_date_range_picker: true, release_card_comparison: true }
+  const changeTogglePath = '/app/?window=custom&from=2025-01-01&to=2025-12-31'
+
+  /**
+   * Loads the Change toggle's page with its preference `checked`, waits for the toggle in that state
+   * with its dates, and gives the toggle's element. The caller puts the saved preferences back.
+   */
+  async function changeToggleShown(where: string, checked: boolean): Promise<string> {
+    await goTo({ path: changeTogglePath, page: false })
+    await preferencesCall('PUT', { compareToEarlierRange: checked })
+    await goTo({ path: changeTogglePath, page: false })
+    await waitFor(
+      `${changeToggle}?.checked === ${checked} && document.getElementById(${changeToggle}.getAttribute('aria-describedby') ?? '') !== null`,
+      `In ${where} the Change toggle did not show ${checked ? 'on' : 'off'} with its dates`,
+    )
+    await delay(300)
+    const { result } = (await send('Runtime.evaluate', { expression: changeToggle })) as {
+      result: { objectId?: string }
+    }
+    if (!result.objectId) throw new Error(`In ${where} no Change toggle`)
+    return result.objectId
+  }
+
+  // stillstats#533: in light and dark mode at 1440x900, with the toggle off and on, the screen as
+  // Chrome paints it, read back through a canvas. Fails when the strongest pixel across the track's
+  // top edge is under 3:1 against the bar just above it, or the strongest pixel across the track's
+  // middle row, the thumb's edge and fill, is under 3:1 against the track's own fill beside the
+  // thumb (WCAG 2.1 SC 1.4.11).
+  await walk('state: the Change toggle keeps 3:1 against the bar and its track, off and on', () =>
+    withFlags(changeToggleFlags, async () => {
+      await send('Emulation.setDeviceMetricsOverride', { ...wideAt(1440), mobile: false })
+      const saved = (await preferencesCall('GET')) as object
+      const problems: string[] = []
+      try {
+        for (const scheme of ['light', 'dark'] as const) {
+          await send('Emulation.setEmulatedMedia', {
+            features: [{ name: 'prefers-color-scheme', value: scheme }],
+          })
+          for (const checked of [false, true]) {
+            const where = `${scheme} mode at 1440x900 with the toggle ${checked ? 'on' : 'off'}`
+            const toggle = await changeToggleShown(where, checked)
+            // Headless Chrome never answers a screenshot at a device scale of 2, so the toggle's
+            // place is taken at a clip's scale of 2, which keeps each edge's 1px whole in 2 pixels.
+            const clip = (await on(
+              toggle,
+              `function () {
+                const box = this.closest('label').querySelector('[aria-hidden="true"]').getBoundingClientRect()
+                return {
+                  x: Math.floor(box.left + scrollX) - 8,
+                  y: Math.floor(box.top + scrollY) - 8,
+                  width: Math.ceil(box.width) + 16,
+                  height: Math.ceil(box.height) + 16,
+                  scale: 2,
+                }
+              }`,
+            )) as { x: number; y: number; width: number; height: number; scale: number }
+            const { data } = (await send('Page.captureScreenshot', { format: 'png', clip })) as {
+              data: string
+            }
+            const read = (await on(
+              toggle,
+              `async function (png, clip) {
+                const image = new Image()
+                image.src = 'data:image/png;base64,' + png
+                await image.decode()
+                const canvas = document.createElement('canvas')
+                canvas.width = image.naturalWidth
+                canvas.height = image.naturalHeight
+                const paint = canvas.getContext('2d')
+                paint.drawImage(image, 0, 0)
+                const pixel = (x, y) =>
+                  [...paint.getImageData(
+                    Math.floor((x + scrollX - clip.x) * clip.scale),
+                    Math.floor((y + scrollY - clip.y) * clip.scale),
+                    1,
+                    1,
+                  ).data].slice(0, 3)
+                const luminance = (rgb) => {
+                  const [r, g, b] = rgb.map((value) => {
+                    const share = value / 255
+                    return share <= 0.04045 ? share / 12.92 : ((share + 0.055) / 1.055) ** 2.4
+                  })
+                  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+                }
+                const ratio = (a, b) => {
+                  const [high, low] = [luminance(a), luminance(b)].sort((x, y) => y - x)
+                  return (high + 0.05) / (low + 0.05)
+                }
+                const across = (from, to) =>
+                  Array.from(
+                    { length: Math.floor((to - from) * clip.scale) + 1 },
+                    (_, i) => from + i / clip.scale,
+                  )
+                const box = this.closest('label').querySelector('[aria-hidden="true"]').getBoundingClientRect()
+                const middle = box.left + box.width / 2
+                const centre = box.top + box.height / 2
+                const bar = pixel(middle, box.top - 3)
+                const fill = pixel(this.checked ? box.left + 6 : box.right - 6, centre)
+                const strongest = (points, against) =>
+                  Math.round(Math.max(...points.map(([x, y]) => ratio(pixel(x, y), against))) * 100) / 100
+                return {
+                  track: strongest(across(box.top - 1, box.top + 2).map((y) => [middle, y]), bar),
+                  thumb: strongest(across(box.left + 2.5, box.right - 2.5).map((x) => [x, centre]), fill),
+                }
+              }`,
+              data,
+              clip,
+            )) as { track: number; thumb: number }
+            console.log(
+              `stillstats#533 ${where}: track ${read.track}:1 against the bar, thumb ${read.thumb}:1 against the track`,
+            )
+            if (read.track < 3) {
+              problems.push(`${where} the track is ${read.track}:1 against the bar`)
+            }
+            if (read.thumb < 3) {
+              problems.push(`${where} the thumb is ${read.thumb}:1 against the track`)
+            }
+          }
+        }
+      } finally {
+        await preferencesCall('DELETE')
+        if (Object.keys(saved).length > 0) await preferencesCall('PUT', saved)
+        await send('Emulation.setEmulatedMedia', {
+          features: [{ name: 'prefers-color-scheme', value: walkModes[0].colorScheme }],
+        })
+      }
+      if (problems.length > 0) throw new Error(`Under 3:1: ${problems.join('; ')}`)
+    }),
+  )
+
+  // stillstats#533: in light mode at 1440x900 and 375x812, with the toggle on. Fails when the
+  // switch's box is under 44px by 44px, when any point every 2px across the toggle's place, from
+  // the wrapper's start to the label's, 22px above and below the track's centre, is not the
+  // switch's label, or when a real press 4px above the track, or 6px past its end toward the
+  // name, does not turn the switch over.
+  for (const [width, metrics, mobile] of [
+    ['1440x900', wideAt(1440), false],
+    ['375x812', narrow, true],
+  ] as const) {
+    await walk(
+      `state: the Change toggle takes a press anywhere in its 44px place at ${width}`,
+      () =>
+        withFlags(changeToggleFlags, async () => {
+          await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile })
+          const where = `light mode at ${width}`
+          const saved = (await preferencesCall('GET')) as object
+          const problems: string[] = []
+          try {
+            const toggle = await changeToggleShown(where, true)
+            const reach = (await on(
+              toggle,
+              `function () {
+                const label = this.closest('label')
+                const track = label.querySelector('[aria-hidden="true"]').getBoundingClientRect()
+                const input = this.getBoundingClientRect()
+                const start = label.parentElement.getBoundingClientRect().left
+                const end = label.getBoundingClientRect().left
+                const centre = track.top + track.height / 2
+                const missed = []
+                for (let x = start + 0.5; x < end; x += 2) {
+                  for (let y = centre - 21.5; y <= centre + 21.5; y += 2) {
+                    if (document.elementFromPoint(x, y)?.closest('label') !== label) {
+                      missed.push([Math.round(x - start), Math.round(y - centre)])
+                    }
+                  }
+                }
+                return {
+                  width: input.width,
+                  height: input.height,
+                  missed,
+                  above: { x: track.left + track.width / 2, y: track.top - 4 },
+                  beyond: { x: track.right + 6, y: centre },
+                }
+              }`,
+            )) as {
+              width: number
+              height: number
+              missed: [number, number][]
+              above: { x: number; y: number }
+              beyond: { x: number; y: number }
+            }
+            console.log(
+              `stillstats#533 ${where}: the switch's box is ${reach.width}x${reach.height}px, ${reach.missed.length} points of its place miss its label`,
+            )
+            if (reach.width < 44 || reach.height < 44) {
+              problems.push(`the switch's box is ${reach.width}x${reach.height}px`)
+            }
+            if (reach.missed.length > 0) {
+              problems.push(
+                `${reach.missed.length} points miss the label, first at ${JSON.stringify(reach.missed[0])} from the wrapper's start and the track's centre`,
+              )
+            }
+            for (const [name, point] of [
+              ['4px above the track', reach.above],
+              ['6px past the track', reach.beyond],
+            ] as const) {
+              const before = (await evaluate(`${changeToggle}.checked`)) as boolean
+              await pressAt(point.x, point.y)
+              try {
+                await waitFor(
+                  `${changeToggle}.checked === ${!before}`,
+                  'the switch did not turn',
+                  20,
+                )
+              } catch {
+                problems.push(`a press ${name} left the switch ${before ? 'on' : 'off'}`)
+              }
+            }
+          } finally {
+            await preferencesCall('DELETE')
+            if (Object.keys(saved).length > 0) await preferencesCall('PUT', saved)
+          }
+          if (problems.length > 0) throw new Error(`In ${where} ${problems.join('; ')}`)
+        }),
+    )
+  }
 
   // stillstats#280: with `release_chart_grouping` on, which the stub serves for this step alone, in
   // Everything in light mode at 1440px, Last 28 days under Week on the sample channel. The walk

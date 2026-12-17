@@ -1,17 +1,19 @@
 import {
   type ChannelSummaryEarlier,
+  type ComparisonBounds,
   calendarReadRangeOf,
+  comparisonOf,
   daysFrom,
   type EarlierHistory,
+  type EarlierRange,
   type EarlierTotals,
-  earlierRangeOf,
   gridColumns,
   isCalendarMonthWindow,
   type Preferences,
-  type RangeBounds,
   type RevenueCurrency,
   type VideoWindow,
   videoWindowDays,
+  type WindowChoice,
 } from '@creator-analytics/api-types'
 import type { RatioLine } from './cards.ts'
 import type { ProductEvent } from './landing.ts'
@@ -19,7 +21,7 @@ import { compareToEarlierRangeOf } from './preferences.ts'
 import { longRangeOf } from './processing.ts'
 import { timeLabelOf } from './retention.ts'
 import { wrappableMoneyTextOf } from './revenue.ts'
-import { isCalendarWindow, type Route } from './route.ts'
+import { isCalendarWindow } from './route.ts'
 import { watchHoursTextOf } from './watch-hours.ts'
 
 // Every text here is approved by Nick word for word on 2026-12-07, in stillstats#248 and
@@ -27,7 +29,8 @@ import { watchHoursTextOf } from './watch-hours.ts'
 // on 2026-12-09, in stillstats#277, "No figure for the previous 28 days" on 2026-12-09, in
 // stillstats#278, the short form "No history" on 2026-12-10, in stillstats#278, and no change, a
 // zero in the card's own unit, for a difference too small to show on 2026-12-10, in stillstats#336.
-// Change it only with Nick.
+// The names of a matching earlier period (`earlierWordsOf`) were approved by Nick word for word on
+// 2026-12-16, in stillstats#533. Change it only with Nick.
 
 /** A true minus sign, never the hyphen-minus. */
 const minus = '−'
@@ -61,11 +64,6 @@ export interface ChangeFigure {
   lineOf(current: number, before: number, previous: string, locale?: string): ChangeLine
 }
 
-/** The earlier range's day count, from its first day to its last. */
-function earlierDaysOf({ from, to }: ChannelSummaryEarlier): number {
-  return daysFrom(from, to) + 1
-}
-
 /**
  * A **Change** line: its text and the words a screen reader reads, and, when the text is a number
  * then a percent in brackets, the bracketed percent, which a card too narrow for both shows alone
@@ -91,59 +89,124 @@ export function changeShownOf(
 }
 
 /**
+ * The **Earlier range** the switch names and dates (stillstats#533): the one rule's
+ * (`comparisonOf`) over the days the window resolves to, a custom range's own or a calendar
+ * window's with `bounds` (`calendarReadRangeOf`), with `matching` from `release_date_range_picker`.
+ * Null where the switch does not show, on lifetime or a window after publish, before bounds give a
+ * calendar window's days, and with the flag on for a channel awaiting its first processed day.
+ * A custom range before bounds load takes no creation day, as the rule needs none for its dates.
+ */
+function switchEarlierOf(
+  { window, range }: WindowChoice,
+  bounds: ComparisonBounds | null,
+  matching: boolean,
+): EarlierRange | null {
+  if (!isCalendarWindow(window)) return null
+  if (window === 'custom') {
+    if (!range) return null
+    const known = bounds ?? { lastProcessedDay: range.to, creationDay: null }
+    return comparisonOf(window, range, known, matching)?.earlier ?? null
+  }
+  if (!bounds) return null
+  const selected = calendarReadRangeOf(window, bounds.lastProcessedDay, bounds.creationDay)
+  return comparisonOf(window, selected, bounds, matching)?.earlier ?? null
+}
+
+/**
  * The name of the switch in the controls bar that turns the **Change** on and off (stillstats#279):
- * the **Earlier range** it compares to, with the window's own day count, "Compare to the previous
- * 28 days", or "Compare to the previous day" for a one-day range. For calendar month windows
- * (`last12months`, `last24months`), the day count comes from the shared rule once `bounds` are known
- * (stillstats#496, stillstats#522). With `release_date_range_picker` on (`dateRangePicker`), the day-count windows
- * take theirs from the same rule once `bounds` are known, so the count matches the dates under the
- * switch (stillstats#497). Null where the switch does not show: on lifetime, in a window after
- * publish, or before bounds settle a calendar month window's day count. Approved by Nick word for
- * word on 2026-12-07, in stillstats#279.
+ * the **Earlier range** it compares to (`earlierWordsOf`), "Compare to the previous 28 days", or
+ * with `release_date_range_picker` on (`dateRangePicker`) the earlier period that matches the
+ * selection, "Compare to 2024" or "Compare to October 2026" (stillstats#533). For calendar month
+ * windows the name waits for `bounds` (stillstats#496, stillstats#522); with the flag on, the
+ * day-count windows take their count from the same rule once `bounds` are known, so the count
+ * matches the dates under the switch (stillstats#497), and before then their own count. Null where
+ * the switch does not show (`switchEarlierOf`). Approved by Nick word for word on 2026-12-07, in
+ * stillstats#279, and the matching names on 2026-12-16, in stillstats#533.
  */
 export function changeSwitchNameOf(
-  { window, range }: Route,
-  bounds: RangeBounds | null = null,
+  choice: WindowChoice,
+  bounds: ComparisonBounds | null = null,
   dateRangePicker = false,
   locale?: string,
 ): string | null {
+  const { window } = choice
   if (!isCalendarWindow(window)) return null
-  if (window === 'custom') {
-    return range ? `Compare to ${previousOf(daysFrom(range.from, range.to) + 1, locale)}` : null
+  if (window !== 'custom' && !isCalendarMonthWindow(window) && (!dateRangePicker || !bounds)) {
+    return `Compare to ${previousOf(videoWindowDays[window], locale)}`
   }
-  if (isCalendarMonthWindow(window)) {
-    if (!bounds) return null
-    const resolved = calendarReadRangeOf(window, bounds.lastProcessedDay, bounds.creationDay)
-    return `Compare to ${previousOf(daysFrom(resolved.from, resolved.to) + 1, locale)}`
-  }
-  const resolved =
-    dateRangePicker &&
-    bounds &&
-    calendarReadRangeOf(window, bounds.lastProcessedDay, bounds.creationDay)
-  const days = resolved ? daysFrom(resolved.from, resolved.to) + 1 : videoWindowDays[window]
-  return `Compare to ${previousOf(days, locale)}`
+  const earlier = switchEarlierOf(choice, dateRangePicker ? bounds : null, dateRangePicker)
+  return earlier && `Compare to ${earlierWordsOf(earlier, locale).words}`
 }
 
 /**
  * The dates under the Change switch's name, its description (stillstats#497): the **Earlier range**
  * the cards, the charts and the stored history compare with, by the rule the API's earlier read
- * takes (`earlierRangeOf` over `calendarReadRangeOf`), in the long form of the reader's locale
- * (`longRangeOf`), such as "2 to 31 October 2026" for November 2026. An earlier range that starts
- * before the channel's creation still gives its dates, where the cards say "Too new". Null where
- * the switch does not show, and on a calendar window before bounds give its days. Approved by Nick
- * on 2026-12-14 (stillstats#493, Decisions, item 3.15).
+ * takes (`comparisonOf`, stillstats#533), in the long form of the reader's locale (`longRangeOf`),
+ * such as "1 to 31 October 2026" for November 2026. An earlier range that starts before the
+ * channel's creation still gives its dates, where the cards say "Too new". Null where the switch
+ * does not show, and on a calendar window before bounds give its days. Approved by Nick on
+ * 2026-12-14 (stillstats#493, Decisions, item 3.15).
  */
 export function changeSwitchDatesOf(
-  { window, range }: Route,
-  bounds: RangeBounds | null = null,
+  choice: WindowChoice,
+  bounds: ComparisonBounds | null = null,
+  dateRangePicker = false,
   locale?: string,
 ): string | null {
-  if (!isCalendarWindow(window)) return null
-  const days =
-    window === 'custom'
-      ? range
-      : bounds && calendarReadRangeOf(window, bounds.lastProcessedDay, bounds.creationDay)
-  return days ? longRangeOf(earlierRangeOf(days), locale) : null
+  const earlier = switchEarlierOf(choice, bounds, dateRangePicker)
+  return earlier && longRangeOf(earlier, locale)
+}
+
+/**
+ * A day's date in the reader's locale, its calendar fields the reporting day's own, formatted as
+ * the dates under the switch are (`longRangeOf`).
+ */
+function dateTextOf(day: string, options: Intl.DateTimeFormatOptions, locale?: string): string {
+  return new Intl.DateTimeFormat(locale, { ...options, timeZone: 'UTC' }).format(
+    new Date(`${day}T00:00:00Z`),
+  )
+}
+
+/**
+ * The words that name an **Earlier range** in a sentence and as a title (stillstats#533): "the
+ * previous 28 days" and "Previous 28 days" for equal days, "the previous 12 months" and "Previous
+ * 12 months" for rolling months, and the period itself for one that matches by the calendar,
+ * "2024", "October 2026", "2025 through 12 Dec" or "November’s first 12 days", from its actual
+ * dates, so a shorter month's last day is the one named. The switch's name, the cards' spoken
+ * Change and the charts' legend all take them. Approved by Nick word for word on 2026-12-16, in
+ * stillstats#533.
+ */
+export function earlierWordsOf(
+  earlier: EarlierRange,
+  locale?: string,
+): { words: string; title: string } {
+  const { match } = earlier
+  if (match === undefined) {
+    const days = daysFrom(earlier.from, earlier.to) + 1
+    return { words: previousOf(days, locale), title: previousTitleOf(days, locale) }
+  }
+  if (match.by === 'months') {
+    return {
+      words: `the previous ${match.months.toLocaleString(locale)} months`,
+      title: `Previous ${match.months.toLocaleString(locale)} months`,
+    }
+  }
+  const year = dateTextOf(earlier.from, { year: 'numeric' }, locale)
+  const month = dateTextOf(earlier.from, { month: 'long' }, locale)
+  const named =
+    match.by === 'year'
+      ? year
+      : match.by === 'month'
+        ? dateTextOf(earlier.from, { month: 'long', year: 'numeric' }, locale)
+        : match.by === 'yearToDate'
+          ? `${year} through ${dateTextOf(earlier.to, { day: 'numeric', month: 'short' }, locale)}`
+          : `${month}’s first ${firstDaysOf(daysFrom(earlier.from, earlier.to) + 1, locale)}`
+  return { words: named, title: named }
+}
+
+/** "12 days", or "day" for one. */
+function firstDaysOf(days: number, locale?: string): string {
+  return days === 1 ? 'day' : `${days.toLocaleString(locale)} days`
 }
 
 /** The event a press of the change switch sends: its new state, and nothing else. */
@@ -200,12 +263,12 @@ function previousTitleOf(days: number, locale?: string): string {
 }
 
 /**
- * The name of the charts' earlier line (stillstats#281), with the earlier range's own day count:
- * "Previous 28 days", or "Previous day" for a one-day range. Approved as the line's label in
- * stillstats#281.
+ * The name of the charts' earlier line (stillstats#281), the earlier range's title
+ * (`earlierWordsOf`): "Previous 28 days", or "Previous day" for a one-day range, approved as the
+ * line's label in stillstats#281, or the matching period's own name, "July 2026" (stillstats#533).
  */
 export function earlierLineNameOf(earlier: ChannelSummaryEarlier, locale?: string): string {
-  return previousTitleOf(earlierDaysOf(earlier), locale)
+  return earlierWordsOf(earlier, locale).title
 }
 
 /** The sign a change is written with: "+" for a rise, a true minus for a fall, none for none. */
@@ -230,14 +293,13 @@ export function changeLineOf(
   { current, earlierOf, lineOf }: ChangeFigure,
   locale?: string,
 ): ChangeLine {
-  const days = earlierDaysOf(earlier)
-  const previous = previousOf(days, locale)
+  const { words: previous, title } = earlierWordsOf(earlier, locale)
   if (earlier.refusal === 'too_new') {
     return { text: 'Too new', spoken: `Channel is newer than ${previous}` }
   }
   const before = earlier.totals && earlierOf(earlier.totals)
   if (before === undefined) {
-    return { text: 'Unavailable', spoken: `${previousTitleOf(days, locale)} unavailable` }
+    return { text: 'Unavailable', spoken: `${title} unavailable` }
   }
   if (before === 'history_not_held') {
     return { text: 'No history', spoken: `No stored history for ${previous}` }

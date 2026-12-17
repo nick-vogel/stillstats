@@ -1,9 +1,9 @@
 import type { RevenueCurrency } from './currencies.ts'
+import type { EarlierRange } from './earlier-range.ts'
 import type { Freshness } from './freshness.ts'
 import type { Visibility } from './preferences.ts'
 import type { Refusal } from './refusals.ts'
 import type {
-  CustomRange,
   CustomRangeQuery,
   RangeBounds,
   VideoFormat,
@@ -260,11 +260,13 @@ export type EarlierRefusal =
     >
 
 /**
- * The **Earlier range** of a calendar window or a custom range of N days: the N days ending the
- * day before its start, in Pacific reporting days (stillstats#248). Its days, and either its totals
- * or why there are none. With the charts' earlier line on (stillstats#281), its every day too.
+ * The **Earlier range** of a calendar window or a custom range (`earlierRangeOf`): the same number
+ * of days just before it (stillstats#248), or, with `release_date_range_picker` on, the earlier
+ * period that matches it, with how its days match (`match`, stillstats#533). Its days, and either
+ * its totals or why there are none. With the charts' earlier line on (stillstats#281), its every
+ * day too.
  */
-export type ChannelSummaryEarlier = CustomRange & {
+export type ChannelSummaryEarlier = EarlierRange & {
   /**
    * Every day of the earlier range, oldest first, as the summary's `daily` carries its own: a day
    * YouTube reports no numbers for has zeros, the revenue fields are on every day exactly when its

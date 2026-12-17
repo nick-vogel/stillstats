@@ -3,10 +3,13 @@ import {
   type ChannelRevenue,
   type ChannelSummaryAnswer,
   type ChannelSummaryEarlier,
+  type ComparisonBounds,
   type CustomRange,
+  comparisonOf,
   currencyOf,
   type EarlierHistory,
   type EarlierHistoryRefusal,
+  type EarlierRange,
   type RevenueCurrency,
   type SummaryRequest,
   type SummaryUpload,
@@ -28,7 +31,7 @@ import {
   reportingDayOf,
   type YouTubeGateway,
 } from '@creator-analytics/youtube-gateway'
-import { channelRangeScoped, earlierRangeOf, rangeOf } from './calendar-range.ts'
+import { channelRangeScoped, rangeOf } from './calendar-range.ts'
 import { earlierHistoryDaysOf, earlierHistoryOf, withHistoryOf } from './channel-history.ts'
 import { everyDayOf, withRevenueOf } from './daily-series.ts'
 import { type ReadChannelMany, scopedFreshnessTracker, type UserScope } from './freshness.ts'
@@ -124,17 +127,17 @@ function revenuePartOf(
 }
 
 /**
- * The summary's earlier part (stillstats#248): the earlier range's days and its totals, with its
- * revenue or the revenue's own refusal, as `revenuePartOf` leaves the summary standing on one. Any
- * other refusal of either read refuses the earlier part alone, never the summary.
+ * The summary's earlier part (stillstats#248): the earlier range's days and how they match
+ * (`earlierRangeOf`), and its totals, with its revenue or the revenue's own refusal, as
+ * `revenuePartOf` leaves the summary standing on one. Any other refusal of either read refuses the
+ * earlier part alone, never the summary.
  */
 function earlierPartOf(
-  range: DateRange,
+  days: EarlierRange,
   totals: ReadResult<ChannelTotals>,
   revenue: ReadResult<Revenue>,
   currency: RevenueCurrency,
 ): ChannelSummaryEarlier {
-  const days = { from: range.startDate, to: range.endDate }
   if (!totals.ok) return { ...days, refusal: totals.refusal }
   const revenuePart = revenue.ok
     ? { ok: true as const, revenue: { estimatedRevenue: revenue.value.estimatedRevenue, currency } }
@@ -143,24 +146,31 @@ function earlierPartOf(
   return { ...days, totals: { ...totals.value, revenue: revenuePart.revenue } }
 }
 
+/** A range of days as the gateway's reads take it. */
+function dateRangeOf({ from, to }: CustomRange): DateRange {
+  return { startDate: from, endDate: to }
+}
+
 /**
  * What the summary reads of its earlier range (stillstats#248): nothing with `compare` off, which
- * the release flags and the user's stored preference set, or on lifetime; for a range whose earlier
- * range starts before the channel's creation day, its days and `too_new`, with no read, as a range
- * is whole or nothing; otherwise the earlier range, to read.
+ * the release flags and the user's stored preference set, or on lifetime; otherwise the one rule's
+ * comparison (`comparisonOf`, stillstats#533), with `matching` from `release_date_range_picker`:
+ * none for a channel awaiting its first processed day with it on; for an earlier range that starts
+ * before the channel's creation day, its days and `too_new`, with no read, as a range is whole or
+ * nothing; otherwise the earlier range, to read.
  */
 function earlierPlanOf(
   window: SummaryRequest['window'],
   range: DateRange,
-  creationDay: string | null,
-  compare: boolean,
-): { read: DateRange } | { tooNew: ChannelSummaryEarlier } | null {
+  bounds: ComparisonBounds,
+  { compare, matching }: { compare: boolean; matching: boolean },
+): { read: EarlierRange } | { tooNew: ChannelSummaryEarlier } | null {
   if (!compare || window === 'lifetime') return null
-  const earlier = earlierRangeOf(range)
-  if (creationDay && earlier.startDate < creationDay) {
-    return { tooNew: { from: earlier.startDate, to: earlier.endDate, refusal: 'too_new' } }
-  }
-  return { read: earlier }
+  const selected = { from: range.startDate, to: range.endDate }
+  const comparison = comparisonOf(window, selected, bounds, matching)
+  if (!comparison) return null
+  const { earlier, tooNew } = comparison
+  return tooNew ? { tooNew: { ...earlier, refusal: 'too_new' } } : { read: earlier }
 }
 
 /**
@@ -330,8 +340,9 @@ export async function summariseChannel(
   {
     compare = false,
     compareCharts = false,
+    matching = false,
     reporter,
-  }: { compare?: boolean; compareCharts?: boolean; reporter: Reporter },
+  }: { compare?: boolean; compareCharts?: boolean; matching?: boolean; reporter: Reporter },
 ): Promise<
   | { ok: true; answer: ChannelSummaryAnswer }
   | { ok: false; refusal: ReadRefusal }
@@ -358,13 +369,13 @@ export async function summariseChannel(
   const earlierPlan = earlierPlanOf(
     window,
     range,
-    creationDay,
-    compare && preferences.compareToEarlierRange !== false,
+    { lastProcessedDay: processedThrough, creationDay },
+    { compare: compare && preferences.compareToEarlierRange !== false, matching },
   )
-  const earlierRequest =
-    earlierPlan && 'read' in earlierPlan
-      ? { ...earlierPlan.read, ...(creatorContentType ? { creatorContentType } : {}) }
-      : null
+  const earlierDays = earlierPlan && 'read' in earlierPlan ? earlierPlan.read : null
+  const earlierRequest = earlierDays
+    ? { ...dateRangeOf(earlierDays), ...(creatorContentType ? { creatorContentType } : {}) }
+    : null
 
   // Wave 2: read totals, daily series, all three revenue reads, uploads and the series of every
   // format in ONE batched cache check.
@@ -451,14 +462,10 @@ export async function summariseChannel(
   const earlierPart =
     earlierPlan && 'tooNew' in earlierPlan
       ? earlierPlan.tooNew
-      : earlierRequest && earlierReadFailed
-        ? {
-            from: earlierRequest.startDate,
-            to: earlierRequest.endDate,
-            refusal: 'read_failed' as const,
-          }
-        : earlierRequest && earlierTotals && earlierRevenue
-          ? earlierPartOf(earlierRequest, earlierTotals, earlierRevenue, currency)
+      : earlierDays && earlierReadFailed
+        ? { ...earlierDays, refusal: 'read_failed' as const }
+        : earlierDays && earlierTotals && earlierRevenue
+          ? earlierPartOf(earlierDays, earlierTotals, earlierRevenue, currency)
           : undefined
   const countsVideo = (videoId: string) => {
     const videoFormat = uploads.formatByVideo.get(videoId)
@@ -481,26 +488,26 @@ export async function summariseChannel(
           },
         }
       : earlierPart
-  const earlierDays =
+  const earlierEveryDay =
     earlierReadFailed && compareCharts
       ? { ok: false as const, dailyRefusal: 'read_failed' as const }
       : earlierRequest && earlierSeries && earlierDailyRevenue
         ? earlierDailyOf(earlierRequest, earlierSeries, earlierDailyRevenue)
         : undefined
-  const earlierDaily = !earlierDays
+  const earlierDaily = !earlierEveryDay
     ? {}
-    : !earlierDays.ok
-      ? { dailyRefusal: earlierDays.dailyRefusal }
+    : !earlierEveryDay.ok
+      ? { dailyRefusal: earlierEveryDay.dailyRefusal }
       : {
           daily: history.history
             ? await earlierDailyWithHistory(
                 runScope,
                 channelId,
-                earlierDays.daily,
+                earlierEveryDay.daily,
                 countsVideo,
                 reporter,
               )
-            : earlierDays.daily,
+            : earlierEveryDay.daily,
         }
   const earlier = earlierTotalsPart && { ...earlierTotalsPart, ...earlierDaily }
 

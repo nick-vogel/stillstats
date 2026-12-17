@@ -236,7 +236,7 @@ describe('Last 12 months and Last 24 months in the date range control (stillstat
 
     expect(dateRangeTrigger().textContent?.trim()).toBe('Last 12 months')
     expect(await pickerWindowValues()).not.toContain('last365')
-    expect(changeSwitchName()).toBe('Compare to the previous 366 days')
+    expect(changeSwitchName()).toBe('Compare to the previous 12 months')
   })
 
   test.for([
@@ -277,13 +277,14 @@ describe('Last 12 months and Last 24 months in the date range control (stillstat
   )
 
   test.for([
-    ['last12months', '2026-12-12', '2019-02-28', 'Compare to the previous 365 days'],
-    ['last24months', '2026-12-12', '2019-02-28', 'Compare to the previous 730 days'],
-    ['last12months', '2024-02-29', '2019-02-28', 'Compare to the previous 366 days'],
-    ['last24months', '2024-02-29', '2019-02-28', 'Compare to the previous 731 days'],
-    ['last12months', '2025-02-28', '2019-02-28', 'Compare to the previous 366 days'],
-    ['last12months', '2025-03-01', '2019-02-28', 'Compare to the previous 365 days'],
-    ['last12months', '2026-12-12', '2026-05-03', 'Compare to the previous 224 days'],
+    // The months before the selected start, whatever their day count (stillstats#533).
+    ['last12months', '2026-12-12', '2019-02-28', 'Compare to the previous 12 months'],
+    ['last24months', '2026-12-12', '2019-02-28', 'Compare to the previous 24 months'],
+    ['last12months', '2024-02-29', '2019-02-28', 'Compare to the previous 12 months'],
+    ['last24months', '2024-02-29', '2019-02-28', 'Compare to the previous 24 months'],
+    ['last12months', '2025-02-28', '2019-02-28', 'Compare to the previous 12 months'],
+    ['last12months', '2026-12-12', '2026-05-03', 'Compare to the previous 12 months'],
+    ['last12months', '2026-12-12', '2026-12-12', 'Compare to the previous 12 months'],
   ] as const)(
     'on %s through %s (created %s), the Change switch reads "%s"',
     async ([window, lastProcessedDay, creationDay, expected]) => {
@@ -309,25 +310,20 @@ describe('Last 12 months and Last 24 months in the date range control (stillstat
     heldSummary.release()
     heldVideos.release()
     await settle()
-    expect(changeSwitchName()).toBe('Compare to the previous 365 days')
+    expect(changeSwitchName()).toBe('Compare to the previous 12 months')
   })
 
-  test('on last12months and last24months, the Change switch shows the singular label when creationDay is on or after lastProcessedDay', async () => {
+  test('on last12months and last24months, a channel awaiting its first processed day has no Change switch (stillstats#533)', async () => {
     for (const window of ['last12months', 'last24months'] as const) {
       const afterApi = dateRangeApi(true, {}, { release_card_comparison: true })
       afterApi.lastProcessedDay = '2026-12-12'
       afterApi.creationDay = '2026-12-13'
       rendered = await renderApp(`?window=${window}`)
-      expect(changeSwitchName()).toBe('Compare to the previous day')
+      expect(rendered.container.querySelector('.controls-bar')).not.toBeNull()
+      expect(changeSwitch()).toBeNull()
       rendered.unmount()
       rendered = null
     }
-
-    const oneDayApi = dateRangeApi(true, {}, { release_card_comparison: true })
-    oneDayApi.lastProcessedDay = '2026-12-12'
-    oneDayApi.creationDay = '2026-12-12'
-    rendered = await renderApp('?window=last12months')
-    expect(changeSwitchName()).toBe('Compare to the previous day')
   })
 
   test('on Audience, choosing Last 12 months writes the address once, reads Audience for last12months, and keeps the list window in the return address', async () => {
