@@ -473,8 +473,8 @@ describe("the route after the detail screen's window changes", () => {
 
   test('keeps the video', () => {
     expect(
-      routeWithDetailWindow({ ...route, video: 'dQw4w9WgXcQ' }, { window: 'lifetime' }).video,
-    ).toBe('dQw4w9WgXcQ')
+      routeWithDetailWindow({ ...route, video: 'Kp4xW9rT2mE' }, { window: 'lifetime' }).video,
+    ).toBe('Kp4xW9rT2mE')
   })
 })
 
@@ -486,8 +486,8 @@ describe('the route after the chart mode changes', () => {
   })
 
   test('keeps the video, on its detail screen', () => {
-    expect(routeWithChartMode({ ...route, video: 'dQw4w9WgXcQ' }, 'aggregate').video).toBe(
-      'dQw4w9WgXcQ',
+    expect(routeWithChartMode({ ...route, video: 'Kp4xW9rT2mE' }, 'aggregate').video).toBe(
+      'Kp4xW9rT2mE',
     )
   })
 })
@@ -509,8 +509,8 @@ describe('the route after a card chooses the chart', () => {
   })
 
   test('keeps the video, on its detail screen', () => {
-    expect(routeWithChartChoice({ ...route, video: 'dQw4w9WgXcQ' }, ['watchTime']).video).toBe(
-      'dQw4w9WgXcQ',
+    expect(routeWithChartChoice({ ...route, video: 'Kp4xW9rT2mE' }, ['watchTime']).video).toBe(
+      'Kp4xW9rT2mE',
     )
   })
 })
@@ -578,11 +578,11 @@ describe('the route after a reset of the preferences', () => {
 
 describe('the detail route read from the path', () => {
   test('a video path opens the video, with the list route of its query string', () => {
-    expect(routeOf('videos/dQw4w9WgXcQ', '?window=last90&page=2')).toEqual({
+    expect(routeOf('videos/Kp4xW9rT2mE', '?window=last90&page=2')).toEqual({
       ...defaultRoute,
       window: 'last90',
       page: 2,
-      video: 'dQw4w9WgXcQ',
+      video: 'Kp4xW9rT2mE',
     })
   })
 
@@ -596,13 +596,13 @@ describe('the detail route read from the path', () => {
 
 describe('the address written for a route', () => {
   test("a video's address is its path, then the list route's query string", () => {
-    expect(addressOf({ ...defaultRoute, window: 'first7', video: 'dQw4w9WgXcQ' })).toBe(
-      'videos/dQw4w9WgXcQ?window=first7',
+    expect(addressOf({ ...defaultRoute, window: 'first7', video: 'Kp4xW9rT2mE' })).toBe(
+      'videos/Kp4xW9rT2mE?window=first7',
     )
   })
 
   test.each([
-    ['a video', { video: 'dQw4w9WgXcQ' }],
+    ['a video', { video: 'Kp4xW9rT2mE' }],
     ['Settings', { settings: true }],
     ['the Audience screen', { audience: true }],
     ['the "What\'s new" screen', { whatsNew: true }],
@@ -626,7 +626,7 @@ describe('the address written for a route', () => {
 describe("the detail screen's link back to the list", () => {
   test('keeps the channel, window, sort, format, page, chart mode and chart card, and opens no video', () => {
     const detail = routeOf(
-      'videos/dQw4w9WgXcQ',
+      'videos/Kp4xW9rT2mE',
       '?channel=c-2&window=last90&sort=views&format=short&page=3&chart=aggregate&card=revenue',
     )
 
@@ -690,7 +690,7 @@ describe('the address written for the Settings route', () => {
 
 describe('the route to Settings', () => {
   test("from a video's detail screen, opens Settings and no video, and keeps the list route", () => {
-    const detail = routeOf('videos/dQw4w9WgXcQ', '?channel=c-2&window=last90&sort=views&page=3')
+    const detail = routeOf('videos/Kp4xW9rT2mE', '?channel=c-2&window=last90&sort=views&page=3')
 
     expect(routeToSettings(detail)).toStrictEqual({
       ...defaultRoute,
@@ -727,7 +727,7 @@ describe("the account menu's link to Settings", () => {
 
   test.each([
     ['', '?channel=c-2'],
-    ['videos/dQw4w9WgXcQ', '?channel=c-2'],
+    ['videos/Kp4xW9rT2mE', '?channel=c-2'],
   ])('from the path %o, leads to another route', (path, search) => {
     const current = routeOf(path, search)
 
@@ -772,7 +772,7 @@ describe('the Audience route read from the path', () => {
 describe('the route to the Audience screen', () => {
   test('keeps the channel, window, format, sort, page and chart choices, and opens no video', () => {
     const detail = routeOf(
-      'videos/dQw4w9WgXcQ',
+      'videos/Kp4xW9rT2mE',
       '?channel=c-2&window=last90&format=short&sort=views&page=2&chart=aggregate',
     )
 
@@ -1060,8 +1060,8 @@ describe('a custom range in the address', () => {
   )
 
   test("is kept in the address when a video opens, and on the detail screen's link back", () => {
-    const detail = routeToVideo(custom, 'dQw4w9WgXcQ')
-    expect(addressOf(detail)).toBe(`videos/dQw4w9WgXcQ${customSearch}`)
+    const detail = routeToVideo(custom, 'Kp4xW9rT2mE')
+    expect(addressOf(detail)).toBe(`videos/Kp4xW9rT2mE${customSearch}`)
     expect(addressOf(routeToList(detail))).toBe(customSearch)
   })
 
@@ -1148,7 +1148,7 @@ describe('the "What\'s new" route (creator-analytics#577)', () => {
   })
 
   test("from a video's detail screen, the Audience screen and Settings, keeps the list route and opens no other screen", () => {
-    for (const path of ['videos/dQw4w9WgXcQ', 'audience', 'settings']) {
+    for (const path of ['videos/Kp4xW9rT2mE', 'audience', 'settings']) {
       expect(addressOf(routeToWhatsNew(routeOf(path, '?channel=c-2&window=last90&page=3')))).toBe(
         'whats-new?channel=c-2&window=last90&page=3',
       )
@@ -1173,7 +1173,7 @@ describe('the "What\'s new" route (creator-analytics#577)', () => {
 describe('the upgrade route (creator-analytics#788)', () => {
   test('the upgrade path opens the screen keeping the list route of its query string, and the list from it drops only the screen', () => {
     const upgrade = routeToUpgrade(
-      routeOf('videos/dQw4w9WgXcQ', '?channel=c-2&window=first7&page=3'),
+      routeOf('videos/Kp4xW9rT2mE', '?channel=c-2&window=first7&page=3'),
     )
 
     expect(addressOf(upgrade)).toBe('upgrade?channel=c-2&window=first7&page=3')
@@ -1185,7 +1185,7 @@ describe('the upgrade route (creator-analytics#788)', () => {
 describe('the feedback route', () => {
   test.each([
     ['the video list', '', '', 'video_list'],
-    ["a video's detail", 'videos/dQw4w9WgXcQ', '', 'video_detail'],
+    ["a video's detail", 'videos/Kp4xW9rT2mE', '', 'video_detail'],
     ['the Audience screen', 'audience', '', 'audience'],
     ['Settings', 'settings', '', 'settings'],
     ['the "What\'s new" screen', 'whats-new', '', 'whats_new'],
@@ -1200,7 +1200,7 @@ describe('the feedback route', () => {
   })
 
   test("keeps the list's route, so the link back returns to the same view of the list", () => {
-    const detail = routeOf('videos/dQw4w9WgXcQ', '?channel=c-2&window=last90&sort=views&page=3')
+    const detail = routeOf('videos/Kp4xW9rT2mE', '?channel=c-2&window=last90&sort=views&page=3')
 
     const feedback = routeToFeedback(detail)
 
@@ -1327,24 +1327,24 @@ describe('the admin grants route (stillstats#24)', () => {
 describe('the sponsor report route (creator-analytics#956)', () => {
   test("a video's sponsor report path opens the report of that video, keeping the list route of its query string", () => {
     expect(
-      routeOf('videos/dQw4w9WgXcQ/sponsor-report', '?channel=c-2&window=last90&page=2'),
+      routeOf('videos/Kp4xW9rT2mE/sponsor-report', '?channel=c-2&window=last90&page=2'),
     ).toEqual({
       ...defaultRoute,
       channel: 'c-2',
       window: 'last90',
       page: 2,
-      video: 'dQw4w9WgXcQ',
+      video: 'Kp4xW9rT2mE',
       sponsorReport: true,
     })
   })
 
   test('the route to it from the detail screen writes its path, then the list route, and is read back as written', () => {
-    const detail = routeOf('videos/dQw4w9WgXcQ', '?channel=c-2&window=first7&sort=views&page=3')
+    const detail = routeOf('videos/Kp4xW9rT2mE', '?channel=c-2&window=first7&sort=views&page=3')
 
-    const report = routeToSponsorReport(detail, 'dQw4w9WgXcQ')
+    const report = routeToSponsorReport(detail, 'Kp4xW9rT2mE')
 
     expect(addressOf(report)).toBe(
-      'videos/dQw4w9WgXcQ/sponsor-report?channel=c-2&window=first7&sort=views&page=3',
+      'videos/Kp4xW9rT2mE/sponsor-report?channel=c-2&window=first7&sort=views&page=3',
     )
     const [path = '', search = ''] = addressOf(report).split(/(?=\?)/)
     expect(routeOf(path, search)).toStrictEqual(report)
@@ -1352,18 +1352,18 @@ describe('the sponsor report route (creator-analytics#956)', () => {
 
   test('"Back to video" returns to the same detail screen, and the list from the report drops the video too', () => {
     const report = routeOf(
-      'videos/dQw4w9WgXcQ/sponsor-report',
+      'videos/Kp4xW9rT2mE/sponsor-report',
       '?channel=c-2&window=first7&sort=views&page=3',
     )
 
-    expect(addressOf(routeToVideo(report, 'dQw4w9WgXcQ'))).toBe(
-      'videos/dQw4w9WgXcQ?channel=c-2&window=first7&sort=views&page=3',
+    expect(addressOf(routeToVideo(report, 'Kp4xW9rT2mE'))).toBe(
+      'videos/Kp4xW9rT2mE?channel=c-2&window=first7&sort=views&page=3',
     )
     expect(addressOf(routeToList(report))).toBe('?channel=c-2&window=first7&sort=views&page=3')
   })
 
   test.each([
-    'videos/dQw4w9WgXcQ/sponsor-report/x',
+    'videos/Kp4xW9rT2mE/sponsor-report/x',
     'videos//sponsor-report',
     'videos/%E0%A4%A/sponsor-report',
   ])('the path %o opens the list', (path) => {
@@ -1371,7 +1371,7 @@ describe('the sponsor report route (creator-analytics#956)', () => {
   })
 
   test('feedback sent from the report names the detail screen', () => {
-    expect(routeToFeedback(routeOf('videos/dQw4w9WgXcQ/sponsor-report', '')).feedback).toBe(
+    expect(routeToFeedback(routeOf('videos/Kp4xW9rT2mE/sponsor-report', '')).feedback).toBe(
       'video_detail',
     )
   })

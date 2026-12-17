@@ -316,12 +316,17 @@ describe('seam 1: the owner removes a block at the period end (stillstats#23)', 
     web,
     clock,
   }) => {
+    // The scopes' clock is pinned to the test's dates, a day before the period end for the
+    // removal and an hour after it for the cut, so the purge date still lies ahead whatever the
+    // real date is (stillstats#539).
+    clock.set(new Date(periodEnd.getTime() - 24 * 60 * 60 * 1000))
     const api = await startApi(web, { billing: testBilling })
     const { browser, userId, owned, stripe } = await subscribedOwner(web, clock, api)
     const chosen = [owned[0] ?? '', owned[2] ?? '']
     await confirm(browser, { blocks: 1, leaving: chosen })
     const schedule = scheduleOf(stripe)
     stripe.enterNextPhase(schedule)
+    clock.set(new Date(periodEnd.getTime() + 60 * 60 * 1000))
 
     const delivered = await deliverStripeEvent(api, cutEvent(userId, schedule))
     const answer = await entitlementsOf(browser)

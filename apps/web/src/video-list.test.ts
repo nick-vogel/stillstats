@@ -476,7 +476,7 @@ describe('the video list view of an answer', () => {
   test('a refusal shows its text and no number', () => {
     expect(videoListViewOf({ refusal: 'quota_reserved' })).toEqual({
       kind: 'refused',
-      message: 'The product has used its YouTube quota for today. Try again tomorrow.',
+      message: 'Stillstats has used its YouTube quota for today. Try again tomorrow.',
     })
   })
 

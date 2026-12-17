@@ -59,7 +59,7 @@ and the claim it breaks, `apps/web/src/route.ts:28-31`:
 **Failure mode** — Executed. The repro builds the client as `analytics.ts` does, in a tab whose referrer is a detail address, and sends `video_list_viewed`:
 
 ```
-{ "__referrer": "https://stillstats.com/app/videos/dQw4w9WgXcQ?channel=0b6f3c1e-...&window=first7", "__path": "" }
+{ "__referrer": "https://stillstats.com/app/videos/Kp4xW9rT2mE?channel=0b6f3c1e-...&window=first7", "__path": "" }
 LEAK: the event carries the video id and the channel id
 ```
 This breaks epic user story 59 ("no event to carry a video id, channel id, user id or email") and the published privacy policy (`apps/site/privacy.html`, "No event carries a channel ID"). OpenPanel is self-hosted (ADR 0007), so the data stays on Nick's server. Rated MEDIUM, not HIGH, for that reason. It gates the PR because the privacy policy is part of the OAuth verification submission.

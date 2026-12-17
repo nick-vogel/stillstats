@@ -113,7 +113,7 @@ describe('seam 1: the API relays the Studio extension events to OpenPanel', () =
     ],
     ['an unknown value', { name: 'extension_surface_shown', surface: 'comments' }],
     ['a value on an event that takes none', { name: 'extension_installed', surface: 'card' }],
-    ['an extra key', { name: 'extension_surface_shown', surface: 'card', videoId: 'dQw4w9WgXcQ' }],
+    ['an extra key', { name: 'extension_surface_shown', surface: 'card', videoId: 'Kp4xW9rT2mE' }],
     ['a body that is not an event', ['extension_installed']],
     ['a body that is not JSON', '{"name":'],
   ] as const)('%s answers 400 invalid_event and sends nothing', async ([, body], { web }) => {
@@ -178,7 +178,7 @@ describe('seam 1: the API relays the Studio extension events to OpenPanel', () =
         surface: 'watch_page',
         ms: 1200,
         fromCache: false,
-        videoId: 'dQw4w9WgXcQ',
+        videoId: 'Kp4xW9rT2mE',
       },
     ],
   ] as const)(
