@@ -10,7 +10,7 @@ import {
   type Layout,
   type PageSize,
   type Preferences,
-  singleChartCards,
+  type PreferencesUpdate,
   type Theme,
   type ViewPreference,
   type Visibility,
@@ -36,7 +36,6 @@ export const preferenceDefaults: Required<
   Pick<
     Preferences,
     | 'chartMode'
-    | 'chartCard'
     | 'chartGrouping'
     | 'compareToEarlierRange'
     | 'pageSize'
@@ -52,7 +51,6 @@ export const preferenceDefaults: Required<
   >
 > = {
   chartMode: 'daily',
-  chartCard: 'engagedViews',
   chartGrouping: 'day',
   compareToEarlierRange: true,
   pageSize: 10,
@@ -99,15 +97,12 @@ export function chartChoiceOf(route: Route, saved: Preferences): ChartCard[] | u
 }
 
 /**
- * The preferences a chart choice saves: the set in the fixed chart order, and as the old chart card,
- * which the previous release reads until stillstats#298 stops writing it, its first chart that
- * release draws (`singleChartCards`, stillstats#293). A set holding none of those, of no chart or of
- * the views chart alone, writes no chart card, as the API refuses a null one, so the old one stays.
+ * The preferences a chart choice saves: the set alone, in the fixed chart order. The old chart card
+ * is no longer written (stillstats#298), so a saved one stays as it was, and the saved set, which
+ * `chartChoiceOf` reads first, wins over it.
  */
-export function chartChoiceSaveOf(charts: readonly ChartCard[]): Preferences {
-  const chartChoice = chartCards.filter((card) => charts.includes(card))
-  const chartCard = singleChartCards.find((card) => chartChoice.includes(card))
-  return chartCard ? { chartChoice, chartCard } : { chartChoice }
+export function chartChoiceSaveOf(charts: readonly ChartCard[]): PreferencesUpdate {
+  return { chartChoice: chartCards.filter((card) => charts.includes(card)) }
 }
 
 export function pageSizeOf(route: Route, saved: Preferences): PageSize {
@@ -378,7 +373,7 @@ export interface SavedPreferences {
    */
   confirmedNow?: () => Preferences
   /** Saves the values given, and leaves every other saved preference as it was. */
-  save(change: Preferences): void
+  save(change: PreferencesUpdate): void
   /**
    * Resolves once every save made so far has settled, so a read that depends on a preference,
    * such as revenue in the saved currency, never overtakes the save.

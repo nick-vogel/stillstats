@@ -10,7 +10,6 @@ import {
   chartModes,
   type Layout,
   type Preferences,
-  type PreferencesUpdate,
   pageSizes,
   revenueCurrencies,
   singleChartCards,
@@ -52,7 +51,7 @@ async function put(browser: Browser, body: string) {
   )
 }
 
-async function save(browser: Browser, preferences: PreferencesUpdate) {
+async function save(browser: Browser, preferences: Preferences) {
   return answerOf(await savePreferences(browser, preferences))
 }
 
