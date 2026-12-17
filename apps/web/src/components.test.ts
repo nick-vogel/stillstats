@@ -2932,9 +2932,7 @@ describe("a video's detail screen in each view (stillstats#104)", () => {
     ].map(([, text]) => text)
   // A card whose chart the screen draws holds its label in its toggle's button (stillstats#292).
   const cardLabelsIn = (markup: string) =>
-    [...markup.matchAll(/<dt[^>]*>(.*?)<\/dt>/g)].map(([, label]) =>
-      (label ?? '').replace(/<[^>]*>/g, ''),
-    )
+    [...markup.matchAll(/<dt[^>]*>(.*?)<\/dt>/g)].map(([, label]) => textOf(label ?? ''))
   const chartHeadingsIn = (markup: string) =>
     [...markup.matchAll(/<div class="metric-chart"><h2>([^<]*)<\/h2>/g)].map(
       ([, heading]) => heading,
