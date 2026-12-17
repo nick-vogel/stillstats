@@ -174,19 +174,27 @@ export async function seedChannel(
 
 /**
  * Runs `connectOne` for channels 1 to `count`, in order, each at its own minute with the last at
- * the clock's reading, as production gives each connect its own time. The clock reads where it was
- * once they are done.
+ * the clock's reading, as production gives each connect its own time. Once they are done, a clock
+ * the test set reads where it was, and one it never set follows system time again, so the scopes
+ * after the connects stamp their records no earlier than the Stripe events the test sends, which
+ * carry the real time.
  */
 export async function connectEachItsOwnMinute<T>(
   clock: TestClock,
   count: number,
   connectOne: (n: number) => Promise<T>,
 ): Promise<T[]> {
+  const wasSet = clock.isSet()
   const last = clock.now().getTime()
   const answers: T[] = []
-  for (let n = 1; n <= count; n++) {
-    clock.set(new Date(last - (count - n) * 60_000))
-    answers.push(await connectOne(n))
+  try {
+    for (let n = 1; n <= count; n++) {
+      clock.set(new Date(last - (count - n) * 60_000))
+      answers.push(await connectOne(n))
+    }
+  } finally {
+    if (wasSet) clock.set(new Date(last))
+    else clock.reset()
   }
   return answers
 }
