@@ -53,17 +53,18 @@ mutate() {
 }
 restore() { for f in $api $cf $op; do cp "$f.orig" "$f"; done; }
 undetected=0
+# Drops every role but pg_* and postgres, and every creator_analytics_test* database, so it runs
+# only against the Postgres sidecar this script starts for the Linux run (REPRO_OWNS_DATABASE=1),
+# never against a database the caller's environment points at.
 resetdb() {
-  [ -n "${TEST_DATABASE_ADMIN_URL:-}" ] || return 0
+  [ "${REPRO_OWNS_DATABASE:-}" = 1 ] || return 0
   node -e '
     const pg = require(require.resolve("pg", { paths: ["packages/database"] }))
     const pool = new pg.Pool({ connectionString: process.env.TEST_DATABASE_ADMIN_URL })
     ;(async () => {
       const dbs = await pool.query("select datname from pg_database where starts_with(datname, $1)", ["creator_analytics_test"])
       for (const { datname } of dbs.rows) await pool.query(`drop database ${datname} with (force)`)
-      // Only the six roles packages/database/test/global-setup.ts creates, never any other role.
-      const harness = ["app_test", "bypass_test", "app_web", "app_worker", "app_claim", "app_migrator"]
-      const roles = await pool.query("select rolname from pg_roles where rolname = any($1)", [harness])
+      const roles = await pool.query("select rolname from pg_roles where rolname !~ $1 and rolname <> $2", ["^pg_", "postgres"])
       for (const { rolname } of roles.rows) await pool.query(`drop owned by ${rolname}`)
       for (const { rolname } of roles.rows) await pool.query(`drop role ${rolname}`)
       await pool.end()
@@ -143,7 +144,7 @@ if [ "$mode" = linux ]; then
   docker run -d --name "pg-$$" --network "net-$$" -e POSTGRES_PASSWORD=postgres postgres:18-alpine \
     postgres -c fsync=off -c synchronous_commit=off -c full_page_writes=off >/dev/null
   docker run --rm --network "net-$$" --sysctl net.ipv6.conf.all.disable_ipv6=0 \
-    -e TEST_DATABASE_ADMIN_URL="postgres://postgres:postgres@pg-$$:5432/postgres" \
+    -e TEST_DATABASE_ADMIN_URL="postgres://postgres:postgres@pg-$$:5432/postgres" -e REPRO_OWNS_DATABASE=1 \
     -v "$T:/w" -w /w node:24 sh -c '
     uname -sr; node --version
     npm i -g pnpm@10.13.1 >/dev/null 2>&1
@@ -153,5 +154,6 @@ if [ "$mode" = linux ]; then
 else
   uname -sr; node --version
   cp -c -R . "$T/w"
-  sh "$T/mutants.sh" "$T/w"
+  # Each run's global setup starts its own disposable Postgres through testcontainers.
+  env -u TEST_DATABASE_ADMIN_URL -u REPRO_OWNS_DATABASE sh "$T/mutants.sh" "$T/w"
 fi

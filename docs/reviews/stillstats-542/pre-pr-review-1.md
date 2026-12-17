@@ -4,9 +4,9 @@
 
 **MEDIUM — The collision tests can pass without exercising the occupied port.** Hard violation of `~/.claude/rules/tests-can-go-red.md:30`.
 
-- `apps/api/test/start-api.test.ts:51`
-- `apps/api/src/notification-email.test.ts:199`
-- `packages/event-relay/src/index.test.ts:163`
+- `apps/api/test/start-api.test.ts:51–62`
+- `apps/api/src/notification-email.test.ts:199–218`
+- `packages/event-relay/src/index.test.ts:163–182`
 
 Each successful-start branch requests the returned URL without checking that its port equals the occupied port. I reproduced all four tests passing when the helpers ignored the supplied port. The API collision test also passed against the actual merge-base helper. Assert the returned port equals the occupied port before requesting it.
 
