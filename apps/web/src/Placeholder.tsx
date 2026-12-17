@@ -159,7 +159,8 @@ export function TablePlaceholder({ rows }: { rows: number }) {
  * row.
  * With a chart the page expects to draw (`chartsExpectedOf`), it first holds the place of the
  * charts card's heading toggles, one per expected chart (stillstats#291); for the saved empty set,
- * the toggles', the toolbar's and the empty state's line's alone.
+ * the toggles' and the empty state's line's alone, with the "Group by" control's where more than
+ * Day is expected, as the modes hide over no chart.
  * A part holds no place where nothing can draw for the layout and the channel's revenue consent, as
  * the landed charts then render nothing (stillstats#333): the charts part none where no chart is
  * expected, and the table part none where no numbers table column beside the day is
@@ -172,8 +173,8 @@ export function TablePlaceholder({ rows }: { rows: number }) {
  * force among them from the address and the saved
  * preference, as the landed charts card does. Where more than Day is expected, it holds the landed
  * toolbar's place, the modes and the "Group by" control in their own classes with each name hidden,
- * in place of the mode buttons'. Without `grouped`, as on the video detail, it holds Day's places
- * and the mode buttons' place.
+ * in place of the mode buttons'. Without `grouped`, as on the video detail, it holds Day's places,
+ * and the mode buttons' place only where the modes land.
  * It holds the modes' place, and the running total note's in that mode, only where "Show numbers
  * as" lands (stillstats#391): where a chart held draws differently in Running total mode
  * (`chartModesShownOf`). Without the modes and with Day alone expected, it holds no toolbar place
