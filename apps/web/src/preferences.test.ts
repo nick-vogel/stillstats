@@ -506,9 +506,9 @@ describe('the screen after a save of a value the address carries failed', () => 
       change: { chartChoice: watchTimeChosen, chartCard: 'watchTime' },
       route: { ...defaultRoute, chartChoice: watchTimeInTheAddress },
       confirmed: { chartChoice: noChart, chartCard: 'rpm' },
-      // The saved set of no chart, every chart turned off, as its charts read it.
-      shown: (route: Route, saved: Preferences) => chartChoiceOf(route, saved)?.join(','),
-      expected: '',
+      // The saved set of no chart, every chart turned off.
+      shown: (route: Route, saved: Preferences) => chartChoiceOf(route, saved),
+      expected: [],
     },
     {
       change: { chartMode: 'aggregate' },
@@ -528,7 +528,7 @@ describe('the screen after a save of a value the address carries failed', () => 
     'shows the saved $expected again after a failed $change',
     ({ change, route, confirmed, shown, expected }) => {
       const saved = preferencesAfterFailedSave({ ...confirmed, ...change }, change, confirmed)
-      expect(shown(routeAfterFailedSave(route, change), saved)).toBe(expected)
+      expect(shown(routeAfterFailedSave(route, change), saved)).toEqual(expected)
     },
   )
 
