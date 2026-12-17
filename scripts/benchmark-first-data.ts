@@ -276,6 +276,7 @@ async function main() {
     fetch: (req: Request, env: unknown) =>
       app ? app.fetch(req, env) : new Response(null, { status: 503 }),
     port: 0,
+    hostname: '127.0.0.1',
   })
   await once(server, 'listening')
   const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
