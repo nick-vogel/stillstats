@@ -75,7 +75,7 @@ function placesIn(container: HTMLElement) {
   }
 }
 
-describe('the charts fallback while the chunk loads, with release_chart_grouping on (stillstats#357)', () => {
+describe('the charts fallback while the chunk loads (stillstats#357)', () => {
   test.each([
     [['engagedViews', 'averageViewDuration'], { charts: 2, modes: 2 }],
     [['averageViewDuration'], { charts: 1, modes: 0 }],
@@ -84,10 +84,6 @@ describe('the charts fallback while the chunk loads, with release_chart_grouping
     async (chartChoice, places) => {
       const saved: Preferences = { chartChoice: [...chartChoice], chartGrouping: 'week' }
       const api = installFakeApi(saved)
-      api.clientSettings = {
-        ...api.clientSettings,
-        flags: { ...api.clientSettings.flags, release_chart_grouping: true },
-      }
       api.summaryDays = Array.from({ length: 28 }, (_, i) => ({
         day: addDays('2026-09-13', i),
         engagedViews: 10 + i,
@@ -121,13 +117,9 @@ describe('the charts fallback while the chunk loads, with release_chart_grouping
 // Limits: happy-dom lays nothing out, so this reads the rows the place is sized for. The browser walk
 // holds the summary's read, not the chunk, so no step of it measures this fallback in Chrome; Nick's
 // check at /app in staging, reloading under Week with the network throttled, covers that.
-describe("the numbers table's fallback while the chunk loads, with release_chart_grouping on (stillstats#336)", () => {
+describe("the numbers table's fallback while the chunk loads (stillstats#336)", () => {
   function installGroupedApi() {
     const api = installFakeApi({})
-    api.clientSettings = {
-      ...api.clientSettings,
-      flags: { ...api.clientSettings.flags, release_chart_grouping: true },
-    }
     api.summaryDays = Array.from({ length: 28 }, (_, i) => ({
       day: addDays('2026-09-07', i),
       engagedViews: 10 + i,

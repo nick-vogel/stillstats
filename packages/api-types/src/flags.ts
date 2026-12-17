@@ -28,7 +28,6 @@ export type FlagDefinition = ReleaseFlag | OpsFlag
  * the values from the client settings. Each release flag leaves with its epic's removal ticket.
  */
 export const flags = [
-  { name: 'release_chart_grouping', kind: 'release', default: false, epic: 'stillstats#245' },
   // On in staging from its first ticket, by Nick's call on 2026-12-14 (stillstats#495), so each
   // ticket of the epic shows there as it merges.
   { name: 'release_date_range_picker', kind: 'release', default: false, epic: 'stillstats#493' },

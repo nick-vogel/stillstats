@@ -230,11 +230,11 @@ function VideoDetailHead({
  * channel summary (`useChartToggles` over `detailCharts`). The charts card's heading
  * repeats those toggles, and every chart turned off shows its empty state, as on the summary
  * (stillstats#291), and the numbers table's value columns follow the cards' order, views right
- * after engaged views, whose card carries it (`detailCharts`, stillstats#397). With `ownRates` (`release_chart_grouping`, stillstats#382), the RPM
- * chart keeps each day's own RPM in Running total mode, headed "RPM by day". The note on how current
- * the numbers are is the controls bar's (stillstats#385), so none shows here, and the line on other
- * sources is in a revenue heading's toggletip of the numbers table, as on the channel summary
- * (stillstats#413).
+ * after engaged views, whose card carries it (`detailCharts`, stillstats#397). The RPM chart
+ * (stillstats#382) keeps each day's own RPM in Running total mode, headed "RPM by day". The note
+ * on how current the numbers are is the controls bar's (stillstats#385), so none shows here, and
+ * the line on other sources is in a revenue heading's toggletip of the numbers table, as on the
+ * channel summary (stillstats#413).
  */
 function VideoDetailSections({
   answer,
@@ -243,7 +243,6 @@ function VideoDetailSections({
   onGiveRevenueConsent,
   metrics,
   sections,
-  ownRates,
 }: {
   answer: VideoDetailAnswer
   route: Route
@@ -251,7 +250,6 @@ function VideoDetailSections({
   onGiveRevenueConsent: () => void
   metrics: MetricSet
   sections: DetailSections
-  ownRates: boolean
 }) {
   const adsAndPremiumOnly = rpmAdsAndPremiumOnlyOf(usePreferences().saved)
   const headline = headlineOf(answer, undefined, { adsAndPremiumOnly, metrics })
@@ -272,7 +270,6 @@ function VideoDetailSections({
         navigate={navigate}
         shown={shown}
         choice={choice}
-        ownRates={ownRates}
         chartOrder={detailCharts}
       />
       {/* From the answer alone, never the window: the same in every date range. */}
@@ -325,7 +322,6 @@ export function VideoDetailScreen({
   route,
   navigate,
   onGiveRevenueConsent,
-  ownRates = false,
   revenueConsented = false,
 }: {
   video: string
@@ -339,11 +335,6 @@ export function VideoDetailScreen({
   route: Route
   navigate: Navigate
   onGiveRevenueConsent: () => void
-  /**
-   * Whether `release_chart_grouping` is on, so the RPM chart keeps each day's own RPM in Running
-   * total mode (stillstats#382): off when absent.
-   */
-  ownRates?: boolean
   /** Whether the channel on view has revenue consent, for the placeholder's chart places. */
   revenueConsented?: boolean
 }) {
@@ -401,7 +392,6 @@ export function VideoDetailScreen({
             onGiveRevenueConsent={onGiveRevenueConsent}
             metrics={metrics}
             sections={sections}
-            ownRates={ownRates}
           />
         ) : (
           <VideoDetailPlaceholder
@@ -410,7 +400,6 @@ export function VideoDetailScreen({
             withHead={head === null}
             metrics={metrics}
             sections={sections}
-            ownRates={ownRates}
             revenueConsented={revenueConsented}
           />
         )}
@@ -464,9 +453,8 @@ export function VideoDetailScreen({
  * revenue chart, with no smaller figures and no since publish table (`sections`); the awaiting
  * answer's are the same. The charts' place holds the places (stillstats#292)
  * of the chosen charts the screen draws (`detailCharts`), the revenue and RPM ones only with
- * `revenueConsented`, and no upload marker rows, as the detail draws none. With `ownRates`
- * (`release_chart_grouping`), it holds the "Show numbers as" place only where a chart it changes
- * lands (stillstats#391). It holds no place for the note on how current the numbers are, the
+ * `revenueConsented`, and no upload marker rows, as the detail draws none. It holds the "Show
+ * numbers as" place only where a chart it changes lands (stillstats#391). It holds no place for the note on how current the numbers are, the
  * controls bar's (stillstats#385), nor for a line on other sources under the numbers table, which a
  * revenue heading's toggletip holds (stillstats#413).
  */
@@ -476,7 +464,6 @@ function VideoDetailPlaceholder({
   withHead,
   metrics,
   sections,
-  ownRates,
   revenueConsented,
 }: {
   video: string
@@ -484,7 +471,6 @@ function VideoDetailPlaceholder({
   withHead: boolean
   metrics: MetricSet
   sections: DetailSections
-  ownRates: boolean
   revenueConsented: boolean
 }) {
   const head = withHead && (
@@ -515,7 +501,6 @@ function VideoDetailPlaceholder({
         route={route}
         revenueConsented={revenueConsented}
         charts={detailCharts}
-        ownRates={ownRates}
         uploadMarkers={false}
       />
       {sections.sincePublish && (
@@ -668,7 +653,6 @@ export function VideoDetail({
   route,
   navigate,
   onGiveRevenueConsent,
-  ownRates = false,
   dateRangePicker = false,
   channelBounds = null,
   onBounds,
@@ -679,12 +663,6 @@ export function VideoDetail({
   navigate: Navigate
   /** Opens the revenue consent screen for the channel on view. */
   onGiveRevenueConsent: () => void
-  /**
-   * Whether `release_chart_grouping` is on (stillstats#382), which App reads: off when absent, as
-   * outside App. The detail's charts stay by day; with it, the RPM chart keeps each day's own RPM
-   * in Running total mode.
-   */
-  ownRates?: boolean | undefined
   /**
    * Whether `release_date_range_picker` is on (stillstats#496), which App reads: off when absent.
    */
@@ -829,7 +807,6 @@ export function VideoDetail({
             route={route}
             navigate={navigate}
             onGiveRevenueConsent={onGiveRevenueConsent}
-            ownRates={ownRates}
             revenueConsented={revenueConsented}
           />
         )

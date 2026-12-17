@@ -1,6 +1,5 @@
 // @vitest-environment happy-dom
-// Limits: these tests render App in happy-dom against a fake API (`fake-api.ts`) with
-// `release_chart_grouping` on in the client settings unless a test turns it off, and read the
+// Limits: these tests render App in happy-dom against a fake API (`fake-api.ts`), and read the
 // grouping through the numbers table, the "Group by" control, the engaged views chart's slider,
 // whose value text and live region need no layout, and the upload markers' row and card. The fake
 // answers the days a test gives it whatever the window, so a test's days stand for the range the
@@ -18,14 +17,7 @@ import { act } from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { track } from './analytics.ts'
 import { axisNameOf, periodsOf } from './chart-grouping.ts'
-import {
-  type FakeApi,
-  installFakeApi,
-  type RenderedApp,
-  renderApp,
-  settle,
-  withChartGrouping,
-} from './fake-api.ts'
+import { type FakeApi, installFakeApi, type RenderedApp, renderApp, settle } from './fake-api.ts'
 import { averageViewDurationOf } from './views-chart.ts'
 
 vi.mock('./analytics.ts', () => ({ track: vi.fn() }))
@@ -51,12 +43,9 @@ function daysOf(
   })
 }
 
-/**
- * The fake API answering `days`, with `release_chart_grouping` set to `grouping`, on by default,
- * whatever the suite's flags.
- */
-function groupingApi(days: ChannelDay[], saved: Preferences = {}, grouping = true): FakeApi {
-  const api = withChartGrouping(installFakeApi(saved), grouping)
+/** The fake API answering `days`. */
+function groupingApi(days: ChannelDay[], saved: Preferences = {}): FakeApi {
+  const api = installFakeApi(saved)
   api.summaryDays = days
   return api
 }
@@ -183,15 +172,6 @@ describe('the groupings the "Group by" control offers', () => {
       expect(offersIn(container)).toEqual(offers)
     },
   )
-
-  test('with the flag off, there is no control and the charts and table stay daily, whatever is saved', async () => {
-    groupingApi(daysOf('2026-09-07', 28), { chartGrouping: 'week' }, false)
-    const container = await render('?window=last28&group=week')
-
-    expect(offersIn(container)).toBeNull()
-    expect(captionIn(container)).toBe('Numbers by day')
-    expect(rowsIn(container)).toHaveLength(28)
-  })
 })
 
 describe('the grouping in force', () => {

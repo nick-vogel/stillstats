@@ -159,25 +159,26 @@ export function TablePlaceholder({ rows }: { rows: number }) {
  * row.
  * With a chart the page expects to draw (`chartsExpectedOf`), it first holds the place of the
  * charts card's heading toggles, one per expected chart (stillstats#291); for the saved empty set,
- * the toggles', the toolbar's and the empty state's line's alone.
+ * the toggles' and the empty state's line's alone, with the "Group by" control's where more than
+ * Day is expected, as the modes hide over no chart.
  * A part holds no place where nothing can draw for the layout and the channel's revenue consent, as
  * the landed charts then render nothing (stillstats#333): the charts part none where no chart is
  * expected, and the table part none where no numbers table column beside the day is
  * (`tableExpectedIn`). Where neither part holds a place it renders nothing, so its cell in the
  * summary grid is empty and drops out as the landed one does, as in Revenue only on a channel
  * without revenue consent.
- * With `grouped` (`release_chart_grouping`, stillstats#357), it works out the groupings the
+ * With `grouped`, the channel summary's (stillstats#357), it works out the groupings the
  * charts are expected to offer over the window's day count (`windowDaysOf`,
  * `groupingsExpectedOf`), cut by `bounds` when an answer has told them, and the grouping in
  * force among them from the address and the saved
  * preference, as the landed charts card does. Where more than Day is expected, it holds the landed
  * toolbar's place, the modes and the "Group by" control in their own classes with each name hidden,
- * in place of the mode buttons'. With the flag off it holds Day's places and the mode buttons'
- * place.
- * With `ownRates` (`release_chart_grouping`), it holds the modes' place, and the running total
- * note's in that mode, only where "Show numbers as" lands (stillstats#391): where a chart held
- * draws differently in Running total mode (`chartModesShownOf`). Without the modes and with Day
- * alone expected, it holds no toolbar place at all.
+ * in place of the mode buttons'. Without `grouped`, as on the video detail, it holds Day's places,
+ * and the mode buttons' place only where the modes land.
+ * It holds the modes' place, and the running total note's in that mode, only where "Show numbers
+ * as" lands (stillstats#391): where a chart held draws differently in Running total mode
+ * (`chartModesShownOf`). Without the modes and with Day alone expected, it holds no toolbar place
+ * at all.
  * With `grouped`, the numbers table's place is as many
  * rows tall as the grouping in force is expected to give the window (`numbersTableRowsOf`,
  * stillstats#336), over the window `bounds` start and end when an answer has told them, as the
@@ -194,7 +195,6 @@ export function MetricChartsPlaceholder({
   uploadMarkers = true,
   subscribersCard = false,
   grouped = false,
-  ownRates = false,
   bounds = null,
 }: {
   route: Route
@@ -208,14 +208,11 @@ export function MetricChartsPlaceholder({
   uploadMarkers?: boolean
   /** Whether the layout holds the Subscribers card, whose net subscribers chart then lands. */
   subscribersCard?: boolean
-  /** Whether the charts group their days (`release_chart_grouping`, stillstats#357). */
-  grouped?: boolean
   /**
-   * Whether the rates keep their own line in Running total mode (`release_chart_grouping`,
-   * stillstats#382), so "Show numbers as" lands only beside a chart that adds its days up
-   * (stillstats#391): off when absent.
+   * Whether the charts group their days, as the channel summary's do (stillstats#357): off when
+   * absent, as on the video detail.
    */
-  ownRates?: boolean
+  grouped?: boolean
   /**
    * The channel's days from its last answer, which cut the window the groupings are expected over
    * and the numbers table's place under one, or none yet (stillstats#336). Read only with
@@ -226,7 +223,7 @@ export function MetricChartsPlaceholder({
   const { saved } = usePreferences()
   const mode = chartModeOf(route, saved)
   const metrics = metricSetOf(saved)
-  // With the grouping on, the groupings the page expects the charts to offer and the one in force,
+  // With `grouped`, the groupings the page expects the charts to offer and the one in force,
   // worked out as the landed charts card works them out (stillstats#357); otherwise Day alone.
   const offered = grouped ? groupingsExpectedOf(windowDaysOf(route, bounds)) : ['day' as const]
   const grouping = groupingInForceOf(chartGroupingOf(route, saved), offered)
@@ -239,7 +236,7 @@ export function MetricChartsPlaceholder({
     subscribersCard,
   )
   // Where "Show numbers as" lands (stillstats#391): over the charts held.
-  const modesHeld = chartModesShownOf(held, ownRates)
+  const modesHeld = chartModesShownOf(held)
   // The toolbar's place: under more than one grouping, the landed toolbar's markup with each name
   // hidden, so it wraps where the landed one does at every width (stillstats#357, stillstats#391);
   // otherwise the mode buttons' place, or none where the modes do not land.

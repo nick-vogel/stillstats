@@ -2578,7 +2578,7 @@
   border-top: 2px dashed var(--ink-soft);
 }
 
-/* The chart mode and, under release_chart_grouping, the "Group by" control beside it, on one row
+/* The chart mode and, on the channel summary, the "Group by" control beside it, on one row
    that wraps on a narrow screen, their buttons level along the bottom. */
 .metric-charts-toolbar {
   display: flex;
@@ -3091,9 +3091,9 @@
 }
 
 /* The charts' mode buttons: their 0.9375rem text at line height 1, their padding and border. The
-   charts placeholder holds it where the charts are expected to offer Day alone, and with
-   release_chart_grouping off; otherwise it holds the toolbar's place below (stillstats issue
-   357). Neither holds the buttons where they do not land (stillstats issue
+   charts placeholder holds it where the charts are expected to offer Day alone, as on the video
+   detail; otherwise it holds the toolbar's place below (stillstats issue 357). Neither holds the
+   buttons where they do not land (stillstats issue
    391). */
 .placeholder-toolbar {
   width: min(14rem, 100%);

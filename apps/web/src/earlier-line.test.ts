@@ -7,14 +7,15 @@
 // the line on screen, its quieter stroke, that it sits under the chosen line, or that the charts
 // card keeps its height: metric-plot.test.ts reads the stroke and the order off the chart's scene,
 // and the browser walk (`pnpm test:browser`) checks the line under the chosen one and the card's
-// height in Chrome at 1440px and 375px. Nick checks the look at /app with the flags on in staging.
+// height in Chrome at 1440px and 375px. Nick checks the look at /app in staging, the calendar
+// match with `release_date_range_picker` on.
 
 import type { ChannelDay, EarlierMatch } from '@creator-analytics/api-types'
 import { act } from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { type FakeApi, type RenderedApp, renderApp, settle } from './fake-api.ts'
 import { historyText } from './history.ts'
-import { chartFlags, chartIn, daysOf, earlierApi, readingAt } from './summary-charts-fixture.ts'
+import { chartIn, daysOf, earlierApi, readingAt } from './summary-charts-fixture.ts'
 
 vi.mock('./analytics.ts', () => ({ track: vi.fn() }))
 
@@ -49,7 +50,7 @@ function topLabelOf(container: HTMLElement, heading: string): string | null | un
   return chartIn(container, heading).querySelector('.chart-label')?.textContent
 }
 
-describe("the charts' earlier line, with the chart grouping on (stillstats#281)", () => {
+describe("the charts' earlier line (stillstats#281)", () => {
   // Seven days from Monday 28 September, and the seven before them, each its own number.
   const days = daysOf('2026-09-28', 7, (index) => ({ engagedViews: 10 + index }))
   const earlierDays = daysOf('2026-09-21', 7, (index) => ({ engagedViews: 100 + index }))
@@ -130,20 +131,6 @@ describe("the charts' earlier line, with the chart grouping on (stillstats#281)"
     expect(topLabelOf(container, heading)).toBe('106')
   })
 
-  test('the charts draw the earlier line only with the chart grouping flag on', async () => {
-    const drawn = async (flags: Record<string, boolean>, heading: string) => {
-      rendered?.unmount()
-      earlierApi(days, earlierDays, { ...chartFlags, ...flags })
-      const container = await render('?window=last7&chart=daily')
-      return /Previous/.test((await readingAt(container, heading, 0)) ?? '')
-    }
-
-    expect([
-      await drawn({}, heading),
-      await drawn({ release_chart_grouping: false }, heading),
-    ]).toEqual([true, false])
-  })
-
   test("turned off, the switch takes the earlier line off every chart at once, as it takes the cards' change", async () => {
     earlierApi(days, earlierDays)
     const container = await render('?window=last7&chart=daily')
@@ -163,8 +150,8 @@ describe("the charts' earlier line, with the chart grouping on (stillstats#281)"
   })
 })
 
-/** The flags of a calendar comparison: the earlier line's, and the date range picker's. */
-const pickerFlags = { ...chartFlags, release_date_range_picker: true }
+/** The flag of a calendar comparison: the date range picker's. */
+const pickerFlags = { release_date_range_picker: true }
 
 /**
  * The fake API answering `days` against the earlier `earlierDays`, which match them by the

@@ -1663,7 +1663,6 @@ export function App({
                           route={route}
                           navigate={navigate}
                           onGiveRevenueConsent={giveShownChannelRevenueConsent}
-                          ownRates={flagOf(clientSettings, 'release_chart_grouping')}
                           dateRangePicker={dateRangePicker}
                           channelBounds={channelBounds}
                           onBounds={takeListBounds}
@@ -1751,7 +1750,6 @@ export function App({
                               markedVideoId={markedVideoId}
                               markedBy={markedBy}
                               onMark={markVideoBy('chart')}
-                              grouped={flagOf(clientSettings, 'release_chart_grouping')}
                               bounds={channelBounds}
                               onBounds={takeListBounds}
                             />

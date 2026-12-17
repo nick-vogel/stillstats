@@ -234,7 +234,7 @@ describe('the average view duration chart (stillstats#295)', () => {
       { type: 'averageViewDuration', width: 4 },
       { type: 'charts', width: 12 },
     ]
-    const api = groupedApi({ layout: { version: 1, cards, audience: true, retention: true } })
+    const api = timedApi({ layout: { version: 1, cards, audience: true, retention: true } })
     api.summaryDays = viewedDays('2026-09-02', 21)
     const container = await render('?window=lifetime&group=week')
 
@@ -261,22 +261,12 @@ function viewedDays(from: string, count: number): ChannelDay[] {
   })
 }
 
-/** `timedApi` with `release_chart_grouping` on too. */
-function groupedApi(saved: Preferences = {}): FakeApi {
-  const api = timedApi(saved)
-  api.clientSettings = {
-    ...api.clientSettings,
-    flags: { ...api.clientSettings.flags, release_chart_grouping: true },
-  }
-  return api
-}
-
-// stillstats#391: with release_chart_grouping on, the chart draws under every grouping, each point
+// stillstats#391: the chart draws under every grouping, each point
 // the period's minutes watched over its views, as RPM and CTR are worked out from a period's sums.
-describe('the average view duration chart under a grouping with release_chart_grouping on (stillstats#391)', () => {
+describe('the average view duration chart under a grouping (stillstats#391)', () => {
   test("under Week, each point is the week's minutes watched over its views, a partial one saying how many of its days it holds", async () => {
     // Wednesday 2 September to Tuesday 22 September.
-    const api = groupedApi({ chartChoice: ['averageViewDuration'] })
+    const api = timedApi({ chartChoice: ['averageViewDuration'] })
     api.summaryDays = viewedDays('2026-09-02', 21)
     const container = await render('?window=lifetime&group=week')
 
@@ -308,7 +298,7 @@ describe('the average view duration chart under a grouping with release_chart_gr
     "under %s, its last point is the period's minutes watched over its views",
     async (grouping, title, values) => {
       // Thursday 1 January to Monday 29 June, 180 days.
-      const api = groupedApi({ chartChoice: ['averageViewDuration'] })
+      const api = timedApi({ chartChoice: ['averageViewDuration'] })
       api.summaryDays = viewedDays('2026-01-01', 180)
       const container = await render(`?window=lifetime&group=${grouping}`)
 
@@ -317,7 +307,7 @@ describe('the average view duration chart under a grouping with release_chart_gr
   )
 
   test("in Running total, its line stays each period's own and its heading names the grouping, while watch hours adds its periods up", async () => {
-    const api = groupedApi({ chartChoice: ['watchTime', 'averageViewDuration'] })
+    const api = timedApi({ chartChoice: ['watchTime', 'averageViewDuration'] })
     api.summaryDays = viewedDays('2026-09-02', 21)
     const container = await render('?window=lifetime&group=week&chart=aggregate')
 
