@@ -21,8 +21,9 @@ export interface Scoped<K extends ScopeKind> {
   /** The same clock read at the call, for when something happened during the scope's work. */
   clock(): Date
   /**
-   * Sends a job inside this scope's transaction, so the job exists only if the scope commits. The
-   * id is null only for a throttled job its time slot already holds.
+   * Sends a job inside this scope's transaction, so the job exists only if the scope commits. A
+   * job given no start time starts at `now`. The id is null only for a throttled job its time slot
+   * already holds.
    */
   enqueue(name: JobName, data: JobData, options?: EnqueueOptions): Promise<string | null>
   /** How many of the queue's jobs hold every field of `data`, the ones this scope sent included. */
@@ -86,7 +87,11 @@ function enter<K extends ScopeKind, T>(
       sql: tx,
       now,
       clock,
-      enqueue: (name, data, options) => jobs.send(tx, name, data, options),
+      // A job sent with no start time starts at the scope's clock reading. Left to pg-boss, it
+      // would start at Postgres's now(), a second clock that an injected clock never moves
+      // (stillstats#537).
+      enqueue: (name, data, options) =>
+        jobs.send(tx, name, data, { ...options, startAfter: options?.startAfter ?? now }),
       countJobs: (name, data) => jobs.count(tx, name, data),
     })
   })
