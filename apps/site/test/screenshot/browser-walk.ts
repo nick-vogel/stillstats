@@ -140,8 +140,9 @@
 // row sits under the charts' axis and inside the window in light and dark mode at 1280px and 375px,
 // and a real Right arrow moves focus along it to a marker that shows its tooltip
 // (creator-analytics#281). Every plot there draws a faint line at each upload day inside its box,
-// and at 1280px a second, aria-hidden row sits under the first plot with as many markers, while at
-// 375px there is one row (creator-analytics#763). In the lifetime window at 375px, light and dark,
+// and with two charts chosen a second, aria-hidden row sits under the first plot with as many
+// markers at both widths, while with one chart there is one row (creator-analytics#763,
+// stillstats#297). In the lifetime window at 375px, light and dark,
 // markers on nearby days that would overlap join into "N uploads" tiles, no two marker boxes
 // overlap, and every marker sits inside the window (creator-analytics#283). Last comes a line
 // between every column of the numbers table and the video list in light and dark mode, the video
@@ -7670,10 +7671,11 @@ try {
   // publishes on a day of its own, so the second marker is a single upload with its tooltip; should
   // a sample day ever yield a tile there, which has no tooltip of its own (its card opens on hover,
   // creator-analytics#763), the tooltip check fails. app.test.ts opens a tile's card. Every plot
-  // draws its upload day lines inside its box; at both widths the aria-hidden row under the first
-  // plot sits between it and the second chart's heading with as many markers, and the second chart
-  // keeps its 6rem plot (stillstats#297). Every marker in both rows
-  // frames itself in the axis's ink (creator-analytics#763).
+  // draws its upload day lines inside its box; with engaged views and RPM chosen in the address,
+  // the aria-hidden row under the first plot sits between it and the second chart's heading with as
+  // many markers, and the second chart keeps its 6rem plot; with engaged views alone there is one
+  // row, under the axis and inside the window (stillstats#297). Every marker in both rows frames
+  // itself in the axis's ink (creator-analytics#763).
   const uploadMarkersIn = `[...this.querySelectorAll('a, button')]`
   try {
     for (const mode of walkModes) {
@@ -7686,7 +7688,7 @@ try {
           ...(mode.phone ? narrow : viewport),
           mobile: false,
         })
-        await send('Page.navigate', { url: `${stub.origin}/app/` })
+        await send('Page.navigate', { url: `${stub.origin}/app/?card=engagedViews,rpm` })
         await ready()
         const where = `${mode.colorScheme} mode at ${mode.phone ? '375px' : '1280px'}`
         const row = await controlOnceShown('group', 'Uploads')
@@ -7726,9 +7728,9 @@ try {
           )
         }
         // creator-analytics#763: every marker's frame in the axis's ink, in both rows; each plot's
-        // upload day lines, inside its box; and with the charts stacked the pointer-only row under
-        // the first plot, holding as many markers as the row under the axis, above the second chart,
-        // which keeps its stacked 6rem plot.
+        // upload day lines, inside its box; and the pointer-only row under the first plot, holding
+        // as many markers as the row under the axis, above the second chart, which keeps its 6rem
+        // plot.
         const drawn = (await on(
           row,
           `function () {
@@ -7804,32 +7806,30 @@ try {
             `In ${where} an upload day line sits outside its plot, on plots ${drawn.linesOutside.join(', ')}`,
           )
         }
-        {
-          const { mirror } = drawn
-          if (drawn.rows !== 2 || !mirror) {
-            throw new Error(`In ${where} the charts show ${drawn.rows} upload marker rows, not two`)
-          }
-          if (!mirror.hidden || !mirror.shown) {
-            throw new Error(`In ${where} the row under the first plot is not shown and aria-hidden`)
-          }
-          if (mirror.markers !== placed.count) {
-            throw new Error(
-              `In ${where} the row under the first plot holds ${mirror.markers} markers, the row under the axis ${placed.count}`,
-            )
-          }
-          if (!mirror.underFirstPlot || !mirror.aboveSecondHeading) {
-            throw new Error(
-              `In ${where} the row under the first plot is not between it and the second chart's heading`,
-            )
-          }
-          if (
-            drawn.secondPlotHeight === null ||
-            Math.abs(drawn.secondPlotHeight - 6 * drawn.rem) > 0.5
-          ) {
-            throw new Error(
-              `In ${where} the second stacked plot is ${drawn.secondPlotHeight}px tall, not 6rem`,
-            )
-          }
+        const { mirror } = drawn
+        if (drawn.rows !== 2 || !mirror) {
+          throw new Error(`In ${where} the charts show ${drawn.rows} upload marker rows, not two`)
+        }
+        if (!mirror.hidden || !mirror.shown) {
+          throw new Error(`In ${where} the row under the first plot is not shown and aria-hidden`)
+        }
+        if (mirror.markers !== placed.count) {
+          throw new Error(
+            `In ${where} the row under the first plot holds ${mirror.markers} markers, the row under the axis ${placed.count}`,
+          )
+        }
+        if (!mirror.underFirstPlot || !mirror.aboveSecondHeading) {
+          throw new Error(
+            `In ${where} the row under the first plot is not between it and the second chart's heading`,
+          )
+        }
+        if (
+          drawn.secondPlotHeight === null ||
+          Math.abs(drawn.secondPlotHeight - 6 * drawn.rem) > 0.5
+        ) {
+          throw new Error(
+            `In ${where} the second plot is ${drawn.secondPlotHeight}px tall, not 6rem`,
+          )
         }
         await on(row, `function () { ${uploadMarkersIn}[0].focus() }`)
         await pressKey('ArrowRight', 39)
@@ -7846,6 +7846,36 @@ try {
         if (!(await tooltipShown(second))) {
           throw new Error(
             `In ${where} the focused upload marker shows no tooltip reading "${second}"`,
+          )
+        }
+
+        await send('Page.navigate', { url: `${stub.origin}/app/?card=engagedViews` })
+        await ready()
+        const alone = (await on(
+          await controlOnceShown('group', 'Uploads'),
+          `function () {
+            this.scrollIntoView({ block: 'center' })
+            const section = this.closest('section.metric-charts')
+            const axis = this.previousElementSibling
+            const box = this.getBoundingClientRect()
+            return {
+              rows: section.querySelectorAll('.upload-markers').length,
+              mirror: section.querySelector('.upload-markers-mirror') !== null,
+              underAxis: !!axis && axis.getAttribute('aria-hidden') === 'true' &&
+                box.top >= axis.getBoundingClientRect().bottom - 0.5,
+              rowInside: box.width > 0 && box.height > 0 && box.left >= 0 &&
+                box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight,
+            }
+          }`,
+        )) as { rows: number; mirror: boolean; underAxis: boolean; rowInside: boolean }
+        if (alone.rows !== 1 || alone.mirror) {
+          throw new Error(
+            `In ${where} the engaged views chart alone shows ${alone.rows} upload marker rows, not one`,
+          )
+        }
+        if (!alone.underAxis || !alone.rowInside) {
+          throw new Error(
+            `In ${where} the engaged views chart's lone upload marker row is not right under its axis and inside the window`,
           )
         }
       })
