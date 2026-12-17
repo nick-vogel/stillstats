@@ -35,6 +35,21 @@ describe('enqueue', () => {
     expect(await findJobs('deleteChannel')).toEqual([])
   })
 
+  // Years from the machine's clock either way, so a start time read off Postgres's own clock, or
+  // off the machine's, can never fall on it (stillstats#537).
+  test.for(['2001-02-03T04:05:06.000Z', '2099-08-07T06:05:04.000Z'])(
+    "a job sent with no start time starts at the scope's clock reading %s, not the database's",
+    async (time, { worker, clock, findJobs }) => {
+      const channelId = randomUUID()
+      clock.set(new Date(time))
+
+      await worker.forChannel(channelId, (scope) => scope.enqueue('deleteChannel', { channelId }))
+
+      const jobs = await findJobs('deleteChannel')
+      expect(jobs.map((job) => job.startAfter.toISOString())).toEqual([time])
+    },
+  )
+
   test('a job whose data holds a value other than an internal id is refused', async ({
     worker,
     findJobs,
