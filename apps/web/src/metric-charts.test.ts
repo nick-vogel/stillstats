@@ -1043,7 +1043,7 @@ describe('the subscribers gained and net subscribers charts', () => {
     'all',
   )
 
-  test('draw with the toggles alone, subscribers gained after the views chart and net subscribers last, and never without them, as on a video’s detail screen', () => {
+  test('draw on the channel summary alone, subscribers gained after the views chart and net subscribers last, and never on a video’s detail screen', () => {
     const held = subscribedDays.map((one) => ({ ...one, impressions: 100, ctr: 0.1 }))
 
     expect(chartsDrawnOf(held, everything, true, true)).toEqual([
@@ -1191,7 +1191,7 @@ describe('the average view duration chart', () => {
     { ...earned('2026-09-03', 30, 40, 240, 1), averageViewDuration: 95 },
   ]
 
-  test('draws with the toggles alone, after subscribers gained and before impressions, and never without them', () => {
+  test('draws on the channel summary alone, after subscribers gained and before impressions, and never on a video’s detail screen', () => {
     const full = withNetSubscribersOf(
       timedDays.map((one) => ({
         ...one,

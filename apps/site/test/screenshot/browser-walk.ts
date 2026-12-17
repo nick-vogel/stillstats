@@ -87,9 +87,9 @@
 // "Subscribe", signed in and signed out, each opening /app/upgrade (creator-analytics#907), the
 // Menu's "Upgrade" in the on-accent ink on the accent fill on the upgrade screen (creator-analytics#918),
 // under the same cursor, and the revenue card's RPM line taking a real press at 375px to show the
-// RPM chart alone, whose card reads the sample channel's currency (creator-analytics#356), and the
-// RPM line under the stuck date range bar on the list's route and a video's page, at 375px and on a
-// desktop window too short to stack the charts, where the bar paints on top (creator-analytics#268), the
+// RPM chart under engaged views, whose card reads the sample channel's currency
+// (creator-analytics#356), and the RPM line under the stuck date range bar on the list's route and
+// a video's page, at 375px and at 1280px by 640px, where the bar paints on top (creator-analytics#268), the
 // stuck date range bar with nothing of the page showing through its four corners after "Next page"
 // and on the channel and Audience screens scrolled by 400px (creator-analytics#461), the
 // launch chart's card on a 375px screen, inside its plot's width at the first and last days with a
@@ -5339,8 +5339,7 @@ try {
           heightsOf(`document.querySelector('section.metric-charts').querySelectorAll('p.note')`),
         ),
       ] as number[][],
-    // Each shown section heading's place outside the head and the breakdowns; the stacked-only
-    // chart's second one shows no box below the stacking width. Then each shown landed section
+    // Each shown section heading's place outside the head and the breakdowns. Then each shown landed section
     // heading's height and the lines it takes at its line height. Then the breakdowns' heading
     // places and the landed breakdowns' headings, each in column order.
     headings: {
@@ -5765,13 +5764,13 @@ try {
       await pressKey('Escape', 27)
       await on(relative, 'function () { this.blur() }')
 
-      // The narrow screen draws one of the stacked charts, the one its card chooses.
+      // The stacked charts the saved choice shows.
       const shown: string[] = []
       for (const label of stackedLabels) {
         try {
           shown.push(await control('slider', label))
         } catch {
-          // Not drawn on a narrow screen.
+          // Not chosen.
         }
       }
       if (shown.length === 0) throw new Error('No stacked chart shows at 375px')
@@ -5847,7 +5846,7 @@ try {
     )
   }
 
-  // creator-analytics#418: where the charts stack, engaged views stays the primary chart at 10rem
+  // creator-analytics#418: with the four chosen, engaged views stays the primary chart at 10rem
   // and each chart below it plots at 6rem, with its axis labels and its card at both ends inside
   // the shorter plot; a chart shown alone on a 375px screen stays 10rem, watch hours included.
   await walk('state: stacked chart heights and axis labels', async () => {
@@ -6350,9 +6349,9 @@ try {
   // creator-analytics#268, Nick's phone walk on 2026-11-06: the RPM line's button is raised above
   // the label's stretched ::after, and the sticky date range bar sits at the same z-index, so a line
   // scrolled under the stuck bar painted over it. On the list's route and a video's page, on a
-  // phone and on a desktop window too short to stack the charts (so the cards choose them), the
-  // page scrolls until the line's centre sits under the stuck bar, and the topmost element there,
-  // by Chrome's own hit testing, is inside the bar.
+  // phone and on a 1280px by 640px desktop window, the page scrolls until the line's centre sits
+  // under the stuck bar, and the topmost element there, by Chrome's own hit testing, is inside the
+  // bar.
   await walk('state: RPM line under the stuck date range bar', async () => {
     const shortDesktop = { width: 1280, height: 640, deviceScaleFactor: 1 }
     const failures: string[] = []
@@ -10321,7 +10320,7 @@ try {
     for (const [width, metrics] of widths) {
       await walk(`state: the cards toggle a stack of charts at ${width}`, () =>
         withNoChartChoice(async () => {
-          const where = `With the chart toggles on at ${width}`
+          const where = `At ${width}`
           await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
           await goTo({ path: '/app/', page: false })
           await chartsShownAre([toggleHeadings.engagedViews], `${where}, by default`)
@@ -10375,7 +10374,7 @@ try {
     for (const [width, metrics] of widths) {
       await walk(`state: the charts card's heading toggles and its empty state at ${width}`, () =>
         withNoChartChoice(async () => {
-          const where = `With the chart toggles on at ${width},`
+          const where = `At ${width},`
           await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
           await goTo({ path: '/app/', page: false })
           await chartsShownAre([toggleHeadings.engagedViews], `${where} by default`)
@@ -10511,68 +10510,52 @@ try {
     // the charts card's heading (stillstats#291), whose placeholder holds the toggle row and the
     // empty line's places.
     for (const [width, metrics] of widths) {
-      await walk(
-        `state: the charts land in their placeholder's places with the chart toggles on at ${width}`,
-        () =>
-          withNoChartChoice(async () => {
-            await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
-            const problems: string[] = []
-            await chartsLanding(
-              `With the chart toggles on at ${width}, by default,`,
-              [toggleHeadings.engagedViews],
-              problems,
+      await walk(`state: the charts land in their placeholder's places at ${width}`, () =>
+        withNoChartChoice(async () => {
+          await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+          const problems: string[] = []
+          await chartsLanding(`At ${width}, by default,`, [toggleHeadings.engagedViews], problems)
+          await pressCardToggle(toggleHeadings.revenue)
+          await pressCardToggle(toggleHeadings.ctr)
+          const three = [toggleHeadings.engagedViews, toggleHeadings.revenue, toggleHeadings.ctr]
+          await chartsShownAre(three, `At ${width}, after the presses`)
+          let saved = (await preferencesCall('GET')) as { chartChoice?: string[] }
+          for (let attempt = 0; attempt < 30 && saved.chartChoice?.length !== 3; attempt++) {
+            await delay(100)
+            saved = (await preferencesCall('GET')) as { chartChoice?: string[] }
+          }
+          if (saved.chartChoice?.join(',') !== 'engagedViews,revenue,ctr') {
+            throw new Error(
+              `The presses saved the chart choice ${JSON.stringify(saved.chartChoice)}`,
             )
-            await pressCardToggle(toggleHeadings.revenue)
-            await pressCardToggle(toggleHeadings.ctr)
-            const three = [toggleHeadings.engagedViews, toggleHeadings.revenue, toggleHeadings.ctr]
-            await chartsShownAre(three, `With the chart toggles on at ${width}, after the presses`)
-            let saved = (await preferencesCall('GET')) as { chartChoice?: string[] }
-            for (let attempt = 0; attempt < 30 && saved.chartChoice?.length !== 3; attempt++) {
-              await delay(100)
-              saved = (await preferencesCall('GET')) as { chartChoice?: string[] }
-            }
-            if (saved.chartChoice?.join(',') !== 'engagedViews,revenue,ctr') {
-              throw new Error(
-                `The presses saved the chart choice ${JSON.stringify(saved.chartChoice)}`,
-              )
-            }
-            await chartsLanding(
-              `With the chart toggles on at ${width}, on a saved choice of three,`,
-              three,
-              problems,
+          }
+          await chartsLanding(`At ${width}, on a saved choice of three,`, three, problems)
+          // stillstats#291: every chart turned off from the heading saves the empty set, whose
+          // placeholder holds the toggle row and the empty line where they land.
+          for (const heading of three) await pressHeadingToggle(heading)
+          await chartsShownAre([], `At ${width}, after turning all off`)
+          for (let attempt = 0; attempt < 30 && saved.chartChoice?.length !== 0; attempt++) {
+            await delay(100)
+            saved = (await preferencesCall('GET')) as { chartChoice?: string[] }
+          }
+          if (saved.chartChoice?.length !== 0) {
+            throw new Error(
+              `Turning every chart off saved the chart choice ${JSON.stringify(saved.chartChoice)}`,
             )
-            // stillstats#291: every chart turned off from the heading saves the empty set, whose
-            // placeholder holds the toggle row and the empty line where they land.
-            for (const heading of three) await pressHeadingToggle(heading)
-            await chartsShownAre([], `With the chart toggles on at ${width}, after turning all off`)
-            for (let attempt = 0; attempt < 30 && saved.chartChoice?.length !== 0; attempt++) {
-              await delay(100)
-              saved = (await preferencesCall('GET')) as { chartChoice?: string[] }
-            }
-            if (saved.chartChoice?.length !== 0) {
-              throw new Error(
-                `Turning every chart off saved the chart choice ${JSON.stringify(saved.chartChoice)}`,
-              )
-            }
-            await chartsLanding(
-              `With the chart toggles on at ${width}, on the saved empty set,`,
-              [],
-              problems,
-            )
-            const line = await evaluate(
-              `[...document.querySelectorAll('section.metric-charts .charts-empty')].map(({ textContent }) => textContent).join('|')`,
-            )
-            if (line !== 'Choose a card to show its chart') {
-              problems.push(
-                `With the chart toggles on at ${width}, the saved empty set lands the line ${JSON.stringify(line)}`,
-              )
-            }
-            if (problems.length > 0) throw new Error(problems.join('; '))
-          }),
+          }
+          await chartsLanding(`At ${width}, on the saved empty set,`, [], problems)
+          const line = await evaluate(
+            `[...document.querySelectorAll('section.metric-charts .charts-empty')].map(({ textContent }) => textContent).join('|')`,
+          )
+          if (line !== 'Choose a card to show its chart') {
+            problems.push(`At ${width}, the saved empty set lands the line ${JSON.stringify(line)}`)
+          }
+          if (problems.length > 0) throw new Error(problems.join('; '))
+        }),
       )
     }
 
-    // stillstats#394: with the toggles on, the charts follow the layout's cards. In a copy of
+    // stillstats#394: the charts follow the layout's cards. In a copy of
     // Everything whose cards start revenue, engaged views, Subscribers and watch hours, at 1440x900
     // and 375px, with the chart grouping and the card comparison both off and both on, as staging
     // runs all four flags: first, in Everything with nothing saved, the charts card's top and height
@@ -10608,11 +10591,11 @@ try {
           `state: the charts follow the layout's card order with ${flagsName} at ${width}`,
           () =>
             withNoChartChoice(async () => {
-              const where = `With the chart toggles on in a reordered layout, with ${flagsName}, at ${width},`
+              const where = `In a reordered layout, with ${flagsName}, at ${width},`
               await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
               const landingProblems: string[] = []
               await chartsLanding(
-                `With the chart toggles on in Everything, with ${flagsName}, at ${width}, with nothing saved,`,
+                `In Everything, with ${flagsName}, at ${width}, with nothing saved,`,
                 [toggleHeadings.engagedViews],
                 landingProblems,
               )
@@ -10703,7 +10686,7 @@ try {
             for (const format of ['short', 'all'] as const) {
               const chosen = format === 'short'
               const expected = { held: 0, notes: [], buttons: chosen ? 1 : 0 }
-              const where = `With the chart toggles on at ${width}, the net subscribers chart, format ${format},`
+              const where = `At ${width}, the net subscribers chart, format ${format},`
               let held: unknown = null
               const landing: string[] = []
               await chartsLanding(where, ['Net subscribers'], landing, {
@@ -11147,7 +11130,7 @@ try {
       })()`) as Promise<{ charts: SectionBox; numbersTable: SectionBox } | null>
     for (const [width, metrics] of widths) {
       await walk(
-        `state: Revenue only holds still as the numbers land, with revenue consent and without, with the chart toggles on at ${width}`,
+        `state: Revenue only holds still as the numbers land, with revenue consent and without, at ${width}`,
         () =>
           withNoChartChoice(async () => {
             await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
@@ -11256,94 +11239,90 @@ try {
     // creator-analytics#509 accepted, neither of them the charts'.
     const detailPath = `/app/videos/${encodeURIComponent(newestVideo.id)}`
     for (const [width, metrics] of widths) {
-      await walk(
-        `state: a video's charts land in their placeholder's places with the chart toggles on at ${width}`,
-        () =>
-          withNoChartChoice(async () => {
-            const where = `On a video's detail screen with the chart toggles on at ${width},`
-            await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
-            await goTo({ path: detailPath, page: false })
-            await chartsShownAre([toggleHeadings.engagedViews], `${where} by default`)
-            await pressCardToggle(toggleHeadings.watchTime)
-            const two = [toggleHeadings.engagedViews, toggleHeadings.watchTime]
-            await chartsShownAre(two, `${where} after a press on watch hours`)
-            let saved = (await preferencesCall('GET')) as { chartChoice?: string[] }
-            for (let attempt = 0; attempt < 30 && saved.chartChoice?.length !== 2; attempt++) {
-              await delay(100)
-              saved = (await preferencesCall('GET')) as { chartChoice?: string[] }
-            }
-            if (saved.chartChoice?.join(',') !== 'engagedViews,watchTime') {
-              throw new Error(
-                `${where} the press saved the chart choice ${JSON.stringify(saved.chartChoice)}`,
-              )
-            }
-            /**
-             * The charts part's height in the section, held or landed: from the section's top to
-             * the bottom of the axis, the last of the charts part in daily mode, as the note on how
-             * current the numbers are is the controls bar's (stillstats#385).
-             */
-            const chartsPartOf = (section: string, axis: string) =>
-              evaluate(`(() => {
+      await walk(`state: a video's charts land in their placeholder's places at ${width}`, () =>
+        withNoChartChoice(async () => {
+          const where = `On a video's detail screen at ${width},`
+          await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+          await goTo({ path: detailPath, page: false })
+          await chartsShownAre([toggleHeadings.engagedViews], `${where} by default`)
+          await pressCardToggle(toggleHeadings.watchTime)
+          const two = [toggleHeadings.engagedViews, toggleHeadings.watchTime]
+          await chartsShownAre(two, `${where} after a press on watch hours`)
+          let saved = (await preferencesCall('GET')) as { chartChoice?: string[] }
+          for (let attempt = 0; attempt < 30 && saved.chartChoice?.length !== 2; attempt++) {
+            await delay(100)
+            saved = (await preferencesCall('GET')) as { chartChoice?: string[] }
+          }
+          if (saved.chartChoice?.join(',') !== 'engagedViews,watchTime') {
+            throw new Error(
+              `${where} the press saved the chart choice ${JSON.stringify(saved.chartChoice)}`,
+            )
+          }
+          /**
+           * The charts part's height in the section, held or landed: from the section's top to
+           * the bottom of the axis, the last of the charts part in daily mode, as the note on how
+           * current the numbers are is the controls bar's (stillstats#385).
+           */
+          const chartsPartOf = (section: string, axis: string) =>
+            evaluate(`(() => {
                 const section = document.querySelector('${section}')
                 const axis = Array.from(section?.querySelectorAll(':scope > ${axis}') ?? []).at(-1)
                 return section && axis
                   ? { chartsHeight: axis.getBoundingClientRect().bottom - section.getBoundingClientRect().top }
                   : null
               })()`) as Promise<{ chartsHeight: number } | null>
-            heldSummaryReads.length = 0
-            await send('Fetch.enable', {
-              patterns: [
-                { urlPattern: `*/api/channels/*/videos/${encodeURIComponent(newestVideo.id)}*` },
-              ],
-            })
-            try {
-              await send('Page.navigate', { url: `${stub.origin}${detailPath}` })
-              await waitFor(
-                `document.querySelector('[aria-busy="true"] .metric-charts') !== null`,
-                `${where} the detail placeholder held no place for the charts`,
-              )
-              for (let attempt = 0; attempt < 100 && heldSummaryReads.length === 0; attempt++) {
-                await delay(50)
-              }
-              if (heldSummaryReads.length === 0) {
-                throw new Error(`${where} the video's read was never held`)
-              }
-              const problems: string[] = []
-              const placesHeld = await evaluate(
-                `document.querySelectorAll('[aria-busy="true"] .metric-charts .metric-chart').length`,
-              )
-              if (placesHeld !== two.length) {
-                problems.push(
-                  `${where} the placeholder holds ${String(placesHeld)} chart places, not ${two.length}`,
-                )
-              }
-              const held = await chartsPartOf(
-                '[aria-busy="true"] .metric-charts',
-                '.placeholder-axis',
-              )
-              if (!held) throw new Error(`${where} the placeholder holds no charts part`)
-              await send('Fetch.disable')
-              await chartsShownAre(two, where)
-              const offOf = (landed: typeof held | null) =>
-                landed
-                  ? (Object.keys(held) as (keyof typeof held)[])
-                      .filter((key) => Math.abs(held[key] - landed[key]) > 0.5)
-                      .map((key) => `${key} is ${at(held[key])} held and ${at(landed[key])} landed`)
-                  : ['no landed charts part']
-              const landed = () => chartsPartOf('section.metric-charts', '.metric-charts-axis')
-              let off = offOf(await landed())
-              for (let attempt = 0; attempt < 100 && off.length > 0; attempt++) {
-                await delay(100)
-                off = offOf(await landed())
-              }
-              problems.push(
-                ...off.map((each) => `${where} the charts moved as they landed: ${each}`),
-              )
-              if (problems.length > 0) throw new Error(problems.join('; '))
-            } finally {
-              await send('Fetch.disable')
+          heldSummaryReads.length = 0
+          await send('Fetch.enable', {
+            patterns: [
+              { urlPattern: `*/api/channels/*/videos/${encodeURIComponent(newestVideo.id)}*` },
+            ],
+          })
+          try {
+            await send('Page.navigate', { url: `${stub.origin}${detailPath}` })
+            await waitFor(
+              `document.querySelector('[aria-busy="true"] .metric-charts') !== null`,
+              `${where} the detail placeholder held no place for the charts`,
+            )
+            for (let attempt = 0; attempt < 100 && heldSummaryReads.length === 0; attempt++) {
+              await delay(50)
             }
-          }),
+            if (heldSummaryReads.length === 0) {
+              throw new Error(`${where} the video's read was never held`)
+            }
+            const problems: string[] = []
+            const placesHeld = await evaluate(
+              `document.querySelectorAll('[aria-busy="true"] .metric-charts .metric-chart').length`,
+            )
+            if (placesHeld !== two.length) {
+              problems.push(
+                `${where} the placeholder holds ${String(placesHeld)} chart places, not ${two.length}`,
+              )
+            }
+            const held = await chartsPartOf(
+              '[aria-busy="true"] .metric-charts',
+              '.placeholder-axis',
+            )
+            if (!held) throw new Error(`${where} the placeholder holds no charts part`)
+            await send('Fetch.disable')
+            await chartsShownAre(two, where)
+            const offOf = (landed: typeof held | null) =>
+              landed
+                ? (Object.keys(held) as (keyof typeof held)[])
+                    .filter((key) => Math.abs(held[key] - landed[key]) > 0.5)
+                    .map((key) => `${key} is ${at(held[key])} held and ${at(landed[key])} landed`)
+                : ['no landed charts part']
+            const landed = () => chartsPartOf('section.metric-charts', '.metric-charts-axis')
+            let off = offOf(await landed())
+            for (let attempt = 0; attempt < 100 && off.length > 0; attempt++) {
+              await delay(100)
+              off = offOf(await landed())
+            }
+            problems.push(...off.map((each) => `${where} the charts moved as they landed: ${each}`))
+            if (problems.length > 0) throw new Error(problems.join('; '))
+          } finally {
+            await send('Fetch.disable')
+          }
+        }),
       )
     }
 
@@ -11408,7 +11387,7 @@ try {
     // strictly above its bottom edge and below its top, and whose bottom scale label is below zero.
     await walk('state: the net subscribers chart draws from its zero line at 1440px', () =>
       withNoChartChoice(async () => {
-        const where = 'With the chart toggles on at 1440px on the last 7 days,'
+        const where = 'At 1440px on the last 7 days,'
         if (daysFrom(losingDay, lastProcessedDay) >= 7 || losingDay > lastProcessedDay) {
           throw new Error(`${where} the sample's losing day ${losingDay} is outside the window`)
         }
@@ -12009,7 +11988,7 @@ try {
     )
   }
 
-  // stillstats#482: with the chart toggles on, at 1440px and at 375px in
+  // stillstats#482: at 1440px and at 375px in
   // light mode, on the paid sample channel: on the last 7 days with Shorts chosen and the net
   // subscribers chart in the address, then on the Audience screen with Shorts chosen, the Cities
   // and the US states headings, each heading passes `sectionNoteChecked`, its toggletip holding the

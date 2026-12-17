@@ -884,10 +884,10 @@
   white-space: nowrap;
 }
 
-/* On a screen too small to stack the charts, a card that chooses its chart: the label's button
+/* A card that toggles its chart, at every screen size (stillstats issue 290): the label's button
    stretches over the whole card, so the card is one tap target, and its ring and the chosen card's
    border take the accent. The revenue card's RPM line is a second target inside it
-   (`.card-choose-detail`), which chooses the RPM chart (creator-analytics issue 356). The card's own
+   (`.card-choose-detail`), which toggles the RPM chart (creator-analytics issue 356). The card's own
    stacking context holds that line's z-index inside the card: in the page's stacking context it
    matched the sticky controls bar's z-index 1, and the card comes later in the page, so a line
    scrolled under the stuck bar painted over it (creator-analytics issue 268). */

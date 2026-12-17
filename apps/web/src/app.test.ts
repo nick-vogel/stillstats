@@ -3682,8 +3682,8 @@ describe("the channel summary's upload markers", () => {
   }
 
   /**
-   * The markers of the row under the axis, the fieldset "Uploads". At happy-dom's 1024 by 768 the
-   * charts stack, so the pointer-only row under the first plot holds the same markers again.
+   * The markers of the row under the axis, the fieldset "Uploads", and not the pointer-only row
+   * under the first plot, which holds the same markers again where more than one chart shows.
    */
   function markersIn(container: HTMLElement): HTMLElement[] {
     return [...container.querySelectorAll<HTMLElement>('fieldset.upload-markers .upload-marker')]

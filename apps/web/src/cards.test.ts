@@ -191,8 +191,8 @@ describe('the estimated revenue card', () => {
     })
   })
 
-  // creator-analytics#356: on a screen too small to stack the charts, the RPM line chooses the RPM
-  // chart, which ends on the same number in running total mode.
+  // creator-analytics#356: the RPM line chooses the RPM chart, which ends on the same number in
+  // running total mode.
   test('its RPM line chooses the RPM chart', () => {
     expect(revenueCardOf(revenue, 9365, true, 'en-US').detailChart).toBe('rpm')
   })

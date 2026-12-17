@@ -421,8 +421,8 @@ function MetricPlot({
  * A change saves the preference and writes the address together. The total is YouTube's own over the window, for the table's total row.
  * With `uploads`, the channel summary's, the upload marker row sits right under the axis, whatever
  * the mode and the chart shown, every plot draws a faint line at each upload day's point, and with
- * the charts stacked a second, pointer-only row sits under the first plot, so a wide screen shows the
- * uploads at the top too; a screen that passes none, such as the video detail, draws no row and no
+ * more than one chart shown a second, pointer-only row sits under the first plot, so the uploads
+ * show at the top too; a screen that passes none, such as the video detail, draws no row and no
  * line.
  * With no day, it shows nothing. It shows only the charts
  * `chartsDrawnOf` draws in the saved metric set (`metricSetOf`, stillstats#124), and the upload
