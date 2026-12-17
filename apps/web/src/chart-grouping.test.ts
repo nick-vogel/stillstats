@@ -297,10 +297,6 @@ describe("the numbers table's place under a grouping", () => {
     '%s under %s on a channel created %s holds the place of the grouping its %i days land under, once the page has had an answer',
     async (windowChoice, grouping, creationDay, count, landed) => {
       const api = groupingApi(daysOf(creationDay, count))
-      api.clientSettings = {
-        ...api.clientSettings,
-        flags: { ...api.clientSettings.flags, release_chart_toggles: true },
-      }
       api.creationDay = creationDay
       const container = await render('?window=last7')
       const read = api.hold('GET /api/channels/c-1/summary')
@@ -491,18 +487,9 @@ describe('the charts under a grouping', () => {
     }
   }
 
-  // Pinned to release_chart_toggles off, where the engaged views chart reads its views line beside
-  // it. The grouped sums outlive the flag: when #297 removes it, keep this test, drop the pin and
-  // the ", Views ..." part of the expected values.
   test('in running total mode, each point is the running total at its period’s end, and a partial one says how many days it holds', async () => {
     // Wednesday 2 September to Tuesday 22 September, each day's engaged views its day of the month.
-    const api = groupingApi(
-      daysOf('2026-09-02', 21, (day) => ({ engagedViews: Number(day.slice(8)) })),
-    )
-    api.clientSettings = {
-      ...api.clientSettings,
-      flags: { ...api.clientSettings.flags, release_chart_toggles: false },
-    }
+    groupingApi(daysOf('2026-09-02', 21, (day) => ({ engagedViews: Number(day.slice(8)) })))
     const container = await render('?window=lifetime&group=week&chart=aggregate')
 
     expect(await lastPointOf(container)).toEqual({
@@ -538,17 +525,8 @@ describe('the charts under a grouping', () => {
     }
   })
 
-  // Pinned to release_chart_toggles off, where the engaged views chart reads its views line beside
-  // it. The grouped sums outlive the flag: when #297 removes it, keep this test, drop the pin and
-  // the ", Views ..." part of the expected values.
   test('daily, each point is its period’s own sum', async () => {
-    const api = groupingApi(
-      daysOf('2026-09-02', 21, (day) => ({ engagedViews: Number(day.slice(8)) })),
-    )
-    api.clientSettings = {
-      ...api.clientSettings,
-      flags: { ...api.clientSettings.flags, release_chart_toggles: false },
-    }
+    groupingApi(daysOf('2026-09-02', 21, (day) => ({ engagedViews: Number(day.slice(8)) })))
     const container = await render('?window=lifetime&group=week&chart=daily')
 
     expect(await lastPointOf(container)).toEqual({

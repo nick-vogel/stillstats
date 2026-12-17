@@ -152,23 +152,20 @@ export function chartHeadingOf(
 }
 
 /**
- * The charts the cards show and a press of a card. With `release_chart_toggles` off, on a screen
- * too small to stack the charts, the one chart that shows, which a press replaces; with it on
- * (stillstats#290), the set shown, which a press toggles the card's chart in or out of, except the
- * `fallback`, whose toggles show pressed and unavailable and which a press leaves as it is
- * (stillstats#351).
+ * The charts the cards show and a press of a card (stillstats#290): the set shown, which a press
+ * toggles the card's chart in or out of, except the `fallback`, whose toggles show pressed and
+ * unavailable and which a press leaves as it is (stillstats#351).
  */
 export interface ChartCardChoice {
   shown: readonly ChartCard[]
   choose(card: ChartCard): void
   /**
-   * The charts the days draw: only their cards choose. With `release_chart_toggles` on, in the
-   * order of the screen's charts, its cards' order (stillstats#394), which the toggle row lists.
+   * The charts the days draw: only their cards choose. In the order of the screen's charts, its
+   * cards' order (stillstats#394), which the toggle row lists.
    */
   charts: ChartCard[]
   /**
-   * With `release_chart_toggles` on, the default shown in place of a choice this screen cannot
-   * draw (`chartFallbackOf`); none with the flag off.
+   * The default shown in place of a choice this screen cannot draw (`chartFallbackOf`), or none.
    */
   fallback?: ChartCard | undefined
 }
@@ -615,7 +612,7 @@ function chartsOnDaysOf(days: ChartDay[]): Record<ChartCard, boolean> {
 }
 
 /**
- * The charts only the channel summary's toggled stack draws (`summaryCharts`): the views chart
+ * The charts only the channel summary's stack draws (`summaryCharts`): the views chart
  * (stillstats#293), the subscribers gained and net subscribers charts (stillstats#294), and the
  * average view duration chart (stillstats#295).
  */
@@ -627,16 +624,15 @@ const summaryOnlyCharts: readonly ChartCard[] = [
 ]
 
 /**
- * The charts the days draw in the metric set (`metrics`, stillstats#124), which are the cards a
- * screen too small to stack them lets choose, each only when its metric is in the set: none with no
+ * The charts the days draw in the metric set (`metrics`, stillstats#124), which are the cards that
+ * toggle, each only when its metric is in the set: none with no
  * day, the revenue and RPM charts only when the days carry revenue, and the impressions and CTR
  * charts only when they carry the stored history. The engaged views chart's views line rides with
  * engaged views, and RPM needs revenue and engaged views both (`rpmShownIn`). Revenue only's set
  * draws the revenue chart alone when the days carry revenue, and none without it (stillstats#102);
  * every metric by default. The views chart, after RPM, draws only with `summaryCharts`, the channel
- * summary's stack with `release_chart_toggles` on, and with the views in the set (stillstats#293):
- * the stack with the flag off and a video's detail screen keep the views line on the engaged views
- * chart instead. So do the subscribers gained chart, after the views chart, and the net subscribers
+ * summary's stack, and with the views in the set (stillstats#293): a video's detail screen keeps
+ * the views line on the engaged views chart instead. So do the subscribers gained chart, after the views chart, and the net subscribers
  * chart, last, which needs the Subscribers card in the layout (`subscribersCard`) and the days'
  * net subscribers (stillstats#294). So does the average view duration chart, after the subscribers
  * gained chart, which needs every day's own figure (stillstats#295) and draws under every grouping
@@ -651,8 +647,8 @@ export function chartsDrawnOf(
   if (days.length === 0) return []
   const inSet = chartsInSetOf(metrics, subscribersCard)
   const onDays = chartsOnDaysOf(days)
-  // The fixed chart order: with the toggles on, `useChartToggles` puts them in the order of the
-  // screen's cards (stillstats#394).
+  // The fixed chart order: `useChartToggles` puts them in the order of the screen's cards
+  // (stillstats#394).
   return chartCards.filter(
     (card) => inSet[card] && onDays[card] && (summaryCharts || !summaryOnlyCharts.includes(card)),
   )
@@ -679,7 +675,7 @@ const cardCharts: Record<CardType, readonly ChartCard[]> = {
 }
 
 /**
- * With `release_chart_toggles` on, the channel summary's charts in the order of its layout's cards
+ * The channel summary's charts in the order of its layout's cards
  * (stillstats#394): each chart at its card's place, the first card of its type when the layout
  * holds two, then every chart whose card the layout does not hold, in the fixed chart order. Such a
  * chart never draws on the summary, but the list holds all of them, so it still reads as the
@@ -692,7 +688,7 @@ export function chartOrderOf(cards: readonly LayoutCard[]): ChartCard[] {
 }
 
 /**
- * With `release_chart_toggles` on (stillstats#290), the charts that show: the chosen charts that
+ * The charts that show (stillstats#290): the chosen charts that
  * draw (`drawn`), in `drawn`'s order, the order of the screen's cards (stillstats#394), whatever the
  * press order. The empty set, every chart turned off, is a choice of its own and shows none, the
  * charts card's empty state (stillstats#291). When none of a choice that is not empty draws (a
@@ -712,7 +708,7 @@ export function chartsShownOf(
 }
 
 /**
- * With `release_chart_toggles` on, the screen's fallback (stillstats#351): the default
+ * The screen's fallback (stillstats#351): the default
  * `chartsShownOf` shows in place of a choice that is not empty and of which nothing draws, the
  * first chart drawn in the screen's cards' order (stillstats#394). None with no choice, whose
  * default stays a live toggle, for the empty set, when a chosen chart draws, or when nothing draws.
@@ -726,7 +722,7 @@ export function chartFallbackOf(
 }
 
 /**
- * With `release_chart_toggles` on (stillstats#290), the chart choice a press on `card` saves: the
+ * The chart choice a press on `card` saves (stillstats#290): the
  * saved choice with `card` added, or taken out when it shows, in the fixed chart order whatever
  * order the screen shows the charts in (stillstats#394). With nothing saved, the charts shown, the
  * default, stand in for the choice. A press turns only its own chart on or off: the channel summary and a video's detail screen share the choice, so a
@@ -753,7 +749,7 @@ export function chartToggledEvent(metric: ChartCard, on: boolean): ProductEvent 
 }
 
 /**
- * With `release_chart_toggles` on, the charts the page expects to draw before the answer lands, in
+ * The charts the page expects to draw before the answer lands, in
  * the order of the screen's `charts`, its cards' order (stillstats#394), whose toggles the
  * placeholder's row holds the places of (stillstats#291): the charts whose metric is in the metric
  * set, the revenue and RPM charts only on a channel with revenue consent (`revenueConsented`), as no
@@ -777,8 +773,8 @@ export function chartsExpectedOf(
 }
 
 /**
- * With `release_chart_toggles` on (stillstats#290), the charts whose places the placeholder holds
- * before the answer lands: `chartsShownOf` over the charts the page expects to draw
+ * The charts whose places the placeholder holds before the answer lands (stillstats#290):
+ * `chartsShownOf` over the charts the page expects to draw
  * (`chartsExpectedOf`), one rule for the placeholder and the landed charts. So a choice of charts
  * the screen never draws holds its default's place, and the saved empty set none (stillstats#291).
  */
@@ -790,51 +786,4 @@ export function chartsHeldOf(
   subscribersCard = false,
 ): ChartCard[] {
   return chartsShownOf(choice, chartsExpectedOf(metrics, revenueConsented, charts, subscribersCard))
-}
-
-/**
- * With `release_chart_toggles` off, where the placeholder holds the "Show numbers as" place before
- * the answer lands (stillstats#391), as `chartModesShownOf` decides it over the charts that land:
- * on a screen large enough to stack them, over every chart the page expects in the stack
- * (`chartsExpectedOf`, less the charts only the toggled stack draws); on a smaller one, where the
- * stack holds more than one, over the chart the card chose (`card`, `chartShownOf`) alone. So
- * `true` everywhere, `'stacked'` on a screen that stacks them alone, or `false` nowhere. The answer
- * decides whether the revenue, RPM, impressions and CTR charts draw, so their places hold as they
- * are expected, as `chartsHeldOf` holds them.
- */
-export function stackModesHeldOf(
-  card: ChartCard,
-  metrics: MetricSet,
-  revenueConsented: boolean,
-  charts: readonly ChartCard[],
-): boolean | 'stacked' {
-  const stack = chartsExpectedOf(metrics, revenueConsented, charts).filter(
-    (chart) => !summaryOnlyCharts.includes(chart),
-  )
-  const chosen = chartShownOf(card, stack.includes('revenue'), stack.includes('impressions'))
-  const stacked = chartModesShownOf(stack)
-  const alone =
-    stack.length < 2 ? stacked : chartModesShownOf(stack.filter((chart) => chart === chosen))
-  if (stacked === alone) return stacked
-  return stacked && 'stacked'
-}
-
-/**
- * The chart a screen too small to stack them shows: the chosen card's, except revenue or RPM with
- * no revenue chart, or impressions or CTR with no history chart, which shows engaged views and
- * leaves the choice saved for when the chart returns.
- */
-export function chartShownOf(
-  card: ChartCard,
-  revenueShown: boolean,
-  historyShown = false,
-): ChartCard {
-  if ((card === 'revenue' || card === 'rpm') && !revenueShown) return 'engagedViews'
-  if ((card === 'impressions' || card === 'ctr') && !historyShown) return 'engagedViews'
-  return card
-}
-
-/** The event a card choosing a chart sends: the metric, and nothing else. */
-export function chartMetricChangedEvent(metric: ChartCard): ProductEvent {
-  return { name: 'chart_metric_changed', metric }
 }

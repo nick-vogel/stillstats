@@ -22,10 +22,8 @@ import {
   chartChoiceToggledOf,
   chartFallbackOf,
   chartHeadingOf,
-  chartMetricChangedEvent,
   chartModesShownOf,
   chartOrderOf,
-  chartShownOf,
   chartsDrawnOf,
   chartsExpectedOf,
   chartsHeldOf,
@@ -452,13 +450,13 @@ describe('the charts the days draw, which are the cards that can choose one', ()
   })
 })
 
-// stillstats#293: the views chart draws on the channel summary with release_chart_toggles on alone.
-describe("the charts the days draw on the channel summary's toggled stack (stillstats#293)", () => {
+// stillstats#293: the views chart draws on the channel summary alone.
+describe("the charts the days draw on the channel summary's stack (stillstats#293)", () => {
   const held = { impressions: 100, ctr: 0.1 }
   const everything = metricSetOf(everythingSaved)
 
-  // Without the toggles, as on the stack with the flag off and a video's detail screen, none.
-  test('add the views chart after RPM, with the toggles alone', () => {
+  // Without `summaryCharts`, as on a video's detail screen, none.
+  test('add the views chart after RPM, on the summary alone', () => {
     expect(chartsDrawnOf(days, everything, true)).toEqual([
       'engagedViews',
       'watchTime',
@@ -584,47 +582,6 @@ describe('the impressions and CTR charts', () => {
   })
 })
 
-describe('the chart a screen too small to stack the charts shows', () => {
-  test.each(['impressions', 'ctr'] as const)(
-    'is engaged views when %s is chosen and the history charts do not show',
-    (card) => {
-      expect([chartShownOf(card, true, false), chartShownOf(card, false, true)]).toEqual([
-        'engagedViews',
-        card,
-      ])
-    },
-  )
-
-  test.each(['engagedViews', 'watchTime', 'revenue', 'rpm'] as const)(
-    'is the chosen card %s when its chart shows',
-    (card) => {
-      expect(chartShownOf(card, true)).toBe(card)
-    },
-  )
-
-  test('is engaged views when revenue is chosen and the revenue chart does not show', () => {
-    expect(chartShownOf('revenue', false)).toBe('engagedViews')
-  })
-
-  test('is engaged views when RPM is chosen and the revenue chart does not show', () => {
-    expect(chartShownOf('rpm', false)).toBe('engagedViews')
-  })
-
-  test('is watch hours when chosen and the revenue chart does not show', () => {
-    expect(chartShownOf('watchTime', false)).toBe('watchTime')
-  })
-})
-
-describe('the event a card choosing a chart sends', () => {
-  test.each(['engagedViews', 'watchTime', 'revenue', 'rpm'] as const)(
-    'choosing %s sends the metric only',
-    (metric) => {
-      expect(chartMetricChangedEvent(metric)).toEqual({ name: 'chart_metric_changed', metric })
-    },
-  )
-})
-
-// With release_chart_toggles on (stillstats#290), the cards toggle a stack of charts.
 describe('the charts shown with the toggles (stillstats#290)', () => {
   const everyChart = ['engagedViews', 'watchTime', 'revenue', 'rpm', 'impressions', 'ctr'] as const
   const noRevenue = ['engagedViews', 'watchTime', 'impressions', 'ctr'] as const
@@ -879,7 +836,7 @@ describe("the charts a video's detail screen's placeholder holds places for with
   })
 })
 
-// stillstats#394: with the toggles on, the charts take their order from the layout's cards.
+// stillstats#394: the charts take their order from the layout's cards.
 describe("the charts in the order of the layout's cards (stillstats#394)", () => {
   const reordered: LayoutCard[] = [
     { type: 'revenue', width: 4 },
@@ -1013,7 +970,7 @@ describe('the net subscribers day', () => {
 })
 
 // stillstats#294: the subscribers gained and net subscribers charts, on the channel summary's
-// toggled stack alone.
+// stack alone.
 describe('the subscribers gained and net subscribers charts', () => {
   const everything = metricSetOf(everythingSaved)
   const subscribedDays = withNetSubscribersOf(
@@ -1026,7 +983,7 @@ describe('the subscribers gained and net subscribers charts', () => {
     'all',
   )
 
-  test('draw with the toggles alone, subscribers gained after the views chart and net subscribers last, and never without them, as with the flag off and on a video’s detail screen', () => {
+  test('draw on the channel summary alone, subscribers gained after the views chart and net subscribers last, and never on a video’s detail screen', () => {
     const held = subscribedDays.map((one) => ({ ...one, impressions: 100, ctr: 0.1 }))
 
     expect(chartsDrawnOf(held, everything, true, true)).toEqual([
@@ -1164,7 +1121,7 @@ describe('the subscribers gained and net subscribers charts', () => {
 })
 
 // stillstats#295: the average view duration chart, YouTube's own figure for each day, on the
-// channel summary's toggled stack alone.
+// channel summary's stack alone.
 describe('the average view duration chart', () => {
   const everything = metricSetOf(everythingSaved)
   const revenueOnly = metricSetOf(revenueOnlySaved)
@@ -1174,7 +1131,7 @@ describe('the average view duration chart', () => {
     { ...earned('2026-09-03', 30, 40, 240, 1), averageViewDuration: 95 },
   ]
 
-  test('draws with the toggles alone, after subscribers gained and before impressions, and never without them, as with the flag off', () => {
+  test('draws on the channel summary alone, after subscribers gained and before impressions, and never on a video’s detail screen', () => {
     const full = withNetSubscribersOf(
       timedDays.map((one) => ({
         ...one,

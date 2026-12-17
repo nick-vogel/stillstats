@@ -1,12 +1,11 @@
 // @vitest-environment happy-dom
-// Limits: these tests render App in happy-dom against a fake API (`fake-api.ts`) with
-// `release_chart_toggles` on in the client settings unless a test turns it off, and read the charts
-// shown through their headings, the cards' toggles through their buttons' names and `aria-pressed`,
+// Limits: these tests render App in happy-dom against a fake API (`fake-api.ts`), and read the
+// charts shown through their headings, the cards' toggles through their buttons' names and `aria-pressed`,
 // a chart's points through its own plot's value text and live region after a key, the saved choice
 // through the last preferences save, and the events `track` sends. happy-dom lays nothing out and
 // TanStack Charts draws nothing here, so no test shows the line's shape, its scale labels' places
 // or the chart's height: metric-charts.test.ts holds the line's scale and labels as pure rules, and
-// the browser walk (`pnpm test:browser`) drives the toggled stack in Chrome.
+// the browser walk (`pnpm test:browser`) drives the charts in Chrome.
 
 import {
   addDays,
@@ -27,28 +26,16 @@ let rendered: RenderedApp | null = null
 afterEach(() => {
   rendered?.unmount()
   rendered = null
-  setViewport({ width: 1024, height: 768 })
   vi.mocked(track).mockClear()
   localStorage.clear()
 })
 
-function setViewport(viewport: { width: number; height: number }): void {
-  ;(
-    window as unknown as { happyDOM: { setViewport(size: typeof viewport): void } }
-  ).happyDOM.setViewport(viewport)
-}
-
 /**
- * The fake API with `release_chart_toggles` on unless `toggles` is false, and three days whose
- * average view duration is 131 seconds, then 0, then 95, as Google returned each, and whose watch
- * time adds up to 3 hours, then 5, then 6.
+ * The fake API with three days whose average view duration is 131 seconds, then 0, then 95, as
+ * Google returned each, and whose watch time adds up to 3 hours, then 5, then 6.
  */
-function timedApi(saved: Preferences = {}, toggles = true): FakeApi {
+function timedApi(saved: Preferences = {}): FakeApi {
   const api = installFakeApi(saved)
-  api.clientSettings = {
-    ...api.clientSettings,
-    flags: { ...api.clientSettings.flags, release_chart_toggles: toggles },
-  }
   api.summaryDays = [
     { day: '2026-10-02', engagedViews: 600, views: 700, estimatedMinutesWatched: 180 },
     { day: '2026-10-03', engagedViews: 0, views: 0, estimatedMinutesWatched: 120 },
@@ -139,7 +126,7 @@ async function pointOf(container: HTMLElement, heading: string, ...keys: string[
 
 // stillstats#295: the average view duration card toggles a chart of each day's figure as Google
 // returned it, in minutes and seconds.
-describe('the average view duration chart with release_chart_toggles on (stillstats#295)', () => {
+describe('the average view duration chart (stillstats#295)', () => {
   test("the label toggles the chart, whose points are each day's figure in minutes and seconds, and a second press hides it", async () => {
     timedApi()
     const container = await render()
@@ -350,35 +337,5 @@ describe('the average view duration chart under a grouping (stillstats#391)', ()
     expect(await readingAt(container, 'Average view duration', 1)).toBe(
       'Average view duration 4:30, Previous 28 days 9:00',
     )
-  })
-})
-
-describe('the average view duration card with release_chart_toggles off (stillstats#295)', () => {
-  test('the label is no toggle and no chart of it shows in the stack, where with the flag on it is a toggle', async () => {
-    timedApi({ chartChoice: ['averageViewDuration'] })
-    const on = await render()
-    expect(toggleNamed(on, 'Average view duration')).not.toBeNull()
-    rendered?.unmount()
-
-    timedApi({ chartChoice: ['averageViewDuration'] }, false)
-    const container = await render()
-
-    expect(toggleNamed(container, 'Average view duration')).toBeNull()
-    expect(container.querySelector('.summary-grid .card')).not.toBeNull()
-    expect(headingsIn(container)).toEqual(['Engaged views and views', 'Watch hours'])
-  })
-
-  test('at 375px a saved choice of it alone shows the engaged views chart, where with the flag on it shows its own', async () => {
-    setViewport({ width: 375, height: 812 })
-    timedApi({ chartChoice: ['averageViewDuration'] })
-    const on = await render()
-    expect(headingsIn(on)).toEqual(['Average view duration'])
-    rendered?.unmount()
-
-    timedApi({ chartChoice: ['averageViewDuration'] }, false)
-    const container = await render()
-
-    expect(headingsIn(container)).toEqual(['Engaged views and views'])
-    expect(toggleNamed(container, 'Average view duration')).toBeNull()
   })
 })

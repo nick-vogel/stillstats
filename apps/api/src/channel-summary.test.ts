@@ -2143,11 +2143,6 @@ describe('seam 1: the channel summary spends quota once per cache window', () =>
 // cannot show that Google's real totals for two ranges differ as the fixture's do: Nick reading his
 // own channel's change against Studio's figures for the two ranges on staging covers that.
 
-// The earlier range's days (stillstats#281), which the charts' earlier line draws, are read only
-// with the chart layout it draws in (`release_chart_toggles`) on too, beside the cards' earlier
-// read.
-const chartComparing = { release_chart_toggles: true }
-
 /** The Analytics queries over the range from `from` to `to`. */
 function queriesOver(api: StartedApi, { from, to }: { from: string; to: string }) {
   return api.google.analyticsRequests.filter(
@@ -2185,7 +2180,7 @@ describe('seam 1: the earlier range of the channel summary', () => {
     clock,
   }) => {
     clock.set(noonToday)
-    const api = await startSummaryApi(web, chartComparing)
+    const api = await startSummaryApi(web)
     // This channel's last row is on 2026-10-03, so Last 7 days ends there.
     const earlierDays = '2026-09-20..2026-09-26'
     const { browser, channelId } = await connectedCreator(api, {
@@ -2250,7 +2245,7 @@ describe('seam 1: the earlier range of the channel summary', () => {
     'a channel created %s the earlier range starts gets too_new only when the range starts before its creation day, and too_new reads nothing',
     async ([_when, createdAt, earlier, queries], { web, clock }) => {
       clock.set(noonToday)
-      const api = await startSummaryApi(web, chartComparing)
+      const api = await startSummaryApi(web)
       const { browser, channelId } = await connectedCreator(api, { ...channel, createdAt })
       api.google.setLastProcessedDay('2026-10-04')
 
@@ -2266,7 +2261,7 @@ describe('seam 1: the earlier range of the channel summary', () => {
     clock,
   }) => {
     clock.set(noonToday)
-    const api = await startSummaryApi(web, chartComparing)
+    const api = await startSummaryApi(web)
     const { browser, channelId } = await connectedCreator(api)
     api.google.setLastProcessedDay('2026-10-04')
     // The summary's own reads are cached with the switch off, so only the earlier read goes out.
@@ -2428,10 +2423,10 @@ describe('seam 1: the earlier range of the channel summary', () => {
   })
 })
 
-// The earlier range's days (stillstats#281), read with the chart flags on too (`chartComparing`).
+// The earlier range's days (stillstats#281), read with the cards' earlier read.
 // The fake answers a daily report over any range from the days its fixture holds, so these tests
 // cannot show which days Google's real daily series leaves out of an earlier range, or its real
-// numbers there: Nick reading his own channel's charts with the flags on in staging, against
+// numbers there: Nick reading his own channel's charts in staging, against
 // Studio's figures for the two ranges, covers that.
 
 /** The Analytics queries over the range from `from` to `to` that ask for its days. */
@@ -2448,7 +2443,7 @@ describe("seam 1: the earlier range's days, for the charts' earlier line (stills
     clock,
   }) => {
     clock.set(noonToday)
-    const api = await startSummaryApi(web, chartComparing)
+    const api = await startSummaryApi(web)
     const { browser, channelId } = await connectedCreator(api, {
       ...channelWithFormats,
       formats: {
@@ -2517,7 +2512,7 @@ describe("seam 1: the earlier range's days, for the charts' earlier line (stills
     clock,
   }) => {
     clock.set(noonToday)
-    const api = await startSummaryApi(web, chartComparing)
+    const api = await startSummaryApi(web)
     const { browser, channelId } = await earningCreator(api)
 
     await readSummary(browser, channelId, { window: 'last7' })
@@ -2540,13 +2535,13 @@ describe("seam 1: the earlier range's days, for the charts' earlier line (stills
     expect(queriesOver(api, earlier)).toHaveLength(8)
   })
 
-  test('only with the chart layout flag on and the switch on does the summary carry the earlier days and ask Google for them', async ({
+  test('only with the switch on does the summary carry the earlier days and ask Google for them', async ({
     web,
     clock,
   }) => {
     clock.set(noonToday)
-    const read = async (flags: Record<string, boolean>, compareToEarlierRange = true) => {
-      const api = await startSummaryApi(web, flags)
+    const read = async (compareToEarlierRange = true) => {
+      const api = await startSummaryApi(web)
       const { browser, channelId } = await earningCreator(api)
       if (!compareToEarlierRange) await savePreferences(browser, { compareToEarlierRange })
       const summary = await readSummary(browser, channelId, { window: 'last7' })
@@ -2555,13 +2550,8 @@ describe("seam 1: the earlier range's days, for the charts' earlier line (stills
 
     // Lifetime and a too-new channel gate the earlier part as a whole, which the
     // earlier range's own tests above cover.
-    expect([
-      await read(chartComparing),
-      await read({ ...chartComparing, release_chart_toggles: false }),
-      await read(chartComparing, false),
-    ]).toEqual([
+    expect([await read(), await read(false)]).toEqual([
       [7, 2],
-      [undefined, 0],
       [undefined, 0],
     ])
   })
@@ -2571,7 +2561,7 @@ describe("seam 1: the earlier range's days, for the charts' earlier line (stills
     clock,
   }) => {
     clock.set(noonToday)
-    const api = await startSummaryApi(web, chartComparing)
+    const api = await startSummaryApi(web)
     const { browser, channelId } = await earningCreator(api)
     api.google.failAnalytics(
       500,
@@ -2599,7 +2589,7 @@ describe("seam 1: the earlier range's days, for the charts' earlier line (stills
     clock,
   }) => {
     clock.set(noonToday)
-    const api = await startSummaryApi(web, chartComparing)
+    const api = await startSummaryApi(web)
     const { browser, channelId } = await earningCreator(api)
     api.google.failAnalytics(
       500,
@@ -2628,7 +2618,7 @@ describe("seam 1: the earlier range's days, for the charts' earlier line (stills
     clock,
   }) => {
     clock.set(noonToday)
-    const api = await startSummaryApi(web, chartComparing)
+    const api = await startSummaryApi(web)
     const { channelId } = await earningCreator(api)
     const userId = await userIdOf(web, creator.email)
     const runScope = <T>(work: Parameters<typeof web.asUser<T>>[1]) => web.asUser(userId, work)
@@ -2649,7 +2639,7 @@ describe("seam 1: the earlier range's days, for the charts' earlier line (stills
       runScope,
       channelId,
       { window: 'last7', format: 'all', visibility: 'all' },
-      { compareCharts: true, reporter: api.reporter },
+      { reporter: api.reporter },
     )
 
     if (!summary.ok) throw new Error(`The summary was refused: ${JSON.stringify(summary)}`)
@@ -2671,7 +2661,7 @@ describe("seam 1: the earlier range's days, for the charts' earlier line (stills
     clock,
   }) => {
     clock.set(noonToday)
-    const api = await startSummaryApi(web, chartComparing)
+    const api = await startSummaryApi(web)
     const { browser, channelId } = await earningCreator(api)
     api.google.failAnalytics(
       500,
@@ -2694,7 +2684,7 @@ describe("seam 1: the earlier range's days, for the charts' earlier line (stills
     clock,
   }) => {
     clock.set(noonToday)
-    const api = await startSummaryApi(web, chartComparing)
+    const api = await startSummaryApi(web)
     const { browser, channelId } = await earningCreator(api)
     // The revenue reads probe as one group, and a read answered by another's refusal caches none of
     // its own, so the earlier daily revenue read meets the 403 itself only as the one revenue miss:
@@ -2736,7 +2726,7 @@ describe("seam 1: the earlier range's days, for the charts' earlier line (stills
     clock,
   }) => {
     clock.set(noonToday)
-    const api = await startSummaryApi(web, chartComparing)
+    const api = await startSummaryApi(web)
     const { browser, channelId } = await earningCreator(api)
     await spendAnalyticsQuotaToTheLast(web, 8)
 
@@ -2760,7 +2750,7 @@ describe("seam 1: the earlier range's days, for the charts' earlier line (stills
     clock,
   }) => {
     clock.set(noonToday)
-    const api = await startSummaryApi(web, chartComparing)
+    const api = await startSummaryApi(web)
     const { browser, channelId } = await earningCreator(api)
     api.google.setPartnerProgram('UC-summariser', false)
 

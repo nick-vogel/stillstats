@@ -1,4 +1,7 @@
-import { describe, expect, test } from 'vitest'
+import { once } from 'node:events'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { describe, expect, onTestFinished, test } from 'vitest'
 import { startFakeCloudflareEmail } from '../test/fake-cloudflare-email.ts'
 import { cloudflareEmailPort, type EmailSettings, emailSettingsOf } from './notification-email.ts'
 
@@ -173,5 +176,24 @@ describe('the Cloudflare Email Service adapter', () => {
         sendTimeout: () => AbortSignal.timeout(50),
       }).send(email),
     ).rejects.toThrow()
+  })
+
+  test('the fake Cloudflare Email server binds 127.0.0.1 and cannot share a port with another 127.0.0.1 listener', async () => {
+    const cloudflare = await startFakeCloudflareEmail()
+    expect(new URL(cloudflare.apiRoot).hostname).toBe('127.0.0.1')
+
+    const bystander = createServer()
+    bystander.listen(0, '127.0.0.1')
+    await once(bystander, 'listening')
+    onTestFinished(
+      () =>
+        new Promise<void>((resolve, reject) => {
+          bystander.closeAllConnections()
+          bystander.close((error) => (error ? reject(error) : resolve()))
+        }),
+    )
+    const { port } = bystander.address() as AddressInfo
+
+    await expect(startFakeCloudflareEmail({ port })).rejects.toMatchObject({ code: 'EADDRINUSE' })
   })
 })

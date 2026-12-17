@@ -195,19 +195,14 @@ async function earlierHistoryOrRefusal(
   }
 }
 
-function earlierReadsOf(request: DateRange, currency: RevenueCurrency, compareCharts: boolean) {
+function earlierReadsOf(request: DateRange, currency: RevenueCurrency) {
   const revenueRequest = { ...request, currency }
-  const totalsReads = [
+  return [
     { name: 'earlierChannelTotals', request },
     { name: 'earlierChannelRevenue', request: revenueRequest },
+    { name: 'earlierChannelDailySeries', request },
+    { name: 'earlierChannelDailyRevenue', request: revenueRequest },
   ] as const
-  return compareCharts
-    ? ([
-        ...totalsReads,
-        { name: 'earlierChannelDailySeries', request },
-        { name: 'earlierChannelDailyRevenue', request: revenueRequest },
-      ] as const)
-    : totalsReads
 }
 
 /**
@@ -333,21 +328,16 @@ async function uploadsPartOf(
  * user's stored `compareToEarlierRange` on (stillstats#248), its earlier part too (`earlierPlanOf`), read after the summary's own
  * reads (`summaryEarlierReads`), in the same format and currency, with its impressions and CTR
  * from the stored history when the summary carries its own (`earlierHistoryOf`), over the same
- * days as the summary's own (`earlierHistoryDaysOf`). With `compareCharts` too (the route's chart
- * flags, stillstats#281), the earlier range's every day, read with the earlier totals and laid
- * with its stored history as the summary's own days are (`earlierDailyOf`,
- * `earlierDailyWithHistory`).
+ * days as the summary's own (`earlierHistoryDaysOf`), and the earlier range's every day, for the
+ * charts' earlier line (stillstats#281), read with the earlier totals and laid with its stored
+ * history as the summary's own days are (`earlierDailyOf`, `earlierDailyWithHistory`).
  */
 export async function summariseChannel(
   gateway: YouTubeGateway,
   runScope: UserScope,
   channelId: string,
   summary: SummaryRequest,
-  {
-    compareCharts = false,
-    matching = false,
-    reporter,
-  }: { compareCharts?: boolean; matching?: boolean; reporter: Reporter },
+  { matching = false, reporter }: { matching?: boolean; reporter: Reporter },
 ): Promise<
   | { ok: true; answer: ChannelSummaryAnswer }
   | { ok: false; refusal: ReadRefusal }
@@ -448,7 +438,7 @@ export async function summariseChannel(
           { name: 'channelRevenue', request: inCurrency },
           { name: 'channelDailyRevenue', request: inCurrency },
           { name: 'channelRevenueByFormat', request: byFormatRequest },
-          ...earlierReadsOf(earlierRequest, currency, compareCharts),
+          ...earlierReadsOf(earlierRequest, currency),
         ] as const,
         {
           optionalMisses: summaryEarlierReads,
@@ -498,12 +488,11 @@ export async function summariseChannel(
           },
         }
       : earlierPart
-  const earlierEveryDay =
-    earlierReadFailed && compareCharts
-      ? { ok: false as const, dailyRefusal: 'read_failed' as const }
-      : earlierRequest && earlierSeries && earlierDailyRevenue
-        ? earlierDailyOf(earlierRequest, earlierSeries, earlierDailyRevenue)
-        : undefined
+  const earlierEveryDay = earlierReadFailed
+    ? { ok: false as const, dailyRefusal: 'read_failed' as const }
+    : earlierRequest && earlierSeries && earlierDailyRevenue
+      ? earlierDailyOf(earlierRequest, earlierSeries, earlierDailyRevenue)
+      : undefined
   const earlierDaily = !earlierEveryDay
     ? {}
     : !earlierEveryDay.ok

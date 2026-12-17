@@ -1,102 +1,20 @@
 import { type ChartCard, chartCards } from '@creator-analytics/api-types'
-import { useSyncExternalStore } from 'react'
 import { track } from './analytics.ts'
 import {
   type ChartCardChoice,
   chartChoiceToggledOf,
   chartFallbackOf,
-  chartMetricChangedEvent,
-  chartShownOf,
   chartsDrawnOf,
   chartsShownOf,
   chartToggledEvent,
 } from './metric-charts.ts'
-import {
-  chartCardOf,
-  chartChoiceOf,
-  chartChoiceSaveOf,
-  metricSetOf,
-  usePreferences,
-} from './preferences.ts'
+import { chartChoiceOf, chartChoiceSaveOf, metricSetOf, usePreferences } from './preferences.ts'
 import { type Navigate, type Route, routeWithChartChoice } from './route.ts'
-import { stackedChartsQuery } from './stacked-charts.ts'
 import type { ChartDay } from './views-chart.ts'
 
-// The cards' chart choice, in two behaviours under `release_chart_toggles` (stillstats#290). With
-// the flag off, `useChartChoice`: on a screen too small to stack the charts, a card chooses the one
-// chart that shows, and on a larger one every chart shows. With it on, `useChartToggles`: at every
-// screen size, each card toggles its chart in or out of the stack, which shows the chosen charts in
-// the order of the screen's cards (stillstats#394). The channel summary and a video's detail screen (stillstats#292) both call
-// the two hooks on every render and use the one the flag picks. Only `useChartToggles` offers the
-// views chart (stillstats#293), and only to the summary, as the detail screen's charts leave it out.
-
-function subscribeToViewport(onChange: () => void): () => void {
-  const query = window.matchMedia(stackedChartsQuery)
-  query.addEventListener('change', onChange)
-  return () => query.removeEventListener('change', onChange)
-}
-
-/** Whether the screen is wide and tall enough for every chart, stacked. */
-function useStackedCharts(): boolean {
-  return useSyncExternalStore(
-    subscribeToViewport,
-    () => window.matchMedia(stackedChartsQuery).matches,
-    // Only the tests' server renderer reads this, as no server renders the app: every chart.
-    () => true,
-  )
-}
-
 /**
- * On a screen too small to stack the charts, the card whose chart shows: the chart choice's first
- * chart (`chartCardOf`), then engaged views, and engaged views in place of a revenue or RPM chart
- * that does not show. Only the cards of the charts drawn (`charts`) choose. A card choosing another
- * chart saves a chart choice of that chart alone, writes the address and sends
- * `chart_metric_changed`, together.
- */
-function useChartCardChoice(
-  route: Route,
-  navigate: Navigate,
-  charts: ChartCard[],
-): ChartCardChoice & { chosen: ChartCard } {
-  const { saved, save } = usePreferences()
-  const chosen = chartShownOf(
-    chartCardOf(route, saved),
-    charts.includes('revenue'),
-    charts.includes('impressions'),
-  )
-
-  function choose(card: ChartCard) {
-    if (card === chosen) return
-    save(chartChoiceSaveOf([card]))
-    navigate(routeWithChartChoice(route, [card]))
-    track(chartMetricChangedEvent(card))
-  }
-
-  return { chosen, shown: [chosen], choose, charts }
-}
-
-/**
- * With `release_chart_toggles` off, what a screen passes its cards and its charts over the days in
- * the saved metric set (`metricSetOf`, stillstats#124): on a screen too small to stack the charts,
- * the cards' choice and the one chart it shows, a set of one; on a larger one, or where at most one
- * chart is drawn, as in Revenue only (stillstats#102), no choice, and every chart drawn (null).
- */
-export function useChartChoice(
-  route: Route,
-  navigate: Navigate,
-  days: ChartDay[],
-): { choice: ChartCardChoice | undefined; shown: readonly ChartCard[] | null } {
-  const stacked = useStackedCharts()
-  const charts = chartsDrawnOf(days, metricSetOf(usePreferences().saved))
-  const choice = useChartCardChoice(route, navigate, charts)
-  return stacked || charts.length < 2
-    ? { choice: undefined, shown: null }
-    : { choice, shown: choice.shown }
-}
-
-/**
- * With `release_chart_toggles` on (stillstats#290), what the channel summary and a video's detail
- * screen (stillstats#292) pass their cards and their charts, at every screen size: the charts shown
+ * What the channel summary (stillstats#290) and a video's detail screen (stillstats#292) pass their
+ * cards and their charts, at every screen size: the charts shown
  * (`chartsShownOf`), the chosen charts the days draw in the saved metric set among the screen's own
  * `charts`, none for the empty set (stillstats#291), or the screen's default, and the toggles.
  * `charts` is the screen's charts in the order of its cards, which the charts shown, the toggles
@@ -126,7 +44,7 @@ export function useChartToggles(
 ): { choice: ChartCardChoice | undefined; shown: ChartCard[] } {
   const { saved, save } = usePreferences()
   const metrics = metricSetOf(saved)
-  // With the toggles, the summary's charts include the views chart (stillstats#293), the
+  // The summary's charts include the views chart (stillstats#293), the
   // subscriber charts (stillstats#294) and the average view duration chart (stillstats#295); the
   // detail screen's `charts` leave them out. They draw in `charts`' order, the screen's cards'
   // (stillstats#394).

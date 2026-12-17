@@ -53,18 +53,15 @@ function summaryRequestOf(
 
 /**
  * GET /api/channels/:channelId/summary. It reads the earlier range (stillstats#248) where the
- * user's `compareToEarlierRange` preference is on. It reads the earlier range's days for the
- * charts' earlier line only with `release_chart_toggles` on too, since
- * the line draws only in the chart layout of the toggles (stillstats#281), so no flag-off deploy
- * spends a query on a line no one sees. With
- * `release_date_range_picker` on, the earlier range matches the selection (stillstats#533).
+ * user's `compareToEarlierRange` preference is on, with its every day for the charts' earlier line
+ * (stillstats#281). With `release_date_range_picker` on, the earlier range matches the selection
+ * (stillstats#533).
  */
 export function channelSummaryRoute(
   signedIn: Hono<SignedIn>,
   { database, gateway, reporter }: ChannelReading & Pick<ApiDependencies, 'reporter'>,
   flags: Pick<Flags, 'read'>,
 ): void {
-  const compareCharts = flags.read('release_chart_toggles')
   // With the picker on, the earlier range matches the selection (stillstats#533).
   const matching = flags.read('release_date_range_picker')
   const allowedWindows = allowedWindowsOf(summaryWindows, matching)
@@ -83,7 +80,7 @@ export function channelSummaryRoute(
       (work) => database.asUser(userId, work),
       channelId,
       parsed.request,
-      { compareCharts, matching, reporter },
+      { matching, reporter },
     )
     if (!summary.ok) return answerFailedRead(c, summary)
     return c.json(summary.answer satisfies ChannelSummaryAnswer)

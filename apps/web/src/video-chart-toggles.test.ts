@@ -1,13 +1,11 @@
 // @vitest-environment happy-dom
-// Limits: these tests render App in happy-dom against a fake API (`fake-api.ts`) with
-// `release_chart_toggles` on in the client settings, open a video's detail screen, and read the
-// charts shown through their headings, the cards' toggles through their buttons' names and
+// Limits: these tests render App in happy-dom against a fake API (`fake-api.ts`), open a video's
+// detail screen, and read the charts shown through their headings, the cards' toggles through their buttons' names and
 // `aria-pressed`, the saved choice through the last preferences save, the address, and the events
 // `track` sends. happy-dom lays nothing out and TanStack Charts draws nothing here, so no test shows
 // a chart's height or the placeholder holding the charts' places when the numbers land: the browser
 // walk (`pnpm test:browser`) measures the detail's charts landing in their places in Chrome at
-// 1440x900 and 375px. With the flag off, the detail's chart choice is app.test.ts's, whose tests
-// this ticket leaves unchanged.
+// 1440x900 and 375px.
 
 import type { ChannelDay, Preferences } from '@creator-analytics/api-types'
 import { act } from 'react'
@@ -48,17 +46,13 @@ const amounts = (estimatedRevenue: number) => ({
 })
 
 /**
- * The fake API with `release_chart_toggles` on and the preferences `saved`: a paid channel with
+ * The fake API with the preferences `saved`: a paid channel with
  * revenue consent, whose video earned in dollars on both its days and has the stored history, so
  * the detail screen draws its four charts and shows its impressions and CTR cards. The summary's
  * days carry revenue and the history too, so all six of the summary's charts draw.
  */
 function paidDetailApi(saved: Preferences = {}): FakeApi {
   const api = installFakeApi(saved)
-  api.clientSettings = {
-    ...api.clientSettings,
-    flags: { ...api.clientSettings.flags, release_chart_toggles: true },
-  }
   api.channels = api.channels.map((channel) => ({
     ...channel,
     revenueConsentedAt: '2026-10-01T00:00:00.000Z',
@@ -172,7 +166,7 @@ function lastSaveOf(api: FakeApi): unknown {
     .at(-1)?.body
 }
 
-describe("a video's detail screen toggles its charts with release_chart_toggles on (stillstats#292)", () => {
+describe("a video's detail screen toggles its charts (stillstats#292)", () => {
   test('engaged views shows alone by default, and its cards and RPM line toggle the four charts in the fixed order', async () => {
     paidDetailApi()
     const container = await render()
@@ -237,7 +231,7 @@ describe("a video's detail screen toggles its charts with release_chart_toggles 
     })
   })
 
-  test('a press saves the set, writes the address and sends chart_toggled on, and a second press sends it off, never chart_metric_changed', async () => {
+  test('a press saves the set, writes the address and sends chart_toggled on, and a second press sends it off', async () => {
     const api = paidDetailApi()
     const container = await render()
 
@@ -261,9 +255,6 @@ describe("a video's detail screen toggles its charts with release_chart_toggles 
       metric: 'watchTime',
       on: false,
     })
-    expect(vi.mocked(track)).not.toHaveBeenCalledWith(
-      expect.objectContaining({ name: 'chart_metric_changed' }),
-    )
   })
 
   // The views line itself is the detail's today, and the channel summary's again since
@@ -296,7 +287,7 @@ describe("a video's detail screen toggles its charts with release_chart_toggles 
     expect(pressedIn(container, 'Engaged views')).toBe('true')
   })
 
-  test('at a 375px viewport a press shows two charts, as the stacked-charts breakpoint does not apply', async () => {
+  test('at a 375px viewport a press shows two charts', async () => {
     setViewport({ width: 375, height: 812 })
     paidDetailApi()
     const container = await render()
@@ -304,7 +295,6 @@ describe("a video's detail screen toggles its charts with release_chart_toggles 
     await press(container, 'Watch hours')
 
     expect(headingsIn(container)).toEqual(['Engaged views and views', 'Watch hours'])
-    expect(container.querySelector('.metric-charts.metric-charts-toggled')).not.toBeNull()
   })
 
   test('Revenue only shows the revenue chart alone, its label a pressed toggle', async () => {
@@ -499,7 +489,7 @@ function tableColumnsIn(container: HTMLElement): string[] {
 
 // stillstats#397: the detail screen's numbers table follows its own cards, whose engaged views
 // card carries the views, so views sits right after engaged views.
-describe("a video's detail screen's numbers table follows its cards with release_chart_toggles on (stillstats#397)", () => {
+describe("a video's detail screen's numbers table follows its cards (stillstats#397)", () => {
   test('the columns run the date, engaged views, views, watch hours, revenue and RPM, the revenue sources right after RPM', async () => {
     // The last heading reads "Other" and holds its note in a toggletip (stillstats#383,
     // stillstats#413), which heading-notes.test.ts tests.

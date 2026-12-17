@@ -124,10 +124,6 @@ describe("the summary's RPM and CTR charts in Running total (stillstats#382)", (
 describe("a video's RPM chart in Running total (stillstats#382)", () => {
   test("each point is the day's own RPM, as daily", async () => {
     const api = installFakeApi({})
-    api.clientSettings = {
-      ...api.clientSettings,
-      flags: { ...api.clientSettings.flags, release_chart_toggles: true },
-    }
     api.channels = api.channels.map((channel) => ({
       ...channel,
       revenueConsentedAt: '2026-10-01T00:00:00.000Z',
