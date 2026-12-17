@@ -547,6 +547,11 @@ export function MetricCharts({
     chartsDrawnOf(drawnDays, metrics, summaryCharts, subscribersCard)
   const drawn = drawnOf(days)
   const drawnAndShown = drawn.filter((card) => shown === null || shown.includes(card))
+  // A chart draws the earlier line only where the earlier days would draw that chart themselves,
+  // so a refused earlier revenue read draws no revenue line at zero (stillstats#281).
+  const earlierDrawn = earlier ? drawnOf(earlier.days) : []
+  const activeEarlier =
+    earlier && drawnAndShown.some((card) => earlierDrawn.includes(card)) ? earlier : null
   // While "Show numbers as" hides, the charts draw daily whatever mode is saved, so a saved Running
   // total heads no chart "by week" with no control left to leave it (stillstats#391).
   const modesShown = chartModesShownOf(drawnAndShown, ownRates)
@@ -558,24 +563,27 @@ export function MetricCharts({
   // The earlier line's periods, and the places of the shared x axis: one per chosen period, or with
   // an earlier range that matches by the calendar, both sides paired by date (stillstats#534).
   const earlierPeriods = useMemo(
-    () => (earlier ? earlierPeriodsOf(earlier.days, days, grouping, earlier.match) : []),
-    [earlier, days, grouping],
+    () =>
+      activeEarlier
+        ? earlierPeriodsOf(activeEarlier.days, days, grouping, activeEarlier.match)
+        : [],
+    [activeEarlier, days, grouping],
   )
   const slots = useMemo(
-    () => pairedSlotsOf(periods, earlierPeriods, earlier?.match),
-    [periods, earlierPeriods, earlier],
+    () => pairedSlotsOf(periods, earlierPeriods, activeEarlier?.match),
+    [periods, earlierPeriods, activeEarlier],
   )
   // Each side in the chart's mode over its own points, so a running total is each side's own.
   const earlierCharts = useMemo(
     () =>
-      earlier
+      activeEarlier
         ? metricChartsOf(
             earlierPeriods.map(({ point }) => point),
             chartMode,
             { adsAndPremiumOnly, ownRates },
           )
         : null,
-    [earlier, earlierPeriods, chartMode, adsAndPremiumOnly, ownRates],
+    [activeEarlier, earlierPeriods, chartMode, adsAndPremiumOnly, ownRates],
   )
   const charts = useMemo(() => {
     const own = metricChartsOf(pointDays, chartMode, { adsAndPremiumOnly, ownRates })
@@ -638,9 +646,6 @@ export function MetricCharts({
   const xs = useMemo(() => points.map((_, index) => index), [points])
   // One cursor for every chart, created here so a pointer, tap or key on any plot moves them all.
   const group = useChartCursor(xs)
-  // A chart draws the earlier line only where the earlier days would draw that chart themselves,
-  // so a refused earlier revenue read draws no revenue line at zero (stillstats#281).
-  const earlierDrawn = earlier ? drawnOf(earlier.days) : []
   // With the toggles on, the upload markers sit under the first chart shown, whatever chart that
   // is, and their day lines on every chart shown (stillstats#334); without them, under the engaged
   // views chart, so they show with it.
@@ -703,8 +708,10 @@ export function MetricCharts({
             plot={plot}
             showDots={showDots}
             points={isRateOfSumsChart(plot.card) ? ratePoints : points}
-            earlierName={earlier && earlierDrawn.includes(plot.card) ? earlier.name : null}
-            match={earlier?.match}
+            earlierName={
+              activeEarlier && earlierDrawn.includes(plot.card) ? activeEarlier.name : null
+            }
+            match={activeEarlier?.match}
             group={group}
             overlay={
               <>

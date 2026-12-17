@@ -12,7 +12,7 @@
 import type { ChannelDay, EarlierMatch } from '@creator-analytics/api-types'
 import { act } from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { type RenderedApp, renderApp, settle } from './fake-api.ts'
+import { type FakeApi, type RenderedApp, renderApp, settle } from './fake-api.ts'
 import { historyText } from './history.ts'
 import { chartFlags, chartIn, daysOf, earlierApi, readingAt } from './summary-charts-fixture.ts'
 
@@ -494,6 +494,116 @@ test('the hover card keeps no partial count from a point where both sides held t
   expect(
     [...container.querySelectorAll('.chart-hover-card p')].map((line) => line.textContent),
   ).toEqual(['Nov 2025', 'Engaged views 30', 'Views 60', 'Nov 2024 30'])
+})
+
+describe('a chart that draws no earlier line under a calendar comparison (stillstats#534)', () => {
+  /** Earning days, whose revenue the chosen range's charts draw: `2 + index` dollars a day. */
+  const earning = (index: number): Partial<ChannelDay> => ({
+    estimatedRevenue: 2 + index,
+    estimatedAdRevenue: 1,
+    estimatedRedPartnerRevenue: 0,
+  })
+
+  /** The API's revenue for a channel that consented: the earlier range's stays refused. */
+  function withRevenue(api: FakeApi) {
+    api.channels = api.channels.map((channel) => ({
+      ...channel,
+      revenueConsentedAt: '2024-01-01T00:00:00.000Z',
+    }))
+    api.summaryRevenue = {
+      estimatedRevenue: 500,
+      estimatedAdRevenue: 30,
+      estimatedRedPartnerRevenue: 0,
+      currency: 'USD',
+      noFormatRevenue: 0,
+      everyFormatRevenue: 500,
+    }
+  }
+
+  /**
+   * The chart headed `heading`, alone on screen, with the calendar comparison on and then off: its
+   * number of points and what it names and reads at its first and last.
+   */
+  async function aloneWithAndWithout(
+    days: ChannelDay[],
+    earlierDays: ChannelDay[],
+    match: EarlierMatch,
+    address: string,
+    heading: string,
+    card: string,
+    setUp: (api: FakeApi) => void,
+  ) {
+    const read = async (compared: boolean) => {
+      const api = matchedApi(days, earlierDays, match)
+      setUp(api)
+      if (!compared) api.summaryEarlier = undefined
+      const container = await render(address)
+      await chooseCard(container, card)
+      await chooseCard(container, 'Engaged views')
+      const reading = {
+        count: pointCountOf(container, heading),
+        first: await pointAt(container, heading, 0),
+        last: await pointAt(container, heading, -1),
+      }
+      rendered?.unmount()
+      rendered = null
+      localStorage.clear()
+      return reading
+    }
+    return { compared: await read(true), off: await read(false) }
+  }
+
+  test('alone, the revenue chart with the earlier revenue refused keeps its own 30 November days, with no 31 October place', async () => {
+    const { compared, off } = await aloneWithAndWithout(
+      daysOf('2025-11-01', 30, earning),
+      countingFrom('2025-10-01', 31, 100),
+      { by: 'month' },
+      '?window=custom&from=2025-11-01&to=2025-11-30&chart=daily',
+      'Estimated revenue',
+      'Estimated revenue',
+      withRevenue,
+    )
+
+    expect(compared).toEqual(off)
+  })
+
+  test('alone, the impressions chart with no stored history for 2024 keeps its own 365 days of 2025, with no 29 February 2024 place to break its line', async () => {
+    const { compared, off } = await aloneWithAndWithout(
+      daysOf('2025-01-01', 365, (index) => ({ impressions: 100 + index, ctr: 0.05 })),
+      countingFrom('2024-01-01', 366, 100),
+      { by: 'year' },
+      '?window=custom&from=2025-01-01&to=2025-12-31&chart=daily',
+      'Impressions',
+      'Impressions',
+      (api) => {
+        api.summaryHistory = {
+          impressions: 50000,
+          ctr: 0.05,
+          firstDay: '2025-01-01',
+          newestDay: '2025-12-31',
+        }
+      },
+    )
+
+    expect(compared).toEqual(off)
+  })
+
+  test("under a chart that draws the earlier line, it keeps the shared places, and at a place the earlier line has alone its card names no count of the earlier week's days", async () => {
+    // December 2026 against November 2026 by week, whose sixth earlier week is 30 November alone.
+    const api = matchedApi(daysOf('2026-12-01', 31, earning), daysOf('2026-11-01', 30), {
+      by: 'month',
+    })
+    withRevenue(api)
+    const container = await render(
+      '?window=custom&from=2026-12-01&to=2026-12-31&group=week&chart=daily',
+    )
+    await chooseCard(container, 'Estimated revenue')
+
+    expect([
+      pointCountOf(container, 'Estimated revenue'),
+      await pointAt(container, 'Estimated revenue', -1),
+    ]).toEqual([6, { title: 'Nov 30, 2026', reading: 'No matching week' }])
+  })
 })
 
 describe("the revenue charts' earlier line (stillstats#281)", () => {

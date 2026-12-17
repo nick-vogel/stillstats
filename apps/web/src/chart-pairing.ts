@@ -261,10 +261,13 @@ export function pairedHoverOf(
         : periodNameOf(earlierPeriod)
     const figure =
       name !== null && earlier
-        ? [{ label: name, value: cardOf(earlier).values[0]?.value ?? '' }]
+        ? [
+            { label: name, value: cardOf(earlier).values[0]?.value ?? '' },
+            ...heldOf(earlierPeriod, history),
+          ]
         : []
     const unmatched = match ? [noMatchingOf(earlierPeriod, months, match, locale)] : []
-    return { title, values: [...figure, ...heldOf(earlierPeriod, history), ...unmatched] }
+    return { title, values: [...figure, ...unmatched] }
   }
   const card = cardOf(day)
   if (match === undefined) {
