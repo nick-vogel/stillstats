@@ -10,13 +10,12 @@ import type {
   EntitlementsAnswer,
   RefusalAnswer,
 } from '@creator-analytics/api-types'
-import { memberships, type WebDatabase, type WorkerDatabase } from '@creator-analytics/database'
-import { test } from '@creator-analytics/database/testing'
+import { memberships, type WebDatabase } from '@creator-analytics/database'
+import { type TestClock, test } from '@creator-analytics/database/testing'
 import type { FakeScheduleRequest, FakeStripe } from '@creator-analytics/fake-stripe'
-import { eq } from 'drizzle-orm'
 import { describe, expect } from 'vitest'
 import type { Browser } from '../test/browser.ts'
-import { seedChannel, signIn, userIdOf } from '../test/flows.ts'
+import { connectEachItsOwnMinute, seedChannel, signIn, userIdOf } from '../test/flows.ts'
 import { type StartedApi, startApi } from '../test/start-api.ts'
 import {
   deliverStripeEvent,
@@ -53,21 +52,14 @@ async function connectChannel(api: StartedApi, browser: Browser, youtubeChannelI
  */
 async function subscribedOwner(
   web: WebDatabase,
-  worker: WorkerDatabase,
+  clock: TestClock,
   api: StartedApi,
   { count = 6, blocks = 2, cancelling = false } = {},
 ) {
   const browser = await signIn(api, owner)
-  const owned: string[] = []
-  for (let n = 1; n <= count; n++) owned.push(await connectChannel(api, browser, `UC-rm-${n}`))
-  for (const [n, channelId] of owned.entries()) {
-    await worker.forChannel(channelId, (tx) =>
-      tx.sql
-        .update(memberships)
-        .set({ createdAt: new Date(Date.UTC(2026, 10, 1, 12, n)) })
-        .where(eq(memberships.channelId, channelId)),
-    )
-  }
+  const owned = await connectEachItsOwnMinute(clock, count, (n) =>
+    connectChannel(api, browser, `UC-rm-${n}`),
+  )
   const userId = await userIdOf(web, owner.email)
   const stripe = fakeStripeOf(api)
   stripe.addPrice({ id: keptPrice, unitAmount: 600, interval: 'month' })
@@ -206,10 +198,10 @@ function scheduleOf(stripe: FakeStripe): string {
 describe('seam 1: the owner previews one block less (stillstats#23)', () => {
   test('the preview answers one block less, the period end read from Stripe, and the two channels the slots left cannot hold, the newest picks first', async ({
     web,
-    worker,
+    clock,
   }) => {
     const api = await startApi(web, { billing: testBilling })
-    const { browser, owned, stripe } = await subscribedOwner(web, worker, api)
+    const { browser, owned, stripe } = await subscribedOwner(web, clock, api)
 
     const response = await preview(browser)
 
@@ -225,10 +217,10 @@ describe('seam 1: the owner previews one block less (stillstats#23)', () => {
 
   test('a removal whose remaining slots hold every Pro channel answers leave 0, and the confirm needs no choice', async ({
     web,
-    worker,
+    clock,
   }) => {
     const api = await startApi(web, { billing: testBilling })
-    const { browser } = await subscribedOwner(web, worker, api, { count: 3 })
+    const { browser } = await subscribedOwner(web, clock, api, { count: 3 })
 
     const previewed = (await (await preview(browser)).json()) as BlockRemovalPreviewAnswer
     const confirmed = await confirm(browser, { blocks: 1, leaving: [] })
@@ -241,10 +233,10 @@ describe('seam 1: the owner previews one block less (stillstats#23)', () => {
 describe('seam 1: the owner removes a block at the period end (stillstats#23)', () => {
   test('the confirm makes a schedule from the subscription, then sets phase 0 at 2 blocks and phase 1 at 1 with no proration, each under its own key, and updates no subscription and makes no invoice', async ({
     web,
-    worker,
+    clock,
   }) => {
     const api = await startApi(web, { billing: testBilling })
-    const { browser, owned, stripe } = await subscribedOwner(web, worker, api)
+    const { browser, owned, stripe } = await subscribedOwner(web, clock, api)
 
     const response = await confirm(browser, { blocks: 1, leaving: [owned[5], owned[4]] })
 
@@ -291,10 +283,10 @@ describe('seam 1: the owner removes a block at the period end (stillstats#23)', 
 
   test('until the period end the blocks stay usable: every channel stays paid, the removal and the chosen channels show with their end date, and no add or second removal is offered', async ({
     web,
-    worker,
+    clock,
   }) => {
     const api = await startApi(web, { billing: testBilling })
-    const { browser, owned } = await subscribedOwner(web, worker, api)
+    const { browser, owned } = await subscribedOwner(web, clock, api)
     // Not the default choice, which is the two newest picks.
     const chosen = [owned[0] ?? '', owned[2] ?? '']
 
@@ -322,7 +314,6 @@ describe('seam 1: the owner removes a block at the period end (stillstats#23)', 
 
   test('at the phase transition the chosen channels turn free and unpicked, with their purge date 30 days after the period end, the rest stay paid, and Stripe releases the finished schedule', async ({
     web,
-    worker,
     clock,
   }) => {
     // The scopes' clock is pinned to the test's dates, a day before the period end for the
@@ -330,7 +321,7 @@ describe('seam 1: the owner removes a block at the period end (stillstats#23)', 
     // real date is (stillstats#539).
     clock.set(new Date(periodEnd.getTime() - 24 * 60 * 60 * 1000))
     const api = await startApi(web, { billing: testBilling })
-    const { browser, userId, owned, stripe } = await subscribedOwner(web, worker, api)
+    const { browser, userId, owned, stripe } = await subscribedOwner(web, clock, api)
     const chosen = [owned[0] ?? '', owned[2] ?? '']
     await confirm(browser, { blocks: 1, leaving: chosen })
     const schedule = scheduleOf(stripe)
@@ -357,14 +348,16 @@ describe('seam 1: the owner removes a block at the period end (stillstats#23)', 
 
   test('a channel picked while a removal is pending that the slots left cannot hold shows the date it loses Pro, and loses it at the cut', async ({
     web,
-    worker,
+    clock,
   }) => {
     const api = await startApi(web, { billing: testBilling })
     // Five Pro channels on 2 blocks: one must leave, and the oldest is chosen.
-    const { browser, userId, owned, stripe } = await subscribedOwner(web, worker, api, {
+    const { browser, userId, owned, stripe } = await subscribedOwner(web, clock, api, {
       count: 5,
     })
     await confirm(browser, { blocks: 1, leaving: [owned[0]] })
+    // A minute after the channels before it, as its own connect.
+    clock.advance(60_000)
     const picked = await connectChannel(api, browser, 'UC-rm-6')
     const all = [...owned, picked]
 
@@ -389,10 +382,10 @@ describe('seam 1: the owner removes a block at the period end (stillstats#23)', 
 
   test('a release that fails answers 500 with the cut recorded, and the redelivery releases the schedule', async ({
     web,
-    worker,
+    clock,
   }) => {
     const api = await startApi(web, { billing: testBilling })
-    const { browser, userId, owned, stripe } = await subscribedOwner(web, worker, api)
+    const { browser, userId, owned, stripe } = await subscribedOwner(web, clock, api)
     await confirm(browser, { blocks: 1, leaving: [owned[5], owned[4]] })
     const schedule = scheduleOf(stripe)
     stripe.enterNextPhase(schedule)
@@ -416,10 +409,10 @@ describe('seam 1: the owner removes a block at the period end (stillstats#23)', 
 
   test('"Keep the block" releases the schedule and clears the removal and its channels, and a renewal at 2 blocks afterwards changes nothing', async ({
     web,
-    worker,
+    clock,
   }) => {
     const api = await startApi(web, { billing: testBilling })
-    const { browser, userId, owned, stripe } = await subscribedOwner(web, worker, api)
+    const { browser, userId, owned, stripe } = await subscribedOwner(web, clock, api)
     await confirm(browser, { blocks: 1, leaving: [owned[5], owned[4]] })
     const schedule = scheduleOf(stripe)
 
@@ -445,11 +438,11 @@ describe('seam 1: the owner removes a block at the period end (stillstats#23)', 
 
   test('a "Keep the block" whose record was lost after Stripe released the schedule is retried: the retry releases nothing and clears the removal and its channels', async ({
     web,
-    worker,
+    clock,
   }) => {
     const interposed = interposedDatabase(web)
     const api = await startApi(interposed.database, { billing: testBilling })
-    const { browser, owned, stripe } = await subscribedOwner(web, worker, api)
+    const { browser, owned, stripe } = await subscribedOwner(web, clock, api)
     await confirm(browser, { blocks: 1, leaving: [owned[5], owned[4]] })
     // A day before the period end, so the release falls before the cut's phase.
     stripe.setNow(new Date(periodEnd.getTime() - 24 * 60 * 60 * 1000))
@@ -472,10 +465,10 @@ describe('seam 1: the owner removes a block at the period end (stillstats#23)', 
 
   test('"Keep the block" after Stripe entered the cut but before its event is recorded is refused with block_ended and releases nothing, and the event then drops the chosen channels', async ({
     web,
-    worker,
+    clock,
   }) => {
     const api = await startApi(web, { billing: testBilling })
-    const { browser, userId, owned, stripe } = await subscribedOwner(web, worker, api)
+    const { browser, userId, owned, stripe } = await subscribedOwner(web, clock, api)
     const chosen = [owned[0] ?? '', owned[2] ?? '']
     await confirm(browser, { blocks: 1, leaving: chosen })
     const schedule = scheduleOf(stripe)
@@ -501,10 +494,10 @@ describe('seam 1: the owner removes a block at the period end (stillstats#23)', 
 
   test('"Keep the block" after Stripe entered the cut and a stale event released the schedule is refused with block_ended, and the cut\'s event then drops the chosen channels', async ({
     web,
-    worker,
+    clock,
   }) => {
     const api = await startApi(web, { billing: testBilling })
-    const { browser, userId, owned, stripe } = await subscribedOwner(web, worker, api)
+    const { browser, userId, owned, stripe } = await subscribedOwner(web, clock, api)
     const chosen = [owned[0] ?? '', owned[2] ?? '']
     await confirm(browser, { blocks: 1, leaving: chosen })
     const schedule = scheduleOf(stripe)
@@ -545,10 +538,10 @@ describe('seam 1: the owner removes a block at the period end (stillstats#23)', 
 
   test('a removal made again after "Keep the block" makes a new schedule under new keys', async ({
     web,
-    worker,
+    clock,
   }) => {
     const api = await startApi(web, { billing: testBilling })
-    const { browser, owned, stripe } = await subscribedOwner(web, worker, api)
+    const { browser, owned, stripe } = await subscribedOwner(web, clock, api)
     await confirm(browser, { blocks: 1, leaving: [owned[5], owned[4]] })
     await keep(browser)
 
@@ -565,10 +558,10 @@ describe('seam 1: the owner removes a block at the period end (stillstats#23)', 
 describe('seam 1: what a block removal refuses (stillstats#23)', () => {
   test('a subscription of one block is refused with last_block, Stripe is asked nothing, and the Customer Portal stays the way to cancel', async ({
     web,
-    worker,
+    clock,
   }) => {
     const api = await startApi(web, { billing: testBilling })
-    const { browser, owned, stripe } = await subscribedOwner(web, worker, api, {
+    const { browser, owned, stripe } = await subscribedOwner(web, clock, api, {
       count: 2,
       blocks: 1,
     })
@@ -586,10 +579,10 @@ describe('seam 1: what a block removal refuses (stillstats#23)', () => {
 
   test('a subscription set to cancel at the period end in the Customer Portal is refused with cancellation_pending, and no schedule is made', async ({
     web,
-    worker,
+    clock,
   }) => {
     const api = await startApi(web, { billing: testBilling })
-    const { browser, owned, stripe } = await subscribedOwner(web, worker, api, {
+    const { browser, owned, stripe } = await subscribedOwner(web, clock, api, {
       cancelling: true,
     })
 
@@ -609,10 +602,10 @@ describe('seam 1: what a block removal refuses (stillstats#23)', () => {
 
   test('a second removal while one is pending is refused with removal_pending', async ({
     web,
-    worker,
+    clock,
   }) => {
     const api = await startApi(web, { billing: testBilling })
-    const { browser, owned, stripe } = await subscribedOwner(web, worker, api)
+    const { browser, owned, stripe } = await subscribedOwner(web, clock, api)
     await confirm(browser, { blocks: 1, leaving: [owned[5], owned[4]] })
 
     const previewed = await preview(browser)
@@ -625,10 +618,10 @@ describe('seam 1: what a block removal refuses (stillstats#23)', () => {
 
   test('a stale block count is refused with blocks_changed, and no schedule is made', async ({
     web,
-    worker,
+    clock,
   }) => {
     const api = await startApi(web, { billing: testBilling })
-    const { browser, owned, stripe } = await subscribedOwner(web, worker, api)
+    const { browser, owned, stripe } = await subscribedOwner(web, clock, api)
 
     const response = await confirm(browser, { blocks: 2, leaving: [owned[5], owned[4]] })
 
@@ -648,10 +641,10 @@ describe('seam 1: what a block removal refuses (stillstats#23)', () => {
     ],
   ] as const)(
     'a choice of %s is refused with picks_changed, and no schedule is made',
-    async ([, leavingOf], { web, worker }) => {
+    async ([, leavingOf], { web, clock }) => {
       const api = await startApi(web, { billing: testBilling })
       // Nine channels on 2 blocks: eight Pro, so 4 must leave, and a ninth free.
-      const { browser, owned, stripe } = await subscribedOwner(web, worker, api, { count: 9 })
+      const { browser, owned, stripe } = await subscribedOwner(web, clock, api, { count: 9 })
       const previewed = (await (await preview(browser)).json()) as BlockRemovalPreviewAnswer
 
       const response = await confirm(browser, { blocks: 1, leaving: leavingOf(owned) })
@@ -666,9 +659,10 @@ describe('seam 1: what a block removal refuses (stillstats#23)', () => {
   test('a member who holds no subscription is refused with not_subscribed, and Stripe is asked nothing', async ({
     web,
     worker,
+    clock,
   }) => {
     const api = await startApi(web, { billing: testBilling })
-    const { owned, stripe } = await subscribedOwner(web, worker, api)
+    const { owned, stripe } = await subscribedOwner(web, clock, api)
     const memberBrowser = await signIn(api, member)
     const memberId = await userIdOf(web, member.email)
     await worker.forChannel(owned[0] ?? '', (scope) =>
@@ -695,9 +689,9 @@ describe('seam 1: what a block removal refuses (stillstats#23)', () => {
     [{ blocks: 1, leaving: 'x' }],
     [{ blocks: 1, leaving: ['not-a-channel'] }],
     [null],
-  ])('a body of %j is refused with invalid_removal', async ([body], { web, worker }) => {
+  ])('a body of %j is refused with invalid_removal', async ([body], { web, clock }) => {
     const api = await startApi(web, { billing: testBilling })
-    const { browser, stripe } = await subscribedOwner(web, worker, api)
+    const { browser, stripe } = await subscribedOwner(web, clock, api)
 
     const response = await confirm(browser, body)
 
@@ -706,9 +700,9 @@ describe('seam 1: what a block removal refuses (stillstats#23)', () => {
     expect(stripe.scheduleRequests).toEqual([])
   })
 
-  test('a channel named twice is refused with invalid_removal', async ({ web, worker }) => {
+  test('a channel named twice is refused with invalid_removal', async ({ web, clock }) => {
     const api = await startApi(web, { billing: testBilling })
-    const { browser, owned } = await subscribedOwner(web, worker, api)
+    const { browser, owned } = await subscribedOwner(web, clock, api)
 
     const response = await confirm(browser, { blocks: 1, leaving: [owned[5], owned[5]] })
 
@@ -717,10 +711,10 @@ describe('seam 1: what a block removal refuses (stillstats#23)', () => {
 
   test('"Keep the block" with no removal pending is refused with no_removal', async ({
     web,
-    worker,
+    clock,
   }) => {
     const api = await startApi(web, { billing: testBilling })
-    const { browser, stripe } = await subscribedOwner(web, worker, api)
+    const { browser, stripe } = await subscribedOwner(web, clock, api)
 
     const response = await keep(browser)
 
@@ -731,10 +725,10 @@ describe('seam 1: what a block removal refuses (stillstats#23)', () => {
 
   test('a Stripe failure on the schedule answers 500 and records nothing', async ({
     web,
-    worker,
+    clock,
   }) => {
     const api = await startApi(web, { billing: testBilling })
-    const { browser, owned, stripe } = await subscribedOwner(web, worker, api)
+    const { browser, owned, stripe } = await subscribedOwner(web, clock, api)
     stripe.failSchedules(500)
 
     const response = await confirm(browser, { blocks: 1, leaving: [owned[5], owned[4]] })
@@ -745,10 +739,10 @@ describe('seam 1: what a block removal refuses (stillstats#23)', () => {
 
   test("a failure on the phases' update releases the schedule it made, answers 500 and records nothing", async ({
     web,
-    worker,
+    clock,
   }) => {
     const api = await startApi(web, { billing: testBilling })
-    const { browser, owned, stripe } = await subscribedOwner(web, worker, api)
+    const { browser, owned, stripe } = await subscribedOwner(web, clock, api)
     stripe.failSchedules(500, 'update')
 
     const response = await confirm(browser, { blocks: 1, leaving: [owned[5], owned[4]] })
@@ -763,10 +757,10 @@ describe('seam 1: what a block removal refuses (stillstats#23)', () => {
 
   test("a release that fails after the phases' update failed answers the update's failure, and reports the schedule it left attached", async ({
     web,
-    worker,
+    clock,
   }) => {
     const api = await startApi(web, { billing: testBilling })
-    const { browser, owned, stripe } = await subscribedOwner(web, worker, api)
+    const { browser, owned, stripe } = await subscribedOwner(web, clock, api)
     stripe.failSchedules(500, 'update', 'release')
 
     const response = await confirm(browser, { blocks: 1, leaving: [owned[5], owned[4]] })
@@ -786,11 +780,11 @@ describe('seam 1: what a block removal refuses (stillstats#23)', () => {
 
   test("a record lost after Stripe made the schedule releases it and answers the record's failure, and the removal can be made again", async ({
     web,
-    worker,
+    clock,
   }) => {
     const interposed = interposedDatabase(web)
     const api = await startApi(interposed.database, { billing: testBilling })
-    const { browser, owned, stripe } = await subscribedOwner(web, worker, api)
+    const { browser, owned, stripe } = await subscribedOwner(web, clock, api)
     interposed.beforeRecordAfter(stripe, 'update', lostRecord)
 
     const lost = await confirm(browser, { blocks: 1, leaving: [owned[0], owned[2]] })
@@ -828,11 +822,11 @@ describe('seam 1: what a block removal refuses (stillstats#23)', () => {
 
   test('a subscription that ended while Stripe made the schedule is refused with not_subscribed, and the schedule is released', async ({
     web,
-    worker,
+    clock,
   }) => {
     const interposed = interposedDatabase(web)
     const api = await startApi(interposed.database, { billing: testBilling })
-    const { browser, userId, owned, stripe } = await subscribedOwner(web, worker, api)
+    const { browser, userId, owned, stripe } = await subscribedOwner(web, clock, api)
     interposed.beforeRecordAfter(stripe, 'update', async () => {
       const ended = await deliverStripeEvent(
         api,
@@ -854,11 +848,11 @@ describe('seam 1: what a block removal refuses (stillstats#23)', () => {
 
   test("a release that fails after the record was lost answers the record's failure, and reports the schedule it left attached", async ({
     web,
-    worker,
+    clock,
   }) => {
     const interposed = interposedDatabase(web)
     const api = await startApi(interposed.database, { billing: testBilling })
-    const { browser, owned, stripe } = await subscribedOwner(web, worker, api)
+    const { browser, owned, stripe } = await subscribedOwner(web, clock, api)
     interposed.beforeRecordAfter(stripe, 'update', async () => {
       stripe.failSchedules(500, 'release')
       await lostRecord()
