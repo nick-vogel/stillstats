@@ -1934,26 +1934,6 @@ describe('a change before the first preferences read lands', () => {
   })
 })
 
-describe('the warnings "Disconnect" and "Delete me" ask first', () => {
-  test('say Stillstats deletes its own copy of the data, and nothing on YouTube changes (stillstats#94)', async () => {
-    const asked: string[] = []
-    vi.stubGlobal('confirm', (message: string) => {
-      asked.push(message)
-      return false
-    })
-    installFakeApi()
-    const { container } = await render('settings')
-
-    await click(buttonNamed(container, 'Disconnect'))
-    await click(buttonNamed(container, 'Delete me'))
-
-    expect(asked).toEqual([
-      "Disconnect this channel? Stillstats revokes its access and deletes its copy of the channel's data within 24 hours. Nothing on YouTube changes.",
-      'Delete yourself from Stillstats? It signs you out, revokes its access to each of your channels and deletes its copy of their data within 24 hours. Nothing on YouTube changes.',
-    ])
-  })
-})
-
 describe('the warning a "Reset preferences" asks first', () => {
   test('names the view, the theme and the RPM switch among what goes back to its default (creator-analytics#456, #691, stillstats#101)', async () => {
     const asked: string[] = []

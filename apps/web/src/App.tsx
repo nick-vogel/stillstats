@@ -465,6 +465,10 @@ async function signInWithGoogle(landing: ConsentLanding | undefined): Promise<vo
   await goToGoogle(signInPathOf(landing))
 }
 
+/** What the creator still has to do when Google did not confirm that it removed the access. */
+const unconfirmedRevoke =
+  "Google did not confirm that it removed Stillstats's access, so remove it in your Google Account settings."
+
 const disconnectWarning =
   "Disconnect this channel? Stillstats revokes its access and deletes its copy of the channel's data within 24 hours. Nothing on YouTube changes."
 
@@ -481,7 +485,7 @@ async function disconnectChannel(channelId: string): Promise<{ text: string; ask
   return revokedAtGoogle
     ? { text: disconnected, asksToAct: false }
     : {
-        text: `${disconnected} Google did not confirm that it removed Stillstats's access, so remove it in your Google Account settings.`,
+        text: `${disconnected} ${unconfirmedRevoke}`,
         asksToAct: true,
       }
 }
@@ -502,9 +506,7 @@ async function deleteUser(): Promise<string> {
   const { revokedAtGoogle } = (await response.json()) as DeleteMeAnswer
   const deleted =
     "You are deleted from Stillstats. Its copy of your channels' data is deleted within 24 hours. Your channels on YouTube are unchanged."
-  return revokedAtGoogle
-    ? deleted
-    : `${deleted} Google did not confirm that it removed Stillstats's access, so remove it in your Google Account settings.`
+  return revokedAtGoogle ? deleted : `${deleted} ${unconfirmedRevoke}`
 }
 
 export function App({
