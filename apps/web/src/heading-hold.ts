@@ -46,25 +46,25 @@ export function listLandingTopOf({ scrollY, tableTop, barHeight }: LandingSizes)
 }
 
 /**
- * Brings the video list's table under a sticky controls bar (or to the top of the screen when the
- * bar scrolls away on a phone, stillstats#570) and gives it focus without scrolling again, so a
- * screen reader starts at the page's rows.
+ * Brings the video list's table or phone rows list under a sticky controls bar (or to the top of
+ * the screen when the bar scrolls away on a phone, stillstats#570) and gives it focus without
+ * scrolling again, so a screen reader starts at the page's rows.
  */
 export function landOnList(
-  table: HTMLTableElement | null,
+  list: HTMLElement | null,
   bar: HTMLElement | null | undefined,
   window: Pick<Window, 'scrollY' | 'scrollTo'>,
 ): void {
-  if (!table) return
+  if (!list) return
   const barHeight = !bar || barScrollsAway(bar) ? 0 : bar.offsetHeight
   window.scrollTo({
     top: listLandingTopOf({
       scrollY: window.scrollY,
-      tableTop: table.getBoundingClientRect().top,
+      tableTop: list.getBoundingClientRect().top,
       barHeight,
     }),
   })
-  table.focus({ preventScroll: true })
+  list.focus({ preventScroll: true })
 }
 
 /** The browser's frame, window events and ResizeObserver the hold uses, faked in its tests. */

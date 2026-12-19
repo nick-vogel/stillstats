@@ -2035,6 +2035,197 @@
   }
 }
 
+/* Below 40rem with release_phone_controls on (stillstats issue 573): the video list reads as
+   expandable rows under a "Sort by" control instead of a wide sideways-scrolling table. */
+.video-list-phone-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.video-list-sort {
+  flex: 1 1 18rem;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.video-list-phone-notes {
+  position: relative;
+  z-index: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex: none;
+}
+
+.video-list-phone-rows {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+
+.video-list-phone-rows:focus {
+  outline: none;
+}
+
+.video-list-phone-row {
+  display: grid;
+  gap: 0.25rem;
+  padding-block: 0.75rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.video-list-phone-row.video-list-row-marked {
+  background: var(--line);
+}
+
+/* The collapsed summary is one link through .video-list-phone-title::after, with the disclosure
+   button raised above it (card-is-one-link.md); expanded details stay outside so tapping them does
+   not navigate away. */
+.video-list-phone-summary {
+  position: relative;
+  display: grid;
+  gap: 0.25rem;
+}
+
+.video-list-phone-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.video-list-phone-title-wrap {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 500;
+}
+
+.video-list-phone-title {
+  color: inherit;
+}
+
+.video-list-phone-title::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.video-list-phone-sort-figure {
+  flex: 0 0 auto;
+  max-width: 45%;
+  text-align: end;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.video-list-phone-sort-figure.video-list-not-processed {
+  font-family: var(--font-body);
+  font-size: 0.875rem;
+}
+
+.video-list-phone-sub {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+}
+
+.video-list-phone-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+  min-width: 0;
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+}
+
+.video-list-phone-meta-number {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.video-list-phone-disclosure {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: none;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.video-list-phone-disclosure:hover {
+  color: var(--ink);
+  border-color: var(--ink-soft);
+}
+
+.video-list-phone-disclosure:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.video-list-phone-row .placeholder-line {
+  height: 1.5rem;
+}
+
+.video-list-phone-chevron {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.video-list-phone-disclosure[aria-expanded="true"] .video-list-phone-chevron {
+  transform: rotate(180deg);
+}
+
+.video-list-phone-details {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0.25rem 0 0;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line);
+}
+
+.video-list-phone-figure {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: 0.9375rem;
+}
+
+.video-list-phone-figure dt {
+  color: var(--ink-soft);
+  min-width: 0;
+}
+
+.video-list-phone-figure dd {
+  margin: 0;
+  text-align: end;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.video-list-phone-figure dd.video-list-no-data,
+.video-list-phone-figure dd.video-list-not-processed {
+  font-family: var(--font-body);
+}
+
 .video-detail {
   display: grid;
   gap: 1.5rem;
