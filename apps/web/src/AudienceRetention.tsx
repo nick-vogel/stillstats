@@ -7,7 +7,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { ChartAxis, useAxisWidth } from './ChartAxis.tsx'
 import { type ChartCursorGroup, CursorPlot, useChartCursor } from './CursorPlot.tsx'
 import { blurHidesCard, type HoverCard } from './chart-slider.ts'
@@ -179,6 +179,19 @@ function RetentionCharts({
   const overlay = playhead && <Playhead playhead={playhead} durationSeconds={durationSeconds} />
   // The point both plots show, for the phone's point row.
   const point = group.index === null ? undefined : points[group.index]
+  // The longest of each of the row's parts over every point, which holds the row's height.
+  const widest = useMemo(
+    () =>
+      pointRow
+        ? widestCardsOf(
+            points.map((each): [HoverCard, HoverCard] => [
+              watchingCardOf(each, durationSeconds),
+              relativeCardOf(each, durationSeconds),
+            ]),
+          )
+        : null,
+    [pointRow, points, durationSeconds],
+  )
   const moves = (plot: PlayerSeekPlot) =>
     onMove && durationSeconds
       ? {
@@ -222,6 +235,8 @@ function RetentionCharts({
               : null
           }
           onMove={onMove}
+          widest={widest}
+          widestGoTo={onMove && durationSeconds ? goToTextOf(durationSeconds) : null}
         />
       )}
       <p className="retention-caption">{text.explanation}</p>
@@ -240,6 +255,42 @@ function RetentionCharts({
       <ChartAxis retention ticks={ticks} />
       <p className="retention-caption">{text.relative}</p>
     </>
+  )
+}
+
+/**
+ * The row's parts at their longest over every point: each card's title and each value, by
+ * characters, so a row that holds them is at least as tall as any one point's.
+ */
+function widestCardsOf(cards: [HoverCard, HoverCard][]): [HoverCard, HoverCard] | null {
+  const longest = (texts: string[]) =>
+    texts.reduce((most, each) => (each.length > most.length ? each : most), '')
+  const [first] = cards
+  if (!first) return null
+  const widest = (at: 0 | 1): HoverCard => ({
+    title: longest(cards.map((each) => each[at].title)),
+    values: first[at].values.map(({ label }, index) => ({
+      label,
+      value: longest(cards.map((each) => each[at].values[index]?.value ?? '')),
+    })),
+  })
+  return [widest(0), widest(1)]
+}
+
+/** The point's time and values, as the row shows them. */
+function PointValue({ cards }: { cards: [HoverCard, HoverCard] }) {
+  return (
+    <p className="retention-point-value">
+      <span className="retention-point-time">{cards[0].title}</span>
+      {cards.flatMap(({ values }) =>
+        values.map(({ label, value }) => (
+          <span key={label}>
+            {' '}
+            {label} <span className="chart-hover-value">{value}</span>
+          </span>
+        )),
+      )}
+    </p>
   )
 }
 
@@ -268,6 +319,8 @@ function RetentionPoint({
   cards,
   seconds,
   onMove,
+  widest,
+  widestGoTo,
 }: {
   group: ChartCursorGroup
   /** The share watching's card and relative retention's at the point, or null with no point. */
@@ -275,6 +328,10 @@ function RetentionPoint({
   /** Where "Go to" moves the player, or null when the screen offers no move. */
   seconds: number | null
   onMove: MovePlayer | undefined
+  /** Each part of the row at its longest over every point, or null with no points. */
+  widest: [HoverCard, HoverCard] | null
+  /** "Go to" at its longest, or null where the row offers no move. */
+  widestGoTo: string | null
 }) {
   // The row's live region, as a plot's (`useSliderGroup`): each "Go to" writes a new node, keyed
   // by its step, so the same place is said again, and a move of the point empties it, so a return
@@ -307,35 +364,38 @@ function RetentionPoint({
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: the row only hears focus leave its button.
     <div className="retention-point" data-chart-hover={group.group.id} onBlur={onBlur}>
-      {cards && (
-        <>
-          <p className="retention-point-value">
-            <span className="retention-point-time">{cards[0].title}</span>
-            {cards.flatMap(({ values }) =>
-              values.map(({ label, value }) => (
-                <span key={label}>
-                  {' '}
-                  {label} <span className="chart-hover-value">{value}</span>
-                </span>
-              )),
+      <div className="retention-point-shown">
+        {cards && (
+          <>
+            <PointValue cards={cards} />
+            {seconds !== null && onMove && (
+              <Button
+                variant="quiet"
+                type="button"
+                className="retention-point-go"
+                onMouseDown={onPress}
+                onClick={(event) => {
+                  const text = onMove(seconds, 'absolute', seekInputOf(event))
+                  setSpoken((last) => ({ step: last.step + 1, text }))
+                }}
+              >
+                {goToTextOf(seconds)}
+              </Button>
             )}
-          </p>
-          {seconds !== null && onMove && (
-            <Button
-              variant="quiet"
-              type="button"
-              className="retention-point-go"
-              onMouseDown={onPress}
-              onClick={(event) => {
-                const text = onMove(seconds, 'absolute', seekInputOf(event))
-                setSpoken((last) => ({ step: last.step + 1, text }))
-              }}
-            >
-              {goToTextOf(seconds)}
-            </Button>
-          )}
-        </>
-      )}
+          </>
+        )}
+      </div>
+      {/* The row at its longest, unseen and unheard in the shown row's place, so the row is as tall
+          before the first point as at any point, at any text size and width, and a press on the
+          plot below it lands where it was aimed (stillstats#576). */}
+      <div className="retention-point-size" aria-hidden="true" inert>
+        {widest && <PointValue cards={widest} />}
+        {widestGoTo && (
+          <span className={buttonVariants({ variant: 'quiet', className: 'retention-point-go' })}>
+            {widestGoTo}
+          </span>
+        )}
+      </div>
       <p className="visually-hidden" aria-live="polite">
         <span key={spoken.step}>{spoken.text}</span>
       </p>

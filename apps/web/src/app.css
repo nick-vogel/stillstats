@@ -2079,13 +2079,24 @@
    plot from under the finger before its click (stillstats issue 576, attack 1). A value that wraps
    to a third line still shows whole. */
 .retention-point {
+  display: grid;
+  font-size: 0.9375rem;
+}
+
+/* The shown row and the row at its longest share one cell, so the cell is the taller of the two. */
+.retention-point-shown,
+.retention-point-size {
+  grid-area: 1 / 1;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   align-content: start;
   gap: 0.5rem 1rem;
-  font-size: 0.9375rem;
-  min-height: calc(2lh + 0.5rem + 2.75rem);
+  min-width: 0;
+}
+
+.retention-point-size {
+  visibility: hidden;
 }
 
 .retention-point-value {

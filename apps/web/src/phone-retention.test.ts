@@ -206,6 +206,47 @@ describe('Retention below 40rem with release_phone_retention on (stillstats#576)
     expect(pickedCounts(shown.container)).toEqual(['2 of 5 picked'])
   })
 
+  test('while the read after a Remove is held, the chart draws only the picks left, and reads only them at a point', async () => {
+    setViewport(375)
+    const api = comparedApi(true)
+    const shown = await render('retention?window=lifetime&curves=video-3,video-2,video-1')
+    const read = api.hold(`GET /api/channels/${fakeChannel.id}/retention-curves`)
+    const chartReading = async () => {
+      const plot = shown.container.querySelector<HTMLElement>('.comparison-chart [role="slider"]')
+      if (!plot) throw new Error('No comparison plot')
+      await act(async () => plot.focus())
+      await act(async () => {
+        plot.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }))
+      })
+      return (
+        shown.container.querySelector(
+          '.comparison-chart p.visually-hidden[aria-live="polite"] > span',
+        )?.textContent ?? ''
+      )
+    }
+
+    await click(removeButtonOf(shown.container, 'Video 2'))
+
+    expect(await chartReading()).toBe('Video 3 40%, Video 1 40%')
+    await act(async () => read.release())
+    await settle()
+    expect(await chartReading()).toBe('Video 3 40%, Video 1 40%')
+  })
+
+  test('while the read after removing the only pick is held, the chart asks for a pick, with no plot left', async () => {
+    setViewport(375)
+    const api = comparedApi(true)
+    const shown = await render('retention?window=lifetime&curves=video-1')
+    api.hold(`GET /api/channels/${fakeChannel.id}/retention-curves`)
+
+    await click(removeButtonOf(shown.container, 'Video 1'))
+
+    expect(shown.container.querySelector('.comparison-chart [role="slider"]')).toBeNull()
+    expect(shown.container.querySelector('.comparison-chart-empty')?.textContent).toBe(
+      comparisonText.empty,
+    )
+  })
+
   test('removing the last pick in the list moves focus to the pick before it, and removing the only pick to the candidate list', async () => {
     setViewport(375)
     comparedApi(true)
@@ -376,9 +417,9 @@ async function keyOn(plot: HTMLElement, key: string): Promise<void> {
   await settle()
 }
 
-/** The point's value beside the seek action, or null where the screen shows none. */
+/** The point's value beside the seek action, as shown, or null where the screen shows none. */
 function pointRow(container: HTMLElement): HTMLElement | null {
-  return container.querySelector<HTMLElement>('.retention-point')
+  return container.querySelector<HTMLElement>('.retention-point-shown')
 }
 
 function goTo(container: HTMLElement): HTMLButtonElement | null {
@@ -530,7 +571,8 @@ describe("one video's retention chart below 40rem with release_phone_retention o
   /** The point row's own live region's text, and the node that holds it. */
   function spokenInRow(container: HTMLElement): { text: string; node: Element | null } {
     const node =
-      pointRow(container)?.querySelector('p.visually-hidden[aria-live="polite"] > span') ?? null
+      container.querySelector('.retention-point > p.visually-hidden[aria-live="polite"] > span') ??
+      null
     return { text: node?.textContent ?? '', node }
   }
 

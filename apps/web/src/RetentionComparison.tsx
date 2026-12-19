@@ -322,9 +322,19 @@ export function RetentionComparison({
     navigate(routeWithCurves(route, picksAfterToggleOf(picks, videoId)))
   }
 
-  // The legend's entries the address still picks, in pick order.
-  const pickEntries =
-    view?.kind === 'compared' ? view.legend.filter(({ videoId }) => picks.includes(videoId)) : []
+  // On the phone, the chart and the picks show the last answer's lines and entries the address
+  // still picks, each at its pick's position, so a removal leaves the chart, its card and the
+  // picks at once, before the read of the rest lands (stillstats#576, attack 2). Elsewhere they
+  // show the answer as it landed.
+  const shown: ComparisonView | null =
+    picksShown && view?.kind === 'compared'
+      ? {
+          ...view,
+          lines: view.lines.filter(({ videoId }) => picks.includes(videoId)),
+          legend: view.legend.filter(({ videoId }) => picks.includes(videoId)),
+        }
+      : view
+  const pickEntries = shown?.kind === 'compared' ? shown.legend : []
 
   /** Removes a pick from its legend button, as clearing its box does, and moves focus on. */
   function removePick(videoId: string) {
@@ -366,20 +376,20 @@ export function RetentionComparison({
         <h2 id="comparison-chart-heading" className="visually-hidden">
           {comparisonText.chart}
         </h2>
-        <LoadingStatus text={view ? null : loadingText.channel} />
-        {!view ? (
+        <LoadingStatus text={shown ? null : loadingText.channel} />
+        {!shown ? (
           <>
             <Placeholder shape="chart" />
             <Placeholder shape="axis" />
           </>
-        ) : view.kind === 'refused' ? (
-          <p role="alert">{view.message}</p>
+        ) : shown.kind === 'refused' ? (
+          <p role="alert">{shown.message}</p>
         ) : (
           <>
-            {view.lines.length === 0 ? (
-              <EmptyChart text={view.legend.length === 0 ? comparisonText.empty : null} />
+            {shown.lines.length === 0 ? (
+              <EmptyChart text={shown.legend.length === 0 ? comparisonText.empty : null} />
             ) : (
-              <ComparisonChart view={view} />
+              <ComparisonChart view={shown} />
             )}
             <p className="retention-caption">{comparisonText.explanation}</p>
             {picksShown ? (
@@ -393,7 +403,7 @@ export function RetentionComparison({
               </div>
             ) : (
               <div className="comparison-legend-place">
-                {view.legend.length > 0 && <Legend entries={view.legend} />}
+                {shown.legend.length > 0 && <Legend entries={shown.legend} />}
               </div>
             )}
           </>
