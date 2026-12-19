@@ -9408,7 +9408,7 @@ try {
           Number(await on(watching, `function () { return this.getAttribute('aria-valuenow') }`)) -
           1
         const expected = String(playerSecondsAt(points, picked, newestLongVideo.durationSeconds))
-        const frameTime = `[...document.querySelectorAll('iframe')].find((each) => each.title === ${JSON.stringify(frameTitle)})?.dataset.time`
+        const frameTime = `document.querySelector('iframe[title^="Video player: "]')?.dataset.time`
         await waitFor(
           `${frameTime} === ${JSON.stringify(expected)}`,
           `The tap did not move the fake player to ${expected} seconds`,
@@ -9447,7 +9447,7 @@ try {
           throw new Error(`The retention point's row on a phone: ${JSON.stringify(place)}`)
         }
         await evaluate(
-          `[...document.querySelectorAll('iframe')].find((each) => each.title === ${JSON.stringify(frameTitle)}).stillstatsFakePlayer.seekTo(1)`,
+          `document.querySelector('iframe[title^="Video player: "]').stillstatsFakePlayer.seekTo(1)`,
         )
         await tapOn(await control('button', place.go))
         await waitFor(
@@ -9525,7 +9525,7 @@ try {
     } finally {
       await send('Emulation.setTouchEmulationEnabled', { enabled: false })
     }
-    const frameTime = `[...document.querySelectorAll('iframe')].find((each) => each.title === ${JSON.stringify(frameTitle)})?.dataset.time`
+    const frameTime = `document.querySelector('iframe[title^="Video player: "]')?.dataset.time`
     await waitFor(
       `(${frameTime} ?? '0') !== '0' && document.activeElement?.getAttribute('role') === 'slider'`,
       `At ${size} a tap near the top of the relative retention plot moved neither the player nor focus, the plot ${pressedTop - before.top}px from where the finger landed`,

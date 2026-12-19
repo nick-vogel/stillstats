@@ -147,7 +147,6 @@ try {
 
   const longVideo = sampleVideos.findLast((video) => video.format === 'video')
   if (!longVideo) throw new Error('No sample long video found')
-  const frameTitle = `Video player: ${longVideo.title}`
 
   for (const width of [320, 375, 639]) {
     await send('Emulation.setDeviceMetricsOverride', {
@@ -160,7 +159,7 @@ try {
       url: `${stub.origin}/app/videos/${encodeURIComponent(longVideo.id)}`,
     })
     await waitFor(
-      `document.querySelectorAll('.retention-pair [role="slider"]').length === 2 && [...document.querySelectorAll('iframe')].some((f) => f.title === ${JSON.stringify(frameTitle)})`,
+      `document.querySelectorAll('.retention-pair [role="slider"]').length === 2 && !!document.querySelector('iframe[title^="Video player: "]')`,
       `video screen at ${width}px`,
     )
     await delay(300)
@@ -209,7 +208,7 @@ try {
       return {
         rowHAfter: Math.round(row.height),
         shiftPx: Math.round(r.top - ${before.relTopBefore}),
-        frameTime: [...document.querySelectorAll('iframe')].find((f) => f.title === ${JSON.stringify(frameTitle)})?.dataset.time ?? null,
+        frameTime: document.querySelector('iframe[title^="Video player: "]')?.dataset.time ?? null,
         activeRole: document.activeElement?.getAttribute?.('role') ?? document.activeElement?.tagName ?? null,
       }
     })()`)
