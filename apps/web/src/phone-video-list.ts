@@ -21,6 +21,7 @@ import {
   listHeadingOf,
   metricColumnsOf,
   noDataLabel,
+  publishedColumn,
   shownOf,
   sortLabelOf,
 } from './video-list.ts'
@@ -34,7 +35,6 @@ export function phoneRowDisclosureNameOf(title: string): string {
   return `More figures for ${title}`
 }
 
-const publishedDetailColumn = detailColumns.find((column) => column.sortKey === 'publishedAt')
 const detailColumnSet: ReadonlySet<Column> = new Set(detailColumns)
 
 function isDetailColumn(column: Column): column is DetailColumn {
@@ -190,13 +190,11 @@ export function phoneRowViewOf(
   const sortColumn =
     shown.find((column) => column.sortKey === sortKey) ??
     allColumns.find((column) => column.sortKey === sortKey) ??
-    publishedDetailColumn
-  const sortFigure = sortColumn
-    ? figureOf(sortColumn, false)
-    : { label: 'Published', text: noDataLabel, noData: true as const }
+    publishedColumn
+  const sortFigure = figureOf(sortColumn, false)
 
-  const publishedColumn = shown.find((column) => column.sortKey === 'publishedAt')
-  const publishedText = publishedColumn ? publishedColumn.textOf(video, locale) : ''
+  const shownPublished = shown.find((column) => column.sortKey === 'publishedAt')
+  const publishedText = shownPublished ? shownPublished.textOf(video, locale) : ''
   const published = sortKey !== 'publishedAt' && publishedText !== '' ? publishedText : null
 
   const impressionsColumn = shown.find((column) => column.sortKey === 'impressions')

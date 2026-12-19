@@ -479,6 +479,13 @@ function percentOf(value: number | undefined, locale?: string): string {
     : (value / 100).toLocaleString(locale, { style: 'percent', maximumFractionDigits: 1 })
 }
 
+export const publishedColumn: DetailColumn = {
+  label: 'Published',
+  sortKey: 'publishedAt',
+  textOf: ({ publishedAt }, locale) =>
+    publishedAt ? new Date(publishedAt).toLocaleDateString(locale, { dateStyle: 'medium' }) : '',
+}
+
 /** The columns between the video and its metrics. */
 export const detailColumns: DetailColumn[] = [
   {
@@ -488,12 +495,7 @@ export const detailColumns: DetailColumn[] = [
     textOf: ({ format }) => formatLabelOf(format),
     hasNoData: ({ format }) => hasNoFormat(format),
   },
-  {
-    label: 'Published',
-    sortKey: 'publishedAt',
-    textOf: ({ publishedAt }, locale) =>
-      publishedAt ? new Date(publishedAt).toLocaleDateString(locale, { dateStyle: 'medium' }) : '',
-  },
+  publishedColumn,
 ]
 
 export const averageViewedColumn: Column<VideoRowNumbers> = {

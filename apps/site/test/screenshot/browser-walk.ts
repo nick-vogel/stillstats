@@ -10222,6 +10222,7 @@ try {
               }
             }
 
+            await send('Emulation.setFocusEmulationEnabled', { enabled: true })
             await send('Emulation.setDeviceMetricsOverride', { ...narrow, mobile: true })
             await goTo({
               path: '/app/?window=last28&sort=-engagedViews&page=2&pageSize=10&format=video',
@@ -10231,33 +10232,51 @@ try {
               `(${sortByExpr})?.value === '-engagedViews' && document.querySelector('.video-list table') === null`,
               'Phone video list did not render before resize across 40rem',
             )
+            await evaluate(`(${sortByExpr})?.focus()`)
             await send('Emulation.setDeviceMetricsOverride', { ...zoomed720, mobile: false })
             await waitFor(
               `document.querySelector('.video-list table') !== null && (${sortByExpr}) === null`,
               'Video list did not swap to table at 720x450',
             )
-            const wideSearch = (await evaluate(`location.search`)) as string
+            const wideAfterResize = (await evaluate(`({
+              search: location.search,
+              focusedActiveHeading:
+                document.activeElement ===
+                document.querySelector('.video-list th[aria-sort="descending"] button.sortable-heading'),
+            })`)) as { search: string; focusedActiveHeading: boolean }
             if (
-              !wideSearch.includes('sort=-engagedViews') ||
-              !wideSearch.includes('page=2') ||
-              !wideSearch.includes('format=video')
+              !wideAfterResize.search.includes('sort=-engagedViews') ||
+              !wideAfterResize.search.includes('page=2') ||
+              !wideAfterResize.search.includes('format=video')
             ) {
-              problems.push(`Resize to 720x450 lost route parameters: ${wideSearch}`)
+              problems.push(`Resize to 720x450 lost route parameters: ${wideAfterResize.search}`)
+            }
+            if (!wideAfterResize.focusedActiveHeading) {
+              problems.push('Resize to 720x450 lost focus from Sort by to active sort heading')
             }
             await send('Emulation.setDeviceMetricsOverride', { ...narrow, mobile: true })
             await waitFor(
               `document.querySelector('.video-list table') === null && (${sortByExpr})?.value === '-engagedViews'`,
               'Video list did not swap back to phone rows at 375x812',
             )
-            const narrowSearch = (await evaluate(`location.search`)) as string
+            const narrowAfterResize = (await evaluate(`({
+              search: location.search,
+              focusedSortBy: document.activeElement === (${sortByExpr}),
+            })`)) as { search: string; focusedSortBy: boolean }
             if (
-              !narrowSearch.includes('sort=-engagedViews') ||
-              !narrowSearch.includes('page=2') ||
-              !narrowSearch.includes('format=video')
+              !narrowAfterResize.search.includes('sort=-engagedViews') ||
+              !narrowAfterResize.search.includes('page=2') ||
+              !narrowAfterResize.search.includes('format=video')
             ) {
-              problems.push(`Resize back to 375x812 lost route parameters: ${narrowSearch}`)
+              problems.push(
+                `Resize back to 375x812 lost route parameters: ${narrowAfterResize.search}`,
+              )
+            }
+            if (!narrowAfterResize.focusedSortBy) {
+              problems.push('Resize back to 375x812 lost focus from active sort heading to Sort by')
             }
           } finally {
+            await send('Emulation.setFocusEmulationEnabled', { enabled: false })
             await preferencesCall('PUT', savedPrefs)
             await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
           }

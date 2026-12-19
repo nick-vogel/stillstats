@@ -99,10 +99,13 @@ describe('lazy PhoneVideoList chunk load failure recovery (stillstats#573)', () 
           ),
         )
       })
-      for (let attempt = 0; attempt < 20; attempt += 1) {
-        if (container.querySelector('.video-list [role="alert"]') !== null) break
-        await settle()
-      }
+      await vi.waitFor(
+        async () => {
+          await settle()
+          expect(container.querySelector('.video-list [role="alert"]')).not.toBeNull()
+        },
+        { timeout: 5000, interval: 20 },
+      )
 
       expect(uncaught).toEqual([])
       expect(caught).toHaveLength(1)

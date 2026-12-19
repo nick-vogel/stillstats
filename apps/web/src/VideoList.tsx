@@ -515,6 +515,12 @@ export function VideoList({
   // so we leave the polite live region empty for that sort to avoid a duplicate announcement. Any
   // other sort change (table heading, hidden column reset, history fallback) announces here.
   const [silentPhoneSort, setSilentPhoneSort] = useState<string | null>(null)
+  const sortAnnouncementKey = `${route.window}:${route.sort}`
+  useEffect(() => {
+    if (silentPhoneSort !== null && silentPhoneSort !== sortAnnouncementKey) {
+      setSilentPhoneSort(null)
+    }
+  }, [sortAnnouncementKey, silentPhoneSort])
   // A pager link, sort heading, or phone Sort by select started the read, until it answers or is refused.
   const listRead = useRef(false)
   const refusal = useRef<HTMLParagraphElement>(null)
@@ -722,9 +728,7 @@ export function VideoList({
       {/* A screen reader reads a heading's aria-sort only on entering it, so a new sort is announced
           here unless the phone Sort by native select just announced its own selection. */}
       <p className="visually-hidden" aria-live="polite">
-        {silentPhoneSort === `${route.window}:${route.sort}`
-          ? ''
-          : sortLabelOf(route.window, route.sort)}
+        {silentPhoneSort === sortAnnouncementKey ? '' : sortLabelOf(route.window, route.sort)}
       </p>
       <LoadingStatus text={shown.busy ? loadingText.videos : null} />
       {shown.body.kind === 'refused' ? (
@@ -826,8 +830,15 @@ export function VideoListRows({
     const onFocusOut = (event: FocusEvent) => {
       if (event.relatedTarget !== null) {
         sortControlFocused.current = isSortControl(event.relatedTarget)
-      } else if (event.target instanceof Node && event.target.isConnected) {
-        sortControlFocused.current = false
+      } else if (event.target instanceof Node) {
+        const target = event.target
+        // Chrome fires focusout synchronously while removing a focused element (still connected);
+        // deferring to a microtask lets React finish the unmount and run the layout effect first.
+        queueMicrotask(() => {
+          if (target.isConnected && document.activeElement !== target) {
+            sortControlFocused.current = false
+          }
+        })
       }
     }
     document.addEventListener('focusin', onFocusIn)

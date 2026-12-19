@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 // Limits: these tests render App in happy-dom against a fake API (`fake-api.ts`). happy-dom lays
 // nothing out and evaluates no stylesheet rules, so side-by-side title/figure geometry, stretched
-// link hit testing, overflow checks at 375px and 320px in light and dark mode, disclosure expansion
-// layout, and unchanged desktop/flag-off table boxes are checked in the headless Chrome walk
-// (`pnpm test:browser`), and VoiceOver on iOS is Nick's check.
+// link hit testing, real Chrome focusout timing on 40rem resize, overflow checks at 375px and
+// 320px in light and dark mode, disclosure expansion layout, and unchanged desktop/flag-off table
+// boxes are checked in the headless Chrome walk (`pnpm test:browser`), and VoiceOver on iOS is
+// Nick's check.
 
 import { act } from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
@@ -109,14 +110,17 @@ function switchNamed(root: ParentNode, label: string): HTMLInputElement | null {
 }
 
 /**
- * Waits for the lazy phone video list chunk to resolve under slower CI runners without failing
- * immediately when `renderApp` settles while `<Suspense>` is still showing its fallback.
+ * Waits for the lazy `PhoneVideoList` chunk to finish loading under slower CI runners.
  */
 async function waitForPhoneList(list: HTMLElement): Promise<void> {
-  for (let attempt = 0; attempt < 20; attempt += 1) {
-    if (sortBySelectIn(list) !== null) return
-    await settle()
-  }
+  await vi.waitFor(
+    async () => {
+      await settle()
+      expect(sortBySelectIn(list)).not.toBeNull()
+      expect(list.querySelector('.video-list-phone-row a.video-list-phone-title')).not.toBeNull()
+    },
+    { timeout: 5000, interval: 20 },
+  )
 }
 
 async function chooseSelect(select: HTMLSelectElement, value: string): Promise<void> {
@@ -164,7 +168,7 @@ describe('phone video list rows behind release_phone_controls (stillstats#573)',
     },
   )
 
-  test('Sort by changes the sort and direction, sends only video_sort_changed, and leaves the polite live region silent so the select announces once', async () => {
+  test('Sort by changes the sort figure and direction in the address', async () => {
     readerLocale('en-GB')
     setViewport({ width: 375, height: 812 })
     phoneApi(true)
@@ -176,25 +180,114 @@ describe('phone video list rows behind release_phone_controls (stillstats#573)',
     if (!sortSelect) throw new Error('Expected Sort by select')
     expect(sortSelect.value).toBe('-publishedAt')
 
-    vi.mocked(track).mockClear()
     await chooseSelect(sortSelect, '-engagedViews')
-
     expect(rendered.address()).toContain('sort=-engagedViews')
     expect(sortBySelectIn(list)?.value).toBe('-engagedViews')
-    expect(liveSortNoticeIn(list)).toBe('')
-    expect(track).toHaveBeenCalledTimes(1)
-    expect(track).toHaveBeenCalledWith({ name: 'video_sort_changed', sort: '-engagedViews' })
 
-    vi.mocked(track).mockClear()
     await chooseSelect(sortBySelectIn(list) as HTMLSelectElement, 'engagedViews')
-
     expect(rendered.address()).toContain('sort=engagedViews')
-    expect(liveSortNoticeIn(list)).toBe('')
-    expect(track).toHaveBeenCalledTimes(1)
-    expect(track).toHaveBeenCalledWith({ name: 'video_sort_changed', sort: 'engagedViews' })
+    expect(sortBySelectIn(list)?.value).toBe('engagedViews')
   })
 
-  test('a row disclosure is named by the video title, omits aria-controls while collapsed, and expands remaining figures without sending events', async () => {
+  test('Sort by sends only video_sort_changed for a non-history sort', async () => {
+    readerLocale('en-GB')
+    setViewport({ width: 375, height: 812 })
+    phoneApi(true)
+    rendered = await renderApp('?window=last28')
+
+    const list = videoListSection()
+    await waitForPhoneList(list)
+    vi.mocked(track).mockClear()
+
+    await chooseSelect(sortBySelectIn(list) as HTMLSelectElement, '-engagedViews')
+    expect(track).toHaveBeenCalledTimes(1)
+    expect(track).toHaveBeenCalledWith({ name: 'video_sort_changed', sort: '-engagedViews' })
+  })
+
+  test('Sort by leaves the polite live region empty so the native select announces once', async () => {
+    readerLocale('en-GB')
+    setViewport({ width: 375, height: 812 })
+    phoneApi(true)
+    rendered = await renderApp('?window=last28')
+
+    const list = videoListSection()
+    await waitForPhoneList(list)
+    await chooseSelect(sortBySelectIn(list) as HTMLSelectElement, '-engagedViews')
+    expect(liveSortNoticeIn(list)).toBe('')
+  })
+
+  test('returning to a previously phone-picked sort via a table heading announces the sort again', async () => {
+    readerLocale('en-GB')
+    setViewport({ width: 375, height: 812 })
+    phoneApi(true)
+    rendered = await renderApp('?window=last28')
+
+    const list = videoListSection()
+    await waitForPhoneList(list)
+    await chooseSelect(sortBySelectIn(list) as HTMLSelectElement, '-engagedViews')
+    expect(liveSortNoticeIn(list)).toBe('')
+
+    await act(async () => {
+      setViewport({ width: 720, height: 450 })
+    })
+    await settle()
+
+    const engagedHeading = () =>
+      list.querySelector<HTMLButtonElement>(
+        'th[aria-sort="descending"] button.sortable-heading, th[aria-sort="ascending"] button.sortable-heading',
+      )
+    const firstClick = engagedHeading()
+    if (!firstClick) throw new Error('Expected active Engaged views heading')
+    await click(firstClick)
+    expect(liveSortNoticeIn(list)).toBe('Engaged views, lowest first')
+
+    const secondClick = engagedHeading()
+    if (!secondClick) throw new Error('Expected active Engaged views heading after first click')
+    await click(secondClick)
+    expect(liveSortNoticeIn(list)).toBe('Engaged views, highest first')
+  })
+
+  test('a row disclosure is named by the video title', async () => {
+    readerLocale('en-GB')
+    setViewport({ width: 375, height: 812 })
+    phoneApi(true)
+    rendered = await renderApp('?window=last28&sort=-engagedViews')
+    const list = videoListSection()
+    await waitForPhoneList(list)
+
+    const firstRow = list.querySelector<HTMLLIElement>('.video-list-phone-row')
+    const title =
+      firstRow?.querySelector<HTMLAnchorElement>('.video-list-phone-title')?.textContent?.trim() ??
+      ''
+    const disclosure = firstRow?.querySelector<HTMLButtonElement>(
+      'button.video-list-phone-disclosure',
+    )
+    expect(title).toBeTruthy()
+    expect(disclosure?.getAttribute('aria-label')).toContain(title)
+  })
+
+  test('a row disclosure omits aria-controls while collapsed and links to the expanded details while open', async () => {
+    readerLocale('en-GB')
+    setViewport({ width: 375, height: 812 })
+    phoneApi(true)
+    rendered = await renderApp('?window=last28&sort=-engagedViews')
+    const list = videoListSection()
+    await waitForPhoneList(list)
+
+    const disclosure = list.querySelector<HTMLButtonElement>('button.video-list-phone-disclosure')
+    if (!disclosure) throw new Error('Expected disclosure button')
+    expect(disclosure.getAttribute('aria-controls')).toBeNull()
+
+    await click(disclosure)
+    const detailsId = disclosure.getAttribute('aria-controls')
+    expect(detailsId).toBeTruthy()
+    expect(detailsId ? document.getElementById(detailsId) : null).not.toBeNull()
+
+    await click(disclosure)
+    expect(disclosure.getAttribute('aria-controls')).toBeNull()
+  })
+
+  test('a row disclosure expands and collapses the remaining figures without sending analytics events', async () => {
     readerLocale('en-GB')
     setViewport({ width: 375, height: 812 })
     phoneApi(true)
@@ -204,35 +297,47 @@ describe('phone video list rows behind release_phone_controls (stillstats#573)',
     vi.mocked(track).mockClear()
 
     const firstRow = list.querySelector<HTMLLIElement>('.video-list-phone-row')
-    if (!firstRow) throw new Error('Expected phone video row')
-    const title =
-      firstRow.querySelector<HTMLAnchorElement>('.video-list-phone-title')?.textContent?.trim() ??
-      ''
-    const disclosure = firstRow.querySelector<HTMLButtonElement>(
+    const disclosure = firstRow?.querySelector<HTMLButtonElement>(
       'button.video-list-phone-disclosure',
     )
-    if (!disclosure) throw new Error('Expected disclosure button')
+    if (!firstRow || !disclosure) throw new Error('Expected phone row and disclosure')
 
-    expect(disclosure.getAttribute('aria-label')).toContain(title)
     expect(disclosure.getAttribute('aria-expanded')).toBe('false')
-    expect(disclosure.getAttribute('aria-controls')).toBeNull()
     expect(firstRow.querySelector('.video-list-phone-details')).toBeNull()
+
+    await click(disclosure)
+    expect(disclosure.getAttribute('aria-expanded')).toBe('true')
+    const details = firstRow.querySelector('.video-list-phone-details')
+    expect(details?.textContent).toContain('CTR')
+    expect(details?.textContent).toContain('Subscribers gained')
+
+    await click(disclosure)
+    expect(disclosure.getAttribute('aria-expanded')).toBe('false')
+    expect(firstRow.querySelector('.video-list-phone-details')).toBeNull()
+    expect(track).not.toHaveBeenCalled()
+  })
+
+  test('Escape inside an expanded row collapses it and returns focus to the disclosure', async () => {
+    readerLocale('en-GB')
+    setViewport({ width: 375, height: 812 })
+    phoneApi(true)
+    rendered = await renderApp('?window=last28&sort=-engagedViews')
+    const list = videoListSection()
+    await waitForPhoneList(list)
+
+    const firstRow = list.querySelector<HTMLLIElement>('.video-list-phone-row')
+    const disclosure = firstRow?.querySelector<HTMLButtonElement>(
+      'button.video-list-phone-disclosure',
+    )
+    if (!firstRow || !disclosure) throw new Error('Expected phone row and disclosure')
 
     await act(async () => {
       disclosure.focus()
     })
     await click(disclosure)
-
-    expect(disclosure.getAttribute('aria-expanded')).toBe('true')
     expect(document.activeElement).toBe(disclosure)
-    const detailsId = disclosure.getAttribute('aria-controls')
-    expect(detailsId).toBeTruthy()
-    const details = detailsId ? document.getElementById(detailsId) : null
-    expect(details).not.toBeNull()
-    expect(details?.textContent).toContain('CTR')
-    expect(details?.textContent).toContain('Subscribers gained')
-    expect(track).not.toHaveBeenCalled()
 
+    const details = firstRow.querySelector<HTMLElement>('.video-list-phone-details')
     const infoInside = details?.querySelector<HTMLButtonElement>('button')
     await act(async () => {
       ;(infoInside ?? disclosure).focus()
@@ -242,10 +347,7 @@ describe('phone video list rows behind release_phone_controls (stillstats#573)',
     })
 
     expect(disclosure.getAttribute('aria-expanded')).toBe('false')
-    expect(disclosure.getAttribute('aria-controls')).toBeNull()
-    expect(firstRow.querySelector('.video-list-phone-details')).toBeNull()
     expect(document.activeElement).toBe(disclosure)
-    expect(track).not.toHaveBeenCalled()
   })
 
   test('hiding the active sort column returns to newest first with a spoken notice after a Sort by change', async () => {
@@ -257,9 +359,7 @@ describe('phone video list rows behind release_phone_controls (stillstats#573)',
 
     const list = videoListSection()
     await waitForPhoneList(list)
-    const sortSelect = sortBySelectIn(list)
-    if (!sortSelect) throw new Error('Expected Sort by select')
-    await chooseSelect(sortSelect, '-estimatedMinutesWatched')
+    await chooseSelect(sortBySelectIn(list) as HTMLSelectElement, '-estimatedMinutesWatched')
     expect(liveSortNoticeIn(list)).toBe('')
 
     const watchHoursSwitch = switchNamed(list, 'Watch hours')
@@ -272,7 +372,7 @@ describe('phone video list rows behind release_phone_controls (stillstats#573)',
     expect(liveSortNoticeIn(list)).toBe('Published, newest first')
   })
 
-  test('sort, page and filters survive a resize across 40rem in both directions and transfer sort focus cleanly', async () => {
+  test('sort, page and filters survive a resize across 40rem in both directions', async () => {
     readerLocale('en-GB')
     setViewport({ width: 375, height: 812 })
     phoneApi(true)
@@ -282,14 +382,6 @@ describe('phone video list rows behind release_phone_controls (stillstats#573)',
 
     const list = videoListSection()
     await waitForPhoneList(list)
-    const sortSelect = sortBySelectIn(list)
-    if (!sortSelect) throw new Error('Expected Sort by select at 375px')
-    expect(sortSelect.value).toBe('-engagedViews')
-
-    await act(async () => {
-      sortSelect.focus()
-    })
-    expect(document.activeElement).toBe(sortSelect)
 
     await act(async () => {
       setViewport({ width: 720, height: 450 })
@@ -304,12 +396,6 @@ describe('phone video list rows behind release_phone_controls (stillstats#573)',
     expect(rendered.address()).toContain('minImpressions=500')
     expect(rendered.address()).toContain('format=video')
 
-    const activeHeadingButton = list.querySelector<HTMLButtonElement>(
-      'th[aria-sort="descending"] button.sortable-heading',
-    )
-    expect(activeHeadingButton).not.toBeNull()
-    expect(document.activeElement).toBe(activeHeadingButton)
-
     await act(async () => {
       setViewport({ width: 375, height: 812 })
     })
@@ -317,14 +403,53 @@ describe('phone video list rows behind release_phone_controls (stillstats#573)',
     await waitForPhoneList(list)
 
     expect(list.querySelector('table')).toBeNull()
-    const restoredSelect = sortBySelectIn(list)
-    expect(restoredSelect?.value).toBe('-engagedViews')
-    expect(document.activeElement).toBe(restoredSelect)
+    expect(sortBySelectIn(list)?.value).toBe('-engagedViews')
     expect(rendered.address()).toContain('sort=-engagedViews')
     expect(rendered.address()).toContain('page=2')
     expect(rendered.address()).toContain('trafficSource=YT_SEARCH')
     expect(rendered.address()).toContain('minImpressions=500')
     expect(rendered.address()).toContain('format=video')
+  })
+
+  test('resizing across 40rem carries sort focus even when focusout fires with null relatedTarget during unmount', async () => {
+    readerLocale('en-GB')
+    setViewport({ width: 375, height: 812 })
+    phoneApi(true)
+    rendered = await renderApp('?window=last28&sort=-engagedViews')
+
+    const list = videoListSection()
+    await waitForPhoneList(list)
+    const sortSelect = sortBySelectIn(list)
+    if (!sortSelect) throw new Error('Expected Sort by select')
+
+    await act(async () => {
+      sortSelect.focus()
+    })
+    expect(document.activeElement).toBe(sortSelect)
+
+    // Chrome fires focusout synchronously with relatedTarget=null while removing the focused node.
+    await act(async () => {
+      sortSelect.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: null }))
+      setViewport({ width: 720, height: 450 })
+    })
+    await settle()
+
+    const activeHeadingButton = list.querySelector<HTMLButtonElement>(
+      'th[aria-sort="descending"] button.sortable-heading',
+    )
+    expect(activeHeadingButton).not.toBeNull()
+    expect(document.activeElement).toBe(activeHeadingButton)
+
+    await act(async () => {
+      activeHeadingButton?.dispatchEvent(
+        new FocusEvent('focusout', { bubbles: true, relatedTarget: null }),
+      )
+      setViewport({ width: 375, height: 812 })
+    })
+    await settle()
+    await waitForPhoneList(list)
+
+    expect(document.activeElement).toBe(sortBySelectIn(list))
   })
 
   test('release_phone_controls applies below 40rem alone and leaves 40rem up and flag-off unchanged', async () => {
@@ -392,9 +517,7 @@ describe('phone video list rows behind release_phone_controls (stillstats#573)',
     await waitForPhoneList(list)
     vi.mocked(track).mockClear()
 
-    const sortSelect = sortBySelectIn(list)
-    if (!sortSelect) throw new Error('Expected Sort by select')
-    await chooseSelect(sortSelect, '-impressions')
+    await chooseSelect(sortBySelectIn(list) as HTMLSelectElement, '-impressions')
 
     expect(track).toHaveBeenCalledWith({ name: 'video_sort_changed', sort: '-impressions' })
     expect(track).toHaveBeenCalledWith({ name: 'repackaging_view_opened', sort: '-impressions' })
