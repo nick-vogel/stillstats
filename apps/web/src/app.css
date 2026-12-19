@@ -2073,19 +2073,23 @@
 
 /* One video's point on a phone with release_phone_retention on (stillstats issue 576): under the
    share still watching, the point's time and values, then "Go to" and the time, 44px tall to take a
-   tap, wrapping under the values when they fill the row. The row holds its place with no point, so
-   a pick moves nothing below it. */
+   tap, wrapping under the values when they fill the row. The row holds the place of two lines of
+   values, the gap and "Go to" with no point too, packed to its top, so a finger's press on the
+   relative retention plot below picks a point and grows nothing above it: grown, the row slid the
+   plot from under the finger before its click (stillstats issue 576, attack 1). A value that wraps
+   to a third line still shows whole. */
 .retention-point {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  align-content: start;
   gap: 0.5rem 1rem;
-  min-height: 2.75rem;
+  font-size: 0.9375rem;
+  min-height: calc(2lh + 0.5rem + 2.75rem);
 }
 
 .retention-point-value {
   margin: 0;
-  font-size: 0.9375rem;
 }
 
 .retention-point-time {

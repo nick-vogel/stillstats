@@ -321,8 +321,10 @@
 // as many curves, says another count or moves the candidate list's heading; and on a video's page
 // at 375x812 when a real tap on the audience retention plot does not move the fake player, its
 // point's value and "Go to" are not between the two plots or "Go to" is under 44px tall, or a real
-// tap on "Go to" does not move the player back there. At 1440x900 and 720x450 it fails when either
-// screen shows a Remove button, the count or the point's row (stillstats#576).
+// tap on "Go to" does not move the player back there; at 375x812, 320x568 and 639x812 when a real
+// press near the top of the relative retention plot, with no point picked, moves that plot before
+// the finger lifts, or its tap moves neither the player nor focus. At 1440x900 and 720x450 it fails
+// when either screen shows a Remove button, the count or the point's row (stillstats#576).
 // Then it visits every route again in dark mode, at a 375px phone width, and in both, through the DevTools Emulation domain, each visit's step naming its mode
 // (creator-analytics#382). Neither support item step hides the item, which would take it off every
 // screen after it. It fails on any content security policy violation, and says which route or state
@@ -9454,6 +9456,70 @@ try {
         )
       }),
   )
+
+  // The point row holds its whole place before a point is picked, so a finger that lands near the
+  // top of the relative retention plot, under the row, finds the plot still there when it lifts:
+  // the press picks the point and grows nothing above it, and the tap's click moves the player.
+  for (const [size, metrics] of [
+    ['375 by 812', narrow],
+    ['320 by 568', { width: 320, height: 568, deviceScaleFactor: 2 }],
+    ['639 by 812', { width: 639, height: 812, deviceScaleFactor: 2 }],
+  ] as const) {
+    await walk(
+      `state: with release_phone_retention on at ${size}, a tap near the top of the relative retention plot moves nothing above it and moves the player`,
+      () =>
+        withFlags(phoneRetentionFlags, async () => {
+          await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+          await goTo({
+            path: `/app/videos/${encodeURIComponent(newestLongVideo.id)}`,
+            page: false,
+          })
+          const frameTitle = `Video player: ${newestLongVideo.title}`
+          await loadedFrame(
+            frameTitle,
+            `At ${size} the screen loaded no player named "${frameTitle}"`,
+          )
+          const [, relative] = await retentionSliders()
+          if (!relative) throw new Error(`At ${size} no relative retention plot`)
+          await on(relative, `function () { this.scrollIntoView({ block: 'center' }) }`)
+          await delay(100)
+          const before = (await on(
+            relative,
+            `function () {
+              const { left, top, width } = this.getBoundingClientRect()
+              return { x: left + width / 2, y: top + 12, top }
+            }`,
+          )) as { x: number; y: number; top: number }
+          await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 })
+          let pressedTop: number
+          try {
+            await send('Input.dispatchTouchEvent', {
+              type: 'touchStart',
+              touchPoints: [{ x: before.x, y: before.y }],
+            })
+            await delay(100)
+            pressedTop = (await on(
+              relative,
+              'function () { return this.getBoundingClientRect().top }',
+            )) as number
+            await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+          } finally {
+            await send('Emulation.setTouchEmulationEnabled', { enabled: false })
+          }
+          const frameTime = `[...document.querySelectorAll('iframe')].find((each) => each.title === ${JSON.stringify(frameTitle)})?.dataset.time`
+          await waitFor(
+            `(${frameTime} ?? '0') !== '0' && document.activeElement?.getAttribute('role') === 'slider'`,
+            `At ${size} a tap near the top of the relative retention plot moved neither the player nor focus, the plot ${pressedTop - before.top}px from where the finger landed`,
+            30,
+          )
+          if (Math.abs(pressedTop - before.top) > 0.5) {
+            throw new Error(
+              `At ${size} the press moved the relative retention plot from ${before.top}px to ${pressedTop}px`,
+            )
+          }
+        }),
+    )
+  }
 
   for (const [size, metrics] of [
     ['1440 by 900', wideAt(1440)],
