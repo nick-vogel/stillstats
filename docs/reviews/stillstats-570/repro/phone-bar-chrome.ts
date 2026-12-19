@@ -43,15 +43,19 @@ try {
   const socket = new WebSocket(url)
   await new Promise((r) => socket.addEventListener('open', r, { once: true }))
   let id = 0
-  const pending = new Map<number, (v: any) => void>()
+  const pending = new Map<number, { resolve(value: unknown): void }>()
   socket.addEventListener('message', ({ data }) => {
     const m = JSON.parse(String(data))
-    if (m.id !== undefined) pending.get(m.id)?.(m.error ? { __error: m.error } : m.result)
+    if (typeof m.id === 'number') {
+      const call = pending.get(m.id)
+      pending.delete(m.id)
+      if (call) call.resolve(m.error ? { __error: m.error } : m.result)
+    }
   })
   const raw = (method: string, params: object = {}, sessionId?: string) =>
     new Promise<any>((resolve) => {
       id += 1
-      pending.set(id, resolve)
+      pending.set(id, { resolve })
       socket.send(JSON.stringify({ id, method, params, sessionId }))
     })
   const { targetId } = await raw('Target.createTarget', { url: 'about:blank' })
