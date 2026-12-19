@@ -182,3 +182,9 @@ export function chartFirstOrderOf<Item extends { type: CardType; key: string }>(
 ## Verdict
 
 Not ready to merge: **1 MEDIUM** break (merge blocker; 0 CRITICAL, 0 HIGH, 0 LOW). Fix finding 1 so `"Add a chart"` only renders when at least one remaining metric card can actually add a chart, verify both preserved repros turn green, and merge.
+
+## Closure
+
+| Finding                                                                | Verdict | Commit     | Check                                                                                                                                                                       |
+| ---------------------------------------------------------------------- | ------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. "Add a chart" renders when no remaining metric card can add a chart | fixed   | `ceeb7cb6` | New unit and App tests red on the parent; the repros in `repro/` pass in happy-dom and headless Chrome; re-check in `pre-pr-review-2.md` found it closed with no regression |
