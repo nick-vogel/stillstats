@@ -12838,6 +12838,90 @@ try {
           ),
       )
 
+      // stillstats#572 code review pass 1, finding 3: at 320x568 the button's longest name,
+      // "Quarterly · Running total", beside a long first heading, "Subscribers gained", ran into
+      // the heading's text. The heading's text and the button's box must not meet, nothing may run
+      // past the window, the row stays the button's 44px, and the placeholder holds the charts
+      // card at the height it lands at, for the subscribers gained chart and for engaged views.
+      await walk(
+        "state: at 320 wide the Chart options button's longest name never runs into a long chart heading (stillstats#572)",
+        () =>
+          withFlags(chartFirstFlags, () =>
+            withNoChartChoice(async () => {
+              const problems: string[] = []
+              await send('Emulation.setDeviceMetricsOverride', {
+                width: 320,
+                height: 568,
+                deviceScaleFactor: 2,
+                mobile: true,
+              })
+              for (const [card, heading] of [
+                ['subscribersGained', 'Subscribers gained'],
+                ['engagedViews', 'Engaged views and views'],
+              ] as const) {
+                const path = `/app/?window=last365&card=${card}&group=quarter&chart=aggregate`
+                const where = `${heading} under Quarter and Running total at 320x568:`
+                await chartsLanding(where, [heading], problems, { path })
+                await landed()
+                await evaluate('document.fonts.ready.then(() => true)')
+                const read = (await evaluate(`(() => {
+                  const card = [...document.querySelectorAll(${JSON.stringify(summaryCharts)})].find((each) => !each.closest('.placeholders'))
+                  const row = card?.querySelector('.metric-chart-heading')
+                  const h2 = row?.querySelector('h2')
+                  const button = row?.querySelector('button.options-sheet-button')
+                  if (!row || !h2 || !button) return null
+                  const range = document.createRange()
+                  range.selectNodeContents(h2)
+                  const words = [...range.getClientRects()].map((r) => ({ left: r.left, right: r.right, top: r.top, bottom: r.bottom }))
+                  const b = button.getBoundingClientRect()
+                  const box = { left: b.left, right: b.right, top: b.top, bottom: b.bottom }
+                  const label = document.createRange()
+                  label.selectNodeContents(button)
+                  const labelBoxes = [...label.getClientRects()].map((r) => ({ left: r.left, right: r.right }))
+                  return {
+                    name: button.getAttribute('aria-label'),
+                    words,
+                    button: box,
+                    labelInside: labelBoxes.every((r) => r.left >= box.left - 0.5 && r.right <= box.right + 0.5),
+                    rowHeight: row.getBoundingClientRect().height,
+                    overflow: document.documentElement.scrollWidth > innerWidth + 1,
+                  }
+                })()`)) as {
+                  name: string | null
+                  words: Box[]
+                  button: Box
+                  labelInside: boolean
+                  rowHeight: number
+                  overflow: boolean
+                } | null
+                if (!read) {
+                  problems.push(`${where} no heading row with its button`)
+                  continue
+                }
+                if (read.name !== 'Chart options, Quarterly · Running total') {
+                  problems.push(`${where} the button is named ${JSON.stringify(read.name)}`)
+                }
+                const meets = read.words.some(
+                  (word) =>
+                    word.right > read.button.left + 0.5 &&
+                    word.left < read.button.right - 0.5 &&
+                    word.bottom > read.button.top + 0.5 &&
+                    word.top < read.button.bottom - 0.5,
+                )
+                if (
+                  meets ||
+                  !read.labelInside ||
+                  read.overflow ||
+                  Math.abs(read.rowHeight - 44) > 0.5
+                ) {
+                  problems.push(`${where} the heading row reads ${JSON.stringify(read)}`)
+                }
+              }
+              if (problems.length > 0) throw new Error(problems.join('; '))
+            }),
+          ),
+      )
+
       await walk(
         'state: from 40rem up and with release_phone_controls off, the charts card keeps its toggles and toolbar (stillstats#572)',
         async () => {
