@@ -8,6 +8,7 @@ import {
   type HoldBrowser,
   headingOffsetOf,
   holdHeadingUnderBar,
+  landOnList,
   listLandingTopOf,
 } from './heading-hold.ts'
 
@@ -226,5 +227,41 @@ describe("holding the video list's heading rows under the controls bar", () => {
     runFrames()
     expect(attributes).toEqual([])
     expect(Object.keys(style)).toEqual(['setProperty'])
+  })
+
+  test('when the bar scrolls away on a phone, holds the heading rows at the top of the viewport instead of under where the bar was (stillstats#570)', () => {
+    const sizes = { barBottom: -200, tableTop: -140, tableHeight: 1000, headingHeight: 60 }
+    const list = fakeList(sizes)
+    ;(list.bar as unknown as { classList: { contains(name: string): boolean } }).classList = {
+      contains: (name) => name === 'controls-bar-phone',
+    }
+    const page = fakeBrowser()
+    const release = holdHeadingUnderBar(list.table, list.bar, page.browser)
+    page.runFrames()
+    expect(list.writes).toEqual(['--heading-offset: 140px'])
+    release()
+  })
+
+  test('when the bar scrolls away on a phone, landing on the list ignores the bar height (stillstats#570)', () => {
+    const scrolled: number[] = []
+    let focused = false
+    const table = {
+      getBoundingClientRect: () => ({ top: 900 }),
+      focus: () => {
+        focused = true
+      },
+    } as unknown as HTMLTableElement
+    const bar = {
+      offsetHeight: 160,
+      classList: { contains: (name: string) => name === 'controls-bar-phone' },
+    } as unknown as HTMLElement
+    landOnList(table, bar, {
+      scrollY: 200,
+      scrollTo: (options) => {
+        scrolled.push(typeof options === 'object' ? (options.top ?? 0) : 0)
+      },
+    })
+    expect(scrolled).toEqual([1100])
+    expect(focused).toBe(true)
   })
 })

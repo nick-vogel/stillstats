@@ -671,6 +671,8 @@ export function App({
   }
   // Whether the date range picker epic's choices are on (stillstats#496).
   const dateRangePicker = flagOf(clientSettings, 'release_date_range_picker')
+  // Whether the phone controls bar layout is on (stillstats#570).
+  const phoneControls = flagOf(clientSettings, 'release_phone_controls')
   // Before useRoute, whose read of the address drops the parameter, so a reload thanks no one twice.
   const [supportThanks] = useState(() => supportThanksOf(window.location.search))
   const [route, navigate] = useRoute(dateRangePicker)
@@ -1664,6 +1666,7 @@ export function App({
                           navigate={navigate}
                           onGiveRevenueConsent={giveShownChannelRevenueConsent}
                           dateRangePicker={dateRangePicker}
+                          phoneControls={phoneControls}
                           channelBounds={channelBounds}
                           onBounds={takeListBounds}
                         />
@@ -1685,6 +1688,7 @@ export function App({
                           bounds={channelBounds}
                           onBounds={takeListBounds}
                           dateRangePicker={dateRangePicker}
+                          phoneControls={phoneControls}
                         />
                       </Suspense>
                     ) : (
@@ -1705,6 +1709,7 @@ export function App({
                             metrics={metrics}
                             processedLine
                             dateRangePicker={dateRangePicker}
+                            phoneControls={phoneControls}
                           >
                             <ChangeSwitch
                               route={route}

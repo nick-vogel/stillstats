@@ -25,9 +25,12 @@ const edgePadding = 5
 
 type Padding = number | { top: number; right: number; bottom: number; left: number }
 
-/** How far down the window the controls bar reaches now: 0 on a screen without one. */
-function controlsBarBottom(): number {
-  const bar = document.querySelector('.controls-bar')
+/**
+ * How far down the window a sticky controls bar reaches now: 0 on a screen without one, or when
+ * the bar scrolls away with the page (`.controls-bar-phone`, stillstats#570).
+ */
+export function controlsBarBottom(): number {
+  const bar = document.querySelector('.controls-bar:not(.controls-bar-phone)')
   return bar ? Math.max(0, bar.getBoundingClientRect().bottom) : 0
 }
 

@@ -1759,6 +1759,42 @@
   white-space: nowrap;
 }
 
+/* Below 40rem with release_phone_controls on (stillstats issue 570): the bar scrolls away with the
+   page instead of sticking, Date range and the labelled Format select share a row when they fit and
+   Format wraps below a long date, the Change switch takes its own row, and Data through takes its
+   own line with its text visible. z-index 0 keeps the ::before border inside its stacking context
+   while letting portaled page popups paint above it if they open near the bar. */
+.controls-bar.controls-bar-phone {
+  position: relative;
+  top: auto;
+  z-index: 0;
+  gap: 0.75rem;
+}
+
+.controls-bar-phone .controls-bar-range,
+.controls-bar-phone .controls-bar-range > * {
+  flex: 1 1 auto;
+}
+
+.controls-bar-phone .controls-bar-format {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.controls-bar-phone > .hinted-switch,
+.controls-bar-phone > .list-switch {
+  flex: 1 0 100%;
+}
+
+.controls-bar-phone > .processed-line {
+  flex: 1 0 100%;
+  height: auto;
+}
+
+.controls-bar-phone .processed-line-text {
+  white-space: normal;
+}
+
 /* On a narrow screen the table scrolls sideways under its headings, the video column fixed at the
    left. As the page scrolls past the list, a script holds the heading rows under the controls bar
    (heading-hold.ts). Its own stacking context keeps the fixed column's layer and the moved heading

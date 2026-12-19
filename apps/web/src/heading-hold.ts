@@ -52,11 +52,12 @@ export function landOnList(
   window: Pick<Window, 'scrollY' | 'scrollTo'>,
 ): void {
   if (!table) return
+  const barHeight = !bar || bar.classList?.contains('controls-bar-phone') ? 0 : bar.offsetHeight
   window.scrollTo({
     top: listLandingTopOf({
       scrollY: window.scrollY,
       tableTop: table.getBoundingClientRect().top,
-      barHeight: bar?.offsetHeight ?? 0,
+      barHeight,
     }),
   })
   table.focus({ preventScroll: true })
@@ -99,7 +100,9 @@ export function holdHeadingUnderBar(
     frame = null
     const { top, height } = table.getBoundingClientRect()
     const offset = headingOffsetOf({
-      barBottom: bar.getBoundingClientRect().bottom,
+      barBottom: bar.classList?.contains('controls-bar-phone')
+        ? 0
+        : bar.getBoundingClientRect().bottom,
       tableTop: top,
       tableHeight: height,
       headingHeight: table.tHead?.offsetHeight ?? 0,
