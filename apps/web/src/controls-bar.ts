@@ -26,6 +26,17 @@ import { windowOptions } from './windows.ts'
 export const dateRangeLabel = 'Date range'
 export const formatLabel = 'Format'
 
+/**
+ * The class the controls bar carries below 40rem when `release_phone_controls` is on
+ * (stillstats#570), where the bar scrolls away with the page instead of sticking.
+ */
+export const phoneControlsBarClass = 'controls-bar-phone'
+
+/** Whether `bar` is the phone controls bar that scrolls away with the page instead of sticking. */
+export function barScrollsAway(bar: Pick<Element, 'classList'> | null | undefined): boolean {
+  return bar?.classList.contains(phoneControlsBarClass) ?? false
+}
+
 // The format text is approved word for word in creator-analytics#53. Change it only with Nick.
 export const formatFilterOptions: Option<VideoFormatFilter>[] = [
   { value: 'all', label: 'All' },

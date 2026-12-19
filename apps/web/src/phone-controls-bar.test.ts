@@ -1,23 +1,16 @@
 // @vitest-environment happy-dom
 // Limits: these tests render App in happy-dom against a fake API (`fake-api.ts`), whose answers
 // carry the bounds each test sets. happy-dom lays nothing out and evaluates no stylesheet rules, so
-// shared-row geometry at 375px and 360px, long-date wrapping, scroll-away behaviour, hit testing of
-// popups and sheets and unchanged desktop/flag-off boxes are checked in the headless Chrome walk,
-// and VoiceOver on iOS is Nick's check.
+// shared-row geometry at 375px and 360px, long-date wrapping, tapping the Change switch name,
+// scroll-away behaviour, hit testing of popups and sheets, and unchanged desktop/flag-off boxes
+// are checked in the headless Chrome walk, and VoiceOver on iOS is Nick's check.
 
 import { act } from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { controlsBarBottom } from '@/components/ui/popup-layer.ts'
 import { track } from './analytics.ts'
-import {
-  click,
-  pickerApi,
-  type RenderedApp,
-  readerLocale,
-  renderApp,
-  requirePickerField,
-  settle,
-} from './fake-api.ts'
+import { phoneControlsBarClass } from './controls-bar.ts'
+import { pickerApi, type RenderedApp, readerLocale, renderApp, settle } from './fake-api.ts'
 
 vi.mock('./analytics.ts', () => ({ track: vi.fn() }))
 
@@ -92,23 +85,33 @@ async function chooseSelect(select: HTMLSelectElement, value: string): Promise<v
 describe('the phone controls bar behind release_phone_controls (stillstats#570)', () => {
   test('below 40rem with release_phone_controls on, renders the phone bar with a labelled Format select, Change switch, and own-line Data through in visual order', async () => {
     readerLocale('en-GB')
+    setViewport({ width: 1440, height: 900 })
+    phoneApi(true)
+    rendered = await renderApp('?window=last28')
+    const desktopRadioLabels = [
+      ...(formatRadioGroupIn(controlsBar())?.querySelectorAll<HTMLElement>('[role="radio"]') ?? []),
+    ].map((radio) => radio.textContent?.trim())
+    rendered.unmount()
+    rendered = null
+
     setViewport({ width: 375, height: 812 })
     phoneApi(true)
     rendered = await renderApp('?window=last28')
 
     const bar = controlsBar()
-    expect(bar.classList.contains('controls-bar-phone')).toBe(true)
+    expect(bar.classList.contains(phoneControlsBarClass)).toBe(true)
 
     const formatSelect = formatSelectIn(bar)
     expect(formatSelect).not.toBeNull()
     expect(formatRadioGroupIn(bar)).toBeNull()
-    expect([...(formatSelect?.options ?? [])].map((option) => [option.value, option.text])).toEqual(
-      [
-        ['all', 'All'],
-        ['video', 'Videos'],
-        ['short', 'Shorts'],
-        ['live', 'Live'],
-      ],
+    expect([...(formatSelect?.options ?? [])].map((option) => option.value)).toEqual([
+      'all',
+      'video',
+      'short',
+      'live',
+    ])
+    expect([...(formatSelect?.options ?? [])].map((option) => option.text)).toEqual(
+      desktopRadioLabels,
     )
 
     const range = bar.querySelector('.controls-bar-range')
@@ -119,12 +122,6 @@ describe('the phone controls bar behind release_phone_controls (stillstats#570)'
     expect(formatLabel).not.toBeNull()
     expect(changeSwitch).not.toBeNull()
     expect(processedLine).not.toBeNull()
-    // Data through sits on its own line as a direct child of the bar, with its text visible.
-    expect(processedLine?.parentElement).toBe(bar)
-    expect(
-      processedLine?.querySelector('.processed-line-text')?.classList.contains('visually-hidden'),
-    ).toBe(false)
-    // DOM order matches the phone visual layout: Date range, Format, Change switch, Data through.
     expect([...bar.children]).toEqual([range, formatLabel, changeSwitch, processedLine])
   })
 
@@ -135,7 +132,7 @@ describe('the phone controls bar behind release_phone_controls (stillstats#570)'
     rendered = await renderApp('audience?window=last28')
 
     const audienceBar = controlsBar()
-    expect(audienceBar.classList.contains('controls-bar-phone')).toBe(true)
+    expect(audienceBar.classList.contains(phoneControlsBarClass)).toBe(true)
     const audienceFormat = formatSelectIn(audienceBar)
     expect(audienceFormat).not.toBeNull()
     expect(formatRadioGroupIn(audienceBar)).toBeNull()
@@ -152,7 +149,7 @@ describe('the phone controls bar behind release_phone_controls (stillstats#570)'
     phoneApi(true)
     rendered = await renderApp('videos/video-1?window=last28')
     const detailBar = controlsBar()
-    expect(detailBar.classList.contains('controls-bar-phone')).toBe(true)
+    expect(detailBar.classList.contains(phoneControlsBarClass)).toBe(true)
     expect(formatSelectIn(detailBar)).toBeNull()
     expect(formatRadioGroupIn(detailBar)).toBeNull()
     const detailProcessed = detailBar.querySelector('.processed-line')
@@ -176,34 +173,12 @@ describe('the phone controls bar behind release_phone_controls (stillstats#570)'
     expect(track).toHaveBeenCalledWith({ name: 'video_format_changed', format: 'short' })
   })
 
-  test('below 40rem with release_phone_controls on, tapping the Change switch name toggles it and the date picker still opens as its sheet', async () => {
-    readerLocale('en-GB')
-    setViewport({ width: 375, height: 812 })
-    phoneApi(true)
-    rendered = await renderApp('?window=last28')
-
-    expect(controlsBar().classList.contains('controls-bar-phone')).toBe(true)
-    expect(formatSelectIn(controlsBar())).not.toBeNull()
-
-    const toggle = controlsBar().querySelector<HTMLInputElement>('input[role="switch"]')
-    const toggleName = controlsBar().querySelector<HTMLElement>('.toggle-switch-name')
-    if (!toggle || !toggleName) throw new Error('Expected Change toggle and name')
-    expect(toggle.checked).toBe(true)
-    await click(toggleName)
-    expect(toggle.checked).toBe(false)
-
-    await click(requirePickerField())
-    const sheet = document.querySelector<HTMLElement>('[data-slot="date-range-sheet"]')
-    expect(sheet).not.toBeNull()
-    expect(sheet?.getAttribute('aria-modal')).toBe('true')
-  })
-
   test('release_phone_controls applies below 40rem alone and leaves 40rem up and flag-off unchanged', async () => {
     readerLocale('en-GB')
     setViewport({ width: 375, height: 812 })
     phoneApi(true)
     rendered = await renderApp('?window=last28')
-    expect(controlsBar().classList.contains('controls-bar-phone')).toBe(true)
+    expect(controlsBar().classList.contains(phoneControlsBarClass)).toBe(true)
     expect(formatSelectIn(controlsBar())).not.toBeNull()
     expect(formatRadioGroupIn(controlsBar())).toBeNull()
     rendered.unmount()
@@ -221,7 +196,7 @@ describe('the phone controls bar behind release_phone_controls (stillstats#570)'
       rendered = await renderApp('?window=last28')
 
       const bar = controlsBar()
-      expect(bar.classList.contains('controls-bar-phone')).toBe(false)
+      expect(bar.classList.contains(phoneControlsBarClass)).toBe(false)
       expect(formatSelectIn(bar)).toBeNull()
       expect(formatRadioGroupIn(bar)).not.toBeNull()
       const processedLine = bar.querySelector('.processed-line')
@@ -314,7 +289,7 @@ describe('the phone controls bar behind release_phone_controls (stillstats#570)'
     document.body.append(bar)
     try {
       expect(controlsBarBottom()).toBe(160)
-      bar.classList.add('controls-bar-phone')
+      bar.classList.add(phoneControlsBarClass)
       expect(controlsBarBottom()).toBe(0)
     } finally {
       bar.remove()

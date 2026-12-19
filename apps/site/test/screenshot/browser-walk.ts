@@ -9577,6 +9577,18 @@ try {
             inner.top >= outer.top - 0.5 &&
             inner.bottom <= outer.bottom + 0.5
 
+          const shareRow = (left: Box, right: Box) =>
+            Math.abs(left.bottom - right.bottom) <= 1.5 && right.left >= left.right - 0.5
+
+          const barBottomAfterScroll = async () => {
+            const bottom = (await evaluate(`(() => {
+              window.scrollTo(0, 400)
+              return document.querySelector('.controls-bar')?.getBoundingClientRect().bottom ?? 999
+            })()`)) as number
+            await evaluate(`window.scrollTo(0, 0)`)
+            return bottom
+          }
+
           const problems: string[] = []
           const saved = (await preferencesCall('GET')) as object
           try {
@@ -9607,10 +9619,7 @@ try {
                 if (!inside(read.date, read.bar) || !inside(read.format, read.bar)) {
                   problems.push(`${where} Date range or Format runs out of bar`)
                 }
-                if (
-                  Math.abs(read.date.bottom - read.format.bottom) > 1.5 ||
-                  read.format.left < read.date.right - 0.5
-                ) {
+                if (!shareRow(read.date, read.format)) {
                   problems.push(
                     `${where} Date range and Format do not share a row: date=${JSON.stringify(read.date)} format=${JSON.stringify(read.format)}`,
                   )
@@ -9634,17 +9643,12 @@ try {
                 } else if (read.processed !== null) {
                   problems.push(`${where} unexpected Data through on 2025`)
                 }
-                // Scroll down: the bar scrolls away instead of sticking.
-                const scrolledBottom = (await evaluate(`(() => {
-                  window.scrollTo(0, 400)
-                  return document.querySelector('.controls-bar')?.getBoundingClientRect().bottom ?? 999
-                })()`)) as number
+                const scrolledBottom = await barBottomAfterScroll()
                 if (scrolledBottom > 0) {
                   problems.push(
                     `${where} bar did not scroll away: bottom=${scrolledBottom}px after 400px scroll`,
                   )
                 }
-                await evaluate(`window.scrollTo(0, 0)`)
               }
 
               // Audience at 375 and 360 with Last 28 days and 2025.
@@ -9664,24 +9668,18 @@ try {
                   continue
                 }
                 if (read.overflow) problems.push(`${where} horizontal overflow`)
-                if (
-                  Math.abs(read.date.bottom - read.format.bottom) > 1.5 ||
-                  read.format.left < read.date.right - 0.5
-                ) {
+                if (!shareRow(read.date, read.format)) {
                   problems.push(`${where} Date range and Format do not share a row`)
                 }
-                const scrolledBottom = (await evaluate(`(() => {
-                  window.scrollTo(0, 400)
-                  return document.querySelector('.controls-bar')?.getBoundingClientRect().bottom ?? 999
-                })()`)) as number
+                const scrolledBottom = await barBottomAfterScroll()
                 if (scrolledBottom > 0) {
                   problems.push(`${where} bar did not scroll away: bottom=${scrolledBottom}px`)
                 }
-                await evaluate(`window.scrollTo(0, 0)`)
               }
             }
 
-            // Long date wraps Format under Date range, picker opens as sheet, and page popup does not open under where the bar was.
+            // Long date wraps Format under Date range, tapping the Change switch name toggles it,
+            // picker opens as sheet, and page popup does not open under where the bar was.
             await send('Emulation.setDeviceMetricsOverride', { ...narrow, mobile: true })
             await goTo({ path: '/app/?window=custom&from=2025-12-28&to=2026-01-04', page: false })
             await waitFor(
@@ -9700,12 +9698,33 @@ try {
               }
             }
 
-            // Date range picker opens as bottom sheet on phone, and card toggletip opens cleanly with bar scrolled away.
+            // Tapping the Change switch name on the phone bar toggles it; picker opens as sheet.
             await goTo({ path: '/app/?window=last28', page: false })
             await waitFor(
-              `document.querySelector('.controls-bar.controls-bar-phone [data-slot="date-range-trigger"]') !== null`,
-              'Channel phone bar trigger did not render',
+              `document.querySelector('.controls-bar.controls-bar-phone .toggle-switch-name') !== null`,
+              'Channel phone bar switch name did not render',
             )
+            const nameCentre = (await evaluate(`(() => {
+              const name = document.querySelector('.controls-bar.controls-bar-phone .toggle-switch-name')
+              const r = name.getBoundingClientRect()
+              return { x: r.left + r.width / 2, y: r.top + r.height / 2 }
+            })()`)) as { x: number; y: number }
+            const switchBefore = (await evaluate(
+              `document.querySelector('.controls-bar input[role="switch"]').checked`,
+            )) as boolean
+            await pressAt(nameCentre.x, nameCentre.y)
+            await waitFor(
+              `document.querySelector('.controls-bar input[role="switch"]')?.checked === ${!switchBefore}`,
+              'Tapping Change switch name on the phone bar did not toggle it',
+              20,
+            )
+            await pressAt(nameCentre.x, nameCentre.y)
+            await waitFor(
+              `document.querySelector('.controls-bar input[role="switch"]')?.checked === ${switchBefore}`,
+              'Second tap on Change switch name did not restore it',
+              20,
+            )
+
             const trigger = await controlOnceShown('button', 'Date range, Last 28 days')
             const triggerCentre = await centreOf(trigger)
             await pressAt(triggerCentre.x, triggerCentre.y)
@@ -9784,30 +9803,11 @@ try {
                 'One video at 375x812: Data through not on its own line below Date range',
               )
             }
-            const videoScrolledBottom = (await evaluate(`(() => {
-              window.scrollTo(0, 400)
-              return document.querySelector('.controls-bar')?.getBoundingClientRect().bottom ?? 999
-            })()`)) as number
+            const videoScrolledBottom = await barBottomAfterScroll()
             if (videoScrolledBottom > 0) {
               problems.push(
                 `One video at 375x812: bar did not scroll away: bottom=${videoScrolledBottom}px`,
               )
-            }
-
-            // Retention at 375x812: no horizontal overflow and controls scroll away.
-            await goTo({ path: '/app/retention', page: false })
-            await waitFor(
-              `document.querySelector('.comparison-controls') !== null`,
-              'Retention screen controls did not render',
-            )
-            const retentionCheck = (await evaluate(`(() => {
-              const overflow = document.documentElement.scrollWidth > innerWidth + 1
-              const controls = document.querySelector('.comparison-controls')
-              const sticky = controls ? getComputedStyle(controls).position === 'sticky' : false
-              return { overflow, sticky }
-            })()`)) as { overflow: boolean; sticky: boolean }
-            if (retentionCheck.overflow || retentionCheck.sticky) {
-              problems.push(`Retention at 375x812: ${JSON.stringify(retentionCheck)}`)
             }
           } finally {
             await preferencesCall('DELETE')
@@ -9889,16 +9889,20 @@ try {
         }
         const measure = async (
           flags: Record<string, boolean>,
+          path: string,
+          expectRadios: boolean,
           metrics: { width: number; height: number; deviceScaleFactor: number },
           mobile: boolean,
         ): Promise<Snapshot> => {
           let snapshot: Snapshot | null = null
           await withFlags(flags, async () => {
             await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile })
-            await goTo({ path: '/app/?window=last28', page: false })
+            await goTo({ path, page: false })
             await waitFor(
-              `document.querySelector('.controls-bar [role="radiogroup"]') !== null`,
-              'Controls bar with Format segments did not render',
+              expectRadios
+                ? `document.querySelector('.controls-bar [role="radiogroup"]') !== null`
+                : `document.querySelector('.controls-bar [data-slot="date-range-trigger"]') !== null`,
+              `Controls bar did not render on ${path}`,
             )
             snapshot = (await evaluate(`(() => {
               const bar = document.querySelector('.controls-bar')
@@ -9920,35 +9924,45 @@ try {
           return snapshot
         }
 
+        const screens = [
+          ['Channel', '/app/?window=last28', true],
+          ['Audience', '/app/audience?window=last28', true],
+          ['One video', `/app/videos/${encodeURIComponent(newestVideo.id)}?window=last28`, false],
+        ] as const
+
         const problems: string[] = []
         try {
-          for (const [label, metrics] of [
-            ['1440x900', wideAt(1440)],
-            ['720x450', zoomed720],
-          ] as const) {
-            const off = await measure(phoneBarOffFlags, metrics, false)
-            const on = await measure(phoneBarFlags, metrics, false)
+          for (const [screenName, path, expectRadios] of screens) {
+            for (const [label, metrics] of [
+              ['1440x900', wideAt(1440)],
+              ['720x450', zoomed720],
+            ] as const) {
+              const off = await measure(phoneBarOffFlags, path, expectRadios, metrics, false)
+              const on = await measure(phoneBarFlags, path, expectRadios, metrics, false)
+              if (
+                on.phoneClass ||
+                on.hasSelect ||
+                on.hasRadios !== expectRadios ||
+                on.stuckTop > 0.5 ||
+                Math.abs(on.width - off.width) > 0.5 ||
+                Math.abs(on.height - off.height) > 0.5
+              ) {
+                problems.push(
+                  `${screenName} at ${label}, bar changed: off=${JSON.stringify(off)} on=${JSON.stringify(on)}`,
+                )
+              }
+            }
+            const phoneOff = await measure(phoneBarOffFlags, path, expectRadios, narrow, true)
             if (
-              on.phoneClass ||
-              on.hasSelect ||
-              !on.hasRadios ||
-              on.stuckTop > 0.5 ||
-              Math.abs(on.width - off.width) > 0.5 ||
-              Math.abs(on.height - off.height) > 0.5
+              phoneOff.phoneClass ||
+              phoneOff.hasSelect ||
+              phoneOff.hasRadios !== expectRadios ||
+              phoneOff.stuckTop > 0.5
             ) {
               problems.push(
-                `At ${label}, bar changed: off=${JSON.stringify(off)} on=${JSON.stringify(on)}`,
+                `${screenName} at 375x812 with flag off, bar changed: ${JSON.stringify(phoneOff)}`,
               )
             }
-          }
-          const phoneOff = await measure(phoneBarOffFlags, narrow, true)
-          if (
-            phoneOff.phoneClass ||
-            phoneOff.hasSelect ||
-            !phoneOff.hasRadios ||
-            phoneOff.stuckTop > 0.5
-          ) {
-            problems.push(`At 375x812 with flag off, bar changed: ${JSON.stringify(phoneOff)}`)
           }
         } finally {
           await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })

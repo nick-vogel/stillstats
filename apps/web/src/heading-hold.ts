@@ -1,3 +1,5 @@
+import { barScrollsAway } from './controls-bar.ts'
+
 /** The sizes the offset is worked out from, in viewport pixels (`getBoundingClientRect`). */
 export interface HeadingSizes {
   /** The controls bar's bottom edge. */
@@ -34,8 +36,9 @@ export interface LandingSizes {
 }
 
 /**
- * The page scroll that puts the video list's table's top right under the controls bar. The bar's
- * height, not its bottom: it sticks at the top of the screen, so once the page scrolls to the table
+ * The page scroll that puts the video list's table's top right under a sticky controls bar, or at
+ * the top of the screen when `barHeight` is 0 (no bar, or the phone bar that scrolls away with the
+ * page). For a sticky bar its height, not its bottom, is used: once the page scrolls to the table
  * its bottom is its height, whether or not it was stuck at the click.
  */
 export function listLandingTopOf({ scrollY, tableTop, barHeight }: LandingSizes): number {
@@ -43,8 +46,9 @@ export function listLandingTopOf({ scrollY, tableTop, barHeight }: LandingSizes)
 }
 
 /**
- * Brings the video list's table under the controls bar, at once as the top of the screen was, and
- * gives it focus without scrolling again, so a screen reader starts at the page's rows.
+ * Brings the video list's table under a sticky controls bar (or to the top of the screen when the
+ * bar scrolls away on a phone, stillstats#570) and gives it focus without scrolling again, so a
+ * screen reader starts at the page's rows.
  */
 export function landOnList(
   table: HTMLTableElement | null,
@@ -52,7 +56,7 @@ export function landOnList(
   window: Pick<Window, 'scrollY' | 'scrollTo'>,
 ): void {
   if (!table) return
-  const barHeight = !bar || bar.classList?.contains('controls-bar-phone') ? 0 : bar.offsetHeight
+  const barHeight = !bar || barScrollsAway(bar) ? 0 : bar.offsetHeight
   window.scrollTo({
     top: listLandingTopOf({
       scrollY: window.scrollY,
@@ -82,8 +86,9 @@ export interface HoldBrowser {
 const offsetProperty = '--heading-offset'
 
 /**
- * Holds the video list's heading rows under the controls bar as the page scrolls past the list:
- * each scroll, resize of the window, of the bar (one that wraps) or of the table (rows that load,
+ * Holds the video list's heading rows under a sticky controls bar (or at the top of the viewport
+ * when the bar scrolls away on a phone, stillstats#570) as the page scrolls past the list: each
+ * scroll, resize of the window, of the bar (one that wraps) or of the table (rows that load,
  * columns switched) works out the offset again in the next frame, and writes it on the table's
  * style as `--heading-offset` when it changed. The write goes through the CSSOM, never a `style`
  * attribute, so the content security policy holds. Returns the cleanup.
@@ -100,9 +105,7 @@ export function holdHeadingUnderBar(
     frame = null
     const { top, height } = table.getBoundingClientRect()
     const offset = headingOffsetOf({
-      barBottom: bar.classList?.contains('controls-bar-phone')
-        ? 0
-        : bar.getBoundingClientRect().bottom,
+      barBottom: barScrollsAway(bar) ? 0 : bar.getBoundingClientRect().bottom,
       tableTop: top,
       tableHeight: height,
       headingHeight: table.tHead?.offsetHeight ?? 0,

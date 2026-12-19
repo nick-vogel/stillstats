@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { phoneControlsBarClass } from '../../controls-bar.ts'
 
 /**
  * Where a Popover, a Tooltip or a Dropdown Menu draws (stillstats#384). Its button is either in the
@@ -30,7 +31,7 @@ type Padding = number | { top: number; right: number; bottom: number; left: numb
  * the bar scrolls away with the page (`.controls-bar-phone`, stillstats#570).
  */
 export function controlsBarBottom(): number {
-  const bar = document.querySelector('.controls-bar:not(.controls-bar-phone)')
+  const bar = document.querySelector(`.controls-bar:not(.${phoneControlsBarClass})`)
   return bar ? Math.max(0, bar.getBoundingClientRect().bottom) : 0
 }
 

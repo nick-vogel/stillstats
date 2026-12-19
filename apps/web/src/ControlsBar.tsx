@@ -28,6 +28,7 @@ import {
   draftOnViewOf,
   formatFilterOptions,
   formatLabel,
+  phoneControlsBarClass,
   rangeFieldsOf,
   rangeReachesLastProcessedDay,
   untouchedRangeDraft,
@@ -86,10 +87,7 @@ function ProcessedLine({
   const [textFits, setTextFits] = useState(true)
   // biome-ignore lint/correctness/useExhaustiveDependencies: another day is another text to measure
   useLayoutEffect(() => {
-    if (ownLine) {
-      setTextFits(true)
-      return
-    }
+    if (ownLine) return
     const shown = line.current
     const words = text.current
     const item = shown?.parentElement
@@ -145,7 +143,7 @@ function FormatControl({
   const previous = useRef(asSelect)
   const restoreFocus = useRef(false)
 
-  if (previous.current !== asSelect && typeof document !== 'undefined') {
+  if (previous.current !== asSelect) {
     const active = document.activeElement
     const hadFocus = previous.current
       ? active === selectRef.current
@@ -160,11 +158,7 @@ function FormatControl({
     if (asSelect) {
       selectRef.current?.focus()
     } else {
-      const target =
-        groupRef.current?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]') ??
-        groupRef.current?.querySelector<HTMLElement>('[role="radio"][tabindex="0"]') ??
-        groupRef.current?.querySelector<HTMLElement>('[role="radio"]')
-      target?.focus()
+      groupRef.current?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')?.focus()
     }
   }, [asSelect])
 
@@ -301,10 +295,13 @@ export function ControlsBar({
     move(made)
   }
 
+  const inlineProcessed =
+    !phoneBar && showProcessed ? <ProcessedLine lastProcessedDay={bounds.lastProcessedDay} /> : null
+
   const rangeControl = dateRangePicker ? (
     <div key="range" className="controls-bar-range">
       <DateRangePicker route={route} bounds={bounds} metrics={metrics} wide={wide} onMove={move} />
-      {!phoneBar && showProcessed && <ProcessedLine lastProcessedDay={bounds.lastProcessedDay} />}
+      {inlineProcessed}
     </div>
   ) : (
     <Popover
@@ -341,7 +338,7 @@ export function ControlsBar({
             step(windowPickedOf(route, picked, bounds))
           }}
         />
-        {!phoneBar && showProcessed && <ProcessedLine lastProcessedDay={bounds.lastProcessedDay} />}
+        {inlineProcessed}
       </div>
       {applied && (
         <PopoverTrigger
@@ -388,22 +385,22 @@ export function ControlsBar({
     />
   ) : null
 
-  const extra = children ? <Fragment key="extra">{children}</Fragment> : null
+  const screenControls = children ? <Fragment key="screen-controls">{children}</Fragment> : null
 
-  const rest = phoneBar
+  const itemsAfterRange = phoneBar
     ? [
         formatControl,
-        extra,
+        screenControls,
         showProcessed ? (
           <ProcessedLine key="processed" lastProcessedDay={bounds.lastProcessedDay} ownLine />
         ) : null,
       ]
-    : [extra, formatControl]
+    : [screenControls, formatControl]
 
   return (
-    <div className={cn('controls-bar', phoneBar && 'controls-bar-phone')} ref={ref}>
+    <div className={cn('controls-bar', phoneBar && phoneControlsBarClass)} ref={ref}>
       {rangeControl}
-      {rest}
+      {itemsAfterRange}
     </div>
   )
 }

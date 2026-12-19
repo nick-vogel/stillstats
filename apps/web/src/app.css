@@ -1796,9 +1796,9 @@
 }
 
 /* On a narrow screen the table scrolls sideways under its headings, the video column fixed at the
-   left. As the page scrolls past the list, a script holds the heading rows under the controls bar
-   (heading-hold.ts). Its own stacking context keeps the fixed column's layer and the moved heading
-   rows below the sticky controls bar. */
+   left. As the page scrolls past the list, a script holds the heading rows under a sticky controls
+   bar, or at the top of the viewport when the phone bar scrolls away (heading-hold.ts). Its own
+   stacking context keeps the fixed column's layer and the moved heading rows below a sticky bar. */
 .video-list-scroll {
   position: relative;
   z-index: 0;
