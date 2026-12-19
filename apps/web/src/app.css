@@ -2071,6 +2071,33 @@
   min-width: 0;
 }
 
+/* One video's point on a phone with release_phone_retention on (stillstats issue 576): under the
+   share still watching, the point's time and values, then "Go to" and the time, 44px tall to take a
+   tap, wrapping under the values when they fill the row. The row holds its place with no point, so
+   a pick moves nothing below it. */
+.retention-point {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  min-height: 2.75rem;
+}
+
+.retention-point-value {
+  margin: 0;
+  font-size: 0.9375rem;
+}
+
+.retention-point-time {
+  font-weight: 600;
+}
+
+.retention-point .retention-point-go {
+  min-height: 2.75rem;
+  padding: 0.5rem 1rem;
+  font-size: 0.9375rem;
+}
+
 /* From 60rem wide, the player takes a column beside
    the pair, so the video and both plots are in view together; below it, the player sits above
    the pair (creator-analytics issue 648). The player's column is half the body less half the gap,
@@ -2683,6 +2710,48 @@
 .comparison-legend-detail {
   color: var(--ink-soft);
   font-size: 0.875rem;
+}
+
+/* Retention's picks on a phone with release_phone_retention on (stillstats issue 576), in the
+   legend's place before the candidate list: the count, then each pick a row of its swatch, its title
+   over its read date, and its Remove button, 44px tall to take a tap. The place holds the count and
+   5 rows, so a pick or a removal moves nothing below it while each title fits its row. The swatch
+   keeps its column with no curve drawn, so every title starts at the same edge. */
+.comparison-picks-place {
+  min-height: calc(1lh + 0.5rem + 5 * 2.75rem + 4 * 0.5rem);
+}
+
+.comparison-picked {
+  margin: 0 0 0.5rem;
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+}
+
+.comparison-picks li {
+  display: grid;
+  grid-template-columns: 0.75em minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 2.75rem;
+}
+
+.comparison-pick-swatch {
+  display: flex;
+}
+
+.comparison-pick-swatch .launch-swatch {
+  margin-inline-end: 0;
+}
+
+.comparison-pick-text {
+  display: grid;
+  min-width: 0;
+}
+
+.comparison-picks .comparison-pick-remove {
+  min-height: 2.75rem;
+  padding: 0.5rem 1rem;
+  font-size: 0.9375rem;
 }
 
 .comparison-controls {

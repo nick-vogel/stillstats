@@ -323,6 +323,7 @@ export function VideoDetailScreen({
   navigate,
   onGiveRevenueConsent,
   revenueConsented = false,
+  phoneRetention = false,
 }: {
   video: string
   /** The video's detail, or null while it is read. */
@@ -337,6 +338,8 @@ export function VideoDetailScreen({
   onGiveRevenueConsent: () => void
   /** Whether the channel on view has revenue consent, for the placeholder's chart places. */
   revenueConsented?: boolean
+  /** Whether `release_phone_retention` is on (stillstats#576), which App reads: off when absent. */
+  phoneRetention?: boolean | undefined
 }) {
   const { saved } = usePreferences()
   const metrics = metricSetOf(saved)
@@ -424,6 +427,7 @@ export function VideoDetailScreen({
             }
             playhead={playhead}
             onMove={playerVideo && cannotPlay === null ? moves.move : undefined}
+            phoneRetention={phoneRetention}
           />
         )}
         {!awaiting &&
@@ -656,6 +660,7 @@ export function VideoDetail({
   dateRangePicker = false,
   channelBounds = null,
   onBounds,
+  phoneRetention = false,
 }: {
   channel: ListedChannel | null
   video: string
@@ -675,6 +680,8 @@ export function VideoDetail({
   channelBounds?: RangeBounds | null
   /** Takes the bounds of each landed answer for the channel on view. */
   onBounds?: ((bounds: RangeBounds) => void) | undefined
+  /** Whether `release_phone_retention` is on (stillstats#576), which App reads: off when absent. */
+  phoneRetention?: boolean | undefined
 }) {
   const channelId = channel === null ? null : channel.id
   const revenueConsented = channel !== null && channel.revenueConsentedAt !== null
@@ -808,6 +815,7 @@ export function VideoDetail({
             navigate={navigate}
             onGiveRevenueConsent={onGiveRevenueConsent}
             revenueConsented={revenueConsented}
+            phoneRetention={phoneRetention}
           />
         )
       )}

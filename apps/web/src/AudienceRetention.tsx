@@ -1,8 +1,18 @@
 import type { AudienceRetentionPoint } from '@creator-analytics/api-types'
-import { type ReactNode, useMemo, useSyncExternalStore } from 'react'
+import {
+  type FocusEvent,
+  type MouseEvent,
+  type ReactNode,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from 'react'
+import { Button } from '@/components/ui/button'
 import { ChartAxis, useAxisWidth } from './ChartAxis.tsx'
-import { CursorPlot, useChartCursor } from './CursorPlot.tsx'
+import { type ChartCursorGroup, CursorPlot, useChartCursor } from './CursorPlot.tsx'
+import { blurHidesCard, type HoverCard } from './chart-slider.ts'
 import { Placeholder } from './Placeholder.tsx'
+import { usePhoneWidth } from './phone-width.ts'
 import { type PlayheadStore, playheadRatioOf } from './playhead.ts'
 import {
   relativeCardOf,
@@ -14,6 +24,7 @@ import {
 } from './retention.ts'
 import { relativePlotDefinitionOf, watchingPlotDefinitionOf } from './retention-plot.ts'
 import {
+  goToTextOf,
   type PlayerSeekInput,
   type PlayerSeekPlot,
   playerMoveText,
@@ -77,6 +88,7 @@ export function AudienceRetention({
   player,
   playhead,
   onMove,
+  phoneRetention = false,
 }: {
   /** The answer's retention, or null while the video's detail is read. */
   retention: RetentionAnswer | null
@@ -86,7 +98,12 @@ export function AudienceRetention({
   playhead?: PlayheadStore
   /** What a pick on either chart does to the video player, given only when the screen holds it. */
   onMove?: MovePlayer | undefined
+  /** Whether `release_phone_retention` is on (stillstats#576), which App reads: off when absent. */
+  phoneRetention?: boolean | undefined
 }) {
+  // Below 40rem with the flag on, the picked point's value sits with the seek action.
+  const phone = usePhoneWidth()
+  const pointRow = phoneRetention && phone
   return (
     <section className="video-detail-section">
       {retention ? <h2>{text.heading}</h2> : <Placeholder shape="heading" />}
@@ -94,7 +111,12 @@ export function AudienceRetention({
         {player}
         <div className="retention-pair">
           {retention ? (
-            <RetentionCharts {...retention} playhead={playhead} onMove={onMove} />
+            <RetentionCharts
+              {...retention}
+              playhead={playhead}
+              onMove={onMove}
+              pointRow={pointRow}
+            />
           ) : (
             <>
               <Placeholder shape="chart" />
@@ -127,7 +149,12 @@ function RetentionCharts({
   durationSeconds,
   playhead,
   onMove,
-}: RetentionAnswer & { playhead: PlayheadStore | undefined; onMove: MovePlayer | undefined }) {
+  pointRow,
+}: RetentionAnswer & {
+  playhead: PlayheadStore | undefined
+  onMove: MovePlayer | undefined
+  pointRow: boolean
+}) {
   const charts = useMemo(() => retentionChartsOf(points), [points])
   // Each chart's x is the point in the video, as its line draws it.
   const xs = useMemo(
@@ -150,6 +177,8 @@ function RetentionCharts({
   )
   const scale = retentionScaleLabelsOf()
   const overlay = playhead && <Playhead playhead={playhead} durationSeconds={durationSeconds} />
+  // The point both plots show, for the phone's point row.
+  const point = group.index === null ? undefined : points[group.index]
   const moves = (plot: PlayerSeekPlot) =>
     onMove && durationSeconds
       ? {
@@ -179,6 +208,22 @@ function RetentionCharts({
         />
       </div>
       <ChartAxis retention ticks={ticks} measure={measure} />
+      {pointRow && (
+        <RetentionPoint
+          group={group}
+          cards={
+            point
+              ? [watchingCardOf(point, durationSeconds), relativeCardOf(point, durationSeconds)]
+              : null
+          }
+          seconds={
+            point && onMove && durationSeconds && group.index !== null
+              ? playerSecondsAt(points, group.index, durationSeconds)
+              : null
+          }
+          onMove={onMove}
+        />
+      )}
       <p className="retention-caption">{text.explanation}</p>
       <h3>{relativeName}</h3>
       <div className="chart">
@@ -195,5 +240,85 @@ function RetentionCharts({
       <ChartAxis retention ticks={ticks} />
       <p className="retention-caption">{text.relative}</p>
     </>
+  )
+}
+
+/**
+ * What a press of "Go to" was made with: a finger, a mouse or a pen, or Enter or Space, whose click
+ * carries no pointer type and no press count.
+ */
+function seekInputOf(event: MouseEvent<HTMLButtonElement>): PlayerSeekInput {
+  const { pointerType } = event.nativeEvent as Partial<PointerEvent>
+  if (pointerType === 'touch') return 'touch'
+  if (pointerType === 'mouse' || pointerType === 'pen') return 'pointer'
+  return event.detail === 0 ? 'keyboard' : 'pointer'
+}
+
+/**
+ * The point both plots show, on a phone with `release_phone_retention` on (stillstats#576): under
+ * the share still watching, its time, the share watching and relative retention from the plots'
+ * cards, and, where the screen holds a player that can play (ADR 0020), "Go to" and the time a pick
+ * on the plot moves the player to, which moves it there again, as a pick does, and says where it
+ * is. With no point it is empty, in its place. It is one of the pair's group for focus, so focus
+ * moving from a plot to "Go to" keeps the point, and focus leaving it for anything outside the pair
+ * hides the point, as leaving a plot does.
+ */
+function RetentionPoint({
+  group,
+  cards,
+  seconds,
+  onMove,
+}: {
+  group: ChartCursorGroup
+  /** The share watching's card and relative retention's at the point, or null with no point. */
+  cards: [HoverCard, HoverCard] | null
+  /** Where "Go to" moves the player, or null when the screen offers no move. */
+  seconds: number | null
+  onMove: MovePlayer | undefined
+}) {
+  const [spoken, setSpoken] = useState<{ at: number; text: string } | null>(null)
+
+  function onBlur({ relatedTarget }: FocusEvent<HTMLDivElement>) {
+    const next =
+      relatedTarget instanceof Element
+        ? relatedTarget.closest<HTMLElement>('[data-chart-hover]')
+        : null
+    if (blurHidesCard(group.group.id, next?.dataset.chartHover)) group.show(null)
+  }
+
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: the row only hears focus leave its button.
+    <div className="retention-point" data-chart-hover={group.group.id} onBlur={onBlur}>
+      {cards && (
+        <>
+          <p className="retention-point-value">
+            <span className="retention-point-time">{cards[0].title}</span>
+            {cards.flatMap(({ values }) =>
+              values.map(({ label, value }) => (
+                <span key={label}>
+                  {' '}
+                  {label} <span className="chart-hover-value">{value}</span>
+                </span>
+              )),
+            )}
+          </p>
+          {seconds !== null && onMove && (
+            <Button
+              variant="quiet"
+              type="button"
+              className="retention-point-go"
+              onClick={(event) =>
+                setSpoken({ at: seconds, text: onMove(seconds, 'absolute', seekInputOf(event)) })
+              }
+            >
+              {goToTextOf(seconds)}
+            </Button>
+          )}
+          <p className="visually-hidden" aria-live="polite">
+            {spoken?.at === seconds ? spoken.text : ''}
+          </p>
+        </>
+      )}
+    </div>
   )
 }

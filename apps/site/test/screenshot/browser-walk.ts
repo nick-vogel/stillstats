@@ -314,6 +314,15 @@
 // does not put its cursor on its 31st point, 31 October, which only the earlier line has, or its
 // value text does not name that day and its live region say it has no matching day in November,
 // or a real Left Arrow from there does not step back to 30 November (stillstats#534).
+// With Retention's phone layout on (`release_phone_retention`), at 375x812 and 320x568 it fails
+// when Retention's curve, its count and picks, and the candidate list's heading are out of that
+// order, a pick's title or read date is cut, its Remove button is under 44px tall or past the
+// window, or the page scrolls sideways; at 375x812 when a real tap on Remove leaves the pick, draws
+// as many curves, says another count or moves the candidate list's heading; and on a video's page
+// at 375x812 when a real tap on the audience retention plot does not move the fake player, its
+// point's value and "Go to" are not between the two plots or "Go to" is under 44px tall, or a real
+// tap on "Go to" does not move the player back there. At 1440x900 and 720x450 it fails when either
+// screen shows a Remove button, the count or the point's row (stillstats#576).
 // Then it visits every route again in dark mode, at a 375px phone width, and in both, through the DevTools Emulation domain, each visit's step naming its mode
 // (creator-analytics#382). Neither support item step hides the item, which would take it off every
 // screen after it. It fails on any content security policy violation, and says which route or state
@@ -9232,6 +9241,267 @@ try {
       }
     }),
   )
+
+  // stillstats#576: with `release_phone_retention` on, which the stub serves for these steps alone.
+  // At 375 by 812 and 320 by 568, Retention with two picks draws the curve, then the count and the
+  // picks, each with its title, its read date and its Remove button at least 44 pixels tall inside
+  // the window, and only then the candidate list's heading, with no sideways scroll. At 375 a real
+  // tap on the first pick's Remove takes it out of the address and the picks, draws one curve fewer,
+  // says "1 of 5 picked" and leaves the candidate list's heading where it was. On a video's page at
+  // 375 a real tap on the audience retention plot moves the fake player, and the point's value and
+  // its "Go to" button, at least 44 pixels tall, sit between that plot and the relative retention
+  // plot; a real tap on "Go to" moves the player back there after it moved elsewhere. At 1440 by
+  // 900 and 720 by 450 (1440 by 900 at 200% zoom) neither screen shows a Remove button or the
+  // point's row.
+  const phoneRetentionFlags = { release_phone_retention: true }
+  const twoPicksPath = `/app/retention?window=lifetime&curves=${[newestLongVideo, newestShort]
+    .map(({ id }) => encodeURIComponent(id))
+    .join(',')}`
+  /** A real tap at the centre of the element of `objectId`, scrolled into the window first. */
+  async function tapOn(objectId: string): Promise<void> {
+    await on(objectId, `function () { this.scrollIntoView({ block: 'center' }) }`)
+    await delay(100)
+    const { x, y } = (await on(
+      objectId,
+      `function () {
+        const { left, top, width, height } = this.getBoundingClientRect()
+        return { x: left + width / 2, y: top + height / 2 }
+      }`,
+    )) as { x: number; y: number }
+    await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 })
+    try {
+      await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+      await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    } finally {
+      await send('Emulation.setTouchEmulationEnabled', { enabled: false })
+    }
+  }
+  /** The Retention screen's chart, picks and candidate heading, measured on the page. */
+  const retentionPhoneLayout = `(() => {
+    const top = (element) => element.getBoundingClientRect().top + scrollY
+    const bottom = (element) => element.getBoundingClientRect().bottom + scrollY
+    const chart = document.querySelector('.comparison-chart')
+    const picks = document.querySelector('.comparison-picks')
+    const count = document.querySelector('.comparison-picked')
+    const heading = document.getElementById('comparison-picker-heading')
+    if (!chart || !picks || !count || !heading) return null
+    const width = document.documentElement.clientWidth
+    return {
+      chartBottom: bottom(chart),
+      countTop: top(count),
+      picksTop: top(picks),
+      picksBottom: bottom(picks),
+      headingTop: top(heading),
+      sideways: document.documentElement.scrollWidth > width,
+      lines: chart.querySelectorAll('svg path').length,
+      count: count.textContent,
+      rows: [...picks.querySelectorAll('li')].map((row) => {
+        const box = (selector) => row.querySelector(selector)?.getBoundingClientRect()
+        const title = box('.comparison-legend-title')
+        const date = box('.comparison-legend-detail')
+        const remove = box('.comparison-pick-remove')
+        return {
+          title: Boolean(title && title.width > 0 && title.right <= width + 0.5),
+          date: Boolean(date && date.width > 0 && date.right <= width + 0.5),
+          removeHeight: remove ? remove.height : 0,
+          removeInside: Boolean(remove && remove.left >= -0.5 && remove.right <= width + 0.5),
+        }
+      }),
+    }
+  })()`
+  type RetentionPhoneLayout = {
+    chartBottom: number
+    countTop: number
+    picksTop: number
+    picksBottom: number
+    headingTop: number
+    sideways: boolean
+    lines: number
+    count: string
+    rows: { title: boolean; date: boolean; removeHeight: number; removeInside: boolean }[]
+  }
+  const retentionPicksShown = (picks: number) =>
+    waitFor(
+      `document.querySelectorAll('.comparison-picks li').length === ${picks} && !!document.querySelector('.comparison-chart svg')`,
+      `Retention did not show ${picks} picks on a phone`,
+    )
+
+  for (const [size, metrics] of [
+    ['375 by 812', narrow],
+    ['320 by 568', { width: 320, height: 568, deviceScaleFactor: 2 }],
+  ] as const) {
+    await walk(
+      `state: with release_phone_retention on at ${size}, Retention shows the curve and the picks with their read dates before the candidates`,
+      () =>
+        withFlags(phoneRetentionFlags, async () => {
+          await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+          await goTo({ path: twoPicksPath, page: false })
+          await retentionPicksShown(2)
+          const layout = (await evaluate(retentionPhoneLayout)) as RetentionPhoneLayout | null
+          if (!layout) throw new Error('No chart, count, picks or candidate heading on Retention')
+          const inOrder =
+            layout.chartBottom <= layout.countTop + 0.5 &&
+            layout.countTop < layout.picksTop &&
+            layout.picksBottom <= layout.headingTop + 0.5
+          const rowsHold = layout.rows.every(
+            (row) => row.title && row.date && row.removeHeight >= 44 && row.removeInside,
+          )
+          if (!inOrder || !rowsHold || layout.sideways || layout.count !== '2 of 5 picked') {
+            throw new Error(`Retention on a phone: ${JSON.stringify(layout)}`)
+          }
+          if (metrics !== narrow) return
+          const before = layout
+          const remove = await control('button', `Remove ${newestLongVideo.title}`)
+          await tapOn(remove)
+          await retentionPicksShown(1)
+          await waitFor(
+            `document.querySelectorAll('.comparison-chart svg path').length < ${before.lines}`,
+            `A tap on Remove did not draw one curve fewer than ${before.lines} paths`,
+          )
+          const after = (await evaluate(retentionPhoneLayout)) as RetentionPhoneLayout | null
+          const curves = (await evaluate(`new URLSearchParams(location.search).get('curves')`)) as
+            | string
+            | null
+          if (
+            !after ||
+            curves !== newestShort.id ||
+            after.count !== '1 of 5 picked' ||
+            Math.abs(after.headingTop - before.headingTop) > 0.5
+          ) {
+            throw new Error(
+              `A tap on Remove left ${String(curves)} picked: ${JSON.stringify({ before, after })}`,
+            )
+          }
+        }),
+    )
+  }
+
+  await walk(
+    "state: with release_phone_retention on at 375 by 812, a video's retention point sits with its Go to action, which moves the player",
+    () =>
+      withFlags(phoneRetentionFlags, async () => {
+        await send('Emulation.setDeviceMetricsOverride', { ...narrow, mobile: false })
+        await goTo({
+          path: `/app/videos/${encodeURIComponent(newestLongVideo.id)}`,
+          page: false,
+        })
+        const frameTitle = `Video player: ${newestLongVideo.title}`
+        await loadedFrame(frameTitle, `At 375 the screen loaded no player named "${frameTitle}"`)
+        const points = (
+          (await (
+            await fetch(
+              `${stub.origin}/api/channels/${sampleChannel.id}/videos/${encodeURIComponent(newestLongVideo.id)}`,
+            )
+          ).json()) as VideoDetailAnswer
+        ).audienceRetention
+        const [watching, relative] = await retentionSliders()
+        if (!watching || !relative) throw new Error('No retention pair beside the player')
+        await tapOn(watching)
+        await waitFor(
+          `!!document.querySelector('.retention-point button')`,
+          'A tap on the audience retention plot showed no Go to beside its point',
+        )
+        const picked =
+          Number(await on(watching, `function () { return this.getAttribute('aria-valuenow') }`)) -
+          1
+        const expected = String(playerSecondsAt(points, picked, newestLongVideo.durationSeconds))
+        const frameTime = `[...document.querySelectorAll('iframe')].find((each) => each.title === ${JSON.stringify(frameTitle)})?.dataset.time`
+        await waitFor(
+          `${frameTime} === ${JSON.stringify(expected)}`,
+          `The tap did not move the fake player to ${expected} seconds`,
+          50,
+        )
+        const place = (await evaluate(`(() => {
+          const row = document.querySelector('.retention-point')
+          const go = row.querySelector('button')
+          const watching = document.querySelectorAll('.retention-pair [role="slider"]')[0]
+          const relative = document.querySelectorAll('.retention-pair [role="slider"]')[1]
+          return {
+            rowTop: row.getBoundingClientRect().top,
+            rowBottom: row.getBoundingClientRect().bottom,
+            watchingBottom: watching.getBoundingClientRect().bottom,
+            relativeTop: relative.getBoundingClientRect().top,
+            goHeight: go.getBoundingClientRect().height,
+            value: row.querySelector('.retention-point-value')?.textContent ?? '',
+            go: go.textContent,
+          }
+        })()`)) as {
+          rowTop: number
+          rowBottom: number
+          watchingBottom: number
+          relativeTop: number
+          goHeight: number
+          value: string
+          go: string
+        }
+        if (
+          place.rowTop < place.watchingBottom ||
+          place.rowBottom > place.relativeTop ||
+          place.goHeight < 44 ||
+          place.value === '' ||
+          !place.go.startsWith('Go to ')
+        ) {
+          throw new Error(`The retention point's row on a phone: ${JSON.stringify(place)}`)
+        }
+        await evaluate(
+          `[...document.querySelectorAll('iframe')].find((each) => each.title === ${JSON.stringify(frameTitle)}).stillstatsFakePlayer.seekTo(1)`,
+        )
+        await tapOn(await control('button', place.go))
+        await waitFor(
+          `${frameTime} === ${JSON.stringify(expected)}`,
+          `A tap on "${place.go}" did not move the fake player back to ${expected} seconds`,
+          50,
+        )
+      }),
+  )
+
+  for (const [size, metrics] of [
+    ['1440 by 900', wideAt(1440)],
+    ['720 by 450', { width: 720, height: 450, deviceScaleFactor: 2 }],
+  ] as const) {
+    await walk(
+      `state: with release_phone_retention on at ${size}, Retention and a video's retention are as before`,
+      () =>
+        withFlags(phoneRetentionFlags, async () => {
+          await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+          await goTo({ path: twoPicksPath, page: false })
+          await waitFor(
+            `document.querySelectorAll('.comparison-legend li').length === 2`,
+            `At ${size} Retention drew no legend`,
+          )
+          const retention = (await evaluate(
+            `document.querySelectorAll('.comparison-pick-remove, .comparison-picked').length`,
+          )) as number
+          await goTo({
+            path: `/app/videos/${encodeURIComponent(newestLongVideo.id)}`,
+            page: false,
+          })
+          const [watching] = await retentionSliders()
+          if (!watching) throw new Error(`At ${size} no audience retention plot`)
+          await on(watching, `function () { this.focus() }`)
+          await send('Input.dispatchKeyEvent', {
+            type: 'keyDown',
+            key: 'End',
+            code: 'End',
+            windowsVirtualKeyCode: 35,
+          })
+          await send('Input.dispatchKeyEvent', {
+            type: 'keyUp',
+            key: 'End',
+            code: 'End',
+            windowsVirtualKeyCode: 35,
+          })
+          const point = (await evaluate(
+            `document.querySelectorAll('.retention-point').length`,
+          )) as number
+          if (retention !== 0 || point !== 0) {
+            throw new Error(
+              `At ${size} Retention shows ${retention} Remove or count, and the video ${point} point rows`,
+            )
+          }
+        }),
+    )
+  }
 
   // stillstats#533: the Change switch drawn as a sliding toggle, with `release_date_range_picker`
   // on, which the stub serves for these steps alone, on the sample

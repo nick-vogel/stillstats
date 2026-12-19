@@ -3,7 +3,7 @@ import {
   type RetentionCurvesAnswer,
   type VideoFormatFilter,
 } from '@creator-analytics/api-types'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { type RefObject, useEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { track } from './analytics.ts'
@@ -15,6 +15,7 @@ import { LaunchSwatch } from './LaunchChart.tsx'
 import { ListSelect } from './ListSelect.tsx'
 import { loadingText } from './loading.ts'
 import { LoadingStatus, Placeholder } from './Placeholder.tsx'
+import { usePhoneWidth } from './phone-width.ts'
 import { pageSizeOf, usePreferences, visibilityOf } from './preferences.ts'
 import { notProcessedText } from './processing.ts'
 import { retentionAxisOf, retentionScaleLabelsOf } from './retention.ts'
@@ -34,8 +35,10 @@ import {
   isPickNotHeld,
   isPickRefused,
   type LegendEntry,
+  pickedCountOf,
   pickerText,
   picksAfterToggleOf,
+  picksText,
 } from './retention-comparison.ts'
 import { comparisonPlotDefinitionOf } from './retention-plot.ts'
 import {
@@ -90,6 +93,63 @@ function Legend({ entries }: { entries: LegendEntry[] }) {
         </li>
       ))}
     </ul>
+  )
+}
+
+/**
+ * The picks on a phone with `release_phone_retention` on (stillstats#576), in the legend's place
+ * before the candidate list: how many are picked out of the limit, a status that says the new
+ * count once on each change, then each pick in its line's colour with its title, its read date or
+ * why none, and its "Remove" button, named "Remove" and the title. The entries are the legend's,
+ * less any pick the address no longer holds, so a removed pick leaves the list at once, before
+ * the read of the rest lands.
+ */
+function Picks({
+  entries,
+  count,
+  list,
+  onRemove,
+}: {
+  entries: LegendEntry[]
+  count: number
+  list: RefObject<HTMLUListElement | null>
+  onRemove: (videoId: string) => void
+}) {
+  return (
+    <>
+      <p className="comparison-picked" role="status">
+        {pickedCountOf(count)}
+      </p>
+      {entries.length > 0 && (
+        <ul
+          className="comparison-legend comparison-picks"
+          aria-label={comparisonText.legend}
+          ref={list}
+        >
+          {entries.map(({ videoId, title, position, drawn, detail }) => (
+            <li key={videoId}>
+              <span className="comparison-pick-swatch">
+                {drawn && <LaunchSwatch position={position} />}
+              </span>
+              <span className="comparison-pick-text">
+                <span className="comparison-legend-title">{title}</span>{' '}
+                <span className="comparison-legend-detail">{detail}</span>
+              </span>
+              <Button
+                variant="quiet"
+                type="button"
+                className="comparison-pick-remove"
+                data-remove-pick={videoId}
+                onClick={() => onRemove(videoId)}
+              >
+                {picksText.remove}
+                <span className="visually-hidden"> {title}</span>
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
   )
 }
 
@@ -170,11 +230,21 @@ export function RetentionComparison({
   channelId,
   route,
   navigate,
+  phoneRetention = false,
 }: {
   channelId: string | null
   route: Route
   navigate: Navigate
+  /** Whether `release_phone_retention` is on (stillstats#576), which App reads: off when absent. */
+  phoneRetention?: boolean | undefined
 }) {
+  // Below 40rem with the flag on, the legend is the picks, each with its Remove button.
+  const phone = usePhoneWidth()
+  const picksShown = phoneRetention && phone
+  const picksList = useRef<HTMLUListElement>(null)
+  // The pick whose Remove button takes focus once a removal renders, or the picker's heading when
+  // none is left.
+  const focusAfterRemove = useRef<{ videoId: string } | 'heading' | null>(null)
   const picks = useMemo(() => route.curves ?? [], [route.curves])
   const picksKey = picks.join(',')
   const [view, setView] = useState<ComparisonView | null>(null)
@@ -252,6 +322,32 @@ export function RetentionComparison({
     navigate(routeWithCurves(route, picksAfterToggleOf(picks, videoId)))
   }
 
+  // The legend's entries the address still picks, in pick order.
+  const pickEntries =
+    view?.kind === 'compared' ? view.legend.filter(({ videoId }) => picks.includes(videoId)) : []
+
+  /** Removes a pick from its legend button, as clearing its box does, and moves focus on. */
+  function removePick(videoId: string) {
+    const at = pickEntries.findIndex((entry) => entry.videoId === videoId)
+    const next = pickEntries[at + 1] ?? pickEntries[at - 1]
+    focusAfterRemove.current = next ? { videoId: next.videoId } : 'heading'
+    toggle(videoId)
+  }
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the picks' key stands for the picks.
+  useEffect(() => {
+    const target = focusAfterRemove.current
+    if (target === null) return
+    focusAfterRemove.current = null
+    if (target === 'heading') {
+      pickerHeading.current?.focus()
+      return
+    }
+    picksList.current
+      ?.querySelector<HTMLElement>(`[data-remove-pick="${CSS.escape(target.videoId)}"]`)
+      ?.focus()
+  }, [picksKey])
+
   function clearPicks() {
     pickChanged.current = true
     navigate(routeWithCurves(route, []))
@@ -286,9 +382,20 @@ export function RetentionComparison({
               <ComparisonChart view={view} />
             )}
             <p className="retention-caption">{comparisonText.explanation}</p>
-            <div className="comparison-legend-place">
-              {view.legend.length > 0 && <Legend entries={view.legend} />}
-            </div>
+            {picksShown ? (
+              <div className="comparison-legend-place comparison-picks-place">
+                <Picks
+                  entries={pickEntries}
+                  count={picks.length}
+                  list={picksList}
+                  onRemove={removePick}
+                />
+              </div>
+            ) : (
+              <div className="comparison-legend-place">
+                {view.legend.length > 0 && <Legend entries={view.legend} />}
+              </div>
+            )}
           </>
         )}
       </section>

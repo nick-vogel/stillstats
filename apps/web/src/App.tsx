@@ -671,6 +671,8 @@ export function App({
   }
   // Whether the date range picker epic's choices are on (stillstats#496).
   const dateRangePicker = flagOf(clientSettings, 'release_date_range_picker')
+  // Whether Retention's phone layout is on (stillstats#576), below 40rem alone.
+  const phoneRetention = flagOf(clientSettings, 'release_phone_retention')
   // Before useRoute, whose read of the address drops the parameter, so a reload thanks no one twice.
   const [supportThanks] = useState(() => supportThanksOf(window.location.search))
   const [route, navigate] = useRoute(dateRangePicker)
@@ -1666,6 +1668,7 @@ export function App({
                           dateRangePicker={dateRangePicker}
                           channelBounds={channelBounds}
                           onBounds={takeListBounds}
+                          phoneRetention={phoneRetention}
                         />
                       </Suspense>
                     ) : screenShown && route.retention ? (
@@ -1674,6 +1677,7 @@ export function App({
                           channelId={shownChannelId}
                           route={route}
                           navigate={navigate}
+                          phoneRetention={phoneRetention}
                         />
                       </Suspense>
                     ) : screenShown && route.audience ? (
