@@ -151,13 +151,16 @@ describe('the channel screen puts the charted figure first on a phone (stillstat
 
     await press(container, 'Watch hours')
 
+    // These days draw no other chart, so with all three on no card under it can add one, and the
+    // heading goes; the order stays.
     expect(orderIn(container).slice(0, 5)).toEqual([
       'engagedViews',
       'watchTime',
       'views',
       'charts',
-      '+',
+      'revenue',
     ])
+    expect(orderIn(container)).not.toContain('+')
 
     vi.mocked(track).mockClear()
     await press(container, 'Views')
@@ -274,6 +277,24 @@ describe('the channel screen puts the charted figure first on a phone (stillstat
 
     expect(placeholderTypes.slice(0, 3)).toEqual(['engagedViews', 'charts', '+'])
     expect(placeholderTypes).toEqual(orderIn(rendered.container))
+  })
+
+  test('with no remaining metric card able to add a chart, as revenue before consent, neither the placeholder nor the landed summary shows "Add a chart"', async () => {
+    setViewport(phone)
+    const api = chartFirstApi(true, customLayout(['engagedViews', 'charts', 'revenue']))
+    const held = api.hold('GET /api/channels/c-1/summary')
+    rendered = await renderApp()
+    const placeholderTypes = [
+      ...rendered.container.querySelectorAll('.placeholders .summary-grid > *'),
+    ].map((child) =>
+      child.classList.contains('summary-add-chart') ? '+' : (child as HTMLElement).dataset.cardType,
+    )
+
+    held.release()
+    await settle()
+
+    expect(placeholderTypes).toEqual(['engagedViews', 'charts', 'revenue'])
+    expect(orderIn(rendered.container)).toEqual(['engagedViews', 'charts', 'revenue'])
   })
 
   test('across a resize at 40rem the summary changes between the saved order and the phone order', async () => {

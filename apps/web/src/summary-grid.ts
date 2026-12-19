@@ -151,8 +151,9 @@ export const addChartHeading = 'Add a chart'
  * The channel summary's order on a phone with `release_phone_controls` on (stillstats#571, #568's
  * decision 3, `docs/research/filters-and-controls.md`, "C. Chart first"): the cards whose chart is
  * among `shown`, the charted figures, in the layout's order, then the charts card; then the other
- * metric cards, which "Add a chart" heads (`addChartKey`, the first of them, or null with none),
- * each in the layout's order; then every other card, the Subscribers total, "Get more views" and
+ * metric cards, each in the layout's order, which "Add a chart" heads (`addChartKey`, the first of
+ * them) when any one of them has a chart among `available`, the charts that can draw, and null when
+ * none can, as revenue before consent or impressions before the stored history starts; then every other card, the Subscribers total, "Get more views" and
  * the numbers table, in the layout's order. A card is charted when any of its charts shows: the
  * revenue card with RPM, the Subscribers card with net subscribers. A chart shown with no card of
  * its own in the layout puts the charts card first. A layout with no charts card, or with every
@@ -162,6 +163,7 @@ export const addChartHeading = 'Add a chart'
 export function chartFirstOrderOf<Item extends { type: CardType; key: string }>(
   items: readonly Item[],
   shown: readonly ChartCard[],
+  available: readonly ChartCard[],
 ): { items: Item[]; addChartKey: string | null } | null {
   if (shown.length === 0 || !items.some(({ type }) => type === 'charts')) return null
   const charted = ({ type }: Item) => cardChartsOf(type).some((chart) => shown.includes(chart))
@@ -171,5 +173,11 @@ export function chartFirstOrderOf<Item extends { type: CardType; key: string }>(
   const rest = items.filter(
     (item) => !charted(item) && item.type !== 'charts' && !isMetricCard(item.type),
   )
-  return { items: [...lead, ...charts, ...add, ...rest], addChartKey: add[0]?.key ?? null }
+  const addable = add.some(({ type }) =>
+    cardChartsOf(type).some((chart) => available.includes(chart)),
+  )
+  return {
+    items: [...lead, ...charts, ...add, ...rest],
+    addChartKey: addable ? (add[0]?.key ?? null) : null,
+  }
 }

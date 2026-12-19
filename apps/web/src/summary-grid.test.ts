@@ -9,6 +9,7 @@ import {
   type BuiltInLayoutKey,
   type CardType,
   cardTypes,
+  chartCards,
   isMetricCard,
   type Layout,
   type MetricCardType,
@@ -276,7 +277,7 @@ describe('chartFirstOrderOf (stillstats#571)', () => {
   const everything = itemsOf(appliedCopyOf('everything').cards.map(({ type }) => type))
 
   test('in Everything with engaged views charted, its card and the charts lead, the other metric cards follow, then the Subscribers total, "Get more views" and the numbers table', () => {
-    const order = chartFirstOrderOf(everything, ['engagedViews'])
+    const order = chartFirstOrderOf(everything, ['engagedViews'], chartCards)
 
     expect(typesOf(order)).toEqual([
       'engagedViews',
@@ -297,28 +298,27 @@ describe('chartFirstOrderOf (stillstats#571)', () => {
   })
 
   test('several charted figures keep the layout order, whatever order the charts were chosen in', () => {
-    const order = chartFirstOrderOf(everything, ['views', 'watchTime'])
+    const order = chartFirstOrderOf(everything, ['views', 'watchTime'], chartCards)
 
     expect(typesOf(order)?.slice(0, 4)).toEqual(['watchTime', 'views', 'charts', 'engagedViews'])
     expect(order?.addChartKey).toBe('0')
   })
 
   test('the RPM chart charts the revenue card, and the net subscribers chart the Subscribers card', () => {
-    expect(typesOf(chartFirstOrderOf(everything, ['rpm']))?.slice(0, 2)).toEqual([
+    expect(typesOf(chartFirstOrderOf(everything, ['rpm'], chartCards))?.slice(0, 2)).toEqual([
       'revenue',
       'charts',
     ])
-    expect(typesOf(chartFirstOrderOf(everything, ['subscribers']))?.slice(0, 3)).toEqual([
-      'subscribers',
-      'charts',
-      'engagedViews',
-    ])
+    expect(
+      typesOf(chartFirstOrderOf(everything, ['subscribers'], chartCards))?.slice(0, 3),
+    ).toEqual(['subscribers', 'charts', 'engagedViews'])
   })
 
   test('in a custom layout the trailing cards keep their saved order among themselves', () => {
     const order = chartFirstOrderOf(
       itemsOf(['numbersTable', 'getMoreViews', 'watchTime', 'subscribers', 'charts', 'revenue']),
       ['revenue'],
+      chartCards,
     )
 
     expect(typesOf(order)).toEqual([
@@ -335,6 +335,7 @@ describe('chartFirstOrderOf (stillstats#571)', () => {
     const order = chartFirstOrderOf(
       itemsOf(appliedCopyOf('revenue_only').cards.map(({ type }) => type)),
       ['revenue'],
+      chartCards,
     )
 
     expect(typesOf(order)).toEqual(['revenue', 'charts', 'getMoreViews', 'numbersTable'])
@@ -342,17 +343,42 @@ describe('chartFirstOrderOf (stillstats#571)', () => {
   })
 
   test('a chart shown with no card of its own in the layout puts the charts first', () => {
-    const order = chartFirstOrderOf(itemsOf(['watchTime', 'charts', 'numbersTable']), ['views'])
+    const order = chartFirstOrderOf(
+      itemsOf(['watchTime', 'charts', 'numbersTable']),
+      ['views'],
+      chartCards,
+    )
 
     expect(typesOf(order)).toEqual(['charts', 'watchTime', 'numbersTable'])
     expect(order?.addChartKey).toBe('0')
   })
 
+  test('with no other metric card able to add a chart, the order holds and there is no "Add a chart"', () => {
+    const order = chartFirstOrderOf(
+      itemsOf(['engagedViews', 'charts', 'revenue', 'impressions', 'ctr']),
+      ['engagedViews'],
+      ['engagedViews', 'views'],
+    )
+
+    expect(typesOf(order)).toEqual(['engagedViews', 'charts', 'revenue', 'impressions', 'ctr'])
+    expect(order?.addChartKey).toBeNull()
+
+    // When any one of them can, "Add a chart" heads the first, which need not be the one that can.
+    const some = chartFirstOrderOf(
+      itemsOf(['engagedViews', 'charts', 'revenue', 'watchTime']),
+      ['engagedViews'],
+      ['engagedViews', 'watchTime'],
+    )
+
+    expect(typesOf(some)).toEqual(['engagedViews', 'charts', 'revenue', 'watchTime'])
+    expect(some?.addChartKey).toBe('2')
+  })
+
   test('a layout with no charts card, or with every chart off, keeps its saved order', () => {
     const noCharts = everything.filter(({ type }) => type !== 'charts')
 
-    expect(chartFirstOrderOf(noCharts, ['engagedViews'])).toBeNull()
-    expect(chartFirstOrderOf(everything, [])).toBeNull()
+    expect(chartFirstOrderOf(noCharts, ['engagedViews'], chartCards)).toBeNull()
+    expect(chartFirstOrderOf(everything, [], chartCards)).toBeNull()
   })
 })
 

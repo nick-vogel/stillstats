@@ -29,7 +29,7 @@ import { useChartToggles } from './chart-choice.ts'
 import { endedText } from './history.ts'
 import { EmptyGrid, LayoutChoice } from './LayoutChoice.tsx'
 import { loadingText } from './loading.ts'
-import { chartOrderOf, chartsHeldOf } from './metric-charts.ts'
+import { chartOrderOf, chartsExpectedOf, chartsHeldOf } from './metric-charts.ts'
 import type { MetricSet } from './metric-set.ts'
 import {
   AfterPublishPlaceholder,
@@ -295,7 +295,7 @@ function SummaryFiguresView({
     </p>
   )
   const placed = summaryGridOf(layoutOf(saved), view, edit)
-  const chartFirst = phone && !edit ? chartFirstOrderOf(placed, shown) : null
+  const chartFirst = phone && !edit ? chartFirstOrderOf(placed, shown, choice?.charts ?? []) : null
   const grid = (
     <SummaryGrid
       items={chartFirst?.items ?? placed}
@@ -355,8 +355,9 @@ function SummaryFiguresView({
  * numbers table's none for the line on other sources, which a revenue heading holds instead
  * (stillstats#383).
  * Below 40rem with `phoneControls` on it holds the phone's chart-first order (stillstats#571) over
- * the charts it holds the places of (`chartsHeldOf`), with "Add a chart"'s place, so the cards land
- * where their places were whenever the charts it expects are the ones that draw.
+ * the charts it holds the places of (`chartsHeldOf`), with "Add a chart"'s place while a card under
+ * it has a chart it expects to draw (`chartsExpectedOf`), so the cards land where their places were
+ * whenever the charts it expects are the ones that draw.
  */
 function ChannelSummaryPlaceholder({
   route,
@@ -377,16 +378,18 @@ function ChannelSummaryPlaceholder({
   // The charts' and their toggles' places follow the layout's cards, as they land (stillstats#394).
   const chartOrder = chartOrderOf(layoutOf(saved).cards)
   const places = summaryPlacesOf(layoutOf(saved))
+  const metrics = metricSetOf(saved)
   const chartFirst = phone
     ? chartFirstOrderOf(
         places,
         chartsHeldOf(
           chartChoiceOf(route, saved),
-          metricSetOf(saved),
+          metrics,
           revenueConsented,
           chartOrder,
           subscribersCard,
         ),
+        chartsExpectedOf(metrics, revenueConsented, chartOrder, subscribersCard),
       )
     : null
   return (
