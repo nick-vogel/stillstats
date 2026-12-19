@@ -51,7 +51,7 @@ export function OptionsSheetButton({
       aria-expanded={sheet.open}
       onClick={() => sheet.setOpen(true)}
     >
-      <SlidersHorizontalIcon className="size-4" aria-hidden="true" />
+      <SlidersHorizontalIcon className="size-4 shrink-0" aria-hidden="true" />
       <span>{text}</span>
     </button>
   )

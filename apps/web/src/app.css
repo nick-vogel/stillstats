@@ -3839,6 +3839,17 @@
   font-size: 0.9375rem;
 }
 
+/* A segmented control in the sheet, such as "Group by": each segment a 44px target, its label
+   centred, and with less inline padding than the toolbar's, so four segments fit a 320px window's
+   sheet inside their border. The toolbar's and its placeholder's segments keep their own sizes. */
+.options-sheet [data-slot="radio-group-item"] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  padding-inline: 0.5rem;
+}
+
 .options-sheet-footer {
   flex: none;
   display: flex;

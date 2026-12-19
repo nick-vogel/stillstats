@@ -12754,6 +12754,26 @@ try {
                   }
                   if (!opened.focusInside)
                     problems.push(`${where} focus did not move into the sheet`)
+                  // Adversarial pass 1, finding 1: every control in the sheet is a 44px target and
+                  // "Group by"'s segments stay inside its border at 320 wide.
+                  const segments = (await evaluate(`(() => {
+                    const group = ${optionsSheet}.querySelector('[data-slot="radio-group"]')
+                    if (!group) return null
+                    const box = group.getBoundingClientRect()
+                    const items = [...group.querySelectorAll('[data-slot="radio-group-item"]')].map((item) => item.getBoundingClientRect())
+                    return {
+                      fits: group.scrollWidth <= group.clientWidth && items.every((item) => item.left >= box.left - 0.5 && item.right <= box.right + 0.5),
+                      shortest: Math.min(...items.map((item) => item.height)),
+                    }
+                  })()`)) as { fits: boolean; shortest: number } | null
+                  if (
+                    screen === 'the channel screen' &&
+                    (!segments?.fits || segments.shortest < 43.5)
+                  ) {
+                    problems.push(
+                      `${where} "Group by" in the sheet reads ${JSON.stringify(segments)}`,
+                    )
+                  }
                   if (
                     !inWindow(opened.sheet, opened.window) ||
                     Math.abs(opened.sheet.bottom - opened.window.height) > 1 ||
@@ -12883,6 +12903,7 @@ try {
                     words,
                     button: box,
                     labelInside: labelBoxes.every((r) => r.left >= box.left - 0.5 && r.right <= box.right + 0.5),
+                    icon: (() => { const r = button.querySelector('svg').getBoundingClientRect(); return { width: r.width, height: r.height } })(),
                     rowHeight: row.getBoundingClientRect().height,
                     overflow: document.documentElement.scrollWidth > innerWidth + 1,
                   }
@@ -12891,6 +12912,7 @@ try {
                   words: Box[]
                   button: Box
                   labelInside: boolean
+                  icon: { width: number; height: number }
                   rowHeight: number
                   overflow: boolean
                 } | null
@@ -12908,8 +12930,12 @@ try {
                     word.bottom > read.button.top + 0.5 &&
                     word.top < read.button.bottom - 0.5,
                 )
+                // Adversarial pass 1, finding 2: the icon keeps its 16px square under the width cap.
+                const squashed =
+                  Math.abs(read.icon.width - 16) > 0.5 || Math.abs(read.icon.height - 16) > 0.5
                 if (
                   meets ||
+                  squashed ||
                   !read.labelInside ||
                   read.overflow ||
                   Math.abs(read.rowHeight - 44) > 0.5
