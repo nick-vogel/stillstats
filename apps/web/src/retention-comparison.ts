@@ -45,6 +45,21 @@ export const pickerText = {
 }
 
 /**
+ * The phone's picks above the candidate list (stillstats#576): the count of picks out of the limit,
+ * and each pick's legend button, "Remove" and its title. Drafts from
+ * `docs/research/filters-and-controls.md`, "What the three directions share", for Nick's word for
+ * word approval on stillstats#576's pull request.
+ */
+export const picksText = {
+  remove: 'Remove',
+}
+
+/** The count of picks out of the limit, as "2 of 5 picked". Draft, as `picksText`. */
+export function pickedCountOf(count: number): string {
+  return `${count} of ${maxComparedCurves} picked`
+}
+
+/**
  * The note while the daily refresh fills the channel's stored curves, with how many published
  * uploads it has not read, in the locale's digits. Approved word for word in creator-analytics#936
  * (#951).
