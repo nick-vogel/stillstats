@@ -8,6 +8,7 @@ import {
   type Route,
   routeAfterFailedSave,
   routeOf,
+  routeTemplateOf,
   routeToAdminFeedback,
   routeToAdminGrants,
   routeToAudience,
@@ -1374,5 +1375,23 @@ describe('the sponsor report route (creator-analytics#956)', () => {
     expect(routeToFeedback(routeOf('videos/Kp4xW9rT2mE/sponsor-report', '')).feedback).toBe(
       'video_detail',
     )
+  })
+})
+
+describe("the route template OpenPanel's events carry as their path (stillstats#223)", () => {
+  const base = import.meta.env.BASE_URL
+
+  test.each([
+    [`${base}videos/sampleVid01`, `${base}videos/:id`],
+    [`${base}videos/sampleVid01/sponsor-report`, `${base}videos/:id/sponsor-report`],
+    [`${base}profile`, `${base}settings`],
+    [`${base}audience`, `${base}audience`],
+    [`${base}admin/grants`, `${base}admin/grants`],
+    // A path that names no screen is the list, so a typed address never reaches an event.
+    [`${base}UCsampleChannelId0000001`, base],
+    [`${base}videos/sampleVid01/extra`, base],
+    ['/outside-the-base', base],
+  ])('%s reads as %s', (pathname, template) => {
+    expect(routeTemplateOf(pathname)).toBe(template)
   })
 })
