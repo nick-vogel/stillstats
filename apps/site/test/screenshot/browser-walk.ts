@@ -12223,9 +12223,8 @@ try {
     // chart and a second press moves it back, focus staying on the card's button each time. A layout
     // with no charts card and one with every chart off keep their saved order on a phone, and
     // Everything, Revenue only and a custom layout keep their saved order at 1440x900 and 720x450
-    // with the flag on and at 375x812 and 360x640 with it off. Whether the chart is in view on the
-    // first screen is not held here: on the sample channel the bar, the engaged views card and the
-    // charts card's toolbar put the plot below the fold, and #572 moves the toolbar into a sheet.
+    // with the flag on and at 375x812 and 360x640 with it off. The plot starting on the first
+    // screen at 375x812 is #572's step below, and 360x640 and 320x568 are #583's.
     {
       const chartFirstFlags = { release_date_range_picker: true, release_phone_controls: true }
       const chartFirstOffFlags = { release_date_range_picker: true, release_phone_controls: false }
@@ -12526,6 +12525,364 @@ try {
                         `${layoutName} at ${label} with the flag ${flagName}: the summary runs ${JSON.stringify(read?.order)}, not ${JSON.stringify(expected)}`,
                       )
                     }
+                  }
+                }
+              }),
+            )
+          }
+          if (problems.length > 0) throw new Error(problems.join('; '))
+        },
+      )
+
+      // stillstats#572: below 40rem with `release_phone_controls` on, the charts card's heading
+      // toggles, "Group by" and "Show numbers as" move into the Chart options sheet, whose button
+      // sits on the first chart's heading and names the grouping and mode. At 375x812, light and
+      // dark, with Last 28 days and 2025, the top of the charted figure's plot is inside the first
+      // screen with the page at its top (#583 holds 360x640 and 320x568). At 375x812 and 320x568,
+      // on the channel screen and one video, a real press opens the sheet with its choices in
+      // order (no "Group by" on one video), focus moves inside it, Tab stays inside it, its title,
+      // Close and Done sit inside the window at its foot, a real press on a choice changes the chart
+      // behind it and the button, and Done, Close and Escape each close it with focus back on the
+      // button. From 40rem up with the flag on, and below it with the flag off, the charts card
+      // keeps its toggles and toolbar and has no Chart options button.
+      const optionsSheet = `document.querySelector('[data-slot="chart-options-sheet"]')`
+      type OptionsButtonRead = {
+        name: string | null
+        text: string
+        button: Box
+        heading: Box | null
+        plot: Box | null
+        window: { width: number; height: number }
+        scrollY: number
+      }
+      /** The Chart options button in `scope`, with the first chart's heading and plot boxes. */
+      const readOptionsButton = (scope: string) =>
+        evaluate(`(() => {
+          const scope = [...document.querySelectorAll(${JSON.stringify(scope)})].find((each) => !each.closest('.placeholders'))
+          const button = scope && [...scope.querySelectorAll('button')].find((each) => (each.getAttribute('aria-label') ?? '').startsWith('Chart options, '))
+          if (!button) return null
+          const boxOf = (el) => {
+            if (!el) return null
+            const r = el.getBoundingClientRect()
+            return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }
+          }
+          const first = scope.querySelector('.metric-chart')
+          return {
+            name: button.getAttribute('aria-label'),
+            text: button.textContent,
+            button: boxOf(button),
+            heading: boxOf(button.closest('.metric-chart-heading')?.querySelector('h2')),
+            plot: boxOf(first?.querySelector('.chart')),
+            window: { width: innerWidth, height: innerHeight },
+            scrollY,
+          }
+        })()`) as Promise<OptionsButtonRead | null>
+      const summaryCharts = '.summary-grid [data-card-type="charts"]'
+      const videoCharts = 'section.metric-charts'
+      /** Waits for the Chart options button in `scope`, and fails, naming `what`, without one. */
+      async function optionsButtonIn(scope: string, what: string): Promise<OptionsButtonRead> {
+        for (let attempt = 0; attempt < 50; attempt++) {
+          const read = await readOptionsButton(scope)
+          if (read) return read
+          await delay(100)
+        }
+        throw new Error(`${what}: no Chart options button`)
+      }
+      /** A real press at the centre of the Chart options button in `scope`, scrolled into view. */
+      async function pressOptionsButton(scope: string, what: string): Promise<void> {
+        const read = await optionsButtonIn(scope, what)
+        const button = await buttonWithin(scope, read.name ?? '')
+        await on(button, `function () { this.scrollIntoView({ block: 'center' }) }`)
+        await delay(settleMs)
+        const { x, y } = await centreOf(button)
+        await pressAt(x, y)
+        await waitFor(`${optionsSheet} !== null`, `${what}: a press opened no Chart options sheet`)
+        await delay(settleMs)
+      }
+      type SheetRead = {
+        labels: string[]
+        focusInside: boolean
+        sheet: Box
+        title: Box | null
+        close: Box | null
+        done: Box | null
+        window: { width: number; height: number }
+      }
+      const readSheet = () =>
+        evaluate(`(() => {
+          const sheet = ${optionsSheet}
+          if (!sheet) return null
+          const boxOf = (el) => {
+            if (!el) return null
+            const r = el.getBoundingClientRect()
+            return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }
+          }
+          return {
+            labels: [...sheet.querySelectorAll('.options-sheet-body [aria-labelledby]')].map((group) => document.getElementById(group.getAttribute('aria-labelledby'))?.textContent ?? '?'),
+            focusInside: sheet.contains(document.activeElement),
+            sheet: boxOf(sheet),
+            title: boxOf(sheet.querySelector('.options-sheet-title')),
+            close: boxOf(sheet.querySelector('.options-sheet-close')),
+            done: boxOf(sheet.querySelector('.options-sheet-done')),
+            window: { width: innerWidth, height: innerHeight },
+          }
+        })()`) as Promise<SheetRead | null>
+      const inWindow = (box: Box | null, window: { width: number; height: number }) =>
+        box !== null &&
+        box.top >= -0.5 &&
+        box.left >= -0.5 &&
+        box.bottom <= window.height + 0.5 &&
+        box.right <= window.width + 0.5
+      /** Fails, naming `what`, unless the sheet closed and focus is on the button named `name`. */
+      async function closedOnButton(name: string, what: string): Promise<void> {
+        await waitFor(`${optionsSheet} === null`, `${what}: the sheet did not close`, 30)
+        await delay(settleMs)
+        const focused = await focusedRoleAndName()
+        if (focused !== `button ${name}`) {
+          throw new Error(`${what}: focus is on ${focused}, not the button "${name}"`)
+        }
+      }
+      /** A real press on the button named `name` inside the open sheet. */
+      async function pressInSheet(name: string): Promise<void> {
+        const button = await buttonWithin('[data-slot="chart-options-sheet"]', name)
+        await on(button, `function () { this.scrollIntoView({ block: 'nearest' }) }`)
+        const { x, y } = await centreOf(button)
+        await pressAt(x, y)
+        await delay(settleMs)
+      }
+
+      await walk(
+        "state: on a phone the charted figure's plot starts on the first screen, under the Chart options button (stillstats#572)",
+        () =>
+          withFlags(chartFirstFlags, () =>
+            withNoChartChoice(async () => {
+              const problems: string[] = []
+              try {
+                for (const colorScheme of ['light', 'dark'] as const) {
+                  await send('Emulation.setEmulatedMedia', {
+                    features: [{ name: 'prefers-color-scheme', value: colorScheme }],
+                  })
+                  await send('Emulation.setDeviceMetricsOverride', { ...narrow, mobile: true })
+                  for (const [rangeName, path] of chartFirstWindows) {
+                    const where = `${rangeName} at 375x812 in ${colorScheme} mode:`
+                    await goTo({ path, page: false })
+                    await landed()
+                    await evaluate('window.scrollTo(0, 0)')
+                    const read = await optionsButtonIn(summaryCharts, where)
+                    if (!read.plot || !read.heading) {
+                      problems.push(
+                        `${where} the first chart is missing parts: ${JSON.stringify(read)}`,
+                      )
+                      continue
+                    }
+                    console.log(
+                      `stillstats#572 ${where} button "${read.text}" at ${Math.round(read.button.top)} to ${Math.round(read.button.bottom)}, plot top ${Math.round(read.plot.top)} of ${read.window.height}`,
+                    )
+                    if (read.scrollY !== 0 || read.plot.top >= read.window.height) {
+                      problems.push(
+                        `${where} the plot's top is not on the first screen: ${JSON.stringify(read)}`,
+                      )
+                    }
+                    if (
+                      read.button.right > read.window.width + 0.5 ||
+                      read.button.bottom > read.plot.top + 0.5 ||
+                      read.button.top > read.heading.bottom ||
+                      read.button.bottom < read.heading.top
+                    ) {
+                      problems.push(
+                        `${where} the button does not sit on the first chart's heading: ${JSON.stringify(read)}`,
+                      )
+                    }
+                    if (
+                      (await evaluate(
+                        `document.querySelector(${JSON.stringify(summaryCharts)})?.querySelector('.chart-toggles, .metric-charts-toolbar, .metric-charts-modes') !== null`,
+                      )) === true
+                    ) {
+                      problems.push(`${where} the charts card still holds its toggles or toolbar`)
+                    }
+                  }
+                }
+              } finally {
+                await send('Emulation.setEmulatedMedia', {
+                  features: [{ name: 'prefers-color-scheme', value: 'light' }],
+                })
+              }
+              if (problems.length > 0) throw new Error(problems.join('; '))
+            }),
+          ),
+      )
+
+      await walk(
+        'state: on a phone the Chart options sheet holds the choices in order, keeps focus inside, changes the chart behind it, and gives focus back (stillstats#572)',
+        () =>
+          withFlags(chartFirstFlags, () =>
+            withNoChartChoice(async () => {
+              const problems: string[] = []
+              for (const [label, metrics] of [
+                ['375x812', narrow],
+                ['320x568', { width: 320, height: 568, deviceScaleFactor: 2 }],
+              ] as const) {
+                await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: true })
+                for (const [screen, path, scope, expected] of [
+                  [
+                    'the channel screen',
+                    '/app/?window=custom&from=2025-01-01&to=2025-12-31',
+                    summaryCharts,
+                    ['Show charts', 'Group by', 'Show numbers as'],
+                  ],
+                  [
+                    'one video',
+                    `/app/videos/${encodeURIComponent(newestVideo.id)}?window=last28`,
+                    videoCharts,
+                    ['Show charts', 'Show numbers as'],
+                  ],
+                ] as const) {
+                  const where = `On ${screen} at ${label}`
+                  await goTo({ path, page: false })
+                  await waitFor(
+                    `[...document.querySelectorAll(${JSON.stringify(scope)})].some((each) => !each.closest('.placeholders') && each.querySelector('.metric-chart .chart') !== null)`,
+                    `${where} the charts did not land`,
+                  )
+                  const before = await optionsButtonIn(scope, where)
+                  await pressOptionsButton(scope, where)
+                  const opened = await readSheet()
+                  if (!opened) throw new Error(`${where} the sheet did not open`)
+                  if (opened.labels.join('|') !== expected.join('|')) {
+                    problems.push(
+                      `${where} the sheet holds ${JSON.stringify(opened.labels)}, not ${JSON.stringify(expected)}`,
+                    )
+                  }
+                  if (!opened.focusInside)
+                    problems.push(`${where} focus did not move into the sheet`)
+                  if (
+                    !inWindow(opened.sheet, opened.window) ||
+                    Math.abs(opened.sheet.bottom - opened.window.height) > 1 ||
+                    !inWindow(opened.title, opened.window) ||
+                    !inWindow(opened.close, opened.window) ||
+                    !inWindow(opened.done, opened.window)
+                  ) {
+                    problems.push(
+                      `${where} the sheet does not sit at the window's foot: ${JSON.stringify(opened)}`,
+                    )
+                  }
+                  for (let tab = 0; tab < 16; tab++) {
+                    await pressKey('Tab', 9)
+                    try {
+                      await waitFor(
+                        `${optionsSheet}?.contains(document.activeElement) === true`,
+                        'focus outside the sheet',
+                        10,
+                      )
+                    } catch {
+                      problems.push(
+                        `${where} Tab ${tab + 1} left the sheet for ${await focusedRoleAndName()}`,
+                      )
+                      break
+                    }
+                  }
+                  // A real press on a choice changes the chart behind the sheet and the button:
+                  // Running total adds its note under the charts, and Month regroups them.
+                  const noteShown = () =>
+                    evaluate(
+                      `[...document.querySelectorAll(${JSON.stringify(`${scope} p.note`)})].some((note) => !note.closest('.placeholders'))`,
+                    ) as Promise<boolean>
+                  if (await noteShown()) {
+                    problems.push(`${where} the running total note shows before Running total`)
+                  }
+                  await pressInSheet('Running total')
+                  if (screen === 'the channel screen') {
+                    const month = await control('radio', 'Month')
+                    await on(month, `function () { this.scrollIntoView({ block: 'nearest' }) }`)
+                    const { x, y } = await centreOf(month)
+                    await pressAt(x, y)
+                    await delay(settleMs)
+                  }
+                  const wanted =
+                    screen === 'the channel screen'
+                      ? 'Chart options, Monthly · Running total'
+                      : 'Chart options, Running total'
+                  const after = await readOptionsButton(scope)
+                  if (after?.name !== wanted) {
+                    problems.push(
+                      `${where} after the choices the button is named ${JSON.stringify(after?.name)}, not ${JSON.stringify(wanted)} (it was ${JSON.stringify(before.name)})`,
+                    )
+                  }
+                  if (!(await noteShown())) {
+                    problems.push(`${where} the chart behind the sheet shows no running total note`)
+                  }
+                  if ((await readSheet()) === null) {
+                    problems.push(`${where} a choice closed the sheet`)
+                  }
+                  await pressInSheet('Done')
+                  await closedOnButton(wanted, `${where}, Done`)
+                  await pressOptionsButton(scope, where)
+                  await pressKey('Escape', 27)
+                  await closedOnButton(wanted, `${where}, Escape`)
+                  await pressOptionsButton(scope, where)
+                  await pressInSheet('Close chart options')
+                  await closedOnButton(wanted, `${where}, Close`)
+                  // Back to daily for the next screen, as the mode is one saved preference.
+                  await pressOptionsButton(scope, where)
+                  await pressInSheet('Daily')
+                  await pressInSheet('Done')
+                  await closedOnButton(
+                    screen === 'the channel screen'
+                      ? 'Chart options, Monthly'
+                      : 'Chart options, Daily',
+                    `${where}, back to daily`,
+                  )
+                }
+              }
+              if (problems.length > 0) throw new Error(problems.join('; '))
+            }),
+          ),
+      )
+
+      await walk(
+        'state: from 40rem up and with release_phone_controls off, the charts card keeps its toggles and toolbar (stillstats#572)',
+        async () => {
+          const problems: string[] = []
+          const year = '/app/?window=custom&from=2025-01-01&to=2025-12-31'
+          await withFlags(chartFirstFlags, () =>
+            withNoChartChoice(async () => {
+              await send('Emulation.setDeviceMetricsOverride', { ...narrow, mobile: true })
+              await goTo({ path: year, page: false })
+              await landed()
+              await optionsButtonIn(
+                summaryCharts,
+                'Before the parity checks, at 375x812 with the flag on',
+              )
+            }),
+          )
+          for (const [flagName, flags, sizes] of [
+            [
+              'on',
+              chartFirstFlags,
+              [
+                ['1440x900', wideAt(1440), false],
+                ['720x450', { width: 720, height: 450, deviceScaleFactor: 1.5 }, false],
+              ],
+            ],
+            ['off', chartFirstOffFlags, [['375x812', narrow, true]]],
+          ] as const) {
+            await withFlags(flags, () =>
+              withNoChartChoice(async () => {
+                for (const [label, metrics, mobile] of sizes) {
+                  await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile })
+                  await goTo({ path: year, page: false })
+                  await landed()
+                  const read = (await evaluate(`(() => {
+                    const card = [...document.querySelectorAll(${JSON.stringify(summaryCharts)})].find((each) => !each.closest('.placeholders'))
+                    return {
+                      toggles: card?.querySelector('.chart-toggles') !== null,
+                      toolbar: card?.querySelector('.metric-charts-toolbar') !== null,
+                      button: [...(card?.querySelectorAll('button') ?? [])].some((each) => (each.getAttribute('aria-label') ?? '').startsWith('Chart options, ')),
+                    }
+                  })()`)) as { toggles: boolean; toolbar: boolean; button: boolean }
+                  if (!read.toggles || !read.toolbar || read.button) {
+                    problems.push(
+                      `At ${label} with the flag ${flagName} the charts card reads ${JSON.stringify(read)}`,
+                    )
                   }
                 }
               }),

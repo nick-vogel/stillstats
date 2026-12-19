@@ -1161,3 +1161,56 @@ test.each(emptyTexts)(
     expect(mismatched).toEqual([])
   },
 )
+
+// stillstats#572: below 40rem with `release_phone_controls` on, the charts land with no heading
+// toggles and no toolbar, and the Chart options button on the first chart's heading, so the
+// placeholder holds that button's place there instead, holding the text the button lands with.
+describe("the charts placeholder on a phone's Chart options layout (stillstats#572)", () => {
+  function phonePlaceholderOn(route: Route, saved: Preferences, phone: boolean): string {
+    return renderToStaticMarkup(
+      createElement(
+        PreferencesContext,
+        { value: { saved, save: () => {}, settled: async () => {} } },
+        createElement(MetricChartsPlaceholder, { route, part: 'charts', grouped: true, phone }),
+      ),
+    )
+  }
+  const year: Route = {
+    ...defaultRoute,
+    window: 'custom',
+    range: { from: '2025-01-01', to: '2025-12-31' },
+  }
+  const buttonPlace =
+    /<div class="metric-chart-heading"><div class="placeholder placeholder-heading"[^>]*><\/div><div class="placeholder placeholder-options-button"[^>]*><\/div><\/div>/
+
+  test('on a phone the first chart place heads with the button place, and holds no toggles or toolbar', () => {
+    const markup = phonePlaceholderOn(
+      year,
+      { chartGrouping: 'month', chartMode: 'aggregate' },
+      true,
+    )
+
+    expect(buttonPlace.test(markup)).toBe(true)
+    expect(markup.split('<div class="metric-chart"').length - 1).toBe(1)
+    expect(markup.indexOf('metric-chart-heading')).toBeGreaterThan(
+      markup.indexOf('<div class="metric-chart"'),
+    )
+    expect(togglePlacesIn(markup)).toBeNull()
+    expect(markup).not.toContain('placeholder-metric-charts-toolbar')
+
+    // Off the phone layout, the same preferences keep the toggles and toolbar, with no button place.
+    const wide = phonePlaceholderOn(year, { chartGrouping: 'month', chartMode: 'aggregate' }, false)
+    expect(buttonPlace.test(wide)).toBe(false)
+    expect(togglePlacesIn(wide)).not.toBeNull()
+    expect(wide).toContain('placeholder-metric-charts-toolbar')
+  })
+
+  test('with every chart off on a phone, the button place takes a row of its own over the empty line', () => {
+    const markup = phonePlaceholderOn(year, { chartChoice: [] }, true)
+
+    expect(markup).toMatch(
+      /<div class="metric-charts-options"><div class="placeholder placeholder-options-button"[^>]*><\/div><\/div><div class="placeholder placeholder-charts-empty"/,
+    )
+    expect(togglePlacesIn(markup)).toBeNull()
+  })
+})

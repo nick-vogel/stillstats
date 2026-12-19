@@ -102,6 +102,7 @@ import {
   type StepperPosition,
   stepperOf,
 } from './video-step.ts'
+import { usePhoneLayout } from './wide-viewport.ts'
 
 async function readVideoDetail(
   channelId: string,
@@ -243,6 +244,7 @@ function VideoDetailSections({
   onGiveRevenueConsent,
   metrics,
   sections,
+  phone,
 }: {
   answer: VideoDetailAnswer
   route: Route
@@ -250,6 +252,8 @@ function VideoDetailSections({
   onGiveRevenueConsent: () => void
   metrics: MetricSet
   sections: DetailSections
+  /** Whether the charts take the phone's Chart options sheet (`usePhoneLayout`, stillstats#572). */
+  phone: boolean
 }) {
   const adsAndPremiumOnly = rpmAdsAndPremiumOnlyOf(usePreferences().saved)
   const headline = headlineOf(answer, undefined, { adsAndPremiumOnly, metrics })
@@ -271,6 +275,7 @@ function VideoDetailSections({
         shown={shown}
         choice={choice}
         chartOrder={detailCharts}
+        phone={phone}
       />
       {/* From the answer alone, never the window: the same in every date range. */}
       {sections.sincePublish && <SincePublishTable sincePublish={answer.sincePublish} />}
@@ -324,6 +329,7 @@ export function VideoDetailScreen({
   onGiveRevenueConsent,
   revenueConsented = false,
   phoneRetention = false,
+  phoneControls = false,
 }: {
   video: string
   /** The video's detail, or null while it is read. */
@@ -340,8 +346,14 @@ export function VideoDetailScreen({
   revenueConsented?: boolean
   /** Whether `release_phone_retention` is on (stillstats#576), which App reads: off when absent. */
   phoneRetention?: boolean | undefined
+  /**
+   * Whether `release_phone_controls` is on (stillstats#572), which App reads: off when absent.
+   * Below 40rem the charts' controls then open in the Chart options sheet, with no "Group by".
+   */
+  phoneControls?: boolean | undefined
 }) {
   const { saved } = usePreferences()
+  const phone = usePhoneLayout(phoneControls)
   const metrics = metricSetOf(saved)
   const studioLinkView = studioLinkViewOf(saved)
   const sections = detailSectionsOf(metrics)
@@ -395,6 +407,7 @@ export function VideoDetailScreen({
             onGiveRevenueConsent={onGiveRevenueConsent}
             metrics={metrics}
             sections={sections}
+            phone={phone}
           />
         ) : (
           <VideoDetailPlaceholder
@@ -404,6 +417,7 @@ export function VideoDetailScreen({
             metrics={metrics}
             sections={sections}
             revenueConsented={revenueConsented}
+            phone={phone}
           />
         )}
         {!awaiting && sections.audienceRetention && (
@@ -469,6 +483,7 @@ function VideoDetailPlaceholder({
   metrics,
   sections,
   revenueConsented,
+  phone,
 }: {
   video: string
   route: Route
@@ -476,6 +491,8 @@ function VideoDetailPlaceholder({
   metrics: MetricSet
   sections: DetailSections
   revenueConsented: boolean
+  /** Whether the charts' place holds the phone's Chart options button (stillstats#572). */
+  phone: boolean
 }) {
   const head = withHead && (
     <div className="video-detail-head">
@@ -506,6 +523,7 @@ function VideoDetailPlaceholder({
         revenueConsented={revenueConsented}
         charts={detailCharts}
         uploadMarkers={false}
+        phone={phone}
       />
       {sections.sincePublish && (
         <div className="video-detail-section">
@@ -822,6 +840,7 @@ export function VideoDetail({
             onGiveRevenueConsent={onGiveRevenueConsent}
             revenueConsented={revenueConsented}
             phoneRetention={phoneRetention}
+            phoneControls={phoneControls}
           />
         )
       )}

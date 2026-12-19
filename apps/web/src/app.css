@@ -3714,6 +3714,138 @@
   height: calc(0.9375rem * 1.6);
 }
 
+/* The first chart's heading on a phone with `release_phone_controls` on (stillstats issue 572):
+   the heading, then the Chart options button at the row's end, centred on each other. The button
+   is a quiet button at the toggles' 0.9375rem, 2.75rem tall for a finger, and its text never wraps;
+   a long heading wraps beside it instead. Its place in the placeholder is as tall, so the row holds
+   still whatever the button names. With no chart to head, the button takes a row of its own. */
+.metric-chart-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.metric-chart-heading > :first-child {
+  min-width: 0;
+}
+
+.app .options-sheet-button {
+  flex: none;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.875rem;
+  font-size: 0.9375rem;
+  white-space: nowrap;
+}
+
+.metric-charts-options {
+  display: flex;
+}
+
+.placeholder-options-button {
+  flex: none;
+  width: 7.5rem;
+  height: 2.75rem;
+  border-radius: 999px;
+}
+
+/* The phone's options sheet (stillstats issue 572), the Chart options sheet first and the video
+   list's Filters and Columns after it: a modal sheet from the bottom, as the date range picker's
+   (stillstats issue 498), on the same surface and radius. The title and Close stay at its top and
+   Done at its foot while the choices scroll between them, the sheet is never taller than the screen
+   less 3rem, and its foot clears the device's bottom inset. Its portal sits outside `.app`, so its
+   buttons take their sizes here rather than from `.app .button`. Each group's name sits above it
+   as "Group by"'s label does. */
+.options-sheet {
+  --sheet-inset: 1rem;
+  max-height: calc(100dvh - 3rem);
+  border-radius: 1.375rem 1.375rem 0 0;
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
+  background: var(--bg-end);
+}
+
+.options-sheet-header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-inline: var(--sheet-inset);
+  padding: 0.875rem 0 0.75rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.options-sheet-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.5625rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.08;
+  color: var(--ink);
+}
+
+.options-sheet-close {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  margin-inline-end: -0.25rem;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.options-sheet-close:hover {
+  background: var(--bg-glow);
+  color: var(--ink);
+}
+
+.options-sheet-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: grid;
+  align-content: start;
+  gap: 1.25rem;
+  padding: 1rem var(--sheet-inset);
+}
+
+.options-sheet-label {
+  display: block;
+  margin-bottom: 0.35rem;
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+}
+
+.options-sheet .chart-toggles .button,
+.options-sheet .metric-charts-modes .button {
+  min-height: 2.75rem;
+  padding: 0.5rem 1rem;
+  font-size: 0.9375rem;
+}
+
+.options-sheet-footer {
+  flex: none;
+  display: flex;
+  margin-inline: var(--sheet-inset);
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line);
+}
+
+.options-sheet .options-sheet-done {
+  flex: 1 1 auto;
+  min-height: 2.75rem;
+  padding: 0.75rem 1.4rem;
+  font-size: 1rem;
+}
+
 /* A charts card that shares its row with a taller card, the numbers table, grows to the row: its
    tracks keep their own heights at the card's top, so the heading toggles, the "Show numbers as"
    buttons and the empty line do not stretch, landed or held (stillstats issue 291). */
