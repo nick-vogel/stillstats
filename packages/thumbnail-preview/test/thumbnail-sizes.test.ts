@@ -51,8 +51,8 @@ describe('tile geometry', () => {
     }
   })
 
-  it('keeps five landscape tiles and four Shorts tiles', () => {
-    assert.equal(LANDSCAPE_TILES.length, 5)
+  it('keeps six landscape tiles and four Shorts tiles', () => {
+    assert.equal(LANDSCAPE_TILES.length, 6)
     assert.equal(SHORTS_TILES.length, 4)
   })
 
@@ -71,7 +71,7 @@ describe('tile geometry', () => {
   it('measures every landscape tile at 16:9 and every width descending', () => {
     assert.deepEqual(
       LANDSCAPE_TILES.map((t) => t.width),
-      [500, 347, 220, 160, 72],
+      [500, 376, 347, 220, 160, 72],
     )
     assert.ok(LANDSCAPE_TILES.every((t) => t.ratio === '16/9'))
   })
@@ -79,7 +79,7 @@ describe('tile geometry', () => {
   it('measures the Shorts widths as the measurement recorded them', () => {
     assert.deepEqual(
       SHORTS_TILES.map((t) => t.width),
-      [214, 186, 148, 72],
+      [208, 186, 148, 72],
     )
   })
 })
@@ -87,17 +87,17 @@ describe('tile geometry', () => {
 describe('ALLOWED_COPY_NUMBERS', () => {
   it('contains every tile width, every tile height and both master dimensions', () => {
     for (const n of [
-      500, 281, 347, 195, 220, 124, 160, 90, 72, 41, 214, 321, 186, 278, 148, 263, 108, 1280, 720,
-      1080, 1920,
+      500, 281, 376, 211, 347, 195, 220, 124, 160, 90, 72, 41, 208, 311, 186, 278, 148, 263, 108,
+      1280, 720, 1080, 1920,
     ]) {
       assert.ok(ALLOWED_COPY_NUMBERS.has(n), `${n} is missing from the allowed set`)
     }
   })
 
-  it('holds exactly 21 numbers, so nothing is silently added', () => {
+  it('holds exactly 23 numbers, so nothing is silently added', () => {
     // 72 appears in both modes and collapses to one member. A count that drifts
     // means a tile was added or removed without this test being reconsidered.
-    assert.equal(ALLOWED_COPY_NUMBERS.size, 21)
+    assert.equal(ALLOWED_COPY_NUMBERS.size, 23)
   })
 
   it('EXCLUDES 120, 168 and 360, the three disproven design estimates', () => {
@@ -174,14 +174,16 @@ describe('the Shorts crop bands', () => {
  */
 describe('the Shorts title records match the spec, value by value', () => {
   const SPEC = {
-    214: {
+    // Re-measured 2026-12-17 (stillstats#559): 171.59px on a 207.59px cover, shipped as the
+    // 208 tile less the measured 36px.
+    208: {
       fontSizePx: 16,
       fontWeight: 500,
       lineHeightPx: 22,
       lineClamp: 2,
       placement: 'below',
-      gapPx: 9,
-      columnPx: 153,
+      gapPx: 8,
+      columnPx: 172,
     },
     186: {
       fontSizePx: 14,
@@ -215,12 +217,19 @@ describe('the Shorts title records match the spec, value by value', () => {
   it('covers all four Shorts surfaces and no others', () => {
     assert.deepEqual(
       SHORTS_TILES.map((t) => t.width),
-      [214, 186, 148, 72],
+      [208, 186, 148, 72],
     )
   })
 
   for (const tile of SHORTS_TILES) {
     const expected = SPEC[tile.width as keyof typeof SPEC]
+    // A width the spec does not list fails as an assertion rather than crashing collection.
+    if (!expected) {
+      it(`has a spec row for the Shorts ${tile.width} tile`, () => {
+        assert.fail(`the spec lists no Shorts ${tile.width} surface`)
+      })
+      continue
+    }
     it(`sets the Shorts ${tile.width} title to ${expected.fontSizePx}/${expected.fontWeight}/${expected.lineHeightPx}, clamped at ${expected.lineClamp}`, () => {
       assert.equal(tile.title.fontSizePx, expected.fontSizePx)
       assert.equal(tile.title.fontWeight, expected.fontWeight)
@@ -232,6 +241,40 @@ describe('the Shorts title records match the spec, value by value', () => {
       assert.equal(tile.title.placement, expected.placement)
       assert.equal(tile.title.gapPx, expected.gapPx)
       assert.equal(tile.title.columnPx, expected.columnPx)
+    })
+  }
+})
+
+/**
+ * THE TWO GRID TILES, AGAINST THE 2026-12-17 RE-MEASUREMENT (stillstats#559).
+ *
+ * The home feed and a channel's Videos tab were one tile until that measurement, the Videos tab
+ * standing in for a home feed the logged-out harness could not see. Signed in, they differ in box
+ * and in column: the home feed indents its title 44px by an avatar, the Videos tab not at all.
+ * Each value is written out from `docs/research/youtube-title-typography.md`'s amendment, never
+ * read from the module: 331.99px ships as 376 less the 44px indent, and 347.33px as the 347 tile.
+ */
+describe('the home feed and channel videos tiles match the re-measurement', () => {
+  const SPEC = {
+    376: { height: 211, context: 'Home feed', gapPx: 12, columnPx: 332 },
+    347: { height: 195, context: 'Channel videos', gapPx: 12, columnPx: 347 },
+  } as const
+
+  for (const [width, expected] of Object.entries(SPEC)) {
+    it(`draws the ${expected.context} tile at ${width} x ${expected.height}, its title below at ${expected.gapPx} and ${expected.columnPx}px`, () => {
+      const tile = LANDSCAPE_TILES.find((t) => t.width === Number(width))
+      assert.ok(tile, `no ${width}px landscape tile`)
+      assert.equal(tile.height, expected.height)
+      assert.equal(tile.context, expected.context)
+      assert.equal(tile.title.fontSizePx, 16)
+      assert.equal(tile.title.fontWeight, 500)
+      assert.equal(tile.title.lineHeightPx, 22)
+      assert.equal(tile.title.lineClamp, 2)
+      assert.equal(tile.title.placement, 'below')
+      assert.equal(tile.title.gapPx, expected.gapPx)
+      assert.equal(tile.title.columnPx, expected.columnPx)
+      assert.deepEqual(tile.durationBadge, { rightPx: 8, bottomPx: 8 })
+      assert.equal(tile.newBadge, undefined)
     })
   }
 })
