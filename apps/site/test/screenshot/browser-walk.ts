@@ -9867,6 +9867,475 @@ try {
     }),
   )
 
+  // stillstats#570: below 40rem with `release_phone_controls` on, Date range and a labelled Format
+  // select share one row when they fit (375 and 360 wide with Last 28 days and 2025) and Format
+  // wraps below a long date, the Change switch takes its own row, Data through takes its own line
+  // visibly when due, the bar scrolls away with the page, no popup or sheet opens under where the
+  // bar was, Format keeps its value and focus across a resize at 40rem, and from 40rem up (1440x900
+  // and 720x450) and with the flag off at every width the bar is unchanged.
+  {
+    const phoneBarFlags = { release_date_range_picker: true, release_phone_controls: true }
+    const phoneBarOffFlags = { release_date_range_picker: true, release_phone_controls: false }
+    const phone360 = { width: 360, height: 640, deviceScaleFactor: 1.5 }
+    const zoomed720 = { width: 720, height: 450, deviceScaleFactor: 1.5 }
+    const formatSelectExpr = `[...document.querySelectorAll('.controls-bar select')].find((s) => s.labels?.[0]?.textContent?.trim().startsWith('Format')) ?? null`
+
+    await walk(
+      'state: the phone controls bar shares Date range and Format, gives Change its row, and scrolls away (stillstats#570)',
+      () =>
+        withFlags(phoneBarFlags, async () => {
+          type Box = { top: number; bottom: number; left: number; right: number }
+          type PhoneBarRead = {
+            overflow: boolean
+            bar: Box
+            date: Box | null
+            format: Box | null
+            change: Box | null
+            processed: (Box & { textVisible: boolean }) | null
+          }
+          const readBar = () =>
+            evaluate(`(() => {
+              const boxOf = (el) => {
+                if (!el) return null
+                const r = el.getBoundingClientRect()
+                return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }
+              }
+              const bar = document.querySelector('.controls-bar')
+              if (!bar) return null
+              const dateEl = bar.querySelector('[data-slot="date-range-trigger"]')
+              const formatSelect = ${formatSelectExpr}
+              const changeEl = bar.querySelector('.hinted-switch, .list-switch')
+              const processedEl = bar.querySelector('.processed-line')
+              const processedText = processedEl?.querySelector('.processed-line-text')
+              const textRect = processedText?.getBoundingClientRect()
+              return {
+                overflow: document.documentElement.scrollWidth > innerWidth + 1,
+                bar: boxOf(bar),
+                date: boxOf(dateEl),
+                format: boxOf(formatSelect),
+                change: boxOf(changeEl),
+                processed: processedEl
+                  ? {
+                      ...boxOf(processedEl),
+                      textVisible: Boolean(textRect && textRect.width > 10 && textRect.height > 10),
+                    }
+                  : null,
+              }
+            })()`) as Promise<PhoneBarRead | null>
+
+          const inside = (inner: Box, outer: Box) =>
+            inner.left >= outer.left - 0.5 &&
+            inner.right <= outer.right + 0.5 &&
+            inner.top >= outer.top - 0.5 &&
+            inner.bottom <= outer.bottom + 0.5
+
+          const shareRow = (left: Box, right: Box) =>
+            Math.abs(left.bottom - right.bottom) <= 1.5 && right.left >= left.right - 0.5
+
+          const barBottomAfterScroll = async () => {
+            const bottom = (await evaluate(`(() => {
+              window.scrollTo(0, 400)
+              return document.querySelector('.controls-bar')?.getBoundingClientRect().bottom ?? 999
+            })()`)) as number
+            await evaluate(`window.scrollTo(0, 0)`)
+            return bottom
+          }
+
+          const problems: string[] = []
+          const saved = (await preferencesCall('GET')) as object
+          try {
+            await preferencesCall('PUT', { compareToEarlierRange: true })
+
+            for (const [label, metrics] of [
+              ['375x812', narrow],
+              ['360x640', phone360],
+            ] as const) {
+              await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: true })
+              for (const [rangeName, path, expectProcessed] of [
+                ['Last 28 days', '/app/?window=last28', true],
+                ['2025', '/app/?window=custom&from=2025-01-01&to=2025-12-31', false],
+              ] as const) {
+                const where = `Channel ${rangeName} at ${label}:`
+                await goTo({ path, page: false })
+                await waitFor(
+                  `(${formatSelectExpr}) !== null`,
+                  `${where} phone bar with Format select did not render`,
+                )
+                const read = await readBar()
+                if (!read || !read.date || !read.format || !read.change) {
+                  problems.push(`${where} missing bar controls: ${JSON.stringify(read)}`)
+                  continue
+                }
+                if (read.overflow) problems.push(`${where} horizontal overflow`)
+                if (!inside(read.date, read.bar) || !inside(read.format, read.bar)) {
+                  problems.push(`${where} Date range or Format runs out of bar`)
+                }
+                if (!shareRow(read.date, read.format)) {
+                  problems.push(
+                    `${where} Date range and Format do not share a row: date=${JSON.stringify(read.date)} format=${JSON.stringify(read.format)}`,
+                  )
+                }
+                if (read.change.top < Math.max(read.date.bottom, read.format.bottom) - 0.5) {
+                  problems.push(
+                    `${where} Change switch does not sit on its own row below Date range and Format`,
+                  )
+                }
+                if (expectProcessed) {
+                  if (!read.processed || !read.processed.textVisible) {
+                    problems.push(
+                      `${where} Data through missing or hidden: ${JSON.stringify(read.processed)}`,
+                    )
+                  } else if (
+                    read.processed.top < read.change.bottom - 0.5 ||
+                    !inside(read.processed, read.bar)
+                  ) {
+                    problems.push(`${where} Data through not on its own line inside bar`)
+                  }
+                } else if (read.processed !== null) {
+                  problems.push(`${where} unexpected Data through on 2025`)
+                }
+                const scrolledBottom = await barBottomAfterScroll()
+                if (scrolledBottom > 0) {
+                  problems.push(
+                    `${where} bar did not scroll away: bottom=${scrolledBottom}px after 400px scroll`,
+                  )
+                }
+              }
+
+              for (const [rangeName, path] of [
+                ['Last 28 days', '/app/audience?window=last28'],
+                ['2025', '/app/audience?window=custom&from=2025-01-01&to=2025-12-31'],
+              ] as const) {
+                const where = `Audience ${rangeName} at ${label}:`
+                await goTo({ path, page: false })
+                await waitFor(
+                  `(${formatSelectExpr}) !== null`,
+                  `${where} phone bar with Format select did not render`,
+                )
+                const read = await readBar()
+                if (!read || !read.date || !read.format) {
+                  problems.push(`${where} missing Date range or Format`)
+                  continue
+                }
+                if (read.overflow) problems.push(`${where} horizontal overflow`)
+                if (!shareRow(read.date, read.format)) {
+                  problems.push(`${where} Date range and Format do not share a row`)
+                }
+                const scrolledBottom = await barBottomAfterScroll()
+                if (scrolledBottom > 0) {
+                  problems.push(`${where} bar did not scroll away: bottom=${scrolledBottom}px`)
+                }
+              }
+            }
+
+            await send('Emulation.setDeviceMetricsOverride', { ...narrow, mobile: true })
+            await goTo({ path: '/app/?window=custom&from=2025-12-28&to=2026-01-04', page: false })
+            await waitFor(`(${formatSelectExpr}) !== null`, 'Long date phone bar did not render')
+            const longRead = await readBar()
+            if (!longRead?.date || !longRead.format) {
+              problems.push('Long date at 375x812: missing Date range or Format')
+            } else {
+              if (longRead.overflow) problems.push('Long date at 375x812: horizontal overflow')
+              if (longRead.format.top < longRead.date.bottom - 0.5) {
+                problems.push(
+                  `Long date at 375x812: Format did not wrap under Date range: date=${JSON.stringify(longRead.date)} format=${JSON.stringify(longRead.format)}`,
+                )
+              }
+            }
+
+            await goTo({ path: '/app/?window=last28', page: false })
+            await waitFor(
+              `document.querySelector('.controls-bar.controls-bar-phone .toggle-switch-name') !== null`,
+              'Channel phone bar switch name did not render',
+            )
+            const nameCentre = (await evaluate(`(() => {
+              const name = document.querySelector('.controls-bar.controls-bar-phone .toggle-switch-name')
+              const r = name.getBoundingClientRect()
+              return { x: r.left + r.width / 2, y: r.top + r.height / 2 }
+            })()`)) as { x: number; y: number }
+            const switchBefore = (await evaluate(
+              `document.querySelector('.controls-bar input[role="switch"]').checked`,
+            )) as boolean
+            await pressAt(nameCentre.x, nameCentre.y)
+            await waitFor(
+              `document.querySelector('.controls-bar input[role="switch"]')?.checked === ${!switchBefore}`,
+              'Tapping Change switch name on the phone bar did not toggle it',
+              20,
+            )
+            await pressAt(nameCentre.x, nameCentre.y)
+            await waitFor(
+              `document.querySelector('.controls-bar input[role="switch"]')?.checked === ${switchBefore}`,
+              'Second tap on Change switch name did not restore it',
+              20,
+            )
+
+            const trigger = await controlOnceShown('button', 'Date range, Last 28 days')
+            const triggerCentre = await centreOf(trigger)
+            await pressAt(triggerCentre.x, triggerCentre.y)
+            await waitFor(
+              `document.querySelector('[data-slot="date-range-sheet"]') !== null`,
+              'Date picker did not open as its sheet on phone',
+            )
+            const sheetTopmost = (await evaluate(`(() => {
+              const sheet = document.querySelector('[data-slot="date-range-sheet"]')
+              const r = sheet.getBoundingClientRect()
+              const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+              return sheet.contains(hit)
+            })()`)) as boolean
+            if (!sheetTopmost) problems.push('Date picker sheet is covered at its centre')
+            await pressKey('Escape', 27)
+            await waitFor(
+              `document.querySelector('[data-slot="date-range-sheet"]') === null`,
+              'Escape did not close the date picker sheet',
+            )
+
+            // Open the card toggletip both while the scrolled-away bar is off-screen and while it
+            // still sits near the viewport top, so the non-sticky z-index and popup padding hold.
+            const infoButton = await controlOnceShown('button', cardNoteNames.revenue)
+            const infoDialog = `document.querySelector('[role="dialog"][aria-label="${cardNoteNames.revenue}"]')`
+            for (const [label, offset] of [
+              ['bar scrolled away', 160],
+              ['bar near top', 360],
+            ] as const) {
+              await on(
+                infoButton,
+                `function (px) {
+                  const top = this.getBoundingClientRect().top + scrollY
+                  window.scrollTo(0, Math.max(0, top - px))
+                }`,
+                offset,
+              )
+              await delay(100)
+              const infoCentre = await centreOf(infoButton)
+              await pressAt(infoCentre.x, infoCentre.y)
+              await waitFor(`${infoDialog} !== null`, `Card toggletip did not open (${label})`)
+              const popupCheck = (await evaluate(`(() => {
+                const dialog = ${infoDialog}
+                const r = dialog.getBoundingClientRect()
+                const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+                return {
+                  inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight,
+                  topmost: dialog.contains(hit),
+                }
+              })()`)) as { inside: boolean; topmost: boolean }
+              if (!popupCheck.inside || !popupCheck.topmost) {
+                problems.push(`Card toggletip (${label}) failed: ${JSON.stringify(popupCheck)}`)
+              }
+              await pressKey('Escape', 27)
+              await waitFor(
+                `${infoDialog} === null`,
+                `Escape did not close card toggletip (${label})`,
+              )
+            }
+
+            await goTo({
+              path: `/app/videos/${encodeURIComponent(newestVideo.id)}?window=last28`,
+              page: false,
+            })
+            await waitFor(
+              `document.querySelector('.controls-bar.controls-bar-phone .processed-line') !== null`,
+              'One video phone bar did not render',
+            )
+            const videoRead = await readBar()
+            if (
+              !videoRead?.date ||
+              !videoRead.processed ||
+              !videoRead.processed.textVisible ||
+              videoRead.format !== null
+            ) {
+              problems.push(
+                `One video at 375x812: unexpected bar read ${JSON.stringify(videoRead)}`,
+              )
+            } else if (videoRead.processed.top < videoRead.date.bottom - 0.5) {
+              problems.push(
+                'One video at 375x812: Data through not on its own line below Date range',
+              )
+            }
+            const videoScrolledBottom = await barBottomAfterScroll()
+            if (videoScrolledBottom > 0) {
+              problems.push(
+                `One video at 375x812: bar did not scroll away: bottom=${videoScrolledBottom}px`,
+              )
+            }
+          } finally {
+            await preferencesCall('DELETE')
+            if (Object.keys(saved).length > 0) await preferencesCall('PUT', saved)
+            await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
+          }
+          if (problems.length > 0) throw new Error(problems.join('; '))
+        }),
+    )
+
+    await walk(
+      'state: Format keeps its value and focus across a resize at 40rem (stillstats#570)',
+      () =>
+        withFlags(phoneBarFlags, async () => {
+          try {
+            await send('Emulation.setDeviceMetricsOverride', { ...zoomed720, mobile: false })
+            await goTo({ path: '/app/?window=last28&format=short', page: false })
+            await waitFor(
+              `document.querySelector('.controls-bar [role="radiogroup"] [role="radio"][aria-checked="true"]') !== null`,
+              'Desktop Format radio group did not render',
+            )
+            await evaluate(
+              `document.querySelector('.controls-bar [role="radiogroup"] [role="radio"][aria-checked="true"]').focus()`,
+            )
+            await send('Emulation.setDeviceMetricsOverride', { ...narrow, mobile: true })
+            await waitFor(
+              `(${formatSelectExpr}) !== null`,
+              'Format did not become a select below 40rem',
+            )
+            const onPhone = (await evaluate(`(() => {
+              const select = ${formatSelectExpr}
+              return {
+                value: select?.value ?? null,
+                focused: select !== null && document.activeElement === select,
+              }
+            })()`)) as { value: string | null; focused: boolean }
+            if (onPhone.value !== 'short' || !onPhone.focused) {
+              throw new Error(`After narrowing below 40rem: ${JSON.stringify(onPhone)}`)
+            }
+
+            await send('Emulation.setDeviceMetricsOverride', { ...zoomed720, mobile: false })
+            await waitFor(
+              `document.querySelector('.controls-bar [role="radiogroup"]') !== null`,
+              'Format did not return to segments at 40rem up',
+            )
+            const backWide = (await evaluate(`(() => {
+              const active = document.activeElement
+              return {
+                role: active?.getAttribute('role') ?? null,
+                checked: active?.getAttribute('aria-checked') ?? null,
+                text: active?.textContent?.trim() ?? null,
+              }
+            })()`)) as { role: string | null; checked: string | null; text: string | null }
+            if (
+              backWide.role !== 'radio' ||
+              backWide.checked !== 'true' ||
+              backWide.text !== 'Shorts'
+            ) {
+              throw new Error(`After widening back to 720x450: ${JSON.stringify(backWide)}`)
+            }
+          } finally {
+            await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
+          }
+        }),
+    )
+
+    await walk(
+      'state: release_phone_controls changes the bar only below 40rem and leaves 40rem up and flag-off unchanged (stillstats#570)',
+      async () => {
+        type Snapshot = {
+          hasSelect: boolean
+          hasRadios: boolean
+          width: number
+          height: number
+          stuckTop: number
+          scrolledBottom: number
+        }
+        const measure = async (
+          flags: Record<string, boolean>,
+          path: string,
+          waitSelector: string,
+          metrics: { width: number; height: number; deviceScaleFactor: number },
+          mobile: boolean,
+        ): Promise<Snapshot> => {
+          let snapshot: Snapshot | null = null
+          await withFlags(flags, async () => {
+            await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile })
+            await goTo({ path, page: false })
+            await waitFor(
+              `document.querySelector('${waitSelector}') !== null`,
+              `Controls bar did not render on ${path}`,
+            )
+            snapshot = (await evaluate(`(() => {
+              const bar = document.querySelector('.controls-bar')
+              const r = bar.getBoundingClientRect()
+              window.scrollTo(0, 400)
+              const after = bar.getBoundingClientRect()
+              window.scrollTo(0, 0)
+              return {
+                hasSelect: (${formatSelectExpr}) !== null,
+                hasRadios: bar.querySelector('[role="radiogroup"]') !== null,
+                width: r.width,
+                height: r.height,
+                stuckTop: after.top,
+                scrolledBottom: after.bottom,
+              }
+            })()`)) as Snapshot
+          })
+          if (!snapshot) throw new Error('Controls bar snapshot did not run')
+          return snapshot
+        }
+
+        const screens = [
+          ['Channel', '/app/?window=last28', true],
+          ['Audience', '/app/audience?window=last28', true],
+          ['One video', `/app/videos/${encodeURIComponent(newestVideo.id)}?window=last28`, false],
+        ] as const
+
+        const problems: string[] = []
+        try {
+          // Positive gate proof: below 40rem with flag on, the bar swaps to a Format select and scrolls away.
+          const phoneOn = await measure(
+            phoneBarFlags,
+            '/app/?window=last28',
+            '.controls-bar [data-slot="date-range-trigger"]',
+            narrow,
+            true,
+          )
+          if (!phoneOn.hasSelect || phoneOn.hasRadios || phoneOn.scrolledBottom > 0) {
+            problems.push(
+              `At 375x812 with flag on, phone bar did not activate: ${JSON.stringify(phoneOn)}`,
+            )
+          }
+
+          for (const [screenName, path, expectRadios] of screens) {
+            const waitSelector = expectRadios
+              ? '.controls-bar [role="radiogroup"]'
+              : '.controls-bar [data-slot="date-range-trigger"]'
+            for (const [label, metrics] of [
+              ['1440x900', wideAt(1440)],
+              ['720x450', zoomed720],
+            ] as const) {
+              const off = await measure(phoneBarOffFlags, path, waitSelector, metrics, false)
+              const on = await measure(phoneBarFlags, path, waitSelector, metrics, false)
+              if (
+                on.hasSelect ||
+                on.hasRadios !== expectRadios ||
+                on.stuckTop > 0.5 ||
+                Math.abs(on.width - off.width) > 0.5 ||
+                Math.abs(on.height - off.height) > 0.5
+              ) {
+                problems.push(
+                  `${screenName} at ${label}, bar changed: off=${JSON.stringify(off)} on=${JSON.stringify(on)}`,
+                )
+              }
+            }
+            for (const [label, metrics] of [
+              ['375x812', narrow],
+              ['360x640', phone360],
+            ] as const) {
+              const phoneOff = await measure(phoneBarOffFlags, path, waitSelector, metrics, true)
+              if (
+                phoneOff.hasSelect ||
+                phoneOff.hasRadios !== expectRadios ||
+                phoneOff.stuckTop > 0.5
+              ) {
+                problems.push(
+                  `${screenName} at ${label} with flag off, bar changed: ${JSON.stringify(phoneOff)}`,
+                )
+              }
+            }
+          }
+        } finally {
+          await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
+        }
+        if (problems.length > 0) throw new Error(problems.join('; '))
+      },
+    )
+  }
+
   // stillstats#280: in Everything in light mode at 1440px, Last 28 days under Week on the sample
   // channel. The walk reads the summary from the stub over HTTP, as the app does, to know which week holds each
   // upload. Each plot draws its points across its chart's full width (the plots draw no margin), so

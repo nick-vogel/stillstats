@@ -1,7 +1,9 @@
-import type { RangeBounds } from '@creator-analytics/api-types'
+import type { RangeBounds, VideoFormatFilter } from '@creator-analytics/api-types'
 import {
+  Fragment,
   type ReactNode,
   type Ref,
+  type RefObject,
   Suspense,
   useCallback,
   useLayoutEffect,
@@ -27,6 +29,7 @@ import {
   draftOnViewOf,
   formatFilterOptions,
   formatLabel,
+  phoneControlsBarClass,
   rangeFieldsOf,
   rangeReachesLastProcessedDay,
   untouchedRangeDraft,
@@ -72,12 +75,21 @@ export function useChannelBounds(
  * whole line (`processedTextFitsIn`), the text is visually hidden, still read by a screen reader,
  * and the button stays, so the date range takes the room the text leaves.
  */
-function ProcessedLine({ lastProcessedDay }: { lastProcessedDay: string }) {
-  const line = useRef<HTMLDivElement>(null)
+function ProcessedLine({
+  lastProcessedDay,
+  ownLine = false,
+  line,
+}: {
+  lastProcessedDay: string
+  /** When true (phone controls bar, stillstats#570), the line takes its own row and never hides its text. */
+  ownLine?: boolean
+  line: RefObject<HTMLDivElement | null>
+}) {
   const text = useRef<HTMLSpanElement>(null)
   const [textFits, setTextFits] = useState(true)
   // biome-ignore lint/correctness/useExhaustiveDependencies: another day is another text to measure
   useLayoutEffect(() => {
+    if (ownLine) return
     const shown = line.current
     const words = text.current
     const item = shown?.parentElement
@@ -97,10 +109,13 @@ function ProcessedLine({ lastProcessedDay }: { lastProcessedDay: string }) {
       window.ResizeObserver,
       setTextFits,
     )
-  }, [lastProcessedDay])
+  }, [lastProcessedDay, ownLine])
   return (
     <div className="processed-line" ref={line}>
-      <span className={cn('processed-line-text', !textFits && 'visually-hidden')} ref={text}>
+      <span
+        className={cn('processed-line-text', !ownLine && !textFits && 'visually-hidden')}
+        ref={text}
+      >
         {dataThroughOf(lastProcessedDay)}
       </span>
       <Toggletip
@@ -108,6 +123,68 @@ function ProcessedLine({ lastProcessedDay }: { lastProcessedDay: string }) {
         layer="top"
       />
     </div>
+  )
+}
+
+/**
+ * The bar's Format filter: segments from 40rem up (and with `release_phone_controls` off), or a
+ * labelled native select below 40rem when `asSelect` is on (stillstats#570). Preserves focus on
+ * Format when a resize across 40rem swaps between segments and the select.
+ */
+function FormatControl({
+  asSelect,
+  value,
+  onChange,
+}: {
+  asSelect: boolean
+  value: VideoFormatFilter
+  onChange: (format: VideoFormatFilter) => void
+}) {
+  const groupRef = useRef<HTMLDivElement>(null)
+  const selectRef = useRef<HTMLSelectElement>(null)
+  const previous = useRef(asSelect)
+  const restoreFocus = useRef(false)
+
+  if (previous.current !== asSelect) {
+    const active = document.activeElement
+    const hadFocus = previous.current
+      ? active === selectRef.current
+      : active !== null && (groupRef.current?.contains(active) ?? false)
+    if (hadFocus) restoreFocus.current = true
+  }
+
+  useLayoutEffect(() => {
+    previous.current = asSelect
+    if (!restoreFocus.current) return
+    restoreFocus.current = false
+    if (asSelect) {
+      selectRef.current?.focus()
+    } else {
+      groupRef.current?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')?.focus()
+    }
+  }, [asSelect])
+
+  if (asSelect) {
+    return (
+      <ListSelect
+        className="controls-bar-format"
+        label={formatLabel}
+        value={value}
+        options={formatFilterOptions}
+        ref={selectRef}
+        onChange={onChange}
+      />
+    )
+  }
+
+  return (
+    <SegmentedControl
+      ref={groupRef}
+      label={formatLabel}
+      value={value}
+      options={formatFilterOptions}
+      onChange={onChange}
+    />
   )
 }
 
@@ -162,6 +239,7 @@ export function ControlsBar({
   metrics = everyMetric,
   processedLine = false,
   dateRangePicker = false,
+  phoneControls = false,
   publishDay,
   children,
 }: {
@@ -178,6 +256,12 @@ export function ControlsBar({
    * and Last 12 months and Last 24 months replace Last 365 days unless it is active.
    */
   dateRangePicker?: boolean
+  /**
+   * Whether `release_phone_controls` is on (stillstats#570), which App reads: off when absent.
+   * Below 40rem with it on, Date range and a labelled Format select share a row when they fit,
+   * the Change switch takes its own row, Data through keeps its own line, and the bar scrolls away.
+   */
+  phoneControls?: boolean
   /**
    * The publish day of the video on view, as YYYY-MM-DD in Pacific Time, null for a video with none:
    * absent on the channel screen, and for a video the page has had no answer for.
@@ -196,6 +280,26 @@ export function ControlsBar({
   const popup = useRef<HTMLDivElement>(null)
   const wide = useWideViewport()
   const months: 1 | 2 = wide ? 2 : 1
+  const phoneBar = phoneControls && !wide
+  const processed = useRef<HTMLDivElement>(null)
+  const wasPhoneBar = useRef(phoneBar)
+  const refocusProcessed = useRef(false)
+  if (wasPhoneBar.current !== phoneBar) {
+    const active = document.activeElement
+    if (active !== null && (processed.current?.contains(active) ?? false)) {
+      refocusProcessed.current = true
+    }
+  }
+  useLayoutEffect(() => {
+    wasPhoneBar.current = phoneBar
+    if (!refocusProcessed.current) return
+    refocusProcessed.current = false
+    processed.current?.querySelector<HTMLElement>('button')?.focus()
+  }, [phoneBar])
+  const showProcessed =
+    processedLine &&
+    bounds !== null &&
+    rangeReachesLastProcessedDay(route, bounds.lastProcessedDay, publishDay)
 
   function move(next: BarMove | null) {
     if (!next) return
@@ -208,107 +312,119 @@ export function ControlsBar({
     move(made)
   }
 
-  return (
-    <div className="controls-bar" ref={ref}>
-      {dateRangePicker ? (
-        <div className="controls-bar-range">
-          <DateRangePicker
-            route={route}
-            bounds={bounds}
-            metrics={metrics}
-            wide={wide}
-            onMove={move}
-          />
-          {processedLine &&
-            bounds &&
-            rangeReachesLastProcessedDay(route, bounds.lastProcessedDay, publishDay) && (
-              <ProcessedLine lastProcessedDay={bounds.lastProcessedDay} />
-            )}
-        </div>
-      ) : (
-        <Popover
-          open={open}
-          onOpenChange={(opening, details) => {
-            if (!opening) {
-              // creator-analytics#729: Chrome sends a click to the select after a choice from its
-              // native menu, and the Popover that choice opened reads it as a press outside. A press
-              // on the select belongs to the select, so it leaves the Popover open.
-              const { reason, event } = details
-              if (
-                reason === 'outside-press' &&
-                event.target instanceof Node &&
-                select.current?.contains(event.target)
-              ) {
-                return details.cancel()
-              }
-              return setDraft(dismissedOf(draft, route))
-            }
-            setOpenedFrom('compact')
-            step(windowPickedOf(route, 'custom', bounds))
+  const inlineProcessed =
+    !phoneBar && showProcessed ? (
+      <ProcessedLine lastProcessedDay={bounds.lastProcessedDay} line={processed} />
+    ) : null
+
+  const rangeControl = dateRangePicker ? (
+    <div key="range" className="controls-bar-range">
+      <DateRangePicker route={route} bounds={bounds} metrics={metrics} wide={wide} onMove={move} />
+      {inlineProcessed}
+    </div>
+  ) : (
+    <Popover
+      key="range"
+      open={open}
+      onOpenChange={(opening, details) => {
+        if (!opening) {
+          // creator-analytics#729: Chrome sends a click to the select after a choice from its
+          // native menu, and the Popover that choice opened reads it as a press outside. A press
+          // on the select belongs to the select, so it leaves the Popover open.
+          const { reason, event } = details
+          if (
+            reason === 'outside-press' &&
+            event.target instanceof Node &&
+            select.current?.contains(event.target)
+          ) {
+            return details.cancel()
+          }
+          return setDraft(dismissedOf(draft, route))
+        }
+        setOpenedFrom('compact')
+        step(windowPickedOf(route, 'custom', bounds))
+      }}
+    >
+      <div className="controls-bar-range">
+        <ListSelect
+          className="min-w-0 flex-[1_1_12rem]"
+          label={dateRangeLabel}
+          value={window}
+          options={barWindowOptionsOf(route, metrics, dateRangePicker)}
+          ref={select}
+          onChange={(picked) => {
+            setOpenedFrom('select')
+            step(windowPickedOf(route, picked, bounds))
           }}
-        >
-          <div className="controls-bar-range">
-            <ListSelect
-              className="min-w-0 flex-[1_1_12rem]"
-              label={dateRangeLabel}
-              value={window}
-              options={barWindowOptionsOf(route, metrics, dateRangePicker)}
-              ref={select}
-              onChange={(picked) => {
-                setOpenedFrom('select')
-                step(windowPickedOf(route, picked, bounds))
-              }}
-            />
-            {processedLine &&
-              bounds &&
-              rangeReachesLastProcessedDay(route, bounds.lastProcessedDay, publishDay) && (
-                <ProcessedLine lastProcessedDay={bounds.lastProcessedDay} />
-              )}
-          </div>
-          {applied && (
-            <PopoverTrigger
-              ref={compact}
-              aria-label={compactRangeNameOf(applied)}
-              render={<Button variant="quiet" className="py-[0.6rem]!" />}
-            >
-              {compactRangeTextOf(applied, new Date().getFullYear())}
-            </PopoverTrigger>
-          )}
-          <PopoverContent
-            layer="top"
-            ref={popup}
-            anchor={opener}
-            initialFocus={() => focusTargetDayIn(popup.current) ?? true}
-            finalFocus={opener}
-            aria-label={customRangeText.option}
-          >
-            {fields && (
-              <ChunkErrorBoundary>
-                <Suspense fallback={null}>
-                  <LazyCustomRangeCalendar
-                    fields={fields}
-                    bounds={bounds}
-                    error={error}
-                    months={months}
-                    onPick={(day) => setDraft(dayPickedOf(draft, route, bounds, day))}
-                    onApply={() => step(appliedOf(draft, route, bounds))}
-                  />
-                  <FocusDayOnShow popup={popup} />
-                </Suspense>
-              </ChunkErrorBoundary>
-            )}
-          </PopoverContent>
-        </Popover>
-      )}
-      {children}
-      {barShowsFormat(route) && (
-        <SegmentedControl
-          label={formatLabel}
-          value={route.format}
-          options={formatFilterOptions}
-          onChange={(format) => move(barChangeOf(route, { format }))}
         />
+        {inlineProcessed}
+      </div>
+      {applied && (
+        <PopoverTrigger
+          ref={compact}
+          aria-label={compactRangeNameOf(applied)}
+          render={<Button variant="quiet" className="py-[0.6rem]!" />}
+        >
+          {compactRangeTextOf(applied, new Date().getFullYear())}
+        </PopoverTrigger>
       )}
+      <PopoverContent
+        layer="top"
+        ref={popup}
+        anchor={opener}
+        initialFocus={() => focusTargetDayIn(popup.current) ?? true}
+        finalFocus={opener}
+        aria-label={customRangeText.option}
+      >
+        {fields && (
+          <ChunkErrorBoundary>
+            <Suspense fallback={null}>
+              <LazyCustomRangeCalendar
+                fields={fields}
+                bounds={bounds}
+                error={error}
+                months={months}
+                onPick={(day) => setDraft(dayPickedOf(draft, route, bounds, day))}
+                onApply={() => step(appliedOf(draft, route, bounds))}
+              />
+              <FocusDayOnShow popup={popup} />
+            </Suspense>
+          </ChunkErrorBoundary>
+        )}
+      </PopoverContent>
+    </Popover>
+  )
+
+  const formatControl = barShowsFormat(route) ? (
+    <FormatControl
+      key="format"
+      asSelect={phoneBar}
+      value={route.format}
+      onChange={(format) => move(barChangeOf(route, { format }))}
+    />
+  ) : null
+
+  const screenControls = children ? <Fragment key="screen-controls">{children}</Fragment> : null
+
+  const itemsAfterRange = phoneBar
+    ? [
+        formatControl,
+        screenControls,
+        showProcessed ? (
+          <ProcessedLine
+            key="processed"
+            lastProcessedDay={bounds.lastProcessedDay}
+            line={processed}
+            ownLine
+          />
+        ) : null,
+      ]
+    : [screenControls, formatControl]
+
+  return (
+    <div className={cn('controls-bar', phoneBar && phoneControlsBarClass)} ref={ref}>
+      {rangeControl}
+      {itemsAfterRange}
     </div>
   )
 }
