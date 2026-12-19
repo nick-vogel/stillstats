@@ -12213,6 +12213,328 @@ try {
         }
       }),
     )
+
+    // stillstats#571: below 40rem with `release_phone_controls` on, the channel screen puts the
+    // charted figure first. At 375x812, 360x640 and 320x568, light and dark, with Last 28 days and
+    // 2025, the landed summary runs the engaged views card straight after the bar, then the charts,
+    // whose first plot ends above "Add a chart" (an h2 on the accessibility tree), then the other
+    // metric cards, then the Subscribers total, "Get more views" and the numbers table, with nothing
+    // past the window's width. A real press on a card under "Add a chart" moves it up beside its
+    // chart and a second press moves it back, focus staying on the card's button each time. A layout
+    // with no charts card and one with every chart off keep their saved order on a phone, and
+    // Everything, Revenue only and a custom layout keep their saved order at 1440x900 and 720x450
+    // with the flag on and at 375x812 and 360x640 with it off. Whether the chart is in view on the
+    // first screen is not held here: on the sample channel the bar, the engaged views card and the
+    // charts card's toolbar put the plot below the fold, and #572 moves the toolbar into a sheet.
+    {
+      const chartFirstFlags = { release_date_range_picker: true, release_phone_controls: true }
+      const chartFirstOffFlags = { release_date_range_picker: true, release_phone_controls: false }
+      const phoneSizes = [
+        ['375x812', narrow],
+        ['360x640', { width: 360, height: 640, deviceScaleFactor: 1.5 }],
+        ['320x568', { width: 320, height: 568, deviceScaleFactor: 2 }],
+      ] as const
+      const chartFirstWindows = [
+        ['Last 28 days', '/app/?window=last28'],
+        ['2025', '/app/?window=custom&from=2025-01-01&to=2025-12-31'],
+      ] as const
+      /** Everything in the phone's chart-first order with engaged views charted; `+` is the heading. */
+      const everythingChartFirst = [
+        'engagedViews',
+        'charts',
+        '+',
+        'watchTime',
+        'revenue',
+        'views',
+        'subscribersGained',
+        'averageViewDuration',
+        'impressions',
+        'ctr',
+        'subscribers',
+        'getMoreViews',
+        'numbersTable',
+      ]
+      type Box = { top: number; bottom: number; left: number; right: number }
+      type ChartFirstRead = {
+        order: string[]
+        bar: Box
+        first: Box | null
+        charts: Box | null
+        plot: Box | null
+        heading: Box | null
+        overflow: boolean
+      }
+      /** The landed summary's order, `+` for "Add a chart", and the boxes the checks read. */
+      const readChartFirst = () =>
+        evaluate(`(() => {
+          const grid = [...document.querySelectorAll('.summary-grid')].find((each) => !each.closest('.placeholders'))
+          const bar = document.querySelector('.controls-bar')
+          if (!grid || !bar) return null
+          const boxOf = (el) => {
+            if (!el) return null
+            const r = el.getBoundingClientRect()
+            return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }
+          }
+          return {
+            order: [...grid.children].map((child) => child.matches('.summary-add-chart') ? '+' : child.dataset.cardType ?? child.tagName),
+            bar: boxOf(bar),
+            first: boxOf(grid.children[0]),
+            charts: boxOf(grid.querySelector('[data-card-type="charts"]')),
+            plot: boxOf(grid.querySelector('[data-card-type="charts"] .metric-chart .chart')),
+            heading: boxOf(grid.querySelector('.summary-add-chart')),
+            overflow: document.documentElement.scrollWidth > innerWidth + 1,
+          }
+        })()`) as Promise<ChartFirstRead | null>
+      /** Waits for the landed summary with its charts drawn, or with none when `charts` is false. */
+      const landed = (charts = true) =>
+        waitFor(
+          `[...document.querySelectorAll('.summary-grid')].some((grid) => !grid.closest('.placeholders') && ${
+            charts
+              ? `grid.querySelector('[data-card-type="charts"] .metric-chart .chart') !== null`
+              : 'true'
+          })`,
+          'The summary did not land',
+        )
+      /** `types` with only the cards the landed grid holds, as the sample may draw fewer. */
+      const keptIn = (types: readonly string[], order: readonly string[]) =>
+        types.filter((type) => type === '+' || order.includes(type))
+      /** The order a saved layout of these cards keeps, as the landed grid holds them. */
+      const savedOrderIn = (cards: readonly LayoutCard[], order: readonly string[]) =>
+        keptIn(
+          cards.map(({ type }) => type),
+          order,
+        )
+      const { from: _from, ...everythingCopy } = appliedCopyOf('everything')
+      const customCards: LayoutCard[] = [
+        { type: 'getMoreViews', width: 4 },
+        { type: 'watchTime', width: 4 },
+        { type: 'charts', width: 12 },
+        { type: 'engagedViews', width: 4 },
+        { type: 'numbersTable', width: 12 },
+      ]
+      const noChartsCards: LayoutCard[] = [
+        { type: 'numbersTable', width: 12 },
+        { type: 'watchTime', width: 4 },
+        { type: 'engagedViews', width: 4 },
+        { type: 'getMoreViews', width: 4 },
+      ]
+      /**
+       * The positive gate proof a saved-order check opens with, as #570's parity step does: on a
+       * phone at 375x812 with the flag on and Everything saved with no chart choice, the summary
+       * leads with the engaged views card, the charts and "Add a chart". Without it a check that the
+       * saved order holds would pass on a build that never takes the phone order at all. Runs inside
+       * `withFlags(chartFirstFlags, ...)` and `withNoChartChoice`, and leaves the window at 375x812.
+       */
+      async function chartFirstProof(problems: string[], where: string): Promise<void> {
+        await send('Emulation.setDeviceMetricsOverride', { ...narrow, mobile: true })
+        await preferencesCall('PUT', { layout: { ...everythingCopy } })
+        await goTo({ path: '/app/?window=last28', page: false })
+        await landed()
+        const read = await readChartFirst()
+        if (read?.order.slice(0, 3).join() !== 'engagedViews,charts,+') {
+          problems.push(
+            `${where}: at 375x812 with the flag on, Everything does not lead with its charted figure: ${JSON.stringify(read?.order)}`,
+          )
+        }
+      }
+
+      await walk(
+        'state: on a phone the channel screen leads with the charted figure and its chart, then "Add a chart" (stillstats#571)',
+        () =>
+          withFlags(chartFirstFlags, () =>
+            withNoChartChoice(async () => {
+              const problems: string[] = []
+              try {
+                for (const colorScheme of ['light', 'dark'] as const) {
+                  await send('Emulation.setEmulatedMedia', {
+                    features: [{ name: 'prefers-color-scheme', value: colorScheme }],
+                  })
+                  for (const [label, metrics] of phoneSizes) {
+                    await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: true })
+                    for (const [rangeName, path] of chartFirstWindows) {
+                      const where = `${rangeName} at ${label} in ${colorScheme} mode:`
+                      await goTo({ path, page: false })
+                      await landed()
+                      await controlOnceShown('heading', 'Add a chart')
+                      const read = await readChartFirst()
+                      if (!read?.first || !read.charts || !read.plot || !read.heading) {
+                        problems.push(
+                          `${where} the summary is missing parts: ${JSON.stringify(read)}`,
+                        )
+                        continue
+                      }
+                      const expected = keptIn(everythingChartFirst, read.order)
+                      if (read.order.join() !== expected.join()) {
+                        problems.push(
+                          `${where} the summary runs ${JSON.stringify(read.order)}, not ${JSON.stringify(expected)}`,
+                        )
+                      }
+                      // The charted card follows the bar at the screen's gap, nothing between them.
+                      if (
+                        read.first.top < read.bar.bottom - 0.5 ||
+                        read.first.top - read.bar.bottom > 40
+                      ) {
+                        problems.push(
+                          `${where} the charted card is not straight after the bar: bar=${JSON.stringify(read.bar)} card=${JSON.stringify(read.first)}`,
+                        )
+                      }
+                      if (
+                        read.charts.top < read.first.bottom - 0.5 ||
+                        read.plot.bottom > read.heading.top + 0.5
+                      ) {
+                        problems.push(
+                          `${where} the chart does not sit between its card and "Add a chart": card=${JSON.stringify(read.first)} plot=${JSON.stringify(read.plot)} heading=${JSON.stringify(read.heading)}`,
+                        )
+                      }
+                      if (read.overflow)
+                        problems.push(`${where} the page runs past the window's width`)
+                    }
+                  }
+                }
+              } finally {
+                await send('Emulation.setEmulatedMedia', {
+                  features: [{ name: 'prefers-color-scheme', value: 'light' }],
+                })
+              }
+              if (problems.length > 0) throw new Error(problems.join('; '))
+            }),
+          ),
+      )
+
+      await walk(
+        'state: on a phone a press under "Add a chart" moves its card up beside its chart and back, focus staying on it (stillstats#571)',
+        () =>
+          withFlags(chartFirstFlags, () =>
+            withNoChartChoice(async () => {
+              await send('Emulation.setDeviceMetricsOverride', { ...narrow, mobile: true })
+              await goTo({ path: '/app/?window=last28', page: false })
+              await landed()
+              await pressCardToggle(toggleHeadings.watchTime)
+              await chartsShownAre(
+                [toggleHeadings.engagedViews, toggleHeadings.watchTime],
+                'After a press on Watch hours under "Add a chart"',
+              )
+              const on = await readChartFirst()
+              if (on?.order.slice(0, 4).join() !== 'engagedViews,watchTime,charts,+') {
+                throw new Error(`After the press the summary runs ${JSON.stringify(on?.order)}`)
+              }
+              const focusedOn = await focusedRoleAndName()
+              if (focusedOn !== `button ${toggleHeadings.watchTime}`) {
+                throw new Error(
+                  `After the press, focus is on ${focusedOn}, not the Watch hours card`,
+                )
+              }
+              await pressCardToggle(toggleHeadings.watchTime)
+              await chartsShownAre(
+                [toggleHeadings.engagedViews],
+                'After a second press on Watch hours',
+              )
+              const off = await readChartFirst()
+              if (off?.order.slice(0, 4).join() !== 'engagedViews,charts,+,watchTime') {
+                throw new Error(
+                  `After the second press the summary runs ${JSON.stringify(off?.order)}`,
+                )
+              }
+              const focusedOff = await focusedRoleAndName()
+              if (focusedOff !== `button ${toggleHeadings.watchTime}`) {
+                throw new Error(
+                  `After the second press, focus is on ${focusedOff}, not the Watch hours card`,
+                )
+              }
+            }),
+          ),
+      )
+
+      await walk(
+        'state: on a phone a layout with no charts card, and one with every chart off, keep their saved order (stillstats#571)',
+        () =>
+          withFlags(chartFirstFlags, () =>
+            withNoChartChoice(async () => {
+              const problems: string[] = []
+              await chartFirstProof(problems, 'Before the saved-order checks')
+              for (const [name, preferences, cards, charts] of [
+                [
+                  'No charts card',
+                  { layout: { ...everythingCopy, cards: noChartsCards } },
+                  noChartsCards,
+                  false,
+                ],
+                [
+                  'Every chart off',
+                  { layout: { ...everythingCopy }, chartChoice: [] },
+                  everythingCopy.cards,
+                  false,
+                ],
+              ] as const) {
+                await preferencesCall('PUT', preferences)
+                await goTo({ path: '/app/?window=last28', page: false })
+                await landed(charts)
+                const read = await readChartFirst()
+                const expected = read ? savedOrderIn(cards, read.order) : []
+                if (!read || read.order.join() !== expected.join()) {
+                  problems.push(
+                    `${name} at 375x812: the summary runs ${JSON.stringify(read?.order)}, not ${JSON.stringify(expected)}`,
+                  )
+                }
+              }
+              if (problems.length > 0) throw new Error(problems.join('; '))
+            }),
+          ),
+      )
+
+      await walk(
+        'state: from 40rem up and with release_phone_controls off, every layout keeps its saved order (stillstats#571)',
+        async () => {
+          const problems: string[] = []
+          await withFlags(chartFirstFlags, () =>
+            withNoChartChoice(() => chartFirstProof(problems, 'Before the parity checks')),
+          )
+          for (const [flagName, flags, sizes] of [
+            [
+              'on',
+              chartFirstFlags,
+              [
+                ['1440x900', wideAt(1440), false],
+                ['720x450', { width: 720, height: 450, deviceScaleFactor: 1.5 }, false],
+              ],
+            ],
+            [
+              'off',
+              chartFirstOffFlags,
+              [
+                ['375x812', narrow, true],
+                ['360x640', { width: 360, height: 640, deviceScaleFactor: 1.5 }, true],
+              ],
+            ],
+          ] as const) {
+            await withFlags(flags, () =>
+              withNoChartChoice(async () => {
+                for (const [label, metrics, mobile] of sizes) {
+                  await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile })
+                  for (const [layoutName, cards] of [
+                    ['Everything', everythingCopy.cards],
+                    ['Revenue only', appliedCopyOf('revenue_only').cards],
+                    ['A custom layout', customCards],
+                  ] as const) {
+                    await preferencesCall('PUT', { layout: { ...everythingCopy, cards } })
+                    await goTo({ path: '/app/?window=last28', page: false })
+                    await landed()
+                    const read = await readChartFirst()
+                    const expected = read ? savedOrderIn(cards, read.order) : []
+                    if (!read || read.order.join() !== expected.join()) {
+                      problems.push(
+                        `${layoutName} at ${label} with the flag ${flagName}: the summary runs ${JSON.stringify(read?.order)}, not ${JSON.stringify(expected)}`,
+                      )
+                    }
+                  }
+                }
+              }),
+            )
+          }
+          if (problems.length > 0) throw new Error(problems.join('; '))
+        },
+      )
+    }
   }
 
   /** The open toggletip named `name`: a dialog of its button's name. */
