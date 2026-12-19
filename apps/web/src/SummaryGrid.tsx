@@ -51,12 +51,17 @@ export interface GridEdit {
  * section's start carries `data-section-row`, so on a wide screen the cards beside that start move
  * down with it (stillstats#256). With `compare` the grid carries `data-compare`, under which
  * the stylesheet gives each comparing card type the **Change** line's place (stillstats#277).
+ * With `addChart`, the phone's chart-first order (stillstats#571), its heading is a child of its
+ * own before the item it names, an `h2`, or with `held`, the placeholder's, its place alone, hidden
+ * from assistive technology. A card that moves there as a press toggles its chart keeps its key,
+ * so React moves its node, and React DOM gives focus back to the pressed button after the commit.
  */
 export function SummaryGrid({
   items,
   children,
   edit,
   compare = false,
+  addChart,
 }: {
   items: Placed<SummaryGridItem>[]
   /** What the item's child holds. */
@@ -67,6 +72,8 @@ export function SummaryGrid({
    * absent.
    */
   compare?: boolean | undefined
+  /** "Add a chart" and the key of the item it heads, on a phone in chart-first order. */
+  addChart?: { before: string; heading: string; held?: boolean } | undefined
 }) {
   const grid = useRef<HTMLDivElement>(null)
   // The rows after the first that hold a section's start, the charts or the numbers table.
@@ -88,7 +95,17 @@ export function SummaryGrid({
   })
   return (
     <div className="summary-grid" ref={grid} data-compare={compare ? '' : undefined}>
-      {items.map((item) => {
+      {items.flatMap((item) => {
+        const heading =
+          addChart?.before !== item.key
+            ? []
+            : addChart.held
+              ? [<div key="add-chart" className="summary-add-chart" aria-hidden="true" />]
+              : [
+                  <h2 key="add-chart" className="summary-add-chart">
+                    {addChart.heading}
+                  </h2>,
+                ]
         const style = {
           '--card-width': item.width,
           '--card-rows': item.rowRows,
@@ -98,7 +115,8 @@ export function SummaryGrid({
         const sectionRow = sectionRows.has(item.row) ? '' : undefined
         if (edit) {
           const index = item.index
-          return (
+          return [
+            ...heading,
             // biome-ignore lint/a11y/useSemanticElements: a fieldset groups form controls; this is one card, named by its place, that the keys move.
             <div
               key={item.key}
@@ -139,11 +157,12 @@ export function SummaryGrid({
               >
                 <XIcon aria-hidden="true" />
               </button>
-            </div>
-          )
+            </div>,
+          ]
         }
         const Child = item.card ? 'dl' : 'div'
-        return (
+        return [
+          ...heading,
           <Child
             key={item.key}
             data-card-type={item.type}
@@ -151,8 +170,8 @@ export function SummaryGrid({
             style={style}
           >
             {children(item)}
-          </Child>
-        )
+          </Child>,
+        ]
       })}
     </div>
   )

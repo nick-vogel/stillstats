@@ -1757,6 +1757,7 @@ export function App({
                               onMark={markVideoBy('chart')}
                               bounds={channelBounds}
                               onBounds={takeListBounds}
+                              phoneControls={phoneControls}
                             />
                             <VideoList
                               channel={channelOnView}

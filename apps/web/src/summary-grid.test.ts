@@ -7,6 +7,7 @@
 import {
   appliedCopyOf,
   type BuiltInLayoutKey,
+  type CardType,
   cardTypes,
   isMetricCard,
   type Layout,
@@ -16,7 +17,7 @@ import { type ComponentProps, createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, test } from 'vitest'
 import { SummaryGrid } from './SummaryGrid.tsx'
-import { placementsOf, summaryGridOf, summaryPlacesOf } from './summary-grid.ts'
+import { chartFirstOrderOf, placementsOf, summaryGridOf, summaryPlacesOf } from './summary-grid.ts'
 
 describe('placementsOf', () => {
   test('metric cards of different heights share a row as tall as the taller, and the next row starts under it', () => {
@@ -265,5 +266,112 @@ describe('SummaryGrid', () => {
     expect(markup).toContain('<div data-card-type="getMoreViews" data-section-row=""')
     expect(markup).toContain('<dl data-card-type="views" style=')
     expect(markup).toContain('<dl data-card-type="revenue" style=')
+  })
+})
+
+describe('chartFirstOrderOf (stillstats#571)', () => {
+  const typesOf = (order: ReturnType<typeof chartFirstOrderOf<{ type: CardType; key: string }>>) =>
+    order?.items.map(({ type }) => type) ?? null
+  const itemsOf = (types: CardType[]) => types.map((type, index) => ({ type, key: String(index) }))
+  const everything = itemsOf(appliedCopyOf('everything').cards.map(({ type }) => type))
+
+  test('in Everything with engaged views charted, its card and the charts lead, the other metric cards follow, then the Subscribers total, "Get more views" and the numbers table', () => {
+    const order = chartFirstOrderOf(everything, ['engagedViews'])
+
+    expect(typesOf(order)).toEqual([
+      'engagedViews',
+      'charts',
+      'watchTime',
+      'revenue',
+      'views',
+      'subscribersGained',
+      'averageViewDuration',
+      'impressions',
+      'ctr',
+      'subscribers',
+      'getMoreViews',
+      'numbersTable',
+    ])
+    // "Add a chart" heads the first metric card after the charts: watch hours, the layout's second.
+    expect(order?.addChartKey).toBe('1')
+  })
+
+  test('several charted figures keep the layout order, whatever order the charts were chosen in', () => {
+    const order = chartFirstOrderOf(everything, ['views', 'watchTime'])
+
+    expect(typesOf(order)?.slice(0, 4)).toEqual(['watchTime', 'views', 'charts', 'engagedViews'])
+    expect(order?.addChartKey).toBe('0')
+  })
+
+  test('the RPM chart charts the revenue card, and the net subscribers chart the Subscribers card', () => {
+    expect(typesOf(chartFirstOrderOf(everything, ['rpm']))?.slice(0, 2)).toEqual([
+      'revenue',
+      'charts',
+    ])
+    expect(typesOf(chartFirstOrderOf(everything, ['subscribers']))?.slice(0, 3)).toEqual([
+      'subscribers',
+      'charts',
+      'engagedViews',
+    ])
+  })
+
+  test('in a custom layout the trailing cards keep their saved order among themselves', () => {
+    const order = chartFirstOrderOf(
+      itemsOf(['numbersTable', 'getMoreViews', 'watchTime', 'subscribers', 'charts', 'revenue']),
+      ['revenue'],
+    )
+
+    expect(typesOf(order)).toEqual([
+      'revenue',
+      'charts',
+      'watchTime',
+      'numbersTable',
+      'getMoreViews',
+      'subscribers',
+    ])
+  })
+
+  test('with no other metric card there is no "Add a chart"', () => {
+    const order = chartFirstOrderOf(
+      itemsOf(appliedCopyOf('revenue_only').cards.map(({ type }) => type)),
+      ['revenue'],
+    )
+
+    expect(typesOf(order)).toEqual(['revenue', 'charts', 'getMoreViews', 'numbersTable'])
+    expect(order?.addChartKey).toBeNull()
+  })
+
+  test('a chart shown with no card of its own in the layout puts the charts first', () => {
+    const order = chartFirstOrderOf(itemsOf(['watchTime', 'charts', 'numbersTable']), ['views'])
+
+    expect(typesOf(order)).toEqual(['charts', 'watchTime', 'numbersTable'])
+    expect(order?.addChartKey).toBe('0')
+  })
+
+  test('a layout with no charts card, or with every chart off, keeps its saved order', () => {
+    const noCharts = everything.filter(({ type }) => type !== 'charts')
+
+    expect(chartFirstOrderOf(noCharts, ['engagedViews'])).toBeNull()
+    expect(chartFirstOrderOf(everything, [])).toBeNull()
+  })
+})
+
+describe('SummaryGrid with "Add a chart" (stillstats#571)', () => {
+  test('draws the heading as its own child before the item it names, and nowhere else', () => {
+    const items = placementsOf([
+      { key: '0', index: 0, type: 'views' as const, width: 4, rows: 1 },
+      { key: '1', index: 1, type: 'revenue' as const, width: 4, rows: 1 },
+    ])
+
+    const grid: ComponentProps<typeof SummaryGrid> = {
+      items,
+      children: ({ type }) => type,
+      addChart: { before: '1', heading: 'Add a chart' },
+    }
+    const markup = renderToStaticMarkup(createElement(SummaryGrid, grid))
+
+    expect(markup).toMatch(
+      /^<div class="summary-grid"><div data-card-type="views"[^>]*>views<\/div><h2 class="summary-add-chart">Add a chart<\/h2><div data-card-type="revenue"/,
+    )
   })
 })

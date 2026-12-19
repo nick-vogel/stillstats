@@ -1140,6 +1140,21 @@
   margin-top: 0.5rem;
 }
 
+/* "Add a chart" (stillstats issue 571): on a phone with release_phone_controls on, the heading over
+   the metric cards whose chart a press adds, in the chart-first order. It starts a section, at the
+   screen's gap like the charts, and takes a chart heading's size (.video-detail-section h2). Its
+   placeholder is an empty box of the same line, so the cards land where their places were. */
+.summary-grid > .summary-add-chart {
+  display: block;
+  min-height: calc(1.125rem * 1.05);
+  margin-top: 0.5rem;
+  font-family: var(--font-display);
+  font-size: 1.125rem;
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+}
+
 /* A card's place by its type (stillstats issue 257): its head, its number's place, and the place of each smaller line its type can show,
    whether it shows or not, with the 0.25rem gap above each; never a line no card of the type shows.
    Views, subscribers gained, average view duration and watch hours show a label and a number alone.

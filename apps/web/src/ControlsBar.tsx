@@ -9,7 +9,6 @@ import {
   useLayoutEffect,
   useRef,
   useState,
-  useSyncExternalStore,
 } from 'react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -35,12 +34,7 @@ import {
   untouchedRangeDraft,
   windowPickedOf,
 } from './controls-bar.ts'
-import {
-  compactRangeNameOf,
-  compactRangeTextOf,
-  customRangeText,
-  twoMonthsQuery,
-} from './custom-range.ts'
+import { compactRangeNameOf, compactRangeTextOf, customRangeText } from './custom-range.ts'
 import { DateRangePicker } from './DateRangePicker.tsx'
 import {
   FocusDayOnShow,
@@ -54,6 +48,7 @@ import { dataThroughOf, delayNoteOf, processedNoteName } from './processing.ts'
 import type { Navigate, Route } from './route.ts'
 import { SegmentedControl } from './SegmentedControl.tsx'
 import { Toggletip } from './Toggletip.tsx'
+import { useWideViewport } from './wide-viewport.ts'
 
 /**
  * The bounds the bar takes on a channel's screen: those of the channel's last answer, kept while
@@ -185,22 +180,6 @@ function FormatControl({
       options={formatFilterOptions}
       onChange={onChange}
     />
-  )
-}
-
-function subscribeToViewport(onChange: () => void): () => void {
-  const query = window.matchMedia(twoMonthsQuery)
-  query.addEventListener('change', onChange)
-  return () => query.removeEventListener('change', onChange)
-}
-
-/** Whether the screen is at least `twoMonthsQuery` wide: two Calendar months and the desktop picker. */
-function useWideViewport(): boolean {
-  return useSyncExternalStore(
-    subscribeToViewport,
-    () => window.matchMedia(twoMonthsQuery).matches,
-    // Only the tests' server renderer reads this, as no server renders the app: desktop width.
-    () => true,
   )
 }
 

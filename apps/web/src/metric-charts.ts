@@ -674,6 +674,11 @@ const cardCharts: Record<CardType, readonly ChartCard[]> = {
   numbersTable: [],
 }
 
+/** The charts a card of `type` toggles: none for a card with no chart of its own. */
+export function cardChartsOf(type: CardType): readonly ChartCard[] {
+  return cardCharts[type]
+}
+
 /**
  * The channel summary's charts in the order of its layout's cards
  * (stillstats#394): each chart at its card's place, the first card of its type when the layout
