@@ -2022,8 +2022,27 @@
 
 /* Below 40rem with release_phone_controls on (stillstats issue 573): the video list reads as
    expandable rows under a "Sort by" control instead of a wide sideways-scrolling table. */
+.video-list-phone-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
 .video-list-sort {
+  flex: 1 1 18rem;
+  min-width: 0;
   max-width: 100%;
+}
+
+.video-list-phone-notes {
+  position: relative;
+  z-index: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex: none;
 }
 
 .video-list-phone-rows {

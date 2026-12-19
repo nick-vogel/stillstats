@@ -92,6 +92,18 @@ export function phoneSortOptionsOf(
   return options
 }
 
+export function phoneListNotesOf(
+  shownColumns: readonly Column[],
+  headingNotes: ListHeadingNotes = {},
+): ToggletipNote[] {
+  const notes: ToggletipNote[] = []
+  for (const column of shownColumns) {
+    const { note } = listHeadingOf(column, headingNotes)
+    if (note) notes.push(note)
+  }
+  return notes
+}
+
 /** One figure shown on a phone video row, beside the title or inside its expanded disclosure. */
 export interface PhoneRowFigure {
   label: string
@@ -99,7 +111,6 @@ export interface PhoneRowFigure {
   partial?: string
   noData?: true
   notProcessed?: true
-  note?: ToggletipNote
 }
 
 /** The CSS class for a phone row figure cell, applying muted body styling for missing/unprocessed values. */
@@ -160,9 +171,8 @@ export function phoneRowViewOf(
   const allColumns: Column[] = [...detailColumns, ...metricColumnsOf(currency, adsAndPremiumOnly)]
   const shown = phoneColumnsOf(switches, columnConditions, route.sort, currency, adsAndPremiumOnly)
 
-  function figureOf(column: Column, includeNote: boolean): PhoneRowFigure {
-    const { label, note } = listHeadingOf(column, headingNotes)
-    const noteField = includeNote && note ? { note } : {}
+  function figureOf(column: Column): PhoneRowFigure {
+    const { label } = listHeadingOf(column, headingNotes)
     if (isDetailColumn(column)) {
       const raw = column.textOf(video, locale)
       const missing = column.hasNoData?.(video) || raw === ''
@@ -170,11 +180,10 @@ export function phoneRowViewOf(
         label,
         text: raw || noDataLabel,
         ...(missing ? { noData: true as const } : {}),
-        ...noteField,
       }
     }
     if (video.awaitingProcessing) {
-      return { label, text: notProcessedText, notProcessed: true as const, ...noteField }
+      return { label, text: notProcessedText, notProcessed: true as const }
     }
     const raw = column.textOf(video, locale)
     const partial = column.partialOf?.(video) ?? undefined
@@ -183,7 +192,6 @@ export function phoneRowViewOf(
       text: raw || noDataLabel,
       ...(partial ? { partial } : {}),
       ...(raw === '' ? { noData: true as const } : {}),
-      ...noteField,
     }
   }
 
@@ -191,7 +199,7 @@ export function phoneRowViewOf(
     shown.find((column) => column.sortKey === sortKey) ??
     allColumns.find((column) => column.sortKey === sortKey) ??
     publishedColumn
-  const sortFigure = figureOf(sortColumn, false)
+  const sortFigure = figureOf(sortColumn)
 
   const shownPublished = shown.find((column) => column.sortKey === 'publishedAt')
   const publishedText = shownPublished ? shownPublished.textOf(video, locale) : ''
@@ -218,7 +226,7 @@ export function phoneRowViewOf(
     if (column.sortKey === 'publishedAt' && published !== null) continue
     if (column.sortKey === 'impressions' && impressions !== null) continue
     if (video.awaitingProcessing && !isDetailColumn(column)) continue
-    remaining.push(figureOf(column, true))
+    remaining.push(figureOf(column))
   }
 
   return { sortFigure, published, impressions, notProcessedUnderTitle, remaining }

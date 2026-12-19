@@ -4,6 +4,7 @@ import { fakeVideo } from './fake-api.ts'
 import { revenueOnlySaved } from './layout-seeds.ts'
 import {
   phoneColumnsOf,
+  phoneListNotesOf,
   phoneRowDisclosureNameOf,
   phoneRowViewOf,
   phoneSortOptionsOf,
@@ -194,5 +195,35 @@ describe('phone video list helpers (stillstats#573)', () => {
     const name = phoneRowDisclosureNameOf('Folding a paper boat')
     expect(name).toContain('Folding a paper boat')
     expect(name).not.toContain('\u2014')
+  })
+
+  test('phoneListNotesOf returns applicable history and revenue notes once in column order', () => {
+    const shown = phoneColumnsOf(
+      fullSwitches,
+      { window: 'last28', history: true, sources: false },
+      '-estimatedRevenue',
+    )
+    const notes = phoneListNotesOf(shown, {
+      otherSources: true,
+      sourcesShown: false,
+      history: { text: 'Stored up to Oct 4.', impressionsShown: true },
+    })
+    expect(notes.map(({ name }) => name)).toEqual([
+      'About the stored history',
+      'About this revenue',
+    ])
+
+    const withSources = phoneColumnsOf(
+      fullSwitches,
+      { window: 'last28', history: true, sources: true },
+      '-publishedAt',
+    )
+    expect(
+      phoneListNotesOf(withSources, {
+        otherSources: true,
+        sourcesShown: true,
+        history: null,
+      }).map(({ name }) => name),
+    ).toEqual(['About other sources'])
   })
 })

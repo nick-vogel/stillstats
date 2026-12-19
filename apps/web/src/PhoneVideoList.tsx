@@ -9,6 +9,7 @@ import {
   type PhoneRowContext,
   phoneColumnsOf,
   phoneFigureClassOf,
+  phoneListNotesOf,
   phoneRowDisclosureNameOf,
   phoneRowViewOf,
   phoneSortOptionsOf,
@@ -125,16 +126,7 @@ function PhoneVideoRow({
         <dl id={detailsId} className="video-list-phone-details" onKeyDown={collapseOnEscape}>
           {view.remaining.map((figure) => (
             <div key={figure.label} className="video-list-phone-figure">
-              <dt>
-                {figure.note ? (
-                  <span className="heading-with-info">
-                    {figure.label}
-                    <Toggletip note={figure.note} />
-                  </span>
-                ) : (
-                  figure.label
-                )}
-              </dt>
+              <dt>{figure.label}</dt>
               <dd className={phoneFigureClassOf(figure)}>
                 {figure.text}
                 {figure.partial && <span className="video-list-partial">{figure.partial}</span>}
@@ -205,6 +197,7 @@ export function PhoneVideoList({
   }, [restoreSortFocus, sortSelect])
 
   const shownColumns = phoneColumnsOf(context.switches, context.columnConditions ?? {}, route.sort)
+  const listNotes = phoneListNotesOf(shownColumns, context.headingNotes)
   const rowContext = {
     ...context,
     currency: body.kind === 'videos' ? listRevenueCurrencyOf(body.answer) : undefined,
@@ -212,14 +205,23 @@ export function PhoneVideoList({
 
   return (
     <>
-      <ListSelect
-        className="video-list-sort"
-        label={sortByLabel}
-        value={route.sort}
-        ref={sortSelect}
-        options={phoneSortOptionsOf(shownColumns, route.window, route.sort, context.headingNotes)}
-        onChange={onSort}
-      />
+      <div className="video-list-phone-toolbar">
+        <ListSelect
+          className="video-list-sort"
+          label={sortByLabel}
+          value={route.sort}
+          ref={sortSelect}
+          options={phoneSortOptionsOf(shownColumns, route.window, route.sort, context.headingNotes)}
+          onChange={onSort}
+        />
+        {listNotes.length > 0 && (
+          <div className="video-list-phone-notes">
+            {listNotes.map((note) => (
+              <Toggletip key={note.name} note={note} />
+            ))}
+          </div>
+        )}
+      </div>
       {/* Focused by a pager link only, so outside the Tab order. */}
       <ul
         ref={phoneList}

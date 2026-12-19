@@ -523,4 +523,104 @@ describe('phone video list rows behind release_phone_controls (stillstats#573)',
     expect(track).toHaveBeenCalledWith({ name: 'repackaging_view_opened', sort: '-impressions' })
     expect(track).toHaveBeenCalledTimes(2)
   })
+
+  test('stored history and revenue notes stay once beside Sort by across Published, Impressions and Revenue sorts', async () => {
+    readerLocale('en-US')
+    setViewport({ width: 375, height: 812 })
+    const api = phoneApi(true, { paid: true })
+    api.videos = api.videos.map((video, index) =>
+      index === 0 ? { ...video, historyPartial: { days: 24, of: 28 } } : video,
+    )
+    rendered = await renderApp('?window=last28')
+    const list = videoListSection()
+    await waitForPhoneList(list)
+
+    const infoNames = () =>
+      [...list.querySelectorAll<HTMLButtonElement>('button[aria-label^="About"]')].map((button) =>
+        button.getAttribute('aria-label'),
+      )
+
+    for (const sort of ['-publishedAt', '-impressions', '-estimatedRevenue'] as const) {
+      if (sort !== '-publishedAt') {
+        await chooseSelect(sortBySelectIn(list) as HTMLSelectElement, sort)
+        await waitForPhoneList(list)
+      }
+      for (const button of list.querySelectorAll<HTMLButtonElement>(
+        '.video-list-phone-disclosure[aria-expanded="false"]',
+      )) {
+        await click(button)
+      }
+      expect(infoNames()).toEqual(['About the stored history', 'About this revenue'])
+      expect(
+        list.querySelectorAll('.video-list-phone-rows button[aria-label^="About"]'),
+      ).toHaveLength(0)
+      expect(list.querySelectorAll('.video-list-sort button[aria-label^="About"]')).toHaveLength(0)
+    }
+
+    const historyButton = list.querySelector<HTMLButtonElement>(
+      'button[aria-label="About the stored history"]',
+    )
+    if (!historyButton) throw new Error('Expected About the stored history button')
+    await click(historyButton)
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"]')
+    expect(dialog?.textContent).toContain('December 12, 2026')
+    expect(dialog?.textContent).toContain('January 1, 2026')
+  })
+
+  test('with Impressions out of the layout and CTR in it, About the stored history still renders once beside Sort by', async () => {
+    readerLocale('en-US')
+    setViewport({ width: 375, height: 812 })
+    const api = phoneApi(true, { paid: true })
+    api.preferences = {
+      ...api.preferences,
+      layout: api.preferences.layout
+        ? {
+            ...api.preferences.layout,
+            cards: api.preferences.layout.cards.filter(({ type }) => type !== 'impressions'),
+          }
+        : undefined,
+    }
+    rendered = await renderApp('?window=last28')
+    const list = videoListSection()
+    await waitForPhoneList(list)
+
+    const names = [...list.querySelectorAll<HTMLButtonElement>('button[aria-label^="About"]')].map(
+      (button) => button.getAttribute('aria-label'),
+    )
+    expect(names).toEqual(['About the stored history', 'About this revenue'])
+  })
+
+  test('phone list notes follow revenue sources visibility and omit revenue notes when YouTube reports none', async () => {
+    readerLocale('en-US')
+    setViewport({ width: 375, height: 812 })
+    phoneApi(true, { paid: true })
+    rendered = await renderApp('?window=last28')
+    const list = videoListSection()
+    await waitForPhoneList(list)
+
+    const sourcesButton = [...list.querySelectorAll<HTMLButtonElement>('button')].find(
+      (button) => button.textContent?.trim() === 'Show revenue sources',
+    )
+    if (!sourcesButton) throw new Error('Expected Show revenue sources button')
+    await click(sourcesButton)
+
+    const namesWithSources = [
+      ...list.querySelectorAll<HTMLButtonElement>('button[aria-label^="About"]'),
+    ].map((button) => button.getAttribute('aria-label'))
+    expect(namesWithSources).toEqual(['About the stored history', 'About other sources'])
+
+    rendered.unmount()
+    rendered = null
+
+    const noRevApi = phoneApi(true, { paid: true })
+    noRevApi.listRevenue = { currency: 'USD', reported: false }
+    rendered = await renderApp('?window=last28')
+    const noRevList = videoListSection()
+    await waitForPhoneList(noRevList)
+
+    const namesWithoutRevenue = [
+      ...noRevList.querySelectorAll<HTMLButtonElement>('button[aria-label^="About"]'),
+    ].map((button) => button.getAttribute('aria-label'))
+    expect(namesWithoutRevenue).toEqual(['About the stored history'])
+  })
 })
