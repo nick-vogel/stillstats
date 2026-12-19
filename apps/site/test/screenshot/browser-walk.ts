@@ -11965,6 +11965,25 @@ try {
         { type: 'engagedViews', width: 4 },
         { type: 'getMoreViews', width: 4 },
       ]
+      /**
+       * The positive gate proof a saved-order check opens with, as #570's parity step does: on a
+       * phone at 375x812 with the flag on and Everything saved with no chart choice, the summary
+       * leads with the engaged views card, the charts and "Add a chart". Without it a check that the
+       * saved order holds would pass on a build that never takes the phone order at all. Runs inside
+       * `withFlags(chartFirstFlags, ...)` and `withNoChartChoice`, and leaves the window at 375x812.
+       */
+      async function chartFirstProof(problems: string[], where: string): Promise<void> {
+        await send('Emulation.setDeviceMetricsOverride', { ...narrow, mobile: true })
+        await preferencesCall('PUT', { layout: { ...everythingCopy } })
+        await goTo({ path: '/app/?window=last28', page: false })
+        await landed()
+        const read = await readChartFirst()
+        if (read?.order.slice(0, 3).join() !== 'engagedViews,charts,+') {
+          problems.push(
+            `${where}: at 375x812 with the flag on, Everything does not lead with its charted figure: ${JSON.stringify(read?.order)}`,
+          )
+        }
+      }
 
       await walk(
         'state: on a phone the channel screen leads with the charted figure and its chart, then "Add a chart" (stillstats#571)',
@@ -12079,7 +12098,7 @@ try {
           withFlags(chartFirstFlags, () =>
             withNoChartChoice(async () => {
               const problems: string[] = []
-              await send('Emulation.setDeviceMetricsOverride', { ...narrow, mobile: true })
+              await chartFirstProof(problems, 'Before the saved-order checks')
               for (const [name, preferences, cards, charts] of [
                 [
                   'No charts card',
@@ -12114,6 +12133,9 @@ try {
         'state: from 40rem up and with release_phone_controls off, every layout keeps its saved order (stillstats#571)',
         async () => {
           const problems: string[] = []
+          await withFlags(chartFirstFlags, () =>
+            withNoChartChoice(() => chartFirstProof(problems, 'Before the parity checks')),
+          )
           for (const [flagName, flags, sizes] of [
             [
               'on',
