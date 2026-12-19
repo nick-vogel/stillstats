@@ -272,6 +272,38 @@ describe('the phone controls bar behind release_phone_controls (stillstats#570)'
     expect(document.activeElement).toBe(toggle)
   })
 
+  test('the Data through info button keeps focus when the window crosses 40rem in either direction', async () => {
+    readerLocale('en-GB')
+    setViewport({ width: 720, height: 450 })
+    phoneApi(true)
+    rendered = await renderApp('?window=last28')
+
+    const infoButton = () =>
+      controlsBar().querySelector<HTMLButtonElement>('.processed-line button')
+    const initial = infoButton()
+    if (!initial) throw new Error('Expected Data through info button')
+
+    await act(async () => {
+      initial.focus()
+    })
+    expect(document.activeElement).toBe(initial)
+
+    await act(async () => {
+      setViewport({ width: 721, height: 450 })
+    })
+    await act(async () => {
+      setViewport({ width: 375, height: 812 })
+    })
+    expect(controlsBar().classList.contains(phoneControlsBarClass)).toBe(true)
+    expect(document.activeElement).toBe(infoButton())
+
+    await act(async () => {
+      setViewport({ width: 720, height: 450 })
+    })
+    expect(controlsBar().classList.contains(phoneControlsBarClass)).toBe(false)
+    expect(document.activeElement).toBe(infoButton())
+  })
+
   test('popup collision padding ignores the bar when it scrolls away on a phone', () => {
     const bar = document.createElement('div')
     bar.className = 'controls-bar'

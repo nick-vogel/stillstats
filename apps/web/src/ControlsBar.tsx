@@ -3,6 +3,7 @@ import {
   Fragment,
   type ReactNode,
   type Ref,
+  type RefObject,
   Suspense,
   useCallback,
   useLayoutEffect,
@@ -77,12 +78,13 @@ export function useChannelBounds(
 function ProcessedLine({
   lastProcessedDay,
   ownLine = false,
+  line,
 }: {
   lastProcessedDay: string
   /** When true (phone controls bar, stillstats#570), the line takes its own row and never hides its text. */
   ownLine?: boolean
+  line: RefObject<HTMLDivElement | null>
 }) {
-  const line = useRef<HTMLDivElement>(null)
   const text = useRef<HTMLSpanElement>(null)
   const [textFits, setTextFits] = useState(true)
   // biome-ignore lint/correctness/useExhaustiveDependencies: another day is another text to measure
@@ -279,6 +281,21 @@ export function ControlsBar({
   const wide = useWideViewport()
   const months: 1 | 2 = wide ? 2 : 1
   const phoneBar = phoneControls && !wide
+  const processed = useRef<HTMLDivElement>(null)
+  const wasPhoneBar = useRef(phoneBar)
+  const refocusProcessed = useRef(false)
+  if (wasPhoneBar.current !== phoneBar) {
+    const active = document.activeElement
+    if (active !== null && (processed.current?.contains(active) ?? false)) {
+      refocusProcessed.current = true
+    }
+  }
+  useLayoutEffect(() => {
+    wasPhoneBar.current = phoneBar
+    if (!refocusProcessed.current) return
+    refocusProcessed.current = false
+    processed.current?.querySelector<HTMLElement>('button')?.focus()
+  }, [phoneBar])
   const showProcessed =
     processedLine &&
     bounds !== null &&
@@ -296,7 +313,9 @@ export function ControlsBar({
   }
 
   const inlineProcessed =
-    !phoneBar && showProcessed ? <ProcessedLine lastProcessedDay={bounds.lastProcessedDay} /> : null
+    !phoneBar && showProcessed ? (
+      <ProcessedLine lastProcessedDay={bounds.lastProcessedDay} line={processed} />
+    ) : null
 
   const rangeControl = dateRangePicker ? (
     <div key="range" className="controls-bar-range">
@@ -392,7 +411,12 @@ export function ControlsBar({
         formatControl,
         screenControls,
         showProcessed ? (
-          <ProcessedLine key="processed" lastProcessedDay={bounds.lastProcessedDay} ownLine />
+          <ProcessedLine
+            key="processed"
+            lastProcessedDay={bounds.lastProcessedDay}
+            line={processed}
+            ownLine
+          />
         ) : null,
       ]
     : [screenControls, formatControl]
