@@ -468,7 +468,7 @@ export interface ColumnConditions {
   metrics?: MetricSet
 }
 
-interface DetailColumn extends Column {
+export interface DetailColumn extends Column {
   /** Whether the row has no value for the column, so its cell shows muted text. */
   hasNoData?: (row: VideoRow) => boolean
 }
@@ -561,7 +561,7 @@ function rpmOfRow(
  * when they show, and counts only ads and YouTube Premium with the RPM switch on
  * (`adsAndPremiumOnly`).
  */
-function metricColumnsOf(
+export function metricColumnsOf(
   currency: RevenueCurrency | undefined,
   adsAndPremiumOnly = false,
 ): Column<MetricRow>[] {
@@ -680,7 +680,7 @@ export interface ShownColumn<Row = VideoRow> {
  * metric is out of the metric set is left out too (`shownIn`), so views has no narrow-only place
  * without it either.
  */
-function shownOf<Row>(
+export function shownOf<Row>(
   all: Column<Row>[],
   switches: ColumnSwitches,
   { window, sources = false, history = false, metrics = everyMetric }: ColumnConditions,

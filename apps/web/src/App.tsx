@@ -1768,6 +1768,7 @@ export function App({
                               onBounds={takeListBounds}
                               controlsBar={controlsBar}
                               paid={channelPaidOf(entitlements, shownChannelId)}
+                              phoneControls={phoneControls}
                             />
                           </div>
                         </>

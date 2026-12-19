@@ -46,12 +46,12 @@ export function listLandingTopOf({ scrollY, tableTop, barHeight }: LandingSizes)
 }
 
 /**
- * Brings the video list's table under a sticky controls bar (or to the top of the screen when the
- * bar scrolls away on a phone, stillstats#570) and gives it focus without scrolling again, so a
- * screen reader starts at the page's rows.
+ * Brings the video list's table or phone rows list under a sticky controls bar (or to the top of
+ * the screen when the bar scrolls away on a phone, stillstats#570) and gives it focus without
+ * scrolling again, so a screen reader starts at the page's rows.
  */
 export function landOnList(
-  table: HTMLTableElement | null,
+  table: HTMLElement | null,
   bar: HTMLElement | null | undefined,
   window: Pick<Window, 'scrollY' | 'scrollTo'>,
 ): void {

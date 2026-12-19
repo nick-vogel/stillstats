@@ -6,8 +6,10 @@ import type {
   VideoRow,
 } from '@creator-analytics/api-types'
 import {
+  lazy,
   type MouseEvent,
   type RefObject,
+  Suspense,
   useEffect,
   useId,
   useLayoutEffect,
@@ -16,6 +18,7 @@ import {
 } from 'react'
 import { track } from './analytics.ts'
 import { latestOnly, readAnswer } from './api.ts'
+import { ChunkErrorBoundary } from './ChunkErrorBoundary.tsx'
 import { boundsOf } from './custom-range.ts'
 import { browserOf, holdHeadingUnderBar, landOnList } from './heading-hold.ts'
 import { historyNewestNoteOf } from './history.ts'
@@ -105,8 +108,13 @@ import {
   videoListViewOf,
   visibilitySwitchLabel,
 } from './video-list.ts'
+import { useWideViewport } from './viewport.ts'
 
 function noHover() {}
+
+const LazyPhoneVideoList = lazy(() =>
+  import('./PhoneVideoList.tsx').then((module) => ({ default: module.PhoneVideoList })),
+)
 
 // Rendered at every width, and hidden by CSS above the narrow breakpoint.
 const narrowOnlyClass = 'video-list-narrow-only'
@@ -435,6 +443,7 @@ export function VideoList({
   onBounds,
   controlsBar,
   paid,
+  phoneControls = false,
 }: {
   /**
    * Null while the channels or the preferences are read, so a sort in the address stays until the
@@ -461,6 +470,11 @@ export function VideoList({
    * place of the history's filters before the channel's first answer lands.
    */
   paid: boolean
+  /**
+   * Whether `release_phone_controls` is on (stillstats#573), which App reads: off when absent.
+   * Below 40rem with it on, the video list reads as expandable rows with a "Sort by" control.
+   */
+  phoneControls?: boolean
 }) {
   const channelId = channel === null ? null : channel.id
   const consented = channel !== null && channel.revenueConsentedAt !== null
@@ -700,6 +714,7 @@ export function VideoList({
           markedVideoId={markedVideoId}
           onRowHover={onRowHover}
           controlsBar={controlsBar}
+          phoneControls={phoneControls}
           onTableRead={() => {
             tableRead.current = true
           }}
@@ -726,6 +741,7 @@ export function VideoListRows({
   markedVideoId,
   onRowHover,
   controlsBar,
+  phoneControls = false,
   onTableRead,
 }: {
   shown: Omit<VideoListShown, 'body'>
@@ -741,20 +757,47 @@ export function VideoListRows({
   markedVideoId: string | null
   onRowHover: (videoId: string | null) => void
   controlsBar: RefObject<HTMLElement | null> | undefined
+  /** Whether `release_phone_controls` is on (stillstats#573): off when absent. */
+  phoneControls?: boolean
   /**
    * Told when a pager link or a sort heading in the table starts a read: a pager link before it
    * takes focus, and a sort heading before it changes the sort.
    */
   onTableRead: () => void
 }) {
+  const wide = useWideViewport()
+  const phoneRows = phoneControls && !wide
   const table = useRef<HTMLTableElement>(null)
+  const phoneList = useRef<HTMLUListElement>(null)
+  const sortSelect = useRef<HTMLSelectElement>(null)
+  const wasPhoneRows = useRef(phoneRows)
+  const restoreSortFocus = useRef(false)
+  if (wasPhoneRows.current !== phoneRows) {
+    const active = document.activeElement
+    const hadSortFocus = wasPhoneRows.current
+      ? active === sortSelect.current
+      : active instanceof HTMLElement &&
+        (table.current?.contains(active) ?? false) &&
+        active.closest('button.sortable-heading') !== null
+    if (hadSortFocus) restoreSortFocus.current = true
+  }
+  useLayoutEffect(() => {
+    wasPhoneRows.current = phoneRows
+    if (!restoreSortFocus.current || phoneRows) return
+    restoreSortFocus.current = false
+    const target =
+      table.current?.querySelector<HTMLElement>(
+        'th[aria-sort="ascending"] button.sortable-heading, th[aria-sort="descending"] button.sortable-heading',
+      ) ?? table.current?.querySelector<HTMLElement>('button.sortable-heading')
+    target?.focus()
+  }, [phoneRows])
   const tableShown = body.kind !== 'empty' && body.kind !== 'placeholder-empty'
   // Holds the heading rows under the bar while the table is on screen, and lets go once it leaves.
   useEffect(() => {
     const bar = controlsBar?.current
-    if (!tableShown || !table.current || !bar) return
+    if (phoneRows || !tableShown || !table.current || !bar) return
     return holdHeadingUnderBar(table.current, bar, browserOf(window))
-  }, [controlsBar, tableShown])
+  }, [controlsBar, tableShown, phoneRows])
   // The metric set leaves out the sentences and notes on the numbers it hides, and, without engaged
   // views, the launch swatch, as there is no launch chart for the swatch to name a line of.
   const { metrics = everyMetric } = columnConditions
@@ -824,69 +867,94 @@ export function VideoListRows({
           {newestHistoryAverageText && <p>{newestHistoryAverageText}</p>}
           {averageViewedNote && <p className="note">{averageViewedNote}</p>}
           {revenueNote && <p className="note">{revenueNote}</p>}
-          <div className="video-list-scroll">
-            {/* Focused by a pager link only, so outside the Tab order. */}
-            <table ref={table} tabIndex={-1}>
-              {answer && (
-                <caption className="visually-hidden">
-                  {listCaptionOf(route.page, answer.pageCount)}
-                </caption>
-              )}
-              <thead>
-                <tr>
-                  <th scope="col" rowSpan={grouped ? 2 : undefined}>
-                    Video
-                  </th>
-                  {shownColumns
-                    .filter(({ column }) => !column.source)
-                    .flatMap((shownColumn) => {
-                      const heading = headingOf(shownColumn, grouped ? 2 : undefined)
-                      // The sources' heading sits right after Revenue, over the source columns.
-                      return grouped && shownColumn.column.sortKey === 'estimatedRevenue'
-                        ? [
-                            heading,
-                            <th
-                              key={revenueSourcesText.heading}
-                              scope="colgroup"
-                              colSpan={sourceColumns.length}
-                              className="video-list-group"
-                            >
-                              {revenueSourcesText.heading}
-                            </th>,
-                          ]
-                        : [heading]
-                    })}
-                </tr>
-                {grouped && <tr>{sourceColumns.map((shownColumn) => headingOf(shownColumn))}</tr>}
-              </thead>
-              <tbody>
-                {body.kind === 'videos'
-                  ? body.answer.videos.map((video) => (
-                      <VideoListRow
-                        key={video.id}
-                        video={video}
-                        route={route}
-                        switches={switches}
-                        columnConditions={columnConditions}
-                        currency={listRevenueCurrencyOf(body.answer)}
-                        adsAndPremiumOnly={adsAndPremiumOnly}
-                        navigate={navigate}
-                        marked={markedVideoId}
-                        onHover={onRowHover}
-                        launchPosition={launchPositions?.get(video.id)}
-                      />
-                    ))
-                  : Array.from({ length: body.rows }, (_, index) => (
-                      <PlaceholderRow
-                        // biome-ignore lint/suspicious/noArrayIndexKey: the placeholder rows are alike and never reorder.
-                        key={index}
-                        switches={switches}
-                        columnConditions={columnConditions}
-                      />
-                    ))}
-              </tbody>
-            </table>
-          </div>
+          {phoneRows ? (
+            <ChunkErrorBoundary>
+              <Suspense fallback={null}>
+                <LazyPhoneVideoList
+                  answer={answer}
+                  body={body}
+                  route={route}
+                  switches={switches}
+                  columnConditions={columnConditions}
+                  adsAndPremiumOnly={adsAndPremiumOnly}
+                  headingNotes={headingNotes}
+                  navigate={navigate}
+                  changeControl={changeControl}
+                  markedVideoId={markedVideoId}
+                  onRowHover={onRowHover}
+                  launchPositions={launchPositions}
+                  onTableRead={onTableRead}
+                  sortSelect={sortSelect}
+                  phoneList={phoneList}
+                  restoreSortFocus={restoreSortFocus}
+                />
+              </Suspense>
+            </ChunkErrorBoundary>
+          ) : (
+            <div className="video-list-scroll">
+              {/* Focused by a pager link only, so outside the Tab order. */}
+              <table ref={table} tabIndex={-1}>
+                {answer && (
+                  <caption className="visually-hidden">
+                    {listCaptionOf(route.page, answer.pageCount)}
+                  </caption>
+                )}
+                <thead>
+                  <tr>
+                    <th scope="col" rowSpan={grouped ? 2 : undefined}>
+                      Video
+                    </th>
+                    {shownColumns
+                      .filter(({ column }) => !column.source)
+                      .flatMap((shownColumn) => {
+                        const heading = headingOf(shownColumn, grouped ? 2 : undefined)
+                        // The sources' heading sits right after Revenue, over the source columns.
+                        return grouped && shownColumn.column.sortKey === 'estimatedRevenue'
+                          ? [
+                              heading,
+                              <th
+                                key={revenueSourcesText.heading}
+                                scope="colgroup"
+                                colSpan={sourceColumns.length}
+                                className="video-list-group"
+                              >
+                                {revenueSourcesText.heading}
+                              </th>,
+                            ]
+                          : [heading]
+                      })}
+                  </tr>
+                  {grouped && <tr>{sourceColumns.map((shownColumn) => headingOf(shownColumn))}</tr>}
+                </thead>
+                <tbody>
+                  {body.kind === 'videos'
+                    ? body.answer.videos.map((video) => (
+                        <VideoListRow
+                          key={video.id}
+                          video={video}
+                          route={route}
+                          switches={switches}
+                          columnConditions={columnConditions}
+                          currency={listRevenueCurrencyOf(body.answer)}
+                          adsAndPremiumOnly={adsAndPremiumOnly}
+                          navigate={navigate}
+                          marked={markedVideoId}
+                          onHover={onRowHover}
+                          launchPosition={launchPositions?.get(video.id)}
+                        />
+                      ))
+                    : Array.from({ length: body.rows }, (_, index) => (
+                        <PlaceholderRow
+                          // biome-ignore lint/suspicious/noArrayIndexKey: the placeholder rows are alike and never reorder.
+                          key={index}
+                          switches={switches}
+                          columnConditions={columnConditions}
+                        />
+                      ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </>
       )}
       {currencyNote && <p className="note">{currencyNote}</p>}
@@ -897,7 +965,7 @@ export function VideoListRows({
           navigate={navigate}
           land={() => {
             onTableRead()
-            landOnList(table.current, controlsBar?.current, window)
+            landOnList(phoneRows ? phoneList.current : table.current, controlsBar?.current, window)
           }}
         />
       )}
