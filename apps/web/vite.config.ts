@@ -43,14 +43,18 @@ export default defineConfig({
             },
             {
               name: 'ui-vendor',
-              test: /\/node_modules\/(@base-ui|@floating-ui|lucide-react|clsx|tailwind-merge|class-variance-authority)\//,
+              // The phone's Chart options icon draws only inside the lazy charts, so it stays there.
+              test: (id) =>
+                /\/node_modules\/(@base-ui|@floating-ui|lucide-react|clsx|tailwind-merge|class-variance-authority)\//.test(
+                  id,
+                ) && !/\/lucide-react\/.*\/sliders-horizontal\./.test(id),
               priority: 15,
             },
             {
               name: 'shared',
               test: (id) =>
                 (id.includes('/apps/web/src/') || id.includes('/packages/')) &&
-                !/(MetricCharts|LaunchChart|CursorPlot|metric-plot|launch-plot|plot-definition|retention-plot|CustomRangeCalendar|AudienceRetention|UploadMarkers|ChartModes|ChartSlider|NumbersTable|VideoDetail|Audience|RetentionComparison|Settings|SponsorReport|Upgrade|Feedback|AdminFeedback|AdminGrants|WhatsNew)\./.test(
+                !/(MetricCharts|LaunchChart|CursorPlot|metric-plot|launch-plot|plot-definition|retention-plot|CustomRangeCalendar|AudienceRetention|UploadMarkers|ChartModes|ChartSlider|OptionsSheet|chart-options|NumbersTable|VideoDetail|Audience|RetentionComparison|Settings|SponsorReport|Upgrade|Feedback|AdminFeedback|AdminGrants|WhatsNew)\./.test(
                   id,
                 ),
               minShareCount: 2,
