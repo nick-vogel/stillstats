@@ -273,11 +273,20 @@ describe('Retention below 40rem with release_phone_retention on (stillstats#576)
     { width: 640, on: true },
     { width: 1024, on: true },
   ])(
-    'at $width wide with the flag on: $on, the legend is as before, with no Remove and no count',
+    'the picks show at 375 wide with the flag on, and at $width wide with the flag on: $on the legend is as before, with no Remove and no count',
     async ({ width, on }) => {
+      const address = 'retention?window=lifetime&curves=video-2,video-1'
+      // The phone with the flag on shows the picks, so the case below differs from it by the gate.
+      setViewport(375)
+      comparedApi(true)
+      const phone = await render(address)
+      expect(removeNames(phone.container)).toEqual(['Remove Video 2', 'Remove Video 1'])
+      phone.unmount()
+      rendered = null
+
       setViewport(width)
       comparedApi(on)
-      const { container } = await render('retention?window=lifetime&curves=video-2,video-1')
+      const { container } = await render(address)
 
       expect(legendIn(container)).toEqual([
         expect.stringMatching(/^Video 2 Read Nov 18, 2026$/),
@@ -480,11 +489,74 @@ describe("one video's retention chart below 40rem with release_phone_retention o
     { width: 375, on: false },
     { width: 640, on: true },
     { width: 1024, on: true },
-  ])('at $width wide with the flag on: $on, no point row shows', async ({ width, on }) => {
-    setViewport(width)
-    const { container } = await videoScreen(on)
-    await keyOn(watchingPlot(container), 'End')
+  ])(
+    'the point row shows at 375 wide with the flag on, and at $width wide with the flag on: $on none shows',
+    async ({ width, on }) => {
+      // The phone with the flag on shows the row, so the case below differs from it by the gate.
+      const phone = await videoScreen(true)
+      await keyOn(watchingPlot(phone.container), 'End')
+      expect(goTo(phone.container)?.textContent).toBe('Go to 1:22')
+      rendered?.unmount()
+      rendered = null
 
-    expect(pointRow(container)).toBeNull()
+      setViewport(width)
+      const { container } = await videoScreen(on)
+      await keyOn(watchingPlot(container), 'End')
+
+      expect(pointRow(container)).toBeNull()
+    },
+  )
+
+  // WebKit focuses no button on a press, so the press would move focus off the plot to nothing,
+  // whose blur hides the point and takes "Go to" away before its click. The press keeps its
+  // default from the browser and focuses "Go to" itself, as a press on a plot focuses the plot.
+  test('a press on "Go to" focuses it itself and keeps the point, so its click lands', async () => {
+    const { container, player } = await videoScreen(true)
+    await keyOn(watchingPlot(container), 'End')
+    const button = goTo(container)
+    if (!button) throw new Error('No Go to button')
+    const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+
+    await act(async () => {
+      button.dispatchEvent(press)
+    })
+    expect([press.defaultPrevented, document.activeElement]).toEqual([true, button])
+    expect(goTo(container)).toBe(button)
+    await act(async () => button.click())
+
+    expect(player?.seeks).toEqual([82])
+  })
+
+  /** The point row's own live region's text, and the node that holds it. */
+  function spokenInRow(container: HTMLElement): { text: string; node: Element | null } {
+    const node =
+      pointRow(container)?.querySelector('p.visually-hidden[aria-live="polite"] > span') ?? null
+    return { text: node?.textContent ?? '', node }
+  }
+
+  test('"Go to" says where the player is, a move of the point empties it, and a return to the point says nothing until "Go to" again', async () => {
+    const { container } = await videoScreen(true)
+    const plot = watchingPlot(container)
+    await keyOn(plot, 'End')
+    await act(async () => goTo(container)?.click())
+    expect(spokenInRow(container).text).toBe('Video player at 1:22.')
+
+    await keyOn(plot, 'ArrowLeft')
+    expect(spokenInRow(container).text).toBe('')
+    await keyOn(plot, 'ArrowRight')
+
+    expect(spokenInRow(container).text).toBe('')
+  })
+
+  test('a second "Go to" at the same point writes a new node, so it is said again', async () => {
+    const { container } = await videoScreen(true)
+    await keyOn(watchingPlot(container), 'End')
+    await act(async () => goTo(container)?.click())
+    const first = spokenInRow(container)
+    await act(async () => goTo(container)?.click())
+    const second = spokenInRow(container)
+
+    expect([first.text, second.text]).toEqual(['Video player at 1:22.', 'Video player at 1:22.'])
+    expect(second.node).not.toBe(first.node)
   })
 })

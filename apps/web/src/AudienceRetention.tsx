@@ -276,7 +276,25 @@ function RetentionPoint({
   seconds: number | null
   onMove: MovePlayer | undefined
 }) {
-  const [spoken, setSpoken] = useState<{ at: number; text: string } | null>(null)
+  // The row's live region, as a plot's (`useSliderGroup`): each "Go to" writes a new node, keyed
+  // by its step, so the same place is said again, and a move of the point empties it, so a return
+  // to a point says nothing the player did not just do.
+  const [spoken, setSpoken] = useState({ step: 0, text: '' })
+  const [spokenAt, setSpokenAt] = useState(group.index)
+  if (spokenAt !== group.index) {
+    setSpokenAt(group.index)
+    setSpoken((last) => ({ step: last.step, text: '' }))
+  }
+
+  /**
+   * A press keeps its default from the browser and focuses "Go to" itself, as a press on a plot
+   * focuses the plot: WebKit focuses no button on a press, so focus would leave the plot for
+   * nothing, whose blur hides the point and takes "Go to" away before its click.
+   */
+  function onPress(event: MouseEvent<HTMLButtonElement>) {
+    event.preventDefault()
+    event.currentTarget.focus({ preventScroll: true })
+  }
 
   function onBlur({ relatedTarget }: FocusEvent<HTMLDivElement>) {
     const next =
@@ -307,18 +325,20 @@ function RetentionPoint({
               variant="quiet"
               type="button"
               className="retention-point-go"
-              onClick={(event) =>
-                setSpoken({ at: seconds, text: onMove(seconds, 'absolute', seekInputOf(event)) })
-              }
+              onMouseDown={onPress}
+              onClick={(event) => {
+                const text = onMove(seconds, 'absolute', seekInputOf(event))
+                setSpoken((last) => ({ step: last.step + 1, text }))
+              }}
             >
               {goToTextOf(seconds)}
             </Button>
           )}
-          <p className="visually-hidden" aria-live="polite">
-            {spoken?.at === seconds ? spoken.text : ''}
-          </p>
         </>
       )}
+      <p className="visually-hidden" aria-live="polite">
+        <span key={spoken.step}>{spoken.text}</span>
+      </p>
     </div>
   )
 }
