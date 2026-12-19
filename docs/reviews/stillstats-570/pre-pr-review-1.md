@@ -134,3 +134,13 @@ Add `type RefObject` to the `react` import. The hooks go above the first early u
 ## Verdict
 
 One proven break, MEDIUM: the Data through info button loses keyboard focus at every 40rem crossing with `release_phone_controls` on. It blocks the merge. Fix it as above, port the repro into `phone-controls-bar.test.ts` red first, then open the PR.
+
+## Remediation: 2026-12-19
+
+| Finding    | Commit                                                                                                 | Proof                                                                                                                                                                    | Comments added | Verify verdict              |
+| ---------- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------- | --------------------------- |
+| 1 (MEDIUM) | `176d4056` stillstats#570 pre-PR review 1 finding 1: carry Data through info button focus across 40rem | red->green: `pnpm exec vitest run --config docs/reviews/stillstats-570/repro/vitest.config.ts --root .` and `node docs/reviews/stillstats-570/repro/phone-bar-chrome.ts` | 0              | fixed (proved by execution) |
+
+## Approach decisions
+
+- Focus carry across the 40rem layout swap: `ControlsBar` holds the `ProcessedLine` root ref and restores focus to its button in a layout effect when `phoneBar` flips while focus sat inside the line, mirroring `FormatControl` in `apps/web/src/ControlsBar.tsx`.
