@@ -2252,7 +2252,7 @@ describe('the average sentence above the video list', () => {
         markedVideoId: null,
         onRowHover: noop,
         controlsBar: undefined,
-        onTableRead: noop,
+        onListRead: noop,
       }),
     )
   }
@@ -2321,7 +2321,7 @@ describe('the RPM column of the video list', () => {
         markedVideoId: null,
         onRowHover: noop,
         controlsBar: undefined,
-        onTableRead: noop,
+        onListRead: noop,
       }),
     )
   }
@@ -2477,7 +2477,7 @@ describe('the video list in Revenue only (stillstats#103)', () => {
         markedVideoId: null,
         onRowHover: noop,
         controlsBar: undefined,
-        onTableRead: noop,
+        onListRead: noop,
       }),
     )
   }
