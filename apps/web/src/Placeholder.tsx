@@ -70,6 +70,7 @@ export type PlaceholderShape =
   | 'sidebar-row'
   | 'channel'
   | 'button'
+  | 'options-button'
 
 /**
  * A still block where an answer will show, so the page does not jump when it arrives. It never
@@ -196,6 +197,7 @@ export function MetricChartsPlaceholder({
   subscribersCard = false,
   grouped = false,
   bounds = null,
+  phone = false,
 }: {
   route: Route
   part?: 'charts' | 'table'
@@ -219,6 +221,12 @@ export function MetricChartsPlaceholder({
    * `grouped`.
    */
   bounds?: RangeBounds | null
+  /**
+   * Whether the charts land in the phone's layout (stillstats#572): no heading toggles and no
+   * toolbar, and the Chart options button on the first chart's heading, or on a row of its own
+   * over the empty line. Off when absent.
+   */
+  phone?: boolean
 }) {
   const { saved } = usePreferences()
   const mode = chartModeOf(route, saved)
@@ -260,6 +268,9 @@ export function MetricChartsPlaceholder({
     ) : (
       modesHeld && <Placeholder shape="toolbar" />
     )
+  // The Chart options button's place on a phone (stillstats#572): as tall as the landed button,
+  // whose text never wraps, so the heading's row holds still whatever the button names.
+  const buttonPlace = <Placeholder shape="options-button" />
   // The running total note lands only beside the modes, as the charts draw daily without them.
   const totalNoteHeld = mode === 'aggregate' && modesHeld
   // A part holds a place only where the page expects it to draw, as the landed charts draw it
@@ -271,7 +282,7 @@ export function MetricChartsPlaceholder({
   if (!chartsHeld && !tableHeld) return null
   return (
     <div className="video-detail-section metric-charts">
-      {chartsHeld && (
+      {chartsHeld && !phone && (
         // Each toggle's place holds its chart's name, hidden, in the landed toggle's classes, so the
         // row wraps where the landed one does at every width (stillstats#291).
         <div className="chart-toggles placeholder-chart-toggles" aria-hidden="true">
@@ -284,17 +295,24 @@ export function MetricChartsPlaceholder({
       )}
       {chartsHeld && held.length === 0 && (
         <>
-          {toolbar}
+          {phone ? <div className="metric-charts-options">{buttonPlace}</div> : toolbar}
           <Placeholder shape="charts-empty" />
         </>
       )}
       {chartsHeld && held.length > 0 && (
         <>
-          {toolbar}
+          {!phone && toolbar}
           {held.map((card, index) => (
             <Fragment key={card}>
               <div className="metric-chart">
-                <Placeholder shape="heading" />
+                {phone && index === 0 ? (
+                  <div className="metric-chart-heading">
+                    <Placeholder shape="heading" />
+                    {buttonPlace}
+                  </div>
+                ) : (
+                  <Placeholder shape="heading" />
+                )}
                 {card === 'engagedViews' && <Placeholder shape="legend" />}
                 <Placeholder shape="chart" />
               </div>

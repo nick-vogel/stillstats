@@ -258,6 +258,9 @@ function SummaryFiguresView({
       // The numbers table's columns follow the same order, whether or not the layout holds the
       // charts card (stillstats#397).
       chartOrder,
+      // Below 40rem with the flag on, the charts' controls open in the Chart options sheet
+      // (stillstats#572).
+      phone,
     }
     return (
       <ChunkErrorBoundary resetKey={`${route.window}:${route.format}`}>
@@ -271,6 +274,7 @@ function SummaryFiguresView({
               subscribersCard={subscribersCard}
               grouped
               bounds={view.bounds}
+              phone={phone}
             />
           }
         >
@@ -415,6 +419,7 @@ function ChannelSummaryPlaceholder({
               subscribersCard={subscribersCard}
               grouped
               bounds={bounds}
+              phone={phone}
             />
           ) : type === 'numbersTable' ? (
             <MetricChartsPlaceholder

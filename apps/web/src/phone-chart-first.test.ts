@@ -4,8 +4,8 @@
 // `aria-pressed`, and the events `track` sends. happy-dom answers matchMedia from the viewport each
 // test sets, but lays nothing out, evaluates no stylesheet and drops no focus when a node moves, so
 // the charted card's place under the bar, the heading's look, and focus staying on a pressed card
-// that moves are checked in the headless Chrome walk (`pnpm test:browser`). Whether the chart is in
-// view on a phone's first screen is not held anywhere yet (#572 and a follow-up under #568).
+// that moves are checked in the headless Chrome walk (`pnpm test:browser`), as is the chart's plot
+// starting on the first screen at 375x812 (#572; #583 holds 360x640 and 320x568).
 // VoiceOver on iOS is Nick's check on staging.
 
 import { appliedCopyOf, type Layout, type Preferences } from '@creator-analytics/api-types'

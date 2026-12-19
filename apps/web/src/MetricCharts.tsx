@@ -6,7 +6,7 @@ import type {
   RevenueCurrency,
   SummaryUpload,
 } from '@creator-analytics/api-types'
-import { Fragment, type ReactNode, useMemo } from 'react'
+import { Fragment, type ReactNode, useId, useMemo } from 'react'
 import { everyFormatText } from './audience.ts'
 import { ChartAxis, useAxisWidth } from './ChartAxis.tsx'
 import { ChartGroupings, ChartModes, useChartGrouping, useChartMode } from './ChartModes.tsx'
@@ -16,6 +16,7 @@ import { otherSourcesHeading, sectionNoteOf } from './card-notes.ts'
 import type { EarlierLine } from './channel-summary.ts'
 import { axisTicksOf, periodDotsFit, placeOf } from './chart-axis.ts'
 import { chartGroupingText, groupingsOfferedOf, type Period, periodsOf } from './chart-grouping.ts'
+import { chartOptionsButtonOf, chartOptionsText } from './chart-options.ts'
 import {
   earlierPeriodsOf,
   type PairedPoint,
@@ -64,6 +65,7 @@ import {
   type ViewsTotal,
   viewsTableOf,
 } from './numbers-table.ts'
+import { OptionsSheet, OptionsSheetButton, useOptionsSheet } from './OptionsSheet.tsx'
 import { metricSetOf, rpmAdsAndPremiumOnlyOf, usePreferences } from './preferences.ts'
 import type { Navigate, Route } from './route.ts'
 import { SectionHeading } from './SectionHeading.tsx'
@@ -306,6 +308,7 @@ function MetricPlot({
   match,
   group,
   overlay,
+  headingAction,
 }: {
   plot: Plot
   showDots: boolean
@@ -317,6 +320,11 @@ function MetricPlot({
   group: ChartCursorGroup
   /** Drawn in the plot's box under its chart: the upload days' lines, or nothing. */
   overlay?: ReactNode
+  /**
+   * On the heading's row after it: the phone's Chart options button on the first plot
+   * (stillstats#572), or nothing.
+   */
+  headingAction?: ReactNode
 }) {
   const { heading, series, earlierSeries } = plot
   const [bottom, top] = plot.domain
@@ -342,9 +350,19 @@ function MetricPlot({
   const history = isHistoryColumn(plot.card)
   const cardAt = (point: PairedPoint) =>
     pairedHoverOf(point, plot.cardOf, earlierName, match, history)
+  const sectionHeading = (
+    <SectionHeading heading={heading} note={plot.note ? sectionNoteOf([plot.note]) : null} />
+  )
   return (
     <div className="metric-chart">
-      <SectionHeading heading={heading} note={plot.note ? sectionNoteOf([plot.note]) : null} />
+      {headingAction ? (
+        <div className="metric-chart-heading">
+          {sectionHeading}
+          {headingAction}
+        </div>
+      ) : (
+        sectionHeading
+      )}
       {plot.legend && (
         <ul className="views-chart-legend">
           <li>
@@ -455,6 +473,7 @@ export function MetricCharts({
   choice,
   earlier = null,
   chartOrder,
+  phone = false,
 }: {
   days: ChartDay[]
   total: ViewsTotal
@@ -508,8 +527,18 @@ export function MetricCharts({
    * fixed column order.
    */
   chartOrder?: readonly ChartCard[] | undefined
+  /**
+   * Whether the charts take the phone's layout (`usePhoneLayout`, stillstats#572): below 40rem with
+   * `release_phone_controls` on, the heading toggles, "Group by" and "Show numbers as" move into
+   * the Chart options sheet, whose button sits on the first chart's heading. Off when absent.
+   */
+  phone?: boolean
 }) {
   const { mode, changeMode } = useChartMode(route, navigate)
+  const showChartsId = useId()
+  const modesLabelId = useId()
+  // Held here, not in the button, so a choice that moves the button keeps the sheet open.
+  const optionsSheet = useOptionsSheet(phone && part !== 'table')
   const { saved } = usePreferences()
   const adsAndPremiumOnly = rpmAdsAndPremiumOnlyOf(saved)
   const metrics = metricSetOf(saved)
@@ -651,7 +680,47 @@ export function MetricCharts({
   plots.sort((a, b) => shown.indexOf(a.card) - shown.indexOf(b.card))
 
   const modes = modesShown && <ChartModes mode={mode} onChange={changeMode} />
-  const toolbar = (
+  // On a phone the same controls, in the same order as on the charts card, sit in the Chart options
+  // sheet instead, each under its visible name, and the button that opens it names what is in force
+  // (stillstats#572). With one grouping offered, as on one video, there is no "Group by".
+  const groupingShown = offered.length > 1
+  const button = chartOptionsButtonOf({ grouping, groupingShown, mode, modesShown })
+  const sheet = phone && part !== 'table' && (
+    <OptionsSheet
+      sheet={optionsSheet}
+      title={chartOptionsText.title}
+      closeName={chartOptionsText.closeName}
+      doneText={chartOptionsText.done}
+      slot="chart-options-sheet"
+    >
+      {choice && (
+        <div className="options-sheet-group">
+          <span id={showChartsId} className="options-sheet-label">
+            {chartOptionsText.showCharts}
+          </span>
+          <ChartToggles choice={choice} labelledBy={showChartsId} />
+        </div>
+      )}
+      {groupingShown && (
+        <ChartGroupings grouping={grouping} offered={offered} onChange={changeGrouping} />
+      )}
+      {modesShown && (
+        <div className="options-sheet-group">
+          <span id={modesLabelId} className="options-sheet-label">
+            {metricChartsText.modesLabel}
+          </span>
+          <ChartModes mode={mode} onChange={changeMode} labelledBy={modesLabelId} />
+        </div>
+      )}
+    </OptionsSheet>
+  )
+  // The button sits on the first chart's heading, or with no plot to head, as with every chart
+  // turned off, on a row of its own, while the sheet itself stays in one place.
+  const sheetButton = sheet && (
+    <OptionsSheetButton sheet={optionsSheet} text={button.text} name={button.name} />
+  )
+  const sheetRow = sheetButton && <div className="metric-charts-options">{sheetButton}</div>
+  const toolbar = phone ? null : (
     <>
       {choice && <ChartToggles choice={choice} />}
       {offered.length > 1 ? (
@@ -669,11 +738,13 @@ export function MetricCharts({
   const chartsPart = empty ? (
     <>
       {toolbar}
+      {sheetRow}
       <p className="charts-empty">{text.emptyCharts}</p>
     </>
   ) : (
     <>
       {toolbar}
+      {plots.length === 0 && sheetRow}
       {plots.map((plot, index) => (
         <Fragment key={plot.card}>
           <MetricPlot
@@ -685,6 +756,7 @@ export function MetricCharts({
             }
             match={activeEarlier?.match}
             group={group}
+            headingAction={index === 0 ? sheetButton : null}
             overlay={
               <>
                 {dayPlaces && <UploadDayLines places={dayPlaces} />}
@@ -748,6 +820,7 @@ export function MetricCharts({
 
   return (
     <section className="video-detail-section metric-charts">
+      {part !== 'table' && chartsShown && sheet}
       {part !== 'table' && chartsShown && chartsPart}
       {part !== 'charts' && tableShown && tablePart}
     </section>
