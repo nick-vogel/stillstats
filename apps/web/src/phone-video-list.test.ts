@@ -571,14 +571,15 @@ describe('phone video list rows behind release_phone_controls (stillstats#573)',
     readerLocale('en-US')
     setViewport({ width: 375, height: 812 })
     const api = phoneApi(true, { paid: true })
-    api.preferences = {
-      ...api.preferences,
-      layout: api.preferences.layout
-        ? {
-            ...api.preferences.layout,
-            cards: api.preferences.layout.cards.filter(({ type }) => type !== 'impressions'),
-          }
-        : undefined,
+    const { layout } = api.preferences
+    if (layout) {
+      api.preferences = {
+        ...api.preferences,
+        layout: {
+          ...layout,
+          cards: layout.cards.filter(({ type }) => type !== 'impressions'),
+        },
+      }
     }
     rendered = await renderApp('?window=last28')
     const list = videoListSection()
