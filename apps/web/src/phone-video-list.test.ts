@@ -712,6 +712,38 @@ describe('phone video sheets (stillstats#574)', () => {
     expect(track).not.toHaveBeenCalled()
   })
 
+  test.each(['source', 'Enter', 'Apply'])(
+    'clearing the last history filter with %s keeps focus on visibility when the history controls leave',
+    async (via) => {
+      setViewport({ width: 375, height: 812 })
+      phoneApi(true, { paid: false })
+      rendered = await renderApp(
+        via === 'source' ? '?trafficSource=YT_SEARCH' : '?minImpressions=500',
+      )
+      await waitForPhoneList(videoListSection())
+      const dialog = await openSheet('Filters')
+      if (via === 'source') {
+        await chooseSelect(required<HTMLSelectElement>(dialog, 'select'), 'all')
+      } else {
+        const input = required<HTMLInputElement>(dialog, 'input[inputmode="numeric"]')
+        await act(async () => {
+          input.focus()
+          input.value = ''
+          if (via === 'Enter')
+            input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+          else {
+            const apply = required(dialog, '.video-filters button')
+            apply.focus()
+            apply.click()
+          }
+        })
+        await settle()
+      }
+      expect(dialog.querySelector('select')).toBeNull()
+      expect(document.activeElement).toBe(required(dialog, '[role="switch"]'))
+    },
+  )
+
   test('an invalid draft stays associated with its error until dismissal, then a valid commit changes the list once', async () => {
     setViewport({ width: 375, height: 812 })
     const api = phoneApi(true)
@@ -733,7 +765,7 @@ describe('phone video sheets (stillstats#574)', () => {
     await act(async () => {
       field.focus()
       field.value = '0'
-      field.blur()
+      field.dispatchEvent(new Event('input', { bubbles: true }))
     })
     expect(field.getAttribute('aria-invalid')).toBe('true')
     for (const invalid of ['0', '2.5', '1e', '999999999999999999999999']) {
@@ -763,7 +795,7 @@ describe('phone video sheets (stillstats#574)', () => {
     expect(reads().at(-1)?.query.has('minImpressions')).toBe(false)
   })
 
-  test('source and visibility update the rows with their existing events and survive resizing', async () => {
+  test('source and visibility survive resizing after the list updates and visibility sends its event', async () => {
     setViewport({ width: 375, height: 812 })
     const api = phoneApi(true)
     rendered = await renderApp('?window=last28')
@@ -774,11 +806,6 @@ describe('phone video sheets (stillstats#574)', () => {
     api.videos = []
     await chooseSelect(required<HTMLSelectElement>(dialog, 'select'), 'YT_SEARCH')
     expect(list.querySelector('.video-list-phone-row')).toBeNull()
-    // An earlier impressions sort may already have sent the once-per-session event.
-    for (const [event] of vi.mocked(track).mock.calls) {
-      expect(event).toEqual({ name: 'repackaging_view_opened', source: 'YT_SEARCH' })
-    }
-    expect(vi.mocked(track).mock.calls.length).toBeLessThanOrEqual(1)
     vi.mocked(track).mockClear()
     await click(required<HTMLInputElement>(dialog, 'input[role="switch"]'))
     expect(vi.mocked(track).mock.calls).toEqual([

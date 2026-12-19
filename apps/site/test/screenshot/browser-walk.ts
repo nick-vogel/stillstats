@@ -10410,6 +10410,24 @@ try {
                     )
                   }
                 }
+                // The first press must land even with an invalid draft. A blur that expands
+                // the sheet between pointer down and up moves the target out of reach.
+                if (name === 'Filters' && close !== 'Done') {
+                  await evaluate(`(() => {
+                    const field = document.querySelector('.video-filters input[inputmode="numeric"]')
+                    field.focus()
+                    field.select()
+                  })()`)
+                  await send('Input.insertText', { text: '0' })
+                  if (close === 'Escape') {
+                    await pressButton('Apply')
+                    await waitFor(
+                      `document.activeElement.matches('.video-filters input[aria-invalid="true"]')`,
+                      `${where}: Apply missed the invalid field`,
+                      10,
+                    )
+                  }
+                }
                 if (close === 'Escape') await pressKey('Escape', 27)
                 else await pressButton(close)
                 await waitFor(

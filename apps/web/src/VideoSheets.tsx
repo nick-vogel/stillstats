@@ -18,6 +18,7 @@ function Filters({ route, history, visibilitySwitch, changeControl }: VideoChoic
   const id = useId()
   const field = useRef<HTMLInputElement>(null)
   const body = useRef<HTMLDivElement>(null)
+  const hadHistory = useRef(history)
   const [invalid, setInvalid] = useState(false)
   const minimum = route.minImpressions
   const applied = minimum === undefined ? '' : String(minimum)
@@ -25,6 +26,15 @@ function Filters({ route, history, visibilitySwitch, changeControl }: VideoChoic
     if (field.current) field.current.value = applied
     setInvalid(false)
   }, [applied])
+
+  // Clearing the last filter on a channel without history, or a late answer without
+  // history, can remove the focused field. Keep focus inside the open dialog.
+  useLayoutEffect(() => {
+    if (hadHistory.current && !history && document.activeElement === document.body) {
+      body.current?.querySelector<HTMLElement>('[role="switch"]')?.focus()
+    }
+    hadHistory.current = history
+  }, [history])
 
   // A mobile keyboard can shrink and pan the visual viewport without changing 100dvh.
   useLayoutEffect(() => {
@@ -46,8 +56,8 @@ function Filters({ route, history, visibilitySwitch, changeControl }: VideoChoic
     }
   }, [])
 
-  // Enter or Apply commits. Blurring to Clear, Done or Close must never issue a second
-  // navigation or apply a draft the creator is dismissing. Text keeps malformed input visible.
+  // Validate as the text changes. Adding an error on blur moves the sheet between
+  // pointer down and up on Close or Apply. Only Enter and Apply commit a draft.
   function commit() {
     const input = field.current
     if (!input) return
@@ -87,12 +97,9 @@ function Filters({ route, history, visibilitySwitch, changeControl }: VideoChoic
                 className="min-w-0 w-full rounded-field! border border-input [background:transparent] px-3 font-sans text-base text-foreground"
                 aria-invalid={invalid || undefined}
                 aria-describedby={invalid ? `${id}-error` : undefined}
-                onBlur={({ currentTarget }) =>
+                onInput={({ currentTarget }) =>
                   setInvalid(minimumChange(currentTarget.value) === null)
                 }
-                onInput={({ currentTarget }) => {
-                  if (invalid && minimumChange(currentTarget.value)) setInvalid(false)
-                }}
                 onKeyDown={(event) => {
                   if (event.key === 'Enter') commit()
                 }}
