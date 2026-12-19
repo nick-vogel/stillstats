@@ -903,7 +903,7 @@ describe('seam 1: the homepage structured data', () => {
             '@type': 'Organization',
             '@id': `${productOrigin}/#organization`,
             name: 'Stillstats',
-            legalName: 'MIDLO WEB DESIGN, LLC',
+            legalName: 'NLVogel, LLC',
             url: `${productOrigin}/`,
           },
           {
