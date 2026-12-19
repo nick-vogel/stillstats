@@ -2088,11 +2088,10 @@
   text-align: end;
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .video-list-phone-sort-figure.video-list-not-processed {
-  white-space: normal;
   font-family: var(--font-body);
   font-size: 0.875rem;
 }

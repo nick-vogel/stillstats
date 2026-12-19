@@ -10014,6 +10014,7 @@ try {
             titleText: string
             figure: Box | null
             figureText: string
+            figureTextRight: number | null
             metaText: string
             disclosure: (Box & { label: string; expanded: string | null }) | null
           }
@@ -10040,6 +10041,13 @@ try {
               const rows = [...list.querySelectorAll('.video-list-phone-row')].map((row) => {
                 const title = row.querySelector('.video-list-phone-title')
                 const figure = row.querySelector('.video-list-phone-sort-figure')
+                const figureTextEl = figure?.querySelector('span:nth-child(2)') ?? figure
+                let figureTextRight = null
+                if (figureTextEl) {
+                  const range = document.createRange()
+                  range.selectNodeContents(figureTextEl)
+                  figureTextRight = range.getBoundingClientRect().right
+                }
                 const meta = row.querySelector('.video-list-phone-meta')
                 const button = row.querySelector('button.video-list-phone-disclosure')
                 const btnBox = boxOf(button)
@@ -10049,6 +10057,7 @@ try {
                   titleText: title?.textContent?.trim() ?? '',
                   figure: boxOf(figure),
                   figureText: figure?.textContent?.trim() ?? '',
+                  figureTextRight,
                   metaText: meta?.textContent?.trim() ?? '',
                   disclosure: button && btnBox
                     ? {
@@ -10122,6 +10131,7 @@ try {
                 }
                 if (
                   first.figure.right > first.row.right + 1 ||
+                  (first.figureTextRight !== null && first.figureTextRight > first.row.right + 1) ||
                   first.disclosure.right > first.row.right + 1
                 ) {
                   problems.push(`${where} row content runs past row right edge`)
@@ -10275,7 +10285,34 @@ try {
             if (!narrowAfterResize.focusedSortBy) {
               problems.push('Resize back to 375x812 lost focus from active sort heading to Sort by')
             }
+
+            await send('Emulation.setLocaleOverride', { locale: 'pt-BR' })
+            for (const [label, metrics] of [
+              ['375x812', narrow],
+              ['320x568', phone320],
+            ] as const) {
+              await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: true })
+              await goTo({ path: '/app/?window=last28', page: false })
+              await waitFor(
+                `document.querySelectorAll('.video-list-phone-row a.video-list-phone-title').length > 0`,
+                `pt-BR at ${label}: phone video rows did not render`,
+              )
+              const localized = await readPhoneList()
+              const firstLocalized = localized?.rows[0]
+              if (
+                !localized ||
+                localized.overflow ||
+                !firstLocalized?.row ||
+                firstLocalized.figureTextRight === null ||
+                firstLocalized.figureTextRight > firstLocalized.row.right + 1
+              ) {
+                problems.push(
+                  `pt-BR at ${label}: localized sort figure overflowed (${JSON.stringify({ overflow: localized?.overflow, figureText: firstLocalized?.figureText, figureTextRight: firstLocalized?.figureTextRight, rowRight: firstLocalized?.row?.right })})`,
+                )
+              }
+            }
           } finally {
+            await send('Emulation.setLocaleOverride', { locale: '' })
             await send('Emulation.setFocusEmulationEnabled', { enabled: false })
             await preferencesCall('PUT', savedPrefs)
             await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
