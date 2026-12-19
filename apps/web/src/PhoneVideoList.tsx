@@ -1,24 +1,24 @@
-import type { RevenueCurrency, VideoListAnswer, VideoRow } from '@creator-analytics/api-types'
+import type { VideoListAnswer, VideoRow, VideoSort } from '@creator-analytics/api-types'
 import { ChevronDownIcon } from 'lucide-react'
 import { type KeyboardEvent, type RefObject, useId, useLayoutEffect, useRef, useState } from 'react'
+import { cn } from '@/lib/utils'
 import { LaunchSwatch } from './LaunchSwatch.tsx'
 import { ListSelect } from './ListSelect.tsx'
 import { Placeholder } from './Placeholder.tsx'
 import {
-  phoneColumnsShownOf,
+  type PhoneRowContext,
+  phoneColumnsOf,
+  phoneFigureClassOf,
   phoneRowDisclosureNameOf,
   phoneRowViewOf,
   phoneSortOptionsOf,
   sortByLabel,
 } from './phone-video-list.ts'
-import type { ColumnSwitches } from './preferences.ts'
 import { notProcessedText, partialLabelOf } from './processing.ts'
 import { RouteLink } from './RouteLink.tsx'
-import { type ListControl, type Navigate, type Route, routeToVideo } from './route.ts'
+import { type Navigate, type Route, routeToVideo } from './route.ts'
 import { Toggletip } from './Toggletip.tsx'
 import {
-  type ColumnConditions,
-  type ListHeadingNotes,
   listCaptionOf,
   listRevenueCurrencyOf,
   privacyMarkerOf,
@@ -26,18 +26,14 @@ import {
 } from './video-list.ts'
 
 /**
- * One expandable phone video row (stillstats#573): the title link with the active sort figure
- * beside it, publish date and impressions underneath, and a disclosure button named by the video's
- * title that expands the remaining figures.
+ * One expandable phone video row (stillstats#573): the whole collapsed summary opens the video via
+ * a stretched link on the title (`card-is-one-link.md`), while the disclosure button sits above it
+ * and expands the remaining figures.
  */
 function PhoneVideoRow({
   video,
   route,
-  switches,
-  columnConditions,
-  currency,
-  adsAndPremiumOnly = false,
-  headingNotes,
+  context,
   navigate,
   marked,
   onHover,
@@ -45,11 +41,7 @@ function PhoneVideoRow({
 }: {
   video: VideoRow
   route: Route
-  switches: ColumnSwitches
-  columnConditions: ColumnConditions
-  currency: RevenueCurrency | undefined
-  adsAndPremiumOnly?: boolean
-  headingNotes: ListHeadingNotes
+  context: Omit<PhoneRowContext, 'route'>
   navigate: Navigate
   marked: string | null
   onHover: (videoId: string | null) => void
@@ -61,14 +53,7 @@ function PhoneVideoRow({
   const partial = partialLabelOf(video)
   const marker = privacyMarkerOf(video.privacy)
   const videoRoute = routeToVideo(route, video.id)
-  const view = phoneRowViewOf(video, {
-    route,
-    switches,
-    columnConditions,
-    currency,
-    adsAndPremiumOnly,
-    headingNotes,
-  })
+  const view = phoneRowViewOf(video, { route, ...context })
   const hasRemaining = view.remaining.length > 0
 
   function collapseOnEscape(event: KeyboardEvent<HTMLElement>) {
@@ -80,70 +65,62 @@ function PhoneVideoRow({
 
   return (
     <li
-      className={
-        video.id === marked ? 'video-list-phone-row video-list-row-marked' : 'video-list-phone-row'
-      }
+      className={cn('video-list-phone-row', video.id === marked && 'video-list-row-marked')}
       onPointerEnter={() => onHover(video.id)}
       onPointerLeave={() => onHover(null)}
     >
-      <div className="video-list-phone-top">
-        <div className="video-list-phone-title-wrap">
-          {launchPosition !== undefined && <LaunchSwatch position={launchPosition} />}
-          <RouteLink route={videoRoute} navigate={navigate} className="video-list-phone-title">
-            {video.title}
-          </RouteLink>
-          {marker && <span className="video-list-privacy">{marker}</span>}
-          {partial && <span className="video-list-partial">{partial}</span>}
-        </div>
-        <div
-          className={
-            view.sortFigure.notProcessed
-              ? 'video-list-phone-sort-figure video-list-not-processed'
-              : view.sortFigure.noData
-                ? 'video-list-phone-sort-figure video-list-no-data'
-                : 'video-list-phone-sort-figure'
-          }
-        >
-          <span className="visually-hidden">{`${view.sortFigure.label}: `}</span>
-          <span>{view.sortFigure.text}</span>
-          {view.sortFigure.partial && (
-            <span className="video-list-partial">{view.sortFigure.partial}</span>
-          )}
-        </div>
-      </div>
-      {(view.published || view.impressions || view.notProcessedUnderTitle || hasRemaining) && (
-        <div className="video-list-phone-sub">
-          <div className="video-list-phone-meta">
-            {view.published && <span>{view.published}</span>}
-            {view.impressions && (
-              <span>
-                {view.impressions.label}{' '}
-                <span className="video-list-phone-meta-number">{view.impressions.text}</span>
-                {view.impressions.partial && (
-                  <span className="video-list-partial">{view.impressions.partial}</span>
-                )}
-              </span>
-            )}
-            {view.notProcessedUnderTitle && (
-              <span className="video-list-not-processed">{notProcessedText}</span>
+      <div className="video-list-phone-summary">
+        <div className="video-list-phone-top">
+          <div className="video-list-phone-title-wrap">
+            {launchPosition !== undefined && <LaunchSwatch position={launchPosition} />}
+            <RouteLink route={videoRoute} navigate={navigate} className="video-list-phone-title">
+              {video.title}
+            </RouteLink>
+            {marker && <span className="video-list-privacy">{marker}</span>}
+            {partial && <span className="video-list-partial">{partial}</span>}
+          </div>
+          <div className={phoneFigureClassOf(view.sortFigure, 'video-list-phone-sort-figure')}>
+            <span className="visually-hidden">{`${view.sortFigure.label}: `}</span>
+            <span>{view.sortFigure.text}</span>
+            {view.sortFigure.partial && (
+              <span className="video-list-partial">{view.sortFigure.partial}</span>
             )}
           </div>
-          {hasRemaining && (
-            <button
-              ref={disclosureRef}
-              type="button"
-              className="video-list-phone-disclosure"
-              aria-expanded={expanded}
-              aria-controls={detailsId}
-              aria-label={phoneRowDisclosureNameOf(video.title)}
-              onClick={() => setExpanded((was) => !was)}
-              onKeyDown={collapseOnEscape}
-            >
-              <ChevronDownIcon aria-hidden="true" className="video-list-phone-chevron" />
-            </button>
-          )}
         </div>
-      )}
+        {(view.published || view.impressions || view.notProcessedUnderTitle || hasRemaining) && (
+          <div className="video-list-phone-sub">
+            <div className="video-list-phone-meta">
+              {view.published && <span>{view.published}</span>}
+              {view.impressions && (
+                <span>
+                  {view.impressions.label}{' '}
+                  <span className="video-list-phone-meta-number">{view.impressions.text}</span>
+                  {view.impressions.partial && (
+                    <span className="video-list-partial">{view.impressions.partial}</span>
+                  )}
+                </span>
+              )}
+              {view.notProcessedUnderTitle && (
+                <span className="video-list-not-processed">{notProcessedText}</span>
+              )}
+            </div>
+            {hasRemaining && (
+              <button
+                ref={disclosureRef}
+                type="button"
+                className="video-list-phone-disclosure"
+                aria-expanded={expanded}
+                aria-controls={expanded ? detailsId : undefined}
+                aria-label={phoneRowDisclosureNameOf(video.title)}
+                onClick={() => setExpanded((was) => !was)}
+                onKeyDown={collapseOnEscape}
+              >
+                <ChevronDownIcon aria-hidden="true" className="video-list-phone-chevron" />
+              </button>
+            )}
+          </div>
+        )}
+      </div>
       {expanded && hasRemaining && (
         <dl id={detailsId} className="video-list-phone-details" onKeyDown={collapseOnEscape}>
           {view.remaining.map((figure) => (
@@ -158,15 +135,7 @@ function PhoneVideoRow({
                   figure.label
                 )}
               </dt>
-              <dd
-                className={
-                  figure.notProcessed
-                    ? 'video-list-not-processed'
-                    : figure.noData
-                      ? 'video-list-no-data'
-                      : undefined
-                }
-              >
+              <dd className={phoneFigureClassOf(figure)}>
                 {figure.text}
                 {figure.partial && <span className="video-list-partial">{figure.partial}</span>}
               </dd>
@@ -206,16 +175,12 @@ export function PhoneVideoList({
   answer,
   body,
   route,
-  switches,
-  columnConditions,
-  adsAndPremiumOnly = false,
-  headingNotes,
+  context,
   navigate,
-  changeControl,
+  onSort,
   markedVideoId,
   onRowHover,
   launchPositions,
-  onTableRead,
   sortSelect,
   phoneList,
   restoreSortFocus,
@@ -223,16 +188,12 @@ export function PhoneVideoList({
   answer: VideoListAnswer | null
   body: Extract<VideoListShown['body'], { kind: 'videos' | 'placeholder-rows' }>
   route: Route
-  switches: ColumnSwitches
-  columnConditions: ColumnConditions
-  adsAndPremiumOnly?: boolean
-  headingNotes: ListHeadingNotes
+  context: Omit<PhoneRowContext, 'route' | 'currency'>
   navigate: Navigate
-  changeControl: (control: ListControl) => void
+  onSort: (sort: VideoSort) => void
   markedVideoId: string | null
   onRowHover: (videoId: string | null) => void
   launchPositions: Map<string, number> | undefined
-  onTableRead: () => void
   sortSelect: RefObject<HTMLSelectElement | null>
   phoneList: RefObject<HTMLUListElement | null>
   restoreSortFocus: RefObject<boolean>
@@ -243,6 +204,12 @@ export function PhoneVideoList({
     sortSelect.current?.focus()
   }, [restoreSortFocus, sortSelect])
 
+  const shownColumns = phoneColumnsOf(context.switches, context.columnConditions ?? {}, route.sort)
+  const rowContext = {
+    ...context,
+    currency: body.kind === 'videos' ? listRevenueCurrencyOf(body.answer) : undefined,
+  }
+
   return (
     <>
       <ListSelect
@@ -250,16 +217,8 @@ export function PhoneVideoList({
         label={sortByLabel}
         value={route.sort}
         ref={sortSelect}
-        options={phoneSortOptionsOf(
-          phoneColumnsShownOf(switches, columnConditions, route.sort),
-          route.window,
-          route.sort,
-          headingNotes,
-        )}
-        onChange={(sort) => {
-          onTableRead()
-          changeControl({ sort })
-        }}
+        options={phoneSortOptionsOf(shownColumns, route.window, route.sort, context.headingNotes)}
+        onChange={onSort}
       />
       {/* Focused by a pager link only, so outside the Tab order. */}
       <ul
@@ -274,11 +233,7 @@ export function PhoneVideoList({
                 key={video.id}
                 video={video}
                 route={route}
-                switches={switches}
-                columnConditions={columnConditions}
-                currency={listRevenueCurrencyOf(body.answer)}
-                adsAndPremiumOnly={adsAndPremiumOnly}
-                headingNotes={headingNotes}
+                context={rowContext}
                 navigate={navigate}
                 marked={markedVideoId}
                 onHover={onRowHover}

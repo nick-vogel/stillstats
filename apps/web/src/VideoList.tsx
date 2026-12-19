@@ -4,6 +4,7 @@ import type {
   RevenueCurrency,
   VideoListAnswer,
   VideoRow,
+  VideoSort,
 } from '@creator-analytics/api-types'
 import {
   lazy,
@@ -332,6 +333,31 @@ export function VideoListRow({
   )
 }
 
+function PhoneRowsSuspenseFallback({ rows }: { rows: number }) {
+  return (
+    <ul className="video-list-phone-rows" aria-hidden="true">
+      {Array.from({ length: rows }, (_, index) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: the placeholder rows are alike and never reorder.
+        <li key={index} className="video-list-phone-row">
+          <div className="video-list-phone-top">
+            <div className="video-list-phone-title-wrap">
+              <Placeholder shape="line" />
+            </div>
+            <div className="video-list-phone-sort-figure">
+              <Placeholder shape="text" />
+            </div>
+          </div>
+          <div className="video-list-phone-sub">
+            <div className="video-list-phone-meta">
+              <Placeholder shape="text" />
+            </div>
+          </div>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 function cellClassOf(narrowOnly: boolean): string | undefined {
   return narrowOnly ? narrowOnlyClass : undefined
 }
@@ -485,8 +511,12 @@ export function VideoList({
   const currentRoute = useRef(route)
   const { window, format } = route
   const [read, setRead] = useState<VideoListRead | null>(null)
-  // A pager link or a sort heading in the table started the read, until it answers or is refused.
-  const tableRead = useRef(false)
+  // When the phone "Sort by" native select chooses a sort, the select announces its own new option,
+  // so we leave the polite live region empty for that sort to avoid a duplicate announcement. Any
+  // other sort change (table heading, hidden column reset, history fallback) announces here.
+  const [silentPhoneSort, setSilentPhoneSort] = useState<string | null>(null)
+  // A pager link, sort heading, or phone Sort by select started the read, until it answers or is refused.
+  const listRead = useRef(false)
   const refusal = useRef<HTMLParagraphElement>(null)
   const pageSizeSelect = useRef<HTMLSelectElement>(null)
   // The history filters left the controls row with focus in one, until the list gives it a place.
@@ -553,7 +583,7 @@ export function VideoList({
         // to a source, CTR or impressions sort the list cannot show.
         if (after && after !== currentRoute.current) navigate(after, { replace: true })
         else {
-          if (next.kind === 'list') tableRead.current = false
+          if (next.kind === 'list') listRead.current = false
           setRead({ channelId, key, listKey, view: next })
         }
       },
@@ -621,13 +651,12 @@ export function VideoList({
     )
   }, [onShown, placeReading, placeChannelId, placeAnswer])
 
-  // The refusal unmounts the table a pager link focused, or the sort heading that held focus, so
-  // focus fell to the page; it moves to the refusal message, and focus the creator has since moved
-  // elsewhere stays where it is.
+  // The refusal unmounts the list control that started the read, so focus fell to the page; it
+  // moves to the refusal message, and focus the creator has since moved elsewhere stays where it is.
   useEffect(() => {
-    if (!tableRead.current) return
+    if (!listRead.current) return
     if (refused) {
-      tableRead.current = false
+      listRead.current = false
       if (document.activeElement === document.body || document.activeElement === null) {
         refusal.current?.focus({ preventScroll: true })
       }
@@ -690,14 +719,17 @@ export function VideoList({
           <RevenueSourcesButton table="list" onHide={() => hideSourcesOn(route, navigate)} />
         )}
       </div>
-      {/* A screen reader reads a heading's aria-sort only on entering it, so a new sort is announced here. */}
+      {/* A screen reader reads a heading's aria-sort only on entering it, so a new sort is announced
+          here unless the phone Sort by native select just announced its own selection. */}
       <p className="visually-hidden" aria-live="polite">
-        {sortLabelOf(route.window, route.sort)}
+        {silentPhoneSort === `${route.window}:${route.sort}`
+          ? ''
+          : sortLabelOf(route.window, route.sort)}
       </p>
       <LoadingStatus text={shown.busy ? loadingText.videos : null} />
       {shown.body.kind === 'refused' ? (
-        // Focused only when it replaces a read a pager link or a sort heading started, so outside
-        // the Tab order.
+        // Focused only when it replaces a read a pager link, sort heading, or Sort by select
+        // started, so outside the Tab order.
         <p role="alert" ref={refusal} tabIndex={-1}>
           {shown.body.message}
         </p>
@@ -711,12 +743,17 @@ export function VideoList({
           adsAndPremiumOnly={rpmAdsAndPremiumOnlyOf(saved)}
           navigate={navigate}
           changeControl={changeControl}
+          onPhoneSort={(sort) => {
+            setSilentPhoneSort(`${route.window}:${sort}`)
+            listRead.current = true
+            changeControl({ sort })
+          }}
           markedVideoId={markedVideoId}
           onRowHover={onRowHover}
           controlsBar={controlsBar}
           phoneControls={phoneControls}
-          onTableRead={() => {
-            tableRead.current = true
+          onListRead={() => {
+            listRead.current = true
           }}
         />
       )}
@@ -738,11 +775,12 @@ export function VideoListRows({
   adsAndPremiumOnly = false,
   navigate,
   changeControl,
+  onPhoneSort,
   markedVideoId,
   onRowHover,
   controlsBar,
   phoneControls = false,
-  onTableRead,
+  onListRead,
 }: {
   shown: Omit<VideoListShown, 'body'>
   /** The shown body, which a refusal replaces before it gets here. */
@@ -754,16 +792,18 @@ export function VideoListRows({
   adsAndPremiumOnly?: boolean
   navigate: Navigate
   changeControl: (control: ListControl) => void
+  /** Called when the phone Sort by native select changes the sort. */
+  onPhoneSort?: (sort: VideoSort) => void
   markedVideoId: string | null
   onRowHover: (videoId: string | null) => void
   controlsBar: RefObject<HTMLElement | null> | undefined
   /** Whether `release_phone_controls` is on (stillstats#573): off when absent. */
   phoneControls?: boolean
   /**
-   * Told when a pager link or a sort heading in the table starts a read: a pager link before it
-   * takes focus, and a sort heading before it changes the sort.
+   * Told when a pager link, a sort heading in the table, or the phone Sort by select starts a read,
+   * so focus moves to a refusal alert if the read fails.
    */
-  onTableRead: () => void
+  onListRead: () => void
 }) {
   const wide = useWideViewport()
   const phoneRows = phoneControls && !wide
@@ -771,25 +811,50 @@ export function VideoListRows({
   const phoneList = useRef<HTMLUListElement>(null)
   const sortSelect = useRef<HTMLSelectElement>(null)
   const wasPhoneRows = useRef(phoneRows)
+  const sortControlFocused = useRef(false)
   const restoreSortFocus = useRef(false)
-  if (wasPhoneRows.current !== phoneRows) {
-    const active = document.activeElement
-    const hadSortFocus = wasPhoneRows.current
-      ? active === sortSelect.current
-      : active instanceof HTMLElement &&
-        (table.current?.contains(active) ?? false) &&
-        active.closest('button.sortable-heading') !== null
-    if (hadSortFocus) restoreSortFocus.current = true
-  }
+
+  useEffect(() => {
+    const isSortControl = (target: EventTarget | null) =>
+      target === sortSelect.current ||
+      (target instanceof HTMLElement &&
+        (table.current?.contains(target) ?? false) &&
+        target.closest('button.sortable-heading') !== null)
+    const onFocusIn = (event: FocusEvent) => {
+      sortControlFocused.current = isSortControl(event.target)
+    }
+    const onFocusOut = (event: FocusEvent) => {
+      if (event.relatedTarget !== null) {
+        sortControlFocused.current = isSortControl(event.relatedTarget)
+      } else if (event.target instanceof Node && event.target.isConnected) {
+        sortControlFocused.current = false
+      }
+    }
+    document.addEventListener('focusin', onFocusIn)
+    document.addEventListener('focusout', onFocusOut)
+    return () => {
+      document.removeEventListener('focusin', onFocusIn)
+      document.removeEventListener('focusout', onFocusOut)
+    }
+  }, [])
+
   useLayoutEffect(() => {
+    if (wasPhoneRows.current === phoneRows) return
     wasPhoneRows.current = phoneRows
-    if (!restoreSortFocus.current || phoneRows) return
-    restoreSortFocus.current = false
-    const target =
-      table.current?.querySelector<HTMLElement>(
-        'th[aria-sort="ascending"] button.sortable-heading, th[aria-sort="descending"] button.sortable-heading',
-      ) ?? table.current?.querySelector<HTMLElement>('button.sortable-heading')
-    target?.focus()
+    if (!sortControlFocused.current) return
+    if (phoneRows) {
+      if (sortSelect.current) {
+        sortSelect.current.focus()
+      } else {
+        restoreSortFocus.current = true
+      }
+    } else {
+      const target =
+        table.current?.querySelector<HTMLElement>(
+          'th[aria-sort="ascending"] button.sortable-heading, th[aria-sort="descending"] button.sortable-heading',
+        ) ?? table.current?.querySelector<HTMLElement>('button.sortable-heading')
+      target?.focus()
+    }
   }, [phoneRows])
   const tableShown = body.kind !== 'empty' && body.kind !== 'placeholder-empty'
   // Holds the heading rows under the bar while the table is on screen, and lets go once it leaves.
@@ -846,7 +911,7 @@ export function VideoListRows({
         {...listHeadingOf(column, headingNotes)}
         sort={listHeadingSortOf(column, route.window, route.sort)}
         onSort={(sort) => {
-          onTableRead()
+          onListRead()
           changeControl({ sort })
         }}
         className={cellClassOf(narrowOnly)}
@@ -869,21 +934,29 @@ export function VideoListRows({
           {revenueNote && <p className="note">{revenueNote}</p>}
           {phoneRows ? (
             <ChunkErrorBoundary>
-              <Suspense fallback={null}>
+              <Suspense
+                fallback={
+                  <PhoneRowsSuspenseFallback
+                    rows={body.kind === 'placeholder-rows' ? body.rows : body.answer.videos.length}
+                  />
+                }
+              >
                 <LazyPhoneVideoList
                   answer={answer}
                   body={body}
                   route={route}
-                  switches={switches}
-                  columnConditions={columnConditions}
-                  adsAndPremiumOnly={adsAndPremiumOnly}
-                  headingNotes={headingNotes}
+                  context={{ switches, columnConditions, adsAndPremiumOnly, headingNotes }}
                   navigate={navigate}
-                  changeControl={changeControl}
+                  onSort={(sort) => {
+                    if (onPhoneSort) onPhoneSort(sort)
+                    else {
+                      onListRead()
+                      changeControl({ sort })
+                    }
+                  }}
                   markedVideoId={markedVideoId}
                   onRowHover={onRowHover}
                   launchPositions={launchPositions}
-                  onTableRead={onTableRead}
                   sortSelect={sortSelect}
                   phoneList={phoneList}
                   restoreSortFocus={restoreSortFocus}
@@ -964,7 +1037,7 @@ export function VideoListRows({
           route={route}
           navigate={navigate}
           land={() => {
-            onTableRead()
+            onListRead()
             landOnList(phoneRows ? phoneList.current : table.current, controlsBar?.current, window)
           }}
         />

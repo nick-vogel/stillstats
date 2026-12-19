@@ -4,6 +4,7 @@ import type {
   VideoSort,
   VideoWindow,
 } from '@creator-analytics/api-types'
+import { cn } from '@/lib/utils'
 import type { ToggletipNote } from './card-notes.ts'
 import { historyText } from './history.ts'
 import type { Option } from './ListSelect.tsx'
@@ -14,7 +15,6 @@ import { sortAnnouncementOf } from './tables.ts'
 import {
   type Column,
   type ColumnConditions,
-  columns,
   type DetailColumn,
   detailColumns,
   type ListHeadingNotes,
@@ -34,29 +34,30 @@ export function phoneRowDisclosureNameOf(title: string): string {
   return `More figures for ${title}`
 }
 
-function phoneShownOf<Row>(
-  all: Column<Row>[],
+const publishedDetailColumn = detailColumns.find((column) => column.sortKey === 'publishedAt')
+const detailColumnSet: ReadonlySet<Column> = new Set(detailColumns)
+
+function isDetailColumn(column: Column): column is DetailColumn {
+  return detailColumnSet.has(column)
+}
+
+/**
+ * The columns the phone list shows for its switches and conditions, honouring the Views switch at
+ * narrow widths unless the address actively sorts by views (so a resize across 40rem never loses
+ * the active sort).
+ */
+export function phoneColumnsOf(
   switches: ColumnSwitches,
   columnConditions: ColumnConditions,
   activeSort: VideoSort,
-): Column<Row>[] {
+  currency?: RevenueCurrency | undefined,
+  adsAndPremiumOnly = false,
+): Column[] {
+  const all: Column[] = [...detailColumns, ...metricColumnsOf(currency, adsAndPremiumOnly)]
   const activeKey = sortPartsOf(activeSort).key
   return shownOf(all, switches, columnConditions)
     .filter(({ column, narrowOnly }) => !narrowOnly || column.sortKey === activeKey)
     .map(({ column }) => column)
-}
-
-/**
- * The columns the phone rows show for the switches and conditions, honouring the Views switch at
- * narrow widths unless the address actively sorts by views (so a resize across 40rem never loses
- * the active sort).
- */
-export function phoneColumnsShownOf(
-  switches: ColumnSwitches,
-  columnConditions: ColumnConditions = {},
-  activeSort: VideoSort = '-publishedAt',
-): Column[] {
-  return phoneShownOf(columns, switches, columnConditions, activeSort)
 }
 
 /**
@@ -72,11 +73,12 @@ export function phoneSortOptionsOf(
   activeSort: VideoSort,
   headingNotes: ListHeadingNotes = {},
 ): Option<VideoSort>[] {
+  const notes: ListHeadingNotes = { ...headingNotes, otherSources: true }
   const options: Option<VideoSort>[] = []
   for (const column of shownColumns) {
     const { sortKey } = column
     if (!sortKey || !canSortBy(window, sortKey)) continue
-    const { label } = listHeadingOf(column, headingNotes)
+    const { label } = listHeadingOf(column, notes)
     const ofDays = sortKey === 'publishedAt'
     options.push(
       { value: `-${sortKey}`, label: sortAnnouncementOf(label, true, ofDays) },
@@ -100,6 +102,19 @@ export interface PhoneRowFigure {
   note?: ToggletipNote
 }
 
+/** The CSS class for a phone row figure cell, applying muted body styling for missing/unprocessed values. */
+export function phoneFigureClassOf(
+  figure: Pick<PhoneRowFigure, 'notProcessed' | 'noData'>,
+  base?: string,
+): string | undefined {
+  const classes = cn(
+    base,
+    figure.notProcessed && 'video-list-not-processed',
+    !figure.notProcessed && figure.noData && 'video-list-no-data',
+  )
+  return classes || undefined
+}
+
 /** The structured pieces of one phone video row (stillstats#573). */
 export interface PhoneRowView {
   /** The active sort figure shown beside the video's title. */
@@ -114,7 +129,16 @@ export interface PhoneRowView {
   remaining: PhoneRowFigure[]
 }
 
-const detailColumnLabels = new Set(detailColumns.map((column) => column.label))
+/** Shared display context passed to `phoneRowViewOf` and `PhoneVideoRow`. */
+export interface PhoneRowContext {
+  route: Pick<Route, 'sort'>
+  switches: ColumnSwitches
+  columnConditions?: ColumnConditions
+  currency?: RevenueCurrency | undefined
+  adsAndPremiumOnly?: boolean
+  headingNotes?: ListHeadingNotes
+  locale?: string
+}
 
 /**
  * Splits a video row into its collapsed phone layout (sort figure beside the title, publish date
@@ -130,27 +154,18 @@ export function phoneRowViewOf(
     adsAndPremiumOnly = false,
     headingNotes = {},
     locale,
-  }: {
-    route: Pick<Route, 'sort'>
-    switches: ColumnSwitches
-    columnConditions?: ColumnConditions
-    currency?: RevenueCurrency | undefined
-    adsAndPremiumOnly?: boolean
-    headingNotes?: ListHeadingNotes
-    locale?: string
-  },
+  }: PhoneRowContext,
 ): PhoneRowView {
   const sortKey = sortPartsOf(route.sort).key
   const allColumns: Column[] = [...detailColumns, ...metricColumnsOf(currency, adsAndPremiumOnly)]
-  const shown = phoneShownOf(allColumns, switches, columnConditions, route.sort)
+  const shown = phoneColumnsOf(switches, columnConditions, route.sort, currency, adsAndPremiumOnly)
 
   function figureOf(column: Column, includeNote: boolean): PhoneRowFigure {
     const { label, note } = listHeadingOf(column, headingNotes)
     const noteField = includeNote && note ? { note } : {}
-    if (detailColumnLabels.has(column.label)) {
-      const detail = column as DetailColumn
-      const raw = detail.textOf(video, locale)
-      const missing = detail.hasNoData?.(video) || raw === ''
+    if (isDetailColumn(column)) {
+      const raw = column.textOf(video, locale)
+      const missing = column.hasNoData?.(video) || raw === ''
       return {
         label,
         text: raw || noDataLabel,
@@ -175,8 +190,10 @@ export function phoneRowViewOf(
   const sortColumn =
     shown.find((column) => column.sortKey === sortKey) ??
     allColumns.find((column) => column.sortKey === sortKey) ??
-    detailColumns[1]!
-  const sortFigure = figureOf(sortColumn, false)
+    publishedDetailColumn
+  const sortFigure = sortColumn
+    ? figureOf(sortColumn, false)
+    : { label: 'Published', text: noDataLabel, noData: true as const }
 
   const publishedColumn = shown.find((column) => column.sortKey === 'publishedAt')
   const publishedText = publishedColumn ? publishedColumn.textOf(video, locale) : ''
@@ -202,7 +219,7 @@ export function phoneRowViewOf(
     if (column.sortKey === sortKey) continue
     if (column.sortKey === 'publishedAt' && published !== null) continue
     if (column.sortKey === 'impressions' && impressions !== null) continue
-    if (video.awaitingProcessing && !detailColumnLabels.has(column.label)) continue
+    if (video.awaitingProcessing && !isDetailColumn(column)) continue
     remaining.push(figureOf(column, true))
   }
 

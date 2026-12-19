@@ -2049,6 +2049,15 @@
   background: var(--line);
 }
 
+/* The collapsed summary is one link through .video-list-phone-title::after, with the disclosure
+   button raised above it (card-is-one-link.md); expanded details stay outside so tapping them does
+   not navigate away. */
+.video-list-phone-summary {
+  position: relative;
+  display: grid;
+  gap: 0.25rem;
+}
+
 .video-list-phone-top {
   display: flex;
   align-items: baseline;
@@ -2065,6 +2074,12 @@
 
 .video-list-phone-title {
   color: inherit;
+}
+
+.video-list-phone-title::after {
+  content: "";
+  position: absolute;
+  inset: 0;
 }
 
 .video-list-phone-sort-figure {
@@ -2106,6 +2121,8 @@
 }
 
 .video-list-phone-disclosure {
+  position: relative;
+  z-index: 1;
   flex: none;
   display: inline-flex;
   align-items: center;

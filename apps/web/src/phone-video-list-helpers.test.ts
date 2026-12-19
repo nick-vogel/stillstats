@@ -1,11 +1,9 @@
-// Pure unit tests for the phone video list helper functions in `phone-video-list.ts`.
-
 import type { VideoRow } from '@creator-analytics/api-types'
 import { describe, expect, test } from 'vitest'
 import { fakeVideo } from './fake-api.ts'
 import { revenueOnlySaved } from './layout-seeds.ts'
 import {
-  phoneColumnsShownOf,
+  phoneColumnsOf,
   phoneRowDisclosureNameOf,
   phoneRowViewOf,
   phoneSortOptionsOf,
@@ -32,8 +30,8 @@ const fullVideo: VideoRow = {
 }
 
 describe('phone video list helpers (stillstats#573)', () => {
-  test('phoneSortOptionsOf lists descending and ascending options for every visible sortable column', () => {
-    const shown = phoneColumnsShownOf(
+  test('phoneSortOptionsOf lists descending then ascending options for every visible sortable column', () => {
+    const shown = phoneColumnsOf(
       fullSwitches,
       { window: 'last28', history: true, sources: false },
       '-publishedAt',
@@ -53,32 +51,45 @@ describe('phone video list helpers (stillstats#573)', () => {
     expect(options.map((option) => option.value)).toContain('-averageViewPercentage')
   })
 
-  test('phoneColumnsShownOf honours the Views switch unless the route is actively sorted by views', () => {
+  test('phoneSortOptionsOf names the Other source column to match sortLabelOf even without headingNotes', () => {
+    const shown = phoneColumnsOf(
+      fullSwitches,
+      { window: 'last28', history: false, sources: true },
+      '-otherSources',
+    )
+    const options = phoneSortOptionsOf(shown, 'last28', '-otherSources')
+    expect(options.find((option) => option.value === '-otherSources')).toEqual({
+      value: '-otherSources',
+      label: 'Other, highest first',
+    })
+  })
+
+  test('phoneColumnsOf hides Views when its switch is off unless the route actively sorts by views', () => {
     const off = { ...fullSwitches, views: false }
     expect(
-      phoneColumnsShownOf(off, { window: 'last28' }, '-publishedAt').map((c) => c.label),
+      phoneColumnsOf(off, { window: 'last28' }, '-publishedAt').map((c) => c.label),
     ).not.toContain('Views')
-    expect(phoneColumnsShownOf(off, { window: 'last28' }, '-views').map((c) => c.label)).toContain(
+    expect(phoneColumnsOf(off, { window: 'last28' }, '-views').map((c) => c.label)).toContain(
       'Views',
     )
   })
 
-  test('phoneSortOptionsOf omits Average viewed after publish and keeps a loading sort available', () => {
-    const shown = phoneColumnsShownOf(
-      fullSwitches,
-      { window: 'first7', history: false },
-      '-impressions',
-    )
-    const options = phoneSortOptionsOf(shown, 'first7', '-impressions')
-
+  test('phoneSortOptionsOf omits Average viewed after publish', () => {
+    const shown = phoneColumnsOf(fullSwitches, { window: 'first7', history: true }, '-publishedAt')
+    const options = phoneSortOptionsOf(shown, 'first7', '-publishedAt')
     expect(options.map((option) => option.value)).not.toContain('-averageViewPercentage')
+  })
+
+  test('phoneSortOptionsOf keeps an active loading sort selectable before its column arrives', () => {
+    const shown = phoneColumnsOf(fullSwitches, { window: 'last28', history: false }, '-impressions')
+    const options = phoneSortOptionsOf(shown, 'last28', '-impressions')
     expect(options.find((option) => option.value === '-impressions')).toEqual({
       value: '-impressions',
       label: 'Impressions, highest first',
     })
   })
 
-  test('phoneRowViewOf places the sorted figure beside the title, date and impressions underneath without duplication, and remaining figures in order', () => {
+  test('phoneRowViewOf places the sorted figure beside the title, date and impressions underneath, and remaining figures in column order', () => {
     const route: Route = { ...defaultRoute, sort: '-engagedViews' }
     const view = phoneRowViewOf(fullVideo, {
       route,
@@ -104,7 +115,7 @@ describe('phone video list helpers (stillstats#573)', () => {
     ])
   })
 
-  test('phoneRowViewOf does not duplicate Published when sorted by Published, or Impressions when sorted by Impressions', () => {
+  test('phoneRowViewOf omits publish date under the title when sorted by Published', () => {
     const byPublished = phoneRowViewOf(fullVideo, {
       route: { ...defaultRoute, sort: '-publishedAt' },
       switches: fullSwitches,
@@ -117,7 +128,9 @@ describe('phone video list helpers (stillstats#573)', () => {
     expect(byPublished.impressions).toEqual({ label: 'Impressions', text: '12,340' })
     expect(byPublished.remaining.map((f) => f.label)).not.toContain('Published')
     expect(byPublished.remaining.map((f) => f.label)).not.toContain('Impressions')
+  })
 
+  test('phoneRowViewOf omits impressions under the title when sorted by Impressions', () => {
     const byImpressions = phoneRowViewOf(fullVideo, {
       route: { ...defaultRoute, sort: '-impressions' },
       switches: fullSwitches,
@@ -132,7 +145,7 @@ describe('phone video list helpers (stillstats#573)', () => {
     expect(byImpressions.remaining.map((f) => f.label)).toContain('Engaged views')
   })
 
-  test('phoneRowViewOf handles awaitingProcessing and Revenue-only layouts with no remaining figures', () => {
+  test('phoneRowViewOf marks an unprocessed video under the title when sorted by Published and drops metric rows from remaining', () => {
     const unprocessed: VideoRow = { ...fullVideo, awaitingProcessing: true }
     const byPublished = phoneRowViewOf(unprocessed, {
       route: { ...defaultRoute, sort: '-publishedAt' },
@@ -145,7 +158,9 @@ describe('phone video list helpers (stillstats#573)', () => {
     expect(byPublished.notProcessedUnderTitle).toBe(true)
     expect(byPublished.impressions).toBeNull()
     expect(byPublished.remaining.map((f) => f.label)).toEqual(['Format'])
+  })
 
+  test('phoneRowViewOf leaves remaining empty when Revenue-only hides every other column', () => {
     const revenueOnlyMetrics = metricSetOf(revenueOnlySaved)
     const revenueOnly = phoneRowViewOf(fullVideo, {
       route: { ...defaultRoute, sort: '-estimatedRevenue' },
@@ -162,6 +177,17 @@ describe('phone video list helpers (stillstats#573)', () => {
     expect(revenueOnly.sortFigure).toEqual({ label: 'Revenue', text: '$45.20' })
     expect(revenueOnly.published).toBe('Oct 12, 2026')
     expect(revenueOnly.remaining).toEqual([])
+  })
+
+  test('phoneRowViewOf falls back to all columns when the active sort column is not yet shown', () => {
+    const view = phoneRowViewOf(fullVideo, {
+      route: { ...defaultRoute, sort: '-impressions' },
+      switches: fullSwitches,
+      columnConditions: { window: 'last28', history: false },
+      currency: 'USD',
+      locale: 'en-US',
+    })
+    expect(view.sortFigure).toEqual({ label: 'Impressions', text: '12,340' })
   })
 
   test('phoneRowDisclosureNameOf includes the video title verbatim with no em-dash', () => {

@@ -51,20 +51,20 @@ export function listLandingTopOf({ scrollY, tableTop, barHeight }: LandingSizes)
  * scrolling again, so a screen reader starts at the page's rows.
  */
 export function landOnList(
-  table: HTMLElement | null,
+  list: HTMLElement | null,
   bar: HTMLElement | null | undefined,
   window: Pick<Window, 'scrollY' | 'scrollTo'>,
 ): void {
-  if (!table) return
+  if (!list) return
   const barHeight = !bar || barScrollsAway(bar) ? 0 : bar.offsetHeight
   window.scrollTo({
     top: listLandingTopOf({
       scrollY: window.scrollY,
-      tableTop: table.getBoundingClientRect().top,
+      tableTop: list.getBoundingClientRect().top,
       barHeight,
     }),
   })
-  table.focus({ preventScroll: true })
+  list.focus({ preventScroll: true })
 }
 
 /** The browser's frame, window events and ResizeObserver the hold uses, faked in its tests. */

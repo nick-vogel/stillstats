@@ -9984,11 +9984,11 @@ try {
   }
 
   // stillstats#573: below 40rem with `release_phone_controls` on, the video list reads as rows
-  // under a "Sort by" control (at 375x812 and 320x568), with each row showing its title and sorted
-  // figure beside it, publish date and impressions under the title, and a disclosure named by the
-  // video's title expanding the remaining figures; sort, page and filters survive a resize across
-  // 40rem; from 40rem up (1440x900 and 720x450) and with the flag off at every width the table is
-  // unchanged.
+  // under a "Sort by" control (at 375x812 and 320x568, light and dark), with each row showing its
+  // title and sorted figure beside it, publish date and impressions under the title, a stretched
+  // link covering the collapsed summary, and a disclosure named by the video's title expanding the
+  // remaining figures; sort, page and filters survive a resize across 40rem; from 40rem up
+  // (1440x900 and 720x450) and with the flag off at every width the table is unchanged.
   {
     const phoneListFlags = { release_date_range_picker: true, release_phone_controls: true }
     const phoneListOffFlags = { release_date_range_picker: true, release_phone_controls: false }
@@ -9997,7 +9997,7 @@ try {
     const sortByExpr = `[...document.querySelectorAll('.video-list select')].find((s) => s.labels?.[0]?.textContent?.trim().startsWith('Sort by')) ?? null`
 
     await walk(
-      'state: the phone video list reads as rows with Sort by and expandable figures at 375 and 320 (stillstats#573)',
+      'state: the phone video list reads as rows with Sort by, stretched links and expandable figures at 375 and 320 (stillstats#573)',
       () =>
         withFlags(phoneListFlags, async () => {
           type Box = {
@@ -10070,125 +10070,161 @@ try {
               }
             })()`) as Promise<ListRead | null>
 
+          const savedPrefs = (await preferencesCall('GET')) as object
           const problems: string[] = []
           try {
-            for (const [label, metrics] of [
-              ['375x812', narrow],
-              ['320x568', phone320],
-            ] as const) {
-              await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: true })
-              await goTo({ path: '/app/?window=last28', page: false })
-              await waitFor(
-                `document.querySelectorAll('.video-list-phone-row').length > 0 && (${sortByExpr}) !== null`,
-                `At ${label}: phone video rows and Sort by did not render`,
-              )
+            for (const theme of ['light', 'dark'] as const) {
+              await preferencesCall('PUT', { ...savedPrefs, theme })
+              for (const [label, metrics] of [
+                ['375x812', narrow],
+                ['320x568', phone320],
+              ] as const) {
+                const where = `${theme} at ${label}:`
+                await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: true })
+                await goTo({ path: '/app/?window=last28', page: false })
+                await waitFor(
+                  `document.querySelectorAll('.video-list-phone-row a.video-list-phone-title').length > 0 && (${sortByExpr}) !== null`,
+                  `${where} phone video rows and Sort by did not render`,
+                )
 
-              const initial = await readPhoneList()
-              if (!initial || initial.hasTable || initial.rows.length === 0) {
-                problems.push(
-                  `At ${label}: expected phone rows without table: ${JSON.stringify(initial)}`,
-                )
-                continue
-              }
-              if (initial.overflow)
-                problems.push(`At ${label}: horizontal overflow on initial render`)
-              if (initial.sortValue !== '-publishedAt') {
-                problems.push(
-                  `At ${label}: expected default sort -publishedAt, got ${initial.sortValue}`,
-                )
-              }
-              if (
-                initial.sortBox &&
-                initial.listBox &&
-                initial.sortBox.bottom > initial.listBox.top + 1
-              ) {
-                problems.push(`At ${label}: Sort by does not sit above the rows`)
-              }
-              const first = initial.rows[0]!
-              if (!first.title || !first.figure || !first.disclosure) {
-                problems.push(
-                  `At ${label}: first row missing title, figure or disclosure: ${JSON.stringify(first)}`,
-                )
-                continue
-              }
-              if (first.figure.left < first.title.right - 1) {
-                problems.push(
-                  `At ${label}: sorted figure overlaps title: title=${JSON.stringify(first.title)} figure=${JSON.stringify(first.figure)}`,
-                )
-              }
-              if (
-                first.figure.right > first.row.right + 1 ||
-                first.disclosure.right > first.row.right + 1
-              ) {
-                problems.push(`At ${label}: row content runs past row right edge`)
-              }
-              if (first.disclosure.width < 43.5 || first.disclosure.height < 43.5) {
-                problems.push(
-                  `At ${label}: disclosure touch target below 44px: ${JSON.stringify(first.disclosure)}`,
-                )
-              }
-              if (!first.disclosure.label.includes(first.titleText)) {
-                problems.push(
-                  `At ${label}: disclosure label "${first.disclosure.label}" missing title "${first.titleText}"`,
-                )
-              }
-
-              // Change Sort by to Engaged views (descending), verify address and side-by-side figure.
-              await evaluate(`(() => {
-                const select = ${sortByExpr}
-                select.value = '-engagedViews'
-                select.dispatchEvent(new Event('change', { bubbles: true }))
-              })()`)
-              await waitFor(
-                `location.search.includes('sort=-engagedViews') && document.querySelectorAll('.video-list-phone-row').length > 0`,
-                `At ${label}: changing Sort by to -engagedViews did not update list`,
-              )
-              const byEngaged = await readPhoneList()
-              if (!byEngaged || byEngaged.overflow || byEngaged.sortValue !== '-engagedViews') {
-                problems.push(`At ${label}: after -engagedViews sort: ${JSON.stringify(byEngaged)}`)
-              }
-
-              // Expand and collapse the first row's disclosure.
-              await evaluate(
-                `document.querySelector('.video-list-phone-row button.video-list-phone-disclosure')?.click()`,
-              )
-              await waitFor(
-                `document.querySelector('.video-list-phone-row button.video-list-phone-disclosure')?.getAttribute('aria-expanded') === 'true' && document.querySelector('.video-list-phone-details') !== null`,
-                `At ${label}: disclosure did not expand remaining figures`,
-              )
-              const expandedCheck = (await evaluate(`(() => {
-                const details = document.querySelector('.video-list-phone-details')
-                const row = document.querySelector('.video-list-phone-row')
-                const dRect = details?.getBoundingClientRect()
-                const rRect = row?.getBoundingClientRect()
-                return {
-                  overflow: document.documentElement.scrollWidth > innerWidth + 1,
-                  figureCount: details?.querySelectorAll('.video-list-phone-figure').length ?? 0,
-                  insideRow: Boolean(dRect && rRect && dRect.right <= rRect.right + 1),
+                const initial = await readPhoneList()
+                if (!initial || initial.hasTable || initial.rows.length === 0) {
+                  problems.push(
+                    `${where} expected phone rows without table: ${JSON.stringify(initial)}`,
+                  )
+                  continue
                 }
-              })()`)) as { overflow: boolean; figureCount: number; insideRow: boolean }
-              if (
-                expandedCheck.overflow ||
-                expandedCheck.figureCount === 0 ||
-                !expandedCheck.insideRow
-              ) {
-                problems.push(
-                  `At ${label}: expanded row layout problem: ${JSON.stringify(expandedCheck)}`,
+                if (initial.overflow)
+                  problems.push(`${where} horizontal overflow on initial render`)
+                if (initial.sortValue !== '-publishedAt') {
+                  problems.push(
+                    `${where} expected default sort -publishedAt, got ${initial.sortValue}`,
+                  )
+                }
+                if (
+                  initial.sortBox &&
+                  initial.listBox &&
+                  initial.sortBox.bottom > initial.listBox.top + 1
+                ) {
+                  problems.push(`${where} Sort by does not sit above the rows`)
+                }
+                const first = initial.rows[0]
+                if (!first?.title || !first.figure || !first.disclosure) {
+                  problems.push(
+                    `${where} first row missing title, figure or disclosure: ${JSON.stringify(first)}`,
+                  )
+                  continue
+                }
+                if (first.figure.left < first.title.right - 1) {
+                  problems.push(
+                    `${where} sorted figure overlaps title: title=${JSON.stringify(first.title)} figure=${JSON.stringify(first.figure)}`,
+                  )
+                }
+                if (
+                  first.figure.right > first.row.right + 1 ||
+                  first.disclosure.right > first.row.right + 1
+                ) {
+                  problems.push(`${where} row content runs past row right edge`)
+                }
+                if (first.disclosure.width < 43.5 || first.disclosure.height < 43.5) {
+                  problems.push(
+                    `${where} disclosure touch target below 44px: ${JSON.stringify(first.disclosure)}`,
+                  )
+                }
+                if (!first.disclosure.label.includes(first.titleText)) {
+                  problems.push(
+                    `${where} disclosure label "${first.disclosure.label}" missing title "${first.titleText}"`,
+                  )
+                }
+
+                // Verify stretched link hits on the sort figure and disclosure sits above it.
+                const hitCheck = (await evaluate(`(() => {
+                  const row = document.querySelector('.video-list-phone-row')
+                  if (!row) return null
+                  row.scrollIntoView({ block: 'center' })
+                  const title = row.querySelector('a.video-list-phone-title')
+                  const figure = row.querySelector('.video-list-phone-sort-figure')
+                  const button = row.querySelector('button.video-list-phone-disclosure')
+                  const fRect = figure?.getBoundingClientRect()
+                  const bRect = button?.getBoundingClientRect()
+                  const figHit = fRect ? document.elementFromPoint(fRect.left + fRect.width / 2, fRect.top + fRect.height / 2) : null
+                  const btnHit = bRect ? document.elementFromPoint(bRect.left + bRect.width / 2, bRect.top + bRect.height / 2) : null
+                  return {
+                    figureHitsTitleLink: figHit === title || Boolean(figHit?.closest('a') === title),
+                    disclosureHitsButton: btnHit === button || Boolean(btnHit?.closest('button') === button),
+                  }
+                })()`)) as { figureHitsTitleLink: boolean; disclosureHitsButton: boolean } | null
+                if (!hitCheck?.figureHitsTitleLink || !hitCheck?.disclosureHitsButton) {
+                  problems.push(
+                    `${where} stretched-link hit test failed: ${JSON.stringify(hitCheck)}`,
+                  )
+                }
+
+                await evaluate(`(() => {
+                  const select = ${sortByExpr}
+                  select.value = '-engagedViews'
+                  select.dispatchEvent(new Event('change', { bubbles: true }))
+                })()`)
+                await waitFor(
+                  `location.search.includes('sort=-engagedViews') && document.querySelectorAll('.video-list-phone-row a.video-list-phone-title').length > 0`,
+                  `${where} changing Sort by to -engagedViews did not update list`,
+                )
+                const byEngaged = await readPhoneList()
+                const engagedFirst = byEngaged?.rows[0]
+                if (
+                  !byEngaged ||
+                  byEngaged.overflow ||
+                  byEngaged.sortValue !== '-engagedViews' ||
+                  !engagedFirst?.title ||
+                  !engagedFirst.figure ||
+                  engagedFirst.figure.left < engagedFirst.title.right - 1 ||
+                  engagedFirst.figureText === first.figureText
+                ) {
+                  problems.push(
+                    `${where} after -engagedViews sort: ${JSON.stringify(byEngaged?.rows[0])}`,
+                  )
+                }
+
+                await evaluate(
+                  `document.querySelector('.video-list-phone-row button.video-list-phone-disclosure')?.click()`,
+                )
+                await waitFor(
+                  `document.querySelector('.video-list-phone-row button.video-list-phone-disclosure')?.getAttribute('aria-expanded') === 'true' && document.querySelector('.video-list-phone-details') !== null`,
+                  `${where} disclosure did not expand remaining figures`,
+                )
+                const expandedCheck = (await evaluate(`(() => {
+                  const details = document.querySelector('.video-list-phone-details')
+                  const row = document.querySelector('.video-list-phone-row')
+                  const dRect = details?.getBoundingClientRect()
+                  const rRect = row?.getBoundingClientRect()
+                  return {
+                    overflow: document.documentElement.scrollWidth > innerWidth + 1,
+                    figureCount: details?.querySelectorAll('.video-list-phone-figure').length ?? 0,
+                    insideRow: Boolean(dRect && rRect && dRect.right <= rRect.right + 1),
+                  }
+                })()`)) as { overflow: boolean; figureCount: number; insideRow: boolean }
+                if (
+                  expandedCheck.overflow ||
+                  expandedCheck.figureCount === 0 ||
+                  !expandedCheck.insideRow
+                ) {
+                  problems.push(
+                    `${where} expanded row layout problem: ${JSON.stringify(expandedCheck)}`,
+                  )
+                }
+                await evaluate(
+                  `document.querySelector('.video-list-phone-row button.video-list-phone-disclosure')?.click()`,
+                )
+                await waitFor(
+                  `document.querySelector('.video-list-phone-row button.video-list-phone-disclosure')?.getAttribute('aria-expanded') === 'false' && document.querySelector('.video-list-phone-details') === null`,
+                  `${where} disclosure did not collapse`,
                 )
               }
-              await evaluate(
-                `document.querySelector('.video-list-phone-row button.video-list-phone-disclosure')?.click()`,
-              )
-              await waitFor(
-                `document.querySelector('.video-list-phone-row button.video-list-phone-disclosure')?.getAttribute('aria-expanded') === 'false' && document.querySelector('.video-list-phone-details') === null`,
-                `At ${label}: disclosure did not collapse`,
-              )
             }
 
-            // Resize across 40rem preserves sort, page and filters in both directions.
             await send('Emulation.setDeviceMetricsOverride', { ...narrow, mobile: true })
             await goTo({
-              path: '/app/?window=last28&sort=-engagedViews&format=video',
+              path: '/app/?window=last28&sort=-engagedViews&page=2&pageSize=10&format=video',
               page: false,
             })
             await waitFor(
@@ -10203,6 +10239,7 @@ try {
             const wideSearch = (await evaluate(`location.search`)) as string
             if (
               !wideSearch.includes('sort=-engagedViews') ||
+              !wideSearch.includes('page=2') ||
               !wideSearch.includes('format=video')
             ) {
               problems.push(`Resize to 720x450 lost route parameters: ${wideSearch}`)
@@ -10215,11 +10252,13 @@ try {
             const narrowSearch = (await evaluate(`location.search`)) as string
             if (
               !narrowSearch.includes('sort=-engagedViews') ||
+              !narrowSearch.includes('page=2') ||
               !narrowSearch.includes('format=video')
             ) {
               problems.push(`Resize back to 375x812 lost route parameters: ${narrowSearch}`)
             }
           } finally {
+            await preferencesCall('PUT', savedPrefs)
             await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
           }
           if (problems.length > 0) throw new Error(problems.join('; '))
@@ -10234,6 +10273,7 @@ try {
           hasSortBy: boolean
           hasPhoneRows: boolean
           width: number
+          height: number
           headings: string[]
         }
         const readTableState = async (
@@ -10258,6 +10298,7 @@ try {
                 hasSortBy: (${sortByExpr}) !== null,
                 hasPhoneRows: list?.querySelector('.video-list-phone-rows') !== null,
                 width: r?.width ?? 0,
+                height: r?.height ?? 0,
                 headings: [...(table?.querySelectorAll('thead th') ?? [])].map((th) => th.textContent?.trim()),
               }
             })()`)) as TableState
@@ -10279,6 +10320,7 @@ try {
               on.hasSortBy ||
               on.hasPhoneRows ||
               Math.abs(on.width - off.width) > 0.5 ||
+              Math.abs(on.height - off.height) > 0.5 ||
               JSON.stringify(on.headings) !== JSON.stringify(off.headings)
             ) {
               problems.push(
