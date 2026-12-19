@@ -2060,6 +2060,46 @@
   flex: none;
 }
 
+.video-list-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.video-list-heading h2 {
+  margin: 0 auto 0 0;
+}
+
+.app .video-filter-summary {
+  margin-top: -0.75rem;
+  font-size: 0.875rem;
+  color: var(--ink-soft);
+}
+
+.video-filters {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.video-filters select,
+.video-filters .button,
+.options-sheet .list-switch,
+.options-sheet .revenue-sources-button {
+  min-height: 2.75rem;
+}
+
+.video-filters .button,
+.options-sheet .revenue-sources-button {
+  padding: 0.5rem 0.75rem;
+  font-size: 0.9375rem;
+}
+
+.options-sheet .revenue-sources-button {
+  margin-inline-start: 1.6rem;
+}
+
 .video-list-phone-rows {
   display: grid;
   margin: 0;

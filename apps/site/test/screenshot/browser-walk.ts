@@ -10350,6 +10350,82 @@ try {
     const sortByExpr = `[...document.querySelectorAll('.video-list select')].find((s) => s.labels?.[0]?.textContent?.trim().startsWith('Sort by')) ?? null`
 
     await walk(
+      'state: Filters and Columns sit by Videos, open at the bottom, trap Tab and restore focus at 375 and 320 (stillstats#574)',
+      () =>
+        withFlags(phoneListFlags, async () => {
+          async function pressButton(name: string) {
+            const button = await control('button', name)
+            await on(button, "function () { this.scrollIntoView({block:'center'}) }")
+            await delay(settleMs)
+            const { x, y } = await centreOf(button)
+            await pressAt(x, y)
+          }
+          for (const metrics of [narrow, phone320]) {
+            await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: true })
+            await goTo({
+              path: '/app/?window=last28&trafficSource=YT_SEARCH&minImpressions=500',
+              page: false,
+            })
+            await waitFor(
+              `document.querySelector('.video-filter-summary')?.textContent.includes('500') === true`,
+              'Applied filters missing',
+            )
+            const beside = await evaluate(`(() => {
+            const row=document.querySelector('.video-list-heading')
+            const heading=row.querySelector('h2').getBoundingClientRect()
+            const summary=document.querySelector('.video-filter-summary').getBoundingClientRect()
+            return [...row.querySelectorAll('button')].every(button=>{
+              const r=button.getBoundingClientRect()
+              return r.left>=heading.right && r.right<=innerWidth && r.top<heading.bottom && r.bottom>heading.top && r.height>=44 && r.bottom<=summary.top
+            })
+          })()`)
+            if (!beside)
+              throw new Error(`Sheet buttons do not fit beside Videos at ${metrics.width}`)
+            for (const name of ['Filters', 'Columns']) {
+              for (const close of ['Done', 'Escape', `Close ${name.toLowerCase()}`]) {
+                const where = `${name} at ${metrics.width} with ${close}`
+                await pressButton(name)
+                await waitFor(
+                  `document.querySelector('.options-sheet-body')?.contains(document.activeElement) === true`,
+                  `${where}: focus missed the choices`,
+                )
+                if (close === 'Done') {
+                  const fits = await evaluate(`(() => {
+                  const sheet=document.querySelector('.options-sheet')
+                  const box=sheet.getBoundingClientRect()
+                  const body=sheet.querySelector('.options-sheet-body')
+                  return box.top>=0 && Math.abs(box.bottom-innerHeight)<1 && body.scrollWidth<=body.clientWidth &&
+                    [...sheet.querySelectorAll('.options-sheet-close,.options-sheet-title,.options-sheet-done')].every(el=>{
+                      const r=el.getBoundingClientRect()
+                      return r.top>=0 && r.bottom<=innerHeight && r.left>=0 && r.right<=innerWidth
+                    })
+                })()`)
+                  if (!fits) throw new Error(`${where}: sheet does not fit the viewport`)
+                  for (let i = 0; i < 12; i++) {
+                    await pressKey('Tab', 9)
+                    await waitFor(
+                      `document.querySelector('.options-sheet')?.contains(document.activeElement) === true`,
+                      `${where}: Tab escaped`,
+                      10,
+                    )
+                  }
+                }
+                if (close === 'Escape') await pressKey('Escape', 27)
+                else await pressButton(close)
+                await waitFor(
+                  `document.querySelector('.options-sheet') === null && document.activeElement.closest('.video-list-heading') !== null`,
+                  `${where}: focus did not return`,
+                  30,
+                )
+                if ((await focusedRoleAndName()) !== `button ${name}`)
+                  throw new Error(`${where}: wrong opener focused`)
+              }
+            }
+          }
+        }),
+    )
+
+    await walk(
       'state: the phone video list reads as rows with Sort by, stretched links and expandable figures at 375 and 320 (stillstats#573)',
       () =>
         withFlags(phoneListFlags, async () => {
