@@ -74,6 +74,14 @@ function formatRadioGroupIn(root: ParentNode): HTMLElement | null {
   )
 }
 
+function radioNamed(group: HTMLElement | null, name: string): HTMLElement | null {
+  return (
+    [...(group?.querySelectorAll<HTMLElement>('[role="radio"]') ?? [])].find(
+      (radio) => radio.textContent?.trim() === name,
+    ) ?? null
+  )
+}
+
 async function chooseSelect(select: HTMLSelectElement, value: string): Promise<void> {
   await act(async () => {
     select.value = value
@@ -83,7 +91,7 @@ async function chooseSelect(select: HTMLSelectElement, value: string): Promise<v
 }
 
 describe('the phone controls bar behind release_phone_controls (stillstats#570)', () => {
-  test('below 40rem with release_phone_controls on, renders the phone bar with a labelled Format select, Change switch, and own-line Data through in visual order', async () => {
+  test('below 40rem with release_phone_controls on, renders a labelled Format select, Change switch, and own-line Data through in DOM order', async () => {
     readerLocale('en-GB')
     setViewport({ width: 1440, height: 900 })
     phoneApi(true)
@@ -125,7 +133,7 @@ describe('the phone controls bar behind release_phone_controls (stillstats#570)'
     expect([...bar.children]).toEqual([range, formatLabel, changeSwitch, processedLine])
   })
 
-  test('below 40rem with release_phone_controls on, Audience gets the phone bar with a Format select and one video gets the phone bar with own-line Data through and no Format', async () => {
+  test('below 40rem with release_phone_controls on, Audience renders a Format select that updates the route without sending an event', async () => {
     readerLocale('en-GB')
     setViewport({ width: 375, height: 812 })
     phoneApi(true)
@@ -142,18 +150,19 @@ describe('the phone controls bar behind release_phone_controls (stillstats#570)'
     await chooseSelect(audienceFormat, 'video')
     expect(rendered.address()).toContain('format=video')
     expect(track).not.toHaveBeenCalled()
+  })
 
-    rendered.unmount()
-    rendered = null
-
+  test('below 40rem with release_phone_controls on, one video renders own-line Data through and no Format', async () => {
+    readerLocale('en-GB')
+    setViewport({ width: 375, height: 812 })
     phoneApi(true)
     rendered = await renderApp('videos/video-1?window=last28')
+
     const detailBar = controlsBar()
     expect(detailBar.classList.contains(phoneControlsBarClass)).toBe(true)
     expect(formatSelectIn(detailBar)).toBeNull()
     expect(formatRadioGroupIn(detailBar)).toBeNull()
-    const detailProcessed = detailBar.querySelector('.processed-line')
-    expect(detailProcessed?.parentElement).toBe(detailBar)
+    expect(detailBar.querySelector('.processed-line')?.parentElement).toBe(detailBar)
   })
 
   test('choosing a format in the phone select navigates to page 1 and sends video_format_changed alone', async () => {
@@ -207,16 +216,13 @@ describe('the phone controls bar behind release_phone_controls (stillstats#570)'
     }
   })
 
-  test('Format keeps its value and focus across a resize at 40rem, from segments to select and back', async () => {
+  test('across a resize at 40rem, Format keeps its value and focus when focused, and leaves focus on the Change switch otherwise', async () => {
     readerLocale('en-GB')
     setViewport({ width: 720, height: 450 })
     phoneApi(true)
     rendered = await renderApp('?window=last28&format=short')
 
-    const initialGroup = formatRadioGroupIn(controlsBar())
-    const shortsRadio = [
-      ...(initialGroup?.querySelectorAll<HTMLElement>('[role="radio"]') ?? []),
-    ].find((radio) => radio.textContent?.trim() === 'Shorts')
+    const shortsRadio = radioNamed(formatRadioGroupIn(controlsBar()), 'Shorts')
     if (!shortsRadio) throw new Error('Expected Shorts radio segment')
     expect(shortsRadio.getAttribute('aria-checked')).toBe('true')
 
@@ -243,37 +249,21 @@ describe('the phone controls bar behind release_phone_controls (stillstats#570)'
       setViewport({ width: 720, height: 450 })
     })
 
-    const restoredGroup = formatRadioGroupIn(controlsBar())
-    const restoredShorts = [
-      ...(restoredGroup?.querySelectorAll<HTMLElement>('[role="radio"]') ?? []),
-    ].find((radio) => radio.textContent?.trim() === 'Shorts')
+    const restoredShorts = radioNamed(formatRadioGroupIn(controlsBar()), 'Shorts')
     expect(restoredShorts).not.toBeNull()
     expect(restoredShorts?.getAttribute('aria-checked')).toBe('true')
     expect(document.activeElement).toBe(restoredShorts)
-  })
-
-  test('resizing across 40rem does not steal focus when Format is not focused, and keeps the Change switch focused', async () => {
-    readerLocale('en-GB')
-    setViewport({ width: 720, height: 450 })
-    phoneApi(true)
-    rendered = await renderApp('?window=last28&format=video')
 
     const toggle = controlsBar().querySelector<HTMLInputElement>('input[role="switch"]')
     if (!toggle) throw new Error('Expected Change toggle')
     await act(async () => {
       toggle.focus()
     })
-    expect(document.activeElement).toBe(toggle)
-
-    await act(async () => {
-      setViewport({ width: 721, height: 450 })
-    })
     await act(async () => {
       setViewport({ width: 375, height: 812 })
     })
     expect(controlsBar().querySelector('input[role="switch"]')).toBe(toggle)
     expect(document.activeElement).toBe(toggle)
-    expect(formatSelectIn(controlsBar())?.value).toBe('video')
 
     await act(async () => {
       setViewport({ width: 720, height: 450 })

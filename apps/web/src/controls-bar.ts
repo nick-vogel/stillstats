@@ -33,8 +33,8 @@ export const formatLabel = 'Format'
 export const phoneControlsBarClass = 'controls-bar-phone'
 
 /** Whether `bar` is the phone controls bar that scrolls away with the page instead of sticking. */
-export function barScrollsAway(bar: Pick<Element, 'classList'> | null | undefined): boolean {
-  return bar?.classList.contains(phoneControlsBarClass) ?? false
+export function barScrollsAway(bar: Pick<Element, 'classList'>): boolean {
+  return bar.classList.contains(phoneControlsBarClass)
 }
 
 // The format text is approved word for word in creator-analytics#53. Change it only with Nick.
