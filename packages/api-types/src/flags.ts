@@ -31,6 +31,10 @@ export const flags = [
   // On in staging from its first ticket, by Nick's call on 2026-12-14 (stillstats#495), so each
   // ticket of the epic shows there as it merges.
   { name: 'release_date_range_picker', kind: 'release', default: false, epic: 'stillstats#493' },
+  // Both on in staging from their first ticket, as for stillstats#495 (stillstats#569), so each
+  // ticket of the epic shows there as it merges.
+  { name: 'release_phone_controls', kind: 'release', default: false, epic: 'stillstats#568' },
+  { name: 'release_phone_retention', kind: 'release', default: false, epic: 'stillstats#568' },
 ] as const satisfies readonly FlagDefinition[]
 
 export type FlagName = (typeof flags)[number]['name']
