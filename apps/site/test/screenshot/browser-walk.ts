@@ -314,6 +314,18 @@
 // does not put its cursor on its 31st point, 31 October, which only the earlier line has, or its
 // value text does not name that day and its live region say it has no matching day in November,
 // or a real Left Arrow from there does not step back to 30 November (stillstats#534).
+// With Retention's phone layout on (`release_phone_retention`), at 375x812 and 320x568 it fails
+// when Retention's curve, its count and picks, and the candidate list's heading are out of that
+// order, a pick's title or read date is cut, its Remove button is under 44px tall or past the
+// window, or the page scrolls sideways; at 375x812 when a real tap on Remove leaves the pick, draws
+// as many curves, says another count or moves the candidate list's heading; and on a video's page
+// at 375x812 when a real tap on the audience retention plot does not move the fake player, its
+// point's value and "Go to" are not between the two plots or "Go to" is under 44px tall, or a real
+// tap on "Go to" does not move the player back there; at 375x812, 320x568 and 639x812, and at
+// 375x812 and 320x568 with Chrome's standard text at 20px, when a real
+// press near the top of the relative retention plot, with no point picked, moves that plot before
+// the finger lifts, or its tap moves neither the player nor focus. At 1440x900 and 720x450 it fails
+// when either screen shows a Remove button, the count or the point's row (stillstats#576).
 // Then it visits every route again in dark mode, at a 375px phone width, and in both, through the DevTools Emulation domain, each visit's step naming its mode
 // (creator-analytics#382). Neither support item step hides the item, which would take it off every
 // screen after it. It fails on any content security policy violation, and says which route or state
@@ -9233,6 +9245,347 @@ try {
     }),
   )
 
+  // stillstats#576: with `release_phone_retention` on, which the stub serves for these steps alone.
+  // At 375 by 812 and 320 by 568, Retention with two picks draws the curve, then the count and the
+  // picks, each with its title, its read date and its Remove button at least 44 pixels tall inside
+  // the window, and only then the candidate list's heading, with no sideways scroll. At 375 a real
+  // tap on the first pick's Remove takes it out of the address and the picks, draws one curve fewer,
+  // says "1 of 5 picked" and leaves the candidate list's heading where it was. On a video's page at
+  // 375 a real tap on the audience retention plot moves the fake player, and the point's value and
+  // its "Go to" button, at least 44 pixels tall, sit between that plot and the relative retention
+  // plot; a real tap on "Go to" moves the player back there after it moved elsewhere. At 1440 by
+  // 900 and 720 by 450 (1440 by 900 at 200% zoom) neither screen shows a Remove button or the
+  // point's row.
+  const phoneRetentionFlags = { release_phone_retention: true }
+  const twoPicksPath = `/app/retention?window=lifetime&curves=${[newestLongVideo, newestShort]
+    .map(({ id }) => encodeURIComponent(id))
+    .join(',')}`
+  /** A real tap at the centre of the element of `objectId`, scrolled into the window first. */
+  async function tapOn(objectId: string): Promise<void> {
+    await on(objectId, `function () { this.scrollIntoView({ block: 'center' }) }`)
+    await delay(100)
+    const { x, y } = (await on(
+      objectId,
+      `function () {
+        const { left, top, width, height } = this.getBoundingClientRect()
+        return { x: left + width / 2, y: top + height / 2 }
+      }`,
+    )) as { x: number; y: number }
+    await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 })
+    try {
+      await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+      await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    } finally {
+      await send('Emulation.setTouchEmulationEnabled', { enabled: false })
+    }
+  }
+  /** The Retention screen's chart, picks and candidate heading, measured on the page. */
+  const retentionPhoneLayout = `(() => {
+    const top = (element) => element.getBoundingClientRect().top + scrollY
+    const bottom = (element) => element.getBoundingClientRect().bottom + scrollY
+    const chart = document.querySelector('.comparison-chart')
+    const picks = document.querySelector('.comparison-picks')
+    const count = document.querySelector('.comparison-picked')
+    const heading = document.getElementById('comparison-picker-heading')
+    if (!chart || !picks || !count || !heading) return null
+    const width = document.documentElement.clientWidth
+    return {
+      chartBottom: bottom(chart),
+      countTop: top(count),
+      picksTop: top(picks),
+      picksBottom: bottom(picks),
+      headingTop: top(heading),
+      sideways: document.documentElement.scrollWidth > width,
+      lines: chart.querySelectorAll('svg path').length,
+      count: count.textContent,
+      rows: [...picks.querySelectorAll('li')].map((row) => {
+        const box = (selector) => row.querySelector(selector)?.getBoundingClientRect()
+        const title = box('.comparison-legend-title')
+        const date = box('.comparison-legend-detail')
+        const remove = box('.comparison-pick-remove')
+        return {
+          title: Boolean(title && title.width > 0 && title.right <= width + 0.5),
+          date: Boolean(date && date.width > 0 && date.right <= width + 0.5),
+          removeHeight: remove ? remove.height : 0,
+          removeInside: Boolean(remove && remove.left >= -0.5 && remove.right <= width + 0.5),
+        }
+      }),
+    }
+  })()`
+  type RetentionPhoneLayout = {
+    chartBottom: number
+    countTop: number
+    picksTop: number
+    picksBottom: number
+    headingTop: number
+    sideways: boolean
+    lines: number
+    count: string
+    rows: { title: boolean; date: boolean; removeHeight: number; removeInside: boolean }[]
+  }
+  const retentionPicksShown = (picks: number) =>
+    waitFor(
+      `document.querySelectorAll('.comparison-picks li').length === ${picks} && !!document.querySelector('.comparison-chart svg')`,
+      `Retention did not show ${picks} picks on a phone`,
+    )
+
+  for (const [size, metrics] of [
+    ['375 by 812', narrow],
+    ['320 by 568', { width: 320, height: 568, deviceScaleFactor: 2 }],
+  ] as const) {
+    await walk(
+      `state: with release_phone_retention on at ${size}, Retention shows the curve and the picks with their read dates before the candidates`,
+      () =>
+        withFlags(phoneRetentionFlags, async () => {
+          await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+          await goTo({ path: twoPicksPath, page: false })
+          await retentionPicksShown(2)
+          const layout = (await evaluate(retentionPhoneLayout)) as RetentionPhoneLayout | null
+          if (!layout) throw new Error('No chart, count, picks or candidate heading on Retention')
+          const inOrder =
+            layout.chartBottom <= layout.countTop + 0.5 &&
+            layout.countTop < layout.picksTop &&
+            layout.picksBottom <= layout.headingTop + 0.5
+          const rowsHold = layout.rows.every(
+            (row) => row.title && row.date && row.removeHeight >= 44 && row.removeInside,
+          )
+          if (!inOrder || !rowsHold || layout.sideways || layout.count !== '2 of 5 picked') {
+            throw new Error(`Retention on a phone: ${JSON.stringify(layout)}`)
+          }
+          if (metrics !== narrow) return
+          const before = layout
+          const remove = await control('button', `Remove ${newestLongVideo.title}`)
+          await tapOn(remove)
+          await retentionPicksShown(1)
+          await waitFor(
+            `document.querySelectorAll('.comparison-chart svg path').length < ${before.lines}`,
+            `A tap on Remove did not draw one curve fewer than ${before.lines} paths`,
+          )
+          const after = (await evaluate(retentionPhoneLayout)) as RetentionPhoneLayout | null
+          const curves = (await evaluate(`new URLSearchParams(location.search).get('curves')`)) as
+            | string
+            | null
+          if (
+            !after ||
+            curves !== newestShort.id ||
+            after.count !== '1 of 5 picked' ||
+            Math.abs(after.headingTop - before.headingTop) > 0.5
+          ) {
+            throw new Error(
+              `A tap on Remove left ${String(curves)} picked: ${JSON.stringify({ before, after })}`,
+            )
+          }
+        }),
+    )
+  }
+
+  await walk(
+    "state: with release_phone_retention on at 375 by 812, a video's retention point sits with its Go to action, which moves the player",
+    () =>
+      withFlags(phoneRetentionFlags, async () => {
+        await send('Emulation.setDeviceMetricsOverride', { ...narrow, mobile: false })
+        await goTo({
+          path: `/app/videos/${encodeURIComponent(newestLongVideo.id)}`,
+          page: false,
+        })
+        const frameTitle = `Video player: ${newestLongVideo.title}`
+        await loadedFrame(frameTitle, `At 375 the screen loaded no player named "${frameTitle}"`)
+        const points = (
+          (await (
+            await fetch(
+              `${stub.origin}/api/channels/${sampleChannel.id}/videos/${encodeURIComponent(newestLongVideo.id)}`,
+            )
+          ).json()) as VideoDetailAnswer
+        ).audienceRetention
+        const [watching, relative] = await retentionSliders()
+        if (!watching || !relative) throw new Error('No retention pair beside the player')
+        await tapOn(watching)
+        await waitFor(
+          `!!document.querySelector('.retention-point button')`,
+          'A tap on the audience retention plot showed no Go to beside its point',
+        )
+        const picked =
+          Number(await on(watching, `function () { return this.getAttribute('aria-valuenow') }`)) -
+          1
+        const expected = String(playerSecondsAt(points, picked, newestLongVideo.durationSeconds))
+        const frameTime = `document.querySelector('iframe[title^="Video player: "]')?.dataset.time`
+        await waitFor(
+          `${frameTime} === ${JSON.stringify(expected)}`,
+          `The tap did not move the fake player to ${expected} seconds`,
+          50,
+        )
+        const place = (await evaluate(`(() => {
+          const row = document.querySelector('.retention-point')
+          const go = row.querySelector('button')
+          const watching = document.querySelectorAll('.retention-pair [role="slider"]')[0]
+          const relative = document.querySelectorAll('.retention-pair [role="slider"]')[1]
+          return {
+            rowTop: row.getBoundingClientRect().top,
+            rowBottom: row.getBoundingClientRect().bottom,
+            watchingBottom: watching.getBoundingClientRect().bottom,
+            relativeTop: relative.getBoundingClientRect().top,
+            goHeight: go.getBoundingClientRect().height,
+            value: row.querySelector('.retention-point-value')?.textContent ?? '',
+            go: go.textContent,
+          }
+        })()`)) as {
+          rowTop: number
+          rowBottom: number
+          watchingBottom: number
+          relativeTop: number
+          goHeight: number
+          value: string
+          go: string
+        }
+        if (
+          place.rowTop < place.watchingBottom ||
+          place.rowBottom > place.relativeTop ||
+          place.goHeight < 44 ||
+          place.value === '' ||
+          !place.go.startsWith('Go to ')
+        ) {
+          throw new Error(`The retention point's row on a phone: ${JSON.stringify(place)}`)
+        }
+        await evaluate(
+          `document.querySelector('iframe[title^="Video player: "]').stillstatsFakePlayer.seekTo(1)`,
+        )
+        await tapOn(await control('button', place.go))
+        await waitFor(
+          `${frameTime} === ${JSON.stringify(expected)}`,
+          `A tap on "${place.go}" did not move the fake player back to ${expected} seconds`,
+          50,
+        )
+      }),
+  )
+
+  // The point row holds its whole place before a point is picked, so a finger that lands near the
+  // top of the relative retention plot, under the row, finds the plot still there when it lifts:
+  // the press picks the point and grows nothing above it, and the tap's click moves the player.
+  // Chrome's standard font at 20px, as a reader who sets larger text has it, wraps the point's
+  // values to more lines, and the row holds those too (stillstats#576, attack 2).
+  for (const [size, metrics, standardFont] of [
+    ['375 by 812', narrow, 16],
+    ['320 by 568', { width: 320, height: 568, deviceScaleFactor: 2 }, 16],
+    ['639 by 812', { width: 639, height: 812, deviceScaleFactor: 2 }, 16],
+    ['375 by 812 with 20px text', narrow, 20],
+    ['320 by 568 with 20px text', { width: 320, height: 568, deviceScaleFactor: 2 }, 20],
+  ] as const) {
+    await walk(
+      `state: with release_phone_retention on at ${size}, a tap near the top of the relative retention plot moves nothing above it and moves the player`,
+      () =>
+        withFlags(phoneRetentionFlags, async () => {
+          await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+          await send('Page.setFontSizes', { fontSizes: { standard: standardFont } })
+          try {
+            await tapNearTopOfRelativePlot(size)
+          } finally {
+            await send('Page.setFontSizes', { fontSizes: { standard: 16 } })
+          }
+        }),
+    )
+  }
+
+  /**
+   * On a video's page, with no point picked, a real finger press 12px inside the top of the relative
+   * retention plot, then its lift: fails when the press moved the plot, or the tap moved neither the
+   * fake player nor focus onto a plot.
+   */
+  async function tapNearTopOfRelativePlot(size: string): Promise<void> {
+    if (!newestLongVideo) throw new Error('The sample channel holds no long video')
+    await goTo({
+      path: `/app/videos/${encodeURIComponent(newestLongVideo.id)}`,
+      page: false,
+    })
+    const frameTitle = `Video player: ${newestLongVideo.title}`
+    await loadedFrame(frameTitle, `At ${size} the screen loaded no player named "${frameTitle}"`)
+    const [, relative] = await retentionSliders()
+    if (!relative) throw new Error(`At ${size} no relative retention plot`)
+    await on(relative, `function () { this.scrollIntoView({ block: 'center' }) }`)
+    await delay(100)
+    const before = (await on(
+      relative,
+      `function () {
+              const { left, top, width } = this.getBoundingClientRect()
+              return { x: left + width / 2, y: top + 12, top }
+            }`,
+    )) as { x: number; y: number; top: number }
+    await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 })
+    let pressedTop: number
+    try {
+      await send('Input.dispatchTouchEvent', {
+        type: 'touchStart',
+        touchPoints: [{ x: before.x, y: before.y }],
+      })
+      await delay(100)
+      pressedTop = (await on(
+        relative,
+        'function () { return this.getBoundingClientRect().top }',
+      )) as number
+      await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    } finally {
+      await send('Emulation.setTouchEmulationEnabled', { enabled: false })
+    }
+    const frameTime = `document.querySelector('iframe[title^="Video player: "]')?.dataset.time`
+    await waitFor(
+      `(${frameTime} ?? '0') !== '0' && document.activeElement?.getAttribute('role') === 'slider'`,
+      `At ${size} a tap near the top of the relative retention plot moved neither the player nor focus, the plot ${pressedTop - before.top}px from where the finger landed`,
+      30,
+    )
+    if (Math.abs(pressedTop - before.top) > 0.5) {
+      throw new Error(
+        `At ${size} the press moved the relative retention plot from ${before.top}px to ${pressedTop}px`,
+      )
+    }
+  }
+
+  for (const [size, metrics] of [
+    ['1440 by 900', wideAt(1440)],
+    ['720 by 450', { width: 720, height: 450, deviceScaleFactor: 2 }],
+  ] as const) {
+    await walk(
+      `state: with release_phone_retention on at ${size}, Retention and a video's retention are as before`,
+      () =>
+        withFlags(phoneRetentionFlags, async () => {
+          await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+          await goTo({ path: twoPicksPath, page: false })
+          await waitFor(
+            `document.querySelectorAll('.comparison-legend li').length === 2`,
+            `At ${size} Retention drew no legend`,
+          )
+          const retention = (await evaluate(
+            `document.querySelectorAll('.comparison-pick-remove, .comparison-picked').length`,
+          )) as number
+          await goTo({
+            path: `/app/videos/${encodeURIComponent(newestLongVideo.id)}`,
+            page: false,
+          })
+          const [watching] = await retentionSliders()
+          if (!watching) throw new Error(`At ${size} no audience retention plot`)
+          await on(watching, `function () { this.focus() }`)
+          await send('Input.dispatchKeyEvent', {
+            type: 'keyDown',
+            key: 'End',
+            code: 'End',
+            windowsVirtualKeyCode: 35,
+          })
+          await send('Input.dispatchKeyEvent', {
+            type: 'keyUp',
+            key: 'End',
+            code: 'End',
+            windowsVirtualKeyCode: 35,
+          })
+          const point = (await evaluate(
+            `document.querySelectorAll('.retention-point').length`,
+          )) as number
+          if (retention !== 0 || point !== 0) {
+            throw new Error(
+              `At ${size} Retention shows ${retention} Remove or count, and the video ${point} point rows`,
+            )
+          }
+        }),
+    )
+  }
+
   // stillstats#533: the Change switch drawn as a sliding toggle, with `release_date_range_picker`
   // on, which the stub serves for these steps alone, on the sample
   // channel's 2025. The Change preference is saved off or on, and the page loads again with it.
@@ -12278,6 +12631,328 @@ try {
         }
       }),
     )
+
+    // stillstats#571: below 40rem with `release_phone_controls` on, the channel screen puts the
+    // charted figure first. At 375x812, 360x640 and 320x568, light and dark, with Last 28 days and
+    // 2025, the landed summary runs the engaged views card straight after the bar, then the charts,
+    // whose first plot ends above "Add a chart" (an h2 on the accessibility tree), then the other
+    // metric cards, then the Subscribers total, "Get more views" and the numbers table, with nothing
+    // past the window's width. A real press on a card under "Add a chart" moves it up beside its
+    // chart and a second press moves it back, focus staying on the card's button each time. A layout
+    // with no charts card and one with every chart off keep their saved order on a phone, and
+    // Everything, Revenue only and a custom layout keep their saved order at 1440x900 and 720x450
+    // with the flag on and at 375x812 and 360x640 with it off. Whether the chart is in view on the
+    // first screen is not held here: on the sample channel the bar, the engaged views card and the
+    // charts card's toolbar put the plot below the fold, and #572 moves the toolbar into a sheet.
+    {
+      const chartFirstFlags = { release_date_range_picker: true, release_phone_controls: true }
+      const chartFirstOffFlags = { release_date_range_picker: true, release_phone_controls: false }
+      const phoneSizes = [
+        ['375x812', narrow],
+        ['360x640', { width: 360, height: 640, deviceScaleFactor: 1.5 }],
+        ['320x568', { width: 320, height: 568, deviceScaleFactor: 2 }],
+      ] as const
+      const chartFirstWindows = [
+        ['Last 28 days', '/app/?window=last28'],
+        ['2025', '/app/?window=custom&from=2025-01-01&to=2025-12-31'],
+      ] as const
+      /** Everything in the phone's chart-first order with engaged views charted; `+` is the heading. */
+      const everythingChartFirst = [
+        'engagedViews',
+        'charts',
+        '+',
+        'watchTime',
+        'revenue',
+        'views',
+        'subscribersGained',
+        'averageViewDuration',
+        'impressions',
+        'ctr',
+        'subscribers',
+        'getMoreViews',
+        'numbersTable',
+      ]
+      type Box = { top: number; bottom: number; left: number; right: number }
+      type ChartFirstRead = {
+        order: string[]
+        bar: Box
+        first: Box | null
+        charts: Box | null
+        plot: Box | null
+        heading: Box | null
+        overflow: boolean
+      }
+      /** The landed summary's order, `+` for "Add a chart", and the boxes the checks read. */
+      const readChartFirst = () =>
+        evaluate(`(() => {
+          const grid = [...document.querySelectorAll('.summary-grid')].find((each) => !each.closest('.placeholders'))
+          const bar = document.querySelector('.controls-bar')
+          if (!grid || !bar) return null
+          const boxOf = (el) => {
+            if (!el) return null
+            const r = el.getBoundingClientRect()
+            return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }
+          }
+          return {
+            order: [...grid.children].map((child) => child.matches('.summary-add-chart') ? '+' : child.dataset.cardType ?? child.tagName),
+            bar: boxOf(bar),
+            first: boxOf(grid.children[0]),
+            charts: boxOf(grid.querySelector('[data-card-type="charts"]')),
+            plot: boxOf(grid.querySelector('[data-card-type="charts"] .metric-chart .chart')),
+            heading: boxOf(grid.querySelector('.summary-add-chart')),
+            overflow: document.documentElement.scrollWidth > innerWidth + 1,
+          }
+        })()`) as Promise<ChartFirstRead | null>
+      /** Waits for the landed summary with its charts drawn, or with none when `charts` is false. */
+      const landed = (charts = true) =>
+        waitFor(
+          `[...document.querySelectorAll('.summary-grid')].some((grid) => !grid.closest('.placeholders') && ${
+            charts
+              ? `grid.querySelector('[data-card-type="charts"] .metric-chart .chart') !== null`
+              : 'true'
+          })`,
+          'The summary did not land',
+        )
+      /** `types` with only the cards the landed grid holds, as the sample may draw fewer. */
+      const keptIn = (types: readonly string[], order: readonly string[]) =>
+        types.filter((type) => type === '+' || order.includes(type))
+      /** The order a saved layout of these cards keeps, as the landed grid holds them. */
+      const savedOrderIn = (cards: readonly LayoutCard[], order: readonly string[]) =>
+        keptIn(
+          cards.map(({ type }) => type),
+          order,
+        )
+      const { from: _from, ...everythingCopy } = appliedCopyOf('everything')
+      const customCards: LayoutCard[] = [
+        { type: 'getMoreViews', width: 4 },
+        { type: 'watchTime', width: 4 },
+        { type: 'charts', width: 12 },
+        { type: 'engagedViews', width: 4 },
+        { type: 'numbersTable', width: 12 },
+      ]
+      const noChartsCards: LayoutCard[] = [
+        { type: 'numbersTable', width: 12 },
+        { type: 'watchTime', width: 4 },
+        { type: 'engagedViews', width: 4 },
+        { type: 'getMoreViews', width: 4 },
+      ]
+      /**
+       * The positive gate proof a saved-order check opens with, as #570's parity step does: on a
+       * phone at 375x812 with the flag on and Everything saved with no chart choice, the summary
+       * leads with the engaged views card, the charts and "Add a chart". Without it a check that the
+       * saved order holds would pass on a build that never takes the phone order at all. Runs inside
+       * `withFlags(chartFirstFlags, ...)` and `withNoChartChoice`, and leaves the window at 375x812.
+       */
+      async function chartFirstProof(problems: string[], where: string): Promise<void> {
+        await send('Emulation.setDeviceMetricsOverride', { ...narrow, mobile: true })
+        await preferencesCall('PUT', { layout: { ...everythingCopy } })
+        await goTo({ path: '/app/?window=last28', page: false })
+        await landed()
+        const read = await readChartFirst()
+        if (read?.order.slice(0, 3).join() !== 'engagedViews,charts,+') {
+          problems.push(
+            `${where}: at 375x812 with the flag on, Everything does not lead with its charted figure: ${JSON.stringify(read?.order)}`,
+          )
+        }
+      }
+
+      await walk(
+        'state: on a phone the channel screen leads with the charted figure and its chart, then "Add a chart" (stillstats#571)',
+        () =>
+          withFlags(chartFirstFlags, () =>
+            withNoChartChoice(async () => {
+              const problems: string[] = []
+              try {
+                for (const colorScheme of ['light', 'dark'] as const) {
+                  await send('Emulation.setEmulatedMedia', {
+                    features: [{ name: 'prefers-color-scheme', value: colorScheme }],
+                  })
+                  for (const [label, metrics] of phoneSizes) {
+                    await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: true })
+                    for (const [rangeName, path] of chartFirstWindows) {
+                      const where = `${rangeName} at ${label} in ${colorScheme} mode:`
+                      await goTo({ path, page: false })
+                      await landed()
+                      await controlOnceShown('heading', 'Add a chart')
+                      const read = await readChartFirst()
+                      if (!read?.first || !read.charts || !read.plot || !read.heading) {
+                        problems.push(
+                          `${where} the summary is missing parts: ${JSON.stringify(read)}`,
+                        )
+                        continue
+                      }
+                      const expected = keptIn(everythingChartFirst, read.order)
+                      if (read.order.join() !== expected.join()) {
+                        problems.push(
+                          `${where} the summary runs ${JSON.stringify(read.order)}, not ${JSON.stringify(expected)}`,
+                        )
+                      }
+                      // The charted card follows the bar at the screen's gap, nothing between them.
+                      if (
+                        read.first.top < read.bar.bottom - 0.5 ||
+                        read.first.top - read.bar.bottom > 40
+                      ) {
+                        problems.push(
+                          `${where} the charted card is not straight after the bar: bar=${JSON.stringify(read.bar)} card=${JSON.stringify(read.first)}`,
+                        )
+                      }
+                      if (
+                        read.charts.top < read.first.bottom - 0.5 ||
+                        read.plot.bottom > read.heading.top + 0.5
+                      ) {
+                        problems.push(
+                          `${where} the chart does not sit between its card and "Add a chart": card=${JSON.stringify(read.first)} plot=${JSON.stringify(read.plot)} heading=${JSON.stringify(read.heading)}`,
+                        )
+                      }
+                      if (read.overflow)
+                        problems.push(`${where} the page runs past the window's width`)
+                    }
+                  }
+                }
+              } finally {
+                await send('Emulation.setEmulatedMedia', {
+                  features: [{ name: 'prefers-color-scheme', value: 'light' }],
+                })
+              }
+              if (problems.length > 0) throw new Error(problems.join('; '))
+            }),
+          ),
+      )
+
+      await walk(
+        'state: on a phone a press under "Add a chart" moves its card up beside its chart and back, focus staying on it (stillstats#571)',
+        () =>
+          withFlags(chartFirstFlags, () =>
+            withNoChartChoice(async () => {
+              await send('Emulation.setDeviceMetricsOverride', { ...narrow, mobile: true })
+              await goTo({ path: '/app/?window=last28', page: false })
+              await landed()
+              await pressCardToggle(toggleHeadings.watchTime)
+              await chartsShownAre(
+                [toggleHeadings.engagedViews, toggleHeadings.watchTime],
+                'After a press on Watch hours under "Add a chart"',
+              )
+              const on = await readChartFirst()
+              if (on?.order.slice(0, 4).join() !== 'engagedViews,watchTime,charts,+') {
+                throw new Error(`After the press the summary runs ${JSON.stringify(on?.order)}`)
+              }
+              const focusedOn = await focusedRoleAndName()
+              if (focusedOn !== `button ${toggleHeadings.watchTime}`) {
+                throw new Error(
+                  `After the press, focus is on ${focusedOn}, not the Watch hours card`,
+                )
+              }
+              await pressCardToggle(toggleHeadings.watchTime)
+              await chartsShownAre(
+                [toggleHeadings.engagedViews],
+                'After a second press on Watch hours',
+              )
+              const off = await readChartFirst()
+              if (off?.order.slice(0, 4).join() !== 'engagedViews,charts,+,watchTime') {
+                throw new Error(
+                  `After the second press the summary runs ${JSON.stringify(off?.order)}`,
+                )
+              }
+              const focusedOff = await focusedRoleAndName()
+              if (focusedOff !== `button ${toggleHeadings.watchTime}`) {
+                throw new Error(
+                  `After the second press, focus is on ${focusedOff}, not the Watch hours card`,
+                )
+              }
+            }),
+          ),
+      )
+
+      await walk(
+        'state: on a phone a layout with no charts card, and one with every chart off, keep their saved order (stillstats#571)',
+        () =>
+          withFlags(chartFirstFlags, () =>
+            withNoChartChoice(async () => {
+              const problems: string[] = []
+              await chartFirstProof(problems, 'Before the saved-order checks')
+              for (const [name, preferences, cards, charts] of [
+                [
+                  'No charts card',
+                  { layout: { ...everythingCopy, cards: noChartsCards } },
+                  noChartsCards,
+                  false,
+                ],
+                [
+                  'Every chart off',
+                  { layout: { ...everythingCopy }, chartChoice: [] },
+                  everythingCopy.cards,
+                  false,
+                ],
+              ] as const) {
+                await preferencesCall('PUT', preferences)
+                await goTo({ path: '/app/?window=last28', page: false })
+                await landed(charts)
+                const read = await readChartFirst()
+                const expected = read ? savedOrderIn(cards, read.order) : []
+                if (!read || read.order.join() !== expected.join()) {
+                  problems.push(
+                    `${name} at 375x812: the summary runs ${JSON.stringify(read?.order)}, not ${JSON.stringify(expected)}`,
+                  )
+                }
+              }
+              if (problems.length > 0) throw new Error(problems.join('; '))
+            }),
+          ),
+      )
+
+      await walk(
+        'state: from 40rem up and with release_phone_controls off, every layout keeps its saved order (stillstats#571)',
+        async () => {
+          const problems: string[] = []
+          await withFlags(chartFirstFlags, () =>
+            withNoChartChoice(() => chartFirstProof(problems, 'Before the parity checks')),
+          )
+          for (const [flagName, flags, sizes] of [
+            [
+              'on',
+              chartFirstFlags,
+              [
+                ['1440x900', wideAt(1440), false],
+                ['720x450', { width: 720, height: 450, deviceScaleFactor: 1.5 }, false],
+              ],
+            ],
+            [
+              'off',
+              chartFirstOffFlags,
+              [
+                ['375x812', narrow, true],
+                ['360x640', { width: 360, height: 640, deviceScaleFactor: 1.5 }, true],
+              ],
+            ],
+          ] as const) {
+            await withFlags(flags, () =>
+              withNoChartChoice(async () => {
+                for (const [label, metrics, mobile] of sizes) {
+                  await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile })
+                  for (const [layoutName, cards] of [
+                    ['Everything', everythingCopy.cards],
+                    ['Revenue only', appliedCopyOf('revenue_only').cards],
+                    ['A custom layout', customCards],
+                  ] as const) {
+                    await preferencesCall('PUT', { layout: { ...everythingCopy, cards } })
+                    await goTo({ path: '/app/?window=last28', page: false })
+                    await landed()
+                    const read = await readChartFirst()
+                    const expected = read ? savedOrderIn(cards, read.order) : []
+                    if (!read || read.order.join() !== expected.join()) {
+                      problems.push(
+                        `${layoutName} at ${label} with the flag ${flagName}: the summary runs ${JSON.stringify(read?.order)}, not ${JSON.stringify(expected)}`,
+                      )
+                    }
+                  }
+                }
+              }),
+            )
+          }
+          if (problems.length > 0) throw new Error(problems.join('; '))
+        },
+      )
+    }
   }
 
   /** The open toggletip named `name`: a dialog of its button's name. */

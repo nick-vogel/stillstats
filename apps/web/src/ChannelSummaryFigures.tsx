@@ -29,7 +29,7 @@ import { useChartToggles } from './chart-choice.ts'
 import { endedText } from './history.ts'
 import { EmptyGrid, LayoutChoice } from './LayoutChoice.tsx'
 import { loadingText } from './loading.ts'
-import { chartOrderOf } from './metric-charts.ts'
+import { chartOrderOf, chartsExpectedOf, chartsHeldOf } from './metric-charts.ts'
 import type { MetricSet } from './metric-set.ts'
 import {
   AfterPublishPlaceholder,
@@ -39,6 +39,7 @@ import {
 } from './Placeholder.tsx'
 import { PublishDayTop } from './PublishDayTop.tsx'
 import {
+  chartChoiceOf,
   compareToEarlierRangeOf,
   layoutOf,
   metricSetOf,
@@ -52,8 +53,14 @@ import {
 import { RouteLink } from './RouteLink.tsx'
 import { type Navigate, type Route, routeToSettings, useRangeFallback } from './route.ts'
 import { type GridEdit, SummaryGrid } from './SummaryGrid.tsx'
-import { summaryGridOf, summaryPlacesOf } from './summary-grid.ts'
+import {
+  addChartHeading,
+  chartFirstOrderOf,
+  summaryGridOf,
+  summaryPlacesOf,
+} from './summary-grid.ts'
 import type { ListMark, SummaryPlaceList } from './video-list.ts'
+import { usePhoneLayout } from './wide-viewport.ts'
 
 let LoadedMetricCharts: typeof import('./MetricCharts.tsx').MetricCharts | null = null
 const loadMetricCharts = () =>
@@ -183,6 +190,9 @@ export interface SummaryStart {
  * line under their own while the cards show their change (stillstats#281), in Running total mode the
  * RPM and CTR charts keep each point's own rate (stillstats#382), and "Show numbers as" shows only
  * beside a chart it changes (stillstats#391).
+ * Below 40rem with `phoneControls` on, outside edit mode, the grid takes the phone's chart-first
+ * order (`chartFirstOrderOf`, stillstats#571) over the charts shown, so a press on a card under "Add
+ * a chart" moves the card up beside its chart, and a second press moves it back.
  */
 function SummaryFiguresView({
   view,
@@ -192,6 +202,7 @@ function SummaryFiguresView({
   edit,
   revenueConsented,
   compare,
+  phoneControls,
 }: {
   view: Extract<SummaryView, { kind: 'figures' }>
   route: Route
@@ -202,8 +213,11 @@ function SummaryFiguresView({
   revenueConsented: boolean
   /** Whether the cards hold the **Change** line's place (`changeShownOf`, stillstats#277). */
   compare: boolean
+  /** Whether `release_phone_controls` is on (stillstats#568), which App reads. */
+  phoneControls: boolean
 }) {
   const { saved } = usePreferences()
+  const phone = usePhoneLayout(phoneControls)
   const { cards } = layoutOf(saved)
   const chartsCard = cards.some(({ type }) => type === 'charts')
   // The charts and their toggles follow the layout's cards (stillstats#394).
@@ -280,8 +294,19 @@ function SummaryFiguresView({
       )}
     </p>
   )
+  const placed = summaryGridOf(layoutOf(saved), view, edit)
+  const chartFirst = phone && !edit ? chartFirstOrderOf(placed, shown, choice?.charts ?? []) : null
   const grid = (
-    <SummaryGrid items={summaryGridOf(layoutOf(saved), view, edit)} edit={edit} compare={compare}>
+    <SummaryGrid
+      items={chartFirst?.items ?? placed}
+      edit={edit}
+      compare={compare}
+      addChart={
+        chartFirst?.addChartKey != null
+          ? { before: chartFirst.addChartKey, heading: addChartHeading }
+          : undefined
+      }
+    >
       {({ type, card, width }) => {
         if (card) {
           return (
@@ -329,25 +354,55 @@ function SummaryFiguresView({
  * charts' place holds no place for the processed note, the controls bar's (stillstats#385), and the
  * numbers table's none for the line on other sources, which a revenue heading holds instead
  * (stillstats#383).
+ * Below 40rem with `phoneControls` on it holds the phone's chart-first order (stillstats#571) over
+ * the charts it holds the places of (`chartsHeldOf`), with "Add a chart"'s place while a card under
+ * it has a chart it expects to draw (`chartsExpectedOf`), so the cards land where their places were
+ * whenever the charts it expects are the ones that draw.
  */
 function ChannelSummaryPlaceholder({
   route,
   bounds,
   revenueConsented,
   compare,
+  phoneControls,
 }: {
   route: Route
   revenueConsented: boolean
   compare: boolean
   bounds: RangeBounds | null
+  phoneControls: boolean
 }) {
   const { saved } = usePreferences()
+  const phone = usePhoneLayout(phoneControls)
   const subscribersCard = subscribersCardIn(saved)
   // The charts' and their toggles' places follow the layout's cards, as they land (stillstats#394).
   const chartOrder = chartOrderOf(layoutOf(saved).cards)
+  const places = summaryPlacesOf(layoutOf(saved))
+  const metrics = metricSetOf(saved)
+  const chartFirst = phone
+    ? chartFirstOrderOf(
+        places,
+        chartsHeldOf(
+          chartChoiceOf(route, saved),
+          metrics,
+          revenueConsented,
+          chartOrder,
+          subscribersCard,
+        ),
+        chartsExpectedOf(metrics, revenueConsented, chartOrder, subscribersCard),
+      )
+    : null
   return (
     <div className="placeholders" aria-busy="true">
-      <SummaryGrid items={summaryPlacesOf(layoutOf(saved))} compare={compare}>
+      <SummaryGrid
+        items={chartFirst?.items ?? places}
+        compare={compare}
+        addChart={
+          chartFirst?.addChartKey != null
+            ? { before: chartFirst.addChartKey, heading: addChartHeading, held: true }
+            : undefined
+        }
+      >
         {({ type }) =>
           type === 'getMoreViews' ? (
             <Placeholder shape="short-card" />
@@ -472,10 +527,16 @@ export function ChannelSummaryFigures({
   start,
   bounds = null,
   onBounds,
+  phoneControls = false,
 }: {
   channel: ListedChannel | null
   route: Route
   navigate: Navigate
+  /**
+   * Whether `release_phone_controls` is on (stillstats#568), which App reads: off when absent.
+   * Below 40rem with it on, the summary takes the phone's chart-first order (stillstats#571).
+   */
+  phoneControls?: boolean | undefined
   /** Edit mode's handlers and the draft's keys, while the creator edits the layout. */
   edit?: SummaryEdit | undefined
   /** The first-run choice and the empty grid's state and handlers, which App gives. */
@@ -679,6 +740,7 @@ export function ChannelSummaryFigures({
           bounds={bounds}
           revenueConsented={revenueConsented}
           compare={compare}
+          phoneControls={phoneControls}
         />
       ) : landed.kind === 'refused' ? (
         <p role="alert">{landed.message}</p>
@@ -691,6 +753,7 @@ export function ChannelSummaryFigures({
           edit={edit}
           revenueConsented={revenueConsented}
           compare={compare}
+          phoneControls={phoneControls}
         />
       )}
     </>

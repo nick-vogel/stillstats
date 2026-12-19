@@ -109,7 +109,7 @@ import {
   videoListViewOf,
   visibilitySwitchLabel,
 } from './video-list.ts'
-import { useWideViewport } from './viewport.ts'
+import { useWideViewport } from './wide-viewport.ts'
 
 function noHover() {}
 

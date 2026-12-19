@@ -48,7 +48,7 @@ import { dataThroughOf, delayNoteOf, processedNoteName } from './processing.ts'
 import type { Navigate, Route } from './route.ts'
 import { SegmentedControl } from './SegmentedControl.tsx'
 import { Toggletip } from './Toggletip.tsx'
-import { useWideViewport } from './viewport.ts'
+import { useWideViewport } from './wide-viewport.ts'
 
 /**
  * The bounds the bar takes on a channel's screen: those of the channel's last answer, kept while
