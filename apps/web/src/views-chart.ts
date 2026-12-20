@@ -83,7 +83,9 @@ export function daysCarry(days: ChartDay[], column: (typeof subscriberColumns)[n
 /**
  * A point's average view duration in seconds, or null for one that carries none: a video's day, or a
  * day of an answer from before the field. A day's is YouTube's own (stillstats#288), and a period's
- * its minutes watched over its views (`periodsOf`, stillstats#391). A running total point carries
+ * a figure Stillstats works out, not Google's own: its minutes watched over its engaged views, where
+ * a live read found YouTube's own figure, since YouTube documents no formula
+ * (`averageViewDurationPartOf`, ADR 0013, stillstats#589). A running total point carries
  * its own day's or period's, as the running total adds only its sums (`runningTotalOf`).
  */
 export function averageViewDurationOf(day: ChartDay): number | null {

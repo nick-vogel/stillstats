@@ -194,17 +194,25 @@ export interface Period {
 }
 
 /**
- * A period's average view duration in seconds (stillstats#391): its minutes watched over its views,
- * 0 with no views, as the API fills a day YouTube returns no row for (`noChannelDay`); or none
- * unless every day carries YouTube's own figure, so the chart draws a period exactly when it draws
- * each of its days.
+ * A period's average view duration in seconds (stillstats#391, stillstats#589): its minutes watched
+ * over its engaged views, 0 with no engaged views, as the API fills a day YouTube returns no row for
+ * (`noChannelDay`); or none unless every day carries YouTube's own figure, so the chart draws a
+ * period exactly when it draws each of its days. It is a figure Stillstats works out from the
+ * period's own sums (ADR 0013), not Google's own: YouTube documents no formula for its average view
+ * duration, and a live read on 2026-12-20 found its daily and whole-window figures within a few
+ * seconds of watch time over engaged views, where watch time over views came to a third to a half.
  */
 function averageViewDurationPartOf(
   days: ChartDay[],
-  { estimatedMinutesWatched, views }: Record<'estimatedMinutesWatched' | 'views', number>,
+  {
+    estimatedMinutesWatched,
+    engagedViews,
+  }: Record<'estimatedMinutesWatched' | 'engagedViews', number>,
 ): Pick<ChannelDay, 'averageViewDuration'> {
   if (!daysCarryAverageViewDuration(days)) return {}
-  return { averageViewDuration: views === 0 ? 0 : (estimatedMinutesWatched * 60) / views }
+  return {
+    averageViewDuration: engagedViews === 0 ? 0 : (estimatedMinutesWatched * 60) / engagedViews,
+  }
 }
 
 /**
@@ -212,7 +220,8 @@ function averageViewDurationPartOf(
  * watch time, each revenue amount, and subscribers gained and net subscribers (stillstats#294) the
  * sum of its days; impressions the sum of the days the
  * history holds, and CTR their clicks over their impressions, none with no impressions; average
- * view duration its minutes watched over its views (stillstats#391). Nothing is averaged, and
+ * view duration its minutes watched over its engaged views, a figure Stillstats works out
+ * (`averageViewDurationPartOf`, stillstats#589). Nothing is averaged, and
  * nothing is scaled up to a full period.
  */
 function pointOf(days: ChartDay[]): ChartDay {

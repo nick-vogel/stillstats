@@ -245,8 +245,10 @@ describe('the average view duration chart (stillstats#295)', () => {
 })
 
 /**
- * `count` days from `from`, each with 2 views over its day of the month in minutes watched, and an
- * average view duration of YouTube's own that no period's minutes over its views give.
+ * `count` days from `from`, each with 1 engaged view and 4 views over its day of the month in
+ * minutes watched, and an average view duration of YouTube's own that no period's minutes over its
+ * engaged views give. Views run four times engaged views, so a point worked out over views is a
+ * quarter of the right one (stillstats#589).
  */
 function viewedDays(from: string, count: number): ChannelDay[] {
   return Array.from({ length: count }, (_, i) => {
@@ -254,17 +256,18 @@ function viewedDays(from: string, count: number): ChannelDay[] {
     return {
       day,
       engagedViews: 1,
-      views: 2,
+      views: 4,
       estimatedMinutesWatched: Number(day.slice(8)),
       averageViewDuration: 999,
     }
   })
 }
 
-// stillstats#391: the chart draws under every grouping, each point
-// the period's minutes watched over its views, as RPM and CTR are worked out from a period's sums.
-describe('the average view duration chart under a grouping (stillstats#391)', () => {
-  test("under Week, each point is the week's minutes watched over its views, a partial one saying how many of its days it holds", async () => {
+// stillstats#391: the chart draws under every grouping, each point worked out from the period's own
+// sums, as RPM and CTR are. stillstats#589: that point is the period's minutes watched over its
+// engaged views, where YouTube's own figure sits (an observation: YouTube documents no formula).
+describe('the average view duration chart under a grouping (stillstats#391, stillstats#589)', () => {
+  test("under Week, each point is the week's minutes watched over its engaged views, a partial one saying how many of its days it holds", async () => {
     // Wednesday 2 September to Tuesday 22 September.
     const api = timedApi({ chartChoice: ['averageViewDuration'] })
     api.summaryDays = viewedDays('2026-09-02', 21)
@@ -272,30 +275,30 @@ describe('the average view duration chart under a grouping (stillstats#391)', ()
 
     expect(pressedIn(container, 'Average view duration')).toBe('true')
     expect(headingsIn(container)).toEqual(['Average view duration'])
-    // 2 to 6 September: 20 minutes over 10 views.
+    // 2 to 6 September: 20 minutes over 5 engaged views.
     expect(await pointOf(container, 'Average view duration', 'Home')).toEqual({
       title: 'Week of Aug 31',
-      values: 'Average view duration 2:00, 5 of 7 days',
+      values: 'Average view duration 4:00, 5 of 7 days',
     })
-    // 7 to 13 September: 70 minutes over 14 views.
+    // 7 to 13 September: 70 minutes over 7 engaged views.
     expect(await pointOf(container, 'Average view duration', 'Home', 'ArrowRight')).toEqual({
       title: 'Week of Sep 7',
-      values: 'Average view duration 5:00',
+      values: 'Average view duration 10:00',
     })
-    // 21 and 22 September: 43 minutes over 4 views.
+    // 21 and 22 September: 43 minutes over 2 engaged views.
     expect(await pointOf(container, 'Average view duration', 'End')).toEqual({
       title: 'Week of Sep 21',
-      values: 'Average view duration 10:45, 2 of 7 days',
+      values: 'Average view duration 21:30, 2 of 7 days',
     })
   })
 
   test.each([
-    // 1 to 29 June: 435 minutes over 58 views.
-    ['month', 'Jun 2026', 'Average view duration 7:30, 29 of 30 days'],
-    // 1 April to 29 June: 1,396 minutes over 180 views.
-    ['quarter', 'Q2 2026', 'Average view duration 7:45, 90 of 91 days'],
+    // 1 to 29 June: 435 minutes over 29 engaged views.
+    ['month', 'Jun 2026', 'Average view duration 15:00, 29 of 30 days'],
+    // 1 April to 29 June: 1,396 minutes over 90 engaged views, 930.7 seconds.
+    ['quarter', 'Q2 2026', 'Average view duration 15:31, 90 of 91 days'],
   ] as const)(
-    "under %s, its last point is the period's minutes watched over its views",
+    "under %s, its last point is the period's minutes watched over its engaged views",
     async (grouping, title, values) => {
       // Thursday 1 January to Monday 29 June, 180 days.
       const api = timedApi({ chartChoice: ['averageViewDuration'] })
@@ -313,7 +316,7 @@ describe('the average view duration chart under a grouping (stillstats#391)', ()
 
     expect(headingsIn(container)).toEqual(['Watch hours', 'Average view duration by week'])
     expect((await pointOf(container, 'Average view duration by week', 'End')).values).toBe(
-      'Average view duration 10:45, 2 of 7 days',
+      'Average view duration 21:30, 2 of 7 days',
     )
     // Every day's minutes, 2 to 22, are 252, 4.2 hours.
     expect((await pointOf(container, 'Watch hours', 'End')).values).toBe(
@@ -321,18 +324,20 @@ describe('the average view duration chart under a grouping (stillstats#391)', ()
     )
   })
 
-  test("its earlier line under Week is the earlier range's minutes watched over its views in the same days", async () => {
-    // 28 days from Wednesday 2 September, day k k minutes over 2 views, and the 28 before them
-    // 2k minutes over 2 views.
+  test("its earlier line under Week is the earlier range's minutes watched over its engaged views in the same days", async () => {
+    // 28 days from Wednesday 2 September, day k k minutes over 2 engaged views and 8 views, and the
+    // 28 before them 2k minutes over the same.
     const timed = (scale: number) => (index: number) => ({
-      views: 2,
+      engagedViews: 2,
+      views: 8,
       estimatedMinutesWatched: scale * (index + 1),
       averageViewDuration: 999,
     })
     earlierApi(daysOf('2026-09-02', 28, timed(1)), daysOf('2026-08-05', 28, timed(2)))
     const container = await render('?window=last28&group=week&card=averageViewDuration')
 
-    // Days 6 to 12: 63 minutes over 14 views, and the earlier days 6 to 12, 126 minutes over 14.
+    // Days 6 to 12: 63 minutes over 14 engaged views, and the earlier days 6 to 12, 126 minutes
+    // over 14.
     expect(await readingAt(container, 'Average view duration', 1)).toBe(
       'Average view duration 4:30, Previous 28 days 9:00',
     )
