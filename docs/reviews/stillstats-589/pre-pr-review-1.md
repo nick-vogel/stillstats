@@ -49,6 +49,8 @@ The diff covers `CONTEXT.md` (+1/−1), `docs/adr/0013-simple-arithmetic-is-not-
 - **Do not touch:** Leave `views-chart.ts:37–39,67–71` and the period formula alone. Adding duration to the shared count columns would sum it in running totals. The Day and running total check below covers that behavior. No additional API read is needed.
 - **Proof:** Run `pnpm exec vitest run --config docs/reviews/stillstats-589/repro/vitest.config.ts --root .` from the repo root. All three cases in `docs/reviews/stillstats-589/repro/grouped-duration.test.ts` fail at the row assertion on HEAD and should pass after the fix. The test uses happy-dom and the plot's value accessor. It checks no pixel geometry or live channel data.
 
+**Disposition (Nick, 2026-12-20):** resolved out of scope. Acceptance criterion 2 is met, since the table shows no average view duration figure that could disagree with the line, and the column is its own ticket, #591. See [the end report](end-report.md).
+
 ## Reviewed and Dismissed
 
 - held: Weighted points matched independent sums across all 80 sample periods, including partial boundaries.
