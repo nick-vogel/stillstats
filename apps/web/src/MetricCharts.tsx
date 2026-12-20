@@ -426,8 +426,8 @@ function MetricPlot({
  * chart last, from a line at zero, noting with `netSubscribersEveryFormat` that it counts every
  * format (stillstats#294) in its heading's toggletip, "About these numbers" (stillstats#482). With `summaryCharts` too, the average view duration chart after the
  * subscribers gained chart, each point's own figure in both modes, a period's its minutes watched
- * over its views (stillstats#391), headed for the grouping in force in Running total mode, such as
- * "Average view duration by day" (stillstats#295). The RPM and CTR charts (stillstats#382) draw
+ * over its engaged views (stillstats#589), headed for the grouping in force in Running total mode,
+ * such as "Average view duration by day" (stillstats#295). The RPM and CTR charts (stillstats#382) draw
  * each point's own rate in Running total mode, as
  * daily, with their earlier line and hover cards, headed for the grouping in force, such as "RPM
  * by week", since a running total adds sums only; and "Show numbers as" shows only where a chart
