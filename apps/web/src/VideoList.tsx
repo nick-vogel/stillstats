@@ -109,9 +109,11 @@ import {
   videoListViewOf,
   visibilitySwitchLabel,
 } from './video-list.ts'
-import { useWideViewport } from './wide-viewport.ts'
+import { usePhoneLayout, useWideViewport } from './wide-viewport.ts'
 
 function noHover() {}
+
+const PhoneVideoControls = lazy(() => import('./PhoneVideoControls.tsx'))
 
 const LazyPhoneVideoList = lazy(() =>
   import('./PhoneVideoList.tsx').then((module) => ({ default: module.PhoneVideoList })),
@@ -679,8 +681,43 @@ export function VideoList({
     }
   })
 
+  const phone = usePhoneLayout(phoneControls)
+  const history = historyFiltersShownOf(shown.answer, channelId, paid, route, metrics)
+  const visibilitySwitch = (
+    <Switch
+      label={visibilitySwitchLabel}
+      checked={visibility === 'all'}
+      onChange={(on) => changeControl({ visibility: on ? 'all' : 'public' })}
+    />
+  )
+  const columns = columnSwitches.map((column) => (
+    <Switch
+      key={column}
+      label={columnSwitchLabels[column]}
+      checked={switches[column]}
+      onChange={(on) => toggleColumn(column, on)}
+    />
+  ))
+  const sourcesButton = sourcesButtonShownOf(shown.answer, switches) && (
+    <RevenueSourcesButton table="list" onHide={() => hideSourcesOn(route, navigate)} />
+  )
   return (
     <section className="video-list" aria-label={listLabel}>
+      {phone && (
+        <ChunkErrorBoundary>
+          <Suspense fallback={null}>
+            <PhoneVideoControls
+              route={route}
+              changeControl={changeControl}
+              history={history}
+              visibility={visibility}
+              visibilitySwitch={visibilitySwitch}
+              columns={columns}
+              sourcesButton={sourcesButton}
+            />
+          </Suspense>
+        </ChunkErrorBoundary>
+      )}
       <div className="controls">
         <ListSelect
           label={pageSizeLabel}
@@ -692,37 +729,24 @@ export function VideoList({
             if (size) changeControl({ pageSize: size })
           }}
         />
-        {/* For a channel whose history is readable, and wherever the address sets one to clear. */}
-        {historyFiltersShownOf(shown.answer, channelId, paid, route, metrics) && (
-          <HistoryFilters
-            route={route}
-            changeControl={changeControl}
-            leftFocused={filtersLeftFocused}
-          />
-        )}
-        <Switch
-          label={visibilitySwitchLabel}
-          checked={visibility === 'all'}
-          onChange={(on) => changeControl({ visibility: on ? 'all' : 'public' })}
-        />
-        {/* Revenue only offers no column switch. */}
-        {columnSwitches.length > 0 && (
-          <fieldset className="column-switches">
-            <legend>{columnsGroupLabel}</legend>
-            <div className="column-switches-options">
-              {columnSwitches.map((column) => (
-                <Switch
-                  key={column}
-                  label={columnSwitchLabels[column]}
-                  checked={switches[column]}
-                  onChange={(on) => toggleColumn(column, on)}
-                />
-              ))}
-            </div>
-          </fieldset>
-        )}
-        {sourcesButtonShownOf(shown.answer, switches) && (
-          <RevenueSourcesButton table="list" onHide={() => hideSourcesOn(route, navigate)} />
+        {!phone && (
+          <>
+            {history && (
+              <HistoryFilters
+                route={route}
+                changeControl={changeControl}
+                leftFocused={filtersLeftFocused}
+              />
+            )}
+            {visibilitySwitch}
+            {columns.length > 0 && (
+              <fieldset className="column-switches">
+                <legend>{columnsGroupLabel}</legend>
+                <div className="column-switches-options">{columns}</div>
+              </fieldset>
+            )}
+            {sourcesButton}
+          </>
         )}
       </div>
       {/* A screen reader reads a heading's aria-sort only on entering it, so a new sort is announced

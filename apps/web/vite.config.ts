@@ -43,7 +43,7 @@ export default defineConfig({
             },
             {
               name: 'ui-vendor',
-              // The phone's Chart options icon draws only inside the lazy charts, so it stays there.
+              // Only lazy sheet buttons use the sliders icon.
               test: (id) =>
                 /\/node_modules\/(@base-ui|@floating-ui|lucide-react|clsx|tailwind-merge|class-variance-authority)\//.test(
                   id,
@@ -52,9 +52,11 @@ export default defineConfig({
             },
             {
               name: 'shared',
+              // ChartToggles belongs to MetricCharts. Keep it and both parts of the options
+              // sheet out of the initial shared chunk even when the list uses the sheet too.
               test: (id) =>
                 (id.includes('/apps/web/src/') || id.includes('/packages/')) &&
-                !/(MetricCharts|LaunchChart|CursorPlot|metric-plot|launch-plot|plot-definition|retention-plot|CustomRangeCalendar|AudienceRetention|UploadMarkers|ChartModes|ChartSlider|OptionsSheet|chart-options|NumbersTable|VideoDetail|Audience|RetentionComparison|Settings|SponsorReport|Upgrade|Feedback|AdminFeedback|AdminGrants|WhatsNew)\./.test(
+                !/(MetricCharts|LaunchChart|CursorPlot|metric-plot|launch-plot|plot-definition|retention-plot|CustomRangeCalendar|AudienceRetention|UploadMarkers|ChartModes|ChartSlider|ChartToggles|OptionsSheetButton|OptionsSheet|chart-options|NumbersTable|VideoDetail|Audience|RetentionComparison|Settings|SponsorReport|Upgrade|Feedback|AdminFeedback|AdminGrants|WhatsNew)\./.test(
                   id,
                 ),
               minShareCount: 2,

@@ -65,7 +65,8 @@ import {
   type ViewsTotal,
   viewsTableOf,
 } from './numbers-table.ts'
-import { OptionsSheet, OptionsSheetButton, useOptionsSheet } from './OptionsSheet.tsx'
+import { OptionsSheet } from './OptionsSheet.tsx'
+import { OptionsSheetButton, useOptionsSheet } from './OptionsSheetButton.tsx'
 import { metricSetOf, rpmAdsAndPremiumOnlyOf, usePreferences } from './preferences.ts'
 import type { Navigate, Route } from './route.ts'
 import { SectionHeading } from './SectionHeading.tsx'
