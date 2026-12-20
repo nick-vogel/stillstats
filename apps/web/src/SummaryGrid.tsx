@@ -61,6 +61,7 @@ export function SummaryGrid({
   children,
   edit,
   compare = false,
+  chartFirst,
   addChart,
 }: {
   items: Placed<SummaryGridItem>[]
@@ -72,6 +73,8 @@ export function SummaryGrid({
    * absent.
    */
   compare?: boolean | undefined
+  /** Only the cards before the charts in the phone order take the shorter place. */
+  chartFirst?: boolean
   /** "Add a chart" and the key of the item it heads, on a phone in chart-first order. */
   addChart?: { before: string; heading: string; held?: boolean } | undefined
 }) {
@@ -94,7 +97,12 @@ export function SummaryGrid({
     card.focus()
   })
   return (
-    <div className="summary-grid" ref={grid} data-compare={compare ? '' : undefined}>
+    <div
+      className="summary-grid"
+      ref={grid}
+      data-chart-first={chartFirst ? '' : undefined}
+      data-compare={compare ? '' : undefined}
+    >
       {items.flatMap((item) => {
         const heading =
           addChart?.before !== item.key

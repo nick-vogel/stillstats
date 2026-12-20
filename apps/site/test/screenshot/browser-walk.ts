@@ -9949,6 +9949,7 @@ try {
             for (const [label, metrics] of [
               ['375x812', narrow],
               ['360x640', phone360],
+              ['320x568', { width: 320, height: 568, deviceScaleFactor: 2 }],
             ] as const) {
               await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: true })
               for (const [rangeName, path, expectProcessed] of [
@@ -12954,9 +12955,9 @@ try {
 
       // stillstats#572: below 40rem with `release_phone_controls` on, the charts card's heading
       // toggles, "Group by" and "Show numbers as" move into the Chart options sheet, whose button
-      // sits on the first chart's heading and names the grouping and mode. At 375x812, light and
-      // dark, with Last 28 days and 2025, the top of the charted figure's plot is inside the first
-      // screen with the page at its top (#583 holds 360x640 and 320x568). At 375x812 and 320x568,
+      // sits on the first chart's heading and names the grouping and mode. At all three phone sizes
+      // in light and dark, with Last 28 days and 2025, the plot starts on the first screen with
+      // the page at its top (stillstats#583). At 375x812 and 320x568,
       // on the channel screen and one video, a real press opens the sheet with its choices in
       // order (no "Group by" on one video), focus moves inside it, Tab stays inside it, its title,
       // Close and Done sit inside the window at its foot, a real press on a choice changes the chart
@@ -13069,6 +13070,27 @@ try {
         await delay(settleMs)
       }
 
+      // The chooser stretches over its card through ::after. Check the actual hit area,
+      // including the corners of a 44px square, since the label alone is only one line tall.
+      const smallTargets = () =>
+        evaluate(`(() => {
+          const small = []
+          for (const target of document.querySelectorAll('.app-header > :is(a, button), .controls-bar :is(button, select, input), .metric-chart-heading button')) {
+            const { width, height } = target.getBoundingClientRect()
+            if (width < 44 || height < 44) small.push([target.getAttribute('data-slot') ?? target.className, width, height])
+          }
+          const card = document.querySelector('.summary-grid .card-chosen')
+          const chooser = card?.querySelector('.card-choose')
+          if (!chooser) return [...small, 'missing charted card button']
+          const { left, top, width, height } = card.getBoundingClientRect()
+          for (const x of [-22, 22]) {
+            for (const y of [-22, 22]) {
+              if (!chooser.contains(document.elementFromPoint(left + width / 2 + x, top + height / 2 + y))) small.push('charted card')
+            }
+          }
+          return small
+        })()`) as Promise<unknown[]>
+
       await walk(
         "state: on a phone the charted figure's plot starts on the first screen, under the Chart options button (stillstats#572)",
         () =>
@@ -13080,43 +13102,52 @@ try {
                   await send('Emulation.setEmulatedMedia', {
                     features: [{ name: 'prefers-color-scheme', value: colorScheme }],
                   })
-                  await send('Emulation.setDeviceMetricsOverride', { ...narrow, mobile: true })
-                  for (const [rangeName, path] of chartFirstWindows) {
-                    const where = `${rangeName} at 375x812 in ${colorScheme} mode:`
-                    await goTo({ path, page: false })
-                    await landed()
-                    await evaluate('window.scrollTo(0, 0)')
-                    const read = await optionsButtonIn(summaryCharts, where)
-                    if (!read.plot || !read.heading) {
-                      problems.push(
-                        `${where} the first chart is missing parts: ${JSON.stringify(read)}`,
+                  for (const [label, metrics] of phoneSizes) {
+                    await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: true })
+                    for (const [rangeName, path] of chartFirstWindows) {
+                      const where = `${rangeName} at ${label} in ${colorScheme} mode:`
+                      await goTo({ path, page: false })
+                      await landed()
+                      await evaluate('window.scrollTo(0, 0)')
+                      const read = await optionsButtonIn(summaryCharts, where)
+                      const small = await smallTargets()
+                      if (small.length)
+                        problems.push(`${where} targets below 44px: ${JSON.stringify(small)}`)
+                      if (!read.plot || !read.heading) {
+                        problems.push(
+                          `${where} the first chart is missing parts: ${JSON.stringify(read)}`,
+                        )
+                        continue
+                      }
+                      console.log(
+                        `stillstats#583 ${where} button "${read.text}" at ${Math.round(read.button.top)} to ${Math.round(read.button.bottom)}, plot top ${Math.round(read.plot.top)} of ${read.window.height}`,
                       )
-                      continue
-                    }
-                    console.log(
-                      `stillstats#572 ${where} button "${read.text}" at ${Math.round(read.button.top)} to ${Math.round(read.button.bottom)}, plot top ${Math.round(read.plot.top)} of ${read.window.height}`,
-                    )
-                    if (read.scrollY !== 0 || read.plot.top >= read.window.height) {
-                      problems.push(
-                        `${where} the plot's top is not on the first screen: ${JSON.stringify(read)}`,
-                      )
-                    }
-                    if (
-                      read.button.right > read.window.width + 0.5 ||
-                      read.button.bottom > read.plot.top + 0.5 ||
-                      read.button.top > read.heading.bottom ||
-                      read.button.bottom < read.heading.top
-                    ) {
-                      problems.push(
-                        `${where} the button does not sit on the first chart's heading: ${JSON.stringify(read)}`,
-                      )
-                    }
-                    if (
-                      (await evaluate(
-                        `document.querySelector(${JSON.stringify(summaryCharts)})?.querySelector('.chart-toggles, .metric-charts-toolbar, .metric-charts-modes') !== null`,
-                      )) === true
-                    ) {
-                      problems.push(`${where} the charts card still holds its toggles or toolbar`)
+                      if (
+                        read.scrollY !== 0 ||
+                        read.plot.top < 0 ||
+                        read.plot.top >= read.window.height
+                      ) {
+                        problems.push(
+                          `${where} the plot's top is not on the first screen: ${JSON.stringify(read)}`,
+                        )
+                      }
+                      if (
+                        read.button.right > read.window.width + 0.5 ||
+                        read.button.bottom > read.plot.top + 0.5 ||
+                        read.button.top > read.heading.bottom ||
+                        read.button.bottom < read.heading.top
+                      ) {
+                        problems.push(
+                          `${where} the button does not sit on the first chart's heading: ${JSON.stringify(read)}`,
+                        )
+                      }
+                      if (
+                        (await evaluate(
+                          `document.querySelector(${JSON.stringify(summaryCharts)})?.querySelector('.chart-toggles, .metric-charts-toolbar, .metric-charts-modes') !== null`,
+                        )) === true
+                      ) {
+                        problems.push(`${where} the charts card still holds its toggles or toolbar`)
+                      }
                     }
                   }
                 }
