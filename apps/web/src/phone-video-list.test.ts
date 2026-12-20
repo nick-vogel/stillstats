@@ -644,11 +644,10 @@ function required<T extends HTMLElement = HTMLButtonElement>(
 async function openSheet(name: 'Filters' | 'Columns') {
   const button = required(videoListSection(), `button[aria-label="${name}"]`)
   await click(button)
-  await vi.waitFor(async () => {
+  const dialog = await vi.waitFor(async () => {
     await settle()
-    expect(document.querySelector('[role="dialog"]')).not.toBeNull()
+    return required<HTMLElement>(document, '[role="dialog"]:not([aria-busy="true"])')
   })
-  const dialog = required<HTMLElement>(document, '[role="dialog"]')
   expect(document.getElementById(dialog.getAttribute('aria-labelledby') ?? '')?.textContent).toBe(
     name,
   )

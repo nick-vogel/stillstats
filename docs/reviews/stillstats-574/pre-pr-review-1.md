@@ -120,3 +120,21 @@ One proven break, LOW: a second tap during the first sheet load stacks two modal
 ## Throttled verification by the implementer
 
 Chrome at 375 by 812 with 400 ms latency, 1.6 Mbps down and 750 Kbps up reproduced this on the sample page after integrating #583. The second tap reached Columns 253 ms after Filters, with no modal on screen. The VideoSheets download took 425.5 ms. Both dialogs opened. This meets the condition above for MEDIUM. The fix must keep the first-open dynamic import.
+
+## Remediation 2026-12-19
+
+| Finding                     | Commit                                                                               | Proof                                                                                                                                                                                                                                                           | Comments added          | Verify verdict |
+| --------------------------- | ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- | -------------- |
+| 1 (MEDIUM after throttling) | stillstats#574 pre-PR review 1 finding 1 Block second taps during the first download | Both held-download repros and `phone-video-sheet-loading.test.ts` failed before the fix and passed after it. At 375 by 812, Chrome showed one modal at 259 ms. The second tap dismissed it, and the download finished in 427 ms without reopening either sheet. | 2 required test headers | fixed          |
+
+### Known regressions, deferred
+
+None.
+
+### Rework briefs
+
+None.
+
+## Approach decisions
+
+The phone heading uses the same Base UI modal and bottom sheet primitives as Chart options while the first press imports VideoSheets. Done and Escape work during the wait. When the download completes, the shared options sheet takes focus on its first choice. Keeping the dynamic import also keeps the existing recovery path for a failed download.

@@ -1,6 +1,11 @@
 import type { Visibility } from '@creator-analytics/api-types'
 import { lazy, type ReactNode, Suspense, useState } from 'react'
-import { OptionsSheetButton, useOptionsSheet } from './OptionsSheetButton.tsx'
+import { Dialog, DialogClose, DialogSheet, DialogTitle } from '@/components/ui/dialog'
+import {
+  OptionsSheetButton,
+  type OptionsSheetState,
+  useOptionsSheet,
+} from './OptionsSheetButton.tsx'
 import type { ListControl, Route } from './route.ts'
 import { trafficSourceNameOf } from './traffic-sources.ts'
 import { columnsGroupLabel, listLabel, minImpressionsLabel } from './video-list.ts'
@@ -19,6 +24,25 @@ export interface VideoChoices {
   visibilitySwitch: ReactNode
   columns: ReactNode[]
   sourcesButton: ReactNode
+}
+
+function PendingSheet({ sheet, title }: { sheet: OptionsSheetState; title: string }) {
+  return (
+    <Dialog open={sheet.open} onOpenChange={sheet.setOpen}>
+      <DialogSheet
+        className="options-sheet"
+        aria-busy="true"
+        finalFocus={() => sheet.button.current ?? true}
+      >
+        <div className="options-sheet-header">
+          <DialogTitle className="options-sheet-title">{title}</DialogTitle>
+        </div>
+        <div className="options-sheet-footer">
+          <DialogClose className="button options-sheet-done">Done</DialogClose>
+        </div>
+      </DialogSheet>
+    </Dialog>
+  )
 }
 
 export default function PhoneVideoControls(choices: VideoChoices) {
@@ -55,7 +79,14 @@ export default function PhoneVideoControls(choices: VideoChoices) {
       </div>
       <p className="video-filter-summary">{summary}</p>
       {loaded && (
-        <Suspense fallback={null}>
+        <Suspense
+          fallback={
+            <>
+              <PendingSheet sheet={filters} title={filtersLabel} />
+              <PendingSheet sheet={columnSheet} title={columnsGroupLabel} />
+            </>
+          }
+        >
           <VideoSheets
             choices={choices}
             filters={filters}
