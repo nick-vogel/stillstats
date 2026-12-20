@@ -210,7 +210,7 @@ export interface MetricLines {
   /**
    * The average view duration chart's line, in seconds, each point's own figure in both modes, or
    * null unless every drawn point carries one (stillstats#295): a day's YouTube's own, and a
-   * period's its minutes watched over its views (`periodsOf`, stillstats#391).
+   * period's its minutes watched over its engaged views (`periodsOf`, stillstats#589).
    */
   averageViewDuration: MetricLine | null
   /** The top is in minutes, as the days carry them, and shows as watch hours. */
@@ -476,7 +476,7 @@ export function netSubscribersHoverOf(day: ChartDay, locale?: string): HoverCard
 
 /**
  * The average view duration chart's hover card at a point (stillstats#295): its own figure, a day's
- * as YouTube returned it or a period's minutes watched over its views (stillstats#391), in minutes
+ * as YouTube returned it or a period's minutes watched over its engaged views (stillstats#589), in minutes
  * and seconds as the card shows it, in both modes, or the label with no value on a day that carries
  * none.
  */
