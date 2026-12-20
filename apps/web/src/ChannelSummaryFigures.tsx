@@ -302,6 +302,7 @@ function SummaryFiguresView({
   const chartFirst = phone && !edit ? chartFirstOrderOf(placed, shown, choice?.charts ?? []) : null
   const grid = (
     <SummaryGrid
+      chartFirst={chartFirst !== null}
       items={chartFirst?.items ?? placed}
       edit={edit}
       compare={compare}
@@ -399,6 +400,7 @@ function ChannelSummaryPlaceholder({
   return (
     <div className="placeholders" aria-busy="true">
       <SummaryGrid
+        chartFirst={chartFirst !== null}
         items={chartFirst?.items ?? places}
         compare={compare}
         addChart={
