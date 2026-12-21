@@ -100,3 +100,14 @@
 ## Verdict
 
 0 CRITICAL, 0 HIGH, 1 MEDIUM, 1 LOW. Issue 1 blocks merge. Issue 2 is a follow-up.
+
+## Remediation (2026-12-21)
+
+| Finding    | Commit                                                                                                     | Proof                                                                                                                                                                                                                                                                                                                                                                                                                                      | Comments added | Verify verdict |
+| ---------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------- | -------------- |
+| 1 (MEDIUM) | `3b1bd279` stillstats#593 pre-PR review 2 finding 1: bound phone note popup to available height and scroll | red to green: `node docs/reviews/stillstats-593/repro/phone-popup.mjs` (all 3 bounds checks pass), updated `stillstats#593` walk in `apps/site/test/screenshot/browser-walk.ts` (320x568 with 22px standard font scrolls to final line without moving page), plus `phone-video-list.test.ts`, `phone-video-list-helpers.test.ts`, `heading-notes.test.ts`, `built-css.test.ts`, and `initial-javascript.test.ts` (745,822 / 747,537 bytes) | 0              | fixed          |
+| 2 (LOW)    | deferred                                                                                                   | in end report                                                                                                                                                                                                                                                                                                                                                                                                                              | 0              | deferred       |
+
+## Approach decisions
+
+- Phone note popup height bound: pass optional `popupClassName="video-list-phone-note-popup"` from `PhoneVideoList.tsx` through `Toggletip.tsx` onto `PopoverContent` and scope `max-height: var(--available-height); overflow-y: auto;` in `app.css` beside `.card-info-popup`, matching `apps/web/src/components/ui/select.tsx` while keeping natural sizing when `--available-height` is absent or content fits and leaving all other `Toggletip` callers untouched.
