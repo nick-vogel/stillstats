@@ -521,6 +521,67 @@ describe('the date range picker (stillstats#498)', () => {
     expect(document.querySelector('[data-slot="date-range-panel"]')).toBeNull()
   })
 
+  test('the closed date range field keeps focus when the screen crosses 40rem tall in either direction (stillstats#608)', async () => {
+    readerLocale('en-GB')
+    setViewport({ width: 1440, height: 900 })
+    pickerApi()
+    rendered = await renderApp('?window=last28')
+
+    const initial = requirePickerField()
+    await act(async () => {
+      initial.focus()
+    })
+    expect(document.activeElement).toBe(initial)
+
+    await act(async () => {
+      setViewport({ width: 1441, height: 900 })
+    })
+    await act(async () => {
+      setViewport({ width: 720, height: 450 })
+    })
+    const short = requirePickerField()
+    expect(short).not.toBe(initial)
+    expect(document.activeElement).toBe(short)
+
+    await act(async () => {
+      setViewport({ width: 1440, height: 900 })
+    })
+    const tall = requirePickerField()
+    expect(tall).not.toBe(short)
+    expect(document.activeElement).toBe(tall)
+  })
+
+  test('a screen crossing 40rem tall leaves focus on another control where it is (stillstats#608)', async () => {
+    readerLocale('en-GB')
+    setViewport({ width: 1440, height: 900 })
+    pickerApi()
+    rendered = await renderApp('?window=last28')
+
+    const other = [
+      ...rendered.container.querySelectorAll<HTMLElement>(
+        '.controls-bar button, .controls-bar [tabindex="0"]',
+      ),
+    ].find((element) => element.closest('.date-picker-field') === null)
+    if (!other) throw new Error('Expected a focusable control beside the date range field')
+    await act(async () => {
+      other.focus()
+    })
+    expect(document.activeElement).toBe(other)
+
+    await act(async () => {
+      setViewport({ width: 1441, height: 900 })
+    })
+    await act(async () => {
+      setViewport({ width: 720, height: 450 })
+    })
+    expect(document.activeElement).toBe(other)
+
+    await act(async () => {
+      setViewport({ width: 1440, height: 900 })
+    })
+    expect(document.activeElement).toBe(other)
+  })
+
   test('a young channel clips Recent previews to its creation day', async () => {
     readerLocale('en-GB')
     pickerApi({ lastProcessedDay: '2026-12-12', creationDay: '2026-05-03' })

@@ -9,7 +9,15 @@ import {
   ListVideoIcon,
   XIcon,
 } from 'lucide-react'
-import { type ReactNode, Suspense, useEffect, useId, useRef, useState } from 'react'
+import {
+  type ReactNode,
+  Suspense,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 import { Dialog, DialogSheet, DialogTrigger } from '@/components/ui/dialog'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
@@ -287,6 +295,21 @@ export function DateRangePicker({
   const customActionRef = useRef<HTMLButtonElement>(null)
   const afterPublishActionRef = useRef<HTMLButtonElement>(null)
   const pendingFocus = useRef<'selected' | 'custom-action' | 'after-publish-action' | null>(null)
+  const fieldRef = useRef<HTMLDivElement>(null)
+  const wasPanel = useRef(panel)
+  const refocusTrigger = useRef(false)
+  if (wasPanel.current !== panel) {
+    const active = document.activeElement
+    if (!open && active !== null && (fieldRef.current?.contains(active) ?? false)) {
+      refocusTrigger.current = true
+    }
+  }
+  useLayoutEffect(() => {
+    wasPanel.current = panel
+    if (!refocusTrigger.current) return
+    refocusTrigger.current = false
+    fieldRef.current?.querySelector<HTMLButtonElement>('[data-slot="date-range-trigger"]')?.focus()
+  }, [panel])
 
   const model = pickerModelOf(route, bounds, metrics)
   const openingYear = pickerYearOf(route, bounds)
@@ -556,7 +579,10 @@ export function DateRangePicker({
   }
 
   const fieldWrap = (button: ReactNode) => (
-    <div className="date-picker-field min-w-0 flex-[1_1_12rem] grid gap-[0.35rem] text-[0.875rem] text-muted-foreground">
+    <div
+      ref={fieldRef}
+      className="date-picker-field min-w-0 flex-[1_1_12rem] grid gap-[0.35rem] text-[0.875rem] text-muted-foreground"
+    >
       <label htmlFor={triggerId} className="cursor-pointer">
         {dateRangeLabel}
       </label>
