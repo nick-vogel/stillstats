@@ -5,7 +5,6 @@ import {
   reachTrafficSourceTypes,
   type VideoListAnswer,
   type VideoListQuery,
-  type VideoWindow,
   videoFormatFilters,
   videoSortKeys,
   videoWindows,
@@ -14,7 +13,6 @@ import {
 } from '@creator-analytics/api-types'
 import type { Hono } from 'hono'
 import { recordActivityDay } from '../activity-days.ts'
-import type { Flags } from '../flags.ts'
 import { isOneOf } from '../one-of.ts'
 import {
   answerFailedRead,
@@ -30,7 +28,7 @@ import {
   type VideoListRequest,
   type VideoListSort,
 } from '../video-list.ts'
-import { allowedWindowsOf, windowChoiceOf } from '../window-query.ts'
+import { windowChoiceOf } from '../window-query.ts'
 
 function wholeNumberOf(text: string | undefined, fallback: number, max = Infinity) {
   if (text === undefined) return fallback
@@ -56,7 +54,6 @@ function idSetOf(text: string): ReadonlySet<string> | undefined {
 
 function videoListRequestOf(
   query: Partial<Record<keyof VideoListQuery, string>>,
-  windows: readonly VideoWindow[],
 ): { ok: true; request: VideoListRequest } | { ok: false; error: ErrorCode } {
   const page = wholeNumberOf(query.page, 1)
   const pageSize = wholeNumberOf(query.pageSize, maxPageSize, maxPageSize)
@@ -75,7 +72,7 @@ function videoListRequestOf(
   ) {
     return { ok: false, error: 'invalid_query' }
   }
-  const windowQuery = windowChoiceOf(windows, query)
+  const windowQuery = windowChoiceOf(videoWindows, query)
   if (!windowQuery.ok) return windowQuery
   const { window } = windowQuery.choice
   const sort = sortOf(sortText)
@@ -135,15 +132,13 @@ const repeatedRefusals = {
 export function videoListRoute(
   signedIn: Hono<SignedIn>,
   { database, gateway }: ChannelReading,
-  flags: Pick<Flags, 'read'>,
 ): void {
-  const allowedWindows = allowedWindowsOf(videoWindows, flags.read('release_date_range_picker'))
   signedIn.get('/channels/:channelId/videos', recordActivityDay(database), async (c) => {
     const single = singleQueryOf(c.req.queries(), repeatedRefusals)
     if (!single.ok) {
       return c.json({ error: single.error } satisfies ErrorAnswer, 400)
     }
-    const parsed = videoListRequestOf(single.query, allowedWindows)
+    const parsed = videoListRequestOf(single.query)
     if (!parsed.ok) return c.json({ error: parsed.error } satisfies ErrorAnswer, 400)
     const { request } = parsed
     const channelId = channelIdOf(c)

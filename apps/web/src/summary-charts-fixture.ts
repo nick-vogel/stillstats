@@ -10,11 +10,6 @@ import {
 import { act } from 'react'
 import { type FakeApi, installFakeApi } from './fake-api.ts'
 
-/** The one flag the earlier line needs: the chart grouping. */
-export const chartFlags = {
-  release_chart_grouping: true,
-}
-
 /** `count` days from `from`, each with one engaged view unless `numbers` gives a day its own. */
 export function daysOf(
   from: string,
@@ -51,7 +46,7 @@ export function earlierOver(daily: ChannelDay[]): ChannelSummaryEarlier {
 export function earlierApi(
   days: ChannelDay[],
   earlierDays: ChannelDay[],
-  flags: Record<string, boolean> = chartFlags,
+  flags: Record<string, boolean> = {},
   saved: Preferences = {},
 ): FakeApi {
   const api = installFakeApi(saved)

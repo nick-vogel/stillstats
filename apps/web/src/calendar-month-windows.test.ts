@@ -1,24 +1,20 @@
 // @vitest-environment happy-dom
 // Limits: these tests render App in happy-dom against a fake API (`fake-api.ts`), whose answers
-// carry the bounds each test sets. happy-dom renders the Date range picker when the flag is on and
-// the native select when it is off, checking their offered windows, address writes and Change
-// switch label, not browser layout or native dropdown styling; the API tests cover the live query
-// bounds against Postgres and the fake Google server.
+// carry the bounds each test sets. happy-dom renders the Date range picker, checking its offered
+// windows, address writes and Change switch label, not browser layout; the API tests cover the
+// live query bounds against Postgres and the fake Google server.
 
-import { addDays, type ChannelDay, type Preferences } from '@creator-analytics/api-types'
-import { act } from 'react'
+import { addDays, type ChannelDay } from '@creator-analytics/api-types'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { dateRangeLabel } from './controls-bar.ts'
 import {
   choosePickerWindow,
   dateRangeTriggerIn,
-  type FakeApi,
   installFakeApi,
   pickerWindowsIn,
   type RenderedApp,
   renderApp,
   settle,
-  withChartGrouping,
 } from './fake-api.ts'
 
 vi.mock('./analytics.ts', () => ({ track: vi.fn() }))
@@ -33,39 +29,10 @@ afterEach(() => {
   document.documentElement.removeAttribute('data-theme')
 })
 
-function dateRangeApi(
-  on: boolean,
-  preferences: Preferences = {},
-  extraFlags: Record<string, boolean> = {},
-): FakeApi {
-  const api = installFakeApi(preferences)
-  api.clientSettings = {
-    ...api.clientSettings,
-    flags: {
-      ...api.clientSettings.flags,
-      release_date_range_picker: on,
-      ...extraFlags,
-    },
-  }
-  return api
-}
-
-function dateRangeSelect(): HTMLSelectElement {
-  const select = [...(rendered?.container.querySelectorAll('label') ?? [])]
-    .find((label) => label.firstChild?.textContent === dateRangeLabel)
-    ?.querySelector('select')
-  if (!select) throw new Error(`No ${dateRangeLabel} select`)
-  return select
-}
-
 function dateRangeTrigger(): HTMLButtonElement {
   const button = rendered ? dateRangeTriggerIn(rendered.container) : null
   if (!button) throw new Error(`No ${dateRangeLabel} trigger`)
   return button
-}
-
-function optionValuesOf(select: HTMLSelectElement): string[] {
-  return [...select.options].map((option) => option.value)
 }
 
 async function pickerWindowValues(): Promise<string[]> {
@@ -74,13 +41,9 @@ async function pickerWindowValues(): Promise<string[]> {
 }
 
 async function chooseWindow(value: string): Promise<void> {
-  if (rendered && (await choosePickerWindow(rendered.container, value))) return
-  const select = dateRangeSelect()
-  await act(async () => {
-    select.value = value
-    select.dispatchEvent(new Event('change', { bubbles: true }))
-  })
-  await settle()
+  if (!rendered || !(await choosePickerWindow(rendered.container, value))) {
+    throw new Error(`Could not choose ${value} in ${dateRangeLabel} picker`)
+  }
 }
 
 function changeSwitch(): HTMLInputElement | null {
@@ -122,19 +85,6 @@ describe('Last 12 months and Last 24 months in the date range control (stillstat
         'first90',
         'first365',
       ],
-      [
-        'lifetime',
-        'last7',
-        'last28',
-        'last90',
-        'last365',
-        'custom',
-        'first1',
-        'first7',
-        'first28',
-        'first90',
-        'first365',
-      ],
     ],
     [
       "a video's detail screen",
@@ -153,43 +103,23 @@ describe('Last 12 months and Last 24 months in the date range control (stillstat
         'first90',
         'first365',
       ],
-      [
-        'lifetime',
-        'last7',
-        'last28',
-        'last90',
-        'last365',
-        'custom',
-        'first1',
-        'first7',
-        'first28',
-        'first90',
-        'first365',
-      ],
     ],
     [
       'the Audience screen',
       'audience?window=last28',
       ['last7', 'last28', 'last90', 'last12months', 'last24months', 'custom'],
-      ['last7', 'last28', 'last90', 'last365', 'custom'],
     ],
   ] as const)(
-    'on %s, flag on offers Last 12 months and Last 24 months after Last 90 days and drops Last 365 days, while flag off matches the tip',
-    async ([_screen, address, flagOnOptions, flagOffOptions]) => {
-      dateRangeApi(true)
+    'on %s, offers Last 12 months and Last 24 months after Last 90 days and drops Last 365 days',
+    async ([_screen, address, expectedOptions]) => {
+      installFakeApi()
       rendered = await renderApp(address)
-      expect(await pickerWindowValues()).toEqual(flagOnOptions)
-      rendered.unmount()
-      rendered = null
-
-      dateRangeApi(false)
-      rendered = await renderApp(address)
-      expect(optionValuesOf(dateRangeSelect())).toEqual(flagOffOptions)
+      expect(await pickerWindowValues()).toEqual(expectedOptions)
     },
   )
 
   test('choosing Last 12 months or Last 24 months writes the address once and reads that window with no dates', async () => {
-    const api = dateRangeApi(true)
+    const api = installFakeApi()
     rendered = await renderApp('?window=last28')
     const pushState = vi.spyOn(window.history, 'pushState')
     const replaceState = vi.spyOn(window.history, 'replaceState')
@@ -218,8 +148,8 @@ describe('Last 12 months and Last 24 months in the date range control (stillstat
     expect(replaceState).not.toHaveBeenCalled()
   })
 
-  test('with the flag on, a window=last365 address shows "Last 365 days" and reads 365 days, and picking another window drops it from the list', async () => {
-    const api = dateRangeApi(true)
+  test('a window=last365 address shows "Last 365 days" and reads 365 days, and picking another window drops it from the list', async () => {
+    const api = installFakeApi()
     api.lastProcessedDay = '2024-02-29'
     rendered = await renderApp('?window=last365')
 
@@ -242,39 +172,17 @@ describe('Last 12 months and Last 24 months in the date range control (stillstat
   test.for([
     ['last12months', 'Last 12 months'],
     ['last24months', 'Last 24 months'],
-  ] as const)(
-    '?window=%s reads the month window with the flag on and falls back to last28 with the flag off',
-    async ([windowName, expectedLabel]) => {
-      const onApi = dateRangeApi(true)
-      rendered = await renderApp(`?window=${windowName}`)
-      expect(window.location.search).toBe(`?window=${windowName}`)
-      expect(dateRangeTrigger().textContent?.trim()).toBe(expectedLabel)
-      expect(
-        onApi.requests.some(
-          ({ path, query }) => path.endsWith('/summary') && query.get('window') === windowName,
-        ),
-      ).toBe(true)
-      rendered.unmount()
-      rendered = null
-
-      const offApi = dateRangeApi(false)
-      rendered = await renderApp(`?window=${windowName}`)
-      expect(window.location.search).toBe('')
-      expect(dateRangeSelect().value).toBe('last28')
-      expect(optionValuesOf(dateRangeSelect())).not.toContain(windowName)
-      expect(
-        offApi.requests
-          .filter(({ path }) => path.endsWith('/summary') || path.endsWith('/videos'))
-          .map(({ path, query }) => [path, query.get('window')]),
-      ).toEqual(
-        expect.arrayContaining([
-          ['/api/channels/c-1/summary', 'last28'],
-          ['/api/channels/c-1/videos', 'last28'],
-        ]),
-      )
-      expect(offApi.requests.some(({ query }) => query.get('window') === windowName)).toBe(false)
-    },
-  )
+  ] as const)('?window=%s reads the month window', async ([windowName, expectedLabel]) => {
+    const api = installFakeApi()
+    rendered = await renderApp(`?window=${windowName}`)
+    expect(window.location.search).toBe(`?window=${windowName}`)
+    expect(dateRangeTrigger().textContent?.trim()).toBe(expectedLabel)
+    expect(
+      api.requests.some(
+        ({ path, query }) => path.endsWith('/summary') && query.get('window') === windowName,
+      ),
+    ).toBe(true)
+  })
 
   test.for([
     // The months before the selected start, whatever their day count (stillstats#533).
@@ -288,7 +196,7 @@ describe('Last 12 months and Last 24 months in the date range control (stillstat
   ] as const)(
     'on %s through %s (created %s), the Change switch reads "%s"',
     async ([window, lastProcessedDay, creationDay, expected]) => {
-      const api = dateRangeApi(true)
+      const api = installFakeApi()
       api.lastProcessedDay = lastProcessedDay
       api.creationDay = creationDay
       rendered = await renderApp(`?window=${window}`)
@@ -298,7 +206,7 @@ describe('Last 12 months and Last 24 months in the date range control (stillstat
   )
 
   test('on last12months, the Change switch hides before bounds land and shows once they do', async () => {
-    const api = dateRangeApi(true)
+    const api = installFakeApi()
     api.lastProcessedDay = '2026-12-12'
     api.creationDay = '2019-02-28'
     const heldSummary = api.hold('GET /api/channels/c-1/summary')
@@ -315,7 +223,7 @@ describe('Last 12 months and Last 24 months in the date range control (stillstat
 
   test('on last12months and last24months, a channel awaiting its first processed day has no Change switch (stillstats#533)', async () => {
     for (const window of ['last12months', 'last24months'] as const) {
-      const afterApi = dateRangeApi(true)
+      const afterApi = installFakeApi()
       afterApi.lastProcessedDay = '2026-12-12'
       afterApi.creationDay = '2026-12-13'
       rendered = await renderApp(`?window=${window}`)
@@ -327,7 +235,7 @@ describe('Last 12 months and Last 24 months in the date range control (stillstat
   })
 
   test('on Audience, choosing Last 12 months writes the address once, reads Audience for last12months, and keeps the list window in the return address', async () => {
-    const api = dateRangeApi(true)
+    const api = installFakeApi()
     rendered = await renderApp('audience?window=last12months')
     const pushState = vi.spyOn(window.history, 'pushState')
 
@@ -367,7 +275,7 @@ describe('Last 12 months and Last 24 months in the date range control (stillstat
       ])
     }
 
-    const api = withChartGrouping(dateRangeApi(true, { chartGrouping: 'quarter' }), true)
+    const api = installFakeApi({ chartGrouping: 'quarter' })
     api.creationDay = '2019-02-28'
     api.lastProcessedDay = '2026-12-12'
     api.summaryDays = dailySeries('2026-12-06', 7)
@@ -393,7 +301,7 @@ describe('Last 12 months and Last 24 months in the date range control (stillstat
     rendered = null
 
     // A young channel clips Last 12 months to its creation day (103 days: Month, not Quarter).
-    const youngApi = withChartGrouping(dateRangeApi(true, { chartGrouping: 'quarter' }), true)
+    const youngApi = installFakeApi({ chartGrouping: 'quarter' })
     youngApi.creationDay = '2026-09-01'
     youngApi.lastProcessedDay = '2026-12-12'
     youngApi.summaryDays = dailySeries('2026-12-06', 7)

@@ -97,9 +97,9 @@ export const metricChartsText = {
 }
 
 /**
- * The charts of a rate the product works out from a day's or a period's sums: with
- * `release_chart_grouping` on (`ownRates`), each draws its points' own rate in Running total mode,
- * as daily, since a running total adds sums only (stillstats#382).
+ * The charts of a rate the product works out from a day's or a period's sums: each draws its
+ * points' own rate in Running total mode, as daily, since a running total adds sums only
+ * (stillstats#382).
  */
 const rateOfSumsCharts = ['rpm', 'ctr'] as const satisfies readonly ChartCard[]
 type RateOfSumsChart = (typeof rateOfSumsCharts)[number]
@@ -113,28 +113,25 @@ type OwnLineChart = RateOfSumsChart | 'averageViewDuration'
 
 /**
  * Whether a chart draws the same line in Running total mode as daily: the average view duration
- * chart whatever the flag, as a day's figure is YouTube's own and a running total never adds it
- * (stillstats#295), and with `ownRates` (`release_chart_grouping`) the RPM and CTR charts
- * (stillstats#382).
+ * chart, as a day's figure is YouTube's own and a running total never adds it (stillstats#295),
+ * and the RPM and CTR charts (stillstats#382).
  */
-export function keepsOwnLine(card: ChartCard, ownRates: boolean): card is OwnLineChart {
-  return card === 'averageViewDuration' || (ownRates && isRateOfSumsChart(card))
+export function keepsOwnLine(card: ChartCard): card is OwnLineChart {
+  return card === 'averageViewDuration' || isRateOfSumsChart(card)
 }
 
 /**
- * Whether "Show numbers as" shows over the charts `shown`: with `ownRates`
- * (`release_chart_grouping`), only when one of them draws differently in Running total mode, so
- * not when every chart shown keeps its own line (`keepsOwnLine`), or none shows (stillstats#391);
- * always with the flag off. The charts then draw daily, whatever the mode saved.
+ * Whether "Show numbers as" shows over the charts `shown`: only when one of them draws differently
+ * in Running total mode, so not when every chart shown keeps its own line (`keepsOwnLine`), or
+ * none shows (stillstats#391). The charts then draw daily, whatever the mode saved.
  */
-export function chartModesShownOf(shown: readonly ChartCard[], ownRates: boolean): boolean {
-  return !ownRates || shown.some((card) => !keepsOwnLine(card, ownRates))
+export function chartModesShownOf(shown: readonly ChartCard[]): boolean {
+  return shown.some((card) => !keepsOwnLine(card))
 }
 
-/** A chart heading's options: the grouping in force, and whether the rates keep their own line. */
+/** A chart heading's options: the grouping in force. */
 export interface HeadingOptions {
   grouping: ChartGrouping
-  ownRates: boolean
 }
 
 /**
@@ -147,9 +144,9 @@ export interface HeadingOptions {
 export function chartHeadingOf(
   card: ChartCard,
   mode: ChartMode,
-  { grouping, ownRates }: HeadingOptions = { grouping: 'day', ownRates: false },
+  { grouping }: HeadingOptions = { grouping: 'day' },
 ): string {
-  if (mode === 'aggregate' && keepsOwnLine(card, ownRates))
+  if (mode === 'aggregate' && keepsOwnLine(card))
     return metricChartsText.runningTotalRateHeadings[card][grouping]
   return metricChartsText.headings[card]
 }
@@ -190,8 +187,8 @@ export interface MetricLines {
   /** The drawn days, one array for every chart, so one point reads them all. */
   points: ChartPoint[]
   /**
-   * The points the RPM and CTR charts draw where they differ from `points`: in Running total mode
-   * with `ownRates`, each point's own figures before the running total, as daily (stillstats#382).
+   * The points the RPM and CTR charts draw where they differ from `points`: in Running total mode,
+   * each point's own figures before the running total, as daily (stillstats#382).
    * Absent: they draw `points`.
    */
   ratePoints?: ChartPoint[]
@@ -213,7 +210,7 @@ export interface MetricLines {
   /**
    * The average view duration chart's line, in seconds, each point's own figure in both modes, or
    * null unless every drawn point carries one (stillstats#295): a day's YouTube's own, and a
-   * period's its minutes watched over its views (`periodsOf`, stillstats#391).
+   * period's its minutes watched over its engaged views (`periodsOf`, stillstats#589).
    */
   averageViewDuration: MetricLine | null
   /** The top is in minutes, as the days carry them, and shows as watch hours. */
@@ -265,8 +262,8 @@ export function revenueOf(day: ChartDay): number {
  * A drawn day's RPM under #244's rule: the revenue `rpmRevenueOf` counts over its engaged views,
  * times 1,000, or null with no engaged views or no revenue on the day. That revenue is the
  * estimated revenue, or ads plus YouTube Premium with the RPM switch on (`adsAndPremiumOnly`), a
- * missing source amount as 0. A running total day carries the sums up to it, so there it is the RPM
- * to date, never a running sum of daily RPM.
+ * missing source amount as 0. The RPM chart draws it for each point's own days in every mode, never
+ * an RPM to date (ADR 0013).
  */
 export function dayRpmOf(day: ChartDay, adsAndPremiumOnly = false): number | null {
   if (!('estimatedRevenue' in day)) return null
@@ -289,15 +286,6 @@ function lineOf(values: number[]): MetricLine {
   return bottom < 0 ? { top, bottom } : { top }
 }
 
-/** The stacked charts' options: the RPM switch, and whether the rates keep their own line. */
-type MetricChartsOptions = RpmOptions & {
-  /**
-   * Whether the RPM and CTR charts draw each point's own rate in Running total mode, as daily, in
-   * place of the rate to date (`release_chart_grouping`, stillstats#382). Off when absent.
-   */
-  ownRates?: boolean
-}
-
 /**
  * Engaged views and views, watch hours, estimated revenue and RPM, and impressions and CTR over
  * the window's days in one mode, each on its own scale and every one over the same days, or null
@@ -305,17 +293,17 @@ type MetricChartsOptions = RpmOptions & {
  * revenue and RPM charts are there only then, and the history on the days a paid channel's history
  * holds, so the impressions and CTR charts are there only then. The RPM scale follows the RPM
  * switch (`adsAndPremiumOnly`), off by default. In Running total mode the RPM and CTR charts draw
- * the rate to date, or with `ownRates` each point's own rate (`ratePoints`, stillstats#382).
+ * each point's own rate (`ratePoints`, stillstats#382).
  */
 export function metricChartsOf(
   days: ChartDay[],
   mode: ChartMode,
-  { adsAndPremiumOnly = false, ownRates = false }: MetricChartsOptions = {},
+  { adsAndPremiumOnly = false }: RpmOptions = {},
 ): MetricLines | null {
   const views = viewsChartOf(days, mode)
   if (!views) return null
   const drawn = views.points.map(({ day }) => day)
-  const drawsOwnRates = ownRates && mode === 'aggregate'
+  const drawsOwnRates = mode === 'aggregate'
   const rateDays = drawsOwnRates ? days : drawn
   const earning = daysCarryRevenue(drawn)
   const held = daysCarryHistory(drawn)
@@ -488,7 +476,7 @@ export function netSubscribersHoverOf(day: ChartDay, locale?: string): HoverCard
 
 /**
  * The average view duration chart's hover card at a point (stillstats#295): its own figure, a day's
- * as YouTube returned it or a period's minutes watched over its views (stillstats#391), in minutes
+ * as YouTube returned it or a period's minutes watched over its engaged views (stillstats#589), in minutes
  * and seconds as the card shows it, in both modes, or the label with no value on a day that carries
  * none.
  */
@@ -684,6 +672,11 @@ const cardCharts: Record<CardType, readonly ChartCard[]> = {
   getMoreViews: [],
   charts: [],
   numbersTable: [],
+}
+
+/** The charts a card of `type` toggles: none for a card with no chart of its own. */
+export function cardChartsOf(type: CardType): readonly ChartCard[] {
+  return cardCharts[type]
 }
 
 /**

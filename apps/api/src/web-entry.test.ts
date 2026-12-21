@@ -10,7 +10,7 @@ import { suiteFlags } from '@creator-analytics/api-types/testing'
 import { test } from '@creator-analytics/database/testing'
 import { describe, expect } from 'vitest'
 import { channelsOf, connect, savePreferences, signIn } from '../test/flows.ts'
-import { productionWithFlags, startApi, webRootWithIndex } from '../test/start-api.ts'
+import { startApi, webRootWithIndex } from '../test/start-api.ts'
 import { preloadUrlsFor } from './web-entry.ts'
 
 const creator = {
@@ -486,44 +486,25 @@ describe('web app assets and entry HTML bootstrap', () => {
     expect(recovered.headers.get('cache-control')).toBe('private, no-store')
   })
 
-  test('/app/?window=last12months preloads last12months with release_date_range_picker on and falls back to last28 with it off (stillstats#496)', async ({
-    web,
-  }) => {
+  test('/app/?window=last12months preloads last12months (stillstats#496)', async ({ web }) => {
     const webRoot = await webRootWithFullIndex()
-    const onApi = await startApi(web, {
-      webRoot,
-      clientSettings: productionWithFlags({ release_date_range_picker: true }),
-    })
-    const onBrowser = await signIn(onApi, creator)
-    onApi.google.pickChannel(youtubeChannelId)
-    onApi.google.setChannel(youtubeChannelId, {
+    const api = await startApi(web, { webRoot })
+    const browser = await signIn(api, creator)
+    api.google.pickChannel(youtubeChannelId)
+    api.google.setChannel(youtubeChannelId, {
       title: 'Channel',
       createdAt: '2020-01-01T00:00:00Z',
       uploads: [],
     })
-    await connect(onBrowser)
-    const { channels } = await channelsOf(onBrowser)
+    await connect(browser)
+    const { channels } = await channelsOf(browser)
     const channelId = channels[0]?.id
     if (!channelId) throw new Error('expected channel')
 
-    const onHtml = await (await onBrowser.fetch('/app/?window=last12months')).text()
-    expect(preloadHrefsOf(onHtml)).toEqual([
+    const html = await (await browser.fetch('/app/?window=last12months')).text()
+    expect(preloadHrefsOf(html)).toEqual([
       `/api/channels/${channelId}/summary?window=last12months`,
       `/api/channels/${channelId}/videos?page=1&window=last12months&sort=-publishedAt&format=all&pageSize=10&visibility=public`,
-    ])
-
-    const offApi = await startApi(web, {
-      webRoot,
-      clientSettings: productionWithFlags({ release_date_range_picker: false }),
-    })
-    const offHtml = await (
-      await offApi.app.request('/app/?window=last12months', {
-        headers: { cookie: onBrowser.cookieHeader },
-      })
-    ).text()
-    expect(preloadHrefsOf(offHtml)).toEqual([
-      `/api/channels/${channelId}/summary?window=last28`,
-      `/api/channels/${channelId}/videos?page=1&window=last28&sort=-publishedAt&format=all&pageSize=10&visibility=public`,
     ])
   })
 })

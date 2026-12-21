@@ -8,7 +8,7 @@ import type { FakeChannel } from '@creator-analytics/fake-google'
 import { describe, expect, it } from 'vitest'
 import type { Browser } from '../test/browser.ts'
 import { channelsOf, connect, seedChannel, signIn, userIdOf } from '../test/flows.ts'
-import { productionWithFlags, type StartedApi, startApi } from '../test/start-api.ts'
+import { type StartedApi, startApi } from '../test/start-api.ts'
 import { earlierHistoryDaysOf, earlierHistoryOf, withHistoryOf } from './channel-history.ts'
 
 // An email no other test file signs in with, as channel-summary.test.ts explains.
@@ -252,16 +252,13 @@ describe('seam 1: an ended channel still reads its history until its purge date'
   })
 })
 
-// The earlier range (stillstats#248). The summary's custom range here, 2026-10-01 to 2026-10-04,
-// has the earlier range 2026-09-27 to 2026-09-30, the same days just before, with
-// `release_date_range_picker` off: with it on, a part of a month from its first day compares with
-// the same part of the month before (stillstats#533), which the tests of the lag by matching date
-// below cover.
-const pickerOff = { release_date_range_picker: false }
-const earlierDays = ['2026-09-27', '2026-09-28', '2026-09-29', '2026-09-30']
+// The earlier range (stillstats#248, stillstats#533). The summary's custom range here, 2026-10-01
+// to 2026-10-04, is a part of a month from its first day, so its matching earlier range is the
+// same part of the month before, 2026-09-01 to 2026-09-04.
+const earlierDays = ['2026-09-01', '2026-09-02', '2026-09-03', '2026-09-04']
 
 /**
- * The history the worker would store over the earlier range: on `days` alone, 2026-09-27 with the
+ * The history the worker would store over the earlier range: on `days` alone, 2026-09-01 with the
  * video's 200 impressions at 25% and the short's 200 at 12.5%, and each other day held with no
  * impression.
  */
@@ -271,7 +268,7 @@ async function storeEarlierHistory(
   days: string[],
 ): Promise<void> {
   await worker.forChannel(channelId, async (tx) => {
-    const row = { channelId, trafficSourceType: 5, day: '2026-09-27' }
+    const row = { channelId, trafficSourceType: 5, day: '2026-09-01' }
     if (days.includes(row.day)) {
       await tx.sql.insert(reachHistory).values([
         { ...row, videoId: 'v-video', impressions: 200, ctr: 0.25 },
@@ -291,16 +288,14 @@ function causesOf(error: unknown): string[] {
 }
 
 /**
- * A paid channel whose history holds the summary's days, and the earlier `days` given, with
- * `release_date_range_picker` off, or the flags as `flags` sets them.
+ * A paid channel whose history holds the summary's days, and the earlier `days` given.
  */
 async function paidWithHistory(
   web: Parameters<typeof startApi>[0],
   worker: WorkerDatabase,
   days: string[],
-  flags: Record<string, boolean> = pickerOff,
 ) {
-  const api = await startApi(web, { clientSettings: productionWithFlags(flags) })
+  const api = await startApi(web)
   const { browser, channelId } = await connectedCreator(api)
   await subscribeOwner(web, worker, channelId)
   await storeHistory(worker, channelId)
@@ -309,31 +304,25 @@ async function paidWithHistory(
 }
 
 describe("seam 1: the earlier range's impressions and CTR come from the stored history (stillstats#278)", () => {
-  // With release_chart_grouping on, the earlier range's days are read for the charts too
-  // (stillstats#281), their daily series one query more. The rule outlives the flag: when #285
-  // removes it, drop the off row.
-  test.for([
-    ['off', 5],
-    ['on', 6],
-  ] as const)(
-    'with the history holding every day of the earlier range, the earlier part carries its impressions and CTR, and the cold read makes no Analytics query more than the sum cards do, with release_chart_grouping %s',
-    async ([grouping, queries], { web, worker, clock }) => {
-      clock.set(noonToday)
-      const { api, browser, channelId } = await paidWithHistory(web, worker, earlierDays, {
-        ...chartComparing,
-        release_chart_grouping: grouping === 'on',
-      })
+  // The earlier range's days are read for the charts too (stillstats#281), their daily series one
+  // query more.
+  test('with the history holding every day of the earlier range, the earlier part carries its impressions and CTR, and the cold read makes no Analytics query more than the sum cards and the charts do', async ({
+    web,
+    worker,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const { api, browser, channelId } = await paidWithHistory(web, worker, earlierDays)
 
-      const summary = await readSummary(browser, channelId, {})
+    const summary = await readSummary(browser, channelId, {})
 
-      // (200 x 0.25 + 200 x 0.125) / 400
-      expect(summary.body.earlier?.totals?.history).toEqual({ impressions: 400, ctr: 0.1875 })
-      // The last processed day's search, the totals, the daily series and the uploads' content
-      // types, then the earlier range's totals, and with the grouping on its daily series: no
-      // revenue read without revenue consent, and none for the history.
-      expect(api.google.analyticsRequests).toHaveLength(queries)
-    },
-  )
+    // (200 x 0.25 + 200 x 0.125) / 400
+    expect(summary.body.earlier?.totals?.history).toEqual({ impressions: 400, ctr: 0.1875 })
+    // The last processed day's search, the totals, the daily series and the uploads' content
+    // types, then the earlier range's totals and its daily series: no revenue read without
+    // revenue consent, and none for the history.
+    expect(api.google.analyticsRequests).toHaveLength(6)
+  })
 
   test("one format's earlier part counts only the history of that format's videos", async ({
     web,
@@ -352,7 +341,7 @@ describe("seam 1: the earlier range's impressions and CTR come from the stored h
     { case: 'part of the earlier range, from after its start', days: earlierDays.slice(1) },
     {
       case: 'the earlier range but a day of a Free period',
-      days: earlierDays.filter((day) => day !== '2026-09-29'),
+      days: earlierDays.filter((day) => day !== '2026-09-03'),
     },
     { case: 'none of the earlier range', days: [] },
   ])(
@@ -385,7 +374,7 @@ describe("seam 1: the earlier range's impressions and CTR come from the stored h
           channelId,
           trafficSourceType,
           videoId: 'v-video',
-          day: '2026-09-28',
+          day: '2026-09-02',
           impressions: 2_000_000_000,
           ctr: 0.1,
         })),
@@ -412,7 +401,7 @@ describe("seam 1: the earlier range's impressions and CTR come from the stored h
     clock,
   }) => {
     clock.set(noonToday)
-    const api = await startApi(web, { clientSettings: productionWithFlags(pickerOff) })
+    const api = await startApi(web)
     const { browser, channelId } = await connectedCreator(api)
     await storeHistory(worker, channelId)
     await storeEarlierHistory(worker, channelId, earlierDays)
@@ -434,10 +423,10 @@ describe("seam 1: the earlier range's impressions and CTR come from the stored h
 
   /**
    * A channel subscribed as `subscription` gives, paid by default, whose history holds the earlier
-   * `days` given, with 1,000 more of the video's impressions at 50% on 2026-09-29, and the range's
+   * `days` given, with 1,000 more of the video's impressions at 50% on 2026-09-03, and the range's
    * `held` days, by default its first two, 2026-10-01 and 2026-10-02, with the video's 100
    * impressions at 10% on each, and none of its other days, so the days after the last held are a
-   * lag while the channel is paid. Read with `release_date_range_picker` off, or as `flags` sets them.
+   * lag while the channel is paid.
    */
   async function historyShortAtTheEnd(
     web: Parameters<typeof startApi>[0],
@@ -445,9 +434,8 @@ describe("seam 1: the earlier range's impressions and CTR come from the stored h
     days: string[],
     subscription: Parameters<typeof subscribeOwner>[3] = {},
     held = ['2026-10-01', '2026-10-02'],
-    flags: Record<string, boolean> = pickerOff,
   ) {
-    const api = await startApi(web, { clientSettings: productionWithFlags(flags) })
+    const api = await startApi(web)
     const { browser, channelId } = await connectedCreator(api)
     await subscribeOwner(web, worker, channelId, subscription)
     await storeEarlierHistory(worker, channelId, days)
@@ -456,7 +444,7 @@ describe("seam 1: the earlier range's impressions and CTR come from the stored h
       await tx.sql
         .insert(reachHistory)
         .values([
-          { ...row, day: '2026-09-29', impressions: 1000, ctr: 0.5 },
+          { ...row, day: '2026-09-03', impressions: 1000, ctr: 0.5 },
           ...held.map((day) => ({ ...row, day, impressions: 100, ctr: 0.1 })),
         ])
       await tx.sql
@@ -476,7 +464,7 @@ describe("seam 1: the earlier range's impressions and CTR come from the stored h
 
     const summary = await readSummary(browser, channelId, {})
 
-    // The range's days 1 and 2 against 2026-09-27 and 2026-09-28: 2026-09-29's 1,000 count not.
+    // The range's days 1 and 2 against 2026-09-01 and 2026-09-02: 2026-09-03's 1,000 count not.
     expect(summary.body.history).toMatchObject({ impressions: 200 })
     expect(summary.body.earlier?.totals?.history).toEqual({ impressions: 400, ctr: 0.1875 })
   })
@@ -489,24 +477,17 @@ describe("seam 1: the earlier range's impressions and CTR come from the stored h
     clock,
   }) => {
     clock.set(noonToday)
-    const { browser, channelId } = await historyShortAtTheEnd(
-      web,
-      worker,
-      earlierDays,
-      {},
-      undefined,
-      chartComparing,
-    )
+    const { browser, channelId } = await historyShortAtTheEnd(web, worker, earlierDays)
 
     const summary = await readSummary(browser, channelId, {})
 
-    // 2026-09-27 and 2026-09-28 against the range's days 1 and 2: 2026-09-29's 1,000 count not.
+    // 2026-09-01 and 2026-09-02 against the range's days 1 and 2: 2026-09-03's 1,000 count not.
     expect(summary.body.earlier?.totals?.history).toEqual({ impressions: 400, ctr: 0.1875 })
     expect(earlierHistoryDaysIn(summary.body)).toEqual([
-      { day: '2026-09-27', impressions: 400, ctr: 0.1875 },
-      { day: '2026-09-28', impressions: 0, ctr: null },
-      { day: '2026-09-29', impressions: undefined, ctr: undefined },
-      { day: '2026-09-30', impressions: undefined, ctr: undefined },
+      { day: '2026-09-01', impressions: 400, ctr: 0.1875 },
+      { day: '2026-09-02', impressions: 0, ctr: null },
+      { day: '2026-09-03', impressions: undefined, ctr: undefined },
+      { day: '2026-09-04', impressions: undefined, ctr: undefined },
     ])
   })
 
@@ -571,7 +552,7 @@ describe("seam 1: the earlier range's impressions and CTR come from the stored h
         channelId,
         trafficSourceType: 5,
         videoId: 'v-video',
-        day: '2026-09-30',
+        day: '2026-09-04',
         impressions: 600,
         ctr: 0.5,
       }),
@@ -579,7 +560,7 @@ describe("seam 1: the earlier range's impressions and CTR come from the stored h
 
     const summary = await readSummary(browser, channelId, {})
 
-    // 2026-09-27's 400, 2026-09-29's 1,000 and 2026-09-30's 600: the whole earlier range.
+    // 2026-09-01's 400, 2026-09-03's 1,000 and 2026-09-04's 600: the whole earlier range.
     expect(summary.body.earlier?.totals?.history).toMatchObject({ impressions: 2000 })
   })
 
@@ -600,10 +581,8 @@ describe("seam 1: the earlier range's impressions and CTR come from the stored h
   })
 })
 
-// The earlier range's days (stillstats#281), which the charts' earlier line draws, are read with
-// the chart grouping on too. Their impressions and CTR come from
-// the stored history, day by day, as the summary's own days carry theirs.
-const chartComparing = { ...pickerOff, release_chart_grouping: true }
+// The earlier range's days (stillstats#281), which the charts' earlier line draws, carry
+// impressions and CTR from the stored history, day by day, as the summary's own days carry theirs.
 
 // Another user, whose channel's stored history the creator's reads must never count.
 const otherUser = { sub: '305984', email: 'history-other@example.com', name: 'Another Reader' }
@@ -651,7 +630,7 @@ async function otherChannelsWithEarlierHistory(
 }
 
 /**
- * A paid channel, read with the chart grouping on, whose history holds the earlier `days` given,
+ * A paid channel whose history holds the earlier `days` given,
  * beside other channels whose history holds every earlier day (`otherChannelsWithEarlierHistory`).
  */
 async function chartingWithHistory(
@@ -659,7 +638,7 @@ async function chartingWithHistory(
   worker: WorkerDatabase,
   days: string[],
 ) {
-  const api = await startApi(web, { clientSettings: productionWithFlags(chartComparing) })
+  const api = await startApi(web)
   const { browser, channelId } = await connectedCreator(api)
   await subscribeOwner(web, worker, channelId)
   await storeHistory(worker, channelId)
@@ -681,17 +660,17 @@ describe("seam 1: the earlier range's days carry the stored history's impression
   }) => {
     clock.set(noonToday)
     const { browser, channelId } = await chartingWithHistory(web, worker, [
-      '2026-09-27',
-      '2026-09-29',
+      '2026-09-01',
+      '2026-09-03',
     ])
 
     const summary = await readSummary(browser, channelId, {})
 
     expect(earlierHistoryDaysIn(summary.body)).toEqual([
-      { day: '2026-09-27', impressions: 400, ctr: 0.1875 },
-      { day: '2026-09-28', impressions: undefined, ctr: undefined },
-      { day: '2026-09-29', impressions: 0, ctr: null },
-      { day: '2026-09-30', impressions: undefined, ctr: undefined },
+      { day: '2026-09-01', impressions: 400, ctr: 0.1875 },
+      { day: '2026-09-02', impressions: undefined, ctr: undefined },
+      { day: '2026-09-03', impressions: 0, ctr: null },
+      { day: '2026-09-04', impressions: undefined, ctr: undefined },
     ])
   })
 
@@ -706,7 +685,7 @@ describe("seam 1: the earlier range's days carry the stored history's impression
     const shorts = await readSummary(browser, channelId, { format: 'short' })
 
     expect(earlierHistoryDaysIn(shorts.body)?.[0]).toEqual({
-      day: '2026-09-27',
+      day: '2026-09-01',
       impressions: 200,
       ctr: 0.125,
     })
@@ -718,7 +697,7 @@ describe("seam 1: the earlier range's days carry the stored history's impression
     clock,
   }) => {
     clock.set(noonToday)
-    const api = await startApi(web, { clientSettings: productionWithFlags(chartComparing) })
+    const api = await startApi(web)
     const { browser, channelId } = await connectedCreator(api)
     await storeHistory(worker, channelId)
     await storeEarlierHistory(worker, channelId, earlierDays)
@@ -743,7 +722,7 @@ describe("seam 1: the earlier range's days carry the stored history's impression
           channelId,
           trafficSourceType,
           videoId: 'v-video',
-          day: '2026-09-28',
+          day: '2026-09-02',
           impressions: 2_000_000_000,
           ctr: 0.1,
         })),

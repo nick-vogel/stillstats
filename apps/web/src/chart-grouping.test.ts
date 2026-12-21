@@ -1,6 +1,5 @@
 // @vitest-environment happy-dom
-// Limits: these tests render App in happy-dom against a fake API (`fake-api.ts`) with
-// `release_chart_grouping` on in the client settings unless a test turns it off, and read the
+// Limits: these tests render App in happy-dom against a fake API (`fake-api.ts`), and read the
 // grouping through the numbers table, the "Group by" control, the engaged views chart's slider,
 // whose value text and live region need no layout, and the upload markers' row and card. The fake
 // answers the days a test gives it whatever the window, so a test's days stand for the range the
@@ -18,14 +17,7 @@ import { act } from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { track } from './analytics.ts'
 import { axisNameOf, periodsOf } from './chart-grouping.ts'
-import {
-  type FakeApi,
-  installFakeApi,
-  type RenderedApp,
-  renderApp,
-  settle,
-  withChartGrouping,
-} from './fake-api.ts'
+import { type FakeApi, installFakeApi, type RenderedApp, renderApp, settle } from './fake-api.ts'
 import { averageViewDurationOf } from './views-chart.ts'
 
 vi.mock('./analytics.ts', () => ({ track: vi.fn() }))
@@ -51,12 +43,9 @@ function daysOf(
   })
 }
 
-/**
- * The fake API answering `days`, with `release_chart_grouping` set to `grouping`, on by default,
- * whatever the suite's flags.
- */
-function groupingApi(days: ChannelDay[], saved: Preferences = {}, grouping = true): FakeApi {
-  const api = withChartGrouping(installFakeApi(saved), grouping)
+/** The fake API answering `days`. */
+function groupingApi(days: ChannelDay[], saved: Preferences = {}): FakeApi {
+  const api = installFakeApi(saved)
   api.summaryDays = days
   return api
 }
@@ -183,15 +172,6 @@ describe('the groupings the "Group by" control offers', () => {
       expect(offersIn(container)).toEqual(offers)
     },
   )
-
-  test('with the flag off, there is no control and the charts and table stay daily, whatever is saved', async () => {
-    groupingApi(daysOf('2026-09-07', 28), { chartGrouping: 'week' }, false)
-    const container = await render('?window=last28&group=week')
-
-    expect(offersIn(container)).toBeNull()
-    expect(captionIn(container)).toBe('Numbers by day')
-    expect(rowsIn(container)).toHaveLength(28)
-  })
 })
 
 describe('the grouping in force', () => {
@@ -580,25 +560,28 @@ describe("a period's subscribers", () => {
   })
 })
 
-// stillstats#391: a period's average view duration is its own minutes watched over its own views,
-// never an average of its days' figures (ADR 0013).
+// stillstats#589: a period's average view duration is its own minutes watched over its own engaged
+// views, never over its views and never an average of its days' figures. YouTube's own figure sits
+// within seconds of watch time over engaged views, an observation, since YouTube documents no
+// formula, so the sample's views run four times its engaged views.
 describe("a period's average view duration", () => {
-  test('is its minutes watched over its views, in seconds, 0 with no views, and absent when a day carries none', () => {
-    // Monday 7 September to Wednesday 9 September: 60 minutes over 30 views, 10 over 0, and 20 over
-    // 10. Their own figures average 80 seconds; 90 minutes over 40 views is 135.
+  test('is its minutes watched over its engaged views, in seconds, 0 with no engaged views, and absent when a day carries none', () => {
+    // Monday 7 September to Wednesday 9 September: 60 minutes over 10 engaged views and 40 views,
+    // 10 over none and 5 views, and 20 over 10 and 35. Their own figures average 200 seconds, 90
+    // minutes over 80 views is 67.5, and 90 minutes over 20 engaged views is 270.
     const timed = [
-      { estimatedMinutesWatched: 60, views: 30, averageViewDuration: 120 },
-      { estimatedMinutesWatched: 10, views: 0, averageViewDuration: 0 },
-      { estimatedMinutesWatched: 20, views: 10, averageViewDuration: 120 },
+      { estimatedMinutesWatched: 60, engagedViews: 10, views: 40, averageViewDuration: 360 },
+      { estimatedMinutesWatched: 10, engagedViews: 0, views: 5, averageViewDuration: 0 },
+      { estimatedMinutesWatched: 20, engagedViews: 10, views: 35, averageViewDuration: 240 },
     ]
     const days = daysOf('2026-09-07', 3).map((day, i) => ({ ...day, ...timed[i] }))
-    const unviewed = days.map((day) => ({ ...day, views: 0 }))
+    const unengaged = days.map((day) => ({ ...day, engagedViews: 0 }))
     const [first, , third] = days
     if (!first || !third) throw new Error('three days')
     const { averageViewDuration: _, ...older } = third
 
-    expect(periodsOf(days, 'week').map(({ point }) => averageViewDurationOf(point))).toEqual([135])
-    expect(periodsOf(unviewed, 'week').map(({ point }) => averageViewDurationOf(point))).toEqual([
+    expect(periodsOf(days, 'week').map(({ point }) => averageViewDurationOf(point))).toEqual([270])
+    expect(periodsOf(unengaged, 'week').map(({ point }) => averageViewDurationOf(point))).toEqual([
       0,
     ])
     expect(

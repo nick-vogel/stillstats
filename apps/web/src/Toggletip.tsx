@@ -19,9 +19,11 @@ import type { ToggletipNote } from './card-notes.ts'
 export function Toggletip({
   note: { name, texts },
   layer = 'page',
+  popupClassName,
 }: {
   note: ToggletipNote
   layer?: PopupLayer
+  popupClassName?: string
 }) {
   const id = useId()
   const describedBy = texts.map((_, index) => `${id}-${index}`).join(' ')
@@ -32,7 +34,7 @@ export function Toggletip({
       </PopoverTrigger>
       <PopoverContent
         layer={layer}
-        className="card-info-popup"
+        className={popupClassName ? `card-info-popup ${popupClassName}` : 'card-info-popup'}
         aria-label={name}
         aria-describedby={describedBy}
       >

@@ -1,4 +1,4 @@
 {
-  "release_chart_grouping": true,
-  "release_date_range_picker": true
+  "release_phone_controls": false,
+  "release_phone_retention": false
 }

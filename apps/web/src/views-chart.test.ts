@@ -34,7 +34,7 @@ function day(
 const days = [day('2026-09-01', 10, 20), day('2026-09-02', 0, 0), day('2026-09-03', 30, 40)]
 
 describe('the running total', () => {
-  test('sums impressions over the days the history holds, gives each the channel CTR of every held day to it, and leaves a day before the history without either', () => {
+  test('sums impressions over the days the history holds, and leaves a day before the history without them', () => {
     const channelDay = (date: string, held?: Partial<ChannelDay>): ChannelDay => ({
       day: date,
       engagedViews: 0,
@@ -49,13 +49,7 @@ describe('the running total', () => {
       channelDay('2026-10-04', { impressions: 300, ctr: 0.02 }),
     ])
 
-    // (100 x 0.1 + 300 x 0.02) / 400, never 0.1 + 0.02.
-    expect(running.map(({ impressions, ctr }) => ({ impressions, ctr }))).toEqual([
-      { impressions: undefined, ctr: undefined },
-      { impressions: 100, ctr: 0.1 },
-      { impressions: 100, ctr: 0.1 },
-      { impressions: 400, ctr: 0.04 },
-    ])
+    expect(running.map(({ impressions }) => impressions)).toEqual([undefined, 100, 100, 400])
   })
 
   test('adds each day to the days before it', () => {

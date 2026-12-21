@@ -5,8 +5,8 @@
 // the hover card at a point, and its heading, neither of which needs layout. happy-dom lays nothing
 // out and TanStack Charts draws nothing here, so no test shows the line's shape or that the charts
 // card keeps its height in Running total mode: the browser walk (`pnpm test:browser`) measures the
-// card against its placeholder in Chrome at 1440px and 375px. Nick checks the look at /app with the
-// flag on in staging.
+// card against its placeholder in Chrome at 1440px and 375px. Nick checks the look at /app in
+// staging.
 
 import type { ChannelDay } from '@creator-analytics/api-types'
 import { afterEach, describe, expect, test, vi } from 'vitest'
@@ -37,7 +37,7 @@ function rated(revenue: number, ctr: number): Partial<ChannelDay> {
 
 /**
  * The fake API for a paid channel with revenue consent and its stored history, answering `days`
- * and the earlier range's `earlierDays`, with every chart flag on.
+ * and the earlier range's `earlierDays`.
  */
 function ratesApi(days: ChannelDay[], earlierDays: ChannelDay[]): void {
   const api = earlierApi(days, earlierDays)
@@ -66,7 +66,7 @@ async function render(address: string): Promise<HTMLElement> {
   return rendered.container
 }
 
-describe("the summary's RPM and CTR charts in Running total with release_chart_grouping on (stillstats#382)", () => {
+describe("the summary's RPM and CTR charts in Running total (stillstats#382)", () => {
   // Seven days from Monday 28 September, day k earning k dollars over 10 engaged views, an RPM of
   // 100k, at a CTR of k%; the seven before them earning 2k dollars, an RPM of 200k, at 2k%.
   const week = daysOf('2026-09-28', 7, (index) => rated(index + 1, (index + 1) / 100))
@@ -121,13 +121,9 @@ describe("the summary's RPM and CTR charts in Running total with release_chart_g
   })
 })
 
-describe("a video's RPM chart in Running total with release_chart_grouping on (stillstats#382)", () => {
+describe("a video's RPM chart in Running total (stillstats#382)", () => {
   test("each point is the day's own RPM, as daily", async () => {
     const api = installFakeApi({})
-    api.clientSettings = {
-      ...api.clientSettings,
-      flags: { ...api.clientSettings.flags, release_chart_grouping: true },
-    }
     api.channels = api.channels.map((channel) => ({
       ...channel,
       revenueConsentedAt: '2026-10-01T00:00:00.000Z',

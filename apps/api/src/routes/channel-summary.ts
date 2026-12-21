@@ -12,7 +12,6 @@ import type { Hono } from 'hono'
 import { recordActivityDay } from '../activity-days.ts'
 import type { ApiDependencies } from '../app.ts'
 import { summariseChannel } from '../channel-summary.ts'
-import type { Flags } from '../flags.ts'
 import { isOneOf } from '../one-of.ts'
 import {
   answerFailedRead,
@@ -22,7 +21,7 @@ import {
   type SignedIn,
 } from '../signed-in.ts'
 import { singleQueryOf } from '../single-query.ts'
-import { allowedWindowsOf, channelQueryOf, repeatedChannelQueryRefusals } from '../window-query.ts'
+import { channelQueryOf, repeatedChannelQueryRefusals } from '../window-query.ts'
 
 const summaryWindows = videoWindows.filter(
   (window): window is SummaryWindow => !isOneOf(windowsAfterPublish, window),
@@ -42,9 +41,8 @@ const repeatedSummaryRefusals = {
  */
 function summaryRequestOf(
   query: Partial<Record<keyof typeof repeatedSummaryRefusals, string>>,
-  windows: readonly SummaryWindow[],
 ): { ok: true; request: SummaryRequest } | { ok: false; error: ErrorCode } {
-  const parsed = channelQueryOf(windows, query)
+  const parsed = channelQueryOf(summaryWindows, query)
   if (!parsed.ok) return parsed
   const { visibility = 'public' } = query
   if (!isOneOf(visibilities, visibility)) return { ok: false, error: 'invalid_visibility' }
@@ -53,27 +51,19 @@ function summaryRequestOf(
 
 /**
  * GET /api/channels/:channelId/summary. It reads the earlier range (stillstats#248) where the
- * user's `compareToEarlierRange` preference is on. It reads the earlier range's days for the
- * charts' earlier line only with `release_chart_grouping` on too, since the line draws only with
- * the grouping's charts (stillstats#281), so no flag-off deploy spends a query on a line no one
- * sees. With
- * `release_date_range_picker` on, the earlier range matches the selection (stillstats#533).
+ * user's `compareToEarlierRange` preference is on, matching the selection (stillstats#533), with
+ * its every day for the charts' earlier line (stillstats#281).
  */
 export function channelSummaryRoute(
   signedIn: Hono<SignedIn>,
   { database, gateway, reporter }: ChannelReading & Pick<ApiDependencies, 'reporter'>,
-  flags: Pick<Flags, 'read'>,
 ): void {
-  const compareCharts = flags.read('release_chart_grouping')
-  // With the picker on, the earlier range matches the selection (stillstats#533).
-  const matching = flags.read('release_date_range_picker')
-  const allowedWindows = allowedWindowsOf(summaryWindows, matching)
   signedIn.get('/channels/:channelId/summary', recordActivityDay(database), async (c) => {
     const single = singleQueryOf(c.req.queries(), repeatedSummaryRefusals)
     if (!single.ok) {
       return c.json({ error: single.error } satisfies ErrorAnswer, 400)
     }
-    const parsed = summaryRequestOf(single.query, allowedWindows)
+    const parsed = summaryRequestOf(single.query)
     if (!parsed.ok) return c.json({ error: parsed.error } satisfies ErrorAnswer, 400)
     const channelId = channelIdOf(c)
     if (!channelId) return refuse(c, 'not_connected')
@@ -83,7 +73,7 @@ export function channelSummaryRoute(
       (work) => database.asUser(userId, work),
       channelId,
       parsed.request,
-      { compareCharts, matching, reporter },
+      { reporter },
     )
     if (!summary.ok) return answerFailedRead(c, summary)
     return c.json(summary.answer satisfies ChannelSummaryAnswer)

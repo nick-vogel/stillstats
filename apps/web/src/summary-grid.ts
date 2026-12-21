@@ -1,5 +1,6 @@
 import {
   type CardType,
+  type ChartCard,
   cardTypes,
   gridColumns,
   isMetricCard,
@@ -7,6 +8,7 @@ import {
 } from '@creator-analytics/api-types'
 import type { Card } from './cards.ts'
 import type { SummaryView } from './channel-summary.ts'
+import { cardChartsOf } from './metric-charts.ts'
 
 /**
  * One child of the channel summary's grid (stillstats#127): a card of the layout, its type, its
@@ -137,4 +139,45 @@ export function summaryGridOf(
  */
 export function summaryPlacesOf(layout: Readonly<Layout>): Placed<SummaryGridItem>[] {
   return placementsOf(layout.cards.map(({ type, width }, index) => itemOf(type, width, index)))
+}
+
+/**
+ * The heading over the metric cards whose chart a press adds, on a phone with the channel screen in
+ * chart-first order (stillstats#571). Draft, for Nick's word-for-word approval on its pull request.
+ */
+export const addChartHeading = 'Add a chart'
+
+/**
+ * The channel summary's order on a phone with `release_phone_controls` on (stillstats#571, #568's
+ * decision 3, `docs/research/filters-and-controls.md`, "C. Chart first"): the cards whose chart is
+ * among `shown`, the charted figures, in the layout's order, then the charts card; then the other
+ * metric cards, each in the layout's order, which "Add a chart" heads (`addChartKey`, the first of
+ * them) when any one of them has a chart among `available`, the charts that can draw, and null when
+ * none can, as revenue before consent or impressions before the stored history starts; then every other card, the Subscribers total, "Get more views" and
+ * the numbers table, in the layout's order. A card is charted when any of its charts shows: the
+ * revenue card with RPM, the Subscribers card with net subscribers. A chart shown with no card of
+ * its own in the layout puts the charts card first. A layout with no charts card, or with every
+ * chart off (`shown` empty), keeps its saved order: null. The items keep their placements, which
+ * the stylesheet reads from 40rem alone, where this order never applies. No layout data changes.
+ */
+export function chartFirstOrderOf<Item extends { type: CardType; key: string }>(
+  items: readonly Item[],
+  shown: readonly ChartCard[],
+  available: readonly ChartCard[],
+): { items: Item[]; addChartKey: string | null } | null {
+  if (shown.length === 0 || !items.some(({ type }) => type === 'charts')) return null
+  const charted = ({ type }: Item) => cardChartsOf(type).some((chart) => shown.includes(chart))
+  const lead = items.filter(charted)
+  const charts = items.filter(({ type }) => type === 'charts')
+  const add = items.filter((item) => !charted(item) && isMetricCard(item.type))
+  const rest = items.filter(
+    (item) => !charted(item) && item.type !== 'charts' && !isMetricCard(item.type),
+  )
+  const addable = add.some(({ type }) =>
+    cardChartsOf(type).some((chart) => available.includes(chart)),
+  )
+  return {
+    items: [...lead, ...charts, ...add, ...rest],
+    addChartKey: addable ? (add[0]?.key ?? null) : null,
+  }
 }

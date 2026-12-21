@@ -76,10 +76,8 @@ function shapeOf({ from, to }: CustomRange): DatesShape | null {
 
 /**
  * The **Earlier range** of the selected days, the one rule for the API's earlier read, the dates
- * under the Change switch, its name and the cards' spoken Change (stillstats#533). With
- * `release_date_range_picker` off (`matching`), the same number of days just before, as before.
- * With it on, the earlier period that matches the selection (the research doc's "Which days
- * count" table):
+ * under the Change switch, its name and the cards' spoken Change (stillstats#533): the earlier
+ * period that matches the selection (the research doc's "Which days count" table):
  *
  * - Last 12 and 24 months go back that many months from the day before the selected start, by
  *   #493 Decision 2: a missing 29 February is the 28th, and the span starts the day after.
@@ -96,9 +94,7 @@ function shapeOf({ from, to }: CustomRange): DatesShape | null {
 export function earlierRangeOf(
   window: CalendarWindow | 'custom',
   selected: CustomRange,
-  matching: boolean,
 ): EarlierRange {
-  if (!matching) return equalDaysBefore(selected)
   if (isCalendarMonthWindow(window)) {
     const months = calendarWindowMonths[window]
     const to = addDays(selected.from, -1)
@@ -135,18 +131,16 @@ export function awaitsFirstDay({ lastProcessedDay, creationDay }: ComparisonBoun
 /**
  * The comparison of the selected days (`earlierRangeOf`) for a channel with `bounds`, and whether
  * it is too new for it: an earlier range with even one day before the channel's creation day is no
- * comparison, and the cards say "Too new" over its intended dates. With `matching` on
- * (`release_date_range_picker`), a channel awaiting its first processed day has none at all: no
- * switch and no earlier read. With it off, as before, the day before its creation day, too new.
+ * comparison, and the cards say "Too new" over its intended dates. A channel awaiting its first
+ * processed day has none at all: no switch and no earlier read.
  */
 export function comparisonOf(
   window: CalendarWindow | 'custom',
   selected: CustomRange,
   bounds: ComparisonBounds,
-  matching: boolean,
 ): { earlier: EarlierRange; tooNew: boolean } | null {
-  if (matching && awaitsFirstDay(bounds)) return null
-  const earlier = earlierRangeOf(window, selected, matching)
+  if (awaitsFirstDay(bounds)) return null
+  const earlier = earlierRangeOf(window, selected)
   const { creationDay } = bounds
   return { earlier, tooNew: creationDay !== null && earlier.from < creationDay }
 }

@@ -1049,6 +1049,11 @@
   margin: 0;
 }
 
+.video-list-phone-note-popup {
+  max-height: var(--available-height);
+  overflow-y: auto;
+}
+
 /* A column heading's note behind its info button (stillstats issue 383): the button follows the
    heading's sort control on its line, the pair centred in the cell as a heading is. The button takes
    the heading's font, so 1lh is the heading's line, and the 1.5rem target's negative block margin
@@ -1138,6 +1143,94 @@
 .summary-grid
   > :where([data-card-type="charts"], [data-card-type="numbersTable"]):not(:first-child) {
   margin-top: 0.5rem;
+}
+
+/* On the channel screen with phone controls (stillstats issue 583), keep the header
+   targets a finger wide even when the wordmark, Menu and avatar just fit on one row. */
+.app:has(.controls-bar-phone + .channel-content) .app-header {
+  column-gap: 1rem;
+}
+
+.app:has(.controls-bar-phone + .channel-content) .app-header > :is(.wordmark, .header-menu-button) {
+  min-height: 2.75rem;
+}
+
+.app:has(.controls-bar-phone + .channel-content) .app-header .wordmark {
+  display: grid;
+  align-items: center;
+}
+
+.app:has(.controls-bar-phone + .channel-content) .app-header > .avatar {
+  width: 2.75rem;
+  height: 2.75rem;
+}
+
+/* Only the charted figures lead the phone grid. Keep the card and its placeholder
+   together by taking the same padding out of the head's place. */
+.signed-in-screen:has(.summary-grid[data-chart-first]) {
+  row-gap: 0.75rem;
+}
+
+.summary-grid[data-chart-first] > :has(~ [data-card-type="charts"]) {
+  --card-head-place: calc(1rem + 2px + 0.875rem * 1.6 + 0.25rem);
+}
+
+.summary-grid[data-chart-first] > :has(~ [data-card-type="charts"]) .card {
+  padding: 0.5rem 0.75rem;
+}
+
+/* The wider text column holds the sample's ratio on one line even at 320px.
+   A longer ratio still wraps and grows the row. */
+.summary-grid[data-chart-first] > [data-card-type="engagedViews"]:has(~ [data-card-type="charts"]) {
+  --card-ratio-place: calc(0.875rem * 1.4);
+  --card-line-place: calc(0.25rem + var(--card-ratio-place));
+}
+
+.summary-grid[data-chart-first]
+  > [data-card-type="engagedViews"]:has(~ [data-card-type="charts"])
+  .card-detail {
+  font-size: 0.875rem;
+}
+
+/* Hold the info and RPM targets' room in the placeholder too. */
+.summary-grid[data-chart-first]
+  > :is([data-card-type="revenue"], [data-card-type="impressions"], [data-card-type="ctr"]):has(
+    ~ [data-card-type="charts"]
+  ) {
+  --card-head-place: calc(1rem + 2px + 2.75rem + 0.25rem);
+}
+
+.summary-grid[data-chart-first] > [data-card-type="revenue"]:has(~ [data-card-type="charts"]) {
+  --card-lines-place: calc(0.25rem + 2.75rem);
+}
+
+.summary-grid[data-chart-first] .card-chosen .card-info {
+  width: 2.75rem;
+  height: 2.75rem;
+  margin-block: 0;
+}
+
+.summary-grid[data-chart-first] .card-chosen .card-choose-detail {
+  min-height: 2.75rem;
+}
+
+.summary-grid[data-chart-first] > [data-card-type="charts"] {
+  margin-top: 0;
+}
+
+/* "Add a chart" (stillstats issue 571): on a phone with release_phone_controls on, the heading over
+   the metric cards whose chart a press adds, in the chart-first order. It starts a section, at the
+   screen's gap like the charts, and takes a chart heading's size (.video-detail-section h2). Its
+   placeholder is an empty box of the same line, so the cards land where their places were. */
+.summary-grid > .summary-add-chart {
+  display: block;
+  min-height: calc(1.125rem * 1.05);
+  margin-top: 0.5rem;
+  font-family: var(--font-display);
+  font-size: 1.125rem;
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
 }
 
 /* A card's place by its type (stillstats issue 257): its head, its number's place, and the place of each smaller line its type can show,
@@ -1579,7 +1672,7 @@
   font-size: 0.8125rem;
 }
 
-/* The Change switch with the date range picker on (stillstats issue 533): a sliding toggle on the
+/* The Change switch (stillstats issue 533): a sliding toggle on the
    left, centred on the name in bold and the earlier dates under it. The native checkbox stays the
    control, its role, name, description, tab stop and Space key the browser's, laid transparent over
    the whole of the toggle's place, 44px tall, while the span after it draws the smaller track and
@@ -1759,10 +1852,73 @@
   white-space: nowrap;
 }
 
+/* Below 40rem with release_phone_controls on (stillstats issue 570): the bar scrolls away with the
+   page instead of sticking, Date range and the labelled Format select share a row when they fit and
+   Format wraps below a long date, the Change switch takes its own row, and Data through takes its
+   own line with its text visible. z-index 0 keeps the ::before border inside its stacking context
+   while letting portaled page popups paint above it if they open near the bar. */
+.controls-bar.controls-bar-phone {
+  position: relative;
+  top: auto;
+  z-index: 0;
+  padding: 0.375rem 0.625rem;
+  gap: 0.25rem 0.5rem;
+}
+
+.controls-bar-phone :is(.date-picker-field, .controls-bar-format) {
+  gap: 0;
+}
+
+.controls-bar-phone :is([data-slot="date-range-trigger"], select) {
+  min-height: 2.75rem;
+  padding-inline: 0.5rem 2rem;
+}
+
+.controls-bar-phone .toggle-switch {
+  padding-block: 0;
+  font-size: 0.875rem;
+  line-height: 1.25;
+}
+
+.controls-bar-phone .toggled-hint .switch-hint {
+  padding-block-end: 0;
+  line-height: 1.25;
+}
+
+.controls-bar-phone .processed-line .card-info {
+  width: 2.75rem;
+  height: 2.75rem;
+  margin: 0;
+}
+
+.controls-bar-phone .controls-bar-range,
+.controls-bar-phone .controls-bar-range > * {
+  flex: 1 1 auto;
+}
+
+.controls-bar-phone .controls-bar-format {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.controls-bar-phone > .hinted-switch,
+.controls-bar-phone > .list-switch {
+  flex: 1 0 100%;
+}
+
+.controls-bar-phone > .processed-line {
+  flex: 1 0 100%;
+  height: auto;
+}
+
+.controls-bar-phone .processed-line-text {
+  white-space: normal;
+}
+
 /* On a narrow screen the table scrolls sideways under its headings, the video column fixed at the
-   left. As the page scrolls past the list, a script holds the heading rows under the controls bar
-   (heading-hold.ts). Its own stacking context keeps the fixed column's layer and the moved heading
-   rows below the sticky controls bar. */
+   left. As the page scrolls past the list, a script holds the heading rows under a sticky controls
+   bar, or at the top of the viewport when the phone bar scrolls away (heading-hold.ts). Its own
+   stacking context keeps the fixed column's layer and the moved heading rows below a sticky bar. */
 .video-list-scroll {
   position: relative;
   z-index: 0;
@@ -1984,6 +2140,237 @@
   }
 }
 
+/* Below 40rem with release_phone_controls on (stillstats issue 573): the video list reads as
+   expandable rows under a "Sort by" control instead of a wide sideways-scrolling table. */
+.video-list-phone-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.video-list-sort {
+  flex: 1 1 18rem;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.video-list-phone-notes {
+  position: relative;
+  z-index: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex: none;
+}
+
+.video-list-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.video-list-heading h2 {
+  margin: 0 auto 0 0;
+}
+
+.app .video-filter-summary {
+  margin-top: -0.75rem;
+  font-size: 0.875rem;
+  color: var(--ink-soft);
+}
+
+.video-filters {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.video-filters select,
+.video-filters .button,
+.options-sheet .list-switch,
+.options-sheet .revenue-sources-button {
+  min-height: 2.75rem;
+}
+
+.video-filters .button,
+.options-sheet .revenue-sources-button {
+  padding: 0.5rem 0.75rem;
+  font-size: 0.9375rem;
+}
+
+.options-sheet .revenue-sources-button {
+  margin-inline-start: 1.6rem;
+}
+
+.video-list-phone-rows {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+
+.video-list-phone-rows:focus {
+  outline: none;
+}
+
+.video-list-phone-row {
+  display: grid;
+  gap: 0.25rem;
+  padding-block: 0.75rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.video-list-phone-row.video-list-row-marked {
+  background: var(--line);
+}
+
+/* The collapsed summary is one link through .video-list-phone-title::after, with the disclosure
+   button raised above it (card-is-one-link.md); expanded details stay outside so tapping them does
+   not navigate away. */
+.video-list-phone-summary {
+  position: relative;
+  display: grid;
+  gap: 0.25rem;
+}
+
+.video-list-phone-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.video-list-phone-title-wrap {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 500;
+}
+
+.video-list-phone-title {
+  color: inherit;
+}
+
+.video-list-phone-title::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.video-list-phone-sort-figure {
+  flex: 0 0 auto;
+  max-width: 45%;
+  text-align: end;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.video-list-phone-sort-figure.video-list-not-processed {
+  font-family: var(--font-body);
+  font-size: 0.875rem;
+}
+
+.video-list-phone-sub {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+}
+
+.video-list-phone-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+  min-width: 0;
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+}
+
+.video-list-phone-meta-number {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.video-list-phone-disclosure {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: none;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.video-list-phone-disclosure:hover {
+  color: var(--ink);
+  border-color: var(--ink-soft);
+}
+
+.video-list-phone-disclosure:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.video-list-phone-row .placeholder-line {
+  height: 1.5rem;
+}
+
+.video-list-phone-chevron {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.video-list-phone-disclosure[aria-expanded="true"] .video-list-phone-chevron {
+  transform: rotate(180deg);
+}
+
+.video-list-phone-details {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0.25rem 0 0;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line);
+}
+
+.video-list-phone-figure {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: 0.9375rem;
+}
+
+.video-list-phone-figure dt {
+  color: var(--ink-soft);
+  min-width: 0;
+}
+
+.video-list-phone-figure dd {
+  margin: 0;
+  text-align: end;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.video-list-phone-figure dd.video-list-no-data,
+.video-list-phone-figure dd.video-list-not-processed {
+  font-family: var(--font-body);
+}
+
 .video-detail {
   display: grid;
   gap: 1.5rem;
@@ -2069,6 +2456,48 @@
   display: grid;
   gap: 0.75rem;
   min-width: 0;
+}
+
+/* One video's point on a phone with release_phone_retention on (stillstats issue 576): under the
+   share still watching, the point's time and values, then "Go to" and the time, 44px tall to take a
+   tap, wrapping under the values when they fill the row. The row holds the place of two lines of
+   values, the gap and "Go to" with no point too, packed to its top, so a finger's press on the
+   relative retention plot below picks a point and grows nothing above it: grown, the row slid the
+   plot from under the finger before its click (stillstats issue 576, attack 1). A value that wraps
+   to a third line still shows whole. */
+.retention-point {
+  display: grid;
+  font-size: 0.9375rem;
+}
+
+/* The shown row and the row at its longest share one cell, so the cell is the taller of the two. */
+.retention-point-shown,
+.retention-point-size {
+  grid-area: 1 / 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: start;
+  gap: 0.5rem 1rem;
+  min-width: 0;
+}
+
+.retention-point-size {
+  visibility: hidden;
+}
+
+.retention-point-value {
+  margin: 0;
+}
+
+.retention-point-time {
+  font-weight: 600;
+}
+
+.retention-point .retention-point-go {
+  min-height: 2.75rem;
+  padding: 0.5rem 1rem;
+  font-size: 0.9375rem;
 }
 
 /* From 60rem wide, the player takes a column beside
@@ -2578,7 +3007,7 @@
   border-top: 2px dashed var(--ink-soft);
 }
 
-/* The chart mode and, under release_chart_grouping, the "Group by" control beside it, on one row
+/* The chart mode and, on the channel summary, the "Group by" control beside it, on one row
    that wraps on a narrow screen, their buttons level along the bottom. */
 .metric-charts-toolbar {
   display: flex;
@@ -2683,6 +3112,48 @@
 .comparison-legend-detail {
   color: var(--ink-soft);
   font-size: 0.875rem;
+}
+
+/* Retention's picks on a phone with release_phone_retention on (stillstats issue 576), in the
+   legend's place before the candidate list: the count, then each pick a row of its swatch, its title
+   over its read date, and its Remove button, 44px tall to take a tap. The place holds the count and
+   5 rows, so a pick or a removal moves nothing below it while each title fits its row. The swatch
+   keeps its column with no curve drawn, so every title starts at the same edge. */
+.comparison-picks-place {
+  min-height: calc(1lh + 0.5rem + 5 * 2.75rem + 4 * 0.5rem);
+}
+
+.comparison-picked {
+  margin: 0 0 0.5rem;
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+}
+
+.comparison-picks li {
+  display: grid;
+  grid-template-columns: 0.75em minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 2.75rem;
+}
+
+.comparison-pick-swatch {
+  display: flex;
+}
+
+.comparison-pick-swatch .launch-swatch {
+  margin-inline-end: 0;
+}
+
+.comparison-pick-text {
+  display: grid;
+  min-width: 0;
+}
+
+.comparison-picks .comparison-pick-remove {
+  min-height: 2.75rem;
+  padding: 0.5rem 1rem;
+  font-size: 0.9375rem;
 }
 
 .comparison-controls {
@@ -3091,9 +3562,9 @@
 }
 
 /* The charts' mode buttons: their 0.9375rem text at line height 1, their padding and border. The
-   charts placeholder holds it where the charts are expected to offer Day alone, and with
-   release_chart_grouping off; otherwise it holds the toolbar's place below (stillstats issue
-   357). Neither holds the buttons where they do not land (stillstats issue
+   charts placeholder holds it where the charts are expected to offer Day alone, as on the video
+   detail; otherwise it holds the toolbar's place below (stillstats issue 357). Neither holds the
+   buttons where they do not land (stillstats issue
    391). */
 .placeholder-toolbar {
   width: min(14rem, 100%);
@@ -3577,6 +4048,157 @@
 .placeholder-charts-empty {
   width: min(16rem, 100%);
   height: calc(0.9375rem * 1.6);
+}
+
+/* The first chart's heading on a phone with `release_phone_controls` on (stillstats issue 572):
+   the heading, then the Chart options button at the row's end, centred on each other. The button
+   is a quiet button at the toggles' 0.9375rem and 2.75rem tall for a finger. It is never wider than
+   8.75rem, so its longest name, "Quarterly · Running total", wraps to two lines inside it ("Running
+   total" measured 91px in Switzer, of its 94px), and its 0.375rem block padding keeps one line and
+   two lines alike at 2.75rem. That leaves a 320px window's heading 132px, enough for "Engaged
+   views" (110px) or "Subscribers" (93px) on a line, so a long heading wraps beside the button and
+   never runs into it; the heading never shrinks below its longest word. Its place in the
+   placeholder is as tall, so the row holds still whatever the button names. With no chart to head,
+   the button takes a row of its own. */
+.metric-chart-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.metric-chart-heading > :first-child {
+  flex: 1 1 auto;
+  min-width: min-content;
+}
+
+.app .options-sheet-button {
+  flex: none;
+  max-width: 8.75rem;
+  min-height: 2.75rem;
+  padding: 0.375rem 0.625rem;
+  font-size: 0.9375rem;
+  line-height: 1;
+  text-align: start;
+}
+
+.metric-charts-options {
+  display: flex;
+}
+
+.placeholder-options-button {
+  flex: none;
+  width: 7.5rem;
+  height: 2.75rem;
+  border-radius: 999px;
+}
+
+/* The phone's options sheet (stillstats issue 572), the Chart options sheet first and the video
+   list's Filters and Columns after it: a modal sheet from the bottom, as the date range picker's
+   (stillstats issue 498), on the same surface and radius. The title and Close stay at its top and
+   Done at its foot while the choices scroll between them, the sheet is never taller than the screen
+   less 3rem, and its foot clears the device's bottom inset. Its portal sits outside `.app`, so its
+   buttons take their sizes here rather than from `.app .button`. Each group's name sits above it
+   as "Group by"'s label does. */
+.options-sheet {
+  --sheet-inset: 1rem;
+  max-height: calc(100dvh - 3rem);
+  border-radius: 1.375rem 1.375rem 0 0;
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
+  background: var(--bg-end);
+}
+
+.options-sheet-header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-inline: var(--sheet-inset);
+  padding: 0.875rem 0 0.75rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.options-sheet-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.5625rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.08;
+  color: var(--ink);
+}
+
+.options-sheet-close {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  margin-inline-end: -0.25rem;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.options-sheet-close:hover {
+  background: var(--bg-glow);
+  color: var(--ink);
+}
+
+.options-sheet-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: grid;
+  align-content: start;
+  gap: 1.25rem;
+  padding: 1rem var(--sheet-inset);
+}
+
+.options-sheet-label {
+  display: block;
+  margin-bottom: 0.35rem;
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+}
+
+.options-sheet .chart-toggles .button,
+.options-sheet .metric-charts-modes .button {
+  min-height: 2.75rem;
+  padding: 0.5rem 1rem;
+  font-size: 0.9375rem;
+}
+
+/* A segmented control in the sheet, such as "Group by": each segment a 44px target, its label
+   centred, and with less inline padding than the toolbar's, so four segments fit a 320px window's
+   sheet inside their border. The toolbar's and its placeholder's segments keep their own sizes. */
+.options-sheet [data-slot="radio-group-item"] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  padding-inline: 0.5rem;
+}
+
+.options-sheet-footer {
+  flex: none;
+  display: flex;
+  margin-inline: var(--sheet-inset);
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line);
+}
+
+.options-sheet .options-sheet-done {
+  flex: 1 1 auto;
+  min-height: 2.75rem;
+  padding: 0.75rem 1.4rem;
+  font-size: 1rem;
 }
 
 /* A charts card that shares its row with a taller card, the numbers table, grows to the row: its
@@ -4501,8 +5123,9 @@
   }
 }
 
-/* The shared date range picker (stillstats issue 498): anchored panel on desktop (>= 40rem) and
-   modal bottom sheet on phones. Direction C keeps Recent beside the year of months (stillstats
+/* The shared date range picker (stillstats issue 498): anchored panel on desktop (at least 40rem
+   wide and tall) and modal bottom sheet on phones and short screens (stillstats issue 608), whose
+   inside follows the width alone. Direction C keeps Recent beside the year of months (stillstats
    issue 499) on desktop and stacked above it on phones, with the header and action rows pinned
    around the scrollable choices on short screens. Uses visual system tokens only (ADR 0014).
    Its look and proportions follow the direction C prototype (stillstats issue 526): a white

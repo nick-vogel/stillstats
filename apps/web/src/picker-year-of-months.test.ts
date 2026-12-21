@@ -10,7 +10,6 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import { track } from './analytics.ts'
 import {
   click,
-  dateRangeTriggerIn,
   fakeChannel,
   pickerApi,
   pickerDialog,
@@ -149,26 +148,9 @@ const wholeMonths2026 = [
 ].map(([label, name]) => ({ label, dates: null, name }))
 
 describe("the picker's year of months (stillstats#499)", () => {
-  test('release_date_range_picker gates the year of months: on, the picker holds the year and its months; off, the page shows no year of months', async () => {
-    readerLocale('en-GB')
-    pickerApi(true, { lastProcessedDay: '2026-12-12', creationDay: '2022-05-03' })
-    rendered = await renderApp('?window=last28')
-    await openPicker()
-    expect(shownYear()).toBe('2026')
-    expect(monthButtons().length).toBe(12)
-    rendered.unmount()
-    rendered = null
-
-    pickerApi(false, { lastProcessedDay: '2026-12-12', creationDay: '2022-05-03' })
-    rendered = await renderApp('?window=last28')
-    expect(dateRangeTriggerIn(rendered.container)).toBeNull()
-    expect(document.querySelector('[data-slot="picker-year"]')).toBeNull()
-    expect(document.querySelector('button[aria-label="Previous year"]')).toBeNull()
-  })
-
   test('with data through 12 December 2026 for a channel created in 2022 the grid opens on 2026, December shows 1 to 12, and the buttons are 2026 to date, spoken by its name then its dates, 2025 and 2024', async () => {
     readerLocale('en-GB')
-    pickerApi(true, { lastProcessedDay: '2026-12-12', creationDay: '2022-05-03' })
+    pickerApi({ lastProcessedDay: '2026-12-12', creationDay: '2022-05-03' })
     rendered = await renderApp('?window=last28')
     await openPicker()
 
@@ -192,7 +174,7 @@ describe("the picker's year of months (stillstats#499)", () => {
 
   test('the year arrows browse without a read, an event or a change of address', async () => {
     readerLocale('en-GB')
-    const api = pickerApi(true, { lastProcessedDay: '2026-12-12', creationDay: '2022-05-03' })
+    const api = pickerApi({ lastProcessedDay: '2026-12-12', creationDay: '2022-05-03' })
     rendered = await renderApp('?window=last90')
     vi.mocked(track).mockClear()
     const pushState = vi.spyOn(window.history, 'pushState')
@@ -227,7 +209,7 @@ describe("the picker's year of months (stillstats#499)", () => {
 
   test('November applies at once: it writes its custom range address once, sends the window change, closes the picker and names November 2026 in the field', async () => {
     readerLocale('en-GB')
-    pickerApi(true, { lastProcessedDay: '2026-12-12', creationDay: '2022-05-03' })
+    pickerApi({ lastProcessedDay: '2026-12-12', creationDay: '2022-05-03' })
     rendered = await renderApp('?window=last28')
     vi.mocked(track).mockClear()
     const pushState = vi.spyOn(window.history, 'pushState')
@@ -251,7 +233,7 @@ describe("the picker's year of months (stillstats#499)", () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2026-12-13T12:00:00Z'))
     readerLocale('en-GB')
-    pickerApi(true, { lastProcessedDay: '2026-12-12', creationDay: '2022-05-03' })
+    pickerApi({ lastProcessedDay: '2026-12-12', creationDay: '2022-05-03' })
     rendered = await renderApp('?window=last28')
 
     await openPicker()
@@ -269,7 +251,7 @@ describe("the picker's year of months (stillstats#499)", () => {
   test("a month takes the custom range's navigation: the list goes to its first page, a video's detail keeps its page, and Audience keeps the list's window to return to", async () => {
     readerLocale('en-GB')
     const bounds = { lastProcessedDay: '2026-12-12', creationDay: '2022-05-03' }
-    const api = pickerApi(true, bounds)
+    const api = pickerApi(bounds)
     api.pageCount = 3
     rendered = await renderApp('?window=last28&page=2')
     await openPicker()
@@ -278,7 +260,7 @@ describe("the picker's year of months (stillstats#499)", () => {
     rendered.unmount()
     rendered = null
 
-    pickerApi(true, bounds).pageCount = 3
+    pickerApi(bounds).pageCount = 3
     rendered = await renderApp('videos/video-1?window=last28&page=2')
     await openPicker()
     await click(monthButton('Nov'))
@@ -288,7 +270,7 @@ describe("the picker's year of months (stillstats#499)", () => {
     rendered.unmount()
     rendered = null
 
-    pickerApi(true, bounds)
+    pickerApi(bounds)
     rendered = await renderApp('audience?window=last28')
     await openPicker()
     await click(monthButton('Nov'))
@@ -299,7 +281,7 @@ describe("the picker's year of months (stillstats#499)", () => {
 
   test('a channel created on 8 December 2026 gets December as 8 to 12 alone, with no November, no year button for 2026 and no 2025', async () => {
     readerLocale('en-GB')
-    pickerApi(true, { lastProcessedDay: '2026-12-12', creationDay: '2026-12-08' })
+    pickerApi({ lastProcessedDay: '2026-12-12', creationDay: '2026-12-08' })
     rendered = await renderApp('?window=last28')
     await openPicker()
 
@@ -314,7 +296,7 @@ describe("the picker's year of months (stillstats#499)", () => {
 
   test('browsed back to its first year, a channel created on 3 May 2022 keeps 2026 to date, 2025 and 2024 one press away under Part of 2022, spoken by its name then its dates, and browsed forward again the extra row goes', async () => {
     readerLocale('en-GB')
-    pickerApi(true, { lastProcessedDay: '2026-12-12', creationDay: '2022-05-03' })
+    pickerApi({ lastProcessedDay: '2026-12-12', creationDay: '2022-05-03' })
     rendered = await renderApp('?window=last28')
     await openPicker()
     const latestThree = [
@@ -379,7 +361,7 @@ describe("the picker's year of months (stillstats#499)", () => {
     rendered.unmount()
     rendered = null
 
-    pickerApi(true, { lastProcessedDay: '2026-12-12', creationDay: '2022-05-03' })
+    pickerApi({ lastProcessedDay: '2026-12-12', creationDay: '2022-05-03' })
     rendered = await renderApp('?window=last28')
     await openPicker()
     for (let step = 0; step < 4; step += 1) await click(arrow('Previous year'))
@@ -401,7 +383,7 @@ describe("the picker's year of months (stillstats#499)", () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2027-01-02T12:00:00Z'))
     readerLocale('en-GB')
-    pickerApi(true, { lastProcessedDay: '2026-12-30', creationDay: '2022-05-03' })
+    pickerApi({ lastProcessedDay: '2026-12-30', creationDay: '2022-05-03' })
     rendered = await renderApp('?window=last28')
     await openPicker()
 
@@ -421,7 +403,7 @@ describe("the picker's year of months (stillstats#499)", () => {
 
   test('when January and the year to date cover the same days, January stays and the year button goes', async () => {
     readerLocale('en-GB')
-    pickerApi(true, { lastProcessedDay: '2027-01-03', creationDay: '2022-05-03' })
+    pickerApi({ lastProcessedDay: '2027-01-03', creationDay: '2022-05-03' })
     rendered = await renderApp('?window=last28')
     await openPicker()
 
@@ -437,7 +419,7 @@ describe("the picker's year of months (stillstats#499)", () => {
 
   test('a channel created after its last processed day, and a picker before the bounds land, show no year of months', async () => {
     readerLocale('en-GB')
-    pickerApi(true, { lastProcessedDay: '2026-12-12', creationDay: '2026-12-15' })
+    pickerApi({ lastProcessedDay: '2026-12-12', creationDay: '2026-12-15' })
     rendered = await renderApp('?window=last28')
     await openPicker()
     expect(document.querySelector('[role="dialog"] [data-slot="picker-recent"]')).not.toBeNull()
@@ -445,7 +427,7 @@ describe("the picker's year of months (stillstats#499)", () => {
     rendered.unmount()
     rendered = null
 
-    const api = pickerApi(true, { lastProcessedDay: '2026-12-12', creationDay: '2022-05-03' })
+    const api = pickerApi({ lastProcessedDay: '2026-12-12', creationDay: '2022-05-03' })
     const summary = api.hold('GET /api/channels/c-1/summary')
     const videos = api.hold('GET /api/channels/c-1/videos')
     rendered = await renderApp('?window=last28')
@@ -459,7 +441,7 @@ describe("the picker's year of months (stillstats#499)", () => {
 
   test('with no creation day the earlier years stay open, as the Calendar leaves its lower bound open, and the latest three stay under the year on view', async () => {
     readerLocale('en-GB')
-    pickerApi(true, { lastProcessedDay: '2026-12-12', creationDay: null })
+    pickerApi({ lastProcessedDay: '2026-12-12', creationDay: null })
     rendered = await renderApp('?window=last28')
     await openPicker()
     for (let step = 0; step < 10; step += 1) await click(arrow('Previous year'))
@@ -482,7 +464,7 @@ describe("the picker's year of months (stillstats#499)", () => {
 describe('naming what is pinned (stillstats#499)', () => {
   test('a custom range of 1 to 30 November picked in the Calendar checks November and focuses it on reopening', async () => {
     readerLocale('en-GB')
-    pickerApi(true, { lastProcessedDay: '2026-12-12', creationDay: '2022-05-03' })
+    pickerApi({ lastProcessedDay: '2026-12-12', creationDay: '2022-05-03' })
     rendered = await renderApp('?window=last28')
     const picker = await openPicker()
     const customAction = [...picker.querySelectorAll<HTMLButtonElement>('button')].find(
@@ -512,7 +494,7 @@ describe('naming what is pinned (stillstats#499)', () => {
   test('reopening on a pinned month or year opens on its year with it checked, and any other range opens on the year of the last processed day', async () => {
     readerLocale('en-GB')
     const bounds = { lastProcessedDay: '2026-12-12', creationDay: '2022-05-03' }
-    pickerApi(true, bounds)
+    pickerApi(bounds)
     rendered = await renderApp('?window=custom&from=2024-11-01&to=2024-11-30')
     await openPicker()
     expect(shownYear()).toBe('2024')
@@ -524,7 +506,7 @@ describe('naming what is pinned (stillstats#499)', () => {
     rendered.unmount()
     rendered = null
 
-    pickerApi(true, bounds)
+    pickerApi(bounds)
     rendered = await renderApp('?window=custom&from=2023-01-01&to=2023-12-31')
     expect(requirePickerField().textContent?.trim()).toBe('2023')
     await openPicker()
@@ -537,7 +519,7 @@ describe('naming what is pinned (stillstats#499)', () => {
     rendered.unmount()
     rendered = null
 
-    pickerApi(true, bounds)
+    pickerApi(bounds)
     rendered = await renderApp('?window=custom&from=2024-11-02&to=2024-11-30')
     await openPicker()
     expect(shownYear()).toBe('2026')
@@ -553,7 +535,7 @@ describe('naming what is pinned (stillstats#499)', () => {
       ].map((button) => button.getAttribute('aria-label') ?? textOf(button))
     const checks = () => requirePickerDialog().querySelectorAll('.date-picker-check svg').length
 
-    pickerApi(true, bounds)
+    pickerApi(bounds)
     rendered = await renderApp('?window=custom&from=2026-11-01&to=2026-11-30')
     await openPicker()
     expect(pressed()).toEqual(['November 2026'])
@@ -564,7 +546,7 @@ describe('naming what is pinned (stillstats#499)', () => {
     rendered.unmount()
     rendered = null
 
-    pickerApi(true, bounds)
+    pickerApi(bounds)
     rendered = await renderApp('?window=custom&from=2023-01-01&to=2023-12-31')
     await openPicker()
     expect(pressed()).toEqual(['All of 2023'])
@@ -572,7 +554,7 @@ describe('naming what is pinned (stillstats#499)', () => {
     rendered.unmount()
     rendered = null
 
-    pickerApi(true, bounds)
+    pickerApi(bounds)
     rendered = await renderApp('?window=custom&from=2024-11-02&to=2024-11-30')
     await openPicker()
     expect(pressed()).toEqual(['Custom range'])
@@ -581,7 +563,7 @@ describe('naming what is pinned (stillstats#499)', () => {
 
   test("a change of channel drops the old channel's bounds: the year of months waits for the new channel's", async () => {
     readerLocale('en-GB')
-    const api = pickerApi(true, { lastProcessedDay: '2026-12-12', creationDay: '2019-02-28' })
+    const api = pickerApi({ lastProcessedDay: '2026-12-12', creationDay: '2019-02-28' })
     const secondChannel = { ...fakeChannel, id: 'c-2', title: 'Second channel' }
     api.channels = [fakeChannel, secondChannel]
     let releaseSecond: () => void = () => {}
@@ -630,7 +612,7 @@ describe('naming what is pinned (stillstats#499)', () => {
 describe('view changes under an open picker (stillstats#521)', () => {
   test('browser Back then Forward under an open picker leaves it closed and resets the browsed year on next open', async () => {
     readerLocale('en-GB')
-    pickerApi(true, { lastProcessedDay: '2026-12-12', creationDay: '2022-05-03' })
+    pickerApi({ lastProcessedDay: '2026-12-12', creationDay: '2022-05-03' })
     rendered = await renderApp('?window=last7')
 
     const firstOpen = await openPicker()

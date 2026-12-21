@@ -39,8 +39,8 @@ export type ChartCard = (typeof chartCards)[number]
 
 /**
  * The charts the old single `chartCard` takes: the six charts before the views chart
- * (stillstats#293). The previous release's web app, its only reader, draws only these, and the
- * database's check on the column holds only these. A chart added after them is a chart choice's
+ * (stillstats#293). The database's check on the column holds only these, and the API still accepts
+ * only these from a web app of an earlier release. A chart added after them is a chart choice's
  * alone.
  */
 export const singleChartCards = [
@@ -100,16 +100,15 @@ export interface Preferences {
   /**
    * The chart choice: the set of charts the creator chose, in the fixed chart order of
    * `chartCards`. An empty set means every chart turned off. Unsaved, the web app reads the old
-   * `chartCard` as a set of one (stillstats#289).
+   * `chartCard` as a set of one (stillstats#289). A choice saves this set alone (stillstats#298).
    */
   chartChoice?: ChartCard[]
   /**
    * The one chart a screen too small to stack the charts showed, before the chart choice became a
-   * set. The web app reads the chart choice instead, and keeps writing the choice's first chart in
-   * the fixed chart order here only so the previous release's web app, which reads this key, opens
-   * on a chart the creator chose. The contract ticket stillstats#298 stops writing it, as the view
-   * was kept beside the layout until stillstats#126's remove release. It takes only the charts that
-   * release draws (`singleChartCards`), so a choice of the views chart alone writes none.
+   * set. Read only: the web app no longer writes it (stillstats#298), so `PreferencesUpdate` leaves
+   * it out, and reads a saved one with no chart choice as a set of one, since a creator who has not
+   * pressed a chart since the set holds only this. The API still accepts it from a web app of an
+   * earlier release still open in a tab.
    */
   chartCard?: SingleChartCard
   /**
@@ -180,5 +179,8 @@ export function preferencesAnswerOf(saved: Preferences): PreferencesAnswer {
  */
 export type PreferencesAnswer = Preferences
 
-/** The body of PUT /api/me/preferences: the values to save. A key left out keeps its value. */
-export type PreferencesUpdate = Preferences
+/**
+ * The body of PUT /api/me/preferences the web app sends: the values to save. A key left out keeps
+ * its value. The old `chartCard` is no key the app writes (stillstats#298).
+ */
+export type PreferencesUpdate = Omit<Preferences, 'chartCard'>

@@ -2037,33 +2037,32 @@ test('the since publish table announces its sort, engaged views highest first by
 
 describe('the controls bar', () => {
   const bounds = { creationDay: '2019-03-12', lastProcessedDay: '2026-10-07' }
-  // Across a year, so the compact button's text holds the year on both ends whatever the clock's.
+  // Across a year, so the picker trigger's text holds the year on both ends whatever the clock's.
   const range = { from: '2025-12-28', to: '2026-01-04' }
   const onCustom: Route = { ...defaultRoute, window: 'custom', range }
 
-  test('on a custom range, offers it between the last 365 days and the publish day, with the compact button beside it and no date field in the bar', () => {
+  test('on a custom range, renders the date range picker field naming the range with no date field in the bar', () => {
     const markup = renderToStaticMarkup(
       createElement(ControlsBar, { route: onCustom, navigate: noop, bounds }),
     )
 
-    expect(markup).toMatch(
-      /<option[^>]*value="last365">Last 365 days<\/option><option[^>]*value="custom" selected="">Custom range<\/option><option[^>]*value="first1">Publish day<\/option>/,
-    )
-    const button = /<button[^>]*aria-label="([^"]*)"[^>]*>([^<]*)<\/button>/.exec(markup)
-    expect(button?.[1]).toMatch(/^Custom range, .*2025.* to .*2026$/)
-    expect(button?.[2]).toMatch(/^.*2025.* to .*2026$/)
-    expect(markup).toMatch(/<button[^>]*aria-expanded="false"[^>]*aria-label="Custom range, /)
+    expect(markup).not.toContain('<select')
+    expect(markup).toMatch(/data-slot="date-range-trigger"/)
+    expect(markup).toMatch(/aria-expanded="false"/)
+    expect(markup).toMatch(/aria-label="Date range, .*2025.* to .*2026"/)
+    expect(markup).toMatch(/>.*2025.* to .*2026</)
     expect(markup).not.toContain('type="date"')
     expect(markup).not.toContain('>Apply<')
   })
 
-  test('on a calendar window, shows no compact button and no date field', () => {
+  test('on a calendar window, renders the date range picker field for the window with no date field', () => {
     const markup = renderToStaticMarkup(
       createElement(ControlsBar, { route: defaultRoute, navigate: noop, bounds }),
     )
 
-    expect(markup).toMatch(/<option[^>]*value="custom">Custom range<\/option>/)
-    expect(markup).not.toContain('<button')
+    expect(markup).not.toContain('<select')
+    expect(markup).toMatch(/data-slot="date-range-trigger"/)
+    expect(markup).toMatch(/aria-label="Date range, Last 28 days"/)
     expect(markup).not.toContain('type="date"')
     expect(markup).not.toContain('>Apply<')
   })
@@ -2252,7 +2251,7 @@ describe('the average sentence above the video list', () => {
         markedVideoId: null,
         onRowHover: noop,
         controlsBar: undefined,
-        onTableRead: noop,
+        onListRead: noop,
       }),
     )
   }
@@ -2321,7 +2320,7 @@ describe('the RPM column of the video list', () => {
         markedVideoId: null,
         onRowHover: noop,
         controlsBar: undefined,
-        onTableRead: noop,
+        onListRead: noop,
       }),
     )
   }
@@ -2477,7 +2476,7 @@ describe('the video list in Revenue only (stillstats#103)', () => {
         markedVideoId: null,
         onRowHover: noop,
         controlsBar: undefined,
-        onTableRead: noop,
+        onListRead: noop,
       }),
     )
   }
