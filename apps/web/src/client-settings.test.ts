@@ -71,18 +71,19 @@ describe('a feature behind a flag', () => {
     expect((await renderFeature()).textContent).toBe('')
   })
 
-  test.for(['release_phone_controls', 'release_phone_retention'] as const)(
-    'reads %s by its name alone, as the fake API carries it',
-    async (name) => {
-      const api = installFakeApi()
-      expect(typeof api.clientSettings.flags[name]).toBe('boolean')
+  test.for([
+    'release_phone_controls',
+    'release_phone_retention',
+    'release_average_viewed',
+  ] as const)('reads %s by its name alone, as the fake API carries it', async (name) => {
+    const api = installFakeApi()
+    expect(typeof api.clientSettings.flags[name]).toBe('boolean')
 
-      api.clientSettings = { ...api.clientSettings, flags: { [name]: true } }
-      const settings = await readClientSettings()
+    api.clientSettings = { ...api.clientSettings, flags: { [name]: true } }
+    const settings = await readClientSettings()
 
-      expect(flagOf(settings, name)).toBe(true)
-    },
-  )
+    expect(flagOf(settings, name)).toBe(true)
+  })
 
   test('reads only a name the registry holds: any other name is a type error', async () => {
     const api = installFakeApi()
