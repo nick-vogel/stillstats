@@ -10,7 +10,8 @@ import {
 } from './whats-new.ts'
 
 /**
- * "What's new": every highlight in the build, newest release first (`virtual:highlights`), each
+ * "What's new": every highlight in the build, newest release first (`virtual:highlights`, which
+ * only this lazy screen imports, so the titles and descriptions load with it), each
  * with its title, its description, a link to its release page on the site, and a link to its
  * screen, followed in place on the channel on view, when it has one. With no highlight in the
  * build, one line says so. It reads no channel, so it shows for a creator with none. The sidebar

@@ -23,6 +23,13 @@ export interface BuiltHighlight {
   screen?: string
 }
 
+/**
+ * The newest highlight's release and that release's day, as the build hands them to the web app
+ * (`virtual:newest-highlight`, from highlights-plugin.ts): all the banner and the saved marker read,
+ * so the app's first load carries no highlight's title or description.
+ */
+export type NewestHighlight = Pick<BuiltHighlight, 'release' | 'releaseDate'>
+
 // The screen's copy, for Nick's approval at creator-analytics#577's review. Change it only with
 // Nick.
 export const whatsNewHeading = whatsNewLinkText
@@ -87,29 +94,26 @@ function isNewerThanMarker(version: string, marker: string | undefined): boolean
 /**
  * The release the "What's new" banner announces, or null for no banner: the newest release with a
  * highlight, when it is newer than the marker and its day is after the day the account was created,
- * in UTC. `highlights` are newest release first, as the build hands them over, so a release with
- * no highlight never brings one.
+ * in UTC. `newest` is that release, null with no highlight in the build, so a release with no
+ * highlight never brings one.
  */
 export function bannerReleaseOf(
-  highlights: readonly BuiltHighlight[],
+  newest: NewestHighlight | null,
   marker: string | undefined,
   accountCreatedAt: string,
 ): string | null {
-  const [newest] = highlights
-  if (newest === undefined || !isNewerThanMarker(newest.release, marker)) return null
+  if (newest === null || !isNewerThanMarker(newest.release, marker)) return null
   return newest.releaseDate > accountCreatedAt.slice(0, 10) ? newest.release : null
 }
 
 /**
  * The marker to save once the creator has seen "What's new": the newest highlighted release, or
- * undefined when the marker is already there or past it, so an open never moves it back.
+ * undefined with none, or when the marker is already there or past it, so an open never moves it
+ * back.
  */
 export function markerAfterOpen(
-  highlights: readonly BuiltHighlight[],
+  newest: NewestHighlight | null,
   marker: string | undefined,
 ): string | undefined {
-  const [newest] = highlights
-  return newest !== undefined && isNewerThanMarker(newest.release, marker)
-    ? newest.release
-    : undefined
+  return newest !== null && isNewerThanMarker(newest.release, marker) ? newest.release : undefined
 }

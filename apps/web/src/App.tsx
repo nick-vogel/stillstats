@@ -1,4 +1,4 @@
-import highlights from 'virtual:highlights'
+import newestHighlight from 'virtual:newest-highlight'
 import type {
   AppBootstrap,
   BillingPlan,
@@ -1074,7 +1074,7 @@ export function App({
   // screen it opens. Its release is null for no banner.
   const bannerRelease =
     session.state === 'signed-in' && preferencesRead && !route.whatsNew
-      ? bannerReleaseOf(highlights, saved?.whatsNewMarker, session.user.createdAt)
+      ? bannerReleaseOf(newestHighlight, saved?.whatsNewMarker, session.user.createdAt)
       : null
 
   // "What's new" on view, by any path (the sidebar, the header's Menu, the banner or the address),
@@ -1082,7 +1082,7 @@ export function App({
   // preferences read lands, whose marker may already be there or past it, and never back.
   const markerToSave =
     session.state === 'signed-in' && preferencesRead && route.whatsNew
-      ? markerAfterOpen(highlights, saved?.whatsNewMarker)
+      ? markerAfterOpen(newestHighlight, saved?.whatsNewMarker)
       : undefined
   // Once per visit to the screen: a failed save puts the old marker back, and a second try then
   // would follow every failure with another.

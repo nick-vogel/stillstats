@@ -2,11 +2,14 @@
 // ones the page loads or preloads, so an import moved behind a dynamic import passes however large
 // it is. It builds with the released notes, as the API image does, but without the GlitchTip DSN
 // the image's build carries. The PR for stillstats#220 shows it red on a build with a 70 KB import
-// added to the entry.
-import { mkdtemp, readFile, rm, stat } from 'node:fs/promises'
+// added to the entry. The highlight test looks for each description as the release content package
+// writes it, and checks first that each one is in some built file, so a description the minifier
+// re-encodes turns it red rather than passing unseen. It checks the released highlights only.
+import { mkdtemp, readdir, readFile, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { packageContentRoot, readReleaseContent } from '@creator-analytics/releases'
 import { build } from 'vite'
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest'
 import {
@@ -39,9 +42,19 @@ afterAll(async () => {
   if (webRoot) await rm(webRoot, { recursive: true, force: true })
 })
 
+/** The scripts the built page loads or preloads, by their URLs. */
+async function builtInitialScripts(): Promise<string[]> {
+  return initialScriptsIn(await readFile(join(webRoot, 'index.html'), 'utf8'))
+}
+
+/** A built file's text, by its URL under /app. */
+function builtFile(url: string): Promise<string> {
+  return readFile(join(webRoot, url.replace(/^\/app\//, '')), 'utf8')
+}
+
 describe("the web app's initial JavaScript, as the build writes it", () => {
   test('stays within its budget', async () => {
-    const scripts = initialScriptsIn(await readFile(join(webRoot, 'index.html'), 'utf8'))
+    const scripts = await builtInitialScripts()
     const files = await Promise.all(
       scripts.map(async (url) => ({
         url,
@@ -51,6 +64,25 @@ describe("the web app's initial JavaScript, as the build writes it", () => {
 
     expect(scripts.some((url) => /\/index-[^/]+\.js$/.test(url))).toBe(true)
     expect(initialJavaScriptOverBudget(files, initialJavaScriptBudget)).toBeUndefined()
+  })
+
+  // Only the lazy "What's new" screen reads a highlight's title and description. In the initial
+  // JavaScript, every release's highlights would add to it for good.
+  test("holds no highlight's description, which only the lazy What's new screen loads", async () => {
+    const { highlights } = readReleaseContent(packageContentRoot)
+    const assets = await readdir(join(webRoot, 'assets'))
+    const built = await Promise.all(
+      assets.filter((name) => name.endsWith('.js')).map((name) => builtFile(`/app/assets/${name}`)),
+    )
+    const initial = await Promise.all((await builtInitialScripts()).map(builtFile))
+    const inAny = (files: string[]) =>
+      highlights
+        .filter(({ html }) => files.some((code) => code.includes(html)))
+        .map(({ name }) => name)
+
+    expect(highlights.length).toBeGreaterThan(0)
+    expect(inAny(built)).toEqual(highlights.map(({ name }) => name))
+    expect(inAny(initial)).toEqual([])
   })
 })
 
