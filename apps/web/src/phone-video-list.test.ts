@@ -587,6 +587,11 @@ describe('phone video list rows behind release_phone_controls (stillstats#573)',
       expect(openToggletips()).toEqual([
         { name: sectionNoteName, texts: [expectedHistory, revenueText.otherSourcesNote] },
       ])
+      expect(
+        document
+          .querySelector('[role="dialog"]')
+          ?.classList.contains('video-list-phone-note-popup'),
+      ).toBe(true)
     },
   )
 

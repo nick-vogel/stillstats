@@ -216,7 +216,7 @@ export function PhoneVideoList({
         />
         {listNote && (
           <div className="video-list-phone-notes">
-            <Toggletip note={listNote} />
+            <Toggletip note={listNote} popupClassName="video-list-phone-note-popup" />
           </div>
         )}
       </div>

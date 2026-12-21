@@ -14164,7 +14164,74 @@ try {
               `At ${label} (history only) phone list toggletip`,
             )
           }
+
+          await send('Emulation.setDeviceMetricsOverride', { ...phone320, mobile: true })
+          await send('Page.setFontSizes', { fontSizes: { standard: 22 } })
+          await preferencesCall('DELETE')
+          if (Object.keys(saved).length > 0) await preferencesCall('PUT', saved)
+          await goTo({ path: '/app/?window=last28', page: false })
+          await waitFor(
+            `document.querySelectorAll('.video-list-phone-row').length > 0 && (${buttonAt}) !== null`,
+            `At 320x568 with 22px font: phone list "${sectionNoteName}" button did not render`,
+          )
+          const { result: largeResult } = (await send('Runtime.evaluate', {
+            expression: buttonAt,
+          })) as { result: { objectId?: string } }
+          const largeButton = largeResult.objectId
+          if (!largeButton)
+            throw new Error(`At 320x568 with 22px font: "${sectionNoteName}" button missing`)
+          await on(largeButton, `function () { this.scrollIntoView({ block: 'center' }) }`)
+          await delay(settleMs)
+          const largeAt = await centreOf(largeButton)
+          await pressAt(largeAt.x, largeAt.y)
+          await toggletipOpened(
+            sectionNoteName,
+            `At 320x568 with 22px font a press on "${sectionNoteName}"`,
+            isHistoryNote,
+          )
+          const scrolled = (await evaluate(`(() => {
+            const popup = ${toggletipOf(sectionNoteName)}
+            const scrollBefore = window.scrollY
+            const scrollable = popup.scrollHeight > popup.clientHeight
+            popup.scrollTop = popup.scrollHeight
+            const box = popup.getBoundingClientRect()
+            const range = document.createRange()
+            range.selectNodeContents(popup.lastElementChild)
+            const line = [...range.getClientRects()].at(-1)
+            return {
+              scrollable,
+              pageMoved: Math.abs(window.scrollY - scrollBefore) > 0.5,
+              box: { top: box.top, bottom: box.bottom },
+              lastLine: line ? { top: line.top, bottom: line.bottom } : null,
+              height: innerHeight,
+            }
+          })()`)) as {
+            scrollable: boolean
+            pageMoved: boolean
+            box: { top: number; bottom: number }
+            lastLine: { top: number; bottom: number } | null
+            height: number
+          }
+          if (
+            !scrolled.scrollable ||
+            scrolled.pageMoved ||
+            scrolled.box.top < 0 ||
+            scrolled.box.bottom > scrolled.height + 0.5 ||
+            !scrolled.lastLine ||
+            scrolled.lastLine.top < scrolled.box.top - 0.5 ||
+            scrolled.lastLine.bottom > scrolled.box.bottom + 0.5 ||
+            scrolled.lastLine.bottom > scrolled.height + 0.5
+          ) {
+            throw new Error(
+              `At 320x568 with 22px font: popup did not bound and scroll to final line: ${JSON.stringify(scrolled)}`,
+            )
+          }
+          await toggletipClosedOnEscape(
+            sectionNoteName,
+            `At 320x568 with 22px font phone list toggletip`,
+          )
         } finally {
+          await send('Page.setFontSizes', { fontSizes: { standard: 16 } })
           await send('Emulation.setFocusEmulationEnabled', { enabled: false })
           await preferencesCall('DELETE')
           if (Object.keys(saved).length > 0) await preferencesCall('PUT', saved)
