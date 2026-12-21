@@ -90,6 +90,31 @@ Measured from the thumbnail's bottom-right corner to the CHIP's, not to its text
 | Suggested, beside a video, 220 x 124 | 220x124 and 248x139 | 4px   | 4px    |
 | Home feed on a phone, 160 x 90       | 160x90              | 5px   | 5px    |
 
+> **AMENDED 2026-12-17 (stillstats#559), signed in, in a real Chrome.** The row above named "Home
+> feed, 347 x 195" is the channel Videos tab, which stood in for the home feed. Both are now
+> measured directly, and both sit at 8px and 8px:
+>
+> | Tool surface                 | Measured box | Right | Bottom | Badges read (1280, 1440) |
+> | ---------------------------- | ------------ | ----- | ------ | ------------------------ |
+> | Home feed @1280              | 376x211      | 8px   | 8px    | 31 of 33 cards           |
+> | Home feed @1440              | 373x210      | 8px   | 8px    | 31 of 33 cards           |
+> | Channel videos, 347 x 195    | 347x195      | 8px   | 8px    | 43, 3                    |
+> | Search results, 500 x 281    | 500x281      | 8px   | 8px    | 12 or 13 of 13, 11       |
+> | Suggested, 220 x 124 (@1280) | 220x124      | 4px   | 4px    | 51                       |
+> | Suggested @1440              | 269x151      | 8px   | 8px    | 29                       |
+>
+> Search at 1280 was read twice, 13 cards each time. One run read 12 badges, all at 8px; the other
+> read 13, of which one sat at 4px and 4px and the other 12 at 8px. The 1280 channel videos count is
+> from one channel of the two whose tiles were read; on the other only the boxes were counted.
+>
+> **The suggested rail's inset is not fixed to the rail**: it was 4px on 220 x 124 tiles at 1280
+> and 8px on 269 x 151 tiles at 1440. A likely reason, not measured: the inset follows the tile size
+> or a width breakpoint. The 2026-08-13 run read 4px at 1440 on 248 x 139 tiles, so the boundary
+> sits somewhere between 248px and 269px or has moved since. The tool draws the 1280 tile, so it
+> keeps 4px.
+>
+> Limits: one day, one signed-in account. The 160 x 90 phone surface was not re-measured.
+
 **Search and the home feed are the same, and the two smaller surfaces each differ.** Three values,
 not two. The correction subtracted the same 4px and 1px from every row, so it did not change how
 many distinct offsets there are; what it changed is that right now equals bottom within each pair,

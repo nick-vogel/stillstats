@@ -52,8 +52,8 @@ export function TitleFields({ titles, onTitleChange, onTitleCommit }: Props) {
         </div>
       ))}
 
-      {/* It may not say the title renders "under" the thumbnail: five of the nine measured
-          surfaces put it beside or on the thumbnail. */}
+      {/* It may not say the title renders "under" the thumbnail: five of the tool's eight
+          measured tiles put it beside or on the thumbnail. */}
       <p className="t-titles__hint">
         Optional. Each title renders the way YouTube sets it for that surface, so you can judge the
         thumbnail and the title together.
