@@ -10563,6 +10563,7 @@ try {
           width: number
           height: number
           headings: string[]
+          noteButtons: (string | null)[]
         }
         const readTableState = async (
           flags: Record<string, boolean>,
@@ -10588,6 +10589,7 @@ try {
                 width: r?.width ?? 0,
                 height: r?.height ?? 0,
                 headings: [...(table?.querySelectorAll('thead th') ?? [])].map((th) => th.textContent?.trim()),
+                noteButtons: [...(table?.querySelectorAll('thead button[aria-haspopup]') ?? [])].map((b) => b.getAttribute('aria-label')),
               }
             })()`)) as TableState
           })
@@ -10609,7 +10611,9 @@ try {
               on.hasPhoneRows ||
               Math.abs(on.width - off.width) > 0.5 ||
               Math.abs(on.height - off.height) > 0.5 ||
-              JSON.stringify(on.headings) !== JSON.stringify(off.headings)
+              JSON.stringify(on.headings) !== JSON.stringify(off.headings) ||
+              JSON.stringify(on.noteButtons) !== JSON.stringify(off.noteButtons) ||
+              on.noteButtons.includes(sectionNoteName)
             ) {
               problems.push(
                 `At ${label} table changed: off=${JSON.stringify(off)} on=${JSON.stringify(on)}`,
@@ -10621,7 +10625,13 @@ try {
             ['320x568', phone320],
           ] as const) {
             const off = await readTableState(phoneListOffFlags, metrics, true)
-            if (!off.hasTable || off.hasSortBy || off.hasPhoneRows) {
+            if (
+              !off.hasTable ||
+              off.hasSortBy ||
+              off.hasPhoneRows ||
+              off.noteButtons.includes(sectionNoteName) ||
+              off.noteButtons.length === 0
+            ) {
               problems.push(`At ${label} with flag off table changed: ${JSON.stringify(off)}`)
             }
           }
@@ -14027,6 +14037,141 @@ try {
         }),
     )
   }
+
+  // stillstats#593: below 40rem with `release_phone_controls` on, at 375px and 320px, the video
+  // list's Sort by row merges its column notes into one "About these numbers" toggletip button
+  // holding every note's text in column order (stored history then revenue when both are present,
+  // and one paragraph when only one note applies), with Escape, Enter and focus matching the other
+  // "About these numbers" toggletips.
+  await walk(
+    'state: phone video list Sort by merges column notes into one About these numbers toggletip at 375 and 320 (stillstats#593)',
+    () =>
+      withFlags({ release_phone_controls: true }, async () => {
+        const phone320 = { width: 320, height: 568, deviceScaleFactor: 2 }
+        const isHistoryNote = (text: string) =>
+          text.startsWith('Impressions and click-through rate are stored up to ')
+        const buttonAt = `document.querySelector('.video-list-phone-toolbar button[aria-label="${sectionNoteName}"]')`
+        const saved = (await preferencesCall('GET')) as Record<string, unknown>
+        await send('Emulation.setFocusEmulationEnabled', { enabled: true })
+        try {
+          for (const [label, metrics] of [
+            ['375x812', narrow],
+            ['320x568', phone320],
+          ] as const) {
+            await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: true })
+            await preferencesCall('DELETE')
+            if (Object.keys(saved).length > 0) await preferencesCall('PUT', saved)
+            await goTo({ path: '/app/?window=last28', page: false })
+            await waitFor(
+              `document.querySelectorAll('.video-list-phone-row').length > 0 && (${buttonAt}) !== null`,
+              `At ${label}: phone list "${sectionNoteName}" button did not render`,
+            )
+
+            const toolbar = (await evaluate(`(() => {
+              const buttons = [...document.querySelectorAll('.video-list-rows button[aria-haspopup]')]
+              const own = (${buttonAt})?.getBoundingClientRect()
+              return {
+                names: buttons.map((b) => b.getAttribute('aria-label')),
+                overflow: document.documentElement.scrollWidth > innerWidth + 1,
+                inside: Boolean(own && own.left >= 0 && own.right <= innerWidth),
+              }
+            })()`)) as { names: (string | null)[]; overflow: boolean; inside: boolean }
+            if (
+              JSON.stringify(toolbar.names) !== JSON.stringify([sectionNoteName]) ||
+              toolbar.overflow ||
+              !toolbar.inside
+            ) {
+              throw new Error(
+                `At ${label}: expected one "${sectionNoteName}" button inside viewport, got ${JSON.stringify(toolbar)}`,
+              )
+            }
+
+            const { result } = (await send('Runtime.evaluate', { expression: buttonAt })) as {
+              result: { objectId?: string }
+            }
+            const button = result.objectId
+            if (!button) throw new Error(`At ${label}: "${sectionNoteName}" button missing`)
+            await on(button, `function () { this.scrollIntoView({ block: 'center' }) }`)
+            await delay(settleMs)
+            const at = await centreOf(button)
+            await pressAt(at.x, at.y)
+            await toggletipOpened(
+              sectionNoteName,
+              `At ${label} a press on the phone list's "${sectionNoteName}"`,
+              isHistoryNote,
+            )
+            const bothTexts = (await evaluate(
+              `[...${toggletipOf(sectionNoteName)}.querySelectorAll('p')].map(({ textContent }) => textContent)`,
+            )) as string[]
+            if (
+              bothTexts.length !== 2 ||
+              !isHistoryNote(bothTexts[0] ?? '') ||
+              bothTexts[1] !== revenueText.otherSourcesNote
+            ) {
+              throw new Error(
+                `At ${label}: merged toggletip held ${JSON.stringify(bothTexts)} instead of [history, otherSources]`,
+              )
+            }
+            await toggletipClosedOnEscape(sectionNoteName, `At ${label} phone list toggletip`)
+            await pressKey('Enter', 13, { text: '\r' })
+            await toggletipOpened(
+              sectionNoteName,
+              `At ${label} Enter on the phone list's "${sectionNoteName}"`,
+              isHistoryNote,
+            )
+            await toggletipClosedOnEscape(sectionNoteName, `At ${label} phone list toggletip`)
+
+            // With Revenue column hidden, only the stored history note applies: one button, one paragraph.
+            await preferencesCall('PUT', { ...saved, revenueColumn: false })
+            await goTo({ path: '/app/?window=last28', page: false })
+            await waitFor(
+              `document.querySelectorAll('.video-list-phone-row').length > 0 && (${buttonAt}) !== null`,
+              `At ${label} (history only): "${sectionNoteName}" button did not render`,
+            )
+            const oneNames = (await evaluate(
+              `[...document.querySelectorAll('.video-list-rows button[aria-haspopup]')].map((b) => b.getAttribute('aria-label'))`,
+            )) as (string | null)[]
+            if (JSON.stringify(oneNames) !== JSON.stringify([sectionNoteName])) {
+              throw new Error(
+                `At ${label} (history only): expected one "${sectionNoteName}" button, got ${JSON.stringify(oneNames)}`,
+              )
+            }
+            const { result: oneResult } = (await send('Runtime.evaluate', {
+              expression: buttonAt,
+            })) as { result: { objectId?: string } }
+            const oneButton = oneResult.objectId
+            if (!oneButton)
+              throw new Error(`At ${label} (history only): "${sectionNoteName}" button missing`)
+            await on(oneButton, `function () { this.scrollIntoView({ block: 'center' }) }`)
+            await delay(settleMs)
+            const oneAt = await centreOf(oneButton)
+            await pressAt(oneAt.x, oneAt.y)
+            await toggletipOpened(
+              sectionNoteName,
+              `At ${label} (history only) a press on "${sectionNoteName}"`,
+              isHistoryNote,
+            )
+            const singleTexts = (await evaluate(
+              `[...${toggletipOf(sectionNoteName)}.querySelectorAll('p')].map(({ textContent }) => textContent)`,
+            )) as string[]
+            if (singleTexts.length !== 1 || !isHistoryNote(singleTexts[0] ?? '')) {
+              throw new Error(
+                `At ${label} (history only): toggletip held ${JSON.stringify(singleTexts)}`,
+              )
+            }
+            await toggletipClosedOnEscape(
+              sectionNoteName,
+              `At ${label} (history only) phone list toggletip`,
+            )
+          }
+        } finally {
+          await send('Emulation.setFocusEmulationEnabled', { enabled: false })
+          await preferencesCall('DELETE')
+          if (Object.keys(saved).length > 0) await preferencesCall('PUT', saved)
+          await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
+        }
+      }),
+  )
 
   // At 1280px and 375px, on the list's route scrolled by 400px, so the summary sits under the stuck
   // bar: the custom range's Popover, opened from the date range select in the bar, is the topmost

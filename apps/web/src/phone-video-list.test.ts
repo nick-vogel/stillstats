@@ -9,7 +9,11 @@
 import { act } from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { track } from './analytics.ts'
+import { cardNoteNames, otherSourcesHeading, sectionNoteName } from './card-notes.ts'
 import { pickerApi, type RenderedApp, readerLocale, renderApp, settle } from './fake-api.ts'
+import { historyNewestNoteOf } from './history.ts'
+import { revenueText } from './revenue.ts'
+import { openToggletips, press, pressEnter, pressOutside } from './toggletip-presses.ts'
 
 vi.mock('./analytics.ts', () => ({ track: vi.fn() }))
 
@@ -529,50 +533,64 @@ describe('phone video list rows behind release_phone_controls (stillstats#573)',
     expect(track).toHaveBeenCalledTimes(2)
   })
 
-  test('stored history and revenue notes stay once beside Sort by across Published, Impressions and Revenue sorts', async () => {
-    readerLocale('en-US')
-    setViewport({ width: 375, height: 812 })
-    const api = phoneApi(true, { paid: true })
-    api.videos = api.videos.map((video, index) =>
-      index === 0 ? { ...video, historyPartial: { days: 24, of: 28 } } : video,
-    )
-    rendered = await renderApp('?window=last28')
-    const list = videoListSection()
-    await waitForPhoneList(list)
-
-    const infoNames = () =>
-      [...list.querySelectorAll<HTMLButtonElement>('button[aria-label^="About"]')].map((button) =>
-        button.getAttribute('aria-label'),
+  test.each([
+    [375, 812],
+    [320, 568],
+  ])(
+    'at %d x %d, stored history and revenue notes merge into one About these numbers button beside Sort by in column order (stillstats#593)',
+    async (width, height) => {
+      readerLocale('en-US')
+      setViewport({ width, height })
+      const api = phoneApi(true, { paid: true })
+      api.videos = api.videos.map((video, index) =>
+        index === 0 ? { ...video, historyPartial: { days: 24, of: 28 } } : video,
       )
+      rendered = await renderApp('?window=last28')
+      const list = videoListSection()
+      await waitForPhoneList(list)
 
-    for (const sort of ['-publishedAt', '-impressions', '-estimatedRevenue'] as const) {
-      if (sort !== '-publishedAt') {
-        await chooseSelect(sortBySelectIn(list) as HTMLSelectElement, sort)
-        await waitForPhoneList(list)
+      const expectedHistory = historyNewestNoteOf(
+        { firstDay: '2026-01-01', newestDay: '2026-12-12' },
+        true,
+        'en-US',
+      )
+      const infoNames = () =>
+        [...list.querySelectorAll<HTMLButtonElement>('.video-list-rows button[aria-haspopup]')].map(
+          (button) => button.getAttribute('aria-label'),
+        )
+
+      for (const sort of ['-publishedAt', '-impressions', '-estimatedRevenue'] as const) {
+        if (sort !== '-publishedAt') {
+          await chooseSelect(sortBySelectIn(list) as HTMLSelectElement, sort)
+          await waitForPhoneList(list)
+        }
+        for (const button of list.querySelectorAll<HTMLButtonElement>(
+          '.video-list-phone-disclosure[aria-expanded="false"]',
+        )) {
+          await click(button)
+        }
+        expect(infoNames()).toEqual([sectionNoteName])
+        expect(
+          list.querySelectorAll('.video-list-phone-toolbar button[aria-haspopup]'),
+        ).toHaveLength(1)
+        expect(list.querySelectorAll('.video-list-phone-rows button[aria-haspopup]')).toHaveLength(
+          0,
+        )
+        expect(list.querySelectorAll('.video-list-sort button[aria-haspopup]')).toHaveLength(0)
       }
-      for (const button of list.querySelectorAll<HTMLButtonElement>(
-        '.video-list-phone-disclosure[aria-expanded="false"]',
-      )) {
-        await click(button)
-      }
-      expect(infoNames()).toEqual(['About the stored history', 'About this revenue'])
-      expect(
-        list.querySelectorAll('.video-list-phone-rows button[aria-label^="About"]'),
-      ).toHaveLength(0)
-      expect(list.querySelectorAll('.video-list-sort button[aria-label^="About"]')).toHaveLength(0)
-    }
 
-    const historyButton = list.querySelector<HTMLButtonElement>(
-      'button[aria-label="About the stored history"]',
-    )
-    if (!historyButton) throw new Error('Expected About the stored history button')
-    await click(historyButton)
-    const dialog = document.querySelector<HTMLElement>('[role="dialog"]')
-    expect(dialog?.textContent).toContain('December 12, 2026')
-    expect(dialog?.textContent).toContain('January 1, 2026')
-  })
+      const infoButton = list.querySelector<HTMLButtonElement>(
+        `button[aria-label="${sectionNoteName}"]`,
+      )
+      if (!infoButton) throw new Error(`Expected ${sectionNoteName} button`)
+      await click(infoButton)
+      expect(openToggletips()).toEqual([
+        { name: sectionNoteName, texts: [expectedHistory, revenueText.otherSourcesNote] },
+      ])
+    },
+  )
 
-  test('with Impressions out of the layout and CTR in it, About the stored history still renders once beside Sort by', async () => {
+  test('with Impressions out of the layout and CTR in it, one About these numbers button holds both notes in column order (stillstats#593)', async () => {
     readerLocale('en-US')
     setViewport({ width: 375, height: 812 })
     const api = phoneApi(true, { paid: true })
@@ -590,13 +608,23 @@ describe('phone video list rows behind release_phone_controls (stillstats#573)',
     const list = videoListSection()
     await waitForPhoneList(list)
 
-    const names = [...list.querySelectorAll<HTMLButtonElement>('button[aria-label^="About"]')].map(
-      (button) => button.getAttribute('aria-label'),
+    const expectedHistory = historyNewestNoteOf(
+      { firstDay: '2026-01-01', newestDay: '2026-12-12' },
+      false,
+      'en-US',
     )
-    expect(names).toEqual(['About the stored history', 'About this revenue'])
+    const buttons = [
+      ...list.querySelectorAll<HTMLButtonElement>('.video-list-rows button[aria-haspopup]'),
+    ]
+    expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual([sectionNoteName])
+
+    await click(buttons[0] as HTMLButtonElement)
+    expect(openToggletips()).toEqual([
+      { name: sectionNoteName, texts: [expectedHistory, revenueText.otherSourcesNote] },
+    ])
   })
 
-  test('phone list notes follow revenue sources visibility and omit revenue notes when YouTube reports none', async () => {
+  test('phone list note shows one button for one note, keeps both with revenue sources shown, and shows no button with no notes (stillstats#593)', async () => {
     readerLocale('en-US')
     setViewport({ width: 375, height: 812 })
     phoneApi(true, { paid: true })
@@ -604,31 +632,161 @@ describe('phone video list rows behind release_phone_controls (stillstats#573)',
     const list = videoListSection()
     await waitForPhoneList(list)
 
+    const expectedHistory = historyNewestNoteOf(
+      { firstDay: '2026-01-01', newestDay: '2026-12-12' },
+      false,
+      'en-US',
+    )
+
+    // Showing revenue sources keeps one merged button with both notes in column order.
     const columns = await openSheet('Columns')
     const sourcesButton = [...columns.querySelectorAll<HTMLButtonElement>('button')].find(
       (button) => button.textContent?.trim() === 'Show revenue sources',
     )
     if (!sourcesButton) throw new Error('Expected Show revenue sources button')
     await click(sourcesButton)
+    await click(required(columns, '.options-sheet-done'))
 
-    const namesWithSources = [
-      ...list.querySelectorAll<HTMLButtonElement>('button[aria-label^="About"]'),
-    ].map((button) => button.getAttribute('aria-label'))
-    expect(namesWithSources).toEqual(['About the stored history', 'About other sources'])
+    const buttonsWithSources = [
+      ...list.querySelectorAll<HTMLButtonElement>('.video-list-rows button[aria-haspopup]'),
+    ]
+    expect(buttonsWithSources.map((button) => button.getAttribute('aria-label'))).toEqual([
+      sectionNoteName,
+    ])
+    await click(buttonsWithSources[0] as HTMLButtonElement)
+    expect(openToggletips()).toEqual([
+      { name: sectionNoteName, texts: [expectedHistory, revenueText.otherSourcesNote] },
+    ])
+    await press('Escape')
 
     rendered.unmount()
     rendered = null
 
-    const noRevApi = phoneApi(true, { paid: true })
-    noRevApi.listRevenue = { currency: 'USD', reported: false }
+    // History note only (revenue not reported): one button with the history note alone.
+    const historyOnlyApi = phoneApi(true, { paid: true })
+    historyOnlyApi.listRevenue = { currency: 'USD', reported: false }
     rendered = await renderApp('?window=last28')
-    const noRevList = videoListSection()
-    await waitForPhoneList(noRevList)
+    const historyOnlyList = videoListSection()
+    await waitForPhoneList(historyOnlyList)
 
-    const namesWithoutRevenue = [
-      ...noRevList.querySelectorAll<HTMLButtonElement>('button[aria-label^="About"]'),
-    ].map((button) => button.getAttribute('aria-label'))
-    expect(namesWithoutRevenue).toEqual(['About the stored history'])
+    const historyOnlyButtons = [
+      ...historyOnlyList.querySelectorAll<HTMLButtonElement>(
+        '.video-list-rows button[aria-haspopup]',
+      ),
+    ]
+    expect(historyOnlyButtons.map((button) => button.getAttribute('aria-label'))).toEqual([
+      sectionNoteName,
+    ])
+    await click(historyOnlyButtons[0] as HTMLButtonElement)
+    expect(openToggletips()).toEqual([{ name: sectionNoteName, texts: [expectedHistory] }])
+    await press('Escape')
+
+    rendered.unmount()
+    rendered = null
+
+    // Revenue note only (free channel with revenue reported): one button with the revenue note alone.
+    phoneApi(true, { paid: false, revenueConsented: true })
+    rendered = await renderApp('?window=last28')
+    const revenueOnlyList = videoListSection()
+    await waitForPhoneList(revenueOnlyList)
+
+    const revenueOnlyButtons = [
+      ...revenueOnlyList.querySelectorAll<HTMLButtonElement>(
+        '.video-list-rows button[aria-haspopup]',
+      ),
+    ]
+    expect(revenueOnlyButtons.map((button) => button.getAttribute('aria-label'))).toEqual([
+      sectionNoteName,
+    ])
+    await click(revenueOnlyButtons[0] as HTMLButtonElement)
+    expect(openToggletips()).toEqual([
+      { name: sectionNoteName, texts: [revenueText.otherSourcesNote] },
+    ])
+    await press('Escape')
+
+    rendered.unmount()
+    rendered = null
+
+    // Neither note (free channel with no revenue consent): no button and no notes wrapper.
+    phoneApi(true, { paid: false, revenueConsented: false })
+    rendered = await renderApp('?window=last28')
+    const noNotesList = videoListSection()
+    await waitForPhoneList(noNotesList)
+
+    expect(noNotesList.querySelectorAll('.video-list-rows button[aria-haspopup]')).toHaveLength(0)
+    expect(noNotesList.querySelector('.video-list-phone-notes')).toBeNull()
+  })
+
+  test('About these numbers toggletip opens on press or Enter and closes on Escape, press outside or second press with focus restored (stillstats#593)', async () => {
+    readerLocale('en-US')
+    setViewport({ width: 375, height: 812 })
+    phoneApi(true, { paid: true })
+    rendered = await renderApp('?window=last28')
+    const list = videoListSection()
+    await waitForPhoneList(list)
+
+    const button = list.querySelector<HTMLButtonElement>(`button[aria-label="${sectionNoteName}"]`)
+    if (!button) throw new Error(`Expected ${sectionNoteName} button`)
+
+    // Open on press, focus enters dialog, Escape closes and returns focus.
+    await click(button)
+    expect(openToggletips().map(({ name }) => name)).toEqual([sectionNoteName])
+    expect(button.getAttribute('aria-expanded')).toBe('true')
+    expect(document.querySelector('[role="dialog"]')?.contains(document.activeElement)).toBe(true)
+
+    await press('Escape')
+    expect(openToggletips()).toEqual([])
+    expect(button.getAttribute('aria-expanded')).toBe('false')
+    expect(document.activeElement).toBe(button)
+
+    // Open on Enter, press outside closes and returns focus.
+    await act(async () => {
+      button.focus()
+    })
+    await pressEnter()
+    expect(openToggletips().map(({ name }) => name)).toEqual([sectionNoteName])
+    expect(button.getAttribute('aria-expanded')).toBe('true')
+
+    await pressOutside()
+    expect(openToggletips()).toEqual([])
+    expect(button.getAttribute('aria-expanded')).toBe('false')
+    expect(document.activeElement).toBe(button)
+
+    // Open on press, second press on button closes and returns focus.
+    await click(button)
+    expect(openToggletips()).toHaveLength(1)
+    await click(button)
+    expect(openToggletips()).toEqual([])
+    expect(button.getAttribute('aria-expanded')).toBe('false')
+    expect(document.activeElement).toBe(button)
+  })
+
+  test('from 40rem up and with release_phone_controls off, video list column heading notes stay unchanged (stillstats#593)', async () => {
+    readerLocale('en-US')
+    for (const [flagOn, size, sources] of [
+      [true, { width: 640, height: 900 }, false],
+      [true, { width: 1440, height: 900 }, true],
+      [false, { width: 375, height: 812 }, false],
+      [false, { width: 320, height: 568 }, true],
+    ] as const) {
+      setViewport(size)
+      const api = phoneApi(flagOn, { paid: true })
+      api.preferences = { ...api.preferences, revenueSources: sources }
+      rendered = await renderApp('?window=last28')
+      const list = videoListSection()
+      const headingButtons = [
+        ...list.querySelectorAll<HTMLButtonElement>('table thead button[aria-haspopup]'),
+      ].map((button) => button.getAttribute('aria-label'))
+
+      expect(headingButtons).toEqual([
+        cardNoteNames.history,
+        sources ? otherSourcesHeading.note.name : cardNoteNames.revenue,
+      ])
+      expect(list.querySelector(`button[aria-label="${sectionNoteName}"]`)).toBeNull()
+
+      rendered.unmount()
+      rendered = null
+    }
   })
 })
 

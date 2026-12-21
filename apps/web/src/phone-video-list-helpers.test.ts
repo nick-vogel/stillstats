@@ -1,15 +1,17 @@
 import type { VideoRow } from '@creator-analytics/api-types'
 import { describe, expect, test } from 'vitest'
+import { sectionNoteName } from './card-notes.ts'
 import { fakeVideo } from './fake-api.ts'
 import { revenueOnlySaved } from './layout-seeds.ts'
 import {
   phoneColumnsOf,
-  phoneListNotesOf,
+  phoneListNoteOf,
   phoneRowDisclosureNameOf,
   phoneRowViewOf,
   phoneSortOptionsOf,
 } from './phone-video-list.ts'
 import { metricSetOf } from './preferences.ts'
+import { revenueText } from './revenue.ts'
 import { defaultRoute, type Route } from './route.ts'
 
 const fullSwitches = { views: true, watchTime: true, revenue: true }
@@ -197,33 +199,123 @@ describe('phone video list helpers (stillstats#573)', () => {
     expect(name).not.toContain('\u2014')
   })
 
-  test('phoneListNotesOf returns applicable history and revenue notes once in column order', () => {
+  test('phoneListNoteOf merges column notes in column order under About these numbers (stillstats#593)', () => {
+    const historyNote = 'Impressions and click-through rate are stored up to October 4, 2026.'
     const shown = phoneColumnsOf(
       fullSwitches,
       { window: 'last28', history: true, sources: false },
       '-estimatedRevenue',
     )
-    const notes = phoneListNotesOf(shown, {
-      otherSources: true,
-      sourcesShown: false,
-      history: { text: 'Stored up to Oct 4.', impressionsShown: true },
+    expect(
+      phoneListNoteOf(shown, {
+        otherSources: true,
+        sourcesShown: false,
+        history: { text: historyNote, impressionsShown: true },
+      }),
+    ).toEqual({
+      name: sectionNoteName,
+      texts: [historyNote, revenueText.otherSourcesNote],
     })
-    expect(notes.map(({ name }) => name)).toEqual([
-      'About the stored history',
-      'About this revenue',
-    ])
 
+    // With revenue sources shown, the Other column holds the revenue note after Impressions.
     const withSources = phoneColumnsOf(
       fullSwitches,
       { window: 'last28', history: true, sources: true },
       '-publishedAt',
     )
     expect(
-      phoneListNotesOf(withSources, {
+      phoneListNoteOf(withSources, {
+        otherSources: true,
+        sourcesShown: true,
+        history: { text: historyNote, impressionsShown: true },
+      }),
+    ).toEqual({
+      name: sectionNoteName,
+      texts: [historyNote, revenueText.otherSourcesNote],
+    })
+
+    // With Impressions hidden and CTR shown, CTR carries the history note ahead of Revenue.
+    const withoutImpressions = shown.filter((column) => column.sortKey !== 'impressions')
+    expect(
+      phoneListNoteOf(withoutImpressions, {
+        otherSources: true,
+        sourcesShown: false,
+        history: { text: historyNote, impressionsShown: false },
+      }),
+    ).toEqual({
+      name: sectionNoteName,
+      texts: [historyNote, revenueText.otherSourcesNote],
+    })
+
+    // Column order decides paragraph order.
+    const revenueColumn = shown.find((column) => column.sortKey === 'estimatedRevenue')
+    const impressionsColumn = shown.find((column) => column.sortKey === 'impressions')
+    if (!revenueColumn || !impressionsColumn) throw new Error('Expected Revenue and Impressions')
+    expect(
+      phoneListNoteOf([revenueColumn, impressionsColumn], {
+        otherSources: true,
+        sourcesShown: false,
+        history: { text: historyNote, impressionsShown: true },
+      }),
+    ).toEqual({
+      name: sectionNoteName,
+      texts: [revenueText.otherSourcesNote, historyNote],
+    })
+  })
+
+  test('phoneListNoteOf returns one note for a single source and null when no column has a note (stillstats#593)', () => {
+    const historyNote = 'Impressions and click-through rate are stored up to October 4, 2026.'
+    const withSources = phoneColumnsOf(
+      fullSwitches,
+      { window: 'last28', history: true, sources: true },
+      '-publishedAt',
+    )
+    expect(
+      phoneListNoteOf(withSources, {
         otherSources: true,
         sourcesShown: true,
         history: null,
-      }).map(({ name }) => name),
-    ).toEqual(['About other sources'])
+      }),
+    ).toEqual({
+      name: sectionNoteName,
+      texts: [revenueText.otherSourcesNote],
+    })
+
+    expect(
+      phoneListNoteOf(withSources, {
+        otherSources: false,
+        sourcesShown: true,
+        history: { text: historyNote, impressionsShown: true },
+      }),
+    ).toEqual({
+      name: sectionNoteName,
+      texts: [historyNote],
+    })
+
+    expect(
+      phoneListNoteOf(withSources, {
+        otherSources: false,
+        sourcesShown: true,
+        history: null,
+      }),
+    ).toBeNull()
+  })
+
+  test('phoneListNoteOf does not repeat identical note text across columns (stillstats#593)', () => {
+    const withSources = phoneColumnsOf(
+      fullSwitches,
+      { window: 'last28', history: false, sources: true },
+      '-publishedAt',
+    )
+    expect(
+      phoneListNoteOf(withSources, {
+        otherSources: true,
+        sourcesShown: false,
+        history: null,
+      }),
+    ).toEqual({
+      name: sectionNoteName,
+      texts: [revenueText.otherSourcesNote],
+    })
   })
 })
