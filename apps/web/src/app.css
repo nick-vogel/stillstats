@@ -5118,8 +5118,9 @@
   }
 }
 
-/* The shared date range picker (stillstats issue 498): anchored panel on desktop (>= 40rem) and
-   modal bottom sheet on phones. Direction C keeps Recent beside the year of months (stillstats
+/* The shared date range picker (stillstats issue 498): anchored panel on desktop (at least 40rem
+   wide and tall) and modal bottom sheet on phones and short screens (stillstats issue 608), whose
+   inside follows the width alone. Direction C keeps Recent beside the year of months (stillstats
    issue 499) on desktop and stacked above it on phones, with the header and action rows pinned
    around the scrollable choices on short screens. Uses visual system tokens only (ADR 0014).
    Its look and proportions follow the direction C prototype (stillstats issue 526): a white

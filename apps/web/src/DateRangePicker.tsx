@@ -48,6 +48,7 @@ import { FocusDayOnShow, LazyCustomRangeCalendar } from './LazyCustomRangeCalend
 import { everyMetric, type MetricSet } from './metric-set.ts'
 import { dataThroughOf } from './processing.ts'
 import { isWindowAfterPublish, type Route } from './route.ts'
+import { usePickerPanel } from './wide-viewport.ts'
 
 function selectedButtonIn(popup: HTMLElement | null): HTMLButtonElement | null {
   return popup?.querySelector<HTMLButtonElement>('button[data-selected="true"]') ?? null
@@ -232,8 +233,10 @@ function YearOfMonthsSection({
 }
 
 /**
- * The shared date range picker (stillstats#498): a field button
- * that opens a panel anchored under it on desktop (`>= 40rem`) and a modal bottom sheet on phones.
+ * The shared date range picker (stillstats#498): a field button that opens a panel anchored under
+ * it on a desktop window (at least 40rem wide and tall, `pickerPanelQuery`) and a modal bottom
+ * sheet on phones and other short screens, as a phone held sideways (stillstats#608). `wide`, the
+ * width alone, still sets the Calendar's months and the layout inside either.
  *
  * The main view shows the heading "Date range", the full processed date once `bounds` are known,
  * the Recent rows with their resolved dates beside the rolling ones, the year of months beside
@@ -258,6 +261,7 @@ export function DateRangePicker({
   onMove: (move: BarMove | null) => void
 }) {
   const months: 1 | 2 = wide ? 2 : 1
+  const panel = usePickerPanel()
   const viewKey = viewOf(route)
 
   const [openForView, setOpenForView] = useState<string | null>(null)
@@ -566,7 +570,7 @@ export function DateRangePicker({
     </div>
   )
 
-  if (wide) {
+  if (panel) {
     return (
       <Popover open={open} onOpenChange={handleOpenChange}>
         {fieldWrap(<PopoverTrigger {...triggerProps} />)}

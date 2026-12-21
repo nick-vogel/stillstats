@@ -303,7 +303,10 @@
 // Recent on desktop and below it on a phone, its four columns do not fit, the year on view's dates
 // are not under its name, the heading, Close or the actions are off the screen, or a real Tab does
 // not go through its arrows, months and year buttons in order (stillstats#499); and when a second press on the field, or a Tab past the
-// panel's last control, leaves it open, or the phone sheet lets focus out (stillstats#498).
+// panel's last control, leaves it open, or the phone sheet lets focus out (stillstats#498); and
+// when it does not open its sheet, with heading, Back, Close and choices in the sheet's height, at
+// 667x375, 812x375, 844x390 and 720x450, or its panel at 1440x900, 1280x720 and 1024x768
+// (stillstats#608).
 // At 1440x900 in light and dark mode, it fails when the Change
 // toggle, off or on, as Chrome paints it, has no edge pixel of its track at 3:1 against the bar
 // or none of its thumb at 3:1 against the track; and at 1440x900 and 375x812, when the toggle's
@@ -8098,16 +8101,17 @@ try {
   // stillstats#499: the date range picker opened by a real press on the date range field, in light
   // and dark mode at 1440x900, 375x812 and 375x667, and in light mode at 720x450 (1440x900 at 200%
   // zoom). The sample channel runs from 19 August 2024 to 13 October 2026, so the year of months
-  // opens on 2026 with ten months to press. Each fails when the year of months does not sit beside
-  // Recent on the desktop panel or below it in the phone sheet, when its four columns run past the
+  // opens on 2026 with ten months to press. At 720x450 the picker opens its sheet (stillstats#608),
+  // laid out inside as the panel is from 40rem wide. Each fails when the year of months does not
+  // sit beside Recent from 40rem wide or below it on a phone, when its four columns run past the
   // choices' box or cut a month's text, when the heading, Close or the two action rows are off the
   // screen with the page at its top, or when a real Tab from the last Recent row does not go through
   // the year's arrows, each month the channel has days in, and the three year buttons, in that
   // order, to Custom range. Each also fails, as the direction C prototype lays them out
   // (stillstats#526), when the year on view's dates do not sit on its name's row, right of the
   // name and inside its button, or when Custom range and After publish do not sit side by side,
-  // each with its name and chevron, and on the desktop panel its icon, inside its own button and
-  // its name not cut, or when the Recent rows on the desktop panel do not fill the column beside
+  // each with its name and chevron, and from 40rem wide its icon, inside its own button and
+  // its name not cut, or when the Recent rows from 40rem wide do not fill the column beside
   // the year, or when the 375x812 sheet needs a scroll to show every choice. Then at
   // 1440x900 a real press on "Previous year" and on November puts
   // November 2025 in the address and the field. Then stillstats#498's three steps happy-dom cannot
@@ -8393,6 +8397,185 @@ try {
         }),
       )
     }
+  }
+
+  // stillstats#608: in light mode, the picker opened by a real press on the date range field opens
+  // its phone sheet on a phone held sideways (667x375, 812x375, 844x390) and on a 1440x900 window
+  // at 200% zoom (720x450), and its desktop panel at 1440x900, 1280x720 and 1024x768. Each fails
+  // when the other one opens. In the sheet each fails when the sheet does not rest on the screen's
+  // bottom inside the screen, when the choices' box does not reach from the heading's row down to
+  // the actions, when the choices scroll in a sheet shorter than four fifths of the screen, or when
+  // the heading and Close, and in Custom range the heading, Back and Close, are not whole on the
+  // screen and on top under their centres, or when a real press on Back does not go back and a real
+  // press on Close does not close the sheet. On the panel each fails when its choices need a scroll.
+  const shortScreenSizes = [
+    {
+      name: '667x375',
+      size: { width: 667, height: 375, deviceScaleFactor: 2 },
+      mobile: true,
+      sheet: true,
+    },
+    {
+      name: '812x375',
+      size: { width: 812, height: 375, deviceScaleFactor: 3 },
+      mobile: true,
+      sheet: true,
+    },
+    {
+      name: '844x390',
+      size: { width: 844, height: 390, deviceScaleFactor: 3 },
+      mobile: true,
+      sheet: true,
+    },
+    {
+      name: '720x450',
+      size: { width: 720, height: 450, deviceScaleFactor: 2 },
+      mobile: false,
+      sheet: true,
+    },
+    { name: '1440x900', size: wideAt(1440), mobile: false, sheet: false },
+    {
+      name: '1280x720',
+      size: { width: 1280, height: 720, deviceScaleFactor: 1 },
+      mobile: false,
+      sheet: false,
+    },
+    {
+      name: '1024x768',
+      size: { width: 1024, height: 768, deviceScaleFactor: 1 },
+      mobile: false,
+      sheet: false,
+    },
+  ] as const
+  /** Each named control's box, and whether it is whole on the screen and on top under its centre. */
+  const reachableIn = (names: string[]) =>
+    evaluate(`(() => {
+      const popup = ${pickerPanel}
+      const named = {
+        heading: popup.querySelector('h2'),
+        back: popup.querySelector('button[aria-label="Back to date ranges"]'),
+        close: popup.querySelector('button[aria-label="Close date range"]'),
+      }
+      return Object.fromEntries(${JSON.stringify(names)}.map((name) => {
+        const element = named[name]
+        if (!element) return [name, null]
+        const r = element.getBoundingClientRect()
+        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+        return [name, {
+          whole: r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth && r.height > 0,
+          onTop: hit !== null && element.contains(hit),
+          x: r.left + r.width / 2,
+          y: r.top + r.height / 2,
+        }]
+      }))
+    })()`) as Promise<
+      Record<string, { whole: boolean; onTop: boolean; x: number; y: number } | null>
+    >
+  const unreachable = (read: Record<string, { whole: boolean; onTop: boolean } | null>) =>
+    Object.entries(read)
+      .filter(([, control]) => control === null || !control.whole || !control.onTop)
+      .map(([name]) => name)
+  for (const { name, size, mobile, sheet } of shortScreenSizes) {
+    await walk(
+      `state: the picker opens as the ${sheet ? 'sheet' : 'panel'} at ${name} (stillstats#608)`,
+      () =>
+        withPicker(async () => {
+          const where = `light mode at ${name}`
+          await send('Emulation.setDeviceMetricsOverride', { ...size, mobile })
+          await goTo({ path: '/app/?window=last28', page: false })
+          await openPickerByPress(where)
+          const read = (await evaluate(`(() => {
+          const popup = ${pickerPanel}
+          const box = (element) => {
+            const r = element.getBoundingClientRect()
+            return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }
+          }
+          const scroll = popup.querySelector('[data-slot="picker-scroll"]')
+          return {
+            slot: popup.getAttribute('data-slot'),
+            popup: box(popup),
+            header: box(popup.querySelector('.date-picker-header')),
+            scroll: { ...box(scroll), clientHeight: scroll.clientHeight, scrollHeight: scroll.scrollHeight },
+            actions: box(popup.querySelector('[data-slot="picker-actions"]')),
+            screen: { width: innerWidth, height: innerHeight },
+          }
+        })()`)) as {
+            slot: string
+            popup: Edges
+            header: Edges
+            scroll: Edges & { clientHeight: number; scrollHeight: number }
+            actions: Edges
+            screen: { width: number; height: number }
+          }
+          const expected = sheet ? 'date-range-sheet' : 'date-range-panel'
+          console.log(
+            `stillstats#608 ${where}: ${read.slot === 'date-range-sheet' ? 'sheet' : 'panel'} ${Math.round(read.popup.right - read.popup.left)}x${Math.round(read.popup.bottom - read.popup.top)} at top ${Math.round(read.popup.top)}, choices' box ${read.scroll.clientHeight}px tall holding ${read.scroll.scrollHeight}px`,
+          )
+          if (read.slot !== expected) {
+            throw new Error(
+              `In ${where} the picker opened as ${read.slot}, not ${expected}, with its choices in ${read.scroll.clientHeight}px`,
+            )
+          }
+          const scrolls = read.scroll.scrollHeight > read.scroll.clientHeight + 1
+          if (!sheet) {
+            if (scrolls) {
+              throw new Error(
+                `In ${where} the panel's choices need ${read.scroll.scrollHeight}px in ${read.scroll.clientHeight}px`,
+              )
+            }
+            return
+          }
+          const insideScreen =
+            read.popup.left >= -0.5 &&
+            read.popup.right <= read.screen.width + 0.5 &&
+            read.popup.top >= -0.5 &&
+            Math.abs(read.popup.bottom - read.screen.height) <= 1
+          if (!insideScreen) {
+            throw new Error(
+              `In ${where} the sheet does not rest on the screen's bottom: ${JSON.stringify(read)}`,
+            )
+          }
+          const fills =
+            Math.abs(read.scroll.top - read.header.bottom) <= 1 &&
+            Math.abs(read.scroll.bottom - read.actions.top) <= 1
+          const tall = read.popup.bottom - read.popup.top >= (read.screen.height * 4) / 5
+          if (!fills || (scrolls && !tall)) {
+            throw new Error(
+              `In ${where} the sheet's choices do not use its height: ${JSON.stringify(read)}`,
+            )
+          }
+          const main = await reachableIn(['heading', 'close'])
+          if (unreachable(main).length > 0) {
+            throw new Error(
+              `In ${where} the sheet's ${unreachable(main).join(' and ')} cannot be reached: ${JSON.stringify(main)}`,
+            )
+          }
+          const custom = await centreOf(await control('button', 'Custom range'))
+          await pressAt(custom.x, custom.y)
+          await waitFor(
+            `${pickerPanel}?.querySelector('button[aria-label="Back to date ranges"]') != null`,
+            `In ${where} a press on Custom range showed no Back`,
+          )
+          const inCustom = await reachableIn(['heading', 'back', 'close'])
+          if (unreachable(inCustom).length > 0) {
+            throw new Error(
+              `In ${where} Custom range's ${unreachable(inCustom).join(' and ')} cannot be reached: ${JSON.stringify(inCustom)}`,
+            )
+          }
+          const back = inCustom.back as { x: number; y: number }
+          await pressAt(back.x, back.y)
+          await waitFor(
+            `${pickerPanel}?.querySelector('[data-slot="picker-year"]') != null && ${pickerPanel}?.querySelector('button[aria-label="Back to date ranges"]') == null`,
+            `In ${where} a press on Back did not go back to the choices`,
+          )
+          const close = (await reachableIn(['close'])).close as { x: number; y: number }
+          await pressAt(close.x, close.y)
+          await waitFor(
+            `${pickerPanel} === null`,
+            `In ${where} a press on Close left the sheet open`,
+          )
+        }),
+    )
   }
 
   // stillstats#529: in light mode at 1440x900 and 375x812, with every API answer that carries the
@@ -8685,8 +8868,8 @@ try {
       }
     })()`)) as Ring | null
 
-  // stillstats#529: in light mode in the phone sheet at 375x812 and 375x667 and on the desktop panel
-  // at 720x450, with the channel's creation day rewritten to 8 March 2021 as above, the picker
+  // stillstats#529: in light mode in the phone sheet at 375x812, 375x667 and 720x450 (its sheet
+  // since stillstats#608), with the channel's creation day rewritten to 8 March 2021 as above, the picker
   // opened by a real press and browsed back by real presses on "Previous year" to 2021, so its extra
   // year button makes the choices' box scroll. Each fails when that box does not scroll, when real
   // Tabs from the first Recent row down to the actions and real Shift+Tabs back up out of the box
