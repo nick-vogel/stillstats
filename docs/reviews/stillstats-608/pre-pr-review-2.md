@@ -137,9 +137,9 @@ One proven break, **MEDIUM** (merge blocker): the closed Date range trigger drop
 
 ## Remediation — 2026-12-21
 
-| Finding | Commit | Proof | Comments added | Verify verdict |
-| --- | --- | --- | --- | --- |
-| 1 (MEDIUM) | `67fb2628` keep focus on the closed Date range field across 40rem tall | red→green: `pnpm exec vitest run --config docs/reviews/stillstats-608/repro/vitest.config.ts --root .`, `pnpm exec vitest run apps/web/src/date-range-picker.test.ts -t '40rem tall'` (red on `7f664aa6` with focus on `<body>`), and the Chrome repro `{"afterShort":{"kept":true,...},"afterTall":{"kept":true,...}}`, exit 0 | 0 | proved by execution |
+| Finding    | Commit                                                                 | Proof                                                                                                                                                                                                                                                                                                                           | Comments added | Verify verdict      |
+| ---------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- | ------------------- |
+| 1 (MEDIUM) | `67fb2628` keep focus on the closed Date range field across 40rem tall | red→green: `pnpm exec vitest run --config docs/reviews/stillstats-608/repro/vitest.config.ts --root .`, `pnpm exec vitest run apps/web/src/date-range-picker.test.ts -t '40rem tall'` (red on `7f664aa6` with focus on `<body>`), and the Chrome repro `{"afterShort":{"kept":true,...},"afterTall":{"kept":true,...}}`, exit 0 | 0              | proved by execution |
 
 Preserve suites: `date-range-picker.test.ts` (25), `phone-controls-bar.test.ts` (8), `custom-range-focus.test.ts` (2), and the full `pnpm exec vitest run` suite (304 files, 7901 passed, 1 expected fail) green; `pnpm typecheck` and `pnpm check:private --range origin/main..HEAD` clean. No agent verify: a MEDIUM fix proved by execution, outside a shared computation core.
 
