@@ -135,3 +135,23 @@ Running HEAD's `packages/thumbnail-preview/test/thumbnail-sizes.test.ts` and `pa
 ## Verdict
 
 **Not ready** — fix **Finding 1 (MEDIUM)** to rejoin the split `Landscape (16:9)` table in `docs/research/youtube-measured-sizes.md:68-77` before opening the PR. **Finding 2 (LOW, Comment hygiene)** can be folded into the same polish pass or deferred as a follow-up. No CRITICAL or HIGH defects were found.
+
+## Remediation — 2026-12-21
+
+| Finding    | Commit                                           | Proof                                                                                                                                                      | Comments added | Verify verdict      |
+| ---------- | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- | ------------------- |
+| 1 (MEDIUM) | `47847193` Rejoin the split landscape size table | red→green: the brief's `node -e` Landscape-section check, exit 1 on `a118a71d` listing the `Search results` and `Watch page, suggested` rows, exit 0 after | 0              | proved by execution |
+
+Preserve checks: the three `Landscape (16:9)` rows match `9df971d9` cell for cell once column padding is collapsed, the `Superseded in part, 2026-12-17` paragraph wording is unchanged and now sits directly below the table, and the Shorts table and top amendment block are untouched. `pnpm lint`, the full `pnpm test` suite (304 files, 7908 passed, 1 expected fail) and `pnpm check:private --range origin/main..HEAD` (with the private list) are green. No agent verify: a MEDIUM, prose-only fix proved by execution, outside a shared computation core. Finding 2 (LOW, Comment hygiene) deferred per the brief's MEDIUM-and-above scope.
+
+### Known regressions, deferred
+
+None.
+
+### Rework briefs
+
+None.
+
+## Approach decisions
+
+- Supersession callouts in `docs/research/youtube-measured-sizes.md`: each historical table stays whole and its `**Superseded in part, <date>:**` paragraph follows the table after a blank line, mirroring the Shorts section's table-then-callout layout.
