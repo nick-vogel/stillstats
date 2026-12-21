@@ -45,9 +45,9 @@ export const preferences = pgTable(
      */
     chartChoice: jsonb('chart_choice').$type<string[]>(),
     /**
-     * The one chart of a screen too small to stack the charts. Kept, and still written as the
-     * chart choice's first chart, for the previous release's web app, which reads it; the web app
-     * reads the chart choice. The contract ticket stillstats#298 stops writing it.
+     * The one chart of a screen too small to stack the charts, before the chart choice became a
+     * set. The web app no longer writes it (stillstats#298) and reads it only when no chart choice
+     * is saved; a web app of an earlier release, still open in a tab, may still write it.
      */
     chartCard: text('chart_card', { enum: chartCards }),
     /** Whether each metric card shows its change against the earlier range. Null means on. */

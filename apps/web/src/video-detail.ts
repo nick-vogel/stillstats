@@ -36,7 +36,7 @@ export type VideoDetailView =
   | RefusedRangeView
 
 /**
- * The charts a video's detail screen draws with `release_chart_toggles` on (stillstats#292), in the
+ * The charts a video's detail screen draws (stillstats#292), in the
  * order of the screen's own cards (`headlineOf`, stillstats#394), which is also the fixed chart
  * order: engaged views, watch hours, revenue and RPM, which rides on the revenue card. A video's days carry no stored
  * history, so the impressions and CTR charts never draw there, and no other chart joins them (the

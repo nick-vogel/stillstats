@@ -7,7 +7,6 @@ import type { ChartCard, Preferences } from '@creator-analytics/api-types'
 import { describe, expect, test } from 'vitest'
 import { layoutSavedOf } from './layout-seeds.ts'
 import {
-  chartCardOf,
   chartChoiceOf,
   chartChoiceSaveOf,
   chartModeOf,
@@ -68,67 +67,8 @@ describe("the charts' mode", () => {
   })
 })
 
-describe('the chart card, which chooses the chart a small screen shows', () => {
-  test("is the address's card over a saved one", () => {
-    expect(chartCardOf(listRouteOf('?card=watchTime'), { chartCard: 'revenue' })).toBe('watchTime')
-  })
-
-  test("is the address's card, even when that is the default and another card is saved", () => {
-    expect(chartCardOf(listRouteOf('?card=engagedViews'), { chartCard: 'revenue' })).toBe(
-      'engagedViews',
-    )
-  })
-
-  test('is the saved card when the address carries none', () => {
-    expect(chartCardOf(defaultRoute, { chartCard: 'revenue' })).toBe('revenue')
-  })
-
-  test('is the default, engaged views, with no address value and no saved card', () => {
-    expect(chartCardOf(defaultRoute, {})).toBe('engagedViews')
-  })
-
-  // A choice of several, made with release_chart_toggles on, then shown with it off (stillstats#289).
-  test("is the chart choice's first chart in the fixed chart order", () => {
-    expect(chartCardOf(defaultRoute, { chartChoice: ['rpm', 'watchTime'], chartCard: 'ctr' })).toBe(
-      'watchTime',
-    )
-    expect(chartCardOf(listRouteOf('?card=ctr,revenue'), {})).toBe('revenue')
-  })
-
-  test('is the default, engaged views, for a saved choice of no chart', () => {
-    expect(chartCardOf(defaultRoute, { chartChoice: [], chartCard: 'rpm' })).toBe('engagedViews')
-  })
-
-  // The views chart draws only with release_chart_toggles on (stillstats#293), so the one-chart
-  // screen with it off passes over it.
-  test('passes over the views chart, which the one-chart screen does not draw', () => {
-    const route = listRouteOf('?card=views,ctr')
-    expect(route.chartChoice).toEqual(['views', 'ctr'])
-    expect(chartCardOf(route, {})).toBe('ctr')
-    expect(chartCardOf(defaultRoute, { chartChoice: ['views'] })).toBe('engagedViews')
-  })
-
-  // The subscriber charts draw only with release_chart_toggles on too (stillstats#294).
-  test('passes over the subscriber charts, which the one-chart screen does not draw', () => {
-    expect(chartCardOf(defaultRoute, { chartChoice: ['subscribersGained', 'subscribers'] })).toBe(
-      'engagedViews',
-    )
-    const route = listRouteOf('?card=subscribers,impressions')
-    expect(route.chartChoice).toEqual(['impressions', 'subscribers'])
-    expect(chartCardOf(route, {})).toBe('impressions')
-  })
-
-  // The average view duration chart draws only with release_chart_toggles on too (stillstats#295).
-  test('passes over the average view duration chart, which the one-chart screen does not draw', () => {
-    const route = listRouteOf('?card=averageViewDuration,ctr')
-    expect(route.chartChoice).toEqual(['averageViewDuration', 'ctr'])
-    expect(chartCardOf(route, {})).toBe('ctr')
-    expect(chartCardOf(defaultRoute, { chartChoice: ['averageViewDuration'] })).toBe('engagedViews')
-  })
-})
-
-// The chart choice became a set in stillstats#289. The old single chart card, which the previous
-// release still writes and reads, stands in for a set nobody saved.
+// The chart choice became a set in stillstats#289. The old single chart card, which the app no
+// longer writes (stillstats#298) but a creator may still hold, stands in for a set nobody saved.
 describe('the chart choice, the set of charts the creator chose', () => {
   test('is the saved set', () => {
     expect(chartChoiceOf(defaultRoute, { chartChoice: ['watchTime', 'ctr'] })).toEqual([
@@ -162,59 +102,34 @@ describe('the chart choice, the set of charts the creator chose', () => {
 })
 
 describe('the save of a chart choice', () => {
-  test('writes the set in the fixed chart order, and its first chart as the chart card', () => {
+  // stillstats#298 stopped writing the old single chart card: a choice saves the set alone.
+  test('writes the set alone, in the fixed chart order', () => {
     expect(chartChoiceSaveOf(['ctr', 'revenue', 'watchTime'])).toEqual({
       chartChoice: ['watchTime', 'revenue', 'ctr'],
-      chartCard: 'watchTime',
     })
-  })
-
-  test('writes a set of one as that chart in both', () => {
-    expect(chartChoiceSaveOf(['rpm'])).toEqual({ chartChoice: ['rpm'], chartCard: 'rpm' })
-  })
-
-  // The old chart card takes only the charts the previous release draws (stillstats#293).
-  test('writes as the chart card the first chart the previous release draws', () => {
-    expect(chartChoiceSaveOf(['ctr', 'views'])).toEqual({
-      chartChoice: ['views', 'ctr'],
-      chartCard: 'ctr',
-    })
-  })
-
-  test('writes no chart card for a set of the views chart alone', () => {
-    expect(chartChoiceSaveOf(['views'])).toEqual({ chartChoice: ['views'] })
   })
 
   // The subscriber charts sit in the fixed chart order: subscribers gained after the views chart,
   // net subscribers last (stillstats#294).
-  test('writes the subscriber charts in the fixed chart order, and none as the chart card', () => {
-    expect(chartChoiceSaveOf(['subscribers', 'subscribersGained'])).toEqual({
-      chartChoice: ['subscribersGained', 'subscribers'],
-    })
+  test('writes the subscriber charts in the fixed chart order', () => {
     expect(
       chartChoiceSaveOf(['subscribers', 'ctr', 'subscribersGained', 'views', 'watchTime']),
     ).toEqual({
       chartChoice: ['watchTime', 'views', 'subscribersGained', 'ctr', 'subscribers'],
-      chartCard: 'watchTime',
     })
   })
 
   // The average view duration chart sits after subscribers gained and before impressions
   // (stillstats#295).
-  test('writes the average view duration chart in the fixed chart order, and never as the chart card', () => {
-    expect(chartChoiceSaveOf(['averageViewDuration'])).toEqual({
-      chartChoice: ['averageViewDuration'],
-    })
+  test('writes the average view duration chart in the fixed chart order', () => {
     expect(
       chartChoiceSaveOf(['impressions', 'averageViewDuration', 'subscribersGained', 'revenue']),
     ).toEqual({
       chartChoice: ['revenue', 'subscribersGained', 'averageViewDuration', 'impressions'],
-      chartCard: 'revenue',
     })
   })
 
-  // The API refuses a null chart card, and the previous release then keeps its last chart.
-  test('writes no chart card for a set of no chart', () => {
+  test('writes a set of no chart as the empty set', () => {
     expect(chartChoiceSaveOf([])).toEqual({ chartChoice: [] })
   })
 })
@@ -563,11 +478,12 @@ describe('the screen after a save of a value the address carries failed', () => 
       expected: 'public',
     },
     {
-      change: { chartChoice: watchTimeChosen, chartCard: 'watchTime' },
+      change: { chartChoice: watchTimeChosen },
       route: { ...defaultRoute, chartChoice: watchTimeInTheAddress },
       confirmed: { chartChoice: noChart, chartCard: 'rpm' },
-      shown: (route: Route, saved: Preferences) => chartCardOf(route, saved),
-      expected: 'engagedViews',
+      // The saved set of no chart, every chart turned off.
+      shown: (route: Route, saved: Preferences) => chartChoiceOf(route, saved),
+      expected: [],
     },
     {
       change: { chartMode: 'aggregate' },
@@ -587,7 +503,7 @@ describe('the screen after a save of a value the address carries failed', () => 
     'shows the saved $expected again after a failed $change',
     ({ change, route, confirmed, shown, expected }) => {
       const saved = preferencesAfterFailedSave({ ...confirmed, ...change }, change, confirmed)
-      expect(shown(routeAfterFailedSave(route, change), saved)).toBe(expected)
+      expect(shown(routeAfterFailedSave(route, change), saved)).toEqual(expected)
     },
   )
 

@@ -10,8 +10,7 @@ import {
   type Layout,
   type PageSize,
   type Preferences,
-  type SingleChartCard,
-  singleChartCards,
+  type PreferencesUpdate,
   type Theme,
   type ViewPreference,
   type Visibility,
@@ -37,7 +36,6 @@ export const preferenceDefaults: Required<
   Pick<
     Preferences,
     | 'chartMode'
-    | 'chartCard'
     | 'chartGrouping'
     | 'compareToEarlierRange'
     | 'pageSize'
@@ -53,7 +51,6 @@ export const preferenceDefaults: Required<
   >
 > = {
   chartMode: 'daily',
-  chartCard: 'engagedViews',
   chartGrouping: 'day',
   compareToEarlierRange: true,
   pageSize: 10,
@@ -100,26 +97,12 @@ export function chartChoiceOf(route: Route, saved: Preferences): ChartCard[] | u
 }
 
 /**
- * The card whose chart shows on a screen too small to stack the charts, with
- * `release_chart_toggles` off: the chart choice's first chart in the fixed chart order among the
- * charts that screen draws (`singleChartCards`), else engaged views. So a choice of the views chart,
- * made with the flag on, never leaves it on a chart it cannot draw (stillstats#293).
+ * The preferences a chart choice saves: the set alone, in the fixed chart order. The old chart card
+ * is no longer written (stillstats#298), so a saved one stays as it was, and the saved set, which
+ * `chartChoiceOf` reads first, wins over it.
  */
-export function chartCardOf(route: Route, saved: Preferences): SingleChartCard {
-  const choice = chartChoiceOf(route, saved) ?? []
-  return singleChartCards.find((card) => choice.includes(card)) ?? preferenceDefaults.chartCard
-}
-
-/**
- * The preferences a chart choice saves: the set in the fixed chart order, and as the old chart card,
- * which the previous release reads until stillstats#298 stops writing it, its first chart that
- * release draws (`singleChartCards`, stillstats#293). A set holding none of those, of no chart or of
- * the views chart alone, writes no chart card, as the API refuses a null one, so the old one stays.
- */
-export function chartChoiceSaveOf(charts: readonly ChartCard[]): Preferences {
-  const chartChoice = chartCards.filter((card) => charts.includes(card))
-  const chartCard = singleChartCards.find((card) => chartChoice.includes(card))
-  return chartCard ? { chartChoice, chartCard } : { chartChoice }
+export function chartChoiceSaveOf(charts: readonly ChartCard[]): PreferencesUpdate {
+  return { chartChoice: chartCards.filter((card) => charts.includes(card)) }
 }
 
 export function pageSizeOf(route: Route, saved: Preferences): PageSize {
@@ -376,7 +359,7 @@ export function preferencesAfterRead(
 }
 
 /** The preference to save when an optional column is switched on or off. */
-export function columnPreferenceOf(column: OptionalColumn, on: boolean): Preferences {
+export function columnPreferenceOf(column: OptionalColumn, on: boolean): PreferencesUpdate {
   return { [columnPreferences[column]]: on }
 }
 
@@ -390,7 +373,7 @@ export interface SavedPreferences {
    */
   confirmedNow?: () => Preferences
   /** Saves the values given, and leaves every other saved preference as it was. */
-  save(change: Preferences): void
+  save(change: PreferencesUpdate): void
   /**
    * Resolves once every save made so far has settled, so a read that depends on a preference,
    * such as revenue in the saved currency, never overtakes the save.

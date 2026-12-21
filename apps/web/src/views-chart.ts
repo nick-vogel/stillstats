@@ -1,6 +1,6 @@
 import type { ChannelDay, ChartMode, RevenueAmounts, VideoDay } from '@creator-analytics/api-types'
 import type { HoverCard } from './chart-slider.ts'
-import { dayCtrOf, impressionsOf } from './history.ts'
+import { impressionsOf } from './history.ts'
 import type { ProductEvent } from './landing.ts'
 
 /**
@@ -83,7 +83,9 @@ export function daysCarry(days: ChartDay[], column: (typeof subscriberColumns)[n
 /**
  * A point's average view duration in seconds, or null for one that carries none: a video's day, or a
  * day of an answer from before the field. A day's is YouTube's own (stillstats#288), and a period's
- * its minutes watched over its views (`periodsOf`, stillstats#391). A running total point carries
+ * a figure Stillstats works out, not Google's own: its minutes watched over its engaged views, where
+ * a live read found YouTube's own figure, since YouTube documents no formula
+ * (`averageViewDurationPartOf`, ADR 0013, stillstats#589). A running total point carries
  * its own day's or period's, as the running total adds only its sums (`runningTotalOf`).
  */
 export function averageViewDurationOf(day: ChartDay): number | null {
@@ -109,23 +111,21 @@ export function netSubscribersOf(day: ChartDay): number | null {
  * Each day with the numbers of every day up to it added together, its revenue too when the days
  * carry it, and its subscribers gained and net subscribers when they carry them. The last day's
  * numbers can differ from YouTube's own total over the window, which is never a sum of the days. A
- * day the stored history holds carries the impressions of every held day up to it, and their
- * channel CTR (ADR 0013), never a sum of daily CTRs; a day it does not hold carries neither.
+ * day the stored history holds carries the impressions of every held day up to it; a day it does
+ * not hold carries none.
  */
 export function runningTotalOf<Day extends ChartDay>(days: Day[]): Day[] {
   const columns = summedColumnsOf(days)
   type Column = (typeof columns)[number]
   const sums = Object.fromEntries(columns.map((column) => [column, 0])) as Record<Column, number>
-  const reach = { impressions: 0, clicks: 0 }
+  let reach = 0
   return days.map((day) => {
     const numbers: Partial<Record<Column, number>> = day
     for (const column of columns) sums[column] += numbers[column] ?? 0
     const impressions = impressionsOf(day)
     if (impressions === null) return { ...day, ...sums }
-    reach.impressions += impressions
-    reach.clicks += impressions * (dayCtrOf(day) ?? 0)
-    const ctr = reach.impressions === 0 ? null : reach.clicks / reach.impressions
-    return { ...day, ...sums, impressions: reach.impressions, ctr }
+    reach += impressions
+    return { ...day, ...sums, impressions: reach }
   })
 }
 

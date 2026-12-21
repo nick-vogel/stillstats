@@ -1,12 +1,11 @@
 // @vitest-environment happy-dom
-// Limits: these tests render App in happy-dom against a fake API (`fake-api.ts`) with
-// `release_chart_toggles` on in the client settings unless a test turns it off, and read the charts
-// shown through their headings, the cards' toggles through their buttons' names and `aria-pressed`,
+// Limits: these tests render App in happy-dom against a fake API (`fake-api.ts`), and read the
+// charts shown through their headings, the cards' toggles through their buttons' names and `aria-pressed`,
 // a chart's points through its own plot's value text and live region after a key, the saved choice
 // through the last preferences save, and the events `track` sends. happy-dom lays nothing out and
 // TanStack Charts draws nothing here, so no test shows the line's shape, its scale labels' places
 // or the chart's height: metric-charts.test.ts holds the line's scale and labels as pure rules, and
-// the browser walk (`pnpm test:browser`) drives the toggled stack in Chrome.
+// the browser walk (`pnpm test:browser`) drives the charts in Chrome.
 
 import {
   addDays,
@@ -27,28 +26,16 @@ let rendered: RenderedApp | null = null
 afterEach(() => {
   rendered?.unmount()
   rendered = null
-  setViewport({ width: 1024, height: 768 })
   vi.mocked(track).mockClear()
   localStorage.clear()
 })
 
-function setViewport(viewport: { width: number; height: number }): void {
-  ;(
-    window as unknown as { happyDOM: { setViewport(size: typeof viewport): void } }
-  ).happyDOM.setViewport(viewport)
-}
-
 /**
- * The fake API with `release_chart_toggles` on unless `toggles` is false, and three days whose
- * average view duration is 131 seconds, then 0, then 95, as Google returned each, and whose watch
- * time adds up to 3 hours, then 5, then 6.
+ * The fake API with three days whose average view duration is 131 seconds, then 0, then 95, as
+ * Google returned each, and whose watch time adds up to 3 hours, then 5, then 6.
  */
-function timedApi(saved: Preferences = {}, toggles = true): FakeApi {
+function timedApi(saved: Preferences = {}): FakeApi {
   const api = installFakeApi(saved)
-  api.clientSettings = {
-    ...api.clientSettings,
-    flags: { ...api.clientSettings.flags, release_chart_toggles: toggles },
-  }
   api.summaryDays = [
     { day: '2026-10-02', engagedViews: 600, views: 700, estimatedMinutesWatched: 180 },
     { day: '2026-10-03', engagedViews: 0, views: 0, estimatedMinutesWatched: 120 },
@@ -139,7 +126,7 @@ async function pointOf(container: HTMLElement, heading: string, ...keys: string[
 
 // stillstats#295: the average view duration card toggles a chart of each day's figure as Google
 // returned it, in minutes and seconds.
-describe('the average view duration chart with release_chart_toggles on (stillstats#295)', () => {
+describe('the average view duration chart (stillstats#295)', () => {
   test("the label toggles the chart, whose points are each day's figure in minutes and seconds, and a second press hides it", async () => {
     timedApi()
     const container = await render()
@@ -165,7 +152,7 @@ describe('the average view duration chart with release_chart_toggles on (stillst
     expect(pressedIn(container, 'Average view duration')).toBe('false')
   })
 
-  test('a press saves the set, with engaged views as the old chart card, and sends chart_toggled on', async () => {
+  test('a press saves the set alone, and sends chart_toggled on', async () => {
     const api = timedApi()
     const container = await render()
 
@@ -173,7 +160,6 @@ describe('the average view duration chart with release_chart_toggles on (stillst
 
     expect(lastSaveOf(api)).toEqual({
       chartChoice: ['engagedViews', 'averageViewDuration'],
-      chartCard: 'engagedViews',
     })
     expect(rendered?.address()).toBe('?card=engagedViews,averageViewDuration')
     expect(vi.mocked(track)).toHaveBeenLastCalledWith({
@@ -248,7 +234,7 @@ describe('the average view duration chart with release_chart_toggles on (stillst
       { type: 'averageViewDuration', width: 4 },
       { type: 'charts', width: 12 },
     ]
-    const api = groupedApi({ layout: { version: 1, cards, audience: true, retention: true } })
+    const api = timedApi({ layout: { version: 1, cards, audience: true, retention: true } })
     api.summaryDays = viewedDays('2026-09-02', 21)
     const container = await render('?window=lifetime&group=week')
 
@@ -259,8 +245,10 @@ describe('the average view duration chart with release_chart_toggles on (stillst
 })
 
 /**
- * `count` days from `from`, each with 2 views over its day of the month in minutes watched, and an
- * average view duration of YouTube's own that no period's minutes over its views give.
+ * `count` days from `from`, each with 1 engaged view and 4 views over its day of the month in
+ * minutes watched, and an average view duration of YouTube's own that no period's minutes over its
+ * engaged views give. Views run four times engaged views, so a point worked out over views is a
+ * quarter of the right one (stillstats#589).
  */
 function viewedDays(from: string, count: number): ChannelDay[] {
   return Array.from({ length: count }, (_, i) => {
@@ -268,61 +256,52 @@ function viewedDays(from: string, count: number): ChannelDay[] {
     return {
       day,
       engagedViews: 1,
-      views: 2,
+      views: 4,
       estimatedMinutesWatched: Number(day.slice(8)),
       averageViewDuration: 999,
     }
   })
 }
 
-/** `timedApi` with `release_chart_grouping` on too. */
-function groupedApi(saved: Preferences = {}): FakeApi {
-  const api = timedApi(saved)
-  api.clientSettings = {
-    ...api.clientSettings,
-    flags: { ...api.clientSettings.flags, release_chart_grouping: true },
-  }
-  return api
-}
-
-// stillstats#391: with release_chart_grouping on, the chart draws under every grouping, each point
-// the period's minutes watched over its views, as RPM and CTR are worked out from a period's sums.
-describe('the average view duration chart under a grouping with release_chart_grouping on (stillstats#391)', () => {
-  test("under Week, each point is the week's minutes watched over its views, a partial one saying how many of its days it holds", async () => {
+// stillstats#391: the chart draws under every grouping, each point worked out from the period's own
+// sums, as RPM and CTR are. stillstats#589: that point is the period's minutes watched over its
+// engaged views, where YouTube's own figure sits (an observation: YouTube documents no formula).
+describe('the average view duration chart under a grouping (stillstats#391, stillstats#589)', () => {
+  test("under Week, each point is the week's minutes watched over its engaged views, a partial one saying how many of its days it holds", async () => {
     // Wednesday 2 September to Tuesday 22 September.
-    const api = groupedApi({ chartChoice: ['averageViewDuration'] })
+    const api = timedApi({ chartChoice: ['averageViewDuration'] })
     api.summaryDays = viewedDays('2026-09-02', 21)
     const container = await render('?window=lifetime&group=week')
 
     expect(pressedIn(container, 'Average view duration')).toBe('true')
     expect(headingsIn(container)).toEqual(['Average view duration'])
-    // 2 to 6 September: 20 minutes over 10 views.
+    // 2 to 6 September: 20 minutes over 5 engaged views.
     expect(await pointOf(container, 'Average view duration', 'Home')).toEqual({
       title: 'Week of Aug 31',
-      values: 'Average view duration 2:00, 5 of 7 days',
+      values: 'Average view duration 4:00, 5 of 7 days',
     })
-    // 7 to 13 September: 70 minutes over 14 views.
+    // 7 to 13 September: 70 minutes over 7 engaged views.
     expect(await pointOf(container, 'Average view duration', 'Home', 'ArrowRight')).toEqual({
       title: 'Week of Sep 7',
-      values: 'Average view duration 5:00',
+      values: 'Average view duration 10:00',
     })
-    // 21 and 22 September: 43 minutes over 4 views.
+    // 21 and 22 September: 43 minutes over 2 engaged views.
     expect(await pointOf(container, 'Average view duration', 'End')).toEqual({
       title: 'Week of Sep 21',
-      values: 'Average view duration 10:45, 2 of 7 days',
+      values: 'Average view duration 21:30, 2 of 7 days',
     })
   })
 
   test.each([
-    // 1 to 29 June: 435 minutes over 58 views.
-    ['month', 'Jun 2026', 'Average view duration 7:30, 29 of 30 days'],
-    // 1 April to 29 June: 1,396 minutes over 180 views.
-    ['quarter', 'Q2 2026', 'Average view duration 7:45, 90 of 91 days'],
+    // 1 to 29 June: 435 minutes over 29 engaged views.
+    ['month', 'Jun 2026', 'Average view duration 15:00, 29 of 30 days'],
+    // 1 April to 29 June: 1,396 minutes over 90 engaged views, 930.7 seconds.
+    ['quarter', 'Q2 2026', 'Average view duration 15:31, 90 of 91 days'],
   ] as const)(
-    "under %s, its last point is the period's minutes watched over its views",
+    "under %s, its last point is the period's minutes watched over its engaged views",
     async (grouping, title, values) => {
       // Thursday 1 January to Monday 29 June, 180 days.
-      const api = groupedApi({ chartChoice: ['averageViewDuration'] })
+      const api = timedApi({ chartChoice: ['averageViewDuration'] })
       api.summaryDays = viewedDays('2026-01-01', 180)
       const container = await render(`?window=lifetime&group=${grouping}`)
 
@@ -331,13 +310,13 @@ describe('the average view duration chart under a grouping with release_chart_gr
   )
 
   test("in Running total, its line stays each period's own and its heading names the grouping, while watch hours adds its periods up", async () => {
-    const api = groupedApi({ chartChoice: ['watchTime', 'averageViewDuration'] })
+    const api = timedApi({ chartChoice: ['watchTime', 'averageViewDuration'] })
     api.summaryDays = viewedDays('2026-09-02', 21)
     const container = await render('?window=lifetime&group=week&chart=aggregate')
 
     expect(headingsIn(container)).toEqual(['Watch hours', 'Average view duration by week'])
     expect((await pointOf(container, 'Average view duration by week', 'End')).values).toBe(
-      'Average view duration 10:45, 2 of 7 days',
+      'Average view duration 21:30, 2 of 7 days',
     )
     // Every day's minutes, 2 to 22, are 252, 4.2 hours.
     expect((await pointOf(container, 'Watch hours', 'End')).values).toBe(
@@ -345,50 +324,22 @@ describe('the average view duration chart under a grouping with release_chart_gr
     )
   })
 
-  test("its earlier line under Week is the earlier range's minutes watched over its views in the same days", async () => {
-    // 28 days from Wednesday 2 September, day k k minutes over 2 views, and the 28 before them
-    // 2k minutes over 2 views.
+  test("its earlier line under Week is the earlier range's minutes watched over its engaged views in the same days", async () => {
+    // 28 days from Wednesday 2 September, day k k minutes over 2 engaged views and 8 views, and the
+    // 28 before them 2k minutes over the same.
     const timed = (scale: number) => (index: number) => ({
-      views: 2,
+      engagedViews: 2,
+      views: 8,
       estimatedMinutesWatched: scale * (index + 1),
       averageViewDuration: 999,
     })
     earlierApi(daysOf('2026-09-02', 28, timed(1)), daysOf('2026-08-05', 28, timed(2)))
     const container = await render('?window=last28&group=week&card=averageViewDuration')
 
-    // Days 6 to 12: 63 minutes over 14 views, and the earlier days 6 to 12, 126 minutes over 14.
+    // Days 6 to 12: 63 minutes over 14 engaged views, and the earlier days 6 to 12, 126 minutes
+    // over 14.
     expect(await readingAt(container, 'Average view duration', 1)).toBe(
       'Average view duration 4:30, Previous 28 days 9:00',
     )
-  })
-})
-
-describe('the average view duration card with release_chart_toggles off (stillstats#295)', () => {
-  test('the label is no toggle and no chart of it shows in the stack, where with the flag on it is a toggle', async () => {
-    timedApi({ chartChoice: ['averageViewDuration'] })
-    const on = await render()
-    expect(toggleNamed(on, 'Average view duration')).not.toBeNull()
-    rendered?.unmount()
-
-    timedApi({ chartChoice: ['averageViewDuration'] }, false)
-    const container = await render()
-
-    expect(toggleNamed(container, 'Average view duration')).toBeNull()
-    expect(container.querySelector('.summary-grid .card')).not.toBeNull()
-    expect(headingsIn(container)).toEqual(['Engaged views and views', 'Watch hours'])
-  })
-
-  test('at 375px a saved choice of it alone shows the engaged views chart, where with the flag on it shows its own', async () => {
-    setViewport({ width: 375, height: 812 })
-    timedApi({ chartChoice: ['averageViewDuration'] })
-    const on = await render()
-    expect(headingsIn(on)).toEqual(['Average view duration'])
-    rendered?.unmount()
-
-    timedApi({ chartChoice: ['averageViewDuration'] }, false)
-    const container = await render()
-
-    expect(headingsIn(container)).toEqual(['Engaged views and views'])
-    expect(toggleNamed(container, 'Average view duration')).toBeNull()
   })
 })

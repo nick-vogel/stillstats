@@ -113,7 +113,7 @@ export function pickerModelOf(
   metrics: MetricSet = everyMetric,
   locale?: string,
 ): PickerModel {
-  const offered = barWindowOptionsOf(route, metrics, true)
+  const offered = barWindowOptionsOf(route, metrics)
   const rolling = offered.filter(
     ({ value }) => value !== 'lifetime' && value !== 'custom' && !isWindowAfterPublish(value),
   )

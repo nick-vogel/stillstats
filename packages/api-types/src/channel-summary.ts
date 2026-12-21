@@ -260,11 +260,11 @@ export type EarlierRefusal =
     >
 
 /**
- * The **Earlier range** of a calendar window or a custom range (`earlierRangeOf`): the same number
- * of days just before it (stillstats#248), or, with `release_date_range_picker` on, the earlier
- * period that matches it, with how its days match (`match`, stillstats#533). Its days, and either
- * its totals or why there are none. With the charts' earlier line on (stillstats#281), its every
- * day too.
+ * The **Earlier range** of a calendar window or a custom range (`earlierRangeOf`): the earlier
+ * period that matches it, with how its days match (`match`, stillstats#533), or the same number of
+ * days just before it for other spans (stillstats#248). Its days, either its totals or why there
+ * are none, and its every day for the charts' earlier line (stillstats#281) or why those are
+ * missing.
  */
 export type ChannelSummaryEarlier = EarlierRange & {
   /**
@@ -272,13 +272,12 @@ export type ChannelSummaryEarlier = EarlierRange & {
    * YouTube reports no numbers for has zeros, the revenue fields are on every day exactly when its
    * daily revenue answered, and the history fields on exactly the days a paid channel's stored
    * history holds, when the summary carries its own `history`. The charts' earlier line draws them.
-   * Present only with `release_chart_grouping` and `release_chart_toggles` on too, and when its
-   * reads answered: a revenue refusal of its daily revenue leaves the days without revenue, and any
-   * other refusal of either read leaves them out for `dailyRefusal`. Neither refuses the summary or
-   * the earlier totals.
+   * Present only when its reads answered: a revenue refusal of its daily revenue leaves the days
+   * without revenue, and any other refusal of either read leaves them out for `dailyRefusal`.
+   * Neither refuses the summary or the earlier totals.
    */
   daily?: ChannelDay[]
-  /** Why `daily` is missing when the charts asked for it and a read of the earlier days refused. */
+  /** Why `daily` is missing when a read of the earlier days refused. */
   dailyRefusal?: Exclude<EarlierRefusal, 'too_new'>
 } & ({ totals: EarlierTotals; refusal?: never } | { refusal: EarlierRefusal; totals?: never })
 
@@ -339,9 +338,8 @@ export interface ChannelSummaryAnswer extends Freshness, RangeBounds {
   subscriberTotal?: number
   /**
    * The earlier range's days and totals, which the cards' **Change** reads (stillstats#248).
-   * Present only with `release_card_comparison` on and the user's `compareToEarlierRange`
-   * preference on, on a calendar window or a custom range: never on
-   * lifetime. Its refusal never refuses the summary.
+   * Present only with the user's `compareToEarlierRange` preference on, on a calendar window or a
+   * custom range: never on lifetime. Its refusal never refuses the summary.
    */
   earlier?: ChannelSummaryEarlier
 }

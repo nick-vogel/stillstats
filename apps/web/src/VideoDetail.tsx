@@ -25,7 +25,7 @@ import { readAnswer } from './api.ts'
 import { holdBarHeightOn } from './bar-height.ts'
 import { Cards } from './Cards.tsx'
 import { ControlsBar, useChannelBounds } from './ControlsBar.tsx'
-import { useChartChoice, useChartToggles } from './chart-choice.ts'
+import { useChartToggles } from './chart-choice.ts'
 import { boundsOf } from './custom-range.ts'
 import { Figures } from './Figures.tsx'
 import { loadingText } from './loading.ts'
@@ -102,6 +102,7 @@ import {
   type StepperPosition,
   stepperOf,
 } from './video-step.ts'
+import { usePhoneLayout } from './wide-viewport.ts'
 
 async function readVideoDetail(
   channelId: string,
@@ -225,19 +226,16 @@ function VideoDetailHead({
  * the metric set. The cards and smaller figures follow the set (`metrics`, `headlineOf`), and the
  * since publish table its section (`sections`): in Revenue only (stillstats#104), the revenue card
  * alone or its message, the currency note, and the revenue chart with its numbers table, with no
- * smaller figures and no since publish table. With `chartToggles` (`release_chart_toggles`,
- * stillstats#292), at every screen size, the engaged views, watch hours, revenue and RPM cards
- * toggle their charts in or out of the stack, as on the channel summary (`useChartToggles` over
- * `detailCharts`), and the stacked-charts breakpoint does not apply. The charts card's heading
+ * smaller figures and no since publish table. At every screen size (stillstats#292), the engaged
+ * views, watch hours, revenue and RPM cards toggle their charts in or out of the stack, as on the
+ * channel summary (`useChartToggles` over `detailCharts`). The charts card's heading
  * repeats those toggles, and every chart turned off shows its empty state, as on the summary
  * (stillstats#291), and the numbers table's value columns follow the cards' order, views right
- * after engaged views, whose card carries it (`detailCharts`, stillstats#397). Without it, on a
- * screen too small to stack the charts, the cards choose the one
- * that shows (`useChartChoice`). With `ownRates` (`release_chart_grouping`, stillstats#382), the RPM
- * chart keeps each day's own RPM in Running total mode, headed "RPM by day". The note on how current
- * the numbers are is the controls bar's (stillstats#385), so none shows here, and the line on other
- * sources is in a revenue heading's toggletip of the numbers table, as on the channel summary
- * (stillstats#413).
+ * after engaged views, whose card carries it (`detailCharts`, stillstats#397). The RPM chart
+ * (stillstats#382) keeps each day's own RPM in Running total mode, headed "RPM by day". The note
+ * on how current the numbers are is the controls bar's (stillstats#385), so none shows here, and
+ * the line on other sources is in a revenue heading's toggletip of the numbers table, as on the
+ * channel summary (stillstats#413).
  */
 function VideoDetailSections({
   answer,
@@ -246,8 +244,7 @@ function VideoDetailSections({
   onGiveRevenueConsent,
   metrics,
   sections,
-  chartToggles,
-  ownRates,
+  phone,
 }: {
   answer: VideoDetailAnswer
   route: Route
@@ -255,18 +252,15 @@ function VideoDetailSections({
   onGiveRevenueConsent: () => void
   metrics: MetricSet
   sections: DetailSections
-  chartToggles: boolean
-  ownRates: boolean
+  /** Whether the charts take the phone's Chart options sheet (`usePhoneLayout`, stillstats#572). */
+  phone: boolean
 }) {
   const adsAndPremiumOnly = rpmAdsAndPremiumOnlyOf(usePreferences().saved)
   const headline = headlineOf(answer, undefined, { adsAndPremiumOnly, metrics })
   const currencyNote = detailCurrencyNoteOf(answer, metrics)
   const days = detailDaysOf(answer)
-  // Both on every render, so the hooks keep their order whatever the flag; the flag picks one. The
-  // detail screen has no layout, so it always holds its charts.
-  const stackChoice = useChartChoice(route, navigate, days)
-  const toggles = useChartToggles(route, navigate, days, true, detailCharts)
-  const { choice, shown } = chartToggles ? toggles : stackChoice
+  // The detail screen has no layout, so it always holds its charts.
+  const { choice, shown } = useChartToggles(route, navigate, days, true, detailCharts)
   if (answer.awaitingProcessing) return <p>{notProcessedText}</p>
   return (
     <>
@@ -279,10 +273,9 @@ function VideoDetailSections({
         route={route}
         navigate={navigate}
         shown={shown}
-        toggled={chartToggles}
-        choice={chartToggles ? choice : undefined}
-        ownRates={ownRates}
+        choice={choice}
         chartOrder={detailCharts}
+        phone={phone}
       />
       {/* From the answer alone, never the window: the same in every date range. */}
       {sections.sincePublish && <SincePublishTable sincePublish={answer.sincePublish} />}
@@ -319,9 +312,8 @@ function VideoDetailBreakdowns({ answer }: { answer: VideoDetailAnswer }) {
  * it stays while a step or a window change is read, until the next answer lands. In Revenue only
  * (stillstats#104), the screen shows what the video earned and nothing else: the head without
  * "Sponsor report", and none of audience retention, its player, or the breakdowns
- * (`detailSectionsOf`), so nothing loads from YouTube there at all. With `chartToggles`
- * (`release_chart_toggles`, stillstats#292), the cards toggle the charts, and the placeholder holds
- * the chosen charts' places, the revenue and RPM ones only with `revenueConsented`. The note on how
+ * (`detailSectionsOf`), so nothing loads from YouTube there at all. The cards toggle the charts
+ * (stillstats#292), and the placeholder holds the chosen charts' places, the revenue and RPM ones only with `revenueConsented`. The note on how
  * current the numbers are is the controls bar's (stillstats#385), so neither the sections nor their
  * placeholder hold it, and the line on other sources is in a revenue heading's toggletip, so neither
  * holds that line (stillstats#413).
@@ -335,9 +327,9 @@ export function VideoDetailScreen({
   route,
   navigate,
   onGiveRevenueConsent,
-  chartToggles = false,
-  ownRates = false,
   revenueConsented = false,
+  phoneRetention = false,
+  phoneControls = false,
 }: {
   video: string
   /** The video's detail, or null while it is read. */
@@ -350,17 +342,18 @@ export function VideoDetailScreen({
   route: Route
   navigate: Navigate
   onGiveRevenueConsent: () => void
-  /** Whether `release_chart_toggles` is on (stillstats#292): off when absent. */
-  chartToggles?: boolean
-  /**
-   * Whether `release_chart_grouping` is on, so the RPM chart keeps each day's own RPM in Running
-   * total mode (stillstats#382): off when absent.
-   */
-  ownRates?: boolean
   /** Whether the channel on view has revenue consent, for the placeholder's chart places. */
   revenueConsented?: boolean
+  /** Whether `release_phone_retention` is on (stillstats#576), which App reads: off when absent. */
+  phoneRetention?: boolean | undefined
+  /**
+   * Whether `release_phone_controls` is on (stillstats#572), which App reads: off when absent.
+   * Below 40rem the charts' controls then open in the Chart options sheet, with no "Group by".
+   */
+  phoneControls?: boolean | undefined
 }) {
   const { saved } = usePreferences()
+  const phone = usePhoneLayout(phoneControls)
   const metrics = metricSetOf(saved)
   const studioLinkView = studioLinkViewOf(saved)
   const sections = detailSectionsOf(metrics)
@@ -414,8 +407,7 @@ export function VideoDetailScreen({
             onGiveRevenueConsent={onGiveRevenueConsent}
             metrics={metrics}
             sections={sections}
-            chartToggles={chartToggles}
-            ownRates={ownRates}
+            phone={phone}
           />
         ) : (
           <VideoDetailPlaceholder
@@ -424,9 +416,8 @@ export function VideoDetailScreen({
             withHead={head === null}
             metrics={metrics}
             sections={sections}
-            chartToggles={chartToggles}
-            ownRates={ownRates}
             revenueConsented={revenueConsented}
+            phone={phone}
           />
         )}
         {!awaiting && sections.audienceRetention && (
@@ -450,6 +441,7 @@ export function VideoDetailScreen({
             }
             playhead={playhead}
             onMove={playerVideo && cannotPlay === null ? moves.move : undefined}
+            phoneRetention={phoneRetention}
           />
         )}
         {!awaiting &&
@@ -477,11 +469,10 @@ export function VideoDetailScreen({
  * a cold open of its address, holds every section. Each place follows the metric set (`metrics`,
  * stillstats#125) as what lands does: in Revenue only (stillstats#104), one card, and the one
  * revenue chart, with no smaller figures and no since publish table (`sections`); the awaiting
- * answer's are the same. With `chartToggles` (stillstats#292), the charts' place holds the places
+ * answer's are the same. The charts' place holds the places (stillstats#292)
  * of the chosen charts the screen draws (`detailCharts`), the revenue and RPM ones only with
- * `revenueConsented`, and no upload marker rows, as the detail draws none. With `ownRates`
- * (`release_chart_grouping`), it holds the "Show numbers as" place only where a chart it changes
- * lands (stillstats#391). It holds no place for the note on how current the numbers are, the
+ * `revenueConsented`, and no upload marker rows, as the detail draws none. It holds the "Show
+ * numbers as" place only where a chart it changes lands (stillstats#391). It holds no place for the note on how current the numbers are, the
  * controls bar's (stillstats#385), nor for a line on other sources under the numbers table, which a
  * revenue heading's toggletip holds (stillstats#413).
  */
@@ -491,18 +482,17 @@ function VideoDetailPlaceholder({
   withHead,
   metrics,
   sections,
-  chartToggles,
-  ownRates,
   revenueConsented,
+  phone,
 }: {
   video: string
   route: Route
   withHead: boolean
   metrics: MetricSet
   sections: DetailSections
-  chartToggles: boolean
-  ownRates: boolean
   revenueConsented: boolean
+  /** Whether the charts' place holds the phone's Chart options button (stillstats#572). */
+  phone: boolean
 }) {
   const head = withHead && (
     <div className="video-detail-head">
@@ -530,11 +520,10 @@ function VideoDetailPlaceholder({
       {figureCount > 0 && <FiguresPlaceholder count={figureCount} smaller />}
       <MetricChartsPlaceholder
         route={route}
-        toggles={chartToggles}
         revenueConsented={revenueConsented}
         charts={detailCharts}
-        ownRates={ownRates}
         uploadMarkers={false}
+        phone={phone}
       />
       {sections.sincePublish && (
         <div className="video-detail-section">
@@ -677,8 +666,8 @@ function withoutRefused(pages: ListPages, page?: number): ListPages {
  * and links to the previous and next video of that list (`useListPages`). It reads again when the
  * saved currency changes, and only once every save made so far has settled, so revenue never comes
  * back in the currency before the change. With no channel yet, while the channels are read, it
- * holds the screen's place and reads nothing. With `chartToggles` (`release_chart_toggles`,
- * stillstats#292), its cards toggle its charts, as the channel summary's do.
+ * holds the screen's place and reads nothing. Its cards toggle its charts, as the channel summary's
+ * do (stillstats#292).
  */
 export function VideoDetail({
   channel,
@@ -686,11 +675,10 @@ export function VideoDetail({
   route,
   navigate,
   onGiveRevenueConsent,
-  chartToggles = false,
-  ownRates = false,
-  dateRangePicker = false,
+  phoneControls = false,
   channelBounds = null,
   onBounds,
+  phoneRetention = false,
 }: {
   channel: ListedChannel | null
   video: string
@@ -699,20 +687,9 @@ export function VideoDetail({
   /** Opens the revenue consent screen for the channel on view. */
   onGiveRevenueConsent: () => void
   /**
-   * Whether `release_chart_toggles` is on (stillstats#292), which App reads: off when absent, as
-   * outside App. The one way the flag reaches the detail screen.
+   * Whether `release_phone_controls` is on (stillstats#570), which App reads: off when absent.
    */
-  chartToggles?: boolean | undefined
-  /**
-   * Whether `release_chart_grouping` is on (stillstats#382), which App reads: off when absent, as
-   * outside App. The detail's charts stay by day; with it, the RPM chart keeps each day's own RPM
-   * in Running total mode.
-   */
-  ownRates?: boolean | undefined
-  /**
-   * Whether `release_date_range_picker` is on (stillstats#496), which App reads: off when absent.
-   */
-  dateRangePicker?: boolean | undefined
+  phoneControls?: boolean | undefined
   /**
    * The bounds App holds for the channel on view, from its last answer on the channel screen, or
    * none. The bar takes them until the screen's own answer lands, so a video opened from the list
@@ -721,6 +698,8 @@ export function VideoDetail({
   channelBounds?: RangeBounds | null
   /** Takes the bounds of each landed answer for the channel on view. */
   onBounds?: ((bounds: RangeBounds) => void) | undefined
+  /** Whether `release_phone_retention` is on (stillstats#576), which App reads: off when absent. */
+  phoneRetention?: boolean | undefined
 }) {
   const channelId = channel === null ? null : channel.id
   const revenueConsented = channel !== null && channel.revenueConsentedAt !== null
@@ -833,7 +812,7 @@ export function VideoDetail({
         bounds={bounds}
         ref={bar}
         processedLine
-        dateRangePicker={dateRangePicker}
+        phoneControls={phoneControls}
         publishDay={publishDay}
       />
       <RouteLink route={routeToList(route)} navigate={navigate}>
@@ -853,9 +832,9 @@ export function VideoDetail({
             route={route}
             navigate={navigate}
             onGiveRevenueConsent={onGiveRevenueConsent}
-            chartToggles={chartToggles}
-            ownRates={ownRates}
             revenueConsented={revenueConsented}
+            phoneRetention={phoneRetention}
+            phoneControls={phoneControls}
           />
         )
       )}

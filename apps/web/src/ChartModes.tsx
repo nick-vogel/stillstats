@@ -31,16 +31,26 @@ export function useChartMode(route: Route, navigate: Navigate) {
   return { mode, changeMode }
 }
 
-/** The "Show numbers as" toggle: one button per mode, the mode in force pressed. */
+/**
+ * The "Show numbers as" toggle: one button per mode, the mode in force pressed. Named by its own
+ * spoken name, or with `labelledBy` by the visible label that id names, as in the phone's Chart
+ * options sheet (stillstats#572).
+ */
 export function ChartModes({
   mode,
   onChange,
+  labelledBy,
 }: {
   mode: ChartMode
   onChange: (mode: ChartMode) => void
+  labelledBy?: string | undefined
 }) {
   return (
-    <fieldset className="metric-charts-modes" aria-label={metricChartsText.modesLabel}>
+    <fieldset
+      className="metric-charts-modes"
+      aria-label={labelledBy ? undefined : metricChartsText.modesLabel}
+      aria-labelledby={labelledBy}
+    >
       {chartModes.map((each) => (
         <button
           key={each}

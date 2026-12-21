@@ -1,14 +1,12 @@
 // @vitest-environment happy-dom
-// Limits: these tests render App in happy-dom against a fake API (`fake-api.ts`) with
-// `release_chart_toggles` on in the client settings, and read the charts
-// shown through their headings, the cards' toggles through their buttons' names and `aria-pressed`,
+// Limits: these tests render App in happy-dom against a fake API (`fake-api.ts`), and read the
+// charts shown through their headings, the cards' toggles through their buttons' names and `aria-pressed`,
 // the saved choice through the last preferences save, the address, and the events `track` sends.
 // happy-dom lays nothing out and TanStack Charts draws nothing here, so no test shows a chart's
 // height, the stacked charts sharing one left edge, or the placeholder holding the charts' places
 // when the numbers land: web.test.ts holds the heights in the stylesheet, and the browser walk
-// (`pnpm test:browser`) measures all three in Chrome at 1440x900 and 375px. With the flag off, the
-// summary's chart choice is app.test.ts's, whose tests this ticket leaves unchanged. The charts and
-// the heading's toggles follow the layout's cards (stillstats#394), so a test in Everything, whose
+// (`pnpm test:browser`) measures all three in Chrome at 1440x900 and 375px. The charts and the
+// heading's toggles follow the layout's cards (stillstats#394), so a test in Everything, whose
 // cards run in the fixed chart order, reads them in that order.
 
 import {
@@ -45,13 +43,9 @@ function setViewport(viewport: { width: number; height: number }): void {
   ).happyDOM.setViewport(viewport)
 }
 
-/** The fake API with `release_chart_toggles` on, and the preferences `saved`. */
+/** The fake API with the preferences `saved`. */
 function togglesApi(saved: Preferences = {}): FakeApi {
   const api = installFakeApi(saved)
-  api.clientSettings = {
-    ...api.clientSettings,
-    flags: { ...api.clientSettings.flags, release_chart_toggles: true },
-  }
   api.summaryDays = [
     { day: '2026-10-03', engagedViews: 600, views: 700, estimatedMinutesWatched: 300 },
     { day: '2026-10-04', engagedViews: 600, views: 800, estimatedMinutesWatched: 438 },
@@ -152,13 +146,22 @@ async function pressHeading(container: HTMLElement, name: string): Promise<void>
   await click(toggle)
 }
 
+/** The toasts on view: each status in the "Notifications" region Base UI portals to the body. */
+function notificationTexts(): string[] {
+  return [
+    ...document.querySelectorAll('[role="region"][aria-label="Notifications"] [role="status"]'),
+  ]
+    .map(({ textContent }) => textContent ?? '')
+    .filter(Boolean)
+}
+
 function lastSaveOf(api: FakeApi): unknown {
   return api.requests
     .filter(({ method, path }) => `${method} ${path}` === 'PUT /api/me/preferences')
     .at(-1)?.body
 }
 
-describe('the cards toggle a stack of charts with release_chart_toggles on (stillstats#290)', () => {
+describe('the cards toggle a stack of charts (stillstats#290)', () => {
   test('a press on the watch hours label shows its chart under engaged views, pressed, and a second press hides it', async () => {
     paidApi()
     const container = await render()
@@ -262,7 +265,7 @@ describe('the cards toggle a stack of charts with release_chart_toggles on (stil
 
     await press(container, 'Engaged views')
 
-    expect(lastSaveOf(api)).toEqual({ chartChoice: ['revenue'], chartCard: 'revenue' })
+    expect(lastSaveOf(api)).toEqual({ chartChoice: ['revenue'] })
     expect(rendered?.address()).toBe('?card=revenue')
     expect(headingsIn(container)).toEqual(['Engaged views and views'])
     expect(pressedIn(container, 'Engaged views')).toBe('true')
@@ -291,7 +294,6 @@ describe('the cards toggle a stack of charts with release_chart_toggles on (stil
 
     expect(lastSaveOf(api)).toEqual({
       chartChoice: ['engagedViews', 'watchTime'],
-      chartCard: 'engagedViews',
     })
     expect(rendered?.address()).toBe('?card=engagedViews,watchTime')
     expect(vi.mocked(track)).toHaveBeenLastCalledWith({
@@ -309,7 +311,26 @@ describe('the cards toggle a stack of charts with release_chart_toggles on (stil
     })
   })
 
-  test('at a 375px viewport a press shows two charts, as the stacked-charts breakpoint does not apply', async () => {
+  // stillstats#298 (the attack on stillstats#297, and #417): while the app wrote the old chart card
+  // beside the set, a first press's failed save lost that card when a second press, faster than
+  // one round trip, saved a set the old card takes no chart of, and its notice stayed although the
+  // second save, the creator's final choice, landed.
+  test('a failed save overtaken by a later press whose save lands leaves no failed-save notice', async () => {
+    const api = togglesApi()
+    const container = await render()
+
+    const first = api.hold('PUT /api/me/preferences')
+    await act(async () => toggleNamed(container, 'Views')?.click())
+    await act(async () => toggleNamed(container, 'Engaged views')?.click())
+    await act(async () => first.fail('status'))
+    await settle()
+
+    expect(api.preferences.chartChoice).toEqual(['views'])
+    expect(headingsIn(container)).toEqual(['Views'])
+    expect(notificationTexts()).toEqual([])
+  })
+
+  test('at a 375px viewport a press shows two charts', async () => {
     setViewport({ width: 375, height: 812 })
     paidApi()
     const container = await render()
@@ -317,9 +338,6 @@ describe('the cards toggle a stack of charts with release_chart_toggles on (stil
     await press(container, 'Watch hours')
 
     expect(headingsIn(container)).toEqual(['Engaged views and views', 'Watch hours'])
-    expect(vi.mocked(track)).not.toHaveBeenCalledWith(
-      expect.objectContaining({ name: 'chart_metric_changed' }),
-    )
   })
 
   test("the revenue card's RPM line toggles the RPM chart beside revenue", async () => {
@@ -335,13 +353,6 @@ describe('the cards toggle a stack of charts with release_chart_toggles on (stil
     await press(container, 'Estimated revenue')
 
     expect(headingsIn(container)).toEqual(['Engaged views and views', 'Estimated revenue', 'RPM'])
-  })
-
-  test("the charts' section is marked toggled, so each chart below the first plots at 6rem at every size", async () => {
-    paidApi()
-    const container = await render()
-
-    expect(container.querySelector('.metric-charts.metric-charts-toggled')).not.toBeNull()
   })
 })
 
@@ -378,7 +389,7 @@ function legendIn(container: HTMLElement, heading: string): string[] | null {
 
 // stillstats#293: the views card toggles a views chart. The summary's engaged views chart keeps its
 // views line beside it (stillstats#481).
-describe('the views chart with release_chart_toggles on (stillstats#293)', () => {
+describe('the views chart (stillstats#293)', () => {
   test("the views label toggles the views chart, whose hover card shows the day's views", async () => {
     togglesApi()
     const container = await render()
@@ -468,31 +479,10 @@ describe('the views chart with release_chart_toggles on (stillstats#293)', () =>
       'Watch hours',
     ])
   })
-
-  test('with the flag off, the engaged views chart keeps its views line and heading, and the views label is no toggle', async () => {
-    togglesApi()
-    const on = await render()
-    expect(toggleNamed(on, 'Views')).not.toBeNull()
-    rendered?.unmount()
-
-    const api = togglesApi()
-    api.clientSettings = {
-      ...api.clientSettings,
-      flags: { ...api.clientSettings.flags, release_chart_toggles: false },
-    }
-    const container = await render()
-
-    expect(headingsIn(container)).toEqual(['Engaged views and views', 'Watch hours'])
-    expect(legendIn(container, 'Engaged views and views')).toEqual(['Engaged views', 'Views'])
-    expect(await hoverOf(container, 'Engaged views and views', ['ArrowRight'])).toBe(
-      'Engaged views 600, Views 700',
-    )
-    expect(toggleNamed(container, 'Views')).toBeNull()
-  })
 })
 
 /**
- * The fake API with the toggles on, the Subscribers card showing a total, and days that gain 12 and
+ * The fake API with the Subscribers card showing a total, and days that gain 12 and
  * lose 2 subscribers on 2026-10-03, and gain 3 and lose 8 on 2026-10-04, the losing day.
  */
 function subscribersApi(saved: Preferences = {}): FakeApi {
@@ -584,7 +574,7 @@ function zeroLinesIn(container: HTMLElement): [string | null, string][] {
 
 // stillstats#294: the subscribers gained card toggles its chart, and the Subscribers card a net
 // subscribers chart, gained less lost by day, from the whole channel with a format chosen.
-describe('the subscribers gained and net subscribers charts with release_chart_toggles on (stillstats#294)', () => {
+describe('the subscribers gained and net subscribers charts (stillstats#294)', () => {
   test("both labels toggle their charts, which show in the fixed order, the gained chart the day's figure and the net chart a losing day below its zero line", async () => {
     subscribersApi()
     const container = await render()
@@ -660,32 +650,10 @@ describe('the subscribers gained and net subscribers charts with release_chart_t
     expect(toggleNamed(container, 'Subscribers')).toBeNull()
     expect(pressedIn(container, 'Subscribers gained')).toBe('true')
   })
-
-  test('with the flag off, neither label is a toggle and neither chart shows, where with it on both are', async () => {
-    subscribersApi({ chartChoice: ['subscribersGained', 'subscribers'] })
-    const on = await render()
-    expect([toggleNamed(on, 'Subscribers gained'), toggleNamed(on, 'Subscribers')]).not.toContain(
-      null,
-    )
-    expect(zeroLinesIn(on)).toHaveLength(1)
-    rendered?.unmount()
-
-    const api = subscribersApi({ chartChoice: ['subscribersGained', 'subscribers'] })
-    api.clientSettings = {
-      ...api.clientSettings,
-      flags: { ...api.clientSettings.flags, release_chart_toggles: false },
-    }
-    const container = await render()
-
-    expect(headingsIn(container)).toEqual(['Engaged views and views', 'Watch hours'])
-    expect(toggleNamed(container, 'Subscribers gained')).toBeNull()
-    expect(toggleNamed(container, 'Subscribers')).toBeNull()
-    expect(zeroLinesIn(container)).toEqual([])
-  })
 })
 
 // stillstats#291: the charts card's heading repeats the cards' toggles, in the same state.
-describe("the charts card's heading toggles with release_chart_toggles on (stillstats#291)", () => {
+describe("the charts card's heading toggles (stillstats#291)", () => {
   test('a press on a card label or on a heading toggle shows the same state in both, and each sends chart_toggled', async () => {
     paidApi()
     const container = await render()
@@ -763,29 +731,11 @@ describe("the charts card's heading toggles with release_chart_toggles on (still
       'Views',
     ])
   })
-
-  test('the charts card holds its heading toggles with the flag on alone', async () => {
-    const api = paidApi()
-    api.clientSettings = {
-      ...api.clientSettings,
-      flags: { ...api.clientSettings.flags, release_chart_toggles: false },
-    }
-    const off = await render()
-
-    expect(off.querySelector('.metric-charts')).not.toBeNull()
-    expect(off.querySelector('.chart-toggles')).toBeNull()
-    rendered?.unmount()
-
-    paidApi()
-    const on = await render()
-
-    expect(on.querySelector('.metric-charts .chart-toggles')).not.toBeNull()
-  })
 })
 
 // stillstats#291: every chart turned off is a choice of its own, which the charts card shows as its
 // heading, its toggles and modes, and one line, with no plot, axis or upload markers.
-describe("the charts card's empty state with release_chart_toggles on (stillstats#291)", () => {
+describe("the charts card's empty state (stillstats#291)", () => {
   /** The charts card's parts in the empty state, or out of it. */
   function chartsPartsIn(container: HTMLElement) {
     const charts = container.querySelector('.metric-charts')
@@ -805,14 +755,8 @@ describe("the charts card's empty state with release_chart_toggles on (stillstat
     return api
   }
 
-  test('a press on the only chart shown saves the empty set and shows the toggles, the modes and the line, with no plot, axis or upload markers', async () => {
+  test('a press on the only chart shown saves the empty set and shows the toggles and the line, with no modes, plot, axis or upload markers', async () => {
     const api = withUpload(paidApi())
-    // With release_chart_grouping on, the modes hide over no chart (stillstats#391,
-    // chart-modes-shown.test.ts), so the flip run sets it off here.
-    api.clientSettings = {
-      ...api.clientSettings,
-      flags: { ...api.clientSettings.flags, release_chart_grouping: false },
-    }
     const container = await render()
     expect(chartsPartsIn(container)).toEqual({
       charts: 1,
@@ -834,7 +778,8 @@ describe("the charts card's empty state with release_chart_toggles on (stillstat
       charts: 0,
       axis: 0,
       markerRows: 0,
-      modes: 1,
+      // The modes hide over no chart (stillstats#391, chart-modes-shown.test.ts).
+      modes: 0,
       line: 'Choose a card to show its chart',
     })
     expect(headingTogglesIn(container)).toEqual([
@@ -873,11 +818,11 @@ describe("the charts card's empty state with release_chart_toggles on (stillstat
 
     expect(headingsIn(container)).toEqual(['Watch hours'])
     expect(chartsPartsIn(container).line).toBeNull()
-    expect(lastSaveOf(api)).toEqual({ chartChoice: ['watchTime'], chartCard: 'watchTime' })
+    expect(lastSaveOf(api)).toEqual({ chartChoice: ['watchTime'] })
   })
 })
 
-describe('the upload markers sit under the first chart shown, with release_chart_toggles on (stillstats#334)', () => {
+describe('the upload markers sit under the first chart shown (stillstats#334)', () => {
   /**
    * The charts card's parts in order, by the charts' headings, the mirror row, the axis and the
    * marker row, and the charts' headings whose plots draw an upload day line.
@@ -938,7 +883,7 @@ describe('the upload markers sit under the first chart shown, with release_chart
 // The placeholder holds what the landed charts take, so nothing moves when the numbers land: the
 // chart places, with no engaged views legend, as the summary's engaged views chart lands without
 // one (stillstats#293), and the upload marker rows (stillstats#290 review pass 1). happy-dom lays nothing out, so these count the places, and the browser walk measures them.
-describe('the summary placeholder holds the places the landed charts take, with release_chart_toggles on', () => {
+describe('the summary placeholder holds the places the landed charts take', () => {
   /** The charts' places held while the summary is read, then the landed charts', by their parts. */
   async function heldThenLanded(api: FakeApi, address = '') {
     const reads = [
@@ -1007,12 +952,8 @@ describe('the summary placeholder holds the places the landed charts take, with 
     }
   }
 
-  test('under a saved Week grouping, with release_chart_grouping on, it holds both upload marker rows, as both land at the week points (stillstats#280)', async () => {
+  test('under a saved Week grouping, it holds both upload marker rows, as both land at the week points (stillstats#280)', async () => {
     const api = togglesApi({ chartChoice: ['engagedViews', 'watchTime'], chartGrouping: 'week' })
-    api.clientSettings = {
-      ...api.clientSettings,
-      flags: { ...api.clientSettings.flags, release_chart_grouping: true },
-    }
     api.summaryDays = Array.from({ length: 28 }, (_, i) => ({
       day: addDays('2026-09-13', i),
       engagedViews: 1,
@@ -1029,18 +970,14 @@ describe('the summary placeholder holds the places the landed charts take, with 
     expect(held).toEqual(landed)
   })
 
-  // stillstats#357: with release_chart_grouping on too, the placeholder knows the grouping in force
+  // stillstats#357: the placeholder knows the grouping in force
   // and holds the toolbar with its "Group by" control. The average view duration chart draws under
   // every grouping (stillstats#391), and "Show numbers as" lands only beside a chart it changes, so
   // the placeholder holds its place from the saved choice.
-  describe('under the grouping in force, with release_chart_grouping on (stillstats#357)', () => {
-    /** 28 days, each carrying an average view duration, and an upload, with both flags on. */
+  describe('under the grouping in force (stillstats#357)', () => {
+    /** 28 days, each carrying an average view duration, and an upload. */
     function timedApi(saved: Preferences = {}): FakeApi {
       const api = togglesApi(saved)
-      api.clientSettings = {
-        ...api.clientSettings,
-        flags: { ...api.clientSettings.flags, release_chart_grouping: true },
-      }
       api.summaryDays = Array.from({ length: 28 }, (_, i) => ({
         day: addDays('2026-09-13', i),
         engagedViews: 10 + i,
@@ -1259,9 +1196,9 @@ async function pressKey(key: string): Promise<void> {
   await settle()
 }
 
-// stillstats#394: with the toggles on, the charts and the heading's toggles take their order from
+// stillstats#394: the charts and the heading's toggles take their order from
 // the layout's cards, while the saved choice and the address keep the fixed chart order.
-describe("the charts follow the layout's card order, with release_chart_toggles on (stillstats#394)", () => {
+describe("the charts follow the layout's card order (stillstats#394)", () => {
   const allFive: Preferences['chartChoice'] = [
     'engagedViews',
     'watchTime',
@@ -1276,22 +1213,6 @@ describe("the charts follow the layout's card order, with release_chart_toggles 
 
     expect(headingsIn(container)).toEqual(reorderedHeadings)
     expect(headingTogglesIn(container)).toEqual(reorderedHeadings.map((name) => [name, 'true']))
-  })
-
-  test('with the chart grouping and the card comparison on too, as in staging, the charts and the toggles keep the order of the cards', async () => {
-    const api = orderedApi({ layout: reorderedLayout, chartChoice: allFive })
-    api.clientSettings = {
-      ...api.clientSettings,
-      flags: {
-        ...api.clientSettings.flags,
-        release_chart_grouping: true,
-        release_card_comparison: true,
-      },
-    }
-    const container = await render()
-
-    expect(headingsIn(container)).toEqual(reorderedHeadings)
-    expect(headingTogglesIn(container).map(([name]) => name)).toEqual(reorderedHeadings)
   })
 
   test('moving a card in edit mode moves its chart and its toggle to match, while edit mode lasts', async () => {
@@ -1373,7 +1294,6 @@ describe("the charts follow the layout's card order, with release_chart_toggles 
 
     expect(lastSaveOf(api)).toEqual({
       chartChoice: ['engagedViews', 'watchTime', 'revenue'],
-      chartCard: 'engagedViews',
     })
     expect(rendered?.address()).toBe('?card=engagedViews,watchTime,revenue')
     expect(headingsIn(container)).toEqual([
@@ -1381,34 +1301,6 @@ describe("the charts follow the layout's card order, with release_chart_toggles 
       'Engaged views and views',
       'Watch hours',
     ])
-  })
-
-  test("with the flag off, the same layout stacks its charts in the fixed chart order, and a small screen shows engaged views, where with it on the order is the cards'", async () => {
-    const flagOff = (saved: Preferences) => {
-      const api = orderedApi(saved)
-      api.clientSettings = {
-        ...api.clientSettings,
-        flags: { ...api.clientSettings.flags, release_chart_toggles: false },
-      }
-      return api
-    }
-    setViewport({ width: 1440, height: 900 })
-    orderedApi({ layout: reorderedLayout, chartChoice: allFive })
-    expect(headingsIn(await render())).toEqual(reorderedHeadings)
-    unmountApp()
-
-    flagOff({ layout: reorderedLayout, chartChoice: allFive })
-    expect(headingsIn(await render())).toEqual([
-      'Engaged views and views',
-      'Watch hours',
-      'Estimated revenue',
-      'RPM',
-    ])
-    unmountApp()
-
-    setViewport({ width: 375, height: 812 })
-    flagOff({ layout: reorderedLayout })
-    expect(headingsIn(await render())).toEqual(['Engaged views and views'])
   })
 })
 
@@ -1445,9 +1337,9 @@ function firstRowIn(container: HTMLElement): (string | null)[] {
   return [...(row?.children ?? [])].map(({ textContent }) => textContent)
 }
 
-// stillstats#397: with the toggles on, the numbers table's value columns take the order of the
+// stillstats#397: the numbers table's value columns take the order of the
 // layout's cards, as the charts do, the date first and RPM and the revenue sources after revenue.
-describe("the numbers table's columns follow the layout's card order, with release_chart_toggles on (stillstats#397)", () => {
+describe("the numbers table's columns follow the layout's card order (stillstats#397)", () => {
   const reorderedColumns = ['Date', 'Estimated revenue', 'RPM', 'Engaged views', 'Watch hours']
 
   test('in a layout whose cards run revenue, engaged views, watch time, the columns run the date, revenue, RPM, engaged views, watch hours', async () => {
@@ -1471,20 +1363,6 @@ describe("the numbers table's columns follow the layout's card order, with relea
     ])
     const firstRow = landedTableIn(container).querySelectorAll('thead tr:first-child th')
     expect(firstRow[3]?.textContent).toBe('Revenue sources')
-  })
-
-  test('with the chart grouping and the card comparison on too, as in staging, the columns keep the order of the cards', async () => {
-    const api = orderedApi({ layout: reorderedLayout })
-    api.clientSettings = {
-      ...api.clientSettings,
-      flags: {
-        ...api.clientSettings.flags,
-        release_chart_grouping: true,
-        release_card_comparison: true,
-      },
-    }
-
-    expect(tableColumnsIn(await render())).toEqual(reorderedColumns)
   })
 
   test('moving a card in edit mode moves its column to match', async () => {
@@ -1543,26 +1421,6 @@ describe("the numbers table's columns follow the layout's card order, with relea
       'Estimated revenue, highest first',
     )
   })
-
-  test('with the flag off, the same layout keeps the fixed column order, where with it on the order is the cards', async () => {
-    orderedApi({ layout: reorderedLayout })
-    expect(tableColumnsIn(await render())).toEqual(reorderedColumns)
-    unmountApp()
-
-    const api = orderedApi({ layout: reorderedLayout })
-    api.clientSettings = {
-      ...api.clientSettings,
-      flags: { ...api.clientSettings.flags, release_chart_toggles: false },
-    }
-
-    expect(tableColumnsIn(await render())).toEqual([
-      'Date',
-      'Engaged views',
-      'Watch hours',
-      'Estimated revenue',
-      'RPM',
-    ])
-  })
 })
 
 /** The edit mode bar's "Done", which saves the edits and ends edit mode. */
@@ -1600,10 +1458,10 @@ async function clickCardInEditMode(container: HTMLElement, type: string): Promis
 }
 
 // stillstats#411: in edit mode a click on a card focuses it for moving and resizing, and nothing
-// saves until "Done", so no metric card and not the Subscribers card is a chart toggle there, with
-// the flag on or off. The charts card's heading keeps its toggles, which follow the draft's order.
+// saves until "Done", so no metric card and not the Subscribers card is a chart toggle there. The
+// charts card's heading keeps its toggles, which follow the draft's order.
 describe("in edit mode the cards are no chart toggles, and the charts card's heading still is (stillstats#411)", () => {
-  test('with the flag on at 1440x900, no card, Subscribers or RPM line is a toggle, a click on a card saves nothing, and the heading keeps its toggles', async () => {
+  test('at 1440x900, no card, Subscribers or RPM line is a toggle, a click on a card saves nothing, and the heading keeps its toggles', async () => {
     const api = orderedApi({ layout: appliedCopyOf('everything') })
     setViewport({ width: 1440, height: 900 })
     const container = await render()
@@ -1633,7 +1491,7 @@ describe("in edit mode the cards are no chart toggles, and the charts card's hea
     expect(headingToggleNamed(container, 'Watch hours')?.getAttribute('aria-pressed')).toBe('false')
   })
 
-  test('with the flag on, after "Done" the cards are toggles again, and a press on watch hours shows its chart', async () => {
+  test('after "Done" the cards are toggles again, and a press on watch hours shows its chart', async () => {
     paidApi({ layout: appliedCopyOf('everything') })
     setViewport({ width: 1440, height: 900 })
     const container = await render()
@@ -1646,33 +1504,5 @@ describe("in edit mode the cards are no chart toggles, and the charts card's hea
     await press(container, 'Watch hours')
     expect(headingsIn(container)).toEqual(['Engaged views and views', 'Watch hours'])
     expect(pressedIn(container, 'Watch hours')).toBe('true')
-  })
-
-  test('with the flag off, at 1000x710, where the cards choose the chart outside edit mode, in it none does and a click on a card saves nothing', async () => {
-    const api = togglesApi({ layout: appliedCopyOf('everything') })
-    api.clientSettings = {
-      ...api.clientSettings,
-      flags: { ...api.clientSettings.flags, release_chart_toggles: false },
-    }
-    setViewport({ width: 1000, height: 710 })
-    const container = await render()
-    expect(toggleNamed(container, 'Watch hours')).not.toBeNull()
-
-    await startEditMode(container)
-    vi.mocked(track).mockClear()
-    const saves = savesOf(api)
-    const address = rendered?.address()
-
-    expect(
-      container.querySelectorAll(
-        '.summary-grid button.card-choose, .summary-grid button.card-choose-detail',
-      ),
-    ).toHaveLength(0)
-
-    await clickCardInEditMode(container, 'watchTime')
-
-    expect(savesOf(api)).toBe(saves)
-    expect(rendered?.address()).toBe(address)
-    expect(vi.mocked(track)).not.toHaveBeenCalled()
   })
 })

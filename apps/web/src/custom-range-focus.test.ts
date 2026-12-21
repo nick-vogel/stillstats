@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
-// stillstats#209: the custom range's Calendar is a lazy chunk (stillstats#146), so the Popover can
-// open and move its focus before the Calendar is on the page. This test holds the chunk back with
-// a gate, opens the Popover from the select, and lets the chunk land after the Popover's focus
-// move: focus still has to end on the Calendar's focused day. The browser walk's custom range
-// states check the same in Chrome with the real chunk.
+// stillstats#209: the custom range's Calendar is a lazy chunk (stillstats#146), so the picker can
+// open its Custom range view before the Calendar is on the page. This test holds the chunk back
+// with a gate, opens Custom range from the picker, and lets the chunk land after the view mounts:
+// focus still has to end on the Calendar's focused day. The browser walk's custom range states
+// check the same in Chrome with the real chunk.
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
@@ -59,6 +59,31 @@ async function settle(): Promise<void> {
   }
 }
 
+/** Opens the Date range picker and presses its Custom range action. */
+async function openCustomRange(host: HTMLElement): Promise<HTMLElement> {
+  const trigger = host.querySelector<HTMLButtonElement>('[data-slot="date-range-trigger"]')
+  if (!trigger) throw new Error('the bar shows no date range trigger')
+  trigger.focus()
+  await act(async () => {
+    trigger.click()
+  })
+  await settle()
+  const dialog = document.querySelector<HTMLElement>(
+    '[data-slot="date-range-panel"], [data-slot="date-range-sheet"]',
+  )
+  if (!dialog) throw new Error('the picker did not open')
+  const custom = [...dialog.querySelectorAll<HTMLButtonElement>('button')].find(
+    (button) =>
+      button.querySelector('[data-slot="picker-row-label"]')?.textContent?.trim() ===
+      'Custom range',
+  )
+  if (!custom) throw new Error('the picker shows no Custom range button')
+  await act(async () => {
+    custom.click()
+  })
+  return dialog
+}
+
 beforeEach(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   chunkGate.reset()
@@ -71,7 +96,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('the custom range Popover with its Calendar still loading', () => {
+describe('the custom range Calendar in the picker while its chunk loads', () => {
   test('moves focus onto the Calendar focused day once the Calendar chunk lands', async () => {
     const host = document.createElement('div')
     document.body.append(host)
@@ -80,16 +105,9 @@ describe('the custom range Popover with its Calendar still loading', () => {
       root.render(createElement(ControlsBar, { route: defaultRoute, navigate: () => {}, bounds }))
     })
 
-    const select = host.querySelector('select')
-    if (!select) throw new Error('the bar shows no select')
-    select.focus()
-    await act(async () => {
-      select.value = 'custom'
-      select.dispatchEvent(new Event('change', { bubbles: true }))
-    })
+    const dialog = await openCustomRange(host)
     await settle()
 
-    const dialog = document.querySelector('[role="dialog"]')
     expect(dialog).not.toBeNull()
     expect(document.querySelector('[role="grid"]')).toBeNull()
 
@@ -99,18 +117,12 @@ describe('the custom range Popover with its Calendar still loading', () => {
     await settle()
 
     expect(document.activeElement?.getAttribute('data-day')).toBe('focused')
-    root.unmount()
+    await act(async () => {
+      root.unmount()
+    })
   })
 
-  test('moves focus onto the day when the chunk lands before the Popover focus frame runs', async () => {
-    // The Popover picks its focus target in a microtask and focuses it on the next frame, so the
-    // frames are held here to land the chunk between the two.
-    const frames: FrameRequestCallback[] = []
-    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((frame) => {
-      frames.push(frame)
-      return frames.length
-    })
-    vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => {})
+  test('moves focus onto the day when the popup takes focus after the chunk lands', async () => {
     const host = document.createElement('div')
     document.body.append(host)
     const root = createRoot(host)
@@ -118,27 +130,25 @@ describe('the custom range Popover with its Calendar still loading', () => {
       await act(async () => {
         root.render(createElement(ControlsBar, { route: defaultRoute, navigate: () => {}, bounds }))
       })
-      const select = host.querySelector('select')
-      if (!select) throw new Error('the bar shows no select')
-      select.focus()
-      await act(async () => {
-        select.value = 'custom'
-        select.dispatchEvent(new Event('change', { bubbles: true }))
-      })
-      expect(document.activeElement).toBe(select)
-      expect(frames.length).toBeGreaterThan(0)
+      const dialog = await openCustomRange(host)
+      // Focus stays outside the popup (e.g. on the trigger) until the popup focuses itself on a
+      // later frame after the Calendar chunk lands.
+      const trigger = host.querySelector<HTMLButtonElement>('[data-slot="date-range-trigger"]')
+      trigger?.focus()
 
       await act(async () => {
         chunkGate.release()
       })
       expect(document.querySelector('[role="grid"]')).not.toBeNull()
       await act(async () => {
-        while (frames.length > 0) frames.shift()?.(performance.now())
+        dialog.focus()
       })
 
       expect(document.activeElement?.getAttribute('data-day')).toBe('focused')
     } finally {
-      act(() => root.unmount())
+      await act(async () => {
+        root.unmount()
+      })
     }
   })
 })

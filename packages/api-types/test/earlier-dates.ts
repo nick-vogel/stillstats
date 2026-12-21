@@ -129,7 +129,7 @@ export const monthWindowExamples: readonly MonthWindowExample[] = [
 
 /**
  * One row of the research doc's "Which days count" table and its leap-day and short-month cases
- * (`docs/research/filters-and-controls.md`, stillstats#533), with `release_date_range_picker` on:
+ * (`docs/research/filters-and-controls.md`, stillstats#533):
  * the window and the days it resolves to, the earlier range the API reads for it, how the earlier
  * days match the selected ones (`match`, none for the equal-days rule), and the switch's name and
  * the dates under it in en-GB. The API's tests hold its earlier read to `earlier`, the shared

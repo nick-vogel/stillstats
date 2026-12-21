@@ -97,9 +97,9 @@ export const metricChartsText = {
 }
 
 /**
- * The charts of a rate the product works out from a day's or a period's sums: with
- * `release_chart_grouping` on (`ownRates`), each draws its points' own rate in Running total mode,
- * as daily, since a running total adds sums only (stillstats#382).
+ * The charts of a rate the product works out from a day's or a period's sums: each draws its
+ * points' own rate in Running total mode, as daily, since a running total adds sums only
+ * (stillstats#382).
  */
 const rateOfSumsCharts = ['rpm', 'ctr'] as const satisfies readonly ChartCard[]
 type RateOfSumsChart = (typeof rateOfSumsCharts)[number]
@@ -113,28 +113,25 @@ type OwnLineChart = RateOfSumsChart | 'averageViewDuration'
 
 /**
  * Whether a chart draws the same line in Running total mode as daily: the average view duration
- * chart whatever the flag, as a day's figure is YouTube's own and a running total never adds it
- * (stillstats#295), and with `ownRates` (`release_chart_grouping`) the RPM and CTR charts
- * (stillstats#382).
+ * chart, as a day's figure is YouTube's own and a running total never adds it (stillstats#295),
+ * and the RPM and CTR charts (stillstats#382).
  */
-export function keepsOwnLine(card: ChartCard, ownRates: boolean): card is OwnLineChart {
-  return card === 'averageViewDuration' || (ownRates && isRateOfSumsChart(card))
+export function keepsOwnLine(card: ChartCard): card is OwnLineChart {
+  return card === 'averageViewDuration' || isRateOfSumsChart(card)
 }
 
 /**
- * Whether "Show numbers as" shows over the charts `shown`: with `ownRates`
- * (`release_chart_grouping`), only when one of them draws differently in Running total mode, so
- * not when every chart shown keeps its own line (`keepsOwnLine`), or none shows (stillstats#391);
- * always with the flag off. The charts then draw daily, whatever the mode saved.
+ * Whether "Show numbers as" shows over the charts `shown`: only when one of them draws differently
+ * in Running total mode, so not when every chart shown keeps its own line (`keepsOwnLine`), or
+ * none shows (stillstats#391). The charts then draw daily, whatever the mode saved.
  */
-export function chartModesShownOf(shown: readonly ChartCard[], ownRates: boolean): boolean {
-  return !ownRates || shown.some((card) => !keepsOwnLine(card, ownRates))
+export function chartModesShownOf(shown: readonly ChartCard[]): boolean {
+  return shown.some((card) => !keepsOwnLine(card))
 }
 
-/** A chart heading's options: the grouping in force, and whether the rates keep their own line. */
+/** A chart heading's options: the grouping in force. */
 export interface HeadingOptions {
   grouping: ChartGrouping
-  ownRates: boolean
 }
 
 /**
@@ -147,31 +144,28 @@ export interface HeadingOptions {
 export function chartHeadingOf(
   card: ChartCard,
   mode: ChartMode,
-  { grouping, ownRates }: HeadingOptions = { grouping: 'day', ownRates: false },
+  { grouping }: HeadingOptions = { grouping: 'day' },
 ): string {
-  if (mode === 'aggregate' && keepsOwnLine(card, ownRates))
+  if (mode === 'aggregate' && keepsOwnLine(card))
     return metricChartsText.runningTotalRateHeadings[card][grouping]
   return metricChartsText.headings[card]
 }
 
 /**
- * The charts the cards show and a press of a card. With `release_chart_toggles` off, on a screen
- * too small to stack the charts, the one chart that shows, which a press replaces; with it on
- * (stillstats#290), the set shown, which a press toggles the card's chart in or out of, except the
- * `fallback`, whose toggles show pressed and unavailable and which a press leaves as it is
- * (stillstats#351).
+ * The charts the cards show and a press of a card (stillstats#290): the set shown, which a press
+ * toggles the card's chart in or out of, except the `fallback`, whose toggles show pressed and
+ * unavailable and which a press leaves as it is (stillstats#351).
  */
 export interface ChartCardChoice {
   shown: readonly ChartCard[]
   choose(card: ChartCard): void
   /**
-   * The charts the days draw: only their cards choose. With `release_chart_toggles` on, in the
-   * order of the screen's charts, its cards' order (stillstats#394), which the toggle row lists.
+   * The charts the days draw: only their cards choose. In the order of the screen's charts, its
+   * cards' order (stillstats#394), which the toggle row lists.
    */
   charts: ChartCard[]
   /**
-   * With `release_chart_toggles` on, the default shown in place of a choice this screen cannot
-   * draw (`chartFallbackOf`); none with the flag off.
+   * The default shown in place of a choice this screen cannot draw (`chartFallbackOf`), or none.
    */
   fallback?: ChartCard | undefined
 }
@@ -193,8 +187,8 @@ export interface MetricLines {
   /** The drawn days, one array for every chart, so one point reads them all. */
   points: ChartPoint[]
   /**
-   * The points the RPM and CTR charts draw where they differ from `points`: in Running total mode
-   * with `ownRates`, each point's own figures before the running total, as daily (stillstats#382).
+   * The points the RPM and CTR charts draw where they differ from `points`: in Running total mode,
+   * each point's own figures before the running total, as daily (stillstats#382).
    * Absent: they draw `points`.
    */
   ratePoints?: ChartPoint[]
@@ -216,7 +210,7 @@ export interface MetricLines {
   /**
    * The average view duration chart's line, in seconds, each point's own figure in both modes, or
    * null unless every drawn point carries one (stillstats#295): a day's YouTube's own, and a
-   * period's its minutes watched over its views (`periodsOf`, stillstats#391).
+   * period's its minutes watched over its engaged views (`periodsOf`, stillstats#589).
    */
   averageViewDuration: MetricLine | null
   /** The top is in minutes, as the days carry them, and shows as watch hours. */
@@ -268,8 +262,8 @@ export function revenueOf(day: ChartDay): number {
  * A drawn day's RPM under #244's rule: the revenue `rpmRevenueOf` counts over its engaged views,
  * times 1,000, or null with no engaged views or no revenue on the day. That revenue is the
  * estimated revenue, or ads plus YouTube Premium with the RPM switch on (`adsAndPremiumOnly`), a
- * missing source amount as 0. A running total day carries the sums up to it, so there it is the RPM
- * to date, never a running sum of daily RPM.
+ * missing source amount as 0. The RPM chart draws it for each point's own days in every mode, never
+ * an RPM to date (ADR 0013).
  */
 export function dayRpmOf(day: ChartDay, adsAndPremiumOnly = false): number | null {
   if (!('estimatedRevenue' in day)) return null
@@ -292,15 +286,6 @@ function lineOf(values: number[]): MetricLine {
   return bottom < 0 ? { top, bottom } : { top }
 }
 
-/** The stacked charts' options: the RPM switch, and whether the rates keep their own line. */
-type MetricChartsOptions = RpmOptions & {
-  /**
-   * Whether the RPM and CTR charts draw each point's own rate in Running total mode, as daily, in
-   * place of the rate to date (`release_chart_grouping`, stillstats#382). Off when absent.
-   */
-  ownRates?: boolean
-}
-
 /**
  * Engaged views and views, watch hours, estimated revenue and RPM, and impressions and CTR over
  * the window's days in one mode, each on its own scale and every one over the same days, or null
@@ -308,17 +293,17 @@ type MetricChartsOptions = RpmOptions & {
  * revenue and RPM charts are there only then, and the history on the days a paid channel's history
  * holds, so the impressions and CTR charts are there only then. The RPM scale follows the RPM
  * switch (`adsAndPremiumOnly`), off by default. In Running total mode the RPM and CTR charts draw
- * the rate to date, or with `ownRates` each point's own rate (`ratePoints`, stillstats#382).
+ * each point's own rate (`ratePoints`, stillstats#382).
  */
 export function metricChartsOf(
   days: ChartDay[],
   mode: ChartMode,
-  { adsAndPremiumOnly = false, ownRates = false }: MetricChartsOptions = {},
+  { adsAndPremiumOnly = false }: RpmOptions = {},
 ): MetricLines | null {
   const views = viewsChartOf(days, mode)
   if (!views) return null
   const drawn = views.points.map(({ day }) => day)
-  const drawsOwnRates = ownRates && mode === 'aggregate'
+  const drawsOwnRates = mode === 'aggregate'
   const rateDays = drawsOwnRates ? days : drawn
   const earning = daysCarryRevenue(drawn)
   const held = daysCarryHistory(drawn)
@@ -491,7 +476,7 @@ export function netSubscribersHoverOf(day: ChartDay, locale?: string): HoverCard
 
 /**
  * The average view duration chart's hover card at a point (stillstats#295): its own figure, a day's
- * as YouTube returned it or a period's minutes watched over its views (stillstats#391), in minutes
+ * as YouTube returned it or a period's minutes watched over its engaged views (stillstats#589), in minutes
  * and seconds as the card shows it, in both modes, or the label with no value on a day that carries
  * none.
  */
@@ -627,7 +612,7 @@ function chartsOnDaysOf(days: ChartDay[]): Record<ChartCard, boolean> {
 }
 
 /**
- * The charts only the channel summary's toggled stack draws (`summaryCharts`): the views chart
+ * The charts only the channel summary's stack draws (`summaryCharts`): the views chart
  * (stillstats#293), the subscribers gained and net subscribers charts (stillstats#294), and the
  * average view duration chart (stillstats#295).
  */
@@ -639,16 +624,15 @@ const summaryOnlyCharts: readonly ChartCard[] = [
 ]
 
 /**
- * The charts the days draw in the metric set (`metrics`, stillstats#124), which are the cards a
- * screen too small to stack them lets choose, each only when its metric is in the set: none with no
+ * The charts the days draw in the metric set (`metrics`, stillstats#124), which are the cards that
+ * toggle, each only when its metric is in the set: none with no
  * day, the revenue and RPM charts only when the days carry revenue, and the impressions and CTR
  * charts only when they carry the stored history. The engaged views chart's views line rides with
  * engaged views, and RPM needs revenue and engaged views both (`rpmShownIn`). Revenue only's set
  * draws the revenue chart alone when the days carry revenue, and none without it (stillstats#102);
  * every metric by default. The views chart, after RPM, draws only with `summaryCharts`, the channel
- * summary's stack with `release_chart_toggles` on, and with the views in the set (stillstats#293):
- * the stack with the flag off and a video's detail screen keep the views line on the engaged views
- * chart instead. So do the subscribers gained chart, after the views chart, and the net subscribers
+ * summary's stack, and with the views in the set (stillstats#293): a video's detail screen keeps
+ * the views line on the engaged views chart instead. So do the subscribers gained chart, after the views chart, and the net subscribers
  * chart, last, which needs the Subscribers card in the layout (`subscribersCard`) and the days'
  * net subscribers (stillstats#294). So does the average view duration chart, after the subscribers
  * gained chart, which needs every day's own figure (stillstats#295) and draws under every grouping
@@ -663,8 +647,8 @@ export function chartsDrawnOf(
   if (days.length === 0) return []
   const inSet = chartsInSetOf(metrics, subscribersCard)
   const onDays = chartsOnDaysOf(days)
-  // The fixed chart order: with the toggles on, `useChartToggles` puts them in the order of the
-  // screen's cards (stillstats#394).
+  // The fixed chart order: `useChartToggles` puts them in the order of the screen's cards
+  // (stillstats#394).
   return chartCards.filter(
     (card) => inSet[card] && onDays[card] && (summaryCharts || !summaryOnlyCharts.includes(card)),
   )
@@ -690,8 +674,13 @@ const cardCharts: Record<CardType, readonly ChartCard[]> = {
   numbersTable: [],
 }
 
+/** The charts a card of `type` toggles: none for a card with no chart of its own. */
+export function cardChartsOf(type: CardType): readonly ChartCard[] {
+  return cardCharts[type]
+}
+
 /**
- * With `release_chart_toggles` on, the channel summary's charts in the order of its layout's cards
+ * The channel summary's charts in the order of its layout's cards
  * (stillstats#394): each chart at its card's place, the first card of its type when the layout
  * holds two, then every chart whose card the layout does not hold, in the fixed chart order. Such a
  * chart never draws on the summary, but the list holds all of them, so it still reads as the
@@ -704,7 +693,7 @@ export function chartOrderOf(cards: readonly LayoutCard[]): ChartCard[] {
 }
 
 /**
- * With `release_chart_toggles` on (stillstats#290), the charts that show: the chosen charts that
+ * The charts that show (stillstats#290): the chosen charts that
  * draw (`drawn`), in `drawn`'s order, the order of the screen's cards (stillstats#394), whatever the
  * press order. The empty set, every chart turned off, is a choice of its own and shows none, the
  * charts card's empty state (stillstats#291). When none of a choice that is not empty draws (a
@@ -724,7 +713,7 @@ export function chartsShownOf(
 }
 
 /**
- * With `release_chart_toggles` on, the screen's fallback (stillstats#351): the default
+ * The screen's fallback (stillstats#351): the default
  * `chartsShownOf` shows in place of a choice that is not empty and of which nothing draws, the
  * first chart drawn in the screen's cards' order (stillstats#394). None with no choice, whose
  * default stays a live toggle, for the empty set, when a chosen chart draws, or when nothing draws.
@@ -738,7 +727,7 @@ export function chartFallbackOf(
 }
 
 /**
- * With `release_chart_toggles` on (stillstats#290), the chart choice a press on `card` saves: the
+ * The chart choice a press on `card` saves (stillstats#290): the
  * saved choice with `card` added, or taken out when it shows, in the fixed chart order whatever
  * order the screen shows the charts in (stillstats#394). With nothing saved, the charts shown, the
  * default, stand in for the choice. A press turns only its own chart on or off: the channel summary and a video's detail screen share the choice, so a
@@ -765,7 +754,7 @@ export function chartToggledEvent(metric: ChartCard, on: boolean): ProductEvent 
 }
 
 /**
- * With `release_chart_toggles` on, the charts the page expects to draw before the answer lands, in
+ * The charts the page expects to draw before the answer lands, in
  * the order of the screen's `charts`, its cards' order (stillstats#394), whose toggles the
  * placeholder's row holds the places of (stillstats#291): the charts whose metric is in the metric
  * set, the revenue and RPM charts only on a channel with revenue consent (`revenueConsented`), as no
@@ -789,8 +778,8 @@ export function chartsExpectedOf(
 }
 
 /**
- * With `release_chart_toggles` on (stillstats#290), the charts whose places the placeholder holds
- * before the answer lands: `chartsShownOf` over the charts the page expects to draw
+ * The charts whose places the placeholder holds before the answer lands (stillstats#290):
+ * `chartsShownOf` over the charts the page expects to draw
  * (`chartsExpectedOf`), one rule for the placeholder and the landed charts. So a choice of charts
  * the screen never draws holds its default's place, and the saved empty set none (stillstats#291).
  */
@@ -802,57 +791,4 @@ export function chartsHeldOf(
   subscribersCard = false,
 ): ChartCard[] {
   return chartsShownOf(choice, chartsExpectedOf(metrics, revenueConsented, charts, subscribersCard))
-}
-
-/**
- * With `release_chart_toggles` off, where the placeholder holds the "Show numbers as" place before
- * the answer lands (stillstats#391), as `chartModesShownOf` decides it over the charts that land:
- * on a screen large enough to stack them, over every chart the page expects in the stack
- * (`chartsExpectedOf`, less the charts only the toggled stack draws); on a smaller one, where the
- * stack holds more than one, over the chart the card chose (`card`, `chartShownOf`) alone. So
- * `true` everywhere, `'stacked'` on a screen that stacks them alone, or `false` nowhere. The answer
- * decides whether the revenue, RPM, impressions and CTR charts draw, so their places hold as they
- * are expected, as `chartsHeldOf` holds them.
- */
-export function stackModesHeldOf(
-  card: ChartCard,
-  metrics: MetricSet,
-  revenueConsented: boolean,
-  charts: readonly ChartCard[],
-  ownRates: boolean,
-): boolean | 'stacked' {
-  const stack = chartsExpectedOf(metrics, revenueConsented, charts).filter(
-    (chart) => !summaryOnlyCharts.includes(chart),
-  )
-  const chosen = chartShownOf(card, stack.includes('revenue'), stack.includes('impressions'))
-  const stacked = chartModesShownOf(stack, ownRates)
-  const alone =
-    stack.length < 2
-      ? stacked
-      : chartModesShownOf(
-          stack.filter((chart) => chart === chosen),
-          ownRates,
-        )
-  if (stacked === alone) return stacked
-  return stacked && 'stacked'
-}
-
-/**
- * The chart a screen too small to stack them shows: the chosen card's, except revenue or RPM with
- * no revenue chart, or impressions or CTR with no history chart, which shows engaged views and
- * leaves the choice saved for when the chart returns.
- */
-export function chartShownOf(
-  card: ChartCard,
-  revenueShown: boolean,
-  historyShown = false,
-): ChartCard {
-  if ((card === 'revenue' || card === 'rpm') && !revenueShown) return 'engagedViews'
-  if ((card === 'impressions' || card === 'ctr') && !historyShown) return 'engagedViews'
-  return card
-}
-
-/** The event a card choosing a chart sends: the metric, and nothing else. */
-export function chartMetricChangedEvent(metric: ChartCard): ProductEvent {
-  return { name: 'chart_metric_changed', metric }
 }

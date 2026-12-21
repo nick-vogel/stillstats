@@ -14,7 +14,6 @@ import {
   type VideoDay,
 } from '@creator-analytics/api-types'
 import { describe, expect, test } from 'vitest'
-import { revenueCardOf } from './cards.ts'
 import { groupingsExpectedOf } from './chart-grouping.ts'
 import { dayCtrOf } from './history.ts'
 import { everythingSaved, revenueOnlySaved } from './layout-seeds.ts'
@@ -23,10 +22,8 @@ import {
   chartChoiceToggledOf,
   chartFallbackOf,
   chartHeadingOf,
-  chartMetricChangedEvent,
   chartModesShownOf,
   chartOrderOf,
-  chartShownOf,
   chartsDrawnOf,
   chartsExpectedOf,
   chartsHeldOf,
@@ -200,44 +197,6 @@ describe('the RPM chart', () => {
     expect(charts?.points.map(({ day }) => dayRpmOf(day))).toEqual([200, null, 1000 / 30])
   })
 
-  // The days sum to 3 in revenue over 40 engaged views: an RPM to date of 75. A running sum of the
-  // daily RPMs would end at 233.33.
-  test('as a running total, each point is the RPM to date, never a running sum of daily RPM', () => {
-    const charts = metricChartsOf(days, 'aggregate')
-
-    expect(charts?.points.map(({ day }) => dayRpmOf(day))).toEqual([200, 200, 75])
-  })
-
-  test('as a running total, there is no point before the first engaged view', () => {
-    const late = [earned('2026-09-01', 0, 4, 0, 0), ...days]
-
-    expect(metricChartsOf(late, 'aggregate')?.points.map(({ day }) => dayRpmOf(day))).toEqual([
-      null,
-      200,
-      200,
-      75,
-    ])
-  })
-
-  test("as a running total, its last point equals the revenue card's RPM when the days add up to the totals", () => {
-    const last = metricChartsOf(days, 'aggregate')?.points.at(-1)
-    if (!last) throw new Error('no last point')
-    const card = revenueCardOf(
-      {
-        estimatedRevenue: 3,
-        estimatedAdRevenue: 1.5,
-        estimatedRedPartnerRevenue: 0,
-        currency: 'USD',
-      },
-      40,
-      true,
-      'en-US',
-    )
-
-    expect(card.detail).toBe('RPM: $75.00')
-    expect(`RPM: ${rpmHoverOf(last.day, 'USD', 'en-US').values[0]?.value}`).toBe(card.detail)
-  })
-
   test('its scale runs from zero up to the highest RPM, over the days that have one', () => {
     expect(metricChartsOf(days, 'daily')?.rpm).toEqual({ top: 200 })
   })
@@ -291,35 +250,14 @@ describe('the RPM chart with the RPM switch on', () => {
   ]
   const on = { adsAndPremiumOnly: true }
   const off = { adsAndPremiumOnly: false }
-  const rpmsOf = (mode: 'daily' | 'aggregate', options: { adsAndPremiumOnly: boolean }) =>
-    metricChartsOf(sourcedDays, mode, options)?.points.map(({ day }) =>
+  const rpmsOf = (options: { adsAndPremiumOnly: boolean }) =>
+    metricChartsOf(sourcedDays, 'daily', options)?.points.map(({ day }) =>
       dayRpmOf(day, options.adsAndPremiumOnly),
     )
 
   test("daily, each point is that day's ads and YouTube Premium RPM, and zero engaged views have no point", () => {
-    expect(rpmsOf('daily', on)).toEqual([8, null, 12])
-    expect(rpmsOf('daily', off)).toEqual([20, null, 18])
-  })
-
-  // $22 of ads and YouTube Premium to date over 2,000 engaged views, against $40 in all.
-  test('as a running total, each point is the ads and YouTube Premium RPM to date', () => {
-    expect(rpmsOf('aggregate', on)).toEqual([8, 10, 11])
-    expect(rpmsOf('aggregate', off)).toEqual([20, 22, 20])
-  })
-
-  test("as a running total, its last point equals the revenue card's RPM with the switch on", () => {
-    const last = metricChartsOf(sourcedDays, 'aggregate', on)?.points.at(-1)
-    if (!last) throw new Error('no last point')
-    const total = {
-      estimatedRevenue: 40,
-      estimatedAdRevenue: 16,
-      estimatedRedPartnerRevenue: 6,
-      currency: 'USD',
-    } as const
-    const card = revenueCardOf(total, 2000, true, 'en-US', on)
-
-    expect(card.detail).toBe('RPM: $11.00')
-    expect(`RPM: ${rpmHoverOf(last.day, 'USD', 'en-US', on).values[0]?.value}`).toBe(card.detail)
+    expect(rpmsOf(on)).toEqual([8, null, 12])
+    expect(rpmsOf(off)).toEqual([20, null, 18])
   })
 
   test('its scale runs from zero up to the highest ads and YouTube Premium RPM', () => {
@@ -512,13 +450,13 @@ describe('the charts the days draw, which are the cards that can choose one', ()
   })
 })
 
-// stillstats#293: the views chart draws on the channel summary with release_chart_toggles on alone.
-describe("the charts the days draw on the channel summary's toggled stack (stillstats#293)", () => {
+// stillstats#293: the views chart draws on the channel summary alone.
+describe("the charts the days draw on the channel summary's stack (stillstats#293)", () => {
   const held = { impressions: 100, ctr: 0.1 }
   const everything = metricSetOf(everythingSaved)
 
-  // Without the toggles, as on the stack with the flag off and a video's detail screen, none.
-  test('add the views chart after RPM, with the toggles alone', () => {
+  // Without `summaryCharts`, as on a video's detail screen, none.
+  test('add the views chart after RPM, on the summary alone', () => {
     expect(chartsDrawnOf(days, everything, true)).toEqual([
       'engagedViews',
       'watchTime',
@@ -644,47 +582,6 @@ describe('the impressions and CTR charts', () => {
   })
 })
 
-describe('the chart a screen too small to stack the charts shows', () => {
-  test.each(['impressions', 'ctr'] as const)(
-    'is engaged views when %s is chosen and the history charts do not show',
-    (card) => {
-      expect([chartShownOf(card, true, false), chartShownOf(card, false, true)]).toEqual([
-        'engagedViews',
-        card,
-      ])
-    },
-  )
-
-  test.each(['engagedViews', 'watchTime', 'revenue', 'rpm'] as const)(
-    'is the chosen card %s when its chart shows',
-    (card) => {
-      expect(chartShownOf(card, true)).toBe(card)
-    },
-  )
-
-  test('is engaged views when revenue is chosen and the revenue chart does not show', () => {
-    expect(chartShownOf('revenue', false)).toBe('engagedViews')
-  })
-
-  test('is engaged views when RPM is chosen and the revenue chart does not show', () => {
-    expect(chartShownOf('rpm', false)).toBe('engagedViews')
-  })
-
-  test('is watch hours when chosen and the revenue chart does not show', () => {
-    expect(chartShownOf('watchTime', false)).toBe('watchTime')
-  })
-})
-
-describe('the event a card choosing a chart sends', () => {
-  test.each(['engagedViews', 'watchTime', 'revenue', 'rpm'] as const)(
-    'choosing %s sends the metric only',
-    (metric) => {
-      expect(chartMetricChangedEvent(metric)).toEqual({ name: 'chart_metric_changed', metric })
-    },
-  )
-})
-
-// With release_chart_toggles on (stillstats#290), the cards toggle a stack of charts.
 describe('the charts shown with the toggles (stillstats#290)', () => {
   const everyChart = ['engagedViews', 'watchTime', 'revenue', 'rpm', 'impressions', 'ctr'] as const
   const noRevenue = ['engagedViews', 'watchTime', 'impressions', 'ctr'] as const
@@ -939,7 +836,7 @@ describe("the charts a video's detail screen's placeholder holds places for with
   })
 })
 
-// stillstats#394: with the toggles on, the charts take their order from the layout's cards.
+// stillstats#394: the charts take their order from the layout's cards.
 describe("the charts in the order of the layout's cards (stillstats#394)", () => {
   const reordered: LayoutCard[] = [
     { type: 'revenue', width: 4 },
@@ -1073,7 +970,7 @@ describe('the net subscribers day', () => {
 })
 
 // stillstats#294: the subscribers gained and net subscribers charts, on the channel summary's
-// toggled stack alone.
+// stack alone.
 describe('the subscribers gained and net subscribers charts', () => {
   const everything = metricSetOf(everythingSaved)
   const subscribedDays = withNetSubscribersOf(
@@ -1086,7 +983,7 @@ describe('the subscribers gained and net subscribers charts', () => {
     'all',
   )
 
-  test('draw with the toggles alone, subscribers gained after the views chart and net subscribers last, and never without them, as with the flag off and on a video’s detail screen', () => {
+  test('draw on the channel summary alone, subscribers gained after the views chart and net subscribers last, and never on a video’s detail screen', () => {
     const held = subscribedDays.map((one) => ({ ...one, impressions: 100, ctr: 0.1 }))
 
     expect(chartsDrawnOf(held, everything, true, true)).toEqual([
@@ -1224,7 +1121,7 @@ describe('the subscribers gained and net subscribers charts', () => {
 })
 
 // stillstats#295: the average view duration chart, YouTube's own figure for each day, on the
-// channel summary's toggled stack alone.
+// channel summary's stack alone.
 describe('the average view duration chart', () => {
   const everything = metricSetOf(everythingSaved)
   const revenueOnly = metricSetOf(revenueOnlySaved)
@@ -1234,7 +1131,7 @@ describe('the average view duration chart', () => {
     { ...earned('2026-09-03', 30, 40, 240, 1), averageViewDuration: 95 },
   ]
 
-  test('draws with the toggles alone, after subscribers gained and before impressions, and never without them, as with the flag off', () => {
+  test('draws on the channel summary alone, after subscribers gained and before impressions, and never on a video’s detail screen', () => {
     const full = withNetSubscribersOf(
       timedDays.map((one) => ({
         ...one,
@@ -1362,8 +1259,8 @@ describe('the average view duration chart', () => {
   })
 })
 
-// stillstats#382: a running total adds sums only. With `ownRates` (`release_chart_grouping`), the
-// RPM and CTR charts draw each point's own rate in Running total, as they do daily.
+// stillstats#382: a running total adds sums only. The RPM and CTR charts draw each point's own
+// rate in Running total, as they do daily.
 describe('the RPM and CTR charts as a running total with their own rates (stillstats#382)', () => {
   const held = (date: string, impressions: number, ctr: number): ChannelDay => ({
     ...earned(date, 10, 20, 60, 0),
@@ -1377,7 +1274,7 @@ describe('the RPM and CTR charts as a running total with their own rates (stills
   ]
   /** The days the RPM and CTR charts draw, as a running total with their own rates. */
   const rateDaysOf = (options: { adsAndPremiumOnly?: boolean } = {}) => {
-    const charts = metricChartsOf(days, 'aggregate', { ownRates: true, ...options })
+    const charts = metricChartsOf(days, 'aggregate', options)
     return { charts, drawn: (charts?.ratePoints ?? charts?.points ?? []).map(({ day }) => day) }
   }
   const own = rateDaysOf()
@@ -1406,33 +1303,25 @@ describe('the RPM and CTR charts as a running total with their own rates (stills
     ])
   })
 
-  test('the RPM and CTR charts are headed for the grouping in force only as a running total with their own rates', () => {
+  test('the RPM and CTR charts are headed for the grouping in force only as a running total', () => {
     expect([
-      chartHeadingOf('rpm', 'aggregate', { grouping: 'week', ownRates: true }),
-      chartHeadingOf('ctr', 'aggregate', { grouping: 'quarter', ownRates: true }),
-      chartHeadingOf('rpm', 'daily', { grouping: 'week', ownRates: true }),
-      chartHeadingOf('ctr', 'aggregate', { grouping: 'week', ownRates: false }),
-    ]).toEqual([
-      'RPM by week',
-      'Impressions click-through rate by quarter',
-      'RPM',
-      'Impressions click-through rate',
-    ])
+      chartHeadingOf('rpm', 'aggregate', { grouping: 'week' }),
+      chartHeadingOf('ctr', 'aggregate', { grouping: 'quarter' }),
+      chartHeadingOf('rpm', 'daily', { grouping: 'week' }),
+    ]).toEqual(['RPM by week', 'Impressions click-through rate by quarter', 'RPM'])
   })
 })
 
 // stillstats#391: "Show numbers as" shows only where a chart shown would change between the modes.
 describe('whether "Show numbers as" shows over the charts shown (stillstats#391)', () => {
-  test('with release_chart_grouping on, it hides when every chart shown keeps its own line, or none shows, and shows beside any running total, where with the flag off it shows whatever the charts shown, as RPM and CTR then draw a rate to date', () => {
+  test('it hides when every chart shown keeps its own line, or none shows, and shows beside any running total', () => {
     expect([
-      chartModesShownOf(['rpm', 'averageViewDuration', 'ctr'], true),
-      chartModesShownOf(['averageViewDuration'], true),
-      chartModesShownOf([], true),
-      chartModesShownOf(['rpm', 'revenue'], true),
-      chartModesShownOf(['watchTime', 'averageViewDuration'], true),
-      chartModesShownOf(['subscribers'], true),
-      chartModesShownOf(['rpm', 'ctr'], false),
-      chartModesShownOf([], false),
-    ]).toEqual([false, false, false, true, true, true, true, true])
+      chartModesShownOf(['rpm', 'averageViewDuration', 'ctr']),
+      chartModesShownOf(['averageViewDuration']),
+      chartModesShownOf([]),
+      chartModesShownOf(['rpm', 'revenue']),
+      chartModesShownOf(['watchTime', 'averageViewDuration']),
+      chartModesShownOf(['subscribers']),
+    ]).toEqual([false, false, false, true, true, true])
   })
 })

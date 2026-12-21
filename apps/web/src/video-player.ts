@@ -9,6 +9,15 @@ export const playerMoveText = {
   movedTo: (seconds: number) => `Video player at ${timeLabelOf(seconds)}.`,
 }
 
+/**
+ * The phone's seek action beside a retention point's value (stillstats#576), naming the time it
+ * moves the video player to. A draft from `docs/research/filters-and-controls.md`, "What the three
+ * directions share", for Nick's word for word approval on stillstats#576's pull request.
+ */
+export function goToTextOf(seconds: number): string {
+  return `Go to ${timeLabelOf(seconds)}`
+}
+
 // The text is approved word for word in creator-analytics#649. Change it only with Nick.
 export const cannotPlayText = {
   notEmbeddable: 'This video does not allow embedding.',

@@ -25,11 +25,11 @@ import {
   summaryShownFor,
   summaryViewOf,
 } from './channel-summary.ts'
-import { useChartChoice, useChartToggles } from './chart-choice.ts'
+import { useChartToggles } from './chart-choice.ts'
 import { endedText } from './history.ts'
 import { EmptyGrid, LayoutChoice } from './LayoutChoice.tsx'
 import { loadingText } from './loading.ts'
-import { chartOrderOf } from './metric-charts.ts'
+import { chartOrderOf, chartsExpectedOf, chartsHeldOf } from './metric-charts.ts'
 import type { MetricSet } from './metric-set.ts'
 import {
   AfterPublishPlaceholder,
@@ -39,6 +39,7 @@ import {
 } from './Placeholder.tsx'
 import { PublishDayTop } from './PublishDayTop.tsx'
 import {
+  chartChoiceOf,
   compareToEarlierRangeOf,
   layoutOf,
   metricSetOf,
@@ -52,8 +53,14 @@ import {
 import { RouteLink } from './RouteLink.tsx'
 import { type Navigate, type Route, routeToSettings, useRangeFallback } from './route.ts'
 import { type GridEdit, SummaryGrid } from './SummaryGrid.tsx'
-import { summaryGridOf, summaryPlacesOf } from './summary-grid.ts'
+import {
+  addChartHeading,
+  chartFirstOrderOf,
+  summaryGridOf,
+  summaryPlacesOf,
+} from './summary-grid.ts'
 import type { ListMark, SummaryPlaceList } from './video-list.ts'
+import { usePhoneLayout } from './wide-viewport.ts'
 
 let LoadedMetricCharts: typeof import('./MetricCharts.tsx').MetricCharts | null = null
 const loadMetricCharts = () =>
@@ -165,10 +172,9 @@ export interface SummaryStart {
  * heading's (`otherSourcesNoteOf`, stillstats#383), and an ended channel's note on its purge date,
  * with the subscribe-again link to Settings for its owner, follows the grid, so the screen's gap
  * puts it 1.5rem under the grid's last card. Each metric card and the Subscribers card is as tall
- * as the lines its type can show, a row as its tallest card (stillstats#257). On a screen too small to stack the charts, the cards choose the
- * one that shows, where more than one is drawn. With `chartToggles` (`release_chart_toggles`,
- * stillstats#290), at every screen size, the cards toggle the charts that show while the layout
- * holds the charts card (`useChartToggles`), the views card among them, whose views chart draws
+ * as the lines its type can show, a row as its tallest card (stillstats#257). At every screen size,
+ * the cards toggle the charts that show while the layout holds the charts card (`useChartToggles`,
+ * stillstats#290), the views card among them, whose views chart draws
  * beside the engaged views chart's views line (`summaryCharts`, stillstats#293, stillstats#481),
  * and the subscribers
  * gained card and the Subscribers card, whose net subscribers chart draws while the layout holds it
@@ -176,15 +182,17 @@ export interface SummaryStart {
  * the charts card's heading lists their toggles, in the order of the layout's cards
  * (`chartOrderOf`, stillstats#394), edit mode's draft included, so a card moved there moves its
  * chart at once, and the numbers table's value columns follow the same order (stillstats#397).
- * In edit mode the cards are no toggles, with the flag on or off, so a click on one focuses it for
+ * In edit mode the cards are no toggles, so a click on one focuses it for
  * moving and resizing and nothing saves until "Done", while the charts card's heading keeps its
  * toggles (stillstats#411).
- * With `grouped` (`release_chart_grouping`, stillstats#249) the charts and the
- * numbers table group their days by the grouping in force, the average view duration chart among
- * them (stillstats#391), and with `chartToggles` too, the charts draw the earlier range's line
- * under their own while the cards show their change (stillstats#281), in Running total mode the
+ * The charts and the numbers table group their days by the grouping in force (stillstats#249), the
+ * average view duration chart among them (stillstats#391), and the charts draw the earlier range's
+ * line under their own while the cards show their change (stillstats#281), in Running total mode the
  * RPM and CTR charts keep each point's own rate (stillstats#382), and "Show numbers as" shows only
  * beside a chart it changes (stillstats#391).
+ * Below 40rem with `phoneControls` on, outside edit mode, the grid takes the phone's chart-first
+ * order (`chartFirstOrderOf`, stillstats#571) over the charts shown, so a press on a card under "Add
+ * a chart" moves the card up beside its chart, and a second press moves it back.
  */
 function SummaryFiguresView({
   view,
@@ -192,33 +200,31 @@ function SummaryFiguresView({
   navigate,
   onGiveRevenueConsent,
   edit,
-  grouped,
-  chartToggles,
   revenueConsented,
   compare,
+  phoneControls,
 }: {
   view: Extract<SummaryView, { kind: 'figures' }>
   route: Route
   navigate: Navigate
   onGiveRevenueConsent: () => void
   edit: SummaryEdit | undefined
-  grouped: boolean
-  chartToggles: boolean
   /** Whether the channel on view has revenue consent, which the charts' placeholder reads. */
   revenueConsented: boolean
   /** Whether the cards hold the **Change** line's place (`changeShownOf`, stillstats#277). */
   compare: boolean
+  /** Whether `release_phone_controls` is on (stillstats#568), which App reads. */
+  phoneControls: boolean
 }) {
   const { saved } = usePreferences()
+  const phone = usePhoneLayout(phoneControls)
   const { cards } = layoutOf(saved)
   const chartsCard = cards.some(({ type }) => type === 'charts')
-  // With the toggles, the charts and their toggles follow the layout's cards (stillstats#394).
+  // The charts and their toggles follow the layout's cards (stillstats#394).
   const chartOrder = chartOrderOf(cards)
   // The net subscribers chart draws only while the layout holds the Subscribers card (stillstats#294).
   const subscribersCard = subscribersCardIn(saved)
-  // Both are called on every render, so the hook order never changes with the flag; one is used.
-  const stackChoice = useChartChoice(route, navigate, view.daily)
-  const toggles = useChartToggles(
+  const { choice, shown } = useChartToggles(
     route,
     navigate,
     view.daily,
@@ -226,7 +232,6 @@ function SummaryFiguresView({
     chartOrder,
     subscribersCard,
   )
-  const { choice, shown } = chartToggles ? toggles : stackChoice
   const Charts = useChartOfMount(LoadedMetricCharts, LazyMetricCharts)
   const canUpgrade = useCanUpgrade()
   // Each part is a card of its own in the grid, so each waits for the lazy chart chunk behind its
@@ -240,22 +245,22 @@ function SummaryFiguresView({
       shown,
       uploads: view.uploads,
       part,
-      grouped,
-      ownRates: grouped,
-      toggled: chartToggles,
-      // The views chart with the flag on alone (stillstats#293), and the subscriber charts
-      // (stillstats#294).
-      summaryCharts: chartToggles,
+      grouped: true,
+      // The views chart (stillstats#293), and the subscriber charts (stillstats#294).
+      summaryCharts: true,
       subscribersCard,
       netSubscribersEveryFormat: view.netSubscribersEveryFormat,
-      // The charts card's heading toggles (stillstats#291), with the flag on alone.
-      choice: chartToggles ? choice : undefined,
+      // The charts card's heading toggles (stillstats#291).
+      choice,
       // The view's earlier line is already null while the cards show no change, so one switch
       // takes both (stillstats#281).
-      earlier: grouped && chartToggles ? view.earlier : null,
-      // The numbers table's columns follow the same order, with the flag on alone, whether or not
-      // the layout holds the charts card (stillstats#397).
+      earlier: view.earlier,
+      // The numbers table's columns follow the same order, whether or not the layout holds the
+      // charts card (stillstats#397).
       chartOrder,
+      // Below 40rem with the flag on, the charts' controls open in the Chart options sheet
+      // (stillstats#572).
+      phone,
     }
     return (
       <ChunkErrorBoundary resetKey={`${route.window}:${route.format}`}>
@@ -264,13 +269,12 @@ function SummaryFiguresView({
             <MetricChartsPlaceholder
               route={route}
               part={part}
-              toggles={chartToggles}
               revenueConsented={revenueConsented}
               charts={chartOrder}
               subscribersCard={subscribersCard}
-              grouped={grouped}
-              ownRates={grouped}
+              grouped
               bounds={view.bounds}
+              phone={phone}
             />
           }
         >
@@ -294,8 +298,20 @@ function SummaryFiguresView({
       )}
     </p>
   )
+  const placed = summaryGridOf(layoutOf(saved), view, edit)
+  const chartFirst = phone && !edit ? chartFirstOrderOf(placed, shown, choice?.charts ?? []) : null
   const grid = (
-    <SummaryGrid items={summaryGridOf(layoutOf(saved), view, edit)} edit={edit} compare={compare}>
+    <SummaryGrid
+      chartFirst={chartFirst !== null}
+      items={chartFirst?.items ?? placed}
+      edit={edit}
+      compare={compare}
+      addChart={
+        chartFirst?.addChartKey != null
+          ? { before: chartFirst.addChartKey, heading: addChartHeading }
+          : undefined
+      }
+    >
       {({ type, card, width }) => {
         if (card) {
           return (
@@ -333,40 +349,66 @@ function SummaryFiguresView({
  * they land with or without a stored history (stillstats#133). It holds the landed grid's section
  * gaps (stillstats#256), and each card's place is its type's height, as the landed
  * card is (stillstats#257), with the **Change** line's place where the landed cards hold it
- * (`compare`, stillstats#277). With `toggles` (`release_chart_toggles`, stillstats#290), the charts'
- * place holds the charts the saved choice shows, the revenue and RPM charts only with
+ * (`compare`, stillstats#277). The charts' place holds the charts the saved choice shows
+ * (stillstats#290), the revenue and RPM charts only with
  * `revenueConsented`, and the net subscribers chart only with the Subscribers card in the layout,
  * in the order of the layout's cards, as they land (`chartOrderOf`, stillstats#394).
- * With `grouped` too (`release_chart_grouping`, stillstats#357), it holds the places of the grouping
- * it expects to be in force, and the toolbar's with its "Group by" control. With `grouped`, the
- * numbers table's place holds the rows of that grouping over the window that `bounds`, the
- * channel's days from its last answer, start and end, when there is one (stillstats#336). The
+ * It holds the places of the grouping it expects to be in force (stillstats#357), and the
+ * toolbar's with its "Group by" control. The numbers table's place holds the rows of that
+ * grouping over the window that `bounds`, the channel's days from its last answer, start and end, when there is one (stillstats#336). The
  * charts' place holds no place for the processed note, the controls bar's (stillstats#385), and the
  * numbers table's none for the line on other sources, which a revenue heading holds instead
  * (stillstats#383).
+ * Below 40rem with `phoneControls` on it holds the phone's chart-first order (stillstats#571) over
+ * the charts it holds the places of (`chartsHeldOf`), with "Add a chart"'s place while a card under
+ * it has a chart it expects to draw (`chartsExpectedOf`), so the cards land where their places were
+ * whenever the charts it expects are the ones that draw.
  */
 function ChannelSummaryPlaceholder({
   route,
   bounds,
-  toggles,
-  grouped,
   revenueConsented,
   compare,
+  phoneControls,
 }: {
   route: Route
-  toggles: boolean
-  grouped: boolean
   revenueConsented: boolean
   compare: boolean
   bounds: RangeBounds | null
+  phoneControls: boolean
 }) {
   const { saved } = usePreferences()
+  const phone = usePhoneLayout(phoneControls)
   const subscribersCard = subscribersCardIn(saved)
   // The charts' and their toggles' places follow the layout's cards, as they land (stillstats#394).
   const chartOrder = chartOrderOf(layoutOf(saved).cards)
+  const places = summaryPlacesOf(layoutOf(saved))
+  const metrics = metricSetOf(saved)
+  const chartFirst = phone
+    ? chartFirstOrderOf(
+        places,
+        chartsHeldOf(
+          chartChoiceOf(route, saved),
+          metrics,
+          revenueConsented,
+          chartOrder,
+          subscribersCard,
+        ),
+        chartsExpectedOf(metrics, revenueConsented, chartOrder, subscribersCard),
+      )
+    : null
   return (
     <div className="placeholders" aria-busy="true">
-      <SummaryGrid items={summaryPlacesOf(layoutOf(saved))} compare={compare}>
+      <SummaryGrid
+        chartFirst={chartFirst !== null}
+        items={chartFirst?.items ?? places}
+        compare={compare}
+        addChart={
+          chartFirst?.addChartKey != null
+            ? { before: chartFirst.addChartKey, heading: addChartHeading, held: true }
+            : undefined
+        }
+      >
         {({ type }) =>
           type === 'getMoreViews' ? (
             <Placeholder shape="short-card" />
@@ -374,24 +416,21 @@ function ChannelSummaryPlaceholder({
             <MetricChartsPlaceholder
               route={route}
               part="charts"
-              toggles={toggles}
               revenueConsented={revenueConsented}
               charts={chartOrder}
               subscribersCard={subscribersCard}
-              grouped={grouped}
-              ownRates={grouped}
+              grouped
               bounds={bounds}
+              phone={phone}
             />
           ) : type === 'numbersTable' ? (
             <MetricChartsPlaceholder
               route={route}
               part="table"
-              toggles={toggles}
               revenueConsented={revenueConsented}
               charts={chartOrder}
               subscribersCard={subscribersCard}
-              grouped={grouped}
-              ownRates={grouped}
+              grouped
               bounds={bounds}
             />
           ) : (
@@ -493,35 +532,22 @@ export function ChannelSummaryFigures({
   onMark,
   edit,
   start,
-  grouped = false,
-  chartToggles = false,
-  cardComparison = false,
   bounds = null,
   onBounds,
+  phoneControls = false,
 }: {
   channel: ListedChannel | null
   route: Route
   navigate: Navigate
+  /**
+   * Whether `release_phone_controls` is on (stillstats#568), which App reads: off when absent.
+   * Below 40rem with it on, the summary takes the phone's chart-first order (stillstats#571).
+   */
+  phoneControls?: boolean | undefined
   /** Edit mode's handlers and the draft's keys, while the creator edits the layout. */
   edit?: SummaryEdit | undefined
   /** The first-run choice and the empty grid's state and handlers, which App gives. */
   start?: SummaryStart | undefined
-  /**
-   * Whether `release_chart_grouping` is on (stillstats#249), which App reads: off when absent, as
-   * outside App. The one way the flag reaches the charts.
-   */
-  grouped?: boolean | undefined
-  /**
-   * Whether `release_chart_toggles` is on (stillstats#290), which App reads: off when absent, as
-   * outside App. The one way the flag reaches the summary.
-   */
-  chartToggles?: boolean | undefined
-  /**
-   * Whether the card comparison is on (stillstats#248): `release_card_comparison`, which App reads; off when absent, as outside App. The cards hold the
-   * **Change** line where it is on, the window has an earlier range and the creator's preference
-   * is on (`changeShownOf`, stillstats#277).
-   */
-  cardComparison?: boolean | undefined
   /**
    * The channel's days from its last answer on this page load, the summary's or the video list's,
    * which App keeps for the channel on view (`useChannelBounds`), or none yet: where the numbers
@@ -549,14 +575,14 @@ export function ChannelSummaryFigures({
   // The uploads follow the video list's visibility switch, so a change of it reads again.
   const visibility = visibilityOf(route, saved)
   const summary = summaryRequestOf(route, visibility)
-  const compare = changeShownOf(cardComparison, window, saved)
+  const compare = changeShownOf(window, saved)
   // The cards' place follows `compare`, the creator's choice as it shows; the change follows the
   // server's. Each answer carries the switch on the server as its read was sent (`SentWith`). Its
   // change shows while the creator has the switch on, the server has it on now and had it on when
   // the read was sent, no turn off is out, and no off has landed since. A turn off's save may land,
   // so the change shows nothing until it has settled; one that fails shows the change it kept
   // (stillstats#279).
-  const confirmedCompare = changeShownOf(cardComparison, window, confirmed ?? saved)
+  const confirmedCompare = changeShownOf(window, confirmed ?? saved)
   const [compareOffs, setCompareOffs] = useState({
     compare,
     offs: 0,
@@ -719,10 +745,9 @@ export function ChannelSummaryFigures({
         <ChannelSummaryPlaceholder
           route={route}
           bounds={bounds}
-          toggles={chartToggles}
-          grouped={grouped}
           revenueConsented={revenueConsented}
           compare={compare}
+          phoneControls={phoneControls}
         />
       ) : landed.kind === 'refused' ? (
         <p role="alert">{landed.message}</p>
@@ -733,10 +758,9 @@ export function ChannelSummaryFigures({
           navigate={navigate}
           onGiveRevenueConsent={onGiveRevenueConsent}
           edit={edit}
-          grouped={grouped}
-          chartToggles={chartToggles}
           revenueConsented={revenueConsented}
           compare={compare}
+          phoneControls={phoneControls}
         />
       )}
     </>

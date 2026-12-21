@@ -1,5 +1,5 @@
 import { createHmac, randomBytes, randomUUID } from 'node:crypto'
-import type { ChannelsAnswer, PreferencesUpdate } from '@creator-analytics/api-types'
+import type { ChannelsAnswer, Preferences } from '@creator-analytics/api-types'
 import {
   accounts,
   connectionIdentifiers,
@@ -8,6 +8,7 @@ import {
   users,
   type WebDatabase,
 } from '@creator-analytics/database'
+import type { TestClock } from '@creator-analytics/database/testing'
 import { fillFreeSlot } from '@creator-analytics/entitlements'
 import type { GoogleUser } from '@creator-analytics/fake-google'
 import { type ScopeName, scopeUrls } from '@creator-analytics/token-vault'
@@ -172,6 +173,33 @@ export async function seedChannel(
 }
 
 /**
+ * Runs `connectOne` for channels 1 to `count`, in order, each at its own minute with the last at
+ * the clock's reading, as production gives each connect its own time. Once they are done, a clock
+ * the test set reads where it was, and one it never set follows system time again, so the scopes
+ * after the connects stamp their records no earlier than the Stripe events the test sends, which
+ * carry the real time.
+ */
+export async function connectEachItsOwnMinute<T>(
+  clock: TestClock,
+  count: number,
+  connectOne: (n: number) => Promise<T>,
+): Promise<T[]> {
+  const wasSet = clock.isSet()
+  const last = clock.now().getTime()
+  const answers: T[] = []
+  try {
+    for (let n = 1; n <= count; n++) {
+      clock.set(new Date(last - (count - n) * 60_000))
+      answers.push(await connectOne(n))
+    }
+  } finally {
+    if (wasSet) clock.set(new Date(last))
+    else clock.reset()
+  }
+  return answers
+}
+
+/**
  * Starts the connect consent, from `path`, the web app's own route unless given, and follows it
  * through Google back to the web app.
  */
@@ -190,11 +218,11 @@ export async function giveRevenueConsent(browser: Browser, channelId: string): P
   return (await browser.navigate(url)).url
 }
 
-/** Saves the preferences given, with the PUT the web app sends. */
-export function savePreferences(
-  browser: Browser,
-  preferences: PreferencesUpdate,
-): Promise<Response> {
+/**
+ * Saves the preferences given, with the PUT a web app sends: this release's, or an earlier one's,
+ * which may still send the old `chartCard` (stillstats#298).
+ */
+export function savePreferences(browser: Browser, preferences: Preferences): Promise<Response> {
   return browser.fetch('/api/me/preferences', {
     method: 'PUT',
     headers: { 'content-type': 'application/json' },

@@ -153,21 +153,20 @@ function dateRangeOf({ from, to }: CustomRange): DateRange {
 
 /**
  * What the summary reads of its earlier range (stillstats#248): nothing with `compare` off, which
- * the release flags and the user's stored preference set, or on lifetime; otherwise the one rule's
- * comparison (`comparisonOf`, stillstats#533), with `matching` from `release_date_range_picker`:
- * none for a channel awaiting its first processed day with it on; for an earlier range that starts
- * before the channel's creation day, its days and `too_new`, with no read, as a range is whole or
- * nothing; otherwise the earlier range, to read.
+ * the user's stored preference sets, or on lifetime; otherwise the one rule's
+ * comparison (`comparisonOf`, stillstats#533): none for a channel awaiting its first processed day;
+ * for an earlier range that starts before the channel's creation day, its days and `too_new`, with
+ * no read, as a range is whole or nothing; otherwise the earlier range, to read.
  */
 function earlierPlanOf(
   window: SummaryRequest['window'],
   range: DateRange,
   bounds: ComparisonBounds,
-  { compare, matching }: { compare: boolean; matching: boolean },
+  compare: boolean,
 ): { read: EarlierRange } | { tooNew: ChannelSummaryEarlier } | null {
   if (!compare || window === 'lifetime') return null
   const selected = { from: range.startDate, to: range.endDate }
-  const comparison = comparisonOf(window, selected, bounds, matching)
+  const comparison = comparisonOf(window, selected, bounds)
   if (!comparison) return null
   const { earlier, tooNew } = comparison
   return tooNew ? { tooNew: { ...earlier, refusal: 'too_new' } } : { read: earlier }
@@ -195,19 +194,14 @@ async function earlierHistoryOrRefusal(
   }
 }
 
-function earlierReadsOf(request: DateRange, currency: RevenueCurrency, compareCharts: boolean) {
+function earlierReadsOf(request: DateRange, currency: RevenueCurrency) {
   const revenueRequest = { ...request, currency }
-  const totalsReads = [
+  return [
     { name: 'earlierChannelTotals', request },
     { name: 'earlierChannelRevenue', request: revenueRequest },
+    { name: 'earlierChannelDailySeries', request },
+    { name: 'earlierChannelDailyRevenue', request: revenueRequest },
   ] as const
-  return compareCharts
-    ? ([
-        ...totalsReads,
-        { name: 'earlierChannelDailySeries', request },
-        { name: 'earlierChannelDailyRevenue', request: revenueRequest },
-      ] as const)
-    : totalsReads
 }
 
 /**
@@ -329,27 +323,20 @@ async function uploadsPartOf(
  * published in it (`uploadsPartOf`) and, for a paid channel, its impressions and CTR history
  * (`withHistoryOf`). One format's history counts the videos of that
  * lifetime format; a video outside the uploads counts only in every format. A custom range outside
- * its bounds (`customRangeOf`) is refused with `invalid_range` before any metric read. With
- * `compare` (the route's release flags, stillstats#248) and the user's stored
- * `compareToEarlierRange` on, its earlier part too (`earlierPlanOf`), read after the summary's own
+ * its bounds (`customRangeOf`) is refused with `invalid_range` before any metric read. With the
+ * user's stored `compareToEarlierRange` on (stillstats#248), its earlier part too (`earlierPlanOf`), read after the summary's own
  * reads (`summaryEarlierReads`), in the same format and currency, with its impressions and CTR
  * from the stored history when the summary carries its own (`earlierHistoryOf`), over the same
- * days as the summary's own (`earlierHistoryDaysOf`). With `compareCharts` too (the route's chart
- * flags, stillstats#281), the earlier range's every day, read with the earlier totals and laid
- * with its stored history as the summary's own days are (`earlierDailyOf`,
- * `earlierDailyWithHistory`).
+ * days as the summary's own (`earlierHistoryDaysOf`), and the earlier range's every day, for the
+ * charts' earlier line (stillstats#281), read with the earlier totals and laid with its stored
+ * history as the summary's own days are (`earlierDailyOf`, `earlierDailyWithHistory`).
  */
 export async function summariseChannel(
   gateway: YouTubeGateway,
   runScope: UserScope,
   channelId: string,
   summary: SummaryRequest,
-  {
-    compare = false,
-    compareCharts = false,
-    matching = false,
-    reporter,
-  }: { compare?: boolean; compareCharts?: boolean; matching?: boolean; reporter: Reporter },
+  { reporter }: { reporter: Reporter },
 ): Promise<
   | { ok: true; answer: ChannelSummaryAnswer }
   | { ok: false; refusal: ReadRefusal }
@@ -377,7 +364,7 @@ export async function summariseChannel(
     window,
     range,
     { lastProcessedDay: processedThrough, creationDay },
-    { compare: compare && preferences.compareToEarlierRange !== false, matching },
+    preferences.compareToEarlierRange !== false,
   )
   const earlierDays = earlierPlan && 'read' in earlierPlan ? earlierPlan.read : null
   const earlierRequest = earlierDays
@@ -450,7 +437,7 @@ export async function summariseChannel(
           { name: 'channelRevenue', request: inCurrency },
           { name: 'channelDailyRevenue', request: inCurrency },
           { name: 'channelRevenueByFormat', request: byFormatRequest },
-          ...earlierReadsOf(earlierRequest, currency, compareCharts),
+          ...earlierReadsOf(earlierRequest, currency),
         ] as const,
         {
           optionalMisses: summaryEarlierReads,
@@ -500,12 +487,11 @@ export async function summariseChannel(
           },
         }
       : earlierPart
-  const earlierEveryDay =
-    earlierReadFailed && compareCharts
-      ? { ok: false as const, dailyRefusal: 'read_failed' as const }
-      : earlierRequest && earlierSeries && earlierDailyRevenue
-        ? earlierDailyOf(earlierRequest, earlierSeries, earlierDailyRevenue)
-        : undefined
+  const earlierEveryDay = earlierReadFailed
+    ? { ok: false as const, dailyRefusal: 'read_failed' as const }
+    : earlierRequest && earlierSeries && earlierDailyRevenue
+      ? earlierDailyOf(earlierRequest, earlierSeries, earlierDailyRevenue)
+      : undefined
   const earlierDaily = !earlierEveryDay
     ? {}
     : !earlierEveryDay.ok

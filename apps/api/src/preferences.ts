@@ -7,7 +7,6 @@ import {
   isLayout,
   isRevenueCurrency,
   type Preferences,
-  type PreferencesUpdate,
   pageSizes,
   preferencesAnswerOf,
   type RevenueCurrency,
@@ -17,7 +16,7 @@ import {
   visibilities,
 } from '@creator-analytics/api-types'
 import { preferences, type Scoped, setting } from '@creator-analytics/database'
-import { eq, sql } from 'drizzle-orm'
+import { eq } from 'drizzle-orm'
 import { isOneOf } from './one-of.ts'
 
 function isBoolean(value: unknown): boolean {
@@ -66,12 +65,15 @@ function isValueOf(
  * The preferences a request body names, or undefined when it is not an object, names a key that
  * is no preference, or gives a value outside a preference's set. A null value is refused too: a
  * preference goes back to its default only through a reset. `appVersions` are the app versions
- * of the build's release notes: the "What's new" marker is accepted only as one of them.
+ * of the build's release notes: the "What's new" marker is accepted only as one of them. The old
+ * `chartCard`, which the web app no longer writes (stillstats#298), is still accepted, as a tab
+ * open on an earlier release sends it beside the chart choice, and refusing it would lose the
+ * whole save.
  */
 export function preferencesOf(
   body: unknown,
   appVersions: ReadonlySet<string>,
-): PreferencesUpdate | undefined {
+): Preferences | undefined {
   if (typeof body !== 'object' || body === null || Array.isArray(body)) return undefined
   const checks = isValueOf(appVersions)
   const isPreference = (key: string): key is keyof Preferences => Object.hasOwn(checks, key)
@@ -94,13 +96,16 @@ function answerOf(row: typeof preferences.$inferSelect | undefined): Preferences
   })
 }
 
-// The row's columns for the values given. The server stamps each dismissal's time; the web app
-// never sends one.
-function columnsOf({ supportPromptDismissed, upgradePromptDismissed, ...values }: Preferences) {
+// The row's columns for the values given. The server stamps each dismissal's time, the scope's
+// clock reading `now`; the web app never sends one.
+function columnsOf(
+  { supportPromptDismissed, upgradePromptDismissed, ...values }: Preferences,
+  now: Date,
+) {
   return {
     ...values,
-    ...(supportPromptDismissed ? { supportPromptDismissedAt: sql`now()` } : {}),
-    ...(upgradePromptDismissed ? { upgradePromptDismissedAt: sql`now()` } : {}),
+    ...(supportPromptDismissed ? { supportPromptDismissedAt: now } : {}),
+    ...(upgradePromptDismissed ? { upgradePromptDismissedAt: now } : {}),
   }
 }
 
@@ -126,7 +131,7 @@ export async function savePreferences(
   values: Preferences,
 ): Promise<Preferences> {
   if (Object.keys(values).length === 0) return readPreferences(tx)
-  const columns = columnsOf(values)
+  const columns = columnsOf(values, tx.now)
   const [row] = await tx.sql
     .insert(preferences)
     .values({ userId: setting('app.user_id'), ...columns })

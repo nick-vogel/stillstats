@@ -8,9 +8,9 @@
 // Chrome DevTools Protocol over Node's own WebSocket.
 //
 // The viewport is 1280 by 1232 CSS pixels at a device scale of 1.5, so the image is 1920 by 1848.
-// It is tall enough for the channel screen to stack its charts (stackedChartsQuery, 60rem by 45rem)
-// and to show all four of them, engaged views, watch hours, estimated revenue and RPM, down to the
-// date labels under the last one, and it stops before the numbers table below them
+// It is tall enough for the channel screen to show four charts, engaged views, watch hours,
+// estimated revenue and RPM, when the chart choice holds them, down to the date labels under the
+// last one, and it stops before the numbers table below them
 // (creator-analytics#455). The homepage shows the image at up to about 1008 CSS pixels wide, where
 // 1920 pixels stay sharp on a 2x screen.
 //

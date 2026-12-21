@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
-// stillstats#520: with release_date_range_picker on, the Change switch shows the earlier range's
-// dates under its name once the channel's bounds are known. The dates come and go as the bounds
-// arrive, or reset when the creator picks another channel, and a keyboard or screen reader user
-// on the switch has to stay on it: the same input, still focused.
+// stillstats#520: the Change switch shows the earlier range's dates under its name once the
+// channel's bounds are known. The dates come and go as the bounds arrive, or reset when the
+// creator picks another channel, and a keyboard or screen reader user on the switch has to stay on
+// it: the same input, still focused.
 import type { RangeBounds } from '@creator-analytics/api-types'
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -45,7 +45,6 @@ async function show(channelBounds: RangeBounds | null): Promise<void> {
         createElement(ChangeSwitch, {
           route: defaultRoute,
           bounds: channelBounds,
-          dateRangePicker: true,
         }),
       ),
     )
@@ -58,7 +57,7 @@ function changeSwitch(): HTMLInputElement {
   return input
 }
 
-describe('the change switch, with the date range picker on', () => {
+describe('the change switch', () => {
   test('keeps its focus when the bounds arrive and the earlier dates appear under it', async () => {
     await show(null)
     const focused = changeSwitch()

@@ -323,20 +323,20 @@ function earlierHistoryOf(
 
 /**
  * The earlier range of `range` (stillstats#248), as the API answers it, by the one rule
- * (`comparisonOf`): the same number of days ending the day before its start, or with `matching`,
- * the API's `release_date_range_picker` on, the earlier period that matches it (stillstats#533).
- * None for a channel awaiting its first processed day with `matching`, `too_new` when it starts
- * before the channel's creation day, else its totals in the same format and currency, with its
- * stored history's when `history`, and with `charts`, the API's chart flags on (stillstats#281),
- * its every day, the history's reach on the days it holds when `history`.
+ * (`comparisonOf`): the earlier period that matches it (stillstats#533), or the same number of
+ * days ending the day before its start for other spans. None for a channel awaiting its first
+ * processed day, `too_new` when it starts before the channel's creation day, else its totals in
+ * the same format and currency, with its stored history's when `history`, and its every day for
+ * the charts' earlier line (stillstats#281), the history's reach on the days it holds when
+ * `history`.
  */
 function earlierOf(
   window: Exclude<SummaryWindow, 'lifetime'>,
   range: CustomRange,
   format: VideoFormatFilter,
-  { history, charts, matching }: { history: boolean; charts: boolean; matching: boolean },
+  { history }: { history: boolean },
 ): ChannelSummaryEarlier | undefined {
-  const comparison = comparisonOf(window, range, { lastProcessedDay, creationDay }, matching)
+  const comparison = comparisonOf(window, range, { lastProcessedDay, creationDay })
   if (!comparison) return undefined
   const { earlier } = comparison
   const { from, to } = earlier
@@ -353,9 +353,7 @@ function earlierOf(
       revenue: { estimatedRevenue: figures.estimatedRevenue, currency: 'USD' },
       ...(history && { history: earlierHistoryOf({ from, to }, figures.videos) }),
     },
-    ...(charts && {
-      daily: history ? daysWithReach(figures.daily, figures.videos).daily : figures.daily,
-    }),
+    daily: history ? daysWithReach(figures.daily, figures.videos).daily : figures.daily,
   }
 }
 
@@ -413,16 +411,13 @@ function withoutRevenueConsent(answer: ChannelSummaryAnswer): ChannelSummaryAnsw
 }
 
 /**
- * The summary's answer, with its earlier range (`earlierOf`) when `compare`, the API's card flags
- * on with the stored `compareToEarlierRange` on, on any window but lifetime, and its every day
- * with `compareCharts`, the API's chart flags on too (stillstats#281).
+ * The summary's answer, with its earlier range (`earlierOf`) and its every day (stillstats#281)
+ * when `compare`, the stored `compareToEarlierRange` on, on any window but lifetime.
  */
 function summaryOf(
   query: URLSearchParams,
   history: boolean,
   compare: boolean,
-  compareCharts: boolean,
-  matching: boolean,
 ): ChannelSummaryAnswer | null {
   const chosen = windowOf(query)
   const format = formatOf(query)
@@ -480,11 +475,7 @@ function summaryOf(
   }
   const earlier =
     compare && chosen.window !== 'lifetime'
-      ? earlierOf(chosen.window, chosen.range, format, {
-          history,
-          charts: compareCharts,
-          matching,
-        })
+      ? earlierOf(chosen.window, chosen.range, format, { history })
       : undefined
   if (earlier) answer.earlier = earlier
   return history ? withHistory(answer, videos) : answer
@@ -1372,19 +1363,9 @@ export async function startStubApi(
       return sendJson(response, 200, changed)
     }
     if (route === `GET ${channelPath}/summary`) {
-      // As the API reads the earlier range (stillstats#248): the card flag on, and the stored
-      // preference on.
-      const compare =
-        flags.release_card_comparison === true && preferences.compareToEarlierRange !== false
-      const compareCharts =
-        compare && flags.release_chart_grouping === true && flags.release_chart_toggles === true
-      const answer = summaryOf(
-        url.searchParams,
-        history,
-        compare,
-        compareCharts,
-        flags.release_date_range_picker === true,
-      )
+      // As the API reads the earlier range (stillstats#248): with the stored preference on.
+      const compare = preferences.compareToEarlierRange !== false
+      const answer = summaryOf(url.searchParams, history, compare)
       if (!answer) return missing()
       return sendJson(response, 200, revenueConsented ? answer : withoutRevenueConsent(answer))
     }

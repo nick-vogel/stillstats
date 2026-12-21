@@ -6,7 +6,7 @@
 // region needs no layout. happy-dom lays nothing out, so no test shows that the charts card holds
 // still as the summary lands with the control hidden or shown: the browser walk (`pnpm
 // test:browser`) measures the toolbar and the charts card against the placeholder in Chrome at
-// 1440px and 375px. Nick checks the look at /app with the flag on in staging.
+// 1440px and 375px. Nick checks the look at /app in staging.
 
 import type { ChannelDay, Preferences } from '@creator-analytics/api-types'
 import { act } from 'react'
@@ -21,15 +21,8 @@ let rendered: RenderedApp | null = null
 afterEach(() => {
   rendered?.unmount()
   rendered = null
-  setViewport({ width: 1024, height: 768 })
   localStorage.clear()
 })
-
-function setViewport(viewport: { width: number; height: number }): void {
-  ;(
-    window as unknown as { happyDOM: { setViewport(size: typeof viewport): void } }
-  ).happyDOM.setViewport(viewport)
-}
 
 async function render(address: string): Promise<HTMLElement> {
   rendered = await renderApp(address)
@@ -37,12 +30,11 @@ async function render(address: string): Promise<HTMLElement> {
 }
 
 /**
- * The fake API for a paid channel with revenue consent and its stored history, with `flags` on and
- * `days` of 10 engaged views, $1 of revenue, 100 impressions at 5% and an average view duration.
+ * The fake API for a paid channel with revenue consent and its stored history, with `days` of 10
+ * engaged views, $1 of revenue, 100 impressions at 5% and an average view duration.
  */
-function paidApi(flags: Record<string, boolean>, saved: Preferences = {}, days = 21): FakeApi {
+function paidApi(saved: Preferences = {}, days = 21): FakeApi {
   const api = installFakeApi(saved)
-  api.clientSettings = { ...api.clientSettings, flags: { ...api.clientSettings.flags, ...flags } }
   api.channels = api.channels.map((channel) => ({
     ...channel,
     revenueConsentedAt: '2026-09-01T00:00:00.000Z',
@@ -101,32 +93,21 @@ async function pressToggle(container: HTMLElement, name: string): Promise<void> 
   await settle()
 }
 
-const togglesAndGrouping = { release_chart_toggles: true, release_chart_grouping: true }
-
-describe('"Show numbers as" on the channel summary with release_chart_grouping on (stillstats#391)', () => {
+describe('"Show numbers as" on the channel summary (stillstats#391)', () => {
   test.each([
     ['RPM and CTR', 'rpm,ctr'],
     ['average view duration', 'averageViewDuration'],
     ['RPM, average view duration and CTR', 'rpm,averageViewDuration,ctr'],
-  ])(
-    'with %s alone shown, it hides, and "Group by" stays, where with the flag off it shows, as RPM and CTR then draw a rate to date',
-    async (_, cards) => {
-      paidApi(togglesAndGrouping)
-      const container = await render(`?window=lifetime&card=${cards}`)
+  ])('with %s alone shown, it hides, and "Group by" stays', async (_, cards) => {
+    paidApi()
+    const container = await render(`?window=lifetime&card=${cards}`)
 
-      expect(modesShownIn(container)).toBe(false)
-      expect(groupingShownIn(container)).toBe(true)
-      rendered?.unmount()
-
-      paidApi({ release_chart_toggles: true, release_chart_grouping: false })
-      const flagOff = await render(`?window=lifetime&card=${cards}`)
-
-      expect(modesShownIn(flagOff)).toBe(true)
-    },
-  )
+    expect(modesShownIn(container)).toBe(false)
+    expect(groupingShownIn(container)).toBe(true)
+  })
 
   test('it shows again once a chart that adds its days up joins them, and hides when it leaves', async () => {
-    paidApi(togglesAndGrouping)
+    paidApi()
     const container = await render('?window=lifetime&card=rpm')
     expect(modesShownIn(container)).toBe(false)
 
@@ -141,7 +122,7 @@ describe('"Show numbers as" on the channel summary with release_chart_grouping o
   })
 
   test('with every chart turned off, it hides beside the empty line', async () => {
-    paidApi(togglesAndGrouping, { chartChoice: [] })
+    paidApi({ chartChoice: [] })
     const container = await render('?window=lifetime')
 
     expect(container.querySelector('.charts-empty')).not.toBeNull()
@@ -149,7 +130,7 @@ describe('"Show numbers as" on the channel summary with release_chart_grouping o
   })
 
   test('with no grouping beside it, the toolbar holds nothing', async () => {
-    paidApi(togglesAndGrouping, {}, 7)
+    paidApi({}, 7)
     const container = await render('?window=lifetime&card=ctr')
 
     expect(modesShownIn(container)).toBe(false)
@@ -158,7 +139,7 @@ describe('"Show numbers as" on the channel summary with release_chart_grouping o
   })
 
   test('with Running total saved, the rate charts hidden from it draw and are headed as daily, with no running total note, and take Running total back beside a sum', async () => {
-    paidApi(togglesAndGrouping, { chartMode: 'aggregate' })
+    paidApi({ chartMode: 'aggregate' })
     const container = await render('?window=lifetime&group=week&card=rpm,averageViewDuration')
 
     expect(headingsIn(container)).toEqual(['RPM', 'Average view duration'])
@@ -182,27 +163,11 @@ describe('"Show numbers as" on the channel summary with release_chart_grouping o
       'Estimated revenue $21.00, 2 of 7 days',
     )
   })
-
-  test('at 375px with the toggles off, it hides over the one chart a card chose when that chart keeps its own line', async () => {
-    setViewport({ width: 375, height: 812 })
-    paidApi({ release_chart_grouping: true }, { chartChoice: ['rpm'], chartCard: 'rpm' })
-    const rate = await render('?window=lifetime')
-    expect(headingsIn(rate)).toEqual(['RPM'])
-    expect(modesShownIn(rate)).toBe(false)
-    rendered?.unmount()
-
-    paidApi({ release_chart_grouping: true }, { chartChoice: ['revenue'], chartCard: 'revenue' })
-    const sum = await render('?window=lifetime')
-
-    expect(headingsIn(sum)).toEqual(['Estimated revenue'])
-    expect(modesShownIn(sum)).toBe(true)
-  })
 })
 
-describe('"Show numbers as" on a video\'s detail screen with release_chart_grouping on (stillstats#391)', () => {
-  function videoApi(flags: Record<string, boolean>): FakeApi {
+describe('"Show numbers as" on a video\'s detail screen (stillstats#391)', () => {
+  function videoApi(): FakeApi {
     const api = installFakeApi({})
-    api.clientSettings = { ...api.clientSettings, flags: { ...api.clientSettings.flags, ...flags } }
     api.channels = api.channels.map((channel) => ({
       ...channel,
       revenueConsentedAt: '2026-10-01T00:00:00.000Z',
@@ -226,38 +191,17 @@ describe('"Show numbers as" on a video\'s detail screen with release_chart_group
     return api
   }
 
-  test('with the RPM chart alone shown, it hides, and beside the revenue chart it shows, where with the flag off it shows over RPM alone', async () => {
-    videoApi(togglesAndGrouping)
+  test('with the RPM chart alone shown, it hides, and beside the revenue chart it shows', async () => {
+    videoApi()
     const rate = await render('videos/video-1?card=rpm')
     expect(headingsIn(rate)).toEqual(['RPM'])
     expect(modesShownIn(rate)).toBe(false)
     rendered?.unmount()
 
-    videoApi(togglesAndGrouping)
+    videoApi()
     const sum = await render('videos/video-1?card=revenue,rpm')
 
     expect(headingsIn(sum)).toEqual(['Estimated revenue', 'RPM'])
-    expect(modesShownIn(sum)).toBe(true)
-    rendered?.unmount()
-
-    videoApi({ release_chart_toggles: true, release_chart_grouping: false })
-    const flagOff = await render('videos/video-1?card=rpm')
-
-    expect(modesShownIn(flagOff)).toBe(true)
-  })
-
-  test('at 375px with the toggles off, it hides over the one chart a card chose when that chart keeps its own line', async () => {
-    setViewport({ width: 375, height: 812 })
-    videoApi({ release_chart_grouping: true })
-    const rate = await render('videos/video-1?card=rpm')
-    expect(headingsIn(rate)).toEqual(['RPM'])
-    expect(modesShownIn(rate)).toBe(false)
-    rendered?.unmount()
-
-    videoApi({ release_chart_grouping: true })
-    const sum = await render('videos/video-1?card=revenue')
-
-    expect(headingsIn(sum)).toEqual(['Estimated revenue'])
     expect(modesShownIn(sum)).toBe(true)
   })
 })
