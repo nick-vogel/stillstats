@@ -38,7 +38,7 @@ import {
   signIn,
   userIdOf,
 } from '../test/flows.ts'
-import { productionWithFlags, type StartedApi, startApi } from '../test/start-api.ts'
+import { type StartedApi, startApi } from '../test/start-api.ts'
 import { summariseChannel } from './channel-summary.ts'
 
 // Emails no other test file signs in with. Test files run in parallel against one database, and
@@ -161,8 +161,8 @@ function zeroDay(day: string) {
 }
 
 /** The API with the suite's flags, and `flags` as given. */
-function startSummaryApi(web: WebDatabase, flags: Record<string, boolean> = {}) {
-  return startApi(web, { clientSettings: productionWithFlags(flags) })
+function startSummaryApi(web: WebDatabase) {
+  return startApi(web)
 }
 
 /**
@@ -2783,13 +2783,11 @@ const readMatchingRows = new Set([
 ])
 
 describe('the earlier range matches a calendar pick (stillstats#533)', () => {
-  const matchingFlags = { release_date_range_picker: true }
-
   test.for(matchingEarlierExamples.filter(({ name }) => readMatchingRows.has(name)))(
-    'with release_date_range_picker on, $name reads $earlier.from to $earlier.to',
+    '$name reads $earlier.from to $earlier.to',
     async ({ query, lastProcessedDay, earlier, match }, { web, clock }) => {
       clock.set(noonAfter(lastProcessedDay))
-      const api = await startSummaryApi(web, matchingFlags)
+      const api = await startSummaryApi(web)
       const { browser, channelId } = await connectedCreator(api)
       api.google.setLastProcessedDay(lastProcessedDay)
 
@@ -2804,31 +2802,12 @@ describe('the earlier range matches a calendar pick (stillstats#533)', () => {
     },
   )
 
-  test('with release_date_range_picker off, 2025 keeps the 365 days just before it, as before', async ({
-    web,
-    clock,
-  }) => {
-    clock.set(noonAfter('2026-12-12'))
-    const api = await startSummaryApi(web, { release_date_range_picker: false })
-    const { browser, channelId } = await connectedCreator(api)
-    api.google.setLastProcessedDay('2026-12-12')
-
-    const summary = await readSummary(browser, channelId, {
-      window: 'custom',
-      from: '2025-01-01',
-      to: '2025-12-31',
-    })
-
-    expect(summary.body.earlier).toMatchObject({ from: '2024-01-02', to: '2024-12-31' })
-    expect(summary.body.earlier).not.toHaveProperty('match')
-  })
-
   test('2025 on a channel opened on 19 August 2024 asks for all of 2024, is too new and reads nothing earlier', async ({
     web,
     clock,
   }) => {
     clock.set(noonAfter('2026-12-12'))
-    const api = await startSummaryApi(web, matchingFlags)
+    const api = await startSummaryApi(web)
     const { browser, channelId } = await connectedCreator(api, {
       ...channel,
       createdAt: '2024-08-19T19:00:00Z',
@@ -2850,31 +2829,26 @@ describe('the earlier range matches a calendar pick (stillstats#533)', () => {
     expect(queriesOver(api, { from: '2024-01-01', to: '2024-12-31' })).toHaveLength(0)
   })
 
-  test.for([
-    ['on', undefined, 3],
-    ['off', { from: '2026-10-05', to: '2026-10-05', refusal: 'too_new' }, 3],
-  ] as const)(
-    'a channel awaiting its first processed day, with release_date_range_picker %s, carries %o for its earlier part and makes no earlier read',
-    async ([picker, earlier, queries], { web, clock }) => {
-      clock.set(noonToday)
-      const api = await startSummaryApi(web, {
-        release_date_range_picker: picker === 'on',
-      })
-      // Created on 6 October 2026 in Pacific Time, after the last processed day, 4 October.
-      const { browser, channelId } = await connectedCreator(api, {
-        ...channel,
-        createdAt: '2026-10-06T19:00:00Z',
-      })
-      api.google.setLastProcessedDay('2026-10-04')
+  test('a channel awaiting its first processed day carries no earlier part and makes no earlier read', async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startSummaryApi(web)
+    // Created on 6 October 2026 in Pacific Time, after the last processed day, 4 October.
+    const { browser, channelId } = await connectedCreator(api, {
+      ...channel,
+      createdAt: '2026-10-06T19:00:00Z',
+    })
+    api.google.setLastProcessedDay('2026-10-04')
 
-      const summary = await readSummary(browser, channelId, { window: 'last28' })
+    const summary = await readSummary(browser, channelId, { window: 'last28' })
 
-      expect(summary.status).toBe(200)
-      expect(summary.body.earlier).toEqual(earlier)
-      // The last processed day's search, the totals and the daily series, with no earlier read.
-      expect(api.google.analyticsRequests).toHaveLength(queries)
-    },
-  )
+    expect(summary.status).toBe(200)
+    expect(summary.body.earlier).toBeUndefined()
+    // The last processed day's search, the totals and the daily series, with no earlier read.
+    expect(api.google.analyticsRequests).toHaveLength(3)
+  })
 })
 
 describe('last12months and last24months on the channel summary (stillstats#496)', () => {
@@ -2888,7 +2862,7 @@ describe('last12months and last24months on the channel summary (stillstats#496)'
     '%s through %s reads the resolved days and compares to the months before them',
     async ([window, now, lastProcessedDay, expected, days, earlier], { web, clock }) => {
       clock.set(new Date(now))
-      const api = await startSummaryApi(web, { release_date_range_picker: true })
+      const api = await startSummaryApi(web)
       const { browser, channelId } = await connectedCreator(api)
       api.google.setLastProcessedDay(lastProcessedDay)
 
@@ -2919,39 +2893,16 @@ describe('last12months and last24months on the channel summary (stillstats#496)'
     { window: 'last24months', from: '2024-12-13' },
     { window: 'last24months', to: '2026-12-12' },
   ] as const)(
-    'with the flag on, refuses dates on %o with invalid_range before any read',
+    'refuses dates on %o with invalid_range before any read',
     async (query, { web, clock }) => {
       clock.set(noonToday)
-      const api = await startApi(web, {
-        clientSettings: productionWithFlags({ release_date_range_picker: true }),
-      })
+      const api = await startApi(web)
       const { browser, channelId } = await connectedCreator(api)
 
       const refused = await readSummary(browser, channelId, query)
 
       expect(refused).toEqual({ status: 400, body: { error: 'invalid_range' } })
       expect(api.google.analyticsRequests).toHaveLength(0)
-    },
-  )
-
-  test.for(['last12months', 'last24months'] as const)(
-    'with the flag on accepts %s, and with the flag off refuses it with invalid_window before any read',
-    async (window, { web, clock }) => {
-      clock.set(noonToday)
-      const onApi = await startApi(web, {
-        clientSettings: productionWithFlags({ release_date_range_picker: true }),
-      })
-      const on = await connectedCreator(onApi)
-      expect((await readSummary(on.browser, on.channelId, { window })).status).toBe(200)
-
-      const offApi = await startApi(web, {
-        clientSettings: productionWithFlags({ release_date_range_picker: false }),
-      })
-      const off = await connectedCreator(offApi)
-      const refused = await readSummary(off.browser, off.channelId, { window })
-
-      expect(refused).toEqual({ status: 400, body: { error: 'invalid_window' } })
-      expect(offApi.google.analyticsRequests).toHaveLength(0)
     },
   )
 })

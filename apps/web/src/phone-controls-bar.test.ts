@@ -35,13 +35,12 @@ afterEach(() => {
 
 function phoneApi(
   phoneControls: boolean,
-  dateRangePicker = true,
   bounds: { lastProcessedDay: string; creationDay: string | null } = {
     lastProcessedDay: '2026-12-12',
     creationDay: '2019-02-28',
   },
 ) {
-  const api = pickerApi(dateRangePicker, bounds)
+  const api = pickerApi(bounds)
   api.clientSettings = {
     ...api.clientSettings,
     flags: { ...api.clientSettings.flags, release_phone_controls: phoneControls },

@@ -1667,7 +1667,7 @@
   font-size: 0.8125rem;
 }
 
-/* The Change switch with the date range picker on (stillstats issue 533): a sliding toggle on the
+/* The Change switch (stillstats issue 533): a sliding toggle on the
    left, centred on the name in bold and the earlier dates under it. The native checkbox stays the
    control, its role, name, description, tab stop and Space key the browser's, laid transparent over
    the whole of the toggle's place, 44px tall, while the span after it draws the smaller track and

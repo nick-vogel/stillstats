@@ -1087,19 +1087,7 @@ function responseOf({ status, body }: Answer): Response {
   return { ok: status < 400, status, json: async () => body } as Response
 }
 
-/**
- * Sets `release_date_range_picker` in the fake API's client settings, whatever the suite's flags,
- * for a test of how the date range control draws with it at one value.
- */
-export function withDateRangePicker(api: FakeApi, on: boolean): FakeApi {
-  api.clientSettings = {
-    ...api.clientSettings,
-    flags: { ...api.clientSettings.flags, release_date_range_picker: on },
-  }
-  return api
-}
-
-/** The Date range picker's trigger button in the controls bar, or null when the select is shown. */
+/** The Date range picker's trigger button in the controls bar, or null when absent. */
 export function dateRangeTriggerIn(container: HTMLElement): HTMLButtonElement | null {
   return container.querySelector<HTMLButtonElement>(
     '.controls-bar button[aria-label^="Date range,"]',
@@ -1107,11 +1095,10 @@ export function dateRangeTriggerIn(container: HTMLElement): HTMLButtonElement | 
 }
 
 /**
- * Puts the fake API in place with the channel's `bounds`, `preferences` saved and
- * `release_date_range_picker` at `on`, for the date range picker's tests.
+ * Puts the fake API in place with the channel's `bounds` and `preferences` saved, for the date
+ * range picker's tests.
  */
 export function pickerApi(
-  on: boolean,
   bounds: { lastProcessedDay: string; creationDay: string | null } = {
     lastProcessedDay: '2026-12-12',
     creationDay: '2019-02-28',
@@ -1121,7 +1108,7 @@ export function pickerApi(
   const api = installFakeApi(preferences)
   api.lastProcessedDay = bounds.lastProcessedDay
   api.creationDay = bounds.creationDay
-  return withDateRangePicker(api, on)
+  return api
 }
 
 /**
@@ -1157,7 +1144,7 @@ export async function click(element: HTMLElement): Promise<void> {
   await settle()
 }
 
-/** The date range picker's field on the page, or null when the select is shown. */
+/** The date range picker's field on the page, or null when absent. */
 export function pickerField(): HTMLButtonElement | null {
   return dateRangeTriggerIn(document.body)
 }
@@ -1171,7 +1158,9 @@ export function requirePickerField(): HTMLButtonElement {
 
 /** The open date range picker, its desktop panel or its phone sheet, or null when it is closed. */
 export function pickerDialog(): HTMLElement | null {
-  return document.querySelector<HTMLElement>('[role="dialog"]')
+  return document.querySelector<HTMLElement>(
+    '[data-slot="date-range-panel"], [data-slot="date-range-sheet"]',
+  )
 }
 
 /** The open date range picker, failing the test when it is closed. */
@@ -1194,7 +1183,7 @@ export async function pickerWindowsIn(container: HTMLElement): Promise<string[]>
   if (!trigger) throw new Error('No Date range picker trigger')
   await act(async () => trigger.click())
   await settle()
-  const dialog = document.querySelector<HTMLElement>('[role="dialog"]')
+  const dialog = pickerDialog()
   if (!dialog) throw new Error('No Date range picker dialog')
   const valueForLabel = (label: string) => {
     const found = windowOptions.find((option) => option.label === label)?.value
@@ -1250,7 +1239,7 @@ export async function choosePickerWindow(container: HTMLElement, value: string):
   if (!trigger) return false
   await act(async () => trigger.click())
   await settle()
-  const dialog = document.querySelector<HTMLElement>('[role="dialog"]')
+  const dialog = pickerDialog()
   if (!dialog) throw new Error('No Date range picker dialog')
   const targetLabel = windowOptions.find((option) => option.value === value)?.label
   if (!targetLabel) throw new Error(`Unknown window ${value}`)

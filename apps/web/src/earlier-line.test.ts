@@ -8,7 +8,7 @@
 // card keeps its height: metric-plot.test.ts reads the stroke and the order off the chart's scene,
 // and the browser walk (`pnpm test:browser`) checks the line under the chosen one and the card's
 // height in Chrome at 1440px and 375px. Nick checks the look at /app in staging, the calendar
-// match with `release_date_range_picker` on.
+// match by calendar (stillstats#533).
 
 import type { ChannelDay, EarlierMatch } from '@creator-analytics/api-types'
 import { act } from 'react'
@@ -150,15 +150,12 @@ describe("the charts' earlier line (stillstats#281)", () => {
   })
 })
 
-/** The flag of a calendar comparison: the date range picker's. */
-const pickerFlags = { release_date_range_picker: true }
-
 /**
  * The fake API answering `days` against the earlier `earlierDays`, which match them by the
- * calendar (`match`), as the API answers with `release_date_range_picker` on (stillstats#533).
+ * calendar (`match`, stillstats#533).
  */
 function matchedApi(days: ChannelDay[], earlierDays: ChannelDay[], match: EarlierMatch) {
-  const api = earlierApi(days, earlierDays, pickerFlags)
+  const api = earlierApi(days, earlierDays)
   api.summaryEarlier = { ...api.summaryEarlier, match } as typeof api.summaryEarlier
   return api
 }

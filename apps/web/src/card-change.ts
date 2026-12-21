@@ -86,50 +86,47 @@ export function changeShownOf(window: VideoWindow, saved: Preferences): boolean 
 /**
  * The **Earlier range** the switch names and dates (stillstats#533): the one rule's
  * (`comparisonOf`) over the days the window resolves to, a custom range's own or a calendar
- * window's with `bounds` (`calendarReadRangeOf`), with `matching` from `release_date_range_picker`.
- * Null where the switch does not show, on lifetime or a window after publish, before bounds give a
- * calendar window's days, and with the flag on for a channel awaiting its first processed day.
- * A custom range before bounds load takes no creation day, as the rule needs none for its dates.
+ * window's with `bounds` (`calendarReadRangeOf`). Null where the switch does not show, on lifetime
+ * or a window after publish, before bounds give a calendar window's days, and for a channel
+ * awaiting its first processed day. A custom range before bounds load takes no creation day, as
+ * the rule needs none for its dates.
  */
 function switchEarlierOf(
   { window, range }: WindowChoice,
   bounds: ComparisonBounds | null,
-  matching: boolean,
 ): EarlierRange | null {
   if (!isCalendarWindow(window)) return null
   if (window === 'custom') {
     if (!range) return null
     const known = bounds ?? { lastProcessedDay: range.to, creationDay: null }
-    return comparisonOf(window, range, known, matching)?.earlier ?? null
+    return comparisonOf(window, range, known)?.earlier ?? null
   }
   if (!bounds) return null
   const selected = calendarReadRangeOf(window, bounds.lastProcessedDay, bounds.creationDay)
-  return comparisonOf(window, selected, bounds, matching)?.earlier ?? null
+  return comparisonOf(window, selected, bounds)?.earlier ?? null
 }
 
 /**
  * The name of the switch in the controls bar that turns the **Change** on and off (stillstats#279):
- * the **Earlier range** it compares to (`earlierWordsOf`), "Compare to the previous 28 days", or
- * with `release_date_range_picker` on (`dateRangePicker`) the earlier period that matches the
- * selection, "Compare to 2024" or "Compare to October 2026" (stillstats#533). For calendar month
- * windows the name waits for `bounds` (stillstats#496, stillstats#522); with the flag on, the
- * day-count windows take their count from the same rule once `bounds` are known, so the count
- * matches the dates under the switch (stillstats#497), and before then their own count. Null where
- * the switch does not show (`switchEarlierOf`). Approved by Nick word for word on 2026-12-07, in
- * stillstats#279, and the matching names on 2026-12-16, in stillstats#533.
+ * the **Earlier range** it compares to (`earlierWordsOf`), "Compare to the previous 28 days" or
+ * the earlier period that matches the selection, "Compare to 2024" or "Compare to October 2026"
+ * (stillstats#533). For calendar month windows the name waits for `bounds` (stillstats#496,
+ * stillstats#522); the day-count windows take their count from the same rule once `bounds` are
+ * known, so the count matches the dates under the switch (stillstats#497), and before then their
+ * own count. Null where the switch does not show (`switchEarlierOf`). Approved by Nick word for
+ * word on 2026-12-07, in stillstats#279, and the matching names on 2026-12-16, in stillstats#533.
  */
 export function changeSwitchNameOf(
   choice: WindowChoice,
   bounds: ComparisonBounds | null = null,
-  dateRangePicker = false,
   locale?: string,
 ): string | null {
   const { window } = choice
   if (!isCalendarWindow(window)) return null
-  if (window !== 'custom' && !isCalendarMonthWindow(window) && (!dateRangePicker || !bounds)) {
+  if (window !== 'custom' && !isCalendarMonthWindow(window) && !bounds) {
     return `Compare to ${previousOf(videoWindowDays[window], locale)}`
   }
-  const earlier = switchEarlierOf(choice, dateRangePicker ? bounds : null, dateRangePicker)
+  const earlier = switchEarlierOf(choice, bounds)
   return earlier && `Compare to ${earlierWordsOf(earlier, locale).words}`
 }
 
@@ -145,10 +142,9 @@ export function changeSwitchNameOf(
 export function changeSwitchDatesOf(
   choice: WindowChoice,
   bounds: ComparisonBounds | null = null,
-  dateRangePicker = false,
   locale?: string,
 ): string | null {
-  const earlier = switchEarlierOf(choice, bounds, dateRangePicker)
+  const earlier = switchEarlierOf(choice, bounds)
   return earlier && longRangeOf(earlier, locale)
 }
 

@@ -7,7 +7,7 @@ import { useId } from 'react'
  * A switch whose hint comes and goes, as the Change switch's dates do while the channel's bounds
  * load, passes `null` while it has none: it keeps the hint's wrapper, so React keeps the same input
  * and a keyboard user's focus stays on it (stillstats#520). With `look` `toggle`, as the Change
- * switch takes it with `release_date_range_picker` on (stillstats#533), the same checkbox draws as a
+ * switch takes it (stillstats#533), the same checkbox draws as a
  * sliding toggle on the left, its name in bold beside it and the hint under the name; its role, its
  * name, its description and its keyboard stay the checkbox's.
  */

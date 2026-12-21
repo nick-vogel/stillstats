@@ -32,7 +32,8 @@ describe('the date range in the bar', () => {
       'last7',
       'last28',
       'last90',
-      'last365',
+      'last12months',
+      'last24months',
       'custom',
     ])
   })
@@ -55,7 +56,8 @@ describe('the date range in the bar in each view (stillstats#102)', () => {
       'last7',
       'last28',
       'last90',
-      'last365',
+      'last12months',
+      'last24months',
       'custom',
     ])
   })
@@ -88,7 +90,8 @@ describe('the date range in the bar in each view (stillstats#102)', () => {
       'last7',
       'last28',
       'last90',
-      'last365',
+      'last12months',
+      'last24months',
       'custom',
     ])
     expect(valuesOf(audienceScreen, metricSetOf(everythingSaved))).toEqual(
@@ -111,12 +114,12 @@ describe('the date range in the bar with a metric set', () => {
   })
 })
 
-describe('the date range in the bar with release_date_range_picker (stillstats#496)', () => {
-  const valuesOf = (route: Route, dateRangePicker: boolean, metrics: MetricSet = everyMetric) =>
-    barWindowOptionsOf(route, metrics, dateRangePicker).map(({ value }) => value)
+describe('Last 12 months and Last 24 months in the bar (stillstats#496)', () => {
+  const valuesOf = (route: Route, metrics: MetricSet = everyMetric) =>
+    barWindowOptionsOf(route, metrics).map(({ value }) => value)
 
-  test('with the flag on, Last 12 months and Last 24 months sit after Last 90 days and before Custom range on every screen and Last 365 days leaves, where with the flag off the control is as at the tip', () => {
-    expect(valuesOf(channelScreen, true)).toEqual([
+  test('Last 12 months and Last 24 months sit after Last 90 days and before Custom range on every screen and Last 365 days leaves', () => {
+    expect(valuesOf(channelScreen)).toEqual([
       'lifetime',
       'last7',
       'last28',
@@ -130,7 +133,7 @@ describe('the date range in the bar with release_date_range_picker (stillstats#4
       'first90',
       'first365',
     ])
-    expect(valuesOf(channelScreen, true, metricSetOf(revenueOnlySaved))).toEqual([
+    expect(valuesOf(channelScreen, metricSetOf(revenueOnlySaved))).toEqual([
       'lifetime',
       'last7',
       'last28',
@@ -139,34 +142,13 @@ describe('the date range in the bar with release_date_range_picker (stillstats#4
       'last24months',
       'custom',
     ])
-    expect(valuesOf(detailScreen, true)).toEqual(valuesOf(channelScreen, true))
-    expect(valuesOf(audienceScreen, true)).toEqual([
+    expect(valuesOf(detailScreen)).toEqual(valuesOf(channelScreen))
+    expect(valuesOf(audienceScreen)).toEqual([
       'last7',
       'last28',
       'last90',
       'last12months',
       'last24months',
-      'custom',
-    ])
-    expect(valuesOf(channelScreen, false)).toEqual([
-      'lifetime',
-      'last7',
-      'last28',
-      'last90',
-      'last365',
-      'custom',
-      'first1',
-      'first7',
-      'first28',
-      'first90',
-      'first365',
-    ])
-    expect(valuesOf(detailScreen, false)).toEqual(valuesOf(channelScreen, false))
-    expect(valuesOf(audienceScreen, false)).toEqual([
-      'last7',
-      'last28',
-      'last90',
-      'last365',
       'custom',
     ])
   })
@@ -176,15 +158,13 @@ describe('the date range in the bar with release_date_range_picker (stillstats#4
     ["a video's detail screen", detailScreen],
     ['the Audience screen', audienceScreen],
   ] as const)(
-    'with the flag on, %s keeps Last 365 days while it is active and drops it on another window',
+    '%s keeps Last 365 days while it is active and drops it on another window',
     ([_screen, screen]) => {
-      const onLast365 = valuesOf({ ...screen, window: 'last365' }, true)
+      const onLast365 = valuesOf({ ...screen, window: 'last365' })
       expect(onLast365).toContain('last365')
       expect(onLast365).toContain('last12months')
       expect(onLast365).toContain('last24months')
-      expect(valuesOf({ ...screen, window: 'last12months' }, true)).not.toContain('last365')
-      expect(valuesOf({ ...screen, window: 'last12months' }, false)).not.toContain('last12months')
-      expect(valuesOf({ ...screen, window: 'last24months' }, false)).not.toContain('last24months')
+      expect(valuesOf({ ...screen, window: 'last12months' })).not.toContain('last365')
     },
   )
 })

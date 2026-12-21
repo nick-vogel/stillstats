@@ -25,50 +25,33 @@ function choiceOf(query: { window: string; from?: string; to?: string }): Window
   return { window } as WindowChoice
 }
 
-describe('with release_date_range_picker on, the switch names the earlier period that matches the selection (stillstats#533)', () => {
+describe('the switch names the earlier period that matches the selection (stillstats#533)', () => {
   test.for(matchingEarlierExamples)(
     '$name: "$enGBName" over "$enGB"',
     ({ query, lastProcessedDay, enGBName, enGB }) => {
       const choice = choiceOf(query)
       const bounds = channelBounds(lastProcessedDay)
       expect([
-        changeSwitchNameOf(choice, bounds, true, 'en-GB'),
-        changeSwitchDatesOf(choice, bounds, true, 'en-GB'),
+        changeSwitchNameOf(choice, bounds, 'en-GB'),
+        changeSwitchDatesOf(choice, bounds, 'en-GB'),
       ]).toEqual([enGBName, enGB])
     },
   )
 
-  test.for([
-    [
-      '2025',
-      { window: 'custom', from: '2025-01-01', to: '2025-12-31' },
-      'Compare to the previous 365 days',
-    ],
-    [
-      'November 2026',
-      { window: 'custom', from: '2026-11-01', to: '2026-11-30' },
-      'Compare to the previous 30 days',
-    ],
-  ] as const)('with it off, %s keeps the day count: "%s"', ([_name, query, name]) => {
-    expect(changeSwitchNameOf(choiceOf(query), channelBounds('2026-12-12'), false, 'en-GB')).toBe(
-      name,
-    )
-  })
-
-  test('a channel awaiting its first processed day has no switch, with the flag on', () => {
+  test('a channel awaiting its first processed day has no switch', () => {
     const awaiting = { lastProcessedDay: '2026-12-12', creationDay: '2026-12-15' }
     expect([
-      changeSwitchNameOf({ window: 'last28' }, awaiting, true, 'en-GB'),
-      changeSwitchDatesOf({ window: 'last28' }, awaiting, true, 'en-GB'),
-      changeSwitchNameOf({ window: 'last12months' }, awaiting, true, 'en-GB'),
+      changeSwitchNameOf({ window: 'last28' }, awaiting, 'en-GB'),
+      changeSwitchDatesOf({ window: 'last28' }, awaiting, 'en-GB'),
+      changeSwitchNameOf({ window: 'last12months' }, awaiting, 'en-GB'),
     ]).toEqual([null, null, null])
   })
 
   test('a young channel’s Last 12 months gives the months before its actual start', () => {
     const young = { lastProcessedDay: '2026-12-12', creationDay: '2026-05-03' }
     expect([
-      changeSwitchNameOf({ window: 'last12months' }, young, true, 'en-GB'),
-      changeSwitchDatesOf({ window: 'last12months' }, young, true, 'en-GB'),
+      changeSwitchNameOf({ window: 'last12months' }, young, 'en-GB'),
+      changeSwitchDatesOf({ window: 'last12months' }, young, 'en-GB'),
     ]).toEqual(['Compare to the previous 12 months', '3 May 2025 to 2 May 2026'])
   })
 })

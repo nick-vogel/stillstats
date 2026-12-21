@@ -11,7 +11,7 @@ vi.mock('./analytics.ts', () => ({ track: vi.fn() }))
 // A separate module graph gives this test a fresh page session. An impressions sort in
 // phone-video-list.test.ts consumes the same once-per-session event.
 test('the first source picked in Filters sends repackaging_view_opened and the second sends nothing', async () => {
-  const api = pickerApi(true)
+  const api = pickerApi()
   api.clientSettings = {
     ...api.clientSettings,
     flags: { ...api.clientSettings.flags, release_phone_controls: true },

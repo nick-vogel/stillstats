@@ -323,20 +323,20 @@ function earlierHistoryOf(
 
 /**
  * The earlier range of `range` (stillstats#248), as the API answers it, by the one rule
- * (`comparisonOf`): the same number of days ending the day before its start, or with `matching`,
- * the API's `release_date_range_picker` on, the earlier period that matches it (stillstats#533).
- * None for a channel awaiting its first processed day with `matching`, `too_new` when it starts
- * before the channel's creation day, else its totals in the same format and currency, with its
- * stored history's when `history`, and its every day for the charts' earlier line (stillstats#281),
- * the history's reach on the days it holds when `history`.
+ * (`comparisonOf`): the earlier period that matches it (stillstats#533), or the same number of
+ * days ending the day before its start for other spans. None for a channel awaiting its first
+ * processed day, `too_new` when it starts before the channel's creation day, else its totals in
+ * the same format and currency, with its stored history's when `history`, and its every day for
+ * the charts' earlier line (stillstats#281), the history's reach on the days it holds when
+ * `history`.
  */
 function earlierOf(
   window: Exclude<SummaryWindow, 'lifetime'>,
   range: CustomRange,
   format: VideoFormatFilter,
-  { history, matching }: { history: boolean; matching: boolean },
+  { history }: { history: boolean },
 ): ChannelSummaryEarlier | undefined {
-  const comparison = comparisonOf(window, range, { lastProcessedDay, creationDay }, matching)
+  const comparison = comparisonOf(window, range, { lastProcessedDay, creationDay })
   if (!comparison) return undefined
   const { earlier } = comparison
   const { from, to } = earlier
@@ -418,7 +418,6 @@ function summaryOf(
   query: URLSearchParams,
   history: boolean,
   compare: boolean,
-  matching: boolean,
 ): ChannelSummaryAnswer | null {
   const chosen = windowOf(query)
   const format = formatOf(query)
@@ -476,7 +475,7 @@ function summaryOf(
   }
   const earlier =
     compare && chosen.window !== 'lifetime'
-      ? earlierOf(chosen.window, chosen.range, format, { history, matching })
+      ? earlierOf(chosen.window, chosen.range, format, { history })
       : undefined
   if (earlier) answer.earlier = earlier
   return history ? withHistory(answer, videos) : answer
@@ -1366,12 +1365,7 @@ export async function startStubApi(
     if (route === `GET ${channelPath}/summary`) {
       // As the API reads the earlier range (stillstats#248): with the stored preference on.
       const compare = preferences.compareToEarlierRange !== false
-      const answer = summaryOf(
-        url.searchParams,
-        history,
-        compare,
-        flags.release_date_range_picker === true,
-      )
+      const answer = summaryOf(url.searchParams, history, compare)
       if (!answer) return missing()
       return sendJson(response, 200, revenueConsented ? answer : withoutRevenueConsent(answer))
     }
