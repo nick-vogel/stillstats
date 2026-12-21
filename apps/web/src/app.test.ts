@@ -10045,8 +10045,8 @@ function topHeadingIn(container: HTMLElement): string | null {
 }
 
 // The highlights are the web app's fixtures (apps/web/test/fixtures/), which the root
-// vitest.config.ts builds into `virtual:highlights`: 2026.11.9 lists one with a screen, and
-// 2026.11.2 one with none.
+// vitest.config.ts builds into `virtual:highlights` and `virtual:newest-highlight`: 2026.11.9 lists
+// one with a screen, and 2026.11.2 one with none.
 describe('the "What\'s new" screen (creator-analytics#577)', () => {
   test("from 48rem, the sidebar's link after Audience and Retention opens it, keeping the query", async () => {
     installFakeApi()
