@@ -108,10 +108,12 @@ const cardClass = (size: TileSize, candidate: Candidate): string => {
  */
 function TileTitle({ size, title }: { size: TileSize; title: string }) {
   const spec = size.title
-  const overlay =
+  const offset =
     spec.placement === 'overlay'
       ? { bottom: `${spec.gapPx}px`, left: `${spec.insetLeftPx ?? 0}px` }
-      : null
+      : spec.placement === 'below'
+        ? { marginLeft: `${spec.insetLeftPx ?? 0}px` }
+        : null
 
   return (
     <figcaption
@@ -123,7 +125,7 @@ function TileTitle({ size, title }: { size: TileSize; title: string }) {
         lineHeight: `${spec.lineHeightPx}px`,
         WebkitLineClamp: spec.lineClamp,
         color: `var(${spec.colorVar})`,
-        ...overlay,
+        ...offset,
       }}
     >
       {title}

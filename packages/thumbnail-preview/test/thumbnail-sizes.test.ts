@@ -256,8 +256,14 @@ describe('the Shorts title records match the spec, value by value', () => {
  */
 describe('the home feed and channel videos tiles match the re-measurement', () => {
   const SPEC = {
-    376: { height: 211, context: 'Home feed', gapPx: 12, columnPx: 332 },
-    347: { height: 195, context: 'Channel videos', gapPx: 12, columnPx: 347 },
+    376: { height: 211, context: 'Home feed', gapPx: 12, columnPx: 332, insetLeftPx: 44 },
+    347: {
+      height: 195,
+      context: 'Channel videos',
+      gapPx: 12,
+      columnPx: 347,
+      insetLeftPx: undefined,
+    },
   } as const
 
   for (const [width, expected] of Object.entries(SPEC)) {
@@ -273,6 +279,7 @@ describe('the home feed and channel videos tiles match the re-measurement', () =
       assert.equal(tile.title.placement, 'below')
       assert.equal(tile.title.gapPx, expected.gapPx)
       assert.equal(tile.title.columnPx, expected.columnPx)
+      assert.equal(tile.title.insetLeftPx, expected.insetLeftPx)
       assert.deepEqual(tile.durationBadge, { rightPx: 8, bottomPx: 8 })
       assert.equal(tile.newBadge, undefined)
     })

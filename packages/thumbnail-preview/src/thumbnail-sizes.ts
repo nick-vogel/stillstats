@@ -111,7 +111,7 @@ export type TitleSpec = {
    * consumes, because the cut point is the thing being previewed.
    */
   columnPx: number
-  /** Overlay only: px from the cover's LEFT edge. */
+  /** Overlay or below: px from the cover's LEFT edge to the title's start. Beside ignores it. */
   insetLeftPx?: number
   /**
    * The custom property the colour resolves to, never a literal. Overlay titles
@@ -387,6 +387,7 @@ export const LANDSCAPE_TILES: readonly TileSize[] = [
       placement: 'below',
       gapPx: 12,
       columnPx: 332,
+      insetLeftPx: 44,
       colorVar: '--text-primary',
       provenance: 'measured',
     }),

@@ -28,7 +28,8 @@
 // loaded, grayscale on, the three conversions and back to colour, every tile and the chip gray
 // through each, and a red-band pixel converted to each conversion's gray (creator-analytics#796),
 // then in each mode with the fixture loaded, every duration badge on its tile's corner with and
-// without a title, the "New" badge on the 220 tile, hidden and shown, and focus mode opened on the
+// without a title, every title below its image from the size table's indent, the "New" badge on
+// the 220 tile, hidden and shown, and focus mode opened on the
 // resolved surface across the whole window with the page around it, its back link among it,
 // hidden and inert, its
 // Background switched, and closed by its exit button and by Escape (creator-analytics#797),
@@ -2036,6 +2037,25 @@ try {
     }
   }
 
+  async function belowTitlesStartAtTheirIndent(where: string): Promise<void> {
+    for (const size of LANDSCAPE_TILES.filter(({ title }) => title.placement === 'below')) {
+      const name = `Thumbnail A at ${size.width}px`
+      const inset = (await on(
+        await control('image', name),
+        `function () {
+          const title = this.closest('figure')?.querySelector('figcaption')
+          return title ? title.getBoundingClientRect().left - this.getBoundingClientRect().left : null
+        }`,
+      )) as number | null
+      const wanted = size.title.insetLeftPx ?? 0
+      if (inset === null || Math.abs(inset - wanted) > 0.5) {
+        throw new Error(
+          `In ${where}, "${name}"'s title starts ${String(inset)}px from its image's left edge, not ${wanted}px`,
+        )
+      }
+    }
+  }
+
   /** The tile whose card holds each `.t-newbadge`, and the badge against its image's top left. */
   const newBadgesShown = async () =>
     (await evaluate(`[...document.querySelectorAll('.t-newbadge')].map((badge) => {
@@ -2162,7 +2182,8 @@ try {
 
   // creator-analytics#797: in each mode, with the fixture in slot A, every landscape tile that has
   // a duration badge carries it on its image's bottom right corner at the size table's offset, in
-  // Roboto, with no title and again with one, since a beside card widens by its title column; the
+  // Roboto, with no title and again with one, since a beside card widens by its title column, and
+  // each title below its image starts at the size table's indent from the image's left edge; the
   // 220 tile alone carries the "New" badge at its top left, which "Hide" takes away and "Show"
   // brings back. "Focus mode" opens the stage on the surface the system's colour scheme resolves
   // to, at the top of the window and across its whole width, the rest of the page hidden and
@@ -2193,6 +2214,7 @@ try {
             50,
           )
           await durationBadgesOnTheTiles(where, 'with a title')
+          await belowTitlesStartAtTheirIndent(where)
 
           await newBadgeOnItsTile(where)
           if ((await pressInGroup('"New" badge', 'Hide')) !== 'true') {
