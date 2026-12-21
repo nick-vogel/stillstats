@@ -232,7 +232,7 @@ function YearOfMonthsSection({
 }
 
 /**
- * The shared date range picker behind `release_date_range_picker` (stillstats#498): a field button
+ * The shared date range picker (stillstats#498): a field button
  * that opens a panel anchored under it on desktop (`>= 40rem`) and a modal bottom sheet on phones.
  *
  * The main view shows the heading "Date range", the full processed date once `bounds` are known,

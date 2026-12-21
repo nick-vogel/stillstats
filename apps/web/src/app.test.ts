@@ -117,7 +117,6 @@ import {
   type RenderedApp,
   renderApp,
   settle,
-  withDateRangePicker,
 } from './fake-api.ts'
 import {
   dailyLimitText,
@@ -1206,7 +1205,7 @@ describe('the video list in Revenue only (stillstats#103)', () => {
     [...container.querySelectorAll('.video-list p.note')].map(({ textContent }) => textContent)
 
   test('the list shows Video, Published and Revenue, and the sources once shown, with no Columns group, traffic source or minimum impressions, and the other controls stay', async () => {
-    withDateRangePicker(revenueOnlyListApi(), false)
+    revenueOnlyListApi()
     const { container } = await render()
 
     expect(headingsOf(container)).toEqual(['Video', 'Published', 'Revenue'])
@@ -1215,7 +1214,7 @@ describe('the video list in Revenue only (stillstats#103)', () => {
     expect(container.textContent).not.toContain(minImpressionsLabel)
     expect(selectNamed(container, 'Videos per page')).not.toBeNull()
     expect(switchNamed(container, 'Show unlisted and private')).not.toBeNull()
-    expect(selectNamed(container, 'Date range')).not.toBeNull()
+    expect(dateRangeTriggerIn(container)).not.toBeNull()
     expect(groupNamed(container, 'radiogroup', formatLabel)).not.toBeNull()
 
     await click(buttonNamed(container, 'Show revenue sources'))
@@ -3138,10 +3137,7 @@ describe('the channel summary and its charts in Revenue only (stillstats#102)', 
     [...container.querySelectorAll('.metric-chart h2')].map(({ textContent }) => textContent)
   const notesIn = (container: HTMLElement) =>
     [...container.querySelectorAll('p.note')].map(({ textContent }) => textContent)
-  const windowsIn = async (container: HTMLElement) =>
-    dateRangeTriggerIn(container)
-      ? pickerWindowsIn(container)
-      : [...selectNamed(container, 'Date range').options].map(({ value }) => value)
+  const windowsIn = (container: HTMLElement) => pickerWindowsIn(container)
   const pressedModeIn = (container: HTMLElement) =>
     container.querySelector('.metric-charts-modes [aria-pressed="true"]')?.textContent
 
@@ -3259,22 +3255,8 @@ describe('the channel summary and its charts in Revenue only (stillstats#102)', 
     expect(buttonNamed(container, 'Hide revenue sources')).toBeTruthy()
   })
 
-  test('the date range offers no window after publish', async () => {
-    withDateRangePicker(revenueOnlyApi(), false)
-    const { container } = await render()
-
-    expect(await windowsIn(container)).toEqual([
-      'lifetime',
-      'last7',
-      'last28',
-      'last90',
-      'last365',
-      'custom',
-    ])
-  })
-
-  test('with release_date_range_picker on, the date range offers the calendar month windows and still no window after publish (stillstats#496)', async () => {
-    withDateRangePicker(revenueOnlyApi(), true)
+  test('the date range offers the calendar month windows and no window after publish (stillstats#496)', async () => {
+    revenueOnlyApi()
     const { container } = await render()
 
     expect(await pickerWindowsIn(container)).toEqual([
@@ -3288,13 +3270,16 @@ describe('the channel summary and its charts in Revenue only (stillstats#102)', 
     ])
   })
 
-  test.for(['first7', 'first1'])(
+  test.for([
+    ['first7', 'First 7 days after publish'],
+    ['first1', 'Publish day'],
+  ] as const)(
     'an address with %s still opens, naming it in the date range, with no launch chart, no "Publish day" list and no summary in its place',
-    async (window) => {
-      withDateRangePicker(revenueOnlyApi(), false)
+    async ([window, label]) => {
+      revenueOnlyApi()
       const { container } = await render(`?window=${window}`)
 
-      expect(selectNamed(container, 'Date range').value).toBe(window)
+      expect(dateRangeTriggerIn(container)?.textContent?.trim()).toBe(label)
       expect(container.querySelector('.video-list')).not.toBeNull()
       expect(container.querySelector('.launch-chart, .publish-day-top')).toBeNull()
       expect(
@@ -6109,31 +6094,12 @@ describe('a custom range applied', () => {
   })
 })
 
-/** The compact button beside the select on a custom range, found by its accessible name. */
-function compactRangeButtonIn(container: HTMLElement): HTMLButtonElement | null {
-  return (
-    [...container.querySelectorAll<HTMLButtonElement>('button')].find((each) =>
-      each.getAttribute('aria-label')?.startsWith(`${customRangeText.option}, `),
-    ) ?? null
-  )
-}
-
-describe('the custom range Popover', () => {
-  const nativeSelectApi = () => withDateRangePicker(installFakeApi(), false)
-
-  /** Picks "Custom range" with focus on the select, as a person who picks in it does. */
-  async function pickedFromTheSelect(container: HTMLElement): Promise<HTMLSelectElement> {
-    const select = selectNamed(container, 'Date range')
-    act(() => select.focus())
-    await choose(container, 'Date range', 'custom')
-    return select
-  }
-
+describe('the custom range Calendar in the picker', () => {
   test('picking "Custom range" opens it, with focus on a day of the Calendar, and no Calendar in the bar', async () => {
-    nativeSelectApi()
+    installFakeApi()
     const { container } = await render()
 
-    await pickedFromTheSelect(container)
+    await choose(container, 'Date range', 'custom')
 
     expect(rangePopover()).not.toBeNull()
     expect(document.activeElement?.closest('[role="grid"]')).not.toBeNull()
@@ -6147,9 +6113,9 @@ describe('the custom range Popover', () => {
   ] as const)(
     'ArrowRight moves focus to the next day, and $name on it picks it',
     async ({ key }) => {
-      nativeSelectApi()
+      installFakeApi()
       const { container } = await render()
-      await pickedFromTheSelect(container)
+      await choose(container, 'Date range', 'custom')
       const focused = document.activeElement as HTMLButtonElement
       const next = dayButton('2026-09-08')
       expect(focused).toBe(dayButton('2026-09-07'))
@@ -6163,9 +6129,9 @@ describe('the custom range Popover', () => {
   )
 
   test('shows two months at the desktop width', async () => {
-    nativeSelectApi()
+    installFakeApi()
     const { container } = await render()
-    await pickedFromTheSelect(container)
+    await choose(container, 'Date range', 'custom')
 
     expect(rangePopover()?.querySelectorAll('[role="grid"]')).toHaveLength(2)
   })
@@ -6175,9 +6141,9 @@ describe('the custom range Popover', () => {
     afterEach(() => setViewport({ width: 1024, height: 768 }))
 
     test('shows one month, the one the range ends in', async () => {
-      nativeSelectApi()
+      installFakeApi()
       const { container } = await render()
-      await pickedFromTheSelect(container)
+      await choose(container, 'Date range', 'custom')
 
       expect(rangePopover()?.querySelectorAll('[role="grid"]')).toHaveLength(1)
       expect(dayButtonOrNull('2026-10-04')).not.toBeNull()
@@ -6185,73 +6151,13 @@ describe('the custom range Popover', () => {
     })
   })
 
-  test('Escape closes it without applying, the select shows the window before, and focus is back on the select', async () => {
-    nativeSelectApi()
-    const shown = await render()
-    const { container } = shown
-    const select = await pickedFromTheSelect(container)
-    await pickDay('2026-09-01')
-    vi.mocked(track).mockClear()
-
-    await press('Escape')
-
-    expect(rangePopover()).toBeNull()
-    expect(select.value).toBe('last28')
-    expect(document.activeElement).toBe(select)
-    expect(shown.address()).not.toContain('window=custom')
-    expect(compactRangeButtonIn(container)).toBeNull()
-    expect(vi.mocked(track)).not.toHaveBeenCalled()
-  })
-
-  test('Apply closes it, and the bar shows "Custom range" and the compact button naming the range', async () => {
-    nativeSelectApi()
-    const { container } = await render()
-    await pickedFromTheSelect(container)
-    await pickDay('2026-09-01')
-    await pickDay('2026-10-01')
-
-    await applyRange()
-
-    expect(rangePopover()).toBeNull()
-    expect(selectNamed(container, 'Date range').value).toBe('custom')
-    const compact = compactRangeButtonIn(container)
-    expect(compact?.getAttribute('aria-label')).toMatch(/^Custom range, .+ to .+2026$/)
-    expect(compact?.textContent).toMatch(/ to /)
-  })
-
-  test('the compact button reopens it on the applied range, and closing it puts focus back on the button', async () => {
-    nativeSelectApi()
-    const { container } = await render()
-    await pickedFromTheSelect(container)
-    await pickDay('2026-09-01')
-    await pickDay('2026-10-01')
-    await applyRange()
-    const compact = compactRangeButtonIn(container)
-    if (!compact) throw new Error('No compact range button')
-    vi.mocked(track).mockClear()
-
-    act(() => compact.focus())
-    await click(compact)
-
-    expect(rangePopover()).not.toBeNull()
-    expect(compact.getAttribute('aria-expanded')).toBe('true')
-    expect(rangeDaysIn()).toEqual({ from: '2026-09-01', to: '2026-10-01' })
-
-    await press('Escape')
-
-    expect(rangePopover()).toBeNull()
-    expect(document.activeElement).toBe(compact)
-    expect(selectNamed(container, 'Date range').value).toBe('custom')
-    expect(vi.mocked(track)).not.toHaveBeenCalled()
-  })
-
   test.each([
     ['the Audience screen', 'audience'],
     ["a video's page", 'videos/video-1'],
   ])('on %s, the same Calendar opens and Apply moves to the range', async (_screen, address) => {
-    nativeSelectApi()
+    installFakeApi()
     const shown = await render(address)
-    await pickedFromTheSelect(shown.container)
+    await choose(shown.container, 'Date range', 'custom')
 
     expect(rangePopover()?.querySelectorAll('[role="grid"]')).toHaveLength(2)
     await pickDay('2026-09-01')
@@ -11109,32 +11015,14 @@ const audienceSectionHeadings = [
 ]
 
 describe('the Audience screen', () => {
-  test('names itself in one visually hidden h1, and shows a controls bar with the calendar windows, a custom range and the format (creator-analytics#350)', async () => {
-    withDateRangePicker(installFakeApi(), false)
+  test('names itself in one visually hidden h1, and shows a controls bar with the calendar windows, a custom range and the format (creator-analytics#350, stillstats#496)', async () => {
+    installFakeApi()
     const { container } = await render('audience')
 
     expect(
       [...container.querySelectorAll('h1')].map((each) => [each.textContent, each.className]),
     ).toEqual([[audienceHeading, 'visually-hidden']])
     expect(audienceHeading).toBe('Audience')
-    expect([...selectNamed(container, 'Date range').options].map(({ value }) => value)).toEqual([
-      'last7',
-      'last28',
-      'last90',
-      'last365',
-      'custom',
-    ])
-    const radios = radiosIn(formatGroup(container))
-    expect(radios.map((each) => accessibleNameOf(each, true))).toEqual(
-      formatFilterOptions.map(({ label }) => label),
-    )
-    expect(radioNamed(formatGroup(container), 'All').getAttribute('aria-checked')).toBe('true')
-  })
-
-  test('with release_date_range_picker on, its controls bar offers the calendar month windows in place of Last 365 days (stillstats#496)', async () => {
-    withDateRangePicker(installFakeApi(), true)
-    const { container } = await render('audience')
-
     expect(await pickerWindowsIn(container)).toEqual([
       'last7',
       'last28',
@@ -11143,6 +11031,11 @@ describe('the Audience screen', () => {
       'last24months',
       'custom',
     ])
+    const radios = radiosIn(formatGroup(container))
+    expect(radios.map((each) => accessibleNameOf(each, true))).toEqual(
+      formatFilterOptions.map(({ label }) => label),
+    )
+    expect(radioNamed(formatGroup(container), 'All').getAttribute('aria-checked')).toBe('true')
   })
 
   test('sends no event when the sidebar opens it, nor on a change in its bar', async () => {
@@ -11303,10 +11196,10 @@ describe('the four selects, found by role and name', () => {
   })
 
   test('Channel is not on view with one channel', async () => {
-    withDateRangePicker(installFakeApi(), false)
+    installFakeApi()
     const { container } = await render()
 
-    expect(comboboxesNamed(container, 'Date range')).toHaveLength(1)
+    expect(dateRangeTriggerIn(container)).not.toBeNull()
     expect(comboboxesNamed(container, 'Channel')).toEqual([])
     expect(sidebarPickersIn(container)).toEqual([])
   })

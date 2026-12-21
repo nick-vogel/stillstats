@@ -4,43 +4,23 @@ import {
   type ReactNode,
   type Ref,
   type RefObject,
-  Suspense,
   useCallback,
   useLayoutEffect,
   useRef,
   useState,
 } from 'react'
-import { Button } from '@/components/ui/button'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
 import { track } from './analytics.ts'
-import { ChunkErrorBoundary } from './ChunkErrorBoundary.tsx'
 import {
-  appliedOf,
   type BarMove,
-  type BarStep,
   barChangeOf,
   barShowsFormat,
-  barWindowOptionsOf,
-  dateRangeLabel,
-  dayPickedOf,
-  dismissedOf,
-  draftOnViewOf,
   formatFilterOptions,
   formatLabel,
   phoneControlsBarClass,
-  rangeFieldsOf,
   rangeReachesLastProcessedDay,
-  untouchedRangeDraft,
-  windowPickedOf,
 } from './controls-bar.ts'
-import { compactRangeNameOf, compactRangeTextOf, customRangeText } from './custom-range.ts'
 import { DateRangePicker } from './DateRangePicker.tsx'
-import {
-  FocusDayOnShow,
-  focusTargetDayIn,
-  LazyCustomRangeCalendar,
-} from './LazyCustomRangeCalendar.tsx'
 import { ListSelect } from './ListSelect.tsx'
 import { everyMetric, type MetricSet } from './metric-set.ts'
 import { holdProcessedTextFitOn } from './processed-line-fit.ts'
@@ -185,19 +165,9 @@ function FormatControl({
 
 /**
  * The controls that shape the numbers below them, in a bar that stays at the top of the screen
- * while the page scrolls: the date range with the windows `barWindowOptionsOf` offers, and the
- * format where `barShowsFormat` says so. With `dateRangePicker` on (stillstats#498), the date
- * range renders `DateRangePicker`, which replaces the native select and compact custom range
- * button with a field button opening an anchored panel on desktop and a modal bottom sheet on
- * phones. With it off, choosing "Custom range" in the native select opens a Popover against the
- * select that holds `CustomRangeCalendar`, and reads nothing until Apply (`rangeFieldsOf`), so the
- * bar keeps its height; on a custom range a compact button beside the select names the applied
- * range and reopens the Popover against itself. In either mode the Calendar shows the window's
- * days once the screen's answer gives the bounds, under the days the creator picked
- * (`dayPickedOf`), in two months on a screen at least `twoMonthsQuery` wide and one below it,
- * Escape or a press outside closes without applying (`dismissedOf`), focus moves onto the
- * Calendar's focused day (`FocusDayOnShow`) and back to the control that opened it on close, and
- * opening or closing sends no event while a choice or Apply sends the window change. The channel
+ * while the page scrolls: the date range (`DateRangePicker`, stillstats#498), with the windows
+ * `barWindowOptionsOf` offers, opening an anchored panel on desktop and a modal bottom sheet on
+ * phones, and the format where `barShowsFormat` says so. The channel
  * screen passes a `ref`, which the video list's heading rows read to sit under the bar, and the
  * metric set (`metrics`), which leaves the windows after publish out of its date range without
  * engaged views (stillstats#102, stillstats#125); every metric by default. A screen's own controls
@@ -217,7 +187,6 @@ export function ControlsBar({
   ref,
   metrics = everyMetric,
   processedLine = false,
-  dateRangePicker = false,
   phoneControls = false,
   publishDay,
   children,
@@ -229,12 +198,6 @@ export function ControlsBar({
   metrics?: MetricSet
   /** Whether the bar holds the line on how current the numbers are: off when absent. */
   processedLine?: boolean
-  /**
-   * Whether `release_date_range_picker` is on (stillstats#496, stillstats#498), which App reads:
-   * off when absent. With it on, `DateRangePicker` replaces the native select and compact button,
-   * and Last 12 months and Last 24 months replace Last 365 days unless it is active.
-   */
-  dateRangePicker?: boolean
   /**
    * Whether `release_phone_controls` is on (stillstats#570), which App reads: off when absent.
    * Below 40rem with it on, Date range and a labelled Format select share a row when they fit,
@@ -248,17 +211,7 @@ export function ControlsBar({
   publishDay?: string | null | undefined
   children?: ReactNode
 }) {
-  const [draft, setDraft] = useState(untouchedRangeDraft)
-  const kept = draftOnViewOf(draft, route)
-  if (kept !== draft) setDraft(kept)
-  const { window, open, fields, applied, error } = rangeFieldsOf(kept, route, bounds)
-  const select = useRef<HTMLSelectElement>(null)
-  const compact = useRef<HTMLButtonElement>(null)
-  const [openedFrom, setOpenedFrom] = useState<'select' | 'compact'>('select')
-  const opener = openedFrom === 'compact' ? compact : select
-  const popup = useRef<HTMLDivElement>(null)
   const wide = useWideViewport()
-  const months: 1 | 2 = wide ? 2 : 1
   const phoneBar = phoneControls && !wide
   const processed = useRef<HTMLDivElement>(null)
   const wasPhoneBar = useRef(phoneBar)
@@ -286,92 +239,16 @@ export function ControlsBar({
     if (next.event) track(next.event)
   }
 
-  function step({ draft: next, move: made }: BarStep) {
-    setDraft(next)
-    move(made)
-  }
-
   const inlineProcessed =
     !phoneBar && showProcessed ? (
       <ProcessedLine lastProcessedDay={bounds.lastProcessedDay} line={processed} />
     ) : null
 
-  const rangeControl = dateRangePicker ? (
+  const rangeControl = (
     <div key="range" className="controls-bar-range">
       <DateRangePicker route={route} bounds={bounds} metrics={metrics} wide={wide} onMove={move} />
       {inlineProcessed}
     </div>
-  ) : (
-    <Popover
-      key="range"
-      open={open}
-      onOpenChange={(opening, details) => {
-        if (!opening) {
-          // creator-analytics#729: Chrome sends a click to the select after a choice from its
-          // native menu, and the Popover that choice opened reads it as a press outside. A press
-          // on the select belongs to the select, so it leaves the Popover open.
-          const { reason, event } = details
-          if (
-            reason === 'outside-press' &&
-            event.target instanceof Node &&
-            select.current?.contains(event.target)
-          ) {
-            return details.cancel()
-          }
-          return setDraft(dismissedOf(draft, route))
-        }
-        setOpenedFrom('compact')
-        step(windowPickedOf(route, 'custom', bounds))
-      }}
-    >
-      <div className="controls-bar-range">
-        <ListSelect
-          className="min-w-0 flex-[1_1_12rem]"
-          label={dateRangeLabel}
-          value={window}
-          options={barWindowOptionsOf(route, metrics, dateRangePicker)}
-          ref={select}
-          onChange={(picked) => {
-            setOpenedFrom('select')
-            step(windowPickedOf(route, picked, bounds))
-          }}
-        />
-        {inlineProcessed}
-      </div>
-      {applied && (
-        <PopoverTrigger
-          ref={compact}
-          aria-label={compactRangeNameOf(applied)}
-          render={<Button variant="quiet" className="py-[0.6rem]!" />}
-        >
-          {compactRangeTextOf(applied, new Date().getFullYear())}
-        </PopoverTrigger>
-      )}
-      <PopoverContent
-        layer="top"
-        ref={popup}
-        anchor={opener}
-        initialFocus={() => focusTargetDayIn(popup.current) ?? true}
-        finalFocus={opener}
-        aria-label={customRangeText.option}
-      >
-        {fields && (
-          <ChunkErrorBoundary>
-            <Suspense fallback={null}>
-              <LazyCustomRangeCalendar
-                fields={fields}
-                bounds={bounds}
-                error={error}
-                months={months}
-                onPick={(day) => setDraft(dayPickedOf(draft, route, bounds, day))}
-                onApply={() => step(appliedOf(draft, route, bounds))}
-              />
-              <FocusDayOnShow popup={popup} />
-            </Suspense>
-          </ChunkErrorBoundary>
-        )}
-      </PopoverContent>
-    </Popover>
   )
 
   const formatControl = barShowsFormat(route) ? (

@@ -669,15 +669,13 @@ export function App({
     setBlockChanging(true)
     start(() => action().finally(() => setBlockChanging(false)), from)
   }
-  // Whether the date range picker epic's choices are on (stillstats#496).
-  const dateRangePicker = flagOf(clientSettings, 'release_date_range_picker')
   // Whether Retention's phone layout is on (stillstats#576), below 40rem alone.
   const phoneRetention = flagOf(clientSettings, 'release_phone_retention')
   // Whether the phone controls bar layout is on (stillstats#570).
   const phoneControls = flagOf(clientSettings, 'release_phone_controls')
   // Before useRoute, whose read of the address drops the parameter, so a reload thanks no one twice.
   const [supportThanks] = useState(() => supportThanksOf(window.location.search))
-  const [route, navigate] = useRoute(dateRangePicker)
+  const [route, navigate] = useRoute()
   const selected = channels && selectedChannelOf(channels, route)
   // A channel screen waits for the preferences read too, so its chart never draws the default mode
   // and then jumps to the saved one, and the list never resets an address sort by the default
@@ -1667,7 +1665,6 @@ export function App({
                           route={route}
                           navigate={navigate}
                           onGiveRevenueConsent={giveShownChannelRevenueConsent}
-                          dateRangePicker={dateRangePicker}
                           phoneControls={phoneControls}
                           channelBounds={channelBounds}
                           onBounds={takeListBounds}
@@ -1691,7 +1688,6 @@ export function App({
                           navigate={navigate}
                           bounds={channelBounds}
                           onBounds={takeListBounds}
-                          dateRangePicker={dateRangePicker}
                           phoneControls={phoneControls}
                         />
                       </Suspense>
@@ -1712,14 +1708,9 @@ export function App({
                             ref={controlsBar}
                             metrics={metrics}
                             processedLine
-                            dateRangePicker={dateRangePicker}
                             phoneControls={phoneControls}
                           >
-                            <ChangeSwitch
-                              route={route}
-                              bounds={channelBounds}
-                              dateRangePicker={dateRangePicker}
-                            />
+                            <ChangeSwitch route={route} bounds={channelBounds} />
                           </ControlsBar>
                           <div className="channel-content">
                             {editDraft && (

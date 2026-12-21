@@ -260,11 +260,11 @@ export type EarlierRefusal =
     >
 
 /**
- * The **Earlier range** of a calendar window or a custom range (`earlierRangeOf`): the same number
- * of days just before it (stillstats#248), or, with `release_date_range_picker` on, the earlier
- * period that matches it, with how its days match (`match`, stillstats#533). Its days, either its
- * totals or why there are none, and its every day for the charts' earlier line (stillstats#281) or
- * why those are missing.
+ * The **Earlier range** of a calendar window or a custom range (`earlierRangeOf`): the earlier
+ * period that matches it, with how its days match (`match`, stillstats#533), or the same number of
+ * days just before it for other spans (stillstats#248). Its days, either its totals or why there
+ * are none, and its every day for the charts' earlier line (stillstats#281) or why those are
+ * missing.
  */
 export type ChannelSummaryEarlier = EarlierRange & {
   /**

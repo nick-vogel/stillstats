@@ -840,8 +840,13 @@ describe('the switch in the controls bar that turns the change on and off (still
     ['Last 365 days', '?window=last365', 'Compare to the previous 365 days'],
     [
       'a custom range of 10 days',
-      '?window=custom&from=2026-09-01&to=2026-09-10',
+      '?window=custom&from=2026-09-05&to=2026-09-14',
       'Compare to the previous 10 days',
+    ],
+    [
+      'the first 10 days of a month',
+      '?window=custom&from=2026-09-01&to=2026-09-10',
+      'Compare to August’s first 10 days',
     ],
     [
       'a one-day range',
@@ -1367,16 +1372,9 @@ describe('the summary read over every short run of window, switch, save and read
     }
 
     async function chooseWindow(value: string): Promise<void> {
-      if (await choosePickerWindow(container, value)) return
-      const select = [...container.querySelectorAll('label')]
-        .find((label) => label.firstChild?.textContent === dateRangeLabel)
-        ?.querySelector('select')
-      if (!select) throw new Error(`No ${dateRangeLabel} select`)
-      await act(async () => {
-        select.value = value
-        select.dispatchEvent(new Event('change', { bubbles: true }))
-      })
-      await settle()
+      if (!(await choosePickerWindow(container, value))) {
+        throw new Error(`Could not choose ${value} in ${dateRangeLabel} picker`)
+      }
     }
 
     async function settleRead(fails: boolean): Promise<boolean> {

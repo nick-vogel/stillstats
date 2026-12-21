@@ -675,7 +675,6 @@ export function VideoDetail({
   route,
   navigate,
   onGiveRevenueConsent,
-  dateRangePicker = false,
   phoneControls = false,
   channelBounds = null,
   onBounds,
@@ -687,10 +686,6 @@ export function VideoDetail({
   navigate: Navigate
   /** Opens the revenue consent screen for the channel on view. */
   onGiveRevenueConsent: () => void
-  /**
-   * Whether `release_date_range_picker` is on (stillstats#496), which App reads: off when absent.
-   */
-  dateRangePicker?: boolean | undefined
   /**
    * Whether `release_phone_controls` is on (stillstats#570), which App reads: off when absent.
    */
@@ -817,7 +812,6 @@ export function VideoDetail({
         bounds={bounds}
         ref={bar}
         processedLine
-        dateRangePicker={dateRangePicker}
         phoneControls={phoneControls}
         publishDay={publishDay}
       />

@@ -68,9 +68,9 @@ function actionLabelsOf(dialog: ParentNode): string[] {
 }
 
 describe('the date range picker (stillstats#498)', () => {
-  test('release_date_range_picker gates the picker against the native select', async () => {
+  test('the controls bar renders the date range picker field instead of a native select', async () => {
     readerLocale('en-GB')
-    pickerApi(true)
+    pickerApi()
     rendered = await renderApp('?window=last28')
 
     expect(rendered.container.querySelector('.controls-bar select')).toBeNull()
@@ -79,21 +79,11 @@ describe('the date range picker (stillstats#498)', () => {
     expect(field?.textContent?.trim()).toBe('Last 28 days')
     expect(field?.getAttribute('aria-label')).toBe('Date range, Last 28 days')
     expect(field?.getAttribute('aria-expanded')).toBe('false')
-
-    rendered.unmount()
-    rendered = null
-
-    pickerApi(false)
-    rendered = await renderApp('?window=last28')
-    expect(pickerField()).toBeNull()
-    const select = rendered.container.querySelector<HTMLSelectElement>('.controls-bar select')
-    expect(select).not.toBeNull()
-    expect(select?.value).toBe('last28')
   })
 
   test('Recent lists the rolling ranges and Lifetime in order with their dates, full spoken names, check and pressed state through 12 December 2026', async () => {
     readerLocale('en-GB')
-    pickerApi(true)
+    pickerApi()
     rendered = await renderApp('?window=last28')
     const field = requirePickerField()
 
@@ -161,7 +151,7 @@ describe('the date range picker (stillstats#498)', () => {
 
   test('opening the picker moves focus to the selected row', async () => {
     readerLocale('en-GB')
-    pickerApi(true)
+    pickerApi()
     rendered = await renderApp('?window=last28')
 
     await click(requirePickerField())
@@ -172,7 +162,7 @@ describe('the date range picker (stillstats#498)', () => {
 
   test('a Recent row applies at once, writes the address once, sends video_window_changed and returns focus to the field; opening and Back make no read', async () => {
     readerLocale('en-GB')
-    const api = pickerApi(true)
+    const api = pickerApi()
     rendered = await renderApp('?window=last28')
     vi.mocked(track).mockClear()
     const readsBeforeOpen = api.requests.length
@@ -208,7 +198,7 @@ describe('the date range picker (stillstats#498)', () => {
 
   test('each screen keeps its choices: Audience hides Lifetime and After publish, Revenue only hides After publish unless active, and video detail shows all', async () => {
     readerLocale('en-GB')
-    pickerApi(true)
+    pickerApi()
     rendered = await renderApp('audience?window=last28')
     await click(requirePickerField())
     let dialog = requirePickerDialog()
@@ -228,7 +218,7 @@ describe('the date range picker (stillstats#498)', () => {
     rendered.unmount()
     rendered = null
 
-    pickerApi(true, { lastProcessedDay: '2026-12-12', creationDay: '2019-02-28' }, revenueOnlySaved)
+    pickerApi({ lastProcessedDay: '2026-12-12', creationDay: '2019-02-28' }, revenueOnlySaved)
     rendered = await renderApp('?window=last28')
     await click(requirePickerField())
     dialog = requirePickerDialog()
@@ -237,7 +227,7 @@ describe('the date range picker (stillstats#498)', () => {
     rendered.unmount()
     rendered = null
 
-    pickerApi(true, { lastProcessedDay: '2026-12-12', creationDay: '2019-02-28' }, revenueOnlySaved)
+    pickerApi({ lastProcessedDay: '2026-12-12', creationDay: '2019-02-28' }, revenueOnlySaved)
     rendered = await renderApp('?window=first7')
     await click(requirePickerField())
     dialog = requirePickerDialog()
@@ -247,7 +237,7 @@ describe('the date range picker (stillstats#498)', () => {
     rendered.unmount()
     rendered = null
 
-    pickerApi(true, { lastProcessedDay: '2026-12-12', creationDay: '2019-02-28' }, revenueOnlySaved)
+    pickerApi({ lastProcessedDay: '2026-12-12', creationDay: '2019-02-28' }, revenueOnlySaved)
     rendered = await renderApp('videos/video-1?window=last28')
     await click(requirePickerField())
     dialog = requirePickerDialog()
@@ -258,7 +248,7 @@ describe('the date range picker (stillstats#498)', () => {
 
   test('reopening with First 28 days after publish selected opens After publish with it checked and focused, and picking another applies at once', async () => {
     readerLocale('en-GB')
-    const api = pickerApi(true)
+    const api = pickerApi()
     rendered = await renderApp('?window=first28')
     vi.mocked(track).mockClear()
     const readsBeforeOpen = api.requests.length
@@ -305,7 +295,7 @@ describe('the date range picker (stillstats#498)', () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2026-12-13T12:00:00Z'))
     readerLocale('en-GB')
-    const api = pickerApi(true)
+    const api = pickerApi()
     rendered = await renderApp('?window=custom&from=2026-11-02&to=2026-11-30')
     vi.mocked(track).mockClear()
 
@@ -353,7 +343,7 @@ describe('the date range picker (stillstats#498)', () => {
 
   test('Close button and Escape leave the applied dates alone with no read and return focus to the field', async () => {
     readerLocale('en-GB')
-    const api = pickerApi(true)
+    const api = pickerApi()
     rendered = await renderApp('?window=last90')
     vi.mocked(track).mockClear()
     const readsBefore = api.requests.length
@@ -391,7 +381,7 @@ describe('the date range picker (stillstats#498)', () => {
 
   test('pressing the field a second time closes the desktop panel without reopening it', async () => {
     readerLocale('en-GB')
-    const api = pickerApi(true)
+    const api = pickerApi()
     rendered = await renderApp('?window=last28')
     vi.mocked(track).mockClear()
     const readsBefore = api.requests.length
@@ -417,7 +407,7 @@ describe('the date range picker (stillstats#498)', () => {
 
   test('Last 365 days joins Recent only while active and leaves once another window is chosen', async () => {
     readerLocale('en-GB')
-    pickerApi(true)
+    pickerApi()
     rendered = await renderApp('?window=last365')
 
     await click(requirePickerField())
@@ -449,7 +439,7 @@ describe('the date range picker (stillstats#498)', () => {
   test('below 40rem the picker opens a modal sheet that hides the page behind it', async () => {
     readerLocale('en-GB')
     setViewport({ width: 375, height: 667 })
-    pickerApi(true)
+    pickerApi()
     rendered = await renderApp('?window=last28')
     await click(requirePickerField())
     const sheet = document.querySelector<HTMLElement>('[data-slot="date-range-sheet"]')
@@ -464,7 +454,7 @@ describe('the date range picker (stillstats#498)', () => {
   test('at desktop width the picker opens a non-modal anchored panel', async () => {
     readerLocale('en-GB')
     setViewport({ width: 1440, height: 900 })
-    pickerApi(true)
+    pickerApi()
     rendered = await renderApp('?window=last28')
     await click(requirePickerField())
     const panel = document.querySelector<HTMLElement>('[data-slot="date-range-panel"]')
@@ -476,7 +466,7 @@ describe('the date range picker (stillstats#498)', () => {
 
   test('a young channel clips Recent previews to its creation day', async () => {
     readerLocale('en-GB')
-    pickerApi(true, { lastProcessedDay: '2026-12-12', creationDay: '2026-05-03' })
+    pickerApi({ lastProcessedDay: '2026-12-12', creationDay: '2026-05-03' })
     rendered = await renderApp('?window=last28')
     await click(requirePickerField())
     const dialog = requirePickerDialog()
@@ -489,7 +479,7 @@ describe('the date range picker (stillstats#498)', () => {
 
   test('a channel awaiting its first processed day shows no date previews', async () => {
     readerLocale('en-GB')
-    pickerApi(true, { lastProcessedDay: '2026-12-12', creationDay: '2026-12-15' })
+    pickerApi({ lastProcessedDay: '2026-12-12', creationDay: '2026-12-15' })
     rendered = await renderApp('?window=last28')
     await click(requirePickerField())
     const dialog = requirePickerDialog()
@@ -498,7 +488,7 @@ describe('the date range picker (stillstats#498)', () => {
 
   test('rolling previews that cross a calendar year include the year on both ends', async () => {
     readerLocale('en-GB')
-    pickerApi(true, { lastProcessedDay: '2026-01-10', creationDay: '2019-02-28' })
+    pickerApi({ lastProcessedDay: '2026-01-10', creationDay: '2019-02-28' })
     rendered = await renderApp('?window=last28')
     await click(requirePickerField())
     const dialog = requirePickerDialog()

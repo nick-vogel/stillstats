@@ -37,7 +37,7 @@ function phoneApi(
   options: { paid?: boolean; revenueConsented?: boolean } = {},
 ) {
   const { paid = true, revenueConsented = true } = options
-  const api = pickerApi(true, {
+  const api = pickerApi({
     lastProcessedDay: '2026-12-12',
     creationDay: '2019-02-28',
   })

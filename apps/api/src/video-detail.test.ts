@@ -27,7 +27,7 @@ import {
   signIn,
   userIdOf,
 } from '../test/flows.ts'
-import { productionWithFlags, type StartedApi, startApi } from '../test/start-api.ts'
+import { type StartedApi, startApi } from '../test/start-api.ts'
 import { videoDetail as readDetail } from './video-detail.ts'
 
 // Emails no other test file signs in with. Test files run in parallel against one database, and
@@ -1862,9 +1862,7 @@ describe("last12months and last24months on a video's detail (stillstats#496)", (
     clock,
   }) => {
     clock.set(new Date('2024-03-04T19:00:00Z'))
-    const api = await startApi(web, {
-      clientSettings: productionWithFlags({ release_date_range_picker: true }),
-    })
+    const api = await startApi(web)
     const { browser, channelId } = await connectedCreator(api, [
       upload({
         publishedAt: '2021-01-01T12:00:00Z',
@@ -1903,39 +1901,16 @@ describe("last12months and last24months on a video's detail (stillstats#496)", (
     { window: 'last24months', from: '2022-03-01' },
     { window: 'last24months', to: '2024-02-29' },
   ] as const)(
-    'with the flag on, refuses dates on %o with invalid_range before any read',
+    'refuses dates on %o with invalid_range before any read',
     async (query, { web, clock }) => {
       clock.set(noonToday)
-      const api = await startApi(web, {
-        clientSettings: productionWithFlags({ release_date_range_picker: true }),
-      })
+      const api = await startApi(web)
       const { browser, channelId } = await connectedCreator(api, [upload()])
 
       const refused = await videoDetail(browser, channelId, 'video-1', query)
 
       expect(refused).toEqual({ status: 400, body: { error: 'invalid_range' } })
       expect(api.google.analyticsRequests).toHaveLength(0)
-    },
-  )
-
-  test.for(['last12months', 'last24months'] as const)(
-    'with the flag on accepts %s, and with the flag off refuses it with invalid_window before any read',
-    async (window, { web, clock }) => {
-      clock.set(noonToday)
-      const onApi = await startApi(web, {
-        clientSettings: productionWithFlags({ release_date_range_picker: true }),
-      })
-      const on = await connectedCreator(onApi, [upload()])
-      expect((await videoDetail(on.browser, on.channelId, 'video-1', { window })).status).toBe(200)
-
-      const offApi = await startApi(web, {
-        clientSettings: productionWithFlags({ release_date_range_picker: false }),
-      })
-      const off = await connectedCreator(offApi, [upload()])
-      const refused = await videoDetail(off.browser, off.channelId, 'video-1', { window })
-
-      expect(refused).toEqual({ status: 400, body: { error: 'invalid_window' } })
-      expect(offApi.google.analyticsRequests).toHaveLength(0)
     },
   )
 })

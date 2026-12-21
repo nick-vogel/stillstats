@@ -12,7 +12,7 @@ vi.mock(import('./VideoSheets.tsx'), async (original) => {
 })
 
 test('the first press blocks other openers immediately and can be dismissed while the sheet downloads', async () => {
-  const api = pickerApi(true)
+  const api = pickerApi()
   api.clientSettings = {
     ...api.clientSettings,
     flags: { ...api.clientSettings.flags, release_phone_controls: true },

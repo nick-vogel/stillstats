@@ -154,20 +154,19 @@ function dateRangeOf({ from, to }: CustomRange): DateRange {
 /**
  * What the summary reads of its earlier range (stillstats#248): nothing with `compare` off, which
  * the user's stored preference sets, or on lifetime; otherwise the one rule's
- * comparison (`comparisonOf`, stillstats#533), with `matching` from `release_date_range_picker`:
- * none for a channel awaiting its first processed day with it on; for an earlier range that starts
- * before the channel's creation day, its days and `too_new`, with no read, as a range is whole or
- * nothing; otherwise the earlier range, to read.
+ * comparison (`comparisonOf`, stillstats#533): none for a channel awaiting its first processed day;
+ * for an earlier range that starts before the channel's creation day, its days and `too_new`, with
+ * no read, as a range is whole or nothing; otherwise the earlier range, to read.
  */
 function earlierPlanOf(
   window: SummaryRequest['window'],
   range: DateRange,
   bounds: ComparisonBounds,
-  { compare, matching }: { compare: boolean; matching: boolean },
+  compare: boolean,
 ): { read: EarlierRange } | { tooNew: ChannelSummaryEarlier } | null {
   if (!compare || window === 'lifetime') return null
   const selected = { from: range.startDate, to: range.endDate }
-  const comparison = comparisonOf(window, selected, bounds, matching)
+  const comparison = comparisonOf(window, selected, bounds)
   if (!comparison) return null
   const { earlier, tooNew } = comparison
   return tooNew ? { tooNew: { ...earlier, refusal: 'too_new' } } : { read: earlier }
@@ -337,7 +336,7 @@ export async function summariseChannel(
   runScope: UserScope,
   channelId: string,
   summary: SummaryRequest,
-  { matching = false, reporter }: { matching?: boolean; reporter: Reporter },
+  { reporter }: { reporter: Reporter },
 ): Promise<
   | { ok: true; answer: ChannelSummaryAnswer }
   | { ok: false; refusal: ReadRefusal }
@@ -365,7 +364,7 @@ export async function summariseChannel(
     window,
     range,
     { lastProcessedDay: processedThrough, creationDay },
-    { compare: preferences.compareToEarlierRange !== false, matching },
+    preferences.compareToEarlierRange !== false,
   )
   const earlierDays = earlierPlan && 'read' in earlierPlan ? earlierPlan.read : null
   const earlierRequest = earlierDays

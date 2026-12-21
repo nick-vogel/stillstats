@@ -298,7 +298,7 @@
 // and 1920px, snaps its width to whole columns, stopping at its minimum and at the full row; and
 // "Add card", opened by a real Enter with its button under the stuck controls bar, paints its menu
 // under the bar (stillstats#384).
-// With the date range picker on (`release_date_range_picker`), at 1440x900, 375x812 and 375x667 in
+// For the date range picker, at 1440x900, 375x812 and 375x667 in
 // light and dark mode and at 720x450 in light mode, it fails when the year of months is not beside
 // Recent on desktop and below it on a phone, its four columns do not fit, the year on view's dates
 // are not under its name, the heading, Close or the actions are off the screen, or a real Tab does
@@ -3126,217 +3126,6 @@ try {
     }
   })
 
-  // creator-analytics#687, #690: the custom range opens in a Popover holding the Calendar, in each
-  // of the walk's modes. On the list's route, picking "Custom range" opens the dialog with focus on
-  // a day of the Calendar, two months at the desktop width and one at 375px, under the select, and
-  // leaves the sticky bar's height as it was; at 375px the page still shows outside the dialog. A
-  // real Escape closes it, the select shows the window before and has focus again. Reopened, the
-  // day after the sample channel's last processed day is disabled, and a real press on it changes
-  // no selected day. Real presses on 30 September and 13 October, paging back a month at 375px, and
-  // Apply land on the custom route and show the compact button beside the select, found by its
-  // accessible name on Chrome's tree; a real press on it opens the dialog on the applied days, and
-  // a real Escape gives it focus back. A violation in a mode carries that mode's step name.
-  const rangeDialog = `document.querySelector('[role="dialog"][aria-label="Custom range"]')`
-  const monthGrids = `(${rangeDialog}?.querySelectorAll('[role="grid"]').length ?? 0)`
-  const selectedDays = `[...(${rangeDialog}?.querySelectorAll('[role="gridcell"][aria-selected="true"]:not([data-hidden])') ?? [])].map((cell) => cell.getAttribute('data-day'))`
-  const rangeEnd = (end: 'start' | 'end') =>
-    `${rangeDialog}?.querySelector('button[data-range-${end}="true"]')?.closest('[role="gridcell"]')?.getAttribute('data-day')`
-  /** A day's accessible name as the app gives it, the browser's long date. */
-  const dayName = async (day: string) =>
-    (await evaluate(
-      `new Date(${JSON.stringify(`${day}T00:00:00Z`)}).toLocaleDateString(undefined, { dateStyle: 'long', timeZone: 'UTC' })`,
-    )) as string
-  async function pressDay(day: string): Promise<void> {
-    const at = await centreOf(await control('button', await dayName(day)))
-    await pressAt(at.x, at.y)
-  }
-  const stickyBarHeight = `function () {
-    let bar = this.parentElement
-    while (bar && getComputedStyle(bar).position !== 'sticky') bar = bar.parentElement
-    return bar ? bar.getBoundingClientRect().height : null
-  }`
-  try {
-    for (const mode of walkModes) {
-      const suffix = `${mode.colorScheme === 'dark' ? ' in dark mode' : ''}${mode.phone ? ' at a phone width' : ''}`
-      await walk(`state: custom range Popover${suffix}`, async () => {
-        await send('Emulation.setEmulatedMedia', {
-          features: [{ name: 'prefers-color-scheme', value: mode.colorScheme }],
-        })
-        await send('Emulation.setDeviceMetricsOverride', {
-          ...(mode.phone ? narrow : viewport),
-          mobile: false,
-        })
-        await send('Page.navigate', { url: `${stub.origin}/app/` })
-        await ready()
-        const where = `${mode.colorScheme} mode at ${mode.phone ? '375px' : '1280px'}`
-
-        const select = await control('combobox', 'Date range')
-        const before = await on(select, 'function () { return this.value }')
-        const heightBefore = (await on(select, stickyBarHeight)) as number | null
-        if (heightBefore === null)
-          throw new Error(`In ${where} the date range sits in no sticky bar`)
-        await on(select, 'function () { this.focus() }')
-        await pick(select, 'custom')
-        await waitFor(`!!${rangeDialog}`, `In ${where} "Custom range" opened no dialog`, 30)
-        const months = mode.phone ? 1 : 2
-        await waitFor(
-          `${monthGrids} === ${months}`,
-          `In ${where} the Calendar did not show ${months} month${months === 1 ? '' : 's'}`,
-          30,
-        )
-        await waitFor(
-          `${rangeDialog}.contains(document.activeElement) && !!document.activeElement.closest('[role="grid"]')`,
-          `In ${where} focus did not move onto a day of the Calendar`,
-          30,
-        )
-        // creator-analytics#729: Chrome sends a click to the select after a choice from its native
-        // menu, which `pick` does not make. The Popover that choice opened stays open through it.
-        await on(
-          select,
-          `function () { this.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window })) }`,
-        )
-        await delay(200)
-        const afterClick = (await on(
-          select,
-          `function () { return { open: !!${rangeDialog}, value: this.value } }`,
-        )) as { open: boolean; value: string }
-        if (!afterClick.open || afterClick.value !== 'custom') {
-          throw new Error(
-            `In ${where} a click on the select, as Chrome sends after a menu choice, closed the custom range and left the select on "${afterClick.value}"`,
-          )
-        }
-        const heightOpen = (await on(select, stickyBarHeight)) as number
-        if (Math.abs(heightOpen - heightBefore) > 0.5) {
-          throw new Error(
-            `In ${where} the bar's height went from ${heightBefore}px to ${heightOpen}px with the custom range open`,
-          )
-        }
-        const placed = (await on(
-          select,
-          `function () {
-            const popup = ${rangeDialog}
-            const box = popup.getBoundingClientRect()
-            const under = this.getBoundingClientRect().bottom
-            const width = document.documentElement.clientWidth
-            const height = window.innerHeight
-            const x = width / 2
-            const y = box.bottom < height - 8 ? (box.bottom + height) / 2 : box.top / 2
-            const shown = document.elementFromPoint(x, y)
-            return {
-              underSelect: box.top >= under - 1 && box.top <= under + 24,
-              smaller: box.width <= width && box.height < height,
-              outside: !!shown && !popup.contains(shown),
-              box: [box.left, box.top, box.right, box.bottom],
-            }
-          }`,
-        )) as { underSelect: boolean; smaller: boolean; outside: boolean; box: number[] }
-        if (!placed.underSelect) {
-          throw new Error(`In ${where} the dialog does not sit under the select: ${placed.box}`)
-        }
-        if (mode.phone && !(placed.smaller && placed.outside)) {
-          throw new Error(`In ${where} no part of the page shows outside the dialog: ${placed.box}`)
-        }
-
-        await pressKey('Escape', 27)
-        await waitFor(`!${rangeDialog}`, `In ${where} Escape did not close the dialog`, 30)
-        const after = await on(
-          select,
-          'function () { return { value: this.value, focused: document.activeElement === this } }',
-        )
-        if (JSON.stringify(after) !== JSON.stringify({ value: before, focused: true })) {
-          throw new Error(
-            `In ${where} after Escape the select is ${JSON.stringify(after)}, not on ${String(before)} with focus`,
-          )
-        }
-
-        await pick(select, 'custom')
-        await waitFor(
-          `${rangeEnd('end')} === ${JSON.stringify(lastProcessedDay)}`,
-          `In ${where} the Calendar did not open on the window's days`,
-          30,
-        )
-        const dayAfter = '2026-10-14'
-        const pickedBefore = JSON.stringify(await evaluate(selectedDays))
-        const afterButton = await control('button', await dayName(dayAfter))
-        if ((await on(afterButton, 'function () { return this.disabled }')) !== true) {
-          throw new Error(`In ${where} ${dayAfter}, after the last processed day, is not disabled`)
-        }
-        const afterAt = await centreOf(afterButton)
-        await pressAt(afterAt.x, afterAt.y)
-        await delay(200)
-        if (JSON.stringify(await evaluate(selectedDays)) !== pickedBefore) {
-          throw new Error(
-            `In ${where} a press on the disabled ${dayAfter} changed the selected days`,
-          )
-        }
-
-        const days = { from: '2026-09-30', to: lastProcessedDay }
-        if (mode.phone) {
-          const back = await centreOf(await control('button', 'Previous month'))
-          await pressAt(back.x, back.y)
-        }
-        await pressDay(days.from)
-        await waitFor(
-          `JSON.stringify(${selectedDays}) === ${JSON.stringify(JSON.stringify([days.from]))}`,
-          `In ${where} a press on ${days.from} did not start a new range on it`,
-          30,
-        )
-        if (mode.phone) {
-          const next = await centreOf(await control('button', 'Next month'))
-          await pressAt(next.x, next.y)
-        }
-        await pressDay(days.to)
-        await waitFor(
-          `${rangeEnd('end')} === ${JSON.stringify(days.to)}`,
-          `In ${where} a press on ${days.to} did not end the range on it`,
-          30,
-        )
-        await click(await control('button', 'Apply'))
-        await waitFor(
-          `location.search.includes(${JSON.stringify(`window=custom&from=${days.from}&to=${days.to}`)})`,
-          `In ${where} Apply on ${days.from} to ${days.to} did not land on the custom route`,
-          30,
-        )
-        await waitFor(`!${rangeDialog}`, `In ${where} Apply did not close the dialog`, 30)
-        await waitFor(
-          `!!document.querySelector('.controls-bar button[aria-label^="Custom range, "]')`,
-          `In ${where} no compact range button showed after Apply`,
-          30,
-        )
-        const name = (await evaluate(
-          `document.querySelector('.controls-bar button[aria-label^="Custom range, "]').getAttribute('aria-label')`,
-        )) as string
-        if (!name.endsWith(days.to.slice(0, 4))) {
-          throw new Error(
-            `In ${where} the compact button is named "${name}", with no year at its end`,
-          )
-        }
-        const compact = await control('button', name)
-        const at = await centreOf(compact)
-        await pressAt(at.x, at.y)
-        await waitFor(
-          `${rangeEnd('end')} === ${JSON.stringify(days.to)} && ${mode.phone ? 'true' : `${rangeEnd('start')} === ${JSON.stringify(days.from)}`}`,
-          `In ${where} the compact button did not reopen the dialog on ${days.from} to ${days.to}`,
-          30,
-        )
-        await pressKey('Escape', 27)
-        await waitFor(`!${rangeDialog}`, `In ${where} Escape did not close the reopened dialog`, 30)
-        if (
-          (await on(compact, 'function () { return document.activeElement === this }')) !== true
-        ) {
-          throw new Error(`In ${where} focus did not go back to the compact button`)
-        }
-      })
-    }
-  } finally {
-    await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
-    await send('Emulation.setEmulatedMedia', {
-      features: [{ name: 'prefers-color-scheme', value: 'light' }],
-    })
-    await send('Page.navigate', { url: `${stub.origin}/app/` })
-    await ready()
-  }
-
   // stillstats#128: the layout dialog, in each of the walk's modes. At 1280px a real press on the
   // sidebar's "Layout", and at 375px a real press on "Menu" and then on its "Layout", opens a dialog
   // named "Layout", with the Menu's panel closed, and focus on Everything, the current layout. It
@@ -5231,7 +5020,7 @@ try {
   /** The screen's width beside the sidebar, found from its date range control. */
   const screenWidth = async () => {
     const width = await on(
-      await control('combobox', 'Date range'),
+      await control('button', 'Date range, Last 28 days'),
       `function () {
         const screen = this.closest('[data-slot="sidebar-wrapper"] > :not([data-slot="sidebar"])')
         return screen ? screen.getBoundingClientRect().width : null
@@ -5711,7 +5500,7 @@ try {
       await send('Page.navigate', { url: `${stub.origin}${path}` })
       await ready()
       const bar = (await on(
-        await control('combobox', 'Date range'),
+        await control('button', 'Date range, Last 28 days'),
         `function () {
           let bar = this.parentElement
           while (bar && getComputedStyle(bar).position !== 'sticky') bar = bar.parentElement
@@ -6377,7 +6166,7 @@ try {
           await ready()
           const where = `on ${path} at ${size}`
           const line = await rpmLine(where)
-          const bar = await control('combobox', 'Date range')
+          const bar = await control('button', 'Date range, Last 28 days')
           const barBox = `function () {
             let bar = this.parentElement
             while (bar && getComputedStyle(bar).position !== 'sticky') bar = bar.parentElement
@@ -6452,7 +6241,7 @@ try {
           'new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))',
         )
         const corners = (await on(
-          await control('combobox', 'Date range'),
+          await control('button', 'Date range, Last 28 days'),
           `function () {
             let bar = this.parentElement
             while (bar && getComputedStyle(bar).position !== 'sticky') bar = bar.parentElement
@@ -8306,12 +8095,11 @@ try {
       }),
   )
 
-  // stillstats#499: with `release_date_range_picker` on, which the stub serves for these steps
-  // alone, the picker opened by a real press on the date range field, in light and dark mode at
-  // 1440x900, 375x812 and 375x667, and in light mode at 720x450 (1440x900 at 200% zoom). The
-  // sample channel runs from 19 August 2024 to 13 October 2026, so the year of months opens on
-  // 2026 with ten months to press. Each fails when the year of months does not sit beside Recent
-  // on the desktop panel or below it in the phone sheet, when its four columns run past the
+  // stillstats#499: the date range picker opened by a real press on the date range field, in light
+  // and dark mode at 1440x900, 375x812 and 375x667, and in light mode at 720x450 (1440x900 at 200%
+  // zoom). The sample channel runs from 19 August 2024 to 13 October 2026, so the year of months
+  // opens on 2026 with ten months to press. Each fails when the year of months does not sit beside
+  // Recent on the desktop panel or below it in the phone sheet, when its four columns run past the
   // choices' box or cut a month's text, when the heading, Close or the two action rows are off the
   // screen with the page at its top, or when a real Tab from the last Recent row does not go through
   // the year's arrows, each month the channel has days in, and the three year buttons, in that
@@ -8326,7 +8114,6 @@ try {
   // hold: a second real press on the field closes the panel, a real Tab past its last control
   // closes it and moves focus on to the bar, and the phone sheet keeps focus inside it through
   // forty real Tabs.
-  const pickerFlags = { release_date_range_picker: true }
   const pickerPanel = `document.querySelector('[data-slot="date-range-panel"], [data-slot="date-range-sheet"]')`
   const pickerField = `document.querySelector('[data-slot="date-range-trigger"]')`
 
@@ -8355,11 +8142,11 @@ try {
   }
 
   /**
-   * Runs `act` with the picker's flag on, as `withFlags` does, and the page's locale en-GB, so the
-   * spoken dates are the approved examples' (stillstats#493, Decisions, item 3).
+   * Runs `act` with the page's locale en-GB, so the spoken dates are the approved examples'
+   * (stillstats#493, Decisions, item 3).
    */
   const withPicker = (act: () => Promise<void>) =>
-    withFlags(pickerFlags, async () => {
+    withFlags({}, async () => {
       await send('Emulation.setLocaleOverride', { locale: 'en-GB' })
       try {
         await act()
@@ -9586,11 +9373,9 @@ try {
     )
   }
 
-  // stillstats#533: the Change switch drawn as a sliding toggle, with `release_date_range_picker`
-  // on, which the stub serves for these steps alone, on the sample
+  // stillstats#533: the Change switch drawn as a sliding toggle on the sample
   // channel's 2025. The Change preference is saved off or on, and the page loads again with it.
   const changeToggle = `document.querySelector('.controls-bar input[role="switch"]')`
-  const changeToggleFlags = { release_date_range_picker: true }
   const changeTogglePath = '/app/?window=custom&from=2025-01-01&to=2025-12-31'
 
   /**
@@ -9619,7 +9404,7 @@ try {
   // middle row, the thumb's edge and fill, is under 3:1 against the track's own fill beside the
   // thumb (WCAG 2.1 SC 1.4.11).
   await walk('state: the Change toggle keeps 3:1 against the bar and its track, off and on', () =>
-    withFlags(changeToggleFlags, async () => {
+    withFlags({}, async () => {
       await send('Emulation.setDeviceMetricsOverride', { ...wideAt(1440), mobile: false })
       const saved = (await preferencesCall('GET')) as object
       const problems: string[] = []
@@ -9732,7 +9517,7 @@ try {
     await walk(
       `state: the Change toggle takes a press anywhere in its 44px place at ${width}`,
       () =>
-        withFlags(changeToggleFlags, async () => {
+        withFlags({}, async () => {
           await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile })
           const where = `light mode at ${width}`
           const saved = (await preferencesCall('GET')) as object
@@ -9807,12 +9592,11 @@ try {
     )
   }
 
-  // stillstats#534: November 2025 against all of October, with the date range picker on, which the
-  // stub serves for this step alone. 31 October, which November has no day
+  // stillstats#534: November 2025 against all of October. 31 October, which November has no day
   // for, is a point of its own at the end of the
   // earlier line. A real Tab reaches the first chart's plot, and a real End and Left Arrow walk it.
   await walk('state: the keyboard reaches 31 October, a point only the earlier line has', () =>
-    withFlags(changeToggleFlags, async () => {
+    withFlags({}, async () => {
       await send('Emulation.setDeviceMetricsOverride', { ...wideAt(1440), mobile: false })
       const saved = (await preferencesCall('GET')) as object
       try {
@@ -9874,8 +9658,8 @@ try {
   // bar was, Format keeps its value and focus across a resize at 40rem, and from 40rem up (1440x900
   // and 720x450) and with the flag off at every width the bar is unchanged.
   {
-    const phoneBarFlags = { release_date_range_picker: true, release_phone_controls: true }
-    const phoneBarOffFlags = { release_date_range_picker: true, release_phone_controls: false }
+    const phoneBarFlags = { release_phone_controls: true }
+    const phoneBarOffFlags = { release_phone_controls: false }
     const phone360 = { width: 360, height: 640, deviceScaleFactor: 1.5 }
     const zoomed720 = { width: 720, height: 450, deviceScaleFactor: 1.5 }
     const formatSelectExpr = `[...document.querySelectorAll('.controls-bar select')].find((s) => s.labels?.[0]?.textContent?.trim().startsWith('Format')) ?? null`
@@ -10344,8 +10128,8 @@ try {
   // remaining figures; sort, page and filters survive a resize across 40rem; from 40rem up
   // (1440x900 and 720x450) and with the flag off at every width the table is unchanged.
   {
-    const phoneListFlags = { release_date_range_picker: true, release_phone_controls: true }
-    const phoneListOffFlags = { release_date_range_picker: true, release_phone_controls: false }
+    const phoneListFlags = { release_phone_controls: true }
+    const phoneListOffFlags = { release_phone_controls: false }
     const phone320 = { width: 320, height: 568, deviceScaleFactor: 2 }
     const zoomed720 = { width: 720, height: 450, deviceScaleFactor: 1.5 }
     const sortByExpr = `[...document.querySelectorAll('.video-list select')].find((s) => s.labels?.[0]?.textContent?.trim().startsWith('Sort by')) ?? null`
@@ -12739,8 +12523,8 @@ try {
     // with the flag on and at 375x812 and 360x640 with it off. The plot starting on the first
     // screen at 375x812 is #572's step below, and 360x640 and 320x568 are #583's.
     {
-      const chartFirstFlags = { release_date_range_picker: true, release_phone_controls: true }
-      const chartFirstOffFlags = { release_date_range_picker: true, release_phone_controls: false }
+      const chartFirstFlags = { release_phone_controls: true }
+      const chartFirstOffFlags = { release_phone_controls: false }
       const phoneSizes = [
         ['375x812', narrow],
         ['360x640', { width: 360, height: 640, deviceScaleFactor: 1.5 }],
@@ -14290,14 +14074,14 @@ try {
           }
           await scrollBy(400)
           if (!(await barBox()).stuck) throw new Error(`At ${width} the bar is not stuck`)
-          const select = await control('combobox', 'Date range')
-          await on(select, 'function () { this.focus() }')
-          await pick(select, 'custom')
-          await waitFor(`!!${rangeDialog}`, `At ${width} "Custom range" opened no dialog`, 30)
-          const range = await coveredAt(rangeDialog)
-          if (range !== null) failures.push(`At ${width} the custom range's Popover at ${range}`)
+          const trigger = await control('button', 'Date range, Last 28 days')
+          const { x: tx, y: ty } = await centreOf(trigger)
+          await pressAt(tx, ty)
+          await waitFor(`!!${pickerPanel}`, `At ${width} Date range opened no picker`, 30)
+          const range = await coveredAt(pickerPanel)
+          if (range !== null) failures.push(`At ${width} the date range picker at ${range}`)
           await pressKey('Escape', 27)
-          await waitFor(`!${rangeDialog}`, `At ${width} Escape did not close the dialog`, 30)
+          await waitFor(`!${pickerPanel}`, `At ${width} Escape did not close the picker`, 30)
           if (failures.length > 0) throw new Error(failures.join('; '))
         } finally {
           await send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false })
@@ -14596,7 +14380,19 @@ try {
                   } else if (change === backToVideos) {
                     await click(await control('link', 'Back to videos'))
                   } else if (window === null) await evaluate('history.back()')
-                  else await pick(await control('combobox', 'Date range'), window)
+                  else {
+                    await evaluate(`${pickerField}.click()`)
+                    await waitFor(
+                      `!!${pickerPanel}`,
+                      `${where} after ${change}, picker did not open`,
+                    )
+                    await evaluate(`(() => {
+                      const rows = [...${pickerPanel}.querySelectorAll('[data-slot="picker-recent"] button')]
+                      const row = rows.find((b) => b.querySelector('[data-slot="picker-row-label"]')?.textContent?.trim() === 'Last 28 days')
+                      if (!row) throw new Error('No Last 28 days row in picker')
+                      row.click()
+                    })()`)
+                  }
                   await awaitHeld(heldSummaryReads, `${where} after ${change}, no read was held`)
                   await placedAgain()
                   const held = await barBoxes()
