@@ -65,16 +65,16 @@ the identical box at both desktop widths.
 
 ## Landscape (16:9). Every surface measured ratio 1.778 to 1.786.
 
-| Surface                                | @1280         | @1440         | @375         |
-| -------------------------------------- | ------------- | ------------- | ------------ |
-| Grid card (home feed / channel videos) | **347 x 195** | **347 x 195** | **160 x 90** |
+| Surface                                | @1280                       | @1440                   | @375          |
+| -------------------------------------- | --------------------------- | ----------------------- | ------------- |
+| Grid card (home feed / channel videos) | **347 x 195**               | **347 x 195**           | **160 x 90**  |
+| Search results                         | **500 x 281**               | **500 x 281**           | **375 x 210** |
+| Watch page, suggested                  | ~~194 x 109~~ **220 x 124** | ~~208 x 117~~ 248 x 139 | 375 x 224     |
 
 **Superseded in part, 2026-12-17:** 347 x 195 holds for the channel Videos tab only. Signed in, the
 home feed is 376 x 211 at 1280 and 373 x 210 at 1440, and the suggested rail is 269 x 151 at 1440,
 not 248 x 139 (the amendment at the top of this file). The 160 x 90 phone figure is still the
 logged-out proxy off the channel Videos tab, and was not re-measured.
-| Search results | **500 x 281** | **500 x 281** | **375 x 210** |
-| Watch page, suggested | ~~194 x 109~~ **220 x 124** | ~~208 x 117~~ 248 x 139 | 375 x 224 |
 
 The grid card does not change between 1280 and 1440: YouTube's grid adds a column rather than
 growing the card. The watch-page suggested rail DOES grow with the viewport.
