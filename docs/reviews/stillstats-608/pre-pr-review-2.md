@@ -134,3 +134,23 @@ return (
 ## Verdict
 
 One proven break, **MEDIUM** (merge blocker): the closed Date range trigger drops keyboard focus to `document.body` when the viewport crosses the `40rem` height threshold in either direction (such as desktop 200% zoom). Fix it in `apps/web/src/DateRangePicker.tsx` per Finding 1's remediation brief, port the failing repro into `apps/web/src/date-range-picker.test.ts` red first, and re-verify before merging.
+
+## Remediation — 2026-12-21
+
+| Finding | Commit | Proof | Comments added | Verify verdict |
+| --- | --- | --- | --- | --- |
+| 1 (MEDIUM) | `67fb2628` keep focus on the closed Date range field across 40rem tall | red→green: `pnpm exec vitest run --config docs/reviews/stillstats-608/repro/vitest.config.ts --root .`, `pnpm exec vitest run apps/web/src/date-range-picker.test.ts -t '40rem tall'` (red on `7f664aa6` with focus on `<body>`), and the Chrome repro `{"afterShort":{"kept":true,...},"afterTall":{"kept":true,...}}`, exit 0 | 0 | proved by execution |
+
+Preserve suites: `date-range-picker.test.ts` (25), `phone-controls-bar.test.ts` (8), `custom-range-focus.test.ts` (2), and the full `pnpm exec vitest run` suite (304 files, 7901 passed, 1 expected fail) green; `pnpm typecheck` and `pnpm check:private --range origin/main..HEAD` clean. No agent verify: a MEDIUM fix proved by execution, outside a shared computation core.
+
+### Known regressions, deferred
+
+None.
+
+### Rework briefs
+
+None.
+
+## Approach decisions
+
+- Focus across a panel/sheet remount of the closed Date range trigger: `DateRangePicker` notes during the render where `usePickerPanel()` flips whether the closed field holds focus, and refocuses `[data-slot="date-range-trigger"]` in a `useLayoutEffect` keyed on `panel`, mirroring `FormatControl` and `ProcessedLine` in `ControlsBar.tsx` (`176d4056`).
