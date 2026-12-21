@@ -1049,6 +1049,11 @@
   margin: 0;
 }
 
+.video-list-phone-note-popup {
+  max-height: var(--available-height);
+  overflow-y: auto;
+}
+
 /* A column heading's note behind its info button (stillstats issue 383): the button follows the
    heading's sort control on its line, the pair centred in the cell as a heading is. The button takes
    the heading's font, so 1lh is the heading's line, and the 1.5rem target's negative block margin

@@ -5,7 +5,7 @@ import type {
   VideoWindow,
 } from '@creator-analytics/api-types'
 import { cn } from '@/lib/utils'
-import type { ToggletipNote } from './card-notes.ts'
+import { sectionNoteOf, type ToggletipNote } from './card-notes.ts'
 import { historyText } from './history.ts'
 import type { Option } from './ListSelect.tsx'
 import type { ColumnSwitches } from './preferences.ts'
@@ -92,16 +92,24 @@ export function phoneSortOptionsOf(
   return options
 }
 
-export function phoneListNotesOf(
+/**
+ * The combined toggletip note for the phone video list's Sort by row (stillstats#593): every
+ * shown column note's texts in column order, under "About these numbers", or null when no column
+ * has a note.
+ */
+export function phoneListNoteOf(
   shownColumns: readonly Column[],
   headingNotes: ListHeadingNotes = {},
-): ToggletipNote[] {
-  const notes: ToggletipNote[] = []
+): ToggletipNote | null {
+  const texts: string[] = []
   for (const column of shownColumns) {
     const { note } = listHeadingOf(column, headingNotes)
-    if (note) notes.push(note)
+    if (!note) continue
+    for (const text of note.texts) {
+      if (!texts.includes(text)) texts.push(text)
+    }
   }
-  return notes
+  return sectionNoteOf(texts)
 }
 
 /** One figure shown on a phone video row, beside the title or inside its expanded disclosure. */
