@@ -92,3 +92,24 @@ const SPEC = {
 ## Verdict
 
 0 CRITICAL, 0 HIGH, 1 MEDIUM, 1 LOW. Finding 1 blocks merge. Finding 2 is a follow-up.
+
+## Remediation — 2026-12-21
+
+Scope: finding 1 only, per the fix brief. Finding 2 (LOW) is deferred.
+
+| Finding | Commit | Proof | Comments added | Verify verdict |
+| --- | --- | --- | --- | --- |
+| 1 (MEDIUM) | `35071dac` stillstats#559 pre-PR review 3 finding 1: Start the Home feed title 44px inside the image | red→green: `node docs/reviews/stillstats-559/repro/geometry.mjs` (red `0 !== 44`); `pnpm vitest run packages/thumbnail-preview/test/thumbnail-sizes.test.ts` (red `undefined !== 44`); `pnpm test:browser` with the renderer reverted (red "title starts 0px from its image's left edge, not 44px") and with the fix (passed) | 0 new; 5 gate lines, all edits that keep existing comments true (the `insetLeftPx` field contract, the walk header and the #797 state comment) | proved by execution: MEDIUM, red before and green after in the real runners, with `pnpm typecheck`, `pnpm lint`, `pnpm test` (7908 passed, 1 expected fail), `pnpm test:tooling` and `pnpm test:browser` passing. The repro also measured the unaffected Channel videos and Shorts grid titles at a 0px start |
+| 2 (LOW) | — deferred | — | — | below MEDIUM, out of this pass |
+
+### Known regressions, deferred
+
+None.
+
+### Rework briefs
+
+None. No rework pass was needed.
+
+## Approach decisions
+
+- Title origin on below-image surfaces: the existing optional `TitleSpec.insetLeftPx` covers overlay and below placements. The caption renderer applies it as `marginLeft` for `below` and as `left` for `overlay`, and `beside` ignores it. An absent value means a zero origin. Mirrors the overlay inset already in `packages/thumbnail-preview/src/rails.tsx` and the mobile overlay records. The browser walk reads the expected start from the size table, and the package test pins the measured value written out from the research amendment.
