@@ -9,7 +9,7 @@ import {
   type PhoneRowContext,
   phoneColumnsOf,
   phoneFigureClassOf,
-  phoneListNotesOf,
+  phoneListNoteOf,
   phoneRowDisclosureNameOf,
   phoneRowViewOf,
   phoneSortOptionsOf,
@@ -197,7 +197,7 @@ export function PhoneVideoList({
   }, [restoreSortFocus, sortSelect])
 
   const shownColumns = phoneColumnsOf(context.switches, context.columnConditions ?? {}, route.sort)
-  const listNotes = phoneListNotesOf(shownColumns, context.headingNotes)
+  const listNote = phoneListNoteOf(shownColumns, context.headingNotes)
   const rowContext = {
     ...context,
     currency: body.kind === 'videos' ? listRevenueCurrencyOf(body.answer) : undefined,
@@ -214,11 +214,9 @@ export function PhoneVideoList({
           options={phoneSortOptionsOf(shownColumns, route.window, route.sort, context.headingNotes)}
           onChange={onSort}
         />
-        {listNotes.length > 0 && (
+        {listNote && (
           <div className="video-list-phone-notes">
-            {listNotes.map((note) => (
-              <Toggletip key={note.name} note={note} />
-            ))}
+            <Toggletip note={listNote} popupClassName="video-list-phone-note-popup" />
           </div>
         )}
       </div>
