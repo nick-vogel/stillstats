@@ -14974,20 +14974,25 @@ describe('the Average viewed card (stillstats#634)', () => {
     },
   )
 
-  test('a missing daily field leaves the other chosen charts drawn', async () => {
-    const api = averageViewedApi(true)
-    api.summaryDays = summaryDaysOf('2026-10-03', 2, (i) =>
-      i ? {} : { averageViewPercentage: 41 },
-    )
-    const { container } = await render('?card=watchTime,views,averageViewPercentage')
-    expect([...container.querySelectorAll('.metric-chart h2')].map((h) => h.textContent)).toEqual([
-      'Watch hours',
-      'Views',
-    ])
-    expect(
-      gridCardOf(container, 'averageViewPercentage')?.querySelector('[aria-pressed]'),
-    ).toBeNull()
-  })
+  test.for([
+    ['every day carries the figure', false, ['Watch hours', 'Views', 'Average viewed'], 1],
+    ['a day lacks the figure', true, ['Watch hours', 'Views'], 0],
+  ] as const)(
+    'each day must carry the figure, the Average viewed chart draws only then and the other chosen charts always (%s)',
+    async ([_case, missing, headings, toggles]) => {
+      const api = averageViewedApi(true)
+      api.summaryDays = summaryDaysOf('2026-10-03', 2, (i) =>
+        missing && i ? {} : { averageViewPercentage: 41 },
+      )
+      const { container } = await render('?card=watchTime,views,averageViewPercentage')
+      expect([...container.querySelectorAll('.metric-chart h2')].map((h) => h.textContent)).toEqual(
+        headings,
+      )
+      expect(
+        gridCardOf(container, 'averageViewPercentage')?.querySelectorAll('[aria-pressed]'),
+      ).toHaveLength(toggles)
+    },
+  )
 
   test('an answer without the figure, as from the previous API image, leaves the card out and draws the rest', async () => {
     const api = averageViewedApi(true)
