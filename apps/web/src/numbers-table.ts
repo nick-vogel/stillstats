@@ -56,6 +56,7 @@ const chartColumns: Record<ChartCard, readonly ValueColumn[]> = {
   ctr: ['ctr'],
   subscribersGained: [],
   averageViewDuration: [],
+  averageViewPercentage: [],
   subscribers: [],
 }
 

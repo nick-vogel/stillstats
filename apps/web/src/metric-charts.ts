@@ -11,7 +11,7 @@ import {
   rpmRevenueOf,
   type VideoFormatFilter,
 } from '@creator-analytics/api-types'
-import { cardLabels, type RpmOptions } from './cards.ts'
+import { averageViewedTextOf, cardLabels, type RpmOptions } from './cards.ts'
 import type { HoverCard } from './chart-slider.ts'
 import { ctrTextOf, dayCtrOf, daysCarryHistory, historyText, impressionsOf } from './history.ts'
 import type { ProductEvent } from './landing.ts'
@@ -20,12 +20,14 @@ import { timeLabelOf } from './retention.ts'
 import { axisMoneyTextOf, moneyTextOf, rpmOf } from './revenue.ts'
 import {
   averageViewDurationOf,
+  averageViewPercentageOf,
   axisCountTextOf,
   axisLabelOf,
   type ChartDay,
   type ChartPoint,
   daysCarry,
   daysCarryAverageViewDuration,
+  daysCarryAverageViewPercentage,
   daysCarryRevenue,
   netSubscribersOf,
   type SummaryDay,
@@ -49,6 +51,7 @@ export const metricChartsText = {
     subscribersGained: cardLabels.subscribersGained,
     // The average view duration card's label (stillstats#295).
     averageViewDuration: cardLabels.averageViewDuration,
+    averageViewPercentage: cardLabels.averageViewPercentage,
     impressions: historyText.impressions,
     ctr: historyText.ctr,
     // The Subscribers card's chart, gained less lost by day. Approved by Nick on 2026-12-09
@@ -78,6 +81,12 @@ export const metricChartsText = {
       month: 'Average view duration by month',
       quarter: 'Average view duration by quarter',
     },
+    averageViewPercentage: {
+      day: 'Average viewed by day',
+      week: 'Average viewed by week',
+      month: 'Average viewed by month',
+      quarter: 'Average viewed by quarter',
+    },
   } satisfies Record<OwnLineChart, Record<ChartGrouping, string>>,
   modes: { daily: 'Daily', aggregate: 'Running total' } satisfies Record<ChartMode, string>,
   modesLabel: 'Show numbers as',
@@ -90,6 +99,7 @@ export const metricChartsText = {
     subscribersGained: cardLabels.subscribersGained,
     netSubscribers: 'Net subscribers',
     averageViewDuration: cardLabels.averageViewDuration,
+    averageViewPercentage: cardLabels.averageViewPercentage,
   },
   // The charts card's line with every chart turned off. Approved word for word by Nick on
   // 2026-12-07 (stillstats#291). Change it only with Nick.
@@ -109,15 +119,17 @@ export function isRateOfSumsChart(card: ChartCard): card is RateOfSumsChart {
 }
 
 /** The charts of a rate, each of which can keep its own line in Running total mode. */
-type OwnLineChart = RateOfSumsChart | 'averageViewDuration'
+type OwnLineChart = RateOfSumsChart | 'averageViewDuration' | 'averageViewPercentage'
 
 /**
  * Whether a chart draws the same line in Running total mode as daily: the average view duration
  * chart, as a day's figure is YouTube's own and a running total never adds it (stillstats#295),
- * and the RPM and CTR charts (stillstats#382).
+ * the Average viewed chart (stillstats#635), and the RPM and CTR charts (stillstats#382).
  */
 export function keepsOwnLine(card: ChartCard): card is OwnLineChart {
-  return card === 'averageViewDuration' || isRateOfSumsChart(card)
+  return (
+    card === 'averageViewDuration' || card === 'averageViewPercentage' || isRateOfSumsChart(card)
+  )
 }
 
 /**
@@ -213,6 +225,8 @@ export interface MetricLines {
    * period's its minutes watched over its engaged views (`periodsOf`, stillstats#589).
    */
   averageViewDuration: MetricLine | null
+  /** Each day or period in percent, with no upper limit for looping uploads. */
+  averageViewPercentage: MetricLine | null
   /** The top is in minutes, as the days carry them, and shows as watch hours. */
   watchTime: MetricLine
   /**
@@ -324,6 +338,9 @@ export function metricChartsOf(
     averageViewDuration: daysCarryAverageViewDuration(drawn)
       ? lineOf(present(drawn.map(averageViewDurationOf)))
       : null,
+    averageViewPercentage: daysCarryAverageViewPercentage(drawn)
+      ? lineOf(present(drawn.map(averageViewPercentageOf)))
+      : null,
     watchTime: lineOf(drawn.map(({ estimatedMinutesWatched }) => estimatedMinutesWatched)),
     revenue: earning ? lineOf(drawn.map(revenueOf)) : null,
     rpm: earning ? lineOf(present(rateDays.map((day) => dayRpmOf(day, adsAndPremiumOnly)))) : null,
@@ -355,6 +372,7 @@ export function withEarlierScalesOf(charts: MetricLines, earlier: MetricLines | 
     subscribersGained: widerOf(charts.subscribersGained, earlier.subscribersGained),
     subscribers: widerOf(charts.subscribers, earlier.subscribers),
     averageViewDuration: widerOf(charts.averageViewDuration, earlier.averageViewDuration),
+    averageViewPercentage: widerOf(charts.averageViewPercentage, earlier.averageViewPercentage),
     watchTime: widerOf(charts.watchTime, earlier.watchTime),
     revenue: widerOf(charts.revenue, earlier.revenue),
     rpm: widerOf(charts.rpm, earlier.rpm),
@@ -400,6 +418,7 @@ export function scaleLabelsOf(
   subscribersGained: ScaleLabels | null
   subscribers: ScaleLabels | null
   averageViewDuration: ScaleLabels | null
+  averageViewPercentage: ScaleLabels | null
   watchTime: ScaleLabels
   revenue: ScaleLabels | null
   rpm: ScaleLabels | null
@@ -429,11 +448,27 @@ export function scaleLabelsOf(
       top: timeLabelOf(charts.averageViewDuration.top, locale),
       bottom: timeLabelOf(0, locale),
     },
+    averageViewPercentage: charts.averageViewPercentage && {
+      top: averageViewedTextOf(charts.averageViewPercentage.top, locale),
+      bottom: averageViewedTextOf(0, locale),
+    },
     watchTime: { top: axisWatchHoursTextOf(watchTime.top, locale), bottom: zero },
     revenue: moneyLabelsOf(revenue),
     rpm: moneyLabelsOf(rpm),
     impressions: impressions && { top: axisCountTextOf(impressions.top, locale), bottom: zero },
     ctr: ctr && { top: ctrTextOf(ctr.top, locale), bottom: ctrTextOf(0, locale) },
+  }
+}
+
+export function averageViewedHoverOf(day: ChartDay, locale?: string): HoverCard {
+  return {
+    title: axisLabelOf(day, locale),
+    values: [
+      {
+        label: metricChartsText.hoverLabels.averageViewPercentage,
+        value: averageViewedTextOf(averageViewPercentageOf(day) ?? 0, locale),
+      },
+    ],
   }
 }
 
@@ -582,6 +617,7 @@ function chartsInSetOf(metrics: MetricSet, subscribersCard: boolean): Record<Cha
     views: metrics.has('views'),
     subscribersGained: metrics.has('subscribersGained'),
     averageViewDuration: metrics.has('averageViewDuration'),
+    averageViewPercentage: metrics.has('averageViewPercentage'),
     impressions: metrics.has('impressions'),
     ctr: metrics.has('ctr'),
     subscribers: subscribersCard,
@@ -605,6 +641,7 @@ function chartsOnDaysOf(days: ChartDay[]): Record<ChartCard, boolean> {
     views: true,
     subscribersGained: daysCarry(days, 'subscribersGained'),
     averageViewDuration: daysCarryAverageViewDuration(days),
+    averageViewPercentage: daysCarryAverageViewPercentage(days),
     impressions: held,
     ctr: held,
     subscribers: daysCarry(days, 'netSubscribers'),
@@ -620,6 +657,7 @@ const summaryOnlyCharts: readonly ChartCard[] = [
   'views',
   'subscribersGained',
   'averageViewDuration',
+  'averageViewPercentage',
   'subscribers',
 ]
 
@@ -666,8 +704,7 @@ const cardCharts: Record<CardType, readonly ChartCard[]> = {
   views: ['views'],
   subscribersGained: ['subscribersGained'],
   averageViewDuration: ['averageViewDuration'],
-  // No chart until stillstats#635, so the card is no toggle and "Add a chart" offers it none.
-  averageViewPercentage: [],
+  averageViewPercentage: ['averageViewPercentage'],
   impressions: ['impressions'],
   ctr: ['ctr'],
   subscribers: ['subscribers'],

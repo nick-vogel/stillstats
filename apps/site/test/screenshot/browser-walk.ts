@@ -11215,6 +11215,10 @@ try {
                       )
                     }
                   }
+                  // Check the chart height and the table below it with Average viewed first.
+                  await chartsLanding(where, ['Average viewed'], problems, {
+                    path: '/app/?window=last28&card=averageViewPercentage',
+                  })
                   if (problems.length > 0) throw new Error(`${where}: ${problems.join('; ')}`)
                 } finally {
                   await preferencesCall('PUT', { layout: appliedCopyOf('everything') })
@@ -11612,10 +11616,11 @@ try {
       }
     }
     /** The headings of the landed charts, in order. */
-    const chartHeadingsShown = () =>
-      evaluate(
+    function chartHeadingsShown() {
+      return evaluate(
         `[...document.querySelectorAll('section.metric-charts .metric-chart h2')].map(({ textContent }) => textContent)`,
       ) as Promise<string[]>
+    }
     /** Waits until the landed charts are `headings`, in that order. */
     async function chartsShownAre(headings: string[], what: string): Promise<void> {
       let shown = await chartHeadingsShown()

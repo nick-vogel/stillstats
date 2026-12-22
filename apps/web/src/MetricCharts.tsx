@@ -29,6 +29,7 @@ import type { HoverCard } from './chart-slider.ts'
 import { historyStartIndexOf, historyText } from './history.ts'
 import {
   averageViewDurationHoverOf,
+  averageViewedHoverOf,
   type ChartCardChoice,
   chartHeadingOf,
   chartModesShownOf,
@@ -241,6 +242,18 @@ function plotsOf(
         series: stackedSeries.averageViewDuration,
         domain: yDomainOf(charts.averageViewDuration.top),
         cardOf: averageViewDurationHoverOf,
+      })
+    }
+    if (charts.averageViewPercentage && labels.averageViewPercentage) {
+      plots.push({
+        card: 'averageViewPercentage',
+        heading: chartHeadingOf('averageViewPercentage', mode, headingOptions),
+        legend: false,
+        topText: labels.averageViewPercentage.top,
+        bottomText: labels.averageViewPercentage.bottom,
+        series: stackedSeries.averageViewPercentage,
+        domain: yDomainOf(charts.averageViewPercentage.top),
+        cardOf: averageViewedHoverOf,
       })
     }
   }

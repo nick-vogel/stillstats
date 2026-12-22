@@ -630,3 +630,23 @@ describe('the upload markers under a grouping (stillstats#280)', () => {
     expect(new Set(lines.map((line) => line.style.left))).toEqual(new Set(['50%']))
   })
 })
+
+describe('Average viewed under a grouping (stillstats#635)', () => {
+  const days = daysOf('2026-09-07', 2, (day) =>
+    day.endsWith('07')
+      ? { averageViewPercentage: 20, engagedViews: 1, views: 900 }
+      : { averageViewPercentage: 140, engagedViews: 3, views: 100 },
+  )
+  test.each(['week', 'month', 'quarter'] as const)('weights a %s by engaged views', (grouping) => {
+    // The plain average is 80 and weighting by views gives 32.
+    expect(periodsOf(days, grouping)[0]?.point).toHaveProperty('averageViewPercentage', 110)
+  })
+
+  test('a period with no engaged views has zero, a missing field leaves no figure', () => {
+    const zero = days.map((day) => ({ ...day, engagedViews: 0 }))
+    expect(periodsOf(zero, 'week')[0]?.point).toHaveProperty('averageViewPercentage', 0)
+    expect(periodsOf([...days, ...daysOf('2026-09-09', 1)], 'week')[0]?.point).not.toHaveProperty(
+      'averageViewPercentage',
+    )
+  })
+})

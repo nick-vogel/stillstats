@@ -377,6 +377,26 @@ describe("the earlier range's line", () => {
   const accentLines = (nodes: readonly unknown[]) =>
     linesOf(nodes).filter(({ style }) => style?.stroke === 'var(--accent)')
 
+  test('Average viewed plots both lines above 100% without clipping or rescaling', () => {
+    const day = (averageViewPercentage: number) => ({ ...dayOf(1, 2), averageViewPercentage })
+    const scene = sceneWithEarlier(
+      [day(0), day(120)],
+      [day(160), day(80)],
+      'averageViewPercentage',
+      yDomainOf(160),
+    )
+    expect(accentLines(scene.nodes).map((line) => line.points)).toEqual([
+      [
+        [0, 0],
+        [size.width, size.height / 2],
+      ],
+      [
+        [0, size.height],
+        [size.width, size.height / 4],
+      ],
+    ])
+  })
+
   test("draws the earlier range's day k at the chosen range's day k", () => {
     const scene = sceneWithEarlier(
       [dayOf(0, 0), dayOf(5, 5), dayOf(10, 10)],

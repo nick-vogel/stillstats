@@ -97,6 +97,15 @@ export function daysCarryAverageViewDuration(days: ChartDay[]): boolean {
   return days.length > 0 && days.every((day) => averageViewDurationOf(day) !== null)
 }
 
+/** Already a percent, including values above 100 for uploads that loop. */
+export function averageViewPercentageOf(day: ChartDay): number | null {
+  return 'averageViewPercentage' in day ? (day.averageViewPercentage ?? null) : null
+}
+
+export function daysCarryAverageViewPercentage(days: ChartDay[]): boolean {
+  return days.length > 0 && days.every((day) => averageViewPercentageOf(day) !== null)
+}
+
 /** A day's subscribers gained, or null for a day that carries none, as a video's. */
 export function subscribersGainedOf(day: ChartDay): number | null {
   return 'subscribersGained' in day ? (day.subscribersGained ?? null) : null
