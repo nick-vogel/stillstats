@@ -128,6 +128,7 @@ import {
   toastCloseLabel,
   viewPreferenceOf,
   withCardsShown,
+  withHiddenCardsKept,
   writeQueue,
 } from './preferences.ts'
 import { refusalMessageOf } from './refusals.ts'
@@ -715,7 +716,8 @@ export function App({
   // columns, the nav and the layout dialog's mark read the draft's layout, and nothing is saved
   // until "Done".
   // A stored layout's cards a release flag hides are left out of what every screen reads
-  // (`withCardsShown`, stillstats#634), and nothing is saved back.
+  // (`withCardsShown`, stillstats#634), edit mode among them, and every save of an edit puts them
+  // back in their places (`withHiddenCardsKept`).
   const shownSaved = useMemo(
     () =>
       withCardsShown(
@@ -1184,7 +1186,8 @@ export function App({
   // dialog. `layout_saved_as_new` goes once the API saved it, with no name.
   async function saveLayoutAsNew(name: string): Promise<LayoutNameAnswer> {
     if (!editDraft) return 'done'
-    const layout = savedLayoutBodyOf(editDraft.layout)
+    const shown = savedLayoutBodyOf(editDraft.layout)
+    const layout = withHiddenCardsKept(shown, saved?.layout, hiddenCards)
     let created: SavedLayout | 'taken' | 'full'
     try {
       created = await createSavedLayout({ name, layout })
@@ -1196,7 +1199,7 @@ export function App({
     const { id } = created
     setSavedLayouts((list) => [...(list ?? []), created])
     // The latest render's, as edit mode's state may have moved while the save ran.
-    finishEditingNow.current(false, { ...layout, from: { saved: id } })
+    finishEditingNow.current(false, { ...shown, from: { saved: id } })
     track(layoutSavedAsNewEvent)
     return 'done'
   }
@@ -1211,7 +1214,9 @@ export function App({
     try {
       let updated: SavedLayout | 'taken' | 'full'
       try {
-        updated = await updateSavedLayout(source.id, { layout: savedLayoutBodyOf(draft) })
+        updated = await updateSavedLayout(source.id, {
+          layout: savedLayoutBodyOf(withHiddenCardsKept(draft, source.layout, hiddenCards)),
+        })
       } catch {
         showLayoutWriteFailure()
         return
@@ -1357,12 +1362,12 @@ export function App({
   async function finishEditing(returnFocus: boolean, finished?: Layout) {
     const draft = editDraft
     if (!draft) return
-    const layout = finished ?? draft.layout
+    const layout = withHiddenCardsKept(finished ?? draft.layout, saved?.layout, hiddenCards)
     // A first-run user holds no layout, so the Everything they saw in edit mode is a change to keep.
     // A failed read holds none either, but cannot tell that user from one with a layout.
     const changed =
       (serverPreferencesKnown && saved?.layout === undefined) ||
-      !sameLayout(layout, layoutOf(withCardsShown(saved ?? {}, hiddenCards)))
+      !sameLayout(layout, layoutOf(saved ?? {}))
     if (returnFocus && !finished && changed) {
       if (layoutSavingNow.current) return
       layoutSavingNow.current = true

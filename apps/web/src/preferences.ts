@@ -196,6 +196,26 @@ export function withCardsShown(saved: Preferences, hidden: ReadonlySet<CardType>
 }
 
 /**
+ * The layout to save from an edit made without the cards a release flag hides (stillstats#634):
+ * `edited`, with each hidden card of `stored`, the layout the save replaces, put back at its place
+ * there, or last when the edit left fewer cards. The edit is the same object when `stored` holds
+ * none.
+ */
+export function withHiddenCardsKept<L extends Readonly<Layout>>(
+  edited: L,
+  stored: Readonly<Layout> | undefined,
+  hidden: ReadonlySet<CardType>,
+): L {
+  const kept = (stored?.cards ?? []).flatMap((card, index) =>
+    hidden.has(card.type) ? [{ card, index }] : [],
+  )
+  if (kept.length === 0) return edited
+  const cards = [...edited.cards]
+  for (const { card, index } of kept) cards.splice(Math.min(index, cards.length), 0, card)
+  return { ...edited, cards }
+}
+
+/**
  * Whether the current layout holds the Subscribers card, which declares no metric, so its net
  * subscribers chart draws only while the layout holds it (stillstats#294).
  */

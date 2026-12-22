@@ -68,7 +68,9 @@ import {
   type ChartCard,
   type EntitlementsAnswer,
   type Layout,
+  type LayoutCard,
   type ListedChannel,
+  layoutFormatVersion,
   type Preferences,
   type SavedLayout,
   type StoredRetentionCurve,
@@ -15055,4 +15057,85 @@ describe('the Average viewed card (stillstats#634)', () => {
       )
     },
   )
+
+  // With the flag off the editor shows and edits only the cards it can draw, and every save puts a
+  // stored hidden card back where it stood, so turning the flag on again shows it as the creator
+  // left it. A saved layout and the current copy each keep their own.
+  describe('with the flag off, a save keeps the hidden card', () => {
+    const id = '00000000-0000-4000-9000-000000000001'
+    const hidden: LayoutCard = { type: 'averageViewPercentage', width: 5 }
+    const views: LayoutCard = { type: 'views', width: 4 }
+    const watch: LayoutCard = { type: 'watchTime', width: 4 }
+    const stored: Layout = {
+      version: layoutFormatVersion,
+      cards: [views, hidden, watch],
+      audience: true,
+      retention: true,
+    }
+    const savedCardsOf = (api: FakeApi) =>
+      savesOf(api).map((body) => (body as Preferences).layout?.cards)
+    async function editingFromSaved() {
+      const api = averageViewedApi(false, { ...stored, from: { saved: id } })
+      api.savedLayouts = [{ id, name: 'Weekly', layout: stored }]
+      const { container } = await render()
+      await startEditMode(container)
+      expect(editCardsIn(container).map((card) => card.dataset.cardType)).toEqual([
+        'views',
+        'watchTime',
+      ])
+      return { api, container }
+    }
+
+    test('"Save layout" with no edit writes the saved layout with its hidden card in its place', async () => {
+      const { api, container } = await editingFromSaved()
+
+      await click(buttonNamed(editBarIn(container), saveLayoutText))
+
+      expect(api.savedLayouts[0]?.layout.cards).toEqual([views, hidden, watch])
+      expect(savesOf(api)).toEqual([])
+    })
+
+    test('"Done" after a removal writes the current layout with its hidden card in its place, and the saved layout is untouched', async () => {
+      const { api, container } = await editingFromSaved()
+
+      await click(buttonLabelled(container, 'Remove Watch hours'))
+      await click(buttonNamed(editBarIn(container), 'Done'))
+
+      expect(savedCardsOf(api)).toEqual([[views, hidden]])
+      expect(api.savedLayouts[0]?.layout.cards).toEqual([views, hidden, watch])
+    })
+
+    test('"Save as new layout" after a move writes the copy with the hidden card in its place, and the flag on shows it', async () => {
+      const { api, container } = await editingFromSaved()
+
+      // Focus is on the first card: one place later.
+      await pressWith('ArrowRight')
+      await click(buttonNamed(editBarIn(container), saveAsNewLayoutText))
+      await nameLayoutIn('Monthly')
+
+      expect(api.savedLayouts.find(({ name }) => name === 'Monthly')?.layout.cards).toEqual([
+        watch,
+        hidden,
+        views,
+      ])
+      expect(savedCardsOf(api)).toEqual([[watch, hidden, views]])
+      rendered?.unmount()
+
+      api.clientSettings = { ...api.clientSettings, flags: { release_average_viewed: true } }
+      const { container: on } = await render()
+      expect(gridTypesIn(on).slice(0, 3)).toEqual(['watchTime', 'averageViewPercentage', 'views'])
+    })
+
+    test('"Start blank" from a layout whose only card is hidden, then a card added and "Done", keeps the hidden card', async () => {
+      const api = averageViewedApi(false, { ...stored, cards: [hidden] })
+      const { container } = await render()
+
+      await click(buttonNamed(emptyGridIn(container), 'Choose default layout'))
+      await click(buttonNamed(layoutStartIn(container), 'Start blank'))
+      await addCardFrom(buttonNamed(editBarIn(container), 'Add card'), 'Views')
+      await click(buttonNamed(editBarIn(container), 'Done'))
+
+      expect(savedCardsOf(api)).toEqual([[hidden, { type: 'views', width: expect.any(Number) }]])
+    })
+  })
 })
