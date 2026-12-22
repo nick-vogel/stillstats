@@ -35,6 +35,7 @@ import type {
 import {
   appliedCopyOf,
   defaultVideoWindow,
+  hiddenCardTypesOf,
   preferencesAnswerOf,
 } from '@creator-analytics/api-types'
 import {
@@ -126,6 +127,7 @@ import {
   themeOnViewOf,
   toastCloseLabel,
   viewPreferenceOf,
+  withCardsShown,
   writeQueue,
 } from './preferences.ts'
 import { refusalMessageOf } from './refusals.ts'
@@ -673,6 +675,11 @@ export function App({
   const phoneRetention = flagOf(clientSettings, 'release_phone_retention')
   // Whether the phone controls bar layout is on (stillstats#570).
   const phoneControls = flagOf(clientSettings, 'release_phone_controls')
+  // The card types the release flags hide, such as the Average viewed card while
+  // `release_average_viewed` is off (stillstats#634): the screens draw a layout without them,
+  // "Add card" offers none of them, and a built-in layout or a reset leaves them out. The same set
+  // for the same flags, so it never changes a dependency list by itself.
+  const hiddenCards = hiddenCardTypesOf((name) => flagOf(clientSettings, name))
   // Before useRoute, whose read of the address drops the parameter, so a reload thanks no one twice.
   const [supportThanks] = useState(() => supportThanksOf(window.location.search))
   const [route, navigate] = useRoute()
@@ -707,9 +714,15 @@ export function App({
   // In edit mode the whole app shows the draft at once (stillstats#129): the summary, the list's
   // columns, the nav and the layout dialog's mark read the draft's layout, and nothing is saved
   // until "Done".
+  // A stored layout's cards a release flag hides are left out of what every screen reads
+  // (`withCardsShown`, stillstats#634), and nothing is saved back.
   const shownSaved = useMemo(
-    () => (editDraft ? { ...(saved ?? {}), layout: editDraft.layout } : (saved ?? {})),
-    [saved, editDraft],
+    () =>
+      withCardsShown(
+        editDraft ? { ...(saved ?? {}), layout: editDraft.layout } : (saved ?? {}),
+        hiddenCards,
+      ),
+    [saved, editDraft, hiddenCards],
   )
   const screenSwitches = screenSwitchesOf(shownSaved)
   const metrics = metricSetOf(shownSaved)
@@ -850,10 +863,11 @@ export function App({
     }),
     [saved, confirmedSaved, confirmedNow, writePreferences, settled, navigate, saves, showSuccess],
   )
-  // What every screen reads: the preferences, with edit mode's draft as the layout while it lasts.
+  // What every screen reads: the preferences, with edit mode's draft as the layout while it lasts,
+  // without the cards a release flag hides, and those card types, which "Add card" leaves out.
   const shownPreferences = useMemo(
-    () => (editDraft ? { ...preferences, saved: shownSaved } : preferences),
-    [preferences, editDraft, shownSaved],
+    () => ({ ...preferences, saved: shownSaved, hiddenCards }),
+    [preferences, shownSaved, hiddenCards],
   )
 
   function openConsentScreen(request: ConsentRequest) {
@@ -1051,7 +1065,8 @@ export function App({
     resetSinceOpened.current = true
     // The server answers a reset with a copy of the Everything layout (stillstats#126), and the
     // comparison switch and the chart grouping at their defaults (stillstats#245).
-    const afterReset = preferencesAnswerOf({ layout: appliedCopyOf('everything') })
+    // Without the cards a release flag hides, as the server's own copy (stillstats#634).
+    const afterReset = preferencesAnswerOf({ layout: appliedCopyOf('everything', hiddenCards) })
     confirmed.current = afterReset
     setConfirmedSaved(afterReset)
     setServerPreferencesKnown(true)
@@ -1144,7 +1159,7 @@ export function App({
     if (pick.kind === 'builtIn') {
       const key: BuiltInLayoutKey = pick.key
       return {
-        layout: appliedCopyOf(key),
+        layout: appliedCopyOf(key, hiddenCards),
         view: key === 'revenue_only' ? ('revenue' as const) : ('everything' as const),
       }
     }
@@ -1256,7 +1271,11 @@ export function App({
       ? list
       : routeWithControl(list, { window: defaultVideoWindow })
     if (addressOf(onSummary) !== addressOf(route)) navigate(onSummary)
-    const draft = editDraft ?? editDraftOf(from ?? layoutOf(saved ?? {}))
+    // The layout on view, without the cards a release flag hides; a first-run user's Everything
+    // holds every card the flags show (stillstats#634).
+    const draft =
+      editDraft ??
+      editDraftOf(from ?? shownSaved.layout ?? appliedCopyOf('everything', hiddenCards))
     if (add) {
       applyEdit(addedTo(draft, add))
       return
@@ -1343,7 +1362,7 @@ export function App({
     // A failed read holds none either, but cannot tell that user from one with a layout.
     const changed =
       (serverPreferencesKnown && saved?.layout === undefined) ||
-      !sameLayout(layout, layoutOf(saved ?? {}))
+      !sameLayout(layout, layoutOf(withCardsShown(saved ?? {}, hiddenCards)))
     if (returnFocus && !finished && changed) {
       if (layoutSavingNow.current) return
       layoutSavingNow.current = true

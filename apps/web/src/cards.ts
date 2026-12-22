@@ -13,7 +13,7 @@ import { ctrTextOf, historyText } from './history.ts'
 import { everyMetric, type MetricSet, rpmShownIn } from './metric-set.ts'
 import { timeLabelOf } from './retention.ts'
 import { revenueText, rpmLineOf, rpmOf, wrappableMoneyTextOf } from './revenue.ts'
-import { noDataLabel } from './video-list.ts'
+import { noDataLabel, percentOf } from './video-list.ts'
 import { watchHoursTextOf } from './watch-hours.ts'
 
 /**
@@ -68,6 +68,9 @@ export const cardLabels = {
   views: 'Views',
   subscribersGained: 'Subscribers gained',
   averageViewDuration: 'Average view duration',
+  // The video list's own name for the figure, reused for the channel's card (stillstats#634), for
+  // Nick's approval word for word as the card's label.
+  averageViewPercentage: 'Average viewed',
   // The spec's name for the card (stillstats#152), for Nick's approval word for word.
   subscribers: 'Subscribers',
 }
@@ -165,6 +168,15 @@ export function averageViewDurationCardOf(seconds: number, locale?: string): Car
     text: timeLabelOf(seconds, locale),
     chart: 'averageViewDuration',
   }
+}
+
+/**
+ * YouTube's own average view percentage for the channel (stillstats#634), a percent as the video
+ * list writes one (`percentOf`), in full past 100%, as "134.2%". Nothing grades or colours it (ADR
+ * 0011). It has no chart until stillstats#635, so it toggles none.
+ */
+export function averageViewedCardOf(percent: number, locale?: string): Card {
+  return { label: cardLabels.averageViewPercentage, text: percentOf(percent, locale) }
 }
 
 /**

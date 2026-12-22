@@ -1,4 +1,8 @@
-import type { ErrorAnswer, PreferencesAnswer } from '@creator-analytics/api-types'
+import {
+  type ErrorAnswer,
+  hiddenCardTypesOf,
+  type PreferencesAnswer,
+} from '@creator-analytics/api-types'
 import type { Hono } from 'hono'
 import type { ApiDependencies } from '../app.ts'
 import {
@@ -19,11 +23,19 @@ function jsonOf(text: string): unknown {
   }
 }
 
-/** GET, PUT and DELETE /api/me/preferences: the signed-in user's own, outside any channel. */
+/**
+ * GET, PUT and DELETE /api/me/preferences: the signed-in user's own, outside any channel. A reset
+ * leaves out the card types the environment's release flags hide (stillstats#634).
+ */
 export function preferencesRoute(
   signedIn: Hono<SignedIn>,
-  { database, appVersions }: Pick<ApiDependencies, 'database' | 'appVersions'>,
+  {
+    database,
+    appVersions,
+    clientSettings,
+  }: Pick<ApiDependencies, 'database' | 'appVersions' | 'clientSettings'>,
 ): void {
+  const hidden = hiddenCardTypesOf((name) => clientSettings.flags[name] === true)
   signedIn.get('/me/preferences', async (c) => {
     const saved = await database.asUser(c.get('user').id, readPreferences)
     return c.json(saved satisfies PreferencesAnswer)
@@ -35,7 +47,7 @@ export function preferencesRoute(
     return c.json(saved satisfies PreferencesAnswer)
   })
   signedIn.delete('/me/preferences', async (c) => {
-    const saved = await database.asUser(c.get('user').id, clearPreferences)
+    const saved = await database.asUser(c.get('user').id, (tx) => clearPreferences(tx, hidden))
     return c.json(saved satisfies PreferencesAnswer)
   })
 }

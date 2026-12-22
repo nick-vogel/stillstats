@@ -23,7 +23,7 @@ import { eq } from 'drizzle-orm'
 import { describe, expect } from 'vitest'
 import type { Browser } from '../test/browser.ts'
 import { savePreferences, signIn } from '../test/flows.ts'
-import { startApi } from '../test/start-api.ts'
+import { productionWithFlags, startApi } from '../test/start-api.ts'
 import { savePreferences as savePreferenceValues } from './preferences.ts'
 
 // The app versions of the test build's release notes, fixtureContentRoot's.
@@ -153,6 +153,55 @@ describe('seam 1: the signed-in user’s preferences', () => {
     })
     expect(await read(browser)).toEqual({ status: 200, body: everything })
   })
+
+  // The Average viewed card (stillstats#634) sits behind `release_average_viewed`: a reset gives
+  // Everything with it only while the flag is on.
+  test.for([
+    ['on', true, ['averageViewDuration', 'averageViewPercentage', 'impressions']],
+    ['off', false, ['averageViewDuration', 'impressions']],
+  ] as const)(
+    'with release_average_viewed %s, DELETE sets the layout to Everything, holding the Average viewed card a third of the row wide right after average view duration only with the flag on',
+    async ([_state, on, around], { web }) => {
+      const api = await startApi(web, {
+        clientSettings: productionWithFlags({ release_average_viewed: on }),
+      })
+      const browser = await signIn(api, creator)
+
+      const response = await browser.fetch('/api/me/preferences', { method: 'DELETE' })
+
+      const { layout } = (await response.json()) as Preferences
+      const types = layout?.cards.map(({ type }) => type) ?? []
+      const at = types.indexOf('averageViewDuration')
+      expect(types.slice(at, at + around.length)).toEqual(around)
+      expect(layout?.cards.find(({ type }) => type === 'averageViewPercentage')).toEqual(
+        on ? { type: 'averageViewPercentage', width: 4 } : undefined,
+      )
+      expect(layout?.from).toEqual({ builtIn: 'everything' })
+      expect(await read(browser)).toEqual({ status: 200, body: { ...answerDefaults, layout } })
+    },
+  )
+
+  // The layout check takes the card with the flag on or off, so production's image, the flag off,
+  // reads a layout staging saved with it on (stillstats#634).
+  test.for([
+    ['on', true],
+    ['off', false],
+  ] as const)(
+    'with release_average_viewed %s, PUT of a layout holding the Average viewed card, at its minimum width, saves it as any card',
+    async ([_state, on], { web }) => {
+      const api = await startApi(web, {
+        clientSettings: productionWithFlags({ release_average_viewed: on }),
+      })
+      const browser = await signIn(api, creator)
+      const layout: Layout = {
+        ...mixedLayout,
+        cards: [...mixedLayout.cards, { type: 'averageViewPercentage', width: 3 }],
+      }
+
+      expect(await save(browser, { layout })).toMatchObject({ status: 200 })
+      expect(await read(browser)).toEqual({ status: 200, body: { ...answerDefaults, layout } })
+    },
+  )
 
   test('PUT of a layout holding the Subscribers card, at its minimum width, saves it as any card (stillstats#152)', async ({
     web,

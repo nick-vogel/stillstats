@@ -116,22 +116,23 @@ function spendAnalyticsQuotaToTheLastTwoQueries(web: WebDatabase) {
   return spendAnalyticsQuotaToTheLast(web, 2)
 }
 
+/** The metrics the channel's totals ask Google for, in the order they ask for them. */
+const totalsMetrics =
+  'engagedViews,views,estimatedMinutesWatched,subscribersGained,averageViewDuration,averageViewPercentage'
+
 /**
- * The Analytics queries that asked for the channel's totals, watch time, subscribers gained and
- * average view duration too, with no dimension.
+ * The Analytics queries that asked for the channel's totals, watch time, subscribers gained,
+ * average view duration and average view percentage too, with no dimension.
  */
 function totalsQueriesOf(api: StartedApi) {
   return api.google.analyticsRequests.filter(
-    (query) =>
-      !query.has('dimensions') &&
-      query.get('metrics') ===
-        'engagedViews,views,estimatedMinutesWatched,subscribersGained,averageViewDuration',
+    (query) => !query.has('dimensions') && query.get('metrics') === totalsMetrics,
   )
 }
 
 /** The metrics the channel's daily series asks Google for, in the order it asks for them. */
 const dayMetrics =
-  'engagedViews,views,estimatedMinutesWatched,subscribersGained,subscribersLost,averageViewDuration'
+  'engagedViews,views,estimatedMinutesWatched,subscribersGained,subscribersLost,averageViewDuration,averageViewPercentage'
 
 /**
  * The Analytics queries that asked for the channel's day by day numbers, with `dimensions=day`, its
@@ -157,6 +158,7 @@ function zeroDay(day: string) {
     subscribersGained: 0,
     subscribersLost: 0,
     averageViewDuration: 0,
+    averageViewPercentage: 0,
   }
 }
 
@@ -297,6 +299,7 @@ describe('seam 1: the channel summary over a calendar window or lifetime', () =>
           subscribersGained: 4,
           subscribersLost: 1,
           averageViewDuration: 280,
+          averageViewPercentage: 0,
         },
         '2026-10-03': { engagedViews: 7, views: 11, subscribersGained: 1, subscribersLost: 6 },
         '2026-10-04': {
@@ -326,6 +329,7 @@ describe('seam 1: the channel summary over a calendar window or lifetime', () =>
         subscribersGained: 4,
         subscribersLost: 1,
         averageViewDuration: 280,
+        averageViewPercentage: 0,
       },
       zeroDay('2026-10-02'),
       {
@@ -336,6 +340,7 @@ describe('seam 1: the channel summary over a calendar window or lifetime', () =>
         subscribersGained: 1,
         subscribersLost: 6,
         averageViewDuration: 0,
+        averageViewPercentage: 0,
       },
       {
         day: '2026-10-04',
@@ -345,6 +350,7 @@ describe('seam 1: the channel summary over a calendar window or lifetime', () =>
         subscribersGained: 0,
         subscribersLost: 0,
         averageViewDuration: 180,
+        averageViewPercentage: 0,
       },
     ])
     // The new figures ride in the one day by day query the series already sends, the six metrics
@@ -377,6 +383,7 @@ describe('seam 1: the channel summary over a calendar window or lifetime', () =>
           subscribersGained: 2,
           subscribersLost: 3,
           averageViewDuration: 280,
+          averageViewPercentage: 0,
         },
       },
     })
@@ -404,6 +411,7 @@ describe('seam 1: the channel summary over a calendar window or lifetime', () =>
       subscribersGained: 2,
       subscribersLost: 3,
       averageViewDuration: 280,
+      averageViewPercentage: 0,
     })
     expect(dailyQueriesOf(api, { filtered: false })).toHaveLength(1)
   })
@@ -668,6 +676,7 @@ describe('seam 1: the channel summary of one format', () => {
         subscribersGained: 6,
         subscribersLost: 2,
         averageViewDuration: 250,
+        averageViewPercentage: 0,
         estimatedRevenue: 0.9,
         estimatedAdRevenue: 0.75,
         estimatedRedPartnerRevenue: 0,
@@ -691,6 +700,7 @@ describe('seam 1: the channel summary of one format', () => {
         subscribersGained: 3,
         subscribersLost: 0,
         averageViewDuration: 21,
+        averageViewPercentage: 0,
         estimatedRevenue: 0.2,
         estimatedAdRevenue: 0.15,
         estimatedRedPartnerRevenue: 0,
@@ -714,6 +724,7 @@ describe('seam 1: the channel summary of one format', () => {
         subscribersGained: 0,
         subscribersLost: 0,
         averageViewDuration: 0,
+        averageViewPercentage: 0,
         estimatedRevenue: 0.1,
         estimatedAdRevenue: 0.1,
         estimatedRedPartnerRevenue: 0,
@@ -770,6 +781,7 @@ describe('seam 1: the channel summary of one format', () => {
         subscribersGained: 12,
         subscribersLost: 15,
         averageViewDuration: 190,
+        averageViewPercentage: 0,
       })
     }
   })
@@ -1580,6 +1592,7 @@ describe('seam 1: revenue in the channel summary', () => {
       subscribersGained: 0,
       subscribersLost: 0,
       averageViewDuration: 0,
+      averageViewPercentage: 0,
       estimatedRevenue: 0,
       estimatedAdRevenue: 0,
       estimatedRedPartnerRevenue: 0,
@@ -1596,6 +1609,7 @@ describe('seam 1: revenue in the channel summary', () => {
         subscribersGained: 0,
         subscribersLost: 0,
         averageViewDuration: 0,
+        averageViewPercentage: 0,
         estimatedRevenue: 0,
         estimatedAdRevenue: 0,
         estimatedRedPartnerRevenue: 0,
@@ -1608,6 +1622,7 @@ describe('seam 1: revenue in the channel summary', () => {
         subscribersGained: 0,
         subscribersLost: 0,
         averageViewDuration: 0,
+        averageViewPercentage: 0,
         estimatedRevenue: 2.5,
         estimatedAdRevenue: 2,
         estimatedRedPartnerRevenue: 0.25,
@@ -1620,6 +1635,7 @@ describe('seam 1: revenue in the channel summary', () => {
         subscribersGained: 0,
         subscribersLost: 0,
         averageViewDuration: 0,
+        averageViewPercentage: 0,
         estimatedRevenue: 1,
         estimatedAdRevenue: 0,
         estimatedRedPartnerRevenue: 0,
@@ -1632,6 +1648,7 @@ describe('seam 1: revenue in the channel summary', () => {
         subscribersGained: 0,
         subscribersLost: 0,
         averageViewDuration: 0,
+        averageViewPercentage: 0,
         estimatedRevenue: 0,
         estimatedAdRevenue: 0,
         estimatedRedPartnerRevenue: 0,
@@ -2220,6 +2237,7 @@ describe('seam 1: the earlier range of the channel summary', () => {
         estimatedMinutesWatched: 12,
         subscribersGained: 25,
         averageViewDuration: 31,
+        averageViewPercentage: 0,
         revenue: { estimatedRevenue: 1.75, currency: 'EUR' },
       },
       daily: expect.any(Array),
@@ -2486,6 +2504,7 @@ describe("seam 1: the earlier range's days, for the charts' earlier line (stills
         subscribersGained: 3,
         subscribersLost: 1,
         averageViewDuration: 25,
+        averageViewPercentage: 0,
         ...noRevenue,
       },
       { ...zeroDay('2026-09-23'), ...noRevenue, estimatedRevenue: 0.5, estimatedAdRevenue: 0.4 },
@@ -2905,4 +2924,197 @@ describe('last12months and last24months on the channel summary (stillstats#496)'
       expect(api.google.analyticsRequests).toHaveLength(0)
     },
   )
+})
+
+// YouTube's own average view percentage for the channel (stillstats#634), asked for in the two
+// reads the summary already sends of the range and of the earlier range. The fake answers it as its
+// fixture holds it, a percent with its decimals, so these tests cannot show Google's real figure,
+// that it passes 100 on a looping Short, or that Google takes it beside the other metrics for every
+// format and with each format's filter: the live check of 2026-12-21 recorded on stillstats#634
+// showed it does, and Nick reading his own channel's Average viewed card on staging against
+// Studio's figure covers any change since.
+describe("seam 1: YouTube's own average view percentage (stillstats#634)", () => {
+  // Last 7 days ends on 2026-10-04, the last processed day, so its earlier range is these days.
+  const range = { from: '2026-09-28', to: '2026-10-04' }
+  const earlier = { from: '2026-09-21', to: '2026-09-27' }
+  const percentChannel: FakeChannel = {
+    ...channel,
+    totals: {
+      engagedViews: 1200,
+      views: 3400,
+      estimatedMinutesWatched: 4500,
+      subscribersGained: 46,
+      averageViewDuration: 212,
+      averageViewPercentage: 134.2,
+    },
+    totalsByRange: {
+      [`${earlier.from}..${earlier.to}`]: {
+        engagedViews: 900,
+        views: 2500,
+        estimatedMinutesWatched: 3000,
+        subscribersGained: 30,
+        averageViewDuration: 190,
+        averageViewPercentage: 38.6,
+      },
+    },
+    days: {
+      '2026-09-22': { engagedViews: 40, views: 60, averageViewPercentage: 96.4 },
+      '2026-10-01': { engagedViews: 5, views: 9, averageViewPercentage: 22.5 },
+      // The channel's latest row, so Last 7 days ends on the last processed day.
+      '2026-10-04': { engagedViews: 3, views: 4, averageViewPercentage: 61.8 },
+    },
+  }
+
+  /** Each day's average view percentage, by day. */
+  function percentByDay(days: { day: string; averageViewPercentage?: number }[] | undefined) {
+    return Object.fromEntries((days ?? []).map((day) => [day.day, day.averageViewPercentage]))
+  }
+
+  test("the answer carries the range's, the earlier range's and each day's figure as Google returned it, and 0 for a day YouTube has no row for, from the queries the summary already sends", async ({
+    web,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startSummaryApi(web)
+    const { browser, channelId } = await connectedCreator(api, percentChannel)
+    api.google.setLastProcessedDay(range.to)
+
+    const summary = await readSummary(browser, channelId, { window: 'last7' })
+
+    expect(summary.status).toBe(200)
+    expect(summary.body.averageViewPercentage).toBe(134.2)
+    expect(summary.body.earlier?.totals?.averageViewPercentage).toBe(38.6)
+    expect(percentByDay(summary.body.daily)).toEqual({
+      '2026-09-28': 0,
+      '2026-09-29': 0,
+      '2026-09-30': 0,
+      '2026-10-01': 22.5,
+      '2026-10-02': 0,
+      '2026-10-03': 0,
+      '2026-10-04': 61.8,
+    })
+    expect(percentByDay(summary.body.earlier?.daily)).toEqual({
+      '2026-09-21': 0,
+      '2026-09-22': 96.4,
+      '2026-09-23': 0,
+      '2026-09-24': 0,
+      '2026-09-25': 0,
+      '2026-09-26': 0,
+      '2026-09-27': 0,
+    })
+    // It rides in the totals and the daily series of each range, which already ask for average view
+    // duration, and in no query of its own: the last processed day's probe asks the video list's
+    // metrics, this among them, as it did before. The cold summary's count of queries is the test
+    // of stillstats#281 above, unchanged.
+    const asking = api.google.analyticsRequests.filter((query) => {
+      const metrics = query.get('metrics')?.split(',') ?? []
+      return metrics.includes('averageViewPercentage') && metrics.includes('averageViewDuration')
+    })
+    expect(
+      asking.map((query) => [
+        query.get('startDate'),
+        query.get('dimensions'),
+        query.get('metrics'),
+      ]),
+    ).toEqual(
+      expect.arrayContaining([
+        [range.from, null, `${totalsMetrics}`],
+        [range.from, 'day', dayMetrics],
+        [earlier.from, null, `${totalsMetrics}`],
+        [earlier.from, 'day', dayMetrics],
+      ]),
+    )
+    expect(asking).toHaveLength(4)
+  })
+
+  test.for(['video', 'short', 'live'] as const)(
+    "with the %s format, the range's figure is that format's, asked for with its filter",
+    async (format, { web, clock }) => {
+      clock.set(noonToday)
+      const api = await startSummaryApi(web)
+      const percentOf = { video: 41.3, short: 118.9, live: 12.4 }
+      const contentType = { video: 'videoOnDemand', short: 'shorts', live: 'liveStream' } as const
+      const { browser, channelId } = await connectedCreator(api, {
+        ...channel,
+        formats: {
+          [contentType[format]]: {
+            totals: { engagedViews: 10, views: 20, averageViewPercentage: percentOf[format] },
+          },
+        },
+      })
+      await savePreferences(browser, noEarlierRange)
+      api.google.setLastProcessedDay(range.to)
+
+      const summary = await readSummary(browser, channelId, { window: 'last7', format })
+
+      expect(summary.body.averageViewPercentage).toBe(percentOf[format])
+      expect(totalsQueriesOf(api).map((query) => query.get('filters'))).toEqual([
+        `creatorContentType==${contentType[format]}`,
+      ])
+    },
+  )
+
+  // The keys the four reads were cached under by the previous release, whose values carry no
+  // average view percentage: the range's two reads at their third version, and the earlier range's
+  // two under their names alone.
+  test('values the previous release cached under the four reads still end in a whole answer, each figure read again from Google', async ({
+    web,
+    worker,
+    clock,
+  }) => {
+    clock.set(noonToday)
+    const api = await startSummaryApi(web)
+    const { browser, channelId } = await connectedCreator(api, percentChannel)
+    api.google.setLastProcessedDay(range.to)
+    const oldTotals = {
+      engagedViews: 99,
+      views: 99,
+      estimatedMinutesWatched: 99,
+      subscribersGained: 99,
+      averageViewDuration: 99,
+    }
+    const oldDays = (from: string) => [
+      {
+        day: from,
+        engagedViews: 99,
+        views: 99,
+        estimatedMinutesWatched: 99,
+        subscribersGained: 99,
+        subscribersLost: 99,
+        averageViewDuration: 99,
+      },
+    ]
+    const cached = [
+      [`channelTotals:v3:${range.from}:${range.to}`, oldTotals],
+      [`channelDailySeries:v3:${range.from}:${range.to}`, oldDays(range.from)],
+      [`earlierChannelTotals:${earlier.from}:${earlier.to}`, oldTotals],
+      [`earlierChannelDailySeries:${earlier.from}:${earlier.to}`, oldDays(earlier.from)],
+    ] as const
+    await worker.forChannel(channelId, (tx) =>
+      tx.sql.insert(readCache).values(
+        cached.map(([key, value]) => ({
+          channelId,
+          key,
+          payload: { value },
+          fetchedAt: tx.now,
+          expiresAt: new Date(tx.now.getTime() + 6 * hourMs),
+        })),
+      ),
+    )
+
+    const summary = await readSummary(browser, channelId, { window: 'last7' })
+
+    expect(summary.status).toBe(200)
+    expect(summary.body).toMatchObject({ engagedViews: 1200, averageViewPercentage: 134.2 })
+    expect(summary.body.earlier?.totals).toMatchObject({
+      engagedViews: 900,
+      averageViewPercentage: 38.6,
+    })
+    expect(percentByDay(summary.body.daily)['2026-10-01']).toBe(22.5)
+    expect(percentByDay(summary.body.earlier?.daily)['2026-09-22']).toBe(96.4)
+    for (const day of [...summary.body.daily, ...(summary.body.earlier?.daily ?? [])]) {
+      expect(day.averageViewPercentage).toEqual(expect.any(Number))
+      expect(day.engagedViews).not.toBe(99)
+    }
+  })
 })

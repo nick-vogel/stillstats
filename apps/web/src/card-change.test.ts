@@ -702,6 +702,69 @@ describe("the impressions, CTR and average view duration cards' change (stillsta
   })
 })
 
+// The Average viewed card's change (stillstats#634): YouTube's own average view percentage of the
+// earlier range subtracted from the range's in percentage points, as the CTR card's, and never a
+// percent of a percent. The fake API answers 41.3 for the range, with the flag on and the card in
+// the layout.
+describe("the Average viewed card's change (stillstats#634)", () => {
+  /** A comparing creator whose layout holds the card, with this earlier figure over these views. */
+  function averageViewedApi(earlierPercent: number | undefined, views = 1400): FakeApi {
+    const totals = totalsOf(1000, views, 600, 40, 5)
+    const api = comparingApi(
+      {
+        ...previous28,
+        totals:
+          earlierPercent === undefined
+            ? totals
+            : { ...totals, averageViewPercentage: earlierPercent },
+      },
+      { release_average_viewed: true },
+    )
+    api.preferences = { ...api.preferences, layout: appliedCopyOf('everything', new Set()) }
+    api.summaryAverageViewPercentage = { all: 41.3 }
+    return api
+  }
+
+  test.for([
+    ['a rise', 40.3, { shown: '+1.0 pt', spoken: 'Up 1.0 point on the previous 28 days' }],
+    ['a fall', 43.8, { shown: '−2.5 pt', spoken: 'Down 2.5 points on the previous 28 days' }],
+    ['no change', 41.3, { shown: '0.0 pt', spoken: 'No change from the previous 28 days' }],
+    [
+      'a difference under a tenth of a point',
+      41.26,
+      { shown: '0.0 pt', spoken: 'No change from the previous 28 days' },
+    ],
+    // 41.3 over 31.3 is a rise of 31.9%, and 10 times 100 is 1,000: the line is neither.
+    [
+      'a rise of 10 points',
+      31.3,
+      { shown: '+10.0 pt', spoken: 'Up 10.0 points on the previous 28 days' },
+    ],
+  ] as const)('for %s, the line is the difference in points', async ([_case, before, line]) => {
+    averageViewedApi(before)
+
+    expect((await changeLinesIn()).averageViewPercentage).toEqual(line)
+  })
+
+  test('with no views in the earlier range, the line is a dash, as for average view duration', async () => {
+    averageViewedApi(0, 0)
+
+    expect((await changeLinesIn()).averageViewPercentage).toEqual({
+      shown: '–',
+      spoken: 'No figure for the previous 28 days',
+    })
+  })
+
+  test('earlier totals with no figure, as from the previous API image, read "Unavailable"', async () => {
+    averageViewedApi(undefined)
+
+    expect((await changeLinesIn()).averageViewPercentage).toEqual({
+      shown: 'Unavailable',
+      spoken: 'Previous 28 days unavailable',
+    })
+  })
+})
+
 // stillstats#277: the change line's place. happy-dom lays nothing out, so no test here sees the
 // place itself, that the placeholder holds it, or that the line takes one line at a card's width:
 // the browser walk measures those in Chrome, and Nick's check of the summary at 1440x900 and 375px

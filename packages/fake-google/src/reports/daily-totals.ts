@@ -14,7 +14,8 @@ type DayMetric = keyof VideoNumbers | keyof ChannelNumbers
 
 /**
  * The metrics a channel day answers: the video numbers, which the last processed day's query asks
- * for, and the channel summary's subscribers lost and average view duration.
+ * for, average view percentage among them, and the channel summary's subscribers lost and average
+ * view duration.
  */
 const dayMetricNames: DayMetric[] = [...videoMetricNames, 'subscribersLost', 'averageViewDuration']
 
@@ -26,6 +27,7 @@ const heldDayMetrics: (keyof ChannelNumbers)[] = [
   'subscribersGained',
   'subscribersLost',
   'averageViewDuration',
+  'averageViewPercentage',
 ]
 
 /** The query's metrics, when each is one a channel day answers. */

@@ -666,6 +666,8 @@ const cardCharts: Record<CardType, readonly ChartCard[]> = {
   views: ['views'],
   subscribersGained: ['subscribersGained'],
   averageViewDuration: ['averageViewDuration'],
+  // No chart until stillstats#635, so the card is no toggle and "Add a chart" offers it none.
+  averageViewPercentage: [],
   impressions: ['impressions'],
   ctr: ['ctr'],
   subscribers: ['subscribers'],

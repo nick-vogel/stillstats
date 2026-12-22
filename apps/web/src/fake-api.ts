@@ -22,6 +22,7 @@ import {
   type Device,
   type EntitlementsAnswer,
   type Gender,
+  hiddenCardTypesOf,
   type ListedChannel,
   type MeAnswer,
   type OperatingSystem,
@@ -173,6 +174,16 @@ const summaryWindows = videoWindows.filter(
   (window): window is SummaryWindow => !windowsAfterPublish.some((each) => each === window),
 )
 
+/** The summary's average view percentage for the query's format, or nothing when none is set. */
+function averageViewPercentageOf(
+  byFormat: FakeApi['summaryAverageViewPercentage'],
+  query: URLSearchParams,
+): Pick<ChannelSummaryAnswer, 'averageViewPercentage'> {
+  const format = videoFormatFilters.find((each) => each === query.get('format')) ?? 'all'
+  const figure = byFormat?.[format]
+  return figure === undefined ? {} : { averageViewPercentage: figure }
+}
+
 function summaryOf(
   {
     creationDay,
@@ -184,6 +195,7 @@ function summaryOf(
     summarySubscriberTotal,
     summaryEarlier,
     summaryEveryFormatSubscribers,
+    summaryAverageViewPercentage,
     preferences,
     fromCache,
   }: Pick<
@@ -197,6 +209,7 @@ function summaryOf(
     | 'summarySubscriberTotal'
     | 'summaryEarlier'
     | 'summaryEveryFormatSubscribers'
+    | 'summaryAverageViewPercentage'
     | 'preferences'
     | 'fromCache'
   >,
@@ -216,6 +229,7 @@ function summaryOf(
     estimatedMinutesWatched: 738,
     subscribersGained: 46,
     averageViewDuration: 212,
+    ...averageViewPercentageOf(summaryAverageViewPercentage, query),
     revenue: summaryRevenue,
     daily: summaryDays,
     uploads: summaryUploads,
@@ -529,6 +543,12 @@ export interface FakeApi {
    * unless set, as with the comparison off.
    */
   summaryEarlier?: ChannelSummaryAnswer['earlier']
+  /**
+   * YouTube's own average view percentage the channel summary answers for each format the query
+   * asks for, a percent as Google gives it (stillstats#634): absent unless set, when the answer
+   * leaves it out, as the previous API image's did, and for a format the record leaves out.
+   */
+  summaryAverageViewPercentage?: Partial<Record<VideoFormatFilter, number>>
   /**
    * A paid channel's history ends, which the list answers in every window: absent unless set, as
    * for a free channel. Set `videos` with the history fields on every row along with it, as the
@@ -1008,7 +1028,9 @@ function answerOf(api: FakeApi, { method, path, query, body }: FakeRequest): Ans
     return ok(preferencesAnswerOf(api.preferences))
   }
   if (route === 'DELETE /api/me/preferences') {
-    api.preferences = { layout: appliedCopyOf('everything') }
+    // A copy of Everything without the cards the client settings' flags hide, as the API's reset.
+    const hidden = hiddenCardTypesOf((name) => api.clientSettings.flags?.[name] === true)
+    api.preferences = { layout: appliedCopyOf('everything', hidden) }
     return ok(preferencesAnswerOf(api.preferences))
   }
   const savedLayoutsAnswer = savedLayoutsAnswerOf(api, { method, path, query, body })

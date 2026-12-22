@@ -1,5 +1,6 @@
 import {
   appliedCopyOf,
+  type CardType,
   chartCards,
   chartGroupings,
   chartModes,
@@ -142,10 +143,14 @@ export async function savePreferences(
 
 /**
  * Clears every saved preference, the dismissals and the marker included, and sets the current
- * layout to a copy of Everything, which a reset leaves rather than no layout (stillstats#126).
+ * layout to a copy of Everything, which a reset leaves rather than no layout (stillstats#126),
+ * without the card types a release flag hides (`hidden`, `hiddenCardTypesOf`, stillstats#634).
  * Both run in the caller's transaction, so no read sees the row gone.
  */
-export async function clearPreferences(tx: Scoped<'user'>): Promise<Preferences> {
+export async function clearPreferences(
+  tx: Scoped<'user'>,
+  hidden: ReadonlySet<CardType>,
+): Promise<Preferences> {
   await tx.sql.delete(preferences).where(isScopeUsersRow)
-  return savePreferences(tx, { layout: appliedCopyOf('everything') })
+  return savePreferences(tx, { layout: appliedCopyOf('everything', hidden) })
 }

@@ -156,6 +156,13 @@ export interface ChannelDay extends Partial<RevenueAmounts> {
    * reads.
    */
   averageViewDuration?: number
+  /**
+   * YouTube's own average view percentage on the day, a percent: 22.5 is 22.5%, never a share from
+   * 0 to 1, and it can pass 100, as on a Short that loops. 0 on a day YouTube reports no numbers
+   * for, as every figure of such a day is (stillstats#634). Optional so a day of an answer from
+   * before the field still reads.
+   */
+  averageViewPercentage?: number
   /** Thumbnail impressions on the day, from the stored history. */
   impressions?: number
   /** The day's impressions click-through rate, from 0 to 1; null on a day with no impressions. */
@@ -230,6 +237,11 @@ export interface EarlierTotals {
   subscribersGained: number
   /** In seconds, YouTube's own (ADR 0013). */
   averageViewDuration: number
+  /**
+   * YouTube's own average view percentage, a percent, as the summary's `averageViewPercentage` is
+   * (stillstats#634). Optional so the earlier totals of an answer from before the field still read.
+   */
+  averageViewPercentage?: number
   /** Its estimated revenue, or why it carries none, as the summary's `revenue` says. */
   revenue: EarlierRevenue | RevenueRefusal
   /**
@@ -304,6 +316,15 @@ export interface ChannelSummaryAnswer extends Freshness, RangeBounds {
    * out from the watch time and the views (ADR 0013).
    */
   averageViewDuration: number
+  /**
+   * YouTube's own average view percentage for the channel over the window, a percent: 22.5 is
+   * 22.5%, never a share from 0 to 1, and it can pass 100, as on a Short that loops. Never worked
+   * out from other figures, and never added, averaged or divided (ADR 0013). The answer carries it
+   * whether `release_average_viewed` is on or off: the web app alone hides it (stillstats#634).
+   * Optional so an answer from before the field, as from the previous API image during a deploy,
+   * still reads.
+   */
+  averageViewPercentage?: number
   /** The channel's revenue, or why it carries none. */
   revenue: ChannelRevenue | RevenueRefusal
   /**

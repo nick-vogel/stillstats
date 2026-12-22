@@ -12,7 +12,8 @@ import { rowsOf } from './rows.ts'
 
 /**
  * The metric lists the fake answers: the channel's watch time is asked for or left out, and the
- * channel summary's totals add subscribers gained and average view duration.
+ * channel summary's totals add subscribers gained, average view duration and average view
+ * percentage (stillstats#634).
  */
 const totalsMetrics: Record<string, (keyof ChannelNumbers)[]> = {
   'engagedViews,views': ['engagedViews', 'views'],
@@ -21,13 +22,15 @@ const totalsMetrics: Record<string, (keyof ChannelNumbers)[]> = {
     'views',
     'estimatedMinutesWatched',
   ],
-  'engagedViews,views,estimatedMinutesWatched,subscribersGained,averageViewDuration': [
-    'engagedViews',
-    'views',
-    'estimatedMinutesWatched',
-    'subscribersGained',
-    'averageViewDuration',
-  ],
+  'engagedViews,views,estimatedMinutesWatched,subscribersGained,averageViewDuration,averageViewPercentage':
+    [
+      'engagedViews',
+      'views',
+      'estimatedMinutesWatched',
+      'subscribersGained',
+      'averageViewDuration',
+      'averageViewPercentage',
+    ],
 }
 
 function totalsMetricsOf(query: URLSearchParams): (keyof ChannelNumbers)[] | undefined {
@@ -36,8 +39,8 @@ function totalsMetricsOf(query: URLSearchParams): (keyof ChannelNumbers)[] | und
 }
 
 /**
- * The whole channel's engaged views and views, and its watch time, subscribers gained and average
- * view duration when asked, over a date range, or one format's with a `creatorContentType==`
+ * The whole channel's engaged views and views, and its watch time, subscribers gained, average view
+ * duration and average view percentage when asked, over a date range, or one format's with a `creatorContentType==`
  * filter: no dimension. The fixture's totals over that exact range when it holds them.
  */
 export const channelTotals: Report = {

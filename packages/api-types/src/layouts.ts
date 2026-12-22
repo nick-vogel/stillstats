@@ -1,6 +1,10 @@
+import type { FlagName } from './flags.ts'
+
 /**
  * A metric the screens can show, under the key the code already gives it: the chart card and the
- * video list's column name watch time `watchTime`.
+ * video list's column name watch time `watchTime`. `averageViewPercentage` is the channel
+ * summary's Average viewed card's alone (stillstats#634): the video list, one video's screen and
+ * Retention show their own "Average viewed" by `averageViewDuration`, never by it.
  */
 export type Metric =
   | 'engagedViews'
@@ -11,6 +15,7 @@ export type Metric =
   | 'impressions'
   | 'ctr'
   | 'averageViewDuration'
+  | 'averageViewPercentage'
 
 /** The columns of the channel summary's grid on a wide screen, the widest any card can be. */
 export const gridColumns = 12
@@ -61,6 +66,13 @@ export const cardTypes = {
   revenue: { metrics: ['revenue'], group: 'metric', minWidth: 3, rows: 1 },
   views: { metrics: ['views'], group: 'metric', minWidth: 3, rows: 1 },
   averageViewDuration: { metrics: ['averageViewDuration'], group: 'metric', minWidth: 3, rows: 1 },
+  // YouTube's own average view percentage for the channel, Average viewed (stillstats#634).
+  averageViewPercentage: {
+    metrics: ['averageViewPercentage'],
+    group: 'metric',
+    minWidth: 3,
+    rows: 1,
+  },
   impressions: { metrics: ['impressions'], group: 'metric', minWidth: 3, rows: 1 },
   ctr: { metrics: ['ctr'], group: 'metric', minWidth: 3, rows: 1 },
   subscribers: { metrics: [], group: 'subscribers', minWidth: 3, rows: 1 },
@@ -84,6 +96,46 @@ export type MetricCardType = {
 /** Whether a card type is a metric card: one that declares a metric, whatever its group. */
 export function isMetricCard(type: CardType): type is MetricCardType {
   return cardTypes[type].metrics.length > 0
+}
+
+/**
+ * The card types a release flag still hides, each under its flag (eng-pipeline#87). With its flag
+ * off, "Add card" does not offer the type, applying a built-in layout or a reset leaves it out
+ * (`appliedCopyOf`), and the web app draws a stored layout that holds it without it, and does not
+ * rewrite the layout. The layout check (`isLayout`) takes it with the flag on or off, so an image
+ * with the flag off reads a layout saved while it was on. Each entry leaves with its flag's
+ * removal ticket.
+ */
+export const flaggedCardTypes = {
+  averageViewPercentage: 'release_average_viewed',
+} as const satisfies Partial<Record<CardType, FlagName>>
+
+/** Every card type a release flag hides, as with every flag at its default, off. */
+const everyFlaggedCardType: ReadonlySet<CardType> = new Set(
+  Object.keys(flaggedCardTypes) as CardType[],
+)
+
+const noCardType: ReadonlySet<CardType> = new Set()
+
+/**
+ * The card types the flags hide (`flaggedCardTypes`): each one whose release flag `flagOn` reads
+ * off. With every flag off, or on, the same set each time, so a caller can compare two reads.
+ */
+export function hiddenCardTypesOf(flagOn: (name: FlagName) => boolean): ReadonlySet<CardType> {
+  const entries = Object.entries(flaggedCardTypes) as [CardType, FlagName][]
+  const hidden = entries.filter(([, flag]) => !flagOn(flag)).map(([type]) => type)
+  if (hidden.length === 0) return noCardType
+  if (hidden.length === everyFlaggedCardType.size) return everyFlaggedCardType
+  return new Set(hidden)
+}
+
+/** The layout without the cards of the types `hidden` names: the same layout when it holds none. */
+export function layoutWithout<L extends Readonly<Layout>>(
+  layout: L,
+  hidden: ReadonlySet<CardType>,
+): L {
+  if (!layout.cards.some(({ type }) => hidden.has(type))) return layout
+  return { ...layout, cards: layout.cards.filter(({ type }) => !hidden.has(type)) }
 }
 
 /** The keys of the built-in layouts, the ones the app defines in code. */
@@ -138,8 +190,11 @@ export const maxLayoutCards = 32
  * stillstats#127), with a row of the views, subscribers gained and average view duration cards
  * under its first (stillstats#133): those six and "Get more views" a third of the row each, and the
  * charts and the numbers table the whole row. Impressions, CTR and the Subscribers card
- * (stillstats#152) make a row of thirds. Migration 0051 wrote these layouts as JSON before the
- * Subscribers card, with impressions and CTR half each; a stored copy keeps what it was given.
+ * (stillstats#152) make a row of thirds. The Average viewed card (stillstats#634) follows average
+ * view duration at a third, so impressions and CTR share its row and the Subscribers card takes
+ * one of its own; it shows only with its flag on (`flaggedCardTypes`). Migration 0051 wrote these
+ * layouts as JSON before the Subscribers card, with impressions and CTR half each; a stored copy
+ * keeps what it was given.
  */
 export const builtInLayouts: Readonly<Record<BuiltInLayoutKey, Readonly<Layout>>> = {
   everything: {
@@ -151,6 +206,7 @@ export const builtInLayouts: Readonly<Record<BuiltInLayoutKey, Readonly<Layout>>
       { type: 'views', width: 4 },
       { type: 'subscribersGained', width: 4 },
       { type: 'averageViewDuration', width: 4 },
+      { type: 'averageViewPercentage', width: 4 },
       { type: 'impressions', width: 4 },
       { type: 'ctr', width: 4 },
       { type: 'subscribers', width: 4 },
@@ -176,9 +232,16 @@ export const builtInLayouts: Readonly<Record<BuiltInLayoutKey, Readonly<Layout>>
   },
 }
 
-/** A copy of a built-in layout, as applying it stores one: nothing in it is shared with the definition. */
-export function appliedCopyOf(key: BuiltInLayoutKey): Layout {
-  return structuredClone(builtInLayouts[key]) as Layout
+/**
+ * A copy of a built-in layout, as applying it or a reset stores one: nothing in it is shared with
+ * the definition. It leaves out the card types `hidden` names (`hiddenCardTypesOf`), by default
+ * every one a release flag hides, as with every flag off.
+ */
+export function appliedCopyOf(
+  key: BuiltInLayoutKey,
+  hidden: ReadonlySet<CardType> = everyFlaggedCardType,
+): Layout {
+  return layoutWithout(structuredClone(builtInLayouts[key]) as Layout, hidden)
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {

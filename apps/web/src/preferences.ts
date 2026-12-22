@@ -1,6 +1,7 @@
 import {
-  builtInLayouts,
+  appliedCopyOf,
   builtInSourceOf,
+  type CardType,
   type ChartCard,
   type ChartGrouping,
   type ChartMode,
@@ -8,6 +9,7 @@ import {
   currencyOf,
   defaultCurrency,
   type Layout,
+  layoutWithout,
   type PageSize,
   type Preferences,
   type PreferencesUpdate,
@@ -167,13 +169,30 @@ export function sidebarOpenOf(saved: Preferences): boolean {
   return saved.sidebarOpen ?? preferenceDefaults.sidebarOpen
 }
 
+// Everything as with every release flag off, one object, so a layout read twice is the same.
+const everythingAtFlagDefaults: Readonly<Layout> = appliedCopyOf('everything')
+
 /**
  * The current layout: the saved one, else Everything. Every user who existed before layouts holds
  * one, so a missing layout belongs to a user created since, whose channel summary shows the
  * first-run choice (stillstats#132) while every other screen reads Everything until they choose.
+ * That Everything holds no card a release flag hides (stillstats#634), none of which any other
+ * screen reads.
  */
 export function layoutOf(saved: Preferences): Readonly<Layout> {
-  return saved.layout ?? builtInLayouts.everything
+  return saved.layout ?? everythingAtFlagDefaults
+}
+
+/**
+ * The preferences as the screens read them (stillstats#634): the saved layout without the card
+ * types a release flag hides (`hidden`, `hiddenCardTypesOf`), so a stored layout that holds one, as
+ * after its flag is turned off again, draws its other cards. Nothing is saved back: the layout is
+ * rewritten only by an edit the creator saves. The same preferences when nothing is hidden.
+ */
+export function withCardsShown(saved: Preferences, hidden: ReadonlySet<CardType>): Preferences {
+  if (!saved.layout) return saved
+  const layout = layoutWithout(saved.layout, hidden)
+  return layout === saved.layout ? saved : { ...saved, layout }
 }
 
 /**
@@ -364,7 +383,13 @@ export function columnPreferenceOf(column: OptionalColumn, on: boolean): Prefere
 }
 
 export interface SavedPreferences {
+  /** The preferences, the layout without the card types `hiddenCards` names (`withCardsShown`). */
   saved: Preferences
+  /**
+   * The card types a release flag hides (`hiddenCardTypesOf`, stillstats#634), which "Add card"
+   * does not offer. Absent: every one, as with every flag off.
+   */
+  hiddenCards?: ReadonlySet<CardType>
   /** The values the server last confirmed, which `saved` runs ahead of while a save is out. */
   confirmed?: Preferences
   /**

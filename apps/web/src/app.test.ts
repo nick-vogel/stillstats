@@ -14814,3 +14814,245 @@ function htmlOf(html: string): string {
   template.innerHTML = html
   return template.innerHTML
 }
+
+// The Average viewed card (stillstats#634): YouTube's own average view percentage for the range, a
+// metric card behind `release_average_viewed`, which Everything holds right after average view
+// duration while the flag is on. It has no chart yet, so it is no toggle. The video list, a video's
+// screen and Retention keep their own "Average viewed", by average view duration.
+describe('the Average viewed card (stillstats#634)', () => {
+  const averageViewed = 'Average viewed'
+  /** Everything as applied with the flag on, the Average viewed card in it. */
+  const everythingWithCard = (): Layout => appliedCopyOf('everything', new Set())
+  /** The fake API with `release_average_viewed` as given and this layout saved. */
+  function averageViewedApi(on: boolean, layout: Layout = everythingWithCard()): FakeApi {
+    const api = installFakeApi({ layout })
+    api.clientSettings = { ...api.clientSettings, flags: { release_average_viewed: on } }
+    api.summaryAverageViewPercentage = { all: 134.2, short: 118.9 }
+    // Days to chart, so the cards whose chart draws are toggles.
+    api.summaryDays = [
+      { day: '2026-10-03', engagedViews: 600, views: 700, estimatedMinutesWatched: 300 },
+      { day: '2026-10-04', engagedViews: 600, views: 800, estimatedMinutesWatched: 438 },
+    ].map((day) => ({ ...day, averageViewDuration: 200, averageViewPercentage: 41.3 }))
+    return api
+  }
+  const gridTypesIn = (container: HTMLElement) => summaryGridIn(container).map(({ type }) => type)
+  /** A summary card's grid child by its type, or null with none. */
+  const gridCardOf = (container: HTMLElement, type: string) =>
+    container.querySelector<HTMLElement>(`.summary-grid > [data-card-type="${type}"]`)
+  const cardNumberOf = (container: HTMLElement, type: string) =>
+    gridCardOf(container, type)?.querySelector('.card-number')?.textContent ?? null
+  /** The items "Add card" lists under "Metric cards", each its name and whether it is disabled. */
+  async function metricCardItemsIn(trigger: HTMLElement) {
+    await click(trigger)
+    const group = document.querySelector<HTMLElement>('[role="menu"] [role="group"]')
+    const items = [...(group?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])].map(
+      (item) => [item.textContent, item.getAttribute('aria-disabled') === 'true'],
+    )
+    await press('Escape')
+    return items
+  }
+  const layoutTypesOf = (body: unknown) =>
+    (body as Preferences).layout?.cards.map(({ type }) => type) ?? []
+
+  test("with the flag on, Everything holds the card a third of the row wide right after average view duration, showing YouTube's figure for the range in full past 100%, and no toggle", async () => {
+    averageViewedApi(true)
+    const { container } = await render()
+
+    expect(summaryWidthsIn(container).slice(5, 8)).toEqual([
+      ['averageViewDuration', 4],
+      ['averageViewPercentage', 4],
+      ['impressions', 4],
+    ])
+    const card = gridCardOf(container, 'averageViewPercentage')
+    expect(card?.querySelector('dt')?.textContent).toBe(averageViewed)
+    expect(cardNumberOf(container, 'averageViewPercentage')).toBe('134.2%')
+    // Its chart comes with stillstats#635, so its label presses nothing yet, as the average view
+    // duration card's does.
+    expect(card?.querySelector('[aria-pressed]')).toBeNull()
+    expect(gridCardOf(container, 'averageViewDuration')?.querySelector('[aria-pressed]')).not.toBe(
+      null,
+    )
+  })
+
+  test.for([
+    ['every format', '?window=last28', '134.2%'],
+    ['Shorts', '?window=last28&format=short', '118.9%'],
+  ] as const)(
+    "with %s chosen, the card shows that format's figure",
+    async ([_format, address, shown]) => {
+      averageViewedApi(true)
+      const { container } = await render(address)
+
+      expect(cardNumberOf(container, 'averageViewPercentage')).toBe(shown)
+    },
+  )
+
+  test('an answer without the figure, as from the previous API image, leaves the card out and draws the rest', async () => {
+    const api = averageViewedApi(true)
+    delete api.summaryAverageViewPercentage
+    const { container } = await render()
+
+    expect(gridTypesIn(container)).toEqual(
+      everythingWithCard()
+        .cards.map(({ type }) => type)
+        .filter((type) => type !== 'averageViewPercentage'),
+    )
+  })
+
+  test('with the flag off, a stored layout that holds the card draws its other cards, and the layout is not rewritten', async () => {
+    const api = averageViewedApi(false)
+    const { container } = await render()
+
+    expect(gridTypesIn(container)).toEqual([
+      'engagedViews',
+      'watchTime',
+      'revenue',
+      'views',
+      'subscribersGained',
+      'averageViewDuration',
+      'impressions',
+      'ctr',
+      'subscribers',
+      'getMoreViews',
+      'charts',
+      'numbersTable',
+    ])
+    expect(container.textContent).not.toContain('134.2%')
+    // Edit mode opened and closed with no change saves nothing either.
+    await startEditMode(container)
+    expect(editCardsIn(container).map((card) => card.dataset.cardType)).not.toContain(
+      'averageViewPercentage',
+    )
+    await click(buttonNamed(editBarIn(container), 'Done'))
+    expect(savesOf(api)).toEqual([])
+  })
+
+  test.for([
+    ['on', true, [[averageViewed, false]]],
+    ['off', false, []],
+  ] as const)(
+    'with the flag %s, "Add card" on Revenue only lists the card under "Metric cards" only with the flag on',
+    async ([_state, on, offered]) => {
+      averageViewedApi(on, appliedCopyOf('revenue_only'))
+      const { container } = await render()
+      await startEditMode(container)
+
+      const items = await metricCardItemsIn(buttonNamed(editBarIn(container), 'Add card'))
+
+      expect(items.filter(([name]) => name === averageViewed)).toEqual(offered)
+      expect(items.map(([name]) => name)).toContain('Average view duration')
+    },
+  )
+
+  test('with the flag on, a creator adds the card, moves it, resizes it and removes it, and each "Done" saves the layout as shown', async () => {
+    const api = averageViewedApi(true, appliedCopyOf('revenue_only'))
+    const { container } = await render()
+    const revenueOnly = appliedCopyOf('revenue_only').cards
+
+    await startEditMode(container)
+    await addCardFrom(buttonNamed(editBarIn(container), 'Add card'), averageViewed)
+    expect(cardNumberOf(container, 'averageViewPercentage')).toBe('134.2%')
+    // Focus is on the added card, last: one place earlier, then one column wider.
+    await pressWith('ArrowLeft')
+    await pressWith('ArrowRight', { shiftKey: true })
+    await click(buttonNamed(editBarIn(container), 'Done'))
+
+    const [first, second, ...rest] = revenueOnly
+    expect((savesOf(api).at(-1) as Preferences).layout?.cards).toEqual([
+      first,
+      second,
+      rest[0],
+      { type: 'averageViewPercentage', width: 5 },
+      ...rest.slice(1),
+    ])
+    expect(summaryWidthsIn(container)).toContainEqual(['averageViewPercentage', 5])
+
+    await startEditMode(container)
+    await click(buttonLabelled(container, `Remove ${averageViewed}`))
+    await click(buttonNamed(editBarIn(container), 'Done'))
+    expect((savesOf(api).at(-1) as Preferences).layout?.cards).toEqual(revenueOnly)
+    expect(gridTypesIn(container)).not.toContain('averageViewPercentage')
+  })
+
+  test.for([
+    ['on', true],
+    ['off', false],
+  ] as const)(
+    'with the flag %s, applying Everything saves it with the card only with the flag on',
+    async ([_state, on]) => {
+      vi.stubGlobal('confirm', () => true)
+      const api = averageViewedApi(on, appliedCopyOf('revenue_only'))
+      const { container } = await render()
+
+      await applyLayout(container, 'Everything')
+
+      const saved = layoutTypesOf(savesOf(api).at(-1))
+      expect(saved.slice(saved.indexOf('averageViewDuration'), saved.indexOf('ctr'))).toEqual(
+        on
+          ? ['averageViewDuration', 'averageViewPercentage', 'impressions']
+          : ['averageViewDuration', 'impressions'],
+      )
+      expect(gridTypesIn(container).includes('averageViewPercentage')).toBe(on)
+    },
+  )
+
+  test.for([
+    ['on', true],
+    ['off', false],
+  ] as const)(
+    'with the flag %s, "Reset preferences" leaves Everything, with the card on the summary only with the flag on',
+    async ([_state, on]) => {
+      vi.stubGlobal('confirm', () => true)
+      averageViewedApi(on, appliedCopyOf('revenue_only'))
+      const { container } = await render('settings')
+
+      await click(buttonNamed(container, 'Reset preferences'))
+      await click(sidebarLink(container, videosLinkText))
+
+      expect(gridTypesIn(container)).toContain('averageViewDuration')
+      expect(gridTypesIn(container).includes('averageViewPercentage')).toBe(on)
+    },
+  )
+
+  // Each layout with the flag on: one with the average view duration card removed and this card
+  // kept, and one the other way round.
+  test.for([
+    [
+      'the average view duration card removed and the Average viewed card kept',
+      'averageViewDuration',
+      false,
+    ],
+    [
+      'the Average viewed card removed and the average view duration card kept',
+      'averageViewPercentage',
+      true,
+    ],
+  ] as const)(
+    'with %s, the video list, a video\'s screen and Retention show their "Average viewed" by average view duration alone',
+    async ([_layout, removed, shownByDuration]) => {
+      const layout = everythingWithCard()
+      averageViewedApi(true, {
+        ...layout,
+        cards: layout.cards.filter(({ type }) => type !== removed),
+      })
+      const { container } = await render()
+      const headings = [...container.querySelectorAll('.video-list thead th')].map(
+        ({ textContent }) => (textContent ?? '').replace(/[↑↓]/g, ''),
+      )
+      expect(headings.includes(averageViewed)).toBe(shownByDuration)
+
+      await click(linkNamed(container, 'A video'))
+      const figures = [...container.querySelectorAll('.figures-smaller dt')].map(
+        ({ textContent }) => textContent,
+      )
+      expect(figures.includes(averageViewed)).toBe(shownByDuration)
+      rendered?.unmount()
+
+      // Retention shows each video's own, whatever the metric set.
+      const retention = await render('retention?window=lifetime')
+      expect(retention.container.querySelector('.comparison-video-numbers')?.textContent).toContain(
+        `${averageViewed} 42.5%`,
+      )
+    },
+  )
+})
