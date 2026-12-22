@@ -32,7 +32,12 @@ import type {
   SupportAnswer,
   Theme,
 } from '@creator-analytics/api-types'
-import { appliedCopyOf, defaultVideoWindow, hiddenCardTypesOf } from '@creator-analytics/api-types'
+import {
+  appliedCopyOf,
+  defaultVideoWindow,
+  hiddenCardTypesOf,
+  preferencesAnswerOf,
+} from '@creator-analytics/api-types'
 import {
   type KeyboardEvent,
   lazy,
@@ -398,10 +403,19 @@ async function savePreferences(change: PreferencesUpdate): Promise<void> {
   assertAnswered(response)
 }
 
-async function clearPreferences(): Promise<PreferencesAnswer> {
+/**
+ * Resets the saved preferences and answers what the server then holds. The server has saved the
+ * reset once the status lands, so a body lost after it is not a failed reset: the preferences are
+ * read again, and with that read failed too, `fallback` answers. The reset is never sent twice.
+ */
+async function clearPreferences(fallback: () => PreferencesAnswer): Promise<PreferencesAnswer> {
   const response = await fetch('/api/me/preferences', { method: 'DELETE' })
   assertAnswered(response)
-  return (await response.json()) as PreferencesAnswer
+  try {
+    return (await response.json()) as PreferencesAnswer
+  } catch {
+    return readPreferences().catch(fallback)
+  }
 }
 
 async function readSavedLayouts(): Promise<SavedLayout[]> {
@@ -1065,7 +1079,12 @@ export function App({
     // comparison switch and the chart grouping at their defaults (stillstats#245). Its own answer,
     // as the layout follows the release flags the server reads at the reset, which may have changed
     // since this page read them (stillstats#634).
-    const afterReset = await writePreferences(clearPreferences)
+    // With neither its answer nor a read of it to go by, the Everything this page's flags give.
+    const afterReset = await writePreferences(() =>
+      clearPreferences(() =>
+        preferencesAnswerOf({ layout: appliedCopyOf('everything', hiddenCards) }),
+      ),
+    )
     clearAlertFrom(resetAlert)
     resetSinceOpened.current = true
     confirmed.current = afterReset

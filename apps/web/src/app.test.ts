@@ -15074,6 +15074,48 @@ describe('the Average viewed card (stillstats#634)', () => {
     },
   )
 
+  // The server has saved a reset once its answer's status lands, so a body lost after it must not
+  // leave the tab on the layout from before: the reset reads the preferences again, or with that
+  // read failed too, takes the Everything this page's flags give, as the server's would be. It
+  // never sends the reset twice.
+  test.for([
+    ['read again', false],
+    ['read again with that read failed', true],
+  ] as const)(
+    'a reset whose answer loses its body is %s, and the next edit saves the reset Everything with the edit',
+    async ([_case, readFails]) => {
+      vi.stubGlobal('confirm', () => true)
+      const api = averageViewedApi(false, appliedCopyOf('revenue_only'))
+      const { container } = await render('settings')
+      const send = fetch
+      vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+        const response = await send(input, init)
+        if (String(input) === '/api/me/preferences' && init?.method === 'DELETE' && response.ok) {
+          response.json = async () => {
+            throw new TypeError('The connection closed while the body was read')
+          }
+          if (readFails) api.failNext('GET /api/me/preferences')
+        }
+        return response
+      })
+
+      await click(buttonNamed(container, 'Reset preferences'))
+      const reset = api.preferences.layout?.cards ?? []
+      await click(sidebarLink(container, videosLinkText))
+      await startEditMode(container)
+      await click(buttonLabelled(container, 'Remove Charts'))
+      await click(buttonNamed(editBarIn(container), 'Done'))
+
+      expect(reset).toEqual(appliedCopyOf('everything').cards)
+      expect(api.preferences.layout?.cards).toEqual(reset.filter(({ type }) => type !== 'charts'))
+      expect(
+        api.requests.filter(
+          ({ method, path }) => method === 'DELETE' && path === '/api/me/preferences',
+        ),
+      ).toHaveLength(1)
+    },
+  )
+
   // Each layout with the flag on: one with the average view duration card removed and this card
   // kept, and one the other way round.
   test.for([
