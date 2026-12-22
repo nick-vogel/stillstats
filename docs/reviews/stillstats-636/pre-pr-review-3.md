@@ -87,3 +87,26 @@ In `apps/site/test/screenshot/browser-walk.ts`, in the stillstats#636 step, afte
 ## Verdict
 
 One proven break, rated LOW by the attacker and raised to MEDIUM by the stillstats#632 orchestrator on 2026-12-22 (see finding 1): with the revenue sources shown, the average columns push the numbers table past its box at 1280px. It is a follow-up, not a merge blocker, unless Nick reads #636's "The table fits at 1280px" as covering the revenue sources choice, which makes it MEDIUM and a blocker. No other attack broke the branch.
+
+## Remediation, 2026-12-22
+
+Remediation scope, set by the stillstats#632 orchestrator on 2026-12-22 (not a decision of Nick's): the tighter 0.5rem padding applies only while an average column shows, so one video's table and the flag-off channel table keep 0.75rem exactly. No heading changes. This replaces the Recommended fix's padding change on every numbers table.
+
+| Finding                     | Commit                                                                                                                 | Proof                                                                                                                                                                                                               | Comments added                                                                                                | Verify verdict      |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | ------------------- |
+| 1 (MEDIUM, raised from LOW) | `6c6720c2` stillstats#636 pre-PR review 3 finding 1: the average columns push the numbers table past its box at 1280px | `pnpm test:browser`: red on the unfixed code (97.0px and 14.0px past the box at 1280px with the revenue sources); red with the padding change on every table (both unchanged tables padded 8px); green with the fix | 2 (the walk header's line and the new step's comment, both in the walk's own convention of naming each check) | proved by execution |
+
+Measured after the fix with `repro/wide-figures-width.ts`, on made-up figures (six-digit views and engaged views a day, five-digit watch hours a day, four-digit revenue and sources a day, 1:02:05 and 112.5%, the total row summed over 28 days, the sample's own impressions), the revenue sources and the stored history shown: at 1280px the box is 974px wide and the table runs 146px past it with both average columns, 71px with one, and 83px with neither (the table as it is on main). At 1366px it fits with one or neither and runs 60px past with both. The scroll inside the box is the accepted fallback there, set by the orchestrator. The page never scrolls sideways.
+
+### Known regressions, deferred
+
+None.
+
+### Rework briefs
+
+None.
+
+## Approach decisions
+
+- The numbers table's cell padding for the average columns: a box class, `numbers-table-averages`, set by `NumbersTable` when its columns hold an average column, beside the existing `numbers-table-periods` box class, with its own rule after the base cell rule in `app.css`. A table without an average column keeps the base rule.
+- The tables that must not change are held in the browser walk by their cells' computed padding, not by a stylesheet value in a unit test (`.claude/rules/testing.md`).
