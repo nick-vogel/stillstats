@@ -19,6 +19,7 @@ import { dayCtrOf } from './history.ts'
 import { everythingSaved, revenueOnlySaved } from './layout-seeds.ts'
 import {
   averageViewDurationHoverOf,
+  averageViewedHoverOf,
   chartChoiceToggledOf,
   chartFallbackOf,
   chartHeadingOf,
@@ -1266,6 +1267,29 @@ describe('the average view duration chart', () => {
 
 // stillstats#382: a running total adds sums only. The RPM and CTR charts draw each point's own
 // rate in Running total, as they do daily.
+// stillstats#636, from finding 1 of stillstats#635's third review: a point with no figure, such as
+// an earlier day from an answer before the field, reads as blank, as average view duration's does.
+describe("the Average viewed chart's hover card", () => {
+  const counted: ChannelDay = {
+    day: '2026-09-01',
+    engagedViews: 3,
+    views: 4,
+    estimatedMinutesWatched: 2,
+  }
+
+  test("shows the point's own percentage in full past 100%, and leaves a point with no figure blank", () => {
+    expect([
+      averageViewedHoverOf({ ...counted, averageViewPercentage: 112.46 }, 'en-US'),
+      averageViewedHoverOf({ ...counted, averageViewPercentage: 0 }, 'en-US').values,
+      averageViewedHoverOf(counted, 'en-US').values,
+    ]).toEqual([
+      { title: 'Sep 1, 2026', values: [{ label: 'Average viewed', value: '112.5%' }] },
+      [{ label: 'Average viewed', value: '0%' }],
+      [{ label: 'Average viewed', value: '' }],
+    ])
+  })
+})
+
 describe('the RPM and CTR charts as a running total with their own rates (stillstats#382)', () => {
   const held = (date: string, impressions: number, ctr: number): ChannelDay => ({
     ...earned(date, 10, 20, 60, 0),
