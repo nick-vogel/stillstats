@@ -316,3 +316,27 @@ Tests added or reworked: 15 cases. Red at base on a real assertion: 12. Red only
 ## Verdict
 
 Not ready as-is; ready once findings 1, 2 and 3 (all MEDIUM) are fixed. Findings 4, 5, 7 and 8 are cheap and belong in the same pass. Finding 6 can ship as a follow-up ticket. No CRITICAL or HIGH.
+
+## Remediation on 2026-12-21
+
+| Finding    | Commit                                                              | Proof                                                                                                                                                                                                                                                                           | Comments added | Verify verdict                              |
+| ---------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- | ------------------------------------------- |
+| 1 (MEDIUM) | `42e76c8f` restore the rule for Average viewed                      | Manual comparison with `8b449e07`. The rule was absent before the fix. Afterward, `grep -n "never adds, averages or divides average view percentage" docs/adr/0013*.md` shows the restored rule and exception, and `grep -n "never an average" CONTEXT.md` names the exception. | 0              | Fixed by inspection. Privacy checks passed. |
+| 2 (MEDIUM) | `57997c6f` test Average viewed with complete and missing daily data | `pnpm exec vitest run apps/web/src/app.test.ts -t 'the Average viewed chart draws only then'` failed for complete data when the chart was disabled and for incomplete data when one day sufficed. Both cases passed after restoration.                                          | 0              | Fixed, proved by execution.                 |
+| 3 (MEDIUM) | `03f2aef9` check the phone saves the hidden chart                   | `pnpm exec vitest run apps/web/src/phone-chart-options.test.ts -t 'Average viewed on a phone'` failed with the flag off when the save omitted Average viewed. Both cases passed after restoration.                                                                              | 0              | Fixed, proved by execution.                 |
+
+Before each commit the default suite, production suite with CI flags and browser walk passed sequentially with two workers. The default suite had one expected failure on each run. The browser walks reported the same nonfatal HTTP 401 messages as the previous walk. Both modified tests passed Biome. The repository typecheck and privacy checks on the tree and all three commits passed. No production edits remain.
+
+### Known regressions, deferred
+
+None introduced. Lower severity findings were outside this pass. Reset remains with stillstats#638.
+
+### Rework briefs
+
+None.
+
+### Remediation approach decisions
+
+- Keep the rule and its rationale beside the one exception in ADR 0013. Identify the source of the estimate as the average view duration decision does, and repeat its limits in Grouping.
+- Vary only the daily field in paired chart cases, following the adjacent format cases. Count toggles on the card so a missing card cannot satisfy the missing-field case.
+- Exercise the phone sheet and inspect the last saved chart choice, following the flag-off preference check in the app test. Preserve both hidden-card checks and the existing flag-on case.
