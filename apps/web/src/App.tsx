@@ -32,12 +32,7 @@ import type {
   SupportAnswer,
   Theme,
 } from '@creator-analytics/api-types'
-import {
-  appliedCopyOf,
-  defaultVideoWindow,
-  hiddenCardTypesOf,
-  preferencesAnswerOf,
-} from '@creator-analytics/api-types'
+import { appliedCopyOf, defaultVideoWindow, hiddenCardTypesOf } from '@creator-analytics/api-types'
 import {
   type KeyboardEvent,
   lazy,
@@ -403,8 +398,10 @@ async function savePreferences(change: PreferencesUpdate): Promise<void> {
   assertAnswered(response)
 }
 
-async function clearPreferences(): Promise<void> {
-  assertAnswered(await fetch('/api/me/preferences', { method: 'DELETE' }))
+async function clearPreferences(): Promise<PreferencesAnswer> {
+  const response = await fetch('/api/me/preferences', { method: 'DELETE' })
+  assertAnswered(response)
+  return (await response.json()) as PreferencesAnswer
 }
 
 async function readSavedLayouts(): Promise<SavedLayout[]> {
@@ -1064,13 +1061,13 @@ export function App({
   async function resetPreferences() {
     if (!window.confirm(resetPreferencesWarning)) return
     const mark = saves.count()
-    await writePreferences(clearPreferences)
+    // The server answers a reset with a copy of the Everything layout (stillstats#126), and the
+    // comparison switch and the chart grouping at their defaults (stillstats#245). Its own answer,
+    // as the layout follows the release flags the server reads at the reset, which may have changed
+    // since this page read them (stillstats#634).
+    const afterReset = await writePreferences(clearPreferences)
     clearAlertFrom(resetAlert)
     resetSinceOpened.current = true
-    // The server answers a reset with a copy of the Everything layout (stillstats#126), and the
-    // comparison switch and the chart grouping at their defaults (stillstats#245).
-    // Without the cards a release flag hides, as the server's own copy (stillstats#634).
-    const afterReset = preferencesAnswerOf({ layout: appliedCopyOf('everything', hiddenCards) })
     confirmed.current = afterReset
     setConfirmedSaved(afterReset)
     setServerPreferencesKnown(true)

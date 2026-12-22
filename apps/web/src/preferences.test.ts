@@ -3,7 +3,7 @@
 // back in a new session on another device. Nick checks both at /app in a real browser. App's
 // wiring of these rules, a failed save's revert and its notice, is `app.test.ts`'s.
 
-import type { ChartCard, Preferences } from '@creator-analytics/api-types'
+import type { CardType, ChartCard, Layout, Preferences } from '@creator-analytics/api-types'
 import { describe, expect, test } from 'vitest'
 import { layoutSavedOf } from './layout-seeds.ts'
 import {
@@ -28,6 +28,7 @@ import {
   themeOnViewOf,
   viewPreferenceOf,
   visibilityOf,
+  withHiddenCardsKept,
   writeQueue,
 } from './preferences.ts'
 import {
@@ -636,5 +637,62 @@ describe('the queue of preference writes', () => {
     queue(() => Promise.reject(new Error('The API answered 500'))).catch(() => undefined)
 
     await expect(settledOf(queue)()).resolves.toBeUndefined()
+  })
+})
+
+describe('a save of an edit made without the cards a release flag hides (stillstats#634)', () => {
+  const hidden: ReadonlySet<CardType> = new Set(['averageViewPercentage'])
+  /** A layout of these card types, each four columns wide. */
+  const layoutOf = (...types: CardType[]): Layout => ({
+    version: 1,
+    cards: types.map((type) => ({ type, width: 4 })),
+    audience: true,
+    retention: true,
+  })
+  const typesOf = (layout: Layout) => layout.cards.map(({ type }) => type)
+
+  test.for([
+    [
+      'with no edit, gives the stored layout back',
+      ['views', 'averageViewPercentage', 'watchTime'],
+      ['views', 'watchTime'],
+      ['views', 'averageViewPercentage', 'watchTime'],
+    ],
+    [
+      'with a card before it removed, keeps it after the card it followed',
+      ['engagedViews', 'views', 'averageViewPercentage', 'watchTime'],
+      ['views', 'watchTime'],
+      ['views', 'averageViewPercentage', 'watchTime'],
+    ],
+    [
+      'with the card it followed removed, puts it after the one before that',
+      ['engagedViews', 'views', 'averageViewPercentage', 'watchTime'],
+      ['engagedViews', 'watchTime'],
+      ['engagedViews', 'averageViewPercentage', 'watchTime'],
+    ],
+    [
+      'with the card it followed moved, follows that card',
+      ['views', 'averageViewPercentage', 'watchTime'],
+      ['watchTime', 'views'],
+      ['watchTime', 'views', 'averageViewPercentage'],
+    ],
+    [
+      'with none of the cards before it left, puts it first',
+      ['views', 'averageViewPercentage'],
+      ['revenue'],
+      ['averageViewPercentage', 'revenue'],
+    ],
+  ] as const)('%s', ([_case, stored, edited, saved]) => {
+    expect(typesOf(withHiddenCardsKept(layoutOf(...edited), layoutOf(...stored), hidden))).toEqual(
+      saved,
+    )
+  })
+
+  test('gives the edit itself when the stored layout holds no hidden card, or there is none', () => {
+    const edited = layoutOf('views')
+
+    expect(withHiddenCardsKept(edited, layoutOf('views', 'watchTime'), hidden)).toBe(edited)
+    expect(withHiddenCardsKept(edited, undefined, hidden)).toBe(edited)
+    expect(withHiddenCardsKept(edited, layoutOf('averageViewPercentage'), new Set())).toBe(edited)
   })
 })

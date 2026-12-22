@@ -15047,6 +15047,33 @@ describe('the Average viewed card (stillstats#634)', () => {
     },
   )
 
+  // The flag can change on the server while a tab stays open, and the tab reads it once. A reset
+  // keeps the layout the server saved, so a later edit in that tab neither drops the card the server
+  // put in nor writes back one it left out.
+  test.for([
+    ['on while the tab has it off', true],
+    ['off while the tab has it on', false],
+  ] as const)(
+    'with the flag turned %s, "Reset preferences" then an edit saves the server\'s Everything with the edit',
+    async ([_state, on]) => {
+      vi.stubGlobal('confirm', () => true)
+      const api = averageViewedApi(!on, appliedCopyOf('revenue_only'))
+      const { container } = await render('settings')
+      api.clientSettings = { ...api.clientSettings, flags: { release_average_viewed: on } }
+
+      await click(buttonNamed(container, 'Reset preferences'))
+      const reset = api.preferences.layout?.cards ?? []
+      expect(reset.some(({ type }) => type === 'averageViewPercentage')).toBe(on)
+      await click(sidebarLink(container, videosLinkText))
+      expect(gridTypesIn(container)).not.toContain('averageViewPercentage')
+      await startEditMode(container)
+      await click(buttonLabelled(container, 'Remove Views'))
+      await click(buttonNamed(editBarIn(container), 'Done'))
+
+      expect(api.preferences.layout?.cards).toEqual(reset.filter(({ type }) => type !== 'views'))
+    },
+  )
+
   // Each layout with the flag on: one with the average view duration card removed and this card
   // kept, and one the other way round.
   test.for([
@@ -15146,15 +15173,15 @@ describe('the Average viewed card (stillstats#634)', () => {
 
       expect(api.savedLayouts.find(({ name }) => name === 'Monthly')?.layout.cards).toEqual([
         watch,
-        hidden,
         views,
+        hidden,
       ])
-      expect(savedCardsOf(api)).toEqual([[watch, hidden, views]])
+      expect(savedCardsOf(api)).toEqual([[watch, views, hidden]])
       rendered?.unmount()
 
       api.clientSettings = { ...api.clientSettings, flags: { release_average_viewed: true } }
       const { container: on } = await render()
-      expect(gridTypesIn(on).slice(0, 3)).toEqual(['watchTime', 'averageViewPercentage', 'views'])
+      expect(gridTypesIn(on).slice(0, 3)).toEqual(['watchTime', 'views', 'averageViewPercentage'])
     })
 
     test('"Start blank" from a layout whose only card is hidden, then a card added and "Done", keeps the hidden card', async () => {

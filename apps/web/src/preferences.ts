@@ -197,21 +197,26 @@ export function withCardsShown(saved: Preferences, hidden: ReadonlySet<CardType>
 
 /**
  * The layout to save from an edit made without the cards a release flag hides (stillstats#634):
- * `edited`, with each hidden card of `stored`, the layout the save replaces, put back at its place
- * there, or last when the edit left fewer cards. The edit is the same object when `stored` holds
- * none.
+ * `edited`, with each hidden card of `stored`, the layout the save replaces, put back right after
+ * the nearest card before it there that the edit still holds, or first when it holds none. The edit
+ * is the same object when `stored` holds no hidden card.
  */
 export function withHiddenCardsKept<L extends Readonly<Layout>>(
   edited: L,
   stored: Readonly<Layout> | undefined,
   hidden: ReadonlySet<CardType>,
 ): L {
-  const kept = (stored?.cards ?? []).flatMap((card, index) =>
-    hidden.has(card.type) ? [{ card, index }] : [],
-  )
-  if (kept.length === 0) return edited
+  const storedCards = stored?.cards ?? []
+  if (!storedCards.some(({ type }) => hidden.has(type))) return edited
   const cards = [...edited.cards]
-  for (const { card, index } of kept) cards.splice(Math.min(index, cards.length), 0, card)
+  storedCards.forEach((card, index) => {
+    if (!hidden.has(card.type)) return
+    const after = storedCards
+      .slice(0, index)
+      .map(({ type }) => cards.findIndex((each) => each.type === type))
+      .findLast((at) => at >= 0)
+    cards.splice(after === undefined ? 0 : after + 1, 0, card)
+  })
   return { ...edited, cards }
 }
 
