@@ -215,6 +215,12 @@ import {
   subscribeTexts,
 } from './subscribe.ts'
 import {
+  chartIn,
+  earlierOver,
+  readingAt,
+  daysOf as summaryDaysOf,
+} from './summary-charts-fixture.ts'
+import {
   hideSupportLabel,
   hideSupportText,
   supportHeading,
@@ -14837,7 +14843,7 @@ function htmlOf(html: string): string {
 
 // The Average viewed card (stillstats#634): YouTube's own average view percentage for the range, a
 // metric card behind `release_average_viewed`, which Everything holds right after average view
-// duration while the flag is on. It has no chart yet, so it is no toggle. The video list, a video's
+// duration while the flag is on. The video list, a video's
 // screen and Retention keep their own "Average viewed", by average view duration.
 /**
  * Turns `release_average_viewed` off on the fake API, for a test that pins Everything, a reset or
@@ -14887,8 +14893,8 @@ describe('the Average viewed card (stillstats#634)', () => {
   const layoutTypesOf = (body: unknown) =>
     (body as Preferences).layout?.cards.map(({ type }) => type) ?? []
 
-  test("with the flag on, Everything holds the card a third of the row wide right after average view duration, showing YouTube's figure for the range in full past 100%, and no toggle", async () => {
-    averageViewedApi(true)
+  test("with the flag on, Everything holds the card a third of the row wide right after average view duration, showing YouTube's figure for the range in full past 100%, and toggles the chart", async () => {
+    const api = averageViewedApi(true)
     const { container } = await render()
 
     expect(summaryWidthsIn(container).slice(5, 8)).toEqual([
@@ -14899,26 +14905,89 @@ describe('the Average viewed card (stillstats#634)', () => {
     const card = gridCardOf(container, 'averageViewPercentage')
     expect(card?.querySelector('dt')?.textContent).toBe(averageViewed)
     expect(cardNumberOf(container, 'averageViewPercentage')).toBe('134.2%')
-    // Its chart comes with stillstats#635, so its label presses nothing yet, as the average view
-    // duration card's does.
-    expect(card?.querySelector('[aria-pressed]')).toBeNull()
-    expect(gridCardOf(container, 'averageViewDuration')?.querySelector('[aria-pressed]')).not.toBe(
-      null,
-    )
+    if (!card) throw new Error('Missing Average viewed card')
+    await click(buttonNamed(card, averageViewed))
+    expect(savesOf(api).at(-1)).toEqual({ chartChoice: ['engagedViews', 'averageViewPercentage'] })
+    expect(await readingAt(container, averageViewed, 0)).toBe('Average viewed 41.3%')
+    await click(buttonNamed(card, averageViewed))
+    expect(savesOf(api).at(-1)).toEqual({ chartChoice: ['engagedViews'] })
   })
 
   test.for([
-    ['every format', '?window=last28', '134.2%'],
-    ['Shorts', '?window=last28&format=short', '118.9%'],
+    ['every format', '?window=last28', '134.2%', '112.5%'],
+    ['Shorts', '?window=last28&format=short', '118.9%', '151.4%'],
   ] as const)(
-    "with %s chosen, the card shows that format's figure",
-    async ([_format, address, shown]) => {
-      averageViewedApi(true)
+    "with %s chosen, the card and the restored chart show that format's figures",
+    async ([_format, address, shown, daily]) => {
+      const api = averageViewedApi(true)
+      api.preferences = { ...api.preferences, chartChoice: ['averageViewPercentage'] }
+      api.summaryDays = summaryDaysOf('2026-10-03', 2, (i) => ({
+        averageViewPercentage: i ? 0 : 112.5,
+      }))
+      api.summaryDaysByFormat = {
+        short: summaryDaysOf('2026-10-03', 2, (i) => ({ averageViewPercentage: i ? 0 : 151.4 })),
+      }
       const { container } = await render(address)
-
       expect(cardNumberOf(container, 'averageViewPercentage')).toBe(shown)
+      expect(chartLabels(container, '.metric-chart')).toEqual([daily, '0%'])
+      expect(await readingAt(container, averageViewed, 0)).toBe(`Average viewed ${daily}`)
+      expect(await readingAt(container, averageViewed, -1)).toBe('Average viewed 0%')
+      expect(container.querySelector('.metric-charts-modes')).toBeNull()
     },
   )
+
+  test('in Running total both lines keep their weekly figures and the higher earlier line sets the scale', async () => {
+    const api = averageViewedApi(true)
+    const sample = (extra: number) => (i: number) => ({
+      averageViewPercentage: (i === 0 ? 20 : 140) + extra,
+      engagedViews: i === 0 ? 1 : i === 1 ? 3 : 0,
+      views: i === 0 ? 900 : 100,
+    })
+    api.summaryDays = summaryDaysOf('2026-09-02', 28, sample(0))
+    api.summaryEarlier = earlierOver(summaryDaysOf('2026-08-05', 28, sample(50)))
+    const { container } = await render(
+      '?window=last28&group=week&chart=aggregate&card=watchTime,averageViewPercentage',
+    )
+    const heading = 'Average viewed by week'
+    expect(chartIn(container, heading).querySelector('.chart-label')?.textContent).toBe('160%')
+    expect(await readingAt(container, heading, 0)).toBe(
+      'Average viewed 110%, Previous 28 days 160%, 5 of 7 days',
+    )
+    expect(await readingAt(container, heading, -1)).toBe(
+      'Average viewed 0%, Previous 28 days 0%, 2 of 7 days',
+    )
+  })
+
+  test.for(['', '?card=watchTime'])(
+    'a flag-off save keeps the hidden chart even with an address override %s',
+    async (address) => {
+      const api = averageViewedApi(false)
+      api.preferences = { ...api.preferences, chartChoice: ['watchTime', 'averageViewPercentage'] }
+      const { container } = await render(address)
+      expect(container.querySelector('.metric-charts')?.textContent).not.toContain(averageViewed)
+      const views = gridCardOf(container, 'views')
+      if (!views) throw new Error('Missing Views card')
+      await click(buttonNamed(views, 'Views'))
+      expect(savesOf(api).at(-1)).toEqual({
+        chartChoice: ['watchTime', 'views', 'averageViewPercentage'],
+      })
+    },
+  )
+
+  test('a missing daily field leaves the other chosen charts drawn', async () => {
+    const api = averageViewedApi(true)
+    api.summaryDays = summaryDaysOf('2026-10-03', 2, (i) =>
+      i ? {} : { averageViewPercentage: 41 },
+    )
+    const { container } = await render('?card=watchTime,views,averageViewPercentage')
+    expect([...container.querySelectorAll('.metric-chart h2')].map((h) => h.textContent)).toEqual([
+      'Watch hours',
+      'Views',
+    ])
+    expect(
+      gridCardOf(container, 'averageViewPercentage')?.querySelector('[aria-pressed]'),
+    ).toBeNull()
+  })
 
   test('an answer without the figure, as from the previous API image, leaves the card out and draws the rest', async () => {
     const api = averageViewedApi(true)

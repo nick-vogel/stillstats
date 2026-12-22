@@ -8,7 +8,12 @@
 // in the headless Chrome walk (`pnpm test:browser`). Real phone keyboards, safe areas and VoiceOver
 // on iOS are Nick's check on staging.
 
-import { addDays, type ChannelDay, type Preferences } from '@creator-analytics/api-types'
+import {
+  addDays,
+  appliedCopyOf,
+  type ChannelDay,
+  type Preferences,
+} from '@creator-analytics/api-types'
 import { act } from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { track } from './analytics.ts'
@@ -360,3 +365,54 @@ describe('on a phone the chart controls open in a Chart options sheet (stillstat
     ).toEqual(['Watch hours'])
   })
 })
+
+test.for([true, false])(
+  'Average viewed on a phone with release_average_viewed %s (stillstats#635)',
+  async (on) => {
+    setViewport(phone)
+    const api = optionsApi(true, {
+      layout: appliedCopyOf('everything', new Set()),
+      chartChoice: ['averageViewPercentage'],
+    })
+    api.clientSettings = {
+      ...api.clientSettings,
+      flags: {
+        release_average_viewed: on,
+        release_phone_controls: true,
+        release_phone_retention: true,
+      },
+    }
+    api.summaryAverageViewPercentage = { all: 122 }
+    api.summaryDays = api.summaryDays.map((day) => ({ ...day, averageViewPercentage: 122 }))
+    rendered = await renderApp(summaryAddress)
+    const { container } = rendered
+    const card = chartsCard(container)
+    const grid = card.parentElement
+    if (!grid) throw new Error('Missing summary grid')
+    expect(grid.firstElementChild?.getAttribute('data-card-type')).toBe(
+      on ? 'averageViewPercentage' : 'engagedViews',
+    )
+    expect(card.querySelector('h2')?.textContent).toBe(
+      on ? 'Average viewed' : 'Engaged views and views',
+    )
+    await click(requireOptionsButton(card))
+    const dialog = requireSheet()
+    if (!on) {
+      expect(dialog.textContent).not.toContain('Average viewed')
+      expect(grid.querySelector('[data-card-type="averageViewPercentage"]')).toBeNull()
+      return
+    }
+    expect(sheetOutline(dialog)).not.toContain('Show numbers as')
+    await click(buttonIn(dialog, 'Views'))
+    await click(buttonIn(dialog, 'Average viewed'))
+    await click(buttonIn(dialog, 'Done'))
+    expect(
+      grid.querySelector('.summary-add-chart ~ [data-card-type="averageViewPercentage"]'),
+    ).not.toBeNull()
+    await click(buttonIn(grid, 'Average viewed'))
+    expect([...card.querySelectorAll('h2')].map((each) => each.textContent)).toEqual([
+      'Views',
+      'Average viewed',
+    ])
+  },
+)

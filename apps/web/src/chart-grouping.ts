@@ -12,6 +12,7 @@ import type { Option } from './ListSelect.tsx'
 import type { ProductEvent } from './landing.ts'
 import { heldDaysLabelOf } from './processing.ts'
 import {
+  averageViewPercentageOf,
   axisLabelOf,
   type ChartDay,
   dayAfterPublishOf,
@@ -216,12 +217,29 @@ function averageViewDurationPartOf(
 }
 
 /**
+ * Stillstats estimates a period's Average viewed from the daily percentages, weighted by
+ * engaged views (ADR 0013, stillstats#635). Older answers have no figure to combine.
+ */
+function averageViewedPartOf(
+  days: ChartDay[],
+  engagedViews: number,
+): Pick<ChannelDay, 'averageViewPercentage'> {
+  let weighted = 0
+  for (const day of days) {
+    const percentage = averageViewPercentageOf(day)
+    if (percentage === null) return {}
+    weighted += percentage * day.engagedViews
+  }
+  return { averageViewPercentage: engagedViews === 0 ? 0 : weighted / engagedViews }
+}
+
+/**
  * A period's figures as one point, by the grouping rule per metric (ADR 0013): engaged views, views,
  * watch time, each revenue amount, and subscribers gained and net subscribers (stillstats#294) the
  * sum of its days; impressions the sum of the days the
  * history holds, and CTR their clicks over their impressions, none with no impressions; average
  * view duration its minutes watched over its engaged views, a figure Stillstats works out
- * (`averageViewDurationPartOf`, stillstats#589). Nothing is averaged, and
+ * (`averageViewDurationPartOf`, stillstats#589). Average viewed uses the weights above, and
  * nothing is scaled up to a full period.
  */
 function pointOf(days: ChartDay[]): ChartDay {
@@ -236,9 +254,15 @@ function pointOf(days: ChartDay[]): ChartDay {
     impressions: _impressions,
     ctr: _ctr,
     averageViewDuration: _averageViewDuration,
+    averageViewPercentage: _averageViewPercentage,
     ...rest
-  } = days[0] as ChartDay & Pick<ChannelDay, 'impressions' | 'ctr' | 'averageViewDuration'>
-  const first = { ...rest, ...averageViewDurationPartOf(days, sums) }
+  } = days[0] as ChartDay &
+    Pick<ChannelDay, 'impressions' | 'ctr' | 'averageViewDuration' | 'averageViewPercentage'>
+  const first = {
+    ...rest,
+    ...averageViewDurationPartOf(days, sums),
+    ...averageViewedPartOf(days, sums.engagedViews),
+  }
   const held = days.filter((day) => impressionsOf(day) !== null)
   if (held.length === 0) return { ...first, ...sums }
   const impressions = held.reduce((sum, day) => sum + (impressionsOf(day) ?? 0), 0)

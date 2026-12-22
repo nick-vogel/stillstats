@@ -42,7 +42,7 @@ export function useChartToggles(
   charts: readonly ChartCard[] = chartCards,
   subscribersCard = false,
 ): { choice: ChartCardChoice | undefined; shown: ChartCard[] } {
-  const { saved, save } = usePreferences()
+  const { saved, save, hiddenCards } = usePreferences()
   const metrics = metricSetOf(saved)
   // The summary's charts include the views chart (stillstats#293), the
   // subscriber charts (stillstats#294) and the average view duration chart (stillstats#295); the
@@ -57,7 +57,12 @@ export function useChartToggles(
   function choose(card: ChartCard) {
     if (card === fallback) return
     const next = chartChoiceToggledOf(card, chosen, drawn)
-    save(chartChoiceSaveOf(next))
+    // An address can override the choice with just the visible charts. A press while
+    // the flag is off must still keep the hidden chart in the saved set (stillstats#635).
+    const keepViewed =
+      hiddenCards?.has('averageViewPercentage') &&
+      saved.chartChoice?.includes('averageViewPercentage')
+    save(chartChoiceSaveOf(keepViewed ? [...next, 'averageViewPercentage'] : next))
     navigate(routeWithChartChoice(route, next))
     track(chartToggledEvent(card, !shown.includes(card)))
   }

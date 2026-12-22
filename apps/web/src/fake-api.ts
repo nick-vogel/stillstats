@@ -190,6 +190,7 @@ function summaryOf(
     lastProcessedDay,
     summaryRevenue,
     summaryDays,
+    summaryDaysByFormat,
     summaryUploads,
     summaryHistory,
     summarySubscriberTotal,
@@ -204,6 +205,7 @@ function summaryOf(
     | 'lastProcessedDay'
     | 'summaryRevenue'
     | 'summaryDays'
+    | 'summaryDaysByFormat'
     | 'summaryUploads'
     | 'summaryHistory'
     | 'summarySubscriberTotal'
@@ -215,10 +217,9 @@ function summaryOf(
   >,
   query: URLSearchParams,
 ): ChannelSummaryAnswer {
-  // The query's format only once a test sets the whole channel's subscribers, so every other test's
-  // answer stays every format's.
+  // Answer the query's format when a test supplies format days or whole-channel subscribers.
   const format =
-    summaryEveryFormatSubscribers === undefined
+    summaryEveryFormatSubscribers === undefined && !summaryDaysByFormat
       ? 'all'
       : (videoFormatFilters.find((each) => each === query.get('format')) ?? 'all')
   return {
@@ -231,7 +232,7 @@ function summaryOf(
     averageViewDuration: 212,
     ...averageViewPercentageOf(summaryAverageViewPercentage, query),
     revenue: summaryRevenue,
-    daily: summaryDays,
+    daily: summaryDaysByFormat?.[format] ?? summaryDays,
     uploads: summaryUploads,
     ...(summaryHistory ? { history: summaryHistory } : {}),
     ...(summarySubscriberTotal === undefined ? {} : { subscriberTotal: summarySubscriberTotal }),
@@ -516,6 +517,7 @@ export interface FakeApi {
   lastProcessedDay: string
   /** The days the channel summary answers in every window: none unless set, so no chart draws. */
   summaryDays: ChannelSummaryAnswer['daily']
+  summaryDaysByFormat?: Partial<Record<VideoFormatFilter, ChannelSummaryAnswer['daily']>>
   /** The uploads the channel summary answers in every window: none unless set, so no marker draws. */
   summaryUploads: ChannelSummaryAnswer['uploads']
   /**

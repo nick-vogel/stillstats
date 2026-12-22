@@ -640,3 +640,23 @@ describe("a prompt dismissal's time", () => {
     ).toEqual([['2001-02-03T04:05:06.000Z', '2099-08-07T06:05:04.000Z']])
   })
 })
+
+test.for([true, false])(
+  'Average viewed saves in chartChoice alone with release_average_viewed %s',
+  async (on, { web }) => {
+    const browser = await signIn(
+      await startApi(web, { clientSettings: productionWithFlags({ release_average_viewed: on }) }),
+      creator,
+    )
+    const saved = await save(browser, { chartChoice: ['views', 'averageViewPercentage'] })
+    expect(saved).toEqual({
+      status: 200,
+      body: { ...answerDefaults, chartChoice: ['views', 'averageViewPercentage'] },
+    })
+    expect(await put(browser, '{"chartCard":"averageViewPercentage"}')).toEqual({
+      status: 400,
+      body: { error: 'invalid_preference' },
+    })
+    expect(await read(browser)).toEqual(saved)
+  },
+)

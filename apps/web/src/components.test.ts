@@ -6,6 +6,7 @@
 
 import { readFileSync } from 'node:fs'
 import {
+  appliedCopyOf,
   type ChannelSummaryAnswer,
   type ChartCard,
   chartCards,
@@ -911,6 +912,7 @@ describe("the stacked charts' headings and scale labels", () => {
         navigate: noop,
         shown: chartCards,
       }),
+      { layout: appliedCopyOf('everything', new Set()) },
     )
   }
 
@@ -977,16 +979,23 @@ describe("the stacked charts' headings and scale labels", () => {
   // Without `summaryCharts`, as on a video's detail screen, no
   // views chart draws; with it, the views chart draws (stillstats#293), and the subscribers gained
   // and net subscribers charts (stillstats#294), and the average view duration chart
-  // (stillstats#295). Engaged views keeps its heading with its views line on both
+  // (stillstats#295) and Average viewed (stillstats#635). Engaged views keeps its heading with its views line on both
   // (stillstats#481).
-  const { views, subscribersGained, subscribers, averageViewDuration } = metricChartsText.headings
+  const { views, subscribersGained, subscribers, averageViewDuration, averageViewPercentage } =
+    metricChartsText.headings
   test.each([
     [
       'without summaryCharts',
       false,
       Object.values(metricChartsText.headings).filter(
         (heading) =>
-          ![views, subscribersGained, subscribers, averageViewDuration].includes(heading),
+          ![
+            views,
+            subscribersGained,
+            subscribers,
+            averageViewDuration,
+            averageViewPercentage,
+          ].includes(heading),
       ),
     ],
     ['with summaryCharts', true, Object.values(metricChartsText.headings)],
@@ -994,13 +1003,14 @@ describe("the stacked charts' headings and scale labels", () => {
     '%s, each stacked chart keeps its heading and a slider with its approved name and no point',
     (_name, summaryCharts, headings) => {
       // A paid channel's days, which carry the stored history, the subscribers and the average
-      // view duration, so every chart draws.
+      // view duration and percentage, so every chart draws.
       const held = {
         impressions: 10,
         ctr: 0.1,
         subscribersGained: 2,
         netSubscribers: -1,
         averageViewDuration: 95,
+        averageViewPercentage: 125,
       }
       const markup = chartsOf(
         [
