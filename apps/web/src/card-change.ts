@@ -457,13 +457,15 @@ export function ctrChangeOf(ctr: number): ChangeFigure {
  * taken as it is, never times 100, and never divided by the earlier figure, since a percent of a
  * percent is a number YouTube never reported (ADR 0013). With no earlier views there is no earlier
  * figure, as for average view duration; earlier totals without one, as from an API image before
- * it, leave it unavailable.
+ * it, leave it unavailable. The difference is cut to nine decimals before its one rounding to a
+ * tenth, as a subtraction in floating point can leave a half tenth a hair under it (41.25 less 41.2).
  */
 export function averageViewedChangeOf(percent: number): ChangeFigure {
   return {
     current: percent,
     earlierOf: ({ views, averageViewPercentage }) => (views === 0 ? null : averageViewPercentage),
-    lineOf: (current, before, previous, locale) => pointsLineOf(current - before, previous, locale),
+    lineOf: (current, before, previous, locale) =>
+      pointsLineOf(Number((current - before).toFixed(9)), previous, locale),
   }
 }
 

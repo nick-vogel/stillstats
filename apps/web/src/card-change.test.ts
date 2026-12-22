@@ -708,7 +708,11 @@ describe("the impressions, CTR and average view duration cards' change (stillsta
 // the layout.
 describe("the Average viewed card's change (stillstats#634)", () => {
   /** A comparing creator whose layout holds the card, with this earlier figure over these views. */
-  function averageViewedApi(earlierPercent: number | undefined, views = 1400): FakeApi {
+  function averageViewedApi(
+    earlierPercent: number | undefined,
+    views = 1400,
+    percent = 41.3,
+  ): FakeApi {
     const totals = totalsOf(1000, views, 600, 40, 5)
     const api = comparingApi(
       {
@@ -721,7 +725,7 @@ describe("the Average viewed card's change (stillstats#634)", () => {
       { release_average_viewed: true },
     )
     api.preferences = { ...api.preferences, layout: appliedCopyOf('everything', new Set()) }
-    api.summaryAverageViewPercentage = { all: 41.3 }
+    api.summaryAverageViewPercentage = { all: percent }
     return api
   }
 
@@ -742,6 +746,39 @@ describe("the Average viewed card's change (stillstats#634)", () => {
     ],
   ] as const)('for %s, the line is the difference in points', async ([_case, before, line]) => {
     averageViewedApi(before)
+
+    expect((await changeLinesIn()).averageViewPercentage).toEqual(line)
+  })
+
+  // A difference of half a tenth reads as a tenth, whichever two figures it lies between, though
+  // 41.25 less 41.2 is a hair under 0.05 in floating point.
+  test.for([
+    [
+      'from 41.3 to 41.35',
+      41.3,
+      41.35,
+      { shown: '+0.1 pt', spoken: 'Up 0.1 points on the previous 28 days' },
+    ],
+    [
+      'from 41.2 to 41.25',
+      41.2,
+      41.25,
+      { shown: '+0.1 pt', spoken: 'Up 0.1 points on the previous 28 days' },
+    ],
+    [
+      'from 41.25 to 41.2',
+      41.25,
+      41.2,
+      { shown: '−0.1 pt', spoken: 'Down 0.1 points on the previous 28 days' },
+    ],
+    [
+      'from 41.2 to 41.2499',
+      41.2,
+      41.2499,
+      { shown: '0.0 pt', spoken: 'No change from the previous 28 days' },
+    ],
+  ] as const)('%s, the line rounds the difference once', async ([_case, before, now, line]) => {
+    averageViewedApi(before, 1400, now)
 
     expect((await changeLinesIn()).averageViewPercentage).toEqual(line)
   })
