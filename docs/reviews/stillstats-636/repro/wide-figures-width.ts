@@ -90,7 +90,10 @@ try {
   socket.addEventListener('message', ({ data }) => {
     const message = JSON.parse(String(data))
     if (message.id !== undefined) {
-      pending.get(message.id)?.(message.error ? { error: message.error } : message.result)
+      const resolve = pending.get(message.id)
+      pending.delete(message.id)
+      if (typeof resolve === 'function')
+        resolve(message.error ? { error: message.error } : message.result)
     } else if (message.method === 'Fetch.requestPaused') {
       const { requestId, responseStatusCode, responseHeaders } = message.params
       void (async () => {

@@ -44,8 +44,11 @@ try {
   const pending = new Map<number, (value: any) => void>()
   socket.addEventListener('message', ({ data }) => {
     const message = JSON.parse(String(data))
-    if (message.id !== undefined)
-      pending.get(message.id)?.(message.error ? { error: message.error } : message.result)
+    if (message.id === undefined) return
+    const resolve = pending.get(message.id)
+    pending.delete(message.id)
+    if (typeof resolve === 'function')
+      resolve(message.error ? { error: message.error } : message.result)
   })
   const call = (method: string, params: object = {}, sessionId?: string) =>
     new Promise<any>((resolve) => {
