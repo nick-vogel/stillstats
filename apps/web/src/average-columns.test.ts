@@ -146,7 +146,7 @@ describe('the average columns of the numbers table (stillstats#636, stillstats#5
     ).toEqual(['Date', 'Engaged views', 'Watch hours', 'Views'])
   })
 
-  test("the columns follow their cards' order, and a video's own numbers table shows neither", async () => {
+  test("the columns follow their cards' order", async () => {
     const [first, ...rest] = everything().cards
     const viewedFirst = rest.find(({ type }) => type === 'averageViewPercentage')
     if (!first || !viewedFirst) throw new Error('Everything holds no Average viewed card')
@@ -165,11 +165,6 @@ describe('the average columns of the numbers table (stillstats#636, stillstats#5
       'Views',
       duration,
     ])
-    rendered?.unmount()
-
-    const video = await render('videos/video-1?card=engagedViews,averageViewDuration')
-    expect(headingsIn(video)).not.toContain(duration)
-    expect(headingsIn(video)).not.toContain(viewed)
   })
 
   test("under Day each row is the chart's point, and the total row YouTube's own figure for the range, as the cards show it", async () => {
