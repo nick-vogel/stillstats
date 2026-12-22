@@ -35,6 +35,10 @@
 - Use the existing layout replacement question whenever the complete current layout has cards. Keep the first-run and genuinely blank paths immediate.
 - Give tests that require the previous catalog an explicit flag setting as in `phone-chart-first.test.ts:41` and `productionWithFlags`. Keep the suite-wide defaults intact.
 
+- Hidden cards are kept by reinsertion at save time, not carried in the edit draft: `withHiddenCardsKept` (`apps/web/src/preferences.ts`) puts each hidden card of the layout a save replaces back at its index there, clamped to the end, beside `withCardsShown`, which takes them out for display. Done and the automatic end read the current stored layout, Save layout the saved layout it overwrites, Save as new the current layout.
+- The replacement question reads one predicate in App (`layoutReplaced`): the layout on view or the draft with the stored hidden cards reinserted, given to the layout dialog as `replaces` and checked by `chooseLayout` with the dialog's own `applyLayoutQuestionOf`.
+- A test that pins Everything or the Add card list without the card turns the flag off itself: `averageViewedOff` on the web fake, `productionWithFlags({ release_average_viewed: false })` in the API, as the flag pairs of this ticket do.
+
 ## Confirmed Issues
 
 ### 1. Saving a visible edit deletes the hidden Average viewed card — HIGH
@@ -52,9 +56,9 @@ updated = await updateSavedLayout(source.id, { layout: savedLayoutBodyOf(draft) 
 const layout = finished ?? draft.layout
 ```
 
-**Failure mode** — With Views, Average viewed at width 5, and Watch hours, the editor correctly shows two cards. Save layout without edits replaces the named layout with those two cards. Removing Watch hours and pressing Done writes just Views to the current layout. Re-enabling the flag cannot recover the omitted card from that copy. The API replaces the layout column as supplied (`apps/api/src/saved-layouts.ts:138`, `apps/api/src/preferences.ts:135–140`).
+**Failure mode**: With Views, Average viewed at width 5, and Watch hours, the editor correctly shows two cards. Save layout without edits replaces the named layout with those two cards. Removing Watch hours and pressing Done writes just Views to the current layout. Re-enabling the flag cannot recover the omitted card from that copy. The API replaces the layout column as supplied (`apps/api/src/saved-layouts.ts:138`, `apps/api/src/preferences.ts:135–140`).
 
-**Recommended fix** — Capture hidden cards with their original positions when starting a draft. Reinsert them in order, clamping positions to the new length, when producing the layout for persistence. Compare the reconstructed current layout with the full stored one. Reconstruct once for each save, including the completed layout passed to the common finish handler. A named layout may differ from its current copy. Preserve that destination's hidden entries when overwriting it, and keep the current copy's hidden entries when updating preferences.
+**Recommended fix**: Capture hidden cards with their original positions when starting a draft. Reinsert them in order, clamping positions to the new length, when producing the layout for persistence. Compare the reconstructed current layout with the full stored one. Reconstruct once for each save, including the completed layout passed to the common finish handler. A named layout may differ from its current copy. Preserve that destination's hidden entries when overwriting it, and keep the current copy's hidden entries when updating preferences.
 
 **Remediation brief**
 
@@ -78,9 +82,9 @@ if (replaces && !window.confirm(applyLayoutQuestionOf(choice.name))) return
 {shown && start && layout.cards.length === 0 && (
 ```
 
-**Failure mode** — Both entry points see an empty list. In separate App runs with the confirmation stub set to decline, each wrote a Revenue only copy over the stored one-card layout. The exception in `CONTEXT.md` under Built-in layout is for no layout or one with no cards.
+**Failure mode**: Both entry points see an empty list. In separate App runs with the confirmation stub set to decline, each wrote a Revenue only copy over the stored one-card layout. The exception in `CONTEXT.md` under Built-in layout is for no layout or one with no cards.
 
-**Recommended fix** — Make replacement decisions using the full current layout, including the draft's retained cards from 1. Pass a common replacement predicate to the dialog and the empty-grid choice. Use the existing confirmation text once before applying a replacement. A declined choice must leave the picker usable.
+**Recommended fix**: Make replacement decisions using the full current layout, including the draft's retained cards from 1. Pass a common replacement predicate to the dialog and the empty-grid choice. Use the existing confirmation text once before applying a replacement. A declined choice must leave the picker usable.
 
 **Remediation brief**
 
@@ -103,9 +107,9 @@ expect(api.preferences).toEqual(everythingSaved)
 const everything = { ...answerDefaults, layout: appliedCopyOf('everything') }
 ```
 
-**Failure mode** — Eighteen cases expect the old Everything copy after a reset, initial selection or apply. Two compare the complete Add card menu with the old list. The in-process API reset also returns 13 cards under staging values where the existing assertion constructs 12. The Postgres test itself was not run.
+**Failure mode**: Eighteen cases expect the old Everything copy after a reset, initial selection or apply. Two compare the complete Add card menu with the old list. The in-process API reset also returns 13 cards under staging values where the existing assertion constructs 12. The Postgres test itself was not run.
 
-**Recommended fix** — Set `release_average_viewed: false` locally on the fake client settings in cases that deliberately pin the old layout or menu. Merge into the existing flag object, retaining the phone settings. Supply `productionWithFlags({ release_average_viewed: false })` to the old API reset case. Preserve explicit on/off coverage of the new behavior.
+**Recommended fix**: Set `release_average_viewed: false` locally on the fake client settings in cases that deliberately pin the old layout or menu. Merge into the existing flag object, retaining the phone settings. Supply `productionWithFlags({ release_average_viewed: false })` to the old API reset case. Preserve explicit on/off coverage of the new behavior.
 
 **Remediation brief**
 
@@ -119,10 +123,10 @@ const everything = { ...answerDefaults, layout: appliedCopyOf('everything') }
 
 Introduced by the reviewed commit. The base's six-metric descriptions matched its request. The added seventh metric makes them stale. `git log -S'averageViewDuration,averageViewPercentage' origin/main..HEAD` identifies the change. Apply `comments-must-be-load-bearing` in one batch.
 
-- `apps/api/src/channel-summary.test.ts:8–11,356–357` — “six metrics” and the December 7 check → refer to the seven-metric check of December 21 in `channel-daily-series.ts`, and drop the repeated count beside the assertion.
-- `apps/web/src/channel-summary.ts:219–220,233` — the summary inventory ends at duration and says “every metric by default” → include the conditional card and describe the default as the flag-off set.
-- `apps/web/src/app.test.ts:14820–14821,15031` and `packages/api-types/src/layouts.ts:5–7` — Retention follows the duration metric → distinguish the list and detail from Retention, which keeps its own figure in both tested layouts (`app.test.ts:15051–15055`).
-- `apps/web/src/app.test.ts:14869–14870` — ambiguous comparison with the duration toggle → delete the comparison. The adjacent assertions establish which card toggles.
+- `apps/api/src/channel-summary.test.ts:8–11,356–357`: “six metrics” and the December 7 check → refer to the seven-metric check of December 21 in `channel-daily-series.ts`, and drop the repeated count beside the assertion.
+- `apps/web/src/channel-summary.ts:219–220,233`: the summary inventory ends at duration and says “every metric by default” → include the conditional card and describe the default as the flag-off set.
+- `apps/web/src/app.test.ts:14820–14821,15031` and `packages/api-types/src/layouts.ts:5–7`: Retention follows the duration metric → distinguish the list and detail from Retention, which keeps its own figure in both tested layouts (`app.test.ts:15051–15055`).
+- `apps/web/src/app.test.ts:14869–14870`: ambiguous comparison with the duration toggle → delete the comparison. The adjacent assertions establish which card toggles.
 
 ## Needs Further Investigation
 
@@ -130,10 +134,10 @@ None beyond the unrun checks listed above.
 
 ## Reviewed and Dismissed
 
-- **Built-in copies and no-op Done** — applying or resetting Everything with the flag off correctly gives the old layout. An unchanged Done also avoids a write. That guard does not cover Save layout or a changed draft.
-- **Old API and cache entries** — the summary guards the optional field. Each of the four gateway reads has a distinct new key. The old keys in the regression test deliberately seed the prior release's shape.
-- **Points, views and charts** — the new card subtracts percentage values directly. CTR still scales fractions by 100. The duration-style empty changes and the absent chart mapping are intentional. The phone's heading is shared with other cards and this card supplies no toggle.
-- **Other screens** — the video list and detail still use duration. Retention continues showing its own percentage in both layouts. The ticket's “show what they show today” criterion and existing behavior agree. Changing Retention would be a regression.
+- **Built-in copies and no-op Done**: applying or resetting Everything with the flag off correctly gives the old layout. An unchanged Done also avoids a write. That guard does not cover Save layout or a changed draft.
+- **Old API and cache entries**: the summary guards the optional field. Each of the four gateway reads has a distinct new key. The old keys in the regression test deliberately seed the prior release's shape.
+- **Points, views and charts**: the new card subtracts percentage values directly. CTR still scales fractions by 100. The duration-style empty changes and the absent chart mapping are intentional. The phone's heading is shared with other cards and this card supplies no toggle.
+- **Other screens**: the video list and detail still use duration. Retention continues showing its own percentage in both layouts. The ticket's “show what they show today” criterion and existing behavior agree. Changing Retention would be a regression.
 
 ## Minor / nits
 
@@ -152,3 +156,22 @@ The branch adds 31 parameter-expanded Vitest cases (22 web and nine API), plus f
 ## Verdict
 
 **Not ready to open a PR.** 0 CRITICAL, 1 HIGH, 2 MEDIUM, 1 LOW. Fix 1–3 first. The comment corrections in 4 can follow separately.
+
+## Remediation, 2026-12-22
+
+| Finding    | Commit                                                                          | Proof                                                                                                                                                                                                                                                                                                       | Comments added                               | Verify verdict      |
+| ---------- | ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- | ------------------- |
+| 1 (HIGH)   | `07bd624e` a save made with the flag off dropped the hidden Average viewed card | red to green: `pnpm exec vitest run apps/web/src/app.test.ts -t 'a save keeps the hidden card'` (4 cases: Save layout, Done, Save as new, Start blank)                                                                                                                                                      | 3 (helper doc, App note, test describe note) | fixed               |
+| 2 (MEDIUM) | `58cf7669` a layout of only the hidden card was replaced with no question       | red to green: same command (2 cases: layout dialog, empty grid, a No then a Yes)                                                                                                                                                                                                                            | 3 (prop doc, App notes)                      | fixed               |
+| 3 (MEDIUM) | `5f4a83ab` twenty web tests and one API test assumed release_average_viewed off | red to green: `STILLSTATS_SUITE_FLAGS="$(jq -c . apps/api/flags/staging.json)" pnpm exec vitest run apps/web/src/app.test.ts` (20 failed, then 750 passed) and `apps/api/src/preferences.test.ts` (1 failed, then 85 passed); whole `pnpm test apps/api apps/web apps/site` on staging values: 5,743 passed | 2 (helper doc, API test note)                | proved by execution |
+| 4 (LOW)    | deferred                                                                        |                                                                                                                                                                                                                                                                                                             |                                              | end report          |
+
+Blast radius: `vitest run apps/web packages/api-types` 4,221 passed after findings 1 and 2; `pnpm typecheck` and `pnpm lint` clean after the round. The verify pass found no introduced defect in 1 or 2. It noted, as not defects, that `withHiddenCardsKept` has no unit test of its own and that the automatic end path and a Save layout whose saved copy holds the hidden card at another index than the current copy are covered by reading, not by a test.
+
+### Known regressions, deferred
+
+None.
+
+### Rework briefs
+
+None.
