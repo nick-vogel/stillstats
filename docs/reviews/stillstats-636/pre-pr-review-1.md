@@ -263,7 +263,3 @@ None.
 ### Rework briefs
 
 None.
-
-## Approach decisions
-
-- A test that would assert only an absence (a video's table shows neither average column) is proved once by a command in the commit message and not kept, per the repository's tests-can-go-red rule.
