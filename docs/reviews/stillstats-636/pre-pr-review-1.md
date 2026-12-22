@@ -248,3 +248,22 @@ Tests added or changed: 1 new file (`average-columns.test.ts`, 9 tests) and 4 ch
 ## Verdict
 
 Ready with follow-ups. No HIGH or CRITICAL finding, and no wrong figure. Before the PR opens: fix finding 2 (MEDIUM, the absence-only video half), and take finding 1 to Nick as a decision, recording it either way. Findings 3, 4 and 5 are LOW and can go in the same round or as follow-ups. Prior finding 1 of `stillstats-635/pre-pr-review-3.md` is fixed in code (`caa69566`), with a test in `apps/web/src/metric-charts.test.ts` that is red at base by assertion.
+
+## Remediation, 2026-12-22
+
+| Finding          | Commit                                                                                            | Proof                                                                                                                                                                                                                                                                                   | Comments added | Verify verdict                       |
+| ---------------- | ------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- | ------------------------------------ |
+| 2 (MEDIUM)       | `53bbd35b` stillstats#636 pre-PR review 1 finding 2: drop the video half of the column-order test | removal of an absence-only assertion: the commit message carries the `git grep` showing `ChannelSummaryFigures.tsx` as the only caller that passes `averages`, and `VideoDay` with no average field; `pnpm exec vitest run apps/web/src/average-columns.test.ts` stays green (9 passed) | 0              | proved by execution                  |
+| 1, 3, 4, 5 (LOW) | not worked                                                                                        |                                                                                                                                                                                                                                                                                         |                | deferred by design to the end report |
+
+### Known regressions, deferred
+
+None.
+
+### Rework briefs
+
+None.
+
+## Approach decisions
+
+- A test that would assert only an absence (a video's table shows neither average column) is proved once by a command in the commit message and not kept, per the repository's tests-can-go-red rule.
