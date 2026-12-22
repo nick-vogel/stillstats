@@ -400,6 +400,13 @@ test.for([true, false])(
     if (!on) {
       expect(dialog.textContent).not.toContain('Average viewed')
       expect(grid.querySelector('[data-card-type="averageViewPercentage"]')).toBeNull()
+      await click(buttonIn(dialog, 'Views'))
+      await click(buttonIn(dialog, 'Done'))
+      expect(
+        api.requests
+          .filter(({ method, path }) => method === 'PUT' && path === '/api/me/preferences')
+          .at(-1)?.body,
+      ).toEqual({ chartChoice: ['views', 'averageViewPercentage'] })
       return
     }
     expect(sheetOutline(dialog)).not.toContain('Show numbers as')
