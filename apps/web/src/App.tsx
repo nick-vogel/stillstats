@@ -84,6 +84,8 @@ import { type LayoutNameAnswer, LayoutNameDialog } from './LayoutNameDialog.tsx'
 import { blankLayout, firstRunOf, layoutStartBlankEvent } from './layout-choice.ts'
 import {
   appliedSavedCopyOf,
+  applyLayoutQuestionOf,
+  builtInLayoutNames,
   deleteLayoutQuestionOf,
   type LayoutPick,
   layoutAppliedEvent,
@@ -1292,9 +1294,10 @@ export function App({
 
   // A pick from the first-run choice or "Choose default layout" (stillstats#132) applies the
   // built-in layout as the layout dialog's apply does, with no confirmation, as there is no layout
-  // on view to replace; then focus goes to the channel's heading, as the pressed button leaves the
-  // page.
+  // on view to replace, unless the layout holds only cards a release flag hides (stillstats#634);
+  // then focus goes to the channel's heading, as the pressed button leaves the page.
   function chooseLayout(key: BuiltInLayoutKey) {
+    if (layoutReplaced && !window.confirm(applyLayoutQuestionOf(builtInLayoutNames[key]))) return
     applyLayout({ kind: 'builtIn', key })
     channelHeading.current?.focus()
   }
@@ -1414,6 +1417,11 @@ export function App({
     : undefined
   // The first run (stillstats#132): a user whose known preferences hold no layout, outside edit mode.
   const firstRun = firstRunOf(saved, serverPreferencesKnown, editDraft !== null)
+  // Whether applying a layout replaces one of cards: the layout on view, or edit mode's draft, with
+  // the stored cards a release flag hides (stillstats#634).
+  const layoutReplaced =
+    !firstRun &&
+    withHiddenCardsKept(layoutOf(shownSaved), saved?.layout, hiddenCards).cards.length > 0
   const summaryStart: SummaryStart = {
     firstRun,
     editOffered,
@@ -1809,6 +1817,7 @@ export function App({
                 onDelete={removeSavedLayout}
                 onEdit={serverPreferencesKnown ? () => startEditing() : null}
                 firstRun={firstRun}
+                replaces={layoutReplaced}
               />
             )}
             {session.state === 'signed-in' && (

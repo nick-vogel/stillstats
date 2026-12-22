@@ -15137,5 +15137,31 @@ describe('the Average viewed card (stillstats#634)', () => {
 
       expect(savedCardsOf(api)).toEqual([[hidden, { type: 'views', width: expect.any(Number) }]])
     })
+
+    test.for(['the layout dialog', 'the empty grid'] as const)(
+      'from %s, a built-in layout over one whose only card is hidden asks first, and a "No" keeps it',
+      async (path) => {
+        const api = averageViewedApi(false, { ...stored, cards: [hidden] })
+        const answer = vi.fn(() => false)
+        vi.stubGlobal('confirm', answer)
+        const { container } = await render()
+
+        if (path === 'the layout dialog') await applyLayout(container, 'Revenue only')
+        else {
+          await click(buttonNamed(emptyGridIn(container), 'Choose default layout'))
+          await click(buttonNamed(layoutStartIn(container), 'Revenue only'))
+        }
+
+        expect(answer).toHaveBeenCalledTimes(1)
+        expect(savesOf(api)).toEqual([])
+        expect(api.preferences.layout?.cards).toEqual([hidden])
+
+        answer.mockReturnValue(true)
+        if (path === 'the layout dialog') await applyLayout(container, 'Revenue only')
+        else await click(buttonNamed(layoutStartIn(container), 'Revenue only'))
+        expect(answer).toHaveBeenCalledTimes(2)
+        expect(savedCardsOf(api)).toEqual([appliedCopyOf('revenue_only').cards])
+      },
+    )
   })
 })
