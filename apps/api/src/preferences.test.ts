@@ -108,7 +108,14 @@ describe('seam 1: the signed-in user’s preferences', () => {
   test('DELETE clears every saved preference, so the comparison switch is on and the grouping by day, and sets the layout back to Everything', async ({
     web,
   }) => {
-    const browser = await signIn(await startApi(web), creator)
+    // Everything as it is without the Average viewed card, whatever flags the suite runs on
+    // (stillstats#634); the tests below give it with the flag on.
+    const browser = await signIn(
+      await startApi(web, {
+        clientSettings: productionWithFlags({ release_average_viewed: false }),
+      }),
+      creator,
+    )
     await save(browser, {
       compareToEarlierRange: false,
       chartGrouping: 'quarter',

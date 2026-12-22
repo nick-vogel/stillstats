@@ -1252,6 +1252,7 @@ describe('the video list in Revenue only (stillstats#103)', () => {
   test('the saved column switches stay as they are, and Everything applied from the layout dialog shows them again', async () => {
     const columns = { viewsColumn: true, watchTimeColumn: true, revenueColumn: false } as const
     const api = revenueOnlyListApi(columns)
+    averageViewedOff(api)
     const { container } = await render()
     expect(headingsOf(container)).toEqual(['Video', 'Published', 'Revenue'])
 
@@ -1940,6 +1941,7 @@ describe('a "Reset preferences" before the first preferences read lands', () => 
    */
   async function resetBeforeTheRead() {
     const api = installFakeApi({ currency: 'EUR' })
+    averageViewedOff(api)
     const read = api.hold('GET /api/me/preferences')
     const shown = await render('settings')
     expect(api.requests.filter(({ path }) => path === '/api/me/preferences')).toHaveLength(1)
@@ -1989,6 +1991,7 @@ describe('a change made while a "Reset preferences" is in flight', () => {
   // The change's save queues behind the reset's DELETE, so it lands after the reset clears the screen.
   test('shows on screen what the server holds once both land', async () => {
     const api = installFakeApi()
+    averageViewedOff(api)
     const { container } = await render('settings')
 
     const reset = api.hold('DELETE /api/me/preferences')
@@ -2004,6 +2007,7 @@ describe('a change made while a "Reset preferences" is in flight', () => {
 
   test('whose save fails goes back to the default the reset left on the server', async () => {
     const api = installFakeApi()
+    averageViewedOff(api)
     const { container } = await render('settings')
     // A value saved before the reset, so a revert to it instead of the default would show.
     await choose(container, 'Currency', 'GBP')
@@ -2787,6 +2791,7 @@ describe('the Theme control on Settings (creator-analytics#691)', () => {
 
   test('"Reset preferences" removes the attribute and the copy, and checks System', async () => {
     const api = installFakeApi({ theme: 'dark' })
+    averageViewedOff(api)
     const { container } = await render('settings')
     expect(pageTheme()).toEqual({ attribute: 'dark', copy: 'dark' })
 
@@ -2800,6 +2805,7 @@ describe('the Theme control on Settings (creator-analytics#691)', () => {
   test('"Reset preferences" after a failed read removes the attribute and the copy', async () => {
     localStorage.setItem(themeCopyKey, 'dark')
     const api = installFakeApi({ theme: 'dark' })
+    averageViewedOff(api)
     api.failNext('GET /api/me/preferences')
     const { container } = await render('settings')
     expect(pageTheme()).toEqual({ attribute: 'dark', copy: 'dark' })
@@ -2993,6 +2999,7 @@ describe('the layout dialog (stillstats#128)', () => {
       revenueSources: true,
     } as const
     const api = installFakeApi(others)
+    averageViewedOff(api)
     const { container } = await render()
     vi.mocked(track).mockClear()
 
@@ -3050,6 +3057,7 @@ describe('the layout dialog (stillstats#128)', () => {
 
   test('"Reset preferences" marks Everything again and sends preferences_reset alone', async () => {
     const api = installFakeApi(revenueOnlySaved)
+    averageViewedOff(api)
     const { container } = await render('settings')
     vi.mocked(track).mockClear()
 
@@ -3471,6 +3479,7 @@ describe('the RPM switch on Settings (creator-analytics#357)', () => {
 
   test('"Reset preferences" turns a saved switch off', async () => {
     const api = installFakeApi({ rpmAdsAndPremiumOnly: true })
+    averageViewedOff(api)
     const { container } = await render('settings')
     expect(switchNamed(container, label).checked).toBe(true)
 
@@ -7386,6 +7395,7 @@ describe('the current layout', () => {
 
   test('"Reset preferences" from Revenue only saves the Everything layout and brings Audience and Retention back', async () => {
     const api = installFakeApi(revenueOnlySaved)
+    averageViewedOff(api)
     const { container } = await render('settings')
     expect(linkTextsIn(sidebarNavIn(container))).not.toContain(audienceLinkText)
 
@@ -7895,6 +7905,7 @@ describe('edit mode with the keyboard (stillstats#129)', () => {
 
   test('"Add card" lists the groups in order, each card type the layout holds disabled; a pick adds the card last at its width, with focus on it and the add announced, and reads the summary no second time', async () => {
     const api = installFakeApi(revenueOnlySaved)
+    averageViewedOff(api)
     api.summaryDays = fakeDays
     const { container } = await render()
     await startEditMode(container)
@@ -8442,7 +8453,7 @@ describe('the rest of the metric cards (stillstats#133)', () => {
   })
 
   test('"Add card" on Everything lists the views and average view duration cards under "Metric cards", each disabled as Everything holds it', async () => {
-    installFakeApi(everythingSaved).summaryDays = earningDetailApi().days
+    installFakeApi(everythingSaved).summaryDays = averageViewedOff(earningDetailApi()).days
     const { container } = await render()
     await startEditMode(container)
 
@@ -9628,6 +9639,7 @@ describe('the first run and the empty grid (stillstats#132)', () => {
 
     test('"Reset preferences" gives a first-run user Everything, and the choice goes', async () => {
       const api = firstRunApi()
+      averageViewedOff(api)
       const { container } = await render('settings')
 
       await click(buttonNamed(container, 'Reset preferences'))
@@ -9656,6 +9668,7 @@ describe('the first run and the empty grid (stillstats#132)', () => {
 
     test('the layout dialog of a first-run user marks no layout current, and a pick there applies with no confirmation', async () => {
       const api = firstRunApi()
+      averageViewedOff(api)
       const { container } = await render()
 
       const dialog = await openLayoutDialogFrom(container)
@@ -9675,6 +9688,7 @@ describe('the first run and the empty grid (stillstats#132)', () => {
 
     test('"Edit layout" then "Done" keeps the Everything the first-run user saw in edit mode: it saves it, and the choice does not come back', async () => {
       const api = firstRunApi()
+      averageViewedOff(api)
       const { container } = await render()
 
       await startEditMode(container)
@@ -9689,6 +9703,7 @@ describe('the first run and the empty grid (stillstats#132)', () => {
 
     test('a press on Everything draws its grid at once, saves its copy with the view once, asks nothing, sends layout_applied with everything, and moves focus to the channel heading', async () => {
       const api = firstRunApi()
+      averageViewedOff(api)
       const { container } = await render()
       vi.mocked(track).mockClear()
 
@@ -9805,6 +9820,7 @@ describe('the first run and the empty grid (stillstats#132)', () => {
 
     test('in edit mode, removing every card shows the two buttons in the grid; "Choose default layout" there offers Everything and Revenue only alone, and a press applies at once, ends edit mode and saves the built-in copy', async () => {
       const api = installFakeApi(revenueOnlySaved)
+      averageViewedOff(api)
       api.summaryDays = fakeDays
       const { container } = await render()
       await startEditMode(container)
@@ -9870,6 +9886,7 @@ describe('the first run and the empty grid (stillstats#132)', () => {
 
     test('the layout dialog on an empty layout applies a pick with no confirmation', async () => {
       const api = installFakeApi({ layout: blank })
+      averageViewedOff(api)
       api.summaryDays = fakeDays
       const { container } = await render()
 
@@ -12679,6 +12696,7 @@ describe("the sidebar's Upgrade item (creator-analytics#907)", () => {
   // A failed read leaves the dismissal unknown; a reset clears it on the server, so the item is due.
   test('after a failed preferences read, "Reset preferences" on Settings brings the item back', async () => {
     const api = installFakeApi({ upgradePromptDismissed: true })
+    averageViewedOff(api)
     entitled(api)
     for (let read = 0; read < 2; read += 1) api.failNext('GET /api/me/preferences')
     const { container } = await render('settings')
@@ -14821,6 +14839,19 @@ function htmlOf(html: string): string {
 // metric card behind `release_average_viewed`, which Everything holds right after average view
 // duration while the flag is on. It has no chart yet, so it is no toggle. The video list, a video's
 // screen and Retention keep their own "Average viewed", by average view duration.
+/**
+ * Turns `release_average_viewed` off on the fake API, for a test that pins Everything, a reset or
+ * the "Add card" list as they are without the Average viewed card (stillstats#634), whatever flags
+ * the suite runs on.
+ */
+function averageViewedOff(api: FakeApi): FakeApi {
+  api.clientSettings = {
+    ...api.clientSettings,
+    flags: { ...api.clientSettings.flags, release_average_viewed: false },
+  }
+  return api
+}
+
 describe('the Average viewed card (stillstats#634)', () => {
   const averageViewed = 'Average viewed'
   /** Everything as applied with the flag on, the Average viewed card in it. */
