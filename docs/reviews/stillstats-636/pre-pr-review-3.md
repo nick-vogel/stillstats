@@ -26,7 +26,9 @@
 
 ## Confirmed Issues
 
-### 1. With the revenue sources shown, the average columns push the numbers table past its box at 1280px — LOW
+### 1. With the revenue sources shown, the average columns push the numbers table past its box at 1280px — MEDIUM
+
+- **Severity raised:** raised from LOW to MEDIUM by the stillstats#632 orchestrator on 2026-12-22, because #636's criterion "The table fits at 1280px" covers the revenue sources choice. The attacker's own rating and its reason stay below.
 
 - **Location:** `apps/web/src/app.css:3471` (the numbers table's `padding-inline: 0.75rem`), and the walk's step at `apps/site/test/screenshot/browser-walk.ts:11241`
 - **Attribution:** introduced. With the same layout, flags, window, history and revenue sources, the table shows 0px of sideways overflow without the average columns (`card=engagedViews`) and 97px with both (`card=averageViewDuration,averageViewPercentage`), at the branch head. The only difference between the two is the columns this branch adds (`averageColumnsOf`, `apps/web/src/numbers-table.ts:76`, wired at `apps/web/src/ChannelSummaryFigures.tsx:264`).
@@ -84,4 +86,4 @@ In `apps/site/test/screenshot/browser-walk.ts`, in the stillstats#636 step, afte
 
 ## Verdict
 
-One proven break, LOW: with the revenue sources shown, the average columns push the numbers table past its box at 1280px. It is a follow-up, not a merge blocker, unless Nick reads #636's "The table fits at 1280px" as covering the revenue sources choice, which makes it MEDIUM and a blocker. No other attack broke the branch.
+One proven break, rated LOW by the attacker and raised to MEDIUM by the stillstats#632 orchestrator on 2026-12-22 (see finding 1): with the revenue sources shown, the average columns push the numbers table past its box at 1280px. It is a follow-up, not a merge blocker, unless Nick reads #636's "The table fits at 1280px" as covering the revenue sources choice, which makes it MEDIUM and a blocker. No other attack broke the branch.
