@@ -1,4 +1,5 @@
 import {
+  appliedCopyOf,
   type ChannelSummaryAnswer,
   type VideoWindow,
   videoWindows,
@@ -13,7 +14,7 @@ import {
   summaryViewOf,
 } from './channel-summary.ts'
 import { everythingSaved, layoutSavedOf, revenueOnlySaved } from './layout-seeds.ts'
-import type { MetricSet } from './metric-set.ts'
+import { type MetricSet, metricSetOfLayout } from './metric-set.ts'
 import { metricSetOf } from './preferences.ts'
 import { listRouteOf } from './route.ts'
 
@@ -1002,6 +1003,60 @@ describe("the average view duration card's change (stillstats#278)", () => {
         : undefined
 
     expect(card?.change).toBeNull()
+  })
+})
+
+describe("the Average viewed card's change (stillstats#634)", () => {
+  test('a range with no views keeps its change line empty against an earlier range with views, as the average view duration card does', () => {
+    // Google omits the rows of a range with no data, which the API reads as a zero of each metric.
+    const noViews: ChannelSummaryAnswer = {
+      ...answer,
+      window: 'custom',
+      engagedViews: 0,
+      views: 0,
+      estimatedMinutesWatched: 0,
+      subscribersGained: 0,
+      averageViewDuration: 0,
+      averageViewPercentage: 0,
+      earlier: {
+        from: '2026-10-01',
+        to: '2026-10-01',
+        totals: {
+          engagedViews: 30,
+          views: 40,
+          estimatedMinutesWatched: 133,
+          subscribersGained: 0,
+          averageViewDuration: 200,
+          averageViewPercentage: 38.6,
+          revenue: { refusal: 'consent_missing' },
+        },
+      },
+    }
+
+    // Everything's metric set with the flag on, the card in it.
+    const metrics = metricSetOfLayout(appliedCopyOf('everything', new Set()))
+    const view = summaryViewOf(noViews, 'en-US', { compare: true, metrics })
+    const cards = view.kind === 'figures' ? view.cards : []
+    const card = cards.find((each) => each.type === 'averageViewPercentage')
+
+    expect(card).toMatchObject({ label: 'Average viewed', text: '0%' })
+    expect(card?.change).toBeNull()
+  })
+
+  // A figure half a tenth past a tenth rounds up, as 41.25 does in the video list, whatever the
+  // floating point of 40.05 divided by 100.
+  test.for([
+    [40.05, '40.1%'],
+    [40.15, '40.2%'],
+    [40.04, '40%'],
+    [41.25, '41.3%'],
+    [134.2, '134.2%'],
+  ] as const)("the range's %s shows as %s", ([percent, shown]) => {
+    const metrics = metricSetOfLayout(appliedCopyOf('everything', new Set()))
+    const view = summaryViewOf({ ...answer, averageViewPercentage: percent }, 'en-US', { metrics })
+    const cards = view.kind === 'figures' ? view.cards : []
+
+    expect(cards.find((each) => each.type === 'averageViewPercentage')?.text).toBe(shown)
   })
 })
 

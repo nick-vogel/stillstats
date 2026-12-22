@@ -57,6 +57,7 @@ const noChannelDay: Omit<ChannelDayTotals, 'day'> = {
   subscribersGained: 0,
   subscribersLost: 0,
   averageViewDuration: 0,
+  averageViewPercentage: 0,
 }
 
 /**

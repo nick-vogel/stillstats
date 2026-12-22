@@ -1275,6 +1275,7 @@
     [data-card-type="views"],
     [data-card-type="subscribersGained"],
     [data-card-type="averageViewDuration"],
+    [data-card-type="averageViewPercentage"],
     [data-card-type="impressions"],
     [data-card-type="ctr"]
   ) {
@@ -1331,6 +1332,7 @@
 .summary-grid > [data-card-type="views"],
 .summary-grid > [data-card-type="subscribersGained"],
 .summary-grid > [data-card-type="averageViewDuration"],
+.summary-grid > [data-card-type="averageViewPercentage"],
 .summary-grid > [data-card-type="impressions"],
 .summary-grid > [data-card-type="ctr"],
 .summary-grid > [data-card-type="subscribers"] {

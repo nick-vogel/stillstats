@@ -68,7 +68,9 @@ import {
   type ChartCard,
   type EntitlementsAnswer,
   type Layout,
+  type LayoutCard,
   type ListedChannel,
+  layoutFormatVersion,
   type Preferences,
   type SavedLayout,
   type StoredRetentionCurve,
@@ -1250,6 +1252,7 @@ describe('the video list in Revenue only (stillstats#103)', () => {
   test('the saved column switches stay as they are, and Everything applied from the layout dialog shows them again', async () => {
     const columns = { viewsColumn: true, watchTimeColumn: true, revenueColumn: false } as const
     const api = revenueOnlyListApi(columns)
+    averageViewedOff(api)
     const { container } = await render()
     expect(headingsOf(container)).toEqual(['Video', 'Published', 'Revenue'])
 
@@ -1938,6 +1941,7 @@ describe('a "Reset preferences" before the first preferences read lands', () => 
    */
   async function resetBeforeTheRead() {
     const api = installFakeApi({ currency: 'EUR' })
+    averageViewedOff(api)
     const read = api.hold('GET /api/me/preferences')
     const shown = await render('settings')
     expect(api.requests.filter(({ path }) => path === '/api/me/preferences')).toHaveLength(1)
@@ -1987,6 +1991,7 @@ describe('a change made while a "Reset preferences" is in flight', () => {
   // The change's save queues behind the reset's DELETE, so it lands after the reset clears the screen.
   test('shows on screen what the server holds once both land', async () => {
     const api = installFakeApi()
+    averageViewedOff(api)
     const { container } = await render('settings')
 
     const reset = api.hold('DELETE /api/me/preferences')
@@ -2002,6 +2007,7 @@ describe('a change made while a "Reset preferences" is in flight', () => {
 
   test('whose save fails goes back to the default the reset left on the server', async () => {
     const api = installFakeApi()
+    averageViewedOff(api)
     const { container } = await render('settings')
     // A value saved before the reset, so a revert to it instead of the default would show.
     await choose(container, 'Currency', 'GBP')
@@ -2785,6 +2791,7 @@ describe('the Theme control on Settings (creator-analytics#691)', () => {
 
   test('"Reset preferences" removes the attribute and the copy, and checks System', async () => {
     const api = installFakeApi({ theme: 'dark' })
+    averageViewedOff(api)
     const { container } = await render('settings')
     expect(pageTheme()).toEqual({ attribute: 'dark', copy: 'dark' })
 
@@ -2798,6 +2805,7 @@ describe('the Theme control on Settings (creator-analytics#691)', () => {
   test('"Reset preferences" after a failed read removes the attribute and the copy', async () => {
     localStorage.setItem(themeCopyKey, 'dark')
     const api = installFakeApi({ theme: 'dark' })
+    averageViewedOff(api)
     api.failNext('GET /api/me/preferences')
     const { container } = await render('settings')
     expect(pageTheme()).toEqual({ attribute: 'dark', copy: 'dark' })
@@ -2991,6 +2999,7 @@ describe('the layout dialog (stillstats#128)', () => {
       revenueSources: true,
     } as const
     const api = installFakeApi(others)
+    averageViewedOff(api)
     const { container } = await render()
     vi.mocked(track).mockClear()
 
@@ -3048,6 +3057,7 @@ describe('the layout dialog (stillstats#128)', () => {
 
   test('"Reset preferences" marks Everything again and sends preferences_reset alone', async () => {
     const api = installFakeApi(revenueOnlySaved)
+    averageViewedOff(api)
     const { container } = await render('settings')
     vi.mocked(track).mockClear()
 
@@ -3469,6 +3479,7 @@ describe('the RPM switch on Settings (creator-analytics#357)', () => {
 
   test('"Reset preferences" turns a saved switch off', async () => {
     const api = installFakeApi({ rpmAdsAndPremiumOnly: true })
+    averageViewedOff(api)
     const { container } = await render('settings')
     expect(switchNamed(container, label).checked).toBe(true)
 
@@ -7384,6 +7395,7 @@ describe('the current layout', () => {
 
   test('"Reset preferences" from Revenue only saves the Everything layout and brings Audience and Retention back', async () => {
     const api = installFakeApi(revenueOnlySaved)
+    averageViewedOff(api)
     const { container } = await render('settings')
     expect(linkTextsIn(sidebarNavIn(container))).not.toContain(audienceLinkText)
 
@@ -7893,6 +7905,7 @@ describe('edit mode with the keyboard (stillstats#129)', () => {
 
   test('"Add card" lists the groups in order, each card type the layout holds disabled; a pick adds the card last at its width, with focus on it and the add announced, and reads the summary no second time', async () => {
     const api = installFakeApi(revenueOnlySaved)
+    averageViewedOff(api)
     api.summaryDays = fakeDays
     const { container } = await render()
     await startEditMode(container)
@@ -8440,7 +8453,7 @@ describe('the rest of the metric cards (stillstats#133)', () => {
   })
 
   test('"Add card" on Everything lists the views and average view duration cards under "Metric cards", each disabled as Everything holds it', async () => {
-    installFakeApi(everythingSaved).summaryDays = earningDetailApi().days
+    installFakeApi(everythingSaved).summaryDays = averageViewedOff(earningDetailApi()).days
     const { container } = await render()
     await startEditMode(container)
 
@@ -9626,6 +9639,7 @@ describe('the first run and the empty grid (stillstats#132)', () => {
 
     test('"Reset preferences" gives a first-run user Everything, and the choice goes', async () => {
       const api = firstRunApi()
+      averageViewedOff(api)
       const { container } = await render('settings')
 
       await click(buttonNamed(container, 'Reset preferences'))
@@ -9654,6 +9668,7 @@ describe('the first run and the empty grid (stillstats#132)', () => {
 
     test('the layout dialog of a first-run user marks no layout current, and a pick there applies with no confirmation', async () => {
       const api = firstRunApi()
+      averageViewedOff(api)
       const { container } = await render()
 
       const dialog = await openLayoutDialogFrom(container)
@@ -9673,6 +9688,7 @@ describe('the first run and the empty grid (stillstats#132)', () => {
 
     test('"Edit layout" then "Done" keeps the Everything the first-run user saw in edit mode: it saves it, and the choice does not come back', async () => {
       const api = firstRunApi()
+      averageViewedOff(api)
       const { container } = await render()
 
       await startEditMode(container)
@@ -9687,6 +9703,7 @@ describe('the first run and the empty grid (stillstats#132)', () => {
 
     test('a press on Everything draws its grid at once, saves its copy with the view once, asks nothing, sends layout_applied with everything, and moves focus to the channel heading', async () => {
       const api = firstRunApi()
+      averageViewedOff(api)
       const { container } = await render()
       vi.mocked(track).mockClear()
 
@@ -9803,6 +9820,7 @@ describe('the first run and the empty grid (stillstats#132)', () => {
 
     test('in edit mode, removing every card shows the two buttons in the grid; "Choose default layout" there offers Everything and Revenue only alone, and a press applies at once, ends edit mode and saves the built-in copy', async () => {
       const api = installFakeApi(revenueOnlySaved)
+      averageViewedOff(api)
       api.summaryDays = fakeDays
       const { container } = await render()
       await startEditMode(container)
@@ -9868,6 +9886,7 @@ describe('the first run and the empty grid (stillstats#132)', () => {
 
     test('the layout dialog on an empty layout applies a pick with no confirmation', async () => {
       const api = installFakeApi({ layout: blank })
+      averageViewedOff(api)
       api.summaryDays = fakeDays
       const { container } = await render()
 
@@ -12677,6 +12696,7 @@ describe("the sidebar's Upgrade item (creator-analytics#907)", () => {
   // A failed read leaves the dismissal unknown; a reset clears it on the server, so the item is due.
   test('after a failed preferences read, "Reset preferences" on Settings brings the item back', async () => {
     const api = installFakeApi({ upgradePromptDismissed: true })
+    averageViewedOff(api)
     entitled(api)
     for (let read = 0; read < 2; read += 1) api.failNext('GET /api/me/preferences')
     const { container } = await render('settings')
@@ -14814,3 +14834,434 @@ function htmlOf(html: string): string {
   template.innerHTML = html
   return template.innerHTML
 }
+
+// The Average viewed card (stillstats#634): YouTube's own average view percentage for the range, a
+// metric card behind `release_average_viewed`, which Everything holds right after average view
+// duration while the flag is on. It has no chart yet, so it is no toggle. The video list, a video's
+// screen and Retention keep their own "Average viewed", by average view duration.
+/**
+ * Turns `release_average_viewed` off on the fake API, for a test that pins Everything, a reset or
+ * the "Add card" list as they are without the Average viewed card (stillstats#634), whatever flags
+ * the suite runs on.
+ */
+function averageViewedOff(api: FakeApi): FakeApi {
+  api.clientSettings = {
+    ...api.clientSettings,
+    flags: { ...api.clientSettings.flags, release_average_viewed: false },
+  }
+  return api
+}
+
+describe('the Average viewed card (stillstats#634)', () => {
+  const averageViewed = 'Average viewed'
+  /** Everything as applied with the flag on, the Average viewed card in it. */
+  const everythingWithCard = (): Layout => appliedCopyOf('everything', new Set())
+  /** The fake API with `release_average_viewed` as given and this layout saved. */
+  function averageViewedApi(on: boolean, layout: Layout = everythingWithCard()): FakeApi {
+    const api = installFakeApi({ layout })
+    api.clientSettings = { ...api.clientSettings, flags: { release_average_viewed: on } }
+    api.summaryAverageViewPercentage = { all: 134.2, short: 118.9 }
+    // Days to chart, so the cards whose chart draws are toggles.
+    api.summaryDays = [
+      { day: '2026-10-03', engagedViews: 600, views: 700, estimatedMinutesWatched: 300 },
+      { day: '2026-10-04', engagedViews: 600, views: 800, estimatedMinutesWatched: 438 },
+    ].map((day) => ({ ...day, averageViewDuration: 200, averageViewPercentage: 41.3 }))
+    return api
+  }
+  const gridTypesIn = (container: HTMLElement) => summaryGridIn(container).map(({ type }) => type)
+  /** A summary card's grid child by its type, or null with none. */
+  const gridCardOf = (container: HTMLElement, type: string) =>
+    container.querySelector<HTMLElement>(`.summary-grid > [data-card-type="${type}"]`)
+  const cardNumberOf = (container: HTMLElement, type: string) =>
+    gridCardOf(container, type)?.querySelector('.card-number')?.textContent ?? null
+  /** The items "Add card" lists under "Metric cards", each its name and whether it is disabled. */
+  async function metricCardItemsIn(trigger: HTMLElement) {
+    await click(trigger)
+    const group = document.querySelector<HTMLElement>('[role="menu"] [role="group"]')
+    const items = [...(group?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])].map(
+      (item) => [item.textContent, item.getAttribute('aria-disabled') === 'true'],
+    )
+    await press('Escape')
+    return items
+  }
+  const layoutTypesOf = (body: unknown) =>
+    (body as Preferences).layout?.cards.map(({ type }) => type) ?? []
+
+  test("with the flag on, Everything holds the card a third of the row wide right after average view duration, showing YouTube's figure for the range in full past 100%, and no toggle", async () => {
+    averageViewedApi(true)
+    const { container } = await render()
+
+    expect(summaryWidthsIn(container).slice(5, 8)).toEqual([
+      ['averageViewDuration', 4],
+      ['averageViewPercentage', 4],
+      ['impressions', 4],
+    ])
+    const card = gridCardOf(container, 'averageViewPercentage')
+    expect(card?.querySelector('dt')?.textContent).toBe(averageViewed)
+    expect(cardNumberOf(container, 'averageViewPercentage')).toBe('134.2%')
+    // Its chart comes with stillstats#635, so its label presses nothing yet, as the average view
+    // duration card's does.
+    expect(card?.querySelector('[aria-pressed]')).toBeNull()
+    expect(gridCardOf(container, 'averageViewDuration')?.querySelector('[aria-pressed]')).not.toBe(
+      null,
+    )
+  })
+
+  test.for([
+    ['every format', '?window=last28', '134.2%'],
+    ['Shorts', '?window=last28&format=short', '118.9%'],
+  ] as const)(
+    "with %s chosen, the card shows that format's figure",
+    async ([_format, address, shown]) => {
+      averageViewedApi(true)
+      const { container } = await render(address)
+
+      expect(cardNumberOf(container, 'averageViewPercentage')).toBe(shown)
+    },
+  )
+
+  test('an answer without the figure, as from the previous API image, leaves the card out and draws the rest', async () => {
+    const api = averageViewedApi(true)
+    delete api.summaryAverageViewPercentage
+    const { container } = await render()
+
+    expect(gridTypesIn(container)).toEqual(
+      everythingWithCard()
+        .cards.map(({ type }) => type)
+        .filter((type) => type !== 'averageViewPercentage'),
+    )
+  })
+
+  test('with the flag off, a stored layout that holds the card draws its other cards, and the layout is not rewritten', async () => {
+    const api = averageViewedApi(false)
+    const { container } = await render()
+
+    expect(gridTypesIn(container)).toEqual([
+      'engagedViews',
+      'watchTime',
+      'revenue',
+      'views',
+      'subscribersGained',
+      'averageViewDuration',
+      'impressions',
+      'ctr',
+      'subscribers',
+      'getMoreViews',
+      'charts',
+      'numbersTable',
+    ])
+    expect(container.textContent).not.toContain('134.2%')
+    // Edit mode opened and closed with no change saves nothing either.
+    await startEditMode(container)
+    expect(editCardsIn(container).map((card) => card.dataset.cardType)).not.toContain(
+      'averageViewPercentage',
+    )
+    await click(buttonNamed(editBarIn(container), 'Done'))
+    expect(savesOf(api)).toEqual([])
+  })
+
+  test.for([
+    ['on', true, [[averageViewed, false]]],
+    ['off', false, []],
+  ] as const)(
+    'with the flag %s, "Add card" on Revenue only lists the card under "Metric cards" only with the flag on',
+    async ([_state, on, offered]) => {
+      averageViewedApi(on, appliedCopyOf('revenue_only'))
+      const { container } = await render()
+      await startEditMode(container)
+
+      const items = await metricCardItemsIn(buttonNamed(editBarIn(container), 'Add card'))
+
+      expect(items.filter(([name]) => name === averageViewed)).toEqual(offered)
+      expect(items.map(([name]) => name)).toContain('Average view duration')
+    },
+  )
+
+  test('with the flag on, a creator adds the card, moves it, resizes it and removes it, and each "Done" saves the layout as shown', async () => {
+    const api = averageViewedApi(true, appliedCopyOf('revenue_only'))
+    const { container } = await render()
+    const revenueOnly = appliedCopyOf('revenue_only').cards
+
+    await startEditMode(container)
+    await addCardFrom(buttonNamed(editBarIn(container), 'Add card'), averageViewed)
+    expect(cardNumberOf(container, 'averageViewPercentage')).toBe('134.2%')
+    // Focus is on the added card, last: one place earlier, then one column wider.
+    await pressWith('ArrowLeft')
+    await pressWith('ArrowRight', { shiftKey: true })
+    await click(buttonNamed(editBarIn(container), 'Done'))
+
+    const [first, second, ...rest] = revenueOnly
+    expect((savesOf(api).at(-1) as Preferences).layout?.cards).toEqual([
+      first,
+      second,
+      rest[0],
+      { type: 'averageViewPercentage', width: 5 },
+      ...rest.slice(1),
+    ])
+    expect(summaryWidthsIn(container)).toContainEqual(['averageViewPercentage', 5])
+
+    await startEditMode(container)
+    await click(buttonLabelled(container, `Remove ${averageViewed}`))
+    await click(buttonNamed(editBarIn(container), 'Done'))
+    expect((savesOf(api).at(-1) as Preferences).layout?.cards).toEqual(revenueOnly)
+    expect(gridTypesIn(container)).not.toContain('averageViewPercentage')
+  })
+
+  test.for([
+    ['on', true],
+    ['off', false],
+  ] as const)(
+    'with the flag %s, applying Everything saves it with the card only with the flag on',
+    async ([_state, on]) => {
+      vi.stubGlobal('confirm', () => true)
+      const api = averageViewedApi(on, appliedCopyOf('revenue_only'))
+      const { container } = await render()
+
+      await applyLayout(container, 'Everything')
+
+      const saved = layoutTypesOf(savesOf(api).at(-1))
+      expect(saved.slice(saved.indexOf('averageViewDuration'), saved.indexOf('ctr'))).toEqual(
+        on
+          ? ['averageViewDuration', 'averageViewPercentage', 'impressions']
+          : ['averageViewDuration', 'impressions'],
+      )
+      expect(gridTypesIn(container).includes('averageViewPercentage')).toBe(on)
+    },
+  )
+
+  test.for([
+    ['on', true],
+    ['off', false],
+  ] as const)(
+    'with the flag %s, "Reset preferences" leaves Everything, with the card on the summary only with the flag on',
+    async ([_state, on]) => {
+      vi.stubGlobal('confirm', () => true)
+      averageViewedApi(on, appliedCopyOf('revenue_only'))
+      const { container } = await render('settings')
+
+      await click(buttonNamed(container, 'Reset preferences'))
+      await click(sidebarLink(container, videosLinkText))
+
+      expect(gridTypesIn(container)).toContain('averageViewDuration')
+      expect(gridTypesIn(container).includes('averageViewPercentage')).toBe(on)
+    },
+  )
+
+  // The flag can change on the server while a tab stays open, and the tab reads it once. A reset
+  // keeps the layout the server saved, so a later edit in that tab neither drops the card the server
+  // put in nor writes back one it left out.
+  test.for([
+    ['on while the tab has it off', true],
+    ['off while the tab has it on', false],
+  ] as const)(
+    'with the flag turned %s, "Reset preferences" then an edit saves the server\'s Everything with the edit',
+    async ([_state, on]) => {
+      vi.stubGlobal('confirm', () => true)
+      const api = averageViewedApi(!on, appliedCopyOf('revenue_only'))
+      const { container } = await render('settings')
+      api.clientSettings = { ...api.clientSettings, flags: { release_average_viewed: on } }
+
+      await click(buttonNamed(container, 'Reset preferences'))
+      const reset = api.preferences.layout?.cards ?? []
+      expect(reset.some(({ type }) => type === 'averageViewPercentage')).toBe(on)
+      await click(sidebarLink(container, videosLinkText))
+      expect(gridTypesIn(container)).not.toContain('averageViewPercentage')
+      await startEditMode(container)
+      await click(buttonLabelled(container, 'Remove Views'))
+      await click(buttonNamed(editBarIn(container), 'Done'))
+
+      expect(api.preferences.layout?.cards).toEqual(reset.filter(({ type }) => type !== 'views'))
+    },
+  )
+
+  // The server has saved a reset once its answer's status lands, so a body lost after it must not
+  // leave the tab on the layout from before: the reset reads the preferences again, or with that
+  // read failed too, takes the Everything this page's flags give, as the server's would be. It
+  // never sends the reset twice.
+  test.for([
+    ['read again', false],
+    ['read again with that read failed', true],
+  ] as const)(
+    'a reset whose answer loses its body is %s, and the next edit saves the reset Everything with the edit',
+    async ([_case, readFails]) => {
+      vi.stubGlobal('confirm', () => true)
+      const api = averageViewedApi(false, appliedCopyOf('revenue_only'))
+      const { container } = await render('settings')
+      const send = fetch
+      vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+        const response = await send(input, init)
+        if (String(input) === '/api/me/preferences' && init?.method === 'DELETE' && response.ok) {
+          response.json = async () => {
+            throw new TypeError('The connection closed while the body was read')
+          }
+          if (readFails) api.failNext('GET /api/me/preferences')
+        }
+        return response
+      })
+
+      await click(buttonNamed(container, 'Reset preferences'))
+      const reset = api.preferences.layout?.cards ?? []
+      await click(sidebarLink(container, videosLinkText))
+      await startEditMode(container)
+      await click(buttonLabelled(container, 'Remove Charts'))
+      await click(buttonNamed(editBarIn(container), 'Done'))
+
+      expect(reset).toEqual(appliedCopyOf('everything').cards)
+      expect(api.preferences.layout?.cards).toEqual(reset.filter(({ type }) => type !== 'charts'))
+      expect(
+        api.requests.filter(
+          ({ method, path }) => method === 'DELETE' && path === '/api/me/preferences',
+        ),
+      ).toHaveLength(1)
+    },
+  )
+
+  // Each layout with the flag on: one with the average view duration card removed and this card
+  // kept, and one the other way round.
+  test.for([
+    [
+      'the average view duration card removed and the Average viewed card kept',
+      'averageViewDuration',
+      false,
+    ],
+    [
+      'the Average viewed card removed and the average view duration card kept',
+      'averageViewPercentage',
+      true,
+    ],
+  ] as const)(
+    'with %s, the video list, a video\'s screen and Retention show their "Average viewed" by average view duration alone',
+    async ([_layout, removed, shownByDuration]) => {
+      const layout = everythingWithCard()
+      averageViewedApi(true, {
+        ...layout,
+        cards: layout.cards.filter(({ type }) => type !== removed),
+      })
+      const { container } = await render()
+      const headings = [...container.querySelectorAll('.video-list thead th')].map(
+        ({ textContent }) => (textContent ?? '').replace(/[↑↓]/g, ''),
+      )
+      expect(headings.includes(averageViewed)).toBe(shownByDuration)
+
+      await click(linkNamed(container, 'A video'))
+      const figures = [...container.querySelectorAll('.figures-smaller dt')].map(
+        ({ textContent }) => textContent,
+      )
+      expect(figures.includes(averageViewed)).toBe(shownByDuration)
+      rendered?.unmount()
+
+      // Retention shows each video's own, whatever the metric set.
+      const retention = await render('retention?window=lifetime')
+      expect(retention.container.querySelector('.comparison-video-numbers')?.textContent).toContain(
+        `${averageViewed} 42.5%`,
+      )
+    },
+  )
+
+  // With the flag off the editor shows and edits only the cards it can draw, and every save puts a
+  // stored hidden card back where it stood, so turning the flag on again shows it as the creator
+  // left it. A saved layout and the current copy each keep their own.
+  describe('with the flag off, a save keeps the hidden card', () => {
+    const id = '00000000-0000-4000-9000-000000000001'
+    const hidden: LayoutCard = { type: 'averageViewPercentage', width: 5 }
+    const views: LayoutCard = { type: 'views', width: 4 }
+    const watch: LayoutCard = { type: 'watchTime', width: 4 }
+    const stored: Layout = {
+      version: layoutFormatVersion,
+      cards: [views, hidden, watch],
+      audience: true,
+      retention: true,
+    }
+    const savedCardsOf = (api: FakeApi) =>
+      savesOf(api).map((body) => (body as Preferences).layout?.cards)
+    async function editingFromSaved() {
+      const api = averageViewedApi(false, { ...stored, from: { saved: id } })
+      api.savedLayouts = [{ id, name: 'Weekly', layout: stored }]
+      const { container } = await render()
+      await startEditMode(container)
+      expect(editCardsIn(container).map((card) => card.dataset.cardType)).toEqual([
+        'views',
+        'watchTime',
+      ])
+      return { api, container }
+    }
+
+    test('"Save layout" with no edit writes the saved layout with its hidden card in its place', async () => {
+      const { api, container } = await editingFromSaved()
+
+      await click(buttonNamed(editBarIn(container), saveLayoutText))
+
+      expect(api.savedLayouts[0]?.layout.cards).toEqual([views, hidden, watch])
+      expect(savesOf(api)).toEqual([])
+    })
+
+    test('"Done" after a removal writes the current layout with its hidden card in its place, and the saved layout is untouched', async () => {
+      const { api, container } = await editingFromSaved()
+
+      await click(buttonLabelled(container, 'Remove Watch hours'))
+      await click(buttonNamed(editBarIn(container), 'Done'))
+
+      expect(savedCardsOf(api)).toEqual([[views, hidden]])
+      expect(api.savedLayouts[0]?.layout.cards).toEqual([views, hidden, watch])
+    })
+
+    test('"Save as new layout" after a move writes the copy with the hidden card in its place, and the flag on shows it', async () => {
+      const { api, container } = await editingFromSaved()
+
+      // Focus is on the first card: one place later.
+      await pressWith('ArrowRight')
+      await click(buttonNamed(editBarIn(container), saveAsNewLayoutText))
+      await nameLayoutIn('Monthly')
+
+      expect(api.savedLayouts.find(({ name }) => name === 'Monthly')?.layout.cards).toEqual([
+        watch,
+        views,
+        hidden,
+      ])
+      expect(savedCardsOf(api)).toEqual([[watch, views, hidden]])
+      rendered?.unmount()
+
+      api.clientSettings = { ...api.clientSettings, flags: { release_average_viewed: true } }
+      const { container: on } = await render()
+      expect(gridTypesIn(on).slice(0, 3)).toEqual(['watchTime', 'views', 'averageViewPercentage'])
+    })
+
+    test('"Start blank" from a layout whose only card is hidden, then a card added and "Done", keeps the hidden card', async () => {
+      const api = averageViewedApi(false, { ...stored, cards: [hidden] })
+      const { container } = await render()
+
+      await click(buttonNamed(emptyGridIn(container), 'Choose default layout'))
+      await click(buttonNamed(layoutStartIn(container), 'Start blank'))
+      await addCardFrom(buttonNamed(editBarIn(container), 'Add card'), 'Views')
+      await click(buttonNamed(editBarIn(container), 'Done'))
+
+      expect(savedCardsOf(api)).toEqual([[hidden, { type: 'views', width: expect.any(Number) }]])
+    })
+
+    test.for(['the layout dialog', 'the empty grid'] as const)(
+      'from %s, a built-in layout over one whose only card is hidden asks first, and a "No" keeps it',
+      async (path) => {
+        const api = averageViewedApi(false, { ...stored, cards: [hidden] })
+        const answer = vi.fn(() => false)
+        vi.stubGlobal('confirm', answer)
+        const { container } = await render()
+
+        if (path === 'the layout dialog') await applyLayout(container, 'Revenue only')
+        else {
+          await click(buttonNamed(emptyGridIn(container), 'Choose default layout'))
+          await click(buttonNamed(layoutStartIn(container), 'Revenue only'))
+        }
+
+        expect(answer).toHaveBeenCalledTimes(1)
+        expect(savesOf(api)).toEqual([])
+        expect(api.preferences.layout?.cards).toEqual([hidden])
+
+        answer.mockReturnValue(true)
+        if (path === 'the layout dialog') await applyLayout(container, 'Revenue only')
+        else await click(buttonNamed(layoutStartIn(container), 'Revenue only'))
+        expect(answer).toHaveBeenCalledTimes(2)
+        expect(savedCardsOf(api)).toEqual([appliedCopyOf('revenue_only').cards])
+      },
+    )
+  })
+})

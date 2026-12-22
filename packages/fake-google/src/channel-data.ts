@@ -127,6 +127,8 @@ export interface ChannelNumbers {
   subscribersLost?: number
   /** Default 0. In seconds, as Google reports it. */
   averageViewDuration?: number
+  /** Default 0. A percent, as Google reports it: 22.5 is 22.5%, and it can pass 100. */
+  averageViewPercentage?: number
 }
 
 /**

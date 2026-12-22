@@ -37,6 +37,7 @@ import {
   type EarlierHistoryRefusal,
   type EntitlementsAnswer,
   type Freshness,
+  hiddenCardTypesOf,
   otherSourcesOf,
   type PartialWindow,
   type Preferences,
@@ -252,6 +253,14 @@ function withRowReach(row: VideoRow, video: SampleVideo, counted: CustomRange): 
 }
 
 /**
+ * A sample average view percentage from an average view duration in seconds, as a share of an
+ * 8-minute video, in percent with one decimal place. The API answers Google's own, never this.
+ */
+function samplePercentOf(seconds: number): number {
+  return Math.round((seconds / 480) * 1000) / 10
+}
+
+/**
  * The sample channel's figures over `range` in `format`: its days, its totals and its revenue, as the
  * summary answers them for the range, or its earlier range's (`earlierOf`).
  */
@@ -263,6 +272,7 @@ function figuresOver(range: CustomRange, format: VideoFormatFilter) {
     const noFormat = format === 'all' ? noFormatRevenueOn(day) : 0
     const views = sum('views')
     const minutes = sum('estimatedMinutesWatched')
+    const averageViewDuration = views === 0 ? 0 : Math.round((minutes * 60) / views)
     return {
       day,
       engagedViews: sum('engagedViews'),
@@ -272,7 +282,8 @@ function figuresOver(range: CustomRange, format: VideoFormatFilter) {
       // The sample ties no unsubscribes to a format, so one format's days lose none.
       subscribersLost: format === 'all' ? subscribersLostOn(day) : 0,
       // A sample figure from the day's minutes and views. The API answers Google's own, never this.
-      averageViewDuration: views === 0 ? 0 : Math.round((minutes * 60) / views),
+      averageViewDuration,
+      averageViewPercentage: samplePercentOf(averageViewDuration),
       estimatedRevenue: cents(sum('estimatedRevenue') + noFormat),
       estimatedAdRevenue: cents(sum('estimatedAdRevenue')),
       estimatedRedPartnerRevenue: cents(sum('estimatedRedPartnerRevenue')),
@@ -292,6 +303,9 @@ function figuresOver(range: CustomRange, format: VideoFormatFilter) {
     subscribersGained: Math.round(total('views') / 150),
     averageViewDuration: Math.round(
       (total('estimatedMinutesWatched') * 60) / (total('views') || 1),
+    ),
+    averageViewPercentage: samplePercentOf(
+      Math.round((total('estimatedMinutesWatched') * 60) / (total('views') || 1)),
     ),
     estimatedRevenue: revenue('estimatedRevenue'),
     estimatedAdRevenue: revenue('estimatedAdRevenue'),
@@ -350,6 +364,7 @@ function earlierOf(
       estimatedMinutesWatched: figures.estimatedMinutesWatched,
       subscribersGained: figures.subscribersGained,
       averageViewDuration: figures.averageViewDuration,
+      averageViewPercentage: figures.averageViewPercentage,
       revenue: { estimatedRevenue: figures.estimatedRevenue, currency: 'USD' },
       ...(history && { history: earlierHistoryOf({ from, to }, figures.videos) }),
     },
@@ -446,6 +461,7 @@ function summaryOf(
     estimatedMinutesWatched: figures.estimatedMinutesWatched,
     subscribersGained: figures.subscribersGained,
     averageViewDuration: figures.averageViewDuration,
+    averageViewPercentage: figures.averageViewPercentage,
     revenue: {
       currency: 'USD',
       estimatedRevenue: figures.estimatedRevenue,
@@ -1315,9 +1331,15 @@ export async function startStubApi(
       preferences = { ...preferences, ...((await bodyOf(request)) as Preferences) }
       return sendJson(response, 200, preferencesAnswerOf(preferences))
     }
-    // A reset leaves a copy of the Everything layout alone, as the API's does (stillstats#126).
+    // A reset leaves a copy of the Everything layout alone, as the API's does (stillstats#126),
+    // without the cards the flags hide (stillstats#634).
     if (route === 'DELETE /api/me/preferences') {
-      preferences = { layout: appliedCopyOf('everything') }
+      preferences = {
+        layout: appliedCopyOf(
+          'everything',
+          hiddenCardTypesOf((name) => flags[name] === true),
+        ),
+      }
       return sendJson(response, 200, preferencesAnswerOf(preferences))
     }
     // The saved layouts' routes (stillstats#131), as the API answers them for the one user, with no

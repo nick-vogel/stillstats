@@ -344,7 +344,7 @@ export function createApi({
     for (const cookie of headers.getSetCookie()) c.header('set-cookie', cookie, { append: true })
     return c.json({ revokedAtGoogle } satisfies DeleteMeAnswer)
   })
-  preferencesRoute(signedIn, { database, appVersions })
+  preferencesRoute(signedIn, { database, appVersions, clientSettings })
   savedLayoutsRoute(signedIn, { database })
   supportRoute(signedIn, { support, reporter, database })
   billingRoute(signedIn, { billing, database, reporter })

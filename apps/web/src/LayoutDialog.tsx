@@ -19,7 +19,7 @@ import {
   savedLayoutsLabel,
 } from './layout-dialog.ts'
 import { editOfferedQuery } from './layout-edit.ts'
-import { layoutOf, usePreferences } from './preferences.ts'
+import { usePreferences } from './preferences.ts'
 
 function subscribeToEditOffered(onChange: () => void): () => void {
   const query = window.matchMedia(editOfferedQuery)
@@ -57,7 +57,7 @@ export function useEditOffered(): boolean {
  * over the stored one. A failed read leaves them unknown, and the button out. On a first run
  * (`firstRun`, stillstats#132) it marks no layout current, as the summary shows the first-run
  * choice, and a click there or on a layout of no cards applies with no question, as no layout on
- * view is replaced.
+ * view is replaced (`replaces`).
  */
 export function LayoutDialog({
   open,
@@ -69,6 +69,7 @@ export function LayoutDialog({
   onDelete,
   onEdit,
   firstRun,
+  replaces,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -86,6 +87,11 @@ export function LayoutDialog({
   onEdit: (() => void) | null
   /** Whether the creator holds no layout yet, whose summary shows the first-run choice. */
   firstRun: boolean
+  /**
+   * Whether an apply replaces a layout of cards, a card a release flag hides counting
+   * (stillstats#634), so a click on a layout asks first.
+   */
+  replaces: boolean
 }) {
   const { saved } = usePreferences()
   const current = useRef<HTMLButtonElement>(null)
@@ -110,7 +116,6 @@ export function LayoutDialog({
 
   function choose(choice: LayoutChoice) {
     if (choice.current) return
-    const replaces = !firstRun && layoutOf(saved).cards.length > 0
     if (replaces && !window.confirm(applyLayoutQuestionOf(choice.name))) return
     onApply(choice.kind === 'builtIn' ? choice : { kind: 'saved', id: choice.id })
     onOpenChange(false)

@@ -19,7 +19,12 @@ function internedSetOf(metrics: Iterable<Metric>): MetricSet {
   return set
 }
 
-/** Every metric, the set Everything holds. One object, so a set read twice is the same set. */
+/**
+ * Every metric, the set Everything holds with every release flag off, as a user with no layout
+ * reads it (`layoutOf`). The Average viewed card's `averageViewPercentage` joins Everything only
+ * with `release_average_viewed` on (stillstats#634), and joins this set when that flag goes. One
+ * object, so a set read twice is the same set.
+ */
 export const everyMetric: MetricSet = internedSetOf([
   'engagedViews',
   'views',

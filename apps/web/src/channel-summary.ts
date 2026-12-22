@@ -17,6 +17,7 @@ import type {
 } from '@creator-analytics/api-types'
 import {
   averageViewDurationChangeOf,
+  averageViewedChangeOf,
   type ChangeFigure,
   changeLineOf,
   countChangeOf,
@@ -28,6 +29,7 @@ import {
 } from './card-change.ts'
 import {
   averageViewDurationCardOf,
+  averageViewedCardOf,
   type Card,
   type CardOptions,
   ctrCardOf,
@@ -305,6 +307,18 @@ export function summaryViewOf(
       ...(body.views === 0
         ? earlier && { change: null }
         : changeOf(averageViewDurationChangeOf(body.averageViewDuration))),
+    })
+  }
+  // YouTube's own average view percentage (stillstats#634), which an answer from the previous API
+  // image leaves out, and so the card, as for the two totals above. With no views in the range it
+  // keeps its change line empty, as the average view duration card does.
+  if (metrics.has('averageViewPercentage') && typeof body.averageViewPercentage === 'number') {
+    cards.push({
+      type: 'averageViewPercentage',
+      ...averageViewedCardOf(body.averageViewPercentage, locale),
+      ...(body.views === 0
+        ? earlier && { change: null }
+        : changeOf(averageViewedChangeOf(body.averageViewPercentage))),
     })
   }
   const { history } = body

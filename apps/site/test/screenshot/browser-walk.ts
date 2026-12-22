@@ -188,7 +188,11 @@
 // one line taller than on Lifetime, or, with the comparison preference off, not Lifetime's height;
 // and on Last 365 days and the channel's too-new first 28 days, at 3, 4, 5 and 6 columns on a
 // 640px grid and at 1440px, 375px and 320px, when a change line is taller than one line or wider than
-// its card, or on Last 365 days when the impressions or CTR line is not "No history". At 1440px and 375px a real
+// its card, or on Last 365 days when the impressions or CTR line is not "No history". With
+// `release_average_viewed` and both phone flags on and Everything holding the Average viewed card
+// (stillstats#634), it fails when any card's left edge, top or height in the placeholder is not the
+// landed card's on Last 28 days, at 1280px and 375px in light and dark mode, when the card shows no
+// percent, or at 1280px when it is not as tall as its row's other cards. At 1440px and 375px a real
 // press on "About this revenue" and on "About the stored history" opens each card's toggletip,
 // holding its note, inside the window, a real Escape closes it with focus back on its button, and
 // a real Enter on the button opens it again; at 1440px and 375px, in the numbers table, the
@@ -11158,6 +11162,71 @@ try {
         }
       }),
     )
+
+    // stillstats#634: with `release_average_viewed` on, the phone flags on as production runs them,
+    // and Everything applied with the Average viewed card, set through the preferences API as the
+    // layout dialog does, the summary lands in its placeholder's places on Last 28 days, where the
+    // card holds the change line's place, at 1280px and 375px, in light and dark mode: every card's
+    // left edge, top and height, the Average viewed card's among them, and the charts' top. The
+    // card lands with its figure as a percent, and at 1280px it is as tall as its row's other
+    // cards.
+    for (const [width, metrics] of [
+      ['1280px', wideAt(1280)],
+      ['375px', narrow],
+    ] as const) {
+      for (const scheme of ['light', 'dark'] as const) {
+        await walk(
+          `state: the Average viewed card lands in its placeholder's place at ${width}${scheme === 'dark' ? ' in dark mode' : ''} (stillstats#634)`,
+          () =>
+            withFlags(
+              {
+                release_average_viewed: true,
+                release_phone_controls: true,
+                release_phone_retention: true,
+              },
+              async () => {
+                const where = `With the Average viewed card at ${width}${scheme === 'dark' ? ' in dark mode' : ''}`
+                await send('Emulation.setEmulatedMedia', {
+                  features: [{ name: 'prefers-color-scheme', value: scheme }],
+                })
+                await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+                await goTo({ path: '/app/', page: false })
+                await preferencesCall('PUT', { layout: appliedCopyOf('everything', new Set()) })
+                try {
+                  const { landed, problems } = await summaryLanding(where, {
+                    path: '/app/?window=last28',
+                  })
+                  const card = boxOf(landed, 'averageViewPercentage', where)
+                  const figure = await evaluate(
+                    `${landedGrid}?.querySelector(':scope > [data-card-type="averageViewPercentage"] .card-number')?.textContent ?? null`,
+                  )
+                  if (typeof figure !== 'string' || !/^\d[\d,.]*%$/.test(figure)) {
+                    problems.push(`the card shows ${JSON.stringify(figure)}, not a percent`)
+                  }
+                  if (width === '1280px') {
+                    const mates = landed.filter(
+                      (other) =>
+                        rowSharers.includes(other.type) && Math.abs(other.top - card.top) < 0.5,
+                    )
+                    const off = mates.filter(({ height }) => Math.abs(height - card.height) > 0.5)
+                    if (mates.length < 2 || off.length > 0) {
+                      problems.push(
+                        `the card is ${at(card.height)}, its row ${mates.map((each) => `${each.type} ${at(each.height)}`).join(', ')}`,
+                      )
+                    }
+                  }
+                  if (problems.length > 0) throw new Error(`${where}: ${problems.join('; ')}`)
+                } finally {
+                  await preferencesCall('PUT', { layout: appliedCopyOf('everything') })
+                  await send('Emulation.setEmulatedMedia', {
+                    features: [{ name: 'prefers-color-scheme', value: 'light' }],
+                  })
+                }
+              },
+            ),
+        )
+      }
+    }
 
     // stillstats#277: in Everything on the
     // paid sample channel, with the summary's read held by the DevTools Fetch domain, every card's
