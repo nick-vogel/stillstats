@@ -124,3 +124,21 @@ return { label: cardLabels.averageViewPercentage, text: percentOf(percent, local
 ## Verdict
 
 Three MEDIUM merge blockers, zero CRITICAL, zero HIGH and zero LOW. Resolve findings 1–3 and rerun the preserved proofs before merge.
+
+## Remediation, 2026-12-22
+
+| Finding     | Commit                                                                                | Proof                                                                                                                                                                                                                              | Comments added                                        | Verify verdict                                                               |
+| ----------- | ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- | ---------------------------------------------------------------------------- |
+| 1 (MEDIUM)  | `34b56377` a reset in a tab open across a flag change wrote the wrong Everything back | red to green: `pnpm exec vitest run apps/web/src/app.test.ts -t "then an edit saves the server"` (both directions), and `apps/web/src/preferences.test.ts -t "release flag hides"` for the reinsertion rule the first case exposed | 1 (the reset's note, rewritten), helper doc rewritten | fixed (reset); reinsertion: introduced LOW, reworked                         |
+| 1 rework    | `ee37e222` a hidden card followed the first of two cards of a type                    | red to green: the duplicate round-trip unit case; 20,000 random unchanged edits round-trip                                                                                                                                         | doc rewritten                                         | half-fixed: a hidden type held twice followed the wrong copy after a reorder |
+| 1 follow-up | `c8c9e1e2` a hidden type held twice followed the wrong copy after a reorder           | red to green: the reorder unit case                                                                                                                                                                                                | doc rewritten                                         | the re-verify's own one-expression fix, run by it on 20,000 random edits     |
+| 2 (MEDIUM)  | `9deead34` a change of half a tenth of a point could read as no change                | red to green: `pnpm exec vitest run apps/web/src/card-change.test.ts -t "rounds the difference once"`                                                                                                                              | 2 lines of doc                                        | proved by execution                                                          |
+| 3 (MEDIUM)  | `71cbbf46` the card showed 40.05% as 40%                                              | red to green: `pnpm exec vitest run apps/web/src/channel-summary.test.ts -t "shows as"`; every hundredth from 0 to 200 gives the half-up tenth                                                                                     | doc rewritten                                         | proved by execution                                                          |
+
+### Known regressions, deferred
+
+None.
+
+### Rework briefs
+
+- Finding 1 rework: an unchanged edit of a stored layout holding a shown type twice before a hidden card must save the stored cards exactly. Preserve the anchor rule of `34b56377` and the reset fix. Proof: the duplicate round-trip unit case in `apps/web/src/preferences.test.ts`.
