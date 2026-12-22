@@ -50,7 +50,7 @@ Three fully fixed, zero partial, one untouched. No finding was closed through do
 
 ## Confirmed Issues
 
-None in the three fixes.
+None.
 
 ## Needs Further Investigation
 
