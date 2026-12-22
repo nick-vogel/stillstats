@@ -198,8 +198,9 @@ export function withCardsShown(saved: Preferences, hidden: ReadonlySet<CardType>
 /**
  * The layout to save from an edit made without the cards a release flag hides (stillstats#634):
  * `edited`, with each hidden card of `stored`, the layout the save replaces, put back right after
- * the nearest card before it there that the edit still holds, or first when it holds none. The edit
- * is the same object when `stored` holds no hidden card.
+ * the nearest card before it there that the layout being built holds, a hidden card already put
+ * back among them, or first when it holds none. A card type held twice counts by its place among
+ * its type. The edit is the same object when `stored` holds no hidden card.
  */
 export function withHiddenCardsKept<L extends Readonly<Layout>>(
   edited: L,
@@ -209,11 +210,18 @@ export function withHiddenCardsKept<L extends Readonly<Layout>>(
   const storedCards = stored?.cards ?? []
   if (!storedCards.some(({ type }) => hidden.has(type))) return edited
   const cards = [...edited.cards]
+  /** Where `cards` holds the `nth` card of this type, counted from 0, or -1. */
+  const placeOf = (type: CardType, nth: number) => {
+    let seen = -1
+    return cards.findIndex((card) => card.type === type && ++seen === nth)
+  }
   storedCards.forEach((card, index) => {
     if (!hidden.has(card.type)) return
-    const after = storedCards
-      .slice(0, index)
-      .map(({ type }) => cards.findIndex((each) => each.type === type))
+    const earlier = storedCards.slice(0, index)
+    const after = earlier
+      .map(({ type }, at) =>
+        placeOf(type, earlier.slice(0, at).filter((each) => each.type === type).length),
+      )
       .findLast((at) => at >= 0)
     cards.splice(after === undefined ? 0 : after + 1, 0, card)
   })

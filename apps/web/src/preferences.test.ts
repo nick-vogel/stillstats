@@ -688,6 +688,23 @@ describe('a save of an edit made without the cards a release flag hides (stillst
     )
   })
 
+  // The layout check lets a stored layout hold a card type twice, though "Add card" never does.
+  test('with no edit, gives back a stored layout that holds a card type twice before a hidden card', () => {
+    const stored: Layout = {
+      ...layoutOf(),
+      cards: [
+        { type: 'views', width: 4 },
+        { type: 'watchTime', width: 5 },
+        { type: 'views', width: 6 },
+        { type: 'averageViewPercentage', width: 3 },
+        { type: 'revenue', width: 5 },
+      ],
+    }
+    const edited = { ...stored, cards: stored.cards.filter(({ type }) => !hidden.has(type)) }
+
+    expect(withHiddenCardsKept(edited, stored, hidden).cards).toEqual(stored.cards)
+  })
+
   test('gives the edit itself when the stored layout holds no hidden card, or there is none', () => {
     const edited = layoutOf('views')
 
