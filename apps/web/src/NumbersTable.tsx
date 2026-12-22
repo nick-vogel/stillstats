@@ -4,6 +4,7 @@ import { otherSourcesNoteOf } from './card-notes.ts'
 import type { Period } from './chart-grouping.ts'
 import {
   type AverageColumn,
+  averageColumns,
   defaultViewsSort,
   isHistoryColumn,
   numbersTableBoxRowsOf,
@@ -101,6 +102,7 @@ export function NumbersTable({
   const sourceColumns = columns.filter(isSourceColumn)
   const sourcesShown = sourceColumns.length > 0
   const grouped = periods.some(({ grouping }) => grouping !== 'day')
+  const averagesShown = averageColumns.some((column) => columns.includes(column))
 
   function headingOf(column: ViewsColumn, rowSpan?: number) {
     return (
@@ -123,7 +125,11 @@ export function NumbersTable({
         {tableSortLabelOf(sort, text.headings)}
       </p>
       <section
-        className={grouped ? 'numbers-table numbers-table-periods' : 'numbers-table'}
+        className={[
+          'numbers-table',
+          ...(grouped ? ['numbers-table-periods'] : []),
+          ...(averagesShown ? ['numbers-table-averages'] : []),
+        ].join(' ')}
         style={{ '--rows': numbersTableBoxRowsOf(sourcesShown) } as CSSProperties}
         aria-labelledby={captionId}
         // biome-ignore lint/a11y/noNoninteractiveTabindex: a keyboard scrolls the box only once it has focus.

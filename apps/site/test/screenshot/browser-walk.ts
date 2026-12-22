@@ -198,7 +198,10 @@
 // and 375px, with both average columns shown in light and dark mode and with either alone and
 // neither in light mode, when the table shows another column than the charts shown give, at 1280px
 // when the table runs past its box, at 375px when it does not scroll sideways in its box, or when
-// the page scrolls sideways. At 1440px and 375px a real
+// the page scrolls sideways, and the same in light mode with the revenue sources shown, at 1280px
+// with both columns and with one and at 375px with both. At 1280px with the revenue sources shown,
+// it fails when a cell of the channel's numbers table with the flag off, or of one video's with it
+// on, is not padded 12px either side. At 1440px and 375px a real
 // press on "About this revenue" and on "About the stored history" opens each card's toggletip,
 // holding its note, inside the window, a real Escape closes it with focus back on its button, and
 // a real Enter on the button opens it again; at 1440px and 375px, in the numbers table, the
@@ -11280,6 +11283,45 @@ try {
                       ] as const)
                     : []),
                 ] as const
+                async function tableChecked(
+                  shown: string,
+                  columns: readonly string[],
+                  problems: string[],
+                ): Promise<void> {
+                  const table = (await evaluate(`(() => {
+                    const box = document.querySelector('section.metric-charts .numbers-table')
+                    if (!box) return null
+                    return {
+                      headings: [...box.querySelectorAll('thead tr:first-child th')].map((th) => th.textContent.replace(/[↑↓]/g, '')),
+                      overflow: box.scrollWidth - box.clientWidth,
+                      page: document.documentElement.scrollWidth - innerWidth,
+                    }
+                  })()`)) as { headings: string[]; overflow: number; page: number } | null
+                  if (!table) {
+                    problems.push(`${shown} no numbers table landed`)
+                    return
+                  }
+                  const averages = table.headings.filter((heading) =>
+                    ['Average view duration', 'Average viewed'].includes(heading),
+                  )
+                  if (averages.join(',') !== columns.join(',')) {
+                    problems.push(
+                      `${shown} the table's average columns are ${JSON.stringify(averages)}`,
+                    )
+                  }
+                  if (width === '1280px' && table.overflow > 0.5) {
+                    problems.push(`${shown} the table runs ${at(table.overflow)} past its box`)
+                  }
+                  if (width === '375px' && table.overflow <= 0.5) {
+                    problems.push(`${shown} the table does not scroll sideways in its box`)
+                  }
+                  if (table.page > 0.5) {
+                    problems.push(`${shown} the page scrolls ${at(table.page)} sideways`)
+                  }
+                }
+                const { revenueSources } = (await preferencesCall('GET')) as {
+                  revenueSources?: boolean
+                }
                 try {
                   const problems: string[] = []
                   for (const [cards, columns] of choices) {
@@ -11290,40 +11332,38 @@ try {
                       problems,
                       { path: `/app/?window=last28&card=${cards}`, tableHeight: true },
                     )
-                    const table = (await evaluate(`(() => {
-                      const box = document.querySelector('section.metric-charts .numbers-table')
-                      if (!box) return null
-                      return {
-                        headings: [...box.querySelectorAll('thead tr:first-child th')].map((th) => th.textContent.replace(/[↑↓]/g, '')),
-                        overflow: box.scrollWidth - box.clientWidth,
-                        page: document.documentElement.scrollWidth - innerWidth,
-                      }
-                    })()`)) as { headings: string[]; overflow: number; page: number } | null
-                    if (!table) {
-                      problems.push(`${shown} no numbers table landed`)
-                      continue
-                    }
-                    const averages = table.headings.filter((heading) =>
-                      ['Average view duration', 'Average viewed'].includes(heading),
-                    )
-                    if (averages.join(',') !== columns.join(',')) {
-                      problems.push(
-                        `${shown} the table's average columns are ${JSON.stringify(averages)}`,
+                    await tableChecked(shown, columns, problems)
+                  }
+                  if (scheme === 'light') {
+                    await preferencesCall('PUT', {
+                      layout: appliedCopyOf('everything', new Set()),
+                      revenueSources: true,
+                    })
+                    const sourced = [
+                      [
+                        'averageViewDuration,averageViewPercentage',
+                        ['Average view duration', 'Average viewed'],
+                      ],
+                      ...(width === '1280px'
+                        ? ([['averageViewDuration', ['Average view duration']]] as const)
+                        : []),
+                    ] as const
+                    for (const [cards, columns] of sourced) {
+                      const shown = `${where} with the revenue sources, ${columns.join(' and ')} shown,`
+                      await goTo({ path: `/app/?window=last28&card=${cards}`, page: false })
+                      await waitFor(
+                        `[...document.querySelectorAll('section.metric-charts .numbers-table thead th')].some((th) => th.textContent.startsWith(${JSON.stringify(columns.at(-1))})) && document.querySelector('section.metric-charts .numbers-table thead th[colspan]') !== null`,
+                        `${shown} the numbers table never showed its average and revenue source columns`,
                       )
-                    }
-                    if (width === '1280px' && table.overflow > 0.5) {
-                      problems.push(`${shown} the table runs ${at(table.overflow)} past its box`)
-                    }
-                    if (width === '375px' && table.overflow <= 0.5) {
-                      problems.push(`${shown} the table does not scroll sideways in its box`)
-                    }
-                    if (table.page > 0.5) {
-                      problems.push(`${shown} the page scrolls ${at(table.page)} sideways`)
+                      await tableChecked(shown, columns, problems)
                     }
                   }
                   if (problems.length > 0) throw new Error(problems.join('; '))
                 } finally {
-                  await preferencesCall('PUT', { layout: appliedCopyOf('everything') })
+                  await preferencesCall('PUT', {
+                    layout: appliedCopyOf('everything'),
+                    revenueSources: revenueSources ?? false,
+                  })
                   await send('Emulation.setEmulatedMedia', {
                     features: [{ name: 'prefers-color-scheme', value: 'light' }],
                   })
@@ -11333,6 +11373,63 @@ try {
         )
       }
     }
+
+    // stillstats#636: the average columns' tighter cells change no other numbers table. At 1280px with
+    // the revenue sources shown, the channel's table with `release_average_viewed` off, and one
+    // video's table with it on, keep their cells' 0.75rem of padding either side.
+    await walk(
+      'state: the numbers tables without an average column keep their cell padding (stillstats#636)',
+      async () => {
+        const { revenueSources } = (await preferencesCall('GET')) as { revenueSources?: boolean }
+        await preferencesCall('PUT', { revenueSources: true })
+        const problems: string[] = []
+        async function paddingChecked(table: string, path: string): Promise<void> {
+          await send('Emulation.setDeviceMetricsOverride', { ...wideAt(1280), mobile: false })
+          await goTo({ path, page: false })
+          await waitFor(
+            `document.querySelector('.numbers-table thead th[colspan]') !== null && document.querySelector('.numbers-table tbody td') !== null`,
+            `The ${table} never showed with its revenue source columns`,
+          )
+          const paddings = (await evaluate(`(() => {
+            const cells = [...document.querySelectorAll('.numbers-table th, .numbers-table td')]
+            return [...new Set(cells.map((cell) => {
+              const style = getComputedStyle(cell)
+              return style.paddingLeft + ' ' + style.paddingRight
+            }))]
+          })()`)) as string[]
+          if (paddings.join(',') !== '12px 12px') {
+            problems.push(
+              `The ${table}'s cells are padded ${JSON.stringify(paddings)}, not 12px either side`,
+            )
+          }
+        }
+        try {
+          await withFlags(
+            {
+              release_average_viewed: false,
+              release_phone_controls: true,
+              release_phone_retention: true,
+            },
+            () => paddingChecked('channel numbers table with the flag off', '/app/?window=last28'),
+          )
+          await withFlags(
+            {
+              release_average_viewed: true,
+              release_phone_controls: true,
+              release_phone_retention: true,
+            },
+            () =>
+              paddingChecked(
+                "video's numbers table with the flag on",
+                `/app/videos/${encodeURIComponent(newestVideo.id)}`,
+              ),
+          )
+          if (problems.length > 0) throw new Error(problems.join('; '))
+        } finally {
+          await preferencesCall('PUT', { revenueSources: revenueSources ?? false })
+        }
+      },
+    )
 
     // stillstats#277: in Everything on the
     // paid sample channel, with the summary's read held by the DevTools Fetch domain, every card's
