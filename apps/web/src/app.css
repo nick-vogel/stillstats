@@ -3473,6 +3473,13 @@
   padding-inline: 0.75rem;
 }
 
+/* With an average column, the widest table (history, revenue and its three sources) fits its box
+   at 1280px only with tighter cells; a table without one keeps its own (stillstats issue 636). */
+.numbers-table-averages table th,
+.numbers-table-averages table td {
+  padding-inline: 0.5rem;
+}
+
 /* The heading rows stay in view at the top while the days scroll, and the total row at the
    bottom, each on the page's own background, as the controls bar is. */
 .numbers-table thead,

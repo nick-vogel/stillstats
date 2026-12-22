@@ -3,6 +3,8 @@ import { type CSSProperties, useId, useState } from 'react'
 import { otherSourcesNoteOf } from './card-notes.ts'
 import type { Period } from './chart-grouping.ts'
 import {
+  type AverageColumn,
+  averageColumns,
   defaultViewsSort,
   isHistoryColumn,
   numbersTableBoxRowsOf,
@@ -67,6 +69,7 @@ export function NumbersTable({
   total,
   text,
   order,
+  averages,
 }: {
   /** The rows' periods (`periodsOf`): each day on its own under Day. */
   periods: Period[]
@@ -77,6 +80,8 @@ export function NumbersTable({
    * (stillstats#397); absent, the fixed column order.
    */
   order?: readonly ChartCard[] | undefined
+  /** The average columns it shows (stillstats#636, stillstats#591): none when absent. */
+  averages?: readonly AverageColumn[] | undefined
 }) {
   const [asked, setSort] = useState<ViewsSort>(defaultViewsSort)
   const { saved } = usePreferences()
@@ -91,11 +96,13 @@ export function NumbersTable({
     adsAndPremiumOnly: rpmAdsAndPremiumOnlyOf(saved),
     metrics: metricSetOf(saved),
     order,
+    ...(averages ? { averages } : {}),
   })
   const [, ...valueColumns] = columns
   const sourceColumns = columns.filter(isSourceColumn)
   const sourcesShown = sourceColumns.length > 0
   const grouped = periods.some(({ grouping }) => grouping !== 'day')
+  const averagesShown = averageColumns.some((column) => columns.includes(column))
 
   function headingOf(column: ViewsColumn, rowSpan?: number) {
     return (
@@ -118,7 +125,11 @@ export function NumbersTable({
         {tableSortLabelOf(sort, text.headings)}
       </p>
       <section
-        className={grouped ? 'numbers-table numbers-table-periods' : 'numbers-table'}
+        className={[
+          'numbers-table',
+          ...(grouped ? ['numbers-table-periods'] : []),
+          ...(averagesShown ? ['numbers-table-averages'] : []),
+        ].join(' ')}
         style={{ '--rows': numbersTableBoxRowsOf(sourcesShown) } as CSSProperties}
         aria-labelledby={captionId}
         // biome-ignore lint/a11y/noNoninteractiveTabindex: a keyboard scrolls the box only once it has focus.

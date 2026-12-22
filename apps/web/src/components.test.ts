@@ -1989,6 +1989,8 @@ describe('the numbers table', () => {
     estimatedAdRevenue: 'Ads',
     estimatedRedPartnerRevenue: 'YouTube Premium',
     otherSources: 'Other sources',
+    averageViewDuration: 'Average view duration',
+    averageViewPercentage: 'Average viewed',
   }
   const tableOf = (saved: Preferences) =>
     markupOf(

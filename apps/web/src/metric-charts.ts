@@ -460,13 +460,19 @@ export function scaleLabelsOf(
   }
 }
 
+/**
+ * The Average viewed chart's hover card at a point (stillstats#635): its own percentage, in full past
+ * 100%, or the label with no value on a point that carries none, as average view duration's
+ * (stillstats#636).
+ */
 export function averageViewedHoverOf(day: ChartDay, locale?: string): HoverCard {
+  const percent = averageViewPercentageOf(day)
   return {
     title: axisLabelOf(day, locale),
     values: [
       {
         label: metricChartsText.hoverLabels.averageViewPercentage,
-        value: averageViewedTextOf(averageViewPercentageOf(day) ?? 0, locale),
+        value: percent === null ? '' : averageViewedTextOf(percent, locale),
       },
     ],
   }
