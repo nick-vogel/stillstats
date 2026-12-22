@@ -1,4 +1,5 @@
 import {
+  type CardType,
   type ChannelDay,
   type ChartCard,
   type ChartGrouping,
@@ -12,14 +13,22 @@ import {
   videoWindowDays,
   type WindowChoice,
 } from '@creator-analytics/api-types'
+import { averageViewedTextOf } from './cards.ts'
 import { mostPeriodsOf, type Period, periodCountOf, periodNameOf } from './chart-grouping.ts'
 import { prefillOf, rangeDaysOf } from './custom-range.ts'
 import { ctrTextOf, daysCarryHistory } from './history.ts'
 import { everyMetric, type MetricSet, rpmShownIn } from './metric-set.ts'
+import { timeLabelOf } from './retention.ts'
 import { moneyTextOf, rpmOf } from './revenue.ts'
 import { isWindowAfterPublish } from './route.ts'
 import { isSourceColumn, sortAnnouncementOf, type TableSort } from './tables.ts'
-import { daysCarryRevenue, type NumberColumn, numberColumns } from './views-chart.ts'
+import {
+  daysCarryAverageViewDuration,
+  daysCarryAverageViewPercentage,
+  daysCarryRevenue,
+  type NumberColumn,
+  numberColumns,
+} from './views-chart.ts'
 import { watchHoursTextOf } from './watch-hours.ts'
 
 /**
@@ -38,8 +47,42 @@ export function isHistoryColumn(column: string): column is HistoryColumn {
   return (historyColumns as readonly string[]).includes(column)
 }
 
-/** The columns that hold a number: every day's, then the history's, then the revenue's. */
-export type ValueColumn = NumberColumn | HistoryColumn | RevenueColumn
+type CellText = (value: number, locale?: string) => string
+
+/**
+ * The average columns (stillstats#636, stillstats#591): average view duration and Average viewed,
+ * each named for its chart and shown only while that chart shows, behind `release_average_viewed`
+ * (`averageColumnsOf`). A day's figure is YouTube's own, and a period's the one its chart's point
+ * carries (`periodsOf`), so the table works nothing out again.
+ */
+export const averageColumns = ['averageViewDuration', 'averageViewPercentage'] as const
+export type AverageColumn = (typeof averageColumns)[number]
+
+/**
+ * Each average column's cell text, and whether the days carry its figure: average view duration in
+ * minutes and seconds, and Average viewed a percent in full past 100%, each as its card shows it.
+ */
+const averageCells: Record<AverageColumn, { textOf: CellText; carried: typeof daysCarryRevenue }> =
+  {
+    averageViewDuration: { textOf: timeLabelOf, carried: daysCarryAverageViewDuration },
+    averageViewPercentage: { textOf: averageViewedTextOf, carried: daysCarryAverageViewPercentage },
+  }
+
+/**
+ * The average columns a screen shows: those of its charts shown, in their order, while
+ * `release_average_viewed` is on, which `hidden`, the card types the flags hide, says by leaving the
+ * Average viewed card out of it. None while it is off, or with no flags read.
+ */
+export function averageColumnsOf(
+  shown: readonly ChartCard[],
+  hidden: ReadonlySet<CardType> | undefined,
+): AverageColumn[] {
+  if (!hidden || hidden.has('averageViewPercentage')) return []
+  return shown.filter((chart): chart is AverageColumn => chart in averageCells)
+}
+
+/** The columns that hold a number: every day's, then the history's, the revenue's and the averages'. */
+export type ValueColumn = NumberColumn | HistoryColumn | RevenueColumn | AverageColumn
 
 /**
  * The value columns each chart's place puts in the numbers table (stillstats#397): its own metric's
@@ -55,8 +98,8 @@ const chartColumns: Record<ChartCard, readonly ValueColumn[]> = {
   impressions: ['impressions'],
   ctr: ['ctr'],
   subscribersGained: [],
-  averageViewDuration: [],
-  averageViewPercentage: [],
+  averageViewDuration: ['averageViewDuration'],
+  averageViewPercentage: ['averageViewPercentage'],
   subscribers: [],
 }
 
@@ -65,6 +108,7 @@ const fixedValueColumns: readonly ValueColumn[] = [
   ...numberColumns,
   ...historyColumns,
   ...revenueColumns,
+  ...averageColumns,
 ]
 
 /**
@@ -87,8 +131,6 @@ export function tableColumnOrderOf(charts: readonly ChartCard[]): ValueColumn[] 
   return [...unique, ...fixedValueColumns.filter((column) => !unique.includes(column))]
 }
 
-type CellText = (value: number, locale?: string) => string
-
 /** A number cell's text: watch time as watch hours, a count as the locale writes it. */
 const cellTextOf: Record<NumberColumn, CellText> = {
   engagedViews: (value, locale) => value.toLocaleString(locale),
@@ -109,23 +151,38 @@ const historyCells: ValueCell[] = [
 /**
  * The table's value columns and each one's cell text: every day's numbers, then, with `history`,
  * the stored history's, then, given the currency the revenue is in, the revenue columns in that
- * currency.
+ * currency, then the average columns of `averages`.
  */
-function valueCellsOf(currency: RevenueCurrency | undefined, history: boolean): ValueCell[] {
+function valueCellsOf(
+  currency: RevenueCurrency | undefined,
+  history: boolean,
+  averages: readonly AverageColumn[],
+): ValueCell[] {
   const numberCells = numberColumns.map((column) => ({ column, textOf: cellTextOf[column] }))
   const cells = history ? [...numberCells, ...historyCells] : numberCells
-  if (currency === undefined) return cells
+  const averageCellsShown = averages.map((column) => ({
+    column,
+    textOf: averageCells[column].textOf,
+  }))
+  if (currency === undefined) return [...cells, ...averageCellsShown]
   const moneyText: CellText = (value, locale) => moneyTextOf(value, currency, locale)
-  return [...cells, ...revenueColumns.map((column) => ({ column, textOf: moneyText }))]
+  return [
+    ...cells,
+    ...revenueColumns.map((column) => ({ column, textOf: moneyText })),
+    ...averageCellsShown,
+  ]
 }
 
 /**
  * Whether a value column's metric is in the set: watch time's minutes under watch time, the revenue
- * and its sources under revenue, RPM under revenue and engaged views together (`rpmShownIn`).
+ * and its sources under revenue, RPM under revenue and engaged views together (`rpmShownIn`). An
+ * average column always, as only its chart shown puts it in the table.
  */
 function columnShownIn(column: ValueColumn, metrics: MetricSet): boolean {
   if (column === 'estimatedMinutesWatched') return metrics.has('watchTime')
   if (column === 'rpm') return rpmShownIn(metrics)
+  // An average column shows by `averages`, the charts shown, which the set already holds.
+  if (column in averageCells) return true
   if (
     column === 'engagedViews' ||
     column === 'views' ||
@@ -157,7 +214,13 @@ export function tableExpectedIn(metrics: MetricSet, revenueConsented: boolean): 
  * history's columns, which show only when the days carry the stored history, then the revenue
  * columns, which show only when the days carry revenue.
  */
-export const viewsColumns = ['day', ...numberColumns, ...historyColumns, ...revenueColumns] as const
+export const viewsColumns = [
+  'day',
+  ...numberColumns,
+  ...historyColumns,
+  ...revenueColumns,
+  ...averageColumns,
+] as const
 export type ViewsColumn = (typeof viewsColumns)[number]
 
 /** How the numbers table is sorted: by one column, highest or latest first, or lowest or earliest. */
@@ -180,7 +243,7 @@ export function tableSortLabelOf(
  */
 export type ViewsTotal = Record<NumberColumn, number> &
   Partial<RevenueAmounts> &
-  Pick<ChannelDay, 'impressions' | 'ctr'> & { currency?: RevenueCurrency }
+  Pick<ChannelDay, 'impressions' | 'ctr' | AverageColumn> & { currency?: RevenueCurrency }
 
 /**
  * One row of the table, as the screen shows it: a text for each of the table's columns, and under a
@@ -238,7 +301,8 @@ function columnValueOf(
   column: ValueColumn,
   adsAndPremiumOnly: boolean,
 ): number | null {
-  if (isHistoryColumn(column)) return numbers[column] ?? null
+  if (isHistoryColumn(column) || column in averageCells)
+    return numbers[column as HistoryColumn | AverageColumn] ?? null
   if (column === 'rpm')
     return rpmOf(rpmRevenueOf(amountsOf(numbers), adsAndPremiumOnly), numbers.engagedViews)
   if (column !== 'otherSources') return numbers[column] ?? 0
@@ -308,7 +372,11 @@ function sorted(
  * grouping, carries how much of it the range and the history hold. Its value columns run in the
  * fixed column order, or, given `order`, a screen's charts in the order of its cards, in that
  * order (`tableColumnOrderOf`, stillstats#397): the order moves
- * the columns, the rows' texts and the total row's with them, and never changes which show.
+ * the columns, the rows' texts and the total row's with them, and never changes which show. The
+ * average columns of `averages` show among them, each at its chart's place, where the days carry
+ * its figure (stillstats#636, stillstats#591): none by default, as on a video's detail screen. A
+ * row's is its point's, and the total row's YouTube's own for the range, never worked out from the
+ * rows.
  */
 export function viewsTableOf(
   periods: Period[],
@@ -320,17 +388,20 @@ export function viewsTableOf(
     adsAndPremiumOnly = false,
     metrics = everyMetric,
     order,
+    averages = [],
   }: {
     sources?: boolean
     adsAndPremiumOnly?: boolean
     metrics?: MetricSet
     order?: readonly ChartCard[] | undefined
+    averages?: readonly AverageColumn[]
   } = {},
 ): ViewsTable {
   const days = periods.map(({ point }) => point)
   const fixed = valueCellsOf(
     daysCarryRevenue(days) ? total.currency : undefined,
     daysCarryHistory(days),
+    averages.filter((column) => averageCells[column].carried(days)),
   )
   const columnOrder = order && tableColumnOrderOf(order)
   const cells = (

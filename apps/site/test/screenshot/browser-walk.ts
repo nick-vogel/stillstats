@@ -192,7 +192,13 @@
 // `release_average_viewed` and both phone flags on and Everything holding the Average viewed card
 // (stillstats#634), it fails when any card's left edge, top or height in the placeholder is not the
 // landed card's on Last 28 days, at 1280px and 375px in light and dark mode, when the card shows no
-// percent, or at 1280px when it is not as tall as its row's other cards. At 1440px and 375px a real
+// percent, or at 1280px when it is not as tall as its row's other cards. With the same flags and
+// layout (stillstats#636, stillstats#591), it fails when the numbers table's top or height, or the
+// charts card's top or height, in the placeholder is not the landed one's on Last 28 days at 1280px
+// and 375px, with both average columns shown in light and dark mode and with either alone and
+// neither in light mode, when the table shows another column than the charts shown give, at 1280px
+// when the table runs past its box, at 375px when it does not scroll sideways in its box, or when
+// the page scrolls sideways. At 1440px and 375px a real
 // press on "About this revenue" and on "About the stored history" opens each card's toggletip,
 // holding its note, inside the window, a real Escape closes it with focus back on its button, and
 // a real Enter on the button opens it again; at 1440px and 375px, in the numbers table, the
@@ -11232,6 +11238,102 @@ try {
       }
     }
 
+    // stillstats#636 and stillstats#591: with `release_average_viewed` on, the phone flags on as
+    // production runs them, and Everything applied with the Average viewed card, the numbers table
+    // lands in its placeholder's place, its top and its height, with the charts card's top and
+    // height, on Last 28 days at 1280px and 375px: with both average columns shown, in light and
+    // dark mode, and in light mode with either alone and with neither. The landed table shows
+    // each shown chart's column and no other, at 1280px fits its box with no sideways scroll, and
+    // at 375px scrolls sideways inside its box while the page does not.
+    for (const [width, metrics] of [
+      ['1280px', wideAt(1280)],
+      ['375px', narrow],
+    ] as const) {
+      for (const scheme of ['light', 'dark'] as const) {
+        await walk(
+          `state: the numbers table's average columns land in its placeholder's place at ${width}${scheme === 'dark' ? ' in dark mode' : ''} (stillstats#636)`,
+          () =>
+            withFlags(
+              {
+                release_average_viewed: true,
+                release_phone_controls: true,
+                release_phone_retention: true,
+              },
+              async () => {
+                const where = `With the average columns at ${width}${scheme === 'dark' ? ' in dark mode' : ''}`
+                await send('Emulation.setEmulatedMedia', {
+                  features: [{ name: 'prefers-color-scheme', value: scheme }],
+                })
+                await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
+                await goTo({ path: '/app/', page: false })
+                await preferencesCall('PUT', { layout: appliedCopyOf('everything', new Set()) })
+                const choices = [
+                  [
+                    'averageViewDuration,averageViewPercentage',
+                    ['Average view duration', 'Average viewed'],
+                  ],
+                  ...(scheme === 'light'
+                    ? ([
+                        ['averageViewDuration', ['Average view duration']],
+                        ['averageViewPercentage', ['Average viewed']],
+                        ['engagedViews', []],
+                      ] as const)
+                    : []),
+                ] as const
+                try {
+                  const problems: string[] = []
+                  for (const [cards, columns] of choices) {
+                    const shown = `${where}, ${columns.length === 0 ? 'neither column' : columns.join(' and ')} shown,`
+                    await chartsLanding(
+                      shown,
+                      columns.length === 0 ? ['Engaged views and views'] : [...columns],
+                      problems,
+                      { path: `/app/?window=last28&card=${cards}`, tableHeight: true },
+                    )
+                    const table = (await evaluate(`(() => {
+                      const box = document.querySelector('section.metric-charts .numbers-table')
+                      if (!box) return null
+                      return {
+                        headings: [...box.querySelectorAll('thead tr:first-child th')].map((th) => th.textContent.replace(/[↑↓]/g, '')),
+                        overflow: box.scrollWidth - box.clientWidth,
+                        page: document.documentElement.scrollWidth - innerWidth,
+                      }
+                    })()`)) as { headings: string[]; overflow: number; page: number } | null
+                    if (!table) {
+                      problems.push(`${shown} no numbers table landed`)
+                      continue
+                    }
+                    const averages = table.headings.filter((heading) =>
+                      ['Average view duration', 'Average viewed'].includes(heading),
+                    )
+                    if (averages.join(',') !== columns.join(',')) {
+                      problems.push(
+                        `${shown} the table's average columns are ${JSON.stringify(averages)}`,
+                      )
+                    }
+                    if (width === '1280px' && table.overflow > 0.5) {
+                      problems.push(`${shown} the table runs ${at(table.overflow)} past its box`)
+                    }
+                    if (width === '375px' && table.overflow <= 0.5) {
+                      problems.push(`${shown} the table does not scroll sideways in its box`)
+                    }
+                    if (table.page > 0.5) {
+                      problems.push(`${shown} the page scrolls ${at(table.page)} sideways`)
+                    }
+                  }
+                  if (problems.length > 0) throw new Error(problems.join('; '))
+                } finally {
+                  await preferencesCall('PUT', { layout: appliedCopyOf('everything') })
+                  await send('Emulation.setEmulatedMedia', {
+                    features: [{ name: 'prefers-color-scheme', value: 'light' }],
+                  })
+                }
+              },
+            ),
+        )
+      }
+    }
+
     // stillstats#277: in Everything on the
     // paid sample channel, with the summary's read held by the DevTools Fetch domain, every card's
     // left edge, top and height are where the
@@ -11835,7 +11937,11 @@ try {
       where: string,
       headings: string[],
       problems: string[],
-      { path = '/app/', whileHeld }: { path?: string; whileHeld?: () => Promise<void> } = {},
+      {
+        path = '/app/',
+        whileHeld,
+        tableHeight = false,
+      }: { path?: string; whileHeld?: () => Promise<void>; tableHeight?: boolean } = {},
     ): Promise<void> {
       heldSummaryReads.length = 0
       await send('Fetch.enable', {
@@ -11872,17 +11978,26 @@ try {
         const compared = (boxes: SummaryBox[] | null) => {
           const charts = boxes?.find(({ type }) => type === 'charts')
           const table = boxes?.find(({ type }) => type === 'numbersTable')
-          return charts && table
-            ? { chartsTop: charts.top, chartsHeight: charts.height, tableTop: table.top }
-            : null
+          if (!charts || !table) return null
+          const places: Record<string, number> = {
+            chartsTop: charts.top,
+            chartsHeight: charts.height,
+            tableTop: table.top,
+          }
+          // The numbers table's own height too, where a step asks (stillstats#636).
+          if (tableHeight) places.tableHeight = table.height
+          return places
         }
         const held = compared(place)
         if (!held) throw new Error(`${where} the placeholder holds no charts or numbers table`)
         const offOf = (landed: ReturnType<typeof compared>) =>
           landed
-            ? (Object.keys(held) as (keyof typeof held)[])
-                .filter((key) => Math.abs(held[key] - landed[key]) > 0.5)
-                .map((key) => `${key} is ${at(held[key])} held and ${at(landed[key])} landed`)
+            ? Object.entries(held)
+                .filter(([key, value]) => Math.abs(value - (landed[key] ?? 0)) > 0.5)
+                .map(
+                  ([key, value]) =>
+                    `${key} is ${at(value)} held and ${at(landed[key] ?? 0)} landed`,
+                )
             : ['no landed charts or numbers table']
         let off = offOf(compared(await summaryBoxesOf(false)))
         for (let attempt = 0; attempt < 100 && off.length > 0; attempt++) {

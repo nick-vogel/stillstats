@@ -409,6 +409,12 @@ export function summaryViewOf(
       engagedViews: body.engagedViews,
       views: body.views,
       estimatedMinutesWatched: body.estimatedMinutesWatched,
+      // YouTube's own figures for the range, as the cards show them, for the average columns' total
+      // row (stillstats#636, stillstats#591); an answer from before the field carries no percentage.
+      averageViewDuration: body.averageViewDuration,
+      ...(typeof body.averageViewPercentage === 'number'
+        ? { averageViewPercentage: body.averageViewPercentage }
+        : {}),
       ...(revenueShown ? sourcesOf(revenue) : {}),
       ...(history ? { impressions: history.impressions, ctr: history.ctr } : {}),
     },

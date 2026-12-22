@@ -61,6 +61,7 @@ import {
 } from './metric-plot.ts'
 import { NumbersTable } from './NumbersTable.tsx'
 import {
+  type AverageColumn,
   defaultViewsSort,
   isHistoryColumn,
   type ViewsTotal,
@@ -108,6 +109,12 @@ const text = {
   rpmColumn: 'RPM',
   impressionsColumn: historyText.impressions,
   ctrColumn: historyText.ctrColumn,
+  // The cards' own names, for Nick's approval word for word as the columns' headings
+  // (stillstats#636, stillstats#591).
+  averageColumns: {
+    averageViewDuration: metricChartsText.hoverLabels.averageViewDuration,
+    averageViewPercentage: metricChartsText.hoverLabels.averageViewPercentage,
+  },
 }
 
 /** One stacked chart: its heading, what it draws, and its hover card. */
@@ -470,7 +477,10 @@ function MetricPlot({
  * line under the table: the other sources heading reads "Other" and holds it in its toggletip, or,
  * with the revenue sources hidden, the "Estimated revenue" heading does (stillstats#383). With a
  * `chartOrder`, the numbers table's value columns follow the screen's cards, as the charts do
- * (stillstats#397).
+ * (stillstats#397). With `averages`, the channel summary's, the table holds those average columns
+ * too, each at its chart's place (stillstats#636, stillstats#591). They never decide whether the
+ * table shows, so the summary's placeholder, which holds the table's place by its other columns
+ * alone, holds it with either of them, both or neither.
  */
 export function MetricCharts({
   days,
@@ -488,6 +498,7 @@ export function MetricCharts({
   earlier = null,
   chartOrder,
   phone = false,
+  averages = [],
 }: {
   days: ChartDay[]
   total: ViewsTotal
@@ -547,6 +558,11 @@ export function MetricCharts({
    * the Chart options sheet, whose button sits on the first chart's heading. Off when absent.
    */
   phone?: boolean
+  /**
+   * The average columns the numbers table shows (`averageColumnsOf`, stillstats#636,
+   * stillstats#591): none when absent, as on a video's detail screen.
+   */
+  averages?: readonly AverageColumn[]
 }) {
   const { mode, changeMode } = useChartMode(route, navigate)
   const showChartsId = useId()
@@ -824,11 +840,13 @@ export function MetricCharts({
           rpm: text.rpmColumn,
           impressions: text.impressionsColumn,
           ctr: text.ctrColumn,
+          ...text.averageColumns,
         },
         otherSourcesNoteInHeading: otherSourcesNoted,
         total: text.totalRow,
       }}
       order={chartOrder}
+      averages={averages}
     />
   )
 

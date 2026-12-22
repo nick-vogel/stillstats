@@ -245,7 +245,12 @@ describe("what the channel summary shows for the API's answer", () => {
       daily: [],
       netSubscribersEveryFormat: false,
       earlier: null,
-      total: { engagedViews: 1200, views: 34000, estimatedMinutesWatched: 74_070 },
+      total: {
+        engagedViews: 1200,
+        views: 34000,
+        estimatedMinutesWatched: 74_070,
+        averageViewDuration: 131,
+      },
       bounds: { creationDay: '2019-02-28', lastProcessedDay: '2026-10-04' },
       uploads: [],
     })
@@ -311,6 +316,7 @@ describe("what the channel summary shows for the API's answer", () => {
         engagedViews: 1200,
         views: 34000,
         estimatedMinutesWatched: 74_070,
+        averageViewDuration: 131,
         estimatedRevenue: 1234.5,
         estimatedAdRevenue: 1000,
         estimatedRedPartnerRevenue: 100,
@@ -390,6 +396,7 @@ describe("what the channel summary shows for the API's answer", () => {
       engagedViews: 1200,
       views: 34000,
       estimatedMinutesWatched: 74_070,
+      averageViewDuration: 131,
     })
   })
 
@@ -452,6 +459,7 @@ describe("what the channel summary shows for the API's answer", () => {
       engagedViews: 1200,
       views: 34000,
       estimatedMinutesWatched: 74_070,
+      averageViewDuration: 131,
     })
   })
 
