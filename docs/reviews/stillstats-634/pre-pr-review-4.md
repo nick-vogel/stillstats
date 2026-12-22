@@ -78,3 +78,21 @@ return (await response.json()) as PreferencesAnswer
 ## Verdict
 
 One MEDIUM merge blocker, zero CRITICAL, zero HIGH and zero LOW. Resolve finding 1 and rerun the interrupted-body proof and both flag transitions before merge.
+
+## Approach decisions (remediation)
+
+- A reset whose 2xx answer loses its body reads the preferences again inside the same queued write. With that read failed too, it takes `appliedCopyOf('everything', hiddenCards)`, the reset's behaviour before `34b56377`, in place of the brief's unknown state, so no new state locks edit mode. That copy is wrong only when the flag changed since the page loaded, which needs a lost body, a failed read and a flag change together, and a second reset mends it. The reset is never sent twice.
+
+## Remediation, 2026-12-22
+
+| Finding    | Commit                                                                             | Proof                                                                                                                                                                                | Comments added                              | Verify verdict      |
+| ---------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------- | ------------------- |
+| 1 (MEDIUM) | `b971cd4c` a reset whose answer lost its body left the old layout to be saved back | red to green: `pnpm exec vitest run apps/web/src/app.test.ts -t "loses its body"` (read again, and read again with that read failed); the review's `repro/reset-body.test.ts` passes | 2 (clearPreferences doc, the fallback note) | proved by execution |
+
+### Known regressions, deferred
+
+None.
+
+### Rework briefs
+
+None.
