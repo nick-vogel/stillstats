@@ -677,6 +677,24 @@ describe('a save of an edit made without the cards a release flag hides (stillst
       ['watchTime', 'views', 'averageViewPercentage'],
     ],
     [
+      'with the cards reordered, puts each of two hidden cards after the card it followed',
+      [
+        'views',
+        'averageViewPercentage',
+        'watchTime',
+        'averageViewPercentage',
+        'averageViewPercentage',
+      ],
+      ['watchTime', 'views'],
+      [
+        'watchTime',
+        'averageViewPercentage',
+        'averageViewPercentage',
+        'views',
+        'averageViewPercentage',
+      ],
+    ],
+    [
       'with none of the cards before it left, puts it first',
       ['views', 'averageViewPercentage'],
       ['revenue'],
