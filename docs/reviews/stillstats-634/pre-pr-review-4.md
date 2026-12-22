@@ -64,7 +64,7 @@ return (await response.json()) as PreferencesAnswer
 - **Full surface:** In `apps/web/src/App.tsx`, reuse the GET at 260–264 from the DELETE path at 401–405. Coordinate the reset marker and known state at 565–574, initial read at 805–819 and reset at 1061–1087. Keep the queued read ahead of later writes through `apps/web/src/preferences.ts:488–495`. Guard stale drafts and edits at App.tsx:1272–1289,1362–1387,1422–1429,1815. Add cases alongside `apps/web/src/app.test.ts:1936–2030,15050–15075`. The routes at `apps/api/src/routes/preferences.ts:39–42,49–52` already return saved preferences.
 - **Must preserve:** Confirmation, failed DELETE alerts, serialization, later queued changes and rollback, late-read suppression, support refresh, URL cleanup, toast and event. Keep A–D green. Test both recovery success and a failed GET. For the latter verify that the original failure remains visible, no second DELETE runs, a stale initial read cannot re-enable editing, and refresh restores the server layout. A successful recovery should complete the reset once.
 - **Do not touch:** Hidden-card placement, named layouts, rounding and video formatters. B–F passed.
-- **Proof:** `pnpm exec vitest run --no-cache --no-fsModuleCache --config docs/reviews/stillstats-634/repro/reset-body.config.mts --root .` runs [the interrupted-body test](repro/reset-body.test.ts). It must save Everything minus Charts, 11 cards with the flag off.
+- **Proof:** `pnpm exec vitest run --no-cache --no-fsModuleCache --config docs/reviews/stillstats-634/repro/reset-body.config.mts --root .` runs the interrupted-body test, `repro/reset-body.test.ts`, which the reviewer kept outside the repository. It must save Everything minus Charts, 11 cards with the flag off.
 
 ## Reviewed and Dismissed
 
