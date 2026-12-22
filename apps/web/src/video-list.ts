@@ -473,11 +473,7 @@ export interface DetailColumn extends Column {
   hasNoData?: (row: VideoRow) => boolean
 }
 
-/**
- * An average view percentage as YouTube gives it, a percent (22.5 for 22.5%), in the locale's
- * percent with up to one decimal place, in full past 100%, as "134.2%". Empty with none.
- */
-export function percentOf(value: number | undefined, locale?: string): string {
+function percentOf(value: number | undefined, locale?: string): string {
   return value === undefined
     ? ''
     : (value / 100).toLocaleString(locale, { style: 'percent', maximumFractionDigits: 1 })

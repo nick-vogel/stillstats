@@ -1042,6 +1042,22 @@ describe("the Average viewed card's change (stillstats#634)", () => {
     expect(card).toMatchObject({ label: 'Average viewed', text: '0%' })
     expect(card?.change).toBeNull()
   })
+
+  // A figure half a tenth past a tenth rounds up, as 41.25 does in the video list, whatever the
+  // floating point of 40.05 divided by 100.
+  test.for([
+    [40.05, '40.1%'],
+    [40.15, '40.2%'],
+    [40.04, '40%'],
+    [41.25, '41.3%'],
+    [134.2, '134.2%'],
+  ] as const)("the range's %s shows as %s", ([percent, shown]) => {
+    const metrics = metricSetOfLayout(appliedCopyOf('everything', new Set()))
+    const view = summaryViewOf({ ...answer, averageViewPercentage: percent }, 'en-US', { metrics })
+    const cards = view.kind === 'figures' ? view.cards : []
+
+    expect(cards.find((each) => each.type === 'averageViewPercentage')?.text).toBe(shown)
+  })
 })
 
 describe("the charts' earlier line in the summary view (stillstats#281)", () => {
