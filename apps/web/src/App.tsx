@@ -403,22 +403,16 @@ async function savePreferences(change: PreferencesUpdate): Promise<void> {
 /**
  * Resets the saved preferences and answers what the server then holds. The server has saved the
  * reset once the status lands, so a body lost after it is not a failed reset: the preferences are
- * read again, and with that read failed too, `fallback` answers beside the original body error so
- * the caller can still warn the creator (stillstats#638). The reset is never sent twice.
+ * read again, and with that read failed too, `fallback` answers what the server saved, so no
+ * warning is needed (stillstats#638). The reset is never sent twice.
  */
-async function clearPreferences(
-  fallback: () => PreferencesAnswer,
-): Promise<{ answer: PreferencesAnswer; bodyError?: unknown }> {
+async function clearPreferences(fallback: () => PreferencesAnswer): Promise<PreferencesAnswer> {
   const response = await fetch('/api/me/preferences', { method: 'DELETE' })
   assertAnswered(response)
   try {
-    return { answer: (await response.json()) as PreferencesAnswer }
-  } catch (bodyError) {
-    try {
-      return { answer: await readPreferences() }
-    } catch {
-      return { answer: fallback(), bodyError }
-    }
+    return (await response.json()) as PreferencesAnswer
+  } catch {
+    return readPreferences().catch(fallback)
   }
 }
 
@@ -1066,16 +1060,14 @@ export function App({
   async function resetPreferences() {
     if (!window.confirm(resetPreferencesWarning)) return
     const mark = saves.count()
-    const showError = alertOnFailure(resetAlert)
     // The server answers a reset with a copy of the Everything layout (stillstats#126), and the
-    // comparison switch and the chart grouping at their defaults (stillstats#245). With neither its
-    // answer nor a follow-up read to go by, Everything here matches the server's, and the alert
-    // still shows the body error (stillstats#638).
-    const { answer: afterReset, bodyError } = await writePreferences(() =>
+    // comparison switch and the chart grouping at their defaults (stillstats#245). Once the status
+    // lands, the server has saved the reset, and with neither its answer nor a follow-up read to go
+    // by, Everything here is what the server saved, so no warning is needed (stillstats#638).
+    const afterReset = await writePreferences(() =>
       clearPreferences(() => preferencesAnswerOf({ layout: appliedCopyOf('everything') })),
     )
-    if (bodyError !== undefined) showError(bodyError)
-    else clearAlertFrom(resetAlert)
+    clearAlertFrom(resetAlert)
     resetSinceOpened.current = true
     confirmed.current = afterReset
     setConfirmedSaved(afterReset)

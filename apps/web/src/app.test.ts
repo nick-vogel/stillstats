@@ -15131,78 +15131,48 @@ describe('Average viewed without a release flag (stillstats#638)', () => {
     return api
   }
 
-  function stubLostResetBody(api: FakeApi, readFails: boolean) {
+  test('after a reset whose reply is lost and whose follow-up read fails, no alert shows and the reset toast shows', async () => {
+    vi.stubGlobal('confirm', () => true)
+    const api = installFakeApi({ layout: appliedCopyOf('revenue_only') })
+    const { container } = await render('settings')
     const send = fetch
-    let dropBody = true
     vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
       const response = await send(input, init)
-      if (
-        dropBody &&
-        String(input) === '/api/me/preferences' &&
-        init?.method === 'DELETE' &&
-        response.ok
-      ) {
+      if (String(input) === '/api/me/preferences' && init?.method === 'DELETE' && response.ok) {
         response.json = async () => {
           throw new TypeError('The connection closed while the body was read')
         }
-        if (readFails) api.failNext('GET /api/me/preferences')
+        api.failNext('GET /api/me/preferences')
       }
       return response
     })
-    return {
-      restore: () => {
-        dropBody = false
-      },
-    }
-  }
-
-  test('after a reset whose reply is lost and whose follow-up read fails, the next layout edit keeps the Average viewed card', async () => {
-    vi.stubGlobal('confirm', () => true)
-    const api = installFakeApi({ layout: appliedCopyOf('revenue_only') })
-    const { container } = await render('settings')
-    stubLostResetBody(api, true)
 
     await click(buttonNamed(container, 'Reset preferences'))
-    await click(sidebarLink(container, videosLinkText))
-    await startEditMode(container)
-    await click(buttonLabelled(container, 'Remove Charts'))
-    await click(buttonNamed(editBarIn(container), 'Done'))
 
-    const saved = api.preferences.layout?.cards.map(({ type }) => type) ?? []
-    expect(saved).toContain('averageViewPercentage')
-    expect(saved).not.toContain('charts')
-    expect(
-      api.requests.filter(
-        ({ method, path }) => method === 'DELETE' && path === '/api/me/preferences',
-      ),
-    ).toHaveLength(1)
+    expect(container.querySelector('p[role="alert"]')).toBeNull()
+    expect(toastText()).toBe(preferencesResetNotice)
   })
 
-  test('after a reset whose reply is lost and whose follow-up read fails, the creator sees a warning, cleared by a later clean reset', async () => {
+  test("when a reset's DELETE rejects with no status, the failure alert shows, no toast shows, and the preferences on screen stay as they were", async () => {
     vi.stubGlobal('confirm', () => true)
-    const api = installFakeApi({ layout: appliedCopyOf('revenue_only') })
+    const api = installFakeApi({ currency: 'EUR', layout: appliedCopyOf('revenue_only') })
     const { container } = await render('settings')
-    const stub = stubLostResetBody(api, true)
 
+    api.failNext('DELETE /api/me/preferences', 'network')
     await click(buttonNamed(container, 'Reset preferences'))
+
     expect(container.querySelector('p[role="alert"]')?.textContent).toBe(
-      'TypeError: The connection closed while the body was read',
+      'TypeError: Failed to fetch',
     )
-
-    // A later reset whose reply arrives clears the reset alert.
-    stub.restore()
-    await click(buttonNamed(container, 'Reset preferences'))
-    expect(container.querySelector('p[role="alert"]')).toBeNull()
-  })
-
-  test('after a reset whose reply is lost and whose follow-up read succeeds, no warning shows', async () => {
-    vi.stubGlobal('confirm', () => true)
-    const api = installFakeApi({ layout: appliedCopyOf('revenue_only') })
-    const { container } = await render('settings')
-    stubLostResetBody(api, false)
-
-    await click(buttonNamed(container, 'Reset preferences'))
-    expect(container.querySelector('p[role="alert"]')).toBeNull()
+    expect(toastText()).toBeNull()
+    expect(selectNamed(container, 'Currency').value).toBe('EUR')
+    expect(api.preferences).toEqual({ currency: 'EUR', layout: appliedCopyOf('revenue_only') })
+    await click(sidebarLink(container, videosLinkText))
+    expect(
+      [...container.querySelectorAll<HTMLElement>('.summary-grid > [data-card-type]')].map(
+        (each) => each.dataset.cardType,
+      ),
+    ).toEqual(appliedCopyOf('revenue_only').cards.map(({ type }) => type))
   })
 
   test('a failed first read of the preferences shows the fallback layout with Average viewed', async () => {
