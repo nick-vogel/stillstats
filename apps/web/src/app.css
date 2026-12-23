@@ -3489,6 +3489,11 @@
   white-space: nowrap;
 }
 
+.numbers-table-averages .numbers-table-held {
+  margin-inline-start: 0.25rem;
+  font-size: 0.75rem;
+}
+
 /* The heading rows stay in view at the top while the days scroll, and the total row at the
    bottom, each on the page's own background, as the controls bar is. */
 .numbers-table thead,
