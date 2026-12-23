@@ -105,6 +105,7 @@ try {
   }
 } finally {
   chrome.kill()
+  await new Promise((resolve) => chrome.once('exit', resolve))
   await stub.close()
   await rm(profile, { recursive: true, force: true })
 }
