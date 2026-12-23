@@ -912,7 +912,7 @@ describe("the stacked charts' headings and scale labels", () => {
         navigate: noop,
         shown: chartCards,
       }),
-      { layout: appliedCopyOf('everything', new Set()) },
+      { layout: appliedCopyOf('everything') },
     )
   }
 

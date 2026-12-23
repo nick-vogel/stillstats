@@ -319,10 +319,8 @@ export interface ChannelSummaryAnswer extends Freshness, RangeBounds {
   /**
    * YouTube's own average view percentage for the channel over the window, a percent: 22.5 is
    * 22.5%, never a share from 0 to 1, and it can pass 100, as on a Short that loops. Never worked
-   * out from other figures, and never added, averaged or divided (ADR 0013). The answer carries it
-   * whether `release_average_viewed` is on or off: the web app alone hides it (stillstats#634).
-   * Optional so an answer from before the field, as from the previous API image during a deploy,
-   * still reads.
+   * out from other figures, and never added, averaged or divided (ADR 0013). Optional so an answer
+   * from before the field, as from the previous API image during a deploy, still reads.
    */
   averageViewPercentage?: number
   /** The channel's revenue, or why it carries none. */

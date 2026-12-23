@@ -37,7 +37,6 @@ import {
   type EarlierHistoryRefusal,
   type EntitlementsAnswer,
   type Freshness,
-  hiddenCardTypesOf,
   otherSourcesOf,
   type PartialWindow,
   type Preferences,
@@ -1331,15 +1330,9 @@ export async function startStubApi(
       preferences = { ...preferences, ...((await bodyOf(request)) as Preferences) }
       return sendJson(response, 200, preferencesAnswerOf(preferences))
     }
-    // A reset leaves a copy of the Everything layout alone, as the API's does (stillstats#126),
-    // without the cards the flags hide (stillstats#634).
+    // A reset leaves a copy of the Everything layout alone, as the API's does (stillstats#126).
     if (route === 'DELETE /api/me/preferences') {
-      preferences = {
-        layout: appliedCopyOf(
-          'everything',
-          hiddenCardTypesOf((name) => flags[name] === true),
-        ),
-      }
+      preferences = { layout: appliedCopyOf('everything') }
       return sendJson(response, 200, preferencesAnswerOf(preferences))
     }
     // The saved layouts' routes (stillstats#131), as the API answers them for the one user, with no

@@ -189,7 +189,7 @@
 // and on Last 365 days and the channel's too-new first 28 days, at 3, 4, 5 and 6 columns on a
 // 640px grid and at 1440px, 375px and 320px, when a change line is taller than one line or wider than
 // its card, or on Last 365 days when the impressions or CTR line is not "No history". With
-// `release_average_viewed` and both phone flags on and Everything holding the Average viewed card
+// both phone flags on and Everything holding the Average viewed card
 // (stillstats#634), it fails when any card's left edge, top or height in the placeholder is not the
 // landed card's on Last 28 days, at 1280px and 375px in light and dark mode, when the card shows no
 // percent, or at 1280px when it is not as tall as its row's other cards. With the same flags and
@@ -205,8 +205,8 @@
 // Lifetime, with both average columns or with either alone, when it scrolls up and down on Last 7
 // days with both (and in light mode with the revenue sources shown too), or when a body row of the
 // table is taller than its one-line total row. At 1280px with the revenue sources shown, it fails
-// when a cell of the channel's numbers table with the flag off, or of one video's with it on, is
-// not padded 12px either side. At 1440px and 375px a real
+// when a cell of the channel's numbers table with neither average chart shown, or of one video's,
+// is not padded 12px either side. At 1440px and 375px a real
 // press on "About this revenue" and on "About the stored history" opens each card's toggletip,
 // holding its note, inside the window, a real Escape closes it with focus back on its button, and
 // a real Enter on the button opens it again; at 1440px and 375px, in the numbers table, the
@@ -5987,8 +5987,8 @@ try {
         }
       })()`)
         const expected = {
-          // The eight metric cards and the Subscribers card (stillstats#152).
-          cardCount: 9,
+          // The nine metric cards and the Subscribers card (stillstats#152, stillstats#634).
+          cardCount: 10,
           cards: ['Impressions', 'Impressions click-through rate'],
           unheld: ['No stored history in this range', 'No stored history in this range'],
           charts: [],
@@ -7956,6 +7956,7 @@ try {
     'views',
     'subscribersGained',
     'averageViewDuration',
+    'averageViewPercentage',
     'impressions',
     'ctr',
     'subscribers',
@@ -11177,13 +11178,12 @@ try {
       }),
     )
 
-    // stillstats#634: with `release_average_viewed` on, the phone flags on as production runs them,
-    // and Everything applied with the Average viewed card, set through the preferences API as the
-    // layout dialog does, the summary lands in its placeholder's places on Last 28 days, where the
-    // card holds the change line's place, at 1280px and 375px, in light and dark mode: every card's
-    // left edge, top and height, the Average viewed card's among them, and the charts' top. The
-    // card lands with its figure as a percent, and at 1280px it is as tall as its row's other
-    // cards.
+    // stillstats#634: with the phone flags on as production runs them, and Everything applied with
+    // the Average viewed card, set through the preferences API as the layout dialog does, the
+    // summary lands in its placeholder's places on Last 28 days, where the card holds the change
+    // line's place, at 1280px and 375px, in light and dark mode: every card's left edge, top and
+    // height, the Average viewed card's among them, and the charts' top. The card lands with its
+    // figure as a percent, and at 1280px it is as tall as its row's other cards.
     for (const [width, metrics] of [
       ['1280px', wideAt(1280)],
       ['375px', narrow],
@@ -11194,7 +11194,6 @@ try {
           () =>
             withFlags(
               {
-                release_average_viewed: true,
                 release_phone_controls: true,
                 release_phone_retention: true,
               },
@@ -11205,7 +11204,7 @@ try {
                 })
                 await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
                 await goTo({ path: '/app/', page: false })
-                await preferencesCall('PUT', { layout: appliedCopyOf('everything', new Set()) })
+                await preferencesCall('PUT', { layout: appliedCopyOf('everything') })
                 try {
                   const { landed, problems } = await summaryLanding(where, {
                     path: '/app/?window=last28',
@@ -11246,8 +11245,8 @@ try {
       }
     }
 
-    // stillstats#636 and stillstats#591: with `release_average_viewed` on, the phone flags on as
-    // production runs them, and Everything applied with the Average viewed card, the numbers table
+    // stillstats#636 and stillstats#591: with the phone flags on as production runs them, and
+    // Everything applied with the Average viewed card, the numbers table
     // lands in its placeholder's place, its top and its height, with the charts card's top and
     // height, on Last 28 days at 1280px and 375px: with both average columns shown, in light and
     // dark mode, and in light mode with either alone and with neither. The landed table shows
@@ -11270,7 +11269,6 @@ try {
           () =>
             withFlags(
               {
-                release_average_viewed: true,
                 release_phone_controls: true,
                 release_phone_retention: true,
               },
@@ -11281,7 +11279,7 @@ try {
                 })
                 await send('Emulation.setDeviceMetricsOverride', { ...metrics, mobile: false })
                 await goTo({ path: '/app/', page: false })
-                await preferencesCall('PUT', { layout: appliedCopyOf('everything', new Set()) })
+                await preferencesCall('PUT', { layout: appliedCopyOf('everything') })
                 const choices = [
                   [
                     'averageViewDuration,averageViewPercentage',
@@ -11432,7 +11430,7 @@ try {
                   }
                   if (scheme === 'light') {
                     await preferencesCall('PUT', {
-                      layout: appliedCopyOf('everything', new Set()),
+                      layout: appliedCopyOf('everything'),
                       revenueSources: true,
                     })
                     const sourced = [
@@ -11480,8 +11478,8 @@ try {
     }
 
     // stillstats#636: the average columns' tighter cells change no other numbers table. At 1280px with
-    // the revenue sources shown, the channel's table with `release_average_viewed` off, and one
-    // video's table with it on, keep their cells' 0.75rem of padding either side.
+    // the revenue sources shown, the channel's table with neither average chart shown, and one
+    // video's table, keep their cells' 0.75rem of padding either side.
     await walk(
       'state: the numbers tables without an average column keep their cell padding (stillstats#636)',
       async () => {
@@ -11511,23 +11509,19 @@ try {
         try {
           await withFlags(
             {
-              release_average_viewed: false,
               release_phone_controls: true,
               release_phone_retention: true,
             },
-            () => paddingChecked('channel numbers table with the flag off', '/app/?window=last28'),
-          )
-          await withFlags(
-            {
-              release_average_viewed: true,
-              release_phone_controls: true,
-              release_phone_retention: true,
-            },
-            () =>
-              paddingChecked(
-                "video's numbers table with the flag on",
+            async () => {
+              await paddingChecked(
+                'channel numbers table without an average column',
+                '/app/?window=last28&card=engagedViews',
+              )
+              await paddingChecked(
+                "video's numbers table",
                 `/app/videos/${encodeURIComponent(newestVideo.id)}`,
-              ),
+              )
+            },
           )
           if (problems.length > 0) throw new Error(problems.join('; '))
         } finally {
@@ -13150,6 +13144,7 @@ try {
         'views',
         'subscribersGained',
         'averageViewDuration',
+        'averageViewPercentage',
         'impressions',
         'ctr',
         'subscribers',
@@ -15647,8 +15642,8 @@ try {
         await everythingFrom(saved, where)
         const before = await storedCards()
         await editModeIn(where)
-        const engaged = await controlOnceShown('group', 'Engaged views, place 1 of 12')
-        const revenue = await control('group', 'Estimated revenue, place 3 of 12')
+        const engaged = await controlOnceShown('group', 'Engaged views, place 1 of 13')
+        const revenue = await control('group', 'Estimated revenue, place 3 of 13')
         await mouseDrag(await dragPartCentreOf(engaged, 'move'), await centreOf(revenue))
         const moved = [
           'watchTime',
@@ -15657,6 +15652,7 @@ try {
           'views',
           'subscribersGained',
           'averageViewDuration',
+          'averageViewPercentage',
           'impressions',
           'ctr',
           'subscribers',
@@ -15672,11 +15668,11 @@ try {
         if (problems.length > 0)
           throw new Error(`In ${where} after the drag: ${problems.join('; ')}`)
         const focused = await focusedRoleAndName()
-        if (focused !== 'group Engaged views, place 3 of 12') {
+        if (focused !== 'group Engaged views, place 3 of 13') {
           throw new Error(`In ${where} after the drag focus is on ${focused}, not the moved card`)
         }
         const said = await evaluate(editAnnouncement)
-        if (said !== 'Engaged views, place 3 of 12.') {
+        if (said !== 'Engaged views, place 3 of 13.') {
           throw new Error(`In ${where} after the drag the live region says ${JSON.stringify(said)}`)
         }
         const after = await doneSaving(before, where)
@@ -15701,7 +15697,7 @@ try {
             await everythingFrom(saved, where)
             const before = await storedCards()
             await editModeIn(where)
-            const engaged = await controlOnceShown('group', 'Engaged views, place 1 of 12')
+            const engaged = await controlOnceShown('group', 'Engaged views, place 1 of 13')
             const grid = (await evaluate(`(() => {
             const grid = document.querySelector('.summary-grid')
             return { width: grid.getBoundingClientRect().width, gap: parseFloat(getComputedStyle(grid).columnGap) }

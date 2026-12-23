@@ -1,5 +1,4 @@
 import {
-  type CardType,
   type ChannelDay,
   type ChartCard,
   type ChartGrouping,
@@ -51,9 +50,9 @@ type CellText = (value: number, locale?: string) => string
 
 /**
  * The average columns (stillstats#636, stillstats#591): average view duration and Average viewed,
- * each named for its chart and shown only while that chart shows, behind `release_average_viewed`
- * (`averageColumnsOf`). A day's figure is YouTube's own, and a period's the one its chart's point
- * carries (`periodsOf`), so the table works nothing out again.
+ * each named for its chart and shown only while that chart shows (`averageColumnsOf`). A day's
+ * figure is YouTube's own, and a period's the one its chart's point carries (`periodsOf`), so the
+ * table works nothing out again.
  */
 export const averageColumns = ['averageViewDuration', 'averageViewPercentage'] as const
 export type AverageColumn = (typeof averageColumns)[number]
@@ -68,16 +67,8 @@ const averageCells: Record<AverageColumn, { textOf: CellText; carried: typeof da
     averageViewPercentage: { textOf: averageViewedTextOf, carried: daysCarryAverageViewPercentage },
   }
 
-/**
- * The average columns a screen shows: those of its charts shown, in their order, while
- * `release_average_viewed` is on, which `hidden`, the card types the flags hide, says by leaving the
- * Average viewed card out of it. None while it is off, or with no flags read.
- */
-export function averageColumnsOf(
-  shown: readonly ChartCard[],
-  hidden: ReadonlySet<CardType> | undefined,
-): AverageColumn[] {
-  if (!hidden || hidden.has('averageViewPercentage')) return []
+/** The average columns a screen shows: those of its charts shown, in their order. */
+export function averageColumnsOf(shown: readonly ChartCard[]): AverageColumn[] {
   return shown.filter((chart): chart is AverageColumn => chart in averageCells)
 }
 

@@ -29,17 +29,15 @@ afterEach(() => {
 const duration = 'Average view duration'
 const viewed = 'Average viewed'
 
-/** Everything as applied with `release_average_viewed` on: the Average viewed card in it. */
-const everything = (): Layout => appliedCopyOf('everything', new Set())
+/** Everything as applied: the Average viewed card in it. */
+const everything = (): Layout => appliedCopyOf('everything')
 
 /**
- * The fake API with `release_average_viewed` as given, `layout` saved, `days` to chart, and
- * YouTube's own Average viewed for the range by format. The fake's average view duration for the
- * range is 212 seconds, 3:32, in every format.
+ * The fake API with `layout` saved, `days` to chart, and YouTube's own Average viewed for the range
+ * by format. The fake's average view duration for the range is 212 seconds, 3:32, in every format.
  */
-function columnsApi(on: boolean, days: ChannelDay[], layout: Layout = everything()): FakeApi {
+function columnsApi(days: ChannelDay[], layout: Layout = everything()): FakeApi {
   const api = installFakeApi({ layout })
-  api.clientSettings = { ...api.clientSettings, flags: { release_average_viewed: on } }
   api.summaryAverageViewPercentage = { all: 97.3, short: 118.9 }
   api.summaryDays = days
   return api
@@ -107,8 +105,8 @@ function cardNumberOf(container: HTMLElement, type: string): string | null | und
 }
 
 describe('the average columns of the numbers table (stillstats#636, stillstats#591)', () => {
-  test("with the flag on, each column shows only while its chart shows, at its chart's place, and with the flag off neither shows", async () => {
-    columnsApi(true, figured)
+  test("each column shows only while its chart shows, at its chart's place", async () => {
+    columnsApi(figured)
     const headingsAt = async (address: string) => {
       const container = await render(address)
       const headings = headingsIn(container)
@@ -139,11 +137,6 @@ describe('the average columns of the numbers table (stillstats#636, stillstats#5
       'Watch hours',
       'Views',
     ])
-
-    columnsApi(false, figured)
-    expect(
-      await headingsAt('?card=engagedViews,averageViewDuration,averageViewPercentage'),
-    ).toEqual(['Date', 'Engaged views', 'Watch hours', 'Views'])
   })
 
   test("the columns follow their cards' order", async () => {
@@ -154,7 +147,7 @@ describe('the average columns of the numbers table (stillstats#636, stillstats#5
       ...everything(),
       cards: [viewedFirst, first, ...rest.filter((card) => card !== viewedFirst)],
     }
-    columnsApi(true, figured, layout)
+    columnsApi(figured, layout)
     const container = await render('?card=engagedViews,averageViewDuration,averageViewPercentage')
 
     expect(headingsIn(container)).toEqual([
@@ -168,7 +161,7 @@ describe('the average columns of the numbers table (stillstats#636, stillstats#5
   })
 
   test("under Day each row is the chart's point, and the total row YouTube's own figure for the range, as the cards show it", async () => {
-    columnsApi(true, figured)
+    columnsApi(figured)
     const container = await render('?card=averageViewDuration,averageViewPercentage')
 
     // Newest day first.
@@ -212,7 +205,7 @@ describe('the average columns of the numbers table (stillstats#636, stillstats#5
               averageViewPercentage: 0,
             },
     )
-    columnsApi(true, days)
+    columnsApi(days)
     const container = await render(
       '?window=last28&group=week&card=averageViewDuration,averageViewPercentage',
     )
@@ -233,7 +226,7 @@ describe('the average columns of the numbers table (stillstats#636, stillstats#5
   })
 
   test('a format filter changes the card, the chart and the column together', async () => {
-    const api = columnsApi(true, figured)
+    const api = columnsApi(figured)
     api.summaryDaysByFormat = {
       short: daysOf('2026-10-03', 2, (i) => ({
         averageViewDuration: 40,
@@ -249,7 +242,6 @@ describe('the average columns of the numbers table (stillstats#636, stillstats#5
 
   test('Average viewed sorts by its number both ways, a figure past 100% in full, and the sort is spoken', async () => {
     columnsApi(
-      true,
       daysOf('2026-10-03', 3, (i) => ({
         averageViewDuration: 60,
         averageViewPercentage: [9.5, 100.4, 99.8][i] as number,
@@ -268,7 +260,6 @@ describe('the average columns of the numbers table (stillstats#636, stillstats#5
 
   test('average view duration sorts by its seconds both ways, and the sort is spoken', async () => {
     columnsApi(
-      true,
       daysOf('2026-10-03', 3, (i) => ({
         averageViewDuration: [95, 3725, 600][i] as number,
         averageViewPercentage: 10,
@@ -286,10 +277,7 @@ describe('the average columns of the numbers table (stillstats#636, stillstats#5
   })
 
   test('an answer without Average viewed, as from the previous API image, shows average view duration and no Average viewed column', async () => {
-    const api = columnsApi(
-      true,
-      daysOf('2026-10-03', 2, () => ({ averageViewDuration: 75 })),
-    )
+    const api = columnsApi(daysOf('2026-10-03', 2, () => ({ averageViewDuration: 75 })))
     delete api.summaryAverageViewPercentage
     const container = await render('?card=averageViewDuration,averageViewPercentage')
 
@@ -305,14 +293,14 @@ describe('the average columns of the numbers table (stillstats#636, stillstats#5
 
   test('the columns follow the charts shown, so a layout without the charts card shows neither', async () => {
     const chosen = { chartChoice: ['averageViewDuration', 'averageViewPercentage'] as const }
-    const withCharts = columnsApi(true, figured)
+    const withCharts = columnsApi(figured)
     withCharts.preferences = { ...withCharts.preferences, chartChoice: [...chosen.chartChoice] }
     const charted = await render()
     expect(headingsIn(charted).slice(-2)).toEqual([duration, viewed])
     rendered?.unmount()
 
     const layout = everything()
-    const withoutCharts = columnsApi(true, figured, {
+    const withoutCharts = columnsApi(figured, {
       ...layout,
       cards: layout.cards.filter(({ type }) => type !== 'charts'),
     })
