@@ -3474,10 +3474,24 @@
 }
 
 /* With an average column, the widest table (history, revenue and its three sources) fits its box
-   at 1280px only with tighter cells; a table without one keeps its own (stillstats issue 636). */
+   at 1280px only with tighter cells, and so does a table by week, month or quarter, whose cells
+   keep to one line; a table without one keeps its own (stillstats issues 636 and 653). */
 .numbers-table-averages table th,
 .numbers-table-averages table td {
-  padding-inline: 0.5rem;
+  padding-inline: 0.375rem;
+}
+
+/* With an average column, the table shares its width among more columns, and the browser gave a
+   day's date too little of it, so a two-digit day took two lines and its row grew past the
+   placeholder's one line. The date keeps to one line, as a period's name does (stillstats issue
+   653). */
+.numbers-table-averages tbody th {
+  white-space: nowrap;
+}
+
+.numbers-table-averages .numbers-table-held {
+  margin-inline-start: 0.25rem;
+  font-size: 0.75rem;
 }
 
 /* The heading rows stay in view at the top while the days scroll, and the total row at the
