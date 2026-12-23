@@ -179,3 +179,26 @@ BROKE: 3 of 3 width probes hung when Chrome exited before finally
 ## Verdict
 
 Two proven breaks: **1 MEDIUM** (merge blocker — multi-year built-in windows still overflow the numbers table at 1280px by week and by month with both average columns at the walk's sample figures) and **1 LOW** (follow-up — the three width repro scripts hang in `finally` if Chrome exits early). Finding 1 must be fixed before merging.
+
+## Remediation, 2026-12-22
+
+| Finding    | Commit                                                                                                                     | Proof                                                                                                                                                                                                                                                                                                                                                                 | Comments added                                                  | Verify verdict                            |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- | ----------------------------------------- |
+| 1 (MEDIUM) | `2891de6c` stillstats#653 pre-PR review 2 finding 1: multi-year windows by week and month still ran past the box at 1280px | red to green: `pnpm test:browser` (red at the parent with 38.0px by week and 5.0px by month over Lifetime, light and dark) and `node docs/reviews/stillstats-653/repro/multi-year-grouped-width.ts` (BROKE to HELD); the grouped repro and the stillstats#636 width probe print HELD; full suite green with the registry's defaults and with production's flag values | 0 (5 changed lines of the walk's own description of its checks) | proved by execution                       |
+| 2 (LOW)    | not worked                                                                                                                 |                                                                                                                                                                                                                                                                                                                                                                       |                                                                 | deferred: LOW, in the branch's end report |
+
+Measured after the fix with the multi-year repro, at 1280px with both average columns and the revenue sources hidden, on the walk's sample figures: 2.2px of room on every multi-year window by week, 40.2px to 43.1px by month. Wider figures than the sample's scroll sideways inside the box, the accepted fallback.
+
+The walk checks Lifetime by week and by month, the widest of the multi-year windows in the repro's output (39.3px and 5.0px past the box before the fix), rather than all four multi-year windows, to keep the walk's run time down.
+
+### Known regressions, deferred
+
+None.
+
+### Rework briefs
+
+None.
+
+## Approach decisions
+
+- The multi-year overflow is closed by the muted "N of M days" label inside `.numbers-table-averages` (0.75rem text, 0.25rem before it), as the brief recommended, rather than narrower cell padding, which stays at 0.375rem as the stillstats#632 orchestrator set. The label size mirrors `.history-start-label`'s 0.75rem secondary label.
