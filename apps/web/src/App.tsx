@@ -35,7 +35,6 @@ import type {
 import {
   appliedCopyOf,
   defaultVideoWindow,
-  hiddenCardTypesOf,
   preferencesAnswerOf,
 } from '@creator-analytics/api-types'
 import {
@@ -129,8 +128,6 @@ import {
   themeOnViewOf,
   toastCloseLabel,
   viewPreferenceOf,
-  withCardsShown,
-  withHiddenCardsKept,
   writeQueue,
 } from './preferences.ts'
 import { refusalMessageOf } from './refusals.ts'
@@ -406,15 +403,22 @@ async function savePreferences(change: PreferencesUpdate): Promise<void> {
 /**
  * Resets the saved preferences and answers what the server then holds. The server has saved the
  * reset once the status lands, so a body lost after it is not a failed reset: the preferences are
- * read again, and with that read failed too, `fallback` answers. The reset is never sent twice.
+ * read again, and with that read failed too, `fallback` answers beside the original body error so
+ * the caller can still warn the creator (stillstats#638). The reset is never sent twice.
  */
-async function clearPreferences(fallback: () => PreferencesAnswer): Promise<PreferencesAnswer> {
+async function clearPreferences(
+  fallback: () => PreferencesAnswer,
+): Promise<{ answer: PreferencesAnswer; bodyError?: unknown }> {
   const response = await fetch('/api/me/preferences', { method: 'DELETE' })
   assertAnswered(response)
   try {
-    return (await response.json()) as PreferencesAnswer
-  } catch {
-    return readPreferences().catch(fallback)
+    return { answer: (await response.json()) as PreferencesAnswer }
+  } catch (bodyError) {
+    try {
+      return { answer: await readPreferences() }
+    } catch {
+      return { answer: fallback(), bodyError }
+    }
   }
 }
 
@@ -689,11 +693,6 @@ export function App({
   const phoneRetention = flagOf(clientSettings, 'release_phone_retention')
   // Whether the phone controls bar layout is on (stillstats#570).
   const phoneControls = flagOf(clientSettings, 'release_phone_controls')
-  // The card types the release flags hide, such as the Average viewed card while
-  // `release_average_viewed` is off (stillstats#634): the screens draw a layout without them,
-  // "Add card" offers none of them, and a built-in layout or a reset leaves them out. The same set
-  // for the same flags, so it never changes a dependency list by itself.
-  const hiddenCards = hiddenCardTypesOf((name) => flagOf(clientSettings, name))
   // Before useRoute, whose read of the address drops the parameter, so a reload thanks no one twice.
   const [supportThanks] = useState(() => supportThanksOf(window.location.search))
   const [route, navigate] = useRoute()
@@ -728,16 +727,9 @@ export function App({
   // In edit mode the whole app shows the draft at once (stillstats#129): the summary, the list's
   // columns, the nav and the layout dialog's mark read the draft's layout, and nothing is saved
   // until "Done".
-  // A stored layout's cards a release flag hides are left out of what every screen reads
-  // (`withCardsShown`, stillstats#634), edit mode among them, and every save of an edit puts them
-  // back in their places (`withHiddenCardsKept`).
   const shownSaved = useMemo(
-    () =>
-      withCardsShown(
-        editDraft ? { ...(saved ?? {}), layout: editDraft.layout } : (saved ?? {}),
-        hiddenCards,
-      ),
-    [saved, editDraft, hiddenCards],
+    () => (editDraft ? { ...(saved ?? {}), layout: editDraft.layout } : (saved ?? {})),
+    [saved, editDraft],
   )
   const screenSwitches = screenSwitchesOf(shownSaved)
   const metrics = metricSetOf(shownSaved)
@@ -878,11 +870,10 @@ export function App({
     }),
     [saved, confirmedSaved, confirmedNow, writePreferences, settled, navigate, saves, showSuccess],
   )
-  // What every screen reads: the preferences, with edit mode's draft as the layout while it lasts,
-  // without the cards a release flag hides, and those card types, which "Add card" leaves out.
+  // What every screen reads: the preferences, with edit mode's draft as the layout while it lasts.
   const shownPreferences = useMemo(
-    () => ({ ...preferences, saved: shownSaved, hiddenCards }),
-    [preferences, shownSaved, hiddenCards],
+    () => ({ ...preferences, saved: shownSaved }),
+    [preferences, shownSaved],
   )
 
   function openConsentScreen(request: ConsentRequest) {
@@ -1075,17 +1066,16 @@ export function App({
   async function resetPreferences() {
     if (!window.confirm(resetPreferencesWarning)) return
     const mark = saves.count()
+    const showError = alertOnFailure(resetAlert)
     // The server answers a reset with a copy of the Everything layout (stillstats#126), and the
-    // comparison switch and the chart grouping at their defaults (stillstats#245). Its own answer,
-    // as the layout follows the release flags the server reads at the reset, which may have changed
-    // since this page read them (stillstats#634).
-    // With neither its answer nor a read of it to go by, the Everything this page's flags give.
-    const afterReset = await writePreferences(() =>
-      clearPreferences(() =>
-        preferencesAnswerOf({ layout: appliedCopyOf('everything', hiddenCards) }),
-      ),
+    // comparison switch and the chart grouping at their defaults (stillstats#245). With neither its
+    // answer nor a follow-up read to go by, Everything here matches the server's, and the alert
+    // still shows the body error (stillstats#638).
+    const { answer: afterReset, bodyError } = await writePreferences(() =>
+      clearPreferences(() => preferencesAnswerOf({ layout: appliedCopyOf('everything') })),
     )
-    clearAlertFrom(resetAlert)
+    if (bodyError !== undefined) showError(bodyError)
+    else clearAlertFrom(resetAlert)
     resetSinceOpened.current = true
     confirmed.current = afterReset
     setConfirmedSaved(afterReset)
@@ -1179,7 +1169,7 @@ export function App({
     if (pick.kind === 'builtIn') {
       const key: BuiltInLayoutKey = pick.key
       return {
-        layout: appliedCopyOf(key, hiddenCards),
+        layout: appliedCopyOf(key),
         view: key === 'revenue_only' ? ('revenue' as const) : ('everything' as const),
       }
     }
@@ -1204,8 +1194,7 @@ export function App({
   // dialog. `layout_saved_as_new` goes once the API saved it, with no name.
   async function saveLayoutAsNew(name: string): Promise<LayoutNameAnswer> {
     if (!editDraft) return 'done'
-    const shown = savedLayoutBodyOf(editDraft.layout)
-    const layout = withHiddenCardsKept(shown, saved?.layout, hiddenCards)
+    const layout = savedLayoutBodyOf(editDraft.layout)
     let created: SavedLayout | 'taken' | 'full'
     try {
       created = await createSavedLayout({ name, layout })
@@ -1217,7 +1206,7 @@ export function App({
     const { id } = created
     setSavedLayouts((list) => [...(list ?? []), created])
     // The latest render's, as edit mode's state may have moved while the save ran.
-    finishEditingNow.current(false, { ...shown, from: { saved: id } })
+    finishEditingNow.current(false, { ...layout, from: { saved: id } })
     track(layoutSavedAsNewEvent)
     return 'done'
   }
@@ -1233,7 +1222,7 @@ export function App({
       let updated: SavedLayout | 'taken' | 'full'
       try {
         updated = await updateSavedLayout(source.id, {
-          layout: savedLayoutBodyOf(withHiddenCardsKept(draft, source.layout, hiddenCards)),
+          layout: savedLayoutBodyOf(draft),
         })
       } catch {
         showLayoutWriteFailure()
@@ -1294,11 +1283,7 @@ export function App({
       ? list
       : routeWithControl(list, { window: defaultVideoWindow })
     if (addressOf(onSummary) !== addressOf(route)) navigate(onSummary)
-    // The layout on view, without the cards a release flag hides; a first-run user's Everything
-    // holds every card the flags show (stillstats#634).
-    const draft =
-      editDraft ??
-      editDraftOf(from ?? shownSaved.layout ?? appliedCopyOf('everything', hiddenCards))
+    const draft = editDraft ?? editDraftOf(from ?? shownSaved.layout ?? appliedCopyOf('everything'))
     if (add) {
       applyEdit(addedTo(draft, add))
       return
@@ -1309,9 +1294,9 @@ export function App({
   }
 
   // A pick from the first-run choice or "Choose default layout" (stillstats#132) applies the
-  // built-in layout as the layout dialog's apply does, with no confirmation, as there is no layout
-  // on view to replace, unless the layout holds only cards a release flag hides (stillstats#634);
-  // then focus goes to the channel's heading, as the pressed button leaves the page.
+  // built-in layout as the layout dialog's apply does, with no confirmation when there is no layout
+  // on view to replace; then focus goes to the channel's heading, as the pressed button leaves the
+  // page.
   function chooseLayout(key: BuiltInLayoutKey) {
     if (layoutReplaced && !window.confirm(applyLayoutQuestionOf(builtInLayoutNames[key]))) return
     applyLayout({ kind: 'builtIn', key })
@@ -1381,7 +1366,7 @@ export function App({
   async function finishEditing(returnFocus: boolean, finished?: Layout) {
     const draft = editDraft
     if (!draft) return
-    const layout = withHiddenCardsKept(finished ?? draft.layout, saved?.layout, hiddenCards)
+    const layout = finished ?? draft.layout
     // A first-run user holds no layout, so the Everything they saw in edit mode is a change to keep.
     // A failed read holds none either, but cannot tell that user from one with a layout.
     const changed =
@@ -1433,11 +1418,8 @@ export function App({
     : undefined
   // The first run (stillstats#132): a user whose known preferences hold no layout, outside edit mode.
   const firstRun = firstRunOf(saved, serverPreferencesKnown, editDraft !== null)
-  // Whether applying a layout replaces one of cards: the layout on view, or edit mode's draft, with
-  // the stored cards a release flag hides (stillstats#634).
-  const layoutReplaced =
-    !firstRun &&
-    withHiddenCardsKept(layoutOf(shownSaved), saved?.layout, hiddenCards).cards.length > 0
+  // Whether applying a layout replaces one of cards: the layout on view, or edit mode's draft.
+  const layoutReplaced = !firstRun && layoutOf(shownSaved).cards.length > 0
   const summaryStart: SummaryStart = {
     firstRun,
     editOffered,

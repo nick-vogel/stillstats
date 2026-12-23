@@ -1120,7 +1120,7 @@ describe("the numbers table's column order under the cards (stillstats#397)", ()
 })
 
 // stillstats#636 and stillstats#591: the Average viewed and average view duration columns, each shown
-// only while its chart is, behind `release_average_viewed`. Each row reads its point as the chart
+// only while its chart is. Each row reads its point as the chart
 // draws it, and the total row is YouTube's own figure for the range, as the cards show it.
 describe('the average columns of the numbers table (stillstats#636, stillstats#591)', () => {
   const both: AverageColumn[] = ['averageViewDuration', 'averageViewPercentage']
@@ -1296,19 +1296,11 @@ describe('the average columns of the numbers table (stillstats#636, stillstats#5
 describe('the average columns a screen shows (stillstats#636, stillstats#591)', () => {
   const shown: ChartCard[] = ['averageViewPercentage', 'engagedViews', 'averageViewDuration']
 
-  test("with release_average_viewed on, are the shown charts' own, in their order, and with it off, which hides the Average viewed card, or with no flags read, none", () => {
+  test("are the shown charts' own, in their order", () => {
     expect([
-      averageColumnsOf(shown, new Set()),
-      averageColumnsOf(['engagedViews', 'averageViewDuration'], new Set()),
-      averageColumnsOf(['engagedViews'], new Set()),
-      averageColumnsOf(shown, new Set(['averageViewPercentage'])),
-      averageColumnsOf(shown, undefined),
-    ]).toEqual([
-      ['averageViewPercentage', 'averageViewDuration'],
-      ['averageViewDuration'],
-      [],
-      [],
-      [],
-    ])
+      averageColumnsOf(shown),
+      averageColumnsOf(['engagedViews', 'averageViewDuration']),
+      averageColumnsOf(['engagedViews']),
+    ]).toEqual([['averageViewPercentage', 'averageViewDuration'], ['averageViewDuration'], []])
   })
 })

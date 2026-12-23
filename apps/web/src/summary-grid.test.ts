@@ -193,12 +193,13 @@ describe('the summary grid', () => {
       ['views', 2, 1, 1],
       ['subscribersGained', 2, 1, 1],
       ['averageViewDuration', 2, 1, 1],
+      ['averageViewPercentage', 3, 1, 1],
       ['impressions', 3, 1, 1],
       ['ctr', 3, 1, 1],
-      ['subscribers', 3, 1, 1],
-      ['getMoreViews', 4, 1, 1],
-      ['charts', 5, 1, 1],
-      ['numbersTable', 6, 1, 1],
+      ['subscribers', 4, 1, 1],
+      ['getMoreViews', 5, 1, 1],
+      ['charts', 6, 1, 1],
+      ['numbersTable', 7, 1, 1],
     ])
   })
 
@@ -287,6 +288,7 @@ describe('chartFirstOrderOf (stillstats#571)', () => {
       'views',
       'subscribersGained',
       'averageViewDuration',
+      'averageViewPercentage',
       'impressions',
       'ctr',
       'subscribers',

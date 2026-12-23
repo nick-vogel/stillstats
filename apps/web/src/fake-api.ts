@@ -22,7 +22,6 @@ import {
   type Device,
   type EntitlementsAnswer,
   type Gender,
-  hiddenCardTypesOf,
   type ListedChannel,
   type MeAnswer,
   type OperatingSystem,
@@ -1030,9 +1029,7 @@ function answerOf(api: FakeApi, { method, path, query, body }: FakeRequest): Ans
     return ok(preferencesAnswerOf(api.preferences))
   }
   if (route === 'DELETE /api/me/preferences') {
-    // A copy of Everything without the cards the client settings' flags hide, as the API's reset.
-    const hidden = hiddenCardTypesOf((name) => api.clientSettings.flags?.[name] === true)
-    api.preferences = { layout: appliedCopyOf('everything', hidden) }
+    api.preferences = { layout: appliedCopyOf('everything') }
     return ok(preferencesAnswerOf(api.preferences))
   }
   const savedLayoutsAnswer = savedLayoutsAnswerOf(api, { method, path, query, body })
@@ -1314,6 +1311,7 @@ export function installFakeApi(preferences: Preferences = {}): FakeApi {
     trafficSources: [],
     playability: {},
     summaryRevenue: { refusal: 'consent_missing' },
+    summaryAverageViewPercentage: { all: 42.5 },
     creationDay: freshness.creationDay,
     lastProcessedDay: freshness.lastProcessedDay,
     summaryDays: [],

@@ -217,7 +217,7 @@ function SummaryFiguresView({
   /** Whether `release_phone_controls` is on (stillstats#568), which App reads. */
   phoneControls: boolean
 }) {
-  const { saved, hiddenCards } = usePreferences()
+  const { saved } = usePreferences()
   const phone = usePhoneLayout(phoneControls)
   const { cards } = layoutOf(saved)
   const chartsCard = cards.some(({ type }) => type === 'charts')
@@ -259,9 +259,9 @@ function SummaryFiguresView({
       // The numbers table's columns follow the same order, whether or not the layout holds the
       // charts card (stillstats#397).
       chartOrder,
-      // The average columns, each while its chart shows, which needs the charts card, behind
-      // `release_average_viewed` (stillstats#636, stillstats#591).
-      averages: chartsCard ? averageColumnsOf(shown, hiddenCards) : [],
+      // The average columns, each while its chart shows, which needs the charts card
+      // (stillstats#636, stillstats#591).
+      averages: chartsCard ? averageColumnsOf(shown) : [],
       // Below 40rem with the flag on, the charts' controls open in the Chart options sheet
       // (stillstats#572).
       phone,

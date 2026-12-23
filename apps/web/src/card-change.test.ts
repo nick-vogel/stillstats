@@ -714,17 +714,14 @@ describe("the Average viewed card's change (stillstats#634)", () => {
     percent = 41.3,
   ): FakeApi {
     const totals = totalsOf(1000, views, 600, 40, 5)
-    const api = comparingApi(
-      {
-        ...previous28,
-        totals:
-          earlierPercent === undefined
-            ? totals
-            : { ...totals, averageViewPercentage: earlierPercent },
-      },
-      { release_average_viewed: true },
-    )
-    api.preferences = { ...api.preferences, layout: appliedCopyOf('everything', new Set()) }
+    const api = comparingApi({
+      ...previous28,
+      totals:
+        earlierPercent === undefined
+          ? totals
+          : { ...totals, averageViewPercentage: earlierPercent },
+    })
+    api.preferences = { ...api.preferences, layout: appliedCopyOf('everything') }
     api.summaryAverageViewPercentage = { all: percent }
     return api
   }

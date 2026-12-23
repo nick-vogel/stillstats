@@ -277,15 +277,11 @@ export interface AddCardGroup {
 
 /**
  * The card types "Add card" offers, grouped in `cardGroups` order, each marked held when the layout
- * already holds it, but none a release flag hides (`hidden`, `hiddenCardTypesOf`, stillstats#634).
- * A group with no card type is left out.
+ * already holds it. A group with no card type is left out.
  */
-export function addCardGroupsOf(
-  layout: Readonly<Layout>,
-  hidden: ReadonlySet<CardType>,
-): AddCardGroup[] {
+export function addCardGroupsOf(layout: Readonly<Layout>): AddCardGroup[] {
   const held = new Set(layout.cards.map(({ type }) => type))
-  const types = (Object.keys(cardTypes) as CardType[]).filter((type) => !hidden.has(type))
+  const types = Object.keys(cardTypes) as CardType[]
   return cardGroups.flatMap((group) => {
     const cards = types
       .filter((type) => cardTypes[type].group === group)

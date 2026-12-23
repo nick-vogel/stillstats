@@ -23,7 +23,7 @@ import { eq } from 'drizzle-orm'
 import { describe, expect } from 'vitest'
 import type { Browser } from '../test/browser.ts'
 import { savePreferences, signIn } from '../test/flows.ts'
-import { productionWithFlags, startApi } from '../test/start-api.ts'
+import { startApi } from '../test/start-api.ts'
 import { savePreferences as savePreferenceValues } from './preferences.ts'
 
 // The app versions of the test build's release notes, fixtureContentRoot's.
@@ -108,14 +108,7 @@ describe('seam 1: the signed-in user’s preferences', () => {
   test('DELETE clears every saved preference, so the comparison switch is on and the grouping by day, and sets the layout back to Everything', async ({
     web,
   }) => {
-    // Everything as it is without the Average viewed card, whatever flags the suite runs on
-    // (stillstats#634); the tests below give it with the flag on.
-    const browser = await signIn(
-      await startApi(web, {
-        clientSettings: productionWithFlags({ release_average_viewed: false }),
-      }),
-      creator,
-    )
+    const browser = await signIn(await startApi(web), creator)
     await save(browser, {
       compareToEarlierRange: false,
       chartGrouping: 'quarter',
@@ -161,54 +154,41 @@ describe('seam 1: the signed-in user’s preferences', () => {
     expect(await read(browser)).toEqual({ status: 200, body: everything })
   })
 
-  // The Average viewed card (stillstats#634) sits behind `release_average_viewed`: a reset gives
-  // Everything with it only while the flag is on.
-  test.for([
-    ['on', true, ['averageViewDuration', 'averageViewPercentage', 'impressions']],
-    ['off', false, ['averageViewDuration', 'impressions']],
-  ] as const)(
-    'with release_average_viewed %s, DELETE sets the layout to Everything, holding the Average viewed card a third of the row wide right after average view duration only with the flag on',
-    async ([_state, on, around], { web }) => {
-      const api = await startApi(web, {
-        clientSettings: productionWithFlags({ release_average_viewed: on }),
-      })
-      const browser = await signIn(api, creator)
+  test('DELETE sets the layout to Everything, holding the Average viewed card a third of the row wide right after average view duration (stillstats#634)', async ({
+    web,
+  }) => {
+    const browser = await signIn(await startApi(web), creator)
 
-      const response = await browser.fetch('/api/me/preferences', { method: 'DELETE' })
+    const response = await browser.fetch('/api/me/preferences', { method: 'DELETE' })
 
-      const { layout } = (await response.json()) as Preferences
-      const types = layout?.cards.map(({ type }) => type) ?? []
-      const at = types.indexOf('averageViewDuration')
-      expect(types.slice(at, at + around.length)).toEqual(around)
-      expect(layout?.cards.find(({ type }) => type === 'averageViewPercentage')).toEqual(
-        on ? { type: 'averageViewPercentage', width: 4 } : undefined,
-      )
-      expect(layout?.from).toEqual({ builtIn: 'everything' })
-      expect(await read(browser)).toEqual({ status: 200, body: { ...answerDefaults, layout } })
-    },
-  )
+    const { layout } = (await response.json()) as Preferences
+    const types = layout?.cards.map(({ type }) => type) ?? []
+    const at = types.indexOf('averageViewDuration')
+    expect(types.slice(at, at + 3)).toEqual([
+      'averageViewDuration',
+      'averageViewPercentage',
+      'impressions',
+    ])
+    expect(layout?.cards.find(({ type }) => type === 'averageViewPercentage')).toEqual({
+      type: 'averageViewPercentage',
+      width: 4,
+    })
+    expect(layout?.from).toEqual({ builtIn: 'everything' })
+    expect(await read(browser)).toEqual({ status: 200, body: { ...answerDefaults, layout } })
+  })
 
-  // The layout check takes the card with the flag on or off, so production's image, the flag off,
-  // reads a layout staging saved with it on (stillstats#634).
-  test.for([
-    ['on', true],
-    ['off', false],
-  ] as const)(
-    'with release_average_viewed %s, PUT of a layout holding the Average viewed card, at its minimum width, saves it as any card',
-    async ([_state, on], { web }) => {
-      const api = await startApi(web, {
-        clientSettings: productionWithFlags({ release_average_viewed: on }),
-      })
-      const browser = await signIn(api, creator)
-      const layout: Layout = {
-        ...mixedLayout,
-        cards: [...mixedLayout.cards, { type: 'averageViewPercentage', width: 3 }],
-      }
+  test('PUT of a layout holding the Average viewed card, at its minimum width, saves it as any card (stillstats#634)', async ({
+    web,
+  }) => {
+    const browser = await signIn(await startApi(web), creator)
+    const layout: Layout = {
+      ...mixedLayout,
+      cards: [...mixedLayout.cards, { type: 'averageViewPercentage', width: 3 }],
+    }
 
-      expect(await save(browser, { layout })).toMatchObject({ status: 200 })
-      expect(await read(browser)).toEqual({ status: 200, body: { ...answerDefaults, layout } })
-    },
-  )
+    expect(await save(browser, { layout })).toMatchObject({ status: 200 })
+    expect(await read(browser)).toEqual({ status: 200, body: { ...answerDefaults, layout } })
+  })
 
   test('PUT of a layout holding the Subscribers card, at its minimum width, saves it as any card (stillstats#152)', async ({
     web,
@@ -641,22 +621,16 @@ describe("a prompt dismissal's time", () => {
   })
 })
 
-test.for([true, false])(
-  'Average viewed saves in chartChoice alone with release_average_viewed %s',
-  async (on, { web }) => {
-    const browser = await signIn(
-      await startApi(web, { clientSettings: productionWithFlags({ release_average_viewed: on }) }),
-      creator,
-    )
-    const saved = await save(browser, { chartChoice: ['views', 'averageViewPercentage'] })
-    expect(saved).toEqual({
-      status: 200,
-      body: { ...answerDefaults, chartChoice: ['views', 'averageViewPercentage'] },
-    })
-    expect(await put(browser, '{"chartCard":"averageViewPercentage"}')).toEqual({
-      status: 400,
-      body: { error: 'invalid_preference' },
-    })
-    expect(await read(browser)).toEqual(saved)
-  },
-)
+test('Average viewed saves in chartChoice alone (stillstats#635)', async ({ web }) => {
+  const browser = await signIn(await startApi(web), creator)
+  const saved = await save(browser, { chartChoice: ['views', 'averageViewPercentage'] })
+  expect(saved).toEqual({
+    status: 200,
+    body: { ...answerDefaults, chartChoice: ['views', 'averageViewPercentage'] },
+  })
+  expect(await put(browser, '{"chartCard":"averageViewPercentage"}')).toEqual({
+    status: 400,
+    body: { error: 'invalid_preference' },
+  })
+  expect(await read(browser)).toEqual(saved)
+})

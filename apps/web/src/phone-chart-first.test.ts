@@ -126,6 +126,7 @@ describe('the channel screen puts the charted figure first on a phone (stillstat
       'views',
       'subscribersGained',
       'averageViewDuration',
+      'averageViewPercentage',
       'impressions',
       'ctr',
       'subscribers',

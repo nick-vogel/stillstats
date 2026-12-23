@@ -1042,7 +1042,7 @@ describe("the Average viewed card's change (stillstats#634)", () => {
     }
 
     // Everything's metric set with the flag on, the card in it.
-    const metrics = metricSetOfLayout(appliedCopyOf('everything', new Set()))
+    const metrics = metricSetOfLayout(appliedCopyOf('everything'))
     const view = summaryViewOf(noViews, 'en-US', { compare: true, metrics })
     const cards = view.kind === 'figures' ? view.cards : []
     const card = cards.find((each) => each.type === 'averageViewPercentage')
@@ -1060,7 +1060,7 @@ describe("the Average viewed card's change (stillstats#634)", () => {
     [41.25, '41.3%'],
     [134.2, '134.2%'],
   ] as const)("the range's %s shows as %s", ([percent, shown]) => {
-    const metrics = metricSetOfLayout(appliedCopyOf('everything', new Set()))
+    const metrics = metricSetOfLayout(appliedCopyOf('everything'))
     const view = summaryViewOf({ ...answer, averageViewPercentage: percent }, 'en-US', { metrics })
     const cards = view.kind === 'figures' ? view.cards : []
 

@@ -755,7 +755,7 @@ describe('the charts expected before the answer lands with the toggles (stillsta
   const everything = metricSetOf(everythingSaved)
   const revenueOnly = metricSetOf(revenueOnlySaved)
 
-  test('in Everything with revenue consent, are the nine, in the fixed chart order, and net subscribers last with the Subscribers card in the layout', () => {
+  test('in Everything with revenue consent, are the ten, in the fixed chart order, and net subscribers last with the Subscribers card in the layout', () => {
     expect(chartsExpectedOf(everything, true)).toEqual([
       'engagedViews',
       'watchTime',
@@ -764,6 +764,7 @@ describe('the charts expected before the answer lands with the toggles (stillsta
       'views',
       'subscribersGained',
       'averageViewDuration',
+      'averageViewPercentage',
       'impressions',
       'ctr',
     ])
@@ -777,6 +778,7 @@ describe('the charts expected before the answer lands with the toggles (stillsta
       'views',
       'subscribersGained',
       'averageViewDuration',
+      'averageViewPercentage',
       'impressions',
       'ctr',
     ])
