@@ -199,7 +199,10 @@
 // neither in light mode, when the table shows another column than the charts shown give, at 1280px
 // when the table runs past its box, at 375px when it does not scroll sideways in its box, or when
 // the page scrolls sideways, and the same in light mode with the revenue sources shown, at 1280px
-// with both columns and with one and at 375px with both. At 1280px with the revenue sources shown,
+// with both columns and with one and at 375px with both. With neither column, it fails when a cell
+// of the table is not padded 12px either side. At 1280px in light and dark mode (stillstats#653),
+// it fails when the table runs past its box by week, month or quarter with both average columns or
+// with either alone, or when it scrolls up and down on Last 7 days with both. At 1280px with the revenue sources shown,
 // it fails when a cell of the channel's numbers table with the flag off, or of one video's with it
 // on, is not padded 12px either side. At 1440px and 375px a real
 // press on "About this revenue" and on "About the stored history" opens each card's toggletip,
@@ -11247,7 +11250,11 @@ try {
     // height, on Last 28 days at 1280px and 375px: with both average columns shown, in light and
     // dark mode, and in light mode with either alone and with neither. The landed table shows
     // each shown chart's column and no other, at 1280px fits its box with no sideways scroll, and
-    // at 375px scrolls sideways inside its box while the page does not.
+    // at 375px scrolls sideways inside its box while the page does not; with neither column its
+    // cells keep 0.75rem of padding either side. At 1280px, in light and dark mode, the table fits
+    // its box by week on Last 28 days, by month on Last 90 days and by quarter on Last 365 days
+    // with both average columns and with either alone, and on Last 7 days with both it does not
+    // scroll up and down (stillstats#653).
     for (const [width, metrics] of [
       ['1280px', wideAt(1280)],
       ['375px', narrow],
@@ -11287,16 +11294,29 @@ try {
                   shown: string,
                   columns: readonly string[],
                   problems: string[],
+                  { upright = false }: { upright?: boolean } = {},
                 ): Promise<void> {
                   const table = (await evaluate(`(() => {
                     const box = document.querySelector('section.metric-charts .numbers-table')
                     if (!box) return null
+                    const cells = [...box.querySelectorAll('th, td')]
                     return {
                       headings: [...box.querySelectorAll('thead tr:first-child th')].map((th) => th.textContent.replace(/[↑↓]/g, '')),
                       overflow: box.scrollWidth - box.clientWidth,
+                      tall: box.scrollHeight - box.clientHeight,
                       page: document.documentElement.scrollWidth - innerWidth,
+                      paddings: [...new Set(cells.map((cell) => {
+                        const style = getComputedStyle(cell)
+                        return style.paddingLeft + ' ' + style.paddingRight
+                      }))],
                     }
-                  })()`)) as { headings: string[]; overflow: number; page: number } | null
+                  })()`)) as {
+                    headings: string[]
+                    overflow: number
+                    tall: number
+                    page: number
+                    paddings: string[]
+                  } | null
                   if (!table) {
                     problems.push(`${shown} no numbers table landed`)
                     return
@@ -11309,8 +11329,16 @@ try {
                       `${shown} the table's average columns are ${JSON.stringify(averages)}`,
                     )
                   }
+                  if (columns.length === 0 && table.paddings.join(',') !== '12px 12px') {
+                    problems.push(
+                      `${shown} the table's cells are padded ${JSON.stringify(table.paddings)}, not 12px either side`,
+                    )
+                  }
                   if (width === '1280px' && table.overflow > 0.5) {
                     problems.push(`${shown} the table runs ${at(table.overflow)} past its box`)
+                  }
+                  if (upright && table.tall > 0.5) {
+                    problems.push(`${shown} the table scrolls ${at(table.tall)} up and down`)
                   }
                   if (width === '375px' && table.overflow <= 0.5) {
                     problems.push(`${shown} the table does not scroll sideways in its box`)
@@ -11333,6 +11361,60 @@ try {
                       { path: `/app/?window=last28&card=${cards}`, tableHeight: true },
                     )
                     await tableChecked(shown, columns, problems)
+                  }
+                  // stillstats#653: by week, month and quarter the cells keep to one line, so at
+                  // 1280px the average columns must fit there too, and over Last 7 days the box,
+                  // as tall as its rows, must not scroll up and down.
+                  async function landed(
+                    shown: string,
+                    query: string,
+                    cards: string,
+                    columns: readonly string[],
+                    { grouped, sources }: { grouped: boolean; sources: boolean },
+                  ): Promise<void> {
+                    await goTo({ path: `/app/?${query}&card=${cards}`, page: false })
+                    await waitFor(
+                      `(() => {
+                        const box = document.querySelector('section.metric-charts .numbers-table')
+                        return box !== null
+                          && box.classList.contains('numbers-table-periods') === ${grouped}
+                          && (box.querySelector('thead th[colspan]') !== null) === ${sources}
+                          && box.querySelector('tbody tr') !== null
+                          && [...box.querySelectorAll('thead th')].some((th) => th.textContent.startsWith(${JSON.stringify(columns.at(-1))}))
+                      })()`,
+                      `${shown} the numbers table never showed its average columns`,
+                    )
+                  }
+                  const averaged = [
+                    [
+                      'averageViewDuration,averageViewPercentage',
+                      ['Average view duration', 'Average viewed'],
+                    ],
+                    ['averageViewDuration', ['Average view duration']],
+                    ['averageViewPercentage', ['Average viewed']],
+                  ] as const
+                  if (width === '1280px') {
+                    for (const [grouping, query] of [
+                      ['week', 'window=last28&group=week'],
+                      ['month', 'window=last90&group=month'],
+                      ['quarter', 'window=last365&group=quarter'],
+                    ] as const) {
+                      for (const [cards, columns] of averaged) {
+                        const shown = `${where} by ${grouping}, ${columns.join(' and ')} shown,`
+                        await landed(shown, query, cards, columns, {
+                          grouped: true,
+                          sources: false,
+                        })
+                        await tableChecked(shown, columns, problems)
+                      }
+                    }
+                    const [cards, columns] = averaged[0]
+                    const shown = `${where} on Last 7 days, ${columns.join(' and ')} shown,`
+                    await landed(shown, 'window=last7', cards, columns, {
+                      grouped: false,
+                      sources: false,
+                    })
+                    await tableChecked(shown, columns, problems, { upright: true })
                   }
                   if (scheme === 'light') {
                     await preferencesCall('PUT', {
