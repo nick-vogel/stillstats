@@ -202,9 +202,11 @@
 // with both columns and with one and at 375px with both. With neither column, it fails when a cell
 // of the table is not padded 12px either side. At 1280px in light and dark mode (stillstats#653),
 // it fails when the table runs past its box by week, month or quarter with both average columns or
-// with either alone, or when it scrolls up and down on Last 7 days with both. At 1280px with the revenue sources shown,
-// it fails when a cell of the channel's numbers table with the flag off, or of one video's with it
-// on, is not padded 12px either side. At 1440px and 375px a real
+// with either alone, when it scrolls up and down on Last 7 days with both (and in light mode with
+// the revenue sources shown too), or when a body row of the table is taller than its one-line total
+// row. At 1280px with the revenue sources shown, it fails when a cell of the channel's numbers
+// table with the flag off, or of one video's with it on, is not padded 12px either side. At 1440px
+// and 375px a real
 // press on "About this revenue" and on "About the stored history" opens each card's toggletip,
 // holding its note, inside the window, a real Escape closes it with focus back on its button, and
 // a real Enter on the button opens it again; at 1440px and 375px, in the numbers table, the
@@ -11254,7 +11256,9 @@ try {
     // cells keep 0.75rem of padding either side. At 1280px, in light and dark mode, the table fits
     // its box by week on Last 28 days, by month on Last 90 days and by quarter on Last 365 days
     // with both average columns and with either alone, and on Last 7 days with both it does not
-    // scroll up and down (stillstats#653).
+    // scroll up and down, and in light mode with the revenue sources shown too. At 1280px no body
+    // row is taller than the one-line total row, since the placeholder counts one line a row
+    // (stillstats#653).
     for (const [width, metrics] of [
       ['1280px', wideAt(1280)],
       ['375px', narrow],
@@ -11304,6 +11308,7 @@ try {
                       headings: [...box.querySelectorAll('thead tr:first-child th')].map((th) => th.textContent.replace(/[↑↓]/g, '')),
                       overflow: box.scrollWidth - box.clientWidth,
                       tall: box.scrollHeight - box.clientHeight,
+                      tallRows: [...box.querySelectorAll('tbody tr')].filter((tr) => tr.getBoundingClientRect().height > box.querySelector('tfoot tr').getBoundingClientRect().height + 1).length,
                       page: document.documentElement.scrollWidth - innerWidth,
                       paddings: [...new Set(cells.map((cell) => {
                         const style = getComputedStyle(cell)
@@ -11314,6 +11319,7 @@ try {
                     headings: string[]
                     overflow: number
                     tall: number
+                    tallRows: number
                     page: number
                     paddings: string[]
                   } | null
@@ -11336,6 +11342,11 @@ try {
                   }
                   if (width === '1280px' && table.overflow > 0.5) {
                     problems.push(`${shown} the table runs ${at(table.overflow)} past its box`)
+                  }
+                  if (width === '1280px' && table.tallRows > 0) {
+                    problems.push(
+                      `${shown} ${table.tallRows} of the table's body rows are taller than its one-line total row`,
+                    )
                   }
                   if (upright && table.tall > 0.5) {
                     problems.push(`${shown} the table scrolls ${at(table.tall)} up and down`)
@@ -11438,6 +11449,15 @@ try {
                         `${shown} the numbers table never showed its average and revenue source columns`,
                       )
                       await tableChecked(shown, columns, problems)
+                    }
+                    if (width === '1280px') {
+                      const [cards, columns] = averaged[0]
+                      const shown = `${where} with the revenue sources on Last 7 days, ${columns.join(' and ')} shown,`
+                      await landed(shown, 'window=last7', cards, columns, {
+                        grouped: false,
+                        sources: true,
+                      })
+                      await tableChecked(shown, columns, problems, { upright: true })
                     }
                   }
                   if (problems.length > 0) throw new Error(problems.join('; '))

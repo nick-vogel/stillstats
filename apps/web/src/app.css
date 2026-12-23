@@ -3481,6 +3481,14 @@
   padding-inline: 0.375rem;
 }
 
+/* With an average column, the table shares its width among more columns, and the browser gave a
+   day's date too little of it, so a two-digit day took two lines and its row grew past the
+   placeholder's one line. The date keeps to one line, as a period's name does (stillstats issue
+   653). */
+.numbers-table-averages tbody th {
+  white-space: nowrap;
+}
+
 /* The heading rows stay in view at the top while the days scroll, and the total row at the
    bottom, each on the page's own background, as the controls bar is. */
 .numbers-table thead,
