@@ -27,6 +27,7 @@ import {
   reachJobAtGoogle,
   reachReportsAtGoogle,
 } from './reporting-job.ts'
+import { createUserQuota, type UserDailyLimits } from './user-quota.ts'
 
 /** The Google roots this product calls YouTube at in production. */
 export const youtubeRootUrls = {
@@ -76,6 +77,11 @@ export interface YouTubeGatewayOptions {
   callTimeoutMs?: number | undefined
   /** Told each `read`'s timing when it ends, whatever its outcome. Unset, nothing is told. */
   onRead?: ((timing: ReadTiming) => void) | undefined
+  /**
+   * Each signed-in user's daily units per API, counted on reads in that user's scope. Unset, as in
+   * the worker, whose reads run in a channel's scope, no user has a limit of their own.
+   */
+  userDailyLimits?: UserDailyLimits | undefined
 }
 
 /** The time a read has spent inside its YouTube API calls so far. */
@@ -522,7 +528,12 @@ export function createYouTubeGateway({
   reporter,
   callTimeoutMs = googleCallTimeoutMs,
   onRead,
+  userDailyLimits = {},
 }: YouTubeGatewayOptions): YouTubeGateway {
+  const userQuota = createUserQuota(userDailyLimits)
+  /** The user whose share of the quota a reservation counts against: a user scope's alone. */
+  const userOf = (tx: Scoped<'user' | 'channel'>) => (tx.kind === 'user' ? tx.userId : undefined)
+
   /**
    * Process-local singleflight map keyed by `singleflightKey(channelId, cacheKey)` so concurrent
    * requests (such as /summary and /videos arriving together) share one Google fetch instead of
@@ -785,11 +796,54 @@ export function createYouTubeGateway({
   }
 
   /**
+   * Reserves `cost` units of the user's own daily share first, in a user's scope, then of the shared
+   * quota. Refused at the user's limit, the call goes no further and spends nothing shared, so one
+   * user cannot spend the quota every creator shares (each user's limit is far below it).
+   */
+  async function reserveQuota(
+    tx: Scoped<'user' | 'channel'>,
+    api: YouTubeApi,
+    quotaDay: string,
+    cost: number,
+  ): Promise<boolean> {
+    const userId = userOf(tx)
+    if (userId !== undefined && userQuota.reserve(userId, api, quotaDay, cost, false) < cost) {
+      logger.warn(`Refused a YouTube ${api} API call at a user's daily limit`, { quotaDay })
+      return false
+    }
+    const reserved = await reserveSharedQuota(tx, api, quotaDay, cost)
+    if (!reserved && userId !== undefined) userQuota.refund(userId, api, quotaDay, cost)
+    return reserved
+  }
+
+  /**
+   * Like `reserveQuota` for a wave: grants up to `want` of the user's own share in a user's scope,
+   * then up to that of the shared quota, and gives the user back what the shared quota did not
+   * grant.
+   */
+  async function reserveUpTo(
+    tx: Scoped<'user' | 'channel'>,
+    api: YouTubeApi,
+    quotaDay: string,
+    want: number,
+  ): Promise<number> {
+    const userId = userOf(tx)
+    if (userId === undefined) return reserveSharedUpTo(tx, api, quotaDay, want)
+    const userGrant = userQuota.reserve(userId, api, quotaDay, want, true)
+    if (userGrant < want) {
+      logger.warn(`Limited a YouTube ${api} API wave at a user's daily limit`, { quotaDay })
+    }
+    const grant = await reserveSharedUpTo(tx, api, quotaDay, userGrant)
+    userQuota.refund(userId, api, quotaDay, userGrant - grant)
+    return grant
+  }
+
+  /**
    * Atomically reserves `cost` usable units in Postgres `quota_usage`, so concurrent API replicas
    * (`readManyScoped` in short transactions) and the worker (`gateway.read` / `existingVideos`
    * inside their channel scopes) share one authoritative counter. Precedent: `spend` above.
    */
-  async function reserveQuota(
+  async function reserveSharedQuota(
     tx: Scoped<'user' | 'channel'>,
     api: YouTubeApi,
     quotaDay: string,
@@ -838,7 +892,7 @@ export function createYouTubeGateway({
    * to one wave's pre-reserved units counted until the Pacific quota day rolls over (a conservative
    * over-count, not reconciled automatically).
    */
-  async function reserveUpTo(
+  async function reserveSharedUpTo(
     tx: Scoped<'user' | 'channel'>,
     api: YouTubeApi,
     quotaDay: string,
@@ -896,6 +950,8 @@ export function createYouTubeGateway({
     refund: number,
   ): Promise<void> {
     if (refund <= 0) return
+    const userId = userOf(tx)
+    if (userId !== undefined) userQuota.refund(userId, api, quotaDay, refund)
     const [updated] = await tx.sql
       .update(quotaUsage)
       .set({ units: sql`GREATEST(0, ${quotaUsage.units} - ${refund})` })

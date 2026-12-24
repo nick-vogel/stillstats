@@ -154,6 +154,7 @@ export async function startApi(
     googleCallTimeoutMs,
     stripePriceTimeoutMs,
     port = 0,
+    userAnalyticsDailyLimit,
   }: {
     webRoot?: string
     siteRoot?: string
@@ -187,6 +188,8 @@ export async function startApi(
     stripePriceTimeoutMs?: number
     /** Port to bind on loopback; 0 (the default) lets the OS pick a free port. */
     port?: number
+    /** Each user's Analytics units a day. Unset, production's. */
+    userAnalyticsDailyLimit?: number
   } = {},
 ): Promise<StartedApi> {
   const google = await startFakeGoogle()
@@ -262,6 +265,7 @@ export async function startApi(
     }),
     ...(email && { email: email.settings, emailPortOf: () => email.port }),
     ...(clock && { clock }),
+    userAnalyticsDailyLimit,
     reporter,
     logger,
   })
