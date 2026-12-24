@@ -1,4 +1,5 @@
 {
   "release_phone_controls": true,
-  "release_phone_retention": true
+  "release_phone_retention": true,
+  "release_year_report": false
 }

@@ -134,7 +134,7 @@ describe('the client settings', () => {
   // read here as a boolean is one its environment's committed file holds.
   test.for(
     (['production', 'staging'] as const).flatMap((environment) =>
-      (['release_phone_controls', 'release_phone_retention'] as const).map(
+      (['release_phone_controls', 'release_phone_retention', 'release_year_report'] as const).map(
         (flag) => [environment, flag] as const,
       ),
     ),
