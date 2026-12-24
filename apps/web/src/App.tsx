@@ -679,6 +679,10 @@ export function App({
   const editFocusTaken = useRef(0)
   // The edit session on view, null outside edit mode (stillstats#171).
   const editSession = useRef<EditSession | null>(null)
+  // The draft an apply in edit mode took off the page, held until the apply's save settles, so a
+  // failed one brings it back (stillstats#185). None once the creator leaves the summary or starts
+  // edit mode again.
+  const replacedDraft = useRef<{ draft: EditDraft; session: EditSession } | null>(null)
   const editInstructionsId = useId()
   const editOffered = useEditOffered()
   // The channel screen's visually hidden heading, where focus goes once a pick from the first-run
@@ -1178,9 +1182,19 @@ export function App({
   function applyLayout(pick: LayoutPick) {
     const applied = appliedLayoutOf(pick)
     if (!applied) return
-    // An apply in edit mode drops the draft, and the confirmed layout replaces it.
+    // An apply in edit mode ends it, and the confirmed layout replaces the draft. A failed save
+    // brings both back, as a failed "Done" keeps them.
+    const session = editSession.current
+    const replaced = editDraft && session ? { draft: editDraft, session } : null
     dropDraft()
-    preferences.save({ layout: applied.layout, view: applied.view })
+    replacedDraft.current = replaced
+    void preferences.save({ layout: applied.layout, view: applied.view }).then((landed) => {
+      if (!replaced || replacedDraft.current !== replaced) return
+      replacedDraft.current = null
+      if (landed) return
+      editSession.current = replaced.session
+      setEditDraft(replaced.draft)
+    })
     track(layoutAppliedEvent(pick.kind === 'builtIn' ? pick.key : 'saved'))
   }
 
@@ -1303,7 +1317,10 @@ export function App({
       : routeWithControl(list, { window: defaultVideoWindow })
     if (addressOf(onSummary) !== addressOf(route)) navigate(onSummary)
     const draft = editDraft ?? editDraftOf(from ?? shownSaved.layout ?? appliedCopyOf('everything'))
-    if (!editDraft) editSession.current = { startedFrom: shownSaved.layout }
+    if (!editDraft) {
+      replacedDraft.current = null
+      editSession.current = { startedFrom: shownSaved.layout }
+    }
     if (add) {
       applyEdit(addedTo(draft, add))
       return
@@ -1378,6 +1395,7 @@ export function App({
 
   // Ends edit mode with nothing saved, as when the session it could be saved in has just ended.
   function dropDraft() {
+    replacedDraft.current = null
     editSession.current = null
     setEditDraft(null)
     setEditAnnouncement('')
@@ -1482,10 +1500,14 @@ export function App({
     !route.retention &&
     !route.audience &&
     summaryShownFor(route.window)
-  const editEnds = editDraft !== null && (!summaryOnView || !editOffered)
+  const editPossible = summaryOnView && editOffered
+  const editEnds = editDraft !== null && !editPossible
   useEffect(() => {
     if (editEnds) finishEditingNow.current(false)
   }, [editEnds])
+  useEffect(() => {
+    if (!editPossible) replacedDraft.current = null
+  }, [editPossible])
   // The saved layout "Save layout" updates: the one the draft came from, while the creator holds it.
   const layoutSource = editDraft
     ? savedLayoutSourceOf({ layout: editDraft.layout }, savedLayouts ?? [])

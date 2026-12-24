@@ -8208,6 +8208,24 @@ describe('edit mode with the keyboard (stillstats#129)', () => {
     ])
   })
 
+  test('a failed save of a layout applied from the dialog during edit mode brings edit mode back with the draft, which "Done" saves (stillstats#185)', async () => {
+    const api = installFakeApi(everythingSaved)
+    api.summaryDays = fakeDays
+    const { container } = await render()
+    await startEditMode(container)
+    await click(buttonLabelled(container, 'Remove Watch hours'))
+
+    api.failNext(savePreferences)
+    await applyLayout(container, 'Revenue only')
+
+    expect(toastText()).toBe(failedSaveNotice)
+    await click(buttonNamed(editBarIn(container), 'Done'))
+    expect(api.preferences.layout).toEqual({
+      ...everythingSaved.layout,
+      cards: everythingSaved.layout?.cards.filter(({ type }) => type !== 'watchTime'),
+    })
+  })
+
   // The layout stored under edit mode moves while the creator edits nothing (stillstats#171).
   /** Presses "Done", or does nothing when edit mode ended by itself as the stored layout moved. */
   async function endEditMode(container: HTMLElement): Promise<void> {
@@ -10051,6 +10069,24 @@ describe('the first run and the empty grid (stillstats#132)', () => {
         [{ name: 'layout_applied', layout: 'everything' }],
       ])
       expect(summaryCardsIn(container)).toEqual(everythingTypes)
+    })
+
+    test('in edit mode, a failed save of a pick from "Choose default layout" says so and keeps edit mode and the draft (stillstats#185)', async () => {
+      const api = installFakeApi(revenueOnlySaved)
+      api.summaryDays = fakeDays
+      const { container } = await render()
+      await startEditMode(container)
+      for (const name of ['Estimated revenue', 'Get more views', 'Charts', 'Numbers table']) {
+        await click(buttonLabelled(container, `Remove ${name}`))
+      }
+      await click(buttonNamed(emptyGridIn(container), 'Choose default layout'))
+      api.failNext(savePreferences)
+
+      await click(buttonNamed(layoutStartIn(container), 'Everything'))
+
+      expect(toastText()).toBe(failedSaveNotice)
+      expect(summaryCardsIn(container)).toEqual([])
+      expect(editBarOrNullIn(container)).not.toBeNull()
     })
 
     test('in edit mode, the empty grid\'s "Add card" adds the card as the bar\'s does', async () => {
