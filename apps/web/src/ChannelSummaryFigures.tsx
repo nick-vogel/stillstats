@@ -26,7 +26,7 @@ import {
   summaryViewOf,
 } from './channel-summary.ts'
 import { useChartToggles } from './chart-choice.ts'
-import { endedText } from './history.ts'
+import { daysCarryHistory, endedText } from './history.ts'
 import { EmptyGrid, LayoutChoice } from './LayoutChoice.tsx'
 import { loadingText } from './loading.ts'
 import { chartOrderOf, chartsExpectedOf, chartsHeldOf } from './metric-charts.ts'
@@ -276,6 +276,7 @@ function SummaryFiguresView({
               revenueConsented={revenueConsented}
               charts={chartOrder}
               subscribersCard={subscribersCard}
+              historyExpected={daysCarryHistory(view.daily)}
               grouped
               bounds={view.bounds}
               phone={phone}
@@ -355,7 +356,8 @@ function SummaryFiguresView({
  * card is (stillstats#257), with the **Change** line's place where the landed cards hold it
  * (`compare`, stillstats#277). The charts' place holds the charts the saved choice shows
  * (stillstats#290), the revenue and RPM charts only with
- * `revenueConsented`, and the net subscribers chart only with the Subscribers card in the layout,
+ * `revenueConsented`, the impressions and CTR charts only with `historyExpected`, as they land on no
+ * free channel (stillstats#364), and the net subscribers chart only with the Subscribers card in the layout,
  * in the order of the layout's cards, as they land (`chartOrderOf`, stillstats#394).
  * It holds the places of the grouping it expects to be in force (stillstats#357), and the
  * toolbar's with its "Group by" control. The numbers table's place holds the rows of that
@@ -372,11 +374,13 @@ function ChannelSummaryPlaceholder({
   route,
   bounds,
   revenueConsented,
+  historyExpected,
   compare,
   phoneControls,
 }: {
   route: Route
   revenueConsented: boolean
+  historyExpected: boolean
   compare: boolean
   bounds: RangeBounds | null
   phoneControls: boolean
@@ -397,8 +401,9 @@ function ChannelSummaryPlaceholder({
           revenueConsented,
           chartOrder,
           subscribersCard,
+          historyExpected,
         ),
-        chartsExpectedOf(metrics, revenueConsented, chartOrder, subscribersCard),
+        chartsExpectedOf(metrics, revenueConsented, chartOrder, subscribersCard, historyExpected),
       )
     : null
   return (
@@ -423,6 +428,7 @@ function ChannelSummaryPlaceholder({
               revenueConsented={revenueConsented}
               charts={chartOrder}
               subscribersCard={subscribersCard}
+              historyExpected={historyExpected}
               grouped
               bounds={bounds}
               phone={phone}
@@ -434,6 +440,7 @@ function ChannelSummaryPlaceholder({
               revenueConsented={revenueConsented}
               charts={chartOrder}
               subscribersCard={subscribersCard}
+              historyExpected={historyExpected}
               grouped
               bounds={bounds}
             />
@@ -541,6 +548,7 @@ export function ChannelSummaryFigures({
   start,
   bounds = null,
   onBounds,
+  historyReadable = null,
   phoneControls = false,
 }: {
   channel: ListedChannel | null
@@ -564,6 +572,11 @@ export function ChannelSummaryFigures({
   bounds?: RangeBounds | null | undefined
   /** Takes the channel's days from each summary that lands for the window on view. */
   onBounds?: ((bounds: RangeBounds) => void) | undefined
+  /**
+   * Whether the channel's stored history may be read (`historyReadableOf`), or null while the page
+   * does not know, as outside App: the placeholder then holds the history charts' places.
+   */
+  historyReadable?: boolean | null | undefined
   /** Opens the revenue consent screen for the channel on view. */
   onGiveRevenueConsent: () => void
   /** What the video list shows, which the summary's place draws in a window after publish. */
@@ -755,6 +768,7 @@ export function ChannelSummaryFigures({
           route={route}
           bounds={bounds}
           revenueConsented={revenueConsented}
+          historyExpected={historyReadable !== false}
           compare={compare}
           phoneControls={phoneControls}
         />

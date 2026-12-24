@@ -60,7 +60,7 @@ import {
 import { ChunkErrorBoundary } from './ChunkErrorBoundary.tsx'
 import { ConsentScreen } from './ConsentScreen.tsx'
 import { ControlsBar, useChannelBounds } from './ControlsBar.tsx'
-import { CanUpgradeContext, canUpgradeOf, channelPaidOf } from './can-upgrade.ts'
+import { CanUpgradeContext, canUpgradeOf, channelPaidOf, historyReadableOf } from './can-upgrade.ts'
 import { channelTitleOf, selectedChannelOf } from './channel-picker.ts'
 import { summaryShownFor } from './channel-summary.ts'
 import { flagOf } from './client-settings.ts'
@@ -1935,6 +1935,7 @@ export function App({
                               onMark={markVideoBy('chart')}
                               bounds={channelBounds}
                               onBounds={takeListBounds}
+                              historyReadable={historyReadableOf(entitlements, shownChannelId)}
                               phoneControls={phoneControls}
                             />
                             <VideoList

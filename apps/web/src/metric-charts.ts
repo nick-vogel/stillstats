@@ -806,9 +806,11 @@ export function chartToggledEvent(metric: ChartCard, on: boolean): ProductEvent 
  * the order of the screen's `charts`, its cards' order (stillstats#394), whose toggles the
  * placeholder's row holds the places of (stillstats#291): the charts whose metric is in the metric
  * set, the revenue and RPM charts only on a channel with revenue consent (`revenueConsented`), as no
- * answer without it carries revenue. The revenue consent is what the placeholder can know; the
- * answer decides whether the revenue, RPM, impressions and CTR charts draw, so their places hold whatever lands, as the
- * cards' placeholder holds the revenue and history cards' places (stillstats#133). Only the
+ * answer without it carries revenue, and the impressions and CTR charts only where the page expects
+ * the stored history (`historyExpected`), as on no free channel (stillstats#364). Those two are what
+ * the placeholder can know; the answer decides whether the four charts draw, so with both they hold
+ * their places whatever lands, as the cards' placeholder holds the revenue and history cards' places
+ * (stillstats#133). Only the
  * screen's own `charts` count, every chart by default, and a video's detail screen's `detailCharts`
  * there (stillstats#292). With none, the placeholder holds no charts place at all, as no chart
  * lands (stillstats#333). The net subscribers chart counts with the Subscribers card in the layout
@@ -819,10 +821,15 @@ export function chartsExpectedOf(
   revenueConsented: boolean,
   charts: readonly ChartCard[] = chartCards,
   subscribersCard = false,
+  historyExpected = true,
 ): ChartCard[] {
   const inSet = chartsInSetOf(metrics, subscribersCard)
   const earning = (card: ChartCard) => card === 'revenue' || card === 'rpm'
-  return charts.filter((card) => inSet[card] && (revenueConsented || !earning(card)))
+  const stored = (card: ChartCard) => card === 'impressions' || card === 'ctr'
+  return charts.filter(
+    (card) =>
+      inSet[card] && (revenueConsented || !earning(card)) && (historyExpected || !stored(card)),
+  )
 }
 
 /**
@@ -837,6 +844,10 @@ export function chartsHeldOf(
   revenueConsented: boolean,
   charts: readonly ChartCard[] = chartCards,
   subscribersCard = false,
+  historyExpected = true,
 ): ChartCard[] {
-  return chartsShownOf(choice, chartsExpectedOf(metrics, revenueConsented, charts, subscribersCard))
+  return chartsShownOf(
+    choice,
+    chartsExpectedOf(metrics, revenueConsented, charts, subscribersCard, historyExpected),
+  )
 }

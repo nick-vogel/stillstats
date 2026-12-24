@@ -1035,6 +1035,25 @@ describe('the summary placeholder holds the places the landed charts take', () =
     expect(held).toEqual(landed)
   })
 
+  test('on a free channel, as the entitlements answer says before the summary is read, the toggle row holds only the toggles that land, neither impressions nor CTR among them (stillstats#364)', async () => {
+    setViewport({ width: 375, height: 812 })
+    const api = togglesApi()
+    api.summaryDays = api.summaryDays.map((day) => ({
+      ...day,
+      averageViewDuration: 100,
+      averageViewPercentage: 40,
+      subscribersGained: 5,
+      subscribersLost: 1,
+    }))
+    expect(api.entitlements.channels.map(({ tier }) => tier)).toEqual(['free'])
+
+    const { controls } = await heldThenLanded(api)
+
+    expect(controls.landed.toggles).toContain('Average view duration')
+    expect(controls.landed.toggles).not.toContain('Impressions')
+    expect(controls.held.toggles).toEqual(controls.landed.toggles)
+  })
+
   // stillstats#481: the engaged views chart lands with its legend, so its place holds the legend's,
   // in a layout without the views card too.
   test('nothing saved holds engaged views with its legend, as it lands, in Everything and in a layout without the views card', async () => {

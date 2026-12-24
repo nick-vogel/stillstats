@@ -148,9 +148,10 @@ export function TablePlaceholder({ rows }: { rows: number }) {
  * A window with none moves up by the rows when the numbers land, the cost creator-analytics#509
  * accepted for the revenue sources button.
  * Without `revenueConsented`, the channel on view's revenue consent, it holds no revenue or RPM
- * chart's place, as none lands; a channel with consent but no revenue, or without the stored
- * history, moves up by the places of those charts when the numbers land, since only the answer
- * tells. Only the screen's own `charts` hold a place, every chart by default; a video's detail
+ * chart's place, as none lands, and without `historyExpected`, as on a free channel, no impressions
+ * or CTR chart's (stillstats#364); a channel with consent but no revenue, or a paid one whose
+ * history holds no day of the window, moves up by the places of those charts when the numbers land,
+ * since only the answer tells. Only the screen's own `charts` hold a place, every chart by default; a video's detail
  * screen passes its `detailCharts` (stillstats#292). The toggles' and the charts' places follow
  * `charts`' order, the screen's cards', as they land (stillstats#394): the channel summary passes
  * its layout's (`chartOrderOf`). The net subscribers chart holds a place only
@@ -195,6 +196,7 @@ export function MetricChartsPlaceholder({
   charts,
   uploadMarkers = true,
   subscribersCard = false,
+  historyExpected = true,
   grouped = false,
   bounds = null,
   phone = false,
@@ -210,6 +212,8 @@ export function MetricChartsPlaceholder({
   uploadMarkers?: boolean
   /** Whether the layout holds the Subscribers card, whose net subscribers chart then lands. */
   subscribersCard?: boolean
+  /** Whether the page expects the days to carry the stored history; it does when absent. */
+  historyExpected?: boolean
   /**
    * Whether the charts group their days, as the channel summary's do (stillstats#357): off when
    * absent, as on the video detail.
@@ -235,13 +239,20 @@ export function MetricChartsPlaceholder({
   // worked out as the landed charts card works them out (stillstats#357); otherwise Day alone.
   const offered = grouped ? groupingsExpectedOf(windowDaysOf(route, bounds)) : ['day' as const]
   const grouping = groupingInForceOf(chartGroupingOf(route, saved), offered)
-  const expected = chartsExpectedOf(metrics, revenueConsented, charts, subscribersCard)
+  const expected = chartsExpectedOf(
+    metrics,
+    revenueConsented,
+    charts,
+    subscribersCard,
+    historyExpected,
+  )
   const held = chartsHeldOf(
     chartChoiceOf(route, saved),
     metrics,
     revenueConsented,
     charts,
     subscribersCard,
+    historyExpected,
   )
   // Where "Show numbers as" lands (stillstats#391): over the charts held.
   const modesHeld = chartModesShownOf(held)
@@ -276,7 +287,7 @@ export function MetricChartsPlaceholder({
   // A part holds a place only where the page expects it to draw, as the landed charts draw it
   // (stillstats#333).
   const chartsHeld = part !== 'table' && expected.length > 0
-  const tableHeld = part !== 'charts' && tableExpectedIn(metrics, revenueConsented)
+  const tableHeld = part !== 'charts' && tableExpectedIn(metrics, revenueConsented, historyExpected)
   // Any first chart can carry the upload row under its axis, including Revenue (stillstats#334).
   const markersShown = uploadMarkers && chartsHeld && held.length > 0
   if (!chartsHeld && !tableHeld) return null
