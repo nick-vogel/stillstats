@@ -1,5 +1,11 @@
 import { pacificDayOf } from '@creator-analytics/api-types'
-import { quotaUsage, readCache, reportingJobs, type Scoped } from '@creator-analytics/database'
+import {
+  accounts,
+  quotaUsage,
+  readCache,
+  reportingJobs,
+  type Scoped,
+} from '@creator-analytics/database'
 import type { Logger, ReadCacheResult, Reporter } from '@creator-analytics/reporter'
 import {
   type AuthorityRefusal,
@@ -531,8 +537,32 @@ export function createYouTubeGateway({
   userDailyLimits = {},
 }: YouTubeGatewayOptions): YouTubeGateway {
   const userQuota = createUserQuota(userDailyLimits)
-  /** The user whose share of the quota a reservation counts against: a user scope's alone. */
-  const userOf = (tx: Scoped<'user' | 'channel'>) => (tx.kind === 'user' ? tx.userId : undefined)
+  /**
+   * Whose share of the quota a reservation counts against, in a user's scope alone: their Google
+   * account's, which a new user made by deleting the account and signing in again keeps.
+   */
+  const quotaOwners = new Map<string, string>()
+  let quotaOwnersDay: string | undefined
+  async function quotaOwnerOf(
+    tx: Scoped<'user' | 'channel'>,
+    quotaDay: string,
+  ): Promise<string | undefined> {
+    if (tx.kind !== 'user' || tx.userId === undefined) return undefined
+    if (quotaOwnersDay === undefined || quotaDay > quotaOwnersDay) {
+      quotaOwners.clear()
+      quotaOwnersDay = quotaDay
+    }
+    const known = quotaOwners.get(tx.userId)
+    if (known !== undefined) return known
+    const [google] = await tx.sql
+      .select({ subject: accounts.accountId })
+      .from(accounts)
+      .where(and(eq(accounts.userId, tx.userId), eq(accounts.providerId, 'google')))
+      .limit(1)
+    const owner = google === undefined ? `user:${tx.userId}` : `google:${google.subject}`
+    quotaOwners.set(tx.userId, owner)
+    return owner
+  }
 
   /**
    * Process-local singleflight map keyed by `singleflightKey(channelId, cacheKey)` so concurrent
@@ -806,13 +836,13 @@ export function createYouTubeGateway({
     quotaDay: string,
     cost: number,
   ): Promise<boolean> {
-    const userId = userOf(tx)
-    if (userId !== undefined && userQuota.reserve(userId, api, quotaDay, cost, false) < cost) {
+    const owner = await quotaOwnerOf(tx, quotaDay)
+    if (owner !== undefined && userQuota.reserve(owner, api, quotaDay, cost, false) < cost) {
       logger.warn(`Refused a YouTube ${api} API call at a user's daily limit`, { quotaDay })
       return false
     }
     const reserved = await reserveSharedQuota(tx, api, quotaDay, cost)
-    if (!reserved && userId !== undefined) userQuota.refund(userId, api, quotaDay, cost)
+    if (!reserved && owner !== undefined) userQuota.refund(owner, api, quotaDay, cost)
     return reserved
   }
 
@@ -827,14 +857,14 @@ export function createYouTubeGateway({
     quotaDay: string,
     want: number,
   ): Promise<number> {
-    const userId = userOf(tx)
-    if (userId === undefined) return reserveSharedUpTo(tx, api, quotaDay, want)
-    const userGrant = userQuota.reserve(userId, api, quotaDay, want, true)
+    const owner = await quotaOwnerOf(tx, quotaDay)
+    if (owner === undefined) return reserveSharedUpTo(tx, api, quotaDay, want)
+    const userGrant = userQuota.reserve(owner, api, quotaDay, want, true)
     if (userGrant < want) {
       logger.warn(`Limited a YouTube ${api} API wave at a user's daily limit`, { quotaDay })
     }
     const grant = await reserveSharedUpTo(tx, api, quotaDay, userGrant)
-    userQuota.refund(userId, api, quotaDay, userGrant - grant)
+    userQuota.refund(owner, api, quotaDay, userGrant - grant)
     return grant
   }
 
@@ -950,8 +980,8 @@ export function createYouTubeGateway({
     refund: number,
   ): Promise<void> {
     if (refund <= 0) return
-    const userId = userOf(tx)
-    if (userId !== undefined) userQuota.refund(userId, api, quotaDay, refund)
+    const owner = await quotaOwnerOf(tx, quotaDay)
+    if (owner !== undefined) userQuota.refund(owner, api, quotaDay, refund)
     const [updated] = await tx.sql
       .update(quotaUsage)
       .set({ units: sql`GREATEST(0, ${quotaUsage.units} - ${refund})` })
